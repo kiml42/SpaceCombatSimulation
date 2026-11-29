@@ -363,6 +363,13 @@ export interface Approach {
     /** How far round the enemy each evasion point lies, in its own radii; never under a quarter. */
     readonly evasionRadii: number;
     /**
+     * How long it holds each sideways push, in flight times of the gun aimed
+     * at it, evading by pushing across the line of fire flat out rather than
+     * by making for points: each push lasts from this to twice this. Zero
+     * evades to points.
+     */
+    readonly evasionHold: number;
+    /**
      * How quickly it tries to correct a velocity error, seconds: the pilot asks
      * for the error over this long. Larger is gentler, and asks less of its
      * engines, so it also turns to burn less readily.
@@ -680,6 +687,7 @@ export const DEFAULT_DOCTRINE: Doctrine = {
         dodgeSpeed: 60,
         evasion: 0,
         evasionRadii: 1,
+        evasionHold: 0,
         responseTime: 2,
         spinResist: 0,
         tolerance: 0.2,
@@ -926,6 +934,7 @@ export const APPROACH_FIELDS: readonly (keyof Approach)[] = [
     "dodgeSpeed",
     "evasion",
     "evasionRadii",
+    "evasionHold",
     "responseTime",
     "spinResist",
     "tolerance",
@@ -978,6 +987,7 @@ export const NON_NEGATIVE_FIELDS: readonly string[] = [
     "guardRange",
     "evasion",
     "evasionRadii",
+    "evasionHold",
     "ramSelectiveFuel",
     "escortInner",
     "spinResist",

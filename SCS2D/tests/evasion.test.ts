@@ -3,13 +3,16 @@ import { compileBlueprint, DEFAULT_DOCTRINE, type Blueprint } from "../sim/index
 import { makeBattle } from "../scenarios/battle.js";
 import { GUNSHIP } from "../scenarios/blueprints.js";
 
-/** A Gunship evading at up to `evasion` m/s, to points `evasionRadii` round, `range` from another that shoots at it. */
-function scene(evasion: number, range = 2000, evasionRadii = 1, seed = 3) {
+/**
+ * A Gunship evading at up to `evasion` m/s, to points `evasionRadii` round or pushing sideways for `evasionHold`
+ * flight times, `range` from another that shoots at it.
+ */
+function scene(evasion: number, range = 2000, evasionRadii = 1, seed = 3, evasionHold = 0) {
     const evading: Blueprint = {
         ...GUNSHIP,
         doctrine: {
             targeting: { ...DEFAULT_DOCTRINE.targeting, ...GUNSHIP.doctrine?.targeting },
-            approach: { ...DEFAULT_DOCTRINE.approach, ...GUNSHIP.doctrine?.approach, evasion, evasionRadii },
+            approach: { ...DEFAULT_DOCTRINE.approach, ...GUNSHIP.doctrine?.approach, evasion, evasionRadii, evasionHold },
         },
     };
     return makeBattle({ seed }, (ships, world) => {
@@ -82,5 +85,26 @@ describe("evasive manoeuvres", () => {
             expect(Math.abs(arcs[run.c]!)).toBeLessThanOrEqual(0.375 * radius);
         }
         expect(drawn).toBeGreaterThan(0);
+    });
+
+    it("pushes sideways either way, holding each push a while, from where the gun expects it", () => {
+        const run = scene(30, 2000, 1, 1, 1);
+        const ships = run.ships as unknown as {
+            evadeSide: readonly number[];
+            evadeSpeed: readonly number[];
+            evadeFromX: readonly number[];
+        };
+        const sides: number[] = [];
+        for (let s = 0; s < 60 * 60; s++) {
+            run.step();
+            const side = ships.evadeSide[run.c]!;
+            if (Number.isNaN(ships.evadeFromX[run.c]!)) continue;
+            expect(Math.abs(ships.evadeSpeed[run.c]!)).toBeLessThanOrEqual(30);
+            if (sides[sides.length - 1] !== side) sides.push(side);
+        }
+        // Both ways, and held: a few changes a minute, not one a step.
+        expect(sides).toContain(1);
+        expect(sides).toContain(-1);
+        expect(sides.length).toBeLessThan(60);
     });
 });

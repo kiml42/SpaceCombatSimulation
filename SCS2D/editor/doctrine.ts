@@ -243,6 +243,12 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
         step: 0.5,
     },
     {
+        field: "evasionHold",
+        label: "pushes sideways for",
+        hint: "Instead of making for points, how long it pushes sideways flat out before choosing a way again, in flight times of the gun aimed at it. Zero makes for points",
+        step: 0.5,
+    },
+    {
         field: "responseTime",
         label: "responds in",
         hint: "How quickly it corrects its velocity, seconds: smaller asks its engines for more, and turns to burn more readily",
@@ -923,7 +929,8 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                     entry("approach", "orbitWeight"),
                     entry("approach", "dodgeSpeed", { shown: (v) => v.approach.separation > 0 }),
                     entry("approach", "evasion"),
-                    entry("approach", "evasionRadii", { shown: (v) => v.approach.evasion > 0 }),
+                    entry("approach", "evasionRadii", { shown: (v) => v.approach.evasion > 0 && !(v.approach.evasionHold > 0) }),
+                    entry("approach", "evasionHold", { shown: (v) => v.approach.evasion > 0 }),
                 ],
             },
         ],

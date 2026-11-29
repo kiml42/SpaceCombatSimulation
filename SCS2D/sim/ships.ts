@@ -832,9 +832,14 @@ export class Ships {
     readonly evadeFrom: number[] = [];
     readonly evadeBearing: number[] = [];
     readonly evadeArc: number[] = [];
+    /** Which way across the line of fire each is pushing, pushing sideways (`approach.evasionHold`): +1 anticlockwise round the gun, -1, or 0 for neither. */
+    readonly evadeSide: number[] = [];
     /** Where each is evading to, world frame, m; NaN for nowhere. For the view. */
     readonly evadeX: number[] = [];
     readonly evadeY: number[] = [];
+    /** Where the step to that starts, world frame, m: pushing sideways, where the gun expects it; NaN for the ship itself. For the view. */
+    readonly evadeFromX: number[] = [];
+    readonly evadeFromY: number[] = [];
     readonly dodgingRoom: number[] = [];
     /** Metal and fuel each ship's robots have brought in from rock and wreckage, kg, all battle: for the view, as income. */
     readonly gatheredMetal: number[] = [];
@@ -1717,8 +1722,11 @@ export class Ships {
         this.evadeFrom.push(-1);
         this.evadeBearing.push(0);
         this.evadeArc.push(0);
+        this.evadeSide.push(0);
         this.evadeX.push(NaN);
         this.evadeY.push(NaN);
+        this.evadeFromX.push(NaN);
+        this.evadeFromY.push(NaN);
         this.dodgingRoom.push(0);
         this.gatheredMetal.push(0);
         this.gatheredFuel.push(0);
@@ -2414,6 +2422,8 @@ export class Ships {
             this.destX[i] = NaN;
             this.evadeX[i] = NaN;
             this.evadeY[i] = NaN;
+            this.evadeFromX[i] = NaN;
+            this.evadeFromY[i] = NaN;
             this.destY[i] = NaN;
             this.routeShown[i] = 0;
             // Nothing controls a severed chunk, or a ship whose cores have been
