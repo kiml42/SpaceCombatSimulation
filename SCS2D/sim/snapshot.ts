@@ -103,7 +103,7 @@ export interface ShipView {
     viaY?: number;
     destX?: number;
     destY?: number;
-    /** Where its sideways push puts it a flight of the gun's rounds from now (`approach.evasion`), world frame; absent for none. */
+    /** Where its sideways push puts it a flight of the gun's rounds from now (`approach.tangentialMax`), world frame; absent for none. */
     evadeX?: number;
     evadeY?: number;
     /** Where the gun expects it then, world frame; absent for none. */

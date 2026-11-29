@@ -539,8 +539,8 @@ const EVADE_REACH = 1.2;
  */
 function evade(ships: Ships, bodies: Bodies, i: number, b: number, dt: number, rng: Rng): boolean {
     const approach = ships.doctrines[i]!.approach;
-    const evasion = approach.evasion;
-    if (!(evasion > 0)) return false;
+    // Room for a sideways speed to change in, or none to evade with.
+    if (!(approach.tangentialMax > approach.tangentialMin)) return false;
     let nearest = Infinity;
     let gunner = -1;
     let flight = 0;
@@ -570,16 +570,28 @@ function evade(ships: Ships, bodies: Bodies, i: number, b: number, dt: number, r
     const gb = bodies.indexOf(ships.bodyIds[gunner]!);
     ships.evadeUx = -(bodies.y[b]! - bodies.y[gb]!) / nearest;
     ships.evadeUy = (bodies.x[b]! - bodies.x[gb]!) / nearest;
-    return evadeSideways(ships, bodies, i, b, dt, rng, gunner, gb, evasion, approach.evasionHold, flight);
+    return evadeSideways(
+        ships,
+        bodies,
+        i,
+        b,
+        dt,
+        rng,
+        gunner,
+        gb,
+        approach.tangentialMin,
+        approach.tangentialMax,
+        approach.evasionHold,
+        flight,
+    );
 }
 
 /** The least it holds a sideways push before it may choose again, seconds, however close the gun. */
 const EVADE_MIN_HOLD = 0.5;
 
 /**
- * Evasion by pushing sideways rather than making for a point: across the
- * line of fire, flat out on the push it has where it faces, one way for a
- * while, then a way drawn afresh. A gun leads on how the ship was moving when
+ * Evasion by pushing sideways: across the line of fire, flat out on the push
+ * it has where it faces, one way for a while, then a way drawn afresh. A gun leads on how the ship was moving when
  * it fired, so what spoils the lead is how the ship accelerates while the
  * round is in flight; a change of course finished before the shot is in the
  * lead already. So it pushes nearly all the time, and holds each push for
@@ -587,9 +599,9 @@ const EVADE_MIN_HOLD = 0.5;
  * flight undoes the push before it, and one about 0.3 of a flight after the
  * shot cancels it entirely.
  *
- * Which way is random, so there is no pattern to lead, but leans back towards
- * no sideways speed the faster it is already going across, so its speed
- * stays within `evasion`; at `evasion` it turns back whatever the draw. It
+ * Which way is random, so there is no pattern to lead, but leans towards the
+ * middle of its band of sideways speeds (`tangentialMin` to `tangentialMax`)
+ * the further from it it is, and turns back at either edge whatever the draw. It
  * asks, on top of whatever else it wants, for no more speed across than its
  * push makes in a response time, so the helm meets it on the thrusters it
  * has rather than turning its mains to it.
@@ -603,20 +615,26 @@ function evadeSideways(
     rng: Rng,
     gunner: number,
     gb: number,
-    evasion: number,
+    lo: number,
+    hi: number,
     hold: number,
     flight: number,
 ): boolean {
     const ux = ships.evadeUx;
     const uy = ships.evadeUy;
-    // How fast it is going across the line of fire, against the gun.
+    // How fast it is going across the line of fire, against the gun, and which way.
     const across = (bodies.vx[b]! - bodies.vx[gb]!) * ux + (bodies.vy[b]! - bodies.vy[gb]!) * uy;
+    const speed = abs(across);
     let side = ships.evadeFrom[i] === gunner ? ships.evadeSide[i]! : 0;
-    if (side === 0 || ships.now >= ships.evadeUntil[i]! || side * across >= evasion) {
-        // Back towards the middle of its speeds, by how far from it it is; at the edge, back for certain.
-        const back = across >= 0 ? -1 : 1;
-        const lean = 0.5 + 0.5 * min(1, abs(across) / evasion);
-        side = side * across >= evasion ? back : rng.nextFloat() < lean ? back : -back;
+    const way = across > 0 ? 1 : across < 0 ? -1 : side !== 0 ? side : 1;
+    // Pushing out of its band: faster than its most, or slower than its least.
+    const out = (side === way && speed >= hi) || (lo > 0 && side === -way && speed <= lo);
+    if (side === 0 || out || ships.now >= ships.evadeUntil[i]!) {
+        // Towards the middle of its band, by how far from it it is; at an edge, back for certain.
+        const middle = (lo + hi) / 2;
+        const inward = speed < middle ? way : -way;
+        const lean = 0.5 + 0.5 * min(1, abs(speed - middle) / ((hi - lo) / 2));
+        side = speed >= hi ? -way : lo > 0 && speed <= lo ? way : rng.nextFloat() < lean ? inward : -inward;
         ships.evadeFrom[i] = gunner;
         ships.evadeSide[i] = side;
         const held = max(EVADE_MIN_HOLD, hold * flight * (1 + rng.nextFloat()));

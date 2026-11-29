@@ -159,3 +159,25 @@ above zero from either founder, so a population's share is not selection.
 
 In short: points gains more on the agile ships that use it, and costs more on the ones it does not suit;
 sideways gains less but costs almost nothing anywhere.
+
+## The band as evasion's range
+
+Evasion points were dropped for the sideways push (DECISIONS.md 2026-11-29), and the push's speed range became
+the attack's band of sideways speeds, `tangentialMin` to `tangentialMax`. With no band an attack holds station and
+pulls any sideways speed back, so the push settled at its push times a response time, a few m/s; a band lets the
+speed range within it.
+
+Sideways push against a plain copy on its stock band, by band (12 seeds both ways round), with the band alone,
+no evasion, as a control:
+
+| Ship | Stock band | Band 30 | Band 60 | Band 60 alone |
+| --- | --- | --- | --- | --- |
+| Corvette | 13–5 | 13–9 | 19–3 | 18–2 |
+| Rail Corvette (overhauled) | 4–14 | 15–9 | 10–7 | 10–10 (30: 10–9) |
+| Broadside | 14–10 | 23–1 | 24–0 | 24–0 |
+| Fractal | 11–13 | 5–18 | 2–22 | |
+| Gunship | 11–13 | 12–12 | 12–12 | |
+
+Against a gun ship: a Beam Corvette beats a Corvette 21–0 on a band of 60 with or without evasion (15–0 plain); a
+Laser Frigate goes from 0–6 against a Gunship to 4–1 evading on a band of 60, and 0–9 on the band alone. On their own
+bands, an A-Wing beats a plain one 13–8, a Dinky 11–7, a TIE 13–9; an X-Wing beats a TIE 13–1 (8–0 plain).

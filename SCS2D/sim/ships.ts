@@ -2909,6 +2909,8 @@ export class Ships {
         for (let t = 0; t < turrets.length; t++) {
             if (b >= 0 && !this.ownsAt(i, b, mounts[t]!.module)) continue;
             this.turrets.stop(turrets[t]!);
+            // Aimed at nothing, so nothing goes on dodging a gun that will not fire.
+            this.turretAiming[i]![t] = NO_TARGET;
         }
         this.throttles[i]!.fill(0);
         this.demandFx[i] = 0;

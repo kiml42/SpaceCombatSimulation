@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { compileBlueprint, DEFAULT_DOCTRINE, type Blueprint } from "../sim/index.js";
+import { compileBlueprint, DAMAGE_ENERGY_PER_KG, DEFAULT_DOCTRINE, type Blueprint } from "../sim/index.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { GUNSHIP } from "../scenarios/blueprints.js";
 
-/** A Gunship evading at up to `evasion` m/s, holding each push `evasionHold` flight times, `range` from another that shoots at it. */
-function scene(evasion: number, range = 2000, seed = 3, evasionHold = 1) {
+/**
+ * A Gunship keeping a sideways speed of up to `tangentialMax` m/s, and so evading within it, holding each push
+ * `evasionHold` flight times, `range` from another that shoots at it.
+ */
+function scene(tangentialMax: number, range = 2000, seed = 3, evasionHold = 1) {
     const evading: Blueprint = {
         ...GUNSHIP,
         doctrine: {
             targeting: { ...DEFAULT_DOCTRINE.targeting, ...GUNSHIP.doctrine?.targeting },
-            approach: { ...DEFAULT_DOCTRINE.approach, ...GUNSHIP.doctrine?.approach, evasion, evasionHold },
+            approach: { ...DEFAULT_DOCTRINE.approach, ...GUNSHIP.doctrine?.approach, tangentialMin: 0, tangentialMax, evasionHold },
         },
     };
     return makeBattle({ seed }, (ships, world) => {
@@ -29,7 +32,7 @@ interface Evading {
 }
 
 describe("evasive manoeuvres", () => {
-    it("flies straight with no evasion", () => {
+    it("does not evade with no room in its band of sideways speeds", () => {
         const run = scene(0);
         const ships = run.ships as unknown as Evading;
         for (let s = 0; s < 10 * 60; s++) {
@@ -40,8 +43,8 @@ describe("evasive manoeuvres", () => {
     });
 
     it("pushes sideways either way, holding each push a while", () => {
-        // A seed in which it lives long enough to push several ways.
-        const run = scene(30, 2000, 1);
+        // A band narrow enough for a Gunship's push to cross its middle often, which it leans towards.
+        const run = scene(2, 2000, 1);
         const ships = run.ships as unknown as Evading;
         const sides: number[] = [];
         for (let s = 0; s < 60 * 60; s++) {
@@ -77,5 +80,26 @@ describe("evasive manoeuvres", () => {
             expect(across).toBeLessThan(0.05);
         }
         expect(seen).toBeGreaterThan(0);
+    });
+
+    it("stops evading a gun whose ship has lost control", () => {
+        const run = scene(30, 2000, 1);
+        const ships = run.ships as unknown as Evading;
+        const shooter = run.ships.currentStructure(run.d);
+        let evaded = false;
+        for (let s = 0; s < 20 * 60; s++) {
+            if (s === 4 * 60) {
+                expect(evaded).toBe(true);
+                // Its cores out: its guns will not fire again.
+                const body = run.world.bodies.indexOf(run.ships.body(run.d));
+                shooter.modules.forEach((m, k) => {
+                    if (m.spec.kind === "core") run.ships.damage.absorb(body, k, m.stats.hitPoints * DAMAGE_ENERGY_PER_KG);
+                });
+            }
+            run.step();
+            if (s < 4 * 60) evaded ||= ships.evadeSpeed[run.c] !== 0;
+            // A step late at most: the gunner's control is looked at after the evader is flown.
+            else if (s > 4 * 60) expect(ships.evadeSpeed[run.c]).toBe(0);
+        }
     });
 });
