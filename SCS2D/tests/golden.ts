@@ -128,10 +128,10 @@ export const GOLDEN: Record<ScenarioName, string> = {
     tanker: "258c3353",
     // ships=20 inFlight=0 p.fired=13 p.hits=39 b.fired=281 b.hits=8272 contacts=181 bumps=3 crashes=5 severed=1 culled=0 scrap=9.9t · 465.5 µs/step
     beamCarrier: "3127295d",
-    // ships=2 inFlight=1 p.fired=57 p.hits=111 b.fired=0 b.hits=0 contacts=0 bumps=0 crashes=0 severed=0 culled=0 scrap=9.4t · 20.0 µs/step
-    passes: "5651235f",
-    // ships=2 inFlight=1 p.fired=71 p.hits=87 b.fired=0 b.hits=0 contacts=0 bumps=0 crashes=0 severed=0 culled=0 scrap=9.4t · 20.9 µs/step
-    circling: "32c56d83",
+    // ships=2 inFlight=1 p.fired=55 p.hits=119 b.fired=0 b.hits=0 contacts=0 bumps=0 crashes=0 severed=0 culled=0 scrap=14.3t · 18.5 µs/step
+    passes: "abb7768b",
+    // ships=2 inFlight=1 p.fired=69 p.hits=145 b.fired=0 b.hits=0 contacts=0 bumps=0 crashes=0 severed=0 culled=0 scrap=14.3t · 18.6 µs/step
+    circling: "fdf691f1",
     // ships=4 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 crashes=0 severed=0 culled=0 scrap=0.0t · 37.1 µs/step
     orbiting: "af1d16d8",
 };
