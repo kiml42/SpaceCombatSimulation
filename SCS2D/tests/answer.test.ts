@@ -12,13 +12,16 @@ const gunship = shipFleet(GUNSHIP);
 const corvette = shipFleet(CORVETTE);
 /** A seed the Gunship beats the Corvette on, from where a round sets them out. */
 const WON = 7;
-/** A Corvette closing at `speed` m/s; the faster of two wins, since two set out alike shoot each other's cores out together. */
+/**
+ * A Corvette closing at `speed` m/s; the faster of two wins, since two set out alike shoot each other's cores out
+ * together. Not evading: against one that does, the search takes fourteen generations to answer rather than two.
+ */
 const closingAt = (speed: number) =>
     shipFleet({
         ...CORVETTE,
         doctrine: {
             targeting: { ...DEFAULT_DOCTRINE.targeting, ...CORVETTE.doctrine?.targeting },
-            approach: { ...DEFAULT_DOCTRINE.approach, ...CORVETTE.doctrine?.approach, approachSpeed: speed },
+            approach: { ...DEFAULT_DOCTRINE.approach, ...CORVETTE.doctrine?.approach, approachSpeed: speed, evasion: 0 },
         },
     });
 /** As near a mirror as the player wins: its Corvette closing a little faster than the enemy's. */
