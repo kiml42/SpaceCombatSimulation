@@ -11,7 +11,8 @@
     "approach": {
       "standoffRadii": 25,
       "standoff": 0.7,
-      "tolerance": 0.4
+      "tolerance": 0.4,
+      "tangentialMax": 60
     }
   },
   "assemblies": {

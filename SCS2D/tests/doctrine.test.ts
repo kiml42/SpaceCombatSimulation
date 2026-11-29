@@ -537,13 +537,13 @@ describe("how a craft closes on its band", () => {
     const MIN = 300;
     const MAX = 350;
 
-    /** The gap to a stationary mark, once a second, as a corvette closes from 1500 m. */
+    /** The gap to a stationary mark, once a second, as a corvette closes from 1500 m to rest at its band. */
     function closing(approach: Partial<Doctrine["approach"]>, seconds = 60): number[] {
         const mover: Blueprint = {
             ...CORVETTE,
             doctrine: {
                 targeting: { ...DEFAULT_DOCTRINE.targeting, ...CORVETTE.doctrine?.targeting },
-                approach: { ...DEFAULT_DOCTRINE.approach, ...CORVETTE.doctrine?.approach, ...approach },
+                approach: { ...DEFAULT_DOCTRINE.approach, ...CORVETTE.doctrine?.approach, tangentialMin: 0, tangentialMax: 0, ...approach },
             },
         };
         // Something to close on that stays put: an engine it never uses, and no

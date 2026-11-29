@@ -282,7 +282,8 @@
           "standoff": 0.7,
           "tolerance": 0.6,
           "ramRadii": 60,
-          "ramArmed": 0.5
+          "ramArmed": 0.5,
+          "tangentialMax": 60
         }
       },
       "assemblies": {
@@ -432,7 +433,8 @@
           "standoffRadii": 100,
           "escortMinRadii": 1.2,
           "tolerance": 0.4,
-          "ramRadii": 30
+          "ramRadii": 30,
+          "tangentialMax": 60
         }
       },
       "assemblies": {
