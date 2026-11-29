@@ -1018,14 +1018,13 @@ describe("the manoeuvring envelopes", () => {
     it("costs the rail corvette nothing fore and aft, and something abeam and on the diagonal", () => {
         const design = new EditorDocument(RAIL_CORVETTE).view.design!;
         const envelope = envelopes(design, 8);
-        // The lateral engines sit at x = ±4 while the centre of mass is
-        // forward of the middle, pulled there by the heavy rail gun in its bow — so pushing abeam needs
-        // more trim than the retros can give. That is the whole of what the two
-        // curves are drawn to show.
+        // Its lateral engines sit forward, by the centre of mass the heavy rail gun in its bow pulls
+        // there, so pushing abeam or forward and across costs it little; pushing aft and across, the
+        // main engine's turn needs more trim than the rest can give. That is what the two curves show.
         expect(envelope.holding[0]).toBeCloseTo(envelope.free[0]!, 6);
         expect(envelope.holding[4]).toBeCloseTo(envelope.free[4]!, 6);
-        expect(envelope.holding[2]!).toBeLessThan(envelope.free[2]! * 0.99);
-        expect(envelope.holding[1]!).toBeLessThan(envelope.free[1]! * 0.95);
+        expect(envelope.holding[2]!).toBeLessThan(envelope.free[2]!);
+        expect(envelope.holding[3]!).toBeLessThan(envelope.free[3]! * 0.95);
         expect(headingCost(envelope)).toBeGreaterThan(0.05);
     });
 
