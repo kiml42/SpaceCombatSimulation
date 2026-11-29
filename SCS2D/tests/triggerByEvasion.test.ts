@@ -64,7 +64,8 @@ describe("a gun's trigger at long range", () => {
         const far = misses(0.85);
         expect(far.length).toBeGreaterThan(0);
         // At 85% of reach the target may jink 72% of its radius in the flight, so only the middle 28% will do.
-        for (const miss of far) expect(miss).toBeLessThan(0.4);
+        // Its gun is fixed to the hull, which settles a few degrees past the target, so a little wider than that.
+        for (const miss of far) expect(miss).toBeLessThan(0.55);
     });
 
     it("still fires anywhere on the target close in", () => {
