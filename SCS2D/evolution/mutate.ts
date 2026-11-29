@@ -239,7 +239,6 @@ const AVOIDANCE_FIELDS: readonly string[] = [
     "rockMargin",
     "dodgeSpeed",
     "evasion",
-    "evasionRadii",
     "evasionHold",
 ];
 
@@ -1274,7 +1273,6 @@ const STEP_SCALE: Readonly<Record<string, number>> = {
     escortCrowding: 10,
     spinResist: 1,
     evasion: 10,
-    evasionRadii: 1,
     evasionHold: 1,
 };
 

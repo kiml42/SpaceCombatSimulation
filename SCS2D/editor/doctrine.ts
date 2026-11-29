@@ -233,19 +233,13 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "evasion",
         label: "evades at",
-        hint: "How fast it evades while an enemy gun is aimed at it, metres per second, making for points round that gun so its lead is stale when its rounds arrive. Zero flies straight",
+        hint: "How fast it may go across the line of an enemy gun aimed at it, pushing sideways one way and then another so the gun's lead is stale when its rounds arrive, metres per second. Zero flies straight",
         step: 5,
-    },
-    {
-        field: "evasionRadii",
-        label: "evades round by",
-        hint: "How far round the enemy each point it evades to lies, in its own radii",
-        step: 0.5,
     },
     {
         field: "evasionHold",
         label: "pushes sideways for",
-        hint: "Instead of making for points, how long it pushes sideways flat out before choosing a way again, in flight times of the gun aimed at it. Zero makes for points",
+        hint: "How long it holds each sideways push before choosing a way again, in flight times of the gun aimed at it",
         step: 0.5,
     },
     {
@@ -929,7 +923,6 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                     entry("approach", "orbitWeight"),
                     entry("approach", "dodgeSpeed", { shown: (v) => v.approach.separation > 0 }),
                     entry("approach", "evasion"),
-                    entry("approach", "evasionRadii", { shown: (v) => v.approach.evasion > 0 && !(v.approach.evasionHold > 0) }),
                     entry("approach", "evasionHold", { shown: (v) => v.approach.evasion > 0 }),
                 ],
             },

@@ -820,24 +820,18 @@ export class Ships {
     readonly padReach: number[] = [];
     /** What each ship's heaviest dodge this step is from, or -1; and how far off it wants that, centre to centre, m. */
     readonly dodgingFrom: number[] = [];
-    /** The sideways speed each is making for its evasion point at, across the line of an enemy gun aimed at it, m/s; signed (`evade`). */
+    /** How much more speed each asks for across the line of an enemy gun aimed at it, m/s; signed (`evade`). */
     readonly evadeSpeed: number[] = [];
-    /** The step each draws its next evasion point at, if it has not reached this one. */
+    /** The step each chooses which way to push next at (`evade`). */
     readonly evadeUntil: number[] = [];
-    /**
-     * The ship each is evading round to a point from, or -1 (`evade`): the
-     * point lies `evadeBearing` round from it, as it bore when drawn, and
-     * `evadeArc` m off along the arc at its range then, signed anticlockwise.
-     */
+    /** The ship each is evading, or -1 (`evade`). */
     readonly evadeFrom: number[] = [];
-    readonly evadeBearing: number[] = [];
-    readonly evadeArc: number[] = [];
-    /** Which way across the line of fire each is pushing, pushing sideways (`approach.evasionHold`): +1 anticlockwise round the gun, -1, or 0 for neither. */
+    /** Which way across the line of fire each is pushing (`evade`): +1 anticlockwise round the gun, -1, or 0 for neither. */
     readonly evadeSide: number[] = [];
-    /** Where each is evading to, world frame, m; NaN for nowhere. For the view. */
+    /** Where each one's push puts it a flight of the gun's rounds from now, world frame, m; NaN for nowhere. For the view. */
     readonly evadeX: number[] = [];
     readonly evadeY: number[] = [];
-    /** Where the step to that starts, world frame, m: pushing sideways, where the gun expects it; NaN for the ship itself. For the view. */
+    /** Where the gun expects it then, world frame, m; NaN for nowhere. For the view. */
     readonly evadeFromX: number[] = [];
     readonly evadeFromY: number[] = [];
     readonly dodgingRoom: number[] = [];
@@ -1720,8 +1714,6 @@ export class Ships {
         this.evadeSpeed.push(0);
         this.evadeUntil.push(0);
         this.evadeFrom.push(-1);
-        this.evadeBearing.push(0);
-        this.evadeArc.push(0);
         this.evadeSide.push(0);
         this.evadeX.push(NaN);
         this.evadeY.push(NaN);

@@ -3618,10 +3618,9 @@ const EVADE_MARK_PX = 4;
 const EVADE_HEAD_PX = 6;
 
 /**
- * The sideways step a ship is evading by, in the danger colour: an arrow from
- * its middle to the point it is making for, marked with a diamond; or,
- * pushing sideways, from where the gun expects it a flight from now, ringed,
- * to where its push puts it instead.
+ * The sideways step a ship is evading by, in the danger colour: from where the
+ * gun aimed at it expects it a flight from now, ringed, an arrow to where its
+ * push puts it instead, marked with a diamond.
  */
 function drawEvading(ctx: CanvasRenderingContext2D, ship: ShipView, x: number, y: number, metresToPx: number): void {
     // From where the gun expects it, where there is such a place; else from where it is.

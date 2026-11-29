@@ -354,20 +354,14 @@ export interface Approach {
      */
     readonly dodgeSpeed: number;
     /**
-     * Whether it evades a gun aimed at it, and how fast, m/s: above zero, it
-     * makes for points round that gun (`evasionRadii`), speeding up and
-     * slowing down all the way so the gun's lead is stale when its rounds
-     * arrive, and no faster than this. Zero flies as straight as its orders say.
+     * Whether it evades a gun aimed at it, and how fast across that gun's line
+     * it may go doing so, m/s: above zero, it pushes across the line flat out
+     * on the thrusters it has where it faces, one way and then another, so the
+     * gun's lead is stale when its rounds arrive. Zero flies as straight as its
+     * orders say.
      */
     readonly evasion: number;
-    /** How far round the enemy each evasion point lies, in its own radii; never under a quarter. */
-    readonly evasionRadii: number;
-    /**
-     * How long it holds each sideways push, in flight times of the gun aimed
-     * at it, evading by pushing across the line of fire flat out rather than
-     * by making for points: each push lasts from this to twice this. Zero
-     * evades to points.
-     */
+    /** How long it holds each sideways push, in flight times of the gun aimed at it: each lasts from this to twice this. */
     readonly evasionHold: number;
     /**
      * How quickly it tries to correct a velocity error, seconds: the pilot asks
@@ -686,8 +680,7 @@ export const DEFAULT_DOCTRINE: Doctrine = {
         chargeReserve: 0.25,
         dodgeSpeed: 60,
         evasion: 0,
-        evasionRadii: 1,
-        evasionHold: 0,
+        evasionHold: 1,
         responseTime: 2,
         spinResist: 0,
         tolerance: 0.2,
@@ -933,7 +926,6 @@ export const APPROACH_FIELDS: readonly (keyof Approach)[] = [
     "avoidHorizon",
     "dodgeSpeed",
     "evasion",
-    "evasionRadii",
     "evasionHold",
     "responseTime",
     "spinResist",
@@ -986,7 +978,6 @@ export const NON_NEGATIVE_FIELDS: readonly string[] = [
     "escortCrowding",
     "guardRange",
     "evasion",
-    "evasionRadii",
     "evasionHold",
     "ramSelectiveFuel",
     "escortInner",

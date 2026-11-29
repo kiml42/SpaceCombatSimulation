@@ -103,10 +103,10 @@ export interface ShipView {
     viaY?: number;
     destX?: number;
     destY?: number;
-    /** The point it is evading to, round the gun aimed at it (`approach.evasionRadii`), world frame; absent for none. */
+    /** Where its sideways push puts it a flight of the gun's rounds from now (`approach.evasion`), world frame; absent for none. */
     evadeX?: number;
     evadeY?: number;
-    /** Where the step to it starts, world frame: where the gun expects it, pushing sideways; absent for the ship itself. */
+    /** Where the gun expects it then, world frame; absent for none. */
     evadeFromX?: number;
     evadeFromY?: number;
     /** Metal and fuel its robots have brought in from rock and wreckage, kg, all battle; absent for none. */
