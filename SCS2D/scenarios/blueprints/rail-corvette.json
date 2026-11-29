@@ -13,10 +13,10 @@
     "approach": {
       "standoffRadii": 30,
       "standoff": 0.7,
+      "evasion": 30,
       "tolerance": 0.6,
       "ramRadii": 60,
-      "ramArmed": 0.5,
-      "evasion": 30
+      "ramArmed": 0.5
     }
   },
   "assemblies": {
@@ -39,8 +39,8 @@
         {
           "id": 14,
           "kind": "generator",
-          "x": 0,
-          "y": -2.5,
+          "x": 8.5,
+          "y": -3.5,
           "length": 4,
           "width": 3,
           "reinforcement": 1
@@ -57,8 +57,8 @@
         {
           "id": 11,
           "use": "lateral",
-          "x": 0,
-          "y": 0
+          "x": 9,
+          "y": -1
         },
         {
           "id": 12,
@@ -69,8 +69,8 @@
         {
           "id": 13,
           "kind": "engine",
-          "x": 2,
-          "y": -2.5,
+          "x": 10.5,
+          "y": -3.5,
           "angle": 0,
           "length": 1,
           "width": 3,

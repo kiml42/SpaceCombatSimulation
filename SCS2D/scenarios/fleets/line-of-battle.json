@@ -631,7 +631,7 @@
           "ramRadii": 1000,
           "ramArmed": 0.5,
           "refuelBelow": 0.5,
-          "tangentialMin": 20,
+          "tangentialMin": 10,
           "tangentialMax": 60
         }
       },
