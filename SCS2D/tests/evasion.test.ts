@@ -28,6 +28,7 @@ interface Evading {
     evadeAx: readonly number[];
     evadeAy: readonly number[];
     pilotAx: readonly number[];
+    pilotAy: readonly number[];
 }
 
 describe("evasive manoeuvres", () => {
