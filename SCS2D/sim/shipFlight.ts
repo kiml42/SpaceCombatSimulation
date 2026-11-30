@@ -1305,16 +1305,19 @@ export function hold(
     urge(ships, weight, vx, vy);
 }
 
+/** The share of its pull a turn at the band's edge may take for a craft to plan on circling there. */
+const CIRCLE_MARGIN = 0.5;
+
 /**
  * Attack on the move, for a doctrine that wants sideways speed: hold it
  * between `tangentialMin` and `tangentialMax` relative to the target, going
  * round whichever way it already is, since that costs the least.
  *
- * Out past the band it flies the line that grazes a circle at the band's
- * inner edge, so it comes in aiming to miss and its speed is sideways by the
- * time it is in range; it may close faster than that far out, no faster
- * than it can slow to it by the band. In the band it circles if it has the
- * speed and its thrust can hold the turn at it, closing no further inside
+ * Out past the band it comes in, no faster than it can slow by the band to
+ * the speed it means to pass at, changing its sideways speed only as far as
+ * it must to meet the band with one in its band: the least change, so a
+ * doctrine whose band starts at nought keeps what it has. In the band it circles if it has
+ * the speed and its thrust can hold the turn at it, closing no further inside
  * the inner edge; otherwise it carries on through on a pass. Out past the
  * band on the far side, the same line points it back, which is a turn onto
  * its mains for the next pass.
@@ -1359,12 +1362,24 @@ export function pass(
     let wantY = 0;
     if (range > maxRange) ships.running[i] = 1;
     if (out > 0) {
+        // Sideways, only as much change as it takes to meet the band's edge with a speed in its band: on a
+        // straight line sideways speed grows as range shrinks, so what it has now meets the edge
+        // `range / maxRange` times as fast.
+        const k = maxRange / range;
+        const sideways = clamp(across * side, lo * k, hi * k);
+        // In, as fast as it can slow from by the band to crossing its edge as fast as a line grazing the
+        // inner edge would; or, if it will circle at the speed it meets the band with, no faster than it
+        // can stop from across the band.
         const brake = approach.brake * accelerationAlong(ships, bodies, i, b, -ux, -uy, facing);
-        const fly = max(arrive, min(approachSpeed, sqrt(arrive * arrive + 2 * brake * max(0, range - maxRange))));
-        const graze = min(1, inner / range);
-        const straight = sqrt(1 - graze * graze);
-        wantX += (ux * straight + tx * graze) * fly * out;
-        wantY += (uy * straight + ty * graze) * fly * out;
+        const edge = min(1, inner / maxRange);
+        const grazing = arrive * sqrt(1 - edge * edge);
+        const meets = sideways / k;
+        const pull = approach.accelerate * accelerationAlong(ships, bodies, i, b, ux, uy, facing);
+        const circles = (meets * meets) / maxRange <= CIRCLE_MARGIN * pull;
+        const arriveIn = circles ? min(grazing, sqrt(2 * brake * max(0, maxRange - inner))) : grazing;
+        const inward = max(arriveIn, min(approachSpeed, sqrt(arriveIn * arriveIn + 2 * brake * max(0, range - maxRange))));
+        wantX += (ux * inward + tx * sideways) * out;
+        wantY += (uy * inward + ty * sideways) * out;
     }
     if (out < 1) {
         // Circles only once it has the speed. Short of it, it carries on through

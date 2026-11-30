@@ -445,7 +445,7 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "tangentialMin",
         label: "passes at least",
-        hint: "The least sideways speed it keeps relative to what it is attacking, metres per second. Above 0 it comes in aiming to miss, at the inner edge of its band, and circles if its thrust can hold the turn or makes passes if it cannot. 0 for both comes to rest at its band",
+        hint: "The least sideways speed it keeps relative to what it is attacking, metres per second. Above 0 it comes in aiming to miss, at least that fast sideways when it reaches its band, and circles if its thrust can hold the turn or makes passes if it cannot. 0 for both comes to rest at its band",
         step: 5,
     },
     {
