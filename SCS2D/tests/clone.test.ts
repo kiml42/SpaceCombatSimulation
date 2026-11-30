@@ -3,14 +3,11 @@ import { checksumWorld } from "../sim/checksum.js";
 import type { Battle } from "../scenarios/types.js";
 import { cloneBattle } from "../scenarios/clone.js";
 import { isFixed } from "../sim/fixed.js";
-import { duel } from "../scenarios/duel.js";
+import { BEAM_DUEL, LANCE_DUEL, RAIL_DUEL, duel } from "../scenarios/duel.js";
 import { binary } from "../scenarios/binary.js";
 import { kernels } from "../scenarios/kernels.js";
 import { asteroidField } from "../scenarios/asteroidField.js";
 import { mining } from "../scenarios/mining.js";
-import { beamDuel } from "../scenarios/beamDuel.js";
-import { railDuel } from "../scenarios/railDuel.js";
-import { lanceDuel } from "../scenarios/lanceDuel.js";
 import { starWars } from "../scenarios/starWars.js";
 import { swarm } from "../scenarios/swarm.js";
 import { torpedoes } from "../scenarios/torpedoes.js";
@@ -38,9 +35,9 @@ const SCENES: Record<string, () => Battle> = {
     kernels: () => kernels(SEED),
     asteroidField: () => asteroidField(SEED),
     mining: () => mining(SEED),
-    beamDuel: () => beamDuel(SEED),
-    railDuel: () => railDuel(SEED),
-    lanceDuel: () => lanceDuel(SEED),
+    beamDuel: () => duel(SEED, BEAM_DUEL),
+    railDuel: () => duel(SEED, RAIL_DUEL),
+    lanceDuel: () => duel(SEED, LANCE_DUEL),
     starWars: () => starWars(SEED),
     swarm: () => swarm(SEED),
     torpedoes: () => torpedoes(SEED),

@@ -13,17 +13,14 @@ import {
     type WellSpec,
 } from "../../sim/index.js";
 import { BEAM_CORVETTE, GUN_PLATFORM, RAIL_CORVETTE, SHAPED_TORPEDO, TORPEDO } from "../../scenarios/blueprints.js";
-import { duel } from "../../scenarios/duel.js";
+import { BEAM_DUEL, LANCE_DUEL, RAIL_DUEL, duel, type DuelVariant } from "../../scenarios/duel.js";
 import { binary } from "../../scenarios/binary.js";
 import { kernels } from "../../scenarios/kernels.js";
 import { asteroidField } from "../../scenarios/asteroidField.js";
 import { mining } from "../../scenarios/mining.js";
 import { rivalMines } from "../../scenarios/rivalMines.js";
 import type { Battle } from "../../scenarios/types.js";
-import { beamDuel } from "../../scenarios/beamDuel.js";
-import { railDuel } from "../../scenarios/railDuel.js";
 import { armour } from "../../scenarios/armour.js";
-import { lanceDuel } from "../../scenarios/lanceDuel.js";
 import { soloOrdering } from "../../scenarios/ordering.js";
 import { hooked } from "../../scenarios/hooked.js";
 import { salvageRun } from "../../scenarios/salvage.js";
@@ -331,19 +328,9 @@ function describeBattle(run: Battle): string {
     );
 }
 
-export function duelScenario(seed = 20260905): ScenarioRun {
-    const run = duel(seed);
-    return {
-        step: () => run.step(),
-        checksum: () =>
-            checksumDamage(run.ships.damage, checksumBeams(run.beams, checksumProjectiles(run.projectiles, checksumWorld(run.world)))),
-        describe: () => describeBattle(run),
-    };
-}
-
-/** The duel with rail guns on the corvettes: what pins a rail gun's charging, flight and hits. */
-export function railDuelScenario(seed = 20260905): ScenarioRun {
-    const run = railDuel(seed);
+/** Each variant pins its weapon: a rail gun's charging and flight, a lance's charging, leaking, pulse and kick. */
+export function duelScenario(variant?: DuelVariant, seed = 20260905): ScenarioRun {
+    const run = duel(seed, variant);
     return {
         step: () => run.step(),
         checksum: () =>
@@ -355,17 +342,6 @@ export function railDuelScenario(seed = 20260905): ScenarioRun {
 /** One corvette of each kind against the Gun Platform reinforced 6: what pins armour plating against each weapon. */
 export function armourScenario(corvette: number, seed = 20260905): ScenarioRun {
     const run = armour(seed, corvette);
-    return {
-        step: () => run.step(),
-        checksum: () =>
-            checksumDamage(run.ships.damage, checksumBeams(run.beams, checksumProjectiles(run.projectiles, checksumWorld(run.world)))),
-        describe: () => describeBattle(run),
-    };
-}
-
-/** The duel with plasma lances: what pins a lance's charging, leaking, pulse and kick. */
-export function lanceDuelScenario(seed = 20260905): ScenarioRun {
-    const run = lanceDuel(seed);
     return {
         step: () => run.step(),
         checksum: () =>
@@ -423,16 +399,6 @@ export function rivalMinesScenario(seed = 20260905): ScenarioRun {
     return {
         step: () => run.step(),
         checksum: () => checksumDamage(run.ships.damage, checksumWorld(run.world)),
-        describe: () => describeBattle(run),
-    };
-}
-
-export function beamDuelScenario(seed = 20260905): ScenarioRun {
-    const run = beamDuel(seed);
-    return {
-        step: () => run.step(),
-        checksum: () =>
-            checksumDamage(run.ships.damage, checksumBeams(run.beams, checksumProjectiles(run.projectiles, checksumWorld(run.world)))),
         describe: () => describeBattle(run),
     };
 }
@@ -709,13 +675,13 @@ export const SCENARIOS = {
     tumble: worldScenario(() => tumbleScenario(), 5_000),
     gunnery: { steps: 3_000, build: () => gunneryScenario() },
     duel: { steps: 3_000, build: () => duelScenario() },
-    railDuel: { steps: 3_000, build: () => railDuelScenario() },
+    railDuel: { steps: 3_000, build: () => duelScenario(RAIL_DUEL) },
     armourCorvettes: { steps: 3_000, build: () => armourScenario(0) },
     armourBeamCorvettes: { steps: 3_000, build: () => armourScenario(1) },
     armourRailCorvettes: { steps: 3_000, build: () => armourScenario(2) },
     armourLanceCorvettes: { steps: 3_000, build: () => armourScenario(3) },
-    lanceDuel: { steps: 3_000, build: () => lanceDuelScenario() },
-    beamDuel: { steps: 3_000, build: () => beamDuelScenario() },
+    lanceDuel: { steps: 3_000, build: () => duelScenario(LANCE_DUEL) },
+    beamDuel: { steps: 3_000, build: () => duelScenario(BEAM_DUEL) },
     binary: { steps: 3_000, build: () => binaryScenario() },
     kernels: { steps: 6_000, build: () => kernelsScenario() },
     asteroidField: { steps: 6_000, build: () => asteroidFieldScenario() },
