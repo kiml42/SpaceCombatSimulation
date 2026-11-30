@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { capture, Snapshot } from "../sim/index.js";
-import { duel } from "../scenarios/duel.js";
+import { RAIL_DUEL, duel } from "../scenarios/duel.js";
 import { beamVGun } from "../scenarios/beamVGun.js";
-import { railDuel } from "../scenarios/railDuel.js";
 
 /** What a battle tells the renderer about how loaded each gun is. */
 
@@ -50,7 +49,7 @@ describe("a gun’s load in battle", () => {
     });
 
     it("shows a rail gun reloading until its bank holds a volley", () => {
-        const battle = railDuel();
+        const battle = duel(undefined, RAIL_DUEL);
         const snapshot = new Snapshot();
         let charging = 0;
         for (let step = 0; step < 1500; step++) {
