@@ -11,7 +11,8 @@
       "standoffRadii": 100,
       "escortMinRadii": 1.2,
       "tolerance": 0.4,
-      "ramRadii": 30
+      "ramRadii": 30,
+      "tangentialMax": 60
     }
   },
   "assemblies": {

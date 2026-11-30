@@ -58,16 +58,19 @@ function fly(blueprint: Blueprint, seconds: number): { off: number; burning: boo
     return out;
 }
 
+/** Coming to rest at its band rather than passing, which is what these turns are about. */
+const AT_REST = { tangentialMin: 0, tangentialMax: 0 };
+
 describe("turning to burn", () => {
     it("never happens at a burn weight of zero", () => {
-        const track = fly(withApproach(BROADSIDE, { burnWeight: 0 }), 20);
+        const track = fly(withApproach(BROADSIDE, { ...AT_REST, burnWeight: 0 }), 20);
         expect(track.some((t) => t.burning)).toBe(false);
         expect(Math.abs(track.at(-1)!.off - Math.PI / 2)).toBeLessThan(deg(10));
     });
 
     it("turns the Broadside bow on to close, and beam on once it is going fast enough", () => {
         // Long enough to close, flip to brake on its mains and settle in the band.
-        const track = fly(withApproach(BROADSIDE, { burnWeight: 4, approachSpeed: 150 }), 60);
+        const track = fly(withApproach(BROADSIDE, { ...AT_REST, burnWeight: 4, approachSpeed: 150 }), 60);
         expect(track[0]!.burning).toBe(true);
         expect(Math.abs(track[1]!.off)).toBeLessThan(deg(10));
         const last = track.at(-1)!;
@@ -76,7 +79,7 @@ describe("turning to burn", () => {
     });
 
     it("holds the guns on target against the same push when it is told to mind its range more", () => {
-        const track = fly(withApproach(BROADSIDE, { burnWeight: 4, approachSpeed: 150, rangeHold: 100 }), 10);
+        const track = fly(withApproach(BROADSIDE, { ...AT_REST, burnWeight: 4, approachSpeed: 150, rangeHold: 100 }), 10);
         expect(track.some((t) => t.burning)).toBe(false);
     });
 
@@ -84,7 +87,7 @@ describe("turning to burn", () => {
         // Settled in its band, with a core coming up from astern, just off its
         // track, to pass at 13 s: too soon for a turn onto its mains to pay.
         const run = makeBattle({ seed: 4 }, (ships, world) => {
-            const design = compileBlueprint(withApproach(BROADSIDE, { burnWeight: 4 }));
+            const design = compileBlueprint(withApproach(BROADSIDE, { ...AT_REST, burnWeight: 4 }));
             const mine = ships.spawn(world, { design, x: 0, y: 0, angle: Math.PI / 2, team: 0 });
             const them = ships.spawn(world, { design: compileBlueprint(BARE_CORE), x: 500, y: 0, team: 1 });
             ships.spawn(world, { design: compileBlueprint(BARE_CORE), x: 10, y: -1300, vy: 100, team: 0 });
