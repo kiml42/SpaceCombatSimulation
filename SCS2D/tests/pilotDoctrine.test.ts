@@ -64,10 +64,13 @@ describe("a pilot's own doctrine", () => {
 });
 
 describe("resisting spin", () => {
-    /** The fastest a Dinky that turns only one way spins over `seconds`, flying at a core 3 km off. */
+    /**
+     * The fastest a Dinky that turns only one way spins over `seconds`, flying at a core 3 km off, on a band of
+     * passes so it has a sideways speed to build on the way.
+     */
     function fastestSpin(spinResist: number, seconds: number): number {
         const run = makeBattle({ seed: 4 }, (ships, world) => {
-            const design = compileBlueprint(withApproach(DINKY, { spinResist }));
+            const design = compileBlueprint(withApproach(DINKY, { spinResist, tangentialMin: 60, tangentialMax: 100 }));
             const mine = ships.spawn(world, { design, x: 0, y: 0, team: 0 });
             const them = ships.spawn(world, { design: compileBlueprint(BARE_CORE), x: 3000, y: 0, team: 1 });
             const b = world.bodies.indexOf(ships.body(mine));

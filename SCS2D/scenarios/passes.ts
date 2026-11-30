@@ -36,7 +36,9 @@ export function passes(seed = 20261012): Battle {
 const PASS_MIN = 60;
 const PASS_MAX = 100;
 
-/** A Dinky at its own pass speeds, slow enough that its thrust can hold the turn, circles. */
-export function circling(seed = 20261012): Battle {
-    return onTheMove(seed, DINKY);
+/** A Dinky at its own pass speeds, or with `tangentialMin` the least of them, slow enough that its thrust can hold the turn, circles. */
+export function circling(seed = 20261012, tangentialMin?: number): Battle {
+    if (tangentialMin === undefined) return onTheMove(seed, DINKY);
+    const doctrine = compileBlueprint(DINKY).doctrine;
+    return onTheMove(seed, { ...DINKY, doctrine: { ...doctrine, approach: { ...doctrine.approach, tangentialMin } } });
 }
