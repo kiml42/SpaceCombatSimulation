@@ -634,7 +634,7 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
               shows it: a Y-Wing over a thin deck beside a thick block, a Dinky in formation between
               its plumes.
             - **Seen best under `LIGHTS.eclipse`**, a dim, cold sun and no ambient at all, so a ship is a
-              dark shape lit mostly by its own engines, guns and the hits on it: Beam Duel for beams, Torch
+              dark shape lit mostly by its own engines, guns and the hits on it: the Duel's Beams for beams, Torch
               Run for plumes and Broadside for guns are seen in it.
             - **Never lit**: gauges, icons, names, selection, orders and arcs, as with the battle's light.
         3. **What is left** — shadows from dynamic lights (#834) and decals placed in the editor

@@ -1,11 +1,8 @@
 import type { Battle } from "./types.js";
 import { LIGHTS, lit } from "./lights.js";
-import { duel } from "./duel.js";
-import { railDuel } from "./railDuel.js";
+import { DUEL_VARIANTS, duel } from "./duel.js";
 import { LONG_RANGE_VARIANTS, longRange } from "./longRange.js";
-import { lanceDuel } from "./lanceDuel.js";
 import { armour, ARMOUR_ATTACKERS, ARMOUR_LEVELS } from "./armour.js";
-import { beamDuel } from "./beamDuel.js";
 import { swarm } from "./swarm.js";
 import { torpedoes } from "./torpedoes.js";
 import { torpedoBoat } from "./torpedoBoat.js";
@@ -49,15 +46,17 @@ export interface Scene {
 
 /** The battles a viewer offers, by name, in the order it lists them, each in a light of its own. */
 export const SCENES: readonly Scene[] = [
-    { name: "Duel", create: () => lit(duel(SCENE_SEED), LIGHTS.daylight) },
-    { name: "Beam Duel", create: () => lit(beamDuel(SCENE_SEED), LIGHTS.eclipse) },
-    { name: "Rail Duel", create: () => lit(railDuel(SCENE_SEED), LIGHTS.blueGiant) },
+    {
+        name: "Duel",
+        variants: DUEL_VARIANTS.map((v) => v.name),
+        create: (variant = 0) =>
+            lit(duel(SCENE_SEED, DUEL_VARIANTS[variant]), [LIGHTS.daylight, LIGHTS.eclipse, LIGHTS.blueGiant, LIGHTS.redDwarf][variant]!),
+    },
     {
         name: "Long Range",
         variants: LONG_RANGE_VARIANTS.map(([name]) => name),
         create: (variant = 0) => lit(longRange(SCENE_SEED, variant), LIGHTS.violet),
     },
-    { name: "Lance Duel", create: () => lit(lanceDuel(SCENE_SEED), LIGHTS.redDwarf) },
     {
         name: "Armour",
         // Each attacker against the Gun Platform's plating, at each reinforcement from none to extreme.

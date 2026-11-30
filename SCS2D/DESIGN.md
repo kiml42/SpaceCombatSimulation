@@ -757,7 +757,7 @@ inside any one file is not contiguous.
   half a hull gun's weight. The Rail Corvette is the Corvette with its bow gun a rail gun, generators and
   batteries along its sides to feed it, and the Rail Gunship the Gunship with its bow gun one too, charged
   from a generator aft and batteries in its outriggers, fighting from far out; each has the shortest
-  extension that filled its bank when its bore was held to its opening. The Rail Duel is the Duel with those in place of its
+  extension that filled its bank when its bore was held to its opening. The Duel's Rail guns variant has those in place of its
   ships.
   **A plasma lance** (`plasmaLance`) is a module of its own, a hull beam on fuel: the same block and
   outlet and the laws that size them (`isHullBeam`), with two prongs between which a field throws a pulse of
@@ -788,7 +788,7 @@ inside any one file is not contiguous.
   between ready and not. The Lance Corvette is the Corvette with its bow gun a lance charged only on
   target, holding a bigger ship in its sights long enough, and the Lance Gunship the Gunship with a heavy
   one kept ready to strike a small ship the moment it bears; both close to knife range. The
-  Lance Duel sets two Lance Corvettes against a Lance Gunship, head on and at rest 1.2 km apart.
+  Duel's Lances variant sets two Lance Corvettes against a Lance Gunship, head on and at rest 1.2 km apart.
   **A warhead** (`warhead`, `sim/warheads.ts`) is a weapon that fires by blowing itself apart. It is a tank:
   its walls are its casing and the fuel it holds is its charge, at a drain priority below any tank's
   (`WARHEAD_DRAIN_PRIORITY`), so its ship burns it only once every other tank on its piece is dry, refuelling
