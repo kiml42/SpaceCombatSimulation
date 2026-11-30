@@ -1897,8 +1897,9 @@ export function avoid(
         if (ob < 0 || ob === b || bodies.ghost[ob] === 1 || !ships.meets(b, ob)) continue;
         // Wreckage lodged on the rock it closes on is part of that rock, for its robots to clear.
         if (hulksOnly && !neighbour && ob === flyingBody) continue;
-        // Coming in to grip or land, it is among rocks on purpose, and keeps clear of them as of anything.
-        const rock = ships.rockFlag[t] === 1 && !hulksOnly && !landing;
+        // Coming in to grip, it is among rocks on purpose, and keeps clear of them as of anything. Landing,
+        // only the rock its carrier is moored to (`under`, passed over below): any other is in its way.
+        const rock = ships.rockFlag[t] === 1 && !hulksOnly;
         // Landing, nothing riding the hull it lands on: a copy on its carrier's slipway is that hull.
         if ((ramming || rock || landing) && ob === flyingBody && !deck) continue;
         if (ob === under) continue;
