@@ -3632,8 +3632,9 @@ const NET_ACCELERATION = "#ffffff";
 /**
  * How a selected ship is moving and what its pilot is asking of it, all from
  * the ring round it outwards: its velocity against what it is fighting; the
- * acceleration it asks for in all, and, as a triangle off that, the part for
- * evading a gun aimed at it (red) and the rest; and the heading it points and
+ * acceleration its pilot asks for, other than evading, and, as a triangle off
+ * that, the part for evading a gun aimed at it (red) and the two together;
+ * and the heading it points and
  * the heading it wants, a filled and an outlined arrowhead on the ring.
  */
 function drawMotion(
@@ -3667,12 +3668,14 @@ function drawMotion(
         const nx = px + ex;
         const ny = py + ey;
         const net = Math.sqrt(nx * nx + ny * ny);
-        // Out along the whole of it, or along the pilot's part where the two cancel.
-        const along = net > 0 ? net : Math.sqrt(px * px + py * py);
-        const largest = Math.max(net, along, Math.sqrt(ex * ex + ey * ey));
+        // Out along the pilot's part, which changes smoothly, so the evasion's
+        // jumps swing only the net arrow; along the whole where there is no pilot's part.
+        const pilot = Math.sqrt(px * px + py * py);
+        const along = pilot > 0 ? pilot : net;
+        const largest = Math.max(net, pilot, Math.sqrt(ex * ex + ey * ey));
         if (largest * ACCELERATION_PX >= MOTION_MIN_PX && along > 0) {
-            const ux = (net > 0 ? nx : px) / along;
-            const uy = (net > 0 ? ny : py) / along;
+            const ux = (pilot > 0 ? px : nx) / along;
+            const uy = (pilot > 0 ? py : ny) / along;
             // One scale for all three, so the triangle closes.
             const scale = Math.min(ACCELERATION_PX, MOTION_MAX_PX / largest) / metresToPx;
             const baseX = ship.x + ux * ring;
