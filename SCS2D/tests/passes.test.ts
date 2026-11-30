@@ -17,7 +17,7 @@ interface Flown {
     sideways: number;
 }
 
-/** How the fighter in an on-the-move scenario flies from 40 s on. */
+/** How the fighter in an on-the-move scenario flies once it first reaches its band. */
 function fly(run: ReturnType<typeof passes>, seconds: number): Flown {
     const ships = run.ships;
     const bodies = run.world.bodies;
@@ -27,9 +27,9 @@ function fly(run: ReturnType<typeof passes>, seconds: number): Flown {
     let steps = 0;
     let sideways = 0;
     let closest = Infinity;
+    let arrived = false;
     for (let s = 1; s <= seconds * 60; s++) {
         run.step();
-        if (s < 40 * 60) continue;
         const f = bodies.indexOf(ships.body(1));
         const t = bodies.indexOf(ships.body(0));
         const dx = bodies.x[t]! - bodies.x[f]!;
@@ -38,6 +38,8 @@ function fly(run: ReturnType<typeof passes>, seconds: number): Flown {
         const order = effectiveOrder(ships, 1);
         if (order === undefined) continue;
         const band = { min: order.minRange, max: order.maxRange };
+        arrived ||= range <= band.max;
+        if (!arrived) continue;
         steps++;
         closest = Math.min(closest, range);
         const inside = range >= band.min && range <= band.max;
@@ -61,7 +63,7 @@ describe("attacking on the move", () => {
     it("circles when it can hold the turn, staying in its band", () => {
         const flown = fly(circling(), 100);
         expect(flown.inBand).toBeGreaterThan(0.8);
-        expect(flown.sideways).toBeGreaterThan(20);
+        expect(flown.sideways).toBeGreaterThan(DINKY.doctrine!.approach!.tangentialMin!);
     });
 });
 
