@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { compileBlueprint, DAMAGE_ENERGY_PER_KG, DEFAULT_DOCTRINE, type Blueprint } from "../sim/index.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { GUNSHIP } from "../scenarios/blueprints.js";
+import { longRange } from "../scenarios/longRange.js";
 
 /**
  * A Gunship keeping a sideways speed of up to `tangentialMax` m/s, and so evading within it, holding each push
@@ -41,6 +42,15 @@ describe("evasive manoeuvres", () => {
             // Zero, or nothing at all on a step nothing flew it.
             expect(ships.evadeAx[run.c] || 0).toBe(0);
             expect(ships.evadeAy[run.c] || 0).toBe(0);
+        }
+    });
+
+    it("does not evade with its pushes held for no time, whatever room its band has", () => {
+        const run = scene(60, 2000, 3, 0);
+        const ships = run.ships as unknown as Evading;
+        for (let s = 0; s < 10 * 60; s++) {
+            run.step();
+            expect(ships.evadeSpeed[run.c]).toBe(0);
         }
     });
 
@@ -127,5 +137,18 @@ describe("evasive manoeuvres", () => {
             // A step late at most: the gunner's control is looked at after the evader is flown.
             else if (s > 4 * 60) expect(ships.evadePush[run.c]).toBe(0);
         }
+    });
+
+    it("carries a Rail Corvette clear of rounds from ten kilometres that hit one not evading", () => {
+        const run = longRange(20260905, 0);
+        const bodies = run.world.bodies;
+        const hit = [false, false];
+        for (let s = 0; s < 200 * 60; s++) {
+            run.step();
+            for (let k = 0; k < run.credit.count; k++)
+                for (const i of [0, 1]) if (run.credit.victim[k] === bodies.indexOf(run.ships.body(i))) hit[i] = true;
+        }
+        // Blue evading, Red not.
+        expect(hit).toEqual([false, true]);
     });
 });

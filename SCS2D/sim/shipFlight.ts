@@ -558,8 +558,8 @@ const EVADE_REACH = 1.2;
  */
 function evade(ships: Ships, bodies: Bodies, i: number, b: number, dt: number, rng: Rng): boolean {
     const approach = ships.doctrines[i]!.approach;
-    // Room for a sideways speed to change in, or none to evade with.
-    if (!(approach.tangentialMax > approach.tangentialMin)) return false;
+    // Room for a sideways speed to change in, or none to evade with; and a push to hold, or none to make.
+    if (!(approach.tangentialMax > approach.tangentialMin) || !(approach.evasionHold > 0)) return false;
     let nearest = Infinity;
     let gunner = -1;
     let flight = 0;

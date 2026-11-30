@@ -457,7 +457,7 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "evasionHold",
         label: "pushes sideways for",
-        hint: "How long it holds each sideways push while evading before choosing a way again, in flight times of the gun aimed at it",
+        hint: "How long it holds each sideways push while evading before choosing a way again, in flight times of the gun aimed at it; 0 never evades",
         step: 0.5,
     },
     {

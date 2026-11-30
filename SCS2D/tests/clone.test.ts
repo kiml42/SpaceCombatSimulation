@@ -4,6 +4,7 @@ import type { Battle } from "../scenarios/types.js";
 import { cloneBattle } from "../scenarios/clone.js";
 import { isFixed } from "../sim/fixed.js";
 import { BEAM_DUEL, LANCE_DUEL, RAIL_DUEL, duel } from "../scenarios/duel.js";
+import { longRange } from "../scenarios/longRange.js";
 import { binary } from "../scenarios/binary.js";
 import { kernels } from "../scenarios/kernels.js";
 import { asteroidField } from "../scenarios/asteroidField.js";
@@ -37,6 +38,7 @@ const SCENES: Record<string, () => Battle> = {
     mining: () => mining(SEED),
     beamDuel: () => duel(SEED, BEAM_DUEL),
     railDuel: () => duel(SEED, RAIL_DUEL),
+    longRange: () => longRange(SEED),
     lanceDuel: () => duel(SEED, LANCE_DUEL),
     starWars: () => starWars(SEED),
     swarm: () => swarm(SEED),
