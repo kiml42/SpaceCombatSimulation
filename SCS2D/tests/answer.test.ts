@@ -21,7 +21,13 @@ const closingAt = (speed: number) =>
         ...CORVETTE,
         doctrine: {
             targeting: { ...DEFAULT_DOCTRINE.targeting, ...CORVETTE.doctrine?.targeting },
-            approach: { ...DEFAULT_DOCTRINE.approach, ...CORVETTE.doctrine?.approach, approachSpeed: speed, evasion: 0 },
+            approach: {
+                ...DEFAULT_DOCTRINE.approach,
+                ...CORVETTE.doctrine?.approach,
+                approachSpeed: speed,
+                tangentialMin: 0,
+                tangentialMax: 0,
+            },
         },
     });
 /** As near a mirror as the player wins: its Corvette closing a little faster than the enemy's. */

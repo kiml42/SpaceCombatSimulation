@@ -49,12 +49,12 @@ const byKind = (modules: ModuleSpec[]): ModuleSpec[] =>
  * The layouts under test, in the order the contenders are reported: the
  * control, the variable, and the assembled ship the control is a copy of.
  */
-/** The Corvette, not evading: a mark that weaved would turn the round-off this measures into chaos, as one that fought back would. */
+/** The Corvette, holding no sideways speed and so not evading: a mark that weaved would turn the round-off this measures into chaos, as one that fought back would. */
 const STILL_MARK: Blueprint = {
     ...CORVETTE,
     doctrine: {
         targeting: { ...DEFAULT_DOCTRINE.targeting, ...CORVETTE.doctrine?.targeting },
-        approach: { ...DEFAULT_DOCTRINE.approach, ...CORVETTE.doctrine?.approach, evasion: 0 },
+        approach: { ...DEFAULT_DOCTRINE.approach, ...CORVETTE.doctrine?.approach, tangentialMin: 0, tangentialMax: 0 },
     },
 };
 

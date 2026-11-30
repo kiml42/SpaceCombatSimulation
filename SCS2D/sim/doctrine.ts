@@ -354,15 +354,6 @@ export interface Approach {
      */
     readonly dodgeSpeed: number;
     /**
-     * Whether it evades a gun aimed at it, and how fast, m/s: above zero, it
-     * makes for points round that gun (`evasionRadii`), speeding up and
-     * slowing down all the way so the gun's lead is stale when its rounds
-     * arrive, and no faster than this. Zero flies as straight as its orders say.
-     */
-    readonly evasion: number;
-    /** How far round the enemy each evasion point lies, in its own radii; never under a quarter. */
-    readonly evasionRadii: number;
-    /**
      * How quickly it tries to correct a velocity error, seconds: the pilot asks
      * for the error over this long. Larger is gentler, and asks less of its
      * engines, so it also turns to burn less readily.
@@ -582,8 +573,17 @@ export interface Approach {
      * escort still close to rest.
      */
     readonly tangentialMin: number;
-    /** The most sideways speed it keeps on an attack, m/s; see `tangentialMin`. */
+    /**
+     * The most sideways speed it keeps on an attack, m/s; see `tangentialMin`.
+     * Above `tangentialMin`, the room between them is also what it evades a gun
+     * aimed at it in: it pushes across that gun's line flat out on the thrusters
+     * it has where it faces, one way and then another, its sideways speed
+     * leaning towards the middle of the band, so the gun's lead is stale when
+     * its rounds arrive.
+     */
     readonly tangentialMax: number;
+    /** How long it holds each sideways push evading, in flight times of the gun aimed at it: each lasts from this to twice this. */
+    readonly evasionHold: number;
 }
 
 /**
@@ -678,8 +678,6 @@ export const DEFAULT_DOCTRINE: Doctrine = {
         metalReserve: 0,
         chargeReserve: 0.25,
         dodgeSpeed: 60,
-        evasion: 0,
-        evasionRadii: 1,
         responseTime: 2,
         spinResist: 0,
         tolerance: 0.2,
@@ -713,6 +711,7 @@ export const DEFAULT_DOCTRINE: Doctrine = {
         hideSize: 1.5,
         tangentialMin: 0,
         tangentialMax: 0,
+        evasionHold: 1,
         rearmBelow: 0,
         repairBelow: 0.6,
         repairArmed: -1,
@@ -924,8 +923,6 @@ export const APPROACH_FIELDS: readonly (keyof Approach)[] = [
     "separationRadii",
     "avoidHorizon",
     "dodgeSpeed",
-    "evasion",
-    "evasionRadii",
     "responseTime",
     "spinResist",
     "tolerance",
@@ -962,6 +959,7 @@ export const APPROACH_FIELDS: readonly (keyof Approach)[] = [
     "launchCharge",
     "tangentialMin",
     "tangentialMax",
+    "evasionHold",
     "rockWeight",
     "clawSpeed",
     "tripWeight",
@@ -976,8 +974,7 @@ export const APPROACH_FIELDS: readonly (keyof Approach)[] = [
 export const NON_NEGATIVE_FIELDS: readonly string[] = [
     "escortCrowding",
     "guardRange",
-    "evasion",
-    "evasionRadii",
+    "evasionHold",
     "ramSelectiveFuel",
     "escortInner",
     "spinResist",

@@ -231,18 +231,6 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     },
     { field: "dodgeSpeed", label: "dodges at", hint: "The sideways speed it asks for to get out of the way, metres per second", step: 10 },
     {
-        field: "evasion",
-        label: "evades at",
-        hint: "How fast it evades while an enemy gun is aimed at it, metres per second, making for points round that gun so its lead is stale when its rounds arrive. Zero flies straight",
-        step: 5,
-    },
-    {
-        field: "evasionRadii",
-        label: "evades round by",
-        hint: "How far round the enemy each point it evades to lies, in its own radii",
-        step: 0.5,
-    },
-    {
         field: "responseTime",
         label: "responds in",
         hint: "How quickly it corrects its velocity, seconds: smaller asks its engines for more, and turns to burn more readily",
@@ -463,8 +451,14 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "tangentialMax",
         label: "passes at most",
-        hint: "The most sideways speed it keeps relative to what it is attacking, metres per second; 0 for both comes to rest at its band",
+        hint: "The most sideways speed it keeps relative to what it is attacking, metres per second; 0 for both comes to rest at its band. Above the least, it also evades a gun aimed at it within that room, pushing sideways one way and then another",
         step: 5,
+    },
+    {
+        field: "evasionHold",
+        label: "pushes sideways for",
+        hint: "How long it holds each sideways push while evading before choosing a way again, in flight times of the gun aimed at it",
+        step: 0.5,
     },
     {
         field: "ramArmed",
@@ -657,6 +651,7 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                         },
                     }),
                     entry("approach", "tangentialMax"),
+                    entry("approach", "evasionHold", { shown: (v) => v.approach.tangentialMax > v.approach.tangentialMin }),
                 ],
             },
             {
@@ -922,8 +917,6 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                     entry("approach", "rockMargin", { shown: (v) => v.approach.separation > 0 }),
                     entry("approach", "orbitWeight"),
                     entry("approach", "dodgeSpeed", { shown: (v) => v.approach.separation > 0 }),
-                    entry("approach", "evasion"),
-                    entry("approach", "evasionRadii", { shown: (v) => v.approach.evasion > 0 }),
                 ],
             },
         ],

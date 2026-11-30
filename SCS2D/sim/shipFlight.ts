@@ -529,40 +529,18 @@ const RAM_SPOT = { x: 0, y: 0 };
 /** How far past a gun's reach a ship still evades it, as a multiple of that reach: a little, since it may be closing. */
 const EVADE_REACH = 1.2;
 
-/** How long it makes for a point it has no push to reach before drawing another, seconds. */
-const EVADE_STUCK_TIME = 6;
-
-/** The least an evasion point lies round, in its own radii, whatever its doctrine says: a point at its own middle is no move. */
-const EVADE_MIN_RADII = 0.25;
-
 /**
- * What an evasion point's braking is planned on, as a multiple of the push the
- * hull has across the line of fire: braking late, it pushes flat out nearly all
- * the way and overshoots, which draws the next point, rather than easing in at
- * a speed a gun can lead. Measured against one and four in notes/evasion.md.
- */
-const EVADE_PLAN = 2;
-
-/**
- * Whether ship `i` is evading, and if so the sideways speed it makes for its
- * evasion point at, signed, into `evadeSpeed[i]`, across the line of fire
- * `evadeUx`, `evadeUy`. It evades while an armed enemy's mount is aimed at it
- * with a gun whose rounds take time to arrive, and it is within about that
- * gun's reach (`EVADE_REACH`), the nearest such setting the line and the
- * flight time.
- *
- * The point lies round that gun at the ship's range, drawn either way and from
- * half to one and a half of its `evasionRadii` own radii off along the arc. It
- * makes for it on a braking law (`EVADE_PLAN`), so all the way there it is
- * speeding up or slowing down, and a lead on how it was moving is stale when
- * the rounds arrive; `evasion` caps the speed, since a long coast at one speed
- * is led as easily as a straight course. Once there, or past it, or after
- * twice what the way should take, it draws the next.
+ * Whether ship `i` is evading, and if so how fast across the line of fire,
+ * `evadeUx`, `evadeUy`, it asks to go on top of what else it wants, signed,
+ * into `evadeSpeed[i]` (`evadeSideways`). It evades while an armed enemy's
+ * mount is aimed at it with a gun whose rounds take time to arrive, and it is
+ * within about that gun's reach (`EVADE_REACH`), the nearest such setting the
+ * line and the flight time.
  */
 function evade(ships: Ships, bodies: Bodies, i: number, b: number, dt: number, rng: Rng): boolean {
     const approach = ships.doctrines[i]!.approach;
-    const evasion = approach.evasion;
-    if (!(evasion > 0)) return false;
+    // Room for a sideways speed to change in, or none to evade with.
+    if (!(approach.tangentialMax > approach.tangentialMin)) return false;
     let nearest = Infinity;
     let gunner = -1;
     let flight = 0;
@@ -590,39 +568,92 @@ function evade(ships: Ships, bodies: Bodies, i: number, b: number, dt: number, r
     if (gunner < 0) return false;
 
     const gb = bodies.indexOf(ships.bodyIds[gunner]!);
-    const dx = bodies.x[b]! - bodies.x[gb]!;
-    const dy = bodies.y[b]! - bodies.y[gb]!;
-    const range = nearest;
-    const bearing = atan2(dy, dx);
-    const ux = -dy / range;
-    const uy = dx / range;
-    ships.evadeUx = ux;
-    ships.evadeUy = uy;
-    const angle = bodies.angle[b]!;
-    const push =
-        EVADE_PLAN * min(accelerationAlong(ships, bodies, i, b, ux, uy, angle), accelerationAlong(ships, bodies, i, b, -ux, -uy, angle));
-    let left = ships.evadeFrom[i] === gunner ? range * angleDelta(bearing, ships.evadeBearing[i]!) : 0;
-    const arrived = ships.evadeFrom[i] !== gunner || left * ships.evadeArc[i]! <= 0 || abs(left) < EVADE_ARRIVED * abs(ships.evadeArc[i]!);
-    if (arrived || ships.now >= ships.evadeUntil[i]!) {
-        const side = rng.nextFloat() < 0.5 ? -1 : 1;
-        const arc = side * max(EVADE_MIN_RADII, approach.evasionRadii) * bodies.radius[b]! * (0.5 + rng.nextFloat());
-        ships.evadeFrom[i] = gunner;
-        ships.evadeArc[i] = arc;
-        ships.evadeBearing[i] = bearing + arc / range;
-        left = arc;
-        // Bang-bang over the arc takes twice the root of arc over push; given twice that, and a flight time.
-        const way = push > 0 ? 4 * sqrt(abs(arc) / push) : EVADE_STUCK_TIME;
-        ships.evadeUntil[i] = ships.now + (dt > 0 ? max(way, flight) / dt : 1);
-    }
-    const speed = min(evasion, sqrt(2 * push * abs(left)));
-    ships.evadeSpeed[i] = left >= 0 ? speed : -speed;
-    ships.evadeX[i] = bodies.x[gb]! + range * cos(ships.evadeBearing[i]!);
-    ships.evadeY[i] = bodies.y[gb]! + range * sin(ships.evadeBearing[i]!);
-    return true;
+    ships.evadeUx = -(bodies.y[b]! - bodies.y[gb]!) / nearest;
+    ships.evadeUy = (bodies.x[b]! - bodies.x[gb]!) / nearest;
+    return evadeSideways(
+        ships,
+        bodies,
+        i,
+        b,
+        dt,
+        rng,
+        gunner,
+        gb,
+        approach.tangentialMin,
+        approach.tangentialMax,
+        approach.evasionHold,
+        flight,
+    );
 }
 
-/** How near an evasion point, as a share of the arc to it, counts as there. */
-const EVADE_ARRIVED = 0.1;
+/** The least it holds a sideways push before it may choose again, seconds, however close the gun. */
+const EVADE_MIN_HOLD = 0.5;
+
+/**
+ * Evasion by pushing sideways: across the line of fire, flat out on the push
+ * it has where it faces, one way for a while, then a way drawn afresh. A gun leads on how the ship was moving when
+ * it fired, so what spoils the lead is how the ship accelerates while the
+ * round is in flight; a change of course finished before the shot is in the
+ * lead already. So it pushes nearly all the time, and holds each push for
+ * `hold` to twice `hold` flight times of the gun: a flip within a round's
+ * flight undoes the push before it, and one about 0.3 of a flight after the
+ * shot cancels it entirely.
+ *
+ * Which way is random, so there is no pattern to lead, but leans towards the
+ * middle of its band of sideways speeds (`tangentialMin` to `tangentialMax`)
+ * the further from it it is, and turns back at either edge whatever the draw. It
+ * asks, on top of whatever else it wants, for no more speed across than its
+ * push makes in a response time, so the helm meets it on the thrusters it
+ * has rather than turning its mains to it.
+ */
+function evadeSideways(
+    ships: Ships,
+    bodies: Bodies,
+    i: number,
+    b: number,
+    dt: number,
+    rng: Rng,
+    gunner: number,
+    gb: number,
+    lo: number,
+    hi: number,
+    hold: number,
+    flight: number,
+): boolean {
+    const ux = ships.evadeUx;
+    const uy = ships.evadeUy;
+    // How fast it is going across the line of fire, against the gun, and which way.
+    const across = (bodies.vx[b]! - bodies.vx[gb]!) * ux + (bodies.vy[b]! - bodies.vy[gb]!) * uy;
+    const speed = abs(across);
+    let side = ships.evadeFrom[i] === gunner ? ships.evadeSide[i]! : 0;
+    const way = across > 0 ? 1 : across < 0 ? -1 : side !== 0 ? side : 1;
+    // Pushing out of its band: faster than its most, or slower than its least.
+    const out = (side === way && speed >= hi) || (lo > 0 && side === -way && speed <= lo);
+    if (side === 0 || out || ships.now >= ships.evadeUntil[i]!) {
+        // Towards the middle of its band, by how far from it it is; at an edge, back for certain.
+        const middle = (lo + hi) / 2;
+        const inward = speed < middle ? way : -way;
+        const lean = 0.5 + 0.5 * min(1, abs(speed - middle) / ((hi - lo) / 2));
+        side = speed >= hi ? -way : lo > 0 && speed <= lo ? way : rng.nextFloat() < lean ? inward : -inward;
+        ships.evadeFrom[i] = gunner;
+        ships.evadeSide[i] = side;
+        const held = max(EVADE_MIN_HOLD, hold * flight * (1 + rng.nextFloat()));
+        ships.evadeUntil[i] = ships.now + (dt > 0 ? held / dt : 1);
+    }
+    const push = accelerationAlong(ships, bodies, i, b, side * ux, side * uy, bodies.angle[b]!);
+    const response = ships.doctrines[i]!.approach.responseTime;
+    // On top of whatever else it wants: as much more speed across as its push makes in a response time.
+    ships.evadeSpeed[i] = side * push * response;
+    // Where the gun expects it a flight from now, and where its push puts it instead.
+    const offX = bodies.vx[b]! * flight;
+    const offY = bodies.vy[b]! * flight;
+    const step = 0.5 * side * push * flight * flight;
+    ships.evadeFromX[i] = bodies.x[b]! + offX;
+    ships.evadeFromY[i] = bodies.y[b]! + offY;
+    ships.evadeX[i] = ships.evadeFromX[i]! + step * ux;
+    ships.evadeY[i] = ships.evadeFromY[i]! + step * uy;
+    return true;
+}
 
 /**
  * The heading that puts a target lying at `towards` where this ship's

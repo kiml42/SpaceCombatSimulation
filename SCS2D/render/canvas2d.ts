@@ -3618,13 +3618,16 @@ const EVADE_MARK_PX = 4;
 const EVADE_HEAD_PX = 6;
 
 /**
- * The sideways step a ship is evading by: an arrow from its middle, where it
- * is, to the point it is making for, marked with a diamond, in the danger
- * colour. Drawn over the hull, since a step is about as long as the ship is.
+ * The sideways step a ship is evading by, in the danger colour: from where the
+ * gun aimed at it expects it a flight from now, ringed, an arrow to where its
+ * push puts it instead, marked with a diamond.
  */
 function drawEvading(ctx: CanvasRenderingContext2D, ship: ShipView, x: number, y: number, metresToPx: number): void {
-    const dx = x - ship.x;
-    const dy = y - ship.y;
+    // From where the gun expects it, where there is such a place; else from where it is.
+    const fromX = ship.evadeFromX ?? ship.x;
+    const fromY = ship.evadeFromY ?? ship.y;
+    const dx = x - fromX;
+    const dy = y - fromY;
     const length = Math.sqrt(dx * dx + dy * dy);
     const mark = EVADE_MARK_PX / metresToPx;
     const head = Math.min(EVADE_HEAD_PX / metresToPx, length / 2);
@@ -3638,7 +3641,16 @@ function drawEvading(ctx: CanvasRenderingContext2D, ship: ShipView, x: number, y
         const tipX = x - ux * mark;
         const tipY = y - uy * mark;
         ctx.beginPath();
-        ctx.moveTo(ship.x, ship.y);
+        if (ship.evadeFromX !== undefined) {
+            // Where the gun expects it: a ring the size of the hull, dotted.
+            ctx.setLineDash([2 / metresToPx, 3 / metresToPx]);
+            ctx.beginPath();
+            ctx.arc(fromX, fromY, ship.currentStructure.radius, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.beginPath();
+        }
+        ctx.moveTo(fromX, fromY);
         ctx.lineTo(tipX, tipY);
         ctx.moveTo(tipX - ux * head - uy * head * 0.6, tipY - uy * head + ux * head * 0.6);
         ctx.lineTo(tipX, tipY);

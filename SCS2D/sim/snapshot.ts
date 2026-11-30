@@ -103,9 +103,12 @@ export interface ShipView {
     viaY?: number;
     destX?: number;
     destY?: number;
-    /** The point it is evading to, round the gun aimed at it (`approach.evasionRadii`), world frame; absent for none. */
+    /** Where its sideways push puts it a flight of the gun's rounds from now (`approach.tangentialMax`), world frame; absent for none. */
     evadeX?: number;
     evadeY?: number;
+    /** Where the gun expects it then, world frame; absent for none. */
+    evadeFromX?: number;
+    evadeFromY?: number;
     /** Metal and fuel its robots have brought in from rock and wreckage, kg, all battle; absent for none. */
     gatheredMetal?: number;
     gatheredFuel?: number;
@@ -666,6 +669,14 @@ export function capture(
         } else {
             delete view.evadeX;
             delete view.evadeY;
+        }
+        const evadeFromX = ships.evadeFromX[i]!;
+        if (evadeFromX === evadeFromX) {
+            view.evadeFromX = evadeFromX;
+            view.evadeFromY = ships.evadeFromY[i]!;
+        } else {
+            delete view.evadeFromX;
+            delete view.evadeFromY;
         }
         const gathered = ships.gatheredMetal[i]!;
         const gatheredFuel = ships.gatheredFuel[i]!;
