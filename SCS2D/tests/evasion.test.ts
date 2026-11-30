@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { compileBlueprint, DAMAGE_ENERGY_PER_KG, DEFAULT_DOCTRINE, type Blueprint } from "../sim/index.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { GUNSHIP } from "../scenarios/blueprints.js";
+import { longRange } from "../scenarios/longRange.js";
 
 /**
  * A Gunship keeping a sideways speed of up to `tangentialMax` m/s, and so evading within it, holding each push
@@ -102,5 +103,24 @@ describe("evasive manoeuvres", () => {
             // A step late at most: the gunner's control is looked at after the evader is flown.
             else if (s > 4 * 60) expect(ships.evadeSpeed[run.c]).toBe(0);
         }
+    });
+
+    it("carries a Rail Corvette clear of rounds from ten kilometres that hit one holding still", () => {
+        /** Seconds until the West ship is first hit, in two minutes, and the rounds fired by then. */
+        const firstHit = (variant: number) => {
+            const run = longRange(20260905, variant);
+            const west = run.world.bodies.indexOf(run.ships.body(0));
+            for (let s = 0; s < 120 * 60; s++) {
+                run.step();
+                for (let k = 0; k < run.credit.count; k++)
+                    if (run.credit.victim[k] === west) return { at: s / 60, fired: run.totalProjectilesFired };
+            }
+            return { at: Infinity, fired: run.totalProjectilesFired };
+        };
+        const evading = firstHit(0);
+        const still = firstHit(2);
+        expect(still.at).toBeLessThan(30);
+        expect(evading.at).toBe(Infinity);
+        expect(evading.fired).toBeGreaterThan(5);
     });
 });
