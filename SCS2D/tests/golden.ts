@@ -64,8 +64,8 @@ export const GOLDEN: Record<ScenarioName, string> = {
     asteroidField: "c44cdfd6",
     // ships=7 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=2 bumps=2 crashes=0 severed=0 culled=0 scrap=-25.2t · 34.5 µs/step
     mining: "4d523235",
-    // ships=14 inFlight=0 p.fired=589 p.hits=1285 b.fired=0 b.hits=0 contacts=4923 bumps=4 crashes=9 severed=3 culled=1 scrap=141.8t · 702.0 µs/step
-    rivalMines: "9121fd06",
+    // ships=12 inFlight=0 p.fired=831 p.hits=1684 b.fired=0 b.hits=0 contacts=80 bumps=4 crashes=0 severed=0 culled=0 scrap=98.1t · 533.5 µs/step
+    rivalMines: "1fc23abb",
     // ships=22 inFlight=30 p.fired=128 p.hits=70 b.fired=0 b.hits=0 contacts=0 bumps=0 crashes=0 severed=0 culled=0 scrap=1.2t · 450.8 µs/step
     swarm: "dd3c35bc",
     // ships=302 inFlight=145 p.fired=721 p.hits=1024 b.fired=0 b.hits=0 contacts=90 bumps=3 crashes=6 severed=5 culled=5 scrap=26.9t · 18401.9 µs/step
