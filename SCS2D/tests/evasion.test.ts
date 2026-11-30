@@ -24,7 +24,7 @@ function scene(tangentialMax: number, range = 2000, seed = 3, evasionHold = 1) {
 
 interface Evading {
     evadeSide: readonly number[];
-    evadeSpeed: readonly number[];
+    evadePush: readonly number[];
     evadeAx: readonly number[];
     evadeAy: readonly number[];
     pilotAx: readonly number[];
@@ -36,7 +36,7 @@ describe("evasive manoeuvres", () => {
         const ships = run.ships as unknown as Evading;
         for (let s = 0; s < 10 * 60; s++) {
             run.step();
-            expect(ships.evadeSpeed[run.c]).toBe(0);
+            expect(ships.evadePush[run.c]).toBe(0);
             // Zero, or nothing at all on a step nothing flew it.
             expect(ships.evadeAx[run.c] || 0).toBe(0);
             expect(ships.evadeAy[run.c] || 0).toBe(0);
@@ -50,9 +50,9 @@ describe("evasive manoeuvres", () => {
         const sides: number[] = [];
         for (let s = 0; s < 60 * 60; s++) {
             run.step();
-            if (ships.evadeSpeed[run.c] === 0) continue;
+            if (ships.evadePush[run.c] === 0) continue;
             const side = ships.evadeSide[run.c]!;
-            expect(Math.sign(ships.evadeSpeed[run.c]!)).toBe(side);
+            expect(Math.sign(ships.evadePush[run.c]!)).toBe(side);
             if (sides[sides.length - 1] !== side) sides.push(side);
         }
         expect(sides).toContain(1);
@@ -83,6 +83,30 @@ describe("evasive manoeuvres", () => {
         expect(seen).toBeGreaterThan(0);
     });
 
+    it("never asks for less push across the line of fire than its evasion, whatever its pilot asks", () => {
+        const run = scene(30, 2000, 1);
+        const ships = run.ships as unknown as Evading;
+        const bodies = run.world.bodies;
+        let opposed = 0;
+        for (let s = 0; s < 30 * 60; s++) {
+            run.step();
+            const push = ships.evadePush[run.c]!;
+            if (push === 0) continue;
+            const b = bodies.indexOf(run.ships.body(run.c));
+            const e = bodies.indexOf(run.ships.body(run.d));
+            const d = Math.hypot(bodies.x[b]! - bodies.x[e]!, bodies.y[b]! - bodies.y[e]!);
+            const ux = -(bodies.y[b]! - bodies.y[e]!) / d;
+            const uy = (bodies.x[b]! - bodies.x[e]!) / d;
+            const pilot = ships.pilotAx[run.c]! * ux + ships.pilotAy[run.c]! * uy;
+            const net = pilot + ships.evadeAx[run.c]! * ux + ships.evadeAy[run.c]! * uy;
+            if (pilot * push < 0) opposed++;
+            // In the way chosen, at least its push: a step's movement leaves the line a hair off.
+            expect(net * Math.sign(push)).toBeGreaterThan(Math.abs(push) * 0.99);
+        }
+        // Its pilot asked the other way at times, and was overruled.
+        expect(opposed).toBeGreaterThan(0);
+    });
+
     it("stops evading a gun whose ship has lost control", () => {
         const run = scene(30, 2000, 1);
         const ships = run.ships as unknown as Evading;
@@ -98,9 +122,9 @@ describe("evasive manoeuvres", () => {
                 });
             }
             run.step();
-            if (s < 4 * 60) evaded ||= ships.evadeSpeed[run.c] !== 0;
+            if (s < 4 * 60) evaded ||= ships.evadePush[run.c] !== 0;
             // A step late at most: the gunner's control is looked at after the evader is flown.
-            else if (s > 4 * 60) expect(ships.evadeSpeed[run.c]).toBe(0);
+            else if (s > 4 * 60) expect(ships.evadePush[run.c]).toBe(0);
         }
     });
 });
