@@ -3633,9 +3633,10 @@ const NET_ACCELERATION = "#ffffff";
  * How a selected ship is moving and what its pilot is asking of it, all from
  * the ring round it outwards: its velocity against what it is fighting; the
  * acceleration its pilot asks for, other than evading, and, as a triangle off
- * that, the part for evading a gun aimed at it (red) and the two together;
- * and the heading it points and
- * the heading it wants, a filled and an outlined arrowhead on the ring.
+ * that, the part for evading a gun aimed at it (red) and the two together,
+ * the speed and the whole acceleration labelled with their sizes; and the
+ * heading it points and the heading it wants, a filled and an outlined
+ * arrowhead on the ring.
  */
 function drawMotion(
     ctx: CanvasRenderingContext2D,
@@ -3658,6 +3659,7 @@ function drawMotion(
         const uy = vy / speed;
         ctx.strokeStyle = colour;
         arrow(ctx, ship.x + ux * ring, ship.y + uy * ring, ship.x + ux * (ring + length), ship.y + uy * (ring + length), metresToPx);
+        arrowLabel(ctx, `${speed.toFixed(0)} m/s`, ship.x + ux * (ring + length), ship.y + uy * (ring + length), ux, uy, colour);
     }
     // What it asks for, as the sum of the two parts of it.
     if (ship.pilotAx !== undefined && ship.pilotAy !== undefined) {
@@ -3690,6 +3692,7 @@ function drawMotion(
             arrow(ctx, kneeX, kneeY, tipX, tipY, metresToPx);
             ctx.strokeStyle = NET_ACCELERATION;
             arrow(ctx, baseX, baseY, tipX, tipY, metresToPx);
+            if (net > 0) arrowLabel(ctx, `${net.toFixed(1)} m/s²`, tipX, tipY, nx / net, ny / net, NET_ACCELERATION);
         }
     }
     // Where it points, filled, and where its pilot wants it to, outlined.
@@ -3701,6 +3704,44 @@ function drawMotion(
         headingMark(ctx, ship, ship.helm, ring, metresToPx);
         ctx.stroke();
     }
+    ctx.restore();
+}
+
+/** Pixels between an arrow's tip and its label, its label's size, and the padding round it. */
+const ARROW_LABEL_GAP_PX = 4;
+const ARROW_LABEL_PX = 11;
+const ARROW_LABEL_PAD_PX = 2;
+
+/**
+ * Text just past an arrow's tip at a world point, out along the arrow's way
+ * (`ux`, `uy`, world frame), upright and a fixed size on screen, on the
+ * background so it reads over whatever is behind it.
+ */
+function arrowLabel(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, ux: number, uy: number, colour: string): void {
+    const view = ctx.getTransform();
+    // The arrow's way on screen, where y may run the other way to the world's.
+    let sx = view.a * ux + view.c * uy;
+    let sy = view.b * ux + view.d * uy;
+    const along = Math.sqrt(sx * sx + sy * sy);
+    if (!(along > 0)) return;
+    sx /= along;
+    sy /= along;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, view.a * x + view.c * y + view.e, view.b * x + view.d * y + view.f);
+    ctx.globalAlpha = 1;
+    ctx.font = `${ARROW_LABEL_PX}px ui-monospace, monospace`;
+    const w = ctx.measureText(text).width + 2 * ARROW_LABEL_PAD_PX;
+    const h = ARROW_LABEL_PX + 2 * ARROW_LABEL_PAD_PX;
+    // Clear of the tip whichever way the arrow points: the box's own reach that way, and a gap.
+    const out = ARROW_LABEL_GAP_PX + (Math.abs(sx) * w) / 2 + (Math.abs(sy) * h) / 2;
+    const cx = sx * out;
+    const cy = sy * out;
+    ctx.fillStyle = BACKGROUND;
+    ctx.fillRect(cx - w / 2, cy - h / 2, w, h);
+    ctx.fillStyle = colour;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, cx, cy);
     ctx.restore();
 }
 
