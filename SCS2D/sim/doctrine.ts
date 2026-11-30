@@ -566,10 +566,11 @@ export interface Approach {
     /**
      * The sideways speed it wants relative to what it is attacking, m/s, held
      * between this and `tangentialMax`: zero for both comes to rest at its
-     * band, as a gun platform; above zero it comes in aiming to miss, passing
-     * at the band's inner edge, and circles if its thrust can hold the turn
-     * at that speed or makes passes if it cannot, turning back for another
-     * once it is out past the band. Only an attack: a ram, a dock and an
+     * band, as a gun platform. Otherwise it comes in changing its sideways
+     * speed only as far as it must to meet its band with one between the two,
+     * and circles if its thrust can hold the turn at that speed or makes
+     * passes if it cannot, turning back for another once it is out past the
+     * band. Only an attack: a ram, a dock and an
      * escort still close to rest.
      */
     readonly tangentialMin: number;
