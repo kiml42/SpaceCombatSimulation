@@ -55,7 +55,8 @@ describe("two ships covering each other and keeping clear of each other", () => 
 
 describe("a fighter circling at its band's outer edge", () => {
     it("burns steadily rather than in bursts", () => {
-        const run = circling();
+        // Fast enough sideways that the turn holding it there takes a steady burn.
+        const run = circling(undefined, 30);
         const ships = run.ships;
         const engines = ships.currentStructure(1).engines.length;
         let low = Infinity;
