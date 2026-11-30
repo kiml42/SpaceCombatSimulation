@@ -108,14 +108,15 @@ describe("the yardstick", { timeout: BUDGET }, () => {
         }
     });
 
-    it("says a population beats a fighter more often than a capital", () => {
+    it("says a population does better against a fighter than against a capital", () => {
         // The plainest check that the number tracks something real: the same
-        // designs, measured against a harder opponent, do worse.
+        // designs, measured against a harder opponent, do worse. Scores rather
+        // than wins, which a few matches each make too coarse to tell apart.
         const run = runEvolution([CORVETTE], settings);
         const easy = measure(run, DINKY, { match: { duration: 30 } });
         const hard = measure(run, GUNSHIP, { match: { duration: 30 } });
-        const wins = (report: typeof easy): number => report.points.reduce((total, point) => total + point.wins, 0);
-        expect(wins(easy)).toBeGreaterThan(wins(hard));
+        const score = (report: typeof easy): number => report.points.reduce((total, point) => total + point.mean, 0);
+        expect(score(easy)).toBeGreaterThan(score(hard));
     });
 
     it("takes the last generation’s best as what a run arrived at", () => {

@@ -328,8 +328,10 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     if (order?.grapple === true) avoid(ships, bodies, i, b, target, NO_TARGET, true);
     if (order?.ram === true) avoid(ships, bodies, i, b, target, NO_TARGET, false, true);
     if (order?.land === true) avoid(ships, bodies, i, b, target, NO_TARGET, false, false, true);
+    let station = -1;
     if (shipOrders.escorts(order)) {
         const covering = cover(ships, bodies, i, b);
+        station = covering;
         if (target === NO_TARGET && covering >= 0) {
             const cb = bodies.indexOf(ships.bodyIds[covering]!);
             if (cb >= 0) wantAngle = atan2(bodies.y[cb]! - bodies.y[b]!, bodies.x[cb]! - bodies.x[b]!);
@@ -359,6 +361,13 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     let evading = 0;
     if (!touchingAnything && rng !== undefined && evade(ships, bodies, i, b, dt, rng)) {
         evading = ships.urgeWeight > 0 ? max(0, 1 - ships.dodgeWeight / ships.urgeWeight) : 1;
+        // Covering a charge, no further than its station's outer edge: past it, the pull back wins.
+        const cb = station >= 0 ? bodies.indexOf(ships.bodyIds[station]!) : -1;
+        const edge = cb >= 0 ? ships.coverBandOf(i, station) : 0;
+        if (edge > 0) {
+            const off = length(bodies.x[b]! - bodies.x[cb]!, bodies.y[b]! - bodies.y[cb]!);
+            evading *= 1 - edgeFade(off - edge, edge, ships.doctrines[i]!.approach.bandFade);
+        }
     } else {
         ships.evadePush[i] = 0;
         ships.evadeUntil[i] = 0;
@@ -418,7 +427,8 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     ships.pilotAy[i] = worldFy / mass;
     ships.evadeAx[i] = 0;
     ships.evadeAy[i] = 0;
-    if (evading > 0) {
+    // Not on a body with no mass to move: one pinned to a rock it has lodged on.
+    if (evading > 0 && mass > 0) {
         // Across the line of fire, flat out the way it has chosen, or harder if its pilot wants that anyway:
         // never less, since any easing off is what lets the gun's lead come good.
         const ux = ships.evadeUx;
