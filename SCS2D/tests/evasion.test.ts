@@ -25,10 +25,9 @@ function scene(tangentialMax: number, range = 2000, seed = 3, evasionHold = 1) {
 interface Evading {
     evadeSide: readonly number[];
     evadeSpeed: readonly number[];
-    evadeX: readonly number[];
-    evadeY: readonly number[];
-    evadeFromX: readonly number[];
-    evadeFromY: readonly number[];
+    evadeAx: readonly number[];
+    evadeAy: readonly number[];
+    pilotAx: readonly number[];
 }
 
 describe("evasive manoeuvres", () => {
@@ -38,7 +37,9 @@ describe("evasive manoeuvres", () => {
         for (let s = 0; s < 10 * 60; s++) {
             run.step();
             expect(ships.evadeSpeed[run.c]).toBe(0);
-            expect(Number.isNaN(ships.evadeX[run.c]!)).toBe(true);
+            // Zero, or nothing at all on a step nothing flew it.
+            expect(ships.evadeAx[run.c] || 0).toBe(0);
+            expect(ships.evadeAy[run.c] || 0).toBe(0);
         }
     });
 
@@ -49,7 +50,7 @@ describe("evasive manoeuvres", () => {
         const sides: number[] = [];
         for (let s = 0; s < 60 * 60; s++) {
             run.step();
-            if (Number.isNaN(ships.evadeX[run.c]!)) continue;
+            if (ships.evadeSpeed[run.c] === 0) continue;
             const side = ships.evadeSide[run.c]!;
             expect(Math.sign(ships.evadeSpeed[run.c]!)).toBe(side);
             if (sides[sides.length - 1] !== side) sides.push(side);
@@ -60,24 +61,24 @@ describe("evasive manoeuvres", () => {
         expect(sides.length).toBeLessThan(60);
     });
 
-    it("shows where the gun expects it, and where its push puts it instead, across the line of fire", () => {
+    it("asks for its evasion square across the line of fire, on top of what else it asks for", () => {
         const run = scene(30, 2000, 1);
         const ships = run.ships as unknown as Evading;
         const bodies = run.world.bodies;
         let seen = 0;
         for (let s = 0; s < 30 * 60; s++) {
             run.step();
-            if (Number.isNaN(ships.evadeX[run.c]!)) continue;
+            const ax = ships.evadeAx[run.c]!;
+            const ay = ships.evadeAy[run.c]!;
+            if (!(ax !== 0 || ay !== 0)) continue;
+            expect(Number.isNaN(ships.pilotAx[run.c]!)).toBe(false);
             seen++;
             const b = bodies.indexOf(run.ships.body(run.c));
             const e = bodies.indexOf(run.ships.body(run.d));
-            const stepX = ships.evadeX[run.c]! - ships.evadeFromX[run.c]!;
-            const stepY = ships.evadeY[run.c]! - ships.evadeFromY[run.c]!;
             const lineX = bodies.x[b]! - bodies.x[e]!;
             const lineY = bodies.y[b]! - bodies.y[e]!;
-            // Square to the line of fire, as drawn before the step moved them.
-            const across = Math.abs(stepX * lineX + stepY * lineY) / (Math.hypot(stepX, stepY) * Math.hypot(lineX, lineY) || 1);
-            expect(across).toBeLessThan(0.05);
+            // Square to the line of fire, as asked before the step moved them.
+            expect(Math.abs(ax * lineX + ay * lineY) / (Math.hypot(ax, ay) * Math.hypot(lineX, lineY))).toBeLessThan(0.05);
         }
         expect(seen).toBeGreaterThan(0);
     });

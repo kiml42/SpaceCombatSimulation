@@ -21,7 +21,7 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 
 | Term | What it is | Not |
 | --- | --- | --- |
-| **evasion step** | How far a ship pushing sideways out of a gun's way will be from where that gun expects it when its rounds arrive; drawn for the selected ship as a ring where the gun expects it and a red arrow to a diamond | evasion point, dodge, jink |
+| **evasion** | A ship pushing sideways, one way and then another, while a gun is aimed at it, so the gun's lead is stale when its rounds arrive; drawn for the selected ship as the red arrow in the triangle of what its pilot asks for | evasion point, evasion step, dodge, jink |
 | **design** | What the ship editor makes, and what a fleet places copies of | blueprint |
 | **ship** | One built from a design, in a fleet or a battle | |
 | **fleet** | Ships laid out together, each from a design | |
