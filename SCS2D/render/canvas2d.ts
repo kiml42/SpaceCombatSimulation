@@ -3561,7 +3561,7 @@ const SELECTED_GAP_PX = 6;
  * The ship the viewer has picked out: a ring round it in its side's trim, a
  * broken line from it to whatever it is fighting, with a smaller ring there,
  * a broken ring round whatever it is escorting, a red one round whatever
- * it is keeping clear of, and a red arrow from it to where it is evading to.
+ * it is keeping clear of, and how it is moving and being flown (`drawMotion`).
  */
 function drawSelected(ctx: CanvasRenderingContext2D, snapshot: Snapshot, body: number, metresToPx: number): void {
     const ship = shipByBody(snapshot, body);
@@ -3609,62 +3609,129 @@ function drawSelected(ctx: CanvasRenderingContext2D, snapshot: Snapshot, body: n
     }
     const hazard = shipByBody(snapshot, ship.avoiding ?? -1);
     if (hazard !== null && ship.avoidRoom !== undefined) drawAvoiding(ctx, ship, hazard, ship.avoidRoom, metresToPx);
-    if (ship.evadeX !== undefined && ship.evadeY !== undefined) drawEvading(ctx, ship, ship.evadeX, ship.evadeY, metresToPx);
+    drawMotion(ctx, ship, shipByBody(snapshot, ship.doingTo ?? ship.fighting ?? -1), colour, gap, metresToPx);
     ctx.restore();
 }
 
-/** Pixels across the diamond marking where a selected ship is evading to, and long the arrowhead on the way there. */
-const EVADE_MARK_PX = 4;
-const EVADE_HEAD_PX = 6;
+/** Screen pixels a selected ship's velocity arrow runs per m/s, and its acceleration arrows per m/s², before `MOTION_MAX_PX`. */
+const VELOCITY_PX = 1.5;
+const ACCELERATION_PX = 25;
+/** The longest a motion arrow is drawn, pixels: past it, the arrows of a triangle shrink together. */
+const MOTION_MAX_PX = 160;
+/** An arrow shorter than this is left out, pixels. */
+const MOTION_MIN_PX = 2;
+/** The length of a motion arrow's head, pixels. */
+const ARROW_HEAD_PX = 6;
+/** How far a heading marker stands out from the ring, and half its width at the ring, pixels. */
+const HEADING_MARK_PX = 9;
+const HEADING_MARK_HALF_PX = 5;
+/** What the pilot asks for, other than evading, and what it asks for in all. */
+const PILOT_ACCELERATION = "#b8c4d6";
+const NET_ACCELERATION = "#ffffff";
 
 /**
- * The sideways step a ship is evading by, in the danger colour: from where the
- * gun aimed at it expects it a flight from now, ringed, an arrow to where its
- * push puts it instead, marked with a diamond.
+ * How a selected ship is moving and what its pilot is asking of it, all from
+ * the ring round it outwards: its velocity against what it is fighting; the
+ * acceleration it asks for in all, and, as a triangle off that, the part for
+ * evading a gun aimed at it (red) and the rest; and the heading it points and
+ * the heading it wants, a filled and an outlined arrowhead on the ring.
  */
-function drawEvading(ctx: CanvasRenderingContext2D, ship: ShipView, x: number, y: number, metresToPx: number): void {
-    // From where the gun expects it, where there is such a place; else from where it is.
-    const fromX = ship.evadeFromX ?? ship.x;
-    const fromY = ship.evadeFromY ?? ship.y;
-    const dx = x - fromX;
-    const dy = y - fromY;
-    const length = Math.sqrt(dx * dx + dy * dy);
-    const mark = EVADE_MARK_PX / metresToPx;
-    const head = Math.min(EVADE_HEAD_PX / metresToPx, length / 2);
+function drawMotion(
+    ctx: CanvasRenderingContext2D,
+    ship: ShipView,
+    target: ShipView | null,
+    colour: string,
+    gap: number,
+    metresToPx: number,
+): void {
+    const ring = ship.currentStructure.radius + gap;
     ctx.save();
-    ctx.strokeStyle = DANGER;
     ctx.lineWidth = 1.5 / metresToPx;
-    if (length > mark) {
-        const ux = dx / length;
-        const uy = dy / length;
-        // To the diamond's edge, so the head meets it rather than sinking into it.
-        const tipX = x - ux * mark;
-        const tipY = y - uy * mark;
-        ctx.beginPath();
-        if (ship.evadeFromX !== undefined) {
-            // Where the gun expects it: a ring the size of the hull, dotted.
-            ctx.setLineDash([2 / metresToPx, 3 / metresToPx]);
-            ctx.beginPath();
-            ctx.arc(fromX, fromY, ship.currentStructure.radius, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.setLineDash([]);
-            ctx.beginPath();
+    // Its velocity, against what it is doing something to.
+    const vx = ship.vx - (target?.vx ?? 0);
+    const vy = ship.vy - (target?.vy ?? 0);
+    const speed = Math.sqrt(vx * vx + vy * vy);
+    if (speed * VELOCITY_PX >= MOTION_MIN_PX) {
+        const length = Math.min(speed * VELOCITY_PX, MOTION_MAX_PX) / metresToPx;
+        const ux = vx / speed;
+        const uy = vy / speed;
+        ctx.strokeStyle = colour;
+        arrow(ctx, ship.x + ux * ring, ship.y + uy * ring, ship.x + ux * (ring + length), ship.y + uy * (ring + length), metresToPx);
+    }
+    // What it asks for, as the sum of the two parts of it.
+    if (ship.pilotAx !== undefined && ship.pilotAy !== undefined) {
+        const px = ship.pilotAx;
+        const py = ship.pilotAy;
+        const ex = ship.evadeAx ?? 0;
+        const ey = ship.evadeAy ?? 0;
+        const nx = px + ex;
+        const ny = py + ey;
+        const net = Math.sqrt(nx * nx + ny * ny);
+        // Out along the whole of it, or along the pilot's part where the two cancel.
+        const along = net > 0 ? net : Math.sqrt(px * px + py * py);
+        const largest = Math.max(net, along, Math.sqrt(ex * ex + ey * ey));
+        if (largest * ACCELERATION_PX >= MOTION_MIN_PX && along > 0) {
+            const ux = (net > 0 ? nx : px) / along;
+            const uy = (net > 0 ? ny : py) / along;
+            // One scale for all three, so the triangle closes.
+            const scale = Math.min(ACCELERATION_PX, MOTION_MAX_PX / largest) / metresToPx;
+            const baseX = ship.x + ux * ring;
+            const baseY = ship.y + uy * ring;
+            const kneeX = baseX + px * scale;
+            const kneeY = baseY + py * scale;
+            const tipX = baseX + nx * scale;
+            const tipY = baseY + ny * scale;
+            ctx.strokeStyle = PILOT_ACCELERATION;
+            arrow(ctx, baseX, baseY, kneeX, kneeY, metresToPx);
+            ctx.strokeStyle = DANGER;
+            arrow(ctx, kneeX, kneeY, tipX, tipY, metresToPx);
+            ctx.strokeStyle = NET_ACCELERATION;
+            arrow(ctx, baseX, baseY, tipX, tipY, metresToPx);
         }
-        ctx.moveTo(fromX, fromY);
-        ctx.lineTo(tipX, tipY);
-        ctx.moveTo(tipX - ux * head - uy * head * 0.6, tipY - uy * head + ux * head * 0.6);
-        ctx.lineTo(tipX, tipY);
-        ctx.lineTo(tipX - ux * head + uy * head * 0.6, tipY - uy * head - ux * head * 0.6);
+    }
+    // Where it points, filled, and where its pilot wants it to, outlined.
+    ctx.fillStyle = colour;
+    ctx.strokeStyle = colour;
+    headingMark(ctx, ship, ship.heading ?? ship.angle, ring, metresToPx);
+    ctx.fill();
+    if (ship.helm !== undefined) {
+        headingMark(ctx, ship, ship.helm, ring, metresToPx);
         ctx.stroke();
     }
-    ctx.beginPath();
-    ctx.moveTo(x + mark, y);
-    ctx.lineTo(x, y + mark);
-    ctx.lineTo(x - mark, y);
-    ctx.lineTo(x, y - mark);
-    ctx.closePath();
-    ctx.stroke();
     ctx.restore();
+}
+
+/** An arrow from one point to another: a line and an open head, in the stroke style set. */
+function arrow(ctx: CanvasRenderingContext2D, fromX: number, fromY: number, toX: number, toY: number, metresToPx: number): void {
+    const dx = toX - fromX;
+    const dy = toY - fromY;
+    const length = Math.sqrt(dx * dx + dy * dy);
+    if (length * metresToPx < MOTION_MIN_PX) return;
+    const ux = dx / length;
+    const uy = dy / length;
+    const head = Math.min(ARROW_HEAD_PX / metresToPx, length / 2);
+    ctx.beginPath();
+    ctx.moveTo(fromX, fromY);
+    ctx.lineTo(toX, toY);
+    ctx.moveTo(toX - ux * head - uy * head * 0.6, toY - uy * head + ux * head * 0.6);
+    ctx.lineTo(toX, toY);
+    ctx.lineTo(toX - ux * head + uy * head * 0.6, toY - uy * head - ux * head * 0.6);
+    ctx.stroke();
+}
+
+/** A triangle standing out from the ring at `angle`, its back along the ring: a path, for the caller to fill or stroke. */
+function headingMark(ctx: CanvasRenderingContext2D, ship: ShipView, angle: number, ring: number, metresToPx: number): void {
+    const ux = Math.cos(angle);
+    const uy = Math.sin(angle);
+    const half = HEADING_MARK_HALF_PX / metresToPx;
+    const out = HEADING_MARK_PX / metresToPx;
+    const backX = ship.x + ux * ring;
+    const backY = ship.y + uy * ring;
+    ctx.beginPath();
+    ctx.moveTo(backX - uy * half, backY + ux * half);
+    ctx.lineTo(backX + ux * out, backY + uy * out);
+    ctx.lineTo(backX + uy * half, backY - ux * half);
+    ctx.closePath();
 }
 
 /** Pixels across the marks for where a selected ship goes first and where it means to end up. */

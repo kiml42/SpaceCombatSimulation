@@ -828,12 +828,16 @@ export class Ships {
     readonly evadeFrom: number[] = [];
     /** Which way across the line of fire each is pushing (`evade`): +1 anticlockwise round the gun, -1, or 0 for neither. */
     readonly evadeSide: number[] = [];
-    /** Where each one's push puts it a flight of the gun's rounds from now, world frame, m; NaN for nowhere. For the view. */
-    readonly evadeX: number[] = [];
-    readonly evadeY: number[] = [];
-    /** Where the gun expects it then, world frame, m; NaN for nowhere. For the view. */
-    readonly evadeFromX: number[] = [];
-    readonly evadeFromY: number[] = [];
+    /**
+     * The acceleration each one's pilot asked for this step, world frame, m/s², split into what it asked
+     * for evading (`evade`) and all the rest; NaN for none, where nothing flew it. For the view.
+     */
+    readonly pilotAx: number[] = [];
+    readonly pilotAy: number[] = [];
+    readonly evadeAx: number[] = [];
+    readonly evadeAy: number[] = [];
+    /** The heading each one's pilot asked for this step, rad; NaN for none. For the view. */
+    readonly helmAngle: number[] = [];
     readonly dodgingRoom: number[] = [];
     /** Metal and fuel each ship's robots have brought in from rock and wreckage, kg, all battle: for the view, as income. */
     readonly gatheredMetal: number[] = [];
@@ -1715,10 +1719,11 @@ export class Ships {
         this.evadeUntil.push(0);
         this.evadeFrom.push(-1);
         this.evadeSide.push(0);
-        this.evadeX.push(NaN);
-        this.evadeY.push(NaN);
-        this.evadeFromX.push(NaN);
-        this.evadeFromY.push(NaN);
+        this.pilotAx.push(NaN);
+        this.pilotAy.push(NaN);
+        this.evadeAx.push(NaN);
+        this.evadeAy.push(NaN);
+        this.helmAngle.push(NaN);
         this.dodgingRoom.push(0);
         this.gatheredMetal.push(0);
         this.gatheredFuel.push(0);
@@ -2412,10 +2417,11 @@ export class Ships {
             this.viaX[i] = NaN;
             this.viaY[i] = NaN;
             this.destX[i] = NaN;
-            this.evadeX[i] = NaN;
-            this.evadeY[i] = NaN;
-            this.evadeFromX[i] = NaN;
-            this.evadeFromY[i] = NaN;
+            this.pilotAx[i] = NaN;
+            this.pilotAy[i] = NaN;
+            this.evadeAx[i] = NaN;
+            this.evadeAy[i] = NaN;
+            this.helmAngle[i] = NaN;
             this.destY[i] = NaN;
             this.routeShown[i] = 0;
             // Nothing controls a severed chunk, or a ship whose cores have been

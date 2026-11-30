@@ -356,10 +356,14 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     // Evading a gun aimed at it, on top of all that, unless it means to touch something; less as
     // keeping clear of something is more of what it wants, so it does not evade into a neighbour.
     const touchingAnything = order !== undefined && (order.ram || order.grapple || order.land || order.dock);
+    let evadeVx = 0;
+    let evadeVy = 0;
     if (!touchingAnything && rng !== undefined && evade(ships, bodies, i, b, dt, rng)) {
         const clear = ships.urgeWeight > 0 ? max(0, 1 - ships.dodgeWeight / ships.urgeWeight) : 1;
-        wantVx += clear * ships.evadeSpeed[i]! * ships.evadeUx;
-        wantVy += clear * ships.evadeSpeed[i]! * ships.evadeUy;
+        evadeVx = clear * ships.evadeSpeed[i]! * ships.evadeUx;
+        evadeVy = clear * ships.evadeSpeed[i]! * ships.evadeUy;
+        wantVx += evadeVx;
+        wantVy += evadeVy;
     } else {
         ships.evadeSpeed[i] = 0;
         ships.evadeUntil[i] = 0;
@@ -414,6 +418,12 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     const aligned = hurry ? max(0, cos(angleDelta(angle, wantAngle))) : 1;
     const worldFx = aligned * mass * ((wantVx - bodies.vx[b]!) / response + leadAx);
     const worldFy = aligned * mass * ((wantVy - bodies.vy[b]!) / response + leadAy);
+    // For the view: what it asks for, evading and otherwise, and where it means to point.
+    ships.evadeAx[i] = (aligned * evadeVx) / response;
+    ships.evadeAy[i] = (aligned * evadeVy) / response;
+    ships.pilotAx[i] = worldFx / mass - ships.evadeAx[i]!;
+    ships.pilotAy[i] = worldFy / mass - ships.evadeAy[i]!;
+    ships.helmAngle[i] = wantAngle;
     const c = cos(angle);
     const s = sin(angle);
     const localFx = worldFx * c + worldFy * s;
@@ -644,14 +654,6 @@ function evadeSideways(
     const response = ships.doctrines[i]!.approach.responseTime;
     // On top of whatever else it wants: as much more speed across as its push makes in a response time.
     ships.evadeSpeed[i] = side * push * response;
-    // Where the gun expects it a flight from now, and where its push puts it instead.
-    const offX = bodies.vx[b]! * flight;
-    const offY = bodies.vy[b]! * flight;
-    const step = 0.5 * side * push * flight * flight;
-    ships.evadeFromX[i] = bodies.x[b]! + offX;
-    ships.evadeFromY[i] = bodies.y[b]! + offY;
-    ships.evadeX[i] = ships.evadeFromX[i]! + step * ux;
-    ships.evadeY[i] = ships.evadeFromY[i]! + step * uy;
     return true;
 }
 
