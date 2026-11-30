@@ -44,6 +44,15 @@ describe("evasive manoeuvres", () => {
         }
     });
 
+    it("does not evade with its pushes held for no time, whatever room its band has", () => {
+        const run = scene(60, 2000, 3, 0);
+        const ships = run.ships as unknown as Evading;
+        for (let s = 0; s < 10 * 60; s++) {
+            run.step();
+            expect(ships.evadeSpeed[run.c]).toBe(0);
+        }
+    });
+
     it("pushes sideways either way, holding each push a while", () => {
         // A band narrow enough for a Gunship's push to cross its middle often, which it leans towards.
         const run = scene(2, 2000, 1);
@@ -105,22 +114,16 @@ describe("evasive manoeuvres", () => {
         }
     });
 
-    it("carries a Rail Corvette clear of rounds from ten kilometres that hit one holding still", () => {
-        /** Seconds until the West ship is first hit, in two minutes, and the rounds fired by then. */
-        const firstHit = (variant: number) => {
-            const run = longRange(20260905, variant);
-            const west = run.world.bodies.indexOf(run.ships.body(0));
-            for (let s = 0; s < 120 * 60; s++) {
-                run.step();
-                for (let k = 0; k < run.credit.count; k++)
-                    if (run.credit.victim[k] === west) return { at: s / 60, fired: run.totalProjectilesFired };
-            }
-            return { at: Infinity, fired: run.totalProjectilesFired };
-        };
-        const evading = firstHit(0);
-        const still = firstHit(2);
-        expect(still.at).toBeLessThan(30);
-        expect(evading.at).toBe(Infinity);
-        expect(evading.fired).toBeGreaterThan(5);
+    it("carries a Rail Corvette clear of rounds from ten kilometres that hit one not evading", () => {
+        const run = longRange(20260905, 0);
+        const bodies = run.world.bodies;
+        const hit = [false, false];
+        for (let s = 0; s < 200 * 60; s++) {
+            run.step();
+            for (let k = 0; k < run.credit.count; k++)
+                for (const i of [0, 1]) if (run.credit.victim[k] === bodies.indexOf(run.ships.body(i))) hit[i] = true;
+        }
+        // Blue evading, Red not.
+        expect(hit).toEqual([false, true]);
     });
 });

@@ -5,7 +5,7 @@ import { RAIL_CORVETTE } from "./blueprints.js";
 
 /** Which sides evade, by the scene's variants: the first is the one worth watching. */
 export const LONG_RANGE_VARIANTS = [
-    ["West evading", true, false],
+    ["Blue evading", true, false],
     ["Both evading", true, true],
     ["Neither evading", false, false],
 ] as const;
@@ -25,14 +25,14 @@ const START = 13_500;
  * holding still is hit by the first round that reaches it.
  */
 export function longRange(seed = 20260905, variant = 0): Battle {
-    const [, west, east] = LONG_RANGE_VARIANTS[variant]!;
+    const [, blue, red] = LONG_RANGE_VARIANTS[variant]!;
     return makeBattle({ seed }, (ships, world) => {
-        ships.spawn(world, { design: compileBlueprint(holding(west)), x: -START / 2, y: 0, angle: 0, vx: 0, vy: 0, team: 0 });
-        ships.spawn(world, { design: compileBlueprint(holding(east)), x: START / 2, y: 0, angle: math.PI, vx: 0, vy: 0, team: 1 });
+        ships.spawn(world, { design: compileBlueprint(holding(blue)), x: -START / 2, y: 0, angle: 0, vx: 0, vy: 0, team: 0 });
+        ships.spawn(world, { design: compileBlueprint(holding(red)), x: START / 2, y: 0, angle: math.PI, vx: 0, vy: 0, team: 1 });
     });
 }
 
-/** The Rail Corvette firing from far out and holding just inside it, evading or not. */
+/** The Rail Corvette firing from far out and holding just inside it, evading or not: either way free to drift sideways at up to 60 m/s. */
 function holding(evading: boolean): Blueprint {
     const doctrine = RAIL_CORVETTE.doctrine!;
     return {
@@ -46,7 +46,14 @@ function holding(evading: boolean): Blueprint {
             ...doctrine,
             // Its reach judged against a ship its own size, so it holds where it can hit the other.
             targeting: { ...doctrine.targeting, preferredMass: 1 },
-            approach: { ...doctrine.approach, standoffRadii: 1000, standoff: 0.8, tolerance: 0.1, tangentialMax: evading ? 60 : 0 },
+            approach: {
+                ...doctrine.approach,
+                standoffRadii: 1000,
+                standoff: 0.8,
+                tolerance: 0.1,
+                tangentialMax: 60,
+                evasionHold: evading ? 1 : 0,
+            },
         },
     };
 }

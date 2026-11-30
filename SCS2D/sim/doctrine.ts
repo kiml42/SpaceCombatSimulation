@@ -582,7 +582,10 @@ export interface Approach {
      * its rounds arrive.
      */
     readonly tangentialMax: number;
-    /** How long it holds each sideways push evading, in flight times of the gun aimed at it: each lasts from this to twice this. */
+    /**
+     * How long it holds each sideways push evading, in flight times of the gun aimed at it: each lasts from
+     * this to twice this. 0 never evades, however much room its band has.
+     */
     readonly evasionHold: number;
 }
 
