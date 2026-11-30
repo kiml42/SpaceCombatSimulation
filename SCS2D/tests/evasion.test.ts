@@ -50,7 +50,7 @@ describe("evasive manoeuvres", () => {
         const ships = run.ships as unknown as Evading;
         for (let s = 0; s < 10 * 60; s++) {
             run.step();
-            expect(ships.evadeSpeed[run.c]).toBe(0);
+            expect(ships.evadePush[run.c]).toBe(0);
         }
     });
 
