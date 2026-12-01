@@ -55,6 +55,20 @@ export function escorting(ships: Ships, i: number): boolean {
 }
 
 /**
+ * The ship `i` is ramming as `effectiveOrder` would have it, given or by doctrine, or `NO_TARGET`;
+ * read without touching the order, so that scoring cannot change the battle.
+ */
+export function rammingOf(ships: Ships, i: number): number {
+    const given = getCurrentOrder(ships, i);
+    if (given?.defend === true) return NO_TARGET;
+    if (given !== undefined && given.errand === undefined) return given.ram ? given.target : NO_TARGET;
+    const source = ships.salvaging[i]!;
+    if ((source !== NO_TARGET && ships.alive[source] === 1) || ships.withdrawing[i] === 1) return NO_TARGET;
+    const target = ships.chosen[i]!;
+    return target !== NO_TARGET && ships.ramming[i] === target ? target : NO_TARGET;
+}
+
+/**
  * What this ship is actually doing: what it was told, or failing that what
  * its doctrine makes of the fight it picked.
  *
