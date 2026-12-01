@@ -1196,10 +1196,10 @@ export function trainOne(ships: Ships, bodies: Bodies, i: number): void {
         }
         aiming[t] = target;
         const point = aimPoint(ships, bodies, target, tb, part, ships.gunPoint.x, ships.gunPoint.y, POINT);
-        const flight = ships.turrets.aimAt(bodies, ti, point.x, point.y, bodies.vx[tb]!, bodies.vy[tb]!, point.sweepVx, point.sweepVy);
+        let flight = ships.turrets.aimAt(bodies, ti, point.x, point.y, bodies.vx[tb]!, bodies.vy[tb]!, point.sweepVx, point.sweepVy);
         const careful = clingsToFriend(ships, i, target, tb);
         const doctrine = aimDoctrine(ships, i, mounts[t]!);
-        const slack = fireCone(
+        let slack = fireCone(
             ships,
             doctrine,
             target,
@@ -1211,6 +1211,25 @@ export function trainOne(ships: Ships, bodies: Bodies, i: number): void {
             lethalRadius(mounts[t]!.gun, point.size) - point.size,
             careful,
         );
+        // A part out near or past the edge of its cone is a shot it would wait on for ever: it aims no
+        // further off the ship's middle than `AIM_INSIDE` of the way out to that edge.
+        const off = abs(ships.slackOffset);
+        if (off > AIM_INSIDE * slack) {
+            pullTowardsMiddle(bodies, tb, point, 1 - (AIM_INSIDE * slack) / off);
+            flight = ships.turrets.aimAt(bodies, ti, point.x, point.y, bodies.vx[tb]!, bodies.vy[tb]!, point.sweepVx, point.sweepVy);
+            slack = fireCone(
+                ships,
+                doctrine,
+                target,
+                part,
+                point,
+                ships.turrets.aimDx[ti]!,
+                ships.turrets.aimDy[ti]!,
+                flight,
+                lethalRadius(mounts[t]!.gun, point.size) - point.size,
+                careful,
+            );
+        }
         ships.turrets.allowSlack(
             ti,
             slack,
@@ -1219,6 +1238,22 @@ export function trainOne(ships: Ships, bodies: Bodies, i: number): void {
             fireRangeTo(ships, doctrine, part, point, careful),
         );
     }
+}
+
+/** How far out to the edge of its firing cone a mount aims, at most, from the middle of what it fires at: the rest is for its tracking. */
+const AIM_INSIDE = 0.8;
+
+/** Move `point` the share `by` of the way to the middle of what its ship presents, sweeping as the hull carries it. */
+function pullTowardsMiddle(bodies: Bodies, tb: number, point: AimPoint, by: number): void {
+    const rx = point.rx + (point.middleX - point.rx) * by;
+    const ry = point.ry + (point.middleY - point.ry) * by;
+    const spin = bodies.angularVel[tb]!;
+    point.x += rx - point.rx;
+    point.y += ry - point.ry;
+    point.sweepVx = bodies.vx[tb]! - spin * ry;
+    point.sweepVy = bodies.vy[tb]! + spin * rx;
+    point.rx = rx;
+    point.ry = ry;
 }
 
 /** What a mount aims at on a target, from `aimPoint`: world coordinates and metres. */
