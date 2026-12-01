@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useStorage } from "~/features/storage/StorageContext";
 import { useLibrary } from "~/features/storage/useLibrary";
+import { useSkirmish } from "~/features/skirmish/SkirmishProvider";
 import { EditorDocument } from "~/editor/document";
 import {
     addModule,
@@ -43,7 +44,7 @@ import { SHIP_HELP_KEY, SHIP_HELP_LABEL, ShipHelp, shipTutorial, tutorialSuggest
 import { LiveText } from "~/ui/fields/LiveText";
 import { fromLibrary } from "../fleet/fleetOptions";
 import { LibraryOptions } from "../fleet/LibraryOptions";
-import { SidebarTitle, SkirmishBudget } from "../fleet/SkirmishCard";
+import { backBlock, SidebarTitle, SkirmishBudget } from "../fleet/SkirmishCard";
 import { AddModule } from "./AddModule";
 import { AssemblyPanel, SeveralSelected } from "./AssemblyPanels";
 import type { DoctrineOpen } from "./DoctrineDetails";
@@ -233,6 +234,7 @@ export function ShipPage() {
     const storage = useStorage();
     const [search, setSearch] = useSearchParams();
     const navigate = useNavigate();
+    const skirmishes = useSkirmish();
     const [inFleet] = useState(() => handed(search));
     // In a skirmish, what is made or changed is filed under the skirmish.
     const filed = (blueprint: Blueprint): Blueprint =>
@@ -580,7 +582,7 @@ export function ShipPage() {
                 >
                     Redo
                 </Button>
-                {/* One way back into a battle when in a skirmish, and it is through the fleet. */}
+                {/* In a skirmish, the way into battle is back through it. */}
                 {inFleet?.skirmish === undefined && (
                     <a
                         id="battleLink"
@@ -594,6 +596,24 @@ export function ShipPage() {
                     >
                         Test in Simulator
                     </a>
+                )}
+                {skirmishNow !== null && (
+                    <Back
+                        id="backToSkirmish"
+                        href="#/skirmish"
+                        title="Fight the skirmish round with this design"
+                        aria-disabled={backBlock(skirmishNow, broken === undefined) !== null}
+                        onClick={(event) => {
+                            event.preventDefault();
+                            if (refuseBroken(event)) return;
+                            const block = backBlock(skirmishNow, true);
+                            if (block !== null) return window.alert(block);
+                            skirmishes.setSkirmish(skirmishNow);
+                            void navigate("/skirmish");
+                        }}
+                    >
+                        Back to Skirmish
+                    </Back>
                 )}
                 {inFleet !== null && (
                     <Back

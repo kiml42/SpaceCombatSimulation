@@ -25,7 +25,7 @@ import { useSkirmish } from "~/features/skirmish/SkirmishProvider";
 import { useStorage } from "~/features/storage/StorageContext";
 import { useLibrary } from "~/features/storage/useLibrary";
 import { useViewSettings } from "~/features/storage/useViewSettings";
-import { fleetRoute, handedSkirmish, shipFleet } from "~/editor/handoff";
+import { designRoute, fleetRoute, handedSkirmish, shipFleet, soleDesign } from "~/editor/handoff";
 import { unusedName } from "~/editor/library";
 import type { AnswerProgress } from "~/host/answer";
 import type { BattleView, Watcher } from "~/host/battleView";
@@ -892,6 +892,8 @@ export function SkirmishPage() {
 
     const fault = skirmish === null ? null : fleetFault(skirmish.player);
     const fits = skirmish !== null && canFight(skirmish);
+    // A fleet of one design is edited quicker in the ship editor, straight from here.
+    const soleShip = skirmish === null ? null : soleDesign(skirmish.player);
     const limit = skirmish === null || fault !== null ? null : overLimit(skirmish);
     // What to fix in your fleet, in a few words under the buttons.
     const fix =
@@ -1256,6 +1258,19 @@ export function SkirmishPage() {
                                     >
                                         Edit fleet
                                     </EditLink>
+                                    {soleShip !== null && (
+                                        <EditLink
+                                            id="editShip"
+                                            href="#/ship"
+                                            title={`Change ${soleShip}, the one design your fleet flies, in the ship editor`}
+                                            onClick={(event) => {
+                                                event.preventDefault();
+                                                void navigate(designRoute({ fleet: skirmish.player, design: soleShip, skirmish }));
+                                            }}
+                                        >
+                                            Edit ship
+                                        </EditLink>
+                                    )}
                                     {started && (
                                         <Button
                                             id="retry"

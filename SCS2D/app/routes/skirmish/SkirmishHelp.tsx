@@ -51,7 +51,8 @@ export function SkirmishRoundHelp({ open, onClose }: SkirmishHelpProps) {
                     and a draw counts as a loss.
                 </li>
                 <li>
-                    <strong>Edit fleet</strong> changes your ships and their designs, within the budget.
+                    <strong>Edit fleet</strong> changes your ships and their designs, within the budget. With only one design in your fleet,{" "}
+                    <strong>Edit ship</strong> opens it in the ship editor straight away.
                 </li>
             </ul>
         </HelpDialog>

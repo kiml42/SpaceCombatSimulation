@@ -18,28 +18,27 @@ interface Parts {
 }
 
 describe("the parts of what a pilot asks for", () => {
-    it("holds against a well's pull by what going round it does not already answer", () => {
+    it("holds against a well's pull by what the speed the pilot wants round it does not already answer", () => {
         const design = compileBlueprint(DINKY);
-        // Straight above the well, at rest or going round it at the speed that keeps it there.
         const pull = wellPull(SIDE_WELL, 0, 0) * Math.hypot(SIDE_WELL.x, SIDE_WELL.y);
-        const orbital = Math.sqrt(pull * Math.hypot(SIDE_WELL.x, SIDE_WELL.y));
-        const holdAt = (vx: number): number => {
-            const run = makeBattle({ seed: 1, wells: [SIDE_WELL] }, (ships, world) => ({
-                ship: ships.spawn(world, { design, x: 0, y: 0, vx, team: 0 }),
-            }));
-            const ships = run.ships as typeof run.ships & Parts;
-            run.step();
-            return Math.hypot(ships.holdAx[run.ship]!, ships.holdAy[run.ship]!);
-        };
-        expect(holdAt(0)).toBeCloseTo(pull, 2);
+        // Straight above the well, flying straight away from it at something far off: all of the pull.
+        const climbing = makeBattle({ seed: 1, wells: [SIDE_WELL] }, (ships, world) => {
+            const ship = ships.spawn(world, { design, x: 0, y: 0, team: 0 });
+            ships.spawn(world, { design: QUARRY, x: 0, y: 5000, team: 1 });
+            return { ship };
+        });
+        climbing.step();
+        const up = climbing.ships as typeof climbing.ships & Parts;
+        expect(Math.hypot(up.holdAx[climbing.ship]!, up.holdAy[climbing.ship]!)).toBeCloseTo(pull, 2);
         // Away from the well, which is below it.
-        const run = makeBattle({ seed: 1, wells: [SIDE_WELL] }, (ships, world) => ({
+        expect(up.holdAy[climbing.ship]!).toBeGreaterThan(0);
+        // With nothing to do it settles into going round, which holds it up by itself.
+        const idle = makeBattle({ seed: 1, wells: [SIDE_WELL] }, (ships, world) => ({
             ship: ships.spawn(world, { design, x: 0, y: 0, team: 0 }),
         }));
-        run.step();
-        expect((run.ships as typeof run.ships & Parts).holdAy[run.ship]!).toBeGreaterThan(0);
-        expect(holdAt(orbital)).toBeLessThan(pull * 0.02);
-        expect(holdAt(orbital / 2)).toBeCloseTo(pull * 0.75, 1);
+        idle.step();
+        const round = idle.ships as typeof idle.ships & Parts;
+        expect(Math.hypot(round.holdAx[idle.ship]!, round.holdAy[idle.ship]!)).toBeLessThan(pull * 0.02);
     });
 
     it("keeps two ships closing on each other apart, each away from the other", () => {
@@ -104,10 +103,11 @@ describe("the key to a selected ship's arrows", () => {
         expect(rows.some((row) => row.label === "Holding against gravity")).toBe(false);
     });
 
-    it("shows holding against gravity for a ship staying put under a well", () => {
+    it("shows holding against gravity for a ship climbing out of a well", () => {
         const design = compileBlueprint(DINKY);
         const run = makeBattle({ seed: 1, wells: [SIDE_WELL] }, (ships, world) => {
             ships.spawn(world, { design, x: 0, y: 0, team: 0 });
+            ships.spawn(world, { design: QUARRY, x: 0, y: 5000, team: 1 });
         });
         run.step();
         const shown = new Snapshot();

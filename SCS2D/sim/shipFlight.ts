@@ -376,14 +376,13 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
         ships.evadeUntil[i] = 0;
         ships.evadeFrom[i] = -1;
     }
-    // What it wants to speed up by, less what the wells' pull does for it: wanting to keep on as it is
-    // is pushing against the pull, and wanting to fall is leaving it to.
+    // What it wants to speed up by, and holding up against the wells' pull: only as much of it as going
+    // round each well at the speed it wants does not already answer, so in an orbit nothing.
     let leadAx = ships.urgeWeight > 0 ? ships.urgeAx / ships.urgeWeight : 0;
     let leadAy = ships.urgeWeight > 0 ? ships.urgeAy / ships.urgeWeight : 0;
-    pullAt(ships, bodies.x[b]!, bodies.y[b]!);
-    leadAx -= PULL.x;
-    leadAy -= PULL.y;
-    holdAgainst(ships, bodies, b);
+    holdAgainst(ships, bodies, b, wantVx, wantVy, touchingAnything);
+    leadAx += HOLD.x;
+    leadAy += HOLD.y;
 
     if (fighting < 0) ships.brakingOnMains[i] = 0;
     if (fighting >= 0) wantAngle = burnOrFight(ships, i, b, ships.fightAt, bodies, wantAngle, wantVx, wantVy);
@@ -1157,8 +1156,8 @@ export function settle(ships: Ships, bodies: Bodies, b: number, weight: number):
     const ux = ox / r;
     const uy = oy / r;
     const sense = ox * (bodies.vy[b]! - (well.vy ?? 0)) - oy * (bodies.vx[b]! - (well.vx ?? 0)) >= 0 ? 1 : -1;
-    pullAt(ships, x, y);
-    urge(ships, weight, (well.vx ?? 0) - sense * uy * speed, (well.vy ?? 0) + sense * ux * speed, PULL.x, PULL.y);
+    // Its speed round the well holds it up there, so nothing more is asked of its engines (`holdAgainst`).
+    urge(ships, weight, (well.vx ?? 0) - sense * uy * speed, (well.vy ?? 0) + sense * ux * speed);
 }
 
 /**
@@ -1498,10 +1497,11 @@ const HOLD = { x: 0, y: 0 };
 
 /**
  * How hard body `b` has to push away from each well to stay up against it, into `HOLD`: the well's pull,
- * less what going round it at the speed it has across the line to it already answers, `v²/r`. None in an
- * orbit, all of it at rest. For the view: the pilot is flown on the whole pull whatever this says.
+ * less what going round it at the speed it means to have across the line to it, (`vx`, `vy`), already
+ * answers, `v²/r`. None in an orbit, all of it to stop. All of it, `all`, closing on something to touch:
+ * a landing on a rock in a well kills its speed round it faster than the pilot would catch it falling.
  */
-function holdAgainst(ships: Ships, bodies: Bodies, b: number): void {
+function holdAgainst(ships: Ships, bodies: Bodies, b: number, vx: number, vy: number, all: boolean): void {
     HOLD.x = 0;
     HOLD.y = 0;
     const x = bodies.x[b]!;
@@ -1514,8 +1514,8 @@ function holdAgainst(ships: Ships, bodies: Bodies, b: number): void {
         if (!(r > 0)) continue;
         const ux = dx / r;
         const uy = dy / r;
-        const across = ux * (bodies.vy[b]! - (well.vy ?? 0)) - uy * (bodies.vx[b]! - (well.vx ?? 0));
-        const hold = max(0, wellPull(well, x, y) * r - (across * across) / r);
+        const across = ux * (vy - (well.vy ?? 0)) - uy * (vx - (well.vx ?? 0));
+        const hold = max(0, wellPull(well, x, y) * r - (all ? 0 : (across * across) / r));
         HOLD.x += ux * hold;
         HOLD.y += uy * hold;
     }
