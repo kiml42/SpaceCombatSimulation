@@ -30,7 +30,15 @@ interface Evading {
     evadeAy: readonly number[];
     pilotAx: readonly number[];
     pilotAy: readonly number[];
+    clearAx: readonly number[];
+    clearAy: readonly number[];
+    holdAx: readonly number[];
+    holdAy: readonly number[];
 }
+
+/** All its pilot asks for besides evading: its own aims, keeping clear, and holding against gravity. */
+const pilotX = (ships: Evading, i: number): number => ships.pilotAx[i]! + ships.clearAx[i]! + ships.holdAx[i]!;
+const pilotY = (ships: Evading, i: number): number => ships.pilotAy[i]! + ships.clearAy[i]! + ships.holdAy[i]!;
 
 describe("evasive manoeuvres", () => {
     it("does not evade with no room in its band of sideways speeds", () => {
@@ -108,7 +116,7 @@ describe("evasive manoeuvres", () => {
             const d = Math.hypot(bodies.x[b]! - bodies.x[e]!, bodies.y[b]! - bodies.y[e]!);
             const ux = -(bodies.y[b]! - bodies.y[e]!) / d;
             const uy = (bodies.x[b]! - bodies.x[e]!) / d;
-            const pilot = ships.pilotAx[run.c]! * ux + ships.pilotAy[run.c]! * uy;
+            const pilot = pilotX(ships, run.c) * ux + pilotY(ships, run.c) * uy;
             const net = pilot + ships.evadeAx[run.c]! * ux + ships.evadeAy[run.c]! * uy;
             if (pilot * push < 0) opposed++;
             // In the way chosen, at least its push: a step's movement leaves the line a hair off.
@@ -138,7 +146,7 @@ describe("evasive manoeuvres", () => {
             const e = bodies.indexOf(run.ships.body(run.d));
             const d = Math.hypot(bodies.x[b]! - bodies.x[e]!, bodies.y[b]! - bodies.y[e]!);
             const pilot =
-                (ships.pilotAx[run.c]! * -(bodies.y[b]! - bodies.y[e]!) + ships.pilotAy[run.c]! * (bodies.x[b]! - bodies.x[e]!)) / d;
+                (pilotX(ships, run.c) * -(bodies.y[b]! - bodies.y[e]!) + pilotY(ships, run.c) * (bodies.x[b]! - bodies.x[e]!)) / d;
             // Never against its pilot, unless its band's edge turns it back.
             const across = Math.abs(
                 ((bodies.vx[b]! - bodies.vx[e]!) * -(bodies.y[b]! - bodies.y[e]!) +

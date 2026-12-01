@@ -28,6 +28,7 @@ import { CUSTOM, sceneIndex, sceneParam, variantIndex, variantParam } from "./sc
 import { DEFAULT_FIELDS, fieldsOf, setupOf, slotsOf, type SetupFields, type Slot } from "./custom/customSetup";
 import { AddShip } from "./orders/AddShip";
 import { AsteroidCard } from "~/features/battle/AsteroidCard";
+import { MotionKey, useMotionRows } from "~/features/battle/MotionKey";
 import { DOCTRINE_KEY, DoctrinePanel } from "~/features/orders/DoctrinePanel";
 import { OrderBar } from "~/features/orders/OrderBar";
 import { useOrderState } from "~/features/orders/orderState";
@@ -110,6 +111,7 @@ export function BattlePage() {
         rememberShipSetups(storage, slots, fields);
     }, [storage, slots, fields]);
     const orders = useOrderState(view, () => shown.current);
+    const motionRows = useMotionRows(view, () => shown.current);
     const [doctrineOpen, setDoctrineOpen] = useState(false);
 
     // P opens or closes the picked ships' doctrine, as the button does.
@@ -345,6 +347,7 @@ export function BattlePage() {
                     onRewound={(rewound) => (battle.current = rewound)}
                 >
                     <AsteroidCard contents={orders.asteroid} mining={orders.mining} />
+                    <MotionKey rows={motionRows} />
                     {view !== null && doctrineOpen && orders.side !== null && (
                         <DoctrinePanel view={view} state={orders} shown={() => shown.current} />
                     )}

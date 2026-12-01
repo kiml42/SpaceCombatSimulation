@@ -833,10 +833,15 @@ export class Ships {
     readonly evadeSide: number[] = [];
     /**
      * The acceleration each one's pilot asked for this step, world frame, m/s², split into what it asked
-     * for evading (`evade`) and all the rest; NaN for none, where nothing flew it. For the view.
+     * for keeping clear of others (`avoid`), for holding against the wells' pull, for evading (`evade`),
+     * and all the rest; NaN for none, where nothing flew it. For the view.
      */
     readonly pilotAx: number[] = [];
     readonly pilotAy: number[] = [];
+    readonly clearAx: number[] = [];
+    readonly clearAy: number[] = [];
+    readonly holdAx: number[] = [];
+    readonly holdAy: number[] = [];
     readonly evadeAx: number[] = [];
     readonly evadeAy: number[] = [];
     /** The heading each one's pilot asked for this step, rad; NaN for none. For the view. */
@@ -959,6 +964,10 @@ export class Ships {
     urgeAx = 0;
     urgeAy = 0;
     urgeWeight = 0;
+    /** The part of that blend from keeping clear of others (`avoid`), for the view: velocity times weight, and weight. */
+    clearVx = 0;
+    clearVy = 0;
+    clearWeight = 0;
     /** What this step's pilot asks the helm of its heading: `FACE`, `STEER` or `HURRY`. */
     intent = FACE;
     /** The most change of velocity this step's pilot lets the helm make without turning for it, m/s (`steerHeading`). */
@@ -1760,6 +1769,10 @@ export class Ships {
         this.evadeSide.push(0);
         this.pilotAx.push(NaN);
         this.pilotAy.push(NaN);
+        this.clearAx.push(NaN);
+        this.clearAy.push(NaN);
+        this.holdAx.push(NaN);
+        this.holdAy.push(NaN);
         this.evadeAx.push(NaN);
         this.evadeAy.push(NaN);
         this.helmAngle.push(NaN);
@@ -2458,6 +2471,10 @@ export class Ships {
             this.destX[i] = NaN;
             this.pilotAx[i] = NaN;
             this.pilotAy[i] = NaN;
+            this.clearAx[i] = NaN;
+            this.clearAy[i] = NaN;
+            this.holdAx[i] = NaN;
+            this.holdAy[i] = NaN;
             this.evadeAx[i] = NaN;
             this.evadeAy[i] = NaN;
             this.helmAngle[i] = NaN;
