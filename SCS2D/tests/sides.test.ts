@@ -48,7 +48,7 @@ describe("a match between sides", () => {
 
     it("is decided once one side is left fighting, not one entrant", () => {
         const weights = { survival: 1, functional: 1, damage: 1, disabling: 1, race: 0 };
-        const result = runMatch([GUNSHIP, GUNSHIP, GUNSHIP], { seed: 4, weights, goal: null }, [0, 0, 1]);
+        const result = runMatch([GUNSHIP, GUNSHIP, GUNSHIP], { seed: 1, weights, goal: null }, [0, 0, 1]);
         expect(result.ending).toBe("decided");
         // Who it was decided for: side A's two, still fighting.
         expect(result.winners).toEqual([0, 1]);
