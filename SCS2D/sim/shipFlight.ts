@@ -1875,6 +1875,106 @@ export function hide(ships: Ships, bodies: Bodies, i: number, b: number, cb: num
 /** How far round a rock from its carrier, as a cosine, a craft coming in to land may be and still pass over the rock. */
 const CARRIER_SIDE = 0.5;
 
+/** Scratch for `avoid`: what it is keeping clear of this call, gathered before any of it is pushed from. */
+const AVOID = {
+    count: 0,
+    t: new Int32Array(16),
+    flags: new Uint8Array(16),
+    ox: new Float64Array(16),
+    oy: new Float64Array(16),
+    ovx: new Float64Array(16),
+    ovy: new Float64Array(16),
+    cx: new Float64Array(16),
+    cy: new Float64Array(16),
+    cvx: new Float64Array(16),
+    cvy: new Float64Array(16),
+    touching: new Float64Array(16),
+    room: new Float64Array(16),
+    shared: new Float64Array(16),
+    presence: new Float64Array(16),
+    awayX: new Float64Array(16),
+    awayY: new Float64Array(16),
+    weight: new Float64Array(16),
+    dodge: new Float64Array(16),
+};
+const ROCK = 1;
+const SOFT = 2;
+
+/** A copy of `array` with room for `size`. */
+function grown<T extends Float64Array | Int32Array | Uint8Array>(array: T, size: number): T {
+    const copy = new (array.constructor as new (n: number) => T)(size);
+    copy.set(array);
+    return copy;
+}
+
+/** The next slot in `AVOID`, growing it first if `needed` slots would not fit: rarely, and never again once grown. */
+function gathered(needed: number): number {
+    if (needed > AVOID.t.length) {
+        const size = 2 * needed;
+        AVOID.t = grown(AVOID.t, size);
+        AVOID.flags = grown(AVOID.flags, size);
+        AVOID.ox = grown(AVOID.ox, size);
+        AVOID.oy = grown(AVOID.oy, size);
+        AVOID.ovx = grown(AVOID.ovx, size);
+        AVOID.ovy = grown(AVOID.ovy, size);
+        AVOID.cx = grown(AVOID.cx, size);
+        AVOID.cy = grown(AVOID.cy, size);
+        AVOID.cvx = grown(AVOID.cvx, size);
+        AVOID.cvy = grown(AVOID.cvy, size);
+        AVOID.touching = grown(AVOID.touching, size);
+        AVOID.room = grown(AVOID.room, size);
+        AVOID.shared = grown(AVOID.shared, size);
+        AVOID.presence = grown(AVOID.presence, size);
+        AVOID.awayX = grown(AVOID.awayX, size);
+        AVOID.awayY = grown(AVOID.awayY, size);
+        AVOID.weight = grown(AVOID.weight, size);
+        AVOID.dodge = grown(AVOID.dodge, size);
+    }
+    return AVOID.count;
+}
+
+/**
+ * Each room in `AVOID`, shared with what stands across from it where both will not fit between them:
+ * the smaller kept if it fits in half the gap, the larger given the rest, so the two meet in it and a
+ * craft between them is pushed to there rather than hard away from the nearer. As much as the other
+ * is there to be kept clear of (`presence`), and as squarely across as it stands, so nothing steps.
+ * Only where one of the two is a rock, which cannot give way: ships across from each other both can,
+ * and an escort's ring is full of them, kept apart by their soft edges.
+ */
+function shareGaps(): void {
+    const n = AVOID.count;
+    for (let k = 0; k < n; k++) AVOID.shared[k] = AVOID.room[k]!;
+    for (let k = 0; k < n; k++) {
+        for (let m = k + 1; m < n; m++) {
+            if (((AVOID.flags[k]! | AVOID.flags[m]!) & ROCK) === 0) continue;
+            const ax = AVOID.cx[k]! - AVOID.ox[k]!;
+            const ay = AVOID.cy[k]! - AVOID.oy[k]!;
+            const bx = AVOID.cx[m]! - AVOID.ox[m]!;
+            const by = AVOID.cy[m]! - AVOID.oy[m]!;
+            const la = length(ax, ay);
+            const lb = length(bx, by);
+            if (!(la > 0) || !(lb > 0)) continue;
+            const across = -(ax * bx + ay * by) / (la * lb);
+            if (!(across > 0)) continue;
+            const rk = AVOID.room[k]!;
+            const rm = AVOID.room[m]!;
+            const gap = max(0, length(AVOID.cx[k]! - AVOID.cx[m]!, AVOID.cy[k]! - AVOID.cy[m]!) - AVOID.touching[k]! - AVOID.touching[m]!);
+            if (rk + rm <= gap) continue;
+            let fk: number;
+            let fm: number;
+            if (rk <= rm) {
+                fk = min(rk, gap / 2);
+                fm = gap - fk;
+            } else {
+                fm = min(rm, gap / 2);
+                fk = gap - fm;
+            }
+            AVOID.shared[k] = min(AVOID.shared[k]!, rk - across * AVOID.presence[m]! * (rk - fk));
+            AVOID.shared[m] = min(AVOID.shared[m]!, rm - across * AVOID.presence[k]! * (rm - fm));
+        }
+    }
+}
+
 export function avoid(
     ships: Ships,
     bodies: Bodies,
@@ -1895,6 +1995,7 @@ export function avoid(
     const under = landing && flying !== NO_TARGET ? ships.carrierBodyOf(bodies, flying) : -1;
     const vx = bodies.vx[b]!;
     const vy = bodies.vy[b]!;
+    AVOID.count = 0;
 
     for (let t = 0; t < ships.alive.length; t++) {
         if (t === i || ships.alive[t] === 0) continue;
@@ -1974,9 +2075,9 @@ export function avoid(
         // same battle diverge from a rounding difference.
         const speedSq = rvx * rvx + rvy * rvy;
         const closing = dx * rvx + dy * rvy;
-        let closest = speedSq > 0 ? max(0, -closing / speedSq) : 0;
-        let missX = dx + rvx * closest;
-        let missY = dy + rvy * closest;
+        const closest = speedSq > 0 ? max(0, -closing / speedSq) : 0;
+        const missX = dx + rvx * closest;
+        const missY = dy + rvy * closest;
         let miss = length(missX, missY);
         if (miss >= touching + room) continue;
         // Soon is when they touch, if they will: the closest the middles come is
@@ -1991,10 +2092,7 @@ export function avoid(
         // within the look-ahead: answered as it stands now, or a pair drifting
         // together at a crawl, or at rest, would never be kept apart at all.
         if (soft && when > approach.avoidHorizon && length(dx, dy) < touching + room) {
-            closest = 0;
             when = 0;
-            missX = dx;
-            missY = dy;
             miss = length(dx, dy);
         }
         // A pass that would come within its own clearance of a rock is looked for
@@ -2005,6 +2103,60 @@ export function avoid(
         // Nor a friend coming to land on it, dock with it or drink from it with
         // its claw: shying away from that is refusing it.
         if (ships.salvaging[t] === i && (ships.landingPad[t]! >= 0 || ships.dockPort[t]! >= 0 || !ships.hostile(t, i))) continue;
+
+        const n = gathered(AVOID.count + 1);
+        AVOID.t[n] = t;
+        AVOID.ox[n] = OWN_CIRCLE.x;
+        AVOID.oy[n] = OWN_CIRCLE.y;
+        AVOID.ovx[n] = OWN_CIRCLE.vx;
+        AVOID.ovy[n] = OWN_CIRCLE.vy;
+        AVOID.cx[n] = THEIR_CIRCLE.x;
+        AVOID.cy[n] = THEIR_CIRCLE.y;
+        AVOID.cvx[n] = THEIR_CIRCLE.vx;
+        AVOID.cvy[n] = THEIR_CIRCLE.vy;
+        AVOID.touching[n] = touching;
+        AVOID.room[n] = room;
+        AVOID.flags[n] = (rock ? ROCK : 0) | (soft ? SOFT : 0);
+        // How much it is there to be kept clear of, from nothing at the edge of being looked at at all.
+        const soon = when < approach.avoidHorizon ? (1 - miss / (touching + room)) * (1 - when / approach.avoidHorizon) : 0;
+        AVOID.presence[n] = clamp(max(soon, clearance > 0 ? need / clearance : 0), 0, 1);
+        AVOID.count = n + 1;
+    }
+
+    // Gathered first, so that what it must keep clear of on both sides can share the gap between them.
+    shareGaps();
+
+    // Then each pushed from as above, on the room it was left.
+    for (let n = 0; n < AVOID.count; n++) {
+        AVOID.weight[n] = 0;
+        const t = AVOID.t[n]!;
+        const rock = (AVOID.flags[n]! & ROCK) !== 0;
+        const soft = (AVOID.flags[n]! & SOFT) !== 0;
+        const touching = AVOID.touching[n]!;
+        // What sharing a gap took off its room comes off a rock's clearance too.
+        const room = AVOID.shared[n]!;
+        const clearance = max(0, mine * approach.separationRadii - (AVOID.room[n]! - room));
+        const dx = AVOID.cx[n]! - AVOID.ox[n]!;
+        const dy = AVOID.cy[n]! - AVOID.oy[n]!;
+        const rvx = AVOID.cvx[n]! - AVOID.ovx[n]!;
+        const rvy = AVOID.cvy[n]! - AVOID.ovy[n]!;
+        const speedSq = rvx * rvx + rvy * rvy;
+        const closing = dx * rvx + dy * rvy;
+        let closest = speedSq > 0 ? max(0, -closing / speedSq) : 0;
+        let missX = dx + rvx * closest;
+        let missY = dy + rvy * closest;
+        let miss = length(missX, missY);
+        if (miss >= touching + room) continue;
+        let when = miss < touching && speedSq > 0 ? max(0, closest - sqrt((touching * touching - miss * miss) / speedSq)) : closest;
+        if (soft && when > approach.avoidHorizon && length(dx, dy) < touching + room) {
+            closest = 0;
+            when = 0;
+            missX = dx;
+            missY = dy;
+            miss = length(dx, dy);
+        }
+        const need = rock ? touching + clearance - miss : 0;
+        if (when > approach.avoidHorizon && !(need > 0)) continue;
 
         // Away from where the gap is going to be. A pass that would be dead on
         // has no side to go to, so the side is taken across the closing motion
@@ -2033,8 +2185,8 @@ export function avoid(
             ships.dodgingFrom[i] = t;
             ships.dodgingRoom[i] = touching + room;
             ships.dodgingTouch[i] = touching;
-            ships.dodgingX[i] = THEIR_CIRCLE.x;
-            ships.dodgingY[i] = THEIR_CIRCLE.y;
+            ships.dodgingX[i] = AVOID.cx[n]!;
+            ships.dodgingY[i] = AVOID.cy[n]!;
         }
         // From its charge, opening at a speed that grows with how deep inside
         // the clearance it is, less what it is opening at already, so a pair
@@ -2054,7 +2206,28 @@ export function avoid(
             const opens = min(ds * depth, stoppingSpeed(brake, touching + room - miss, approach.responseTime));
             dodge = clamp(opens - opening, -ds, ds);
         }
-        urge(ships, weight, vx + awayX * dodge, vy + awayY * dodge);
+        AVOID.awayX[n] = awayX;
+        AVOID.awayY[n] = awayY;
+        AVOID.weight[n] = weight;
+        AVOID.dodge[n] = dodge;
+    }
+
+    // Each pushed less as a stronger one already pushes the same way: two hulks side by side are one
+    // thing to keep clear of, not twice the reason. Opposite pushes are left whole, to meet in the gap.
+    // A soft edge is a balance with what pulls it back, not a threat, and is left as it is.
+    for (let n = 0; n < AVOID.count; n++) {
+        const weight = AVOID.weight[n]!;
+        if (!(weight > 0)) continue;
+        const soft = (AVOID.flags[n]! & SOFT) !== 0;
+        let overlap = 0;
+        for (let m = 0; m < AVOID.count && !soft; m++) {
+            const other = AVOID.weight[m]!;
+            if (m === n || (AVOID.flags[m]! & SOFT) !== 0 || !(other > weight || (other === weight && m < n))) continue;
+            const along = max(0, AVOID.awayX[m]! * AVOID.awayX[n]! + AVOID.awayY[m]! * AVOID.awayY[n]!);
+            overlap = max(overlap, along * along);
+        }
+        const dodge = AVOID.dodge[n]!;
+        urge(ships, weight * (1 - overlap), vx + AVOID.awayX[n]! * dodge, vy + AVOID.awayY[n]! * dodge);
     }
 }
 
