@@ -254,7 +254,7 @@ export function ShipPage() {
     // The document is changed in place; this is what re-renders the panels when it is.
     const [, changed] = useReducer((n: number) => n + 1, 0);
     const [engine, setEngine] = useState<Engine | null>(null);
-    const [doctrineOpen, setDoctrineOpen] = useState<DoctrineOpen>({ mount: false, ship: false });
+    const [doctrineOpen, setDoctrineOpen] = useState<DoctrineOpen>(() => new Set());
     const [folds, setFolds] = useState<ModuleFolds>({ settings: false, figures: false });
     const [liveryOpen, setLiveryOpen] = useState(false);
     // Whether Add a module is open below a selected module, kept for the next one picked.
