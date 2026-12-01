@@ -968,6 +968,8 @@ export class Ships {
     clearVx = 0;
     clearVy = 0;
     clearWeight = 0;
+    /** The weight in that blend of wanting to fall with the wells' pull, as an orbit does (`settle`), for the view. */
+    fallWeight = 0;
     /** What this step's pilot asks the helm of its heading: `FACE`, `STEER` or `HURRY`. */
     intent = FACE;
     /** The most change of velocity this step's pilot lets the helm make without turning for it, m/s (`steerHeading`). */

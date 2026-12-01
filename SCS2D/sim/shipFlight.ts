@@ -184,6 +184,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     ships.clearVx = 0;
     ships.clearVy = 0;
     ships.clearWeight = 0;
+    ships.fallWeight = 0;
     ships.intent = FACE;
     ships.steerSlack = STEER_HOLD_SPEED;
     ships.steerFree = false;
@@ -383,8 +384,10 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     pullAt(ships, bodies.x[b]!, bodies.y[b]!);
     leadAx -= PULL.x;
     leadAy -= PULL.y;
-    const holdAx = -PULL.x;
-    const holdAy = -PULL.y;
+    // Holding up against the pull is all of it less what it means to fall with: none of it in an orbit.
+    const holding = ships.urgeWeight > 0 ? 1 - ships.fallWeight / ships.urgeWeight : 1;
+    const holdAx = -PULL.x * holding;
+    const holdAy = -PULL.y * holding;
 
     if (fighting < 0) ships.brakingOnMains[i] = 0;
     if (fighting >= 0) wantAngle = burnOrFight(ships, i, b, ships.fightAt, bodies, wantAngle, wantVx, wantVy);
@@ -1160,6 +1163,7 @@ export function settle(ships: Ships, bodies: Bodies, b: number, weight: number):
     const sense = ox * (bodies.vy[b]! - (well.vy ?? 0)) - oy * (bodies.vx[b]! - (well.vx ?? 0)) >= 0 ? 1 : -1;
     pullAt(ships, x, y);
     urge(ships, weight, (well.vx ?? 0) - sense * uy * speed, (well.vy ?? 0) + sense * ux * speed, PULL.x, PULL.y);
+    if (weight > 0) ships.fallWeight += weight;
 }
 
 /**

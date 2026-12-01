@@ -37,6 +37,17 @@ describe("the parts of what a pilot asks for", () => {
         expect(seen).toBeGreaterThan(100);
     });
 
+    it("asks nothing against the pull of a well it is falling round in orbit", () => {
+        const design = compileBlueprint(DINKY);
+        // Alone, with no orders: it settles into orbit round the well rather than holding still under it.
+        const run = makeBattle({ seed: 1, wells: [SIDE_WELL] }, (ships, world) => ({
+            ship: ships.spawn(world, { design, x: 0, y: 0, team: 0 }),
+        }));
+        const ships = run.ships as typeof run.ships & Parts;
+        run.step();
+        expect(Math.hypot(ships.holdAx[run.ship]!, ships.holdAy[run.ship]!)).toBeLessThan(1e-9);
+    });
+
     it("keeps two ships closing on each other apart, each away from the other", () => {
         const design = compileBlueprint(DINKY);
         const run = makeBattle({ seed: 1 }, (ships, world) => {
