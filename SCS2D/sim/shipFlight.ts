@@ -477,6 +477,15 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     const maxAlpha = inertia > 0 ? brakeTorque / inertia : 0;
     const turn = min(brakingRate(error, maxAlpha, dt), (error >= 0 ? error : -error) / HEADING_SETTLE_TIME);
     let wantRate = error >= 0 ? turn : -turn;
+    // Held on what it fights, also at the rate the line to it turns: on the error alone it would trail
+    // a target going round it by that rate for `HEADING_SETTLE_TIME`, which at range is a miss.
+    if (fighting >= 0 && ships.burning[i] === 0 && ships.intent === FACE) {
+        const at = ships.fightAt;
+        const dx = at.x - bodies.x[b]!;
+        const dy = at.y - bodies.y[b]!;
+        const range = dx * dx + dy * dy;
+        if (range > 0) wantRate += (dx * (at.vy - bodies.vy[b]!) - dy * (at.vx - bodies.vx[b]!)) / range;
+    }
     if (spin !== 0) wantRate = spin * STEER_SPIN;
     // Never round into something, but for what it means to touch: a turn that
     // would swing the hull into a neighbour is not started, and one already

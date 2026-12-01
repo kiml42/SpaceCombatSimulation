@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { compileBlueprint, Ships, World, type Blueprint } from "../sim/index.js";
 import { makeBattle } from "../scenarios/battle.js";
+import { duel, RAIL_DUEL } from "../scenarios/duel.js";
 import { DINKY, REPLICATOR } from "../scenarios/blueprints.js";
 import { burnGain, pushBearing, spinWay, steerHeading, STEER_HOLD_SPEED } from "../sim/helm.js";
 import type { EngineLayout } from "../sim/engines.js";
@@ -87,5 +88,32 @@ describe("a crippled fighter fleeing", () => {
         const c = b.indexOf(run.ships.body(run.fort));
         // Before the helm, each got about 400 m in this time.
         expect(Math.hypot(b.x[a]! - b.x[c]!, b.y[a]! - b.y[c]!)).toBeGreaterThan(1000);
+    });
+});
+
+describe("a hull held on what it fights", () => {
+    it("keeps up with a line of sight that turns, rather than trailing it", () => {
+        // Rail guns, whose hulls aim them: three ships going round each other.
+        const run = duel(20260905, RAIL_DUEL);
+        const bodies = run.world.bodies;
+        const ships = run.ships as typeof run.ships & { helmAngle: number[] };
+        let total = 0;
+        let settled = 0;
+        for (let s = 0; s < 60 * 60; s++) {
+            run.step();
+            for (let i = 0; i < ships.count; i++) {
+                const helm = ships.helmAngle[i]!;
+                if (!ships.hasControl(i) || !Number.isFinite(helm)) continue;
+                const angle = bodies.angle[bodies.indexOf(ships.body(i))]!;
+                const error = Math.abs(Math.atan2(Math.sin(helm - angle), Math.cos(helm - angle)));
+                // On its heading, not on its way round to it.
+                if (error > 0.02) continue;
+                total += error;
+                settled++;
+            }
+        }
+        expect(settled).toBeGreaterThan(1000);
+        // Under a tenth of a degree on average; trailing it by its settling time, nearly four tenths.
+        expect(((total / settled) * 180) / Math.PI).toBeLessThan(0.1);
     });
 });
