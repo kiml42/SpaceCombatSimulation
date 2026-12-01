@@ -1211,8 +1211,8 @@ export function trainOne(ships: Ships, bodies: Bodies, i: number): void {
             lethalRadius(mounts[t]!.gun, point.size) - point.size,
             careful,
         );
-        // A part further off the ship's middle than its cone reaches is a shot it would wait on for ever:
-        // it aims at the point towards the middle half way out to the cone's edge instead.
+        // A part out near or past the edge of its cone is a shot it would wait on for ever: it aims no
+        // further off the ship's middle than `AIM_INSIDE` of the way out to that edge.
         const off = abs(ships.slackOffset);
         if (off > AIM_INSIDE * slack) {
             pullTowardsMiddle(bodies, tb, point, 1 - (AIM_INSIDE * slack) / off);
@@ -1240,8 +1240,8 @@ export function trainOne(ships: Ships, bodies: Bodies, i: number): void {
     }
 }
 
-/** The share of its firing cone a mount aims within, about the middle of what it fires at: the rest is for its tracking. */
-const AIM_INSIDE = 0.5;
+/** How far out to the edge of its firing cone a mount aims, at most, from the middle of what it fires at: the rest is for its tracking. */
+const AIM_INSIDE = 0.8;
 
 /** Move `point` the share `by` of the way to the middle of what its ship presents, sweeping as the hull carries it. */
 function pullTowardsMiddle(bodies: Bodies, tb: number, point: AimPoint, by: number): void {

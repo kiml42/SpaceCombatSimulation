@@ -48,7 +48,7 @@ describe("a hull aimed by its guns", () => {
 });
 
 describe("a gun after a part of a ship", () => {
-    it("aims about half way out to the edge of its cone at most, so it gets to fire", () => {
+    it("aims no further out than near the edge of its cone, so it gets to fire", () => {
         // Rail guns at a kilometre and more, where how far a target could dodge narrows each cone.
         const run = duel(20260905, RAIL_DUEL);
         const turrets = run.ships.turrets;
@@ -63,12 +63,12 @@ describe("a gun after a part of a ship", () => {
                     const ti = run.ships.turretIndex[i]![t]!;
                     if (aiming[t]! < 0 || !(turrets.fireSlack[ti]! > 0)) continue;
                     aimed++;
-                    if (Math.abs(turrets.fireOffset[ti]!) > 0.75 * turrets.fireSlack[ti]!) wide++;
+                    if (Math.abs(turrets.fireOffset[ti]!) > 0.9 * turrets.fireSlack[ti]!) wide++;
                 }
             }
         }
         expect(aimed).toBeGreaterThan(1000);
-        // Aimed at the part wherever it was, nearly a fifth of the time.
+        // Aimed at the part wherever it was, about one time in twenty.
         expect(wide / aimed).toBeLessThan(0.01);
     });
 });
