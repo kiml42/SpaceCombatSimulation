@@ -1265,9 +1265,7 @@ export function SkirmishPage() {
                                             title={`Change ${soleShip}, the one design your fleet flies, in the ship editor`}
                                             onClick={(event) => {
                                                 event.preventDefault();
-                                                void navigate(
-                                                    designRoute({ fleet: skirmish.player, design: soleShip, skirmish, fromSkirmish: true }),
-                                                );
+                                                void navigate(designRoute({ fleet: skirmish.player, design: soleShip, skirmish }));
                                             }}
                                         >
                                             Edit ship

@@ -49,14 +49,6 @@ describe("handing a fleet design over and back", () => {
         expect(handedDesign(new URLSearchParams("fleet=x"))).toBeNull();
     });
 
-    it("remembers it was opened straight from the skirmish", () => {
-        const skirmish = newSkirmish(LINE_OF_BATTLE, LINE_OF_BATTLE, 4);
-        const from = designRoute({ fleet: LINE_OF_BATTLE, design: "Corvette", skirmish, fromSkirmish: true });
-        expect(handedDesign(search(from))?.fromSkirmish).toBe(true);
-        const via = designRoute({ fleet: LINE_OF_BATTLE, design: "Corvette", skirmish });
-        expect(handedDesign(search(via))?.fromSkirmish).toBeUndefined();
-    });
-
     it("refuses a design the fleet does not have", () => {
         const handed = new URLSearchParams({ design: JSON.stringify({ fleet: serialiseFleet(LINE_OF_BATTLE), design: "Nothing" }) });
         expect(() => handedDesign(handed)).toThrow(/no design/);

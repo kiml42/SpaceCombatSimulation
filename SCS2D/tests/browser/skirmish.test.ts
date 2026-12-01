@@ -363,6 +363,8 @@ describe("the skirmish in a browser", () => {
         await page.waitForURL(/#\/ship\?design=/);
         await page.waitForSelector("#shipName");
         expect(await page.isVisible("#backToFleet")).toBe(true);
+        // Opened through the fleet editor, it can still go straight back to the round.
+        expect(await page.isVisible("#backToSkirmish")).toBe(true);
         expect(await page.isVisible("#battleLink")).toBe(false);
         expect(await page.textContent("#inFleetTitle")).toBe("Skirmish — round 1");
         // The budget the fleet editor shows, without the enemy's column, which a design does not change.

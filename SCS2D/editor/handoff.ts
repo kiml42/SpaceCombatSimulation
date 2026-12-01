@@ -24,8 +24,6 @@ export interface DesignInFleet {
     design: string;
     /** The skirmish the fleet is the player's in, if it is. */
     skirmish?: Skirmish;
-    /** Opened straight from the skirmish page, so it goes back there rather than through the fleet. */
-    fromSkirmish?: boolean;
 }
 
 /** The one design every ship of the fleet flies, or null where there are none, several, or it would not expand. */
@@ -49,7 +47,6 @@ export function designRoute(handed: DesignInFleet): string {
         fleet: serialiseFleet(handed.fleet),
         design: handed.design,
         ...(handed.skirmish === undefined ? {} : { skirmish: serialiseSkirmish(handed.skirmish) }),
-        ...(handed.fromSkirmish === true ? { fromSkirmish: true } : {}),
     };
     return `/ship?design=${param(value)}`;
 }
@@ -68,7 +65,6 @@ export function handedDesign(search: URLSearchParams): DesignInFleet | null {
         fleet,
         design,
         ...(value["skirmish"] === undefined ? {} : { skirmish: parseSkirmish(value["skirmish"]) }),
-        ...(value["fromSkirmish"] === true ? { fromSkirmish: true } : {}),
     };
 }
 

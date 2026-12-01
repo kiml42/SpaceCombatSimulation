@@ -582,7 +582,7 @@ export function ShipPage() {
                 >
                     Redo
                 </Button>
-                {/* One way back into a battle when in a skirmish, and it is through the fleet. */}
+                {/* In a skirmish, the way into battle is back through it. */}
                 {inFleet?.skirmish === undefined && (
                     <a
                         id="battleLink"
@@ -597,7 +597,7 @@ export function ShipPage() {
                         Test in Simulator
                     </a>
                 )}
-                {inFleet?.fromSkirmish === true && skirmishNow !== null && (
+                {skirmishNow !== null && (
                     <Back
                         id="backToSkirmish"
                         href="#/skirmish"
