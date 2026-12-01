@@ -212,7 +212,8 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
     };
     const stopEvolving = (): void => {
         endEvolving();
-        if (evolving.from !== null) offered(evolving.from, evolving.offer ?? evolving.latest?.best ?? null, evolving.latest);
+        // Stopped before a generation finished, it offers the fleet it started from, which changes nothing.
+        if (evolving.from !== null) offered(evolving.from, evolving.offer ?? evolving.latest?.best ?? evolving.from, evolving.latest);
     };
     const evolve = (): void => {
         const current = now.current.skirmish;

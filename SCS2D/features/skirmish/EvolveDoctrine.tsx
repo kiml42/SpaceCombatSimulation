@@ -135,7 +135,13 @@ export function EvolveDoctrine({
     }
     return (
         <Section id="evolveDoctrine">
-            {changes !== null && <p id="evolveOffer">Nothing tried did better than your fleet as it is.</p>}
+            {changes !== null && (
+                <p id="evolveOffer">
+                    {progress === null
+                        ? "No useful changes found: stopped after 0 generations, before the first was fought to the end."
+                        : `No useful changes found: ${generations(progress.generation)} completed, and nothing tried did better than your fleet as it is.`}
+                </p>
+            )}
             <Row>
                 <Button id="evolve" title={TITLE} onClick={onEvolve}>
                     Evolve my doctrine

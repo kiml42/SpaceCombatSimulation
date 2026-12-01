@@ -74,3 +74,27 @@ export const StoppedShort: Story = {
         ).toBeInTheDocument();
     },
 };
+
+/** Stopped before anything did better: it says so, and offers to evolve again. */
+export const NothingFound: Story = {
+    render: () => (
+        <div style={{ width: "22rem" }}>
+            <EvolveDoctrine
+                running={false}
+                progress={null}
+                changes={[]}
+                wins={false}
+                measuring={false}
+                reports={null}
+                onEvolve={() => {}}
+                onStop={() => {}}
+                onUse={() => {}}
+                onKeep={() => {}}
+            />
+        </div>
+    ),
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText(/No useful changes found: stopped after 0 generations/)).toBeInTheDocument();
+        await expect(canvas.getByRole("button", { name: "Evolve my doctrine" })).toBeInTheDocument();
+    },
+};
