@@ -34,6 +34,7 @@ function battle(fires: readonly (readonly number[])[], hits: readonly Hit[], unt
         pilotAt: (body: number) => body,
         attackerOf: (credit: { attacker: Int32Array }, h: number) => credit.attacker[h]!,
         canBuildArmed: () => false,
+        canRam: () => false,
         lastBuilt: () => -1,
         ramTarget: () => -1,
         distanceBetween: () => 5000,
