@@ -373,13 +373,13 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
         ships.evadeUntil[i] = 0;
         ships.evadeFrom[i] = -1;
     }
-    // What it wants to speed up by, less what the wells' pull does for it: wanting to keep on as it is
-    // is pushing against the pull, and wanting to fall is leaving it to.
+    // What it wants to speed up by, and holding up against the wells' pull: only as much of it as going
+    // round each well does not already answer, so in an orbit nothing, and at rest all of it.
     let leadAx = ships.urgeWeight > 0 ? ships.urgeAx / ships.urgeWeight : 0;
     let leadAy = ships.urgeWeight > 0 ? ships.urgeAy / ships.urgeWeight : 0;
-    pullAt(ships, bodies.x[b]!, bodies.y[b]!);
-    leadAx -= PULL.x;
-    leadAy -= PULL.y;
+    holdAgainst(ships, bodies, b);
+    leadAx += HOLD.x;
+    leadAy += HOLD.y;
 
     if (fighting < 0) ships.brakingOnMains[i] = 0;
     if (fighting >= 0) wantAngle = burnOrFight(ships, i, b, ships.fightAt, bodies, wantAngle, wantVx, wantVy);
@@ -1147,8 +1147,8 @@ export function settle(ships: Ships, bodies: Bodies, b: number, weight: number):
     const ux = ox / r;
     const uy = oy / r;
     const sense = ox * (bodies.vy[b]! - (well.vy ?? 0)) - oy * (bodies.vx[b]! - (well.vx ?? 0)) >= 0 ? 1 : -1;
-    pullAt(ships, x, y);
-    urge(ships, weight, (well.vx ?? 0) - sense * uy * speed, (well.vy ?? 0) + sense * ux * speed, PULL.x, PULL.y);
+    // Its speed round the well holds it up there, so nothing more is asked of its engines (`holdAgainst`).
+    urge(ships, weight, (well.vx ?? 0) - sense * uy * speed, (well.vy ?? 0) + sense * ux * speed);
 }
 
 /**
@@ -1481,6 +1481,34 @@ export function halfTurnTime(ships: Ships, bodies: Bodies, i: number, b: number)
 /** Seconds to turn through `by` radians from rest and stop there, flat out both ways. */
 export function hullTurnTime(ships: Ships, bodies: Bodies, i: number, b: number, by: number): number {
     return turnTime(ships.layoutOf(i), bodies.inertia[b]!, by);
+}
+
+/** What holding body `b` up against the wells takes, m/s², from `holdAgainst`: away from them. */
+const HOLD = { x: 0, y: 0 };
+
+/**
+ * How hard body `b` has to push away from each well to stay up against it, into `HOLD`: the well's pull,
+ * less what going round it at the speed it has across the line to it already answers, `v²/r`. None in an
+ * orbit, all of it at rest.
+ */
+function holdAgainst(ships: Ships, bodies: Bodies, b: number): void {
+    HOLD.x = 0;
+    HOLD.y = 0;
+    const x = bodies.x[b]!;
+    const y = bodies.y[b]!;
+    for (let w = 0; w < ships.wells.length; w++) {
+        const well = ships.wells[w]!;
+        const dx = x - well.x;
+        const dy = y - well.y;
+        const r = length(dx, dy);
+        if (!(r > 0)) continue;
+        const ux = dx / r;
+        const uy = dy / r;
+        const across = ux * (bodies.vy[b]! - (well.vy ?? 0)) - uy * (bodies.vx[b]! - (well.vx ?? 0));
+        const hold = max(0, wellPull(well, x, y) * r - (across * across) / r);
+        HOLD.x += ux * hold;
+        HOLD.y += uy * hold;
+    }
 }
 
 /** The wells' pull at a point, m/s², from `pullAt`. */
