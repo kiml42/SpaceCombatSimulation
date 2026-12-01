@@ -363,6 +363,8 @@ describe("the skirmish in a browser", () => {
         await page.waitForURL(/#\/ship\?design=/);
         await page.waitForSelector("#shipName");
         expect(await page.isVisible("#backToFleet")).toBe(true);
+        // Opened through the fleet editor, it can still go straight back to the round.
+        expect(await page.isVisible("#backToSkirmish")).toBe(true);
         expect(await page.isVisible("#battleLink")).toBe(false);
         expect(await page.textContent("#inFleetTitle")).toBe("Skirmish — round 1");
         // The budget the fleet editor shows, without the enemy's column, which a design does not change.
@@ -399,6 +401,26 @@ describe("the skirmish in a browser", () => {
         // Pressed anyway, it says why and stays.
         await page.click("#backToFleet", { force: true });
         expect(page.url()).toContain("#/ship?design=");
+        expect(problems).toEqual([]);
+    });
+
+    it("edits a fleet of one design straight from the skirmish, and comes back to it", async () => {
+        const mixed = { ...shipFleet(GUNSHIP), designs: { Gunship: GUNSHIP, Corvette: CORVETTE } };
+        mixed.ships = [...mixed.ships, { design: "Corvette", x: 300, y: 0 }];
+        await page.goto(skirmishPage({ ...newSkirmish(mixed, mixed, 3), player: mixed }));
+        await page.waitForSelector("#editFleet");
+        expect(await page.locator("#editShip").count()).toBe(0);
+        const fleet = shipFleet(GUNSHIP);
+        await page.goto(skirmishPage({ ...newSkirmish(fleet, fleet, 3), player: fleet }));
+        await page.click("#editShip");
+        await page.waitForURL(/#\/ship\?design=/);
+        await page.waitForSelector("#shipName");
+        expect(await page.isVisible("#backToFleet")).toBe(true);
+        await page.fill("#shipName", "Gunship Mk II");
+        await page.click("#backToSkirmish");
+        await page.waitForURL(/#\/skirmish/);
+        await page.waitForSelector("#editShip");
+        expect(await page.getAttribute("#editShip", "title")).toContain("Gunship Mk II");
         expect(problems).toEqual([]);
     });
 
