@@ -1863,6 +1863,9 @@ export function hide(ships: Ships, bodies: Bodies, i: number, b: number, cb: num
     return gap > touching;
 }
 
+/** How far round a rock from its carrier, as a cosine, a craft coming in to land may be and still pass over the rock. */
+const CARRIER_SIDE = 0.5;
+
 export function avoid(
     ships: Ships,
     bodies: Bodies,
@@ -1907,12 +1910,19 @@ export function avoid(
         if (ob < 0 || ob === b || bodies.ghost[ob] === 1 || !ships.meets(b, ob)) continue;
         // Wreckage lodged on the rock it closes on is part of that rock, for its robots to clear.
         if (hulksOnly && !neighbour && ob === flyingBody) continue;
-        // Coming in to grip, it is among rocks on purpose, and keeps clear of them as of anything. Landing,
-        // only the rock its carrier is moored to (`under`, passed over below): any other is in its way.
+        // Coming in to grip, it is among rocks on purpose, and keeps clear of them as of anything.
         const rock = ships.rockFlag[t] === 1 && !hulksOnly;
         // Landing, nothing riding the hull it lands on: a copy on its carrier's slipway is that hull.
         if ((ramming || rock || landing) && ob === flyingBody && !deck) continue;
-        if (ob === under) continue;
+        // Nor the rock its carrier is moored to, which its pad sits against, once on the carrier's side of
+        // it; round the far side, that rock is in its way like any other.
+        if (ob === under && flyingBody >= 0) {
+            const fx = bodies.x[b]! - bodies.x[ob]!;
+            const fy = bodies.y[b]! - bodies.y[ob]!;
+            const cx = bodies.x[flyingBody]! - bodies.x[ob]!;
+            const cy = bodies.y[flyingBody]! - bodies.y[ob]!;
+            if (fx * cx + fy * cy >= CARRIER_SIDE * length(fx, fy) * length(cx, cy)) continue;
+        }
 
         // Only the part of each the other can hit: a fighter flies over a hull's deck.
         hitCircle(ships, bodies, i, b, t, OWN_CIRCLE);
