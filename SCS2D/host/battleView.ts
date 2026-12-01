@@ -49,6 +49,7 @@ import { DEFAULT_LIGHT } from "../render/light.js";
 import { sidesOf, STOCK, withSides, type Sides } from "../render/teams.js";
 import { canvasAt, fromMiddle, layerUnder, worldAt as worldUnder, type LayerView } from "../render/layerView.js";
 import { loadView, saveView, type ViewSettings } from "./viewSettings.js";
+import { ShipSound } from "./shipSound.js";
 
 /**
  * A battle drawn on a canvas and run on the wall clock: the camera, the
@@ -82,6 +83,8 @@ const VERB_KEYS: Readonly<Record<string, Verb>> = {
 const STOP_KEY = "s";
 /** Picks the whole side of the selection, or the first side. */
 const SIDE_KEY = "a";
+/** Turns the sound on or off. */
+const SOUND_KEY = "m";
 const BOX_COLOUR = "#9fb4cc";
 
 /** The ship drawn as a body, or null. */
@@ -113,7 +116,10 @@ function pickedBounds(view: Snapshot, picked: readonly number[]): Bounds | null 
 const FPS_WINDOW_MS = 500;
 
 /** What a battle view draws besides the battle, set from its page's menu or by key. */
-export type Look = Pick<ViewSettings, "arcs" | "teamShots" | "strips">;
+export type Look = Pick<ViewSettings, "arcs" | "teamShots" | "strips"> & {
+    /** Whether the picked ship's hull is heard (`M`); kept for every page alike. */
+    sound: boolean;
+};
 
 export interface BattleView {
     /**
@@ -266,6 +272,7 @@ export function battleView(
     let seeking = -1;
     const snapshot = new Snapshot();
     const flashes = new Flashes();
+    const sound = new ShipSound();
     const stripCache = new StripCache();
     // The fleet strips, on a canvas of their own over the view: left as drawn between frames, so a tile not due
     // a redraw costs nothing. It takes no input; the view under it does.
@@ -346,6 +353,7 @@ export function battleView(
         if (advance !== null) advance();
         else if (rewind === null) battle.step();
         else rewind.step();
+        sound.listen(battle.impacts.log, battle.world.tick * battle.world.dt);
         watcher?.observe(battle);
         stepped(battle);
     };
@@ -586,6 +594,8 @@ export function battleView(
         } else if (event.key.toLowerCase() === STRIPS_KEY && !event.ctrlKey && !event.metaKey) {
             strips = !strips;
             remember();
+        } else if (event.key.toLowerCase() === SOUND_KEY && !event.ctrlKey && !event.metaKey) {
+            sound.setEnabled(!sound.enabled);
         }
     };
     if (keys) window.addEventListener("keydown", onKey);
@@ -671,6 +681,7 @@ export function battleView(
         }
 
         const view = capture(snapshot, battle.world, battle.ships, battle.projectiles, battle.beams, battle.wells, battle.impacts.log);
+        sound.drained();
         const simDt = !jumped && view.time > lastSimTime ? view.time - lastSimTime : 0;
         lastSimTime = view.time;
 
@@ -717,7 +728,9 @@ export function battleView(
             );
         }
         picked = stillThere(view, picked);
-        selected = viewOf(view, picked[0])?.body ?? -1;
+        const leading = viewOf(view, picked[0]);
+        selected = leading?.body ?? -1;
+        sound.frame(view, leading, speed, !jumped);
         const also = picked.slice(1).map((i) => viewOf(view, i)?.body ?? -1);
         const markedBody = markedModules === null ? -1 : (viewOf(view, markedModules.ship)?.body ?? -1);
         const marked = markedBody < 0 ? null : { body: markedBody, modules: markedModules!.modules };
@@ -900,18 +913,20 @@ export function battleView(
             strips = settings.strips;
         },
         get look() {
-            return { arcs, teamShots, strips };
+            return { arcs, teamShots, strips, sound: sound.enabled };
         },
         setLook(next) {
             arcs = next.arcs ?? arcs;
             teamShots = next.teamShots ?? teamShots;
             strips = next.strips ?? strips;
+            if (next.sound !== undefined && next.sound !== sound.enabled) sound.setEnabled(next.sound);
             remember();
         },
         dispose() {
             window.cancelAnimationFrame(frameRequest);
             resizing.disconnect();
             window.removeEventListener("keydown", onKey);
+            sound.dispose();
             stacked.remove();
             stripCanvas.remove();
             battle = null;

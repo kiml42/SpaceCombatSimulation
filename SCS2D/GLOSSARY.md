@@ -31,6 +31,7 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 | **round** | One stage of a skirmish, fought again until won | |
 | **in the middle**, of a map | A lone major asteroid placed between the sides, which start clear of it: on the line between them at 1, grazing it at 0.5, off it towards 0 | centre rock |
 | **upgrade card** | A change to a side's limits, picked from a hand | |
+| **sound** | What a microphone on the picked ship's hull picks up: its own engines and guns, and whatever strikes it. Nothing carries through space, so nothing else is heard | audio, SFX |
 | **unlock**, **unlock card** | In a skirmish, a module kind a side may build with, and the card that gives it one; offered only once the side has the modules it needs | research, tech |
 | **starting modules** | The module kinds a skirmish's player can build with before any unlock | starting tech |
 | **cores a ship**, **most cores** | In a skirmish, the most cores any one ship may have: a limit like ships and spread, which _Distributed Computing_ raises | core limit |

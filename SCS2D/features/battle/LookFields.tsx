@@ -20,7 +20,7 @@ const ARCS: readonly (readonly [Arcs, string])[] = [
     ["trigger", "where each will fire"],
 ];
 
-/** A battle view's arcs, shot colours and fleet strips, as its page's menu sets them. */
+/** A battle view's arcs, shot colours, fleet strips and sound, as its page's menu sets them. */
 export function LookFields({ view }: { readonly view: BattleView }) {
     const [look, setLook] = useState<Look>(() => view.look);
     const change = (next: Partial<Look>): void => {
@@ -56,6 +56,10 @@ export function LookFields({ view }: { readonly view: BattleView }) {
                     onChange={(event) => change({ strips: event.target.checked })}
                 />
                 Each side&apos;s ships down the edges (T)
+            </label>
+            <label>
+                <input id="lookSound" type="checkbox" checked={look.sound} onChange={(event) => change({ sound: event.target.checked })} />
+                Sound, as heard on the picked ship&apos;s hull (M)
             </label>
         </Fields>
     );
