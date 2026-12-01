@@ -85,9 +85,10 @@ const Doctrine = styled.section`
         font-weight: 400;
     }
 
+    /* Muted rather than faint: it is always shown, so it has to be readable. */
     p {
         margin: 0.5rem 0 0;
-        color: var(--colour-faint);
+        color: var(--colour-muted);
     }
 
     /* A stated number stands out from the ones still at their default. */
