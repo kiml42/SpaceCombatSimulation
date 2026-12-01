@@ -23,7 +23,7 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 | --- | --- | --- |
 | **evasion** | A ship pushing sideways, one way and then another, while a gun is aimed at it, so the gun's lead is stale when its rounds arrive; drawn for the selected ship as the red **evading** arrow among the parts of what its pilot asks for | evasion point, evasion step, dodge, jink |
 | **keeping clear** | A ship steering off others, and rocks, it would otherwise pass too close to or hit; drawn for the selected ship as an orange arrow among the parts of what its pilot asks for | avoidance, separation, dodge |
-| **holding against gravity** | What a ship's pilot asks for to stay up against the wells' pull, rather than fall with it as a ship in orbit does; drawn for the selected ship as a violet arrow among the parts of what its pilot asks for | gravity compensation |
+| **holding against gravity** | What a ship has to push to stay up against the wells' pull: the pull, less what its speed round each well already gives it, so none in an orbit; drawn for the selected ship as a violet arrow among the parts of what its pilot asks for | gravity compensation |
 | **everything else** | The part of what a selected ship's pilot asks for that is not drawn apart: where it means to fly, and any part the player has chosen not to show apart | pilot |
 | **design** | What the ship editor makes, and what a fleet places copies of | blueprint |
 | **ship** | One built from a design, in a fleet or a battle | |

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compileBlueprint } from "../sim/index.js";
+import { compileBlueprint, wellPull } from "../sim/index.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { duel } from "../scenarios/duel.js";
 import { SIDE_WELL } from "../scenarios/battle.js";
@@ -18,34 +18,28 @@ interface Parts {
 }
 
 describe("the parts of what a pilot asks for", () => {
-    it("holds a ship up against a well's pull, away from the well", () => {
-        const run = duel();
-        const ships = run.ships as typeof run.ships & Parts;
-        const bodies = run.world.bodies;
-        let seen = 0;
-        for (let s = 0; s < 10 * 60; s++) {
-            run.step();
-            for (let i = 0; i < ships.count; i++) {
-                const hx = ships.holdAx[i]!;
-                const hy = ships.holdAy[i]!;
-                if (!Number.isFinite(hx) || !(Math.hypot(hx, hy) > 0)) continue;
-                const b = bodies.indexOf(ships.body(i));
-                expect(hx * (bodies.x[b]! - SIDE_WELL.x) + hy * (bodies.y[b]! - SIDE_WELL.y)).toBeGreaterThan(0);
-                seen++;
-            }
-        }
-        expect(seen).toBeGreaterThan(100);
-    });
-
-    it("asks nothing against the pull of a well it is falling round in orbit", () => {
+    it("holds against a well's pull by what going round it does not already answer", () => {
         const design = compileBlueprint(DINKY);
-        // Alone, with no orders: it settles into orbit round the well rather than holding still under it.
+        // Straight above the well, at rest or going round it at the speed that keeps it there.
+        const pull = wellPull(SIDE_WELL, 0, 0) * Math.hypot(SIDE_WELL.x, SIDE_WELL.y);
+        const orbital = Math.sqrt(pull * Math.hypot(SIDE_WELL.x, SIDE_WELL.y));
+        const holdAt = (vx: number): number => {
+            const run = makeBattle({ seed: 1, wells: [SIDE_WELL] }, (ships, world) => ({
+                ship: ships.spawn(world, { design, x: 0, y: 0, vx, team: 0 }),
+            }));
+            const ships = run.ships as typeof run.ships & Parts;
+            run.step();
+            return Math.hypot(ships.holdAx[run.ship]!, ships.holdAy[run.ship]!);
+        };
+        expect(holdAt(0)).toBeCloseTo(pull, 2);
+        // Away from the well, which is below it.
         const run = makeBattle({ seed: 1, wells: [SIDE_WELL] }, (ships, world) => ({
             ship: ships.spawn(world, { design, x: 0, y: 0, team: 0 }),
         }));
-        const ships = run.ships as typeof run.ships & Parts;
         run.step();
-        expect(Math.hypot(ships.holdAx[run.ship]!, ships.holdAy[run.ship]!)).toBeLessThan(1e-9);
+        expect((run.ships as typeof run.ships & Parts).holdAy[run.ship]!).toBeGreaterThan(0);
+        expect(holdAt(orbital)).toBeLessThan(pull * 0.02);
+        expect(holdAt(orbital / 2)).toBeCloseTo(pull * 0.75, 1);
     });
 
     it("keeps two ships closing on each other apart, each away from the other", () => {
@@ -64,7 +58,7 @@ describe("the parts of what a pilot asks for", () => {
         expect(ships.clearAx[run.a]!).toBeLessThan(0);
         expect(ships.clearAx[run.b]!).toBeGreaterThan(0);
         // And nothing to hold against out here.
-        expect(ships.holdAx[run.a]!).toBe(-0);
+        expect(Math.abs(ships.holdAx[run.a]!)).toBe(0);
     });
 });
 
@@ -110,7 +104,14 @@ describe("the key to a selected ship's arrows", () => {
         expect(rows.some((row) => row.label === "Holding against gravity")).toBe(false);
     });
 
-    it("shows holding against gravity under a well", () => {
-        expect(rowsIn(duel()).some((rows) => rows.some((row) => row.label === "Holding against gravity"))).toBe(true);
+    it("shows holding against gravity for a ship staying put under a well", () => {
+        const design = compileBlueprint(DINKY);
+        const run = makeBattle({ seed: 1, wells: [SIDE_WELL] }, (ships, world) => {
+            ships.spawn(world, { design, x: 0, y: 0, team: 0 });
+        });
+        run.step();
+        const shown = new Snapshot();
+        capture(shown, run.world, run.ships, run.projectiles, run.beams);
+        expect(motionRows(shown.ships[0]!, ALL_PARTS).some((row) => row.label === "Holding against gravity")).toBe(true);
     });
 });

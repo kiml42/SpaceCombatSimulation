@@ -184,7 +184,6 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     ships.clearVx = 0;
     ships.clearVy = 0;
     ships.clearWeight = 0;
-    ships.fallWeight = 0;
     ships.intent = FACE;
     ships.steerSlack = STEER_HOLD_SPEED;
     ships.steerFree = false;
@@ -384,10 +383,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     pullAt(ships, bodies.x[b]!, bodies.y[b]!);
     leadAx -= PULL.x;
     leadAy -= PULL.y;
-    // Holding up against the pull is all of it less what it means to fall with: none of it in an orbit.
-    const holding = ships.urgeWeight > 0 ? 1 - ships.fallWeight / ships.urgeWeight : 1;
-    const holdAx = -PULL.x * holding;
-    const holdAy = -PULL.y * holding;
+    holdAgainst(ships, bodies, b);
 
     if (fighting < 0) ships.brakingOnMains[i] = 0;
     if (fighting >= 0) wantAngle = burnOrFight(ships, i, b, ships.fightAt, bodies, wantAngle, wantVx, wantVy);
@@ -435,8 +431,8 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     const share = ships.urgeWeight > 0 ? aligned / (ships.urgeWeight * response) : 0;
     ships.clearAx[i] = share * (ships.clearVx - ships.clearWeight * bodies.vx[b]!);
     ships.clearAy[i] = share * (ships.clearVy - ships.clearWeight * bodies.vy[b]!);
-    ships.holdAx[i] = aligned * holdAx;
-    ships.holdAy[i] = aligned * holdAy;
+    ships.holdAx[i] = aligned * HOLD.x;
+    ships.holdAy[i] = aligned * HOLD.y;
     ships.pilotAx[i] = worldFx / mass - ships.clearAx[i]! - ships.holdAx[i]!;
     ships.pilotAy[i] = worldFy / mass - ships.clearAy[i]! - ships.holdAy[i]!;
     ships.evadeAx[i] = 0;
@@ -1163,7 +1159,6 @@ export function settle(ships: Ships, bodies: Bodies, b: number, weight: number):
     const sense = ox * (bodies.vy[b]! - (well.vy ?? 0)) - oy * (bodies.vx[b]! - (well.vx ?? 0)) >= 0 ? 1 : -1;
     pullAt(ships, x, y);
     urge(ships, weight, (well.vx ?? 0) - sense * uy * speed, (well.vy ?? 0) + sense * ux * speed, PULL.x, PULL.y);
-    if (weight > 0) ships.fallWeight += weight;
 }
 
 /**
@@ -1496,6 +1491,34 @@ export function halfTurnTime(ships: Ships, bodies: Bodies, i: number, b: number)
 /** Seconds to turn through `by` radians from rest and stop there, flat out both ways. */
 export function hullTurnTime(ships: Ships, bodies: Bodies, i: number, b: number, by: number): number {
     return turnTime(ships.layoutOf(i), bodies.inertia[b]!, by);
+}
+
+/** What holding body `b` up against the wells takes, m/s², from `holdAgainst`: away from them. */
+const HOLD = { x: 0, y: 0 };
+
+/**
+ * How hard body `b` has to push away from each well to stay up against it, into `HOLD`: the well's pull,
+ * less what going round it at the speed it has across the line to it already answers, `v²/r`. None in an
+ * orbit, all of it at rest. For the view: the pilot is flown on the whole pull whatever this says.
+ */
+function holdAgainst(ships: Ships, bodies: Bodies, b: number): void {
+    HOLD.x = 0;
+    HOLD.y = 0;
+    const x = bodies.x[b]!;
+    const y = bodies.y[b]!;
+    for (let w = 0; w < ships.wells.length; w++) {
+        const well = ships.wells[w]!;
+        const dx = x - well.x;
+        const dy = y - well.y;
+        const r = length(dx, dy);
+        if (!(r > 0)) continue;
+        const ux = dx / r;
+        const uy = dy / r;
+        const across = ux * (bodies.vy[b]! - (well.vy ?? 0)) - uy * (bodies.vx[b]! - (well.vx ?? 0));
+        const hold = max(0, wellPull(well, x, y) * r - (across * across) / r);
+        HOLD.x += ux * hold;
+        HOLD.y += uy * hold;
+    }
 }
 
 /** The wells' pull at a point, m/s², from `pullAt`. */
