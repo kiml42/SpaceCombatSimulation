@@ -42,7 +42,7 @@ type Story = StoryObj<typeof meta>;
 export const StopShortAndUse: Story = {
     play: async ({ canvas }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Evolve my doctrine" }));
-        await expect(canvas.getByText("Fighting generation 5: 7 of its 20 matches and drills done.")).toBeInTheDocument();
+        await expect(canvas.getByText("Generation 5: match 8 of 20 this generation.")).toBeInTheDocument();
         await expect(canvas.getByText(/4 generations completed/)).toBeInTheDocument();
         await expect(canvas.getByText(/Leading this generation/)).toBeInTheDocument();
         await expect(canvas.getByText(/Running for 1 min 1\d s/)).toBeInTheDocument();

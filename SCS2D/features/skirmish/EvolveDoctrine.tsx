@@ -101,8 +101,8 @@ export function EvolveDoctrine({
             <Section id="evolveDoctrine" aria-busy="true">
                 <h3>Evolving your doctrine</h3>
                 <p id="evolveProgress">
-                    {`Fighting generation ${completed + 1}` +
-                        (fought == null ? "…" : `: ${fought.done} of its ${fought.of} matches and drills done.`)}
+                    {`Generation ${completed + 1}` +
+                        (fought == null ? "…" : `: match ${Math.min(fought.done + 1, fought.of)} of ${fought.of} this generation.`)}
                 </p>
                 {fought != null && <progress value={fought.done} max={fought.of} aria-label="This generation's matches done" />}
                 <p id="evolveSoFar">
