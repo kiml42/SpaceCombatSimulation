@@ -1938,12 +1938,15 @@ function gathered(needed: number): number {
  * the smaller kept if it fits in half the gap, the larger given the rest, so the two meet in it and a
  * craft between them is pushed to there rather than hard away from the nearer. As much as the other
  * is there to be kept clear of (`presence`), and as squarely across as it stands, so nothing steps.
+ * Only where one of the two is a rock, which cannot give way: ships across from each other both can,
+ * and an escort's ring is full of them, kept apart by their soft edges.
  */
 function shareGaps(): void {
     const n = AVOID.count;
     for (let k = 0; k < n; k++) AVOID.shared[k] = AVOID.room[k]!;
     for (let k = 0; k < n; k++) {
         for (let m = k + 1; m < n; m++) {
+            if (((AVOID.flags[k]! | AVOID.flags[m]!) & ROCK) === 0) continue;
             const ax = AVOID.cx[k]! - AVOID.ox[k]!;
             const ay = AVOID.cy[k]! - AVOID.oy[k]!;
             const bx = AVOID.cx[m]! - AVOID.ox[m]!;
@@ -2211,13 +2214,15 @@ export function avoid(
 
     // Each pushed less as a stronger one already pushes the same way: two hulks side by side are one
     // thing to keep clear of, not twice the reason. Opposite pushes are left whole, to meet in the gap.
+    // A soft edge is a balance with what pulls it back, not a threat, and is left as it is.
     for (let n = 0; n < AVOID.count; n++) {
         const weight = AVOID.weight[n]!;
         if (!(weight > 0)) continue;
+        const soft = (AVOID.flags[n]! & SOFT) !== 0;
         let overlap = 0;
-        for (let m = 0; m < AVOID.count; m++) {
+        for (let m = 0; m < AVOID.count && !soft; m++) {
             const other = AVOID.weight[m]!;
-            if (m === n || !(other > weight || (other === weight && m < n))) continue;
+            if (m === n || (AVOID.flags[m]! & SOFT) !== 0 || !(other > weight || (other === weight && m < n))) continue;
             const along = max(0, AVOID.awayX[m]! * AVOID.awayX[n]! + AVOID.awayY[m]! * AVOID.awayY[n]!);
             overlap = max(overlap, along * along);
         }
