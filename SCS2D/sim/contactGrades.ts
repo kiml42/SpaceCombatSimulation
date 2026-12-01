@@ -23,19 +23,25 @@ const CRASH = 2;
  *
  * An encounter is a run of contacts between one pair of bodies with no gap of `ENCOUNTER_GAP` in
  * it, counted as its hardest contact: a bump, or a crash. One of nothing but touches counts as
- * neither. Scoring only, so it changes nothing in the battle.
+ * neither. A crash counts against piloting only where a ship in it could have steered; one between
+ * nothing that could is `crippled`. Scoring only, so it changes nothing in the battle.
  */
 export class ContactGrades {
     /** Encounters whose hardest contact was a bump. */
     bumps = 0;
-    /** Encounters with a crash in them. */
+    /** Encounters with a crash in them, where something in it could steer (`Ships.markSteering`). */
     crashes = 0;
+    /** Encounters with a crash in them where nothing could: wrecks, and ships too damaged to save themselves. */
+    crippled = 0;
     private steps = 0;
     /** Each pair in an encounter, by `a * PAIR + b`: the step it last touched on, times four, plus its grade. */
     private readonly live = new Map<number, number>();
 
-    /** Count this step's contacts, after the damage pass has spent them. */
-    tally(contacts: Contacts, damage: Damage, dt: number): void {
+    /**
+     * Count this step's contacts, after the damage pass has spent them. `steering` marks, by body index,
+     * the bodies that could steer going into them; without it, every crash counts as one that could.
+     */
+    tally(contacts: Contacts, damage: Damage, dt: number, steering?: Uint8Array): void {
         const step = ++this.steps;
         const gap = ceil(ENCOUNTER_GAP / dt);
         for (let k = 0; k < contacts.count; k++) {
@@ -49,7 +55,8 @@ export class ContactGrades {
             if (grade > had) {
                 if (had === BUMP) this.bumps--;
                 if (grade === BUMP) this.bumps++;
-                else this.crashes++;
+                else if (steering === undefined || steering[contacts.a[k]!] === 1 || steering[contacts.b[k]!] === 1) this.crashes++;
+                else this.crippled++;
             }
             this.live.set(key, step * 4 + max(grade, had));
         }

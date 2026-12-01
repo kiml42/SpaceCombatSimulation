@@ -213,6 +213,7 @@ export function makeBattle<Extra extends object = Record<never, never>>(
         totalBeamHits: 0,
         totalContacts: 0,
         contactGrades: new ContactGrades(),
+        steering: new Uint8Array(0),
         totalSevered: 0,
         totalWelded: 0,
         totalCulled: 0,
@@ -225,6 +226,8 @@ export function makeBattle<Extra extends object = Record<never, never>>(
             if (!impacts.log.watched) impacts.log.clear();
             if (pilots) ships.command(dt, world, grid);
             else ships.generate(dt, world);
+            if (this.steering.length < world.bodies.count) this.steering = new Uint8Array(world.bodies.capacity);
+            ships.markSteering(world.bodies, this.steering);
             world.step();
             // Hulls are solid: what the world's step drove into each other is pushed
             // back apart before anything asks where anything is.
@@ -233,7 +236,7 @@ export function makeBattle<Extra extends object = Record<never, never>>(
             impacts.collisions(ships, ships.damage, world.bodies, collisions.contacts, credit);
             // What those blows shattered flies on into what it struck.
             throwWreckage(ships, world.bodies, projectiles, collisions.contacts, world.rng);
-            this.contactGrades.tally(collisions.contacts, ships.damage, dt);
+            this.contactGrades.tally(collisions.contacts, ships.damage, dt, this.steering);
             // A slow contact onto torn metal hooks the two into one, once the crush
             // has decided what is torn.
             this.totalWelded += ships.weld(world, collisions.contacts);

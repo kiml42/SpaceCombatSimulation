@@ -16,7 +16,7 @@ const STILL = 0.1;
 /**
  * When each of `fighters` came home, by `home`, run until all have, or have stopped for good by `stopped`, or
  * `limit` seconds pass: the step it landed or stopped on, in seconds, or that it had done neither by then; and how
- * many bumps and crashes the battle had. Recorded as the goldens are, to say what happens rather than whether it is
+ * many bumps and crashes the battle had, and crashes nothing in could steer clear of. Recorded as the goldens are, to say what happens rather than whether it is
  * good, so any change to it shows.
  */
 export function landings(
@@ -25,7 +25,7 @@ export function landings(
     home: (k: number) => boolean,
     limit: number,
     stopped?: Stillness,
-): { landed: string[]; bumps: number; crashes: number } {
+): { landed: string[]; bumps: number; crashes: number; crippled: number } {
     const bodies = run.world.bodies;
     const at: (number | null)[] = fighters.map(() => null);
     const stuck: (number | null)[] = fighters.map(() => null);
@@ -67,5 +67,6 @@ export function landings(
         landed: at.map((t, k) => (t !== null ? seconds(t) : stuck[k] !== null ? `stopped at ${seconds(stuck[k]!)}` : `not by ${limit} s`)),
         bumps: run.contactGrades.bumps,
         crashes: run.contactGrades.crashes,
+        crippled: run.contactGrades.crippled,
     };
 }

@@ -323,7 +323,7 @@ function describeBattle(run: Battle): string {
         `ships=${run.ships.count} inFlight=${run.projectiles.count} ` +
         `p.fired=${run.totalProjectilesFired} p.hits=${run.totalProjectileHits} ` +
         `b.fired=${run.totalBeamsFired} b.hits=${run.totalBeamHits} ` +
-        `contacts=${run.totalContacts} bumps=${run.contactGrades.bumps} crashes=${run.contactGrades.crashes} severed=${run.totalSevered} culled=${run.totalCulled} ` +
+        `contacts=${run.totalContacts} bumps=${run.contactGrades.bumps} crashes=${run.contactGrades.crashes} crippled=${run.contactGrades.crippled} severed=${run.totalSevered} culled=${run.totalCulled} ` +
         `scrap=${(run.ships.discarded / 1000).toFixed(1)}t`
     );
 }
