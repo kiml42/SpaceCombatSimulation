@@ -1,4 +1,4 @@
-import { parseFleet, serialiseFleet, shipFleet, type Fleet } from "../sim/index.js";
+import { expandFleet, parseFleet, serialiseFleet, shipFleet, type Fleet } from "../sim/index.js";
 import { parseSkirmish, serialiseSkirmish, type Skirmish } from "../scenarios/skirmish.js";
 
 /**
@@ -24,6 +24,16 @@ export interface DesignInFleet {
     design: string;
     /** The skirmish the fleet is the player's in, if it is. */
     skirmish?: Skirmish;
+}
+
+/** The one design every ship of the fleet flies, or null where there are none, several, or it would not expand. */
+export function soleDesign(fleet: Fleet): string | null {
+    try {
+        const designs = new Set(expandFleet(fleet).map((ship) => ship.design));
+        return designs.size === 1 ? [...designs][0]! : null;
+    } catch {
+        return null;
+    }
 }
 
 /** The ship route, opening a ship from the library by its entry's key. */
