@@ -88,6 +88,13 @@ const SLICE = 2000;
 const LEAD_AFTER = 5000;
 /** The least time between reports of how far a generation has come, ms. */
 const PARTIAL_EVERY = 500;
+/**
+ * The least time between reports the page takes in, ms. A search whose every
+ * match is over at once, as against a side with nothing to fight with, can
+ * finish hundreds of generations a second, and each costs the page a write
+ * of the skirmish and its history: taken as they come, they starve it.
+ */
+const TAKE_EVERY = 250;
 
 /**
  * Run a search, telling `progress` after every generation, whenever a new
@@ -106,7 +113,7 @@ export function startAnswer(
 ): () => void {
     // A partial report carries no fleet: its best is the last one sent, or the fleet bred from before any.
     let best = input.tune === true ? input.player : input.enemy;
-    const received = (wire: Wire | Failure): void => {
+    const deliver = (wire: Wire | Failure): void => {
         if ("failed" in wire) return failed(wire.failed);
         if (wire.best !== null) best = parseFleet(wire.best);
         progress({
@@ -121,6 +128,38 @@ export function startAnswer(
             best,
             found: wire.found === null ? null : parseFleet(wire.found),
         });
+    };
+    // The latest generation done, and the latest word of how the next is going, waiting to be taken in.
+    let generation: Wire | null = null;
+    let minor: Wire | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let taken = 0;
+    const take = (): void => {
+        timer = null;
+        taken = performance.now();
+        const [done, going] = [generation, minor];
+        generation = minor = null;
+        if (done !== null) deliver(done);
+        // Only if it is about the generation after the one just taken in.
+        if (going !== null && (done === null || going.generation >= done.generation)) deliver(going);
+    };
+    const cancel = (): void => {
+        if (timer !== null) clearTimeout(timer);
+        timer = null;
+        generation = minor = null;
+    };
+    /** The answer, or a failure, at once; otherwise the latest of each kind, a few times a second at most. */
+    const received = (wire: Wire | Failure): void => {
+        if ("failed" in wire || wire.found !== null) {
+            cancel();
+            return deliver(wire);
+        }
+        if (wire.partial === true || wire.leading) minor = wire;
+        else {
+            generation = wire;
+            minor = null;
+        }
+        timer ??= setTimeout(take, Math.max(0, taken + TAKE_EVERY - performance.now()));
     };
     const message = {
         player: serialiseFleet(input.player),
@@ -142,6 +181,7 @@ export function startAnswer(
         const stop = (): void => {
             started.terminate();
             for (const { helper } of helpers) helper.terminate();
+            cancel();
         };
         started.onmessage = (event: MessageEvent<Wire | Failure>) => {
             if ("failed" in event.data) stop();
@@ -171,6 +211,7 @@ export function startAnswer(
         window.setTimeout(tick, 0);
         return () => {
             stopped = true;
+            cancel();
         };
     }
 }
