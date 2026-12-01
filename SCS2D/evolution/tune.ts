@@ -11,8 +11,10 @@ import {
     warheadSpread,
     type ModuleSpec,
 } from "../sim/modules.js";
-import type { SkirmishSettings } from "../scenarios/skirmish.js";
-import { EnemySearch } from "./answer.js";
+import { customBattle, tally, type CustomBattle } from "../scenarios/customBattle.js";
+import { Activity, type Decision } from "../scenarios/decision.js";
+import { roundBattle, type SkirmishSettings } from "../scenarios/skirmish.js";
+import { EnemySearch, share } from "./answer.js";
 import { MUTATION_FIELDS } from "./mutationFields.js";
 
 /**
@@ -57,6 +59,9 @@ export function tuneDoctrine(
         budget,
         cards,
         enemyYard,
+        null,
+        // The player's fleet fights first, as it does in the round.
+        true,
     );
 }
 
@@ -123,4 +128,52 @@ function moduleTuning(spec: ModuleSpec): Record<string, number> {
 
 function shown(value: number | undefined): string {
     return value === undefined ? "none" : String(math.round(value * 1000) / 1000);
+}
+
+/** How a round went for the player, side 0. */
+export interface RoundReport {
+    /** 0 the player, 1 the enemy, -1 a draw. */
+    readonly winner: number;
+    readonly reason: Decision["reason"];
+    /** When it was decided, s. */
+    readonly seconds: number;
+    /** The share of each side's starting mass left at the end, the player's first. */
+    readonly left: readonly [number, number];
+}
+
+/**
+ * The round fought as the skirmish fights it, the player's fleet first, a
+ * slice at a time, to say what a tuned doctrine did to it.
+ */
+export class RoundMeasure {
+    report: RoundReport | null = null;
+    private readonly battle: CustomBattle;
+    private readonly activity: Activity;
+    private readonly limit: number;
+
+    constructor(player: Fleet, enemy: Fleet, seed: number, settings: SkirmishSettings, yards?: readonly [Yard, Yard]) {
+        this.battle = customBattle(roundBattle(player, enemy, seed, settings, seed, yards));
+        this.activity = new Activity(2, settings.timeCap, settings.quietTime);
+        this.limit = math.round(settings.timeCap / this.battle.dt);
+    }
+
+    /** Fight up to `steps` more; how many it took. `report` is set once it is decided. */
+    advance(steps: number): number {
+        const battle = this.battle;
+        let taken = 0;
+        while (this.report === null && taken < steps) {
+            battle.step();
+            taken++;
+            const decided = this.activity.observe(battle);
+            if (decided === null && battle.world.tick < this.limit) continue;
+            const now = tally(battle, 2);
+            this.report = {
+                winner: decided?.winner ?? -1,
+                reason: decided?.reason ?? "time",
+                seconds: battle.world.tick * battle.dt,
+                left: [share(now[0]!.mass, battle.start[0]!.mass), share(now[1]!.mass, battle.start[1]!.mass)],
+            };
+        }
+        return taken;
+    }
 }

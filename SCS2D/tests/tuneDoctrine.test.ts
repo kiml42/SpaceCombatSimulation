@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_DOCTRINE, serialiseFleet, shipFleet, type Fleet } from "../sim/index.js";
 import { CORVETTE } from "../scenarios/blueprints.js";
 import { DEFAULT_SKIRMISH_SETTINGS, startingBudget } from "../scenarios/skirmish.js";
-import { DOCTRINE_AND_LOADOUT, tuneDoctrine, tunedChanges } from "../evolution/tune.js";
+import { DOCTRINE_AND_LOADOUT, RoundMeasure, tuneDoctrine, tunedChanges, type RoundReport } from "../evolution/tune.js";
 
 /** A Corvette closing at `speed` m/s, as the answer's tests set one up. */
 const closingAt = (speed: number): Fleet =>
@@ -37,17 +37,28 @@ describe("tuning a fleet's doctrine", { timeout: 120_000 }, () => {
     });
 
     it("finds a version of the player's fleet that wins, differing only in doctrine and load-out", () => {
-        // The slower of two Corvettes, which loses the mirror on seed 3.
+        // The slower of two Corvettes, which loses the round on seed 1.
         const player = closingAt(30);
         const enemy = closingAt(40);
         const settings = { ...DEFAULT_SKIRMISH_SETTINGS, mutants: 3, seeds: 1, duration: 60 };
-        const search = tuneDoctrine(player, enemy, 3, settings, startingBudget(enemy));
+        const search = tuneDoctrine(player, enemy, 1, settings, startingBudget(enemy));
         for (let slice = 0; slice < 40 && !search.advance(5000); slice++);
         // A doctrine that closes faster is all it takes, and soon found.
         const found = search.progress.found;
         expect(found).not.toBeNull();
         expect(hulls(found!)).toEqual(hulls(player));
         expect(tunedChanges(player, found!).length).toBeGreaterThan(0);
+        // Fought as the round is, the player's fleet first: it lost, and the version found wins.
+        const round = (fleet: Fleet): RoundReport => {
+            const measure = new RoundMeasure(fleet, enemy, 1, settings);
+            while (measure.report === null) measure.advance(5000);
+            return measure.report;
+        };
+        const before = round(player);
+        const after = round(found!);
+        expect(before.winner).toBe(1);
+        expect(after.winner).toBe(0);
+        expect(after.left[1]).toBeLessThan(before.left[1]);
     });
 
     it("says what tuning changed, a line a number", () => {

@@ -1295,6 +1295,8 @@ export function SkirmishPage() {
                                             : tunedChanges(evolving.from, evolving.offer)
                                     }
                                     wins={(evolving.latest?.found ?? null) !== null}
+                                    measuring={evolving.measuring}
+                                    reports={evolving.reports}
                                     onEvolve={skirmishes.evolve}
                                     onStop={skirmishes.stopEvolving}
                                     onUse={useEvolved}

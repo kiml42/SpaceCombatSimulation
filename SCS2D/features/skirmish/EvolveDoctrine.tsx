@@ -1,4 +1,5 @@
 import { styled } from "@linaria/react";
+import type { RoundReport } from "~/evolution/tune";
 import { Button } from "~/ui/buttons/Button";
 
 /** How far the search has come: its latest finished generation, and how its best did. */
@@ -13,8 +14,12 @@ export interface EvolveDoctrineProps {
     readonly progress: EvolveProgress | null;
     /** What the version offered changes, a line each; null with nothing offered. */
     readonly changes: readonly string[] | null;
-    /** Whether the version offered wins the round, rather than being the best when stopped. */
+    /** Whether the search found a version that wins, rather than being stopped short. */
     readonly wins: boolean;
+    /** Whether the round is being fought with both, to compare. */
+    readonly measuring: boolean;
+    /** How the round went with the fleet as it was, then with the version offered. */
+    readonly reports: readonly [RoundReport, RoundReport] | null;
     readonly onEvolve: () => void;
     readonly onStop: () => void;
     readonly onUse: () => void;
@@ -63,7 +68,18 @@ const TITLE =
  * breeds their fleet's doctrine and load-out against the enemy, and is offered
  * what it comes to, to use or not.
  */
-export function EvolveDoctrine({ running, progress, changes, wins, onEvolve, onStop, onUse, onKeep }: EvolveDoctrineProps) {
+export function EvolveDoctrine({
+    running,
+    progress,
+    changes,
+    wins,
+    measuring,
+    reports,
+    onEvolve,
+    onStop,
+    onUse,
+    onKeep,
+}: EvolveDoctrineProps) {
     if (running) {
         return (
             <Section id="evolveDoctrine" aria-busy="true">
@@ -84,12 +100,20 @@ export function EvolveDoctrine({ running, progress, changes, wins, onEvolve, onS
     if (changes !== null && changes.length > 0) {
         return (
             <Section id="evolveDoctrine">
-                <h3>{wins ? "A doctrine that wins" : "The best doctrine so far"}</h3>
+                <h3>{reports !== null && reports[1].winner === 0 ? "A doctrine that wins" : "The best doctrine so far"}</h3>
                 <p id="evolveOffer">
                     {wins
-                        ? `Found in generation ${progress?.generation ?? 0}: a version of your fleet that wins this round.`
-                        : "It has not won this round yet, but did best of those tried."}
+                        ? `Found after ${generations(progress?.generation ?? 0)}.`
+                        : `The best of ${generations(progress?.generation ?? 0)}, stopped before one won the round.`}
                 </p>
+                {measuring && <p id="evolveMeasuring">Fighting the round with your fleet and with this version, to compare…</p>}
+                {reports !== null && (
+                    <ul id="evolveSummary">
+                        {compareRounds(reports[0], reports[1]).map((line) => (
+                            <li key={line}>{line}</li>
+                        ))}
+                    </ul>
+                )}
                 <details>
                     <summary>{changes.length === 1 ? "1 change" : `${changes.length} changes`}</summary>
                     <ul id="evolveChanges">
@@ -119,4 +143,46 @@ export function EvolveDoctrine({ running, progress, changes, wins, onEvolve, onS
             </Row>
         </Section>
     );
+}
+
+function generations(n: number): string {
+    return n === 1 ? "1 generation" : `${n} generations`;
+}
+
+/** Seconds as a player reads them: "45 s", "2 min 5 s". */
+export function duration(seconds: number): string {
+    const whole = Math.round(seconds);
+    const minutes = Math.floor(whole / 60);
+    return minutes === 0 ? `${whole} s` : `${minutes} min ${whole % 60} s`;
+}
+
+const percent = (share: number): string => `${Math.round(share * 100)}%`;
+
+function outcome(report: RoundReport): string {
+    const how = report.winner === 0 ? "wins" : report.winner === 1 ? "loses" : "draws";
+    return `${how} after ${duration(report.seconds)}, with ${percent(report.left[0])} of your fleet left and ${percent(report.left[1])} of the enemy's`;
+}
+
+/** What the version offered did to the round, against the fleet it came from: the two rounds, then what changed. */
+export function compareRounds(before: RoundReport, after: RoundReport): string[] {
+    const lines = [`Your fleet as it is ${outcome(before)}.`, `With this doctrine it ${outcome(after)}.`];
+    if (before.winner !== 0 && after.winner === 0) return [...lines, "It turns the round from a defeat into a victory."];
+    if (before.winner === 0 && after.winner !== 0) return [...lines, "It does worse: your fleet as it is already wins this round."];
+    const longer = after.seconds - before.seconds;
+    const damage = before.left[1] - after.left[1];
+    const kept = after.left[0] - before.left[0];
+    const more: string[] = [];
+    if (before.winner !== 0 && Math.abs(longer) >= 1)
+        more.push(longer > 0 ? `lasts ${duration(longer)} longer` : `goes down ${duration(-longer)} sooner`);
+    if (before.winner === 0 && Math.abs(longer) >= 1)
+        more.push(longer < 0 ? `wins ${duration(-longer)} sooner` : `takes ${duration(longer)} longer to win`);
+    if (Math.abs(damage) >= 0.01)
+        more.push(damage > 0 ? `destroys ${percent(damage)} more of the enemy` : `destroys ${percent(-damage)} less of the enemy`);
+    if (Math.abs(kept) >= 0.01)
+        more.push(kept > 0 ? `keeps ${percent(kept)} more of your fleet` : `loses ${percent(-kept)} more of your fleet`);
+    return [...lines, more.length === 0 ? "It makes no difference to the round." : `It ${joined(more)}.`];
+}
+
+function joined(parts: readonly string[]): string {
+    return parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }

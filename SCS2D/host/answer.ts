@@ -1,7 +1,7 @@
 import { parseFleet, serialiseFleet, type Budget, type Fleet, type ShipModuleKind, type Yard } from "../sim/index.js";
 import { EnemySearch, JobRunner, type AnswerJob, type Drill, type JobResult, type Standing } from "../evolution/answer.js";
 import type { SkirmishSettings } from "../scenarios/skirmish.js";
-import { tuneDoctrine } from "../evolution/tune.js";
+import { RoundMeasure, tuneDoctrine, type RoundReport } from "../evolution/tune.js";
 
 /**
  * The skirmish enemy's search, run off the page: in a worker where there is
@@ -325,4 +325,79 @@ function reporter(search: EnemySearch, post: (wire: Wire) => void): () => boolea
         }
         return !done;
     };
+}
+
+/** What to measure once the doctrine search ends: the round fought by the fleet it started from, and by what it offers. */
+export interface MeasureInput {
+    player: Fleet;
+    offer: Fleet;
+    enemy: Fleet;
+    seed: number;
+    settings: SkirmishSettings;
+    yards?: readonly [Yard, Yard];
+}
+
+/** As the worker is sent it: fleets as files. */
+export interface MeasureMessage {
+    measure: { player: unknown; offer: unknown; enemy: unknown; seed: number; settings: SkirmishSettings; yards?: readonly [Yard, Yard] };
+}
+
+/** Both rounds a slice at a time, as the worker and the fallback run them; each call says whether there is more. */
+export function measureLoop(
+    { measure: input }: MeasureMessage,
+    post: (reports: readonly [RoundReport, RoundReport]) => void,
+): () => boolean {
+    const enemy = parseFleet(input.enemy);
+    const rounds = [input.player, input.offer].map(
+        (fleet) => new RoundMeasure(parseFleet(fleet), enemy, input.seed, input.settings, input.yards),
+    );
+    return () => {
+        const running = rounds.find((round) => round.report === null);
+        if (running !== undefined) {
+            running.advance(SLICE);
+            return true;
+        }
+        post([rounds[0]!.report!, rounds[1]!.report!]);
+        return false;
+    };
+}
+
+/**
+ * Fight the round with the fleet the doctrine search started from and with
+ * what it offers, the player's fleet first as the round sets it, and tell
+ * `done` how each went. Returns a way to stop it.
+ */
+export function startMeasure(
+    input: MeasureInput,
+    done: (reports: readonly [RoundReport, RoundReport]) => void,
+    worker?: () => Worker,
+): () => void {
+    const message: MeasureMessage = {
+        measure: {
+            player: serialiseFleet(input.player),
+            offer: serialiseFleet(input.offer),
+            enemy: serialiseFleet(input.enemy),
+            seed: input.seed,
+            settings: input.settings,
+            ...(input.yards === undefined ? {} : { yards: input.yards }),
+        },
+    };
+    try {
+        if (worker === undefined) throw new Error("no worker");
+        const started = worker();
+        started.onmessage = (event: MessageEvent<readonly [RoundReport, RoundReport]>) => done(event.data);
+        started.postMessage(message);
+        return () => started.terminate();
+    } catch {
+        let stopped = false;
+        const run = measureLoop(message, done);
+        const tick = (): void => {
+            if (stopped) return;
+            if (run()) window.setTimeout(tick, 0);
+        };
+        window.setTimeout(tick, 0);
+        return () => {
+            stopped = true;
+        };
+    }
 }

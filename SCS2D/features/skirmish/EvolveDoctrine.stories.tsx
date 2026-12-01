@@ -15,6 +15,8 @@ function Evolving() {
                 progress={state === "idle" ? null : { generation: 4, wins: 1, seeds: 3 }}
                 changes={state === "offered" ? CHANGES : null}
                 wins={false}
+                measuring={false}
+                reports={null}
                 onEvolve={() => setState("running")}
                 onStop={() => setState("offered")}
                 onUse={() => setState("used")}
@@ -44,14 +46,20 @@ export const StopShortAndUse: Story = {
     },
 };
 
-export const Found: Story = {
+/** Stopped short: the version offered still loses, but lasts longer and does more harm. */
+export const StoppedShort: Story = {
     render: () => (
         <div style={{ width: "22rem" }}>
             <EvolveDoctrine
                 running={false}
                 progress={{ generation: 3, wins: 3, seeds: 3 }}
                 changes={CHANGES}
-                wins
+                wins={false}
+                measuring={false}
+                reports={[
+                    { winner: 1, reason: "disarmed", seconds: 72, left: [0.2, 0.9] },
+                    { winner: 1, reason: "disarmed", seconds: 125, left: [0.3, 0.6] },
+                ]}
                 onEvolve={() => {}}
                 onStop={() => {}}
                 onUse={() => {}}
@@ -60,6 +68,9 @@ export const Found: Story = {
         </div>
     ),
     play: async ({ canvas }) => {
-        await expect(canvas.getByText(/Found in generation 3/)).toBeInTheDocument();
+        await expect(canvas.getByText(/stopped before one won the round/)).toBeInTheDocument();
+        await expect(
+            canvas.getByText("It lasts 53 s longer, destroys 30% more of the enemy and keeps 10% more of your fleet."),
+        ).toBeInTheDocument();
     },
 };
