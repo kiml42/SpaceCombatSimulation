@@ -1462,6 +1462,11 @@ export class Ships {
         return !(this.left(i, b, turret.module, DamageEffect.FireRate) > 0);
     }
 
+    /** Whether ship `i` can fight by ramming: its doctrine rams, and it has an engine sound and fuelled to ram with. */
+    canRam(i: number): boolean {
+        return this.doctrines[i]!.approach.ramRadii > 0 && !this.hasNoEngines(i);
+    }
+
     /** Returns true when this ship has no engine that is sound and fuelled. */
     hasNoEngines(i: number): boolean {
         if (this.alive[i] === 0) return true;

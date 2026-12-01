@@ -40,18 +40,18 @@ exports[`Rock Landing > Raider,  one way, spins [4, 7, 10] 1`] = `
 
 exports[`Rock Landing > Raider, no main [2, 4] 1`] = `
 {
-  "bumps": 1,
+  "bumps": 0,
   "crashes": 0,
-  "crippledCrashes": 6,
+  "crippledCrashes": 5,
   "landed": [
-    "stopped at 52.02 s",
-    "85.57 s",
+    "stopped at 52.30 s",
+    "86.08 s",
     "not by 150 s",
-    "not by 150 s",
-    "88.73 s",
-    "stopped at 107.00 s",
-    "stopped at 54.57 s",
-    "stopped at 65.77 s",
+    "117.60 s",
+    "89.17 s",
+    "stopped at 108.75 s",
+    "stopped at 51.88 s",
+    "stopped at 56.77 s",
   ],
   "rams": 0,
 }
@@ -101,14 +101,14 @@ exports[`Rock Landing > Raider, one turn far weaker [3, 7] 1`] = `
   "crashes": 1,
   "crippledCrashes": 0,
   "landed": [
-    "63.47 s",
+    "63.43 s",
     "57.42 s",
     "58.25 s",
-    "58.68 s",
-    "62.92 s",
-    "44.72 s",
-    "63.42 s",
-    "58.92 s",
+    "58.70 s",
+    "62.75 s",
+    "44.20 s",
+    "63.40 s",
+    "60.95 s",
   ],
   "rams": 0,
 }
