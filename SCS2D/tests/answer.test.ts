@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_DOCTRINE, fleetBill, fleetHulls, serialiseFleet, shipFleet } from "../sim/index.js";
 import { fleetFits } from "../evolution/fleetMutate.js";
-import { CORVETTE, GUNSHIP } from "../scenarios/blueprints.js";
+import { CORVETTE, GUNSHIP, TORPEDO_BOAT } from "../scenarios/blueprints.js";
 import { customBattle, tally } from "../scenarios/customBattle.js";
 import { Activity, type Decision } from "../scenarios/decision.js";
 import { DEFAULT_SKIRMISH_SETTINGS, roundBattle, startingBudget } from "../scenarios/skirmish.js";
@@ -216,6 +216,20 @@ describe("the drills an enemy fights", () => {
         expect(battle.start[0]!.armed).toBe(0);
         run(battle, 180);
         expect(tally(battle, 2)[0]!.ships).toBe(0);
+    });
+
+    it("is not done with a player that has no gun but builds rammers", { timeout: 120_000 }, () => {
+        // The Torpedo Boat fights with the KKVs it builds: nothing of it shoots, but it is armed.
+        const carrier = shipFleet(TORPEDO_BOAT);
+        const runner = new JobRunner(
+            { kind: "drill", enemy: corvette, drill: { kind: "shielded", seed: WON } },
+            carrier,
+            DEFAULT_SKIRMISH_SETTINGS,
+            WON,
+        );
+        // It used to be taken as stripped already, and finished, at the first look.
+        expect(runner.advance(300)).toBe(300);
+        expect(runner.result).toBeNull();
     });
 
     it("only adds to an enemy score, never to its wins", { timeout: 120_000 }, () => {
