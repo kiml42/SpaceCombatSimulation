@@ -162,6 +162,9 @@ export const REST_TIME = 10;
 /** Seconds a claw that missed waits before it tries again. */
 export const CLAW_RETRY = 0.5;
 
+/** The share of its design's thrust a ship must keep to count as able to steer clear of what it meets (`markSteering`). */
+export const STEERING_THRUST = 0.5;
+
 /** Which turn a module takes to be mended: cores, then engines and weapons, then the rest. */
 /** The fighters a carrier's pads keep, by its launch design's `builds`. */
 interface Brood {
@@ -1205,6 +1208,35 @@ export class Ships {
         this.layouts[i] = layout;
         this.layoutVersion[i] = version;
         return layout;
+    }
+
+    /**
+     * Mark in `steering`, by body index, each body a ship flew this step with at least `STEERING_THRUST` of
+     * its design's thrust: one that could have steered clear of what it met; and in `ramming`, the body
+     * each one flown is ramming, by its orders or its doctrine (`shipOrders.rammingOf`), or -1. Read after
+     * `command`, before the step's contacts damage anything, so a crash is judged by what the ship could do
+     * going in.
+     */
+    markSteering(bodies: Bodies, steering: Uint8Array, ramming: Int32Array): void {
+        steering.fill(0, 0, bodies.count);
+        ramming.fill(-1, 0, bodies.count);
+        for (let i = 0; i < this.alive.length; i++) {
+            // Flown this step: under control, not inert, and not idling on a pad or a partner.
+            if (this.alive[i] === 0 || Number.isNaN(this.pilotAx[i]!)) continue;
+            const b = bodies.indexOf(this.bodyIds[i]!);
+            if (b < 0) continue;
+            const rammed = shipOrders.rammingOf(this, i);
+            if (rammed !== NO_TARGET && this.alive[rammed] === 1) ramming[b] = bodies.indexOf(this.bodyIds[rammed]!);
+            const full = this.designs[i]!.engineLayout.maxThrust;
+            const left = this.layoutOf(i).maxThrust;
+            let had = 0;
+            let has = 0;
+            for (let t = 0; t < full.length; t++) {
+                had += full[t]!;
+                has += left[t]!;
+            }
+            if (had > 0 && has >= STEERING_THRUST * had) steering[b] = 1;
+        }
     }
 
     /**

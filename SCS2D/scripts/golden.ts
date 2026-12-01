@@ -5,9 +5,10 @@
  *   pnpm golden split duel    only those
  *
  * Above each checksum it records how that battle came out and its time per step,
- * as the baseline the next run is reported against. Those are rewritten only with
- * a checksum that moved, or where there are none yet, so a run that changes
+ * as the baseline the next run is reported against. The timing is rewritten only
+ * with a checksum that moved, or where there is none yet, so a run that changes
  * nothing changes nothing: timings differ from run to run and machine to machine.
+ * The outcome is also rewritten where the report itself has changed.
  *
  * Run it after a deliberate change to the simulation, and read what it reports
  * before committing: never take a new checksum without understanding what moved.
@@ -98,8 +99,10 @@ for (const name of names) {
     console.log(`${"".padEnd(16)} ${outcome}`);
     if (!same && was?.outcome !== undefined && was.outcome !== outcome) console.log(`${"".padEnd(16)} was ${was.outcome}`);
 
-    // A moved checksum takes the outcome and timing it moved with; an unmoved one keeps its baseline.
+    // A moved checksum takes the outcome and timing it moved with; an unmoved one keeps its timing baseline,
+    // and takes a new outcome only where the report says more than it did.
     if (!same || was?.outcome === undefined) entries.set(name, { checksum, outcome, perStep });
+    else if (was.outcome !== outcome) entries.set(name, { ...was, outcome });
 }
 
 writeFileSync(FILE, written(source, entries));
