@@ -13,7 +13,7 @@ import {
 } from "../sim/index.js";
 import { BARE_CORE } from "../scenarios/blueprints.js";
 import { customBattle, tally, type CustomBattle } from "../scenarios/customBattle.js";
-import { Activity } from "../scenarios/decision.js";
+import { Activity, canFight } from "../scenarios/decision.js";
 import {
     atLeast,
     DEFAULT_SKIRMISH_SETTINGS,
@@ -457,8 +457,9 @@ export class JobRunner {
             // A drill adds to the enemy's score: the share of the other side it destroyed,
             // and one more for finishing the job, less the share of the match that took.
             const target = tally(battle, 2)[0]!;
-            // A bare core is done with once it is gone; a fleet once it has nothing left to fire.
-            const done = this.job.drill.kind === "bareCore" ? target.ships === 0 : target.armed === 0;
+            // A bare core is done with once it is gone; a fleet once it has nothing left to fight
+            // with, as the round counts it: a carrier of rammers has no gun, but is not done.
+            const done = this.job.drill.kind === "bareCore" ? target.ships === 0 : !sideCanFight(battle, 0);
             if (!done && tick < limit) continue;
             const destroyed = 1 - share(target.mass, battle.start[0]!.mass);
             this.result = { margin: destroyed + (done ? 1 - math.min(1, tick / limit) : 0) + this.damageScore(), win: false };
@@ -515,6 +516,12 @@ export function damageDealt(battle: CustomBattle): number {
         dealt += credit.energy[h]! * (kind === "structure" ? 1 : FUNCTIONAL_WEIGHT);
     }
     return dealt;
+}
+
+/** Whether any ship of `team` can still fight, as the round's decision counts it. */
+function sideCanFight({ ships }: CustomBattle, team: number): boolean {
+    for (let i = 0; i < ships.highWater; i++) if (ships.isAlive(i) && ships.teamOf(i) === team && canFight(ships, i)) return true;
+    return false;
 }
 
 /** A match that only adds to an enemy's score. */
