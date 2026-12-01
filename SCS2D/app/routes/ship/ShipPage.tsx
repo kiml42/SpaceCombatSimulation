@@ -1,6 +1,6 @@
 import { styled } from "@linaria/react";
-import { useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useStorage } from "~/features/storage/StorageContext";
 import { useLibrary } from "~/features/storage/useLibrary";
 import { EditorDocument } from "~/editor/document";
@@ -17,7 +17,16 @@ import {
 import { replacedName } from "~/editor/fleetEdit";
 import { backToFleet, wearingFleets, withLivery } from "~/editor/livery";
 import { LiveryPanel } from "~/features/livery/LiveryPanel";
-import { battleRoute, designRoute, fleetRoute, handedDesign, shipFleet, type DesignInFleet } from "~/editor/handoff";
+import {
+    battleRoute,
+    designRoute,
+    fleetRoute,
+    handedDesign,
+    mothershipKey,
+    openShipRoute,
+    shipFleet,
+    type DesignInFleet,
+} from "~/editor/handoff";
 import { draftOf, keepDraft, sameShip } from "~/editor/draft";
 import { emptyBlueprint, MY_SHIPS, nextName, toFileText, unusedName } from "~/editor/library";
 import { ANGLE_SNAP_DEGREES, type ShipCanvas as Engine } from "~/editor/shipCanvas";
@@ -25,8 +34,12 @@ import type { KeyRow } from "~/host/keyHelp";
 import { ARC_LABELS } from "~/render/canvas2d";
 import { inSkirmish, playerTech } from "~/scenarios/skirmish";
 import {
+    blueprintFaults,
     fighterProblem,
+    fleetBlueprint,
+    joinHangars,
     parseBlueprint,
+    placementAt,
     samePlacement,
     withFleetFighters,
     type AssemblyInstance,
@@ -191,6 +204,11 @@ const Inspector = styled(Panel)`
     }
 `;
 
+const Warning = styled.p`
+    margin: 0.4rem 0 0;
+    color: var(--colour-warning);
+`;
+
 const Naming = styled.section`
     > input,
     > p {
@@ -218,6 +236,18 @@ function handed(search: URLSearchParams): DesignInFleet | null {
     }
 }
 
+/** The ship editor, opened afresh for each mothership's craft, so going down to one or back up starts from what the address hands it. */
+export function ShipRoute() {
+    const [search] = useSearchParams();
+    return <ShipPage key={mothershipKey(search)} />;
+}
+
+/** The pad or slipway to select on opening, handed over by a craft's editor going back up. */
+function selectOnOpen(state: unknown): ModulePath | null {
+    const at = (state as { select?: unknown } | null)?.select;
+    return Array.isArray(at) ? (at as ModulePath) : null;
+}
+
 /**
  * A ship drawn module by module, with every figure the battle would give it,
  * saved to browser storage and exported as a blueprint file. Opened from a
@@ -233,6 +263,7 @@ export function ShipPage() {
     const storage = useStorage();
     const [search, setSearch] = useSearchParams();
     const navigate = useNavigate();
+    const location = useLocation();
     const [inFleet] = useState(() => handed(search));
     // In a skirmish, what is made or changed is filed under the skirmish.
     const filed = (blueprint: Blueprint): Blueprint =>
@@ -247,7 +278,10 @@ export function ShipPage() {
             inFleet === null
                 ? null
                 : wearingFleets(withFleetFighters(inFleet.fleet.designs[inFleet.design]!, inFleet.fleet.designs), inFleet.fleet);
-        return new EditorDocument(filed(opened ?? read() ?? emptyBlueprint("New ship")));
+        const made = new EditorDocument(filed(opened ?? read() ?? emptyBlueprint("New ship")));
+        const select = selectOnOpen(location.state);
+        if (select !== null && placementAt(made.blueprint, select) !== null) made.select(select);
+        return made;
     });
     // The document is changed in place; this is what re-renders the panels when it is.
     const [, changed] = useReducer((n: number) => n + 1, 0);
@@ -487,6 +521,56 @@ export function ShipPage() {
     const fleetNow = inFleet === null ? null : backToFleet(inFleet.fleet, inFleet.design, blueprint);
     const skirmishNow = inFleet?.skirmish === undefined || fleetNow === null ? null : { ...inFleet.skirmish, player: fleetNow };
 
+    // Down to what a pad or slipway builds, as a design of the fleet; a ship on its own is made a fleet of it and what it builds.
+    const editCraft = (craft: string): void => {
+        const at = doc.selection;
+        if (at === null) return;
+        const here: DesignInFleet =
+            inFleet === null
+                ? { fleet: joinHangars(shipFleet(doc.blueprint)), design: doc.blueprint.name, alone: true }
+                : {
+                      ...inFleet,
+                      fleet: backToFleet(inFleet.fleet, inFleet.design, doc.blueprint),
+                      design: replacedName(inFleet.fleet, inFleet.design, doc.blueprint),
+                  };
+        if (here.fleet.designs[craft] === undefined) {
+            window.alert(`${craft} is not carried by this ship, so there is nothing to edit.`);
+            return;
+        }
+        const mothership = { design: here.design, at, ...(inFleet?.mothership === undefined ? {} : { mothership: inFleet.mothership }) };
+        void navigate(designRoute({ ...here, design: craft, mothership }));
+    };
+    const mothership = inFleet?.mothership ?? null;
+    // Back up to the ship that builds this one, its pad or slipway selected.
+    const backToMothership = (event: { preventDefault(): void }): void => {
+        event.preventDefault();
+        if (inFleet === null || mothership === null || refuseBroken(event)) return;
+        const fleet = backToFleet(inFleet.fleet, inFleet.design, doc.blueprint);
+        const state = { select: mothership.at };
+        if (inFleet.alone === true && mothership.mothership === undefined) {
+            // The ship on its own again, carrying what it builds, reopened from the draft.
+            const ship = withLivery(fleetBlueprint(fleet, mothership.design), fleet.livery);
+            keepDraft(storage, ship);
+            void navigate(openShipRoute(library.keyOf(ship)), { state });
+            return;
+        }
+        const { mothership: _, ...rest } = inFleet;
+        const up = { ...rest, fleet, design: mothership.design };
+        void navigate(designRoute(mothership.mothership === undefined ? up : { ...up, mothership: mothership.mothership }), { state });
+    };
+    // What the mothership's pad or slipway makes of this design as it now is, in the battle's own words.
+    const builtOn = useMemo(() => {
+        if (inFleet === null || mothership === null) return [];
+        const fleet = backToFleet(inFleet.fleet, inFleet.design, blueprint);
+        const craft = replacedName(inFleet.fleet, inFleet.design, blueprint);
+        const faults = blueprintFaults(fleetBlueprint(fleet, mothership.design))
+            .map((fault) => /— (?:pad|slipway): (.*)$/.exec(fault.message)?.[1])
+            .filter((message): message is string => message !== undefined && message.includes(craft));
+        return [...new Set(faults)];
+    }, [inFleet, mothership, blueprint]);
+    const spot = mothership === null || inFleet === null ? null : placementAt(inFleet.fleet.designs[mothership.design]!, mothership.at);
+    const spotKind = spot !== null && isModuleSpec(spot) && spot.kind === "slipway" ? "slipway" : "pad";
+
     return (
         <Main>
             <Bar>
@@ -595,7 +679,18 @@ export function ShipPage() {
                         Test in Simulator
                     </a>
                 )}
-                {inFleet !== null && (
+                {mothership !== null && (
+                    <Back
+                        id="backToMothership"
+                        href="#/ship"
+                        title={`Take this design back up to ${mothership.design}, whose ${spotKind} builds it`}
+                        aria-disabled={broken !== undefined}
+                        onClick={backToMothership}
+                    >
+                        {`Up to ${mothership.design}`}
+                    </Back>
+                )}
+                {inFleet !== null && inFleet.alone !== true && (
                     <Back
                         id="backToFleet"
                         href="#/fleet"
@@ -637,6 +732,7 @@ export function ShipPage() {
                             folds={folds}
                             onFolds={setFolds}
                             onDelete={deleteSelected}
+                            onEditCraft={editCraft}
                         />
                     )}
                     {/* Into a selected assembly; beside a selected module, folded away until it is wanted. */}
@@ -690,13 +786,28 @@ export function ShipPage() {
                     </Overlays>
                 </ShipCanvas>
                 <Panel>
-                    {inFleet !== null && (
+                    {inFleet !== null && inFleet.alone !== true && (
                         <SidebarTitle id="inFleetTitle">
                             {inFleet.skirmish === undefined ? `In ${inFleet.fleet.name}` : `Skirmish — round ${inFleet.skirmish.round}`}
                         </SidebarTitle>
                     )}
-                    {inFleet !== null && inFleet.skirmish === undefined && (
+                    {inFleet !== null && inFleet.skirmish === undefined && inFleet.alone !== true && (
                         <Note id="inFleetNote">Back to fleet takes this design back to every ship of it in the fleet.</Note>
+                    )}
+                    {mothership !== null && (
+                        <section id="builtOn">
+                            <h2>{`Built on ${mothership.design}`}</h2>
+                            <Note>
+                                {spot !== null && isModuleSpec(spot)
+                                    ? `Its ${spotKind} is ${spot.length.toFixed(1)} × ${spot.width.toFixed(1)} m.`
+                                    : `Its ${spotKind} is gone.`}
+                            </Note>
+                            {builtOn.map((warning) => (
+                                <Warning
+                                    key={warning}
+                                >{`${sentence(warning)}: change this design, or go up to ${mothership.design} and change its ${spotKind}.`}</Warning>
+                            ))}
+                        </section>
                     )}
                     <Naming>
                         <h2>

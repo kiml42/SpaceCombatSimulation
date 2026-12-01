@@ -1327,7 +1327,12 @@ inside any one file is not contiguous.
   the carrier's holds are the price, and the build time is paid in the battle. For a battle's decision, a
   ship that could still build an armed fighter, its pad working and holding the metal for the fighter's
   core, is armed, and a pad building is busy though not firing (`scenarios/decision.ts`). The editor sets
-  the fighter, whether it sets out docked and how many it keeps. The `factory` scenario has a Factory, a
+  the fighter, whether it sets out docked and how many it keeps. A pad or slipway can be given a new craft,
+  a bare core (a fighter, for a pad), and what it builds opened in the ship editor as a design of the fleet,
+  a ship on its own made a fleet of it and what it builds for the purpose (`Mothership` in
+  `editor/handoff.ts`). That editor warns, in the battle's own words, when the pad or slipway it is built on
+  could not build it, rather than refusing it, since the fix may be the pad; _Up to_ takes it back to the
+  ship, the pad selected, and a skirmish's limits come down with it. The `factory` scenario has a Factory, a
   Workshop whose bow pad keeps three Dinkies and sets out with none, build them one at a time, about a
   minute each.
   **A slipway** (`slipway`) is a shipyard in the hull: it names a ship that is not a fighter (`craft`, from

@@ -560,6 +560,30 @@ describe("the editor in a browser", () => {
         expect(await page.isVisible("#dockedRow")).toBe(false);
     });
 
+    it("makes a new fighter on a pad, edits it for that pad, and goes back up to the ship", async () => {
+        await page.click("#newShip");
+        const carrier = await page.inputValue("#shipName");
+        await addModule(page, "pad");
+        await page.selectOption("#propDocked", { label: "new fighter…" });
+        const fighter = await page.inputValue("#propDocked");
+        expect(fighter).toMatch(/^New fighter/);
+        await page.click("#editCraft");
+        await page.waitForSelector("#backToMothership");
+        expect(await page.inputValue("#shipName")).toBe(fighter);
+        expect(await page.isChecked("#shipFighter")).toBe(true);
+        expect(await page.isVisible("#backToFleet")).toBe(false);
+        expect(await page.textContent("#builtOn")).toMatch(/12\.0 × 10\.0 m/);
+        // Warned of what the pad makes of it, but not kept from it.
+        await page.uncheck("#shipFighter");
+        expect(await page.textContent("#builtOn")).toMatch(/is not a fighter/);
+        await page.check("#shipFighter");
+        expect(await page.textContent("#builtOn")).not.toMatch(/fighter:/);
+        await page.click("#backToMothership");
+        await page.waitForSelector("#newShip");
+        expect(await page.inputValue("#shipName")).toBe(carrier);
+        expect(await page.inputValue("#propDocked")).toBe(fighter);
+    });
+
     it("explains itself the first time, and builds a first ship step by step from there", () =>
         withoutView(page, async () => {
             try {
