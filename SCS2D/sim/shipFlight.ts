@@ -690,8 +690,8 @@ function evadeSideways(
  * meet the target rather than where the target is.
  *
  * Where its main guns are after a part of `target` rather than the whole of
- * it (`aimedPart`), the hull is pointed at that part instead, led as a gun
- * leads it: by the part's own motion, spin and all.
+ * it (`aimedMount`), the hull is pointed where that gun is aiming, which is
+ * its lead on that part, held within what it will fire at.
  */
 export function attackHeading(
     ships: Ships,
@@ -713,23 +713,23 @@ export function attackHeading(
     for (const t of design.mainWeaponEngines) {
         if (ships.left(i, b, design.engines[t]!.module ?? -1, DamageEffect.Thrust) > 0) addFlame(arcs, design, t);
     }
-    let ax = at.x;
-    let ay = at.y;
-    let avx = at.vx;
-    let avy = at.vy;
-    const part = tb >= 0 ? aimedPart(ships, i, target, tb) : -1;
-    if (part >= 0) {
-        // Where a shot meant for it goes: a hull weapon's block, not its barrels' sky.
-        shipAim.aimSpot(ships.designs[target]!, part, AIM_SPOT);
-        const angle = bodies.angle[tb]!;
-        const rx = AIM_SPOT.x * cos(angle) - AIM_SPOT.y * sin(angle);
-        const ry = AIM_SPOT.x * sin(angle) + AIM_SPOT.y * cos(angle);
-        const spin = bodies.angularVel[tb]!;
-        ax = bodies.x[tb]! + rx;
-        ay = bodies.y[tb]! + ry;
-        avx = bodies.vx[tb]! - spin * ry;
-        avy = bodies.vy[tb]! + spin * rx;
-        towards = atan2(ay - bodies.y[b]!, ax - bodies.x[b]!);
+    const ax = at.x;
+    const ay = at.y;
+    const avx = at.vx;
+    const avy = at.vy;
+    // Where the main mount the hull aims for that part leads it, its own lead and its own limits included:
+    // the hull pointed anywhere else holds that gun off where it would fire.
+    const mount = tb >= 0 ? aimedMount(ships, i, target, tb) : -1;
+    if (mount >= 0) {
+        towards = bodies.angle[b]! + ships.turrets.wanted[ships.turretIndex[i]![mount]!]!;
+        const region = attackBearing(
+            arcs,
+            angleDelta(bodies.angle[b]!, towards),
+            ships.doctrines[i]!.approach.turnBias,
+            design.thrustBearing,
+            ships.attackRegion,
+        );
+        return towards - region.aim;
     }
     const current = angleDelta(bodies.angle[b]!, towards);
     const region = attackBearing(arcs, current, ships.doctrines[i]!.approach.turnBias, design.thrustBearing, ships.attackRegion);
@@ -745,12 +745,12 @@ export function attackHeading(
 }
 
 /**
- * The part of `target`, on body `tb`, that ship `i`'s main guns are after,
- * taken from the one the hull aims most nearly (its narrowest arc), or -1
- * where none is after a part of it: the whole ship, or another ship. A mount
- * that trains all the way round needs nothing of the hull, so is left out.
+ * Which of ship `i`'s main mounts is after a part of `target`, on body `tb`,
+ * taking the one the hull aims most nearly (its narrowest arc), or -1 where
+ * none is: the whole ship, or another ship. A mount that trains all the way
+ * round needs nothing of the hull, so is left out.
  */
-function aimedPart(ships: Ships, i: number, target: number, tb: number): number {
+function aimedMount(ships: Ships, i: number, target: number, tb: number): number {
     const design = ships.designs[i]!;
     const parts = ships.designs[target]?.modules.length ?? 0;
     let best = -1;
@@ -763,7 +763,7 @@ function aimedPart(ships: Ships, i: number, target: number, tb: number): number 
         const arc = (turret.mount.leftArc ?? PI) + (turret.mount.rightArc ?? PI);
         if (arc < 2 * PI && arc < narrowest) {
             narrowest = arc;
-            best = part;
+            best = t;
         }
     }
     return best;
@@ -2065,8 +2065,6 @@ const CORNER_FLOOR = 0.1;
 
 /** The corner a ship closing on its target makes for, when it has one. */
 const ROUTE: Spot = { x: 0, y: 0, vx: 0, vy: 0, radius: 0 };
-/** Scratch for where a hull points at a part (`shipAim.aimSpot`). */
-const AIM_SPOT = { x: 0, y: 0 };
 
 /** Fly body `b` through `at` at `speed` relative to it, not stopping there, wanting it by `weight`. */
 function seek(ships: Ships, bodies: Bodies, b: number, at: Spot, speed: number, weight: number): void {
