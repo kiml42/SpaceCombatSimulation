@@ -181,6 +181,9 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     ships.urgeAx = 0;
     ships.urgeAy = 0;
     ships.urgeWeight = 0;
+    ships.clearVx = 0;
+    ships.clearVy = 0;
+    ships.clearWeight = 0;
     ships.intent = FACE;
     ships.steerSlack = STEER_HOLD_SPEED;
     ships.steerFree = false;
@@ -422,9 +425,15 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     const aligned = hurry ? max(0, cos(angleDelta(angle, wantAngle))) : 1;
     let worldFx = aligned * mass * ((wantVx - bodies.vx[b]!) / response + leadAx);
     let worldFy = aligned * mass * ((wantVy - bodies.vy[b]!) / response + leadAy);
-    // For the view: what its pilot asks for, and on top of it what evading does.
-    ships.pilotAx[i] = worldFx / mass;
-    ships.pilotAy[i] = worldFy / mass;
+    // For the view: what its pilot asks for, in parts that add up to it, and on top of it what evading does.
+    // The blend is a weighted average, so each want's part is its share of the change it asks for.
+    const share = ships.urgeWeight > 0 ? aligned / (ships.urgeWeight * response) : 0;
+    ships.clearAx[i] = share * (ships.clearVx - ships.clearWeight * bodies.vx[b]!);
+    ships.clearAy[i] = share * (ships.clearVy - ships.clearWeight * bodies.vy[b]!);
+    ships.holdAx[i] = aligned * HOLD.x;
+    ships.holdAy[i] = aligned * HOLD.y;
+    ships.pilotAx[i] = worldFx / mass - ships.clearAx[i]! - ships.holdAx[i]!;
+    ships.pilotAy[i] = worldFy / mass - ships.clearAy[i]! - ships.holdAy[i]!;
     ships.evadeAx[i] = 0;
     ships.evadeAy[i] = 0;
     // Not on a body with no mass to move: one pinned to a rock it has lodged on.
@@ -2256,7 +2265,13 @@ export function avoid(
             overlap = max(overlap, along * along);
         }
         const dodge = AVOID.dodge[n]!;
-        urge(ships, weight * (1 - overlap), vx + AVOID.awayX[n]! * dodge, vy + AVOID.awayY[n]! * dodge);
+        const pushed = weight * (1 - overlap);
+        urge(ships, pushed, vx + AVOID.awayX[n]! * dodge, vy + AVOID.awayY[n]! * dodge);
+        if (pushed > 0) {
+            ships.clearVx += pushed * (vx + AVOID.awayX[n]! * dodge);
+            ships.clearVy += pushed * (vy + AVOID.awayY[n]! * dodge);
+            ships.clearWeight += pushed;
+        }
     }
 }
 
