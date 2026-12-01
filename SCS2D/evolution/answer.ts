@@ -488,8 +488,9 @@ export class JobRunner {
             // A drill adds to the enemy's score: the share of the other side it destroyed,
             // and one more for finishing the job, less the share of the match that took.
             const target = tally(battle, 2)[0]!;
-            // A bare core is done with once it is gone; a fleet once it has nothing left to fire.
-            const done = this.job.drill.kind === "bareCore" ? target.ships === 0 : target.armed === 0;
+            // A bare core is done with once it is gone; a fleet once it has nothing left to fight
+            // with, as the round counts it: a carrier of rammers has no gun, but is not done.
+            const done = this.job.drill.kind === "bareCore" ? target.ships === 0 : !sideCanFight(battle, 0);
             // An enemy with nothing left to fight with will do no more: no need to wait out the clock.
             if (!done && tick < limit && sideCanFight(battle, this.bred)) continue;
             const destroyed = 1 - share(target.mass, battle.start[0]!.mass);
