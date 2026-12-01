@@ -8,12 +8,13 @@ const CHANGES = ["Corvette: approachSpeed 30 → 41.25", "Corvette, hullGun 1: f
 /** The tool through a search: started, stopped short, and its offer used. */
 function Evolving() {
     const [state, setState] = useState<"idle" | "running" | "offered" | "used">("idle");
+    const [startedAt] = useState(() => Date.now() - 75_000);
     return (
         <div style={{ width: "22rem" }}>
             <EvolveDoctrine
                 running={state === "running"}
                 progress={state === "idle" ? null : { generation: 4, wins: 1, seeds: 3 }}
-                startedAt={Date.now() - 75_000}
+                startedAt={startedAt}
                 fought={{ done: 7, of: 20 }}
                 leader={{ wins: 2, seeds: 3 }}
                 changes={state === "offered" ? CHANGES : null}
