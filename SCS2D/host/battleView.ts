@@ -26,7 +26,9 @@ import {
     stripsWidth,
     TEAM_SHOTS_KEY,
     viewPoint,
+    ALL_PARTS,
     type Arcs,
+    type MotionParts,
 } from "../render/canvas2d.js";
 import type { Strips } from "../render/fleetStrip.js";
 import type { Inset } from "../render/inset.js";
@@ -117,6 +119,7 @@ const FPS_WINDOW_MS = 500;
 
 /** What a battle view draws besides the battle, set from its page's menu or by key. */
 export type Look = Pick<ViewSettings, "arcs" | "teamShots" | "strips"> & {
+    parts: MotionParts;
     /** Whether the picked ship's hull is heard (`M`); kept for every page alike. */
     sound: boolean;
 };
@@ -310,6 +313,7 @@ export function battleView(
     let arcs: Arcs = "none";
     let teamShots = false;
     let strips = true;
+    let parts: MotionParts = ALL_PARTS;
     /** What was last drawn over the view, for a tap to find. */
     let shownStrips: Strips | null = null;
     /** How wide the left strip was last drawn, CSS px. */
@@ -323,7 +327,7 @@ export function battleView(
     const remember = (): void => {
         if (kept === null) return;
         // Over what is kept now, whose speed the page may have changed since.
-        kept.settings = { ...loadView(kept.page, kept.settings), arcs, teamShots, strips };
+        kept.settings = { ...loadView(kept.page, kept.settings), arcs, teamShots, strips, parts };
         saveView(kept.page, kept.settings);
     };
 
@@ -755,6 +759,7 @@ export function battleView(
                 marked,
                 true,
                 battle.light ?? DEFAULT_LIGHT,
+                parts,
             );
         if (tiles !== null) drawFleetStrips(stripCtx, view, tiles, selected, ratio, flashes, arcs, teamShots, stripCache);
         else stripCache.begin(stripCtx, null);
@@ -906,19 +911,21 @@ export function battleView(
             framePicked = true;
         },
         keepView(page, defaults) {
-            const settings = loadView(page, defaults ?? { arcs, teamShots, strips, speed });
+            const settings = loadView(page, defaults ?? { arcs, teamShots, strips, parts, speed });
             kept = { page, settings };
             arcs = settings.arcs;
             teamShots = settings.teamShots;
             strips = settings.strips;
+            parts = settings.parts ?? ALL_PARTS;
         },
         get look() {
-            return { arcs, teamShots, strips, sound: sound.enabled };
+            return { arcs, teamShots, strips, parts, sound: sound.enabled };
         },
         setLook(next) {
             arcs = next.arcs ?? arcs;
             teamShots = next.teamShots ?? teamShots;
             strips = next.strips ?? strips;
+            parts = next.parts ?? parts;
             if (next.sound !== undefined && next.sound !== sound.enabled) sound.setEnabled(next.sound);
             remember();
         },

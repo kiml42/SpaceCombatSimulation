@@ -461,6 +461,7 @@ describe("the viewer in a browser", () => {
             arcs: "trigger",
             teamShots: true,
             strips: true,
+            parts: { clear: true, hold: true, evade: true },
             speed: 4,
         });
 
