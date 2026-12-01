@@ -1,9 +1,10 @@
-import type { Arcs } from "../render/canvas2d.js";
+import { ALL_PARTS, type Arcs, type MotionParts } from "../render/canvas2d.js";
 
 /**
  * How a page shows a battle, kept between visits: which arcs are drawn (`A`),
  * whether shots are in their side's colours (`C`), whether each side's ships
- * are shown down the edges (`T`), and the speed.
+ * are shown down the edges (`T`), which parts of what a selected ship asks
+ * for are drawn apart, and the speed.
  *
  * Per page, since their defaults differ. Kept in the browser only, and read
  * and written inside a try, since storage can be missing or refused: a page
@@ -13,6 +14,8 @@ export interface ViewSettings {
     arcs: Arcs;
     teamShots: boolean;
     strips: boolean;
+    /** All of them where left out. */
+    parts?: MotionParts;
     speed: number;
 }
 
@@ -40,8 +43,16 @@ export function parseView(raw: string | null, defaults: ViewSettings): ViewSetti
         arcs: ARCS.includes(kept.arcs as Arcs) ? (kept.arcs as Arcs) : defaults.arcs,
         teamShots: typeof kept.teamShots === "boolean" ? kept.teamShots : defaults.teamShots,
         strips: typeof kept.strips === "boolean" ? kept.strips : defaults.strips,
+        parts: partsOf(kept.parts, defaults.parts ?? ALL_PARTS),
         speed: typeof kept.speed === "number" && kept.speed > 0 ? kept.speed : defaults.speed,
     };
+}
+
+/** Each part as kept, where it was kept as true or false, and otherwise as in `defaults`. */
+function partsOf(kept: unknown, defaults: MotionParts): MotionParts {
+    const parts = typeof kept === "object" && kept !== null ? (kept as Partial<Record<keyof MotionParts, unknown>>) : {};
+    const flag = (key: keyof MotionParts): boolean => (typeof parts[key] === "boolean" ? (parts[key] as boolean) : defaults[key]);
+    return { clear: flag("clear"), hold: flag("hold"), evade: flag("evade") };
 }
 
 export function saveView(page: string, settings: ViewSettings): void {
