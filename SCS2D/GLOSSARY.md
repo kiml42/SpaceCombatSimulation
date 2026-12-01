@@ -55,6 +55,7 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 - **Ships are automated, with nobody aboard,** unless something says otherwise (DESIGN.md §2). A ship is flown by
   its core and worked on by its robots, so never write crew, crewed, manned or anyone aboard, on screen or in the
   docs, and don't name code after them either. "Pilot" means the core's flying logic, not a person.
-- **A button that goes somewhere says where:** "Test in Simulator", "Back to fleet", "Back to Skirmish".
+- **A button that goes somewhere says where:** "Test in Simulator", "Back to fleet", "Back to Skirmish", and
+  "Up to" the ship whose pad or slipway builds the design being edited.
 
 A new place or thing gets a row here before it gets a label, so the next screen calls it the same.
