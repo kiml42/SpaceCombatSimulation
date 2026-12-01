@@ -820,8 +820,8 @@ export class Ships {
     readonly padReach: number[] = [];
     /** What each ship's heaviest dodge this step is from, or -1; and how far off it wants that, centre to centre, m. */
     readonly dodgingFrom: number[] = [];
-    /** How much more speed each asks for across the line of an enemy gun aimed at it, m/s; signed (`evade`). */
-    readonly evadeSpeed: number[] = [];
+    /** How hard each pushes across the line of an enemy gun aimed at it, m/s²; signed (`evade`). */
+    readonly evadePush: number[] = [];
     /** The step each chooses which way to push next at (`evade`). */
     readonly evadeUntil: number[] = [];
     /** The ship each is evading, or -1 (`evade`). */
@@ -979,6 +979,8 @@ export class Ships {
     /** Which way across the line of fire the ship being flown evades (`evade`). */
     evadeUx = 0;
     evadeUy = 0;
+    /** Whether it has just drawn which way to evade, rather than holding a push or being turned back at its band's edge. */
+    evadeDrawn = false;
     dodgeWhen = 0;
     /** Whether that dodge is from a rock. */
     dodgeRock = false;
@@ -1715,7 +1717,7 @@ export class Ships {
         this.padPush.push(0);
         this.handoff.push(0);
         this.dodgingFrom.push(-1);
-        this.evadeSpeed.push(0);
+        this.evadePush.push(0);
         this.evadeUntil.push(0);
         this.evadeFrom.push(-1);
         this.evadeSide.push(0);

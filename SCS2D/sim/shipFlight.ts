@@ -328,8 +328,10 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     if (order?.grapple === true) avoid(ships, bodies, i, b, target, NO_TARGET, true);
     if (order?.ram === true) avoid(ships, bodies, i, b, target, NO_TARGET, false, true);
     if (order?.land === true) avoid(ships, bodies, i, b, target, NO_TARGET, false, false, true);
+    let station = -1;
     if (shipOrders.escorts(order)) {
         const covering = cover(ships, bodies, i, b);
+        station = covering;
         if (target === NO_TARGET && covering >= 0) {
             const cb = bodies.indexOf(ships.bodyIds[covering]!);
             if (cb >= 0) wantAngle = atan2(bodies.y[cb]! - bodies.y[b]!, bodies.x[cb]! - bodies.x[b]!);
@@ -351,21 +353,23 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
 
     // Nothing to want is a want of its own: a craft with no orders, no charge,
     // no well's pull and nothing in its way kills its drift and waits.
-    let wantVx = ships.urgeWeight > 0 ? ships.urgeVx / ships.urgeWeight : 0;
-    let wantVy = ships.urgeWeight > 0 ? ships.urgeVy / ships.urgeWeight : 0;
-    // Evading a gun aimed at it, on top of all that, unless it means to touch something; less as
-    // keeping clear of something is more of what it wants, so it does not evade into a neighbour.
+    const wantVx = ships.urgeWeight > 0 ? ships.urgeVx / ships.urgeWeight : 0;
+    const wantVy = ships.urgeWeight > 0 ? ships.urgeVy / ships.urgeWeight : 0;
+    // Evading a gun aimed at it, unless it means to touch something; less as keeping clear of
+    // something is more of what it wants, so it does not evade into a neighbour.
     const touchingAnything = order !== undefined && (order.ram || order.grapple || order.land || order.dock);
-    let evadeVx = 0;
-    let evadeVy = 0;
+    let evading = 0;
     if (!touchingAnything && rng !== undefined && evade(ships, bodies, i, b, dt, rng)) {
-        const clear = ships.urgeWeight > 0 ? max(0, 1 - ships.dodgeWeight / ships.urgeWeight) : 1;
-        evadeVx = clear * ships.evadeSpeed[i]! * ships.evadeUx;
-        evadeVy = clear * ships.evadeSpeed[i]! * ships.evadeUy;
-        wantVx += evadeVx;
-        wantVy += evadeVy;
+        evading = ships.urgeWeight > 0 ? max(0, 1 - ships.dodgeWeight / ships.urgeWeight) : 1;
+        // Covering a charge, no further than its station's outer edge: past it, the pull back wins.
+        const cb = station >= 0 ? bodies.indexOf(ships.bodyIds[station]!) : -1;
+        const edge = cb >= 0 ? ships.coverBandOf(i, station) : 0;
+        if (edge > 0) {
+            const off = length(bodies.x[b]! - bodies.x[cb]!, bodies.y[b]! - bodies.y[cb]!);
+            evading *= 1 - edgeFade(off - edge, edge, ships.doctrines[i]!.approach.bandFade);
+        }
     } else {
-        ships.evadeSpeed[i] = 0;
+        ships.evadePush[i] = 0;
         ships.evadeUntil[i] = 0;
         ships.evadeFrom[i] = -1;
     }
@@ -416,13 +420,35 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     // force asked for falls away with how far off its heading still is.
     const hurry = ships.intent === HURRY && spin === 0;
     const aligned = hurry ? max(0, cos(angleDelta(angle, wantAngle))) : 1;
-    const worldFx = aligned * mass * ((wantVx - bodies.vx[b]!) / response + leadAx);
-    const worldFy = aligned * mass * ((wantVy - bodies.vy[b]!) / response + leadAy);
-    // For the view: what it asks for, evading and otherwise, and where it means to point.
-    ships.evadeAx[i] = (aligned * evadeVx) / response;
-    ships.evadeAy[i] = (aligned * evadeVy) / response;
-    ships.pilotAx[i] = worldFx / mass - ships.evadeAx[i]!;
-    ships.pilotAy[i] = worldFy / mass - ships.evadeAy[i]!;
+    let worldFx = aligned * mass * ((wantVx - bodies.vx[b]!) / response + leadAx);
+    let worldFy = aligned * mass * ((wantVy - bodies.vy[b]!) / response + leadAy);
+    // For the view: what its pilot asks for, and on top of it what evading does.
+    ships.pilotAx[i] = worldFx / mass;
+    ships.pilotAy[i] = worldFy / mass;
+    ships.evadeAx[i] = 0;
+    ships.evadeAy[i] = 0;
+    // Not on a body with no mass to move: one pinned to a rock it has lodged on.
+    if (evading > 0 && mass > 0) {
+        // Across the line of fire, flat out the way it has chosen, or harder if its pilot wants that anyway:
+        // never less, since any easing off is what lets the gun's lead come good.
+        const ux = ships.evadeUx;
+        const uy = ships.evadeUy;
+        let push = ships.evadePush[i]!;
+        const along = (worldFx * ux + worldFy * uy) / mass;
+        // Choosing a way, the one its pilot is already asking for, if it asks either: the other would only ease off.
+        if (ships.evadeDrawn && along * push < 0) {
+            const side = along > 0 ? 1 : -1;
+            ships.evadeSide[i] = side;
+            push = side * accelerationAlong(ships, bodies, i, b, side * ux, side * uy, bodies.angle[b]!);
+            ships.evadePush[i] = push;
+        }
+        const wanted = push > 0 ? max(along, push) : min(along, push);
+        const extra = evading * (wanted - along);
+        ships.evadeAx[i] = extra * ux;
+        ships.evadeAy[i] = extra * uy;
+        worldFx += mass * ships.evadeAx[i]!;
+        worldFy += mass * ships.evadeAy[i]!;
+    }
     ships.helmAngle[i] = wantAngle;
     const c = cos(angle);
     const s = sin(angle);
@@ -540,9 +566,9 @@ const RAM_SPOT = { x: 0, y: 0 };
 const EVADE_REACH = 1.2;
 
 /**
- * Whether ship `i` is evading, and if so how fast across the line of fire,
- * `evadeUx`, `evadeUy`, it asks to go on top of what else it wants, signed,
- * into `evadeSpeed[i]` (`evadeSideways`). It evades while an armed enemy's
+ * Whether ship `i` is evading, and if so how hard it pushes across the line
+ * of fire, `evadeUx`, `evadeUy`, signed, into `evadePush[i]`
+ * (`evadeSideways`). It evades while an armed enemy's
  * mount is aimed at it with a gun whose rounds take time to arrive, and it is
  * within about that gun's reach (`EVADE_REACH`), the nearest such setting the
  * line and the flight time.
@@ -612,9 +638,8 @@ const EVADE_MIN_HOLD = 0.5;
  * Which way is random, so there is no pattern to lead, but leans towards the
  * middle of its band of sideways speeds (`tangentialMin` to `tangentialMax`)
  * the further from it it is, and turns back at either edge whatever the draw. It
- * asks, on top of whatever else it wants, for no more speed across than its
- * push makes in a response time, so the helm meets it on the thrusters it
- * has rather than turning its mains to it.
+ * pushes on the thrusters it has where it faces, and never turns its mains
+ * to it.
  */
 function evadeSideways(
     ships: Ships,
@@ -639,11 +664,14 @@ function evadeSideways(
     const way = across > 0 ? 1 : across < 0 ? -1 : side !== 0 ? side : 1;
     // Pushing out of its band: faster than its most, or slower than its least.
     const out = (side === way && speed >= hi) || (lo > 0 && side === -way && speed <= lo);
+    ships.evadeDrawn = false;
     if (side === 0 || out || ships.now >= ships.evadeUntil[i]!) {
         // Towards the middle of its band, by how far from it it is; at an edge, back for certain.
         const middle = (lo + hi) / 2;
         const inward = speed < middle ? way : -way;
         const lean = 0.5 + 0.5 * min(1, abs(speed - middle) / ((hi - lo) / 2));
+        const edge = speed >= hi || (lo > 0 && speed <= lo);
+        ships.evadeDrawn = !edge;
         side = speed >= hi ? -way : lo > 0 && speed <= lo ? way : rng.nextFloat() < lean ? inward : -inward;
         ships.evadeFrom[i] = gunner;
         ships.evadeSide[i] = side;
@@ -651,9 +679,7 @@ function evadeSideways(
         ships.evadeUntil[i] = ships.now + (dt > 0 ? held / dt : 1);
     }
     const push = accelerationAlong(ships, bodies, i, b, side * ux, side * uy, bodies.angle[b]!);
-    const response = ships.doctrines[i]!.approach.responseTime;
-    // On top of whatever else it wants: as much more speed across as its push makes in a response time.
-    ships.evadeSpeed[i] = side * push * response;
+    ships.evadePush[i] = side * push;
     return true;
 }
 
