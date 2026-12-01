@@ -15,6 +15,7 @@ exports[`Rock Landing > Raider,  one way, spins [1, 4, 10] 1`] = `
     "not by 150 s",
     "not by 150 s",
   ],
+  "rams": 0,
 }
 `;
 
@@ -33,6 +34,7 @@ exports[`Rock Landing > Raider,  one way, spins [4, 7, 10] 1`] = `
     "not by 150 s",
     "not by 150 s",
   ],
+  "rams": 0,
 }
 `;
 
@@ -51,6 +53,7 @@ exports[`Rock Landing > Raider, no main [2, 4] 1`] = `
     "stopped at 54.57 s",
     "stopped at 65.77 s",
   ],
+  "rams": 0,
 }
 `;
 
@@ -69,6 +72,7 @@ exports[`Rock Landing > Raider, no main [4] 1`] = `
     "82.87 s",
     "82.22 s",
   ],
+  "rams": 0,
 }
 `;
 
@@ -87,6 +91,7 @@ exports[`Rock Landing > Raider, one turn far weaker [1, 8] 1`] = `
     "63.05 s",
     "63.28 s",
   ],
+  "rams": 0,
 }
 `;
 
@@ -105,6 +110,7 @@ exports[`Rock Landing > Raider, one turn far weaker [3, 7] 1`] = `
     "63.42 s",
     "58.92 s",
   ],
+  "rams": 0,
 }
 `;
 
@@ -123,6 +129,7 @@ exports[`Rock Landing > Raider, pushes turn it [4, 6] 1`] = `
     "not by 150 s",
     "not by 150 s",
   ],
+  "rams": 0,
 }
 `;
 
@@ -141,6 +148,7 @@ exports[`Rock Landing > Raider, pushes turn it [4, 8, 10] 1`] = `
     "not by 150 s",
     "not by 150 s",
   ],
+  "rams": 0,
 }
 `;
 
@@ -159,5 +167,6 @@ exports[`Rock Landing > Raider, undamaged 1`] = `
     "28.93 s",
     "34.80 s",
   ],
+  "rams": 0,
 }
 `;

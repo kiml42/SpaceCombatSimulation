@@ -15,6 +15,7 @@ exports[`Crippled Landing > Carrier, no front [2, 3, 6, 8, 9, 10] 1`] = `
     "42.92 s",
     "34.62 s",
   ],
+  "rams": 0,
 }
 `;
 
@@ -33,6 +34,7 @@ exports[`Crippled Landing > Dinky,  anticlockwise only [2, 7, 8] 1`] = `
     "47.82 s",
     "49.27 s",
   ],
+  "rams": 0,
 }
 `;
 
@@ -51,6 +53,7 @@ exports[`Crippled Landing > Dinky,  clockwise only [1, 2, 9] 1`] = `
     "52.03 s",
     "50.97 s",
   ],
+  "rams": 0,
 }
 `;
 
@@ -69,6 +72,7 @@ exports[`Crippled Landing > Dinky, no front [2, 3, 6, 8, 9, 10] 1`] = `
     "24.70 s",
     "24.82 s",
   ],
+  "rams": 0,
 }
 `;
 
@@ -87,6 +91,7 @@ exports[`Crippled Landing > Raider,  one way, spins [1, 4, 10] 1`] = `
     "97.40 s",
     "95.45 s",
   ],
+  "rams": 0,
 }
 `;
 
@@ -105,6 +110,7 @@ exports[`Crippled Landing > Raider,  one way, spins [4, 7, 10] 1`] = `
     "105.33 s",
     "105.25 s",
   ],
+  "rams": 0,
 }
 `;
 
@@ -123,6 +129,7 @@ exports[`Crippled Landing > Raider, no main [2, 4] 1`] = `
     "89.98 s",
     "not by 300 s",
   ],
+  "rams": 0,
 }
 `;
 
@@ -141,6 +148,7 @@ exports[`Crippled Landing > Raider, no main [4] 1`] = `
     "82.67 s",
     "56.32 s",
   ],
+  "rams": 0,
 }
 `;
 
@@ -159,6 +167,7 @@ exports[`Crippled Landing > Raider, one turn far weaker [1, 8] 1`] = `
     "50.65 s",
     "47.33 s",
   ],
+  "rams": 0,
 }
 `;
 
@@ -177,6 +186,7 @@ exports[`Crippled Landing > Raider, one turn far weaker [3, 7] 1`] = `
     "45.88 s",
     "48.65 s",
   ],
+  "rams": 0,
 }
 `;
 
@@ -195,6 +205,7 @@ exports[`Crippled Landing > Raider, pushes turn it [4, 6] 1`] = `
     "95.82 s",
     "96.05 s",
   ],
+  "rams": 0,
 }
 `;
 
@@ -213,5 +224,6 @@ exports[`Crippled Landing > Raider, pushes turn it [4, 8, 10] 1`] = `
     "97.50 s",
     "97.67 s",
   ],
+  "rams": 0,
 }
 `;
