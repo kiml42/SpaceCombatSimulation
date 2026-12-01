@@ -40,10 +40,10 @@ export const GOLDEN: Record<ScenarioName, string> = {
     tumble: "52118178",
     // bodies=9 inFlight=65 projectilesPending=0 projectileHits=1688 · 14.7 µs/step
     gunnery: "b2054d50",
-    // ships=10 inFlight=11 p.fired=124 p.hits=271 b.fired=0 b.hits=0 contacts=666 bumps=4 rams=1 crashes=10 crippledCrashes=8 severed=9 culled=0 scrap=73.6t · 233.7 µs/step
-    duel: "10ba3ee2",
-    // ships=3 inFlight=2 p.fired=64 p.hits=126 b.fired=0 b.hits=0 contacts=1 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=1 culled=0 scrap=112.2t · 119.1 µs/step
-    railDuel: "35e06904",
+    // ships=4 inFlight=0 p.fired=111 p.hits=240 b.fired=0 b.hits=0 contacts=1 bumps=1 rams=0 crashes=0 crippledCrashes=0 severed=2 culled=0 scrap=48.8t · 199.9 µs/step
+    duel: "18415117",
+    // ships=3 inFlight=3 p.fired=65 p.hits=125 b.fired=0 b.hits=0 contacts=1 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=1 culled=0 scrap=122.9t · 102.6 µs/step
+    railDuel: "2c1a4ff9",
     // ships=2 inFlight=0 p.fired=20 p.hits=74 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=35.0t · 52.3 µs/step
     armourCorvettes: "8b4dd721",
     // ships=2 inFlight=0 p.fired=12 p.hits=22 b.fired=24 b.hits=1180 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=14.8t · 89.4 µs/step
@@ -52,20 +52,20 @@ export const GOLDEN: Record<ScenarioName, string> = {
     armourRailCorvettes: "8d794692",
     // ships=2 inFlight=0 p.fired=12 p.hits=10 b.fired=3 b.hits=287 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=47.7t · 49.8 µs/step
     armourLanceCorvettes: "9fe0cd2d",
-    // ships=3 inFlight=10 p.fired=143 p.hits=208 b.fired=2 b.hits=263 contacts=257 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=2 culled=0 scrap=117.0t · 92.0 µs/step
-    lanceDuel: "915f9d9e",
-    // ships=7 inFlight=0 p.fired=0 p.hits=5 b.fired=38 b.hits=3161 contacts=90 bumps=0 rams=1 crashes=1 crippledCrashes=0 severed=4 culled=0 scrap=60.3t · 136.2 µs/step
-    beamDuel: "320a07e9",
-    // ships=2 inFlight=15 p.fired=51 p.hits=79 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=5.1t · 59.9 µs/step
-    binary: "fdfb3963",
-    // ships=4 inFlight=0 p.fired=81 p.hits=150 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=28.0t · 41.1 µs/step
-    kernels: "d4431b3e",
-    // ships=12 inFlight=13 p.fired=133 p.hits=241 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=37.0t · 59.5 µs/step
-    asteroidField: "16725d39",
-    // ships=7 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=2 bumps=2 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=-25.2t · 35.5 µs/step
-    mining: "b87cd117",
-    // ships=15 inFlight=0 p.fired=938 p.hits=2034 b.fired=0 b.hits=0 contacts=36 bumps=4 rams=0 crashes=2 crippledCrashes=4 severed=2 culled=1 scrap=66.1t · 643.7 µs/step
-    rivalMines: "a3a01030",
+    // ships=7 inFlight=0 p.fired=110 p.hits=245 b.fired=2 b.hits=471 contacts=1 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=4 culled=0 scrap=147.4t · 92.4 µs/step
+    lanceDuel: "25d9d705",
+    // ships=5 inFlight=0 p.fired=0 p.hits=6 b.fired=30 b.hits=2573 contacts=241 bumps=0 rams=1 crashes=0 crippledCrashes=1 severed=3 culled=0 scrap=68.2t · 97.0 µs/step
+    beamDuel: "606ad286",
+    // ships=2 inFlight=26 p.fired=54 p.hits=82 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=7.7t · 52.0 µs/step
+    binary: "25ddb312",
+    // ships=4 inFlight=0 p.fired=70 p.hits=137 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=25.0t · 35.1 µs/step
+    kernels: "e4e8d80a",
+    // ships=12 inFlight=0 p.fired=138 p.hits=220 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=32.7t · 49.6 µs/step
+    asteroidField: "134a6b50",
+    // ships=7 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=2 bumps=2 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=-25.2t · 30.1 µs/step
+    mining: "0f86acfa",
+    // ships=14 inFlight=0 p.fired=409 p.hits=977 b.fired=0 b.hits=0 contacts=2322 bumps=9 rams=0 crashes=5 crippledCrashes=9 severed=3 culled=2 scrap=23.8t · 569.9 µs/step
+    rivalMines: "98073193",
     // ships=22 inFlight=40 p.fired=102 p.hits=54 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=0.7t · 503.8 µs/step
     swarm: "b37c8258",
     // ships=302 inFlight=194 p.fired=655 p.hits=712 b.fired=0 b.hits=0 contacts=142 bumps=1 rams=0 crashes=5 crippledCrashes=0 severed=2 culled=2 scrap=20.2t · 18979.7 µs/step
@@ -90,8 +90,8 @@ export const GOLDEN: Record<ScenarioName, string> = {
     disarmBeams: "83154ec9",
     // ships=3 inFlight=0 p.fired=18 p.hits=44 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=61.3t · 38.7 µs/step
     disarmRails: "7367a06e",
-    // ships=2 inFlight=0 p.fired=158 p.hits=379 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=16.2t · 66.6 µs/step
-    ordering: "02f44415",
+    // ships=2 inFlight=31 p.fired=175 p.hits=393 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=20.0t · 62.1 µs/step
+    ordering: "ff458099",
     // ships=10 inFlight=9 p.fired=91 p.hits=202 b.fired=9 b.hits=513 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=79.9t · 199.6 µs/step
     standoff: "2f49f25f",
     // ships=17 inFlight=7 p.fired=230 p.hits=400 b.fired=28 b.hits=2272 contacts=988 bumps=5 rams=0 crashes=0 crippledCrashes=10 severed=18 culled=0 scrap=186.0t · 192.9 µs/step
@@ -132,8 +132,8 @@ export const GOLDEN: Record<ScenarioName, string> = {
     passes: "f731287c",
     // ships=2 inFlight=0 p.fired=61 p.hits=113 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=14.3t · 20.2 µs/step
     circling: "f7f5b1c6",
-    // ships=4 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=0.0t · 36.7 µs/step
-    orbiting: "24803073",
+    // ships=4 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=0.0t · 33.1 µs/step
+    orbiting: "0895ce0a",
 };
 
 /** The battles slow enough to need a test file each, so they run beside the rest. */
