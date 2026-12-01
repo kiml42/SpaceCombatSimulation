@@ -1,6 +1,7 @@
 import { parseFleet, serialiseFleet, type Budget, type Fleet, type ShipModuleKind, type Yard } from "../sim/index.js";
 import { EnemySearch, JobRunner, type AnswerJob, type Drill, type JobResult, type Standing } from "../evolution/answer.js";
 import type { SkirmishSettings } from "../scenarios/skirmish.js";
+import { tuneDoctrine } from "../evolution/tune.js";
 
 /**
  * The skirmish enemy's search, run off the page: in a worker where there is
@@ -24,6 +25,13 @@ export interface AnswerInput {
     playerYard?: Yard;
     /** The module kinds the enemy may build with; every kind where null or not given. */
     tech?: readonly ShipModuleKind[] | null;
+    /**
+     * Breed the player's fleet instead, its doctrine and load-out alone, against
+     * the enemy as it is, until it wins on `won` (`tuneDoctrine`); `cards` are
+     * then the player's, and `enemyYard` builds the enemy.
+     */
+    tune?: boolean;
+    enemyYard?: Yard;
 }
 
 export interface AnswerProgress {
@@ -94,6 +102,8 @@ export function startAnswer(
         cards: input.cards,
         ...(input.playerYard === undefined ? {} : { playerYard: input.playerYard }),
         ...(input.tech === undefined || input.tech === null ? {} : { tech: [...input.tech] }),
+        ...(input.tune === true ? { tune: true } : {}),
+        ...(input.enemyYard === undefined ? {} : { enemyYard: input.enemyYard }),
     };
     try {
         if (worker === undefined) throw new Error("no worker");
@@ -160,9 +170,22 @@ export interface SearchInput {
     playerYard?: Yard;
     /** The module kinds the enemy may build with; every kind where null or not given. */
     tech?: readonly ShipModuleKind[] | null;
+    tune?: boolean;
+    enemyYard?: Yard;
 }
 
 function searchOf(input: SearchInput): EnemySearch {
+    if (input.tune === true) {
+        return tuneDoctrine(
+            parseFleet(input.player),
+            parseFleet(input.enemy),
+            input.won,
+            input.settings,
+            input.budget,
+            input.enemyYard,
+            input.cards,
+        );
+    }
     return new EnemySearch(
         parseFleet(input.player),
         parseFleet(input.enemy),

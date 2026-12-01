@@ -1605,7 +1605,7 @@ inside any one file is not contiguous.
   below one; a card for cores is offered only where the skirmish limits them. Three losses in a row on a round (a setup setting), each with a fleet that has not lost it
   before, draw the player a hand of three from the round's seed, held in the fleet editor until one is
   picked, before the next try. Each time the search goes 4 generations without an answer, the enemy draws
-  three simple cards and keeps the one for the limit its best fleet uses most of. **A skirmish has a tech
+  three simple cards and keeps the one for the limit its best fleet uses most of. **Earning a hand also unlocks _Evolve my doctrine_ for the rest of the round** (`evolution/tune.ts`, SCS-164): the player's fleet is bred against the enemy as it stands, its doctrine and load-out alone, in the answer's workers, until a version wins the round, or until _Stop_ offers the best so far; what it found is offered with each number it changed, to use or not. **A skirmish has a tech
   tree** (`skirmish/techTree.ts`): the player starts with the module kinds chosen in its setup (Core,
   Engine and Hull gun unless changed), a hand can deal an unlock card for any kind whose prerequisites they
   have, the ship editor offers only what is unlocked, and a fleet built of a locked kind cannot fight. The

@@ -448,9 +448,13 @@ describe("the skirmish", () => {
         // Going back to a fleet that has already lost does not count either.
         skirmish = lost({ ...skirmish, player: gunship });
         expect(skirmish.streak).toBe(2);
+        expect(skirmish.canEvolve).toBeUndefined();
         skirmish = lost({ ...skirmish, player: lone("Two", GUNSHIP) });
         expect(skirmish.streak).toBe(0);
         expect(skirmish.hand).toHaveLength(3);
+        // Evolving its doctrine is earned with the hand, for the rest of the round, and kept with it.
+        expect(skirmish.canEvolve).toBe(true);
+        expect(parseSkirmish(JSON.parse(JSON.stringify(serialiseSkirmish(skirmish)))).canEvolve).toBe(true);
         expect(new Set(skirmish.hand).size).toBe(3);
         // Drawn from the round, so the same losses in another order draw the same hand.
         const other = lost({ ...lost({ ...lost({ ...start, player: core }), player: gunship }), player: lone("Two", GUNSHIP) });
@@ -473,6 +477,9 @@ describe("the skirmish", () => {
         // The next loss forgets which card was picked; a round won forgets the streak.
         expect(lost(picked).picked).toBeUndefined();
         expect(won(lost(picked)).streak).toBeUndefined();
+        expect(lost(picked).canEvolve).toBe(true);
+        expect(won(lost(picked)).canEvolve).toBeUndefined();
+        expect(nextRound(lost(picked), gunship).canEvolve).toBeUndefined();
     });
 
     it("draws no cards when the settings ask for none", () => {

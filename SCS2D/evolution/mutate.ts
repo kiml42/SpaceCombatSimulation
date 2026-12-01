@@ -192,9 +192,11 @@ export type DoctrineWeights = Readonly<Record<"targeting" | "approach" | "escort
  * - `refit`: a module becoming another kind, of the kinds weighted above.
  * - `fittings`: what would take real work on the craft to change — barrels,
  *   their length, nozzles and thickness.
- * - `tuning`: its loadout, which can change on a design someone drew —
- *   reinforcement, sealing, drain priority, priority, traverse, fuses, fragments, burst speed, and an
- *   engine used as a weapon.
+ * - `tuning`: what can change on a design someone drew — reinforcement,
+ *   sealing, drain priority, priority, traverse, and an engine used as a weapon.
+ * - `loadout`: what a weapon is loaded with, which no ship need be rebuilt
+ *   for — shells or solid shot, fuses, fragments, burst speed and a
+ *   warhead's spread.
  * - `fighter`: whether the ship is a fighter, which changes how it is flown
  *   and how others target it.
  * - `shape`: whether structure and tanks become triangles — arriving as a
@@ -204,7 +206,7 @@ export type DoctrineWeights = Readonly<Record<"targeting" | "approach" | "escort
  *
  * How many times a row repeats is a structural edit, not a number.
  */
-export type BuildWeights = Readonly<Record<"move" | "resize" | "refit" | "fittings" | "tuning" | "fighter" | "shape", number>>;
+export type BuildWeights = Readonly<Record<"move" | "resize" | "refit" | "fittings" | "tuning" | "loadout" | "fighter" | "shape", number>>;
 
 /** Every number as likely as every other, doctrine or build. */
 export const DEFAULT_DOCTRINE_WEIGHTS: DoctrineWeights = {
@@ -226,6 +228,7 @@ export const DEFAULT_BUILD_WEIGHTS: BuildWeights = {
     refit: 1,
     fittings: 1,
     tuning: 1,
+    loadout: 1,
     fighter: 1,
     shape: 1,
 };
@@ -1012,8 +1015,9 @@ function switchWeight(knob: SwitchKnob, { build }: MutationLimits): number {
         case "ready":
         case "drainPriority":
         case "priority":
-        case "solid":
             return build.tuning;
+        case "solid":
+            return build.loadout;
         case "mirror":
             return build.move;
     }
@@ -1119,6 +1123,11 @@ function numberWeight(knob: NumberKnob, { doctrine, build }: MutationLimits): nu
         case "barrelCalibres":
         case "bore":
             return build.fittings;
+        case "fuse":
+        case "fragments":
+        case "burstSpeed":
+        case "spread":
+            return build.loadout;
         default:
             return build.tuning;
     }

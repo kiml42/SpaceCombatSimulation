@@ -1,5 +1,6 @@
 import { createContext, use, useEffect, useRef, useState, type ReactNode } from "react";
 import { useStorage } from "~/features/storage/StorageContext";
+import type { Fleet } from "~/sim/index";
 import type { AnswerProgress } from "~/host/answer";
 import { dropOldest, EMPTY_HISTORY, HISTORY_STORAGE_KEY, parseHistory, record, type History, type Played } from "~/scenarios/history";
 import {
@@ -21,6 +22,19 @@ export interface Answering {
     readonly running: boolean;
 }
 
+/** The player's search for a better doctrine (SCS-164), as the skirmish route shows it. */
+export interface Evolving {
+    /** The latest finished generation, or null before the first. */
+    readonly latest: AnswerProgress | null;
+    readonly running: boolean;
+    /** The fleet it started from, or null with no search since the round began. */
+    readonly from: Fleet | null;
+    /** What it offers in place of `from`: the version that wins, or the best when stopped short. */
+    readonly offer: Fleet | null;
+}
+
+const NOT_EVOLVING: Evolving = { latest: null, running: false, from: null, offer: null };
+
 export interface SkirmishState {
     readonly skirmish: Skirmish | null;
     readonly history: History;
@@ -39,6 +53,13 @@ export interface SkirmishState {
     answer(): void;
     /** Stop the search, if it is running. */
     stopAnswer(): void;
+    readonly evolving: Evolving;
+    /** Evolve the player's fleet's doctrine and load-out against the enemy as it stands, where the round allows it. */
+    evolve(): void;
+    /** Stop evolving, offering the best version so far. */
+    stopEvolving(): void;
+    /** Forget the search and what it offered. */
+    dismissEvolved(): void;
     /** Hear of each generation of the search as it finishes, while subscribed. */
     subscribe(listener: (now: AnswerProgress) => void): () => void;
 }
@@ -82,6 +103,8 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
     const now = useRef({ skirmish, history });
     const stop = useRef<(() => void) | null>(null);
     const listeners = useRef(new Set<(now: AnswerProgress) => void>());
+    const [evolving, setEvolving] = useState<Evolving>(NOT_EVOLVING);
+    const stopEvolve = useRef<(() => void) | null>(null);
 
     const setSkirmish = (next: Skirmish | null): void => {
         now.current.skirmish = next;
@@ -156,7 +179,49 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
         for (const listener of listeners.current) listener(progress);
     };
 
+    const endEvolving = (): void => {
+        stopEvolve.current?.();
+        stopEvolve.current = null;
+    };
+    const dismissEvolved = (): void => {
+        endEvolving();
+        setEvolving(NOT_EVOLVING);
+    };
+    const stopEvolving = (): void => {
+        endEvolving();
+        setEvolving((was) => ({ ...was, running: false, offer: was.offer ?? was.latest?.best ?? null }));
+    };
+    const evolve = (): void => {
+        const current = now.current.skirmish;
+        if (current === null || current.canEvolve !== true || current.won !== undefined) return;
+        endEvolving();
+        const from = current.player;
+        setEvolving({ latest: null, running: true, from, offer: null });
+        const [, enemyYard] = roundYards(current);
+        stopEvolve.current = startSkirmishAnswer(
+            {
+                player: from,
+                enemy: current.enemy,
+                won: current.seed,
+                seed: current.seed,
+                settings: settingsOf(current),
+                budget: current.budget,
+                cards: current.cards ?? [],
+                tune: true,
+                enemyYard,
+            },
+            (progress) => {
+                if (progress.leading) return;
+                if (progress.found !== null) endEvolving();
+                setEvolving((was) =>
+                    was.from !== from ? was : { ...was, latest: progress, running: progress.found === null, offer: progress.found },
+                );
+            },
+        );
+    };
+
     const abandon = (): void => {
+        dismissEvolved();
         stopAnswer();
         setSkirmish(null);
         setHistory(EMPTY_HISTORY);
@@ -166,6 +231,8 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
         const current = now.current.skirmish;
         // Waits for the player to pick where the next round is fought.
         if (current === null || current.won === undefined || current.ways !== undefined) return;
+        // The round is won: a better doctrine for it is no use now.
+        dismissEvolved();
         stop.current?.();
         setAnswering({ latest: null, running: true });
         stop.current = startSkirmishAnswer(
@@ -191,6 +258,8 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
         return () => {
             stop.current?.();
             stop.current = null;
+            stopEvolve.current?.();
+            stopEvolve.current = null;
         };
     }, []);
 
@@ -205,6 +274,10 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
         abandon,
         answer,
         stopAnswer,
+        evolving,
+        evolve,
+        stopEvolving,
+        dismissEvolved,
         subscribe: (listener) => {
             listeners.current.add(listener);
             return () => listeners.current.delete(listener);
