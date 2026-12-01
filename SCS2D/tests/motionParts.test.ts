@@ -6,7 +6,8 @@ import { SIDE_WELL } from "../scenarios/battle.js";
 import { DINKY } from "../scenarios/blueprints.js";
 import { parseView } from "../host/viewSettings.js";
 import { QUARRY } from "./fixtures/quarry.js";
-import { ALL_PARTS } from "../render/canvas2d.js";
+import { ALL_PARTS, motionRows } from "../render/canvas2d.js";
+import { capture, Snapshot } from "../sim/snapshot.js";
 
 /** The parts of what a pilot asks for, as the view is given them. */
 interface Parts {
@@ -68,5 +69,37 @@ describe("which parts a view shows apart", () => {
     it("keeps each as it was set, and any it cannot read as it was by default", () => {
         const kept = parseView(JSON.stringify({ parts: { clear: false, hold: "yes" } }), defaults).parts;
         expect(kept).toEqual({ clear: false, hold: true, evade: true });
+    });
+});
+
+describe("the key to a selected ship's arrows", () => {
+    /** Each flown ship's rows, a few seconds into a battle. */
+    function rowsIn(run: ReturnType<typeof duel>): ReturnType<typeof motionRows>[] {
+        for (let s = 0; s < 5 * 60; s++) run.step();
+        const shown = new Snapshot();
+        capture(shown, run.world, run.ships, run.projectiles, run.beams);
+        return shown.ships.slice(0, shown.shipCount).map((ship) => motionRows(ship, ALL_PARTS));
+    }
+
+    it("ends on the whole of what is asked for", () => {
+        for (const rows of rowsIn(duel())) {
+            if (rows.length === 0) continue;
+            expect(rows.at(-1)!.label).toBe("Total");
+        }
+    });
+
+    it("leaves out holding against gravity where there is none to hold against", () => {
+        const design = compileBlueprint(DINKY);
+        const run = makeBattle({ seed: 1 }, (ships, world) => {
+            ships.spawn(world, { design, x: 0, y: 0, team: 0 });
+            ships.spawn(world, { design: QUARRY, x: 0, y: 3000, team: 1 });
+        }) as unknown as ReturnType<typeof duel>;
+        const rows = rowsIn(run).flat();
+        expect(rows.length).toBeGreaterThan(0);
+        expect(rows.some((row) => row.label === "Holding against gravity")).toBe(false);
+    });
+
+    it("shows holding against gravity under a well", () => {
+        expect(rowsIn(duel()).some((rows) => rows.some((row) => row.label === "Holding against gravity"))).toBe(true);
     });
 });

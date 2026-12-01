@@ -3640,7 +3640,7 @@ export const MOTION_KEY: readonly { readonly part?: keyof MotionParts; readonly 
     { part: "clear", label: "Keeping clear", colour: CLEAR_ACCELERATION },
     { part: "hold", label: "Holding against gravity", colour: HOLD_ACCELERATION },
     { part: "evade", label: "Evading", colour: "#ff3b30" },
-    { label: "In all", colour: NET_ACCELERATION },
+    { label: "Total", colour: NET_ACCELERATION },
 ];
 
 /** Which parts of what a selected ship asks for are drawn apart from the rest; one left out is drawn with the rest. */
@@ -3662,6 +3662,77 @@ const PARTS = [
     { x: 0, y: 0, colour: HOLD_ACCELERATION },
     { x: 0, y: 0, colour: "#ff3b30" },
 ];
+
+/** The whole of what was asked for, and the pixels an m/s² of it is drawn at, from `chainParts`: scratch. */
+const CHAIN = { nx: 0, ny: 0, net: 0, pxPer: 0 };
+
+/**
+ * Fill `PARTS` with what `ship`'s pilot asks for, any part not shown apart folded into the first, and `CHAIN`
+ * with the whole and the scale it is drawn at. False where nothing it asks for would be seen.
+ */
+function chainParts(ship: ShipView, parts: MotionParts): boolean {
+    if (ship.pilotAx === undefined || ship.pilotAy === undefined) return false;
+    PARTS[0]!.x = ship.pilotAx;
+    PARTS[0]!.y = ship.pilotAy;
+    PARTS[1]!.x = ship.clearAx ?? 0;
+    PARTS[1]!.y = ship.clearAy ?? 0;
+    PARTS[2]!.x = ship.holdAx ?? 0;
+    PARTS[2]!.y = ship.holdAy ?? 0;
+    PARTS[3]!.x = ship.evadeAx ?? 0;
+    PARTS[3]!.y = ship.evadeAy ?? 0;
+    const apart = [true, parts.clear, parts.hold, parts.evade];
+    for (let k = 1; k < PARTS.length; k++) {
+        if (apart[k]) continue;
+        PARTS[0]!.x += PARTS[k]!.x;
+        PARTS[0]!.y += PARTS[k]!.y;
+        PARTS[k]!.x = 0;
+        PARTS[k]!.y = 0;
+    }
+    let nx = 0;
+    let ny = 0;
+    let largest = 0;
+    for (const part of PARTS) {
+        nx += part.x;
+        ny += part.y;
+        largest = Math.max(largest, Math.sqrt(part.x * part.x + part.y * part.y));
+    }
+    const net = Math.sqrt(nx * nx + ny * ny);
+    largest = Math.max(largest, net);
+    CHAIN.nx = nx;
+    CHAIN.ny = ny;
+    CHAIN.net = net;
+    CHAIN.pxPer = largest > 0 ? Math.min(ACCELERATION_PX, MOTION_MAX_PX / largest) : ACCELERATION_PX;
+    return largest * CHAIN.pxPer >= MOTION_MIN_PX;
+}
+
+/** Whether an acceleration is drawn long enough to see, at the scale `chainParts` last set. */
+function visible(x: number, y: number): boolean {
+    return Math.sqrt(x * x + y * y) * CHAIN.pxPer >= MOTION_MIN_PX;
+}
+
+/** A row of the key to a selected ship's arrows: what an arrow is, its colour, and how big it is, m/s². */
+export interface MotionRow {
+    readonly label: string;
+    readonly colour: string;
+    readonly size: number;
+}
+
+/**
+ * The key to `ship`'s arrows as drawn: each part shown apart that is long enough to see, then the whole.
+ * Empty where none of it is drawn.
+ */
+export function motionRows(ship: ShipView, parts: MotionParts): MotionRow[] {
+    if (!chainParts(ship, parts)) return [];
+    const rows: MotionRow[] = [];
+    PARTS.forEach((part, k) => {
+        if (!visible(part.x, part.y)) return;
+        const key = MOTION_KEY[k]!;
+        rows.push({ label: key.label, colour: key.colour, size: Math.sqrt(part.x * part.x + part.y * part.y) });
+    });
+    const total = MOTION_KEY[MOTION_KEY.length - 1]!;
+    rows.push({ label: total.label, colour: total.colour, size: CHAIN.net });
+    return rows;
+}
 
 /**
  * How a selected ship is moving and what its pilot is asking of it, all from
@@ -3695,69 +3766,41 @@ function drawMotion(
         arrowLabel(ctx, `${speed.toFixed(0)} m/s`, ship.x + ux * (ring + length), ship.y + uy * (ring + length), ux, uy, colour);
     }
     // What it asks for, as the sum of its parts, each from the tip of the one before.
-    if (ship.pilotAx !== undefined && ship.pilotAy !== undefined) {
-        PARTS[0]!.x = ship.pilotAx;
-        PARTS[0]!.y = ship.pilotAy;
-        PARTS[1]!.x = ship.clearAx ?? 0;
-        PARTS[1]!.y = ship.clearAy ?? 0;
-        PARTS[2]!.x = ship.holdAx ?? 0;
-        PARTS[2]!.y = ship.holdAy ?? 0;
-        PARTS[3]!.x = ship.evadeAx ?? 0;
-        PARTS[3]!.y = ship.evadeAy ?? 0;
-        // A part not shown apart is drawn as part of the rest.
-        const apart = [true, motionParts.clear, motionParts.hold, motionParts.evade];
-        for (let k = 1; k < PARTS.length; k++) {
-            if (apart[k]) continue;
-            PARTS[0]!.x += PARTS[k]!.x;
-            PARTS[0]!.y += PARTS[k]!.y;
-            PARTS[k]!.x = 0;
-            PARTS[k]!.y = 0;
-        }
-        let nx = 0;
-        let ny = 0;
-        let largest = 0;
+    if (chainParts(ship, motionParts)) {
+        const { nx, ny, net, pxPer } = CHAIN;
+        // Out along the whole of it, or along the first part there is where they cancel.
+        let ux = nx;
+        let uy = ny;
         for (const part of PARTS) {
-            nx += part.x;
-            ny += part.y;
-            largest = Math.max(largest, Math.sqrt(part.x * part.x + part.y * part.y));
+            if (ux * ux + uy * uy > 0) break;
+            ux = part.x;
+            uy = part.y;
         }
-        const net = Math.sqrt(nx * nx + ny * ny);
-        largest = Math.max(largest, net);
-        if (largest * ACCELERATION_PX >= MOTION_MIN_PX) {
-            // Out along the whole of it, or along the first part there is where they cancel.
-            let ux = nx;
-            let uy = ny;
-            for (const part of PARTS) {
-                if (ux * ux + uy * uy > 0) break;
-                ux = part.x;
-                uy = part.y;
+        const along = Math.sqrt(ux * ux + uy * uy);
+        ux /= along;
+        uy /= along;
+        // One scale for all of them, so the chain closes on the whole.
+        const scale = pxPer / metresToPx;
+        const baseX = ship.x + ux * ring;
+        const baseY = ship.y + uy * ring;
+        let x = baseX;
+        let y = baseY;
+        for (const part of PARTS) {
+            const toX = x + part.x * scale;
+            const toY = y + part.y * scale;
+            // Too short to see is left out, though the chain still goes on from where it ends.
+            if (visible(part.x, part.y)) {
+                ctx.strokeStyle = part.colour;
+                arrow(ctx, x, y, toX, toY, metresToPx);
             }
-            const along = Math.sqrt(ux * ux + uy * uy);
-            ux /= along;
-            uy /= along;
-            // One scale for all of them, so the chain closes on the whole.
-            const scale = Math.min(ACCELERATION_PX, MOTION_MAX_PX / largest) / metresToPx;
-            const baseX = ship.x + ux * ring;
-            const baseY = ship.y + uy * ring;
-            let x = baseX;
-            let y = baseY;
-            for (const part of PARTS) {
-                const toX = x + part.x * scale;
-                const toY = y + part.y * scale;
-                // Too short to see is left out, though the chain still goes on from where it ends.
-                if (Math.sqrt(part.x * part.x + part.y * part.y) * ACCELERATION_PX >= MOTION_MIN_PX) {
-                    ctx.strokeStyle = part.colour;
-                    arrow(ctx, x, y, toX, toY, metresToPx);
-                }
-                x = toX;
-                y = toY;
-            }
-            const tipX = baseX + nx * scale;
-            const tipY = baseY + ny * scale;
-            ctx.strokeStyle = NET_ACCELERATION;
-            arrow(ctx, baseX, baseY, tipX, tipY, metresToPx);
-            if (net > 0) arrowLabel(ctx, `${net.toFixed(1)} m/s²`, tipX, tipY, nx / net, ny / net, NET_ACCELERATION);
+            x = toX;
+            y = toY;
         }
+        const tipX = baseX + nx * scale;
+        const tipY = baseY + ny * scale;
+        ctx.strokeStyle = NET_ACCELERATION;
+        arrow(ctx, baseX, baseY, tipX, tipY, metresToPx);
+        if (net > 0) arrowLabel(ctx, `${net.toFixed(1)} m/s²`, tipX, tipY, nx / net, ny / net, NET_ACCELERATION);
     }
     // Where it points, filled, and where its pilot wants it to, outlined.
     ctx.fillStyle = colour;
