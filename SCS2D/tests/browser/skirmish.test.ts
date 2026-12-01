@@ -402,6 +402,26 @@ describe("the skirmish in a browser", () => {
         expect(problems).toEqual([]);
     });
 
+    it("edits a fleet of one design straight from the skirmish, and comes back to it", async () => {
+        const mixed = { ...shipFleet(GUNSHIP), designs: { Gunship: GUNSHIP, Corvette: CORVETTE } };
+        mixed.ships = [...mixed.ships, { design: "Corvette", x: 300, y: 0 }];
+        await page.goto(skirmishPage({ ...newSkirmish(mixed, mixed, 3), player: mixed }));
+        await page.waitForSelector("#editFleet");
+        expect(await page.locator("#editShip").count()).toBe(0);
+        const fleet = shipFleet(GUNSHIP);
+        await page.goto(skirmishPage({ ...newSkirmish(fleet, fleet, 3), player: fleet }));
+        await page.click("#editShip");
+        await page.waitForURL(/#\/ship\?design=/);
+        await page.waitForSelector("#shipName");
+        expect(await page.isVisible("#backToFleet")).toBe(true);
+        await page.fill("#shipName", "Gunship Mk II");
+        await page.click("#backToSkirmish");
+        await page.waitForURL(/#\/skirmish/);
+        await page.waitForSelector("#editShip");
+        expect(await page.getAttribute("#editShip", "title")).toContain("Gunship Mk II");
+        expect(problems).toEqual([]);
+    });
+
     it("keeps a fleet with ships on top of each other out of battle", async () => {
         const stacked = {
             ...shipFleet(GUNSHIP),

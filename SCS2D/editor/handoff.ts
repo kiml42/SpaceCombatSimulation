@@ -1,4 +1,4 @@
-import { parseFleet, serialiseFleet, shipFleet, type Fleet } from "../sim/index.js";
+import { expandFleet, parseFleet, serialiseFleet, shipFleet, type Fleet } from "../sim/index.js";
 import { parseSkirmish, serialiseSkirmish, type Skirmish } from "../scenarios/skirmish.js";
 
 /**
@@ -24,6 +24,18 @@ export interface DesignInFleet {
     design: string;
     /** The skirmish the fleet is the player's in, if it is. */
     skirmish?: Skirmish;
+    /** Opened straight from the skirmish page, so it goes back there rather than through the fleet. */
+    fromSkirmish?: boolean;
+}
+
+/** The one design every ship of the fleet flies, or null where there are none, several, or it would not expand. */
+export function soleDesign(fleet: Fleet): string | null {
+    try {
+        const designs = new Set(expandFleet(fleet).map((ship) => ship.design));
+        return designs.size === 1 ? [...designs][0]! : null;
+    } catch {
+        return null;
+    }
 }
 
 /** The ship route, opening a ship from the library by its entry's key. */
@@ -37,6 +49,7 @@ export function designRoute(handed: DesignInFleet): string {
         fleet: serialiseFleet(handed.fleet),
         design: handed.design,
         ...(handed.skirmish === undefined ? {} : { skirmish: serialiseSkirmish(handed.skirmish) }),
+        ...(handed.fromSkirmish === true ? { fromSkirmish: true } : {}),
     };
     return `/ship?design=${param(value)}`;
 }
@@ -55,6 +68,7 @@ export function handedDesign(search: URLSearchParams): DesignInFleet | null {
         fleet,
         design,
         ...(value["skirmish"] === undefined ? {} : { skirmish: parseSkirmish(value["skirmish"]) }),
+        ...(value["fromSkirmish"] === true ? { fromSkirmish: true } : {}),
     };
 }
 

@@ -3,7 +3,7 @@ import { expandFleet, serialiseFleet } from "../sim/index.js";
 import { LINE_OF_BATTLE } from "../scenarios/fleets.js";
 import { newSkirmish } from "../scenarios/skirmish.js";
 import { replaceDesign, replacedName } from "../editor/fleetEdit.js";
-import { designRoute, fleetRoute, handedDesign, handedToFleet } from "../editor/handoff.js";
+import { designRoute, fleetRoute, handedDesign, handedToFleet, shipFleet, soleDesign } from "../editor/handoff.js";
 
 describe("a fleet design edited in the ship editor", () => {
     it("goes back to every ship of it, in groups too", () => {
@@ -49,6 +49,14 @@ describe("handing a fleet design over and back", () => {
         expect(handedDesign(new URLSearchParams("fleet=x"))).toBeNull();
     });
 
+    it("remembers it was opened straight from the skirmish", () => {
+        const skirmish = newSkirmish(LINE_OF_BATTLE, LINE_OF_BATTLE, 4);
+        const from = designRoute({ fleet: LINE_OF_BATTLE, design: "Corvette", skirmish, fromSkirmish: true });
+        expect(handedDesign(search(from))?.fromSkirmish).toBe(true);
+        const via = designRoute({ fleet: LINE_OF_BATTLE, design: "Corvette", skirmish });
+        expect(handedDesign(search(via))?.fromSkirmish).toBeUndefined();
+    });
+
     it("refuses a design the fleet does not have", () => {
         const handed = new URLSearchParams({ design: JSON.stringify({ fleet: serialiseFleet(LINE_OF_BATTLE), design: "Nothing" }) });
         expect(() => handedDesign(handed)).toThrow(/no design/);
@@ -62,5 +70,17 @@ describe("handing a fleet design over and back", () => {
         expect(inSkirmish).toMatch(/^\/fleet\?skirmish=/);
         expect(handedToFleet(search(inSkirmish))?.skirmish?.seed).toBe(1);
         expect(handedToFleet(new URLSearchParams())).toBeNull();
+    });
+});
+
+describe("the one design a fleet flies", () => {
+    it("is named where every ship flies it, and null otherwise", () => {
+        const corvette = LINE_OF_BATTLE.designs["Corvette"]!;
+        const one = shipFleet(corvette);
+        expect(soleDesign(one)).toBe(corvette.name);
+        expect(soleDesign({ ...one, ships: [...one.ships, { design: corvette.name, x: 500, y: 0 }] })).toBe(corvette.name);
+        expect(soleDesign({ ...one, ships: [] })).toBeNull();
+        expect(soleDesign(LINE_OF_BATTLE)).toBeNull();
+        expect(soleDesign({ ...one, ships: [{ design: "Nothing", x: 0, y: 0 }] })).toBeNull();
     });
 });
