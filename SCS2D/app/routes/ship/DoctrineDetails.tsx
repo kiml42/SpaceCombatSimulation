@@ -36,34 +36,47 @@ import { Buttons, Field } from "./shipLayout";
 import type { ShipEditing } from "./shipEditing";
 
 /*
- * Shut by default and quiet when shut: building a ship is the common case, and
- * a summary line is all the panel owes someone who is not setting doctrine.
+ * Always there, but each section shut by default and quiet when shut: building a
+ * ship is the common case, and a heading with what it changes is all a section
+ * owes someone who is not setting doctrine.
  */
-const Details = styled.details`
+const Doctrine = styled.section`
     margin-top: 0.7rem;
     padding-top: 0.6rem;
     border-top: 1px solid var(--colour-border);
 
+    > header {
+        color: var(--colour-muted);
+    }
+
+    > header span {
+        color: var(--colour-heading);
+    }
+
     summary {
+        margin: 0.8rem 0 0.4rem;
         color: var(--colour-muted);
         cursor: pointer;
+        font-size: var(--font-size-small);
     }
 
     summary:hover {
         color: var(--colour-text);
     }
 
-    summary span {
-        color: var(--colour-heading);
-    }
-
-    h3 {
-        margin: 0.8rem 0 0.4rem;
-        color: var(--colour-muted);
-        font-size: var(--font-size-small);
+    summary h3 {
+        display: inline;
+        margin: 0;
+        font-size: inherit;
         font-weight: 400;
         letter-spacing: 0.08em;
         text-transform: uppercase;
+    }
+
+    summary span {
+        display: block;
+        margin: 0.15rem 0 0 1.1em;
+        color: var(--colour-warning);
     }
 
     h4 {
@@ -73,9 +86,10 @@ const Details = styled.details`
         font-weight: 400;
     }
 
+    /* Muted rather than faint: it is always shown, so it has to be readable. */
     p {
         margin: 0.5rem 0 0;
-        color: var(--colour-faint);
+        color: var(--colour-muted);
     }
 
     /* A stated number stands out from the ones still at their default. */
@@ -97,10 +111,8 @@ const DoctrineField = styled(Field)`
     flex-wrap: wrap;
 `;
 
-export interface DoctrineOpen {
-    readonly mount: boolean;
-    readonly ship: boolean;
-}
+/** Which sections are open, by `scope` and title, so the next module picked opens as this one was left. */
+export type DoctrineOpen = ReadonlySet<string>;
 
 /**
  * The boxes of one doctrine, laid out by what each decision is about. Every box
@@ -114,62 +126,96 @@ function partnerIn(values: DoctrineValues, row: DoctrineEntry): (field: string) 
 }
 
 function DoctrineBoxes({
+    scope,
     sections,
     values,
     context,
     held,
     fallback,
+    open,
+    onOpen,
     onType,
     onStart,
 }: {
+    readonly scope: "mount" | "ship";
     readonly sections: readonly DoctrineSection[];
     readonly values: DoctrineValues;
     readonly context: DoctrineContext | null;
     readonly held: (row: DoctrineEntry) => number | undefined;
     readonly fallback: (row: DoctrineEntry) => number;
+    readonly open: DoctrineOpen;
+    readonly onOpen: (open: DoctrineOpen) => void;
     readonly onType: (row: DoctrineEntry, typed: string) => void;
     readonly onStart: () => void;
 }) {
-    return sections.map((section) => (
-        <div key={section.title}>
-            <h3>{section.title}</h3>
-            {section.groups.map((group) => (
-                <div key={group.title}>
-                    {/* A section of one group says it once. */}
-                    {group.title !== section.title && <h4>{group.title}</h4>}
-                    {group.entries
-                        .filter((row) => row.shown === undefined || row.shown(values, context))
-                        .map((row) => {
-                            const id = `doctrine-${row.half}-${row.field}`;
-                            const value = held(row);
-                            const shown = value === undefined || value === fallback(row) ? "" : String(value);
-                            const absolute = context === null ? "" : (row.absolute?.(values, context) ?? "");
-                            const range = fieldRange(row.field, partnerIn(values, row));
-                            return (
-                                <DoctrineField key={row.field} title={row.hint}>
-                                    <label htmlFor={id}>{row.label}</label>
-                                    <LiveText
-                                        id={id}
-                                        type="number"
-                                        step={row.step}
-                                        min={range.min}
-                                        max={range.max}
-                                        title={row.hint}
-                                        placeholder={String(fallback(row))}
-                                        stepFrom={fallback(row)}
-                                        data-stated={shown !== ""}
-                                        value={shown}
-                                        onStart={onStart}
-                                        onType={(typed) => onType(row, typed)}
-                                    />
-                                    {absolute !== "" && <Absolute>{absolute}</Absolute>}
-                                </DoctrineField>
-                            );
-                        })}
-                </div>
-            ))}
-        </div>
-    ));
+    /** What a box states, or undefined where it is left to the default. */
+    const stated = (row: DoctrineEntry): number | undefined => {
+        const value = held(row);
+        return value === undefined || value === fallback(row) ? undefined : value;
+    };
+    return sections.map((section, index) => {
+        const key = `${scope}:${section.title}`;
+        const changes = section.groups
+            .flatMap((group) => group.entries)
+            .flatMap((row) => {
+                const value = stated(row);
+                return value === undefined ? [] : [`${row.label} ${value}`];
+            });
+        return (
+            <details
+                key={section.title}
+                id={`${scope}DoctrineSection${index}`}
+                open={open.has(key)}
+                onToggle={(event) => {
+                    if (event.currentTarget.open === open.has(key)) return;
+                    const next = new Set(open);
+                    if (event.currentTarget.open) next.add(key);
+                    else next.delete(key);
+                    onOpen(next);
+                }}
+            >
+                <summary>
+                    <h3>{section.title}</h3>
+                    {changes.length > 0 && <span id={`${scope}DoctrineSection${index}Changes`}>{changes.join(", ")}</span>}
+                </summary>
+                {section.groups.map((group) => (
+                    <div key={group.title}>
+                        {/* A section of one group says it once. */}
+                        {group.title !== section.title && <h4>{group.title}</h4>}
+                        {group.entries
+                            .filter((row) => row.shown === undefined || row.shown(values, context))
+                            .map((row) => {
+                                const id = `doctrine-${row.half}-${row.field}`;
+                                const value = stated(row);
+                                const shown = value === undefined ? "" : String(value);
+                                const absolute = context === null ? "" : (row.absolute?.(values, context) ?? "");
+                                const range = fieldRange(row.field, partnerIn(values, row));
+                                return (
+                                    <DoctrineField key={row.field} title={row.hint}>
+                                        <label htmlFor={id}>{row.label}</label>
+                                        <LiveText
+                                            id={id}
+                                            type="number"
+                                            step={row.step}
+                                            min={range.min}
+                                            max={range.max}
+                                            title={row.hint}
+                                            placeholder={String(fallback(row))}
+                                            stepFrom={fallback(row)}
+                                            data-stated={shown !== ""}
+                                            value={shown}
+                                            onStart={onStart}
+                                            onType={(typed) => onType(row, typed)}
+                                        />
+                                        {absolute !== "" && <Absolute>{absolute}</Absolute>}
+                                    </DoctrineField>
+                                );
+                            })}
+                    </div>
+                ))}
+            </details>
+        );
+    });
 }
 
 /**
@@ -236,12 +282,15 @@ export function DoctrineDetails({
                 ? (design?.warheads.find((head) => design.modules[head.module]!.index === index)?.reach ?? null)
                 : (moduleReadout(spec, doc.view.modules, index, design?.radius ?? 0).gun?.triggerRange ?? null);
         return (
-            <Details id="mountDoctrine" open={open.mount} onToggle={(event) => onOpen({ ...open, mount: event.currentTarget.open })}>
-                <summary>
+            <Doctrine id="mountDoctrine">
+                <header>
                     What it shoots at — <span id="mountDoctrineSummary">{mountSummary(spec.kind, spec.targeting)}</span>
-                </summary>
+                </header>
                 <div id="mountDoctrineFields">
                     <DoctrineBoxes
+                        scope="mount"
+                        open={open}
+                        onOpen={onOpen}
                         sections={spec.kind === "warhead" ? WARHEAD_SECTIONS : MOUNT_SECTIONS}
                         values={{
                             targeting: resolveTargeting(spec.targeting, defaultTargeting(spec.kind)),
@@ -291,16 +340,16 @@ export function DoctrineDetails({
                         Back to default
                     </Button>
                 </Buttons>
-            </Details>
+            </Doctrine>
         );
     }
 
     const doctrine = doc.blueprint.doctrine;
     return (
-        <Details id="shipDoctrine" open={open.ship} onToggle={(event) => onOpen({ ...open, ship: event.currentTarget.open })}>
-            <summary>
+        <Doctrine id="shipDoctrine">
+            <header>
                 What the ship does — <span id="shipDoctrineSummary">{shipSummary(doctrine)}</span>
-            </summary>
+            </header>
             <Field>
                 <label htmlFor="shipDoctrinePreset">Fight as</label>
                 <PresetPicker
@@ -316,6 +365,9 @@ export function DoctrineDetails({
             </Field>
             <div id="shipDoctrineFields">
                 <DoctrineBoxes
+                    scope="ship"
+                    open={open}
+                    onOpen={onOpen}
                     sections={SHIP_SECTIONS}
                     values={doctrine ?? DEFAULT_DOCTRINE}
                     context={context()}
@@ -354,6 +406,6 @@ export function DoctrineDetails({
                     Back to default
                 </Button>
             </Buttons>
-        </Details>
+        </Doctrine>
     );
 }
