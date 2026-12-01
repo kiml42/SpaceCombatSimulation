@@ -4,7 +4,7 @@ import { BattlePage } from "./routes/battle/BattlePage";
 import { EffectsPage } from "./routes/effects/EffectsPage";
 import { EvolutionPage } from "./routes/evolution/EvolutionPage";
 import { FleetPage } from "./routes/fleet/FleetPage";
-import { ShipPage } from "./routes/ship/ShipPage";
+import { ShipRoute } from "./routes/ship/ShipPage";
 import { SkirmishRoute } from "./routes/skirmish/SkirmishPage";
 import { Home } from "./routes/home/Home";
 import { LibraryPage } from "./routes/library/LibraryPage";
@@ -32,7 +32,7 @@ export const ROUTES: RouteObject[] = [
             // Its old address, which links made before it was the Simulator carry.
             { path: "battle", element: <ToSimulator /> },
             { path: "fleet", element: <FleetPage /> },
-            { path: "ship", element: <ShipPage /> },
+            { path: "ship", element: <ShipRoute /> },
             { path: "skirmish", element: <SkirmishRoute /> },
             { path: "evolution", element: <EvolutionPage /> },
             { path: "library", element: <LibraryPage /> },
