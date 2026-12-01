@@ -1908,6 +1908,8 @@ export function avoid(
         const ob = bodies.indexOf(ships.bodyIds[t]!);
         // Nothing to keep clear of in something that cannot be hit.
         if (ob < 0 || ob === b || bodies.ghost[ob] === 1 || !ships.meets(b, ob)) continue;
+        // One still being built rides its builder's hull, which is kept clear of already: counted twice, it outweighs a rock.
+        if (ships.isUnfinished(t) && ships.shipByBody[ob] !== t) continue;
         // Wreckage lodged on the rock it closes on is part of that rock, for its robots to clear.
         if (hulksOnly && !neighbour && ob === flyingBody) continue;
         // Coming in to grip, it is among rocks on purpose, and keeps clear of them as of anything.
@@ -1932,7 +1934,9 @@ export function avoid(
         if (!(OWN_CIRCLE.r > 0) || !(THEIR_CIRCLE.r > 0)) continue;
         const touching = OWN_CIRCLE.r + THEIR_CIRCLE.r;
         // Clear of a rock, or of what it rams, by its own size, not by theirs, which would keep it a rock's breadth off.
-        let room = (ramming || rock ? mine : touching) * approach.separationRadii;
+        // And of its own home moored on a rock, which it comes and goes from: its clearance from both must fit between them.
+        const mooredHome = ships.home[i] === t && shipForage.isMoored(ships, t);
+        let room = (ramming || rock || mooredHome ? mine : touching) * approach.separationRadii;
         // From a neighbour on the rock only by its own size, or it could never grip the face beside it.
         if (neighbour) room = mine;
         // From another coming down on the same deck, only from touching: neighbouring pads are closer than the clearance.
