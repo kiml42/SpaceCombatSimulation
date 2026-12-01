@@ -1315,6 +1315,7 @@ export function SkirmishPage() {
                                     wins={(evolving.latest?.found ?? null) !== null}
                                     measuring={evolving.measuring}
                                     reports={evolving.reports}
+                                    error={evolving.error}
                                     onEvolve={skirmishes.evolve}
                                     onStop={skirmishes.stopEvolving}
                                     onUse={useEvolved}

@@ -27,6 +27,8 @@ export interface EvolveDoctrineProps {
     readonly measuring: boolean;
     /** How the round went with the fleet as it was, then with the version offered. */
     readonly reports: readonly [RoundReport, RoundReport] | null;
+    /** Why the search or its measuring stopped, if something it ran threw. */
+    readonly error?: string | null;
     readonly onEvolve: () => void;
     readonly onStop: () => void;
     readonly onUse: () => void;
@@ -90,6 +92,7 @@ export function EvolveDoctrine({
     wins,
     measuring,
     reports,
+    error,
     onEvolve,
     onStop,
     onUse,
@@ -131,6 +134,7 @@ export function EvolveDoctrine({
                         ? `Found after ${generations(progress?.generation ?? 0)}.`
                         : `The best of ${generations(progress?.generation ?? 0)}, stopped before one won the round.`}
                 </p>
+                {error != null && <Failed error={error} />}
                 {measuring && <p id="evolveMeasuring">Fighting the round with your fleet and with this version, to compare…</p>}
                 {reports !== null && (
                     <ul id="evolveSummary">
@@ -160,7 +164,8 @@ export function EvolveDoctrine({
     }
     return (
         <Section id="evolveDoctrine">
-            {changes !== null && (
+            {error != null && <Failed error={error} />}
+            {error == null && changes !== null && (
                 <p id="evolveOffer">
                     {progress === null
                         ? "No useful changes found: stopped after 0 generations, before the first was fought to the end."
@@ -226,4 +231,13 @@ function Elapsed({ since }: { readonly since: number }) {
         return () => window.clearInterval(timer);
     }, []);
     return <p id="evolveElapsed">{`Running for ${duration(Math.max(0, (now - since) / 1000))}.`}</p>;
+}
+
+/** Something the search ran threw: say what, so it can be reported, rather than wait for ever. */
+function Failed({ error }: { readonly error: string }) {
+    return (
+        <p id="evolveError" role="alert">
+            {`The search stopped with an error: ${error}`}
+        </p>
+    );
 }

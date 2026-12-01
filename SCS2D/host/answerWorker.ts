@@ -1,4 +1,4 @@
-import { measureLoop, searchLoop, searchPool, type JobPort, type MeasureMessage, type SearchInput } from "./answer.js";
+import { failureOf, measureLoop, searchLoop, searchPool, type JobPort, type MeasureMessage, type SearchInput } from "./answer.js";
 
 /**
  * The worker the skirmish enemy's search runs in: started by one message, and
@@ -15,24 +15,33 @@ const scope = self as unknown as {
 scope.onmessage = (event) => {
     scope.onmessage = null;
     const post = (wire: unknown): void => scope.postMessage(wire);
-    if ("measure" in event.data) {
-        const measure = measureLoop(event.data, post);
-        const step = (): void => {
-            if (measure()) setTimeout(step, 0);
+    // Whatever throws is reported, and the work stops, rather than leaving the page waiting for ever.
+    const guarded = (work: () => boolean): void => {
+        // A tight loop would do, as nothing comes in once it starts; a timeout a
+        // slice keeps the worker answering to being ended.
+        const tick = (): void => {
+            try {
+                if (work()) setTimeout(tick, 0);
+            } catch (error) {
+                post(failureOf(error));
+            }
         };
-        step();
-        return;
-    }
-    const { ports = [], ...input } = event.data;
-    if (ports.length > 0) {
-        searchPool(input, post, ports as unknown as JobPort[]);
-        return;
-    }
-    const run = searchLoop(input, post);
-    // A tight loop would do, as nothing comes in once it starts; a timeout a
-    // slice keeps the worker answering to being ended.
-    const tick = (): void => {
-        if (run()) setTimeout(tick, 0);
+        tick();
     };
-    tick();
+    const data = event.data;
+    if ("measure" in data) {
+        let measure: (() => boolean) | null = null;
+        guarded(() => (measure ??= measureLoop(data, post))());
+        return;
+    }
+    const { ports = [], ...input } = data;
+    if (ports.length > 0) {
+        guarded(() => {
+            searchPool(input, post, ports as unknown as JobPort[]);
+            return false;
+        });
+        return;
+    }
+    let run: (() => boolean) | null = null;
+    guarded(() => (run ??= searchLoop(input, post))());
 };

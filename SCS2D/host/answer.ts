@@ -72,6 +72,16 @@ interface Wire {
     found: unknown;
 }
 
+/** What a worker sends instead when something it ran threw: the search stops, rather than wait for ever on a piece that never comes back. */
+export interface Failure {
+    readonly failed: string;
+}
+
+/** What went wrong, as a line a person can read and report. */
+export function failureOf(error: unknown): Failure {
+    return { failed: error instanceof Error ? `${error.name}: ${error.message}` : String(error) };
+}
+
 /** Battle steps of work between looks. */
 const SLICE = 2000;
 /** How long a generation runs, ms, before the enemy leading it is shown. */
@@ -91,10 +101,13 @@ export function startAnswer(
     progress: (now: AnswerProgress) => void,
     worker?: () => Worker,
     jobWorker?: () => Worker,
+    /** Told why, once, if the search throws; it has stopped by then. */
+    failed: (why: string) => void = (why) => console.error(`The search stopped: ${why}`),
 ): () => void {
     // A partial report carries no fleet: its best is the last one sent, or the fleet bred from before any.
     let best = input.tune === true ? input.player : input.enemy;
-    const received = (wire: Wire): void => {
+    const received = (wire: Wire | Failure): void => {
+        if ("failed" in wire) return failed(wire.failed);
         if (wire.best !== null) best = parseFleet(wire.best);
         progress({
             generation: wire.generation,
@@ -125,21 +138,35 @@ export function startAnswer(
     try {
         if (worker === undefined) throw new Error("no worker");
         const started = worker();
-        started.onmessage = (event: MessageEvent<Wire>) => received(event.data);
         const helpers = jobWorkers(jobWorker);
-        const ports = helpers.map(({ port }) => port);
-        started.postMessage({ ...message, ports }, ports);
-        return () => {
+        const stop = (): void => {
             started.terminate();
             for (const { helper } of helpers) helper.terminate();
         };
+        started.onmessage = (event: MessageEvent<Wire | Failure>) => {
+            if ("failed" in event.data) stop();
+            received(event.data);
+        };
+        started.onerror = (event) => {
+            stop();
+            failed(event.message || "the search's worker failed");
+        };
+        const ports = helpers.map(({ port }) => port);
+        started.postMessage({ ...message, ports }, ports);
+        return stop;
     } catch {
         // No worker to be had: the same search, a slice between frames.
         let stopped = false;
-        const run = searchLoop(message, (wire) => received(wire));
+        let run: () => boolean;
         const tick = (): void => {
             if (stopped) return;
-            if (run()) window.setTimeout(tick, 0);
+            try {
+                run ??= searchLoop(message, (wire) => received(wire));
+                if (run()) window.setTimeout(tick, 0);
+            } catch (error) {
+                stopped = true;
+                received(failureOf(error));
+            }
         };
         window.setTimeout(tick, 0);
         return () => {
@@ -241,7 +268,7 @@ type WireJob =
 /** Something to send a job worker messages and hear its results: a `MessagePort`, or a stand-in. */
 export interface JobPort {
     postMessage(message: JobMessage): void;
-    onmessage: ((event: { data: { result: JobResult } }) => void) | null;
+    onmessage: ((event: { data: { result: JobResult } | Failure }) => void) | null;
 }
 
 /**
@@ -249,7 +276,7 @@ export interface JobPort {
  * reporting as `searchLoop` does whenever one comes back. Returns a way to
  * stop it; it stops by itself once there is an answer.
  */
-export function searchPool(input: SearchInput, post: (wire: Wire) => void, ports: readonly JobPort[]): () => void {
+export function searchPool(input: SearchInput, post: (wire: Wire | Failure) => void, ports: readonly JobPort[]): () => void {
     const search = searchOf(input);
     const look = reporter(search, post);
     const { player, wonSeed, settings } = search.setup;
@@ -269,11 +296,22 @@ export function searchPool(input: SearchInput, post: (wire: Wire) => void, ports
     };
     for (const port of ports) {
         port.onmessage = (event) => {
+            if ("failed" in event.data) {
+                // A piece that threw never comes back: say so, rather than wait for it.
+                if (!stopped) post(event.data);
+                stopped = true;
+                return;
+            }
             const ticket = out.get(port);
             out.delete(port);
             free.push(port);
-            if (ticket !== undefined) search.give(ticket, event.data.result);
-            pump();
+            try {
+                if (ticket !== undefined) search.give(ticket, event.data.result);
+                pump();
+            } catch (error) {
+                if (!stopped) post(failureOf(error));
+                stopped = true;
+            }
         };
         port.postMessage({ setup: { player: serialiseFleet(player), wonSeed, settings } });
         free.push(port);
@@ -409,6 +447,7 @@ export function startMeasure(
     input: MeasureInput,
     done: (reports: readonly [RoundReport, RoundReport]) => void,
     worker?: () => Worker,
+    failed: (why: string) => void = (why) => console.error(`Measuring the round stopped: ${why}`),
 ): () => void {
     const message: MeasureMessage = {
         measure: {
@@ -423,15 +462,29 @@ export function startMeasure(
     try {
         if (worker === undefined) throw new Error("no worker");
         const started = worker();
-        started.onmessage = (event: MessageEvent<readonly [RoundReport, RoundReport]>) => done(event.data);
+        started.onmessage = (event: MessageEvent<readonly [RoundReport, RoundReport] | Failure>) => {
+            started.terminate();
+            if ("failed" in event.data) failed(event.data.failed);
+            else done(event.data);
+        };
+        started.onerror = (event) => {
+            started.terminate();
+            failed(event.message || "the measuring worker failed");
+        };
         started.postMessage(message);
         return () => started.terminate();
     } catch {
         let stopped = false;
-        const run = measureLoop(message, done);
+        let run: (() => boolean) | null = null;
         const tick = (): void => {
             if (stopped) return;
-            if (run()) window.setTimeout(tick, 0);
+            try {
+                run ??= measureLoop(message, done);
+                if (run()) window.setTimeout(tick, 0);
+            } catch (error) {
+                stopped = true;
+                failed(failureOf(error).failed);
+            }
         };
         window.setTimeout(tick, 0);
         return () => {

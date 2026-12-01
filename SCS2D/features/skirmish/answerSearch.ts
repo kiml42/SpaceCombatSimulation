@@ -4,16 +4,25 @@ import { startAnswer, startMeasure, type AnswerInput, type AnswerProgress, type 
 import type { RoundReport } from "~/evolution/tune";
 
 /** The enemy's search, in workers inlined into the app's one file, so it runs from disk as well as served. */
-export function startSkirmishAnswer(input: AnswerInput, progress: (now: AnswerProgress) => void): () => void {
+export function startSkirmishAnswer(
+    input: AnswerInput,
+    progress: (now: AnswerProgress) => void,
+    failed?: (why: string) => void,
+): () => void {
     return startAnswer(
         input,
         progress,
         () => new AnswerWorker(),
         () => new AnswerJobWorker(),
+        failed,
     );
 }
 
 /** The round fought with and without a tuned doctrine, in a worker as the search is. */
-export function startSkirmishMeasure(input: MeasureInput, done: (reports: readonly [RoundReport, RoundReport]) => void): () => void {
-    return startMeasure(input, done, () => new AnswerWorker());
+export function startSkirmishMeasure(
+    input: MeasureInput,
+    done: (reports: readonly [RoundReport, RoundReport]) => void,
+    failed?: (why: string) => void,
+): () => void {
+    return startMeasure(input, done, () => new AnswerWorker(), failed);
 }

@@ -105,3 +105,28 @@ export const NothingFound: Story = {
         await expect(canvas.getByRole("button", { name: "Evolve my doctrine" })).toBeInTheDocument();
     },
 };
+
+/** Something the search ran threw: it says what, and offers to evolve again. */
+export const Failed: Story = {
+    render: () => (
+        <div style={{ width: "22rem" }}>
+            <EvolveDoctrine
+                running={false}
+                progress={{ generation: 2, wins: 0, seeds: 3 }}
+                changes={null}
+                wins={false}
+                measuring={false}
+                reports={null}
+                error="TypeError: x is undefined"
+                onEvolve={() => {}}
+                onStop={() => {}}
+                onUse={() => {}}
+                onKeep={() => {}}
+            />
+        </div>
+    ),
+    play: async ({ canvas }) => {
+        await expect(canvas.getByRole("alert")).toHaveTextContent("The search stopped with an error: TypeError: x is undefined");
+        await expect(canvas.getByRole("button", { name: "Evolve my doctrine" })).toBeInTheDocument();
+    },
+};

@@ -43,6 +43,8 @@ export interface Evolving {
     readonly measuring: boolean;
     /** How the round went with `from`, then with `offer`, once fought. */
     readonly reports: readonly [RoundReport, RoundReport] | null;
+    /** Why it stopped, if something it ran threw. */
+    readonly error: string | null;
 }
 
 const NOT_EVOLVING: Evolving = {
@@ -55,6 +57,7 @@ const NOT_EVOLVING: Evolving = {
     offer: null,
     measuring: false,
     reports: null,
+    error: null,
 };
 
 export interface SkirmishState {
@@ -222,10 +225,17 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
         setEvolving({ ...NOT_EVOLVING, latest, from, offer, measuring: measure });
         if (!measure) return;
         stopMeasure.current?.();
-        stopMeasure.current = startSkirmishMeasure({ player: from, offer, ...round }, (reports) => {
-            stopMeasure.current = null;
-            setEvolving((was) => (was.from !== from || was.offer !== offer ? was : { ...was, measuring: false, reports }));
-        });
+        stopMeasure.current = startSkirmishMeasure(
+            { player: from, offer, ...round },
+            (reports) => {
+                stopMeasure.current = null;
+                setEvolving((was) => (was.from !== from || was.offer !== offer ? was : { ...was, measuring: false, reports }));
+            },
+            (why) => {
+                stopMeasure.current = null;
+                setEvolving((was) => (was.from !== from || was.offer !== offer ? was : { ...was, measuring: false, error: why }));
+            },
+        );
     };
     const stopEvolving = (): void => {
         endEvolving();
@@ -266,6 +276,10 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
                         return { ...was, fought: progress.fought, leader: { wins: progress.wins, seeds: progress.seeds } };
                     return { ...was, latest: progress, fought: progress.fought, leader: null };
                 });
+            },
+            (why) => {
+                endEvolving();
+                setEvolving((was) => (was.from !== from ? was : { ...was, running: false, error: why }));
             },
         );
     };
