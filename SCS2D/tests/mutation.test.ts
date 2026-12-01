@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_DOCTRINE } from "../sim/doctrine.js";
 import {
     blueprintFileProblem,
     billOf,
@@ -1051,5 +1052,21 @@ describe("thrusters", () => {
                 mutate(GUNSHIP, rng, { thrusters: 0.9, kinds: { ...DEFAULT_KINDS, engine: 0 } }).edits.some((e) => e.includes("thruster")),
             ).toBe(false);
         }
+    });
+});
+
+describe("a doctrine switched off", () => {
+    it("rams at once when a draw turns ramming on, rather than creeping up from never", () => {
+        const never: Blueprint = { ...GUNSHIP, doctrine: { ...DEFAULT_DOCTRINE, approach: { ...DEFAULT_DOCTRINE.approach, ramRadii: 0 } } };
+        const rng = new Rng(4);
+        const radii: number[] = [];
+        for (let i = 0; i < 60; i++) {
+            const child = mutate(never, rng, { structural: 0, thrusters: 0, build: FROZEN, doctrine: { ...STILL, approach: 1 } });
+            const ram = child.blueprint.doctrine?.approach?.ramRadii;
+            if (ram !== undefined && ram > 0) radii.push(ram);
+        }
+        expect(radii.length).toBeGreaterThan(0);
+        // About the Corvette's sixty radii, never a sliver of one.
+        for (const ram of radii) expect(ram).toBeGreaterThanOrEqual(60);
     });
 });

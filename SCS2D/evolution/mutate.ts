@@ -1277,6 +1277,18 @@ const STEP_SCALE: Readonly<Record<string, number>> = {
 };
 
 /**
+ * Fields where zero or less switches something off, and what a draw on one
+ * that is off jumps it to, in its own units, give or take the usual drift. A
+ * nudge from zero is too small to make the behaviour show, so every version
+ * scores the same and selection cannot find it: a rammer bred without
+ * `ramRadii` loses each match on the first step, for want of any attack.
+ */
+const SWITCH_ON: Readonly<Record<string, number>> = {
+    // The Corvette's: ram what comes within sixty of its own radii.
+    ramRadii: 60,
+};
+
+/**
  * Perturb a doctrine number.
  *
  * Scaled by the larger of what the parent holds, the default doctrine's value
@@ -1291,7 +1303,8 @@ function turnDoctrine(draft: Draft, half: "targeting" | "approach", field: strin
     const reference = (DEFAULT_DOCTRINE[half] as unknown as Record<string, number>)[field]!;
     const scale = max(abs(held[field]!), abs(reference), STEP_SCALE[field] ?? 0) || TYPICAL[half];
     const was = held[field]!;
-    let now = was + jitter(scale);
+    const on = SWITCH_ON[field];
+    let now = on !== undefined && was <= 0 ? on * (1 + abs(jitter(1))) : was + jitter(scale);
     // Some fields are a size or a distance rather than a weight, and none of
     // those means anything at or below zero. Which they are is the doctrine's
     // own business, not this file's: a rule copied here would be a second

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_DOCTRINE, serialiseFleet, shipFleet, type Fleet } from "../sim/index.js";
-import { CORVETTE } from "../scenarios/blueprints.js";
+import { CORVETTE, KKV } from "../scenarios/blueprints.js";
+import { JobRunner } from "../evolution/answer.js";
 import { DEFAULT_SKIRMISH_SETTINGS, startingBudget } from "../scenarios/skirmish.js";
 import { DOCTRINE_AND_LOADOUT, RoundMeasure, tuneDoctrine, tunedChanges, type RoundReport } from "../evolution/tune.js";
 
@@ -64,5 +65,29 @@ describe("tuning a fleet's doctrine", { timeout: 120_000 }, () => {
     it("says what tuning changed, a line a number", () => {
         expect(tunedChanges(closingAt(30), closingAt(30))).toEqual([]);
         expect(tunedChanges(closingAt(30), closingAt(41.25))).toEqual([`${CORVETTE.name}: approachSpeed 30 → 41.25`]);
+    });
+});
+
+describe("drills for a fleet with no attack", () => {
+    it("end as soon as it is seen to have none, rather than running the match out", () => {
+        // A KKV that never rams has nothing to fight with.
+        const rammer = shipFleet({
+            ...KKV,
+            doctrine: {
+                targeting: { ...DEFAULT_DOCTRINE.targeting, ...KKV.doctrine?.targeting },
+                approach: { ...DEFAULT_DOCTRINE.approach, ...KKV.doctrine?.approach, ramRadii: 0 },
+            },
+        });
+        for (const kind of ["bareCore", "shielded"] as const) {
+            const runner = new JobRunner(
+                { kind: "drill", enemy: rammer, drill: { kind, seed: 5 } },
+                shipFleet(CORVETTE),
+                DEFAULT_SKIRMISH_SETTINGS,
+                1,
+            );
+            const steps = runner.advance(1 << 20);
+            expect(runner.result).not.toBeNull();
+            expect(steps).toBeLessThan(100);
+        }
     });
 });
