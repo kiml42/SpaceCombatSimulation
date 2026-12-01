@@ -74,7 +74,8 @@ const Doctrine = styled.section`
     }
 
     summary span {
-        margin-left: 0.5em;
+        display: block;
+        margin: 0.15rem 0 0 1.1em;
         color: var(--colour-warning);
     }
 
