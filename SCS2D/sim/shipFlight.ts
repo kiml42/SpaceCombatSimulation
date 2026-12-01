@@ -433,8 +433,15 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
         // never less, since any easing off is what lets the gun's lead come good.
         const ux = ships.evadeUx;
         const uy = ships.evadeUy;
-        const push = ships.evadePush[i]!;
+        let push = ships.evadePush[i]!;
         const along = (worldFx * ux + worldFy * uy) / mass;
+        // Choosing a way, the one its pilot is already asking for, if it asks either: the other would only ease off.
+        if (ships.evadeDrawn && along * push < 0) {
+            const side = along > 0 ? 1 : -1;
+            ships.evadeSide[i] = side;
+            push = side * accelerationAlong(ships, bodies, i, b, side * ux, side * uy, bodies.angle[b]!);
+            ships.evadePush[i] = push;
+        }
         const wanted = push > 0 ? max(along, push) : min(along, push);
         const extra = evading * (wanted - along);
         ships.evadeAx[i] = extra * ux;
@@ -657,11 +664,14 @@ function evadeSideways(
     const way = across > 0 ? 1 : across < 0 ? -1 : side !== 0 ? side : 1;
     // Pushing out of its band: faster than its most, or slower than its least.
     const out = (side === way && speed >= hi) || (lo > 0 && side === -way && speed <= lo);
+    ships.evadeDrawn = false;
     if (side === 0 || out || ships.now >= ships.evadeUntil[i]!) {
         // Towards the middle of its band, by how far from it it is; at an edge, back for certain.
         const middle = (lo + hi) / 2;
         const inward = speed < middle ? way : -way;
         const lean = 0.5 + 0.5 * min(1, abs(speed - middle) / ((hi - lo) / 2));
+        const edge = speed >= hi || (lo > 0 && speed <= lo);
+        ships.evadeDrawn = !edge;
         side = speed >= hi ? -way : lo > 0 && speed <= lo ? way : rng.nextFloat() < lean ? inward : -inward;
         ships.evadeFrom[i] = gunner;
         ships.evadeSide[i] = side;

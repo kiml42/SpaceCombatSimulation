@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { compileBlueprint, DAMAGE_ENERGY_PER_KG, DEFAULT_DOCTRINE, type Blueprint } from "../sim/index.js";
-import { makeBattle } from "../scenarios/battle.js";
+import { compileBlueprint, DAMAGE_ENERGY_PER_KG, DEFAULT_DOCTRINE, type Blueprint, type WellSpec } from "../sim/index.js";
+import { makeBattle, SIDE_WELL } from "../scenarios/battle.js";
 import { GUNSHIP } from "../scenarios/blueprints.js";
 import { longRange } from "../scenarios/longRange.js";
 
 /**
  * A Gunship keeping a sideways speed of up to `tangentialMax` m/s, and so evading within it, holding each push
- * `evasionHold` flight times, `range` from another that shoots at it.
+ * `evasionHold` flight times, `range` from another that shoots at it, among `wells`.
  */
-function scene(tangentialMax: number, range = 2000, seed = 3, evasionHold = 1) {
+function scene(tangentialMax: number, range = 2000, seed = 3, evasionHold = 1, wells: WellSpec[] = []) {
     const evading: Blueprint = {
         ...GUNSHIP,
         doctrine: {
@@ -16,7 +16,7 @@ function scene(tangentialMax: number, range = 2000, seed = 3, evasionHold = 1) {
             approach: { ...DEFAULT_DOCTRINE.approach, ...GUNSHIP.doctrine?.approach, tangentialMin: 0, tangentialMax, evasionHold },
         },
     };
-    return makeBattle({ seed }, (ships, world) => {
+    return makeBattle({ seed, wells }, (ships, world) => {
         const c = ships.spawn(world, { design: compileBlueprint(evading), x: 0, y: 0, team: 0 });
         const d = ships.spawn(world, { design: compileBlueprint(GUNSHIP), x: range, y: 0, angle: Math.PI, team: 1 });
         return { c, d };
@@ -116,6 +116,39 @@ describe("evasive manoeuvres", () => {
         }
         // Its pilot asked the other way at times, and was overruled.
         expect(opposed).toBeGreaterThan(0);
+    });
+
+    it("takes the way its pilot is already asking for across the line of fire, when it chooses one", () => {
+        // A well to one side, which its pilot holds it against across the line of fire.
+        const run = scene(30, 2000, 1, 1, [SIDE_WELL]);
+        const ships = run.ships as unknown as Evading;
+        const bodies = run.world.bodies;
+        let was = 0;
+        let chosen = 0;
+        for (let s = 0; s < 60 * 60; s++) {
+            run.step();
+            const push = ships.evadePush[run.c]!;
+            const side = Math.sign(push);
+            if (side === 0 || side === was) {
+                was = side;
+                continue;
+            }
+            was = side;
+            const b = bodies.indexOf(run.ships.body(run.c));
+            const e = bodies.indexOf(run.ships.body(run.d));
+            const d = Math.hypot(bodies.x[b]! - bodies.x[e]!, bodies.y[b]! - bodies.y[e]!);
+            const pilot =
+                (ships.pilotAx[run.c]! * -(bodies.y[b]! - bodies.y[e]!) + ships.pilotAy[run.c]! * (bodies.x[b]! - bodies.x[e]!)) / d;
+            // Never against its pilot, unless its band's edge turns it back.
+            const across = Math.abs(
+                ((bodies.vx[b]! - bodies.vx[e]!) * -(bodies.y[b]! - bodies.y[e]!) +
+                    (bodies.vy[b]! - bodies.vy[e]!) * (bodies.x[b]! - bodies.x[e]!)) /
+                    d,
+            );
+            if (across < 30) expect(pilot * side).toBeGreaterThan(-1e-6);
+            chosen++;
+        }
+        expect(chosen).toBeGreaterThan(0);
     });
 
     it("stops evading a gun whose ship has lost control", () => {

@@ -979,6 +979,8 @@ export class Ships {
     /** Which way across the line of fire the ship being flown evades (`evade`). */
     evadeUx = 0;
     evadeUy = 0;
+    /** Whether it has just drawn which way to evade, rather than holding a push or being turned back at its band's edge. */
+    evadeDrawn = false;
     dodgeWhen = 0;
     /** Whether that dodge is from a rock. */
     dodgeRock = false;
