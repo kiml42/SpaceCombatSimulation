@@ -16,14 +16,17 @@ const INPUT: SearchInput = {
 };
 const GENERATIONS = 3;
 
-type Report = { generation: number; leading: boolean; best: unknown; found: unknown; wins: number };
+type Report = { generation: number; leading: boolean; partial?: boolean; best: unknown; found: unknown; wins: number };
+
+/** A generation done: not a leader shown, nor how far one has come, which go by the clock. */
+const done = (r: Report): boolean => !r.leading && r.partial !== true;
 
 /** The generations a search reports, fought here a slice at a time. */
 function serial(): Report[] {
     const reports: Report[] = [];
     const step = searchLoop(INPUT, (wire) => reports.push(wire));
-    while (reports.filter((r) => !r.leading).length < GENERATIONS && step());
-    return reports.filter((r) => !r.leading).slice(0, GENERATIONS);
+    while (reports.filter(done).length < GENERATIONS && step());
+    return reports.filter(done).slice(0, GENERATIONS);
 }
 
 /** The same, dealt out to `workers` stand-in job workers whose results come back in a shuffled order. */
@@ -45,11 +48,11 @@ function pooled(workers: number, order: number): Report[] {
     }
     searchPool(INPUT, (wire) => reports.push(wire), ports);
     const rng = new Rng(order);
-    while (pending.length > 0 && reports.filter((r) => !r.leading).length < GENERATIONS) {
+    while (pending.length > 0 && reports.filter(done).length < GENERATIONS) {
         const { port, message } = pending.splice(rng.nextInt(pending.length), 1)[0]!;
         port.onmessage!({ data: handlers.get(port)!(message)! });
     }
-    return reports.filter((r) => !r.leading).slice(0, GENERATIONS);
+    return reports.filter(done).slice(0, GENERATIONS);
 }
 
 describe("the enemy's search dealt out to job workers", { timeout: 300_000 }, () => {

@@ -37,6 +37,13 @@ export interface AnswerInput {
 export interface AnswerProgress {
     generation: number;
     /**
+     * Whether this only says how far the generation being fought has come, in
+     * `fought`, between the reports that a generation is done or led.
+     */
+    partial?: boolean;
+    /** Of the generation being fought, the matches and drills back, of how many. */
+    fought: { readonly done: number; readonly of: number };
+    /**
      * Whether `best` is only leading the generation still being fought, rather
      * than the best of one finished: shown, but not kept.
      */
@@ -54,6 +61,8 @@ export interface AnswerProgress {
 /** What crosses to and from the worker: fleets as files. */
 interface Wire {
     generation: number;
+    partial?: boolean;
+    fought: { readonly done: number; readonly of: number };
     leading: boolean;
     wins: number;
     onRound: boolean;
@@ -67,6 +76,8 @@ interface Wire {
 const SLICE = 2000;
 /** How long a generation runs, ms, before the enemy leading it is shown. */
 const LEAD_AFTER = 5000;
+/** The least time between reports of how far a generation has come, ms. */
+const PARTIAL_EVERY = 500;
 
 /**
  * Run a search, telling `progress` after every generation, whenever a new
@@ -81,17 +92,23 @@ export function startAnswer(
     worker?: () => Worker,
     jobWorker?: () => Worker,
 ): () => void {
-    const received = (wire: Wire): void =>
+    // A partial report carries no fleet: its best is the last one sent, or the fleet bred from before any.
+    let best = input.tune === true ? input.player : input.enemy;
+    const received = (wire: Wire): void => {
+        if (wire.best !== null) best = parseFleet(wire.best);
         progress({
             generation: wire.generation,
+            ...(wire.partial === true ? { partial: true } : {}),
+            fought: wire.fought,
             leading: wire.leading,
             wins: wire.wins,
             onRound: wire.onRound,
             cards: wire.cards,
             seeds: wire.seeds,
-            best: parseFleet(wire.best),
+            best,
             found: wire.found === null ? null : parseFleet(wire.found),
         });
+    };
     const message = {
         player: serialiseFleet(input.player),
         enemy: serialiseFleet(input.enemy),
@@ -290,15 +307,19 @@ function reporter(search: EnemySearch, post: (wire: Wire) => void): () => boolea
     let seen = 0;
     let started = performance.now();
     let led: Standing | null = null;
+    let told = -1;
+    let toldAt = 0;
     return () => {
         const now = search.progress;
         const done = now.found !== null;
+        const fought = search.fought;
         if (now.generation !== seen || done) {
             seen = now.generation;
             started = performance.now();
             led = null;
             post({
                 generation: now.generation,
+                fought,
                 leading: false,
                 wins: now.best.wins,
                 onRound: now.best.onRound,
@@ -313,6 +334,7 @@ function reporter(search: EnemySearch, post: (wire: Wire) => void): () => boolea
                 led = leader;
                 post({
                     generation: now.generation + 1,
+                    fought,
                     leading: true,
                     wins: leader.wins,
                     onRound: leader.onRound,
@@ -322,6 +344,22 @@ function reporter(search: EnemySearch, post: (wire: Wire) => void): () => boolea
                     found: null,
                 });
             }
+        }
+        if (!done && fought.done !== told && performance.now() - toldAt >= PARTIAL_EVERY) {
+            told = fought.done;
+            toldAt = performance.now();
+            post({
+                generation: now.generation,
+                partial: true,
+                fought,
+                leading: false,
+                wins: now.best.wins,
+                onRound: now.best.onRound,
+                cards: now.cards,
+                seeds: now.seeds,
+                best: null,
+                found: null,
+            });
         }
         return !done;
     };

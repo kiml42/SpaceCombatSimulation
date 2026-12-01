@@ -1,4 +1,5 @@
 import { styled } from "@linaria/react";
+import { useEffect, useState } from "react";
 import type { RoundReport } from "~/evolution/tune";
 import { Button } from "~/ui/buttons/Button";
 
@@ -12,6 +13,12 @@ export interface EvolveProgress {
 export interface EvolveDoctrineProps {
     readonly running: boolean;
     readonly progress: EvolveProgress | null;
+    /** While running: when it started, ms by `Date.now()`. */
+    readonly startedAt?: number;
+    /** While running: of the generation being fought, the matches and drills back, of how many. */
+    readonly fought?: { readonly done: number; readonly of: number } | null;
+    /** While running: how the version leading the generation being fought has done so far. */
+    readonly leader?: { readonly wins: number; readonly seeds: number } | null;
     /** What the version offered changes, a line each; null with nothing offered. */
     readonly changes: readonly string[] | null;
     /** Whether the search found a version that wins, rather than being stopped short. */
@@ -38,6 +45,11 @@ const Section = styled.section`
         margin: 0;
         color: var(--colour-muted);
         font-size: var(--font-size-small);
+    }
+
+    progress {
+        width: 100%;
+        margin-top: 0.3rem;
     }
 
     ul {
@@ -71,6 +83,9 @@ const TITLE =
 export function EvolveDoctrine({
     running,
     progress,
+    startedAt,
+    fought,
+    leader,
     changes,
     wins,
     measuring,
@@ -81,14 +96,24 @@ export function EvolveDoctrine({
     onKeep,
 }: EvolveDoctrineProps) {
     if (running) {
+        const completed = progress?.generation ?? 0;
         return (
             <Section id="evolveDoctrine" aria-busy="true">
                 <h3>Evolving your doctrine</h3>
                 <p id="evolveProgress">
-                    {progress === null
-                        ? "Fighting the first generation of versions of your fleet…"
-                        : `Generation ${progress.generation}: the best version so far won ${progress.wins} of its ${progress.seeds} matches.`}
+                    {`Fighting generation ${completed + 1}` +
+                        (fought == null ? "…" : `: ${fought.done} of its ${fought.of} matches and drills done.`)}
                 </p>
+                {fought != null && <progress value={fought.done} max={fought.of} aria-label="This generation's matches done" />}
+                <p id="evolveSoFar">
+                    {progress === null
+                        ? "Each generation fights versions of your fleet on this round, on other seeds and in drills, so the first can take a while."
+                        : `${generations(completed)} completed. The best version so far won ${progress.wins} of its ${progress.seeds} matches.`}
+                </p>
+                {leader != null && (
+                    <p id="evolveLeader">{`Leading this generation: a version that has won ${leader.wins} of its ${leader.seeds} matches.`}</p>
+                )}
+                {startedAt !== undefined && <Elapsed since={startedAt} />}
                 <Row>
                     <Button id="stopEvolving" title="Stop, and be offered the best version so far" onClick={onStop}>
                         Stop
@@ -191,4 +216,14 @@ export function compareRounds(before: RoundReport, after: RoundReport): string[]
 
 function joined(parts: readonly string[]): string {
     return parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
+
+/** How long the search has run, counting up each second. */
+function Elapsed({ since }: { readonly since: number }) {
+    const [now, setNow] = useState(() => Date.now());
+    useEffect(() => {
+        const timer = window.setInterval(() => setNow(Date.now()), 1000);
+        return () => window.clearInterval(timer);
+    }, []);
+    return <p id="evolveElapsed">{`Running for ${duration(Math.max(0, (now - since) / 1000))}.`}</p>;
 }

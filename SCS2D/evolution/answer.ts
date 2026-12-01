@@ -155,6 +155,8 @@ export class EnemySearch {
     // Bumped whenever the pieces handed out change, so a result for an earlier set is dropped.
     private epoch = 0;
     private handed = 0;
+    // Pieces of the generation whose results are back.
+    private given = 0;
     private results: (JobResult | undefined)[] = [];
     private complete: boolean[] = [];
     // The piece being fought by `advance`.
@@ -189,6 +191,11 @@ export class EnemySearch {
         this.startEnemy = enemy;
         this.best = { enemy, wins: 0, onRound: false, margin: -Infinity };
         this.begin();
+    }
+
+    /** Of the generation being fought, how many pieces of work are back, of how many. */
+    get fought(): { readonly done: number; readonly of: number } {
+        return { done: this.given, of: this.standings.length * this.each };
     }
 
     get progress(): Progress {
@@ -296,6 +303,7 @@ export class EnemySearch {
     give(ticket: Ticket, result: JobResult): void {
         if (ticket.epoch !== this.epoch || this.found !== null || this.results[ticket.index] !== undefined) return;
         this.results[ticket.index] = result;
+        this.given++;
         this.tally(ticket.index);
     }
 
@@ -329,6 +337,7 @@ export class EnemySearch {
         for (let i = 0; i < this.settings.shieldedDrills; i++) this.drills.push({ kind: "shielded", seed: this.rng.nextUint32() });
         this.epoch++;
         this.handed = 0;
+        this.given = 0;
         this.results = [];
         this.complete = this.standings.map(() => false);
     }

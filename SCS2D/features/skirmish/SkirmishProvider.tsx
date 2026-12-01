@@ -29,6 +29,12 @@ export interface Evolving {
     /** The latest finished generation, or null before the first. */
     readonly latest: AnswerProgress | null;
     readonly running: boolean;
+    /** When it started, by the page's clock, ms. */
+    readonly startedAt: number;
+    /** Of the generation being fought, the matches and drills back, of how many. */
+    readonly fought: { readonly done: number; readonly of: number } | null;
+    /** How the version leading the generation being fought has done, once one has run long. */
+    readonly leader: { readonly wins: number; readonly seeds: number } | null;
     /** The fleet it started from, or null with no search since the round began. */
     readonly from: Fleet | null;
     /** What it offers in place of `from`: the version that wins, or the best when stopped short. */
@@ -39,7 +45,17 @@ export interface Evolving {
     readonly reports: readonly [RoundReport, RoundReport] | null;
 }
 
-const NOT_EVOLVING: Evolving = { latest: null, running: false, from: null, offer: null, measuring: false, reports: null };
+const NOT_EVOLVING: Evolving = {
+    latest: null,
+    running: false,
+    startedAt: 0,
+    fought: null,
+    leader: null,
+    from: null,
+    offer: null,
+    measuring: false,
+    reports: null,
+};
 
 export interface SkirmishState {
     readonly skirmish: Skirmish | null;
@@ -151,6 +167,7 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
     };
 
     const progressed = (progress: AnswerProgress): void => {
+        if (progress.partial === true) return;
         const current = now.current.skirmish;
         if (current === null) return;
         const row: Played = {
@@ -202,7 +219,7 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
     const offered = (from: Fleet, offer: Fleet | null, latest: AnswerProgress | null): void => {
         const round = evolvedRound.current;
         const measure = offer !== null && round !== null && tunedChanges(from, offer).length > 0;
-        setEvolving({ latest, running: false, from, offer, measuring: measure, reports: null });
+        setEvolving({ ...NOT_EVOLVING, latest, from, offer, measuring: measure });
         if (!measure) return;
         stopMeasure.current?.();
         stopMeasure.current = startSkirmishMeasure({ player: from, offer, ...round }, (reports) => {
@@ -220,7 +237,7 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
         if (current === null || current.canEvolve !== true || current.won !== undefined) return;
         dismissEvolved();
         const from = current.player;
-        setEvolving({ ...NOT_EVOLVING, running: true, from });
+        setEvolving({ ...NOT_EVOLVING, running: true, startedAt: Date.now(), from });
         const yards = roundYards(current);
         const [, enemyYard] = yards;
         evolvedRound.current = { enemy: current.enemy, seed: current.seed, settings: settingsOf(current), yards };
@@ -237,11 +254,18 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
                 enemyYard,
             },
             (progress) => {
-                if (progress.leading) return;
                 if (progress.found !== null) {
                     endEvolving();
                     offered(from, progress.found, progress);
-                } else setEvolving((was) => (was.from !== from ? was : { ...was, latest: progress }));
+                    return;
+                }
+                setEvolving((was) => {
+                    if (was.from !== from) return was;
+                    if (progress.partial === true) return { ...was, fought: progress.fought };
+                    if (progress.leading)
+                        return { ...was, fought: progress.fought, leader: { wins: progress.wins, seeds: progress.seeds } };
+                    return { ...was, latest: progress, fought: progress.fought, leader: null };
+                });
             },
         );
     };

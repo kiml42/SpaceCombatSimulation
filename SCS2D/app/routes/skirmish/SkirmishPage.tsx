@@ -1289,6 +1289,9 @@ export function SkirmishPage() {
                                 <EvolveDoctrine
                                     running={evolving.running}
                                     progress={evolving.latest}
+                                    startedAt={evolving.startedAt}
+                                    fought={evolving.fought}
+                                    leader={evolving.leader}
                                     changes={
                                         evolving.offer === null || evolving.from === null
                                             ? null

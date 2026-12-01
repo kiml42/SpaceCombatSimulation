@@ -13,6 +13,9 @@ function Evolving() {
             <EvolveDoctrine
                 running={state === "running"}
                 progress={state === "idle" ? null : { generation: 4, wins: 1, seeds: 3 }}
+                startedAt={Date.now() - 75_000}
+                fought={{ done: 7, of: 20 }}
+                leader={{ wins: 2, seeds: 3 }}
                 changes={state === "offered" ? CHANGES : null}
                 wins={false}
                 measuring={false}
@@ -38,7 +41,10 @@ type Story = StoryObj<typeof meta>;
 export const StopShortAndUse: Story = {
     play: async ({ canvas }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Evolve my doctrine" }));
-        await expect(canvas.getByText(/Generation 4/)).toBeInTheDocument();
+        await expect(canvas.getByText("Fighting generation 5: 7 of its 20 matches and drills done.")).toBeInTheDocument();
+        await expect(canvas.getByText(/4 generations completed/)).toBeInTheDocument();
+        await expect(canvas.getByText(/Leading this generation/)).toBeInTheDocument();
+        await expect(canvas.getByText(/Running for 1 min 1\d s/)).toBeInTheDocument();
         await userEvent.click(canvas.getByRole("button", { name: "Stop" }));
         await expect(canvas.getByText("2 changes")).toBeInTheDocument();
         await userEvent.click(canvas.getByRole("button", { name: "Use it" }));
