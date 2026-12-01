@@ -69,7 +69,7 @@ describe("grading contacts", () => {
         const steering = Uint8Array.of(1, 0, 0);
         step(grades, CRASH_SHARE, 0, 1, steering);
         step(grades, CRASH_SHARE, 1, 2, steering);
-        expect([grades.crashes, grades.crippled]).toEqual([1, 1]);
+        expect([grades.crashes, grades.crippledCrashes]).toEqual([1, 1]);
     });
 
     it("counts a crash one of the pair meant as a ram, however crippled it was", () => {
@@ -79,6 +79,6 @@ describe("grading contacts", () => {
         const ramming = Int32Array.of(-1, 0, -1);
         step(grades, CRASH_SHARE, 0, 1, steering, ramming);
         step(grades, CRASH_SHARE, 1, 2, steering, ramming);
-        expect([grades.rams, grades.crashes, grades.crippled]).toEqual([1, 0, 1]);
+        expect([grades.rams, grades.crashes, grades.crippledCrashes]).toEqual([1, 0, 1]);
     });
 });

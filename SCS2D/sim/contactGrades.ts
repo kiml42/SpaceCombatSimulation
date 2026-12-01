@@ -24,7 +24,7 @@ const CRASH = 2;
  * An encounter is a run of contacts between one pair of bodies with no gap of `ENCOUNTER_GAP` in
  * it, counted as its hardest contact: a bump, or a crash. One of nothing but touches counts as
  * neither. A crash one of the pair meant, ramming the other, is a ram; any other counts against
- * piloting only where a ship in it could have steered, and one between nothing that could is `crippled`. Scoring only, so it changes nothing in the battle.
+ * piloting only where a ship in it could have steered, and one between nothing that could is `crippledCrashes`. Scoring only, so it changes nothing in the battle.
  */
 export class ContactGrades {
     /** Encounters whose hardest contact was a bump. */
@@ -34,7 +34,7 @@ export class ContactGrades {
     /** Encounters with a crash in them, not a ram, where something in it could steer (`Ships.markSteering`). */
     crashes = 0;
     /** Encounters with a crash in them, not a ram, where nothing could: wrecks, and ships too damaged to save themselves. */
-    crippled = 0;
+    crippledCrashes = 0;
     private steps = 0;
     /** Each pair in an encounter, by `a * PAIR + b`: the step it last touched on, times four, plus its grade. */
     private readonly live = new Map<number, number>();
@@ -62,7 +62,7 @@ export class ContactGrades {
                 if (grade === BUMP) this.bumps++;
                 else if (ramming !== undefined && (ramming[a] === b || ramming[b] === a)) this.rams++;
                 else if (steering === undefined || steering[a] === 1 || steering[b] === 1) this.crashes++;
-                else this.crippled++;
+                else this.crippledCrashes++;
             }
             this.live.set(key, step * 4 + max(grade, had));
         }

@@ -25,7 +25,7 @@ export function landings(
     home: (k: number) => boolean,
     limit: number,
     stopped?: Stillness,
-): { landed: string[]; bumps: number; rams: number; crashes: number; crippled: number } {
+): { landed: string[]; bumps: number; rams: number; crashes: number; crippledCrashes: number } {
     const bodies = run.world.bodies;
     const at: (number | null)[] = fighters.map(() => null);
     const stuck: (number | null)[] = fighters.map(() => null);
@@ -68,6 +68,6 @@ export function landings(
         bumps: run.contactGrades.bumps,
         rams: run.contactGrades.rams,
         crashes: run.contactGrades.crashes,
-        crippled: run.contactGrades.crippled,
+        crippledCrashes: run.contactGrades.crippledCrashes,
     };
 }
