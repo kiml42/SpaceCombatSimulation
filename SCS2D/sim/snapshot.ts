@@ -104,11 +104,16 @@ export interface ShipView {
     destX?: number;
     destY?: number;
     /**
-     * The acceleration its pilot asks for, world frame, m/s², split into what it asks for evading a gun aimed at
-     * it and all the rest; absent where nothing flies it.
+     * The acceleration its pilot asks for, world frame, m/s², split into what it asks for keeping clear of
+     * others, for holding against the wells' pull, for evading a gun aimed at it, and all the rest; absent
+     * where nothing flies it.
      */
     pilotAx?: number;
     pilotAy?: number;
+    clearAx?: number;
+    clearAy?: number;
+    holdAx?: number;
+    holdAy?: number;
     evadeAx?: number;
     evadeAy?: number;
     /** The heading its pilot asks for, rad; absent where nothing flies it. */
@@ -670,12 +675,20 @@ export function capture(
         if (pilotAx === pilotAx) {
             view.pilotAx = pilotAx;
             view.pilotAy = ships.pilotAy[i]!;
+            view.clearAx = ships.clearAx[i]!;
+            view.clearAy = ships.clearAy[i]!;
+            view.holdAx = ships.holdAx[i]!;
+            view.holdAy = ships.holdAy[i]!;
             view.evadeAx = ships.evadeAx[i]!;
             view.evadeAy = ships.evadeAy[i]!;
             view.helm = ships.helmAngle[i]!;
         } else {
             delete view.pilotAx;
             delete view.pilotAy;
+            delete view.clearAx;
+            delete view.clearAy;
+            delete view.holdAx;
+            delete view.holdAy;
             delete view.evadeAx;
             delete view.evadeAy;
             delete view.helm;

@@ -1,7 +1,7 @@
 import { styled } from "@linaria/react";
 import { useState } from "react";
 import type { BattleView, Look } from "~/host/battleView";
-import type { Arcs } from "~/render/canvas2d";
+import { MOTION_KEY, type Arcs, type MotionParts } from "~/render/canvas2d";
 
 const Fields = styled.div`
     display: grid;
@@ -20,7 +20,7 @@ const ARCS: readonly (readonly [Arcs, string])[] = [
     ["trigger", "where each will fire"],
 ];
 
-/** A battle view's arcs, shot colours and fleet strips, as its page's menu sets them. */
+/** A battle view's arcs, shot colours, fleet strips and a selected ship's arrows, as its page's menu sets them. */
 export function LookFields({ view }: { readonly view: BattleView }) {
     const [look, setLook] = useState<Look>(() => view.look);
     const change = (next: Partial<Look>): void => {
@@ -57,6 +57,26 @@ export function LookFields({ view }: { readonly view: BattleView }) {
                 />
                 Each side&apos;s ships down the edges (T)
             </label>
+            <fieldset>
+                <legend>A selected ship&apos;s arrows, shown apart from everything else</legend>
+                {MOTION_KEY.flatMap(({ part, label }) =>
+                    part === undefined
+                        ? []
+                        : [
+                              <label key={part}>
+                                  <input
+                                      id={`lookPart-${part}`}
+                                      type="checkbox"
+                                      checked={look.parts[part]}
+                                      onChange={(event) =>
+                                          change({ parts: { ...look.parts, [part]: event.target.checked } as MotionParts })
+                                      }
+                                  />
+                                  {label}
+                              </label>,
+                          ],
+                )}
+            </fieldset>
         </Fields>
     );
 }

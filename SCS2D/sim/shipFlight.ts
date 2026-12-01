@@ -181,6 +181,9 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     ships.urgeAx = 0;
     ships.urgeAy = 0;
     ships.urgeWeight = 0;
+    ships.clearVx = 0;
+    ships.clearVy = 0;
+    ships.clearWeight = 0;
     ships.intent = FACE;
     ships.steerSlack = STEER_HOLD_SPEED;
     ships.steerFree = false;
@@ -380,6 +383,8 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     pullAt(ships, bodies.x[b]!, bodies.y[b]!);
     leadAx -= PULL.x;
     leadAy -= PULL.y;
+    const holdAx = -PULL.x;
+    const holdAy = -PULL.y;
 
     if (fighting < 0) ships.brakingOnMains[i] = 0;
     if (fighting >= 0) wantAngle = burnOrFight(ships, i, b, ships.fightAt, bodies, wantAngle, wantVx, wantVy);
@@ -422,9 +427,15 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     const aligned = hurry ? max(0, cos(angleDelta(angle, wantAngle))) : 1;
     let worldFx = aligned * mass * ((wantVx - bodies.vx[b]!) / response + leadAx);
     let worldFy = aligned * mass * ((wantVy - bodies.vy[b]!) / response + leadAy);
-    // For the view: what its pilot asks for, and on top of it what evading does.
-    ships.pilotAx[i] = worldFx / mass;
-    ships.pilotAy[i] = worldFy / mass;
+    // For the view: what its pilot asks for, in parts that add up to it, and on top of it what evading does.
+    // The blend is a weighted average, so each want's part is its share of the change it asks for.
+    const share = ships.urgeWeight > 0 ? aligned / (ships.urgeWeight * response) : 0;
+    ships.clearAx[i] = share * (ships.clearVx - ships.clearWeight * bodies.vx[b]!);
+    ships.clearAy[i] = share * (ships.clearVy - ships.clearWeight * bodies.vy[b]!);
+    ships.holdAx[i] = aligned * holdAx;
+    ships.holdAy[i] = aligned * holdAy;
+    ships.pilotAx[i] = worldFx / mass - ships.clearAx[i]! - ships.holdAx[i]!;
+    ships.pilotAy[i] = worldFy / mass - ships.clearAy[i]! - ships.holdAy[i]!;
     ships.evadeAx[i] = 0;
     ships.evadeAy[i] = 0;
     // Not on a body with no mass to move: one pinned to a rock it has lodged on.
@@ -2055,6 +2066,11 @@ export function avoid(
             dodge = clamp(opens - opening, -ds, ds);
         }
         urge(ships, weight, vx + awayX * dodge, vy + awayY * dodge);
+        if (weight > 0) {
+            ships.clearVx += weight * (vx + awayX * dodge);
+            ships.clearVy += weight * (vy + awayY * dodge);
+            ships.clearWeight += weight;
+        }
     }
 }
 
