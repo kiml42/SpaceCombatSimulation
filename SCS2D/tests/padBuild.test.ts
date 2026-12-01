@@ -11,7 +11,7 @@ import {
 } from "../sim/index.js";
 import { makeBattle } from "../scenarios/battle.js";
 import type { Battle } from "../scenarios/types.js";
-import { BARE_CORE, DINKY } from "../scenarios/blueprints.js";
+import { BARE_CORE, DINKY, TORPEDO_BOAT } from "../scenarios/blueprints.js";
 import { FACTORY, WORKSHOP } from "../scenarios/carrier.js";
 import { Activity } from "../scenarios/decision.js";
 import { fleetBattle } from "../scenarios/fleetBattle.js";
@@ -197,6 +197,22 @@ describe("the decision, for a carrier with no gun of its own", () => {
             run.step();
             expect(new Activity(2).observe(run)).toMatchObject({ winner, reason: "disarmed" });
         }
+    });
+
+    it("is armed when what it builds rams, as a torpedo does, though it carries no gun", () => {
+        const run = battle(TORPEDO_BOAT);
+        run.step();
+        expect(run.ships.canBuildArmed(run.c)).toBe(true);
+        expect(new Activity(2).observe(run)).toMatchObject({ winner: 0, reason: "disarmed" });
+    });
+
+    it("counts a torpedo armed before it commits to its ram", () => {
+        const run = battle(TORPEDO_BOAT);
+        run.step();
+        const kkv = fighters(run)[0];
+        expect(kkv).toBeDefined();
+        expect(run.ships.isRamming(kkv!)).toBe(false);
+        expect(run.ships.canRam(kkv!)).toBe(true);
     });
 
     it("is busy while it builds", () => {

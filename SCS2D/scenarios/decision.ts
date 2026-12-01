@@ -49,6 +49,7 @@ export interface Watched {
         | "isRamming"
         | "hasNoEngines"
         | "canShoot"
+        | "canRam"
         | "lastFired"
         | "pilotAt"
         | "attackerOf"
@@ -239,7 +240,8 @@ export class Activity {
             const team = ships.teamOf(i);
             if (team === NEUTRAL_TEAM || team >= this.sides) continue;
             const ramming = ships.hasControl(i) && ships.isRamming(i) && !ships.hasNoEngines(i);
-            if (ramming || ships.canShoot(i) || ships.canBuildArmed(i)) this.able[team] = 1;
+            // A torpedo is armed before it commits to its ram, docked or on its way in.
+            if (ramming || ships.canShoot(i) || ships.canRam(i) || ships.canBuildArmed(i)) this.able[team] = 1;
             if (ships.lastFired(i) === tick) {
                 this.lastActive[team] = now;
                 this.fired[team] = 1;

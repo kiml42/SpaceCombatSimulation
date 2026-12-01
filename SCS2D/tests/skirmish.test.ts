@@ -80,6 +80,7 @@ function staged(dt = 1) {
         pilotAt: (body: number) => body,
         attackerOf: (credit: { attacker: Int32Array }, h: number) => credit.attacker[h]!,
         canBuildArmed: () => false,
+        canRam: () => false,
         lastBuilt: () => -1,
     };
     const credit = {
