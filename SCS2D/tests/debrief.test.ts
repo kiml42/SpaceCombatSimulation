@@ -20,11 +20,11 @@ describe("a battle's debrief", () => {
             expect(gun.ship).toMatch(/\S+ \d/);
         }
         expect(report.guns.some((gun) => gun.shots > 0)).toBe(true);
-        // What one side did is what the other took, give or take what went into hulks and rock.
+        // What one side's guns did the other took, along with what rams did, which no gun is credited.
         const dealt = report.guns.reduce((sum, gun) => sum + gun.damage, 0);
         const taken = red.report(run).hits.reduce((sum, hull) => sum + hull.taken, 0);
-        expect(taken).toBeGreaterThan(0);
-        expect(dealt).toBeCloseTo(taken, -3);
+        expect(dealt).toBeGreaterThan(0);
+        expect(dealt).toBeLessThanOrEqual(taken + 1e3);
         for (const hull of red.report(run).hits) expect(hull.fore + hull.aft).toBeCloseTo(1, 6);
     });
 
