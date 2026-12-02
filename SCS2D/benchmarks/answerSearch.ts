@@ -114,7 +114,11 @@ async function run(seed: number, name: string): Promise<void> {
         searchPool(
             input,
             (wire) => {
-                if (wire.leading) return;
+                if ("failed" in wire) {
+                    console.error(`seed ${seed}: the search stopped: ${wire.failed}`);
+                    process.exit(2);
+                }
+                if (wire.leading || wire.partial === true) return;
                 const best = wire.best as { ships: unknown[] };
                 const line = {
                     label: values.label,
