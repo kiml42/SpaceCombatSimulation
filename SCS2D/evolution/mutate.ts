@@ -1265,6 +1265,7 @@ const STEP_SCALE: Readonly<Record<string, number>> = {
     escortCrowding: 10,
     spinResist: 1,
     evasionHold: 1,
+    arcWeight: 0.5,
 };
 
 /**

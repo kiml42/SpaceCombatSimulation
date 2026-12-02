@@ -6,7 +6,7 @@ import { leakRate, leakSpeed, noteFill } from "./fuel.js";
 import { Claim, Resource } from "./supply.js";
 import { geometryOf, plumeLayers, plumeRays, WEAPON_PLUME_SHARE } from "./exhaust.js";
 import { cohesionUrge } from "./targeting.js";
-import { abs, atan2, angleDelta, PI, brakingRate, clamp, cos, distanceToSegment, length, max, min, sin, sqrt } from "./math.js";
+import { abs, atan2, angleDelta, PI, brakingRate, clamp, cos, distanceToSegment, length, max, min, sin, sqrt, TAU } from "./math.js";
 import { EngineLayout } from "./engines.js";
 import { wellPull } from "./gravity.js";
 import {
@@ -321,6 +321,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
             }
             // Guarding, it fights from its station by its charge: only the escort moves it.
             if (ships.guarding[i] !== 1) orbit(ships, bodies, i, b, at, tb);
+            if (ships.guarding[i] !== 1 && !order.ram) keepOutOfArcs(ships, bodies, i, b, at, target, tb);
         }
     }
 
@@ -1126,6 +1127,70 @@ export function orbit(ships: Ships, bodies: Bodies, i: number, b: number, at: Sp
         ships.partAt.x,
         ships.partAt.y,
     );
+}
+
+/** Bearings either side of where it is, round its target, tried for one none of the target's guns can train on. */
+const ARC_STEPS = 16;
+/** How far clear of a gun's arc a bearing must be to count as out of it, radians. */
+const ARC_MARGIN = 0.15;
+
+/**
+ * Keep ship `i` on body `b` out of the arcs of the guns of what it is fighting,
+ * `e` on `eb` at `at`, by `arcWeight`: round it, the shorter way, towards the
+ * nearest bearing none of its working guns in reach can train on, as it turns.
+ * Nothing where it is out of them already, or where there is nowhere that is.
+ */
+export function keepOutOfArcs(ships: Ships, bodies: Bodies, i: number, b: number, at: Spot, e: number, eb: number): void {
+    const approach = ships.doctrines[i]!.approach;
+    if (!(approach.arcWeight > 0)) return;
+    const design = ships.designs[e];
+    if (design === undefined || design === null || design.turrets.length === 0) return;
+    const dx = bodies.x[b]! - bodies.x[eb]!;
+    const dy = bodies.y[b]! - bodies.y[eb]!;
+    const range = length(dx, dy);
+    if (!(range > 0)) return;
+    // Where it is round the target, in the target's own frame, which is the one its arcs are in.
+    const here = atan2(dy, dx) - bodies.angle[eb]!;
+    if (!inArcs(ships, e, design, here, range)) return;
+    const step = TAU / (2 * ARC_STEPS);
+    let off = 0;
+    for (let k = 1; k <= ARC_STEPS && off === 0; k++) {
+        if (!inArcs(ships, e, design, here + k * step, range)) off = k * step;
+        else if (!inArcs(ships, e, design, here - k * step, range)) off = -k * step;
+    }
+    if (off === 0) return;
+    const ux = dx / range;
+    const uy = dy / range;
+    // Flat out round while in them: a target that turns to keep a gun on it is outrun only by going faster than it turns.
+    const speed = approach.approachSpeed;
+    const sense = off > 0 ? 1 : -1;
+    let wx = -sense * uy;
+    let wy = sense * ux;
+    // And in close enough to: it swings `off` from rest in 2√(off/α), and this goes round it in off·r/speed.
+    const inertia = bodies.inertia[eb]!;
+    const alpha = inertia > 0 ? ships.layoutOf(e).maxTorque(sense) / inertia : 0;
+    if (alpha > 0 && range > (2 * speed) / sqrt(abs(off) * alpha)) {
+        wx -= ux;
+        wy -= uy;
+    }
+    const w = length(wx, wy);
+    urge(ships, approach.arcWeight * URGE_REFERENCE, at.vx + (wx / w) * speed, at.vy + (wy / w) * speed);
+}
+
+/** Whether a working gun of ship `e`, in reach at `range`, can train within `ARC_MARGIN` of `bearing`, in its own frame. */
+export function inArcs(ships: Ships, e: number, design: ShipDesign, bearing: number, range: number): boolean {
+    for (let t = 0; t < design.turrets.length; t++) {
+        const turret = design.turrets[t]!;
+        if (turret.reach > 0 && range > turret.reach) continue;
+        if (ships.isTurretDisabled(e, t)) continue;
+        const left = (turret.mount.leftArc ?? PI) + ARC_MARGIN;
+        const right = (turret.mount.rightArc ?? PI) + ARC_MARGIN;
+        if (left + right >= TAU) return true;
+        // As the mount clamps its own bearing: `-right` to `+left` of where it rests, either way round.
+        const offset = angleDelta(turret.mount.restBearing ?? 0, bearing);
+        if ((offset >= -right && offset <= left) || offset - TAU >= -right || offset + TAU <= left) return true;
+    }
+    return false;
 }
 
 /**

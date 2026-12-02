@@ -229,6 +229,12 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
         hint: "How much it wants to orbit an asteroid hiding what it is fighting, against doing what it was told",
         step: 0.25,
     },
+    {
+        field: "arcWeight",
+        label: "keeps out of arcs",
+        hint: "How much it wants to keep round what it is fighting where none of its guns can point, against doing what it was told: 1 is as much. 0 pays them no mind",
+        step: 0.25,
+    },
     { field: "dodgeSpeed", label: "dodges at", hint: "The sideways speed it asks for to get out of the way, metres per second", step: 10 },
     {
         field: "responseTime",
@@ -652,6 +658,7 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                     }),
                     entry("approach", "tangentialMax"),
                     entry("approach", "evasionHold", { shown: (v) => v.approach.tangentialMax > v.approach.tangentialMin }),
+                    entry("approach", "arcWeight"),
                 ],
             },
             {
