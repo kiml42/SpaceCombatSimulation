@@ -35,7 +35,7 @@ describe("copying an engine", () => {
                     // whose flames a copy beside its original does not look out for.
                     const child = mutate(held, rng, {
                         thrusters: 0,
-                        build: { move: 0, resize: 0, refit: 0, fittings: 0, tuning: 0, fighter: 0, shape: 0 },
+                        build: { move: 0, resize: 0, refit: 0, fittings: 0, tuning: 0, loadout: 0, fighter: 0, shape: 0 },
                         doctrine: { targeting: 0, approach: 0, escort: 0, avoidance: 0, gunnery: 0 },
                     });
                     if (child.edits.length === 1 && /engine: copied onto/.test(child.edits[0]!)) {
