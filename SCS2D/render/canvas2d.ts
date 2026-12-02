@@ -48,6 +48,7 @@ import {
     berthGrid,
     edgeFade,
     DUD_INTEGRITY,
+    moduleLayers,
 } from "../sim/index.js";
 import { BACKGROUND, GRID, WELL, WELL_ARM_PX, WELL_PULLS } from "./backdrop.js";
 import { barrelLines, MIN_BARREL_PX } from "./barrels.js";
@@ -4755,10 +4756,13 @@ function tracerColour(team: number, teamShots: boolean, glow: boolean, inside: b
 }
 
 /**
- * Whether the segment from `(x, y)` on by `(dx, dy)` reaches into any hull: its
- * bounding circle, then a circle round each of its modules.
+ * Whether the segment from `(x, y)` on by `(dx, dy)` reaches into a hull a round
+ * in `layers` could strike: its bounding circle, then a circle round each of its
+ * modules in those layers (a fighter's all in the weapons layer, as the sim has
+ * it). A module the round is already within is passed over, as the gun it is
+ * leaving is and a hull it is boring through goes on being.
  */
-function aheadMeetsHull(snapshot: Snapshot, x: number, y: number, dx: number, dy: number): boolean {
+function aheadMeetsHull(snapshot: Snapshot, x: number, y: number, dx: number, dy: number, layers: number): boolean {
     for (let k = 0; k < snapshot.shipCount; k++) {
         const ship = snapshot.ships[k]!;
         const design = ship.currentStructure;
@@ -4766,12 +4770,19 @@ function aheadMeetsHull(snapshot: Snapshot, x: number, y: number, dx: number, dy
         const c = Math.cos(ship.angle);
         const s = Math.sin(ship.angle);
         for (const module of design.modules) {
+            if ((moduleLayers(module, design.fighter ? WEAPONS_LAYER : OWN_LAYERS) & layers) === 0) continue;
             const r = 0.5 * Math.hypot(module.spec.length, module.spec.width);
-            if (segmentMeets(x, y, dx, dy, ship.x + module.x * c - module.y * s, ship.y + module.x * s + module.y * c, r)) return true;
+            const mx = ship.x + module.x * c - module.y * s;
+            const my = ship.y + module.x * s + module.y * c;
+            if ((x - mx) * (x - mx) + (y - my) * (y - my) < r * r) continue;
+            if (segmentMeets(x, y, dx, dy, mx, my, r)) return true;
         }
     }
     return false;
 }
+
+/** Each round's answer from `aheadMeetsHull` this frame, worked out on the first pass that wants it: 0 unknown, 1 no, 2 yes. */
+let heldAhead = new Uint8Array(0);
 
 function drawProjectiles(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Camera, teamShots: boolean) {
     // Tracers, in two passes so that every glow sits under every streak. Each
@@ -4787,6 +4798,8 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, snapshot: Snapshot, came
     const cvx = camera.vx ?? 0;
     const cvy = camera.vy ?? 0;
     const base = ctx.getTransform();
+    if (heldAhead.length < snapshot.projectileCount) heldAhead = new Uint8Array(snapshot.projectileCount);
+    heldAhead.fill(0, 0, snapshot.projectileCount);
     ctx.save();
     for (let pass = 0; pass < 2; pass++) {
         const glowPass = pass === 0;
@@ -4812,8 +4825,10 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, snapshot: Snapshot, came
             // The editor's demonstration fills only the rounds' own figures.
             const started = sx === undefined || sy === undefined ? open : clipToStart(open, sx, sy, vx, vy);
             // Held where it is now if the half ahead would reach into a hull it may be about to hit.
-            const ends =
-                !wreckage && aheadMeetsHull(snapshot, x, y, started.x1 - x, started.y1 - y) ? { ...started, x1: x, y1: y } : started;
+            if (heldAhead[i] === 0)
+                heldAhead[i] =
+                    !wreckage && aheadMeetsHull(snapshot, x, y, started.x1 - x, started.y1 - y, snapshot.projectileLayers[i]!) ? 2 : 1;
+            const ends = heldAhead[i] === 2 ? { ...started, x1: x, y1: y } : started;
             const exposure = tracerAlpha(SHELL_CALIBRES * calibre, length(ends.x1 - ends.x0, ends.y1 - ends.y0));
             const width = glowPass
                 ? legibleWidth(GLOW_CALIBRES * calibre, MIN_GLOW_PX, camera.scale) * exposure
