@@ -288,12 +288,27 @@ const GAUGE_MOST_INSET = 0.3;
 /** A store's gauge: its whole capacity in this, and what it holds over it. */
 const FUEL_TRACK = "#1a1d22";
 /**
- * What a store holds, in its cost's colour (`RESOURCE_COLOURS`).
+ * What a store holds, in its cost's colour (`RESOURCE_COLOURS`), taken this
+ * far towards its track: flat colour on a lit, shaded hull reads as glowing.
  */
-const FUEL = RESOURCE_COLOURS.fuel;
-const METAL = RESOURCE_COLOURS.metal;
+const GAUGE_DIM = 0.3;
+/** Metal further, being grey: dimmed as little as the others it reads as bare light. */
+const METAL_DIM = 0.45;
+const FUEL = towardsTrack(RESOURCE_COLOURS.fuel, GAUGE_DIM);
+const METAL = towardsTrack(RESOURCE_COLOURS.metal, METAL_DIM);
 /** Charge, the third store: electric violet, the other hue the sides leave free. */
-const CHARGE = "#9b7bff";
+const CHARGE = towardsTrack("#9b7bff", GAUGE_DIM);
+
+/** `colour` taken `share` of the way to the gauges' track, as `#rrggbb`. */
+function towardsTrack(colour: string, share: number): string {
+    const from = rgba(colour);
+    const to = rgba(FUEL_TRACK);
+    const byte = (k: number): string =>
+        Math.round(from[k]! + (to[k]! - from[k]!) * share)
+            .toString(16)
+            .padStart(2, "0");
+    return `#${byte(0)}${byte(1)}${byte(2)}`;
+}
 /** How much of a generator's smaller side its disc is drawn across. */
 const GENERATOR_DISC = 0.55;
 
