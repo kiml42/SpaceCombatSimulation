@@ -1,4 +1,5 @@
 import { unreadOf, type UnreadKeys } from "./unread.js";
+import { OFF_AXIS_COST, USEFUL_ARM_FRACTION } from "./engines.js";
 /**
  * What a craft does when nobody is telling it anything.
  *
@@ -367,6 +368,21 @@ export interface Approach {
      * would spin it further holds that push back instead. Zero lets it spin up.
      */
     readonly spinResist: number;
+    /**
+     * How reluctant its engine allocation is to fire an engine pointing away
+     * from the push asked for. High keeps a push clean and leaves turning to
+     * the engines already pointing the right way; low spends any engine that
+     * helps hold a heading, turning more readily for more wasted thrust. Zero
+     * costs every engine alike.
+     */
+    readonly offAxisCost: number;
+    /**
+     * How far off the centre of mass an engine's thrust must pass, as a share
+     * of the furthest engine's distance from it, before it is asked to turn the
+     * ship: 0 to 1. High turns only on long levers, saving fuel but capping the
+     * turn rate; low asks every engine for turning.
+     */
+    readonly usefulArm: number;
     /** How much closer or further than that is close enough, as a fraction. */
     readonly tolerance: number;
     /**
@@ -684,6 +700,8 @@ export const DEFAULT_DOCTRINE: Doctrine = {
         dodgeSpeed: 60,
         responseTime: 2,
         spinResist: 0,
+        offAxisCost: OFF_AXIS_COST,
+        usefulArm: USEFUL_ARM_FRACTION,
         tolerance: 0.2,
         bandFade: 0.1,
         approachSpeed: 60,
@@ -929,6 +947,8 @@ export const APPROACH_FIELDS: readonly (keyof Approach)[] = [
     "dodgeSpeed",
     "responseTime",
     "spinResist",
+    "offAxisCost",
+    "usefulArm",
     "tolerance",
     "bandFade",
     "approachSpeed",
@@ -997,6 +1017,8 @@ export const NON_NEGATIVE_FIELDS: readonly string[] = [
     "ramSelectiveFuel",
     "escortInner",
     "spinResist",
+    "offAxisCost",
+    "usefulArm",
     "bandFade",
     "fuelReserve",
     "metalReserve",
@@ -1016,6 +1038,9 @@ export const NON_NEGATIVE_FIELDS: readonly string[] = [
     "launchMetal",
     "launchCharge",
 ];
+
+/** Fields that are a share, from 0 to 1. */
+export const UNIT_FIELDS: readonly string[] = ["usefulArm"];
 
 /** Pairs of approach fields that are the two ends of one band, the first no more than the second. */
 export const ORDERED_FIELDS: readonly (readonly [keyof Approach, keyof Approach])[] = [["tangentialMin", "tangentialMax"]];
@@ -1084,6 +1109,7 @@ function halfValueProblems(value: object | undefined, where: string, fields: rea
         if (held === undefined) continue;
         if (POSITIVE_FIELDS.includes(field) && !(held > 0)) problems.push(`${where}.${field} must be greater than zero, got ${held}`);
         else if (NON_NEGATIVE_FIELDS.includes(field) && held < 0) problems.push(`${where}.${field} must not be below zero, got ${held}`);
+        else if (UNIT_FIELDS.includes(field) && held > 1) problems.push(`${where}.${field} must not be above one, got ${held}`);
     }
     return problems;
 }
