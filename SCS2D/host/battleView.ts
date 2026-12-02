@@ -10,7 +10,7 @@ import {
 } from "../sim/index.js";
 import { NO_TARGET, OrderCancelCondition } from "../sim/ships.js";
 import { Flashes } from "../render/flashes.js";
-import { AutoSpeed, easeSpeed, targetSpeed } from "./autoSpeed.js";
+import { AUTO_SLOWEST, AutoSpeed, easeSpeed, SLOW_VIEW_M, strikeSoon, targetSpeed } from "./autoSpeed.js";
 import {
     ARCS_KEY,
     closeUps,
@@ -667,7 +667,15 @@ export function battleView(
         }
 
         if (running) {
-            if (auto !== null) speed = easeSpeed(speed, targetSpeed(auto.measure(battle)), elapsed);
+            if (auto !== null) {
+                let target = targetSpeed(auto.measure(battle));
+                // Close in on a heavy round about to strike, as the last frame showed it: slow motion.
+                const wide = canvas.width / camera.scale;
+                const high = canvas.height / camera.scale;
+                if (wide <= SLOW_VIEW_M && strikeSoon(snapshot, camera.x, camera.y, wide / 2, high / 2))
+                    target = Math.min(target, AUTO_SLOWEST);
+                speed = easeSpeed(speed, target, elapsed);
+            }
             accumulator += elapsed * speed;
             let steps = 0;
             while (accumulator >= battle.dt && steps < MAX_STEPS_PER_FRAME) {

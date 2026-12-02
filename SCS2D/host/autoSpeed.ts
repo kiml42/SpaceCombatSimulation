@@ -1,4 +1,5 @@
 import type { Ships } from "../sim/ships.js";
+import type { Snapshot } from "../sim/snapshot.js";
 import { canFight } from "../scenarios/decision.js";
 
 /**
@@ -6,7 +7,8 @@ import { canFight } from "../scenarios/decision.js";
  * Fighting is shown at 1x; an approach runs fast, slowing so the first shot is
  * always a couple of real seconds off; a lull speeds back up. Once the battle
  * has settled, with nothing left to fight or nothing happening for a while,
- * it goes back to 1x. Never below 1x, and it leaves the camera alone.
+ * it goes back to 1x. Below 1x only in slow motion: the view close in and a
+ * heavy round in it about to strike (SCS-230). It leaves the camera alone.
  *
  * Reads the battle and changes nothing in it.
  */
@@ -55,6 +57,46 @@ export interface Tension {
     readonly sinceFired: number;
     /** Whether nothing more looks likely to happen: no armed ship has an enemy left, or nothing has for `AUTO_SETTLED`. */
     readonly settled: boolean;
+}
+
+/** The slowest Auto goes, in slow motion. */
+export const AUTO_SLOWEST = 0.25;
+/** A view no wider than this, m, is close enough in for slow motion. */
+export const SLOW_VIEW_M = 400;
+/** Battle seconds ahead a heavy round is watched for, to strike. */
+export const SLOW_AHEAD = 0.4;
+/** A round at least this wide, m, is heavy: a main gun's, not point defence's. */
+export const HEAVY_CALIBRE = 0.04;
+
+/**
+ * Whether a heavy round in the view, `x` and `y` its middle and `halfWidth` and
+ * `halfHeight` its half sizes, m, will strike another side's ship within
+ * `SLOW_AHEAD`: its line over that time, relative to the ship, meets the ship's
+ * bounding circle. Rough, as a glance would be.
+ */
+export function strikeSoon(snapshot: Snapshot, x: number, y: number, halfWidth: number, halfHeight: number): boolean {
+    for (let p = 0; p < snapshot.projectileCount; p++) {
+        if (snapshot.projectileWidth[p]! < HEAVY_CALIBRE || snapshot.projectileWreckage[p] === 1 || snapshot.projectileInside[p] === 1)
+            continue;
+        const px = snapshot.projectileX[p]!;
+        const py = snapshot.projectileY[p]!;
+        if (Math.abs(px - x) > halfWidth || Math.abs(py - y) > halfHeight) continue;
+        for (let k = 0; k < snapshot.shipCount; k++) {
+            const ship = snapshot.ships[k]!;
+            if (ship.team < 0 || ship.team === snapshot.projectileTeam[p]) continue;
+            // The round's path relative to the ship, from now to `SLOW_AHEAD` on, and its nearest to the ship's middle.
+            const dx = (snapshot.projectileVx[p]! - ship.vx) * SLOW_AHEAD;
+            const dy = (snapshot.projectileVy[p]! - ship.vy) * SLOW_AHEAD;
+            const ox = ship.x - px;
+            const oy = ship.y - py;
+            const along = dx * dx + dy * dy > 0 ? Math.max(0, Math.min(1, (ox * dx + oy * dy) / (dx * dx + dy * dy))) : 0;
+            const mx = ox - dx * along;
+            const my = oy - dy * along;
+            const r = ship.currentStructure.radius;
+            if (mx * mx + my * my <= r * r) return true;
+        }
+    }
+    return false;
 }
 
 /** The speed Auto aims for. */

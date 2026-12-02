@@ -3,7 +3,18 @@ import { shipFleet } from "../sim/index.js";
 import { CORVETTE, GUNSHIP } from "../scenarios/blueprints.js";
 import { customBattle } from "../scenarios/customBattle.js";
 import { DEFAULT_SKIRMISH_SETTINGS, roundBattle } from "../scenarios/skirmish.js";
-import { AUTO_LULL, AUTO_MAX, AUTO_SETTLED, AUTO_WARNING, AutoSpeed, easeSpeed, targetSpeed } from "../host/autoSpeed.js";
+import {
+    AUTO_LULL,
+    AUTO_MAX,
+    AUTO_SETTLED,
+    AUTO_WARNING,
+    AutoSpeed,
+    easeSpeed,
+    HEAVY_CALIBRE,
+    strikeSoon,
+    targetSpeed,
+} from "../host/autoSpeed.js";
+import { Snapshot, type ShipView } from "../sim/index.js";
 
 describe("the speed Auto aims for", () => {
     const calm = { inReach: false, contactIn: Infinity, sinceFired: Infinity, settled: false };
@@ -100,5 +111,35 @@ describe("a skirmish round's tension", () => {
         const late = Math.ceil(AUTO_SETTLED / battle.dt) + 1;
         expect(auto.measure({ ...quiet, world: { tick: late, dt: battle.dt } }).settled).toBe(true);
         expect(auto.measure(at(1)).settled).toBe(false);
+    });
+});
+
+describe("slow motion", () => {
+    /** One ship of side 1 at the origin, and one round of side 0 at `x` flying at `vx`, `calibre` wide. */
+    function shown(x: number, vx: number, calibre = HEAVY_CALIBRE): Snapshot {
+        const snapshot = new Snapshot();
+        snapshot.ships = [{ team: 1, x: 0, y: 0, vx: 0, vy: 0, currentStructure: { radius: 20 } } as unknown as ShipView];
+        snapshot.shipCount = 1;
+        snapshot.projectileCount = 1;
+        snapshot.projectileX = Float64Array.of(x);
+        snapshot.projectileY = Float64Array.of(0);
+        snapshot.projectileVx = Float64Array.of(vx);
+        snapshot.projectileVy = Float64Array.of(0);
+        snapshot.projectileWidth = Float64Array.of(calibre);
+        snapshot.projectileTeam = Int16Array.of(0);
+        snapshot.projectileWreckage = Uint8Array.of(0);
+        snapshot.projectileInside = Uint8Array.of(0);
+        return snapshot;
+    }
+
+    it("is for a heavy round in view about to strike another side's ship", () => {
+        expect(strikeSoon(shown(-200, 1000), 0, 0, 300, 300)).toBe(true);
+    });
+
+    it("is not for one flying away, one too far off yet, a light one, or one out of view", () => {
+        expect(strikeSoon(shown(-200, -1000), 0, 0, 300, 300)).toBe(false);
+        expect(strikeSoon(shown(-2000, 1000), 0, 0, 3000, 3000)).toBe(false);
+        expect(strikeSoon(shown(-200, 1000, HEAVY_CALIBRE / 3), 0, 0, 300, 300)).toBe(false);
+        expect(strikeSoon(shown(-200, 1000), 1000, 0, 300, 300)).toBe(false);
     });
 });
