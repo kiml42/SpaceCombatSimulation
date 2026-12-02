@@ -54,7 +54,8 @@ it: say so in a comment listing what changed, so kiml42 can look again and comme
 Update a PR's branch from `master` only when it needs it: when it conflicts with `master`, or when `master`'s new
 commits are likely to affect what the PR changes — they touch the same files, code it calls or builds on, shared
 types, or build and CI config — so CI should run again against them. A `master` that has merely moved on, with
-nothing bearing on the PR, is no reason to push and rerun CI; leave the branch alone.
+nothing bearing on the PR, is no reason to push and rerun CI; leave the branch alone. When pushing to the branch
+anyway, merge `master` first: CI runs regardless, so the update costs nothing.
 
 To decide, merge `master` locally and look at what came in. If the update is needed, resolve any conflicts and
 push; if not, discard the merge.
