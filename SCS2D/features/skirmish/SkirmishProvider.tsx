@@ -247,7 +247,12 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
         stopMeasure.current = startSkirmishMeasure(
             { player: from, offer, ...round },
             (reports) => {
-                setEvolving((was) => (mine(was) ? { ...was, measuring: false, reports } : was));
+                // Started as soon as the comparison is in, so the summary says so before the first round back.
+                setEvolving((was) =>
+                    mine(was)
+                        ? { ...was, measuring: false, reports, impact: { rounds: 0, left: 1, impacts: [], none: [], done: false } }
+                        : was,
+                );
                 // Then which of the changes made the difference, a round at a time.
                 stopMeasure.current = startSkirmishRank(
                     { player: from, offer, ...round, keys, withFrom: reports[0], withOffer: reports[1] },
