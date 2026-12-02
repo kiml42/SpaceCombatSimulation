@@ -1086,7 +1086,7 @@ inside any one file is not contiguous.
   going away, and burns what matching the source's motion and then speeding up and stopping again costs at its
   engines' exhaust speed; a source going away faster than it can follow, or holding no more than that, is
   not gone for, nor one spinning so fast that being carried round with it at its gate would take more than
-  half its thrust across its jaws (`SPIN_HOLD`). **It goes for metal too**, with robots of its own, once its claw's piece of hull is down to
+  half its thrust towards its jaws (`SPIN_HOLD`), the pull in that carries it round. **It goes for metal too**, with robots of its own, once its claw's piece of hull is down to
   `scavengeMetalBelow` of a full load of metal (zero, never, by default), until its holds are full: a wreck,
   or a hulk nobody is mending, is then worth what its robots would bring home of it as well, its mass less
   its fuel and `DISASSEMBLY_WASTE`, counted at `fuelPerMetal` kilograms of fuel a kilogram (one by default),
