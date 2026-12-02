@@ -256,12 +256,14 @@ class Tiles {
             for (const kind of held.picture.kinds) {
                 fleetTarget = Math.min(fleetTarget, fitScale(kindSnapshot(kind, this.shot), TILE_WIDTH * ratio, TILE_HEIGHT * ratio));
             }
+            // A lone ship has no formation picture to fit.
+            if (held.picture.view.ships.length < 2) continue;
             const whole = formationSnapshot(held.picture, this.shot);
             formationTarget = Math.min(formationTarget, fitScale(whole, FORMATION_WIDTH * ratio, FORMATION_HEIGHT * ratio));
         }
         if (rows.length === 0) return;
         this.fleetTarget = fleetTarget;
-        this.formationTarget = formationTarget;
+        if (formationTarget < Infinity) this.formationTarget = formationTarget;
     }
 
     of(row: Row, picture: (row: Row) => Picture): Drawn {
@@ -362,6 +364,7 @@ export function Combatants({ rows, empty, picture, picked, onPick, onExport, owe
         style: { width: `${width}px`, height: `${height}px` },
     });
 
+    const formations = rows.some((row) => tiles.of(row, picture).picture.view.ships.length > 1);
     const line = (row: Row, rank: number) => {
         const held = tiles.of(row, picture);
         const ships = held.picture.view.ships.length;
@@ -391,13 +394,18 @@ export function Combatants({ rows, empty, picture, picked, onPick, onExport, owe
                         </span>
                     )}
                 </td>
-                <td className="formation">
-                    <canvas
-                        ref={held.formationRef}
-                        title={`${ships} ship${ships === 1 ? "" : "s"} in formation`}
-                        {...canvasSize(FORMATION_WIDTH, FORMATION_HEIGHT)}
-                    />
-                </td>
+                {formations && (
+                    <td className="formation">
+                        {/* A lone ship's formation would be its picture under "made of" again. */}
+                        {ships > 1 && (
+                            <canvas
+                                ref={held.formationRef}
+                                title={`${ships} ships in formation`}
+                                {...canvasSize(FORMATION_WIDTH, FORMATION_HEIGHT)}
+                            />
+                        )}
+                    </td>
+                )}
                 <td className="made">
                     <div className="kinds" tabIndex={0}>
                         {held.picture.kinds.map((kind, i) => (
@@ -475,9 +483,11 @@ export function Combatants({ rows, empty, picture, picked, onPick, onExport, owe
                                 <th className="who" title="rank, and what it was bred from">
                                     #
                                 </th>
-                                <th className="formation" title="how it is arranged, to its own scale">
-                                    fleet
-                                </th>
+                                {formations && (
+                                    <th className="formation" title="how it is arranged, to its own scale">
+                                        fleet
+                                    </th>
+                                )}
                                 <th className="made" title="every kind of ship in it, and how many">
                                     made of
                                 </th>
