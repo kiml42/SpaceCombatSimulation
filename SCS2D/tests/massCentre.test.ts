@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compileBlueprint, layoutStats, massCentre, moduleCentre, type ModuleSpec } from "../sim/index.js";
+import { compileBlueprint, layoutStats, massCentre, moduleCentre, shellOf, type ModuleSpec } from "../sim/index.js";
 
 const hull: ModuleSpec = { kind: "core", x: 0, y: 0, length: 10, width: 10 };
 
@@ -19,6 +19,11 @@ describe("where a module's mass acts", () => {
         const total = stats[0]!.mass + stats[1]!.mass;
         expect(design.centreOfMassX).toBeCloseTo((stats[1]!.mass * mass.x) / total, 9);
         expect(design.centreOfMassX).toBeLessThan((stats[1]!.mass * centre.x) / total);
+    });
+
+    it("is a partly built shell's middle, whatever the module it becomes", () => {
+        const { stats } = withHull({ kind: "railGun", x: 8, y: 0, angle: 0, length: 6, width: 4 });
+        expect(shellOf({ kind: "railGun", x: 8, y: 0, angle: 0, length: 6, width: 4 }, stats[1]!, 0, 0.5).stats.massAlong).toBe(0);
     });
 
     it("turns with the module", () => {
