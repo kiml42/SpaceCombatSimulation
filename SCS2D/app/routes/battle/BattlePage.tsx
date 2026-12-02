@@ -2,6 +2,7 @@ import { styled } from "@linaria/react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
+import { SpeedSelect } from "~/features/battle/SpeedSelect";
 import { LookFields } from "~/features/battle/LookFields";
 import { pauseView } from "~/features/battle/pauseView";
 import { Playback } from "~/features/battle/Playback";
@@ -37,8 +38,7 @@ import { Button } from "~/ui/buttons/Button";
 
 /** The old viewer's own, so a speed kept there is kept here. */
 const PAGE = "viewer";
-const DEFAULTS: ViewSettings = { arcs: "none", teamShots: false, strips: true, speed: 1 };
-const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16];
+const DEFAULTS: ViewSettings = { arcs: "none", teamShots: false, strips: true, speed: 1, auto: false };
 
 const Main = styled.main`
     display: flex;
@@ -219,7 +219,7 @@ export function BattlePage() {
         if (next === null) return;
         next.keepView(PAGE);
         next.allowOrders();
-        next.setSpeed(settings.speed);
+        next.setSpeed(settings.auto === true ? "auto" : settings.speed);
         // A custom battle reopened by a reload is held at its start, as it is when picked.
         if (!takeHandOver(next)) show(next, scene, scene !== CUSTOM);
     };
@@ -311,24 +311,7 @@ export function BattlePage() {
                 <AddShip view={view} />
                 <Playback>
                     <Scrub view={view} />
-                    <label>
-                        speed
-                        <select
-                            id="speed"
-                            value={settings.speed}
-                            onChange={(event) => {
-                                const speed = Number(event.target.value);
-                                keep({ speed });
-                                view?.setSpeed(speed);
-                            }}
-                        >
-                            {SPEEDS.map((speed) => (
-                                <option key={speed} value={speed}>
-                                    {speed}x
-                                </option>
-                            ))}
-                        </select>
-                    </label>
+                    <SpeedSelect view={view} speed={settings.speed} auto={settings.auto ?? false} onChange={keep} />
                 </Playback>
                 <Readout id="readout" aria-label="Battle time">
                     {readout}

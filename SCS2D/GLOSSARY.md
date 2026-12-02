@@ -32,9 +32,12 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 | **ship design file** | A design saved to a file (`.ship.json`) | blueprint file |
 | **fleet file**, **skirmish file** | A fleet or a skirmish saved to a file | |
 | **round** | One stage of a skirmish, fought again until won | |
+| **Auto**, of the speed | The battle's speed picked for you: fast while the sides close, slowing as they come within reach, 1x while they fight and once the battle has settled | auto speed, smart speed |
 | **in the middle**, of a map | A lone major asteroid placed between the sides, which start clear of it: on the line between them at 1, grazing it at 0.5, off it towards 0 | centre rock |
 | **upgrade card** | A change to a side's limits, picked from a hand | |
 | **sound** | What a microphone on the picked ship's hull picks up: its own engines and guns, and whatever strikes it. Nothing carries through space, so nothing else is heard | audio, SFX |
+| **Evolve my doctrine** | In a skirmish, breeding your fleet's doctrine and load-out against the enemy until a version wins the round, offered to use or not; unlocked with a hand of cards | tune, auto-tune |
+| **load-out** | What a weapon is loaded with, which no ship need be rebuilt for: shells or solid shot, fuse, fragments, burst speed, a warhead's spread | loadout, ammunition settings |
 | **unlock**, **unlock card** | In a skirmish, a module kind a side may build with, and the card that gives it one; offered only once the side has the modules it needs | research, tech |
 | **starting modules** | The module kinds a skirmish's player can build with before any unlock | starting tech |
 | **cores a ship**, **most cores** | In a skirmish, the most cores any one ship may have: a limit like ships and spread, which _Distributed Computing_ raises | core limit |

@@ -37,7 +37,7 @@ const SETUP = {
         mutation: {
             magnitude: 0.3,
             structural: 0,
-            build: { move: 0, resize: 0, refit: 0, fittings: 0, tuning: 2, fighter: 0.5, shape: 1 },
+            build: { move: 0, resize: 0, refit: 0, fittings: 0, tuning: 2, loadout: 0.5, fighter: 0.5, shape: 1 },
             kinds: { ...DEFAULT_KINDS, turret: 0 },
             doctrine: { targeting: 0, approach: 2, escort: 0, avoidance: 3, gunnery: 1 },
         },
@@ -58,7 +58,16 @@ describe("the run config file", () => {
         expect(back.founders.map(serialiseBlueprint)).toEqual(SETUP.founders.map(serialiseBlueprint));
         expect(back.config.mutation.structural).toEqual(0);
         expect(back.config.mutation.magnitude).toEqual(0.3);
-        expect(back.config.mutation.build).toEqual({ move: 0, resize: 0, refit: 0, fittings: 0, tuning: 2, fighter: 0.5, shape: 1 });
+        expect(back.config.mutation.build).toEqual({
+            move: 0,
+            resize: 0,
+            refit: 0,
+            fittings: 0,
+            tuning: 2,
+            loadout: 0.5,
+            fighter: 0.5,
+            shape: 1,
+        });
         expect(back.config.seed).toEqual(42);
         expect(back.config.generations).toEqual(25);
         expect(back.config.budget).toEqual({ metal: 12_000, fuel: 3_000, build: Infinity });

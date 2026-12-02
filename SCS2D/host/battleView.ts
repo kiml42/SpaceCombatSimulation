@@ -10,6 +10,7 @@ import {
 } from "../sim/index.js";
 import { NO_TARGET, OrderCancelCondition } from "../sim/ships.js";
 import { Flashes } from "../render/flashes.js";
+import { AutoSpeed, easeSpeed, targetSpeed } from "./autoSpeed.js";
 import {
     ARCS_KEY,
     closeUps,
@@ -145,7 +146,10 @@ export interface BattleView {
     readonly running: boolean;
     /** Hold the battle and take one step. */
     step(): void;
-    setSpeed(speed: number): void;
+    /** A fixed speed, or "auto" for Auto speed to pick it (`autoSpeed.ts`). */
+    setSpeed(speed: number | "auto"): void;
+    /** The speed the battle runs at: the one set, or the one Auto has picked. */
+    readonly speed: number;
     /** Frame the picked ships and what they are about, or everything if none are, and keep it framed. */
     fit(): void;
     /** Remember this page's arcs and shot colours between visits, leaving the speed to the page; `defaults` for a page with none kept. */
@@ -305,6 +309,7 @@ export function battleView(
     let framed = false;
     let running = false;
     let speed = 1;
+    let auto: AutoSpeed | null = null;
     let accumulator = 0;
     let last = 0;
     let lastSimTime = 0;
@@ -673,6 +678,7 @@ export function battleView(
         }
 
         if (running) {
+            if (auto !== null) speed = easeSpeed(speed, targetSpeed(auto.measure(battle)), elapsed);
             accumulator += elapsed * speed;
             let steps = 0;
             while (accumulator >= battle.dt && steps < MAX_STEPS_PER_FRAME) {
@@ -904,7 +910,14 @@ export function battleView(
             return running;
         },
         setSpeed(next) {
-            speed = next;
+            if (next === "auto") auto ??= new AutoSpeed();
+            else {
+                auto = null;
+                speed = next;
+            }
+        },
+        get speed() {
+            return speed;
         },
         fit() {
             autoFrame = true;
