@@ -1,4 +1,4 @@
-import { NEUTRAL_TEAM, TurretState } from "../sim/index.js";
+import { math, NEUTRAL_TEAM, TurretState } from "../sim/index.js";
 import type { Battle } from "./types.js";
 
 /**
@@ -175,4 +175,4 @@ function finding(guns: readonly GunRecord[], hits: readonly HitRecord[]): string
     return null;
 }
 
-const percent = (share: number): string => `${Math.round(share * 100)}%`;
+const percent = (share: number): string => `${math.round(share * 100)}%`;
