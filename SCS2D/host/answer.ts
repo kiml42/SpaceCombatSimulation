@@ -1,7 +1,15 @@
 import { parseFleet, serialiseFleet, type Budget, type Fleet, type ShipModuleKind, type Yard } from "../sim/index.js";
 import { EnemySearch, JobRunner, type AnswerJob, type Drill, type JobResult, type Standing } from "../evolution/answer.js";
 import type { SkirmishSettings } from "../scenarios/skirmish.js";
-import { ChangeCredit, RoundMeasure, tuneDoctrine, type Credit, type RoundReport } from "../evolution/tune.js";
+import {
+    ChangeCredit,
+    ChangeImpact,
+    RoundMeasure,
+    tuneDoctrine,
+    type Credit,
+    type ImpactProgress,
+    type RoundReport,
+} from "../evolution/tune.js";
 
 /**
  * The skirmish enemy's search, run off the page: in a worker where there is
@@ -538,6 +546,105 @@ export function startMeasure(
             if (stopped) return;
             try {
                 run ??= measureLoop(message, done);
+                if (run()) window.setTimeout(tick, 0);
+            } catch (error) {
+                stopped = true;
+                failed(failureOf(error).failed);
+            }
+        };
+        window.setTimeout(tick, 0);
+        return () => {
+            stopped = true;
+        };
+    }
+}
+
+/** What to rank once the round has been fought with both: the offer's changes, by key, and the two rounds. */
+export interface RankInput extends MeasureInput {
+    keys: readonly string[];
+    withOffer: RoundReport;
+    withFrom: RoundReport;
+}
+
+/** As the worker is sent it: fleets as files. */
+export interface RankMessage {
+    rank: MeasureMessage["measure"] & { keys: readonly string[]; withOffer: RoundReport; withFrom: RoundReport };
+}
+
+/** The ranking a slice at a time, reporting after each round fought; each call says whether there is more. */
+export function rankLoop({ rank: input }: RankMessage, post: (progress: ImpactProgress) => void): () => boolean {
+    const impact = new ChangeImpact(
+        parseFleet(input.player),
+        parseFleet(input.offer),
+        parseFleet(input.enemy),
+        input.seed,
+        input.settings,
+        input.yards,
+        input.keys,
+        input.withOffer,
+        input.withFrom,
+    );
+    let told = -1;
+    return () => {
+        impact.advance(SLICE);
+        const now = impact.progress;
+        if (now.rounds !== told || now.done) {
+            told = now.rounds;
+            post(now);
+        }
+        return !now.done;
+    };
+}
+
+/**
+ * Find which of the offer's changes matter to the round, by fighting it
+ * without groups of them, telling `progress` after each round. Returns a way
+ * to stop it.
+ */
+export function startRank(
+    input: RankInput,
+    progress: (now: ImpactProgress) => void,
+    worker?: () => Worker,
+    failed: (why: string) => void = (why) => console.error(`Ranking the changes stopped: ${why}`),
+): () => void {
+    const message: RankMessage = {
+        rank: {
+            player: serialiseFleet(input.player),
+            offer: serialiseFleet(input.offer),
+            enemy: serialiseFleet(input.enemy),
+            seed: input.seed,
+            settings: input.settings,
+            ...(input.yards === undefined ? {} : { yards: input.yards }),
+            keys: [...input.keys],
+            withOffer: input.withOffer,
+            withFrom: input.withFrom,
+        },
+    };
+    try {
+        if (worker === undefined) throw new Error("no worker");
+        const started = worker();
+        started.onmessage = (event: MessageEvent<ImpactProgress | Failure>) => {
+            if ("failed" in event.data) {
+                started.terminate();
+                failed(event.data.failed);
+                return;
+            }
+            if (event.data.done) started.terminate();
+            progress(event.data);
+        };
+        started.onerror = (event) => {
+            started.terminate();
+            failed(event.message || "the ranking worker failed");
+        };
+        started.postMessage(message);
+        return () => started.terminate();
+    } catch {
+        let stopped = false;
+        let run: (() => boolean) | null = null;
+        const tick = (): void => {
+            if (stopped) return;
+            try {
+                run ??= rankLoop(message, progress);
                 if (run()) window.setTimeout(tick, 0);
             } catch (error) {
                 stopped = true;
