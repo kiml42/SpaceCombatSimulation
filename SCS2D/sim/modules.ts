@@ -1921,6 +1921,13 @@ export interface ModuleStats {
      */
     inertia: number;
     /**
+     * How far the module's centre of mass sits from its centre, metres, along
+     * the way its box is laid out (`boxAngle`): ahead into a hull mount's
+     * barrel or towards an engine's block. Zero for a module whose mass is
+     * spread evenly, and for a turret, whose barrels go round.
+     */
+    massAlong: number;
+    /**
      * Damage the module absorbs before it stops working. Its structure mass in
      * kilograms — matter is what stops a shell, so there is no separate
      * toughness constant to invent. A destroyed module keeps that matter and
@@ -2252,6 +2259,14 @@ export function moduleCentre(spec: ModuleSpec): { x: number; y: number } {
     const angle = boxAngle(spec);
     const back = spec.length / 2;
     return { x: spec.x - cos(angle) * back, y: spec.y - sin(angle) * back };
+}
+
+/** Where a module's mass acts: its centre (`moduleCentre`), moved `stats.massAlong` along its box. */
+export function massCentre(spec: ModuleSpec, stats: Pick<ModuleStats, "massAlong">): { x: number; y: number } {
+    const centre = moduleCentre(spec);
+    if (stats.massAlong === 0) return centre;
+    const angle = boxAngle(bodySpec(spec));
+    return { x: centre.x + cos(angle) * stats.massAlong, y: centre.y + sin(angle) * stats.massAlong };
 }
 
 /**
@@ -2695,6 +2710,11 @@ function engineInertia(spec: ModuleSpec, geometry: EngineGeometry, blockMass: nu
             (perBell * (nozzleLength * nozzleLength + exitWidth * exitWidth)) / 12 + perBell * (bellOffset * bellOffset + across * across);
     }
     return inertia;
+}
+
+/** An engine's block and bells' mass times how far each sits from its middle, towards the block, as `engineInertia` places them. */
+function engineMoment(geometry: EngineGeometry, blockMass: number, skinMass: number): number {
+    return blockMass * geometry.nozzleLength * 0.5 - skinMass * geometry.machineryLength * 0.5;
 }
 
 /**
@@ -3943,6 +3963,8 @@ export function moduleStats(spec: ModuleSpec, touching = 0): ModuleStats {
     // the inertia it accounts for. Barrels, and nothing else so far.
     let rodMass = 0;
     let rodInertia = 0;
+    // Their mass times how far ahead of the module's centre they sit, for a hull mount.
+    let rodMoment = 0;
     let traverseMass = 0;
     // What the traverse drive actually has to swing, about the point it swings
     // it: a turret's dome and barrels, or a hull mount's barrels alone, whose
@@ -4107,6 +4129,7 @@ export function moduleStats(spec: ModuleSpec, touching = 0): ModuleStats {
             // The module's own moment wants them about its centre instead, which is
             // the rod's own moment plus where its centre of mass actually sits.
             rodInertia += middle + protrudingMass * ahead * ahead + braceMiddle + braced * braceAhead * braceAhead + each * offset * offset;
+            rodMoment += protrudingMass * ahead + braced * braceAhead;
         }
     } else if (spec.kind === "turret" || spec.kind === "beamTurret") {
         gun =
@@ -4197,6 +4220,15 @@ export function moduleStats(spec: ModuleSpec, touching = 0): ModuleStats {
                   (boxMass * polygonMomentOfArea(triangle)) / floor + rodInertia
                 : (boxMass * (spec.length * spec.length + spec.width * spec.width)) / 12 + rodInertia;
 
+    const massAlong =
+        mass > 0
+            ? engine !== null
+                ? engineMoment(engine, structureMass - skinVolume * HULL_DENSITY + fittingMass, skinVolume * HULL_DENSITY) / mass
+                : mount !== null
+                  ? (rodMoment - boxMass * mount.reach * 0.5) / mass
+                  : 0
+            : 0;
+
     if (domeShare > 0) {
         const dome = spec.length < spec.width ? spec.length : spec.width;
         swing = ((boxMass - traverseMass) * domeShare * dome * dome) / 6 + rodInertia;
@@ -4211,6 +4243,7 @@ export function moduleStats(spec: ModuleSpec, touching = 0): ModuleStats {
         mass,
         capacity,
         inertia,
+        massAlong,
         hitPoints: structureMass,
         thrust,
         exhaustVelocity,

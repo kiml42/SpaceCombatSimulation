@@ -411,6 +411,41 @@ describe("engines that undo each other", () => {
     });
 });
 
+describe("doctrine's allocation settings", () => {
+    /** Two mains either side of the axis, which can turn the ship by pushing unevenly, and a couple of thrusters pushing across it. */
+    function mainsAndBowThruster(): EngineLayout {
+        return new EngineLayout([
+            { x: -20, y: 5, dirX: 1, dirY: 0, maxThrust: 1000 },
+            { x: -20, y: -5, dirX: 1, dirY: 0, maxThrust: 1000 },
+            { x: 20, y: 0, dirX: 0, dirY: 1, maxThrust: 1000 },
+            { x: -20, y: 0, dirX: 0, dirY: -1, maxThrust: 1000 },
+        ]);
+    }
+
+    it("spends an engine pointing away from the push more readily the lower its off-axis cost", () => {
+        const layout = mainsAndBowThruster();
+        const bow = (cost: number): number => {
+            const throttles = new Float64Array(4);
+            layout.allocate(1000, 0, 2000, throttles, new Allocation(), cost);
+            return throttles[2]!;
+        };
+        expect(bow(0)).toBeGreaterThan(bow(10));
+        expect(bow(10)).toBeGreaterThan(bow(1000));
+    });
+
+    it("asks for turning from fewer engines the longer the lever it wants", () => {
+        // Arms of 40 m and a twentieth of a metre, against a reach of 100 m.
+        const layout = new EngineLayout([
+            { x: -100, y: 0.05, dirX: 1, dirY: 0, maxThrust: 1e7 },
+            { x: 0, y: 40, dirX: 1, dirY: 0, maxThrust: 1e5 },
+            { x: 0, y: -40, dirX: 1, dirY: 0, maxThrust: 1e5 },
+        ]);
+        expect(layout.maxTorque(-1, 0)).toBeGreaterThan(layout.maxTorque(-1, 0.01));
+        expect(layout.maxTorque(-1, 0.01)).toBeGreaterThan(layout.maxTorque(-1, 0.5));
+        expect(layout.maxTorque(-1, 0.5)).toBe(0);
+    });
+});
+
 describe("torque worth asking for", () => {
     /**
      * A big engine almost in line with the centre of mass, and a small one well
