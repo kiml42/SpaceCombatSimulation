@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MOST_TILES, stripsFor, stripTileAt, type StripShip } from "../render/fleetStrip.js";
+import { MOST_TILES, StripLosses, stripsFor, stripTileAt, type StripShip } from "../render/fleetStrip.js";
 import { Snapshot, type ShipView } from "../sim/index.js";
 import { fleetStrips } from "../render/canvas2d.js";
 import { capture } from "../sim/snapshot.js";
@@ -202,5 +202,34 @@ describe("the fleet strips of a battle", () => {
         expect(tiles.filter((tile) => bodies.has(tile.body))).toHaveLength(1);
         expect(tiles.find((tile) => bodies.has(tile.body))!.count).toBe(dinkies.length);
         expect(tiles.find((tile) => bodies.has(tile.body))!.bodies.length).toBe(dinkies.length);
+    });
+});
+
+describe("the ships a battle has lost", () => {
+    it("keeps each after those in the fight, with when it went, in the order they went", () => {
+        const losses = new StripLosses();
+        losses.with([ship(1, 0), ship(2, 0), ship(3, 0)], 0);
+        losses.with([ship(1, 0), ship(3, 0)], 10);
+        const now = losses.with([ship(1, 0)], 20);
+        expect(now.map((s) => [s.body, s.out])).toEqual([
+            [1, undefined],
+            [2, 10],
+            [3, 20],
+        ]);
+        // Blacked out, never shared with its design's ships in the fight.
+        const tiles = stripsFor(now, 1000, 600, { largest: 80, smallest: 30, margin: 6, gap: 4 }).left.tiles;
+        expect(tiles.map((tile) => tile.out)).toEqual([undefined, 10, 20]);
+    });
+
+    it("forgets what came after a time it is wound back to", () => {
+        const losses = new StripLosses();
+        losses.with([ship(1, 0), ship(2, 0)], 0);
+        losses.with([ship(1, 0)], 10);
+        losses.with([ship(1, 0), ship(4, 0)], 15);
+        const back = losses.with([ship(1, 0), ship(2, 0)], 5);
+        expect(back.map((s) => [s.body, s.out])).toEqual([
+            [1, undefined],
+            [2, undefined],
+        ]);
     });
 });
