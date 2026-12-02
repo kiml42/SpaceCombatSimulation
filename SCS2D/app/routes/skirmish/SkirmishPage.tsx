@@ -2,6 +2,7 @@ import { styled } from "@linaria/react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
+import { SpeedSelect } from "~/features/battle/SpeedSelect";
 import { LookFields } from "~/features/battle/LookFields";
 import { pauseView } from "~/features/battle/pauseView";
 import { Playback } from "~/features/battle/Playback";
@@ -88,8 +89,7 @@ import { SETTINGS_KEY } from "./skirmishFields";
 import { Timeline } from "./Timeline";
 
 const PAGE = "skirmish";
-const DEFAULTS: ViewSettings = { arcs: "none", teamShots: false, strips: true, speed: 1 };
-const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16];
+const DEFAULTS: ViewSettings = { arcs: "none", teamShots: false, strips: true, speed: 1, auto: true };
 const NOTES = [
     "You are blue.",
     "Once both sides have fired, a side that has not fired, hit or closed in to ram for the round's quiet time is out of the battle; one with nothing left armed is out at once.",
@@ -764,7 +764,7 @@ export function SkirmishPage() {
         Reflect.set(window, "viewer", next ?? undefined);
         if (next === null) return;
         next.keepView(PAGE);
-        next.setSpeed(settings.speed);
+        next.setSpeed(settings.auto === true ? "auto" : settings.speed);
         // The decision rule goes back with the battle when it is wound back.
         const watcher: Watcher = {
             observe: (steppedBattle) => activity.current.observe(steppedBattle as CustomBattle),
@@ -1042,25 +1042,7 @@ export function SkirmishPage() {
                         </Button>
                         <Playback>
                             {started && <Scrub view={view} />}
-                            <label>
-                                speed
-                                <select
-                                    id="speed"
-                                    title="How fast the battle runs"
-                                    value={settings.speed}
-                                    onChange={(event) => {
-                                        const speed = Number(event.target.value);
-                                        keepView({ speed });
-                                        view?.setSpeed(speed);
-                                    }}
-                                >
-                                    {SPEEDS.map((speed) => (
-                                        <option key={speed} value={speed}>
-                                            {speed}x
-                                        </option>
-                                    ))}
-                                </select>
-                            </label>
+                            <SpeedSelect view={view} speed={settings.speed} auto={settings.auto ?? false} onChange={keepView} />
                         </Playback>
                         {started && (
                             <Readout id="readout" aria-label="Battle time">

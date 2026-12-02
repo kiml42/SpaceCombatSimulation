@@ -4,7 +4,7 @@ import { ALL_PARTS, type Arcs, type MotionParts } from "../render/canvas2d.js";
  * How a page shows a battle, kept between visits: which arcs are drawn (`A`),
  * whether shots are in their side's colours (`C`), whether each side's ships
  * are shown down the edges (`T`), which parts of what a selected ship asks
- * for are drawn apart, and the speed.
+ * for are drawn apart, and the speed, set or Auto.
  *
  * Per page, since their defaults differ. Kept in the browser only, and read
  * and written inside a try, since storage can be missing or refused: a page
@@ -16,7 +16,10 @@ export interface ViewSettings {
     strips: boolean;
     /** All of them where left out. */
     parts?: MotionParts;
+    /** The speed chosen by hand, which Auto leaves alone for when it is switched off. */
     speed: number;
+    /** Whether Auto picks the speed (`autoSpeed.ts`); false where left out. */
+    auto?: boolean;
 }
 
 const ARCS: readonly Arcs[] = ["none", "firing", "trigger"];
@@ -45,6 +48,7 @@ export function parseView(raw: string | null, defaults: ViewSettings): ViewSetti
         strips: typeof kept.strips === "boolean" ? kept.strips : defaults.strips,
         parts: partsOf(kept.parts, defaults.parts ?? ALL_PARTS),
         speed: typeof kept.speed === "number" && kept.speed > 0 ? kept.speed : defaults.speed,
+        auto: typeof kept.auto === "boolean" ? kept.auto : (defaults.auto ?? false),
     };
 }
 
