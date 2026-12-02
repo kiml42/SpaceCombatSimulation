@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { expect, userEvent } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 import { CardHand, CardPick } from "./Cards";
 
 /** A hand to pick from, and the cards taken, as the fleet editor shows them. */
@@ -33,13 +33,19 @@ type Story = StoryObj<typeof meta>;
 
 export const PickOne: Story = {
     play: async ({ canvas, canvasElement }) => {
-        // Copies of one card are one pile, counted.
+        // Held as one deck, counted; opened, copies of one card are one pile, counted.
         await expect(canvas.getByLabelText("4 upgrade cards")).toBeInTheDocument();
-        await expect(canvas.getByText("×3")).toBeInTheDocument();
+        await expect(canvas.getByText("4")).toBeInTheDocument();
+        await expect(canvas.queryByText("×3")).not.toBeInTheDocument();
+        await userEvent.click(canvas.getByLabelText("4 upgrade cards"));
+        const dialog = canvas.getByRole("dialog", { name: "4 upgrade cards held" });
+        await expect(within(dialog).getByText("×3")).toBeInTheDocument();
+        await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+        await expect(canvas.queryByRole("dialog")).not.toBeInTheDocument();
         await userEvent.click(canvas.getByTitle("Take Deep Tanks"));
         await expect(canvas.queryByRole("group", { name: "Pick an upgrade card" })).not.toBeInTheDocument();
         await expect(canvas.getByLabelText("5 upgrade cards")).toBeInTheDocument();
-        // The same face, held small.
+        // The same face, held small, on top of the deck.
         await expect(canvasElement.querySelectorAll('#held [data-card="fuel"]').length).toBe(1);
     },
 };

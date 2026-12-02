@@ -109,8 +109,32 @@ function face(card: Card): HTMLElement {
  * grows back to it under the pointer.
  */
 export function cardPile(id: string, scale: number, count = 1): HTMLElement {
-    const card = cardById(id) ?? { id, name: id, effects: [] };
+    const card = known(id);
     const behind = Math.min(MOST_BEHIND, count - 1);
+    return stack(
+        Array.from({ length: behind + 1 }, () => card),
+        scale,
+        count > 1 ? `×${count}` : null,
+    );
+}
+
+/**
+ * Every card held as one deck at `scale`: the last taken on top, the few
+ * before it showing behind, and the whole count on it when there is more
+ * than one.
+ */
+export function cardDeck(ids: readonly string[], scale: number): HTMLElement {
+    const shown = ids.slice(-(MOST_BEHIND + 1)).map(known);
+    return stack(shown, scale, ids.length > 1 ? `${ids.length}` : null);
+}
+
+function known(id: string): Card {
+    return cardById(id) ?? { id, name: id, effects: [] };
+}
+
+/** `cards` drawn as an offset pile, the last on top, with `badge` on it if any. */
+function stack(cards: readonly Card[], scale: number, badge: string | null): HTMLElement {
+    const behind = cards.length - 1;
     const pile = document.createElement("div");
     pile.className = "card-pile";
     const drawn = Math.max(scale, PICK_SCALE);
@@ -122,19 +146,19 @@ export function cardPile(id: string, scale: number, count = 1): HTMLElement {
         paddingRight: `${behind * OFFSET}em`,
         paddingBottom: `${behind * OFFSET}em`,
     });
-    // Drawn back to front, each copy a little further down and right.
+    // Drawn back to front, each further back a little further down and right.
     for (let i = behind; i > 0; i--) {
-        const copy = face(card);
+        const copy = face(cards[behind - i]!);
         copy.setAttribute("aria-hidden", "true");
         Object.assign(copy.style, { position: "absolute", left: `${i * OFFSET}em`, top: `${i * OFFSET}em` });
         pile.append(copy);
     }
-    pile.append(face(card));
-    if (count > 1) {
-        const badge = document.createElement("span");
-        badge.className = "card-count";
-        badge.textContent = `×${count}`;
-        Object.assign(badge.style, {
+    pile.append(face(cards[behind]!));
+    if (badge !== null) {
+        const count = document.createElement("span");
+        count.className = "card-count";
+        count.textContent = badge;
+        Object.assign(count.style, {
             position: "absolute",
             top: "-0.4em",
             right: "-0.4em",
@@ -145,7 +169,7 @@ export function cardPile(id: string, scale: number, count = 1): HTMLElement {
             fontSize: "0.9em",
             fontWeight: "700",
         });
-        pile.append(badge);
+        pile.append(count);
     }
     return scale >= PICK_SCALE ? pile : shrunk(pile, scale / PICK_SCALE, behind);
 }

@@ -1,6 +1,7 @@
 import { styled } from "@linaria/react";
-import { useLayoutEffect, useRef } from "react";
-import { cardPile, HELD_SCALE, PICK_SCALE, piles } from "~/host/cardFace";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { cardDeck, cardPile, HELD_SCALE, PICK_SCALE, piles } from "~/host/cardFace";
+import { Button } from "~/ui/buttons/Button";
 import { RESOURCE_COLOURS } from "~/render/resources";
 import { cardById } from "~/skirmish/cards";
 
@@ -26,7 +27,53 @@ const None = styled.p`
     color: var(--colour-muted);
 `;
 
-/** Cards a side holds, small, copies of one card stacked, in the order each was first taken, under `caption` if any. */
+const Deck = styled.button`
+    padding: 0;
+    margin: 0.3rem 0;
+    border: none;
+    border-radius: 10px;
+    background: none;
+    cursor: pointer;
+
+    &:hover {
+        background: none;
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--colour-primary-border);
+        outline-offset: 3px;
+    }
+`;
+
+const Dialog = styled.dialog`
+    max-width: min(48rem, 92vw);
+    padding: 1rem 1.2rem;
+    border: 1px solid var(--colour-control-border);
+    border-radius: 6px;
+    background: var(--colour-background);
+    color: var(--colour-text);
+
+    &::backdrop {
+        background: rgb(0 0 0 / 55%);
+    }
+
+    h2 {
+        margin: 0 0 0.6rem;
+        color: var(--colour-heading);
+        font-size: 1rem;
+    }
+
+    > div:last-child {
+        display: flex;
+        justify-content: flex-end;
+    }
+`;
+
+/**
+ * Cards a side holds, as one small deck with the count on it, under `caption`
+ * if any. Clicked, it opens to show them all, copies of one card stacked, in
+ * the order each was first taken.
+ */
 export function CardHand({
     ids,
     id,
@@ -38,15 +85,49 @@ export function CardHand({
     readonly empty: string;
     readonly caption?: string;
 }) {
+    const [open, setOpen] = useState(false);
+    const deck = useRef<HTMLSpanElement>(null);
+    const dialog = useRef<HTMLDialogElement>(null);
+    const heading = useId();
+    useLayoutEffect(() => {
+        deck.current?.replaceChildren(cardDeck(ids, HELD_SCALE));
+    }, [ids]);
+    useEffect(() => {
+        const element = dialog.current;
+        if (element === null) return;
+        if (open && !element.open) element.showModal();
+        if (!open && element.open) element.close();
+    }, [open]);
     if (ids.length === 0) return <None id={id}>{empty}</None>;
+    const label = `${ids.length} upgrade ${ids.length === 1 ? "card" : "cards"}`;
     return (
         <div id={id}>
             {caption !== undefined && <None>{caption}</None>}
-            <Row role="group" aria-label={`${ids.length} upgrade ${ids.length === 1 ? "card" : "cards"}`}>
-                {piles(ids).map((pile) => (
-                    <UpgradeCard key={pile.id} id={pile.id} scale={HELD_SCALE} count={pile.count} />
-                ))}
-            </Row>
+            <Deck type="button" className="card-deck" aria-label={label} title={`${label}: show them`} onClick={() => setOpen(true)}>
+                <span ref={deck} style={{ display: "inline-flex" }} />
+            </Deck>
+            <Dialog
+                ref={dialog}
+                aria-labelledby={heading}
+                onCancel={(event) => {
+                    event.preventDefault();
+                    setOpen(false);
+                }}
+                onKeyDown={(event) => event.stopPropagation()}
+            >
+                <h2 id={heading}>{`${label} held`}</h2>
+                {/* Only while open, so the faces are not in the page twice. */}
+                {open && (
+                    <Row role="group" aria-label="every card held">
+                        {piles(ids).map((pile) => (
+                            <UpgradeCard key={pile.id} id={pile.id} scale={HELD_SCALE} count={pile.count} />
+                        ))}
+                    </Row>
+                )}
+                <div>
+                    <Button onClick={() => setOpen(false)}>Close</Button>
+                </div>
+            </Dialog>
         </div>
     );
 }
