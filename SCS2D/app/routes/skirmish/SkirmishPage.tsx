@@ -20,6 +20,9 @@ import { BudgetTable } from "~/features/skirmish/BudgetTable";
 import { describeArena, destinationById } from "~/skirmish/destinations";
 import { DestinationPick } from "~/features/skirmish/DestinationPick";
 import { EarnedCard } from "~/features/skirmish/EarnedCard";
+import { EvolveDoctrine } from "~/features/skirmish/EvolveDoctrine";
+import { GenerationProgress } from "~/features/skirmish/GenerationProgress";
+import { changesBetween, rankChanges } from "~/evolution/tune";
 import { AbandonDialog } from "~/features/skirmish/AbandonDialog";
 import { download, downloadSkirmish, skirmishStatus, skirmishTitle } from "~/features/skirmish/skirmishFile";
 import { useSkirmish } from "~/features/skirmish/SkirmishProvider";
@@ -435,7 +438,7 @@ function roundOn(setup: BattleSetup, settings: SkirmishSettings): CustomBattle {
  */
 export function SkirmishPage() {
     const skirmishes = useSkirmish();
-    const { skirmish, history, leading, answering } = skirmishes;
+    const { skirmish, history, leading, answering, evolving } = skirmishes;
     // How a skirmish works is the setup screen's: a skirmish under way has its keys behind ? instead.
     const help = useHelp(SKIRMISH_HELP_KEY, { enabled: skirmish === null });
     const storage = useStorage();
@@ -951,6 +954,16 @@ export function SkirmishPage() {
         else if (latest !== null) watch(latest, skirmishes.skirmish, true);
         else view?.setRunning(true);
     };
+    /** The version of your fleet the doctrine search offers, in place of yours, under your fleet's name. */
+    const useEvolved = (): void => {
+        const current = skirmishes.skirmish;
+        const { offer, from } = skirmishes.evolving;
+        if (current === null || offer === null || from === null) return;
+        const going = { ...current, player: { ...offer, name: from.name } };
+        skirmishes.dismissEvolved();
+        skirmishes.setSkirmish(going);
+        showRound(going);
+    };
     /** On to the next round, against the answer: fought where it was found to win. */
     const goToNextRound = (): void => {
         if (skirmish === null) return;
@@ -1088,6 +1101,13 @@ export function SkirmishPage() {
                                 <div>
                                     <strong>{found === null ? "The enemy is evolving an answer" : "The enemy has an answer"}</strong>
                                     <p id="evolvingProgress">{answerText}</p>
+                                    {found === null && (
+                                        <GenerationProgress
+                                            id="evolvingMatch"
+                                            generation={(latest?.generation ?? 0) + 1}
+                                            fought={answering.fought}
+                                        />
+                                    )}
                                     {headedTo !== null && skirmish !== null && (
                                         <p id="headedTo">
                                             Next round: <b>{headedTo.name}</b>. {describeArena(settingsOf(skirmish))}.
@@ -1270,6 +1290,28 @@ export function SkirmishPage() {
                             )}
                             {!answeringNow && fix !== null && <Fix id="editFleetWhy">Edit fleet to fight: {fix}.</Fix>}
                             {hand === undefined && progressLine("cardProgress")}
+                            {!answeringNow && hand === undefined && skirmish.canEvolve === true && (
+                                <EvolveDoctrine
+                                    running={evolving.running}
+                                    progress={evolving.latest}
+                                    startedAt={evolving.startedAt}
+                                    fought={evolving.fought}
+                                    leader={evolving.leader}
+                                    changes={
+                                        evolving.offer === null || evolving.from === null
+                                            ? null
+                                            : rankChanges(changesBetween(evolving.from, evolving.offer), evolving.latest?.credit)
+                                    }
+                                    wins={(evolving.latest?.found ?? null) !== null}
+                                    measuring={evolving.measuring}
+                                    reports={evolving.reports}
+                                    error={evolving.error}
+                                    onEvolve={skirmishes.evolve}
+                                    onStop={skirmishes.stopEvolving}
+                                    onUse={useEvolved}
+                                    onKeep={skirmishes.dismissEvolved}
+                                />
+                            )}
                             <Outcome id="outcome" className={outcome.kind}>
                                 {outcome.text}
                             </Outcome>
@@ -1284,6 +1326,13 @@ export function SkirmishPage() {
                                                 {found === null && <Spinner id="answerSpinner" aria-hidden="true" />}
                                                 <p id="answerProgress">{answerText}</p>
                                             </Waiting>
+                                            {found === null && (
+                                                <GenerationProgress
+                                                    id="answerMatch"
+                                                    generation={(latest?.generation ?? 0) + 1}
+                                                    fought={answering.fought}
+                                                />
+                                            )}
                                             {found === null ? (
                                                 <Buttons>
                                                     <Button
