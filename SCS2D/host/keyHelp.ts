@@ -42,6 +42,10 @@ export const BATTLE_KEYS: readonly KeyRow[] = [
     { keys: "Ctrl+A", does: "Cycle the arcs drawn: none, where each gun can point, where it will fire (amber when on target)" },
     { keys: "C", does: "Colour rounds and beams by the side that fired them, or draw them as light" },
     { keys: "T", does: "Hide or show each side's ships down the edges" },
+    {
+        keys: "O",
+        does: "Show or hide, for planning, where every enemy gun can reach, who is fighting whom, and where each picked ship is heading",
+    },
     { keys: "Escape", does: "Let the picked ship go" },
     { keys: "Drag", does: "Pan" },
     { keys: "Scroll or pinch", does: "Zoom" },

@@ -46,6 +46,7 @@ import {
 import { boxed, clicked, sameDesign, shipViewAt, sideOf, stillThere, viewOf, wholeSide } from "../render/picking.js";
 import type { Command, Held, Logged, Order } from "../scenarios/commands.js";
 import type { Battle } from "../scenarios/types.js";
+import { drawPlanning, PLANNING_KEY } from "../render/planning.js";
 import { Rewind } from "../scenarios/rewind.js";
 import { viewGestures } from "./viewGestures.js";
 import { DEFAULT_LIGHT } from "../render/light.js";
@@ -309,6 +310,8 @@ export function battleView(
     let flashesAt = 0;
     let arcs: Arcs = "none";
     let teamShots = false;
+    /** Whether the planning overlay is drawn (`render/planning.ts`). */
+    let planning = false;
     let strips = true;
     let parts: MotionParts = ALL_PARTS;
     /** What was last drawn over the view, for a tap to find. */
@@ -594,6 +597,8 @@ export function battleView(
         } else if (event.key.toLowerCase() === STRIPS_KEY && !event.ctrlKey && !event.metaKey) {
             strips = !strips;
             remember();
+        } else if (event.key.toLowerCase() === PLANNING_KEY && !event.ctrlKey && !event.metaKey) {
+            planning = !planning;
         }
     };
     if (keys) window.addEventListener("keydown", onKey);
@@ -753,6 +758,11 @@ export function battleView(
                 battle.light ?? DEFAULT_LIGHT,
                 parts,
             );
+        if (pixi !== null && planning) {
+            const side = viewOf(view, picked[0] ?? -1)?.team ?? ownSide ?? 0;
+            const bodies = picked.map((i) => viewOf(view, i)?.body ?? -1);
+            drawPlanning(into, view, camera, canvas.width, canvas.height, side, bodies, ratio);
+        }
         if (tiles !== null) drawFleetStrips(stripCtx, view, tiles, selected, ratio, flashes, arcs, teamShots, stripCache);
         else stripCache.begin(stripCtx, null);
         const insets = closeUps(view, camera, canvas.width, canvas.height, selected, ratio, tiles);
