@@ -13,8 +13,8 @@ import {
     type Skirmish,
     type SkirmishSettings,
 } from "~/scenarios/skirmish";
-import { tunedChanges, type RoundReport } from "~/evolution/tune";
-import { startSkirmishAnswer, startSkirmishMeasure } from "./answerSearch";
+import { changesBetween, type ImpactProgress, type RoundReport } from "~/evolution/tune";
+import { startSkirmishAnswer, startSkirmishMeasure, startSkirmishRank } from "./answerSearch";
 import type { Fought } from "./GenerationProgress";
 
 /** The count of matches back, stamped with when it last moved, so a search that has stalled can say so. */
@@ -51,6 +51,8 @@ export interface Evolving {
     readonly measuring: boolean;
     /** How the round went with `from`, then with `offer`, once fought. */
     readonly reports: readonly [RoundReport, RoundReport] | null;
+    /** Which of the offer's changes matter to the round, as far as measuring them has come; null before it starts. */
+    readonly impact: ImpactProgress | null;
     /** Why it stopped, if something it ran threw. */
     readonly error: string | null;
 }
@@ -65,6 +67,7 @@ const NOT_EVOLVING: Evolving = {
     offer: null,
     measuring: false,
     reports: null,
+    impact: null,
     error: null,
 };
 
@@ -231,20 +234,31 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
     /** The search over with `offer` in place of `from`: fight the round with each, to say what it changed, if it changed anything. */
     const offered = (from: Fleet, offer: Fleet | null, latest: AnswerProgress | null): void => {
         const round = evolvedRound.current;
-        const measure = offer !== null && round !== null && tunedChanges(from, offer).length > 0;
+        const keys = offer === null ? [] : changesBetween(from, offer).map((change) => change.key);
+        const measure = offer !== null && round !== null && keys.length > 0;
         setEvolving({ ...NOT_EVOLVING, latest, from, offer, measuring: measure });
         if (!measure) return;
+        const mine = (was: Evolving): boolean => was.from === from && was.offer === offer;
+        const failedWith = (why: string): void => {
+            stopMeasure.current = null;
+            setEvolving((was) => (mine(was) ? { ...was, measuring: false, error: why } : was));
+        };
         stopMeasure.current?.();
         stopMeasure.current = startSkirmishMeasure(
             { player: from, offer, ...round },
             (reports) => {
-                stopMeasure.current = null;
-                setEvolving((was) => (was.from !== from || was.offer !== offer ? was : { ...was, measuring: false, reports }));
+                setEvolving((was) => (mine(was) ? { ...was, measuring: false, reports } : was));
+                // Then which of the changes made the difference, a round at a time.
+                stopMeasure.current = startSkirmishRank(
+                    { player: from, offer, ...round, keys, withFrom: reports[0], withOffer: reports[1] },
+                    (impact) => {
+                        if (impact.done) stopMeasure.current = null;
+                        setEvolving((was) => (mine(was) ? { ...was, impact } : was));
+                    },
+                    failedWith,
+                );
             },
-            (why) => {
-                stopMeasure.current = null;
-                setEvolving((was) => (was.from !== from || was.offer !== offer ? was : { ...was, measuring: false, error: why }));
-            },
+            failedWith,
         );
     };
     const stopEvolving = (): void => {
