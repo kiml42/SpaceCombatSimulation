@@ -48,6 +48,7 @@ import {
     berthGrid,
     edgeFade,
     DUD_INTEGRITY,
+    moduleOutline,
 } from "../sim/index.js";
 import { BACKGROUND, GRID, WELL, WELL_ARM_PX, WELL_PULLS } from "./backdrop.js";
 import { barrelLines, MIN_BARREL_PX } from "./barrels.js";
@@ -1298,7 +1299,12 @@ function drawSlipwayArms(ctx: CanvasRenderingContext2D, ship: ShipView, metresTo
         // Its far corners, so each arm closes round the module from outside it.
         const hands = nearestCorners(held, 2 * held.x - slipway.x, 2 * held.y - slipway.y);
         const side = (x: number, y: number): number => (x - slipway.x) * -ay + (y - slipway.y) * ax;
-        if (side(shoulders[0]!, shoulders[1]!) * side(hands[0]!, hands[1]!) < 0) {
+        // Each shoulder takes the hand further round to its own side, so the arms never cross.
+        if (
+            (side(shoulders[0]!, shoulders[1]!) - side(shoulders[2]!, shoulders[3]!)) *
+                (side(hands[0]!, hands[1]!) - side(hands[2]!, hands[3]!)) <
+            0
+        ) {
             hands.push(hands.shift()!, hands.shift()!);
         }
         ctx.save();
@@ -1334,7 +1340,7 @@ function drawSlipwayArms(ctx: CanvasRenderingContext2D, ship: ShipView, metresTo
     }
 }
 
-/** The two corners of module `m`'s box nearest (`x`, `y`), in its ship's frame, as [x0, y0, x1, y1]. */
+/** The two corners of module `m`'s outline nearest (`x`, `y`), in its ship's frame, as [x0, y0, x1, y1]. */
 function nearestCorners(
     m: { readonly x: number; readonly y: number; readonly angle: number; readonly spec: ModuleSpec },
     x: number,
@@ -1342,15 +1348,11 @@ function nearestCorners(
 ): number[] {
     const c = Math.cos(m.angle);
     const s = Math.sin(m.angle);
+    const count = moduleOutline(m.spec, outlineScratch);
     const corners: [number, number, number][] = [];
-    for (const [u, v] of [
-        [1, 1],
-        [1, -1],
-        [-1, -1],
-        [-1, 1],
-    ] as const) {
-        const lx = (u * m.spec.length) / 2;
-        const ly = (v * m.spec.width) / 2;
+    for (let i = 0; i < count; i++) {
+        const lx = outlineScratch[2 * i]!;
+        const ly = outlineScratch[2 * i + 1]!;
         const cx = m.x + lx * c - ly * s;
         const cy = m.y + lx * s + ly * c;
         corners.push([cx, cy, Math.hypot(cx - x, cy - y)]);
@@ -1358,6 +1360,7 @@ function nearestCorners(
     corners.sort((p, q) => p[2] - q[2]);
     return [corners[0]![0], corners[0]![1], corners[1]![0], corners[1]![1]];
 }
+const outlineScratch: number[] = [];
 
 /** A ship's robots out on its hull: over every capital hull, under every fighter. */
 /**
