@@ -152,9 +152,13 @@ export class HullLayer {
         this.fighterShadows.container.addChild(this.fighterBarrels);
         this.fighterShadows.container.mask = this.hull.container;
         this.fighterShadows.container.filters = [this.fighterShade.filter];
+        // Only the ambient light reaches into a shadow, so a bevel there is neither lit nor dark.
+        const shaded = this.thickShadows.outline();
+        this.thinBevels.setMask({ mask: shaded, inverse: true });
         // Lowest first: each depth's shadows fall on what is drawn before them.
         this.container.addChild(
             this.thin.container,
+            shaded,
             this.thinBevels,
             this.thinScars.container,
             this.thinHoles.container,
@@ -485,6 +489,11 @@ export class BlockShadows {
         this.layer.addChild(this.graphics);
         this.layer.mask = under;
         this.layer.filters = [shade.filter];
+    }
+
+    /** The same shapes, drawn by another Graphics, as a mask. */
+    outline(): Graphics {
+        return new Graphics(this.graphics.context);
     }
 
     clear(): void {
