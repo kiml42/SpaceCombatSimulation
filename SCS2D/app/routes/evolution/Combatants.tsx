@@ -1,6 +1,7 @@
 import { styled } from "@linaria/react";
 import { useEffect, useState } from "react";
 import { drawCentred, formationSnapshot, kindSnapshot, type Picture } from "~/host/fleetPicture";
+import { showBigger } from "~/host/pictureZoom";
 import { easeScale, fitScale } from "~/render/camera";
 import { teamColour } from "~/render/canvas2d";
 import { Snapshot } from "~/sim/index";
@@ -356,10 +357,11 @@ export function Combatants({ rows, empty, picture, picked, onPick, onExport, owe
 
     const ranked = [...rows].sort((a, b) => (a.side ?? 0) - (b.side ?? 0) || b.fitness - a.fitness);
     const sides = [ranked.filter((row) => row.side !== 1), ranked.filter((row) => row.side === 1)];
+    // Each picture zooms in when clicked, rather than picking the row.
     const canvasSize = (width: number, height: number) => ({
         width: Math.round(width * ratio),
         height: Math.round(height * ratio),
-        style: { width: `${width}px`, height: `${height}px` },
+        style: { width: `${width}px`, height: `${height}px`, cursor: "zoom-in" },
     });
 
     const line = (row: Row, rank: number) => {
@@ -394,15 +396,31 @@ export function Combatants({ rows, empty, picture, picked, onPick, onExport, owe
                 <td className="formation">
                     <canvas
                         ref={held.formationRef}
-                        title={`${ships} ship${ships === 1 ? "" : "s"} in formation`}
+                        title={`${ships} ship${ships === 1 ? "" : "s"} in formation: click to see it bigger`}
                         {...canvasSize(FORMATION_WIDTH, FORMATION_HEIGHT)}
+                        onClick={(event) => {
+                            event.stopPropagation();
+                            showBigger(
+                                `${row.entrant.name}, in formation`,
+                                (into) => formationSnapshot(held.picture, into),
+                                held.picture.livery,
+                            );
+                        }}
                     />
                 </td>
                 <td className="made">
                     <div className="kinds" tabIndex={0}>
                         {held.picture.kinds.map((kind, i) => (
                             <div className="kind" key={kind.name}>
-                                <canvas ref={held.kindRefs[i]} {...canvasSize(TILE_WIDTH, TILE_HEIGHT)} />
+                                <canvas
+                                    ref={held.kindRefs[i]}
+                                    title={`${kind.name}: click to see it bigger`}
+                                    {...canvasSize(TILE_WIDTH, TILE_HEIGHT)}
+                                    onClick={(event) => {
+                                        event.stopPropagation();
+                                        showBigger(kind.name, (into) => kindSnapshot(kind, into), kind.livery);
+                                    }}
+                                />
                                 <span className="of" title={`${kind.count} × ${kind.name}`}>
                                     {/* No count on a lone ship: "×1" under one hull is noise. */}
                                     {kind.count > 1 && <b>{`×${kind.count} `}</b>}
