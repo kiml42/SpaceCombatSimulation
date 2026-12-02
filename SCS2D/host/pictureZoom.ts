@@ -44,6 +44,14 @@ export function showBigger(title: string, make: (into: Snapshot) => Snapshot, li
     });
     dialog.append(heading, canvas);
     dialog.addEventListener("click", () => dialog.close());
+    // Its keys are its own: Escape closes it and nothing else, as the pause menu's dialog does.
+    dialog.addEventListener("keydown", (event) => {
+        event.stopPropagation();
+        if (event.key === "Escape") {
+            event.preventDefault();
+            dialog.close();
+        }
+    });
     dialog.addEventListener("close", () => dialog.remove());
     document.body.append(dialog);
     dialog.showModal();
