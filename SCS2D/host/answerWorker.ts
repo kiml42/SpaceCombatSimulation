@@ -1,4 +1,14 @@
-import { failureOf, measureLoop, searchLoop, searchPool, type JobPort, type MeasureMessage, type SearchInput } from "./answer.js";
+import {
+    failureOf,
+    measureLoop,
+    rankLoop,
+    searchLoop,
+    searchPool,
+    type JobPort,
+    type MeasureMessage,
+    type RankMessage,
+    type SearchInput,
+} from "./answer.js";
 
 /**
  * The worker the skirmish enemy's search runs in: started by one message, and
@@ -8,7 +18,7 @@ import { failureOf, measureLoop, searchLoop, searchPool, type JobPort, type Meas
  */
 
 const scope = self as unknown as {
-    onmessage: ((event: MessageEvent<(SearchInput & { ports?: MessagePort[] }) | MeasureMessage>) => void) | null;
+    onmessage: ((event: MessageEvent<(SearchInput & { ports?: MessagePort[] }) | MeasureMessage | RankMessage>) => void) | null;
     postMessage(message: unknown): void;
 };
 
@@ -29,6 +39,11 @@ scope.onmessage = (event) => {
         tick();
     };
     const data = event.data;
+    if ("rank" in data) {
+        let rank: (() => boolean) | null = null;
+        guarded(() => (rank ??= rankLoop(data, post))());
+        return;
+    }
     if ("measure" in data) {
         let measure: (() => boolean) | null = null;
         guarded(() => (measure ??= measureLoop(data, post))());
