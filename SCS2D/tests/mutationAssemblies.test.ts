@@ -201,7 +201,7 @@ function lineage(parent: Blueprint, seed: number, generations: number, until?: (
 function children(parent: Blueprint, seed: number, count: number): string[] {
     const rng = new Rng(seed);
     const edits: string[] = [];
-    const build = { move: 0, resize: 0, refit: 0, fittings: 0, tuning: 0, fighter: 0, shape: 0 };
+    const build = { move: 0, resize: 0, refit: 0, fittings: 0, tuning: 0, loadout: 0, fighter: 0, shape: 0 };
     const doctrine = { targeting: 0, approach: 0, escort: 0, avoidance: 0, gunnery: 0 };
     for (let i = 0; i < count; i++) {
         edits.push(...mutate(parent, rng, { structural: 1, build, doctrine }).edits);
