@@ -133,3 +133,36 @@ export const Failed: Story = {
         await expect(canvas.getByRole("button", { name: "Evolve my doctrine" })).toBeInTheDocument();
     },
 };
+
+/** Measured: the one change that matters, what the round was without it, and the rest folded away. */
+export const Measured: Story = {
+    render: () => (
+        <div style={{ width: "22rem" }}>
+            <EvolveDoctrine
+                running={false}
+                progress={{ generation: 6, wins: 0, seeds: 3 }}
+                changes={[
+                    {
+                        text: "Pushy: ramRadii 0 → 60",
+                        loss: -1.4,
+                        without: { winner: -1, reason: "time", seconds: 600, left: [0.55, 1] },
+                    },
+                ]}
+                folded={[{ text: "Pushy: hideRange 20 → 17.751" }, { text: "Tiny Torp: escortWeight 0 → 6.805" }]}
+                ranking={{ rounds: 14, left: 0, done: true }}
+                wins={false}
+                measuring={false}
+                reports={null}
+                onEvolve={() => {}}
+                onStop={() => {}}
+                onUse={() => {}}
+                onKeep={() => {}}
+            />
+        </div>
+    ),
+    play: async ({ canvas }) => {
+        await expect(canvas.getByText("1 of 3 changes matter to this round")).toBeInTheDocument();
+        await expect(canvas.getByText(/It does harm: without it, your fleet draws after 10 min 0 s/)).toBeInTheDocument();
+        await expect(canvas.getByText("2 made no difference to this round")).toBeInTheDocument();
+    },
+};
