@@ -112,6 +112,7 @@ export {
     shotMetal,
     shotCharge,
     moduleCentre,
+    massCentre,
     boxAngle,
     refitModule,
     moduleRadius,
