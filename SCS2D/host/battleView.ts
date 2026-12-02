@@ -10,7 +10,7 @@ import {
 } from "../sim/index.js";
 import { NO_TARGET, OrderCancelCondition } from "../sim/ships.js";
 import { Flashes } from "../render/flashes.js";
-import { AutoSpeed, easeSpeed, targetSpeed } from "./autoSpeed.js";
+import { AutoSpeed, easeSpeed, targetSpeed, type AutoView } from "./autoSpeed.js";
 import {
     ARCS_KEY,
     closeUps,
@@ -311,6 +311,7 @@ export function battleView(
     let running = false;
     let speed = 1;
     let auto: AutoSpeed | null = null;
+    const autoView: AutoView = { x: 0, y: 0, turn: 0, halfWidth: 0, halfHeight: 0 };
     let accumulator = 0;
     let last = 0;
     let lastSimTime = 0;
@@ -685,7 +686,15 @@ export function battleView(
         }
 
         if (running) {
-            if (auto !== null) speed = easeSpeed(speed, targetSpeed(auto.measure(battle)), elapsed);
+            if (auto !== null) {
+                // As last drawn: the frame about to be drawn is framed after the steps are taken.
+                autoView.x = camera.x;
+                autoView.y = camera.y;
+                autoView.turn = camera.turn ?? 0;
+                autoView.halfWidth = canvas.width / 2 / camera.scale;
+                autoView.halfHeight = canvas.height / 2 / camera.scale;
+                speed = easeSpeed(speed, targetSpeed(auto.measure(battle, camera.scale > 0 ? autoView : undefined)), elapsed);
+            }
             accumulator += elapsed * speed;
             let steps = 0;
             while (accumulator >= battle.dt && steps < MAX_STEPS_PER_FRAME) {
