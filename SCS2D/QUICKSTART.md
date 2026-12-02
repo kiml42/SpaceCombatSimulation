@@ -62,6 +62,11 @@ your upgrade card** offers a hand: each moves your limits, such as more metal, f
 ship, or room to deploy wider, and some trade one for another. What you pick lasts for the rest of the
 skirmish. The enemy draws cards of its own when its evolving stalls.
 
+You start with only some module kinds, your **starting modules**: Core, Engine and Hull gun, unless the
+setup screen says otherwise. An **unlock card** in a hand adds another kind, once you have the ones it
+needs, and the ship editor offers only what you have. The enemy has what its first fleet was built of, and
+whatever you unlock.
+
 ### After a win
 
 You may first **pick where to fight next**: each choice changes the battlefield of the next round. Then the
@@ -92,7 +97,7 @@ Drag a module to move it, drag its edges to resize it, and drag its knob to turn
 | Structural | Core, Structure, Tank, Hold | The core is the ship's brain. Tanks hold fuel, and holds hold the metal that guns load their rounds from. |
 | Power | Generator, Battery, Robot bay | Generators charge batteries. Beams draw on the batteries. Robots crawl the hull mending damage. |
 | Propulsion | Engine | Thrust. Turning comes from engines too, so place them with that in mind. |
-| Weapons | Turret, Beam turret, Hull gun, Hull beam | Turrets traverse. Hull weapons point wherever the ship points. Press **A** to see the firing arcs. |
+| Weapons | Turret, Beam turret, Hull gun, Hull beam, Rail gun, Plasma lance, Warhead | Turrets traverse. Hull weapons point wherever the ship points. Press **A** to see the firing arcs. A warhead blows itself apart when an enemy comes close. |
 | Docking | Claw, Pad, Port, Slipway | Drain wrecks, refuel fighters, share fuel and build ships in battle. |
 
 **What it works out to** shows mass, thrust, acceleration and firepower. **Problems** tells you what is wrong.
