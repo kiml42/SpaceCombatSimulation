@@ -109,6 +109,8 @@ export function CardHand({
         if (open && !element.open) element.showModal();
         if (!open && element.open) element.close();
     }, [open]);
+    // Gone with the cards, so it is not found open when they come back.
+    if (ids.length === 0 && open) setOpen(false);
     if (ids.length === 0) return <None id={id}>{empty}</None>;
     const label = `${ids.length} upgrade ${ids.length === 1 ? "card" : "cards"}`;
     return (
@@ -126,6 +128,8 @@ export function CardHand({
                     event.preventDefault();
                     setOpen(false);
                 }}
+                // However it was closed, so the deck can open it again.
+                onClose={() => setOpen(false)}
                 onKeyDown={(event) => event.stopPropagation()}
             >
                 <h2 id={heading}>{`${label} held`}</h2>
