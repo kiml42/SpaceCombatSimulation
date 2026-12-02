@@ -34,6 +34,11 @@ export const DOCTRINE_PRESETS: readonly DoctrinePreset[] = [
         approach: { standoffRadii: 10000, standoff: 0.95, tolerance: 0.05, fleeMargin: 2 },
     },
     {
+        name: "Beam",
+        hint: "Holds well out in its reach whatever the target's size: a beam needs no lead, so it loses nothing at range",
+        approach: { standoffRadii: 100 },
+    },
+    {
         name: "Knife fighter",
         hint: "Goes in close for sure hits, and circles so slow guns cannot track it",
         targeting: { proximityWeight: 150 },
