@@ -110,6 +110,11 @@ export function SkirmishCardHelp({ open, onClose }: SkirmishHelpProps) {
                 <li>Most raise one: more metal, fuel or build time, another ship, or room to deploy wider. Some trade one for another.</li>
                 <li>Each card you pick adds to those before it.</li>
                 <li>
+                    Earning a hand also lets you <strong>Evolve my doctrine</strong> for the rest of the round: your fleet's doctrine and
+                    load-out are bred against this enemy until a version wins, which you can use or not. How your ships are built does not
+                    change.
+                </li>
+                <li>
                     <strong>Continue watching</strong> puts the choice off to see the battle out. The hand waits, and you pick before you
                     fight again.
                 </li>
