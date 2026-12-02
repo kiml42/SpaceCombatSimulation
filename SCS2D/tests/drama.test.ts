@@ -51,6 +51,19 @@ describe("big moments on the battle view", () => {
         expect(drama.holding(510)).toBe(false);
     });
 
+    it("holds again only once the battle has run on a while, however often cores go out", () => {
+        const drama = new Drama();
+        drama.watch(shown(1, 2), 0);
+        drama.watch(shown(2, 1), 100);
+        expect(drama.holding(150)).toBe(true);
+        drama.watch(shown(3, 2), 300);
+        drama.watch(shown(4, 1), 320);
+        expect(drama.holding(330)).toBe(false);
+        drama.watch(shown(5, 2), 3000);
+        drama.watch(shown(6, 1), 3016);
+        expect(drama.holding(3030)).toBe(true);
+    });
+
     it("does nothing switched off", () => {
         const drama = new Drama();
         drama.on = false;

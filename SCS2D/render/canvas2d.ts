@@ -320,7 +320,8 @@ function flickered(body: number, m: number, lit: boolean): boolean {
     }
     if (was.lit) {
         was.lit = false;
-        was.at = drawnAt;
+        // Last seen lit long ago, as across a seek: it went out unseen, so it does not flicker now.
+        was.at = drawnAt - was.at < FLICKER_SECONDS ? drawnAt : drawnAt - FLICKER_SECONDS;
     }
     const since = drawnAt - was.at;
     if (!coreFlicker.on || !(since < FLICKER_SECONDS)) return false;

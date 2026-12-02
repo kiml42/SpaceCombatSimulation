@@ -11,6 +11,8 @@ import type { Camera } from "./camera.js";
 
 /** How long a core going out holds the battle, ms of the wall clock. */
 const HOLD_MS = 120;
+/** The least time between holds, ms, so a battle losing cores every frame still runs at its speed. */
+const HOLD_GAP_MS = 2000;
 /** The least energy a blast shakes the view for, J: about a heavy shell's hit. */
 const BIG_BLAST = 20e6;
 /** A blast's reach, m, per cube root of its energy in J: 20 MJ reaches about 5 m, a gigajoule 20 m. */
@@ -22,7 +24,7 @@ const SHAKE_FADE_MS = 250;
 export class Drama {
     /** Whether the player wants it; `active` also asks the browser. */
     on = true;
-    private holdUntil = 0;
+    private holdUntil = -Infinity;
     private shake = 0;
     private shookAt = 0;
     private time = -1;
@@ -59,7 +61,8 @@ export class Drama {
             const ship = snapshot.ships[i]!;
             const working = ship.coresWorking === undefined ? ship.currentStructure.cores.length : ship.coresWorking.filter(Boolean).length;
             const was = this.cores.get(ship.body);
-            if (fresh && was !== undefined && working < was && this.active) this.holdUntil = now + HOLD_MS;
+            if (fresh && was !== undefined && working < was && this.active && now >= this.holdUntil + HOLD_GAP_MS)
+                this.holdUntil = now + HOLD_MS;
             this.cores.set(ship.body, working);
         }
     }

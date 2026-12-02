@@ -777,7 +777,7 @@ export function battleView(
         const insets = closeUps(view, camera, canvas.width, canvas.height, selected, ratio, tiles);
         if (pixi !== null) {
             drawCloseUps(into, view, insets, selected, ratio, flashes, arcs, teamShots, marked);
-            drawTargetRange(into, view, camera, canvas.width, canvas.height, selected, insets, ratio);
+            drawTargetRange(into, view, seen, canvas.width, canvas.height, selected, insets, ratio);
             layer.end();
         }
         shownStrips = tiles;
