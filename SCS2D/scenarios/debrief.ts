@@ -1,0 +1,178 @@
+import { NEUTRAL_TEAM, TurretState } from "../sim/index.js";
+import type { Battle } from "./types.js";
+
+/**
+ * What a side's ships did in a battle and had done to them, for a debrief
+ * after it: each gun's shots, hits and damage, where each ship was hit, and
+ * the one finding most worth acting on. Followed step by step, only read.
+ */
+
+/**
+ * What one ship's guns did. A round is credited to the ship that fired it rather
+ * than to its gun, so hits and damage are the ship's, and only shots each gun's.
+ */
+export interface GunRecord {
+    /** The ship, as "Corvette 2". */
+    readonly ship: string;
+    /** Each gun, as its kind, and the times it fired: a volley or a beam's pulse counts once. */
+    readonly guns: readonly { readonly gun: string; readonly shots: number }[];
+    readonly shots: number;
+    /** Steps it did damage on to another side's ship: about how many of its shots landed. */
+    readonly hits: number;
+    /** Damage it did to other sides' ships, J. */
+    readonly damage: number;
+}
+
+export interface HitRecord {
+    readonly ship: string;
+    /** Damage it took from other sides, J. */
+    readonly taken: number;
+    /** How much of that landed on its fore half, its aft half, and on modules within a fifth of its radius of its middle, 0 to 1. */
+    readonly fore: number;
+    readonly aft: number;
+}
+
+export interface Debrief {
+    readonly guns: readonly GunRecord[];
+    readonly hits: readonly HitRecord[];
+    /** The one thing most worth changing, as a sentence, or null where nothing stands out. */
+    readonly finding: string | null;
+}
+
+/** A share of a ship's damage that, landing on one half, is worth a finding. */
+const LOPSIDED = 0.65;
+/** A hit rate below which a gun that fired enough is worth a finding. */
+const POOR_AIM = 0.15;
+/** Shots a gun must have fired before its hit rate says anything. */
+const ENOUGH_SHOTS = 8;
+
+interface Gunner {
+    shots: number[];
+    hits: number;
+    damage: number;
+    lastHit: number;
+}
+
+interface Hull {
+    taken: number;
+    fore: number;
+    aft: number;
+}
+
+export class GunTally {
+    private readonly gunners = new Map<number, Gunner>();
+    private readonly hulls = new Map<number, Hull>();
+    private readonly names = new Map<number, string>();
+    private readonly states = new Map<string, number>();
+
+    constructor(private readonly team: number) {}
+
+    observe(battle: Battle): void {
+        const { ships, credit, world } = battle;
+        const step = world.tick;
+        for (let i = 0; i < ships.highWater; i++) {
+            if (ships.teamOf(i) !== this.team || !ships.isAlive(i)) continue;
+            const design = ships.designs[i] ?? null;
+            const states = ships.turretStates[i];
+            if (design === null || states === undefined) continue;
+            if (!this.names.has(i)) this.names.set(i, `${design.name} ${ships.nameOf(i)}`);
+            for (let t = 0; t < design.turrets.length; t++) {
+                const key = `${i}:${t}`;
+                const now = states[t] ?? TurretState.Idle;
+                const was = this.states.get(key) ?? TurretState.Idle;
+                if (was === TurretState.Idle && now !== TurretState.Idle) {
+                    const shots = this.gunner(i).shots;
+                    shots[t] = (shots[t] ?? 0) + 1;
+                }
+                this.states.set(key, now);
+            }
+        }
+        for (let h = 0; h < credit.count; h++) {
+            const attacker = ships.attackerOf(credit, h);
+            const victim = ships.pilotAt(credit.victim[h]!, credit.module[h]!);
+            if (attacker < 0 || victim < 0) continue;
+            const from = ships.teamOf(attacker);
+            const to = ships.teamOf(victim);
+            if (from === to || to === NEUTRAL_TEAM) continue;
+            const energy = credit.energy[h]!;
+            // A gun's, not a ram's, which credits the module it hit with.
+            if (from === this.team && credit.attackerModule[h]! < 0) {
+                const gunner = this.gunner(attacker);
+                gunner.damage += energy;
+                // A round crossing several modules in a step is one hit.
+                if (gunner.lastHit !== step) gunner.hits++;
+                gunner.lastHit = step;
+            }
+            if (to === this.team) {
+                const design = ships.designs[victim] ?? null;
+                const module = design?.modules[credit.module[h]!];
+                let hull = this.hulls.get(victim);
+                if (hull === undefined) this.hulls.set(victim, (hull = { taken: 0, fore: 0, aft: 0 }));
+                hull.taken += energy;
+                if (module !== undefined && design !== null && design.radius > 0) {
+                    if (module.x > 0) hull.fore += energy;
+                    else hull.aft += energy;
+                }
+            }
+        }
+    }
+
+    private gunner(ship: number): Gunner {
+        let gunner = this.gunners.get(ship);
+        if (gunner === undefined) this.gunners.set(ship, (gunner = { shots: [], hits: 0, damage: 0, lastHit: -1 }));
+        return gunner;
+    }
+
+    report(battle: Battle): Debrief {
+        const { ships } = battle;
+        const name = (i: number): string => this.names.get(i) ?? `Ship ${i}`;
+        const guns: GunRecord[] = [...this.gunners]
+            .map(([ship, gunner]) => {
+                const design = ships.designs[ship] ?? null;
+                const each = gunner.shots.flatMap((shots, t) => {
+                    const kind = design?.modules[design.turrets[t]?.module ?? -1]?.spec.kind ?? "gun";
+                    return shots > 0 ? [{ gun: KIND_WORDS[kind] ?? kind, shots }] : [];
+                });
+                const shots = each.reduce((sum, gun) => sum + gun.shots, 0);
+                return { ship: name(ship), guns: each, shots, hits: gunner.hits, damage: gunner.damage };
+            })
+            .filter((record) => record.shots > 0 || record.damage > 0)
+            .sort((a, b) => b.damage - a.damage);
+        const hits: HitRecord[] = [...this.hulls]
+            .map(([ship, hull]) => ({
+                ship: name(ship),
+                taken: hull.taken,
+                fore: hull.taken > 0 ? hull.fore / hull.taken : 0,
+                aft: hull.taken > 0 ? hull.aft / hull.taken : 0,
+            }))
+            .sort((a, b) => b.taken - a.taken);
+        return { guns, hits, finding: finding(guns, hits) };
+    }
+}
+
+const KIND_WORDS: Readonly<Record<string, string>> = {
+    hullGun: "hull gun",
+    hullBeam: "hull beam",
+    railGun: "rail gun",
+    plasmaLance: "plasma lance",
+    beamTurret: "beam turret",
+    turret: "turret",
+};
+
+/** The one finding most worth acting on: a lopsided hammering, else a gun that mostly missed. */
+function finding(guns: readonly GunRecord[], hits: readonly HitRecord[]): string | null {
+    const worst = hits[0];
+    if (worst !== undefined && worst.taken > 0) {
+        if (worst.aft >= LOPSIDED)
+            return `${percent(worst.aft)} of the damage to your ${worst.ship} landed on its aft half: armour it there, or keep it facing what it fights.`;
+        if (worst.fore >= LOPSIDED)
+            return `${percent(worst.fore)} of the damage to your ${worst.ship} landed on its fore half: armour its bow.`;
+    }
+    const missing = guns.filter((gun) => gun.shots >= ENOUGH_SHOTS && gun.hits / gun.shots < POOR_AIM).sort((a, b) => b.shots - a.shots)[0];
+    if (missing !== undefined) {
+        return `Your ${missing.ship} hit with about ${percent(missing.hits / missing.shots)} of its ${missing.shots} shots: fight closer, or give it a faster round.`;
+    }
+    return null;
+}
+
+const percent = (share: number): string => `${Math.round(share * 100)}%`;
