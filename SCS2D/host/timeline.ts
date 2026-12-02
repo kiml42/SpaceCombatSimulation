@@ -29,7 +29,7 @@ export interface TimelineActions {
 
 export interface Timeline {
     /** Show a history; `leading` if its newest row is only the enemy leading a generation still being fought. */
-    show(history: History, leading?: boolean): void;
+    show(history: History, leading?: boolean, line?: string): void;
 }
 
 export function timeline(box: HTMLElement, actions: TimelineActions): Timeline {
@@ -40,6 +40,8 @@ export function timeline(box: HTMLElement, actions: TimelineActions): Timeline {
     let history: History | null = null;
     /** The row of the enemy leading a generation still being fought, drawn without a stamp. */
     let leadingRow: MatchRow | null = null;
+    /** The enemy's line, where the skirmish names it. */
+    let line: string | undefined;
 
     const picture = (id: string, fleet: Fleet): Picture => {
         let held = pictures.get(id);
@@ -78,12 +80,12 @@ export function timeline(box: HTMLElement, actions: TimelineActions): Timeline {
         swatch.className = "swatch";
         const fleets = [row.player, row.enemy].map((each) => (history === null ? null : fleetOf(history, each)));
         swatch.style.background = teamColour(which, sidesOf(fleets.map((fleet) => fleet?.livery)));
-        const line = lineName(history?.rows[0]?.seed ?? row.seed);
+        const lineIs = line ?? lineName(history?.rows[0]?.seed ?? row.seed);
         // An answer is a new enemy of the line, bred from the one before.
         const title =
             which === 0
                 ? `Your fleet v${row.playerVersion}`
-                : `${enemyTitle(line, row.enemyVersion)}${row.kind === "answer" && row.enemyVersion > 1 ? `, bred from ${enemyTitle(line, row.enemyVersion - 1)}` : ""}`;
+                : `${enemyTitle(lineIs, row.enemyVersion)}${row.kind === "answer" && row.enemyVersion > 1 ? `, bred from ${enemyTitle(lineIs, row.enemyVersion - 1)}` : ""}`;
         const label = document.createElement("b");
         label.textContent = title;
         const named = document.createElement("span");
@@ -233,8 +235,9 @@ export function timeline(box: HTMLElement, actions: TimelineActions): Timeline {
     };
 
     return {
-        show(next, leading = false) {
+        show(next, leading = false, named) {
             history = next;
+            line = named;
             leadingRow = leading ? (next.rows[next.rows.length - 1] ?? null) : null;
             box.replaceChildren();
             const rows = next.rows;

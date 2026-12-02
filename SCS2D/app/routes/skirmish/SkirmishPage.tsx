@@ -819,7 +819,7 @@ export function SkirmishPage() {
                     i === 0
                         ? "You"
                         : mode.current === "round" || mode.current === "answer"
-                          ? enemyTitle(lineName(history.rows[0]?.seed ?? skirmish.seed), history.enemyVersion)
+                          ? enemyTitle(skirmish.line ?? lineName(history.rows[0]?.seed ?? skirmish.seed), history.enemyVersion)
                           : (now.setup.fleets[i]?.name ?? "Enemy"),
                 colour: teamColour(i, sidesOf(now.liveries)),
                 ships: `${counts[i]!.ships}/${start.ships} ships · ${counts[i]!.armed} armed · ${Math.round(start.mass > 0 ? (1 - counts[i]!.mass / start.mass) * 100 : 0)}% of mass lost`,
@@ -935,6 +935,7 @@ export function SkirmishPage() {
     const timeline = (
         <Timeline
             history={history}
+            {...(skirmish?.line === undefined ? {} : { line: skirmish.line })}
             leading={leading}
             wide={wideHistory}
             watch={(row, player, enemy) => replay(row.round, row.seed, player, enemy, row.orders)}
