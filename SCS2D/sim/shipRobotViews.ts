@@ -145,14 +145,17 @@ export function robotViews(ships: Ships, i: number, out: number[]): void {
 export function robotPlace(ships: Ships, design: ShipDesign, robots: Robot[], r: number): number {
     const robot = robots[r]!;
     const here = design.modules[robot.at]!;
-    spotFor(ships, design, robot.at, robots, r);
+    const path = robot.path;
+    const walking = path !== null && robot.leg < path.length - 1;
+    // Only passing over the module it is on, or the next, it keeps to the way through rather than its spot there.
+    if (!walking || robot.leg === 0 || !passSpot(ships, design, path, robot.leg, robot.tag)) spotFor(ships, design, robot.at, robots, r);
     const fromX = ships.spotX;
     const fromY = ships.spotY;
-    const path = robot.path;
-    if (path !== null && robot.leg < path.length - 1) {
+    if (walking) {
         const next = path[robot.leg + 1]!;
         const there = design.modules[next]!;
-        spotFor(ships, design, next, robots, r);
+        if (robot.leg + 1 === path.length - 1 || !passSpot(ships, design, path, robot.leg + 1, robot.tag))
+            spotFor(ships, design, next, robots, r);
         const leg = legLength(design, path, robot.leg);
         const t = leg > 0 ? min(1, robot.along / leg) : 0;
         const toX = there.x + ships.spotX - here.x;
@@ -180,6 +183,28 @@ export function robotPlace(ships: Ships, design: ShipDesign, robots: Robot[], r:
     ships.robotDy = fromY;
     // Facing in to the middle of the module it is working on.
     return atan2(-fromY, -fromX);
+}
+
+/** How far from the straight way through a robot passing over a module strays, as a share of its spot there. */
+const ROBOT_PASS_SPREAD = 0.2;
+
+/**
+ * Where robot `tag` crosses module `path[j]`, which it only passes over on its
+ * way from `path[j - 1]` to `path[j + 1]`, from the module's middle, into
+ * `spotX` and `spotY`: halfway between where it comes in and where it goes
+ * out, strayed from by a little of its own spot so a file of robots does not
+ * walk in one another's steps. False where either way across is not a face.
+ */
+export function passSpot(ships: Ships, design: ShipDesign, path: Int32Array, j: number, tag: number): boolean {
+    const m = path[j]!;
+    const into = doorBetween(design, path[j - 1]!, m);
+    const out = doorBetween(design, m, path[j + 1]!);
+    if (into === null || out === null) return false;
+    spotOn(ships, design, m, tag);
+    const module = design.modules[m]!;
+    ships.spotX = (into[0] + out[0]) / 2 - module.x + ROBOT_PASS_SPREAD * ships.spotX;
+    ships.spotY = (into[1] + out[1]) / 2 - module.y + ROBOT_PASS_SPREAD * ships.spotY;
+    return true;
 }
 
 /**
