@@ -1259,9 +1259,104 @@ function drawHull(
         fx?.flat();
         ctx.restore();
     }
+    if (!fighters) drawSlipwayArms(ctx, ship, metresToPx);
     // Over the hull, since fighters come in over it.
     if (whole && arcs !== "none") drawApproaches(ctx, ship, metresToPx);
     ctx.restore();
+}
+
+/** A slipway's arms: how thick, as a share of the slipway's smaller side, and how far out its elbow bends, as a share of its reach. */
+const ARM_WIDTH = 0.08;
+const ARM_ELBOW = 0.25;
+/** How thin on screen an arm may be before it is not drawn, CSS pixels. */
+const MIN_ARM_PX = 0.75;
+const ARM_COLOUR = "#3a3f47";
+const ARM_JOINT = "#6b7280";
+
+/**
+ * Two arms from each slipway's face to the ship it is building, gripping it
+ * either side where the slipway holds it (`Seam.dock`): only to show how a
+ * ship half built stays put, since the weld is what holds it. In the ship's
+ * own frame, as `drawHull` has it.
+ */
+function drawSlipwayArms(ctx: CanvasRenderingContext2D, ship: ShipView, metresToPx: number): void {
+    const design = ship.currentStructure;
+    for (const seam of design.seams ?? []) {
+        if (seam.dock !== "slipway") continue;
+        // Drawn with the slipway, whichever ship it is building draws what it holds.
+        if (ship.drawn?.[seam.a] === false) continue;
+        const slipway = design.modules[seam.a]!;
+        const held = design.modules[seam.b]!;
+        const thick = ARM_WIDTH * Math.min(slipway.spec.length, slipway.spec.width);
+        if (thick * metresToPx < MIN_ARM_PX) continue;
+        // From the slipway's two corners nearest the ship round to the far corners of the module it holds, clamping it.
+        const ax = held.x - slipway.x;
+        const ay = held.y - slipway.y;
+        const span = Math.hypot(ax, ay);
+        if (!(span > 0)) continue;
+        const shoulders = nearestCorners(slipway, held.x, held.y);
+        // Its far corners, so each arm closes round the module from outside it.
+        const hands = nearestCorners(held, 2 * held.x - slipway.x, 2 * held.y - slipway.y);
+        const side = (x: number, y: number): number => (x - slipway.x) * -ay + (y - slipway.y) * ax;
+        if (side(shoulders[0]!, shoulders[1]!) * side(hands[0]!, hands[1]!) < 0) {
+            hands.push(hands.shift()!, hands.shift()!);
+        }
+        ctx.save();
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        for (let k = 0; k < 4; k += 2) {
+            const sx = shoulders[k]!;
+            const sy = shoulders[k + 1]!;
+            const hx = hands[k]!;
+            const hy = hands[k + 1]!;
+            // The elbow bent out, away from the line between them.
+            const out = (side(sx, sy) >= 0 ? 1 : -1) * ARM_ELBOW * Math.hypot(hx - sx, hy - sy);
+            const mx = (sx + hx) / 2 + (-ay / span) * out;
+            const my = (sy + hy) / 2 + (ax / span) * out;
+            ctx.strokeStyle = ARM_COLOUR;
+            ctx.lineWidth = thick;
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(mx, my);
+            ctx.lineTo(hx, hy);
+            ctx.stroke();
+            ctx.fillStyle = ARM_JOINT;
+            for (const [jx, jy] of [
+                [sx, sy],
+                [mx, my],
+            ] as const) {
+                ctx.beginPath();
+                ctx.arc(jx, jy, thick * 0.75, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+        ctx.restore();
+    }
+}
+
+/** The two corners of module `m`'s box nearest (`x`, `y`), in its ship's frame, as [x0, y0, x1, y1]. */
+function nearestCorners(
+    m: { readonly x: number; readonly y: number; readonly angle: number; readonly spec: ModuleSpec },
+    x: number,
+    y: number,
+): number[] {
+    const c = Math.cos(m.angle);
+    const s = Math.sin(m.angle);
+    const corners: [number, number, number][] = [];
+    for (const [u, v] of [
+        [1, 1],
+        [1, -1],
+        [-1, -1],
+        [-1, 1],
+    ] as const) {
+        const lx = (u * m.spec.length) / 2;
+        const ly = (v * m.spec.width) / 2;
+        const cx = m.x + lx * c - ly * s;
+        const cy = m.y + lx * s + ly * c;
+        corners.push([cx, cy, Math.hypot(cx - x, cy - y)]);
+    }
+    corners.sort((p, q) => p[2] - q[2]);
+    return [corners[0]![0], corners[0]![1], corners[1]![0], corners[1]![1]];
 }
 
 /** A ship's robots out on its hull: over every capital hull, under every fighter. */
