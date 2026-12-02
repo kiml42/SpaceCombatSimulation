@@ -22,6 +22,8 @@ import {
     ORDERED_FIELDS,
     POSITIVE_FIELDS,
     SHIP_TARGETING_FIELDS,
+    SWITCH_FIELDS,
+    switchedOff,
     TARGETING_FIELDS,
     toDoctrine,
     type Doctrine,
@@ -1165,7 +1167,7 @@ function renumber(knob: NumberKnob, draft: Draft, rng: Rng, bounds: MutationLimi
     const width = bounds.magnitude * numberWeight(knob, bounds);
     if (!(width > 0)) return null;
     const jitter: Jitter = (scale) => drift(rng, bounds, width * scale);
-    if (knob.at === "doctrine") return turnDoctrine(draft, knob.half, knob.field, jitter);
+    if (knob.at === "doctrine") return turnDoctrine(draft, knob.half, knob.field, jitter, rng);
     // A module's own number is checked against the module at once, which is
     // cheap, so it is not left to fail the whole batch.
     const spec = knob.site.spec;
@@ -1277,16 +1279,19 @@ const STEP_SCALE: Readonly<Record<string, number>> = {
 };
 
 /**
- * Fields where zero or less switches something off, and what a draw on one
- * that is off jumps it to, in its own units, give or take the usual drift. A
- * nudge from zero is too small to make the behaviour show, so every version
- * scores the same and selection cannot find it: a rammer bred without
- * `ramRadii` loses each match on the first step, for want of any attack.
+ * What a switch field (`SWITCH_FIELDS`) is set to when a draw turns it on, in
+ * its own units, give or take the usual drift. A nudge up from off is too small
+ * to make the behaviour show, so every version would score the same and
+ * selection could not find it; and a nudge down from on would almost never
+ * reach off, so a lineage could not change its mind.
  */
-const SWITCH_ON: Readonly<Record<string, number>> = {
+export const SWITCH_ON: Readonly<Record<string, number>> = {
     // The Corvette's: ram what comes within sixty of its own radii.
     ramRadii: 60,
 };
+
+/** The chance a draw on a switch field flips it, on to off or off to on, rather than nudging it. */
+export const SWITCH_CHANCE = 0.25;
 
 /**
  * Perturb a doctrine number.
@@ -1298,13 +1303,22 @@ const SWITCH_ON: Readonly<Record<string, number>> = {
  * this entirely" is a setting a lineage should be able to change its mind
  * about.
  */
-function turnDoctrine(draft: Draft, half: "targeting" | "approach", field: string, jitter: Jitter): string | null {
+function turnDoctrine(draft: Draft, half: "targeting" | "approach", field: string, jitter: Jitter, rng: Rng): string | null {
     const held = draft.doctrine[half];
     const reference = (DEFAULT_DOCTRINE[half] as unknown as Record<string, number>)[field]!;
     const scale = max(abs(held[field]!), abs(reference), STEP_SCALE[field] ?? 0) || TYPICAL[half];
     const was = held[field]!;
-    const on = SWITCH_ON[field];
-    let now = on !== undefined && was <= 0 ? on * (1 + abs(jitter(1))) : was + jitter(scale);
+    const toggle = SWITCH_FIELDS[field];
+    let now: number;
+    if (toggle === undefined) now = was + jitter(scale);
+    else if (rng.chance(SWITCH_CHANCE)) {
+        now = switchedOff(field, was) ? SWITCH_ON[field]! * (1 + abs(jitter(1))) : toggle.off;
+    } else {
+        // Off stays off, and on only drifts, never across into off: switching is the flip's to do.
+        if (switchedOff(field, was)) return null;
+        now = was + jitter(scale);
+        if (switchedOff(field, now)) return null;
+    }
     // Some fields are a size or a distance rather than a weight, and none of
     // those means anything at or below zero. Which they are is the doctrine's
     // own business, not this file's: a rule copied here would be a second

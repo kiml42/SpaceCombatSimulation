@@ -974,6 +974,21 @@ export const APPROACH_FIELDS: readonly (keyof Approach)[] = [
     "chargeReserve",
 ];
 
+/**
+ * Fields whose value at or below a point switches what they govern off,
+ * whatever their size above it: `ramRadii` at zero or less never rams. A switch
+ * is a decision as well as a number, which is how evolution treats it.
+ */
+export const SWITCH_FIELDS: Readonly<Record<string, { readonly off: number }>> = {
+    ramRadii: { off: 0 },
+};
+
+/** Whether a switch field's value has it off. */
+export function switchedOff(field: string, value: number): boolean {
+    const off = SWITCH_FIELDS[field]?.off;
+    return off !== undefined && value <= off;
+}
+
 /** Fields that mean nothing below zero, though zero itself is a setting. */
 export const NON_NEGATIVE_FIELDS: readonly string[] = [
     "escortCrowding",
