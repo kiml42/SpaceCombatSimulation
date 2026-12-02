@@ -371,8 +371,11 @@ export function EvolutionPage() {
         viewing.seek(at);
         const timer = window.setInterval(() => {
             at++;
-            if (at >= timeline(driver.run).length) setLapsing(false);
-            else viewing.seek(at);
+            if (at >= timeline(driver.run).length) {
+                // Back to following the newest, as before it started, rather than held on the last closed generation.
+                setShown(-1);
+                setLapsing(false);
+            } else viewing.seek(at);
         }, LAPSE_MS);
         return () => window.clearInterval(timer);
     }, [lapsing, viewing, driver]);
@@ -427,6 +430,8 @@ export function EvolutionPage() {
 
     const setMode = (next: "fleet" | "battle"): void => {
         setModeState(next);
+        // Its button is only in the fleet view.
+        setLapsing(false);
         if (next === "fleet") viewing.stop();
     };
 
