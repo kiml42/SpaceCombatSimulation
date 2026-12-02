@@ -14,6 +14,7 @@ import { AutoSpeed, easeSpeed, targetSpeed } from "./autoSpeed.js";
 import {
     ARCS_KEY,
     closeUps,
+    coreFlicker,
     draw,
     drawCloseUps,
     drawFleetStrips,
@@ -46,6 +47,7 @@ import {
 import { boxed, clicked, sameDesign, shipViewAt, sideOf, stillThere, viewOf, wholeSide } from "../render/picking.js";
 import type { Command, Held, Logged, Order } from "../scenarios/commands.js";
 import type { Battle } from "../scenarios/types.js";
+import { Drama } from "../render/drama.js";
 import { Rewind } from "../scenarios/rewind.js";
 import { viewGestures } from "./viewGestures.js";
 import { DEFAULT_LIGHT } from "../render/light.js";
@@ -116,7 +118,7 @@ function pickedBounds(view: Snapshot, picked: readonly number[]): Bounds | null 
 const FPS_WINDOW_MS = 500;
 
 /** What a battle view draws besides the battle, set from its page's menu or by key. */
-export type Look = Pick<ViewSettings, "arcs" | "teamShots" | "strips"> & { parts: MotionParts };
+export type Look = Pick<ViewSettings, "arcs" | "teamShots" | "strips"> & { parts: MotionParts; drama: boolean };
 
 export interface BattleView {
     /**
@@ -309,6 +311,13 @@ export function battleView(
     let flashesAt = 0;
     let arcs: Arcs = "none";
     let teamShots = false;
+    /** Big moments held and shaken for (`render/drama.ts`). */
+    const drama = new Drama();
+    /** The camera as the battle is drawn through it at `now` ms: shaken, for a big blast. */
+    const shaken = (now: number): Camera => {
+        const { x, y } = drama.offset(now);
+        return x === 0 && y === 0 ? camera : { ...camera, x: camera.x + x / camera.scale, y: camera.y - y / camera.scale };
+    };
     let strips = true;
     let parts: MotionParts = ALL_PARTS;
     /** What was last drawn over the view, for a tap to find. */
@@ -324,7 +333,7 @@ export function battleView(
     const remember = (): void => {
         if (kept === null) return;
         // Over what is kept now, whose speed the page may have changed since.
-        kept.settings = { ...loadView(kept.page, kept.settings), arcs, teamShots, strips, parts };
+        kept.settings = { ...loadView(kept.page, kept.settings), arcs, teamShots, strips, parts, drama: drama.on };
         saveView(kept.page, kept.settings);
     };
 
@@ -666,7 +675,7 @@ export function battleView(
             accumulator = 0;
         }
 
-        if (running) {
+        if (running && !drama.holding(now)) {
             if (auto !== null) speed = easeSpeed(speed, targetSpeed(auto.measure(battle)), elapsed);
             accumulator += elapsed * speed;
             let steps = 0;
@@ -679,7 +688,15 @@ export function battleView(
             if (steps === MAX_STEPS_PER_FRAME) accumulator = 0;
         }
 
-        const view = capture(snapshot, battle.world, battle.ships, battle.projectiles, battle.beams, battle.wells, battle.impacts.log);
+        // The big blasts of the steps just taken, before the snapshot takes them for flashes.
+        const log = battle.impacts.log;
+        if (!jumped) {
+            const ratio = window.devicePixelRatio || 1;
+            for (let k = 0; k < log.count; k++)
+                drama.blast(log.x[k]!, log.y[k]!, log.energy[k]!, camera, canvas.width, canvas.height, ratio, now);
+        }
+        const view = capture(snapshot, battle.world, battle.ships, battle.projectiles, battle.beams, battle.wells, log);
+        drama.watch(view, now);
         const simDt = !jumped && view.time > lastSimTime ? view.time - lastSimTime : 0;
         lastSimTime = view.time;
 
@@ -733,14 +750,16 @@ export function battleView(
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         // Nothing until Pixi has started.
-        const pixi = layer.ready ? layer.begin(view, camera, canvas.width, canvas.height, battle.light) : null;
+        coreFlicker.on = drama.active;
+        const seen = shaken(now);
+        const pixi = layer.ready ? layer.begin(view, seen, canvas.width, canvas.height, battle.light) : null;
         // Pixi's context draws as a canvas does (render/pixiCanvas.ts).
         const into = pixi as unknown as CanvasRenderingContext2D;
         if (pixi !== null)
             draw(
                 into,
                 view,
-                camera,
+                seen,
                 canvas.width,
                 canvas.height,
                 flashes,
@@ -910,21 +929,23 @@ export function battleView(
             framePicked = true;
         },
         keepView(page, defaults) {
-            const settings = loadView(page, defaults ?? { arcs, teamShots, strips, parts, speed });
+            const settings = loadView(page, defaults ?? { arcs, teamShots, strips, parts, speed, drama: drama.on });
             kept = { page, settings };
             arcs = settings.arcs;
             teamShots = settings.teamShots;
             strips = settings.strips;
             parts = settings.parts ?? ALL_PARTS;
+            drama.on = settings.drama ?? true;
         },
         get look() {
-            return { arcs, teamShots, strips, parts };
+            return { arcs, teamShots, strips, parts, drama: drama.on };
         },
         setLook(next) {
             arcs = next.arcs ?? arcs;
             teamShots = next.teamShots ?? teamShots;
             strips = next.strips ?? strips;
             parts = next.parts ?? parts;
+            drama.on = next.drama ?? drama.on;
             remember();
         },
         dispose() {
