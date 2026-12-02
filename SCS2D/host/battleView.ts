@@ -759,7 +759,8 @@ export function battleView(
                 parts,
             );
         if (pixi !== null && planning) {
-            const side = viewOf(view, picked[0] ?? -1)?.team ?? ownSide ?? 0;
+            // The player's own side where it has one: picking an enemy to look at does not change whose guns are a threat.
+            const side = ownSide ?? viewOf(view, picked[0] ?? -1)?.team ?? 0;
             const bodies = picked.map((i) => viewOf(view, i)?.body ?? -1);
             drawPlanning(into, view, camera, canvas.width, canvas.height, side, bodies, ratio);
         }

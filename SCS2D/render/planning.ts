@@ -4,7 +4,7 @@ import { markerOf, shipColours } from "./teams.js";
 
 /**
  * What a player planning while paused wants to see of the whole battle, over
- * it: where every enemy gun can reach, merged into one shaded area per side,
+ * it: where every enemy gun can reach, shaded the darker the more guns reach there,
  * a faint line from each ship to what it is fighting, and where each picked
  * ship will be over the next few seconds as it is flying now. Off unless
  * asked for (`PLANNING_KEY`), and drawn whatever the arcs are set to.
@@ -35,7 +35,7 @@ export function drawPlanning(
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 
-    // Each enemy side's reach, its guns' arcs as one path, filled once so overlaps do not stack.
+    // Each enemy side's reach: each gun's arc filled faintly, so where several overlap reads darker.
     const teams = new Set<number>();
     for (let i = 0; i < snapshot.shipCount; i++) {
         const ship = snapshot.ships[i]!;
@@ -49,7 +49,7 @@ export function drawPlanning(
         }
         const colour = markerOf(shipColours(team)).hull;
         ctx.fillStyle = colour;
-        ctx.globalAlpha = 0.08;
+        ctx.globalAlpha = 0.04;
         ctx.fill();
         ctx.strokeStyle = colour;
         ctx.globalAlpha = 0.3;
