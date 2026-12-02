@@ -22,7 +22,7 @@ import { DestinationPick } from "~/features/skirmish/DestinationPick";
 import { EarnedCard } from "~/features/skirmish/EarnedCard";
 import { EvolveDoctrine } from "~/features/skirmish/EvolveDoctrine";
 import { GenerationProgress } from "~/features/skirmish/GenerationProgress";
-import { tunedChanges } from "~/evolution/tune";
+import { changesBetween, rankChanges } from "~/evolution/tune";
 import { AbandonDialog } from "~/features/skirmish/AbandonDialog";
 import { download, downloadSkirmish, skirmishStatus, skirmishTitle } from "~/features/skirmish/skirmishFile";
 import { useSkirmish } from "~/features/skirmish/SkirmishProvider";
@@ -1300,7 +1300,7 @@ export function SkirmishPage() {
                                     changes={
                                         evolving.offer === null || evolving.from === null
                                             ? null
-                                            : tunedChanges(evolving.from, evolving.offer)
+                                            : rankChanges(changesBetween(evolving.from, evolving.offer), evolving.latest?.credit)
                                     }
                                     wins={(evolving.latest?.found ?? null) !== null}
                                     measuring={evolving.measuring}

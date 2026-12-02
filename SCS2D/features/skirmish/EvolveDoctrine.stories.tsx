@@ -3,7 +3,10 @@ import { useState } from "react";
 import { expect, userEvent } from "storybook/test";
 import { EvolveDoctrine } from "./EvolveDoctrine";
 
-const CHANGES = ["Corvette: approachSpeed 30 → 41.25", "Corvette, hullGun 1: fuse 0.04 → 0.035"];
+const CHANGES = [
+    { text: "Corvette: approachSpeed 30 → 41.25", note: "Higher did better in 9 of 10 tries." },
+    { text: "Corvette, hullGun 1: fuse 0.04 → 0.035" },
+];
 
 /** The tool through a search: started, stopped short, and its offer used. */
 function Evolving() {

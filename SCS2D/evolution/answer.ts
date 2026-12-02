@@ -157,6 +157,8 @@ export class EnemySearch {
     private handed = 0;
     // Pieces of the generation whose results are back.
     private given = 0;
+    /** Told of each generation as it is done: the version bred from first, then those bred from it. */
+    watch: ((standings: readonly Standing[]) => void) | null = null;
     private results: (JobResult | undefined)[] = [];
     private complete: boolean[] = [];
     // The piece being fought by `advance`.
@@ -365,6 +367,7 @@ export class EnemySearch {
 
     /** Every piece fought: the best that won the round is the answer, or else the best breeds the next. */
     private finishGeneration(): void {
+        this.watch?.(this.standings);
         let best = this.standings[0]!;
         for (const standing of this.standings) if (better(standing, best)) best = standing;
         this.best = best;

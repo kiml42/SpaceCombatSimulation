@@ -14,7 +14,7 @@ import {
 import { customBattle, tally, type CustomBattle } from "../scenarios/customBattle.js";
 import { Activity, type Decision } from "../scenarios/decision.js";
 import { roundBattle, type SkirmishSettings } from "../scenarios/skirmish.js";
-import { EnemySearch, share } from "./answer.js";
+import { EnemySearch, share, type Standing } from "./answer.js";
 import { MUTATION_FIELDS } from "./mutationFields.js";
 
 /**
@@ -65,34 +65,127 @@ export function tuneDoctrine(
     );
 }
 
+/** One number tuning changed: where it is, as a player reads it, and what it was and is. */
+export interface Change {
+    /** The same number in any version of the fleet, so credit can be matched to it. */
+    readonly key: string;
+    readonly text: string;
+    /** Which way it went: 1 up, -1 down. */
+    readonly direction: number;
+}
+
 /**
  * What tuning changed, a line a number, as a player reads it: the design, the
  * part if it is one ("turret 2"), the field, and what it was and is. Each side
  * is read with its defaults filled in, so a number only written out is not a
  * change.
  */
+export function changesBetween(before: Fleet, after: Fleet): Change[] {
+    const was = tunables(before);
+    const out: Change[] = [];
+    for (const [key, now] of tunables(after)) {
+        const old = was.get(key);
+        if (old === undefined || old.value === now.value) continue;
+        out.push({
+            key,
+            text: `${now.where}: ${now.field} ${shown(old.value)} → ${shown(now.value)}`,
+            direction: now.value > old.value ? 1 : -1,
+        });
+    }
+    return out;
+}
+
+/** What tuning changed, a line a number. */
 export function tunedChanges(before: Fleet, after: Fleet): string[] {
-    const out: string[] = [];
-    const compare = (where: string, was: Readonly<Record<string, number>>, now: Readonly<Record<string, number>>): void => {
-        for (const field of Object.keys(now)) {
-            if (was[field] !== now[field]) out.push(`${where}: ${field} ${shown(was[field])} → ${shown(now[field])}`);
-        }
+    return changesBetween(before, after).map((change) => change.text);
+}
+
+/** Every number tuning may change in a fleet, by key, and where it is. */
+function tunables(fleet: Fleet): Map<string, { readonly where: string; readonly field: string; readonly value: number }> {
+    const out = new Map<string, { where: string; field: string; value: number }>();
+    const add = (key: string, where: string, values: Readonly<Record<string, number>>): void => {
+        for (const [field, value] of Object.entries(values)) out.set(`${key}|${field}`, { where, field, value });
     };
-    for (const [name, design] of Object.entries(after.designs)) {
-        const old = before.designs[name];
-        if (old === undefined) continue;
-        compare(name, shipDoctrine(old), shipDoctrine(design));
-        const was = expandBlueprint(old);
+    for (const [name, design] of Object.entries(fleet.designs)) {
+        add(name, name, shipDoctrine(design));
         const counted = new Map<string, number>();
         expandBlueprint(design).forEach((spec, i) => {
             const n = (counted.get(spec.kind) ?? 0) + 1;
             counted.set(spec.kind, n);
-            const prior = was[i];
-            if (prior !== undefined && prior.kind === spec.kind)
-                compare(`${name}, ${spec.kind} ${n}`, moduleTuning(prior), moduleTuning(spec));
+            add(`${name}|${i}:${spec.kind}`, `${name}, ${spec.kind} ${n}`, moduleTuning(spec));
         });
     }
     return out;
+}
+
+/**
+ * For each number, of the versions that moved it, how many did better than
+ * the version they were bred from by moving it up or worse by moving it down,
+ * less those that did the opposite: `net`, of `tries`.
+ */
+export type Credit = Readonly<Record<string, { readonly net: number; readonly tries: number }>>;
+
+/**
+ * Which way each number went in the versions that beat the one they were bred
+ * from, and in those that lost to it, generation by generation: free evidence
+ * of which changes matter, from matches the search fights anyway. Weak, since
+ * a version moves a hundred numbers at once and only one of them may matter,
+ * but it adds up.
+ */
+export class ChangeCredit {
+    private readonly table = new Map<string, { net: number; tries: number }>();
+
+    /** A generation fought: the version bred from first, then the versions bred from it. */
+    record(standings: readonly Standing[]): void {
+        const [parent, ...bred] = standings;
+        if (parent === undefined) return;
+        const was = tunables(parent.enemy);
+        for (const version of bred) {
+            const better = version.margin > parent.margin ? 1 : version.margin < parent.margin ? -1 : 0;
+            if (better === 0) continue;
+            for (const [key, now] of tunables(version.enemy)) {
+                const old = was.get(key);
+                if (old === undefined || old.value === now.value) continue;
+                const entry = this.table.get(key) ?? { net: 0, tries: 0 };
+                entry.net += (now.value > old.value ? 1 : -1) * better;
+                entry.tries++;
+                this.table.set(key, entry);
+            }
+        }
+    }
+
+    get credit(): Credit {
+        return Object.fromEntries([...this.table].map(([key, { net, tries }]) => [key, { net, tries }]));
+    }
+}
+
+/** How far past chance a trend must be before it is called one: about one neutral number in a hundred passes. */
+const CLEAR_TREND = 2.5;
+
+/** A change as the summary lists it, and the trend behind it where there is a clear one. */
+export interface RankedChange {
+    readonly text: string;
+    readonly note?: string;
+}
+
+/**
+ * The changes, those with the strongest evidence that the way they went is
+ * the way that did better first, by how far the versions that moved them
+ * agreed past what chance would give.
+ */
+export function rankChanges(changes: readonly Change[], credit: Credit = {}): RankedChange[] {
+    const scored = changes.map((change, order) => {
+        const entry = credit[change.key];
+        const agree = entry === undefined ? 0 : entry.net * change.direction;
+        const strength = entry === undefined || entry.tries === 0 ? 0 : agree / math.sqrt(entry.tries);
+        const note =
+            entry !== undefined && strength >= CLEAR_TREND
+                ? `${change.direction > 0 ? "Higher" : "Lower"} did better in ${(entry.tries + agree) / 2} of ${entry.tries} tries.`
+                : undefined;
+        return { change, order, strength, note };
+    });
+    scored.sort((a, b) => b.strength - a.strength || a.order - b.order);
+    return scored.map(({ change, note }) => (note === undefined ? { text: change.text } : { text: change.text, note }));
 }
 
 /** A design's own doctrine, every field filled in. */

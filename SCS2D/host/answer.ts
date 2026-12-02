@@ -1,7 +1,7 @@
 import { parseFleet, serialiseFleet, type Budget, type Fleet, type ShipModuleKind, type Yard } from "../sim/index.js";
 import { EnemySearch, JobRunner, type AnswerJob, type Drill, type JobResult, type Standing } from "../evolution/answer.js";
 import type { SkirmishSettings } from "../scenarios/skirmish.js";
-import { RoundMeasure, tuneDoctrine, type RoundReport } from "../evolution/tune.js";
+import { ChangeCredit, RoundMeasure, tuneDoctrine, type Credit, type RoundReport } from "../evolution/tune.js";
 
 /**
  * The skirmish enemy's search, run off the page: in a worker where there is
@@ -36,6 +36,8 @@ export interface AnswerInput {
 
 export interface AnswerProgress {
     generation: number;
+    /** When the player's fleet is tuned: which way each number went in the versions that did better, so far. */
+    credit?: Credit;
     /**
      * Whether this only says how far the generation being fought has come, in
      * `fought`, between the reports that a generation is done or led.
@@ -62,6 +64,7 @@ export interface AnswerProgress {
 interface Wire {
     generation: number;
     partial?: boolean;
+    credit?: Credit;
     fought: { readonly done: number; readonly of: number };
     leading: boolean;
     wins: number;
@@ -119,6 +122,7 @@ export function startAnswer(
         progress({
             generation: wire.generation,
             ...(wire.partial === true ? { partial: true } : {}),
+            ...(wire.credit === undefined ? {} : { credit: wire.credit }),
             fought: wire.fought,
             leading: wire.leading,
             wins: wire.wins,
@@ -266,9 +270,10 @@ export interface SearchInput {
     enemyYard?: Yard;
 }
 
-function searchOf(input: SearchInput): EnemySearch {
+/** The search, and, when it tunes the player's fleet, the credit it keeps of which changes did better. */
+function searchOf(input: SearchInput): { search: EnemySearch; credit: ChangeCredit | null } {
     if (input.tune === true) {
-        return tuneDoctrine(
+        const search = tuneDoctrine(
             parseFleet(input.player),
             parseFleet(input.enemy),
             input.won,
@@ -277,8 +282,11 @@ function searchOf(input: SearchInput): EnemySearch {
             input.enemyYard,
             input.cards,
         );
+        const credit = new ChangeCredit();
+        search.watch = (standings) => credit.record(standings);
+        return { search, credit };
     }
-    return new EnemySearch(
+    const search = new EnemySearch(
         parseFleet(input.player),
         parseFleet(input.enemy),
         input.won,
@@ -289,6 +297,7 @@ function searchOf(input: SearchInput): EnemySearch {
         input.playerYard,
         input.tech ?? null,
     );
+    return { search, credit: null };
 }
 
 /**
@@ -296,8 +305,8 @@ function searchOf(input: SearchInput): EnemySearch {
  * it: each call does a slice and says whether there is more to do.
  */
 export function searchLoop(input: SearchInput, post: (wire: Wire) => void): () => boolean {
-    const search = searchOf(input);
-    const look = reporter(search, post);
+    const { search, credit } = searchOf(input);
+    const look = reporter(search, post, credit);
     return () => {
         search.advance(SLICE);
         return look();
@@ -325,8 +334,8 @@ export interface JobPort {
  * stop it; it stops by itself once there is an answer.
  */
 export function searchPool(input: SearchInput, post: (wire: Wire | Failure) => void, ports: readonly JobPort[]): () => void {
-    const search = searchOf(input);
-    const look = reporter(search, post);
+    const { search, credit } = searchOf(input);
+    const look = reporter(search, post, credit);
     const { player, wonSeed, settings } = search.setup;
     const free: JobPort[] = [];
     const out = new Map<JobPort, Parameters<EnemySearch["give"]>[0]>();
@@ -389,7 +398,7 @@ export function jobHandler(): (message: JobMessage) => { result: JobResult } | n
  * leads one that has run long, and once more when it is found. Each call
  * looks, and says whether there is more to do.
  */
-function reporter(search: EnemySearch, post: (wire: Wire) => void): () => boolean {
+function reporter(search: EnemySearch, post: (wire: Wire) => void, credit: ChangeCredit | null = null): () => boolean {
     let seen = 0;
     let started = performance.now();
     let led: Standing | null = null;
@@ -405,6 +414,7 @@ function reporter(search: EnemySearch, post: (wire: Wire) => void): () => boolea
             led = null;
             post({
                 generation: now.generation,
+                ...(credit === null ? {} : { credit: credit.credit }),
                 fought,
                 leading: false,
                 wins: now.best.wins,

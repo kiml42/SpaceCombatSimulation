@@ -3,7 +3,16 @@ import { DEFAULT_DOCTRINE, serialiseFleet, shipFleet, type Fleet } from "../sim/
 import { CORVETTE, KKV } from "../scenarios/blueprints.js";
 import { JobRunner } from "../evolution/answer.js";
 import { DEFAULT_SKIRMISH_SETTINGS, startingBudget } from "../scenarios/skirmish.js";
-import { DOCTRINE_AND_LOADOUT, RoundMeasure, tuneDoctrine, tunedChanges, type RoundReport } from "../evolution/tune.js";
+import {
+    ChangeCredit,
+    changesBetween,
+    DOCTRINE_AND_LOADOUT,
+    rankChanges,
+    RoundMeasure,
+    tuneDoctrine,
+    tunedChanges,
+    type RoundReport,
+} from "../evolution/tune.js";
 
 /** A Corvette closing at `speed` m/s, as the answer's tests set one up. */
 const closingAt = (speed: number): Fleet =>
@@ -89,5 +98,50 @@ describe("drills for a fleet with no attack", () => {
             expect(runner.result).not.toBeNull();
             expect(steps).toBeLessThan(100);
         }
+    });
+});
+
+describe("which changes the search's own matches say mattered", () => {
+    /** A Corvette with these approach numbers, the rest as stock. */
+    const corvette = (approach: Partial<typeof DEFAULT_DOCTRINE.approach>): Fleet =>
+        shipFleet({
+            ...CORVETTE,
+            doctrine: {
+                targeting: { ...DEFAULT_DOCTRINE.targeting, ...CORVETTE.doctrine?.targeting },
+                approach: { ...DEFAULT_DOCTRINE.approach, ...CORVETTE.doctrine?.approach, ...approach },
+            },
+        });
+    const standing = (enemy: Fleet, margin: number) => ({ enemy, wins: 0, onRound: false, margin });
+
+    it("credits a number that went up in the versions that did better, and down in those that did worse", () => {
+        const credit = new ChangeCredit();
+        for (let generation = 0; generation < 4; generation++) {
+            const parent = corvette({ approachSpeed: 30, tolerance: 0.6 });
+            credit.record([
+                standing(parent, 0),
+                // Faster did better and slower worse, whatever the tolerance did.
+                standing(corvette({ approachSpeed: 35, tolerance: 0.7 }), 1),
+                standing(corvette({ approachSpeed: 25, tolerance: 0.7 }), -1),
+            ]);
+        }
+        const table = credit.credit;
+        const key = (field: string): string => Object.keys(table).find((k) => k.endsWith(`|${field}`))!;
+        expect(table[key("approachSpeed")]).toEqual({ net: 8, tries: 8 });
+        expect(table[key("tolerance")]).toEqual({ net: 0, tries: 8 });
+
+        // Offered faster and with more tolerance: the speed has the trend, and is listed first.
+        const ranked = rankChanges(
+            changesBetween(corvette({ approachSpeed: 30, tolerance: 0.6 }), corvette({ approachSpeed: 40, tolerance: 0.7 })),
+            table,
+        );
+        expect(ranked[0]!.text).toContain("approachSpeed");
+        expect(ranked[0]!.note).toBe("Higher did better in 8 of 8 tries.");
+        expect(ranked[1]!.text).toContain("tolerance");
+        expect(ranked[1]!.note).toBeUndefined();
+    });
+
+    it("keeps the order changes come in where there is no credit", () => {
+        const changes = changesBetween(corvette({ approachSpeed: 30, tolerance: 0.6 }), corvette({ approachSpeed: 40, tolerance: 0.7 }));
+        expect(rankChanges(changes).map((change) => change.text)).toEqual(changes.map((change) => change.text));
     });
 });

@@ -1,6 +1,6 @@
 import { styled } from "@linaria/react";
 import { useEffect, useState } from "react";
-import type { RoundReport } from "~/evolution/tune";
+import type { RankedChange, RoundReport } from "~/evolution/tune";
 import { Button } from "~/ui/buttons/Button";
 import { GenerationProgress, type Fought } from "./GenerationProgress";
 
@@ -20,8 +20,8 @@ export interface EvolveDoctrineProps {
     readonly fought?: Fought | null;
     /** While running: how the version leading the generation being fought has done so far. */
     readonly leader?: { readonly wins: number; readonly seeds: number } | null;
-    /** What the version offered changes, a line each; null with nothing offered. */
-    readonly changes: readonly string[] | null;
+    /** What the version offered changes, a line each, the clearest trends first; null with nothing offered. */
+    readonly changes: readonly RankedChange[] | null;
     /** Whether the search found a version that wins, rather than being stopped short. */
     readonly wins: boolean;
     /** Whether the round is being fought with both, to compare. */
@@ -62,6 +62,12 @@ const Section = styled.section`
         overflow-y: auto;
         font-size: var(--font-size-small);
     }
+`;
+
+/** Why a change is near the top: the versions that moved it agreed which way did better. */
+const Trend = styled.span`
+    display: block;
+    color: var(--colour-muted);
 `;
 
 const Row = styled.div`
@@ -143,8 +149,11 @@ export function EvolveDoctrine({
                 <details>
                     <summary>{changes.length === 1 ? "1 change" : `${changes.length} changes`}</summary>
                     <ul id="evolveChanges">
-                        {changes.map((line) => (
-                            <li key={line}>{line}</li>
+                        {changes.map(({ text, note }) => (
+                            <li key={text}>
+                                {text}
+                                {note !== undefined && <Trend>{note}</Trend>}
+                            </li>
                         ))}
                     </ul>
                 </details>
