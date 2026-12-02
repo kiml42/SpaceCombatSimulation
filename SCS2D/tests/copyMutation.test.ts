@@ -60,7 +60,7 @@ describe("copying what does not point", () => {
             for (let i = 0; i < 40; i++) {
                 const child = mutate(parent, rng);
                 for (const edit of child.edits) {
-                    if (/copied onto the \w+ face of a /.test(edit)) elsewhere++;
+                    if (/copied onto the \w+ face of an? /.test(edit)) elsewhere++;
                     else if (/copied onto its \w+ face/.test(edit)) beside++;
                 }
                 parent = child.blueprint;

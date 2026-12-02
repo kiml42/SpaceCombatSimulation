@@ -2954,6 +2954,8 @@ function copyElsewhere(
         const turn = rng.nextInt(4);
         for (let k = 0; k < 4; k++) {
             const face = (turn + k) % 4;
+            // Not on an engine's bell or in front of a gun's muzzle.
+            if (face === 0 && points(host.kind)) continue;
             const endOn = face % 2 === 0;
             const span = endOn ? host.width : host.length;
             if (across > span) continue;
@@ -2973,9 +2975,10 @@ function copyElsewhere(
                 length: out,
                 width: across,
             };
-            if (neighbours.some((neighbour) => modulesOverlap(added, neighbour))) continue;
+            if (neighbours.some((neighbour) => modulesOverlap(added, neighbour) || inFlame(added, neighbour))) continue;
             source.list.placements.push(added);
-            return `${source.list.label}[${source.index}] ${source.spec.kind}: copied onto the ${faceName(face)} face of a ${host.kind}`;
+            const article = /^[aeiou]/.test(host.kind) ? "an" : "a";
+            return `${source.list.label}[${source.index}] ${source.spec.kind}: copied onto the ${faceName(face)} face of ${article} ${host.kind}`;
         }
     }
     return null;
