@@ -331,6 +331,11 @@ export function battleView(
     const stacked = layerUnder(canvas);
     /** A clip being recorded: from what battle time, for how long. */
     let clip: { recorder: ClipRecorder; from: number; seconds: number } | null = null;
+    /** Stop recording, keeping what was recorded. */
+    const endClip = (): void => {
+        clip?.recorder.stop();
+        clip = null;
+    };
     const layer: LayerView = stacked.view;
     const remember = (): void => {
         if (kept === null) return;
@@ -355,6 +360,8 @@ export function battleView(
     resize();
 
     const setRunning = (next: boolean): void => {
+        // A clip is of the battle running: pausing ends it.
+        if (!next) endClip();
         running = next;
         // Drop whatever time passed while paused, rather than running it off in one burst.
         last = 0;
@@ -805,10 +812,8 @@ export function battleView(
         }
         if (clip !== null) {
             clip.recorder.frame([stacked.canvas, stripCanvas], BACKGROUND);
-            if (view.time - clip.from >= clip.seconds) {
-                clip.recorder.stop();
-                clip = null;
-            }
+            // Done, or wound back to before it began.
+            if (view.time - clip.from >= clip.seconds || view.time < clip.from - 1e-3) endClip();
         }
         drawn(view);
     };
@@ -816,6 +821,7 @@ export function battleView(
 
     return {
         show(next, run, rewindable = false, orders = [], stepper) {
+            endClip();
             battle = next;
             sides = sidesOf(next.liveries);
             advance = stepper ?? null;
@@ -962,6 +968,7 @@ export function battleView(
             remember();
         },
         dispose() {
+            endClip();
             window.cancelAnimationFrame(frameRequest);
             resizing.disconnect();
             window.removeEventListener("keydown", onKey);
