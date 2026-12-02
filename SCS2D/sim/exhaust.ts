@@ -1,6 +1,6 @@
 import type { Bodies } from "./bodies.js";
 import type { DesignModule, ShipDesign } from "./blueprint.js";
-import { SEAM_CUT_ENERGY_PER_AREA, type Damage } from "./damage.js";
+import { SEAM_CUT_ENERGY_PER_AREA, type Credit, type Damage } from "./damage.js";
 import { joints, jointsOf } from "./connectivity.js";
 import {
     BOTH_LAYERS,
@@ -723,6 +723,9 @@ export class Plumes {
         landed?: Float64Array,
         /** The body's layers (`Ships.layersOf`): `OWN_LAYERS` for each module its own. */
         bodyLayers = OWN_LAYERS,
+        /** Where to say whose flame did what to another body, as a round or a beam says it, and the ship burning. */
+        credit?: Credit,
+        ship = -1,
     ): void {
         if (!(dt > 0) || !(force > 0)) return;
         const spec = design.engines[slot];
@@ -769,6 +772,7 @@ export class Plumes {
                     const clear = module >= 0 ? hulls.transparency(this.body, module) : 0;
                     const joules = PLUME_POWER_PER_NEWTON * carried * through * (1 - clear) * dt;
                     damage.absorb(this.body, module, joules);
+                    if (this.body !== bodyIndex) credit?.push(bodyIndex, this.body, joules, module, -1, ship);
                     if (k === 0 && joules > 0)
                         damage.scarInWorld(bodies, this.body, module, SCAR_BURN, this.x, this.y, this.dirX, this.dirY, joules);
                     if (victim !== null) heatSeams(damage, victim, this.body, module, joules);
