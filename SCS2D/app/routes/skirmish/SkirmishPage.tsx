@@ -1349,7 +1349,7 @@ export function SkirmishPage() {
                             <Outcome id="outcome" className={outcome.kind}>
                                 {outcome.text}
                             </Outcome>
-                            {roundOver && tryComparison !== null && <Compared id="tryComparison">{tryComparison}</Compared>}
+                            {roundOver && !replaying && tryComparison !== null && <Compared id="tryComparison">{tryComparison}</Compared>}
                             {answeringNow && (
                                 <div id="answering">
                                     {skirmish.ways !== undefined ? (

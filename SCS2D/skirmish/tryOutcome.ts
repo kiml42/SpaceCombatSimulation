@@ -11,7 +11,9 @@ import type { MatchRow, TryOutcome } from "../scenarios/history.js";
 
 /** The first of a side's ships to go out of the fight, followed step by step, and forgotten past a wind back. */
 export class FirstOut {
-    private fighting = new Map<number, boolean>();
+    /** The step each ship was first seen fighting, and the step each went out. */
+    private readonly fought = new Map<number, number>();
+    private readonly out = new Map<number, number>();
     private tick = -1;
     private first: { name: string; tick: number } | null = null;
 
@@ -24,25 +26,32 @@ export class FirstOut {
 
     observe(battle: CustomBattle): void {
         const { ships, world } = battle;
-        if (world.tick <= this.tick) {
-            // Wound back: what happened after is undone, and who was fighting is learnt again.
-            if (this.first !== null && this.first.tick >= world.tick) this.first = null;
-            this.fighting.clear();
+        const tick = world.tick;
+        if (tick <= this.tick) {
+            // Wound back: what happened from this step on is undone.
+            if (this.first !== null && this.first.tick >= tick) this.first = null;
+            for (const seen of [this.fought, this.out]) for (const [i, at] of seen) if (at >= tick) seen.delete(i);
         }
-        this.tick = world.tick;
+        this.tick = tick;
         for (let i = 0; i < ships.highWater; i++) {
             if (ships.teamOf(i) !== this.team) continue;
             const design = ships.designs[i] ?? null;
             const now = ships.isAlive(i) && ships.hasControl(i) && canFight(ships, i);
-            const was = this.fighting.get(i);
-            this.fighting.set(i, now);
-            if (was === true && !now && this.first === null && design !== null) this.first = { name: design.name, tick: world.tick };
+            const was = this.fought.has(i) && !this.out.has(i);
+            if (now) {
+                if (!this.fought.has(i)) this.fought.set(i, tick);
+                this.out.delete(i);
+            } else if (was) {
+                this.out.set(i, tick);
+                if (this.first === null && design !== null) this.first = { name: design.name, tick };
+            }
         }
     }
 }
 
 const compiled = new WeakMap<Blueprint, ShipDesign | null>();
 
+/** A ship's mass, kg; a fighter counts for nothing, since what carriers build in a battle is not in the fleet it began as. */
 function massOf(blueprint: Blueprint | undefined): number {
     if (blueprint === undefined) return 0;
     let design = compiled.get(blueprint);
@@ -54,7 +63,7 @@ function massOf(blueprint: Blueprint | undefined): number {
         }
         compiled.set(blueprint, design);
     }
-    return design?.mass ?? 0;
+    return design === null || design.fighter ? 0 : design.mass;
 }
 
 /** How much of a side is left, kg: each of its ships still in the fight, by how whole each module of it is. */
@@ -64,7 +73,7 @@ function massLeft(battle: CustomBattle, team: number): number {
     for (let i = 0; i < ships.highWater; i++) {
         if (ships.teamOf(i) !== team || !ships.isAlive(i) || !ships.hasControl(i)) continue;
         const design = ships.designs[i] ?? null;
-        if (design === null) continue;
+        if (design === null || design.fighter) continue;
         const b = world.bodies.indexOf(ships.body(i));
         if (b < 0) continue;
         for (let m = 0; m < design.modules.length; m++) left += design.modules[m]!.stats.mass * ships.damage.integrity(b, m);

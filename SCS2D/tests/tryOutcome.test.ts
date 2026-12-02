@@ -79,4 +79,23 @@ describe("a try as it is decided", () => {
         first.observe(battle);
         expect(first.name).toBeNull();
     });
+
+    it("sees the first ship lost again when stepped back over the moment it went", { timeout: 120_000 }, () => {
+        const setup = roundBattle(shipFleet(CORVETTE), shipFleet(GUNSHIP), 7);
+        const battle = customBattle(setup);
+        const first = new FirstOut(0);
+        const activity = new Activity(2);
+        while (first.name === null && activity.observe(battle) === null) {
+            battle.step();
+            first.observe(battle);
+        }
+        if (first.name === null) return;
+        const went = battle.world.tick;
+        const name = first.name;
+        // One step back, then on again over the step it went on.
+        const again = customBattle(setup);
+        while (again.world.tick < went) again.step();
+        first.observe(again);
+        expect(first.name).toBe(name);
+    });
 });
