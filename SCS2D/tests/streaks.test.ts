@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { clipToStart, exposureEnds, flashSamples, MAX_FLASH_SAMPLES, SHUTTER_RAMP, shutterWeight } from "../render/exposure.js";
+import {
+    clipToStart,
+    exposureEnds,
+    flashSamples,
+    MAX_FLASH_SAMPLES,
+    segmentMeets,
+    SHUTTER_RAMP,
+    shutterWeight,
+} from "../render/exposure.js";
 import { rgba } from "../render/sprites.js";
 
 /** What moves is drawn as though photographed with a shutter open for one step. */
@@ -73,5 +81,16 @@ describe("a streak just out of the barrel", () => {
         const panned = exposureEnds(5, 0, 600, 0, 2000, 0, 1 / 60);
         const cut = clipToStart(panned, 0, 0, 600, 0);
         expect(Math.min(cut.x0, cut.x1)).toBeGreaterThanOrEqual(0);
+    });
+});
+
+describe("a streak's half ahead meeting a hull", () => {
+    it("meets a circle it passes through or ends in, and not one it falls short of or passes wide of", () => {
+        expect(segmentMeets(0, 0, 10, 0, 12, 0, 3)).toBe(true);
+        expect(segmentMeets(0, 0, 10, 0, 5, 2, 3)).toBe(true);
+        expect(segmentMeets(0, 0, 10, 0, 20, 0, 3)).toBe(false);
+        expect(segmentMeets(0, 0, 10, 0, 5, 4, 3)).toBe(false);
+        // Behind it does not count.
+        expect(segmentMeets(0, 0, 10, 0, -5, 0, 3)).toBe(false);
     });
 });

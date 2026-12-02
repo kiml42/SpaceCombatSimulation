@@ -105,7 +105,7 @@ import { SOOT, SOOT_ALPHA, turretWearLie, turretWearTransform, wearLevel, wearSe
 export { teamColour } from "./teams.js";
 import { beamAlpha, BEAM_GLOW_ALPHA, flooredFade, legibleWidth, plumeAlpha, tracerAlpha } from "./strokes.js";
 import { flashExtent, flashFade, flashPosition, muzzleWedge, type Flashes } from "./flashes.js";
-import { clipToStart, exposureEnds, flashSamples, shutterWeight } from "./exposure.js";
+import { clipToStart, exposureEnds, flashSamples, segmentMeets, shutterWeight } from "./exposure.js";
 import { flameSprite, rgba, SHARDS, sprite, WEDGE_HEADROOM, WEDGE_STEPS, wedgeBox, wedgeSprite } from "./sprites.js";
 import { drawGlows, Lights, type Transform } from "./glows.js";
 import { Overshadowed } from "./blocks.js";
@@ -4754,6 +4754,25 @@ function tracerColour(team: number, teamShots: boolean, glow: boolean, inside: b
     return inside ? `${trim}40` : trim;
 }
 
+/**
+ * Whether the segment from `(x, y)` on by `(dx, dy)` reaches into any hull: its
+ * bounding circle, then a circle round each of its modules.
+ */
+function aheadMeetsHull(snapshot: Snapshot, x: number, y: number, dx: number, dy: number): boolean {
+    for (let k = 0; k < snapshot.shipCount; k++) {
+        const ship = snapshot.ships[k]!;
+        const design = ship.currentStructure;
+        if (!segmentMeets(x, y, dx, dy, ship.x, ship.y, design.radius)) continue;
+        const c = Math.cos(ship.angle);
+        const s = Math.sin(ship.angle);
+        for (const module of design.modules) {
+            const r = 0.5 * Math.hypot(module.spec.length, module.spec.width);
+            if (segmentMeets(x, y, dx, dy, ship.x + module.x * c - module.y * s, ship.y + module.x * s + module.y * c, r)) return true;
+        }
+    }
+    return false;
+}
+
 function drawProjectiles(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Camera, teamShots: boolean) {
     // Tracers, in two passes so that every glow sits under every streak. Each
     // is exposed for the last step, as a camera would photograph it: drawn over
@@ -4791,7 +4810,10 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, snapshot: Snapshot, came
             const sy = snapshot.projectileStartY[i];
             const open = exposureEnds(x, y, vx, vy, cvx, cvy, dt);
             // The editor's demonstration fills only the rounds' own figures.
-            const ends = sx === undefined || sy === undefined ? open : clipToStart(open, sx, sy, vx, vy);
+            const started = sx === undefined || sy === undefined ? open : clipToStart(open, sx, sy, vx, vy);
+            // Held where it is now if the half ahead would reach into a hull it may be about to hit.
+            const ends =
+                !wreckage && aheadMeetsHull(snapshot, x, y, started.x1 - x, started.y1 - y) ? { ...started, x1: x, y1: y } : started;
             const exposure = tracerAlpha(SHELL_CALIBRES * calibre, length(ends.x1 - ends.x0, ends.y1 - ends.y0));
             const width = glowPass
                 ? legibleWidth(GLOW_CALIBRES * calibre, MIN_GLOW_PX, camera.scale) * exposure

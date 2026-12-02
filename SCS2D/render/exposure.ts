@@ -64,6 +64,17 @@ export function clipToStart(
     };
 }
 
+/** Whether the segment from `(x, y)` on by `(dx, dy)` comes within `r` of `(cx, cy)`. */
+export function segmentMeets(x: number, y: number, dx: number, dy: number, cx: number, cy: number, r: number): boolean {
+    const ox = cx - x;
+    const oy = cy - y;
+    const reach = dx * dx + dy * dy;
+    const along = reach > 0 ? Math.max(0, Math.min(1, (ox * dx + oy * dy) / reach)) : 0;
+    const px = ox - along * dx;
+    const py = oy - along * dy;
+    return px * px + py * py <= r * r;
+}
+
 /** The most moments a flash is drawn at in one exposure. */
 export const MAX_FLASH_SAMPLES = 64;
 
