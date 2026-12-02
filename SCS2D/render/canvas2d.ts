@@ -3482,6 +3482,8 @@ const STRIP_HIT_COLOUR = "#ffffff";
 const STRIP_HIT_SECONDS = 0.4;
 /** A loss smaller than this share of what is left is not a hit worth flashing for. */
 const STRIP_HIT_SHARE = 0.002;
+/** How far inside a tile's frame its hit outline is drawn, CSS pixels. */
+const STRIP_HIT_INSET_PX = 3;
 /** How tall a tile's damage bar is, CSS pixels. */
 const STRIP_BAR_PX = 3;
 
@@ -3585,11 +3587,18 @@ export function drawFleetStrips(
             const left = leftOf(snapshot, tile.bodies);
             const hit = tileHit(Math.min(...tile.bodies), snapshot.time, left.intact);
             drawDamageBar(ctx, tile, left.intact / left.full, ratio);
-            ctx.strokeStyle = hit ? STRIP_HIT_COLOUR : markerOf(shipColours(tile.team)).trim;
-            ctx.globalAlpha = picked || hit ? 1 : 0.55;
-            ctx.lineWidth = (picked || hit ? 2 : 1) * ratio;
-            ctx.strokeRect(tile.x, tile.y, tile.size, tile.size);
+            if (hit) {
+                // Inside the frame, which says whether it is picked.
+                const inset = STRIP_HIT_INSET_PX * ratio;
+                ctx.strokeStyle = STRIP_HIT_COLOUR;
+                ctx.globalAlpha = 0.9;
+                ctx.lineWidth = ratio;
+                ctx.strokeRect(tile.x + inset, tile.y + inset, tile.size - 2 * inset, tile.size - 2 * inset);
+            }
             ctx.strokeStyle = markerOf(shipColours(tile.team)).trim;
+            ctx.globalAlpha = picked ? 1 : 0.55;
+            ctx.lineWidth = (picked ? 2 : 1) * ratio;
+            ctx.strokeRect(tile.x, tile.y, tile.size, tile.size);
             if (tile.count > 1) {
                 ctx.globalAlpha = 1;
                 ctx.fillStyle = ctx.strokeStyle;
