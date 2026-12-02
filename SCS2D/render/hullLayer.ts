@@ -145,7 +145,12 @@ export class HullLayer {
         this.thickRockShadows = new BlockShadows(shade(), this.thinRock.container);
         this.kernelShadows = new BlockShadows(shade(), this.rockUnderKernel.container);
         this.fighterShade = shade();
-        this.litDeck.addChild(this.lit.container, new Graphics(this.thinBevels.context));
+        // This copy carries the sun's highlights too, which a shadow has none of; the dynamic lights' own
+        // light on a bevel is `litBevelsThin`'s.
+        const litBevels = new Graphics(this.thinBevels.context);
+        const litShaded = this.thickShadows.outline();
+        litBevels.setMask({ mask: litShaded, inverse: true });
+        this.litDeck.addChild(this.lit.container, litShaded, litBevels);
         this.litTop.addChild(this.litThick.container, new Graphics(this.thickBevels.context));
         this.litLayer.addChild(this.litDeck, this.litTop);
         this.litLayer.visible = false;
