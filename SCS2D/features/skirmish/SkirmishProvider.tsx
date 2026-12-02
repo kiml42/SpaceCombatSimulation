@@ -15,6 +15,7 @@ import {
 } from "~/scenarios/skirmish";
 import { tunedChanges, type RoundReport } from "~/evolution/tune";
 import { startSkirmishAnswer, startSkirmishMeasure } from "./answerSearch";
+import type { Fought } from "./GenerationProgress";
 
 /** What the enemy's search has come to, as the skirmish route shows it. */
 export interface Answering {
@@ -22,6 +23,8 @@ export interface Answering {
     readonly latest: AnswerProgress | null;
     /** Whether the search is running. */
     readonly running: boolean;
+    /** Of the generation being fought, the matches and drills back, of how many; null before the first word. */
+    readonly fought: Fought | null;
 }
 
 /** The player's search for a better doctrine (SCS-164), as the skirmish route shows it. */
@@ -123,7 +126,7 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
         }
     });
     const [leading, setLeading] = useState<History | null>(null);
-    const [answering, setAnswering] = useState<Answering>({ latest: null, running: false });
+    const [answering, setAnswering] = useState<Answering>({ latest: null, running: false, fought: null });
     // The search's callbacks outlive a render, so they read these rather than the state they were started under.
     const now = useRef({ skirmish, history });
     const stop = useRef<(() => void) | null>(null);
@@ -170,6 +173,7 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
     };
 
     const progressed = (progress: AnswerProgress): void => {
+        if (progress.partial === true || progress.leading) setAnswering((was) => ({ ...was, fought: progress.fought }));
         if (progress.partial === true) return;
         const current = now.current.skirmish;
         if (current === null) return;
@@ -204,7 +208,7 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
                 enemy: progress.found,
             });
         } else recordMatch(drawn === undefined ? row : { ...row, card: drawn });
-        setAnswering({ latest: progress, running: progress.found === null });
+        setAnswering({ latest: progress, running: progress.found === null, fought: progress.fought });
         for (const listener of listeners.current) listener(progress);
     };
 
@@ -298,7 +302,7 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
         // The round is won: a better doctrine for it is no use now.
         dismissEvolved();
         stop.current?.();
-        setAnswering({ latest: null, running: true });
+        setAnswering({ latest: null, running: true, fought: null });
         stop.current = startSkirmishAnswer(
             {
                 player: current.player,

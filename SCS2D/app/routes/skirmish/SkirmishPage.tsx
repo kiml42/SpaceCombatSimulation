@@ -21,6 +21,7 @@ import { describeArena, destinationById } from "~/skirmish/destinations";
 import { DestinationPick } from "~/features/skirmish/DestinationPick";
 import { EarnedCard } from "~/features/skirmish/EarnedCard";
 import { EvolveDoctrine } from "~/features/skirmish/EvolveDoctrine";
+import { GenerationProgress } from "~/features/skirmish/GenerationProgress";
 import { tunedChanges } from "~/evolution/tune";
 import { AbandonDialog } from "~/features/skirmish/AbandonDialog";
 import { download, downloadSkirmish, skirmishStatus, skirmishTitle } from "~/features/skirmish/skirmishFile";
@@ -1100,6 +1101,13 @@ export function SkirmishPage() {
                                 <div>
                                     <strong>{found === null ? "The enemy is evolving an answer" : "The enemy has an answer"}</strong>
                                     <p id="evolvingProgress">{answerText}</p>
+                                    {found === null && (
+                                        <GenerationProgress
+                                            id="evolvingMatch"
+                                            generation={(latest?.generation ?? 0) + 1}
+                                            fought={answering.fought}
+                                        />
+                                    )}
                                     {headedTo !== null && skirmish !== null && (
                                         <p id="headedTo">
                                             Next round: <b>{headedTo.name}</b>. {describeArena(settingsOf(skirmish))}.
@@ -1318,6 +1326,13 @@ export function SkirmishPage() {
                                                 {found === null && <Spinner id="answerSpinner" aria-hidden="true" />}
                                                 <p id="answerProgress">{answerText}</p>
                                             </Waiting>
+                                            {found === null && (
+                                                <GenerationProgress
+                                                    id="answerMatch"
+                                                    generation={(latest?.generation ?? 0) + 1}
+                                                    fought={answering.fought}
+                                                />
+                                            )}
                                             {found === null ? (
                                                 <Buttons>
                                                     <Button

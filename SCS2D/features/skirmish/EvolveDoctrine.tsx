@@ -2,6 +2,7 @@ import { styled } from "@linaria/react";
 import { useEffect, useState } from "react";
 import type { RoundReport } from "~/evolution/tune";
 import { Button } from "~/ui/buttons/Button";
+import { GenerationProgress } from "./GenerationProgress";
 
 /** How far the search has come: its latest finished generation, and how its best did. */
 export interface EvolveProgress {
@@ -103,11 +104,7 @@ export function EvolveDoctrine({
         return (
             <Section id="evolveDoctrine" aria-busy="true">
                 <h3>Evolving your doctrine</h3>
-                <p id="evolveProgress">
-                    {`Generation ${completed + 1}` +
-                        (fought == null ? "…" : `: match ${Math.min(fought.done + 1, fought.of)} of ${fought.of} this generation.`)}
-                </p>
-                {fought != null && <progress value={fought.done} max={fought.of} aria-label="This generation's matches done" />}
+                <GenerationProgress id="evolveProgress" generation={completed + 1} fought={fought ?? null} />
                 <p id="evolveSoFar">
                     {progress === null
                         ? "Each generation fights versions of your fleet on this round, on other seeds and in drills, so the first can take a while."
