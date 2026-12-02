@@ -34,17 +34,17 @@ type Story = StoryObj<typeof meta>;
 export const PickOne: Story = {
     play: async ({ canvas, canvasElement }) => {
         // Held as one deck, counted; opened, copies of one card are one pile, counted.
-        await expect(canvas.getByLabelText("4 upgrade cards")).toBeInTheDocument();
+        await expect(canvas.getByRole("button", { name: "4 upgrade cards" })).toBeInTheDocument();
         await expect(canvas.getByText("4")).toBeInTheDocument();
         await expect(canvas.queryByText("×3")).not.toBeInTheDocument();
-        await userEvent.click(canvas.getByLabelText("4 upgrade cards"));
+        await userEvent.click(canvas.getByRole("button", { name: "4 upgrade cards" }));
         const dialog = canvas.getByRole("dialog", { name: "4 upgrade cards held" });
         await expect(within(dialog).getByText("×3")).toBeInTheDocument();
         await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
         await expect(canvas.queryByRole("dialog")).not.toBeInTheDocument();
         await userEvent.click(canvas.getByTitle("Take Deep Tanks"));
         await expect(canvas.queryByRole("group", { name: "Pick an upgrade card" })).not.toBeInTheDocument();
-        await expect(canvas.getByLabelText("5 upgrade cards")).toBeInTheDocument();
+        await expect(canvas.getByRole("button", { name: "5 upgrade cards" })).toBeInTheDocument();
         // The same face, held small, on top of the deck.
         await expect(canvasElement.querySelectorAll('#held [data-card="fuel"]').length).toBe(1);
     },

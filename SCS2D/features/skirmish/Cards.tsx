@@ -28,6 +28,7 @@ const None = styled.p`
 `;
 
 const Deck = styled.button`
+    position: relative;
     padding: 0;
     margin: 0.3rem 0;
     border: none;
@@ -43,6 +44,16 @@ const Deck = styled.button`
         outline: 2px solid var(--colour-primary-border);
         outline-offset: 3px;
     }
+`;
+
+/** Read out, not shown. */
+const Unseen = styled.span`
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 `;
 
 const Dialog = styled.dialog`
@@ -103,8 +114,10 @@ export function CardHand({
     return (
         <div id={id}>
             {caption !== undefined && <None>{caption}</None>}
-            <Deck type="button" className="card-deck" aria-label={label} title={`${label}: show them`} onClick={() => setOpen(true)}>
-                <span ref={deck} style={{ display: "inline-flex" }} />
+            <Deck type="button" className="card-deck" title={`${label}: show them`} onClick={() => setOpen(true)}>
+                {/* The faces are a picture of the count: what is read out is the count itself. */}
+                <span ref={deck} aria-hidden="true" style={{ display: "inline-flex" }} />
+                <Unseen>{label}</Unseen>
             </Deck>
             <Dialog
                 ref={dialog}
