@@ -38,7 +38,7 @@ export const MUTATION_FIELDS: readonly MutationField[] = [
         label: "number drift",
         step: 0.05,
         value: DEFAULT_LIMITS.magnitude,
-        title: "How far every number drifts each generation, as a share of its own size: the spread of the nudge each is given. The move, resize, fittings, tuning and doctrine weights are multiples of it. 0 leaves every number as it is.",
+        title: "How far every number drifts each generation, as a share of its own size: the spread of the nudge each is given. The move, resize, fittings, tuning, load-out and doctrine weights are multiples of it. 0 leaves every number as it is.",
     },
     {
         name: "structural",
@@ -105,7 +105,15 @@ export const MUTATION_FIELDS: readonly MutationField[] = [
         label: "tuning",
         step: 0.5,
         value: DEFAULT_BUILD_WEIGHTS.tuning,
-        title: "How far its loadout drifts each generation — reinforcement, sealing, fill, computing, robots per berth, traverse, turning gear, fuses, fragments, burst speed — and how often a drain priority, a part's priority, shells or solid shot, or an engine used as a weapon is switched.",
+        title: "How far its settings drift each generation — reinforcement, sealing, fill, computing, robots per berth, traverse, turning gear — and how often a drain priority, a part's priority, or an engine used as a weapon is switched.",
+    },
+    {
+        name: "buildLoadout",
+        group: "build",
+        label: "load-out",
+        step: 0.5,
+        value: DEFAULT_BUILD_WEIGHTS.loadout,
+        title: "How far what a weapon is loaded with drifts each generation — fuses, fragments, burst speed, a warhead's spread — and how often a gun switches between shells and solid shot. None of it needs a ship rebuilt.",
     },
     {
         name: "buildFighter",
