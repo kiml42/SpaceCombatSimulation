@@ -193,9 +193,11 @@ export type DoctrineWeights = Readonly<Record<"targeting" | "approach" | "escort
  * - `refit`: a module becoming another kind, of the kinds weighted above.
  * - `fittings`: what would take real work on the craft to change — barrels,
  *   their length, nozzles and thickness.
- * - `tuning`: its loadout, which can change on a design someone drew —
- *   reinforcement, sealing, drain priority, priority, traverse, fuses, fragments, burst speed, and an
- *   engine used as a weapon.
+ * - `tuning`: what can change on a design someone drew — reinforcement,
+ *   sealing, drain priority, priority, traverse, and an engine used as a weapon.
+ * - `loadout`: what a weapon is loaded with, which no ship need be rebuilt
+ *   for — shells or solid shot, fuses, fragments, burst speed and a
+ *   warhead's spread.
  * - `fighter`: whether the ship is a fighter, which changes how it is flown
  *   and how others target it.
  * - `shape`: whether structure and tanks become triangles — arriving as a
@@ -205,7 +207,7 @@ export type DoctrineWeights = Readonly<Record<"targeting" | "approach" | "escort
  *
  * How many times a row repeats is a structural edit, not a number.
  */
-export type BuildWeights = Readonly<Record<"move" | "resize" | "refit" | "fittings" | "tuning" | "fighter" | "shape", number>>;
+export type BuildWeights = Readonly<Record<"move" | "resize" | "refit" | "fittings" | "tuning" | "loadout" | "fighter" | "shape", number>>;
 
 /** Every number as likely as every other, doctrine or build. */
 export const DEFAULT_DOCTRINE_WEIGHTS: DoctrineWeights = {
@@ -227,6 +229,7 @@ export const DEFAULT_BUILD_WEIGHTS: BuildWeights = {
     refit: 1,
     fittings: 1,
     tuning: 1,
+    loadout: 1,
     fighter: 1,
     shape: 1,
 };
@@ -1013,8 +1016,9 @@ function switchWeight(knob: SwitchKnob, { build }: MutationLimits): number {
         case "ready":
         case "drainPriority":
         case "priority":
-        case "solid":
             return build.tuning;
+        case "solid":
+            return build.loadout;
         case "mirror":
             return build.move;
     }
@@ -1120,6 +1124,11 @@ function numberWeight(knob: NumberKnob, { doctrine, build }: MutationLimits): nu
         case "barrelCalibres":
         case "bore":
             return build.fittings;
+        case "fuse":
+        case "fragments":
+        case "burstSpeed":
+        case "spread":
+            return build.loadout;
         default:
             return build.tuning;
     }
@@ -1270,6 +1279,18 @@ const STEP_SCALE: Readonly<Record<string, number>> = {
 };
 
 /**
+ * Fields where zero or less switches something off, and what a draw on one
+ * that is off jumps it to, in its own units, give or take the usual drift. A
+ * nudge from zero is too small to make the behaviour show, so every version
+ * scores the same and selection cannot find it: a rammer bred without
+ * `ramRadii` loses each match on the first step, for want of any attack.
+ */
+const SWITCH_ON: Readonly<Record<string, number>> = {
+    // The Corvette's: ram what comes within sixty of its own radii.
+    ramRadii: 60,
+};
+
+/**
  * Perturb a doctrine number.
  *
  * Scaled by the larger of what the parent holds, the default doctrine's value
@@ -1284,7 +1305,8 @@ function turnDoctrine(draft: Draft, half: "targeting" | "approach", field: strin
     const reference = (DEFAULT_DOCTRINE[half] as unknown as Record<string, number>)[field]!;
     const scale = max(abs(held[field]!), abs(reference), STEP_SCALE[field] ?? 0) || TYPICAL[half];
     const was = held[field]!;
-    let now = was + jitter(scale);
+    const on = SWITCH_ON[field];
+    let now = on !== undefined && was <= 0 ? on * (1 + abs(jitter(1))) : was + jitter(scale);
     // Some fields are a size or a distance rather than a weight, and none of
     // those means anything at or below zero. Which they are is the doctrine's
     // own business, not this file's: a rule copied here would be a second
