@@ -170,7 +170,12 @@ export function pickPad(
     // can turn one way spins in (`spinWay`).
     const set = (ships.launched[i] ?? ships.designs[i]!).engineLayout;
     const now = ships.layoutOf(i);
-    if (ships.unfinished[i] !== 1 && (set.maxTorque(1) > 0 || set.maxTorque(-1) > 0) && !(now.maxTorque(1) > 0 || now.maxTorque(-1) > 0))
+    const arm = approach.usefulArm;
+    if (
+        ships.unfinished[i] !== 1 &&
+        (set.maxTorque(1, arm) > 0 || set.maxTorque(-1, arm) > 0) &&
+        !(now.maxTorque(1, arm) > 0 || now.maxTorque(-1, arm) > 0)
+    )
         return;
     // Its whole design, not what damage has left of it, which robots will build back out over the pad.
     const box = footprintOf(ships.blueprint(i));
