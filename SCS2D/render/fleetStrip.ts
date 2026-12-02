@@ -27,6 +27,8 @@ export interface StripShip {
     readonly intact?: number;
     /** When it went out of the fight, s; absent while it is in it. Its tile is blacked out, and never shared. */
     readonly out?: number;
+    /** Which ship it is, for as long as the battle lasts, as a body is not: a body freed is given to the next. */
+    readonly id?: string;
 }
 
 export interface StripTile extends InsetRect {
@@ -39,6 +41,8 @@ export interface StripTile extends InsetRect {
     readonly bodies: readonly number[];
     /** When its ship went out of the fight, s; absent while it is in it. */
     readonly out?: number;
+    /** Its ship's `StripShip.id`, where it has one. */
+    readonly id?: string;
 }
 
 export interface StripSettings {
@@ -96,7 +100,8 @@ function grouped(ships: readonly StripShip[]): Entry[] {
     // A stable sort, so of equal numbers the design met first goes first.
     const commonest = [...designs].filter(([, same]) => same.length > 1).sort(([, a], [, b]) => b.length - a.length);
     const shared = new Set<string>();
-    let tiles = ships.length;
+    // Only the ships still fighting: a side's losses, after them, are what goes past the end first.
+    let tiles = ships.filter((ship) => ship.out === undefined).length;
     for (const [key, same] of commonest) {
         if (tiles <= MOST_TILES) break;
         shared.add(key);
@@ -143,6 +148,7 @@ function column(entries: readonly StripShip[], widthPx: number, heightPx: number
             bodies,
             team: ship.team,
             ...(ship.out === undefined ? {} : { out: ship.out }),
+            ...(ship.id === undefined ? {} : { id: ship.id }),
             x,
             y: margin + k * (size + gap),
             size,
@@ -205,31 +211,33 @@ export function stripTileUnder(strips: Strips, x: number, y: number): StripTile 
  * it forgets what came after.
  */
 export class StripLosses {
-    private readonly seen = new Map<number, { ship: StripShip; first: number; out: number | null }>();
+    /** By `StripShip.id`, or its body where it has none. */
+    private readonly seen = new Map<string | number, { ship: StripShip; first: number; out: number | null }>();
     private time = -Infinity;
 
     /** The ships in the fight at `time`, then those it has lost, in the order lost. */
     with(live: readonly StripShip[], time: number): StripShip[] {
         if (time < this.time) {
-            for (const [body, entry] of this.seen) {
-                if (entry.first > time) this.seen.delete(body);
+            for (const [key, entry] of this.seen) {
+                if (entry.first > time) this.seen.delete(key);
                 else if (entry.out !== null && entry.out > time) entry.out = null;
             }
         }
         this.time = time;
-        const now = new Set<number>();
+        const now = new Set<string | number>();
         for (const ship of live) {
-            now.add(ship.body);
-            const entry = this.seen.get(ship.body);
-            if (entry === undefined) this.seen.set(ship.body, { ship, first: time, out: null });
+            const key = ship.id ?? ship.body;
+            now.add(key);
+            const entry = this.seen.get(key);
+            if (entry === undefined) this.seen.set(key, { ship, first: time, out: null });
             else {
                 entry.ship = ship;
                 entry.out = null;
             }
         }
         const lost: { ship: StripShip; out: number }[] = [];
-        for (const [body, entry] of this.seen) {
-            if (now.has(body)) continue;
+        for (const [key, entry] of this.seen) {
+            if (now.has(key)) continue;
             entry.out ??= time;
             lost.push({ ship: entry.ship, out: entry.out });
         }

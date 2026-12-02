@@ -3395,6 +3395,7 @@ export function fleetStrips(snapshot: Snapshot, widthPx: number, heightPx: numbe
             heading: ship.heading ?? ship.angle,
             design,
             intact: intactMass(ship),
+            id: `${ship.team}:${ship.name ?? ship.serial}`,
         });
     }
     return stripsFor(losses === undefined ? ships : losses.with(ships, snapshot.time), widthPx, heightPx, {
@@ -3500,13 +3501,17 @@ function leftOf(snapshot: Snapshot, bodies: readonly number[]): { intact: number
     return { intact, full: full > 0 ? full : 1 };
 }
 
-/** Each tile's mass left when last drawn and until when its frame is lit, keyed by the lowest body it stands for. */
-const tileHits = new Map<number, { intact: number; until: number }>();
+/** Each tile's mass left when last drawn and until when its frame is lit, by its ship, and the battle time last drawn. */
+const tileHits = new Map<string | number, { intact: number; until: number }>();
+let tileHitsAt = -Infinity;
 
 /** Whether a tile's ships have just been hit: less of them than when it was last drawn, or lit from a hit since. */
-function tileHit(key: number, time: number, intact: number): boolean {
+function tileHit(key: string | number, time: number, intact: number): boolean {
+    // Wound back, or another battle begun: nothing drawn before says anything now.
+    if (time < tileHitsAt) tileHits.clear();
+    tileHitsAt = time;
     const was = tileHits.get(key);
-    if (was === undefined || time < was.until - STRIP_HIT_SECONDS) {
+    if (was === undefined) {
         tileHits.set(key, { intact, until: -Infinity });
         return false;
     }
@@ -3585,7 +3590,7 @@ export function drawFleetStrips(
             ctx.save();
             ctx.setTransform(1, 0, 0, 1, 0, 0);
             const left = leftOf(snapshot, tile.bodies);
-            const hit = tileHit(Math.min(...tile.bodies), snapshot.time, left.intact);
+            const hit = tileHit(tile.id ?? Math.min(...tile.bodies), snapshot.time, left.intact);
             drawDamageBar(ctx, tile, left.intact / left.full, ratio);
             if (hit) {
                 // Inside the frame, which says whether it is picked.
