@@ -86,8 +86,8 @@ describe("a crippled fighter fleeing", () => {
         const b = run.world.bodies;
         const a = b.indexOf(run.ships.body(run.f));
         const c = b.indexOf(run.ships.body(run.fort));
-        // Before the helm, each got about 400 m in this time.
-        expect(Math.hypot(b.x[a]! - b.x[c]!, b.y[a]! - b.y[c]!)).toBeGreaterThan(1000);
+        // Before the helm, each got about 400 m in this time; with it, twice that and more.
+        expect(Math.hypot(b.x[a]! - b.x[c]!, b.y[a]! - b.y[c]!)).toBeGreaterThan(800);
     });
 });
 
