@@ -3,6 +3,7 @@ import { fitScale } from "../render/camera.js";
 import { sidesOf, teamColour } from "../render/teams.js";
 import { chains, fleetOf, type Chain, type History, type MatchRow } from "../scenarios/history.js";
 import { enemyChanges, meanRadius } from "../skirmish/enemyChange.js";
+import { compareTries, tryBefore } from "../skirmish/tryOutcome.js";
 import { cardPile, HELD_SCALE } from "./cardFace.js";
 import { drawCentred, formationSnapshot, kindSnapshot, pictureOf, type Picture } from "./fleetPicture.js";
 
@@ -166,6 +167,16 @@ export function timeline(box: HTMLElement, actions: TimelineActions): Timeline {
         if (row.kind === "answer" && enemy !== null) {
             const change = changeLine(row, enemy);
             if (change !== null) out.append(change);
+        }
+        if (row.kind === "try") {
+            const before = tryBefore(history!.rows, history!.rows.indexOf(row));
+            const said = before === null ? null : compareTries(row, before);
+            if (said !== null) {
+                const line = document.createElement("p");
+                line.className = "match-change";
+                line.textContent = said;
+                out.append(line);
+            }
         }
         out.append(side(row, 0, scales), side(row, 1, scales));
         return out;
