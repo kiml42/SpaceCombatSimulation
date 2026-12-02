@@ -50,11 +50,11 @@ describe("tuning a fleet's doctrine", { timeout: 120_000 }, () => {
     });
 
     it("finds a version of the player's fleet that wins, differing only in doctrine and load-out", () => {
-        // The slower of two Corvettes, which loses the round on seed 1.
+        // The slower of two Corvettes, which loses the round on seed 6.
         const player = closingAt(30);
         const enemy = closingAt(40);
         const settings = { ...DEFAULT_SKIRMISH_SETTINGS, mutants: 3, seeds: 1, duration: 60 };
-        const search = tuneDoctrine(player, enemy, 1, settings, startingBudget(enemy));
+        const search = tuneDoctrine(player, enemy, 6, settings, startingBudget(enemy));
         for (let slice = 0; slice < 40 && !search.advance(5000); slice++);
         // A doctrine that closes faster is all it takes, and soon found.
         const found = search.progress.found;
@@ -63,7 +63,7 @@ describe("tuning a fleet's doctrine", { timeout: 120_000 }, () => {
         expect(tunedChanges(player, found!).length).toBeGreaterThan(0);
         // Fought as the round is, the player's fleet first: it lost, and the version found wins.
         const round = (fleet: Fleet): RoundReport => {
-            const measure = new RoundMeasure(fleet, enemy, 1, settings);
+            const measure = new RoundMeasure(fleet, enemy, 6, settings);
             while (measure.report === null) measure.advance(5000);
             return measure.report;
         };
