@@ -61,9 +61,9 @@ export function pushBearing(layout: EngineLayout, bearing: number): number {
 }
 
 /** The way a layout turns far more readily, 1 or -1, or 0 if both ways near enough alike, or neither. */
-export function oneWayTurn(layout: EngineLayout): number {
-    const up = layout.maxTorque(1);
-    const down = layout.maxTorque(-1);
+export function oneWayTurn(layout: EngineLayout, usefulArm: number): number {
+    const up = layout.maxTorque(1, usefulArm);
+    const down = layout.maxTorque(-1, usefulArm);
     if (up > 0 && !(down > WEAK_TURN * up)) return 1;
     if (down > 0 && !(up > WEAK_TURN * down)) return -1;
     return 0;
@@ -116,10 +116,10 @@ let spent = new Uint8Array(16);
  * what it pushes that way with its turns cancelled is less than
  * `STEADY_PUSH` of what it pushes that way at all, the way that push turns it.
  */
-export function spinWay(layout: EngineLayout, bearing: number, lever = 0): number {
-    const way = oneWayTurn(layout);
+export function spinWay(layout: EngineLayout, bearing: number, usefulArm: number, lever = 0): number {
+    const way = oneWayTurn(layout, usefulArm);
     if (way !== 0) return way;
-    if (layout.maxTorque(1) > 0 && (!turnsLevel(layout, bearing, 1, lever) || !turnsLevel(layout, bearing, -1, lever))) return 1;
+    if (layout.maxTorque(1, usefulArm) > 0 && (!turnsLevel(layout, bearing, 1, lever) || !turnsLevel(layout, bearing, -1, lever))) return 1;
     const dx = cos(bearing);
     const dy = sin(bearing);
     let level = 0;
@@ -218,14 +218,14 @@ export function pushTorque(layout: EngineLayout, fx: number, fy: number): number
  * doctrine's `spinResist`: in proportion to the spin, against `STEER_SPIN`
  * and the torque the layout has the way it spins.
  */
-export function spinCheck(layout: EngineLayout, spin: number, resist: number): number {
+export function spinCheck(layout: EngineLayout, spin: number, resist: number, usefulArm: number): number {
     if (!(resist > 0) || spin === 0) return 0;
-    return -resist * (spin / STEER_SPIN) * layout.maxTorque(spin > 0 ? 1 : -1);
+    return -resist * (spin / STEER_SPIN) * layout.maxTorque(spin > 0 ? 1 : -1, usefulArm);
 }
 
 /** Seconds for a layout to turn a body of `inertia` through `by` radians from rest and stop, flat out. */
-export function turnTime(layout: EngineLayout, inertia: number, by: number): number {
-    const alpha = layout.maxTorque(by >= 0 ? 1 : -1) / inertia;
+export function turnTime(layout: EngineLayout, inertia: number, by: number, usefulArm: number): number {
+    const alpha = layout.maxTorque(by >= 0 ? 1 : -1, usefulArm) / inertia;
     return alpha > 0 ? 2 * sqrt(abs(by) / alpha) : Infinity;
 }
 
@@ -246,6 +246,7 @@ export function burnGain(
     dvy: number,
     response: number,
     bearing: number,
+    usefulArm: number,
     by = Infinity,
 ): number {
     const dv = sqrt(dvx * dvx + dvy * dvy);
@@ -257,7 +258,7 @@ export function burnGain(
     const c = cos(heading);
     const s = sin(heading);
     const held = layout.maxThrustAlong(ux * c + uy * s, -ux * s + uy * c) / mass;
-    const turn = turnTime(layout, inertia, angleDelta(heading, atan2(uy, ux) - bearing));
+    const turn = turnTime(layout, inertia, angleDelta(heading, atan2(uy, ux) - bearing), usefulArm);
     if (!(turn < Infinity)) return -1;
     // The pilot asks for no more than the change over its response time, so
     // thrust past that is no use either way.
