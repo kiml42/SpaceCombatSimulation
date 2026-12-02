@@ -1,6 +1,6 @@
-import { expandBlueprint, type Blueprint } from "../sim/blueprint.js";
+import { isInstance, type Placement } from "../sim/blueprint.js";
 import { DEFAULT_DOCTRINE, defaultTargeting } from "../sim/doctrine.js";
-import { math, type Budget, type Fleet, type Yard } from "../sim/index.js";
+import { math, parseFleet, serialiseFleet, type Budget, type Fleet, type Yard } from "../sim/index.js";
 import {
     DEFAULT_BURST_SPEED,
     DEFAULT_FRAGMENTS,
@@ -100,22 +100,79 @@ export function tunedChanges(before: Fleet, after: Fleet): string[] {
     return changesBetween(before, after).map((change) => change.text);
 }
 
-/** Every number tuning may change in a fleet, by key, and where it is. */
-function tunables(fleet: Fleet): Map<string, { readonly where: string; readonly field: string; readonly value: number }> {
-    const out = new Map<string, { where: string; field: string; value: number }>();
-    const add = (key: string, where: string, values: Readonly<Record<string, number>>): void => {
-        for (const [field, value] of Object.entries(values)) out.set(`${key}|${field}`, { where, field, value });
-    };
+/** Where a number tuning may change sits in its design: a half of its doctrine, or a part, by its place in the file. */
+type Site = { readonly half: "targeting" | "approach" } | { readonly path: readonly (string | number)[] };
+
+interface Tunable {
+    readonly design: string;
+    readonly site: Site;
+    /** As a player reads it: the design, then the part if it is one ("turret 2"). */
+    readonly where: string;
+    readonly field: string;
+    readonly value: number;
+}
+
+/**
+ * Every number tuning may change in a fleet, by key: each design's doctrine,
+ * and each part as the design file holds it, so a part an assembly places
+ * many times is one number, not one a copy.
+ */
+function tunables(fleet: Fleet): Map<string, Tunable> {
+    const out = new Map<string, Tunable>();
     for (const [name, design] of Object.entries(fleet.designs)) {
-        add(name, name, shipDoctrine(design));
+        for (const half of ["targeting", "approach"] as const) {
+            const values = {
+                ...(DEFAULT_DOCTRINE[half] as unknown as Record<string, number>),
+                ...(design.doctrine?.[half] as Record<string, number> | undefined),
+            };
+            for (const [field, value] of Object.entries(values)) {
+                out.set(`${name}|${half}|${field}`, { design: name, site: { half }, where: name, field, value });
+            }
+        }
         const counted = new Map<string, number>();
-        expandBlueprint(design).forEach((spec, i) => {
-            const n = (counted.get(spec.kind) ?? 0) + 1;
-            counted.set(spec.kind, n);
-            add(`${name}|${i}:${spec.kind}`, `${name}, ${spec.kind} ${n}`, moduleTuning(spec));
-        });
+        const parts = (placements: readonly Placement[], path: readonly (string | number)[], within: string): void => {
+            placements.forEach((placement, i) => {
+                if (isInstance(placement)) return;
+                const n = (counted.get(placement.kind) ?? 0) + 1;
+                counted.set(placement.kind, n);
+                const where = `${name}, ${placement.kind} ${n}${within}`;
+                const at = [...path, i];
+                for (const [field, value] of Object.entries(moduleTuning(placement))) {
+                    out.set(`${name}|${at.join(".")}|${field}`, { design: name, site: { path: at }, where, field, value });
+                }
+            });
+        };
+        parts(design.modules, ["modules"], "");
+        for (const [assembly, { modules }] of Object.entries(design.assemblies ?? {})) {
+            parts(modules, ["assemblies", assembly, "modules"], ` (${assembly})`);
+        }
     }
     return out;
+}
+
+/** `offer` with the changes named by `keys` put back as they are in `from`. */
+export function revertChanges(offer: Fleet, from: Fleet, keys: Iterable<string>): Fleet {
+    const fleet = parseFleet(serialiseFleet(offer));
+    const was = tunables(from);
+    const here = tunables(fleet);
+    for (const key of keys) {
+        const at = here.get(key);
+        const old = was.get(key);
+        if (at === undefined || old === undefined) continue;
+        const design = fleet.designs[at.design] as unknown as Record<string, unknown>;
+        if ("half" in at.site) {
+            const doctrine = (design["doctrine"] ??= {}) as Record<string, Record<string, number> | undefined>;
+            doctrine[at.site.half] = { ...doctrine[at.site.half], [at.field]: old.value };
+            continue;
+        }
+        let spec: Record<string, unknown> = design;
+        for (const step of at.site.path) spec = spec[step] as Record<string, unknown>;
+        const kind = spec["kind"] as ModuleSpec["kind"];
+        if (at.field in (defaultTargeting(kind) as unknown as Record<string, number>)) {
+            spec["targeting"] = { ...(spec["targeting"] as Record<string, number> | undefined), [at.field]: old.value };
+        } else spec[at.field] = old.value;
+    }
+    return fleet;
 }
 
 /**
@@ -166,6 +223,9 @@ const CLEAR_TREND = 2.5;
 export interface RankedChange {
     readonly text: string;
     readonly note?: string;
+    /** Once measured: how much worse the round went without it (below zero, better), and that round. */
+    readonly loss?: number;
+    readonly without?: RoundReport;
 }
 
 /**
@@ -186,16 +246,6 @@ export function rankChanges(changes: readonly Change[], credit: Credit = {}): Ra
     });
     scored.sort((a, b) => b.strength - a.strength || a.order - b.order);
     return scored.map(({ change, note }) => (note === undefined ? { text: change.text } : { text: change.text, note }));
-}
-
-/** A design's own doctrine, every field filled in. */
-function shipDoctrine(design: Blueprint): Record<string, number> {
-    return {
-        ...(DEFAULT_DOCTRINE.targeting as unknown as Record<string, number>),
-        ...(design.doctrine?.targeting as Record<string, number> | undefined),
-        ...(DEFAULT_DOCTRINE.approach as unknown as Record<string, number>),
-        ...(design.doctrine?.approach as Record<string, number> | undefined),
-    };
 }
 
 /** What tuning may change on a part, every field it has filled in: its own targeting and its load-out. */
@@ -269,4 +319,147 @@ export class RoundMeasure {
         }
         return taken;
     }
+}
+
+/**
+ * How well the round went for the player, as the search scores a match: one
+ * for a win and one less for a loss held off the whole time cap, plus how much
+ * more of itself than of the enemy it had left.
+ */
+export function roundScore(report: RoundReport, timeCap: number): number {
+    const ahead = report.left[0] - report.left[1];
+    if (report.winner === 0) return ahead + 1;
+    if (report.winner === 1) return ahead + math.min(1, report.seconds / timeCap) - 1;
+    return ahead;
+}
+
+/** Less than this between two rounds is the round's own chaos, not a change that matters. */
+const NO_DIFFERENCE = 0.05;
+
+/** A change found to matter, and the round fought without it. */
+export interface Impact {
+    readonly key: string;
+    /** How much worse the round went without it; below zero, better. */
+    readonly loss: number;
+    readonly without: RoundReport;
+}
+
+/** How far the measuring has come, and what it has found. */
+export interface ImpactProgress {
+    readonly rounds: number;
+    /** Groups of changes still to try without. */
+    readonly left: number;
+    readonly impacts: readonly Impact[];
+    /** Changes found to make no difference to the round. */
+    readonly none: readonly string[];
+    readonly done: boolean;
+}
+
+/**
+ * Which of an offer's changes matter to the round, by fighting it without
+ * them: all of them first, then each group that made a difference split in
+ * two, down to single changes, so a few that matter among many that drifted
+ * are found in far fewer rounds than one a change. Changes that only matter
+ * together are missed, as by any undoing one group at a time.
+ */
+export class ChangeImpact {
+    private readonly baseline: number;
+    private readonly stack: string[][];
+    private readonly impacts: Impact[] = [];
+    private readonly none: string[] = [];
+    private rounds = 0;
+    private running: { group: string[]; measure: RoundMeasure } | null = null;
+
+    constructor(
+        private readonly from: Fleet,
+        private readonly offer: Fleet,
+        private readonly enemy: Fleet,
+        private readonly seed: number,
+        private readonly settings: SkirmishSettings,
+        private readonly yards: readonly [Yard, Yard] | undefined,
+        keys: readonly string[],
+        /** The round as fought with the offer, and with `from`: the whole of what the changes did. */
+        withOffer: RoundReport,
+        withFrom: RoundReport,
+    ) {
+        this.baseline = roundScore(withOffer, settings.timeCap);
+        const all = [...keys];
+        if (math.abs(this.baseline - roundScore(withFrom, settings.timeCap)) < NO_DIFFERENCE || all.length <= 1) {
+            this.stack = [];
+            if (all.length === 1) this.settle(all, withFrom);
+            else this.none.push(...all);
+        } else this.stack = halves(all);
+    }
+
+    get progress(): ImpactProgress {
+        return {
+            rounds: this.rounds,
+            left: this.stack.length + (this.running === null ? 0 : 1),
+            impacts: [...this.impacts].sort((a, b) => b.loss - a.loss),
+            none: [...this.none],
+            done: this.stack.length === 0 && this.running === null,
+        };
+    }
+
+    /** Fight up to `steps` more; how many it took. */
+    advance(steps: number): number {
+        let taken = 0;
+        while (taken < steps) {
+            if (this.running === null) {
+                const group = this.stack.pop();
+                if (group === undefined) break;
+                const fleet = revertChanges(this.offer, this.from, group);
+                this.running = { group, measure: new RoundMeasure(fleet, this.enemy, this.seed, this.settings, this.yards) };
+            }
+            taken += this.running.measure.advance(steps - taken);
+            const report = this.running.measure.report;
+            if (report === null) continue;
+            const { group } = this.running;
+            this.running = null;
+            this.rounds++;
+            this.settle(group, report);
+        }
+        return taken;
+    }
+
+    /** What fighting without `group` showed: nothing, one change's worth, or a group to split further. */
+    private settle(group: readonly string[], without: RoundReport): void {
+        const loss = this.baseline - roundScore(without, this.settings.timeCap);
+        if (math.abs(loss) < NO_DIFFERENCE) this.none.push(...group);
+        else if (group.length === 1) this.impacts.push({ key: group[0]!, loss, without });
+        else this.stack.push(...halves(group));
+    }
+}
+
+/** A group in two, its first half last, so it is the one tried first. */
+function halves(group: readonly string[]): string[][] {
+    const mid = math.ceil(group.length / 2);
+    return [group.slice(mid), group.slice(0, mid)];
+}
+
+/**
+ * The changes once measured: those found to matter, the most help first and
+ * any that do harm last, then the rest, which made no difference to the
+ * round, in the order their trends give.
+ */
+export function rankByImpact(
+    changes: readonly Change[],
+    impacts: readonly Impact[],
+    credit: Credit = {},
+): { readonly ranked: RankedChange[]; readonly folded: RankedChange[] } {
+    const byKey = new Map(changes.map((change) => [change.key, change]));
+    const ranked = [...impacts]
+        .sort((a, b) => b.loss - a.loss)
+        .flatMap(({ key, loss, without }) => {
+            const change = byKey.get(key);
+            return change === undefined ? [] : [{ text: change.text, loss, without }];
+        });
+    const measured = new Set(impacts.map((impact) => impact.key));
+    return {
+        ranked,
+        folded: rankChanges(
+            changes.filter((change) => !measured.has(change.key)),
+            credit,
+        ),
+    };
 }
