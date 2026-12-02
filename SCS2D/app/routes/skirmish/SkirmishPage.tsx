@@ -643,6 +643,7 @@ export function SkirmishPage() {
         }
         mode.current = "replay";
         setRoundOver(true);
+        setDebrief(null);
         undecided();
         activity.current = newActivity();
         const settings = skirmish === null ? DEFAULT_SKIRMISH_SETTINGS : settingsOf(skirmish);

@@ -27,4 +27,31 @@ describe("a battle's debrief", () => {
         expect(dealt).toBeCloseTo(taken, -3);
         for (const hull of red.report(run).hits) expect(hull.fore + hull.aft).toBeCloseTo(1, 6);
     });
+
+    it("counts a step taken again after a rewind once", () => {
+        const once = new GunTally(0);
+        const run = duel(20260905);
+        for (let t = 0; t < 60 * 60; t++) {
+            run.step();
+            once.observe(run);
+        }
+        const twice = new GunTally(0);
+        const first = duel(20260905);
+        for (let t = 0; t < 60 * 60; t++) {
+            first.step();
+            twice.observe(first);
+        }
+        // Wound back to half way, and fought on again.
+        const again = duel(20260905);
+        for (let t = 0; t < 60 * 60; t++) {
+            again.step();
+            if (t >= 60 * 30) twice.observe(again);
+        }
+        const a = twice.report(again);
+        const b = once.report(run);
+        expect(a.guns.map((gun) => [gun.ship, gun.shots, gun.hits])).toEqual(b.guns.map((gun) => [gun.ship, gun.shots, gun.hits]));
+        a.guns.forEach((gun, i) => expect(gun.damage).toBeCloseTo(b.guns[i]!.damage, 0));
+        a.hits.forEach((hull, i) => expect(hull.taken).toBeCloseTo(b.hits[i]!.taken, 0));
+        expect(a.finding).toBe(b.finding);
+    });
 });

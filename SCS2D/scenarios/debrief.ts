@@ -64,12 +64,19 @@ export class GunTally {
     private readonly hulls = new Map<number, Hull>();
     private readonly names = new Map<number, string>();
     private readonly states = new Map<string, number>();
+    /** How to take back what each step added, so a step taken again after a rewind is not counted twice. */
+    private readonly undo: { step: number; undo: () => void }[] = [];
+    private lastStep = -1;
 
     constructor(private readonly team: number) {}
 
     observe(battle: Battle): void {
         const { ships, credit, world } = battle;
         const step = world.tick;
+        if (step <= this.lastStep) {
+            while (this.undo.length > 0 && this.undo[this.undo.length - 1]!.step >= step) this.undo.pop()!.undo();
+        }
+        this.lastStep = step;
         for (let i = 0; i < ships.highWater; i++) {
             if (ships.teamOf(i) !== this.team || !ships.isAlive(i)) continue;
             const design = ships.designs[i] ?? null;
@@ -83,8 +90,12 @@ export class GunTally {
                 if (was === TurretState.Idle && now !== TurretState.Idle) {
                     const shots = this.gunner(i).shots;
                     shots[t] = (shots[t] ?? 0) + 1;
+                    this.undo.push({ step, undo: () => void (shots[t] = shots[t]! - 1) });
                 }
-                this.states.set(key, now);
+                if (now !== was) {
+                    this.states.set(key, now);
+                    this.undo.push({ step, undo: () => void this.states.set(key, was) });
+                }
             }
         }
         for (let h = 0; h < credit.count; h++) {
@@ -100,8 +111,17 @@ export class GunTally {
                 const gunner = this.gunner(attacker);
                 gunner.damage += energy;
                 // A round crossing several modules in a step is one hit.
-                if (gunner.lastHit !== step) gunner.hits++;
+                const hit = gunner.lastHit !== step;
+                if (hit) gunner.hits++;
                 gunner.lastHit = step;
+                this.undo.push({
+                    step,
+                    undo: () => {
+                        gunner.damage -= energy;
+                        if (hit) gunner.hits--;
+                        gunner.lastHit = -1;
+                    },
+                });
             }
             if (to === this.team) {
                 const design = ships.designs[victim] ?? null;
@@ -109,10 +129,16 @@ export class GunTally {
                 let hull = this.hulls.get(victim);
                 if (hull === undefined) this.hulls.set(victim, (hull = { taken: 0, fore: 0, aft: 0 }));
                 hull.taken += energy;
-                if (module !== undefined && design !== null && design.radius > 0) {
-                    if (module.x > 0) hull.fore += energy;
-                    else hull.aft += energy;
-                }
+                const half = module === undefined || design === null || !(design.radius > 0) ? null : module.x > 0 ? "fore" : "aft";
+                if (half !== null) hull[half] += energy;
+                const taken = hull;
+                this.undo.push({
+                    step,
+                    undo: () => {
+                        taken.taken -= energy;
+                        if (half !== null) taken[half] -= energy;
+                    },
+                });
             }
         }
     }
