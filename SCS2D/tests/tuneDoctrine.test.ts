@@ -5,9 +5,12 @@ import { JobRunner } from "../evolution/answer.js";
 import { DEFAULT_SKIRMISH_SETTINGS, startingBudget } from "../scenarios/skirmish.js";
 import {
     ChangeCredit,
+    ChangeImpact,
     changesBetween,
     DOCTRINE_AND_LOADOUT,
+    rankByImpact,
     rankChanges,
+    revertChanges,
     RoundMeasure,
     tuneDoctrine,
     tunedChanges,
@@ -143,5 +146,53 @@ describe("which changes the search's own matches say mattered", () => {
     it("keeps the order changes come in where there is no credit", () => {
         const changes = changesBetween(corvette({ approachSpeed: 30, tolerance: 0.6 }), corvette({ approachSpeed: 40, tolerance: 0.7 }));
         expect(rankChanges(changes).map((change) => change.text)).toEqual(changes.map((change) => change.text));
+    });
+});
+
+describe("which changes measure as mattering to the round", () => {
+    const corvette = (approach: Partial<typeof DEFAULT_DOCTRINE.approach>): Fleet =>
+        shipFleet({
+            ...CORVETTE,
+            doctrine: {
+                targeting: { ...DEFAULT_DOCTRINE.targeting, ...CORVETTE.doctrine?.targeting },
+                approach: { ...DEFAULT_DOCTRINE.approach, ...CORVETTE.doctrine?.approach, ...approach },
+            },
+        });
+    const settings = { ...DEFAULT_SKIRMISH_SETTINGS, duration: 60 };
+    const round = (fleet: Fleet): RoundReport => {
+        const measure = new RoundMeasure(fleet, closingAt(40), 1, settings);
+        while (measure.report === null) measure.advance(5000);
+        return measure.report;
+    };
+
+    it("puts back only the changes named", () => {
+        const from = corvette({ approachSpeed: 30, tolerance: 0.6 });
+        const offer = corvette({ approachSpeed: 45, tolerance: 0.7 });
+        const speed = changesBetween(from, offer).find((change) => change.text.includes("approachSpeed"))!;
+        const back = revertChanges(offer, from, [speed.key]);
+        expect(changesBetween(from, back).map((change) => change.text)).toEqual([expect.stringContaining("tolerance")]);
+    });
+
+    it("finds the one change that wins the round among others that make no difference", { timeout: 120_000 }, () => {
+        // Closing faster wins seed 1 for the slower Corvette; nudging the tolerance and sight does nothing much.
+        const from = corvette({ approachSpeed: 30 });
+        const offer = corvette({ approachSpeed: 70, tolerance: 0.61, guardRange: 1.01 });
+        const keys = changesBetween(from, offer).map((change) => change.key);
+        const withFrom = round(from);
+        const withOffer = round(offer);
+        expect(withFrom.winner).toBe(1);
+        expect(withOffer.winner).toBe(0);
+        const impact = new ChangeImpact(from, offer, closingAt(40), 1, settings, undefined, keys, withOffer, withFrom);
+        while (!impact.progress.done) impact.advance(5000);
+        const { impacts, none, rounds } = impact.progress;
+        expect(impacts.map((found) => found.key)).toEqual([keys.find((key) => key.endsWith("|approachSpeed"))]);
+        expect(impacts[0]!.loss).toBeGreaterThan(0);
+        expect(none).toHaveLength(keys.length - 1);
+        // Fewer rounds than one a change would take, counting the round with them all undone.
+        expect(rounds).toBeLessThanOrEqual(keys.length);
+
+        const { ranked, folded } = rankByImpact(changesBetween(from, offer), impacts);
+        expect(ranked.map((change) => change.text)).toEqual([expect.stringContaining("approachSpeed")]);
+        expect(folded).toHaveLength(keys.length - 1);
     });
 });
