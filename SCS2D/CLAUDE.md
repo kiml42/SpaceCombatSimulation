@@ -91,7 +91,8 @@ scenarios/  the battles, and the blueprints they fly, under blueprints/
 evolution/  breeding and running a generation; imports sim/, never the host,
             and is bound by the same determinism rules
 skirmish/   the skirmish's data and what reads it: the upgrade card deck
-            (cards.json), and its rules (cards.ts)
+            (cards.json) and its rules (cards.ts), the tech tree (techTree.ts),
+            and where a round may be fought next (destinations.ts)
 benchmarks/ measuring tools, not part of the game: nothing imports from here
             (benchmarks/README.md)
 notes/      write-ups of investigations, with their measurements, linked from
