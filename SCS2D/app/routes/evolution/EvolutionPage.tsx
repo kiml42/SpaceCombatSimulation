@@ -1,6 +1,7 @@
 import { styled } from "@linaria/react";
 import { useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
+import { SpeedSelect } from "~/features/battle/SpeedSelect";
 import { BackToMenu } from "~/features/menu/BackToMenu";
 import { useStorage } from "~/features/storage/StorageContext";
 import { useLibrary } from "~/features/storage/useLibrary";
@@ -65,8 +66,7 @@ import { Pictures, Viewing, type Replay } from "./viewing";
 
 const PAGE = "evolution";
 // Team colours on here and off on the viewer: a run is watched to see who is doing what.
-const DEFAULTS: ViewSettings = { arcs: "none", teamShots: true, strips: true, speed: 1 };
-const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16];
+const DEFAULTS: ViewSettings = { arcs: "none", teamShots: true, strips: true, speed: 1, auto: true };
 /** How long the settings must sit still before the preview is built again, ms. */
 const PREVIEW_DELAY_MS = 300;
 /** How often the panels are redrawn from the run, ms: they are a page of DOM, and the run is what the frame is for. */
@@ -530,7 +530,7 @@ export function EvolutionPage() {
     const onView = (next: BattleView | null): void => {
         if (next !== null) {
             next.keepView(PAGE, DEFAULTS);
-            next.setSpeed(settings.speed);
+            next.setSpeed(settings.auto === true ? "auto" : settings.speed);
         }
         viewing.setView(next);
     };
@@ -911,24 +911,12 @@ export function EvolutionPage() {
                                     <Button id="fit" title="F" onClick={() => viewing.view?.fit()}>
                                         Fit
                                     </Button>
-                                    <label>
-                                        speed{" "}
-                                        <select
-                                            id="speed"
-                                            value={settings.speed}
-                                            onChange={(event) => {
-                                                const speed = Number(event.target.value);
-                                                keepView({ speed });
-                                                viewing.view?.setSpeed(speed);
-                                            }}
-                                        >
-                                            {SPEEDS.map((speed) => (
-                                                <option key={speed} value={speed}>
-                                                    {speed}x
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </label>
+                                    <SpeedSelect
+                                        view={viewing.view}
+                                        speed={settings.speed}
+                                        auto={settings.auto ?? false}
+                                        onChange={keepView}
+                                    />
                                 </span>
                             )}
                             <span id="watching">{watching}</span>
