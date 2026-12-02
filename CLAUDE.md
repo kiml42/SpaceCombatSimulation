@@ -51,17 +51,16 @@ or inside a longer comment, not a label or reaction (neither wakes a session), n
 A clean merge of `master` after the `RTM` keeps it. Any other push after it, including a resolved conflict, voids
 it: say so in a comment listing what changed, so kiml42 can look again and comment `RTM` anew.
 
-Update a PR's branch from `master` only when it needs it: when it conflicts with `master`, or when `master`'s new
-commits are likely to affect what the PR changes — they touch the same files, code it calls or builds on, shared
-types, or build and CI config — so CI should run again against them. A `master` that has merely moved on, with
-nothing bearing on the PR, is no reason to push and rerun CI; leave the branch alone. When pushing to the branch
-anyway, merge `master` first: CI runs regardless, so the update costs nothing.
+Merge `master` into a PR's branch only when it is worth a CI run:
 
-To decide, merge `master` locally and look at what came in. If the update is needed, resolve any conflicts and
-push; if not, discard the merge.
+- **It conflicts with `master`:** merge to resolve the conflicts.
+- **You are pushing to the branch anyway:** merge first, since the push runs CI regardless.
+- **`master` has moved and you have nothing to push:** merge only if `master`'s changes are likely to affect what
+  the PR changes (the same files, code it calls or builds on, shared types, build or CI config).
+- **`master`'s changes are unrelated to the PR's:** don't merge; they are unlikely to change what CI passes.
 
-Before merging a PR that is ready (`RTM`, CI green), make the same check. If no update is needed and `pnpm
-typecheck` passes on the local merge, merge the PR as it stands. Otherwise push the merge and wait for CI as usual.
+Before merging a ready PR (`RTM`, CI green), merge `master` locally. If that needs no push by the rules above and
+`pnpm typecheck` passes, merge the PR as it stands. Otherwise push the merge and wait for CI as usual.
 
 **Never run the full test suite locally; CI runs it.** No `pnpm test` without a file filter and no `pnpm
 test:browser` — not before a push and not after merging `master`. The suites take long enough that running them
