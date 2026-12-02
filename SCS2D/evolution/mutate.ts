@@ -19,6 +19,7 @@ import {
     defaultTargeting,
     MOUNT_TARGETING_FIELDS,
     NON_NEGATIVE_FIELDS,
+    UNIT_FIELDS,
     ORDERED_FIELDS,
     POSITIVE_FIELDS,
     SHIP_TARGETING_FIELDS,
@@ -1274,6 +1275,7 @@ const STEP_SCALE: Readonly<Record<string, number>> = {
     escortCrowding: 10,
     spinResist: 1,
     evasionHold: 1,
+    usefulArm: 0.05,
 };
 
 /**
@@ -1312,6 +1314,7 @@ function turnDoctrine(draft: Draft, half: "targeting" | "approach", field: strin
     // a field was added over there.
     if (POSITIVE_FIELDS.includes(field)) now = max(now, 0.01);
     if (NON_NEGATIVE_FIELDS.includes(field)) now = max(now, 0);
+    if (UNIT_FIELDS.includes(field)) now = min(now, 1);
     const tidied = tidy(now, 3);
     // A draw small enough to round away, or one clamped back onto the floor it
     // was already sitting on. Neither is an edit.
