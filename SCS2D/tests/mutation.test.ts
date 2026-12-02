@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_DOCTRINE } from "../sim/doctrine.js";
+import { DEFAULT_DOCTRINE, SWITCH_FIELDS } from "../sim/doctrine.js";
 import {
     blueprintFileProblem,
     billOf,
@@ -20,7 +20,7 @@ import {
     type Blueprint,
     type ModuleSpec,
 } from "../sim/index.js";
-import { DEFAULT_BUILD_WEIGHTS, DEFAULT_KINDS, mutate, shipScale, type DoctrineWeights } from "../evolution/mutate.js";
+import { DEFAULT_BUILD_WEIGHTS, DEFAULT_KINDS, mutate, shipScale, SWITCH_ON, type DoctrineWeights } from "../evolution/mutate.js";
 import { BARE_CORE, CATAMARAN, CORVETTE, DINKY, GUNSHIP } from "../scenarios/blueprints.js";
 
 /**
@@ -1055,18 +1055,40 @@ describe("thrusters", () => {
     });
 });
 
-describe("a doctrine switched off", () => {
-    it("rams at once when a draw turns ramming on, rather than creeping up from never", () => {
-        const never: Blueprint = { ...GUNSHIP, doctrine: { ...DEFAULT_DOCTRINE, approach: { ...DEFAULT_DOCTRINE.approach, ramRadii: 0 } } };
-        const rng = new Rng(4);
-        const radii: number[] = [];
-        for (let i = 0; i < 60; i++) {
-            const child = mutate(never, rng, { structural: 0, thrusters: 0, build: FROZEN, doctrine: { ...STILL, approach: 1 } });
-            const ram = child.blueprint.doctrine?.approach?.ramRadii;
-            if (ram !== undefined && ram > 0) radii.push(ram);
+describe("a doctrine switch", () => {
+    const ramming = (radii: number): Blueprint => ({
+        ...GUNSHIP,
+        doctrine: { ...DEFAULT_DOCTRINE, approach: { ...DEFAULT_DOCTRINE.approach, ramRadii: radii } },
+    });
+    /** What `ramRadii` becomes over many draws from `radii`, approach doctrine alone moving. */
+    const bred = (radii: number, seed: number): number[] => {
+        const rng = new Rng(seed);
+        const out: number[] = [];
+        for (let i = 0; i < 200; i++) {
+            const child = mutate(ramming(radii), rng, { structural: 0, thrusters: 0, build: FROZEN, doctrine: { ...STILL, approach: 1 } });
+            out.push(child.blueprint.doctrine?.approach?.ramRadii ?? radii);
         }
-        expect(radii.length).toBeGreaterThan(0);
+        return out;
+    };
+
+    it("has a value to be switched on to, for every field that is a switch", () => {
+        for (const field of Object.keys(SWITCH_FIELDS)) expect(SWITCH_ON[field]).toBeGreaterThan(SWITCH_FIELDS[field]!.off);
+    });
+
+    it("rams at once when a draw turns ramming on, rather than creeping up from never, and otherwise stays off", () => {
+        const radii = bred(0, 4);
+        const on = radii.filter((ram) => ram > 0);
+        expect(on.length).toBeGreaterThan(0);
         // About the Corvette's sixty radii, never a sliver of one.
-        for (const ram of radii) expect(ram).toBeGreaterThanOrEqual(60);
+        for (const ram of on) expect(ram).toBeGreaterThanOrEqual(60);
+        // Off is a setting, not a number to nudge: nothing between.
+        for (const ram of radii) expect(ram === 0 || ram >= 60).toBe(true);
+    });
+
+    it("switches ramming off as readily, and otherwise drifts it without ever crossing into off", () => {
+        const radii = bred(60, 5);
+        expect(radii.filter((ram) => ram === 0).length).toBeGreaterThan(0);
+        expect(radii.filter((ram) => ram > 0 && ram !== 60).length).toBeGreaterThan(0);
+        for (const ram of radii) expect(ram === 0 || ram > 0).toBe(true);
     });
 });
