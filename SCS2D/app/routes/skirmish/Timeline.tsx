@@ -65,6 +65,12 @@ const Box = styled.div`
         margin: 0.2rem 0;
     }
 
+    .match-change {
+        margin: 0.2rem 0;
+        color: var(--colour-muted);
+        font-size: var(--font-size-small);
+    }
+
     .combatant {
         display: grid;
         grid-template-columns: 5.6rem 1fr;
@@ -162,7 +168,8 @@ const Box = styled.div`
     }
 
     &.wide .match-head,
-    &.wide .match-card {
+    &.wide .match-card,
+    &.wide .match-change {
         grid-column: 1 / -1;
     }
 `;

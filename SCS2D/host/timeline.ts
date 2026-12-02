@@ -2,6 +2,7 @@ import { Snapshot, type Fleet } from "../sim/index.js";
 import { fitScale } from "../render/camera.js";
 import { sidesOf, teamColour } from "../render/teams.js";
 import { chains, fleetOf, type Chain, type History, type MatchRow } from "../scenarios/history.js";
+import { enemyChanges, meanRadius } from "../skirmish/enemyChange.js";
 import { cardPile, HELD_SCALE } from "./cardFace.js";
 import { drawCentred, formationSnapshot, kindSnapshot, pictureOf, type Picture } from "./fleetPicture.js";
 
@@ -162,6 +163,10 @@ export function timeline(box: HTMLElement, actions: TimelineActions): Timeline {
         }
         out.append(head);
         if (row.card !== undefined) out.append(cardLine(row));
+        if (row.kind === "answer" && enemy !== null) {
+            const change = changeLine(row, enemy);
+            if (change !== null) out.append(change);
+        }
         out.append(side(row, 0, scales), side(row, 1, scales));
         return out;
     };
@@ -174,6 +179,20 @@ export function timeline(box: HTMLElement, actions: TimelineActions): Timeline {
         said.className = "muted";
         said.textContent = row.kind === "try" ? "You picked" : "The enemy drew";
         line.append(said, cardPile(row.card!, HELD_SCALE));
+        return line;
+    };
+
+    /** What the answer changed from the enemy last fought before it, or null if that is not kept. */
+    const changeLine = (row: MatchRow, enemy: Fleet): HTMLElement | null => {
+        const rows = history!.rows;
+        let i = rows.indexOf(row) - 1;
+        while (i >= 0 && rows[i]!.kind !== "try") i--;
+        const beaten = i < 0 ? null : fleetOf(history!, rows[i]!.enemy);
+        const player = i < 0 ? null : fleetOf(history!, rows[i]!.player);
+        if (beaten === null || player === null) return null;
+        const line = document.createElement("p");
+        line.className = "match-change";
+        line.textContent = enemyChanges(beaten, enemy, meanRadius(player)).join(" ");
         return line;
     };
 
