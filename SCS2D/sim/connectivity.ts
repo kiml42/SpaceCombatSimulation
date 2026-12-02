@@ -1,5 +1,5 @@
 import { contactWidth, type ShipDesign } from "./blueprint.js";
-import { min } from "./math.js";
+import { cos, min, sin } from "./math.js";
 import { ROCK_SEAM_THICKNESS, type ModuleSpec } from "./modules.js";
 
 /**
@@ -272,9 +272,10 @@ export function cuts(design: ShipDesign): readonly (Cut | null)[] {
             for (const module of parts[p]!) {
                 side[module] = p;
                 const m = design.modules[module]!;
+                const along = m.stats.massAlong;
                 mass[p]! += m.stats.mass;
-                x[p]! += m.x * m.stats.mass;
-                y[p]! += m.y * m.stats.mass;
+                x[p]! += (m.x + cos(m.angle) * along) * m.stats.mass;
+                y[p]! += (m.y + sin(m.angle) * along) * m.stats.mass;
             }
             if (mass[p]! > 0) {
                 x[p]! /= mass[p]!;
