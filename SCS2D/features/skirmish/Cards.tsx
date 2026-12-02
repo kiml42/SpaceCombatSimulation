@@ -58,6 +58,8 @@ const Unseen = styled.span`
 
 const Dialog = styled.dialog`
     max-width: min(48rem, 92vw);
+    /* A card grown under the pointer is bigger than a small dialog: shown over its edge, not scrolled inside it. */
+    overflow: visible;
     padding: 1rem 1.2rem;
     border: 1px solid var(--colour-control-border);
     border-radius: 6px;
