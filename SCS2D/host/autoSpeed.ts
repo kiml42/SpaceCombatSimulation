@@ -83,16 +83,18 @@ export function strikeSoon(snapshot: Snapshot, x: number, y: number, halfWidth: 
         if (Math.abs(px - x) > halfWidth || Math.abs(py - y) > halfHeight) continue;
         for (let k = 0; k < snapshot.shipCount; k++) {
             const ship = snapshot.ships[k]!;
-            if (ship.team < 0 || ship.team === snapshot.projectileTeam[p]) continue;
+            if (ship.team < 0 || ship.team === snapshot.projectileTeam[p] || !ship.hasControl || ship.isMissionKilled) continue;
             // The round's path relative to the ship, from now to `SLOW_AHEAD` on, and its nearest to the ship's middle.
             const dx = (snapshot.projectileVx[p]! - ship.vx) * SLOW_AHEAD;
             const dy = (snapshot.projectileVy[p]! - ship.vy) * SLOW_AHEAD;
             const ox = ship.x - px;
             const oy = ship.y - py;
+            const r = ship.currentStructure.radius;
+            // Only one coming in from outside: a round fired from within, or flying away, strikes nothing new.
+            if (ox * ox + oy * oy <= r * r || ox * dx + oy * dy <= 0) continue;
             const along = dx * dx + dy * dy > 0 ? Math.max(0, Math.min(1, (ox * dx + oy * dy) / (dx * dx + dy * dy))) : 0;
             const mx = ox - dx * along;
             const my = oy - dy * along;
-            const r = ship.currentStructure.radius;
             if (mx * mx + my * my <= r * r) return true;
         }
     }

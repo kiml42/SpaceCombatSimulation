@@ -118,7 +118,18 @@ describe("slow motion", () => {
     /** One ship of side 1 at the origin, and one round of side 0 at `x` flying at `vx`, `calibre` wide. */
     function shown(x: number, vx: number, calibre = HEAVY_CALIBRE): Snapshot {
         const snapshot = new Snapshot();
-        snapshot.ships = [{ team: 1, x: 0, y: 0, vx: 0, vy: 0, currentStructure: { radius: 20 } } as unknown as ShipView];
+        snapshot.ships = [
+            {
+                team: 1,
+                x: 0,
+                y: 0,
+                vx: 0,
+                vy: 0,
+                hasControl: true,
+                isMissionKilled: false,
+                currentStructure: { radius: 20 },
+            } as unknown as ShipView,
+        ];
         snapshot.shipCount = 1;
         snapshot.projectileCount = 1;
         snapshot.projectileX = Float64Array.of(x);
@@ -141,5 +152,7 @@ describe("slow motion", () => {
         expect(strikeSoon(shown(-2000, 1000), 0, 0, 3000, 3000)).toBe(false);
         expect(strikeSoon(shown(-200, 1000, HEAVY_CALIBRE / 3), 0, 0, 300, 300)).toBe(false);
         expect(strikeSoon(shown(-200, 1000), 1000, 0, 300, 300)).toBe(false);
+        // Fired from inside the ship's circle, as by a ship alongside it.
+        expect(strikeSoon(shown(-10, 1000), 0, 0, 300, 300)).toBe(false);
     });
 });
