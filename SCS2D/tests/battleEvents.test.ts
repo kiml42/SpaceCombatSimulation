@@ -33,4 +33,22 @@ describe("a battle's events", () => {
         expect(events.events.every((event) => event.step <= first.step)).toBe(true);
         expect(events.events.length).toBeGreaterThan(0);
     });
+
+    it("records the first shot again when wound back to before it", () => {
+        const run = duel(1);
+        const events = new BattleEvents(named);
+        for (let t = 0; t < 60 * 60; t++) {
+            run.step();
+            events.observe(run);
+        }
+        const first = events.events[0]!;
+        events.truncate(first.step - 1);
+        expect(events.events).toHaveLength(0);
+        const again = duel(1);
+        for (let t = 0; t < 60 * 60; t++) {
+            again.step();
+            events.observe(again);
+        }
+        expect(events.events[0]).toEqual(first);
+    });
 });

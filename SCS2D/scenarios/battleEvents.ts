@@ -57,6 +57,7 @@ export class BattleEvents {
         if (step >= this.seen) return;
         while (this.list.length > 0 && this.list[this.list.length - 1]!.step > step) this.list.pop();
         this.seen = step;
+        this.fired = this.list.some((event) => event.kind === "firstShot");
     }
 
     observe(battle: Battle): void {
