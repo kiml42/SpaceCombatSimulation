@@ -273,7 +273,12 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
                 let radial: number;
                 // Lining up square takes turning both ways: one that cannot stop a turn closes on the middle.
                 const layout = ships.layoutOf(i);
-                if (layout.maxTorque(1) > 0 && layout.maxTorque(-1) > 0 && shipClaw.chooseGrip(ships, bodies, i, b, tb, target, claw, dt)) {
+                const arm = ships.doctrines[i]!.approach.usefulArm;
+                if (
+                    layout.maxTorque(1, arm) > 0 &&
+                    layout.maxTorque(-1, arm) > 0 &&
+                    shipClaw.chooseGrip(ships, bodies, i, b, tb, target, claw, dt)
+                ) {
                     radial = shipClaw.squareUp(ships, bodies, i, b, tb, claw, standOff);
                     wantAngle = ships.gripHeading;
                 } else {
@@ -402,7 +407,9 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     const mass = bodies.mass[b]!;
     // The allocator works in the body frame, so the demand is rotated into it.
     const angle = bodies.angle[b]!;
-    const response = ships.doctrines[i]!.approach.responseTime;
+    const approach = ships.doctrines[i]!.approach;
+    const response = approach.responseTime;
+    const arm = approach.usefulArm;
     const layout = ships.layoutOf(i);
     // Steering, the helm turns its push onto the change it needs, or, on a
     // layout that cannot hold a heading, keeps a slow spin and fires as its
@@ -411,7 +418,8 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     let spin = 0;
     if (ships.intent !== FACE) {
         const bearing = pushBearing(layout, ships.designs[i]!.thrustBearing);
-        spin = ships.intent === STEER ? spinWay(layout, bearing, turnLever(bodies.inertia[b]!, bodies.mass[b]!, bodies.radius[b]!)) : 0;
+        spin =
+            ships.intent === STEER ? spinWay(layout, bearing, arm, turnLever(bodies.inertia[b]!, bodies.mass[b]!, bodies.radius[b]!)) : 0;
         if (spin === 0) {
             const dvx = wantVx - bodies.vx[b]! + leadAx * response;
             const dvy = wantVy - bodies.vy[b]! + leadAy * response;
@@ -470,7 +478,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     // of.
     const error = angleDelta(angle, wantAngle);
     const inertia = bodies.inertia[b]!;
-    const maxTorque = layout.maxTorque(error >= 0 ? 1 : -1);
+    const maxTorque = layout.maxTorque(error >= 0 ? 1 : -1, arm);
     // Planned on the torque that stops the turn, not the one that starts it.
     // On a lopsided layout those differ, and a turn planned on the stronger
     // overshoots past half round, where the error wraps and it goes round again.
@@ -478,9 +486,9 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     // wrong way take their share, and a turn planned on the whole overshoots. The helm gives up push
     // for no more than `TURN_SHARE` of a starved turn, so it plans on no less.
     const brakeSense = error >= 0 ? -1 : 1;
-    let brakeTorque = layout.maxTorque(brakeSense);
+    let brakeTorque = layout.maxTorque(brakeSense, arm);
     if (spin === 0 && brakeTorque > 0 && (localFx !== 0 || localFy !== 0)) {
-        layout.allocate(localFx, localFy, brakeSense * brakeTorque, ships.throttles[i]!, ships.allocation);
+        layout.allocate(localFx, localFy, brakeSense * brakeTorque, ships.throttles[i]!, ships.allocation, approach.offAxisCost);
         brakeTorque = clamp(brakeSense * ships.allocation.torque, TURN_SHARE * brakeTorque, brakeTorque);
     }
     const maxAlpha = inertia > 0 ? brakeTorque / inertia : 0;
@@ -510,7 +518,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     const firing = aimEngines(ships, bodies, grid, i, layout);
     let demandFx = localFx;
     let demandFy = localFy;
-    let demandTorque = clamp(localTorque, -layout.maxTorque(-1), layout.maxTorque(1));
+    let demandTorque = clamp(localTorque, -layout.maxTorque(-1, arm), layout.maxTorque(1, arm));
     if (firing > 0) {
         const forced = ships.forced;
         for (let t = 0; t < layout.count; t++) {
@@ -526,9 +534,9 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     // than for no turn, which the allocator would buy by not pushing at all.
     if (spin !== 0) demandTorque = spin * max(spin * demandTorque, spin * pushTorque(layout, demandFx, demandFy));
     // Past the clamp, so a spin it cannot stop still holds back the push that feeds it.
-    demandTorque += spinCheck(layout, bodies.angularVel[b]!, ships.doctrines[i]!.approach.spinResist);
+    demandTorque += spinCheck(layout, bodies.angularVel[b]!, approach.spinResist, arm);
     const throttles = ships.throttles[i]!;
-    layout.allocate(demandFx, demandFy, demandTorque, throttles, ships.allocation);
+    layout.allocate(demandFx, demandFy, demandTorque, throttles, ships.allocation, approach.offAxisCost);
     // Asked for more force than it has, the allocator can give up the turn for
     // it, and a lopsided layout can even turn the wrong way. So ask for less:
     // hurrying, until it gets most of its turn; otherwise only while a turn worth
@@ -541,7 +549,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
             if (abs(short) <= 0.5 * abs(demandTorque)) break;
         } else {
             const sense = demandTorque >= 0 ? 1 : -1;
-            if (abs(demandTorque) <= TURN_SHARE * layout.maxTorque(sense)) break;
+            if (abs(demandTorque) <= TURN_SHARE * layout.maxTorque(sense, arm)) break;
             if (got * sense >= TURN_SHARE * abs(demandTorque)) break;
             const missX = demandFx - ships.allocation.fx;
             const missY = demandFy - ships.allocation.fy;
@@ -549,7 +557,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
         }
         demandFx *= 0.5;
         demandFy *= 0.5;
-        layout.allocate(demandFx, demandFy, demandTorque, throttles, ships.allocation);
+        layout.allocate(demandFx, demandFy, demandTorque, throttles, ships.allocation, approach.offAxisCost);
     }
 
     if (firing === 0) {
@@ -828,6 +836,7 @@ export function burnOrFight(
                   wantVy - bodies.vy[b]!,
                   approach.responseTime,
                   bearing,
+                  approach.usefulArm,
                   dodging ? ships.dodgeWhen : Infinity,
               )
             : -1;
@@ -896,7 +905,7 @@ export function turnBlocked(
     const inertia = bodies.inertia[b]!;
     // How far round it would go before it could stop, at most half a turn:
     // past that it reaches everything it can.
-    const alpha = inertia > 0 ? layout.maxTorque(-sense) / inertia : 0;
+    const alpha = inertia > 0 ? layout.maxTorque(-sense, ships.doctrines[i]!.approach.usefulArm) / inertia : 0;
     const stop = w > 0 ? (alpha > 0 ? min(PI, (w * w) / (2 * alpha)) : PI) : 0;
     // A point turned through that is moved this share of its distance out.
     const chord = 2 * sin(0.5 * stop);
@@ -1471,10 +1480,11 @@ export function mainsBrake(ships: Ships, bodies: Bodies, i: number, b: number, r
  */
 export function pushAbility(ships: Ships, bodies: Bodies, i: number, b: number): number {
     const layout = ships.layoutOf(i);
-    const response = ships.doctrines[i]!.approach.responseTime;
+    const approach = ships.doctrines[i]!.approach;
+    const response = approach.responseTime;
     const bearing = pushBearing(layout, ships.designs[i]!.thrustBearing);
     const push = layout.maxThrustAlong(cos(bearing), sin(bearing)) / movable(bodies.mass[b]!);
-    if (spinWay(layout, bearing, turnLever(bodies.inertia[b]!, bodies.mass[b]!, bodies.radius[b]!)) !== 0) {
+    if (spinWay(layout, bearing, approach.usefulArm, turnLever(bodies.inertia[b]!, bodies.mass[b]!, bodies.radius[b]!)) !== 0) {
         ships.pushDelay = response + PI / STEER_SPIN;
         return push / PI;
     }
@@ -1489,7 +1499,7 @@ export function halfTurnTime(ships: Ships, bodies: Bodies, i: number, b: number)
 
 /** Seconds to turn through `by` radians from rest and stop there, flat out both ways. */
 export function hullTurnTime(ships: Ships, bodies: Bodies, i: number, b: number, by: number): number {
-    return turnTime(ships.layoutOf(i), bodies.inertia[b]!, by);
+    return turnTime(ships.layoutOf(i), bodies.inertia[b]!, by, ships.doctrines[i]!.approach.usefulArm);
 }
 
 /** What holding body `b` up against the wells takes, m/s², from `holdAgainst`: away from them. */
