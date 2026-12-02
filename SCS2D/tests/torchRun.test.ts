@@ -21,8 +21,16 @@ describe("a torch run", () => {
     /** Separate passes each torch makes: in under IN metres, then out past OUT. */
     const passes = torches.map(() => 0);
     const inside = torches.map(() => false);
+    // Damage put down to a torch on the frigate, not by a module striking it: its flame's, as it has no gun.
+    let credited = 0;
     for (let step = 0; step < 180 * 60; step++) {
         battle.step();
+        const { credit, ships } = battle;
+        for (let h = 0; h < credit.count; h++) {
+            const victim = ships.pilotAt(credit.victim[h]!, credit.module[h]!);
+            const flame = credit.attackerModule[h]! < 0;
+            if (flame && torches.includes(ships.attackerOf(credit, h)) && victim === target) credited += credit.energy[h]!;
+        }
         const g = bodies.indexOf(battle.ships.body(target));
         torches.forEach((t, k) => {
             const a = bodies.indexOf(battle.ships.body(t));
@@ -42,6 +50,11 @@ describe("a torch run", () => {
         const modules = compileBlueprint(LASER_FRIGATE).modules.length;
         for (let m = 0; m < modules; m++) worst = Math.min(worst, battle.ships.damage.integrity(g, m));
         expect(worst).toBeLessThan(1);
+    });
+
+    it("is credited with what its flame does, so the battle's decision counts it as fighting", () => {
+        // Hundreds of megajoules; without the flame, about one from what else is put down to it.
+        expect(credited).toBeGreaterThan(50e6);
     });
 
     it("goes in and comes back out, more than once", () => {
