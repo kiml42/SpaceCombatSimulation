@@ -34,7 +34,7 @@ const closingAt = (speed: number) =>
 const steady = closingAt(40);
 const slow = closingAt(30);
 /** A seed the player's Corvette beats the slower one on. */
-const MIRROR_WON = 2;
+const MIRROR_WON = 3;
 
 function decide(player = gunship, enemy = corvette, seed = WON): Decision {
     const battle = customBattle(roundBattle(player, enemy, seed));

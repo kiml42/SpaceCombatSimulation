@@ -2404,6 +2404,11 @@ Mass from wall volume, capacity from interior area, strength from thickness and 
   exhaust rather than half into the hull it is bolted to. Everything geometric goes through
   `moduleCentre`; the mounting face and the box's middle lie on the same line of action, so which of
   them thrust is applied at makes no difference to the force or the torque.
+- **A module's mass acts where it sits within the module, not at its middle** (`massCentre`). A hull
+  mount's block and an engine's block are heavier per metre than the barrel or the bells beyond them, so
+  each module's stats say how far along its box its centre of mass lies (`massAlong`), and a ship's centre
+  of mass and inertia are summed from there. A turret's barrels go round with it, so its mass stays at its
+  middle.
 
 ### Determinism
 
