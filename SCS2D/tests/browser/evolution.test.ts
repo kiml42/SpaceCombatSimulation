@@ -655,11 +655,18 @@ describe("the evolution route in a browser", () => {
     }, 60_000);
 
     it("draws the whole fleet beside its kinds, on a scale of its own", async () => {
+        // Lone ships, from the test before: a formation would be the same picture twice, so there is none.
+        expect(await page.locator("#fleet th.formation, #fleet td.formation").count()).toBe(0);
         // Two scales, each shared across the rows: formations compare with
         // formations and hulls with hulls. One scale for both would put a
         // formation a kilometre across and a hull ten metres long on the same
         // ruler, and whichever it suited the other would be a dot or a smear.
-        await page.waitForFunction(() => document.querySelectorAll("#fleet tbody tr").length >= 2);
+        if (await page.isEnabled("#stop")) await page.click("#stop");
+        await choose(page, "#founders", [{ label: "Line of Battle" }]);
+        await set(page, "generations", "1");
+        await page.click("#start");
+        await page.selectOption("#mode", "fleet");
+        await page.waitForFunction(() => document.querySelectorAll("#fleet tbody tr td.formation").length >= 2);
         await page.waitForTimeout(1500);
         const drawn = await page.evaluate(() => {
             const ink = (node: Element): number => {
