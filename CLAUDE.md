@@ -51,13 +51,16 @@ or inside a longer comment, not a label or reaction (neither wakes a session), n
 A clean merge of `master` after the `RTM` keeps it. Any other push after it, including a resolved conflict, voids
 it: say so in a comment listing what changed, so kiml42 can look again and comment `RTM` anew.
 
-On every check-in on an open PR, first bring it up to date with `master`: merge `master` into its branch, resolve
-any conflicts, and push, even when nothing conflicts. That way CI is always run against current `master`, and a
-branch never drifts far behind it.
+Merge `master` into a PR's branch only when it is worth a CI run:
 
-The exception is a PR that is ready to merge (`RTM`, CI green), where a push would only wait on CI again.
-Merge `master` into it locally, without pushing. If `master`'s new commits touch no file the PR changes and `pnpm
-typecheck` passes on the result, merge the PR as it stands. Otherwise push the merge and wait for CI as usual.
+- **It conflicts with `master`:** merge to resolve the conflicts.
+- **You are pushing to the branch anyway:** merge first, since the push runs CI regardless.
+- **`master` has moved and you have nothing to push:** merge only if `master`'s changes are likely to affect what
+  the PR changes (the same files, code it calls or builds on, shared types, build or CI config).
+- **`master`'s changes are unrelated to the PR's:** don't merge; they are unlikely to change what CI passes.
+
+Before merging a ready PR (`RTM`, CI green), merge `master` locally. If that needs no push by the rules above and
+`pnpm typecheck` passes, merge the PR as it stands. Otherwise push the merge and wait for CI as usual.
 
 **Never run the full test suite locally; CI runs it.** No `pnpm test` without a file filter and no `pnpm
 test:browser` — not before a push and not after merging `master`. The suites take long enough that running them
