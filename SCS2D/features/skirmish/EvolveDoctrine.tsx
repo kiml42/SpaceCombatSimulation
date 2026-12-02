@@ -2,7 +2,7 @@ import { styled } from "@linaria/react";
 import { useEffect, useState } from "react";
 import type { RoundReport } from "~/evolution/tune";
 import { Button } from "~/ui/buttons/Button";
-import { GenerationProgress } from "./GenerationProgress";
+import { GenerationProgress, type Fought } from "./GenerationProgress";
 
 /** How far the search has come: its latest finished generation, and how its best did. */
 export interface EvolveProgress {
@@ -17,7 +17,7 @@ export interface EvolveDoctrineProps {
     /** While running: when it started, ms by `Date.now()`. */
     readonly startedAt?: number;
     /** While running: of the generation being fought, the matches and drills back, of how many. */
-    readonly fought?: { readonly done: number; readonly of: number } | null;
+    readonly fought?: Fought | null;
     /** While running: how the version leading the generation being fought has done so far. */
     readonly leader?: { readonly wins: number; readonly seeds: number } | null;
     /** What the version offered changes, a line each; null with nothing offered. */

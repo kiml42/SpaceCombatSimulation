@@ -17,6 +17,11 @@ import { tunedChanges, type RoundReport } from "~/evolution/tune";
 import { startSkirmishAnswer, startSkirmishMeasure } from "./answerSearch";
 import type { Fought } from "./GenerationProgress";
 
+/** The count of matches back, stamped with when it last moved, so a search that has stalled can say so. */
+function stamped(was: Fought | null, now: { readonly done: number; readonly of: number }): Fought {
+    return was !== null && was.done === now.done && was.of === now.of && was.at !== undefined ? was : { ...now, at: Date.now() };
+}
+
 /** What the enemy's search has come to, as the skirmish route shows it. */
 export interface Answering {
     /** The latest finished generation, or null before the first. */
@@ -35,7 +40,7 @@ export interface Evolving {
     /** When it started, by the page's clock, ms. */
     readonly startedAt: number;
     /** Of the generation being fought, the matches and drills back, of how many. */
-    readonly fought: { readonly done: number; readonly of: number } | null;
+    readonly fought: Fought | null;
     /** How the version leading the generation being fought has done, once one has run long. */
     readonly leader: { readonly wins: number; readonly seeds: number } | null;
     /** The fleet it started from, or null with no search since the round began. */
@@ -173,7 +178,8 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
     };
 
     const progressed = (progress: AnswerProgress): void => {
-        if (progress.partial === true || progress.leading) setAnswering((was) => ({ ...was, fought: progress.fought }));
+        if (progress.partial === true || progress.leading)
+            setAnswering((was) => ({ ...was, fought: stamped(was.fought, progress.fought) }));
         if (progress.partial === true) return;
         const current = now.current.skirmish;
         if (current === null) return;
@@ -208,7 +214,7 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
                 enemy: progress.found,
             });
         } else recordMatch(drawn === undefined ? row : { ...row, card: drawn });
-        setAnswering({ latest: progress, running: progress.found === null, fought: progress.fought });
+        setAnswering((was) => ({ latest: progress, running: progress.found === null, fought: stamped(was.fought, progress.fought) }));
         for (const listener of listeners.current) listener(progress);
     };
 
@@ -275,10 +281,14 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
                 }
                 setEvolving((was) => {
                     if (was.from !== from) return was;
-                    if (progress.partial === true) return { ...was, fought: progress.fought };
+                    if (progress.partial === true) return { ...was, fought: stamped(was.fought, progress.fought) };
                     if (progress.leading)
-                        return { ...was, fought: progress.fought, leader: { wins: progress.wins, seeds: progress.seeds } };
-                    return { ...was, latest: progress, fought: progress.fought, leader: null };
+                        return {
+                            ...was,
+                            fought: stamped(was.fought, progress.fought),
+                            leader: { wins: progress.wins, seeds: progress.seeds },
+                        };
+                    return { ...was, latest: progress, fought: stamped(was.fought, progress.fought), leader: null };
                 });
             },
             (why) => {

@@ -191,6 +191,13 @@ export function startAnswer(
             stop();
             failed(event.message || "the search's worker failed");
         };
+        // A job worker that fails never answers for the match it holds, and the generation would wait for it for ever.
+        helpers.forEach(({ helper }, i) => {
+            helper.onerror = (event) => {
+                stop();
+                failed(`job worker ${i + 1} of ${helpers.length} failed: ${event.message || "it stopped without saying why"}`);
+            };
+        });
         const ports = helpers.map(({ port }) => port);
         started.postMessage({ ...message, ports }, ports);
         return stop;
