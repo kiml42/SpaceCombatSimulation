@@ -134,8 +134,8 @@ export function ShipStats({
 }: {
     readonly doc: EditorDocument;
     readonly envelope: Envelopes | null;
-    /** The skirmish's enemy, and the clear water a round starts with, m: what to predict against. */
-    readonly against?: { readonly enemy: Fleet; readonly gap: number } | null;
+    /** The skirmish's enemy, and how far apart a round sets the fleets out, m: what to predict against. */
+    readonly against?: { readonly enemy: Fleet; readonly range: number } | null;
 }) {
     const design = doc.view.design;
     if (design === null || envelope === null) {
@@ -173,7 +173,7 @@ export function ShipStats({
     ];
     if (against !== null) {
         // Rough, from formulas, with the enemy standing still: for the next battle to confirm or overturn.
-        const seen = outlook(design, s.accelFore, against.enemy, against.gap);
+        const seen = outlook(design, s.accelFore, against.enemy, against.range);
         const by = seen.reach - seen.enemyReach;
         main.push(
             [

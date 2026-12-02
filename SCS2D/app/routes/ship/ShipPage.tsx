@@ -33,7 +33,7 @@ import { emptyBlueprint, MY_SHIPS, nextName, toFileText, unusedName } from "~/ed
 import { ANGLE_SNAP_DEGREES, type ShipCanvas as Engine } from "~/editor/shipCanvas";
 import type { KeyRow } from "~/host/keyHelp";
 import { ARC_LABELS } from "~/render/canvas2d";
-import { inSkirmish, playerTech, settingsOf } from "~/scenarios/skirmish";
+import { inSkirmish, playerTech, roundRange, settingsOf } from "~/scenarios/skirmish";
 import {
     blueprintFaults,
     fighterProblem,
@@ -909,7 +909,14 @@ export function ShipPage() {
                             against={
                                 inFleet?.skirmish === undefined
                                     ? null
-                                    : { enemy: inFleet.skirmish.enemy, gap: settingsOf(inFleet.skirmish).gap }
+                                    : {
+                                          enemy: inFleet.skirmish.enemy,
+                                          range: roundRange(
+                                              inFleet.skirmish.player,
+                                              inFleet.skirmish.enemy,
+                                              settingsOf(inFleet.skirmish).gap,
+                                          ),
+                                      }
                             }
                         />
                     </section>

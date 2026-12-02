@@ -35,10 +35,10 @@ function designOf(blueprint: Blueprint | undefined): ShipDesign | null {
 }
 
 /**
- * `design`, accelerating at `accel` m/s² ahead, against `enemy`, set out with
- * `gap` metres of clear water between the two fleets' nearest hulls.
+ * `design`, accelerating at `accel` m/s² ahead, against `enemy`, the two fleets
+ * set out `range` metres apart (`roundRange`).
  */
-export function outlook(design: ShipDesign, accel: number, enemy: Fleet, gap: number): Outlook {
+export function outlook(design: ShipDesign, accel: number, enemy: Fleet, range: number): Outlook {
     let enemyReach = 0;
     let radii = 0;
     let count = 0;
@@ -53,9 +53,8 @@ export function outlook(design: ShipDesign, accel: number, enemy: Fleet, gap: nu
     const approach = design.doctrine.approach;
     const hold = holdBand(approach, design.reach, theirs);
     const band = (hold.min + hold.max) / 2;
-    // From where it starts, centre to centre, in to the middle of its band.
-    const start = gap + design.radius + theirs;
-    const distance = start - band;
+    // From where it starts, taken as its fleet's middle, in to the middle of its band.
+    const distance = range - band;
     let closes: number | null = 0;
     if (distance > 0) closes = accel > 0 ? travelTime(distance, accel, approach.approachSpeed) : null;
     return { reach: design.reach, enemyReach, closes, band };
