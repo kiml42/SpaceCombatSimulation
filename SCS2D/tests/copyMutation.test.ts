@@ -49,3 +49,24 @@ describe("copying an engine", () => {
         expect(copies).toBeGreaterThan(5);
     });
 });
+
+describe("copying what does not point", () => {
+    it("sometimes puts the copy on another module's face, anywhere on the hull, not only beside its original", () => {
+        let elsewhere = 0;
+        let beside = 0;
+        for (let seed = 1; seed <= 20; seed++) {
+            const rng = new Rng(seed);
+            let parent: Blueprint = BLUEPRINTS.corvette;
+            for (let i = 0; i < 40; i++) {
+                const child = mutate(parent, rng);
+                for (const edit of child.edits) {
+                    if (/copied onto the \w+ face of a /.test(edit)) elsewhere++;
+                    else if (/copied onto its \w+ face/.test(edit)) beside++;
+                }
+                parent = child.blueprint;
+            }
+        }
+        expect(elsewhere).toBeGreaterThan(0);
+        expect(beside).toBeGreaterThan(0);
+    });
+});
