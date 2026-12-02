@@ -431,7 +431,8 @@ inside any one file is not contiguous.
   **Ships breed.** A blueprint is mutated into another: the numbers in its modules, the numbers in its
   doctrine, and its shape — a module added, copied onto a free face, or taken off. An engine or hull weapon
   is copied as the same thing again beside it, the same way round, so a copy never sits in its flame or line
-  of fire. **Thrusters arrive in groups**: with a chance of their own, rolled again after each, small engines
+  of fire; anything else is copied half the time onto a face of its own, and half onto a free face of any
+  other module of its hull, clear of bells, muzzles and flames. **Thrusters arrive in groups**: with a chance of their own, rolled again after each, small engines
   are bolted facing out onto free faces (`addThrusters`), since one engine alone mostly spins a ship and so
   is rarely kept long enough for a second to join it. The chance halves for every four engines the ship
   already has, so a ship short of them gains several and a line's engines grow only with its age's logarithm. What decides whether a
