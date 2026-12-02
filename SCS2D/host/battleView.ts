@@ -46,6 +46,8 @@ import {
 import { boxed, clicked, sameDesign, shipViewAt, sideOf, stillThere, viewOf, wholeSide } from "../render/picking.js";
 import type { Command, Held, Logged, Order } from "../scenarios/commands.js";
 import type { Battle } from "../scenarios/types.js";
+import { canRecordClips, ClipRecorder } from "./clip.js";
+import { BACKGROUND } from "../render/backdrop.js";
 import { Rewind } from "../scenarios/rewind.js";
 import { viewGestures } from "./viewGestures.js";
 import { DEFAULT_LIGHT } from "../render/light.js";
@@ -135,6 +137,13 @@ export interface BattleView {
     readonly reached: number;
     /** Go to the checkpoint nearest a step, or the furthest reached, if the battle can be wound back. */
     seek(step: number): void;
+    /**
+     * Record `seconds` of battle as a video, running it, from `back` seconds before now where it can be
+     * wound back: the clip once done, or null where none can be recorded now.
+     */
+    recordClip(seconds: number, back?: number): Promise<Blob> | null;
+    /** Whether a clip is being recorded. */
+    readonly recording: boolean;
     setRunning(running: boolean): void;
     readonly running: boolean;
     /** Hold the battle and take one step. */
@@ -320,6 +329,8 @@ export function battleView(
     let kept: { page: string; settings: ViewSettings } | null = null;
     /** Pixi's canvas, under this one, which draws the battle: this one holds only what is dragged or placed. */
     const stacked = layerUnder(canvas);
+    /** A clip being recorded: from what battle time, for how long. */
+    let clip: { recorder: ClipRecorder; from: number; seconds: number } | null = null;
     const layer: LayerView = stacked.view;
     const remember = (): void => {
         if (kept === null) return;
@@ -792,6 +803,13 @@ export function battleView(
             ctx.lineTo(tx, ty);
             ctx.stroke();
         }
+        if (clip !== null) {
+            clip.recorder.frame([stacked.canvas, stripCanvas], BACKGROUND);
+            if (view.time - clip.from >= clip.seconds) {
+                clip.recorder.stop();
+                clip = null;
+            }
+        }
         drawn(view);
     };
     frameRequest = window.requestAnimationFrame(tick);
@@ -829,6 +847,22 @@ export function battleView(
         },
         seek(target) {
             if (rewind !== null) seeking = rewind.snap(target);
+        },
+        recordClip(seconds, back = 0) {
+            if (battle === null || clip !== null || !canRecordClips()) return null;
+            const dt = battle.dt;
+            let from = battle.world.tick;
+            if (back > 0 && rewind !== null) {
+                seeking = rewind.snap(Math.max(0, rewind.at - Math.round(back / dt)));
+                from = seeking;
+            }
+            const recorder = new ClipRecorder(canvas.width, canvas.height, BACKGROUND);
+            clip = { recorder, from: from * dt, seconds };
+            setRunning(true);
+            return recorder.done;
+        },
+        get recording() {
+            return clip !== null;
         },
         allowOrders(side) {
             ordersAllowed = side !== false;
