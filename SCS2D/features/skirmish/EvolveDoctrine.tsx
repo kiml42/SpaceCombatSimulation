@@ -20,8 +20,16 @@ export interface EvolveDoctrineProps {
     readonly fought?: Fought | null;
     /** While running: how the version leading the generation being fought has done so far. */
     readonly leader?: { readonly wins: number; readonly seeds: number } | null;
-    /** What the version offered changes, a line each, the clearest trends first; null with nothing offered. */
+    /**
+     * What the version offered changes, a line each, the clearest trends first;
+     * once measured, only those that matter, the most help first. Null with
+     * nothing offered.
+     */
     readonly changes: readonly RankedChange[] | null;
+    /** Once measured, the changes that made no difference to the round. */
+    readonly folded?: readonly RankedChange[] | null;
+    /** How far measuring which changes matter has come, once it has started. */
+    readonly ranking?: { readonly rounds: number; readonly left: number; readonly done: boolean } | null;
     /** Whether the search found a version that wins, rather than being stopped short. */
     readonly wins: boolean;
     /** Whether the round is being fought with both, to compare. */
@@ -100,6 +108,8 @@ export function EvolveDoctrine({
     measuring,
     reports,
     error,
+    folded,
+    ranking,
     onEvolve,
     onStop,
     onUse,
@@ -128,7 +138,9 @@ export function EvolveDoctrine({
             </Section>
         );
     }
-    if (changes !== null && changes.length > 0) {
+    const total = (changes?.length ?? 0) + (folded?.length ?? 0);
+    if (changes !== null && total > 0) {
+        const measured = ranking?.done === true && folded != null;
         return (
             <Section id="evolveDoctrine">
                 <h3>{reports !== null && reports[1].winner === 0 ? "A doctrine that wins" : "The best doctrine so far"}</h3>
@@ -146,16 +158,24 @@ export function EvolveDoctrine({
                         ))}
                     </ul>
                 )}
+                {ranking != null && !ranking.done && (
+                    <p id="evolveRanking">{`Finding which changes matter: ${ranking.rounds} ${ranking.rounds === 1 ? "round" : "rounds"} fought without some of them so far…`}</p>
+                )}
                 <details>
-                    <summary>{changes.length === 1 ? "1 change" : `${changes.length} changes`}</summary>
-                    <ul id="evolveChanges">
-                        {changes.map(({ text, note }) => (
-                            <li key={text}>
-                                {text}
-                                {note !== undefined && <Trend>{note}</Trend>}
-                            </li>
-                        ))}
-                    </ul>
+                    <summary>
+                        {measured
+                            ? `${changes.length} of ${total} ${total === 1 ? "change matters" : "changes matter"} to this round`
+                            : total === 1
+                              ? "1 change"
+                              : `${total} changes`}
+                    </summary>
+                    <ChangeList id="evolveChanges" changes={changes} />
+                    {measured && folded.length > 0 && (
+                        <details>
+                            <summary>{`${folded.length} made no difference to this round`}</summary>
+                            <ChangeList id="evolveNoDifference" changes={folded} />
+                        </details>
+                    )}
                 </details>
                 <Row>
                     <Button id="useEvolved" variant="primary" title="Fight with this version of your fleet" onClick={onUse}>
@@ -245,5 +265,27 @@ function Failed({ error }: { readonly error: string }) {
         <p id="evolveError" role="alert">
             {`The search stopped with an error: ${error}`}
         </p>
+    );
+}
+
+/** Changes, a line each, with what is known of each: what the round was without it, or the trend behind it. */
+function ChangeList({ id, changes }: { readonly id: string; readonly changes: readonly RankedChange[] }) {
+    return (
+        <ul id={id}>
+            {changes.map(({ text, note, loss, without }) => (
+                <li key={text}>
+                    {text}
+                    {without !== undefined && loss !== undefined ? (
+                        <Trend>
+                            {loss > 0
+                                ? `Without it, your fleet ${outcome(without)}.`
+                                : `It does harm: without it, your fleet ${outcome(without)}.`}
+                        </Trend>
+                    ) : (
+                        note !== undefined && <Trend>{note}</Trend>
+                    )}
+                </li>
+            ))}
+        </ul>
     );
 }
