@@ -18,6 +18,7 @@ import { useOrderState } from "~/features/orders/orderState";
 import { ArenaPicture } from "~/features/skirmish/ArenaPicture";
 import { BudgetTable } from "~/features/skirmish/BudgetTable";
 import { describeArena, destinationById } from "~/skirmish/destinations";
+import { enemyTitle, lineName } from "~/skirmish/lineage";
 import { DestinationPick } from "~/features/skirmish/DestinationPick";
 import { EarnedCard } from "~/features/skirmish/EarnedCard";
 import { EvolveDoctrine } from "~/features/skirmish/EvolveDoctrine";
@@ -813,7 +814,13 @@ export function SkirmishPage() {
         const counts = tally(now, 2);
         return JSON.stringify(
             now.start.map((start, i) => ({
-                name: i === 0 ? "You" : (now.setup.fleets[i]?.name ?? "Enemy"),
+                // The line's latest is what a round and its answer fight; a candidate or an old match keeps its fleet's name.
+                name:
+                    i === 0
+                        ? "You"
+                        : mode.current === "round" || mode.current === "answer"
+                          ? enemyTitle(lineName(history.rows[0]?.seed ?? skirmish.seed), history.enemyVersion)
+                          : (now.setup.fleets[i]?.name ?? "Enemy"),
                 colour: teamColour(i, sidesOf(now.liveries)),
                 ships: `${counts[i]!.ships}/${start.ships} ships · ${counts[i]!.armed} armed · ${Math.round(start.mass > 0 ? (1 - counts[i]!.mass / start.mass) * 100 : 0)}% of mass lost`,
             })),
