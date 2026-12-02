@@ -221,6 +221,19 @@ describe("the ships a battle has lost", () => {
         expect(tiles.map((tile) => tile.out)).toEqual([undefined, 10, 20]);
     });
 
+    it("keeps a loss when its body goes to another ship, and keeps a ship that changes body", () => {
+        const losses = new StripLosses();
+        const named = (body: number, id: string): StripShip => ({ ...ship(body, 0), id });
+        losses.with([named(1, "0:1"), named(2, "0:2")], 0);
+        // "0:2" is destroyed and its body given to a newly launched "0:3"; "0:1" welds onto body 5.
+        const now = losses.with([named(5, "0:1"), named(2, "0:3")], 10);
+        expect(now.map((s) => [s.id, s.out])).toEqual([
+            ["0:1", undefined],
+            ["0:3", undefined],
+            ["0:2", 10],
+        ]);
+    });
+
     it("forgets what came after a time it is wound back to", () => {
         const losses = new StripLosses();
         losses.with([ship(1, 0), ship(2, 0)], 0);
