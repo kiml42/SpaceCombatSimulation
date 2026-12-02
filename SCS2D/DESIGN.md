@@ -1618,7 +1618,7 @@ inside any one file is not contiguous.
   a skirmish saved before the tree locks nothing. A card is drawn by
   `host/cardFace.ts`, one face in ems at any size, bordered in the colour of the cost it adds to
   (`render/resources.ts`, which the battle's gauges use too): large to pick, small in either side's hand on
-  the skirmish page, copies stacked, and in the timeline beside the match it came before. Both sides' limits — metal, fuel, build time, ships, cores a ship where limited, and spread — are shown
+  the skirmish page as one deck, the last taken on top and the count on it, which opens to show every card, copies stacked, and in the timeline beside the match it came before. Both sides' limits — metal, fuel, build time, ships, cores a ship where limited, and spread — are shown
   side by side with what each fleet uses of them, on the skirmish page and in the fleet editor (`BudgetTable`). Step 5 is built; what is left of it is
   tuning its numbers (ROADMAP.md §12).
   See ROADMAP.md §8.
