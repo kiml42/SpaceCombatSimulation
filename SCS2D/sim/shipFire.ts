@@ -1,6 +1,6 @@
 import { Bodies } from "./bodies.js";
 import { BOTH_LAYERS, HULL_LAYER, WEAPONS_LAYER } from "./hull.js";
-import { DamageEffect, IMPACT_MUZZLE, type ImpactLog } from "./damage.js";
+import { DamageEffect, IMPACT_MUZZLE, type Credit, type ImpactLog } from "./damage.js";
 import { Claim, Resource } from "./supply.js";
 import {
     chargeShare,
@@ -321,7 +321,7 @@ export function fire(
  * leaves a shorter, weaker flame — which is also the flame the renderer
  * draws, since `throttleOf` reports the same fraction.
  */
-export function scorch(ships: Ships, world: World, grid: SpatialGrid, dt: number): void {
+export function scorch(ships: Ships, world: World, grid: SpatialGrid, dt: number, credit?: Credit): void {
     const bodies = world.bodies;
     ships.bodyStore = bodies;
 
@@ -338,7 +338,7 @@ export function scorch(ships: Ships, world: World, grid: SpatialGrid, dt: number
             const force = throttles[t]! * ships.exhaustOf(i, design, bodyIdx, t);
             if (!(force > 0)) continue;
             const layers = ships.pieceLayers(i, bodyIdx, design, design.engines[t]!.module ?? -1);
-            ships.plumes.burn(design, t, force, ships.damage, bodies, bodyIdx, grid, ships.holedHulls, dt, landed, layers);
+            ships.plumes.burn(design, t, force, ships.damage, bodies, bodyIdx, grid, ships.holedHulls, dt, landed, layers, credit, i);
         }
     }
 }
