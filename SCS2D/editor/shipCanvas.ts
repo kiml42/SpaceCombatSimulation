@@ -283,6 +283,8 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     let showRefit = false;
     /** When a refit being shown done began, ms, or null. */
     let refitPlayed: number | null = null;
+    /** The modules of the shown ship it hid last frame, by position, to put back. */
+    const refitHidden: number[] = [];
     let easeFit = false;
     /** Wall time of the last animated frame, or 0 when nothing is animating. */
     let lastFrame = 0;
@@ -572,9 +574,11 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
      */
     const refitPlaying = (shown: ShipView | undefined): { down: readonly ModuleSpec[]; built: readonly number[] } | null => {
         const plan = doc.refit;
+        // What it hid last frame put back, leaving what the demonstration hides.
+        if (shown?.drawn !== undefined) for (const k of refitHidden) shown.drawn[k] = true;
+        refitHidden.length = 0;
         if (refitPlayed === null || plan === null) {
             refitPlayed = null;
-            if (shown !== undefined) shown.drawn = [];
             return null;
         }
         const steps = plan.takenDown.length + plan.built.length;
@@ -582,7 +586,6 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         const done = Math.max(0, Math.floor((performance.now() - refitPlayed) / 1000 / each) - REFIT_START_STEPS);
         if (done > steps + REFIT_HOLD_STEPS) {
             refitPlayed = null;
-            if (shown !== undefined) shown.drawn = [];
             // So the page can say it has finished.
             hooks.viewChanged?.();
             return null;
@@ -590,8 +593,18 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         const down = plan.takenDown.slice(Math.min(done, plan.takenDown.length));
         const built = plan.built.slice(0, Math.max(0, done - plan.takenDown.length));
         if (shown !== undefined) {
-            const drawn = shown.currentStructure.modules.map(() => true);
-            for (const index of plan.built) if (!built.includes(index)) drawn[index] = false;
+            // On top of what the demonstration hides; the plan's indices are the layout's, which a module carries.
+            const drawn = shown.drawn ?? [];
+            const modules = shown.currentStructure.modules;
+            const waiting = new Set(plan.built.filter((index) => !built.includes(index)));
+            drawn.length = modules.length;
+            for (let k = 0; k < modules.length; k++) {
+                drawn[k] ??= true;
+                if (waiting.has(modules[k]!.index)) {
+                    drawn[k] = false;
+                    refitHidden.push(k);
+                }
+            }
             shown.drawn = drawn;
         }
         return { down, built };
