@@ -1,7 +1,15 @@
 import AnswerWorker from "~/host/answerWorker?worker&inline";
 import AnswerJobWorker from "~/host/answerJobWorker?worker&inline";
-import { startAnswer, startMeasure, type AnswerInput, type AnswerProgress, type MeasureInput } from "~/host/answer";
-import type { RoundReport } from "~/evolution/tune";
+import {
+    startAnswer,
+    startMeasure,
+    startRank,
+    type AnswerInput,
+    type AnswerProgress,
+    type MeasureInput,
+    type RankInput,
+} from "~/host/answer";
+import type { ImpactProgress, RoundReport } from "~/evolution/tune";
 
 /** The enemy's search, in workers inlined into the app's one file, so it runs from disk as well as served. */
 export function startSkirmishAnswer(
@@ -25,4 +33,9 @@ export function startSkirmishMeasure(
     failed?: (why: string) => void,
 ): () => void {
     return startMeasure(input, done, () => new AnswerWorker(), failed);
+}
+
+/** Which of an offer's changes matter to the round, in a worker as the search is. */
+export function startSkirmishRank(input: RankInput, progress: (now: ImpactProgress) => void, failed?: (why: string) => void): () => void {
+    return startRank(input, progress, () => new AnswerWorker(), failed);
 }
