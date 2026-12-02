@@ -10,7 +10,7 @@ import {
 } from "../sim/index.js";
 import { NO_TARGET, OrderCancelCondition } from "../sim/ships.js";
 import { Flashes } from "../render/flashes.js";
-import { AUTO_SLOWEST, AutoSpeed, easeSpeed, SLOW_VIEW_M, strikeSoon, targetSpeed } from "./autoSpeed.js";
+import { AUTO_SLOWEST, AutoSpeed, easeSpeed, SLOW_VIEW_M, strikeSoon, targetSpeed, type AutoView } from "./autoSpeed.js";
 import {
     ARCS_KEY,
     closeUps,
@@ -302,6 +302,7 @@ export function battleView(
     let running = false;
     let speed = 1;
     let auto: AutoSpeed | null = null;
+    const autoView: AutoView = { x: 0, y: 0, turn: 0, halfWidth: 0, halfHeight: 0 };
     let accumulator = 0;
     let last = 0;
     let lastSimTime = 0;
@@ -668,11 +669,15 @@ export function battleView(
 
         if (running) {
             if (auto !== null) {
-                let target = targetSpeed(auto.measure(battle));
-                // Close in on a heavy round about to strike, as the last frame showed it: slow motion.
-                const wide = canvas.width / camera.scale;
-                const high = canvas.height / camera.scale;
-                if (wide <= SLOW_VIEW_M && strikeSoon(snapshot, camera.x, camera.y, wide / 2, high / 2))
+                // As last drawn: the frame about to be drawn is framed after the steps are taken.
+                autoView.x = camera.x;
+                autoView.y = camera.y;
+                autoView.turn = camera.turn ?? 0;
+                autoView.halfWidth = canvas.width / 2 / camera.scale;
+                autoView.halfHeight = canvas.height / 2 / camera.scale;
+                let target = targetSpeed(auto.measure(battle, camera.scale > 0 ? autoView : undefined));
+                // Close in on a heavy round about to strike: slow motion.
+                if (camera.scale > 0 && 2 * autoView.halfWidth <= SLOW_VIEW_M && strikeSoon(snapshot, autoView))
                     target = Math.min(target, AUTO_SLOWEST);
                 speed = easeSpeed(speed, target, elapsed);
             }
