@@ -7,6 +7,7 @@ import {
     ORDERED_FIELDS,
     PART_TRAIT_FIELDS,
     TARGETING_FIELDS,
+    UNIT_FIELDS,
     type Approach,
     type Doctrine,
     type ModuleKind,
@@ -48,7 +49,7 @@ export function fieldRange(
     partner: (field: string) => readonly number[],
 ): { min: number | undefined; max: number | undefined } {
     let min = fieldMin(field);
-    let max: number | undefined;
+    let max = UNIT_FIELDS.includes(field) ? 1 : undefined;
     for (const [lower, upper] of ORDERED_FIELDS) {
         const held = partner(field === lower ? upper : lower);
         if (held.length === 0) continue;
@@ -241,6 +242,18 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
         label: "resists spin",
         hint: "How hard it refuses to spin faster, held back even when its push would spin it: at 1, a turn tops out at an eighth of a turn a second. 0 lets it spin up",
         step: 0.05,
+    },
+    {
+        field: "offAxisCost",
+        label: "avoids stray thrust",
+        hint: "How reluctant it is to fire an engine pointing away from the push it wants: high keeps the push clean and turns on the engines already pointing that way, low turns more readily for more wasted thrust. 0 treats every engine alike",
+        step: 10,
+    },
+    {
+        field: "usefulArm",
+        label: "turns on levers over",
+        hint: "How far off its centre of mass an engine's thrust must pass before it is asked to turn the ship, as a share of the furthest engine's distance: high saves fuel but turns slower, 0 turns on every engine",
+        step: 0.01,
     },
     { field: "tolerance", label: "slack", hint: "How much closer or further than that is close enough, as a fraction", step: 0.05 },
     {
@@ -667,6 +680,8 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                 entries: [
                     entry("approach", "responseTime"),
                     entry("approach", "spinResist"),
+                    entry("approach", "offAxisCost"),
+                    entry("approach", "usefulArm"),
                     entry("approach", "approachSpeed"),
                     entry("approach", "accelerate", {
                         absolute: (v, ship) => `≈ ${(v.approach.accelerate * ship.accelFore).toFixed(2)} m/s² ahead`,
