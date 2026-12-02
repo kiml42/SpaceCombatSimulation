@@ -491,6 +491,13 @@ export class Match {
     private readonly hullAtStart: Float64Array;
     /** Per entrant this step: joules its hulls lost, and joules each attacker put in, by attacker * count + victim. */
     private readonly lost: Float64Array;
+    /**
+     * Each fielded ship's design as last seen, which a hull coming apart replaces; and
+     * each entrant's hull lost this step on a ship that did, and what it took from hits.
+     */
+    private readonly shapes: (ShipDesign | null)[];
+    private readonly parted: Float64Array;
+    private readonly received: Float64Array;
     private readonly delivered: Float64Array;
     /** Per attacker, by victim: share of the victim's function taken away. */
     private readonly disabled: Float64Array[];
@@ -689,6 +696,9 @@ export class Match {
             this.hull[k] = hullCapacity(design);
             this.hullAtStart[k] = this.hull[k]!;
         }
+        this.shapes = this.battle.slots.map((ship) => this.battle.ships.currentStructure(ship));
+        this.parted = new Float64Array(count);
+        this.received = new Float64Array(count);
         this.working = new Float64Array(count);
         for (let i = 0; i < count; i++) this.working[i] = workingShare(this.startCapability, this.startCapability, i * EFFECTS);
         this.functional = new Float64Array(count);
@@ -851,6 +861,8 @@ export class Match {
         this.commandedSide.fill(0);
         this.capability.fill(0);
         this.lost.fill(0);
+        this.parted.fill(0);
+        this.received.fill(0);
         for (let k = 0; k < this.battle.slots.length; k++) {
             const ship = this.battle.slots[k]!;
             const i = this.battle.owners[k]!;
@@ -860,7 +872,11 @@ export class Match {
             const design = ships.currentStructure(ship);
             // Never more than it started with: a wreck hooked on is carried, not owned.
             const hull = math.min(hullLeft(ships, ship, design, body), this.hullAtStart[k]!);
-            this.lost[i]! += math.max(0, this.hull[k]! - hull);
+            // A piece cut off takes its hull with it: not loss anybody delivered, so it is not let dilute what was.
+            const parted = design !== this.shapes[k];
+            this.shapes[k] = design;
+            if (parted) this.parted[i]! += math.max(0, this.hull[k]! - hull);
+            else this.lost[i]! += math.max(0, this.hull[k]! - hull);
             this.hull[k] = hull;
             if (!ships.hasControl(ship)) continue;
             this.commandedSide[this.teams === null ? i : this.teams[i]!] = 1;
@@ -897,6 +913,7 @@ export class Match {
             // By ship rather than body, since two ships hooked together share one.
             const attacker = this.creditedTo(ships.attackerOf(credit, h));
             const victim = this.entrantOf.get(ships.pilotAt(credit.victim[h]!, credit.module[h]!));
+            if (victim !== undefined) this.received[victim]! += credit.energy[h]!;
             if (attacker === undefined || victim === undefined) continue;
             this.delivered[attacker * count + victim]! += credit.energy[h]!;
             if (attacker !== victim) this.dealt[attacker]![victim]! += credit.energy[h]!;
@@ -906,6 +923,8 @@ export class Match {
         // the victim took — its own fire and its own exhaust included, which are
         // nobody's credit — so hurting yourself never pays anyone, least of all you.
         for (let v = 0; v < count; v++) {
+            // Of a hull that came apart, only what hits took counts as lost.
+            this.lost[v]! += math.min(this.parted[v]!, this.received[v]!);
             const now = workingShare(this.capability, this.startCapability, v * EFFECTS);
             const drop = this.working[v]! - now;
             this.working[v] = now;
