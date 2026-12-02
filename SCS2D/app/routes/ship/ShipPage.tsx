@@ -794,6 +794,17 @@ export function ShipPage() {
                             Refit
                         </ToggleButton>
                         <Button
+                            id="playRefit"
+                            title="Show the refit done, a module at a time: what it takes down, then what it builds"
+                            disabled={doc.refit === null}
+                            onClick={() => {
+                                engine?.playRefit();
+                                changed();
+                            }}
+                        >
+                            {engine?.playingRefit === true ? "Playing…" : "Play refit"}
+                        </Button>
+                        <Button
                             id="cycleArcs"
                             title="Cycle the firing arcs drawn: none, where each gun may point, and where each will fire (A)"
                             onClick={() => {

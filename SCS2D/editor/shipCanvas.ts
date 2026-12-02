@@ -11,6 +11,7 @@ import {
     type ModulePath,
     type ModuleSpec,
     type ShipDesign,
+    type ShipView,
     isHullGun,
 } from "../sim/index.js";
 import { ARCS_KEY, draw, nextArcs, type Arcs } from "../render/canvas2d.js";
@@ -76,6 +77,14 @@ import { attackRosette as measureAttack, gunsBearing, landOnSelf, lightSelfBurni
 import type { Aim } from "./demonstrate.js";
 import { burnFigures, burnThrottles, envelopes, pointedThrust, type Envelopes } from "./stats.js";
 
+/** Seconds a refit shown done spends on each module it takes down or builds, at most. */
+const REFIT_STEP_S = 0.5;
+/** Steps it is held on as it starts, before anything is taken down. */
+const REFIT_START_STEPS = 2;
+/** The longest a refit is shown taking, s, however many modules it changes. */
+const REFIT_MOST_S = 8;
+/** Steps it is held on, done, before the view goes back to the design. */
+const REFIT_HOLD_STEPS = 3;
 /**
  * The ship drawn, and the pointer and keys on it: select, move, size, shape
  * and turn modules and assemblies, pan, zoom, undo, and the engines and guns
@@ -137,6 +146,10 @@ export interface ShipCanvas {
     easeToNext(): void;
     cycleArcs(): void;
     toggleRefit(): void;
+    /** Show the refit done, a module at a time: what it takes down going, then what it builds coming. */
+    playRefit(): void;
+    /** Whether a refit is being shown done. */
+    readonly playingRefit: boolean;
     dispose(): void;
 }
 
@@ -268,6 +281,8 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     let arcs: Arcs = "trigger";
     // Off until asked for: nothing opens the editor to refit a ship yet.
     let showRefit = false;
+    /** When a refit being shown done began, ms, or null. */
+    let refitPlayed: number | null = null;
     let easeFit = false;
     /** Wall time of the last animated frame, or 0 when nothing is animating. */
     let lastFrame = 0;
@@ -455,6 +470,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             snapshot.shipCount = 0;
         }
         if (view.design !== null) demonstration.writeInto(snapshot);
+        const playing = refitPlaying(view.design !== null ? snapshot.ships[0] : undefined);
         if (view.design !== null && snapshot.ships[0] !== undefined) lightSelfBurning(snapshot.ships[0]);
         // Pointing at the envelope burns the engines the way the ship would to
         // push that way without turning, on top of whatever is selected.
@@ -519,8 +535,8 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
                     selected: doc.selectedLoose(),
                     assemblies: doc.selectedAssemblies(),
                     faulty: view.faulty,
-                    refitBuilt: showRefit ? (doc.refit?.built ?? []) : [],
-                    refitDown: showRefit ? (doc.refit?.takenDown ?? []) : [],
+                    refitBuilt: playing?.built ?? (showRefit ? (doc.refit?.built ?? []) : []),
+                    refitDown: playing?.down ?? (showRefit ? (doc.refit?.takenDown ?? []) : []),
                     handles: currentHandles(),
                     envelope: envelope(),
                     envelopeBearing: thrustBearing,
@@ -550,6 +566,38 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     };
 
     /**
+     * How far a refit being shown done has got, `shown` drawn with only what it
+     * has built so far: what it has still to take down, and what it has built.
+     * Null, and every module drawn, when none is.
+     */
+    const refitPlaying = (shown: ShipView | undefined): { down: readonly ModuleSpec[]; built: readonly number[] } | null => {
+        const plan = doc.refit;
+        if (refitPlayed === null || plan === null) {
+            refitPlayed = null;
+            if (shown !== undefined) shown.drawn = [];
+            return null;
+        }
+        const steps = plan.takenDown.length + plan.built.length;
+        const each = Math.min(REFIT_STEP_S, REFIT_MOST_S / Math.max(1, steps));
+        const done = Math.max(0, Math.floor((performance.now() - refitPlayed) / 1000 / each) - REFIT_START_STEPS);
+        if (done > steps + REFIT_HOLD_STEPS) {
+            refitPlayed = null;
+            if (shown !== undefined) shown.drawn = [];
+            // So the page can say it has finished.
+            hooks.viewChanged?.();
+            return null;
+        }
+        const down = plan.takenDown.slice(Math.min(done, plan.takenDown.length));
+        const built = plan.built.slice(0, Math.max(0, done - plan.takenDown.length));
+        if (shown !== undefined) {
+            const drawn = shown.currentStructure.modules.map(() => true);
+            for (const index of plan.built) if (!built.includes(index)) drawn[index] = false;
+            shown.drawn = drawn;
+        }
+        return { down, built };
+    };
+
+    /**
      * Animate for as long as there is something to animate.
      *
      * Frames are asked for only while an engine is spooling or a round is in the
@@ -568,7 +616,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         lastFrame = now;
         demonstration.step(design, doc.selectedModules(), dt, attackAim);
         render();
-        if (demonstration.running) requestFrame();
+        if (demonstration.running || refitPlayed !== null) requestFrame();
         else lastFrame = 0;
     };
 
@@ -1020,6 +1068,14 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         toggleRefit: () => {
             showRefit = !showRefit;
             render();
+        },
+        playRefit: () => {
+            if (doc.refit === null) return;
+            refitPlayed = performance.now();
+            redraw();
+        },
+        get playingRefit() {
+            return refitPlayed !== null;
         },
         dispose: () => {
             disposed = true;
