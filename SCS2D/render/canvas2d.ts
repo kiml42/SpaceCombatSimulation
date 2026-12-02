@@ -3612,7 +3612,7 @@ function drawSelected(ctx: CanvasRenderingContext2D, snapshot: Snapshot, body: n
     }
     const hazard = shipByBody(snapshot, ship.avoiding ?? -1);
     if (hazard !== null && ship.avoidRoom !== undefined) drawAvoiding(ctx, ship, hazard, ship.avoidRoom, metresToPx);
-    drawMotion(ctx, ship, shipByBody(snapshot, ship.doingTo ?? ship.fighting ?? -1), colour, gap, metresToPx);
+    drawMotion(ctx, ship, shipByBody(snapshot, ship.doingTo ?? ship.fighting ?? -1), colour, gap, metresToPx, snapshot.time);
     ctx.restore();
 }
 
@@ -3749,6 +3749,7 @@ function drawMotion(
     colour: string,
     gap: number,
     metresToPx: number,
+    time: number,
 ): void {
     const ring = ship.currentStructure.radius + gap;
     ctx.save();
@@ -3768,17 +3769,11 @@ function drawMotion(
     // What it asks for, as the sum of its parts, each from the tip of the one before.
     if (chainParts(ship, motionParts)) {
         const { nx, ny, net, pxPer } = CHAIN;
-        // Out along the whole of it, or along the first part there is where they cancel.
-        let ux = nx;
-        let uy = ny;
-        for (const part of PARTS) {
-            if (ux * ux + uy * uy > 0) break;
-            ux = part.x;
-            uy = part.y;
-        }
-        const along = Math.sqrt(ux * ux + uy * uy);
-        ux /= along;
-        uy /= along;
+        // Anchored where the whole of it points out from the ring, sliding there
+        // rather than jumping when evasion switches sides (`slideAnchor`).
+        const angle = slideAnchor(ship.body, nx * nx + ny * ny > 0 ? Math.atan2(ny, nx) : null, time);
+        const ux = Math.cos(angle);
+        const uy = Math.sin(angle);
         // One scale for all of them, so the chain closes on the whole.
         const scale = pxPer / metresToPx;
         const baseX = ship.x + ux * ring;
@@ -3812,6 +3807,33 @@ function drawMotion(
         ctx.stroke();
     }
     ctx.restore();
+}
+
+/** How quickly the motion arrows' anchor slides round the ring to where it belongs, s of battle. */
+const ANCHOR_EASE_SECONDS = 0.5;
+
+/** Where the picked ship's motion arrows were last anchored round its ring, and when. */
+let anchor: { body: number; angle: number; time: number } | null = null;
+
+/**
+ * The angle round its ring to anchor ship `body`'s motion arrows at: easing,
+ * the short way round, towards `wanted`, where the net arrow points straight
+ * out, over sim time, so it holds still while paused and keeps pace at any
+ * speed. Straight there for a newly picked ship or after a wind back; held
+ * where it was while nothing is asked for.
+ */
+export function slideAnchor(body: number, wanted: number | null, time: number): number {
+    if (anchor === null || anchor.body !== body || time < anchor.time) {
+        anchor = { body, angle: wanted ?? 0, time };
+        return anchor.angle;
+    }
+    if (wanted !== null) {
+        let delta = wanted - anchor.angle;
+        delta -= 2 * Math.PI * Math.round(delta / (2 * Math.PI));
+        anchor.angle += delta * (1 - Math.exp(-(time - anchor.time) / ANCHOR_EASE_SECONDS));
+    }
+    anchor.time = time;
+    return anchor.angle;
 }
 
 /** Pixels between an arrow's tip and its label, its label's size, and the padding round it. */
