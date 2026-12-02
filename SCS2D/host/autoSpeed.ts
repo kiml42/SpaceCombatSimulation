@@ -4,8 +4,9 @@ import { canFight } from "../scenarios/decision.js";
 /**
  * Auto speed: the battle's speed picked from what is happening in it (SCS-218).
  * Fighting is shown at 1x; an approach runs fast, slowing so the first shot is
- * always a couple of real seconds off; a lull speeds back up. Never below 1x,
- * and it leaves the camera alone.
+ * always a couple of real seconds off; a lull speeds back up. Once the battle
+ * has settled, with nothing left to fight or nothing happening for a while,
+ * it goes back to 1x. Never below 1x, and it leaves the camera alone.
  *
  * Reads the battle and changes nothing in it.
  */
@@ -16,6 +17,8 @@ export const AUTO_MAX = 16;
 export const AUTO_WARNING = 2;
 /** Battle seconds after the last shot that still count as fighting. */
 export const AUTO_LULL = 5;
+/** Battle seconds with nobody firing, in reach or closing before the battle counts as settled. */
+export const AUTO_SETTLED = 20;
 /** Real seconds for the speed to come most of the way down, and up. */
 const EASE_DOWN = 0.2;
 const EASE_UP = 1;
@@ -50,11 +53,13 @@ export interface Tension {
     readonly contactIn: number;
     /** Battle seconds since anything last fired; infinite if nothing has. */
     readonly sinceFired: number;
+    /** Whether nothing more looks likely to happen: no armed ship has an enemy left, or nothing has for `AUTO_SETTLED`. */
+    readonly settled: boolean;
 }
 
 /** The speed Auto aims for. */
-export function targetSpeed({ inReach, contactIn, sinceFired }: Tension): number {
-    if (inReach || sinceFired < AUTO_LULL) return 1;
+export function targetSpeed({ inReach, contactIn, sinceFired, settled }: Tension): number {
+    if (settled || inReach || sinceFired < AUTO_LULL) return 1;
     return Math.min(AUTO_MAX, Math.max(1, contactIn / AUTO_WARNING));
 }
 
@@ -76,6 +81,8 @@ export class AutoSpeed {
     /** Reach, m, for a ship that can fight; -1 for one that cannot, 0 for one not under control. */
     private reach = new Float64Array(0);
     private present = new Uint8Array(0);
+    /** Battle time anything last fired, was in reach or was closing; the start counts. */
+    private lively = 0;
 
     measure(battle: AutoWatched): Tension {
         const { ships, world } = battle;
@@ -98,11 +105,13 @@ export class AutoSpeed {
         }
         let inReach = false;
         let contactIn = Infinity;
+        let enemies = false;
         for (let i = 0; i < n && !inReach; i++) {
             const reach = this.reach[i]!;
             if (this.present[i] === 0 || reach < 0) continue;
             for (let j = 0; j < n; j++) {
                 if (j === i || this.present[j] === 0 || !ships.hostile(i, j)) continue;
+                enemies = true;
                 const dx = this.x[j]! - this.x[i]!;
                 const dy = this.y[j]! - this.y[i]!;
                 const distance = Math.sqrt(dx * dx + dy * dy);
@@ -115,8 +124,12 @@ export class AutoSpeed {
                 if (closing > 0) contactIn = Math.min(contactIn, gap / closing);
             }
         }
+        const now = world.tick * world.dt;
         const sinceFired = lastFired < 0 ? Infinity : (world.tick - lastFired) * world.dt;
-        return { inReach, contactIn, sinceFired };
+        // Wound back past it, the battle is as lively as it was then.
+        if (inReach || sinceFired < AUTO_LULL || Number.isFinite(contactIn) || now < this.lively) this.lively = now;
+        const settled = !enemies || now - this.lively >= AUTO_SETTLED;
+        return { inReach, contactIn, sinceFired, settled };
     }
 
     private grow(size: number): void {

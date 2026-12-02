@@ -3,10 +3,10 @@ import { shipFleet } from "../sim/index.js";
 import { CORVETTE, GUNSHIP } from "../scenarios/blueprints.js";
 import { customBattle } from "../scenarios/customBattle.js";
 import { DEFAULT_SKIRMISH_SETTINGS, roundBattle } from "../scenarios/skirmish.js";
-import { AUTO_LULL, AUTO_MAX, AUTO_WARNING, AutoSpeed, easeSpeed, targetSpeed } from "../host/autoSpeed.js";
+import { AUTO_LULL, AUTO_MAX, AUTO_SETTLED, AUTO_WARNING, AutoSpeed, easeSpeed, targetSpeed } from "../host/autoSpeed.js";
 
 describe("the speed Auto aims for", () => {
-    const calm = { inReach: false, contactIn: Infinity, sinceFired: Infinity };
+    const calm = { inReach: false, contactIn: Infinity, sinceFired: Infinity, settled: false };
 
     it("runs flat out with nobody closing", () => {
         expect(targetSpeed(calm)).toBe(AUTO_MAX);
@@ -21,6 +21,10 @@ describe("the speed Auto aims for", () => {
         expect(targetSpeed({ ...calm, inReach: true })).toBe(1);
         expect(targetSpeed({ ...calm, sinceFired: AUTO_LULL / 2 })).toBe(1);
         expect(targetSpeed({ ...calm, sinceFired: AUTO_LULL * 2 })).toBe(AUTO_MAX);
+    });
+
+    it("is 1x once the battle has settled", () => {
+        expect(targetSpeed({ ...calm, settled: true })).toBe(1);
     });
 });
 
@@ -59,5 +63,42 @@ describe("a skirmish round's tension", () => {
         expect(fell).toBe(true);
         expect(fighting).not.toBeNull();
         expect(targetSpeed(fighting!)).toBe(1);
+    });
+
+    it("settles once one side has nothing left to fight", () => {
+        const battle = customBattle(roundBattle(shipFleet(GUNSHIP), shipFleet(CORVETTE), 7));
+        const auto = new AutoSpeed();
+        expect(auto.measure(battle).settled).toBe(false);
+        let settledAt = -1;
+        for (let step = 0; step < 60 * 600 && settledAt < 0; step++) {
+            battle.step();
+            if (auto.measure(battle).settled) settledAt = battle.world.tick * battle.dt;
+        }
+        expect(settledAt).toBeGreaterThan(0);
+        // Settled by the fight ending, not merely by the time with nothing happening.
+        const ships = battle.ships;
+        const armed = Array.from({ length: ships.highWater }, (_, i) => i).filter(
+            (i) => ships.isAlive(i) && ships.hasControl(i) && ships.canShoot(i),
+        );
+        expect(new Set(armed.map((i) => ships.teamOf(i))).size).toBeLessThan(2);
+    });
+
+    it("settles after a while with nothing happening, and wakes again when wound back", () => {
+        const still = { ...DEFAULT_SKIRMISH_SETTINGS, closingSpeed: 0, crossingSpeed: 0 };
+        const battle = customBattle(roundBattle(shipFleet(GUNSHIP), shipFleet(CORVETTE), 7, still));
+        const auto = new AutoSpeed();
+        const at = (tick: number) => ({ ships: battle.ships, world: { tick, dt: battle.dt } });
+        // Read as if nothing had fired, nobody closing: at rest, out of reach.
+        const quiet = {
+            ...battle,
+            ships: Object.assign(Object.create(battle.ships) as typeof battle.ships, {
+                lastFired: () => -1,
+                designs: battle.ships.designs.map((d) => ({ ...d, reach: 0 })),
+            }),
+        };
+        expect(auto.measure({ ...quiet, world: { tick: 0, dt: battle.dt } }).settled).toBe(false);
+        const late = Math.ceil(AUTO_SETTLED / battle.dt) + 1;
+        expect(auto.measure({ ...quiet, world: { tick: late, dt: battle.dt } }).settled).toBe(true);
+        expect(auto.measure(at(1)).settled).toBe(false);
     });
 });
