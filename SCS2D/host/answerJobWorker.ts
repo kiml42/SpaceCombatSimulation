@@ -1,4 +1,4 @@
-import { jobHandler, type JobMessage } from "./answer.js";
+import { failureOf, jobHandler, type JobMessage } from "./answer.js";
 
 /** A job worker of the skirmish enemy's search: handed a channel to the search, it fights each job sent down it. */
 
@@ -9,7 +9,11 @@ scope.onmessage = (event) => {
     const port = event.data.port;
     const handle = jobHandler();
     port.onmessage = (message: MessageEvent<JobMessage>) => {
-        const reply = handle(message.data);
-        if (reply !== null) port.postMessage(reply);
+        try {
+            const reply = handle(message.data);
+            if (reply !== null) port.postMessage(reply);
+        } catch (error) {
+            port.postMessage(failureOf(error));
+        }
     };
 };
