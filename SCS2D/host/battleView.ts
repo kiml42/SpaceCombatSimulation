@@ -47,9 +47,10 @@ import { boxed, clicked, sameDesign, shipViewAt, sideOf, stillThere, viewOf, who
 import type { Command, Held, Logged, Order } from "../scenarios/commands.js";
 import type { Battle } from "../scenarios/types.js";
 import { Rewind } from "../scenarios/rewind.js";
+import { BattleEvents, type BattleEvent } from "../scenarios/battleEvents.js";
 import { viewGestures } from "./viewGestures.js";
 import { DEFAULT_LIGHT } from "../render/light.js";
-import { sidesOf, STOCK, withSides, type Sides } from "../render/teams.js";
+import { sidesOf, STOCK, teamName, withSides, type Sides } from "../render/teams.js";
 import { canvasAt, fromMiddle, layerUnder, worldAt as worldUnder, type LayerView } from "../render/layerView.js";
 import { loadView, saveView, type ViewSettings } from "./viewSettings.js";
 
@@ -168,6 +169,10 @@ export interface BattleView {
     watch(watcher: Watcher | null): void;
     /** The ships picked out, by the simulation's index, the first leading. */
     readonly picked: readonly number[];
+    /** Pick out these ships, by the simulation's index, and frame them. */
+    pick(ships: readonly number[]): void;
+    /** What has decided the battle so far, oldest first, up to the furthest step reached (`scenarios/battleEvents.ts`). */
+    readonly events: readonly BattleEvent[];
     /** The verb the next click on a ship gives, or null. */
     readonly armed: Verb | null;
     /** Arm a verb, or with null, disarm; an attack finishing on `cancelOn`. */
@@ -262,6 +267,12 @@ export function battleView(
     let advance: (() => void) | null = null;
     let rewind: Rewind<Kept> | null = null;
     let watcher: Watcher | null = null;
+    /** A side's name, or a ship's after it, as the events say them. */
+    const nameIn = (team: number, ship: number): string => {
+        const side = teamName(team, sides) || "Neutral";
+        return ship < 0 || battle === null ? side : `${side} ${battle.ships.nameOf(ship)}`;
+    };
+    let events = new BattleEvents(nameIn);
     /** The one side that takes orders, or null for any. */
     let ownSide: number | null = null;
     const orderSide = (shown: Snapshot): number | null => {
@@ -354,8 +365,13 @@ export function battleView(
         if (battle === null) return;
         if (advance !== null) advance();
         else if (rewind === null) battle.step();
-        else rewind.step();
+        else {
+            // Ordered after a wind back, the battle goes another way: what it did before is gone.
+            events.truncate(rewind.reached);
+            rewind.step();
+        }
         watcher?.observe(battle);
+        events.observe(battle);
         stepped(battle);
     };
 
@@ -652,12 +668,14 @@ export function battleView(
                     // Kept before it saw the checkpoint's own step, which it sees now.
                     watcher?.restore(kept?.watched);
                     if (rewind!.battle.world.tick > 0) watcher?.observe(rewind!.battle);
+                    if (rewind!.battle.world.tick > 0) events.observe(rewind!.battle);
                 },
                 (on) => {
                     flashes.step(on.dt);
                     drain(on.impacts.log);
                     flashesAt = on.world.tick * on.dt;
                     watcher?.observe(on);
+                    events.observe(on);
                 },
             );
             battle = rewind.battle;
@@ -812,6 +830,7 @@ export function battleView(
             advance = stepper ?? null;
             picked = [];
             armed = null;
+            events = new BattleEvents(nameIn);
             // Cleared first, so the first checkpoint keeps none of the last battle's.
             flashes.clear();
             flashesAt = 0;
@@ -850,6 +869,14 @@ export function battleView(
         },
         get picked() {
             return picked;
+        },
+        pick(ships) {
+            picked = [...ships];
+            framePicked = picked.length > 0;
+            if (framePicked) autoFrame = true;
+        },
+        get events() {
+            return events.events;
         },
         get armed() {
             return armed;
