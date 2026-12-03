@@ -464,6 +464,7 @@ describe("the viewer in a browser", () => {
             parts: { clear: true, hold: true, evade: true },
             speed: 4,
             auto: false,
+            drama: true,
         });
 
         // Coming back to the page is what the last visit left.

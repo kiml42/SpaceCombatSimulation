@@ -156,7 +156,8 @@ const OPPOSED_TOLERANCE = 1e-3;
 
 /**
  * How far off the centre of mass a thrust line must pass before the pilot will
- * ask that engine for torque, as a fraction of the layout's own reach.
+ * ask that engine for torque, as a fraction of the layout's own reach. The
+ * default for doctrine's `approach.usefulArm`.
  *
  * **A lever arm is torque bought per newton of unwanted force.** An engine
  * whose line passes almost through the centre of mass is a dreadful way to
@@ -179,7 +180,7 @@ const OPPOSED_TOLERANCE = 1e-3;
  * accounts for it and trims it with the engines that turn the ship properly,
  * and the envelope the editor draws is the same envelope as before.
  */
-const USEFUL_ARM_FRACTION = 0.01;
+export const USEFUL_ARM_FRACTION = 0.01;
 
 /**
  * How much a throttle on an engine pushing at right angles to the force asked
@@ -187,7 +188,8 @@ const USEFUL_ARM_FRACTION = 0.01;
  * than this, and one pushing straight against it 1 more than twice this.
  * Large enough that an engine pointing the wrong way is spent only where the
  * ones pointing the right way cannot hold the heading by themselves, so those
- * share out the torque between them first (#989).
+ * share out the torque between them first (#989). The default for doctrine's
+ * `approach.offAxisCost`.
  */
 export const OFF_AXIS_COST = 100;
 
@@ -250,10 +252,12 @@ export class EngineLayout {
 
     /**
      * Whether each engine's lever arm is long enough to be worth turning the
-     * ship with — see `USEFUL_ARM_FRACTION`. Read only by `maxTorque`, which is
-     * the ceiling the pilot holds its demand under.
+     * ship with — see `USEFUL_ARM_FRACTION`: each engine's lever arm, unsigned,
+     * and the layout's reach. Read only by `maxTorque`, which is the ceiling
+     * the pilot holds its demand under.
      */
-    private readonly worthTurning: Uint8Array;
+    private readonly arm: Float64Array;
+    private readonly reach: number;
 
     constructor(specs: readonly EngineSpec[]) {
         const n = specs.length;
@@ -272,7 +276,7 @@ export class EngineLayout {
         this.freeIdx = new Int32Array(n);
         this.opposite = new Int32Array(n).fill(-1);
         this.size = new Float64Array(n);
-        this.worthTurning = new Uint8Array(n);
+        this.arm = new Float64Array(n);
 
         for (let i = 0; i < n; i++) {
             const s = specs[i]!;
@@ -345,10 +349,10 @@ export class EngineLayout {
             const r = sqrt(this.px[i]! * this.px[i]! + this.py[i]! * this.py[i]!);
             if (r > reach) reach = r;
         }
-        const useful = USEFUL_ARM_FRACTION * reach;
+        this.reach = reach;
         for (let i = 0; i < n; i++) {
             const arm = this.px[i]! * this.dirY[i]! - this.py[i]! * this.dirX[i]!;
-            this.worthTurning[i] = (arm < 0 ? -arm : arm) >= useful ? 1 : 0;
+            this.arm[i] = arm < 0 ? -arm : arm;
         }
 
         this.buildInverse(this.inv, -1);
@@ -444,7 +448,14 @@ export class EngineLayout {
      * unpinning the same engine until the pass budget runs out, which took the
      * worst case from 5% to 234%. Recorded in §12.
      */
-    allocate(demandFx: number, demandFy: number, demandTorque: number, throttles: Float64Array, out: Allocation): void {
+    allocate(
+        demandFx: number,
+        demandFy: number,
+        demandTorque: number,
+        throttles: Float64Array,
+        out: Allocation,
+        offAxisCost = OFF_AXIS_COST,
+    ): void {
         const n = this.count;
         out.saturated = false;
         out.passes = 0;
@@ -464,7 +475,7 @@ export class EngineLayout {
         let rx = demandFx;
         let ry = demandFy;
         let rt = demandTorque * this.torqueScale;
-        const uniform = this.weigh(rx, ry, rt);
+        const uniform = this.weigh(rx, ry, rt, offAxisCost);
 
         const passLimit = n + 1 < MAX_PASSES ? n + 1 : MAX_PASSES;
         for (let pass = 0; pass < passLimit; pass++) {
@@ -597,12 +608,12 @@ export class EngineLayout {
      * they are all 1.
      *
      * An engine's cost grows with how far off the force asked for it points,
-     * by `OFF_AXIS_COST`, and as a share of the demand that force is: a demand
-     * that is all torque has no direction to be off, so every engine costs the
+     * by `offAxisCost` (doctrine's, defaulting to `OFF_AXIS_COST`), and as a
+     * share of the demand that force is: a demand that is all torque has no direction to be off, so every engine costs the
      * same and the answer is the plain minimum Σuᵢ² it always was. Depends on
      * the direction of the demand alone, so the answer still scales with it.
      */
-    private weigh(fx: number, fy: number, torque: number): boolean {
+    private weigh(fx: number, fy: number, torque: number, offAxisCost: number): boolean {
         const n = this.count;
         const force = sqrt(fx * fx + fy * fy);
         const whole = force + (torque < 0 ? -torque : torque);
@@ -616,7 +627,7 @@ export class EngineLayout {
         for (let i = 0; i < n; i++) {
             // 0 along the force, 1 at right angles, 2 against it.
             const off = 1 - (this.dirX[i]! * ux + this.dirY[i]! * uy);
-            this.weight[i] = 1 / (1 + OFF_AXIS_COST * share * off);
+            this.weight[i] = 1 / (1 + offAxisCost * share * off);
         }
         return false;
     }
@@ -763,18 +774,20 @@ export class EngineLayout {
      * −1), ignoring force.
      *
      * Counts only the engines whose lever arms make them worth turning a ship
-     * with (`USEFUL_ARM_FRACTION`). It is a ceiling on the *demand* rather than a
+     * with: an arm of at least `usefulArm` of the layout's reach (doctrine's,
+     * defaulting to `USEFUL_ARM_FRACTION`). It is a ceiling on the *demand* rather than a
      * statement about what the hull can physically be made to do: an engine
      * almost in line with the centre of mass still makes its sliver of torque
      * when it fires, and the allocator still sees it and trims it. What this
      * stops is a pilot asking for that sliver and the layout spending an engine
      * to produce it.
      */
-    maxTorque(sense: number): number {
+    maxTorque(sense: number, usefulArm = USEFUL_ARM_FRACTION): number {
         const dir = sense >= 0 ? 1 : -1;
+        const useful = usefulArm * this.reach;
         let total = 0;
         for (let i = 0; i < this.count; i++) {
-            if (this.worthTurning[i] === 0) continue;
+            if (this.arm[i]! < useful) continue;
             const projection = this.wt[i]! * dir;
             if (projection > 0) total += projection;
         }
