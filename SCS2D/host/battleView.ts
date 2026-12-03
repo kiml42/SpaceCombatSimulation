@@ -28,6 +28,8 @@ import {
     TEAM_SHOTS_KEY,
     viewPoint,
     ALL_PARTS,
+    cleanPicture,
+    NO_PARTS,
     type Arcs,
     type MotionParts,
 } from "../render/canvas2d.js";
@@ -46,7 +48,7 @@ import {
 import { boxed, clicked, sameDesign, shipViewAt, sideOf, stillThere, viewOf, wholeSide } from "../render/picking.js";
 import type { Command, Held, Logged, Order } from "../scenarios/commands.js";
 import type { Battle } from "../scenarios/types.js";
-import { canRecordClips, ClipRecorder } from "./clip.js";
+import { canRecordClips, CLIP_FPS, ClipRecorder } from "./clip.js";
 import { BACKGROUND } from "../render/backdrop.js";
 import { Drama } from "../render/drama.js";
 import { Rewind } from "../scenarios/rewind.js";
@@ -140,8 +142,8 @@ export interface BattleView {
     /** Go to the checkpoint nearest a step, or the furthest reached, if the battle can be wound back. */
     seek(step: number): void;
     /**
-     * Record `seconds` of battle as a video, running it, from `back` seconds before now where it can be
-     * wound back: the clip once done, or null where none can be recorded now.
+     * Record `seconds` of video of the battle alone, running it at its speed, from `back` s of battle before now
+     * where it can be wound back: the clip once done, or null where none can be recorded now.
      */
     recordClip(seconds: number, back?: number): Promise<Blob> | null;
     /** Whether a clip is being recorded. */
@@ -352,8 +354,8 @@ export function battleView(
     let kept: { page: string; settings: ViewSettings } | null = null;
     /** Pixi's canvas, under this one, which draws the battle: this one holds only what is dragged or placed. */
     const stacked = layerUnder(canvas);
-    /** A clip being recorded: from what battle time, for how long. */
-    let clip: { recorder: ClipRecorder; from: number; seconds: number } | null = null;
+    /** A clip being recorded: from what battle time, and how many frames it is to have. */
+    let clip: { recorder: ClipRecorder; from: number; frames: number } | null = null;
     /** Stop recording, keeping what was recorded. */
     const endClip = (): void => {
         clip?.recorder.stop();
@@ -724,7 +726,8 @@ export function battleView(
                 autoView.halfHeight = canvas.height / 2 / camera.scale;
                 speed = easeSpeed(speed, targetSpeed(auto.measure(battle, camera.scale > 0 ? autoView : undefined)), elapsed);
             }
-            accumulator += elapsed * speed;
+            // Recording, each frame is one of the clip's, however long it took to draw.
+            accumulator += clip !== null ? speed / CLIP_FPS : elapsed * speed;
             let steps = 0;
             while (accumulator >= battle.dt && steps < MAX_STEPS_PER_FRAME) {
                 step();
@@ -798,6 +801,9 @@ export function battleView(
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         // Nothing until Pixi has started.
         const seen = shaken(now);
+        // A clip is of the battle alone: none of what is drawn over it for the player.
+        const clean = clip !== null;
+        cleanPicture.on = clean;
         const pixi = layer.ready ? layer.begin(view, seen, canvas.width, canvas.height, battle.light) : null;
         // Pixi's context draws as a canvas does (render/pixiCanvas.ts).
         const into = pixi as unknown as CanvasRenderingContext2D;
@@ -809,23 +815,26 @@ export function battleView(
                 canvas.width,
                 canvas.height,
                 flashes,
-                arcs,
+                clean ? "none" : arcs,
                 teamShots,
-                selected,
-                also,
-                marked,
+                clean ? -1 : selected,
+                clean ? [] : also,
+                clean ? null : marked,
                 true,
                 battle.light ?? DEFAULT_LIGHT,
-                parts,
+                clean ? NO_PARTS : parts,
             );
         if (tiles !== null) drawFleetStrips(stripCtx, view, tiles, selected, ratio, flashes, arcs, teamShots, stripCache);
         else stripCache.begin(stripCtx, null);
         const insets = closeUps(view, camera, canvas.width, canvas.height, selected, ratio, tiles);
         if (pixi !== null) {
-            drawCloseUps(into, view, insets, selected, ratio, flashes, arcs, teamShots, marked);
-            drawTargetRange(into, view, seen, canvas.width, canvas.height, selected, insets, ratio);
+            if (!clean) {
+                drawCloseUps(into, view, insets, selected, ratio, flashes, arcs, teamShots, marked);
+                drawTargetRange(into, view, seen, canvas.width, canvas.height, selected, insets, ratio);
+            }
             layer.end();
         }
+        cleanPicture.on = false;
         shownStrips = tiles;
         shownInsets = insets;
         // So what the page lays over the view's left edge can keep clear of the strip down it.
@@ -858,9 +867,9 @@ export function battleView(
             ctx.stroke();
         }
         if (clip !== null) {
-            clip.recorder.frame([stacked.canvas, stripCanvas], BACKGROUND);
+            clip.recorder.frame([stacked.canvas], BACKGROUND);
             // Done, or wound back to before it began.
-            if (view.time - clip.from >= clip.seconds || view.time < clip.from - 1e-3) endClip();
+            if (clip.recorder.length >= clip.frames || view.time < clip.from - 1e-3) endClip();
         }
         drawn(view);
     };
@@ -911,8 +920,8 @@ export function battleView(
                 seeking = rewind.snap(Math.max(0, rewind.at - Math.round(back / dt)));
                 from = seeking;
             }
-            const recorder = new ClipRecorder(canvas.width, canvas.height, BACKGROUND);
-            clip = { recorder, from: from * dt, seconds };
+            const recorder = new ClipRecorder(canvas.width, canvas.height);
+            clip = { recorder, from: from * dt, frames: Math.round(seconds * CLIP_FPS) };
             setRunning(true);
             return recorder.done;
         },

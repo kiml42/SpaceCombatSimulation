@@ -68,8 +68,8 @@ const Body = styled.div`
     min-height: 0;
 `;
 
-/** How long a clip runs, and how far back from now it starts, s of battle. */
-const CLIP_SECONDS = 6;
+/** How long a clip runs, s of video, and how far back from now it starts, s of battle. */
+const CLIP_SECONDS = 12;
 const CLIP_BACK = 3;
 
 const NOTES = [
@@ -317,7 +317,7 @@ export function BattlePage() {
                 {canRecordClips() && (
                     <Button
                         id="clip"
-                        title={`Record the ${CLIP_SECONDS} s of battle round now, from ${CLIP_BACK} s back, as a video to save`}
+                        title={`Record ${CLIP_SECONDS} s of the battle alone, from ${CLIP_BACK} s back, as a video to save`}
                         disabled={view === null || recording}
                         onClick={() => {
                             const done = view?.recordClip(CLIP_SECONDS, CLIP_BACK) ?? null;
