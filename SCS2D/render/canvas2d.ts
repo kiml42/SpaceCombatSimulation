@@ -3100,7 +3100,7 @@ function drawScene(
     const reachW = turn === 0 ? widthPx : Math.hypot(widthPx, heightPx);
     const reachH = turn === 0 ? heightPx : reachW;
 
-    if (!underneath) {
+    if (!underneath && !cleanPicture.on) {
         drawGrid(ctx, camera, reachW, reachH);
         drawWells(ctx, snapshot, camera);
     }
@@ -3148,16 +3148,17 @@ function drawScene(
     // Icons in a pass of their own, after every hull: an icon stands for the
     // ship as a whole, so it belongs over its neighbours rather than under
     // whichever of them happens to be drawn next.
-    for (let i = 0; i < snapshot.shipCount; i++) {
-        if (!shown(snapshot.ships[i]!)) continue;
-        drawIcon(ctx, snapshot.ships[i]!, camera.scale);
-        drawName(ctx, snapshot.ships[i]!, camera.scale);
+    if (!cleanPicture.on) {
+        for (let i = 0; i < snapshot.shipCount; i++) {
+            if (!shown(snapshot.ships[i]!)) continue;
+            drawIcon(ctx, snapshot.ships[i]!, camera.scale);
+            drawName(ctx, snapshot.ships[i]!, camera.scale);
+        }
+        for (const body of alsoSelected) if (body !== selected) drawRing(ctx, snapshot, body, camera.scale);
+        if (selected >= 0) drawSelected(ctx, snapshot, selected, camera.scale);
+        if (marked !== null) drawMarked(ctx, snapshot, marked, camera.scale);
+        drawOrders(ctx, snapshot, selected, alsoSelected, camera.scale);
     }
-
-    for (const body of alsoSelected) if (body !== selected) drawRing(ctx, snapshot, body, camera.scale);
-    if (selected >= 0) drawSelected(ctx, snapshot, selected, camera.scale);
-    if (marked !== null) drawMarked(ctx, snapshot, marked, camera.scale);
-    drawOrders(ctx, snapshot, selected, alsoSelected, camera.scale);
     drawBurns(ctx, snapshot);
     drawProjectiles(ctx, snapshot, camera, teamShots);
     // Beams' glows under their cores, so their own light does not wash out
@@ -3850,6 +3851,10 @@ export interface MotionParts {
 }
 
 export const ALL_PARTS: MotionParts = { clear: true, hold: true, evade: true };
+export const NO_PARTS: MotionParts = { clear: false, hold: false, evade: false };
+
+/** Whether the battle is drawn alone, as for a clip: no icons, names, rings, orders or grid over it. */
+export const cleanPicture = { on: false };
 
 /** The parts the frame being drawn shows apart (`draw`). */
 let motionParts: MotionParts = ALL_PARTS;
