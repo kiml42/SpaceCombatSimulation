@@ -66,7 +66,7 @@ import { Pictures, Viewing, type Replay } from "./viewing";
 
 const PAGE = "evolution";
 // Team colours on here and off on the viewer: a run is watched to see who is doing what.
-const DEFAULTS: ViewSettings = { arcs: "none", teamShots: true, strips: true, speed: 1, auto: true };
+const DEFAULTS: ViewSettings = { arcs: "threat", teamShots: true, strips: true, speed: 1, auto: true };
 /** How long the settings must sit still before the preview is built again, ms. */
 const PREVIEW_DELAY_MS = 300;
 /** How often the panels are redrawn from the run, ms: they are a page of DOM, and the run is what the frame is for. */

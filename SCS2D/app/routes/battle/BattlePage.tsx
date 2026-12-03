@@ -39,7 +39,7 @@ import { Button } from "~/ui/buttons/Button";
 
 /** The old viewer's own, so a speed kept there is kept here. */
 const PAGE = "viewer";
-const DEFAULTS: ViewSettings = { arcs: "none", teamShots: false, strips: true, speed: 1, auto: false };
+const DEFAULTS: ViewSettings = { arcs: "threat", teamShots: false, strips: true, speed: 1, auto: false };
 
 const Main = styled.main`
     display: flex;

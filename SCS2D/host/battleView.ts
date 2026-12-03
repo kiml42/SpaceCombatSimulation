@@ -21,6 +21,7 @@ import {
     drawTargetRange,
     fleetStrips,
     nextArcs,
+    shipArcs,
     overlayAt,
     overlayTileAt,
     STRIPS_KEY,
@@ -48,6 +49,7 @@ import {
 import { boxed, clicked, sameDesign, shipViewAt, sideOf, stillThere, viewOf, wholeSide } from "../render/picking.js";
 import type { Command, Held, Logged, Order } from "../scenarios/commands.js";
 import type { Battle } from "../scenarios/types.js";
+import { drawPlanning } from "../render/planning.js";
 import { canRecordClips, CLIP_FPS, ClipRecorder } from "./clip.js";
 import { BACKGROUND } from "../render/backdrop.js";
 import { Drama } from "../render/drama.js";
@@ -334,7 +336,7 @@ export function battleView(
     let lastSimTime = 0;
     /** The battle's time the flashes are aged to. */
     let flashesAt = 0;
-    let arcs: Arcs = "none";
+    let arcs: Arcs = "threat";
     let teamShots = false;
     /** The view shaken by big blasts on the selected ship (`render/drama.ts`). */
     const drama = new Drama();
@@ -617,7 +619,7 @@ export function battleView(
         } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === ARCS_KEY) {
             // Not the browser's select-all.
             event.preventDefault();
-            arcs = nextArcs(arcs);
+            arcs = nextArcs(arcs, true);
             remember();
         } else if (ordersAllowed && !event.altKey && event.key.toLowerCase() === SIDE_KEY) {
             const side = ownSide ?? sideOf(snapshot, picked) ?? 0;
@@ -815,7 +817,7 @@ export function battleView(
                 canvas.width,
                 canvas.height,
                 flashes,
-                clean ? "none" : arcs,
+                clean ? "none" : shipArcs(arcs),
                 teamShots,
                 clean ? -1 : selected,
                 clean ? [] : also,
@@ -824,12 +826,17 @@ export function battleView(
                 battle.light ?? DEFAULT_LIGHT,
                 clean ? NO_PARTS : parts,
             );
-        if (tiles !== null) drawFleetStrips(stripCtx, view, tiles, selected, ratio, flashes, arcs, teamShots, stripCache);
+        if (pixi !== null && arcs === "threat" && !clean) {
+            // The player's own side where it has one: picking an enemy to look at does not change whose guns are a threat.
+            const side = ownSide ?? viewOf(view, picked[0] ?? -1)?.team ?? 0;
+            drawPlanning(into, view, seen, canvas.width, canvas.height, side, ratio);
+        }
+        if (tiles !== null) drawFleetStrips(stripCtx, view, tiles, selected, ratio, flashes, shipArcs(arcs), teamShots, stripCache);
         else stripCache.begin(stripCtx, null);
         const insets = closeUps(view, camera, canvas.width, canvas.height, selected, ratio, tiles);
         if (pixi !== null) {
             if (!clean) {
-                drawCloseUps(into, view, insets, selected, ratio, flashes, arcs, teamShots, marked);
+                drawCloseUps(into, view, insets, selected, ratio, flashes, shipArcs(arcs), teamShots, marked);
                 drawTargetRange(into, view, seen, canvas.width, canvas.height, selected, insets, ratio);
             }
             layer.end();
