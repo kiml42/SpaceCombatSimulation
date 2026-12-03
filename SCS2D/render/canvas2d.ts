@@ -34,7 +34,7 @@ import {
     type ShipDesign,
     type Livery,
     type ShipView,
-    type Snapshot,
+    Snapshot,
     insetTriangle,
     fillOf,
     shapeOf,
@@ -97,6 +97,7 @@ import {
     type LabelAt,
 } from "./inset.js";
 import {
+    FILL as STRIP_FILL,
     stripsFor,
     stripTileAt,
     stripTileUnder,
@@ -3396,6 +3397,8 @@ export function fleetStrips(snapshot: Snapshot, widthPx: number, heightPx: numbe
             design,
             intact: intactMass(ship),
             id: `${ship.team}:${ship.name ?? ship.serial}`,
+            built: ship.blueprint ?? ship.currentStructure,
+            mass: (ship.blueprint ?? ship.currentStructure).mass,
         });
     }
     return stripsFor(losses === undefined ? ships : losses.with(ships, snapshot.time), widthPx, heightPx, {
@@ -3531,10 +3534,57 @@ function drawDamageBar(ctx: CanvasRenderingContext2D, tile: StripTile, share: nu
     ctx.fillRect(tile.x, y, tile.size * Math.max(0, Math.min(1, share)), h);
 }
 
-/** A ship out of the fight: its tile blacked out, with when it went. */
+/** How much a lost ship's picture shows through the dark over it. */
+const LOST_PICTURE_ALPHA = 0.35;
+/** A ship alone, as it was built, to draw a lost one's tile from. */
+const lostAlone = new Snapshot();
+
+/** A ship out of the fight: what it was built as, faded, with when it went. */
 function drawLostTile(ctx: CanvasRenderingContext2D, tile: StripTile, out: number, ratio: number): void {
     ctx.fillStyle = "#000000";
     ctx.fillRect(tile.x, tile.y, tile.size, tile.size);
+    if (tile.built !== undefined) {
+        const design = tile.built;
+        const view = {
+            currentStructure: design,
+            body: -1,
+            team: tile.team,
+            serial: 0,
+            x: 0,
+            y: 0,
+            angle: tile.heading ?? 0,
+            vx: 0,
+            vy: 0,
+            turretBearings: [],
+            turretReady: [],
+            throttles: design.engines.map(() => 0),
+            landed: [],
+            integrity: design.modules.map(() => 1),
+        } as unknown as ShipView;
+        lostAlone.ships[0] = view;
+        lostAlone.shipCount = 1;
+        const camera: Camera = {
+            ...tile.camera,
+            x: 0,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            scale: ((tile.size / 2) * STRIP_FILL) / Math.max(design.radius, 0.1),
+        };
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(tile.x, tile.y, tile.size, tile.size);
+        ctx.clip();
+        drawScene(ctx, lostAlone, camera, tile.x, tile.y, tile.size, tile.size, undefined, "none", false, -1);
+        ctx.restore();
+        // Faded under a dark wash, whatever alpha the scene left set.
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = 1 - LOST_PICTURE_ALPHA;
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(tile.x, tile.y, tile.size, tile.size);
+        ctx.restore();
+    }
     ctx.strokeStyle = markerOf(shipColours(tile.team)).trim;
     ctx.globalAlpha = 0.35;
     ctx.lineWidth = ratio;

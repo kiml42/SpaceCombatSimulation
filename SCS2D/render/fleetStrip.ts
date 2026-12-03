@@ -1,5 +1,6 @@
 import type { Camera } from "./camera.js";
 import type { InsetRect } from "./inset.js";
+import type { ShipDesign } from "../sim/index.js";
 
 /**
  * The fleets down the sides of a battle view: a live tile for every ship, each
@@ -29,6 +30,9 @@ export interface StripShip {
     readonly out?: number;
     /** Which ship it is, for as long as the battle lasts, as a body is not: a body freed is given to the next. */
     readonly id?: string;
+    /** What it was built as, and its mass so built, kg: what its tile shows, faded, once it is out. */
+    readonly built?: ShipDesign;
+    readonly mass?: number;
 }
 
 export interface StripTile extends InsetRect {
@@ -43,6 +47,9 @@ export interface StripTile extends InsetRect {
     readonly out?: number;
     /** Its ship's `StripShip.id`, where it has one. */
     readonly id?: string;
+    /** What a ship out of the fight was built as, and which way it last headed, to show it faded. */
+    readonly built?: ShipDesign;
+    readonly heading?: number;
 }
 
 export interface StripSettings {
@@ -71,7 +78,7 @@ export interface Strips {
 }
 
 /** How much of a tile's half-width the ship's radius fills. */
-const FILL = 0.8;
+export const FILL = 0.8;
 
 /** Tiles a column shows before it starts sharing them among ships of one design. */
 export const MOST_TILES = 5;
@@ -100,7 +107,6 @@ function grouped(ships: readonly StripShip[]): Entry[] {
     // A stable sort, so of equal numbers the design met first goes first.
     const commonest = [...designs].filter(([, same]) => same.length > 1).sort(([, a], [, b]) => b.length - a.length);
     const shared = new Set<string>();
-    // Only the ships still fighting: a side's losses, after them, are what goes past the end first.
     let tiles = ships.filter((ship) => ship.out === undefined).length;
     for (const [key, same] of commonest) {
         if (tiles <= MOST_TILES) break;
@@ -110,7 +116,8 @@ function grouped(ships: readonly StripShip[]): Entry[] {
     const out: Entry[] = [];
     const placed = new Map<string, Entry>();
     for (const ship of ships) {
-        const key = ship.design === undefined || ship.out !== undefined ? "" : `${ship.team}:${ship.design}`;
+        if (ship.out !== undefined) continue;
+        const key = ship.design === undefined ? "" : `${ship.team}:${ship.design}`;
         if (!shared.has(key)) {
             out.push({ ship, bodies: [ship.body] });
             continue;
@@ -126,6 +133,10 @@ function grouped(ships: readonly StripShip[]): Entry[] {
         const [mine, theirs] = [ship.intact ?? 0, entry.ship.intact ?? 0];
         if (mine > theirs || (mine === theirs && ship.body < entry.ship.body)) entry.ship = ship;
     }
+    // A side's losses only in the tiles its ships in the fight leave, the newest kept.
+    const lost = ships.filter((ship) => ship.out !== undefined);
+    const room = Math.max(0, MOST_TILES - out.length);
+    for (const ship of room > 0 ? lost.slice(-room) : []) out.push({ ship, bodies: [ship.body] });
     return out;
 }
 
@@ -149,6 +160,8 @@ function column(entries: readonly StripShip[], widthPx: number, heightPx: number
             team: ship.team,
             ...(ship.out === undefined ? {} : { out: ship.out }),
             ...(ship.id === undefined ? {} : { id: ship.id }),
+            ...(ship.built === undefined ? {} : { built: ship.built }),
+            ...(ship.heading === undefined ? {} : { heading: ship.heading }),
             x,
             y: margin + k * (size + gap),
             size,
@@ -205,10 +218,20 @@ export function stripTileUnder(strips: Strips, x: number, y: number): StripTile 
     return null;
 }
 
+/** How long a loss stays in the strips, s of battle, per square root of the lost ship's tonnes: a fighter's briefly, a capital's for minutes. */
+const OUT_SECONDS_PER_ROOT_TONNE = 3;
+/** The least time a loss stays, s, however small the ship. */
+const OUT_LEAST_SECONDS = 5;
+
+/** How long a ship of `mass` kg stays in the strips once out, s: with no most, so a big enough one stays the battle through. */
+export function outFor(mass: number): number {
+    return Math.max(OUT_LEAST_SECONDS, OUT_SECONDS_PER_ROOT_TONNE * Math.sqrt(Math.max(0, mass) / 1000));
+}
+
 /**
- * The ships a battle has lost, remembered so their tiles stay, blacked out,
- * after them: each ship seen in the fight, and when it was last. Wound back,
- * it forgets what came after.
+ * The ships a battle has lost, remembered so their tiles stay after them for a
+ * while (`outFor`): each ship seen in the fight, and when it was last. Wound
+ * back, it forgets what came after.
  */
 export class StripLosses {
     /** By `StripShip.id`, or its body where it has none. */
@@ -239,7 +262,7 @@ export class StripLosses {
         for (const [key, entry] of this.seen) {
             if (now.has(key)) continue;
             entry.out ??= time;
-            lost.push({ ship: entry.ship, out: entry.out });
+            if (time - entry.out <= outFor(entry.ship.mass ?? 0)) lost.push({ ship: entry.ship, out: entry.out });
         }
         lost.sort((a, b) => a.out - b.out || a.ship.body - b.ship.body);
         return [...live, ...lost.map(({ ship, out }) => ({ ...ship, out }))];
