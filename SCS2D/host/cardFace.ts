@@ -26,6 +26,10 @@ const OFFSET = 0.35;
 
 /** How long a held card takes to grow under the pointer, ms. */
 const GROW_MS = 120;
+/** How much a whole deck grows under the pointer: only enough to show it can be clicked. */
+const DECK_HINT = 1.08;
+/** A deck's count, em of its pile: what matters most about it, so big enough to read held, over the top card if need be. */
+const DECK_COUNT_EM = 2.6;
 
 /** A name's font size, em: smaller where its longest word would not fit across a card in a monospace face. */
 function nameSize(name: string): number {
@@ -125,15 +129,15 @@ export function cardPile(id: string, scale: number, count = 1): HTMLElement {
  */
 export function cardDeck(ids: readonly string[], scale: number): HTMLElement {
     const shown = ids.slice(-(MOST_BEHIND + 1)).map(known);
-    return stack(shown, scale, ids.length > 1 ? `${ids.length}` : null);
+    return stack(shown, scale, ids.length > 1 ? `${ids.length}` : null, true);
 }
 
 function known(id: string): Card {
     return cardById(id) ?? { id, name: id, effects: [] };
 }
 
-/** `cards` drawn as an offset pile, the last on top, with `badge` on it if any. */
-function stack(cards: readonly Card[], scale: number, badge: string | null): HTMLElement {
+/** `cards` drawn as an offset pile, the last on top, with `badge` on it if any; a `deck` counted large, and only hinting at growing. */
+function stack(cards: readonly Card[], scale: number, badge: string | null, deck = false): HTMLElement {
     const behind = cards.length - 1;
     const pile = document.createElement("div");
     pile.className = "card-pile";
@@ -166,16 +170,16 @@ function stack(cards: readonly Card[], scale: number, badge: string | null): HTM
             borderRadius: "1em",
             background: "var(--colour-heading)",
             color: "var(--colour-background)",
-            fontSize: "0.9em",
+            fontSize: deck ? `${DECK_COUNT_EM}em` : "0.9em",
             fontWeight: "700",
         });
         pile.append(count);
     }
-    return scale >= PICK_SCALE ? pile : shrunk(pile, scale / PICK_SCALE, behind);
+    return scale >= PICK_SCALE ? pile : shrunk(pile, scale / PICK_SCALE, behind, deck);
 }
 
-/** A pile drawn at pick size, shown `ratio` of it in a box that size, and grown back under the pointer. */
-function shrunk(pile: HTMLElement, ratio: number, behind: number): HTMLElement {
+/** A pile drawn at pick size, shown `ratio` of it in a box that size, and grown back under the pointer: a `hint` only a little. */
+function shrunk(pile: HTMLElement, ratio: number, behind: number, hint = false): HTMLElement {
     const em = BASE_PX * PICK_SCALE * ratio;
     const box = document.createElement("div");
     box.className = "card-held";
@@ -200,14 +204,20 @@ function shrunk(pile: HTMLElement, ratio: number, behind: number): HTMLElement {
     box.append(pile);
     box.addEventListener("pointerenter", () => {
         const at = box.getBoundingClientRect();
+        grown = true;
+        pile.style.zIndex = "10";
+        if (hint) {
+            const x = (-at.width * (DECK_HINT - 1)) / 2;
+            const y = (-at.height * (DECK_HINT - 1)) / 2;
+            pile.style.transform = `translate(${x}px, ${y}px) scale(${ratio * DECK_HINT})`;
+            return;
+        }
         const room = visibleRoom(box);
         const w = at.width / ratio;
         const h = at.height / ratio;
         // Grown about its centre, kept inside what can be seen of whatever scrolls it.
         const x = clamp(at.left - (w - at.width) / 2, room.left, room.right - w) - at.left;
         const y = clamp(at.top - (h - at.height) / 2, room.top, room.bottom - h) - at.top;
-        grown = true;
-        pile.style.zIndex = "10";
         pile.style.transform = `translate(${x}px, ${y}px) scale(1)`;
     });
     box.addEventListener("pointerleave", () => {
@@ -222,10 +232,13 @@ function shrunk(pile: HTMLElement, ratio: number, behind: number): HTMLElement {
     return box;
 }
 
-/** The part of the window `el` can be seen in, inside every ancestor that clips it. */
+/**
+ * The part of the window `el` can be seen in, inside every ancestor that clips it,
+ * up to a dialog, which is drawn over the page rather than clipped by it.
+ */
 function visibleRoom(el: HTMLElement): { left: number; top: number; right: number; bottom: number } {
     const room = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
-    for (let up = el.parentElement; up !== null; up = up.parentElement) {
+    for (let up = el.parentElement; up !== null && up.tagName !== "DIALOG"; up = up.parentElement) {
         const style = getComputedStyle(up);
         if (style.overflowX === "visible" && style.overflowY === "visible") continue;
         const r = up.getBoundingClientRect();

@@ -22,6 +22,11 @@ const Row = styled.div`
     margin: 0.3rem 0;
 `;
 
+/** A dialog's cards, centred under its heading however few. */
+const Held = styled(Row)`
+    justify-content: center;
+`;
+
 const None = styled.p`
     margin: 0.2rem 0;
     color: var(--colour-muted);
@@ -137,11 +142,11 @@ export function CardHand({
                 <h2 id={heading}>{`${label} held`}</h2>
                 {/* Only while open, so the faces are not in the page twice. */}
                 {open && (
-                    <Row role="group" aria-label="every card held">
+                    <Held role="group" aria-label="every card held">
                         {piles(ids).map((pile) => (
                             <UpgradeCard key={pile.id} id={pile.id} scale={HELD_SCALE} count={pile.count} />
                         ))}
-                    </Row>
+                    </Held>
                 )}
                 <div>
                     <Button onClick={() => setOpen(false)}>Close</Button>
