@@ -13,7 +13,6 @@ import { Scrub } from "~/features/battle/Scrub";
 import { useSampled } from "~/features/battle/useSampled";
 import { AsteroidCard } from "~/features/battle/AsteroidCard";
 import { DOCTRINE_KEY, DoctrinePanel } from "~/features/orders/DoctrinePanel";
-import { EventTicker } from "~/features/battle/EventTicker";
 import { OrderBar } from "~/features/orders/OrderBar";
 import { useOrderState } from "~/features/orders/orderState";
 import { ArenaPicture } from "~/features/skirmish/ArenaPicture";
@@ -1106,7 +1105,6 @@ export function SkirmishPage() {
                     }}
                     onRewound={(rewound) => (battle.current = rewound as CustomBattle)}
                 >
-                    {started && <EventTicker view={view} />}
                     {wideHistory && (
                         <WideHistory id="wideHistory">
                             <Evolving id="evolving">
