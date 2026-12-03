@@ -4,6 +4,7 @@ import { sidesOf, teamColour } from "../render/teams.js";
 import { chains, fleetOf, type Chain, type History, type MatchRow } from "../scenarios/history.js";
 import { cardPile, HELD_SCALE } from "./cardFace.js";
 import { drawCentred, formationSnapshot, kindSnapshot, pictureOf, type Picture } from "./fleetPicture.js";
+import { zoomsTo } from "./pictureZoom.js";
 
 /**
  * The skirmish's timeline: every match, newest first, each side drawn as the
@@ -100,17 +101,24 @@ export function timeline(box: HTMLElement, actions: TimelineActions): Timeline {
         const pictures = document.createElement("div");
         pictures.className = "pictures";
         const whole = canvas(FORMATION_WIDTH, FORMATION_HEIGHT);
-        whole.title = "how it is arranged";
+        whole.title = "how it is arranged: click to see it bigger";
         // The enemy as it sets out in the battle, facing the player's fleet.
         const turned = which === 1;
         drawCentred(whole, (into) => formationSnapshot(drawn, into, turned), scales.formation, drawn.livery);
+        zoomsTo(
+            whole,
+            `${which === 0 ? row.playerName : row.enemyName}, as it is arranged`,
+            (into) => formationSnapshot(drawn, into, turned),
+            drawn.livery,
+        );
         pictures.append(whole);
         for (const kind of drawn.kinds) {
             const tile = document.createElement("span");
             tile.className = "kind";
             const hull = canvas(KIND_WIDTH, KIND_HEIGHT);
-            hull.title = kind.name;
+            hull.title = `${kind.name}: click to see it bigger`;
             drawCentred(hull, (into) => kindSnapshot(kind, into, turned), scales.kind, kind.livery);
+            zoomsTo(hull, kind.name, (into) => kindSnapshot(kind, into, turned), kind.livery);
             tile.append(hull);
             if (kind.count > 1) {
                 const count = document.createElement("span");
