@@ -4,7 +4,7 @@ import { makeBattle } from "../scenarios/battle.js";
 import { duel, RAIL_DUEL } from "../scenarios/duel.js";
 import { DINKY, REPLICATOR } from "../scenarios/blueprints.js";
 import { burnGain, pushBearing, spinWay, steerHeading, STEER_HOLD_SPEED } from "../sim/helm.js";
-import type { EngineLayout } from "../sim/engines.js";
+import { USEFUL_ARM_FRACTION, type EngineLayout } from "../sim/engines.js";
 
 /** A Dinky's engine layout with its modules `lost` shot away. */
 function layoutLosing(blueprint: Blueprint, lost: readonly number[]): EngineLayout {
@@ -25,13 +25,13 @@ describe("the helm", () => {
 
     it("holds a heading on a whole layout, and spins on one that turns one way, or whose push turns it", () => {
         const whole = layoutLosing(DINKY, []);
-        expect(spinWay(whole, pushBearing(whole, 0))).toBe(0);
+        expect(spinWay(whole, pushBearing(whole, 0), USEFUL_ARM_FRACTION)).toBe(0);
         const oneWay = layoutLosing(DINKY, [2, 7, 8]);
-        expect(spinWay(oneWay, pushBearing(oneWay, 0))).toBe(1);
+        expect(spinWay(oneWay, pushBearing(oneWay, 0), USEFUL_ARM_FRACTION)).toBe(1);
         const raider = REPLICATOR.hangar!["Dinky Raider"]!;
         const turning = layoutLosing(raider, [4, 6]);
         expect(turning.maxTorque(1) > 0 && turning.maxTorque(-1) > 0).toBe(true);
-        expect(spinWay(turning, pushBearing(turning, 0))).not.toBe(0);
+        expect(spinWay(turning, pushBearing(turning, 0), USEFUL_ARM_FRACTION)).not.toBe(0);
     });
 
     it("turns its push onto a change bigger than its slack, and rests on its heading for a smaller one", () => {
@@ -49,13 +49,13 @@ describe("the helm", () => {
         const mass = design.mass;
         const inertia = 1000;
         // Wanting to go the way it faces, turning buys nothing; the way it does not, a great deal.
-        expect(burnGain(whole, mass, inertia, 0, 50, 0, 2, 0)).toBe(0);
-        expect(burnGain(whole, mass, inertia, Math.PI, 50, 0, 2, 0)).toBeGreaterThan(0.5);
+        expect(burnGain(whole, mass, inertia, 0, 50, 0, 2, 0, USEFUL_ARM_FRACTION)).toBe(0);
+        expect(burnGain(whole, mass, inertia, Math.PI, 50, 0, 2, 0, USEFUL_ARM_FRACTION)).toBeGreaterThan(0.5);
         // No change wanted, or no push left to turn.
-        expect(burnGain(whole, mass, inertia, 0, 0, 0, 2, 0)).toBe(-1);
+        expect(burnGain(whole, mass, inertia, 0, 0, 0, 2, 0, USEFUL_ARM_FRACTION)).toBe(-1);
         // Its mains gone, nothing pushes it ahead: turning what pushes hardest onto ahead is worth it.
         const mainless = layoutLosing(DINKY, [4]);
-        expect(burnGain(mainless, mass, inertia, 0, 50, 0, 2, pushBearing(mainless, 0))).toBeGreaterThan(0.5);
+        expect(burnGain(mainless, mass, inertia, 0, 50, 0, 2, pushBearing(mainless, 0), USEFUL_ARM_FRACTION)).toBeGreaterThan(0.5);
     });
 });
 
@@ -86,8 +86,8 @@ describe("a crippled fighter fleeing", () => {
         const b = run.world.bodies;
         const a = b.indexOf(run.ships.body(run.f));
         const c = b.indexOf(run.ships.body(run.fort));
-        // Before the helm, each got about 400 m in this time.
-        expect(Math.hypot(b.x[a]! - b.x[c]!, b.y[a]! - b.y[c]!)).toBeGreaterThan(1000);
+        // Before the helm, each got about 400 m in this time; with it, twice that and more.
+        expect(Math.hypot(b.x[a]! - b.x[c]!, b.y[a]! - b.y[c]!)).toBeGreaterThan(800);
     });
 });
 

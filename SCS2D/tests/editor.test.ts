@@ -28,7 +28,7 @@ import {
     EngineLayout,
     isPressureFed,
 } from "../sim/index.js";
-import { CORVETTE, GUNSHIP, RAIL_CORVETTE, SCAVENGER, TORCH } from "../scenarios/blueprints.js";
+import { CORVETTE, GUNSHIP, RAIL_CORVETTE, SALVAGER, SCAVENGER, TORCH } from "../scenarios/blueprints.js";
 import { EditorDocument } from "../editor/document.js";
 import {
     addModule,
@@ -940,9 +940,9 @@ describe("designStats", () => {
     });
 
     it("reports the acceleration a ship can use, not the most it can project", () => {
-        const design = new EditorDocument(RAIL_CORVETTE).view.design!;
+        const design = new EditorDocument(SALVAGER).view.design!;
         const stats = designStats(design, envelopes(design));
-        // Fore and aft the rail corvette is balanced, so the two agree. Abeam they do
+        // Fore and aft the salvager is balanced, so the two agree. Abeam they do
         // not: trimming out the laterals' torque costs some of their push, and the
         // panel reports what is left.
         expect(stats.accelFore).toBeCloseTo(design.engineLayout.maxThrustAlong(1, 0) / design.mass, 2);
@@ -1015,15 +1015,15 @@ describe("the manoeuvring envelopes", () => {
         }
     });
 
-    it("costs the rail corvette nothing fore and aft, and something abeam and on the diagonal", () => {
+    it("costs the rail corvette nothing fore, aft or abeam, and something on the diagonal", () => {
         const design = new EditorDocument(RAIL_CORVETTE).view.design!;
         const envelope = envelopes(design, 8);
-        // Its lateral engines sit forward, by the centre of mass the heavy rail gun in its bow pulls
-        // there, so pushing abeam or forward and across costs it little; pushing aft and across, the
+        // Its lateral engines sit level with the centre of mass, which the rail gun's heavy block
+        // pulls back into itself, so pushing abeam costs it nothing; pushing aft and across, the
         // main engine's turn needs more trim than the rest can give. That is what the two curves show.
         expect(envelope.holding[0]).toBeCloseTo(envelope.free[0]!, 6);
         expect(envelope.holding[4]).toBeCloseTo(envelope.free[4]!, 6);
-        expect(envelope.holding[2]!).toBeLessThan(envelope.free[2]!);
+        expect(envelope.holding[2]).toBeCloseTo(envelope.free[2]!, 6);
         expect(envelope.holding[3]!).toBeLessThan(envelope.free[3]! * 0.95);
         expect(headingCost(envelope)).toBeGreaterThan(0.05);
     });

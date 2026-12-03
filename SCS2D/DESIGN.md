@@ -2324,6 +2324,11 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
       `STEER_SPIN`. Zero lets it spin up, which suits a spinner; a turreted ship with even thrust wants it high.
       Off by default because any at all costs a crippled hull its landing: one steering by its push, every
       push a little turn, holds the push back and never settles on its pad.
+    - **Two of the allocator's trade-offs are doctrine's** (`approach.offAxisCost`, 100, and
+      `approach.usefulArm`, 0.01): how reluctant it is to fire an engine pointing away from the push asked
+      for, and how long a lever, as a share of the layout's reach, an engine needs before the pilot asks it
+      for turning. The layout is shared by every ship of a design, so both are passed in on each call rather
+      than held by it.
     - **A pilot never turns into something.** Before turning either way it asks whether that would swing
       any module of its hull towards a module of another hull nearer than it needs to stop turning that
       way, from the rate it has, plus a tenth of its radius; if so it does not start the turn, and stops one
@@ -2399,6 +2404,11 @@ Mass from wall volume, capacity from interior area, strength from thickness and 
   exhaust rather than half into the hull it is bolted to. Everything geometric goes through
   `moduleCentre`; the mounting face and the box's middle lie on the same line of action, so which of
   them thrust is applied at makes no difference to the force or the torque.
+- **A module's mass acts where it sits within the module, not at its middle** (`massCentre`). A hull
+  mount's block and an engine's block are heavier per metre than the barrel or the bells beyond them, so
+  each module's stats say how far along its box its centre of mass lies (`massAlong`), and a ship's centre
+  of mass and inertia are summed from there. A turret's barrels go round with it, so its mass stays at its
+  middle.
 
 ### Determinism
 

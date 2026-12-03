@@ -23,9 +23,11 @@ export function liveryRng(rng: Rng, salt: number): Rng {
 /** How far a colour's hue, saturation and lightness move in one child, at most. */
 const HUE_STEP = 0.03;
 const TONE_STEP = 0.04;
-/** How far a pattern's size and spacing move in one child, as a share of what they were. */
+/** How far a pattern's width and spacing move in one child, as a share of what they were. */
 const SCALE_STEP = 0.1;
 const OFFSET_STEP = 0.05;
+/** How far chevrons move along their run in one child, metres. */
+const ALONG_STEP = 1;
 const ANGLE_STEP = (5 * PI) / 180;
 /** How often a child switches pattern. */
 const PATTERN_SWITCH = 0.05;
@@ -64,10 +66,10 @@ function drawn(rng: Rng): Livery {
         base,
         highlight,
         pattern,
-        size: rng.nextRange(0.03, 0.15),
+        width: rng.nextRange(0.5, 3),
         spacing: rng.nextRange(2, 5),
         offset: rng.nextFloat(),
-        lateral: 0,
+        along: 0,
         angle: pattern === "chevrons" ? rng.nextRange(-PI, PI) : rng.nextRange(-PI / 2, PI / 2),
         chevron: rng.nextRange(PI / 9, PI / 3),
         points: rng.chance(0.5) ? 0 : rng.nextRange(4, 16),
@@ -81,10 +83,10 @@ function drifted(parent: Livery, rng: Rng): Livery {
         base: driftColour(parent.base, rng),
         highlight: driftColour(parent.highlight, rng),
         pattern,
-        size: clamp(parent.size * (1 + step(SCALE_STEP)), 0.01, 0.5),
+        width: clamp(parent.width * (1 + step(SCALE_STEP)), 0.1, 20),
         spacing: clamp(parent.spacing * (1 + step(SCALE_STEP)), 1.2, 10),
         offset: wrap(parent.offset + step(OFFSET_STEP)),
-        lateral: clamp(parent.lateral + step(OFFSET_STEP), -1, 1),
+        along: clamp(parent.along + step(ALONG_STEP), -50, 50),
         angle: foldAngle(parent.angle + step(ANGLE_STEP), pattern),
         chevron: clamp(parent.chevron + step(ANGLE_STEP), 0, (MOST_CHEVRON * PI) / 180),
         // A zigzag's points drift apart or together; a single chevron stays one.

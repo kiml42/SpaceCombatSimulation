@@ -296,6 +296,7 @@ function mainRounds(design: ShipDesign): DesignStats["mainRounds"] {
 
 export function designStats(design: ShipDesign, envelope: Envelopes): DesignStats {
     const layout = design.engineLayout;
+    const usefulArm = design.doctrine.approach.usefulArm;
     // As it sets out, so a ship that starts part full shows what it really has.
     const mass = design.launchMass;
     const inertia = design.inertia;
@@ -356,9 +357,9 @@ export function designStats(design: ShipDesign, envelope: Envelopes): DesignStat
         accelStarboard: trim(0, -1),
         brakeHolding: trim(-math.cos(attack), -math.sin(attack)),
         brakeTurned: trim(math.cos(design.thrustBearing), math.sin(design.thrustBearing)),
-        turnLeft: layout.maxTorque(1) / inertia,
-        turnRight: layout.maxTorque(-1) / inertia,
-        turnAbout: turnTime(math.PI, layout.maxTorque(1) / inertia, layout.maxTorque(-1) / inertia),
+        turnLeft: layout.maxTorque(1, usefulArm) / inertia,
+        turnRight: layout.maxTorque(-1, usefulArm) / inertia,
+        turnAbout: turnTime(math.PI, layout.maxTorque(1, usefulArm) / inertia, layout.maxTorque(-1, usefulArm) / inertia),
         fullAuthority: layout.hasFullAuthority(),
         headingCost: headingCost(envelope),
         mainRounds: mainRounds(design),
@@ -825,7 +826,7 @@ function trimmer(design: ShipDesign, throttles = new Float64Array(design.engines
             const accel = (ceiling * step) / MAGNITUDE_STEPS;
             const fx = accel * design.mass * dirX;
             const fy = accel * design.mass * dirY;
-            layout.allocate(fx, fy, 0, throttles, result);
+            layout.allocate(fx, fy, 0, throttles, result, design.doctrine.approach.offAxisCost);
             if (shortfall(fx, fy, 0, result) < TOLERANCE) return accel;
         }
         return 0;
@@ -850,7 +851,7 @@ export function holdingThrottles(design: ShipDesign, angle: number): Float64Arra
         const accel = (ceiling * step) / MAGNITUDE_STEPS;
         const fx = accel * design.mass * dirX;
         const fy = accel * design.mass * dirY;
-        layout.allocate(fx, fy, 0, throttles, result);
+        layout.allocate(fx, fy, 0, throttles, result, design.doctrine.approach.offAxisCost);
         if (shortfall(fx, fy, 0, result) < TOLERANCE) return throttles;
     }
     throttles.fill(0);
@@ -869,7 +870,14 @@ export function burnThrottles(design: ShipDesign, angle: number, acceleration: n
     const throttles = new Float64Array(design.engines.length);
     if (!(acceleration > 0)) return throttles;
     const force = acceleration * design.mass;
-    design.engineLayout.allocate(force * cos(angle), force * sin(angle), 0, throttles, new Allocation());
+    design.engineLayout.allocate(
+        force * cos(angle),
+        force * sin(angle),
+        0,
+        throttles,
+        new Allocation(),
+        design.doctrine.approach.offAxisCost,
+    );
     return throttles;
 }
 
