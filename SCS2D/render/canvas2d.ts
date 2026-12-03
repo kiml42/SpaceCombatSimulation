@@ -300,8 +300,6 @@ const CORE_GAUGE = 0.18;
 const CORE_DISC_GAUGES = 1.5;
 /** How far in from the core's edge they sit, as a share of its smaller side. */
 const CORE_GAUGE_INSET = 0.08;
-/** Whether a core's light flickers as it goes out, rather than going dark at once: the battle view's, as its drama is on. */
-export const coreFlicker = { on: true };
 /** How long a core's light flickers going out, s of battle, and the steps it flickers in, lit or not. */
 const FLICKER_SECONDS = 0.6;
 const FLICKER = [true, false, true, true, false, false, true, false, false, true, false, false];
@@ -324,7 +322,7 @@ function flickered(body: number, m: number, lit: boolean): boolean {
         was.at = drawnAt - was.at < FLICKER_SECONDS ? drawnAt : drawnAt - FLICKER_SECONDS;
     }
     const since = drawnAt - was.at;
-    if (!coreFlicker.on || !(since < FLICKER_SECONDS)) return false;
+    if (!(since < FLICKER_SECONDS)) return false;
     return FLICKER[Math.floor((since / FLICKER_SECONDS) * FLICKER.length)] ?? false;
 }
 

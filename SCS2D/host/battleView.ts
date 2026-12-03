@@ -14,7 +14,6 @@ import { AutoSpeed, easeSpeed, targetSpeed, type AutoView } from "./autoSpeed.js
 import {
     ARCS_KEY,
     closeUps,
-    coreFlicker,
     draw,
     drawCloseUps,
     drawFleetStrips,
@@ -288,6 +287,7 @@ export function battleView(
     const camera: Camera = { x: 0, y: 0, scale: 0.1 };
     /** The leading picked ship's body, as the renderer marks it, worked out each frame. */
     let selected = -1;
+    let selectedRadius = 0;
     let picked: number[] = [];
     let ordersAllowed = false;
     let partPicker: ((ship: ShipView, x: number, y: number) => boolean) | null = null;
@@ -312,7 +312,7 @@ export function battleView(
     let flashesAt = 0;
     let arcs: Arcs = "none";
     let teamShots = false;
-    /** Big moments held and shaken for (`render/drama.ts`). */
+    /** The view shaken by big blasts on the selected ship (`render/drama.ts`). */
     const drama = new Drama();
     /** The camera as the battle is drawn through it at `now` ms: shaken, for a big blast. */
     const shaken = (now: number): Camera => {
@@ -676,7 +676,7 @@ export function battleView(
             accumulator = 0;
         }
 
-        if (running && !drama.holding(now)) {
+        if (running) {
             if (auto !== null) {
                 // As last drawn: the frame about to be drawn is framed after the steps are taken.
                 autoView.x = camera.x;
@@ -697,15 +697,13 @@ export function battleView(
             if (steps === MAX_STEPS_PER_FRAME) accumulator = 0;
         }
 
-        // The big blasts of the steps just taken, before the snapshot takes them for flashes.
+        // The blasts on the selected ship in the steps just taken, before the snapshot takes them for flashes.
         const log = battle.impacts.log;
-        if (!jumped) {
+        if (!jumped && selected >= 0) {
             const ratio = window.devicePixelRatio || 1;
-            for (let k = 0; k < log.count; k++)
-                drama.blast(log.x[k]!, log.y[k]!, log.energy[k]!, camera, canvas.width, canvas.height, ratio, now);
+            for (let k = 0; k < log.count; k++) if (log.body[k] === selected) drama.blast(log.energy[k]!, selectedRadius, ratio, now);
         }
         const view = capture(snapshot, battle.world, battle.ships, battle.projectiles, battle.beams, battle.wells, log);
-        drama.watch(view, now);
         const simDt = !jumped && view.time > lastSimTime ? view.time - lastSimTime : 0;
         lastSimTime = view.time;
 
@@ -752,14 +750,15 @@ export function battleView(
             );
         }
         picked = stillThere(view, picked);
-        selected = viewOf(view, picked[0])?.body ?? -1;
+        const pickedView = viewOf(view, picked[0]);
+        selected = pickedView?.body ?? -1;
+        selectedRadius = pickedView?.currentStructure.radius ?? 0;
         const also = picked.slice(1).map((i) => viewOf(view, i)?.body ?? -1);
         const markedBody = markedModules === null ? -1 : (viewOf(view, markedModules.ship)?.body ?? -1);
         const marked = markedBody < 0 ? null : { body: markedBody, modules: markedModules!.modules };
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         // Nothing until Pixi has started.
-        coreFlicker.on = drama.active;
         const seen = shaken(now);
         const pixi = layer.ready ? layer.begin(view, seen, canvas.width, canvas.height, battle.light) : null;
         // Pixi's context draws as a canvas does (render/pixiCanvas.ts).

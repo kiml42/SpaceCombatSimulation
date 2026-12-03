@@ -59,7 +59,7 @@ export function LookFields({ view }: { readonly view: BattleView }) {
             </label>
             <label>
                 <input id="lookDrama" type="checkbox" checked={look.drama} onChange={(event) => change({ drama: event.target.checked })} />
-                Shake and hold the view for big moments
+                Shake the view for big blasts on the selected ship
             </label>
             <fieldset>
                 <legend>A selected ship&apos;s arrows, shown apart from everything else</legend>

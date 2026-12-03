@@ -20,7 +20,7 @@ export interface ViewSettings {
     speed: number;
     /** Whether Auto picks the speed (`autoSpeed.ts`); false where left out. */
     auto?: boolean;
-    /** Whether big moments shake the view and hold it a moment (`render/drama.ts`); true where left out. */
+    /** Whether big blasts on the selected ship shake the view (`render/drama.ts`); true where left out. */
     drama?: boolean;
 }
 
