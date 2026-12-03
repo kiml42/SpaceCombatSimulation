@@ -29,7 +29,9 @@ const GROW_MS = 120;
 /** How much a whole deck grows under the pointer: only enough to show it can be clicked. */
 const DECK_HINT = 1.08;
 /** A deck's count, em of its pile: what matters most about it, so big enough to read held, over the top card if need be. */
-const DECK_COUNT_EM = 2.6;
+const DECK_COUNT_EM = 2;
+/** A pile's count, em of its pile at full size: kept that size on screen however small the pile is held. */
+const PILE_COUNT_EM = 0.9;
 
 /** A name's font size, em: smaller where its longest word would not fit across a card in a monospace face. */
 function nameSize(name: string): number {
@@ -170,7 +172,7 @@ function stack(cards: readonly Card[], scale: number, badge: string | null, deck
             borderRadius: "1em",
             background: "var(--colour-heading)",
             color: "var(--colour-background)",
-            fontSize: deck ? `${DECK_COUNT_EM}em` : "0.9em",
+            fontSize: `${deck ? DECK_COUNT_EM : PILE_COUNT_EM}em`,
             fontWeight: "700",
         });
         pile.append(count);
@@ -202,6 +204,12 @@ function shrunk(pile: HTMLElement, ratio: number, behind: number, hint = false):
         transition: still ? "none" : `transform ${GROW_MS}ms ease-out`,
     });
     box.append(pile);
+    // A pile's count read as large held as grown: scaled up against the pile's shrinking until it grows.
+    const count = hint ? null : pile.querySelector<HTMLElement>(".card-count");
+    const countAt = (scale: number): void => {
+        if (count !== null) count.style.fontSize = `${PILE_COUNT_EM / scale}em`;
+    };
+    countAt(ratio);
     box.addEventListener("pointerenter", () => {
         const at = box.getBoundingClientRect();
         grown = true;
@@ -219,10 +227,12 @@ function shrunk(pile: HTMLElement, ratio: number, behind: number, hint = false):
         const x = clamp(at.left - (w - at.width) / 2, room.left, room.right - w) - at.left;
         const y = clamp(at.top - (h - at.height) / 2, room.top, room.bottom - h) - at.top;
         pile.style.transform = `translate(${x}px, ${y}px) scale(1)`;
+        countAt(1);
     });
     box.addEventListener("pointerleave", () => {
         grown = false;
         pile.style.transform = rest;
+        countAt(ratio);
         // Still over its neighbours while it shrinks, under one growing.
         pile.style.zIndex = still ? "" : "5";
     });

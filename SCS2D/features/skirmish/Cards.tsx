@@ -138,6 +138,13 @@ export function CardHand({
                 // However it was closed, so the deck can open it again.
                 onClose={() => setOpen(false)}
                 onKeyDown={(event) => event.stopPropagation()}
+                // A click on the backdrop lands on the dialog itself, outside its box.
+                onClick={(event) => {
+                    const box = event.currentTarget.getBoundingClientRect();
+                    const outside =
+                        event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+                    if (event.target === event.currentTarget && outside) setOpen(false);
+                }}
             >
                 <h2 id={heading}>{`${label} held`}</h2>
                 {/* Only while open, so the faces are not in the page twice. */}
