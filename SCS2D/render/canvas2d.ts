@@ -2070,7 +2070,7 @@ function patternKey(design: ShipDesign, i: number, side: number): string {
 
 function liveryKey(livery: Livery | undefined): string {
     if (livery === undefined) return "";
-    return `${tileKey(livery, livery.highlight)},${livery.size},${livery.spacing},${livery.offset},${livery.lateral},${livery.angle}`;
+    return `${tileKey(livery, livery.highlight)},${livery.width},${livery.spacing},${livery.offset},${livery.along},${livery.angle}`;
 }
 
 /** `fillModule`, kept (`keep`) by what it is filled with. */
