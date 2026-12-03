@@ -205,15 +205,27 @@ const MIN_TRIGGER_PX = 3;
  * where each gun and weapon engine will fire, with the band a ship's doctrine
  * closes to where it is known.
  */
-export type Arcs = "none" | "firing" | "trigger";
+export type Arcs = "none" | "firing" | "trigger" | "threat";
 
-/** The next of `Arcs`, as the key that cycles them steps through. */
-export function nextArcs(arcs: Arcs): Arcs {
-    return arcs === "none" ? "firing" : arcs === "firing" ? "trigger" : "none";
+/** The next of `Arcs`, as the key that cycles them steps through: `threat` only `withThreat`, as a battle has. */
+export function nextArcs(arcs: Arcs, withThreat = false): Arcs {
+    if (arcs === "none") return "firing";
+    if (arcs === "firing") return "trigger";
+    return arcs === "trigger" && withThreat ? "threat" : "none";
+}
+
+/** The arcs each ship is drawn with: none of its own where the view shows the threat (`render/planning.ts`) instead. */
+export function shipArcs(arcs: Arcs): Arcs {
+    return arcs === "threat" ? "none" : arcs;
 }
 
 /** What a button cycling `Arcs` reads. */
-export const ARC_LABELS: Record<Arcs, string> = { none: "Arcs: off", firing: "Arcs: firing", trigger: "Arcs: trigger" };
+export const ARC_LABELS: Record<Arcs, string> = {
+    none: "Arcs: off",
+    firing: "Arcs: firing",
+    trigger: "Arcs: trigger",
+    threat: "Arcs: threat",
+};
 
 /** The key that cycles `Arcs`: alone in the editors, with Ctrl or Cmd on a battle, where alone it picks a side. */
 export const ARCS_KEY = "a";

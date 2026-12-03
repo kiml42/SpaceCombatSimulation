@@ -18,6 +18,7 @@ const ARCS: readonly (readonly [Arcs, string])[] = [
     ["none", "none"],
     ["firing", "where each gun can point"],
     ["trigger", "where each will fire"],
+    ["threat", "where enemy guns can reach what they are fighting"],
 ];
 
 /** A battle view's arcs, shot colours, fleet strips and a selected ship's arrows, as its page's menu sets them. */
