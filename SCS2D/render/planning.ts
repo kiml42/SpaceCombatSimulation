@@ -5,17 +5,22 @@ import { markerOf, shipColours } from "./teams.js";
 /**
  * What a player planning while paused wants to see of the whole battle, over
  * it: where every enemy gun can reach, shaded the darker the more guns reach
- * there, each as far as it would fire at what its ship is fighting now. Off
- * unless asked for (`PLANNING_KEY`), and drawn whatever the arcs are set to.
+ * there, each as far as it would fire at what its ship is fighting now; and
+ * where each picked ship is going relative to what it is fighting, drawn from
+ * where that is now. Off unless asked for (`PLANNING_KEY`), and drawn
+ * whatever the arcs are set to.
  */
 
 /** The key that shows or hides it. */
 export const PLANNING_KEY = "o";
 
+/** How far ahead a picked ship's path is drawn, s, and in how many steps. */
+const PATH_SECONDS = 6;
+const PATH_STEPS = 24;
 /** How finely an arc's edge is drawn, radians a step. */
 const ARC_STEP = 0.08;
 
-/** Draw it over a frame drawn with `camera`, for `side`, whose enemies' guns are shaded. */
+/** Draw it over a frame drawn with `camera`, for `side`, whose enemies' guns are shaded, with `picked` the bodies picked out. */
 export function drawPlanning(
     ctx: CanvasRenderingContext2D,
     snapshot: Snapshot,
@@ -23,6 +28,7 @@ export function drawPlanning(
     widthPx: number,
     heightPx: number,
     side: number,
+    picked: readonly number[],
     ratio = 1,
 ): void {
     const sx = (x: number): number => widthPx / 2 + (x - camera.x) * camera.scale;
@@ -52,7 +58,40 @@ export function drawPlanning(
         ctx.stroke();
     }
 
+    // Where each picked ship is going as it is pushing now, relative to what it is fighting as that is pushing:
+    // how it closes, circles or slips away, which against the field behind them says little.
+    ctx.globalAlpha = 0.8;
+    ctx.lineWidth = 1.5 * ratio;
+    ctx.setLineDash([4 * ratio, 4 * ratio]);
+    for (const body of picked) {
+        const ship = byBody(snapshot, body);
+        const target = ship === null || ship.fighting === undefined || ship.fighting < 0 ? null : byBody(snapshot, ship.fighting);
+        if (ship === null || target === null) continue;
+        const dx = ship.x - target.x;
+        const dy = ship.y - target.y;
+        const dvx = ship.vx - target.vx;
+        const dvy = ship.vy - target.vy;
+        const dax = pushX(ship) - pushX(target);
+        const day = pushY(ship) - pushY(target);
+        ctx.strokeStyle = markerOf(shipColours(ship.team)).trim;
+        ctx.beginPath();
+        ctx.moveTo(sx(ship.x), sy(ship.y));
+        for (let k = 1; k <= PATH_STEPS; k++) {
+            const t = (k / PATH_STEPS) * PATH_SECONDS;
+            ctx.lineTo(sx(target.x + dx + dvx * t + 0.5 * dax * t * t), sy(target.y + dy + dvy * t + 0.5 * day * t * t));
+        }
+        ctx.stroke();
+    }
+    ctx.setLineDash([]);
     ctx.restore();
+}
+
+/** How hard a ship is pushing itself, m/s², as its pilot asks. */
+function pushX(ship: ShipView): number {
+    return (ship.pilotAx ?? 0) + (ship.clearAx ?? 0) + (ship.evadeAx ?? 0);
+}
+function pushY(ship: ShipView): number {
+    return (ship.pilotAy ?? 0) + (ship.clearAy ?? 0) + (ship.evadeAy ?? 0);
 }
 
 /**

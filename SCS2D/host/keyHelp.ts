@@ -44,7 +44,7 @@ export const BATTLE_KEYS: readonly KeyRow[] = [
     { keys: "T", does: "Hide or show each side's ships down the edges" },
     {
         keys: "O",
-        does: "Show or hide, for planning, where every enemy gun can reach what it is fighting",
+        does: "Show or hide, for planning, where every enemy gun can reach what it is fighting, and where each picked ship is heading relative to its target",
     },
     { keys: "Escape", does: "Let the picked ship go" },
     { keys: "Drag", does: "Pan" },
