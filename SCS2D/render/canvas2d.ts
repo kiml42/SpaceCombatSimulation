@@ -34,7 +34,7 @@ import {
     type ShipDesign,
     type Livery,
     type ShipView,
-    type Snapshot,
+    Snapshot,
     insetTriangle,
     fillOf,
     shapeOf,
@@ -96,7 +96,17 @@ import {
     type InsetShip,
     type LabelAt,
 } from "./inset.js";
-import { stripsFor, stripTileAt, stripTileUnder, type StripColumn, type StripShip, type Strips, type StripTile } from "./fleetStrip.js";
+import {
+    FILL as STRIP_FILL,
+    stripsFor,
+    stripTileAt,
+    stripTileUnder,
+    type StripColumn,
+    type StripLosses,
+    type StripShip,
+    type Strips,
+    type StripTile,
+} from "./fleetStrip.js";
 import { fighterColours, markerOf, NEUTRAL, shipColours, teamLivery, teamName } from "./teams.js";
 import { RESOURCE_COLOURS } from "./resources.js";
 import { patternColour, patternTile, patternTransform, tileKey } from "./livery.js";
@@ -3384,12 +3394,12 @@ function intactMass(ship: ShipView): number {
  * controls, a side's ships of one design sharing a tile when there are too
  * many, as they come and go in numbers. `ratio` is canvas pixels per CSS pixel.
  */
-export function fleetStrips(snapshot: Snapshot, widthPx: number, heightPx: number, ratio = 1): Strips {
+export function fleetStrips(snapshot: Snapshot, widthPx: number, heightPx: number, ratio = 1, losses?: StripLosses): Strips {
     const ships: StripShip[] = [];
     const designs = new Map<string, number>();
     for (let i = 0; i < snapshot.shipCount; i++) {
         const ship = snapshot.ships[i]!;
-        if (ship.team < 0 || !ship.hasControl) continue;
+        if (ship.team < 0 || !ship.hasControl || (losses !== undefined && ship.isMissionKilled)) continue;
         // Grouped by the name of what each is built to, so a ship knocked about
         // stays with its kind, and fighters from each of a carrier's pads, each
         // pad's copy of the design its own, all go together.
@@ -3407,9 +3417,12 @@ export function fleetStrips(snapshot: Snapshot, widthPx: number, heightPx: numbe
             heading: ship.heading ?? ship.angle,
             design,
             intact: intactMass(ship),
+            id: `${ship.team}:${ship.name ?? ship.serial}`,
+            built: ship.blueprint ?? ship.currentStructure,
+            mass: (ship.blueprint ?? ship.currentStructure).mass,
         });
     }
-    return stripsFor(ships, widthPx, heightPx, {
+    return stripsFor(losses === undefined ? ships : losses.with(ships, snapshot.time), widthPx, heightPx, {
         largest: Math.min(STRIP_MAX_PX * ratio, widthPx * STRIP_SHARE),
         smallest: STRIP_MIN_PX * ratio,
         margin: STRIP_MARGIN_PX * ratio,
@@ -3488,6 +3501,128 @@ function gatheredBy(snapshot: Snapshot, bodies: readonly number[]): number | nul
     return total;
 }
 
+/** A tile's frame the moment its ship is hit. */
+const STRIP_HIT_COLOUR = "#ffffff";
+/** How long a hit tile's frame stays lit, s of battle. */
+const STRIP_HIT_SECONDS = 0.4;
+/** A loss smaller than this share of what is left is not a hit worth flashing for. */
+const STRIP_HIT_SHARE = 0.002;
+/** How far inside a tile's frame its hit outline is drawn, CSS pixels. */
+const STRIP_HIT_INSET_PX = 3;
+/** How tall a tile's damage bar is, CSS pixels. */
+const STRIP_BAR_PX = 3;
+
+/** What is left of a tile's ships, kg, and what they were built with. */
+function leftOf(snapshot: Snapshot, bodies: readonly number[]): { intact: number; full: number } {
+    let intact = 0;
+    let full = 0;
+    for (const body of bodies) {
+        const ship = shipByBody(snapshot, body);
+        if (ship === null) continue;
+        intact += intactMass(ship);
+        full += (ship.blueprint ?? ship.currentStructure).mass;
+    }
+    return { intact, full: full > 0 ? full : 1 };
+}
+
+/** Each tile's mass left when last drawn and until when its frame is lit, by its ship, and the battle time last drawn. */
+const tileHits = new Map<string | number, { intact: number; until: number }>();
+let tileHitsAt = -Infinity;
+
+/** Whether a tile's ships have just been hit: less of them than when it was last drawn, or lit from a hit since. */
+function tileHit(key: string | number, time: number, intact: number): boolean {
+    // Wound back, or another battle begun: nothing drawn before says anything now.
+    if (time < tileHitsAt) tileHits.clear();
+    tileHitsAt = time;
+    const was = tileHits.get(key);
+    if (was === undefined) {
+        tileHits.set(key, { intact, until: -Infinity });
+        return false;
+    }
+    if (intact < was.intact * (1 - STRIP_HIT_SHARE)) was.until = time + STRIP_HIT_SECONDS;
+    was.intact = intact;
+    return time < was.until;
+}
+
+/** How much of a tile's ships is left, as a bar along its foot in its side's colour. */
+function drawDamageBar(ctx: CanvasRenderingContext2D, tile: StripTile, share: number, ratio: number): void {
+    const h = STRIP_BAR_PX * ratio;
+    const y = tile.y + tile.size - h;
+    ctx.globalAlpha = 0.8;
+    ctx.fillStyle = BACKGROUND;
+    ctx.fillRect(tile.x, y, tile.size, h);
+    ctx.fillStyle = markerOf(shipColours(tile.team)).trim;
+    ctx.fillRect(tile.x, y, tile.size * Math.max(0, Math.min(1, share)), h);
+}
+
+/** How much a lost ship's picture shows through the dark over it. */
+const LOST_PICTURE_ALPHA = 0.35;
+/** A ship alone, as it was built, to draw a lost one's tile from. */
+const lostAlone = new Snapshot();
+
+/** A ship out of the fight: what it was built as, faded, with when it went. */
+function drawLostTile(ctx: CanvasRenderingContext2D, tile: StripTile, out: number, ratio: number): void {
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(tile.x, tile.y, tile.size, tile.size);
+    if (tile.built !== undefined) {
+        const design = tile.built;
+        const view = {
+            currentStructure: design,
+            body: -1,
+            team: tile.team,
+            serial: 0,
+            x: 0,
+            y: 0,
+            angle: tile.heading ?? 0,
+            vx: 0,
+            vy: 0,
+            turretBearings: [],
+            turretReady: [],
+            throttles: design.engines.map(() => 0),
+            landed: [],
+            integrity: design.modules.map(() => 1),
+        } as unknown as ShipView;
+        lostAlone.ships[0] = view;
+        lostAlone.shipCount = 1;
+        const camera: Camera = {
+            ...tile.camera,
+            x: 0,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            scale: ((tile.size / 2) * STRIP_FILL) / Math.max(design.radius, 0.1),
+        };
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(tile.x, tile.y, tile.size, tile.size);
+        ctx.clip();
+        drawScene(ctx, lostAlone, camera, tile.x, tile.y, tile.size, tile.size, undefined, "none", false, -1);
+        ctx.restore();
+        // Faded under a dark wash, whatever alpha the scene left set.
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = 1 - LOST_PICTURE_ALPHA;
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(tile.x, tile.y, tile.size, tile.size);
+        ctx.restore();
+    }
+    ctx.strokeStyle = markerOf(shipColours(tile.team)).trim;
+    ctx.globalAlpha = 0.35;
+    ctx.lineWidth = ratio;
+    ctx.strokeRect(tile.x, tile.y, tile.size, tile.size);
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.font = `${11 * ratio}px ui-monospace, monospace`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("out", tile.x + tile.size / 2, tile.y + tile.size / 2 - 7 * ratio);
+    ctx.fillText(
+        `${Math.floor(out / 60)}:${String(Math.floor(out % 60)).padStart(2, "0")}`,
+        tile.x + tile.size / 2,
+        tile.y + tile.size / 2 + 7 * ratio,
+    );
+}
+
 /** Draw the strips: each tile its ship live, framed in its side's colours, the picked one brightest, and what it is mining as income. */
 export function drawFleetStrips(
     ctx: CanvasRenderingContext2D,
@@ -3513,6 +3648,11 @@ export function drawFleetStrips(
             // Its frame is stroked on its edge, half outside it, so that half is cleared too, or it would build up.
             const edge = 2 * ratio;
             ctx.clearRect(tile.x - edge, tile.y - edge, tile.size + 2 * edge, tile.size + 2 * edge);
+            if (tile.out !== undefined) {
+                drawLostTile(ctx, tile, tile.out, ratio);
+                ctx.restore();
+                continue;
+            }
             ctx.beginPath();
             ctx.rect(tile.x, tile.y, tile.size, tile.size);
             ctx.clip();
@@ -3520,6 +3660,17 @@ export function drawFleetStrips(
             ctx.restore();
             ctx.save();
             ctx.setTransform(1, 0, 0, 1, 0, 0);
+            const left = leftOf(snapshot, tile.bodies);
+            const hit = tileHit(tile.id ?? Math.min(...tile.bodies), snapshot.time, left.intact);
+            drawDamageBar(ctx, tile, left.intact / left.full, ratio);
+            if (hit) {
+                // Inside the frame, which says whether it is picked.
+                const inset = STRIP_HIT_INSET_PX * ratio;
+                ctx.strokeStyle = STRIP_HIT_COLOUR;
+                ctx.globalAlpha = 0.9;
+                ctx.lineWidth = ratio;
+                ctx.strokeRect(tile.x + inset, tile.y + inset, tile.size - 2 * inset, tile.size - 2 * inset);
+            }
             ctx.strokeStyle = markerOf(shipColours(tile.team)).trim;
             ctx.globalAlpha = picked ? 1 : 0.55;
             ctx.lineWidth = (picked ? 2 : 1) * ratio;
