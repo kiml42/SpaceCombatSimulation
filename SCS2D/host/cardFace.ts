@@ -26,6 +26,12 @@ const OFFSET = 0.35;
 
 /** How long a held card takes to grow under the pointer, ms. */
 const GROW_MS = 120;
+/** How much a whole deck grows under the pointer: only enough to show it can be clicked. */
+const DECK_HINT = 1.08;
+/** A deck's count, em of its pile: what matters most about it, so big enough to read held, over the top card if need be. */
+const DECK_COUNT_EM = 2;
+/** A pile's count, em of its pile at full size: kept that size on screen however small the pile is held. */
+const PILE_COUNT_EM = 0.9;
 
 /** A name's font size, em: smaller where its longest word would not fit across a card in a monospace face. */
 function nameSize(name: string): number {
@@ -109,8 +115,32 @@ function face(card: Card): HTMLElement {
  * grows back to it under the pointer.
  */
 export function cardPile(id: string, scale: number, count = 1): HTMLElement {
-    const card = cardById(id) ?? { id, name: id, effects: [] };
+    const card = known(id);
     const behind = Math.min(MOST_BEHIND, count - 1);
+    return stack(
+        Array.from({ length: behind + 1 }, () => card),
+        scale,
+        count > 1 ? `×${count}` : null,
+    );
+}
+
+/**
+ * Every card held as one deck at `scale`: the last taken on top, the few
+ * before it showing behind, and the whole count on it when there is more
+ * than one.
+ */
+export function cardDeck(ids: readonly string[], scale: number): HTMLElement {
+    const shown = ids.slice(-(MOST_BEHIND + 1)).map(known);
+    return stack(shown, scale, ids.length > 1 ? `${ids.length}` : null, true);
+}
+
+function known(id: string): Card {
+    return cardById(id) ?? { id, name: id, effects: [] };
+}
+
+/** `cards` drawn as an offset pile, the last on top, with `badge` on it if any; a `deck` counted large, and only hinting at growing. */
+function stack(cards: readonly Card[], scale: number, badge: string | null, deck = false): HTMLElement {
+    const behind = cards.length - 1;
     const pile = document.createElement("div");
     pile.className = "card-pile";
     const drawn = Math.max(scale, PICK_SCALE);
@@ -122,19 +152,19 @@ export function cardPile(id: string, scale: number, count = 1): HTMLElement {
         paddingRight: `${behind * OFFSET}em`,
         paddingBottom: `${behind * OFFSET}em`,
     });
-    // Drawn back to front, each copy a little further down and right.
+    // Drawn back to front, each further back a little further down and right.
     for (let i = behind; i > 0; i--) {
-        const copy = face(card);
+        const copy = face(cards[behind - i]!);
         copy.setAttribute("aria-hidden", "true");
         Object.assign(copy.style, { position: "absolute", left: `${i * OFFSET}em`, top: `${i * OFFSET}em` });
         pile.append(copy);
     }
-    pile.append(face(card));
-    if (count > 1) {
-        const badge = document.createElement("span");
-        badge.className = "card-count";
-        badge.textContent = `×${count}`;
-        Object.assign(badge.style, {
+    pile.append(face(cards[behind]!));
+    if (badge !== null) {
+        const count = document.createElement("span");
+        count.className = "card-count";
+        count.textContent = badge;
+        Object.assign(count.style, {
             position: "absolute",
             top: "-0.4em",
             right: "-0.4em",
@@ -142,16 +172,16 @@ export function cardPile(id: string, scale: number, count = 1): HTMLElement {
             borderRadius: "1em",
             background: "var(--colour-heading)",
             color: "var(--colour-background)",
-            fontSize: "0.9em",
+            fontSize: `${deck ? DECK_COUNT_EM : PILE_COUNT_EM}em`,
             fontWeight: "700",
         });
-        pile.append(badge);
+        pile.append(count);
     }
-    return scale >= PICK_SCALE ? pile : shrunk(pile, scale / PICK_SCALE, behind);
+    return scale >= PICK_SCALE ? pile : shrunk(pile, scale / PICK_SCALE, behind, deck);
 }
 
-/** A pile drawn at pick size, shown `ratio` of it in a box that size, and grown back under the pointer. */
-function shrunk(pile: HTMLElement, ratio: number, behind: number): HTMLElement {
+/** A pile drawn at pick size, shown `ratio` of it in a box that size, and grown back under the pointer: a `hint` only a little. */
+function shrunk(pile: HTMLElement, ratio: number, behind: number, hint = false): HTMLElement {
     const em = BASE_PX * PICK_SCALE * ratio;
     const box = document.createElement("div");
     box.className = "card-held";
@@ -174,21 +204,35 @@ function shrunk(pile: HTMLElement, ratio: number, behind: number): HTMLElement {
         transition: still ? "none" : `transform ${GROW_MS}ms ease-out`,
     });
     box.append(pile);
+    // A pile's count read as large held as grown: scaled up against the pile's shrinking until it grows.
+    const count = hint ? null : pile.querySelector<HTMLElement>(".card-count");
+    const countAt = (scale: number): void => {
+        if (count !== null) count.style.fontSize = `${PILE_COUNT_EM / scale}em`;
+    };
+    countAt(ratio);
     box.addEventListener("pointerenter", () => {
         const at = box.getBoundingClientRect();
+        grown = true;
+        pile.style.zIndex = "10";
+        if (hint) {
+            const x = (-at.width * (DECK_HINT - 1)) / 2;
+            const y = (-at.height * (DECK_HINT - 1)) / 2;
+            pile.style.transform = `translate(${x}px, ${y}px) scale(${ratio * DECK_HINT})`;
+            return;
+        }
         const room = visibleRoom(box);
         const w = at.width / ratio;
         const h = at.height / ratio;
         // Grown about its centre, kept inside what can be seen of whatever scrolls it.
         const x = clamp(at.left - (w - at.width) / 2, room.left, room.right - w) - at.left;
         const y = clamp(at.top - (h - at.height) / 2, room.top, room.bottom - h) - at.top;
-        grown = true;
-        pile.style.zIndex = "10";
         pile.style.transform = `translate(${x}px, ${y}px) scale(1)`;
+        countAt(1);
     });
     box.addEventListener("pointerleave", () => {
         grown = false;
         pile.style.transform = rest;
+        countAt(ratio);
         // Still over its neighbours while it shrinks, under one growing.
         pile.style.zIndex = still ? "" : "5";
     });
@@ -198,10 +242,13 @@ function shrunk(pile: HTMLElement, ratio: number, behind: number): HTMLElement {
     return box;
 }
 
-/** The part of the window `el` can be seen in, inside every ancestor that clips it. */
+/**
+ * The part of the window `el` can be seen in, inside every ancestor that clips it,
+ * up to a dialog, which is drawn over the page rather than clipped by it.
+ */
 function visibleRoom(el: HTMLElement): { left: number; top: number; right: number; bottom: number } {
     const room = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
-    for (let up = el.parentElement; up !== null; up = up.parentElement) {
+    for (let up = el.parentElement; up !== null && up.tagName !== "DIALOG"; up = up.parentElement) {
         const style = getComputedStyle(up);
         if (style.overflowX === "visible" && style.overflowY === "visible") continue;
         const r = up.getBoundingClientRect();
