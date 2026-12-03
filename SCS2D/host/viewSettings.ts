@@ -24,7 +24,7 @@ export interface ViewSettings {
     drama?: boolean;
 }
 
-const ARCS: readonly Arcs[] = ["none", "firing", "trigger"];
+const ARCS: readonly Arcs[] = ["none", "firing", "trigger", "threat"];
 
 export function loadView(page: string, defaults: ViewSettings): ViewSettings {
     try {

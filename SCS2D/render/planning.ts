@@ -1,16 +1,13 @@
-import { reachAgainst, type Snapshot, type ShipView } from "../sim/index.js";
+import { addTurret, AttackArcs, reachAgainst, type Snapshot, type ShipView } from "../sim/index.js";
 import type { Camera } from "./camera.js";
 import { markerOf, shipColours } from "./teams.js";
 
 /**
- * What a player planning while paused wants to see of the whole battle, over
- * it: where every enemy gun can reach, shaded the darker the more guns reach
- * there, each as far as it would fire at what its ship is fighting now. Off
- * unless asked for (`PLANNING_KEY`), and drawn whatever the arcs are set to.
+ * The threat, as the battle view's arcs can be set to show (`Arcs`): where
+ * every enemy gun can reach, shaded the darker the more guns reach there, each
+ * as far as it would fire at what its ship is fighting now, and leaving out
+ * where its own ship or another mount is in the way.
  */
-
-/** The key that shows or hides it. */
-export const PLANNING_KEY = "o";
 
 /** How finely an arc's edge is drawn, radians a step. */
 const ARC_STEP = 0.08;
@@ -81,21 +78,39 @@ function gunReach(
         const mount = turret.mount;
         const x = ship.x + mount.x * c - mount.y * s;
         const y = ship.y + mount.x * s + mount.y * c;
-        const left = mount.leftArc ?? Math.PI;
-        const right = mount.rightArc ?? Math.PI;
-        const whole = left + right >= 2 * Math.PI;
-        // Bearings run anticlockwise, `-right` to `+left` of where it rests.
-        const from = whole ? 0 : ship.angle + (mount.restBearing ?? 0) - right;
-        const to = whole ? 2 * Math.PI : ship.angle + (mount.restBearing ?? 0) + left;
-        const steps = Math.max(2, Math.ceil((to - from) / ARC_STEP));
-        if (whole) ctx.moveTo(sx(x + reach), sy(y));
-        else ctx.moveTo(sx(x), sy(y));
-        for (let k = 0; k <= steps; k++) {
-            const a = from + ((to - from) * k) / steps;
-            ctx.lineTo(sx(x + Math.cos(a) * reach), sy(y + Math.sin(a) * reach));
+        // Its arc less where its own ship or another mount is downrange, in pieces (`addTurret`).
+        pieces.clear();
+        addTurret(pieces, mount);
+        if (pieces.count === 0 && pieces.everywhere > 0) {
+            wedge(ctx, x, y, 0, 2 * Math.PI, reach, sx, sy, true);
+            continue;
         }
-        ctx.closePath();
+        for (let k = 0; k < pieces.count; k++) wedge(ctx, x, y, ship.angle + pieces.start[k]!, pieces.width[k]!, reach, sx, sy, false);
     }
+}
+
+const pieces = new AttackArcs();
+
+/** Add a wedge at (`x`, `y`) from bearing `from` anticlockwise through `width`, out to `reach`; `whole`, a disc. */
+function wedge(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    from: number,
+    width: number,
+    reach: number,
+    sx: (x: number) => number,
+    sy: (y: number) => number,
+    whole: boolean,
+): void {
+    const steps = Math.max(2, Math.ceil(width / ARC_STEP));
+    if (whole) ctx.moveTo(sx(x + Math.cos(from) * reach), sy(y + Math.sin(from) * reach));
+    else ctx.moveTo(sx(x), sy(y));
+    for (let k = 0; k <= steps; k++) {
+        const a = from + (width * k) / steps;
+        ctx.lineTo(sx(x + Math.cos(a) * reach), sy(y + Math.sin(a) * reach));
+    }
+    ctx.closePath();
 }
 
 function byBody(snapshot: Snapshot, body: number): ShipView | null {

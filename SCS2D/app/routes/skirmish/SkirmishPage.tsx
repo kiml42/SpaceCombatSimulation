@@ -93,7 +93,7 @@ import { SETTINGS_KEY } from "./skirmishFields";
 import { Timeline } from "./Timeline";
 
 const PAGE = "skirmish";
-const DEFAULTS: ViewSettings = { arcs: "none", teamShots: false, strips: true, speed: 1, auto: true };
+const DEFAULTS: ViewSettings = { arcs: "threat", teamShots: false, strips: true, speed: 1, auto: true };
 const NOTES = [
     "You are blue.",
     "Once both sides have fired, a side that has not fired, hit or closed in to ram for the round's quiet time is out of the battle; one with nothing left armed is out at once.",
