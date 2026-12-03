@@ -57,6 +57,10 @@ export function LookFields({ view }: { readonly view: BattleView }) {
                 />
                 Each side&apos;s ships down the edges (T)
             </label>
+            <label>
+                <input id="lookDrama" type="checkbox" checked={look.drama} onChange={(event) => change({ drama: event.target.checked })} />
+                Shake the view for big blasts on the selected ship
+            </label>
             <fieldset>
                 <legend>A selected ship&apos;s arrows, shown apart from everything else</legend>
                 {MOTION_KEY.flatMap(({ part, label }) =>

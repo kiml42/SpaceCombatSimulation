@@ -126,8 +126,8 @@ export const GOLDEN: Record<ScenarioName, string> = {
     rearm: "412ab357",
     // ships=3 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=8 bumps=2 rams=0 crashes=0 crippledCrashes=0 severed=2 culled=0 scrap=0.3t · 35.3 µs/step
     tanker: "80a14db0",
-    // ships=20 inFlight=0 p.fired=21 p.hits=55 b.fired=313 b.hits=8145 contacts=118 bumps=3 rams=0 crashes=3 crippledCrashes=0 severed=2 culled=1 scrap=11.7t · 408.9 µs/step
-    beamCarrier: "fe00e4ad",
+    // ships=20 inFlight=1 p.fired=91 p.hits=215 b.fired=273 b.hits=7366 contacts=110 bumps=3 rams=0 crashes=2 crippledCrashes=0 severed=2 culled=0 scrap=9.7t · 400.7 µs/step
+    beamCarrier: "bfea48cf",
     // ships=2 inFlight=2 p.fired=75 p.hits=162 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=14.3t · 17.2 µs/step
     passes: "3af0d345",
     // ships=2 inFlight=1 p.fired=62 p.hits=108 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=14.3t · 18.5 µs/step
