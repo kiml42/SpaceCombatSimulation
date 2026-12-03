@@ -25,7 +25,7 @@ function Painted() {
                 }}
                 onEnd={() => setDragging(false)}
             />
-            <p>{`${steps} steps: ${livery === undefined ? "none" : `${livery.base} ${livery.pattern} ${livery.size}`}`}</p>
+            <p>{`${steps} steps: ${livery === undefined ? "none" : `${livery.base} ${livery.pattern} ${livery.width}`}`}</p>
         </div>
     );
 }
@@ -42,22 +42,22 @@ export const SetAndCleared: Story = {
     play: async ({ canvas }) => {
         await expect(canvas.getByText("side colours")).toBeInTheDocument();
         await userEvent.click(canvas.getByRole("button", { name: "Set a livery" }));
-        await expect(canvas.getByText("1 steps: #5b8dd6 none 0.1")).toBeInTheDocument();
+        await expect(canvas.getByText("1 steps: #5b8dd6 none 2")).toBeInTheDocument();
 
         await userEvent.selectOptions(canvas.getByRole("combobox", { name: "pattern" }), "stripes");
         await expect(canvas.getByRole("slider", { name: "angle" })).toBeInTheDocument();
         // A slider dragged through two values is one step.
         const size = canvas.getByRole("slider", { name: "size" });
-        fireEvent.change(size, { target: { value: "20" } });
-        fireEvent.change(size, { target: { value: "30" } });
+        fireEvent.change(size, { target: { value: "4" } });
+        fireEvent.change(size, { target: { value: "5" } });
         fireEvent.pointerUp(size);
-        await expect(canvas.getByText("3 steps: #5b8dd6 stripes 0.3")).toBeInTheDocument();
-        // Typed, as a percentage, is a step of its own.
+        await expect(canvas.getByText("3 steps: #5b8dd6 stripes 5")).toBeInTheDocument();
+        // Typed, in metres, is a step of its own.
         const typed = canvas.getByRole("textbox", { name: "size, typed" });
-        await expect(typed).toHaveValue("30");
+        await expect(typed).toHaveValue("5.0");
         await userEvent.clear(typed);
         await userEvent.type(typed, "7{Enter}");
-        await expect(canvas.getByText("4 steps: #5b8dd6 stripes 0.07")).toBeInTheDocument();
+        await expect(canvas.getByText("4 steps: #5b8dd6 stripes 7")).toBeInTheDocument();
 
         await userEvent.selectOptions(canvas.getByRole("combobox", { name: "pattern" }), "spots");
         await expect(canvas.queryByRole("slider", { name: "angle" })).toBeNull();
