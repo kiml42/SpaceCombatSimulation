@@ -472,9 +472,11 @@ describe("the viewer in a browser", () => {
         await page.reload();
         await page.waitForFunction(() => /step \d+/.test(document.getElementById("readout")?.textContent ?? ""));
         expect(await page.inputValue("#speed")).toBe("4");
-        // Pressed once more, the arcs go on round from where they were left.
-        await page.keyboard.press("Control+a");
-        expect(JSON.parse((await page.evaluate(() => localStorage.getItem("scs2d.view.viewer")))!).arcs).toBe("trigger");
+        // Pressed on, the arcs go round from where they were left, through the threat to none, as the tests after this want.
+        for (const next of ["trigger", "threat", "none"]) {
+            await page.keyboard.press("Control+a");
+            expect(JSON.parse((await page.evaluate(() => localStorage.getItem("scs2d.view.viewer")))!).arcs).toBe(next);
+        }
     });
 
     it("shows a picked ship and its target close up when they are too small to read", async () => {
