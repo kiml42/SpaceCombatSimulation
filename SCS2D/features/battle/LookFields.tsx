@@ -58,6 +58,10 @@ export function LookFields({ view }: { readonly view: BattleView }) {
                 Each side&apos;s ships down the edges (T)
             </label>
             <label>
+                <input id="lookDrama" type="checkbox" checked={look.drama} onChange={(event) => change({ drama: event.target.checked })} />
+                Shake the view for big blasts on the selected ship
+            </label>
+            <label>
                 <input id="lookSound" type="checkbox" checked={look.sound} onChange={(event) => change({ sound: event.target.checked })} />
                 Sound, as heard on the picked ship&apos;s hull (M)
             </label>

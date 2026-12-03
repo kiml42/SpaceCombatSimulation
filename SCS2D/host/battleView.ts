@@ -31,7 +31,7 @@ import {
     type Arcs,
     type MotionParts,
 } from "../render/canvas2d.js";
-import type { Strips } from "../render/fleetStrip.js";
+import { StripLosses, type Strips } from "../render/fleetStrip.js";
 import type { Inset } from "../render/inset.js";
 import {
     frame,
@@ -46,6 +46,7 @@ import {
 import { boxed, clicked, sameDesign, shipViewAt, sideOf, stillThere, viewOf, wholeSide } from "../render/picking.js";
 import type { Command, Held, Logged, Order } from "../scenarios/commands.js";
 import type { Battle } from "../scenarios/types.js";
+import { Drama } from "../render/drama.js";
 import { Rewind } from "../scenarios/rewind.js";
 import { BattleEvents, type BattleEvent } from "../scenarios/battleEvents.js";
 import { viewGestures } from "./viewGestures.js";
@@ -122,6 +123,7 @@ const FPS_WINDOW_MS = 500;
 /** What a battle view draws besides the battle, set from its page's menu or by key. */
 export type Look = Pick<ViewSettings, "arcs" | "teamShots" | "strips"> & {
     parts: MotionParts;
+    drama: boolean;
     /** Whether the picked ship's hull is heard (`M`); kept for every page alike. */
     sound: boolean;
 };
@@ -292,6 +294,8 @@ export function battleView(
     const flashes = new Flashes();
     const sound = new ShipSound();
     const stripCache = new StripCache();
+    /** The ships the battle has lost, whose tiles stay in the strips. */
+    let losses = new StripLosses();
     // The fleet strips, on a canvas of their own over the view: left as drawn between frames, so a tile not due
     // a redraw costs nothing. It takes no input; the view under it does.
     const stripCanvas = document.createElement("canvas");
@@ -305,6 +309,7 @@ export function battleView(
     const camera: Camera = { x: 0, y: 0, scale: 0.1 };
     /** The leading picked ship's body, as the renderer marks it, worked out each frame. */
     let selected = -1;
+    let selectedRadius = 0;
     let picked: number[] = [];
     let ordersAllowed = false;
     let partPicker: ((ship: ShipView, x: number, y: number) => boolean) | null = null;
@@ -329,6 +334,13 @@ export function battleView(
     let flashesAt = 0;
     let arcs: Arcs = "none";
     let teamShots = false;
+    /** The view shaken by big blasts on the selected ship (`render/drama.ts`). */
+    const drama = new Drama();
+    /** The camera as the battle is drawn through it at `now` ms: shaken, for a big blast. */
+    const shaken = (now: number): Camera => {
+        const { x, y } = drama.offset(now);
+        return x === 0 && y === 0 ? camera : { ...camera, x: camera.x + x / camera.scale, y: camera.y - y / camera.scale };
+    };
     let strips = true;
     let parts: MotionParts = ALL_PARTS;
     /** What was last drawn over the view, for a tap to find. */
@@ -344,7 +356,7 @@ export function battleView(
     const remember = (): void => {
         if (kept === null) return;
         // Over what is kept now, whose speed the page may have changed since.
-        kept.settings = { ...loadView(kept.page, kept.settings), arcs, teamShots, strips, parts };
+        kept.settings = { ...loadView(kept.page, kept.settings), arcs, teamShots, strips, parts, drama: drama.on };
         saveView(kept.page, kept.settings);
     };
 
@@ -717,13 +729,19 @@ export function battleView(
             if (steps === MAX_STEPS_PER_FRAME) accumulator = 0;
         }
 
-        const view = capture(snapshot, battle.world, battle.ships, battle.projectiles, battle.beams, battle.wells, battle.impacts.log);
+        // The blasts on the selected ship in the steps just taken, before the snapshot takes them for flashes.
+        const log = battle.impacts.log;
+        if (!jumped && selected >= 0) {
+            const ratio = window.devicePixelRatio || 1;
+            for (let k = 0; k < log.count; k++) if (log.body[k] === selected) drama.blast(log.energy[k]!, selectedRadius, ratio, now);
+        }
+        const view = capture(snapshot, battle.world, battle.ships, battle.projectiles, battle.beams, battle.wells, log);
         sound.drained();
         const simDt = !jumped && view.time > lastSimTime ? view.time - lastSimTime : 0;
         lastSimTime = view.time;
 
         const ratio = window.devicePixelRatio || 1;
-        const tiles = strips ? fleetStrips(view, canvas.width, canvas.height, ratio) : null;
+        const tiles = strips ? fleetStrips(view, canvas.width, canvas.height, ratio, losses) : null;
         // Framed between the strips, which cover the view's edges.
         const framedWidth = canvas.width - 2 * stripsWidth(tiles);
         moveWithVisibleShips(camera, view, simDt, canvas.width, canvas.height);
@@ -765,23 +783,25 @@ export function battleView(
             );
         }
         picked = stillThere(view, picked);
-        const leading = viewOf(view, picked[0]);
-        selected = leading?.body ?? -1;
-        sound.frame(view, leading, speed, !jumped);
+        const pickedView = viewOf(view, picked[0]);
+        selected = pickedView?.body ?? -1;
+        selectedRadius = pickedView?.currentStructure.radius ?? 0;
+        sound.frame(view, pickedView, speed, !jumped);
         const also = picked.slice(1).map((i) => viewOf(view, i)?.body ?? -1);
         const markedBody = markedModules === null ? -1 : (viewOf(view, markedModules.ship)?.body ?? -1);
         const marked = markedBody < 0 ? null : { body: markedBody, modules: markedModules!.modules };
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         // Nothing until Pixi has started.
-        const pixi = layer.ready ? layer.begin(view, camera, canvas.width, canvas.height, battle.light) : null;
+        const seen = shaken(now);
+        const pixi = layer.ready ? layer.begin(view, seen, canvas.width, canvas.height, battle.light) : null;
         // Pixi's context draws as a canvas does (render/pixiCanvas.ts).
         const into = pixi as unknown as CanvasRenderingContext2D;
         if (pixi !== null)
             draw(
                 into,
                 view,
-                camera,
+                seen,
                 canvas.width,
                 canvas.height,
                 flashes,
@@ -799,7 +819,7 @@ export function battleView(
         const insets = closeUps(view, camera, canvas.width, canvas.height, selected, ratio, tiles);
         if (pixi !== null) {
             drawCloseUps(into, view, insets, selected, ratio, flashes, arcs, teamShots, marked);
-            drawTargetRange(into, view, camera, canvas.width, canvas.height, selected, insets, ratio);
+            drawTargetRange(into, view, seen, canvas.width, canvas.height, selected, insets, ratio);
             layer.end();
         }
         shownStrips = tiles;
@@ -844,6 +864,7 @@ export function battleView(
             advance = stepper ?? null;
             picked = [];
             armed = null;
+            losses = new StripLosses();
             events = new BattleEvents(nameIn);
             // Cleared first, so the first checkpoint keeps none of the last battle's.
             flashes.clear();
@@ -960,21 +981,23 @@ export function battleView(
             framePicked = true;
         },
         keepView(page, defaults) {
-            const settings = loadView(page, defaults ?? { arcs, teamShots, strips, parts, speed });
+            const settings = loadView(page, defaults ?? { arcs, teamShots, strips, parts, speed, drama: drama.on });
             kept = { page, settings };
             arcs = settings.arcs;
             teamShots = settings.teamShots;
             strips = settings.strips;
             parts = settings.parts ?? ALL_PARTS;
+            drama.on = settings.drama ?? true;
         },
         get look() {
-            return { arcs, teamShots, strips, parts, sound: sound.enabled };
+            return { arcs, teamShots, strips, parts, drama: drama.on, sound: sound.enabled };
         },
         setLook(next) {
             arcs = next.arcs ?? arcs;
             teamShots = next.teamShots ?? teamShots;
             strips = next.strips ?? strips;
             parts = next.parts ?? parts;
+            drama.on = next.drama ?? drama.on;
             if (next.sound !== undefined && next.sound !== sound.enabled) sound.setEnabled(next.sound);
             remember();
         },
