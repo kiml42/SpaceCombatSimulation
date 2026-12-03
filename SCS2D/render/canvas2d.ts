@@ -330,6 +330,32 @@ const CORE_GAUGE = 0.18;
 const CORE_DISC_GAUGES = 1.5;
 /** How far in from the core's edge they sit, as a share of its smaller side. */
 const CORE_GAUGE_INSET = 0.08;
+/** How long a core's light flickers going out, s of battle, and the steps it flickers in, lit or not. */
+const FLICKER_SECONDS = 0.6;
+const FLICKER = [true, false, true, true, false, false, true, false, false, true, false, false];
+/** The battle time of the frame being drawn. */
+let drawnAt = 0;
+/** Each core's light as last drawn, by body and module, and when it went out. */
+const coreLights = new Map<string, { lit: boolean; at: number }>();
+
+/** Whether core `m` of `body`'s light shows lit, `lit` being whether it works: flickering for a moment as it goes out. */
+function flickered(body: number, m: number, lit: boolean): boolean {
+    const key = `${body}:${m}`;
+    const was = coreLights.get(key);
+    if (was === undefined || drawnAt < was.at || lit) {
+        coreLights.set(key, { lit, at: drawnAt });
+        return lit;
+    }
+    if (was.lit) {
+        was.lit = false;
+        // Last seen lit long ago, as across a seek: it went out unseen, so it does not flicker now.
+        was.at = drawnAt - was.at < FLICKER_SECONDS ? drawnAt : drawnAt - FLICKER_SECONDS;
+    }
+    const since = drawnAt - was.at;
+    if (!(since < FLICKER_SECONDS)) return false;
+    return FLICKER[Math.floor((since / FLICKER_SECONDS) * FLICKER.length)] ?? false;
+}
+
 /** A core's status light, beside its generator disc or in that corner: lit while it flies anything, dark once it does not. */
 const CORE_LIGHT_GAUGES = 0.7;
 
@@ -1230,7 +1256,7 @@ function drawHull(
                 });
             }
             if (spec.kind === "core") {
-                const lit = ship.coresWorking?.[design.cores.indexOf(i)] ?? working;
+                const lit = flickered(ship.body, i, ship.coresWorking?.[design.cores.indexOf(i)] ?? working);
                 keep(ctx, `coreLight ${idOf(spec)} ${idOf(m.stats)} ${lit}`, () => drawCoreLight(ctx, design, i, spec, lit));
             }
             if (spec.kind === "core" && working) {
@@ -2830,6 +2856,7 @@ export function draw(
     parts: MotionParts = ALL_PARTS,
 ): void {
     motionParts = parts;
+    drawnAt = snapshot.time;
     // Lit by the lights of this view's last frame: this one's are not all known
     // until it is drawn, and a frame on there is no telling them apart.
     const last = lastSeen.get(ctx);
