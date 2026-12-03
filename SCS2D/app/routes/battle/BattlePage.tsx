@@ -29,6 +29,7 @@ import { CUSTOM, sceneIndex, sceneParam, variantIndex, variantParam } from "./sc
 import { DEFAULT_FIELDS, fieldsOf, setupOf, slotsOf, type SetupFields, type Slot } from "./custom/customSetup";
 import { AddShip } from "./orders/AddShip";
 import { AsteroidCard } from "~/features/battle/AsteroidCard";
+import { canRecordClips, saveClip } from "~/host/clip";
 import { MotionKey, useMotionRows } from "~/features/battle/MotionKey";
 import { DOCTRINE_KEY, DoctrinePanel } from "~/features/orders/DoctrinePanel";
 import { OrderBar } from "~/features/orders/OrderBar";
@@ -67,6 +68,10 @@ const Body = styled.div`
     min-height: 0;
 `;
 
+/** How long a clip runs, s of video, and how far back from now it starts, s of battle. */
+const CLIP_SECONDS = 12;
+const CLIP_BACK = 3;
+
 const NOTES = [
     "Blue, red, green and magenta are the sides; grey is a side beyond the fourth, or a hulk.",
     "The ring marks where the gravity well pulls at 1 m/s².",
@@ -85,6 +90,7 @@ const FrameRate = styled.output`
 /** A battle chosen from the scenes, run on the wall clock, with the controls to pause, step, wind and speed it. */
 export function BattlePage() {
     const [view, setView] = useState<BattleView | null>(null);
+    const [recording, setRecording] = useState(false);
     const [search, setSearch] = useSearchParams();
     // The address names the scene, so a reload comes back to it.
     const [scene, setScene] = useState(() => sceneIndex(search.get("scene")));
@@ -308,6 +314,24 @@ export function BattlePage() {
                 <Button id="fit" onClick={() => view?.fit()}>
                     Fit
                 </Button>
+                {canRecordClips() && (
+                    <Button
+                        id="clip"
+                        title={`Record ${CLIP_SECONDS} s of the battle alone, from ${CLIP_BACK} s back, as a video to save`}
+                        disabled={view === null || recording}
+                        onClick={() => {
+                            const done = view?.recordClip(CLIP_SECONDS, CLIP_BACK) ?? null;
+                            if (done === null) return;
+                            setRecording(true);
+                            void done.then((blob) => {
+                                setRecording(false);
+                                saveClip(blob, "battle-clip.webm");
+                            });
+                        }}
+                    >
+                        {recording ? "Recording…" : "Clip"}
+                    </Button>
+                )}
                 <AddShip view={view} />
                 <Playback>
                     <Scrub view={view} />
