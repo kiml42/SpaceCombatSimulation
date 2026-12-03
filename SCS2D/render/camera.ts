@@ -226,7 +226,7 @@ export function moveWithVisibleShips(camera: Camera, snapshot: Snapshot, dt: num
     // the viewer has deliberately left behind, and rather than dividing by none
     // of them, which would put the camera at NaN and take the view with it.
     for (const worthFollowing of FOLLOW_ORDER) {
-        if (keepPaceWith(camera, snapshot, halfWidth, halfHeight, worthFollowing)) break;
+        if (keepPaceWith(camera, snapshot, dt, halfWidth, halfHeight, worthFollowing)) break;
     }
     if (dt > 0) {
         camera.x += camera.vx * dt;
@@ -242,6 +242,7 @@ export function moveWithVisibleShips(camera: Camera, snapshot: Snapshot, dt: num
 function keepPaceWith(
     camera: Camera,
     snapshot: Snapshot,
+    dt: number,
     halfWidth: number,
     halfHeight: number,
     worthFollowing: (ship: ShipView) => boolean,
@@ -250,7 +251,7 @@ function keepPaceWith(
     let vy = 0;
     // Unattenuated on purpose: see the note on pace above.
     let weight = 0;
-    weighInShot(camera, snapshot, halfWidth, halfHeight, worthFollowing, (ship, pace, r) => {
+    weighInShot(camera, snapshot, dt, halfWidth, halfHeight, worthFollowing, (ship, pace, r) => {
         vx += ship.vx * r * pace;
         vy += ship.vy * r * pace;
         weight += r;
@@ -282,7 +283,7 @@ export function jumpAnchors(camera: Camera, snapshot: Snapshot, widthPx: number,
     const halfWidth = widthPx / (2 * camera.scale);
     const halfHeight = heightPx / (2 * camera.scale);
     for (const worthFollowing of FOLLOW_ORDER) {
-        weighInShot(camera, snapshot, halfWidth, halfHeight, worthFollowing, (ship, pace, weight) => {
+        weighInShot(camera, snapshot, 0, halfWidth, halfHeight, worthFollowing, (ship, pace, weight) => {
             anchors.push({ team: ship.team, serial: ship.serial, x: ship.x, y: ship.y, pace, weight });
         });
         if (anchors.length > 0) break;
@@ -320,10 +321,15 @@ export function moveAcrossJump(camera: Camera, anchors: readonly JumpAnchor[], a
 /**
  * Each ship in shot that `worthFollowing` accepts, with the share of its pace
  * the camera keeps and its weight.
+ *
+ * Judged where each ship was `dt` ago, when the camera was last put — the
+ * frame the viewer saw. Zoomed in close, a fast ship crosses the whole view
+ * in one frame, and judged where it is now it would be lost (SCS-232).
  */
 function weighInShot(
     camera: Camera,
     snapshot: Snapshot,
+    dt: number,
     halfWidth: number,
     halfHeight: number,
     worthFollowing: (ship: ShipView) => boolean,
@@ -333,9 +339,9 @@ function weighInShot(
         const ship = snapshot.ships[i]!;
         if (!worthFollowing(ship)) continue;
         const r = ship.currentStructure.radius;
-        const outX = abs(ship.x - camera.x);
+        const outX = abs(ship.x - ship.vx * dt - camera.x);
         if (outX > halfWidth + r) continue;
-        const outY = abs(ship.y - camera.y);
+        const outY = abs(ship.y - ship.vy * dt - camera.y);
         if (outY > halfHeight + r) continue;
 
         // How far out of the middle it sits, by whichever axis has it nearer an
