@@ -216,6 +216,7 @@ export function makeBattle<Extra extends object = Record<never, never>>(
         steering: new Uint8Array(0),
         ramming: new Int32Array(0),
         totalSevered: 0,
+        totalCookOffs: 0,
         totalWelded: 0,
         totalCulled: 0,
 
@@ -260,7 +261,7 @@ export function makeBattle<Extra extends object = Record<never, never>>(
             this.totalBeamsFired += fireReport.beamsFired;
             // Exhaust burns whatever it is playing on, which is as much a weapon as
             // a gun and answers to the same rebuilt index.
-            ships.scorch(world, grid, dt);
+            ships.scorch(world, grid, dt, credit);
             projectiles.step(dt, world.bodies, grid, hits, wells, ships.hulls, world.rng);
             // Debris flies on, made only while a viewer is watching and changing nothing.
             ships.debris.watched = impacts.log.watched;
@@ -275,7 +276,7 @@ export function makeBattle<Extra extends object = Record<never, never>>(
             this.totalProjectileHits += hits.count;
             impacts.beams(ships.damage, beams, beamHits, dt, world.bodies, ships, credit);
             // A warhead those blows damaged may go off, and one they shattered does.
-            ships.cookOff(world, projectiles, impacts.log);
+            this.totalCookOffs += ships.cookOff(world, projectiles, impacts.log);
             this.totalSevered += ships.sever(world, collisions.contacts);
             // What broke off too small to keep goes on as shrapnel.
             throwShrapnel(ships, projectiles);

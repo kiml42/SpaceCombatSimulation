@@ -20,9 +20,9 @@ import { BudgetTable } from "~/features/skirmish/BudgetTable";
 import { describeArena, destinationById } from "~/skirmish/destinations";
 import { DestinationPick } from "~/features/skirmish/DestinationPick";
 import { EarnedCard } from "~/features/skirmish/EarnedCard";
-import { EvolveDoctrine } from "~/features/skirmish/EvolveDoctrine";
+import { EvolveButton, EvolveDoctrine } from "~/features/skirmish/EvolveDoctrine";
 import { GenerationProgress } from "~/features/skirmish/GenerationProgress";
-import { changesBetween, rankChanges } from "~/evolution/tune";
+import { changesBetween, rankByImpact, rankChanges, type RankedChange } from "~/evolution/tune";
 import { AbandonDialog } from "~/features/skirmish/AbandonDialog";
 import { download, downloadSkirmish, skirmishStatus, skirmishTitle } from "~/features/skirmish/skirmishFile";
 import { useSkirmish } from "~/features/skirmish/SkirmishProvider";
@@ -954,6 +954,17 @@ export function SkirmishPage() {
         else if (latest !== null) watch(latest, skirmishes.skirmish, true);
         else view?.setRunning(true);
     };
+    // What the offer changes: by measured impact once that is done, by the search's trends till then.
+    const offered = ((): { changes: readonly RankedChange[]; folded: readonly RankedChange[] | null } | null => {
+        const { from, impact, latest } = evolving;
+        // Till there is an offer, what the best version so far changes.
+        const offer = evolving.offer ?? latest?.best ?? null;
+        if (from === null || offer === null) return null;
+        const changes = changesBetween(from, offer);
+        if (impact?.done !== true) return { changes: rankChanges(changes, latest?.credit), folded: null };
+        const { ranked, folded } = rankByImpact(changes, impact.impacts, latest?.credit);
+        return { changes: ranked, folded };
+    })();
     /** The version of your fleet the doctrine search offers, in place of yours, under your fleet's name. */
     const useEvolved = (): void => {
         const current = skirmishes.skirmish;
@@ -1290,28 +1301,27 @@ export function SkirmishPage() {
                             )}
                             {!answeringNow && fix !== null && <Fix id="editFleetWhy">Edit fleet to fight: {fix}.</Fix>}
                             {hand === undefined && progressLine("cardProgress")}
-                            {!answeringNow && hand === undefined && skirmish.canEvolve === true && (
-                                <EvolveDoctrine
-                                    running={evolving.running}
-                                    progress={evolving.latest}
-                                    startedAt={evolving.startedAt}
-                                    fought={evolving.fought}
-                                    leader={evolving.leader}
-                                    changes={
-                                        evolving.offer === null || evolving.from === null
-                                            ? null
-                                            : rankChanges(changesBetween(evolving.from, evolving.offer), evolving.latest?.credit)
-                                    }
-                                    wins={(evolving.latest?.found ?? null) !== null}
-                                    measuring={evolving.measuring}
-                                    reports={evolving.reports}
-                                    error={evolving.error}
-                                    onEvolve={skirmishes.evolve}
-                                    onStop={skirmishes.stopEvolving}
-                                    onUse={useEvolved}
-                                    onKeep={skirmishes.dismissEvolved}
-                                />
+                            {!answeringNow && hand === undefined && skirmish.canEvolve === true && evolving.from === null && (
+                                <EvolveButton onClick={skirmishes.evolve} />
                             )}
+                            <EvolveDoctrine
+                                open={evolving.from !== null}
+                                running={evolving.running}
+                                progress={evolving.latest}
+                                startedAt={evolving.startedAt}
+                                fought={evolving.fought}
+                                leader={evolving.leader}
+                                changes={offered?.changes ?? null}
+                                folded={offered?.folded ?? null}
+                                ranking={evolving.impact}
+                                wins={(evolving.latest?.found ?? null) !== null}
+                                measuring={evolving.measuring}
+                                reports={evolving.reports}
+                                error={evolving.error}
+                                onStop={skirmishes.stopEvolving}
+                                onUse={useEvolved}
+                                onKeep={skirmishes.dismissEvolved}
+                            />
                             <Outcome id="outcome" className={outcome.kind}>
                                 {outcome.text}
                             </Outcome>

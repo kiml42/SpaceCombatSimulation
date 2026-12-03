@@ -265,6 +265,26 @@ const MIN_FLASH_PX = 1;
 
 /** A tank's wall as drawn round the fuel in it, as a share of its smaller side. */
 const TANK_INSET = 0.15;
+/** About how far in from every side of a convex outline its middle is: twice its area over its perimeter, m. */
+function innerRadius(vertices: readonly number[]): number {
+    let area = 0;
+    let perimeter = 0;
+    const n = vertices.length / 2;
+    for (let k = 0; k < n; k++) {
+        const ax = vertices[2 * k]!;
+        const ay = vertices[2 * k + 1]!;
+        const bx = vertices[(2 * k + 2) % vertices.length]!;
+        const by = vertices[(2 * k + 3) % vertices.length]!;
+        area += ax * by - bx * ay;
+        perimeter += Math.hypot(bx - ax, by - ay);
+    }
+    return perimeter > 0 ? Math.abs(area) / perimeter : 0;
+}
+
+/** How far in a gauge sits past the bevel round its store, in bevels. */
+const GAUGE_BEVEL_CLEAR = 1.25;
+/** The furthest in a gauge is ever set, as a share of its store's smaller side, so a wide bevel never hides it. */
+const GAUGE_MOST_INSET = 0.3;
 /** A store's gauge: its whole capacity in this, and what it holds over it. */
 const FUEL_TRACK = "#1a1d22";
 /**
@@ -1041,7 +1061,14 @@ function drawHull(
                 // moves as far as it can: from the aft end, or the -y one. Drawn at full
                 // strength however torn the store, since a wreck's load is still there
                 // for a claw to take.
-                const inset = min(spec.length, spec.width) * TANK_INSET;
+                // Clear of the bevel, which on a big ship is wider than the wall, but never so far in the gauge is lost:
+                // a wedge's gauge no further than half its inner radius.
+                const side = min(spec.length, spec.width);
+                const bevelled = isBevelled(spec) ? BEVEL_OF_RADIUS * originOf(design, i).design.radius : 0;
+                const most = triangle === null ? side * GAUGE_MOST_INSET : 0.5 * innerRadius(triangle);
+                const inset = min(max(side * TANK_INSET, bevelled * GAUGE_BEVEL_CLEAR), most);
+                // Rounded as much for its own width as a gauge set in the usual distance is.
+                const rounding = (side - 2 * inset) * ((TANK_ROUNDING - TANK_INSET) / (1 - 2 * TANK_INSET));
                 // In 3D, a warhead's gauge lies all but on its top, under the rods standing half out of it.
                 if (spec.kind === "warhead") fx?.on(fx.moduleTop(ship, i) + GAUGE_UNDER_RODS);
                 const share = gaugeStep(
@@ -1072,7 +1099,7 @@ function drawHull(
                             }
                             ctx.save();
                             ctx.beginPath();
-                            roundedTriangle(ctx, lining, min(spec.length, spec.width) * TANK_ROUNDING - inset);
+                            roundedTriangle(ctx, lining, rounding);
                             ctx.fillStyle = FUEL_TRACK;
                             ctx.fill();
                             ctx.clip();
@@ -1087,13 +1114,7 @@ function drawHull(
                         const across = spec.width - 2 * inset;
                         ctx.save();
                         ctx.beginPath();
-                        ctx.roundRect(
-                            -halfLength + inset,
-                            -halfWidth + inset,
-                            inner,
-                            across,
-                            max(0, min(spec.length, spec.width) * TANK_ROUNDING - inset),
-                        );
+                        ctx.roundRect(-halfLength + inset, -halfWidth + inset, inner, across, max(0, rounding));
                         ctx.fillStyle = FUEL_TRACK;
                         ctx.fill();
                         ctx.clip();
@@ -2070,7 +2091,7 @@ function patternKey(design: ShipDesign, i: number, side: number): string {
 
 function liveryKey(livery: Livery | undefined): string {
     if (livery === undefined) return "";
-    return `${tileKey(livery, livery.highlight)},${livery.size},${livery.spacing},${livery.offset},${livery.lateral},${livery.angle}`;
+    return `${tileKey(livery, livery.highlight)},${livery.width},${livery.spacing},${livery.offset},${livery.along},${livery.angle}`;
 }
 
 /** `fillModule`, kept (`keep`) by what it is filled with. */

@@ -5,10 +5,10 @@
     "base": "#a6b1bf",
     "highlight": "#5c6076",
     "pattern": "none",
-    "size": 0.02,
+    "width": 2,
     "spacing": 7,
     "offset": 0.26,
-    "lateral": 0,
+    "along": 0,
     "angle": 60,
     "chevron": 45,
     "points": 0
