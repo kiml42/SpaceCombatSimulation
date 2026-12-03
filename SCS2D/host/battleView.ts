@@ -31,7 +31,7 @@ import {
     type Arcs,
     type MotionParts,
 } from "../render/canvas2d.js";
-import type { Strips } from "../render/fleetStrip.js";
+import { StripLosses, type Strips } from "../render/fleetStrip.js";
 import type { Inset } from "../render/inset.js";
 import {
     frame,
@@ -285,6 +285,8 @@ export function battleView(
     const snapshot = new Snapshot();
     const flashes = new Flashes();
     const stripCache = new StripCache();
+    /** The ships the battle has lost, whose tiles stay in the strips. */
+    let losses = new StripLosses();
     // The fleet strips, on a canvas of their own over the view: left as drawn between frames, so a tile not due
     // a redraw costs nothing. It takes no input; the view under it does.
     const stripCanvas = document.createElement("canvas");
@@ -726,7 +728,7 @@ export function battleView(
         lastSimTime = view.time;
 
         const ratio = window.devicePixelRatio || 1;
-        const tiles = strips ? fleetStrips(view, canvas.width, canvas.height, ratio) : null;
+        const tiles = strips ? fleetStrips(view, canvas.width, canvas.height, ratio, losses) : null;
         // Framed between the strips, which cover the view's edges.
         const framedWidth = canvas.width - 2 * stripsWidth(tiles);
         moveWithVisibleShips(camera, view, simDt, canvas.width, canvas.height);
@@ -848,6 +850,7 @@ export function battleView(
             advance = stepper ?? null;
             picked = [];
             armed = null;
+            losses = new StripLosses();
             events = new BattleEvents(nameIn);
             // Cleared first, so the first checkpoint keeps none of the last battle's.
             flashes.clear();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MOST_TILES, stripsFor, stripTileAt, type StripShip } from "../render/fleetStrip.js";
+import { MOST_TILES, outFor, StripLosses, stripsFor, stripTileAt, type StripShip } from "../render/fleetStrip.js";
 import { Snapshot, type ShipView } from "../sim/index.js";
 import { fleetStrips } from "../render/canvas2d.js";
 import { capture } from "../sim/snapshot.js";
@@ -202,5 +202,78 @@ describe("the fleet strips of a battle", () => {
         expect(tiles.filter((tile) => bodies.has(tile.body))).toHaveLength(1);
         expect(tiles.find((tile) => bodies.has(tile.body))!.count).toBe(dinkies.length);
         expect(tiles.find((tile) => bodies.has(tile.body))!.bodies.length).toBe(dinkies.length);
+    });
+});
+
+describe("the ships a battle has lost", () => {
+    it("keeps each after those in the fight, with when it went, in the order they went", () => {
+        const losses = new StripLosses();
+        // Heavy enough to be shown the whole time.
+        const heavy = (body: number): StripShip => ({ ...ship(body, 0), mass: 1e9 });
+        losses.with([heavy(1), heavy(2), heavy(3)], 0);
+        losses.with([heavy(1), heavy(3)], 10);
+        const now = losses.with([heavy(1)], 20);
+        expect(now.map((s) => [s.body, s.out])).toEqual([
+            [1, undefined],
+            [2, 10],
+            [3, 20],
+        ]);
+        // Blacked out, never shared with its design's ships in the fight.
+        const tiles = stripsFor(now, 1000, 600, { largest: 80, smallest: 30, margin: 6, gap: 4 }).left.tiles;
+        expect(tiles.map((tile) => tile.out)).toEqual([undefined, 10, 20]);
+    });
+
+    it("keeps a loss when its body goes to another ship, and keeps a ship that changes body", () => {
+        const losses = new StripLosses();
+        const named = (body: number, id: string): StripShip => ({ ...ship(body, 0), id });
+        losses.with([named(1, "0:1"), named(2, "0:2")], 0);
+        // "0:2" is destroyed and its body given to a newly launched "0:3"; "0:1" welds onto body 5.
+        const now = losses.with([named(5, "0:1"), named(2, "0:3")], 10);
+        expect(now.map((s) => [s.id, s.out])).toEqual([
+            ["0:1", undefined],
+            ["0:3", undefined],
+            ["0:2", 10],
+        ]);
+    });
+
+    it("shows a side's losses only in the tiles its ships in the fight leave, the newest kept", () => {
+        const losses = new StripLosses();
+        const heavy = (body: number): StripShip => ({ ...ship(body, 0), mass: 1e9 });
+        losses.with([1, 2, 3, 4, 5, 6].map(heavy), 0);
+        losses.with([1, 2, 3, 4, 5].map(heavy), 1);
+        losses.with([1, 2, 3].map(heavy), 2);
+        const settings = { largest: 80, smallest: 30, margin: 6, gap: 4 };
+        // Three in the fight leave two tiles: the two lost last, not the first.
+        const tiles = stripsFor(losses.with([1, 2, 3].map(heavy), 3), 1000, 600, settings).left.tiles;
+        expect(tiles.map((tile) => [tile.body, tile.out])).toEqual([
+            [1, undefined],
+            [2, undefined],
+            [3, undefined],
+            [4, 2],
+            [5, 2],
+        ]);
+    });
+
+    it("lets a loss go after a while, longer the heavier the ship", () => {
+        expect(outFor(5e3)).toBeLessThan(outFor(1e6));
+        expect(outFor(0)).toBeGreaterThan(0);
+        const losses = new StripLosses();
+        const of = (body: number, mass: number): StripShip => ({ ...ship(body, 0), mass });
+        losses.with([of(1, 1e3), of(2, 1e7), of(3, 1e3)], 0);
+        losses.with([of(3, 1e3)], 1);
+        const soon = losses.with([of(3, 1e3)], 1 + outFor(1e3) + 1);
+        expect(soon.map((s) => s.body)).toEqual([3, 2]);
+    });
+
+    it("forgets what came after a time it is wound back to", () => {
+        const losses = new StripLosses();
+        losses.with([ship(1, 0), ship(2, 0)], 0);
+        losses.with([ship(1, 0)], 10);
+        losses.with([ship(1, 0), ship(4, 0)], 15);
+        const back = losses.with([ship(1, 0), ship(2, 0)], 5);
+        expect(back.map((s) => [s.body, s.out])).toEqual([
+            [1, undefined],
+            [2, undefined],
+        ]);
     });
 });
