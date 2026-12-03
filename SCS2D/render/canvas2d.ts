@@ -34,7 +34,7 @@ import {
     type ShipDesign,
     type Livery,
     type ShipView,
-    type Snapshot,
+    Snapshot,
     insetTriangle,
     fillOf,
     shapeOf,
@@ -96,7 +96,17 @@ import {
     type InsetShip,
     type LabelAt,
 } from "./inset.js";
-import { stripsFor, stripTileAt, stripTileUnder, type StripColumn, type StripShip, type Strips, type StripTile } from "./fleetStrip.js";
+import {
+    FILL as STRIP_FILL,
+    stripsFor,
+    stripTileAt,
+    stripTileUnder,
+    type StripColumn,
+    type StripLosses,
+    type StripShip,
+    type Strips,
+    type StripTile,
+} from "./fleetStrip.js";
 import { fighterColours, markerOf, NEUTRAL, shipColours, teamLivery, teamName } from "./teams.js";
 import { RESOURCE_COLOURS } from "./resources.js";
 import { patternColour, patternTile, patternTransform, tileKey } from "./livery.js";
@@ -335,6 +345,32 @@ const CORE_GAUGE = 0.18;
 const CORE_DISC_GAUGES = 1.5;
 /** How far in from the core's edge they sit, as a share of its smaller side. */
 const CORE_GAUGE_INSET = 0.08;
+/** How long a core's light flickers going out, s of battle, and the steps it flickers in, lit or not. */
+const FLICKER_SECONDS = 0.6;
+const FLICKER = [true, false, true, true, false, false, true, false, false, true, false, false];
+/** The battle time of the frame being drawn. */
+let drawnAt = 0;
+/** Each core's light as last drawn, by body and module, and when it went out. */
+const coreLights = new Map<string, { lit: boolean; at: number }>();
+
+/** Whether core `m` of `body`'s light shows lit, `lit` being whether it works: flickering for a moment as it goes out. */
+function flickered(body: number, m: number, lit: boolean): boolean {
+    const key = `${body}:${m}`;
+    const was = coreLights.get(key);
+    if (was === undefined || drawnAt < was.at || lit) {
+        coreLights.set(key, { lit, at: drawnAt });
+        return lit;
+    }
+    if (was.lit) {
+        was.lit = false;
+        // Last seen lit long ago, as across a seek: it went out unseen, so it does not flicker now.
+        was.at = drawnAt - was.at < FLICKER_SECONDS ? drawnAt : drawnAt - FLICKER_SECONDS;
+    }
+    const since = drawnAt - was.at;
+    if (!(since < FLICKER_SECONDS)) return false;
+    return FLICKER[Math.floor((since / FLICKER_SECONDS) * FLICKER.length)] ?? false;
+}
+
 /** A core's status light, beside its generator disc or in that corner: lit while it flies anything, dark once it does not. */
 const CORE_LIGHT_GAUGES = 0.7;
 
@@ -1235,7 +1271,7 @@ function drawHull(
                 });
             }
             if (spec.kind === "core") {
-                const lit = ship.coresWorking?.[design.cores.indexOf(i)] ?? working;
+                const lit = flickered(ship.body, i, ship.coresWorking?.[design.cores.indexOf(i)] ?? working);
                 keep(ctx, `coreLight ${idOf(spec)} ${idOf(m.stats)} ${lit}`, () => drawCoreLight(ctx, design, i, spec, lit));
             }
             if (spec.kind === "core" && working) {
@@ -2106,7 +2142,7 @@ function patternKey(design: ShipDesign, i: number, side: number): string {
 
 function liveryKey(livery: Livery | undefined): string {
     if (livery === undefined) return "";
-    return `${tileKey(livery, livery.highlight)},${livery.size},${livery.spacing},${livery.offset},${livery.lateral},${livery.angle}`;
+    return `${tileKey(livery, livery.highlight)},${livery.width},${livery.spacing},${livery.offset},${livery.along},${livery.angle}`;
 }
 
 /** `fillModule`, kept (`keep`) by what it is filled with. */
@@ -2835,6 +2871,7 @@ export function draw(
     parts: MotionParts = ALL_PARTS,
 ): void {
     motionParts = parts;
+    drawnAt = snapshot.time;
     // Lit by the lights of this view's last frame: this one's are not all known
     // until it is drawn, and a frame on there is no telling them apart.
     const last = lastSeen.get(ctx);
@@ -3078,7 +3115,7 @@ function drawScene(
     const reachW = turn === 0 ? widthPx : Math.hypot(widthPx, heightPx);
     const reachH = turn === 0 ? heightPx : reachW;
 
-    if (!underneath) {
+    if (!underneath && !cleanPicture.on) {
         drawGrid(ctx, camera, reachW, reachH);
         drawWells(ctx, snapshot, camera);
     }
@@ -3126,16 +3163,17 @@ function drawScene(
     // Icons in a pass of their own, after every hull: an icon stands for the
     // ship as a whole, so it belongs over its neighbours rather than under
     // whichever of them happens to be drawn next.
-    for (let i = 0; i < snapshot.shipCount; i++) {
-        if (!shown(snapshot.ships[i]!)) continue;
-        drawIcon(ctx, snapshot.ships[i]!, camera.scale);
-        drawName(ctx, snapshot.ships[i]!, camera.scale);
+    if (!cleanPicture.on) {
+        for (let i = 0; i < snapshot.shipCount; i++) {
+            if (!shown(snapshot.ships[i]!)) continue;
+            drawIcon(ctx, snapshot.ships[i]!, camera.scale);
+            drawName(ctx, snapshot.ships[i]!, camera.scale);
+        }
+        for (const body of alsoSelected) if (body !== selected) drawRing(ctx, snapshot, body, camera.scale);
+        if (selected >= 0) drawSelected(ctx, snapshot, selected, camera.scale);
+        if (marked !== null) drawMarked(ctx, snapshot, marked, camera.scale);
+        drawOrders(ctx, snapshot, selected, alsoSelected, camera.scale);
     }
-
-    for (const body of alsoSelected) if (body !== selected) drawRing(ctx, snapshot, body, camera.scale);
-    if (selected >= 0) drawSelected(ctx, snapshot, selected, camera.scale);
-    if (marked !== null) drawMarked(ctx, snapshot, marked, camera.scale);
-    drawOrders(ctx, snapshot, selected, alsoSelected, camera.scale);
     drawBurns(ctx, snapshot);
     drawProjectiles(ctx, snapshot, camera, teamShots);
     // Beams' glows under their cores, so their own light does not wash out
@@ -3399,12 +3437,12 @@ function intactMass(ship: ShipView): number {
  * controls, a side's ships of one design sharing a tile when there are too
  * many, as they come and go in numbers. `ratio` is canvas pixels per CSS pixel.
  */
-export function fleetStrips(snapshot: Snapshot, widthPx: number, heightPx: number, ratio = 1): Strips {
+export function fleetStrips(snapshot: Snapshot, widthPx: number, heightPx: number, ratio = 1, losses?: StripLosses): Strips {
     const ships: StripShip[] = [];
     const designs = new Map<string, number>();
     for (let i = 0; i < snapshot.shipCount; i++) {
         const ship = snapshot.ships[i]!;
-        if (ship.team < 0 || !ship.hasControl) continue;
+        if (ship.team < 0 || !ship.hasControl || (losses !== undefined && ship.isMissionKilled)) continue;
         // Grouped by the name of what each is built to, so a ship knocked about
         // stays with its kind, and fighters from each of a carrier's pads, each
         // pad's copy of the design its own, all go together.
@@ -3422,9 +3460,12 @@ export function fleetStrips(snapshot: Snapshot, widthPx: number, heightPx: numbe
             heading: ship.heading ?? ship.angle,
             design,
             intact: intactMass(ship),
+            id: `${ship.team}:${ship.name ?? ship.serial}`,
+            built: ship.blueprint ?? ship.currentStructure,
+            mass: (ship.blueprint ?? ship.currentStructure).mass,
         });
     }
-    return stripsFor(ships, widthPx, heightPx, {
+    return stripsFor(losses === undefined ? ships : losses.with(ships, snapshot.time), widthPx, heightPx, {
         largest: Math.min(STRIP_MAX_PX * ratio, widthPx * STRIP_SHARE),
         smallest: STRIP_MIN_PX * ratio,
         margin: STRIP_MARGIN_PX * ratio,
@@ -3503,6 +3544,128 @@ function gatheredBy(snapshot: Snapshot, bodies: readonly number[]): number | nul
     return total;
 }
 
+/** A tile's frame the moment its ship is hit. */
+const STRIP_HIT_COLOUR = "#ffffff";
+/** How long a hit tile's frame stays lit, s of battle. */
+const STRIP_HIT_SECONDS = 0.4;
+/** A loss smaller than this share of what is left is not a hit worth flashing for. */
+const STRIP_HIT_SHARE = 0.002;
+/** How far inside a tile's frame its hit outline is drawn, CSS pixels. */
+const STRIP_HIT_INSET_PX = 3;
+/** How tall a tile's damage bar is, CSS pixels. */
+const STRIP_BAR_PX = 3;
+
+/** What is left of a tile's ships, kg, and what they were built with. */
+function leftOf(snapshot: Snapshot, bodies: readonly number[]): { intact: number; full: number } {
+    let intact = 0;
+    let full = 0;
+    for (const body of bodies) {
+        const ship = shipByBody(snapshot, body);
+        if (ship === null) continue;
+        intact += intactMass(ship);
+        full += (ship.blueprint ?? ship.currentStructure).mass;
+    }
+    return { intact, full: full > 0 ? full : 1 };
+}
+
+/** Each tile's mass left when last drawn and until when its frame is lit, by its ship, and the battle time last drawn. */
+const tileHits = new Map<string | number, { intact: number; until: number }>();
+let tileHitsAt = -Infinity;
+
+/** Whether a tile's ships have just been hit: less of them than when it was last drawn, or lit from a hit since. */
+function tileHit(key: string | number, time: number, intact: number): boolean {
+    // Wound back, or another battle begun: nothing drawn before says anything now.
+    if (time < tileHitsAt) tileHits.clear();
+    tileHitsAt = time;
+    const was = tileHits.get(key);
+    if (was === undefined) {
+        tileHits.set(key, { intact, until: -Infinity });
+        return false;
+    }
+    if (intact < was.intact * (1 - STRIP_HIT_SHARE)) was.until = time + STRIP_HIT_SECONDS;
+    was.intact = intact;
+    return time < was.until;
+}
+
+/** How much of a tile's ships is left, as a bar along its foot in its side's colour. */
+function drawDamageBar(ctx: CanvasRenderingContext2D, tile: StripTile, share: number, ratio: number): void {
+    const h = STRIP_BAR_PX * ratio;
+    const y = tile.y + tile.size - h;
+    ctx.globalAlpha = 0.8;
+    ctx.fillStyle = BACKGROUND;
+    ctx.fillRect(tile.x, y, tile.size, h);
+    ctx.fillStyle = markerOf(shipColours(tile.team)).trim;
+    ctx.fillRect(tile.x, y, tile.size * Math.max(0, Math.min(1, share)), h);
+}
+
+/** How much a lost ship's picture shows through the dark over it. */
+const LOST_PICTURE_ALPHA = 0.35;
+/** A ship alone, as it was built, to draw a lost one's tile from. */
+const lostAlone = new Snapshot();
+
+/** A ship out of the fight: what it was built as, faded, with when it went. */
+function drawLostTile(ctx: CanvasRenderingContext2D, tile: StripTile, out: number, ratio: number): void {
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(tile.x, tile.y, tile.size, tile.size);
+    if (tile.built !== undefined) {
+        const design = tile.built;
+        const view = {
+            currentStructure: design,
+            body: -1,
+            team: tile.team,
+            serial: 0,
+            x: 0,
+            y: 0,
+            angle: tile.heading ?? 0,
+            vx: 0,
+            vy: 0,
+            turretBearings: [],
+            turretReady: [],
+            throttles: design.engines.map(() => 0),
+            landed: [],
+            integrity: design.modules.map(() => 1),
+        } as unknown as ShipView;
+        lostAlone.ships[0] = view;
+        lostAlone.shipCount = 1;
+        const camera: Camera = {
+            ...tile.camera,
+            x: 0,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            scale: ((tile.size / 2) * STRIP_FILL) / Math.max(design.radius, 0.1),
+        };
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(tile.x, tile.y, tile.size, tile.size);
+        ctx.clip();
+        drawScene(ctx, lostAlone, camera, tile.x, tile.y, tile.size, tile.size, undefined, "none", false, -1);
+        ctx.restore();
+        // Faded under a dark wash, whatever alpha the scene left set.
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = 1 - LOST_PICTURE_ALPHA;
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(tile.x, tile.y, tile.size, tile.size);
+        ctx.restore();
+    }
+    ctx.strokeStyle = markerOf(shipColours(tile.team)).trim;
+    ctx.globalAlpha = 0.35;
+    ctx.lineWidth = ratio;
+    ctx.strokeRect(tile.x, tile.y, tile.size, tile.size);
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.font = `${11 * ratio}px ui-monospace, monospace`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("out", tile.x + tile.size / 2, tile.y + tile.size / 2 - 7 * ratio);
+    ctx.fillText(
+        `${Math.floor(out / 60)}:${String(Math.floor(out % 60)).padStart(2, "0")}`,
+        tile.x + tile.size / 2,
+        tile.y + tile.size / 2 + 7 * ratio,
+    );
+}
+
 /** Draw the strips: each tile its ship live, framed in its side's colours, the picked one brightest, and what it is mining as income. */
 export function drawFleetStrips(
     ctx: CanvasRenderingContext2D,
@@ -3528,6 +3691,11 @@ export function drawFleetStrips(
             // Its frame is stroked on its edge, half outside it, so that half is cleared too, or it would build up.
             const edge = 2 * ratio;
             ctx.clearRect(tile.x - edge, tile.y - edge, tile.size + 2 * edge, tile.size + 2 * edge);
+            if (tile.out !== undefined) {
+                drawLostTile(ctx, tile, tile.out, ratio);
+                ctx.restore();
+                continue;
+            }
             ctx.beginPath();
             ctx.rect(tile.x, tile.y, tile.size, tile.size);
             ctx.clip();
@@ -3535,6 +3703,17 @@ export function drawFleetStrips(
             ctx.restore();
             ctx.save();
             ctx.setTransform(1, 0, 0, 1, 0, 0);
+            const left = leftOf(snapshot, tile.bodies);
+            const hit = tileHit(tile.id ?? Math.min(...tile.bodies), snapshot.time, left.intact);
+            drawDamageBar(ctx, tile, left.intact / left.full, ratio);
+            if (hit) {
+                // Inside the frame, which says whether it is picked.
+                const inset = STRIP_HIT_INSET_PX * ratio;
+                ctx.strokeStyle = STRIP_HIT_COLOUR;
+                ctx.globalAlpha = 0.9;
+                ctx.lineWidth = ratio;
+                ctx.strokeRect(tile.x + inset, tile.y + inset, tile.size - 2 * inset, tile.size - 2 * inset);
+            }
             ctx.strokeStyle = markerOf(shipColours(tile.team)).trim;
             ctx.globalAlpha = picked ? 1 : 0.55;
             ctx.lineWidth = (picked ? 2 : 1) * ratio;
@@ -3648,7 +3827,7 @@ function drawSelected(ctx: CanvasRenderingContext2D, snapshot: Snapshot, body: n
     }
     const hazard = shipByBody(snapshot, ship.avoiding ?? -1);
     if (hazard !== null && ship.avoidRoom !== undefined) drawAvoiding(ctx, ship, hazard, ship.avoidRoom, metresToPx);
-    drawMotion(ctx, ship, shipByBody(snapshot, ship.doingTo ?? ship.fighting ?? -1), colour, gap, metresToPx);
+    drawMotion(ctx, ship, shipByBody(snapshot, ship.doingTo ?? ship.fighting ?? -1), colour, gap, metresToPx, snapshot.time);
     ctx.restore();
 }
 
@@ -3687,6 +3866,10 @@ export interface MotionParts {
 }
 
 export const ALL_PARTS: MotionParts = { clear: true, hold: true, evade: true };
+export const NO_PARTS: MotionParts = { clear: false, hold: false, evade: false };
+
+/** Whether the battle is drawn alone, as for a clip: no icons, names, rings, orders or grid over it. */
+export const cleanPicture = { on: false };
 
 /** The parts the frame being drawn shows apart (`draw`). */
 let motionParts: MotionParts = ALL_PARTS;
@@ -3785,6 +3968,7 @@ function drawMotion(
     colour: string,
     gap: number,
     metresToPx: number,
+    time: number,
 ): void {
     const ring = ship.currentStructure.radius + gap;
     ctx.save();
@@ -3804,17 +3988,11 @@ function drawMotion(
     // What it asks for, as the sum of its parts, each from the tip of the one before.
     if (chainParts(ship, motionParts)) {
         const { nx, ny, net, pxPer } = CHAIN;
-        // Out along the whole of it, or along the first part there is where they cancel.
-        let ux = nx;
-        let uy = ny;
-        for (const part of PARTS) {
-            if (ux * ux + uy * uy > 0) break;
-            ux = part.x;
-            uy = part.y;
-        }
-        const along = Math.sqrt(ux * ux + uy * uy);
-        ux /= along;
-        uy /= along;
+        // Anchored where the whole of it points out from the ring, sliding there
+        // rather than jumping when evasion switches sides (`slideAnchor`).
+        const angle = slideAnchor(ship.body, nx * nx + ny * ny > 0 ? Math.atan2(ny, nx) : null, time);
+        const ux = Math.cos(angle);
+        const uy = Math.sin(angle);
         // One scale for all of them, so the chain closes on the whole.
         const scale = pxPer / metresToPx;
         const baseX = ship.x + ux * ring;
@@ -3848,6 +4026,33 @@ function drawMotion(
         ctx.stroke();
     }
     ctx.restore();
+}
+
+/** How quickly the motion arrows' anchor slides round the ring to where it belongs, s of battle. */
+const ANCHOR_EASE_SECONDS = 0.5;
+
+/** Where the picked ship's motion arrows were last anchored round its ring, and when. */
+let anchor: { body: number; angle: number; time: number } | null = null;
+
+/**
+ * The angle round its ring to anchor ship `body`'s motion arrows at: easing,
+ * the short way round, towards `wanted`, where the net arrow points straight
+ * out, over sim time, so it holds still while paused and keeps pace at any
+ * speed. Straight there for a newly picked ship or after a wind back; held
+ * where it was while nothing is asked for.
+ */
+export function slideAnchor(body: number, wanted: number | null, time: number): number {
+    if (anchor === null || anchor.body !== body || time < anchor.time) {
+        anchor = { body, angle: wanted ?? 0, time };
+        return anchor.angle;
+    }
+    if (wanted !== null) {
+        let delta = wanted - anchor.angle;
+        delta -= 2 * Math.PI * Math.round(delta / (2 * Math.PI));
+        anchor.angle += delta * (1 - Math.exp(-(time - anchor.time) / ANCHOR_EASE_SECONDS));
+    }
+    anchor.time = time;
+    return anchor.angle;
 }
 
 /** Pixels between an arrow's tip and its label, its label's size, and the padding round it. */

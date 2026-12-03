@@ -112,6 +112,7 @@ export {
     shotMetal,
     shotCharge,
     moduleCentre,
+    massCentre,
     boxAngle,
     refitModule,
     moduleRadius,
@@ -525,7 +526,7 @@ export {
     sameBlueprint,
     withFleetFighters,
 } from "./fleetHangar.js";
-export { LIVERY_PATTERNS, MOST_CHEVRON, type Livery, type LiveryPattern, type UnreadLivery } from "./livery.js";
+export { LEGACY_RADIUS, LIVERY_PATTERNS, MOST_CHEVRON, type Livery, type LiveryPattern, type UnreadLivery } from "./livery.js";
 export { colourGap, driftLivery, firstLivery, liveryRng, STOCK_BASES } from "./liveryDrift.js";
 export { FLEET_FORMAT_VERSION, fleetFileProblem, fleetWarnings, parseFleet, serialiseFleet } from "./fleetFile.js";
 export type { UnreadKeys } from "./unread.js";
