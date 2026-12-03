@@ -686,7 +686,7 @@ inside any one file is not contiguous.
   growing an engine, a wing appearing on one design and then on half of them. Every ship is drawn at one
   scale, the one that fits the largest on show, and it eases rather than jumps, so seeking through a run
   shows the ships growing rather than each refitting to its own tile; the editor eases between ships the
-  same way. The battle view is still there
+  same way. A ship's or a fleet's picture, here or in the skirmish's timeline, opens big when clicked (`host/pictureZoom.ts`). The battle view is still there
   and is for _whole_ battles: any match of any generation is
   fought again from its seed at whatever speed suits, which is the same match that was scored rather than a
   second one assembled to look like it, and one finishing puts on the run's most recently finished match —
