@@ -249,6 +249,13 @@ describe("the pace it reports for streaks", () => {
         expect(camera.vy).toBeCloseTo(40, 9);
     });
 
+    it("keeps up with a ship that crossed the whole view in one frame (SCS-232)", () => {
+        // Zoomed in to 10 m across: a frame at 300 m/s carries the ship 30 m.
+        const camera: Camera = { x: 0, y: 0, scale: WIDTH / 10 };
+        moveWithVisibleShips(camera, snapshotOf([ship(30, 0, 300, 0)]), 0.1, WIDTH, HEIGHT);
+        expect(camera.x).toBeCloseTo(30, 9);
+    });
+
     it("is still with nothing in shot", () => {
         const camera: Camera = { x: 0, y: 0, scale: 0.1, vx: 50, vy: 50 };
         moveWithVisibleShips(camera, snapshotOf([ship(50_000, 0, 100, 0)]), 1, WIDTH, HEIGHT);
@@ -262,7 +269,8 @@ describe("the pace the camera keeps", () => {
     function paceAt(outFraction: number): number {
         const camera: Camera = { x: 0, y: 0, scale: 0.1 };
         const halfWidth = WIDTH / (2 * camera.scale);
-        const lone = ship(halfWidth * outFraction, 0, 300, 0);
+        // Where it was a second ago, when the camera was put.
+        const lone = ship(halfWidth * outFraction + 300, 0, 300, 0);
         moveWithVisibleShips(camera, snapshotOf([lone]), 1, WIDTH, HEIGHT);
         return camera.x;
     }

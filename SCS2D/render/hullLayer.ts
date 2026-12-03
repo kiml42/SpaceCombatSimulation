@@ -661,7 +661,7 @@ function patternedContext(design: ShipDesign, i: number, side: number, integrity
     const origin = originOf(design, i);
     const key =
         `${origin.module}|${colour}|${colours.hull}${colours.trim}${colours.pivot}${colours.highlight}|${integrity <= 0}|` +
-        `${tileKey(livery, "")}|${livery.size}|${livery.spacing}|${livery.offset}|${livery.lateral}|${livery.angle}`;
+        `${tileKey(livery, "")}|${livery.width}|${livery.spacing}|${livery.offset}|${livery.along}|${livery.angle}`;
     let byDesign = patterned.get(origin.design);
     if (byDesign === undefined) {
         byDesign = new Map();
@@ -856,7 +856,7 @@ function wornContext(
         `${colour}|${colours.hull}${colours.trim}${colours.pivot}${colours.highlight}|${level}|${burnt}|${level > 0 ? seed : ""}|` +
         (pattern === undefined
             ? ""
-            : `${tileKey(pattern, "")}|${pattern.size}|${pattern.spacing}|${pattern.offset}|${pattern.lateral}|${pattern.angle}`);
+            : `${tileKey(pattern, "")}|${pattern.width}|${pattern.spacing}|${pattern.offset}|${pattern.along}|${pattern.angle}`);
     let byDesign = wornContexts.get(origin.design);
     if (byDesign === undefined) {
         byDesign = new Map();
