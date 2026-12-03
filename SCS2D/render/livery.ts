@@ -13,11 +13,11 @@ export const TILE = 64;
 /** Pixels a chevron's stripe is wide on its tile. */
 const CHEVRON_WIDTH = 16;
 /**
- * How far a single chevron's arms reach either side of its point, in radii:
- * past the hull with its point moved a radius along (`Livery.lateral`) from a
- * grid origin up to a radius off the centre of mass.
+ * How far a single chevron's arms reach either side of its point, metres:
+ * past most hulls, with its point moved along them (`Livery.along`). Past the
+ * tallest tile (`TALLEST`), the chevron repeats.
  */
-const SINGLE_REACH = 3;
+const SINGLE_REACH = 400;
 /** The tallest a single chevron's tile grows, pixels: its reach at the thinnest stripes. */
 const TALLEST = 16384;
 
@@ -32,11 +32,10 @@ interface TileShape {
 function shapeOf(livery: Livery): TileShape {
     if (livery.pattern !== "chevrons") return { width: TILE, height: TILE, perWidth: TILE / livery.spacing, middle: 0 };
     const width = Math.max(2, Math.round(CHEVRON_WIDTH * livery.spacing));
-    // A radius is 1 / size stripe widths.
     const height =
         livery.points > 0
             ? Math.max(2, Math.round(CHEVRON_WIDTH * livery.points))
-            : Math.min(TALLEST, Math.round((2 * SINGLE_REACH * CHEVRON_WIDTH) / livery.size));
+            : Math.min(TALLEST, Math.round((2 * SINGLE_REACH * CHEVRON_WIDTH) / livery.width));
     return { width, height, perWidth: CHEVRON_WIDTH, middle: livery.points > 0 ? 0 : height / 2 };
 }
 
@@ -137,8 +136,8 @@ export interface Affine {
 
 /**
  * From a tile's pixels to module `m`'s own frame: the tile laid in the frame
- * of the design `m` was built in, a stripe `size` of that design's radius
- * across and a period `spacing` stripes, turned by the livery's angle about
+ * of the design `m` was built in, a stripe `width` metres across and a
+ * period `spacing` stripes, turned by the livery's angle about
  * the blueprint's own origin, the editor's grid, rather than its centre of
  * mass, so a part changed elsewhere leaves it where it was; then moved by its
  * offset across and its lateral along. A piece cut from a ship keeps the
@@ -149,13 +148,13 @@ export function patternTransform(livery: Livery, design: ShipDesign, m: number):
     const built = origin.design;
     const module = built.modules[origin.module]!;
     const shape = shapeOf(livery);
-    const s = (livery.size * built.radius) / shape.perWidth;
+    const s = livery.width / shape.perWidth;
     const period = shape.width * s;
     // Tile pixels to the blueprint's frame: scaled, moved along the stripes' normal and its run, turned.
     const ca = Math.cos(livery.angle);
     const sa = Math.sin(livery.angle);
     const along = livery.offset * period;
-    const down = livery.lateral * built.radius - shape.middle * s;
+    const down = livery.along - shape.middle * s;
     const shiftX = along * ca - down * sa;
     const shiftY = along * sa + down * ca;
     // Then to the module's frame: the blueprint's origin is less the centre of mass in the design's, then back from

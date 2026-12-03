@@ -25,7 +25,7 @@ export function landings(
     home: (k: number) => boolean,
     limit: number,
     stopped?: Stillness,
-): { landed: string[]; bumps: number; rams: number; crashes: number; crippledCrashes: number } {
+): { landed: Record<number, string>; bumps: number; rams: number; crashes: number; crippledCrashes: number } {
     const bodies = run.world.bodies;
     const at: (number | null)[] = fighters.map(() => null);
     const stuck: (number | null)[] = fighters.map(() => null);
@@ -64,7 +64,10 @@ export function landings(
     }
     const seconds = (t: number): string => `${(t / 60).toFixed(2)} s`;
     return {
-        landed: at.map((t, k) => (t !== null ? seconds(t) : stuck[k] !== null ? `stopped at ${seconds(stuck[k]!)}` : `not by ${limit} s`)),
+        // Keyed by fighter, so a diff pairs each fighter's old result with its new one.
+        landed: Object.fromEntries(
+            at.map((t, k) => [k, t !== null ? seconds(t) : stuck[k] !== null ? `stopped at ${seconds(stuck[k]!)}` : `not by ${limit} s`]),
+        ),
         bumps: run.contactGrades.bumps,
         rams: run.contactGrades.rams,
         crashes: run.contactGrades.crashes,

@@ -20,6 +20,8 @@ export interface ViewSettings {
     speed: number;
     /** Whether Auto picks the speed (`autoSpeed.ts`); false where left out. */
     auto?: boolean;
+    /** Whether big blasts on the selected ship shake the view (`render/drama.ts`); true where left out. */
+    drama?: boolean;
 }
 
 const ARCS: readonly Arcs[] = ["none", "firing", "trigger"];
@@ -49,6 +51,7 @@ export function parseView(raw: string | null, defaults: ViewSettings): ViewSetti
         parts: partsOf(kept.parts, defaults.parts ?? ALL_PARTS),
         speed: typeof kept.speed === "number" && kept.speed > 0 ? kept.speed : defaults.speed,
         auto: typeof kept.auto === "boolean" ? kept.auto : (defaults.auto ?? false),
+        drama: typeof kept.drama === "boolean" ? kept.drama : (defaults.drama ?? true),
     };
 }
 

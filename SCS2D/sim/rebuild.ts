@@ -155,6 +155,7 @@ export function shellOf(spec: ModuleSpec, stats: ModuleStats, face: number, shar
             robots: 0,
             complexity: stats.complexity * share,
             controlRadius: 0,
+            massAlong: 0,
         },
     };
 }
