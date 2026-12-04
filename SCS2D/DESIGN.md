@@ -1589,7 +1589,9 @@ inside any one file is not contiguous.
   or exported. **What the enemy changed is said**, in two or three sentences against the fleet the player beat
   (`skirmish/enemyChange.ts`): the ships it fields, the modules it added and dropped, weapons first, how much armour it
   carries and whether it moved towards the bow or the stern, and the range it now fights from; as the answer is found, and
-  under each answer in the timeline. **Its numbers are the player's to set**, on a setup screen like the evolution page's before
+  under each answer in the timeline. **Each try is said against the last on its round** (`skirmish/tryOutcome.ts`): how much longer it
+  lasted, how much of the enemy fleet it knocked out by mass, and whether it lost the same ship first, with the best try so far
+  where that was another and what changed in the player's fleet between them; under the result, and under each try in the timeline. **Its numbers are the player's to set**, on a setup screen like the evolution page's before
   a skirmish starts: the round's quiet time, time cap, gap and starting speeds, the answer's mutants,
   matches, match length, growth and the margin it must win by, and the ship, fleet and doctrine mutation odds the enemy is bred with,
   remembered for the next skirmish, kept with this one so it is played out under those it started with,

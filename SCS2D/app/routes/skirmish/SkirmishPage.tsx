@@ -18,7 +18,8 @@ import { useOrderState } from "~/features/orders/orderState";
 import { ArenaPicture } from "~/features/skirmish/ArenaPicture";
 import { BudgetTable } from "~/features/skirmish/BudgetTable";
 import { describeArena, destinationById } from "~/skirmish/destinations";
-import { enemyChanges, meanRadius } from "~/skirmish/enemyChange";
+import { enemyChanges, fleetChanges, meanRadius } from "~/skirmish/enemyChange";
+import { bestBefore, compareBest, compareTries, FirstOut, measureTry, tryBefore } from "~/skirmish/tryOutcome";
 import { enemyTitle, lineName } from "~/skirmish/lineage";
 import { DestinationPick } from "~/features/skirmish/DestinationPick";
 import { EarnedCard } from "~/features/skirmish/EarnedCard";
@@ -330,6 +331,11 @@ const NameField = styled.label`
     }
 `;
 
+const Compared = styled.p`
+    margin: 0.2rem 0 0.3rem !important;
+    color: var(--colour-muted);
+`;
+
 const Outcome = styled.p`
     margin: 0.8rem 0 0.3rem !important;
     font-size: 15px;
@@ -459,6 +465,7 @@ export function SkirmishPage() {
     const battle = useRef<CustomBattle | null>(null);
     const activity = useRef(new Activity(2));
     const decision = useRef<Decision | null>(null);
+    const firstOut = useRef(new FirstOut(0));
     const mode = useRef<Mode>("round");
     /** Where Back to the round goes from a match watched again. */
     const resume = useRef<(() => void) | null>(null);
@@ -543,6 +550,7 @@ export function SkirmishPage() {
         setRoundOver(false);
         undecided();
         activity.current = new Activity(2, settingsOf(current).timeCap, settingsOf(current).quietTime);
+        firstOut.current = new FirstOut(0);
         const fits = canFight(current);
         setFightable(fits);
         if (fits) {
@@ -674,6 +682,7 @@ export function SkirmishPage() {
             enemy: current.enemy,
             ...(given.length === 0 ? {} : { orders: writeLog(given) }),
             ...(current.picked === undefined ? {} : { card: current.picked }),
+            ...(battle.current === null ? {} : { outcome: measureTry(battle.current, result.time, current.enemy, firstOut.current.name) }),
         });
         setRoundOver(true);
         const at = `at ${result.time.toFixed(0)} s${given.length === 0 ? "" : ", with orders"}`;
@@ -707,6 +716,8 @@ export function SkirmishPage() {
 
     // Every step: has the battle on the view been decided?
     const stepped = (steppedBattle: Battle): void => {
+        if (mode.current === "round" && decision.current === null && steppedBattle === battle.current)
+            firstOut.current.observe(battle.current);
         if (decision.current !== null || skirmishes.skirmish === null || steppedBattle !== battle.current) return;
         // The decision rule has seen the step already, as the view's watcher.
         const result = activity.current.decided;
@@ -948,6 +959,22 @@ export function SkirmishPage() {
             exportFleet={(fleet) => download(`${fleet.name}.fleet.json`, `${JSON.stringify(serialiseFleet(fleet), null, 2)}\n`)}
         />
     );
+    // The try just decided against the one before it on this round, and what changed in the fleet between them.
+    const tryComparison = (() => {
+        const rows = history.rows;
+        const now = rows.length - 1;
+        const last = rows[now];
+        if (last === undefined || last.kind !== "try") return null;
+        const before = tryBefore(rows, now);
+        if (before === null) return null;
+        const said = [compareTries(last, before), compareBest(last, before, bestBefore(rows, now))];
+        const was = fleetOf(history, before.player);
+        const is = fleetOf(history, last.player);
+        const enemy = fleetOf(history, last.enemy);
+        if (was !== null && is !== null && enemy !== null && before.player !== last.player)
+            said.push(...fleetChanges(was, is, meanRadius(enemy), "Since then, your fleet"));
+        return said.filter((sentence) => sentence !== null).join(" ") || null;
+    })();
     const latest = answering.latest;
     const found = answering.latest?.found ?? null;
     const answerText =
@@ -1340,6 +1367,7 @@ export function SkirmishPage() {
                             <Outcome id="outcome" className={outcome.kind}>
                                 {outcome.text}
                             </Outcome>
+                            {roundOver && !replaying && tryComparison !== null && <Compared id="tryComparison">{tryComparison}</Compared>}
                             {answeringNow && (
                                 <div id="answering">
                                     {skirmish.ways !== undefined ? (
