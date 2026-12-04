@@ -18,6 +18,7 @@ const ARCS: readonly (readonly [Arcs, string])[] = [
     ["none", "none"],
     ["firing", "where each gun can point"],
     ["trigger", "where each will fire"],
+    ["threat", "where enemy guns can reach"],
 ];
 
 /** A battle view's arcs, shot colours, fleet strips and a selected ship's arrows, as its page's menu sets them. */
@@ -56,6 +57,10 @@ export function LookFields({ view }: { readonly view: BattleView }) {
                     onChange={(event) => change({ strips: event.target.checked })}
                 />
                 Each side&apos;s ships down the edges (T)
+            </label>
+            <label>
+                <input id="lookDrama" type="checkbox" checked={look.drama} onChange={(event) => change({ drama: event.target.checked })} />
+                Shake the view for big blasts on the selected ship
             </label>
             <fieldset>
                 <legend>A selected ship&apos;s arrows, shown apart from everything else</legend>

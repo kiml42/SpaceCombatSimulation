@@ -6,10 +6,10 @@
     "base": "#9d948e",
     "highlight": "#c96d63",
     "pattern": "stripes",
-    "size": 0.02,
+    "width": 0.5,
     "spacing": 3.8,
     "offset": 0,
-    "lateral": 0,
+    "along": 0,
     "angle": -58.99999999999999,
     "chevron": 45,
     "points": 0

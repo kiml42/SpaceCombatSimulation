@@ -69,5 +69,8 @@ describe("the arcs drawn", () => {
         expect(nextArcs("none")).toBe("firing");
         expect(nextArcs("firing")).toBe("trigger");
         expect(nextArcs("trigger")).toBe("none");
+        // A battle steps on to the threat; the editors, which have no enemy, do not.
+        expect(nextArcs("trigger", true)).toBe("threat");
+        expect(nextArcs("threat", true)).toBe("none");
     });
 });
