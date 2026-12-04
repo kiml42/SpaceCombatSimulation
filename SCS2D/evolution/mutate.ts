@@ -2896,6 +2896,14 @@ function addModule(draft: Draft, rng: Rng, bounds: MutationLimits, scale: Scale,
     if (anchors.length === 0) return null;
 
     const firstAnchor = rng.nextInt(anchors.length);
+    // A copy of what does not point may go anywhere on the hull its original is part of, not only beside it.
+    if (copy && rng.nextFloat() < COPY_ELSEWHERE) {
+        const source = anchors[firstAnchor]!;
+        if (!points(source.spec.kind)) {
+            const moved = copyElsewhere(source, anchors, rng);
+            if (moved !== null) return moved;
+        }
+    }
     for (let a = 0; a < anchors.length; a++) {
         const anchor = anchors[(firstAnchor + a) % anchors.length]!;
         const neighbours = anchor.list.placements.filter(
@@ -2932,6 +2940,62 @@ function addModule(draft: Draft, rng: Rng, bounds: MutationLimits, scale: Scale,
                     `${copy ? `copied onto` : `a ${kind} added${shaped} to`} its ${faceName(face)} face`
                 );
             }
+        }
+    }
+    return null;
+}
+
+/** How often a copy is put somewhere else on the hull rather than beside its original. */
+const COPY_ELSEWHERE = 0.5;
+
+/**
+ * A copy of `source` on a face of another module of its list, chosen at random:
+ * its proportions kept, its length out from the face, as a new module lies.
+ * Null if no face of any of them has room for it.
+ */
+function copyElsewhere(
+    source: { list: PlacementList; spec: ModuleSpec; index: number },
+    anchors: readonly { list: PlacementList; spec: ModuleSpec; index: number }[],
+    rng: Rng,
+): string | null {
+    const hosts = anchors.filter((anchor) => anchor.list === source.list && anchor.spec !== source.spec);
+    if (hosts.length === 0) return null;
+    const neighbours = source.list.placements.filter((placement): placement is ModuleSpec => !isInstance(placement));
+    const { notes: _notes, ...same } = source.spec;
+    const out = source.spec.length;
+    const across = source.spec.width;
+    const first = rng.nextInt(hosts.length);
+    for (let h = 0; h < hosts.length; h++) {
+        const host = hosts[(first + h) % hosts.length]!.spec;
+        const angle = host.angle ?? 0;
+        const turn = rng.nextInt(4);
+        for (let k = 0; k < 4; k++) {
+            const face = (turn + k) % 4;
+            // Not on an engine's bell or in front of a gun's muzzle.
+            if (face === 0 && points(host.kind)) continue;
+            const endOn = face % 2 === 0;
+            const span = endOn ? host.width : host.length;
+            if (across > span) continue;
+            const normal = angle + (face * PI) / 2;
+            const nx = cos(normal);
+            const ny = sin(normal);
+            const centre = blockCentre(host);
+            const reach = (endOn ? host.length : host.width) / 2;
+            const along = (rng.nextFloat() - 0.5) * (span - across);
+            const fx = centre.x + nx * reach - ny * along;
+            const fy = centre.y + ny * reach + nx * along;
+            const added: ModuleSpec = {
+                ...same,
+                x: tidy(fx + (nx * out) / 2, 6),
+                y: tidy(fy + (ny * out) / 2, 6),
+                angle: normal,
+                length: out,
+                width: across,
+            };
+            if (neighbours.some((neighbour) => modulesOverlap(added, neighbour) || inFlame(added, neighbour))) continue;
+            source.list.placements.push(added);
+            const article = /^[aeiou]/.test(host.kind) ? "an" : "a";
+            return `${source.list.label}[${source.index}] ${source.spec.kind}: copied onto the ${faceName(face)} face of ${article} ${host.kind}`;
         }
     }
     return null;

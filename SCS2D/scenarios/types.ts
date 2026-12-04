@@ -75,6 +75,8 @@ export interface Battle {
     ramming: Int32Array;
     /** Cumulative pieces broken off hulls, which is how severing shows up. */
     totalSevered: number;
+    /** Cumulative warheads gone off from damage rather than fired. */
+    totalCookOffs: number;
     /** Pairs of bodies a slow ragged contact has hooked into one. */
     totalWelded: number;
     /** Wreckage the world stopped tracking, as pieces let go. */

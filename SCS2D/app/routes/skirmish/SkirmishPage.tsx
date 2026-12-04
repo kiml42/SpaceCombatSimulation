@@ -19,6 +19,8 @@ import { ArenaPicture } from "~/features/skirmish/ArenaPicture";
 import { Debrief } from "~/features/skirmish/Debrief";
 import { BudgetTable } from "~/features/skirmish/BudgetTable";
 import { describeArena, destinationById } from "~/skirmish/destinations";
+import { enemyChanges, meanRadius } from "~/skirmish/enemyChange";
+import { enemyTitle, lineName } from "~/skirmish/lineage";
 import { DestinationPick } from "~/features/skirmish/DestinationPick";
 import { EarnedCard } from "~/features/skirmish/EarnedCard";
 import { EvolveButton, EvolveDoctrine } from "~/features/skirmish/EvolveDoctrine";
@@ -45,7 +47,7 @@ import { Activity, mostRelevant, standings, type Decision, type ShipStanding } f
 import { ableLine, outLine, quietLine } from "./standingText";
 import { Unarmed } from "~/sim/index";
 import { GunTally, type Debrief as DebriefReport } from "~/scenarios/debrief";
-import { EMPTY_HISTORY, parseHistory, type History, type WrittenLog } from "~/scenarios/history";
+import { EMPTY_HISTORY, fleetOf, parseHistory, type History, type WrittenLog } from "~/scenarios/history";
 import {
     billOfFleet,
     canFight,
@@ -94,7 +96,7 @@ import { SETTINGS_KEY } from "./skirmishFields";
 import { Timeline } from "./Timeline";
 
 const PAGE = "skirmish";
-const DEFAULTS: ViewSettings = { arcs: "none", teamShots: false, strips: true, speed: 1, auto: true };
+const DEFAULTS: ViewSettings = { arcs: "threat", teamShots: false, strips: true, speed: 1, auto: true };
 const NOTES = [
     "You are blue.",
     "Once both sides have fired, a side that has not fired, hit or closed in to ram for the round's quiet time is out of the battle; one with nothing left armed is out at once.",
@@ -824,7 +826,13 @@ export function SkirmishPage() {
         const counts = tally(now, 2);
         return JSON.stringify(
             now.start.map((start, i) => ({
-                name: i === 0 ? "You" : (now.setup.fleets[i]?.name ?? "Enemy"),
+                // The line's latest is what a round and its answer fight; a candidate or an old match keeps its fleet's name.
+                name:
+                    i === 0
+                        ? "You"
+                        : mode.current === "round" || mode.current === "answer"
+                          ? enemyTitle(skirmish.line ?? lineName(history.rows[0]?.seed ?? skirmish.seed), history.enemyVersion)
+                          : (now.setup.fleets[i]?.name ?? "Enemy"),
                 colour: teamColour(i, sidesOf(now.liveries)),
                 ships: `${counts[i]!.ships}/${start.ships} ships · ${counts[i]!.armed} armed · ${Math.round(start.mass > 0 ? (1 - counts[i]!.mass / start.mass) * 100 : 0)}% of mass lost`,
             })),
@@ -939,6 +947,7 @@ export function SkirmishPage() {
     const timeline = (
         <Timeline
             history={history}
+            {...(skirmish?.line === undefined ? {} : { line: skirmish.line })}
             leading={leading}
             wide={wideHistory}
             watch={(row, player, enemy) => replay(row.round, row.seed, player, enemy, row.orders)}
@@ -958,6 +967,11 @@ export function SkirmishPage() {
             : latest === null
               ? "Wait while the enemy evolves an answer: fighting the first generation of mutants…"
               : `Generation ${latest.generation}: the best enemy so far won ${latest.wins} of its ${latest.seeds} matches. It holds ${latest.cards.length} upgrade ${latest.cards.length === 1 ? "card" : "cards"}.`;
+    // What the answer changed from the enemy the player beat: the last one fought, since the search moves `skirmish.enemy` on.
+    const beaten = found === null ? undefined : [...history.rows].reverse().find((row) => row.kind === "try");
+    const was = beaten === undefined ? null : fleetOf(history, beaten.enemy);
+    const changes =
+        was === null || found === null || skirmish === null ? null : enemyChanges(was, found, meanRadius(skirmish.player)).join(" ");
     const toggleWatching = (): void => {
         setWatching(!watching);
         // `watching` is still the old value here, so the new one is passed on.
@@ -1130,6 +1144,7 @@ export function SkirmishPage() {
                                             fought={answering.fought}
                                         />
                                     )}
+                                    {changes !== null && <p id="enemyChanges">{changes}</p>}
                                     {headedTo !== null && skirmish !== null && (
                                         <p id="headedTo">
                                             Next round: <b>{headedTo.name}</b>. {describeArena(settingsOf(skirmish))}.
