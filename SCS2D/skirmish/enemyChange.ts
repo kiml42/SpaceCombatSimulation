@@ -100,6 +100,11 @@ export function distance(metres: number): string {
 
 /** What changed from `before` to `after`, the enemy's answer, as sentences; ranges against ships of `targetRadius`. */
 export function enemyChanges(before: Fleet, after: Fleet, targetRadius: number): string[] {
+    return fleetChanges(before, after, targetRadius, "The enemy");
+}
+
+/** What changed from `before` to `after`, as sentences starting with `subject` and going on with "It". */
+export function fleetChanges(before: Fleet, after: Fleet, targetRadius: number, subject: string): string[] {
     const was = summarise(before, targetRadius);
     const now = summarise(after, targetRadius);
     const said: string[] = [];
@@ -138,8 +143,8 @@ export function enemyChanges(before: Fleet, after: Fleet, targetRadius: number):
         );
     }
 
-    if (said.length === 0) return ["The enemy has changed only in small ways."];
-    return said.map((part, i) => `${i === 0 ? "The enemy" : "It"} ${part}.`);
+    if (said.length === 0) return [`${subject} has changed only in small ways.`];
+    return said.map((part, i) => `${i === 0 ? subject : "It"} ${part}.`);
 }
 
 /** The mean radius of a fleet's ships, metres: what the enemy's ranges are reckoned against. */

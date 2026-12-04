@@ -31,6 +31,18 @@ export interface MatchRow {
     readonly orders?: WrittenLog;
     /** The upgrade card, by id, the player picked before a try, or the enemy drew after a generation. */
     readonly card?: string;
+    /** How a try went, as it was decided; absent on other matches, and on tries from before it was kept. */
+    readonly outcome?: TryOutcome;
+}
+
+/** How a try went, to say it against the one before. */
+export interface TryOutcome {
+    /** When it was decided, s. */
+    readonly lasted: number;
+    /** How much of the enemy fleet it knocked out, by mass, 0 to 1. */
+    readonly damage: number;
+    /** The design of the player's first ship out of the fight; absent where none went. */
+    readonly firstLost?: string;
 }
 
 /** A log of orders as a file or a link writes it (`writeLog`). */
@@ -77,6 +89,7 @@ export interface Played {
     readonly generation?: number;
     readonly orders?: WrittenLog;
     readonly card?: string;
+    readonly outcome?: TryOutcome;
 }
 
 /**
@@ -107,6 +120,7 @@ export function record(history: History, match: Played): History {
         enemyShips: expandFleet(match.enemy).length,
         ...(match.orders === undefined ? {} : { orders: match.orders }),
         ...(match.card === undefined ? {} : { card: match.card }),
+        ...(match.outcome === undefined ? {} : { outcome: match.outcome }),
     };
     return {
         fleets: { ...history.fleets, [player]: playerFile, [enemy]: enemyFile },
