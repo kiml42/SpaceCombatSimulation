@@ -18,6 +18,7 @@ import { useOrderState } from "~/features/orders/orderState";
 import { ArenaPicture } from "~/features/skirmish/ArenaPicture";
 import { BudgetTable } from "~/features/skirmish/BudgetTable";
 import { describeArena, destinationById } from "~/skirmish/destinations";
+import { enemyChanges, meanRadius } from "~/skirmish/enemyChange";
 import { enemyTitle, lineName } from "~/skirmish/lineage";
 import { DestinationPick } from "~/features/skirmish/DestinationPick";
 import { EarnedCard } from "~/features/skirmish/EarnedCard";
@@ -44,7 +45,7 @@ import { lightOf, lit, roundLight } from "~/scenarios/lights";
 import { Activity, mostRelevant, standings, type Decision, type ShipStanding } from "~/scenarios/decision";
 import { ableLine, outLine, quietLine } from "./standingText";
 import { Unarmed } from "~/sim/index";
-import { EMPTY_HISTORY, parseHistory, type History, type WrittenLog } from "~/scenarios/history";
+import { EMPTY_HISTORY, fleetOf, parseHistory, type History, type WrittenLog } from "~/scenarios/history";
 import {
     billOfFleet,
     canFight,
@@ -955,6 +956,11 @@ export function SkirmishPage() {
             : latest === null
               ? "Wait while the enemy evolves an answer: fighting the first generation of mutants…"
               : `Generation ${latest.generation}: the best enemy so far won ${latest.wins} of its ${latest.seeds} matches. It holds ${latest.cards.length} upgrade ${latest.cards.length === 1 ? "card" : "cards"}.`;
+    // What the answer changed from the enemy the player beat: the last one fought, since the search moves `skirmish.enemy` on.
+    const beaten = found === null ? undefined : [...history.rows].reverse().find((row) => row.kind === "try");
+    const was = beaten === undefined ? null : fleetOf(history, beaten.enemy);
+    const changes =
+        was === null || found === null || skirmish === null ? null : enemyChanges(was, found, meanRadius(skirmish.player)).join(" ");
     const toggleWatching = (): void => {
         setWatching(!watching);
         // `watching` is still the old value here, so the new one is passed on.
@@ -1127,6 +1133,7 @@ export function SkirmishPage() {
                                             fought={answering.fought}
                                         />
                                     )}
+                                    {changes !== null && <p id="enemyChanges">{changes}</p>}
                                     {headedTo !== null && skirmish !== null && (
                                         <p id="headedTo">
                                             Next round: <b>{headedTo.name}</b>. {describeArena(settingsOf(skirmish))}.

@@ -1586,7 +1586,10 @@ inside any one file is not contiguous.
   not counted as more than whole. A timeline
   lists every match, newest first, each side drawn as the evolution page draws a combatant, the player's
   side stamped victory, defeat or draw, runs one side lost folded away, and any match can be watched again or either fleet saved
-  or exported. **Its numbers are the player's to set**, on a setup screen like the evolution page's before
+  or exported. **What the enemy changed is said**, in two or three sentences against the fleet the player beat
+  (`skirmish/enemyChange.ts`): the ships it fields, the modules it added and dropped, weapons first, how much armour it
+  carries and whether it moved towards the bow or the stern, and the range it now fights from; as the answer is found, and
+  under each answer in the timeline. **Its numbers are the player's to set**, on a setup screen like the evolution page's before
   a skirmish starts: the round's quiet time, time cap, gap and starting speeds, the answer's mutants,
   matches, match length, growth and the margin it must win by, and the ship, fleet and doctrine mutation odds the enemy is bred with,
   remembered for the next skirmish, kept with this one so it is played out under those it started with,
