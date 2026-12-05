@@ -310,12 +310,27 @@ const GAUGE_MOST_INSET = 0.3;
 /** A store's gauge: its whole capacity in this, and what it holds over it. */
 const FUEL_TRACK = "#1a1d22";
 /**
- * What a store holds, in its cost's colour (`RESOURCE_COLOURS`).
+ * What a store holds, in its cost's colour (`RESOURCE_COLOURS`), taken this
+ * far towards its track: flat colour on a lit, shaded hull reads as glowing.
  */
-const FUEL = RESOURCE_COLOURS.fuel;
-const METAL = RESOURCE_COLOURS.metal;
+const GAUGE_DIM = 0.3;
+/** Metal further, being grey: dimmed as little as the others it reads as bare light. */
+const METAL_DIM = 0.45;
+const FUEL = towardsTrack(RESOURCE_COLOURS.fuel, GAUGE_DIM);
+const METAL = towardsTrack(RESOURCE_COLOURS.metal, METAL_DIM);
 /** Charge, the third store: electric violet, the other hue the sides leave free. */
-const CHARGE = "#9b7bff";
+const CHARGE = towardsTrack("#9b7bff", GAUGE_DIM);
+
+/** `colour` taken `share` of the way to the gauges' track, as `#rrggbb`. */
+function towardsTrack(colour: string, share: number): string {
+    const from = rgba(colour);
+    const to = rgba(FUEL_TRACK);
+    const byte = (k: number): string =>
+        Math.round(from[k]! + (to[k]! - from[k]!) * share)
+            .toString(16)
+            .padStart(2, "0");
+    return `#${byte(0)}${byte(1)}${byte(2)}`;
+}
 /** How much of a generator's smaller side its disc is drawn across. */
 const GENERATOR_DISC = 0.55;
 
@@ -4437,11 +4452,11 @@ function drawFlashes(ctx: CanvasRenderingContext2D, snapshot: Snapshot, flashes:
         if (core === null) continue;
         const age = flashes.age[i]!;
         const lifetime = flashes.lifetime[i]!;
-        // Centred on now, as a round's is, and reaching back half a step past the
-        // flash's birth at full brightness: so a burst's flash is brightest where
-        // its fragments' streaks cross.
-        const opened = age - dt * 0.5;
-        const closed = min(lifetime, age + dt * 0.5);
+        // Ending now, as a round's does. Before its birth it is as it was born, so
+        // a newborn flash is drawn whole and a burst's is brightest where its
+        // fragments' streaks start.
+        const opened = age - dt;
+        const closed = min(lifetime, age);
         const exposure = closed - opened;
         // A picture with no step, as the editor's, is an instant rather than an exposure.
         if (dt > 0 ? !(exposure > 0) : !(age < lifetime)) continue;
@@ -4510,7 +4525,7 @@ function drawFlashes(ctx: CanvasRenderingContext2D, snapshot: Snapshot, flashes:
         for (let k = 0; k < n; k++) {
             const u = n === 1 ? 0.5 : (k + 0.5) / n;
             const weight = (n === 1 ? 1 : shutterWeight(u)) / (total * overlapping);
-            const t = opened + u * exposure;
+            const t = max(0, opened + u * exposure);
             const fade = flashFade(t, lifetime);
             if (fade <= 0 || weight <= 0) continue;
             const ahead = t - age;
@@ -4892,7 +4907,7 @@ function drawWedge(
 }
 
 /**
- * Draw a sprite over the stretch a round crosses in a step centred on now: from
+ * Draw a sprite over the stretch a round crossed in the step ending now: from
  * `(x0, y0)` to `(x1, y1)`, `width` across, and half a width further at either
  * end for the round's own size.
  */

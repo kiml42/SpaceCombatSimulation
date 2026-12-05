@@ -431,7 +431,8 @@ inside any one file is not contiguous.
   **Ships breed.** A blueprint is mutated into another: the numbers in its modules, the numbers in its
   doctrine, and its shape — a module added, copied onto a free face, or taken off. An engine or hull weapon
   is copied as the same thing again beside it, the same way round, so a copy never sits in its flame or line
-  of fire. **Thrusters arrive in groups**: with a chance of their own, rolled again after each, small engines
+  of fire; anything else is copied half the time onto a face of its original, and half onto a free face of any
+  other module of its hull, clear of bells, muzzles and flames. **Thrusters arrive in groups**: with a chance of their own, rolled again after each, small engines
   are bolted facing out onto free faces (`addThrusters`), since one engine alone mostly spins a ship and so
   is rarely kept long enough for a second to join it. The chance halves for every four engines the ship
   already has, so a ship short of them gains several and a line's engines grow only with its age's logarithm. What decides whether a
@@ -1585,7 +1586,12 @@ inside any one file is not contiguous.
   not counted as more than whole. A timeline
   lists every match, newest first, each side drawn as the evolution page draws a combatant, the player's
   side stamped victory, defeat or draw, runs one side lost folded away, and any match can be watched again or either fleet saved
-  or exported. **Its numbers are the player's to set**, on a setup screen like the evolution page's before
+  or exported. **What the enemy changed is said**, in two or three sentences against the fleet the player beat
+  (`skirmish/enemyChange.ts`): the ships it fields, the modules it added and dropped, weapons first, how much armour it
+  carries and whether it moved towards the bow or the stern, and the range it now fights from; as the answer is found, and
+  under each answer in the timeline. **Each try is said against the last on its round** (`skirmish/tryOutcome.ts`): how much longer it
+  lasted, how much of the enemy fleet it knocked out by mass, and whether it lost the same ship first, with the best try so far
+  where that was another and what changed in the player's fleet between them; under the result, and under each try in the timeline. **Its numbers are the player's to set**, on a setup screen like the evolution page's before
   a skirmish starts: the round's quiet time, time cap, gap and starting speeds, the answer's mutants,
   matches, match length, growth and the margin it must win by, and the ship, fleet and doctrine mutation odds the enemy is bred with,
   remembered for the next skirmish, kept with this one so it is played out under those it started with,
@@ -2489,6 +2495,10 @@ SCS2D/
       stays the one description of what things look like. Where WebGL is missing, Pixi falls back to its
       own Canvas2D renderer, without the lighting. The fleet strips down the battle's edges are still drawn
       on a 2D canvas of their own (ROADMAP.md §8 step 17).
+    - **What moves is drawn as though photographed over the last step, ending at the moment drawn.**
+      Tracers and flashes are streaked over it now (`render/exposure.ts`), and so is anything given motion
+      blur later, solid objects included: a thing's leading edge is where the snapshot has it. Not centred
+      on the snapshot, since then a round about to hit lies over its target (DECISIONS.md 2026-12-04).
     - Procedural art means **adding a module type costs zero art**, and module variety _is_ the
       content. It also guarantees the picture matches the simulation, which matters when the picture
       is the instrument you read design failures from.
