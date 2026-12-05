@@ -1,7 +1,8 @@
 import { styled } from "@linaria/react";
 import type { EditorDocument } from "~/editor/document";
 import { buildTime, designStats, megajoules, megawatts, type Envelopes } from "~/editor/stats";
-import { inReachDesign, moduleOutline, radiansToDegrees, type ShipDesign } from "~/sim/index";
+import { inReachDesign, moduleOutline, radiansToDegrees, type Fleet, type ShipDesign } from "~/sim/index";
+import { outlook } from "~/editor/outlook";
 import { numbers, reachWarnings } from "./shipFields";
 
 export const Figures = styled.table`
@@ -126,7 +127,16 @@ const More = styled.details`
 `;
 
 /** What the ship works out to, the figures a design is judged by first and the rest folded away. */
-export function ShipStats({ doc, envelope }: { readonly doc: EditorDocument; readonly envelope: Envelopes | null }) {
+export function ShipStats({
+    doc,
+    envelope,
+    against = null,
+}: {
+    readonly doc: EditorDocument;
+    readonly envelope: Envelopes | null;
+    /** The skirmish's enemy, and how far apart a round sets the fleets out, m: what to predict against. */
+    readonly against?: { readonly enemy: Fleet; readonly range: number } | null;
+}) {
     const design = doc.view.design;
     if (design === null || envelope === null) {
         return (
@@ -161,6 +171,23 @@ export function ShipStats({ doc, envelope }: { readonly doc: EditorDocument; rea
         ["Accel F / A", `${numbers(s.accelFore, 2)} / ${numbers(s.accelAft, 2)} m/s²`],
         ["Accel P / S", `${numbers(s.accelPort, 2)} / ${numbers(s.accelStarboard, 2)} m/s²`],
     ];
+    if (against !== null) {
+        // Rough, from formulas, with the enemy standing still: for the next battle to confirm or overturn.
+        const seen = outlook(design, s.accelFore, against.enemy, against.range);
+        const by = seen.reach - seen.enemyReach;
+        main.push(
+            [
+                `Reach vs ${against.enemy.name}`,
+                Math.abs(by) < 1
+                    ? "the same as its longest"
+                    : `${numbers(Math.abs(by), 0)} m ${by > 0 ? "further" : "shorter"} than its longest`,
+            ],
+            [
+                "Closes to its band",
+                seen.closes === null ? "cannot" : `in about ${numbers(seen.closes, 0)} s, to ${numbers(seen.band, 0)} m`,
+            ],
+        );
+    }
     return (
         <Stats id="stats">
             <Rows rows={main} />
