@@ -91,7 +91,7 @@ describe("how a flash fades", () => {
 });
 
 describe("the store", () => {
-    it("keeps a flash until its life runs out", () => {
+    it("keeps a flash until a step after its life runs out", () => {
         const flashes = new Flashes();
         // A burst throws nothing, so is kept for its own light alone.
         flashes.add(10, 20, BURST_REFERENCE_ENERGY, IMPACT_BURST);
@@ -101,7 +101,10 @@ describe("the store", () => {
         expect(flashes.count).toBe(1);
         expect(flashes.age[0]).toBeCloseTo(BURST_FLASH_LIFETIME * 0.5, 9);
 
+        // That step's exposure still reaches back into its life.
         flashes.step(BURST_FLASH_LIFETIME);
+        expect(flashes.count).toBe(1);
+        flashes.step(1 / 60);
         expect(flashes.count).toBe(0);
     });
 
@@ -113,6 +116,7 @@ describe("the store", () => {
         expect(flashes.count).toBe(1);
         expect(flashFade(flashes.age[0]!, flashes.lifetime[0]!)).toBe(0);
         flashes.step(METAL_LIFE);
+        flashes.step(1 / 60);
         expect(flashes.count).toBe(0);
     });
 
@@ -133,6 +137,7 @@ describe("the store", () => {
         flashes.add(2, 2, FLASH_REFERENCE_ENERGY, IMPACT_COLLISION);
         flashes.add(3, 3, FLASH_REFERENCE_ENERGY, IMPACT_MUZZLE);
         flashes.step(MUZZLE_FLASH_LIFETIME + 1e-9);
+        flashes.step(1 / 60);
         expect(flashes.count).toBe(1);
         expect(flashes.x[0]).toBe(2);
     });
@@ -190,6 +195,7 @@ describe("riding the hull it went off against", () => {
         flashes.add(1, 1, FLASH_REFERENCE_ENERGY, IMPACT_MUZZLE, 7, 1, 2);
         flashes.add(2, 2, FLASH_REFERENCE_ENERGY, IMPACT_COLLISION, 9, 3, 4);
         flashes.step(MUZZLE_FLASH_LIFETIME + 1e-9);
+        flashes.step(1 / 60);
         expect(flashes.count).toBe(1);
         expect(flashes.body[0]).toBe(9);
         expect(flashes.localX[0]).toBe(3);
@@ -211,6 +217,7 @@ describe("a burst", () => {
         flashes.add(0, 0, BURST_REFERENCE_ENERGY, 3);
         flashes.add(0, 0, FLASH_REFERENCE_ENERGY, 0);
         flashes.step(burstLifetime(BURST_REFERENCE_ENERGY) + 1e-9);
+        flashes.step(1 / 60);
         expect(flashes.count).toBe(1);
         expect(flashes.kind[0]).toBe(0);
     });
@@ -244,6 +251,7 @@ describe("a muzzle flash", () => {
         flashes.add(0, 0, FLASH_REFERENCE_ENERGY, IMPACT_ROUND);
         expect(flashes.radius[0]).toBeLessThan(flashes.radius[1]!);
         flashes.step(MUZZLE_FLASH_LIFETIME + 1e-9);
+        flashes.step(1 / 60);
         expect(flashes.count).toBe(1);
         expect(flashes.kind[0]).toBe(IMPACT_ROUND);
     });
@@ -281,6 +289,7 @@ describe("copying flashes", () => {
         for (let i = 0; i < 100; i++) flashes.add(i, 0, FLASH_REFERENCE_ENERGY, IMPACT_ROUND);
         const copy = flashes.copy();
         flashes.step(METAL_LIFE);
+        flashes.step(1 / 60);
         expect(flashes.count).toBe(0);
         expect(copy.count).toBe(100);
         expect(copy.x[99]).toBe(99);

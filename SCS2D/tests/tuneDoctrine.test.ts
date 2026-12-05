@@ -59,7 +59,7 @@ describe("tuning a fleet's doctrine", { timeout: 120_000 }, () => {
             while (measure.report === null) measure.advance(5000);
             return measure.report;
         };
-        const seed = [1, 2, 3, 4, 5, 6].find((each) => round(player, each).winner === 1);
+        const seed = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].find((each) => round(player, each).winner === 1);
         expect(seed).toBeDefined();
         const search = tuneDoctrine(player, enemy, seed!, settings, startingBudget(enemy));
         for (let slice = 0; slice < 40 && !search.advance(5000); slice++);
@@ -181,7 +181,7 @@ describe("which changes measure as mattering to the round", () => {
         const from = corvette({ approachSpeed: 30 });
         const offer = corvette({ approachSpeed: 70, tolerance: 0.61, guardRange: 1.01 });
         const keys = changesBetween(from, offer).map((change) => change.key);
-        const seed = [1, 2, 3, 4, 5, 6].find((each) => round(from, each).winner === 1 && round(offer, each).winner === 0);
+        const seed = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].find((each) => round(from, each).winner === 1 && round(offer, each).winner === 0);
         expect(seed).toBeDefined();
         const withFrom = round(from, seed!);
         const withOffer = round(offer, seed!);

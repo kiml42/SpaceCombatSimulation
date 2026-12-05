@@ -383,8 +383,8 @@ function flash(
     if (flashes.count === before) return;
     flashes.age[before] = t - at;
     flashes.born[before] = at;
-    // Kept for as long as what it throws off is flying, as a battle keeps it.
-    if (flashes.age[before]! >= flashes.kept[before]!) flashes.count = before;
+    // Kept for as long as what it throws off is flying, and a step on, as a battle keeps it.
+    if (flashes.age[before]! - STEP >= flashes.kept[before]!) flashes.count = before;
 }
 
 /** How long a leak's plume is drawn per √(kg/s), and how far it spreads by its end: `render/canvas2d.ts`'s, for laying the holes out. */
