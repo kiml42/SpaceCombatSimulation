@@ -1,6 +1,6 @@
 import type { ShipDesign } from "./blueprint.js";
 import { joints } from "./connectivity.js";
-import { abs, imul, length } from "./math.js";
+import { abs, cos, floor, imul, length, sin, sqrt } from "./math.js";
 import { moduleOutline, ROBOT_CHARGE, ROBOT_LOAD, ROBOT_MASS, ROBOT_REFILL_TIME, ROBOT_SPEED, robotSpeedOver } from "./modules.js";
 
 /**
@@ -226,11 +226,93 @@ export function pathTo(prev: Int32Array, dist: Float64Array, to: number): Int32A
     return path;
 }
 
-/** The length of the leg out of `path[leg]`, m. */
-export function legLength(design: ShipDesign, path: Int32Array, leg: number): number {
-    const a = design.modules[path[leg]!]!;
-    const b = design.modules[path[leg + 1]!]!;
-    return length(a.x - b.x, a.y - b.y);
+/** How much of a module's half sizes a robot's spot on it may lie out from its middle. */
+export const ROBOT_SPOT_SHARE = 0.6;
+/** How far from the straight way through a robot passing over a module strays, as a share of its spot there. */
+const ROBOT_PASS_SPREAD = 0.2;
+
+/** Where on the way a robot is, design frame, as `wayPoint` and its kind fill it. */
+export const spot = { x: 0, y: 0 };
+
+/**
+ * Robot `tag`'s own spot on module `m` of a design, from the module's middle,
+ * into `spot`: a low-discrepancy sequence by tag, so robots numbered together
+ * stand apart.
+ */
+export function spotOn(design: ShipDesign, m: number, tag: number): void {
+    const spec = design.modules[m]!.spec;
+    const u = (tag * 0.7548776662 + robotShare(m, 1)) % 1;
+    const v = (tag * 0.5698402911 + robotShare(m, 2)) % 1;
+    const corners = spec.vertices;
+    if (corners !== undefined) {
+        // A shaped module's box is not centred on it: one triangle of the fan
+        // from its middle, and a point within it, so the spot is on the matter.
+        const n = corners.length / 2;
+        const k = floor(u * n);
+        const f = u * n - k;
+        const reach = ROBOT_SPOT_SHARE * sqrt(v);
+        const j = (k + 1) % n;
+        const x = reach * ((1 - f) * corners[2 * k]! + f * corners[2 * j]!);
+        const y = reach * ((1 - f) * corners[2 * k + 1]! + f * corners[2 * j + 1]!);
+        const c = cos(spec.angle ?? 0);
+        const s = sin(spec.angle ?? 0);
+        spot.x = x * c - y * s;
+        spot.y = x * s + y * c;
+        return;
+    }
+    const along = (2 * u - 1) * ROBOT_SPOT_SHARE * 0.5 * spec.length;
+    const across = (2 * v - 1) * ROBOT_SPOT_SHARE * 0.5 * spec.width;
+    const angle = spec.angle ?? 0;
+    const c = cos(angle);
+    const s = sin(angle);
+    spot.x = along * c - across * s;
+    spot.y = along * s + across * c;
+}
+
+/**
+ * Where robot `tag` crosses module `path[j]`, which it only passes over on its
+ * way from `path[j - 1]` to `path[j + 1]`, from the module's middle, into
+ * `spot`: halfway between where it comes in and where it goes out, strayed
+ * from by a little of its own spot so a file of robots does not walk in one
+ * another's steps. False where either way across is not a face.
+ */
+export function passSpot(design: ShipDesign, path: Int32Array, j: number, tag: number): boolean {
+    const m = path[j]!;
+    const into = doorBetween(design, path[j - 1]!, m);
+    const out = doorBetween(design, m, path[j + 1]!);
+    if (into === null || out === null) return false;
+    spotOn(design, m, tag);
+    const module = design.modules[m]!;
+    spot.x = (into[0] + out[0]) / 2 - module.x + ROBOT_PASS_SPREAD * spot.x;
+    spot.y = (into[1] + out[1]) / 2 - module.y + ROBOT_PASS_SPREAD * spot.y;
+    return true;
+}
+
+/**
+ * Where robot `tag`'s way along `path` turns at `path[j]`, design frame, into
+ * `spot`: its own spot at either end, and where it passes over each module
+ * between. What it walks, and what it is drawn walking.
+ */
+export function wayPoint(design: ShipDesign, path: Int32Array, j: number, tag: number, last = path.length - 1): void {
+    if (j === 0 || j === last || !passSpot(design, path, j, tag)) spotOn(design, path[j]!, tag);
+    const module = design.modules[path[j]!]!;
+    spot.x += module.x;
+    spot.y += module.y;
+}
+
+/**
+ * The length of robot `tag`'s leg out of `path[leg]`, m, on a path ending at
+ * `path[last]`: from where it turns there, by the door the two modules share,
+ * to where it turns next, as it is drawn walking.
+ */
+export function legLength(design: ShipDesign, path: Int32Array, leg: number, tag: number, last = path.length - 1): number {
+    wayPoint(design, path, leg, tag, last);
+    const x = spot.x;
+    const y = spot.y;
+    wayPoint(design, path, leg + 1, tag, last);
+    const door = doorBetween(design, path[leg]!, path[leg + 1]!);
+    if (door === null) return length(spot.x - x, spot.y - y);
+    return length(door[0] - x, door[1] - y) + length(spot.x - door[0], spot.y - door[1]);
 }
 
 /**
@@ -265,7 +347,7 @@ export function crawl(design: ShipDesign, robot: Robot, dt: number): void {
     let time = dt;
     while (robot.leg < path.length - 1) {
         const speed = stepSpeed(design, path[robot.leg]!, path[robot.leg + 1]!, robot.tag);
-        const left = legLength(design, path, robot.leg) - robot.along;
+        const left = legLength(design, path, robot.leg, robot.tag) - robot.along;
         if (speed * time < left) {
             robot.along += speed * time;
             return;
@@ -279,14 +361,19 @@ export function crawl(design: ShipDesign, robot: Robot, dt: number): void {
 
 /** Seconds robot `tag` takes to walk to module `to` by the routes `walk` left in `prev`. */
 export function walkTime(design: ShipDesign, prev: Int32Array, to: number, tag: number): number {
+    let count = 1;
+    for (let m = to; prev[m]! >= 0; m = prev[m]!) count++;
+    if (count < 2) return 0;
+    if (walked.length < count) walked = new Int32Array(count * 2);
+    for (let m = to, k = count - 1; k >= 0; m = prev[m]!, k--) walked[k] = m;
     let time = 0;
-    for (let m = to; prev[m]! >= 0; m = prev[m]!) {
-        const a = design.modules[prev[m]!]!;
-        const b = design.modules[m]!;
-        time += length(a.x - b.x, a.y - b.y) / stepSpeed(design, prev[m]!, m, tag);
-    }
+    for (let leg = 0; leg < count - 1; leg++)
+        time += legLength(design, walked, leg, tag, count - 1) / stepSpeed(design, walked[leg]!, walked[leg + 1]!, tag);
     return time;
 }
+
+/** The way `walkTime` measures, kept between calls so measuring allocates nothing once grown. */
+let walked = new Int32Array(16);
 
 /** How near two faces must lie to be the one weld, m: well past `ATTACHMENT_TOLERANCE`, for rounding. */
 const DOOR_TOLERANCE = 0.05;

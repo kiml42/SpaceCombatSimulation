@@ -425,6 +425,7 @@ export {
     blueprintProblems,
     compileBlueprint,
     nominalReach,
+    reachAgainst,
     lethalRadius,
     fighterBarred,
     fighterProblem,

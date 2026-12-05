@@ -205,15 +205,27 @@ const MIN_TRIGGER_PX = 3;
  * where each gun and weapon engine will fire, with the band a ship's doctrine
  * closes to where it is known.
  */
-export type Arcs = "none" | "firing" | "trigger";
+export type Arcs = "none" | "firing" | "trigger" | "threat";
 
-/** The next of `Arcs`, as the key that cycles them steps through. */
-export function nextArcs(arcs: Arcs): Arcs {
-    return arcs === "none" ? "firing" : arcs === "firing" ? "trigger" : "none";
+/** The next of `Arcs`, as the key that cycles them steps through: `threat` only `withThreat`, as a battle has. */
+export function nextArcs(arcs: Arcs, withThreat = false): Arcs {
+    if (arcs === "none") return "firing";
+    if (arcs === "firing") return "trigger";
+    return arcs === "trigger" && withThreat ? "threat" : "none";
+}
+
+/** The arcs each ship is drawn with: none of its own where the view shows the threat (`render/planning.ts`) instead. */
+export function shipArcs(arcs: Arcs): Arcs {
+    return arcs === "threat" ? "none" : arcs;
 }
 
 /** What a button cycling `Arcs` reads. */
-export const ARC_LABELS: Record<Arcs, string> = { none: "Arcs: off", firing: "Arcs: firing", trigger: "Arcs: trigger" };
+export const ARC_LABELS: Record<Arcs, string> = {
+    none: "Arcs: off",
+    firing: "Arcs: firing",
+    trigger: "Arcs: trigger",
+    threat: "Arcs: threat",
+};
 
 /** The key that cycles `Arcs`: alone in the editors, with Ctrl or Cmd on a battle, where alone it picks a side. */
 export const ARCS_KEY = "a";
@@ -298,12 +310,27 @@ const GAUGE_MOST_INSET = 0.3;
 /** A store's gauge: its whole capacity in this, and what it holds over it. */
 const FUEL_TRACK = "#1a1d22";
 /**
- * What a store holds, in its cost's colour (`RESOURCE_COLOURS`).
+ * What a store holds, in its cost's colour (`RESOURCE_COLOURS`), taken this
+ * far towards its track: flat colour on a lit, shaded hull reads as glowing.
  */
-const FUEL = RESOURCE_COLOURS.fuel;
-const METAL = RESOURCE_COLOURS.metal;
+const GAUGE_DIM = 0.3;
+/** Metal further, being grey: dimmed as little as the others it reads as bare light. */
+const METAL_DIM = 0.45;
+const FUEL = towardsTrack(RESOURCE_COLOURS.fuel, GAUGE_DIM);
+const METAL = towardsTrack(RESOURCE_COLOURS.metal, METAL_DIM);
 /** Charge, the third store: electric violet, the other hue the sides leave free. */
-const CHARGE = "#9b7bff";
+const CHARGE = towardsTrack("#9b7bff", GAUGE_DIM);
+
+/** `colour` taken `share` of the way to the gauges' track, as `#rrggbb`. */
+function towardsTrack(colour: string, share: number): string {
+    const from = rgba(colour);
+    const to = rgba(FUEL_TRACK);
+    const byte = (k: number): string =>
+        Math.round(from[k]! + (to[k]! - from[k]!) * share)
+            .toString(16)
+            .padStart(2, "0");
+    return `#${byte(0)}${byte(1)}${byte(2)}`;
+}
 /** How much of a generator's smaller side its disc is drawn across. */
 const GENERATOR_DISC = 0.55;
 
