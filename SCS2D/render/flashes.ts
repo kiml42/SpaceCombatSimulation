@@ -339,13 +339,16 @@ export class Flashes {
         this.born[i] = this.now;
     }
 
-    /** Age everything by `dt` *simulated* seconds and drop what has burned out and landed. */
+    /**
+     * Age everything by `dt` *simulated* seconds and drop what had burned out and
+     * landed before it: an exposure ending now still reaches back over that step.
+     */
     step(dt: number): void {
         this.now += dt;
         let kept = 0;
         for (let i = 0; i < this.count; i++) {
+            if (this.age[i]! >= this.kept[i]!) continue;
             const age = this.age[i]! + dt;
-            if (age >= this.kept[i]!) continue;
             for (const [name] of FIELDS) this[name][kept] = this[name][i]!;
             this.x[kept] = this.x[i]! + this.vx[i]! * dt;
             this.y[kept] = this.y[i]! + this.vy[i]! * dt;

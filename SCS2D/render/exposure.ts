@@ -2,10 +2,11 @@
  * Drawing what moves as a camera would photograph it: exposed for one step of
  * the battle, with a shutter that opens and closes over a share of that time.
  *
- * The step is centred on the moment drawn. A round is drawn along the line it
- * crosses in it, relative to the camera, and fades in and out towards either
- * end; a flash is drawn at moments through it and the moments summed. Presentation only, and
- * DOM-free so it can be tested like the camera.
+ * The exposure ends at the moment drawn, so what is drawn at its leading end is
+ * where it is now. A round is drawn along the line it crossed in the last step,
+ * relative to the camera, and fades in and out towards either end; a flash is
+ * drawn at moments through that step and the moments summed. Presentation only,
+ * and DOM-free so it can be tested like the camera.
  */
 
 /** The share of the exposure the shutter spends opening, and again closing. */
@@ -20,9 +21,9 @@ export function shutterWeight(u: number): number {
 
 /**
  * Where something at `(x, y)` moving at `(vx, vy)` is at the opening and the
- * closing of an exposure of `dt` centred on now, relative to a camera moving
- * at `(cvx, cvy)`. Centred, so things that were together at one moment are
- * drawn together: fragments' streaks cross where their shell burst.
+ * closing of an exposure of `dt` ending now, relative to a camera moving at
+ * `(cvx, cvy)`. Ending now, so a round's tip is where it is: one about to hit
+ * stops short of the hull, rather than lying over it.
  */
 export function exposureEnds(
     x: number,
@@ -33,15 +34,15 @@ export function exposureEnds(
     cvy: number,
     dt: number,
 ): { x0: number; y0: number; x1: number; y1: number } {
-    const hx = (vx - cvx) * dt * 0.5;
-    const hy = (vy - cvy) * dt * 0.5;
-    return { x0: x - hx, y0: y - hy, x1: x + hx, y1: y + hy };
+    return { x0: x - (vx - cvx) * dt, y0: y - (vy - cvy) * dt, x1: x, y1: y };
 }
 
 /**
  * A streak's ends with the trailing one held at the point the round left: a
- * round a frame old has only been in flight for part of the exposure, and the
- * rest of its streak would be drawn back down the barrel that fired it. Along
+ * round younger than a step has only been in flight for part of the exposure,
+ * and the rest of its streak would be drawn back down the barrel that fired it.
+ * A burst's fragments, made at the end of a step, have no streak on their first
+ * frame and run out from the burst on their second. Along
  * the round's own velocity, so a camera panning across does not move the cut;
  * a round wholly behind it, not yet out of the barrel, is drawn as nothing.
  */

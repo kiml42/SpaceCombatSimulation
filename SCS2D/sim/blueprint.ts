@@ -8,6 +8,7 @@ import {
     LANCE_PRONG_SHARE,
     grownOutline,
     moduleCentre,
+    massCentre,
     bodySpec,
     moduleOutline,
     moduleProblem,
@@ -2883,6 +2884,8 @@ function designFrom(
     marks?: readonly Mark[],
 ): ShipDesign {
     const centres = specs.map(moduleCentre);
+    // Where each module's mass acts, which for a hull mount or an engine is off its middle.
+    const masses = specs.map((spec, i) => massCentre(spec, stats[i]!));
     let mass = 0;
     let unfilled = 0;
     let comX = 0;
@@ -2891,8 +2894,8 @@ function designFrom(
         const m = stats[i]!.mass;
         mass += m;
         unfilled += (stats[i]!.fuel + stats[i]!.metal) * (1 - fillOf(specs[i]!));
-        comX += centres[i]!.x * m;
-        comY += centres[i]!.y * m;
+        comX += masses[i]!.x * m;
+        comY += masses[i]!.y * m;
     }
     comX /= mass;
     comY /= mass;
@@ -2925,8 +2928,11 @@ function designFrom(
         // its thrust and its plume are all laid out along.
         const angle = normalizeAngle(boxAngle(spec));
 
-        // Parallel axis: each module's own inertia, carried out to where it sits.
-        inertia += s.inertia + s.mass * (x * x + y * y);
+        // Parallel axis: each module's own inertia, about its middle, moved to its
+        // own centre of mass and carried out from there to the ship's.
+        const mx = masses[i]!.x - comX;
+        const my = masses[i]!.y - comY;
+        inertia += s.inertia - s.mass * s.massAlong * s.massAlong + s.mass * (mx * mx + my * my);
 
         const standsUp = inWeaponsLayer(spec, s.thickness);
         const count = moduleOutline(spec, c);
