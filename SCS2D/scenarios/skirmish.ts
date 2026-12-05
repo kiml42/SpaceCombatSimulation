@@ -32,6 +32,7 @@ import { cardById, drawHand, offerable, unlockedBy, withCards, type Limits } fro
 import { fleetKinds, isTech, joined, KIND_NAMES, lockedIn } from "../skirmish/techTree.js";
 import { fleetId } from "./history.js";
 import { arriveAt, destinationById, offerDestinations } from "../skirmish/destinations.js";
+import { lineName } from "../skirmish/lineage.js";
 import type { Lighting } from "./lights.js";
 
 /**
@@ -76,6 +77,8 @@ export interface Skirmish {
     cards?: readonly string[];
     /** The cards the enemy has drawn, by id, in the order drawn. */
     enemyCards?: readonly string[];
+    /** The name of the enemy's line (`skirmish/lineage.ts`), drawn when it starts; absent from a skirmish begun before lines had names. */
+    line?: string;
     /** Cards offered the player to pick one of, before they fight again. */
     hand?: readonly string[];
     /** Losses towards the next hand, each with a fleet that had not lost this round before. */
@@ -251,6 +254,7 @@ export function newSkirmish(
         round: 1,
         tries: 0,
         seed: seed >>> 0,
+        line: lineName(seed >>> 0),
         ...(settings === undefined ? {} : { settings }),
         ...(tech === undefined ? {} : { tech: [...tech], enemyTech: fleetKinds(enemy) }),
     };
@@ -549,6 +553,7 @@ export function serialiseSkirmish(skirmish: Skirmish): Record<string, unknown> {
         ...(skirmish.headed === undefined ? {} : { headed: skirmish.headed }),
         ...(skirmish.cards === undefined ? {} : { cards: [...skirmish.cards] }),
         ...(skirmish.enemyCards === undefined ? {} : { enemyCards: [...skirmish.enemyCards] }),
+        ...(skirmish.line === undefined ? {} : { line: skirmish.line }),
         ...(skirmish.hand === undefined ? {} : { hand: [...skirmish.hand] }),
         ...(skirmish.streak === undefined ? {} : { streak: skirmish.streak }),
         ...(skirmish.losing === undefined ? {} : { losing: [...skirmish.losing] }),
@@ -672,6 +677,8 @@ export function parseSkirmish(value: unknown): Skirmish {
     if (picked !== undefined && (typeof picked !== "string" || cardById(picked) === null)) fail("picked must be a card the deck has");
     const name = file["name"];
     if (name !== undefined && typeof name !== "string") fail("name must be text");
+    const line = file["line"];
+    if (line !== undefined && typeof line !== "string") fail("line must be text");
     const canEvolve = file["canEvolve"];
     if (canEvolve !== undefined && typeof canEvolve !== "boolean") fail("canEvolve must be true or false");
     const kinds = (key: string): ShipModuleKind[] | undefined => {
@@ -690,6 +697,7 @@ export function parseSkirmish(value: unknown): Skirmish {
         ...(wonSeed === undefined || typeof headed !== "string" ? {} : { headed }),
         ...(cards === undefined ? {} : { cards }),
         ...(enemyCards === undefined ? {} : { enemyCards }),
+        ...(typeof line === "string" && line.trim() !== "" ? { line: line.trim() } : {}),
         ...(hand === undefined ? {} : { hand }),
         ...(streak === undefined ? {} : { streak }),
         ...(losing === undefined ? {} : { losing }),

@@ -283,23 +283,28 @@ describe("a gun with a fuse", () => {
 });
 
 describe("a fuse under evolution", () => {
-    // Both draws are rare, and how long a line waits for one swings widely from
-    // seed to seed, so the seed is one that finds both early rather than any.
-    // Up to fifteen hundred generations: most seeds want a few hundred.
-    it("is retimed, and swapped for solid shot and back", { timeout: 30_000 }, () => {
-        const rng = new Rng(17);
-        const seen = { retimed: false, solid: false };
-        let parent: Blueprint = TURRET_CORVETTE;
-        for (let i = 0; i < 1500 && !(seen.retimed && seen.solid); i++) {
-            const child = mutate(parent, rng).blueprint;
-            for (const p of child.modules) {
-                if (!("kind" in p) || (p.kind !== "turret" && p.kind !== "hullGun")) continue;
-                if (p.fragments === 1) seen.solid = true;
-                if (p.fuse !== undefined && p.fuse !== DEFAULT_FUSE) seen.retimed = true;
+    // A ship of one gun, so most draws land on its knobs: both edits come within
+    // a hundred generations on any seed tried, and "most seeds" leaves a change
+    // to mutation's draws nothing to break.
+    it("is retimed, and swapped for solid shot", () => {
+        const core = TURRET_CORVETTE.modules.find((p) => "kind" in p && p.kind === "core")!;
+        const gun = TURRET_CORVETTE.modules.find((p) => "kind" in p && p.kind === "turret")!;
+        const lone: Blueprint = { name: "Gun", modules: [core, gun] };
+        const finds = (seed: number): boolean => {
+            const rng = new Rng(seed);
+            const seen = { retimed: false, solid: false };
+            let parent = lone;
+            for (let i = 0; i < 400 && !(seen.retimed && seen.solid); i++) {
+                parent = mutate(parent, rng).blueprint;
+                for (const p of parent.modules) {
+                    if (!("kind" in p) || p.kind !== "turret") continue;
+                    if (p.fragments === 1) seen.solid = true;
+                    if (p.fuse !== undefined && p.fuse !== DEFAULT_FUSE) seen.retimed = true;
+                }
             }
-            parent = child;
-        }
-        expect(seen).toEqual({ retimed: true, solid: true });
+            return seen.retimed && seen.solid;
+        };
+        expect([1, 2, 3, 4, 5, 6].filter(finds).length).toBeGreaterThanOrEqual(5);
     });
 });
 
