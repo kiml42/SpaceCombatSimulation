@@ -54,6 +54,9 @@ describe("a refit shown done", () => {
         const rising = refitLayout(schedule, built.start + 0.3 * (built.end - built.start));
         const strip = rising.modules.at(-1)!;
         expect(strip.length * strip.width).toBeLessThan(built.spec.length * built.spec.width);
+        // Where the module is going, within its box, not off somewhere else.
+        expect(Math.abs(strip.x - built.spec.x)).toBeLessThanOrEqual(built.spec.length / 2);
+        expect(Math.abs(strip.y - built.spec.y)).toBeLessThanOrEqual(built.spec.width / 2);
         const done = refitLayout(schedule, schedule.length);
         expect(done.modules.length).toBe(4);
         expect(done.fitted.every((f) => f === 1)).toBe(true);

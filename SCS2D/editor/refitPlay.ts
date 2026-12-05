@@ -60,10 +60,9 @@ export function refitSchedule(now: readonly ModuleSpec[], plan: RefitPlan, robot
 /** Stats enough for `shellOf`, which only scales them: the shell is compiled afresh as the structure it is. */
 const NO_STATS = { structureMass: 0, hitPoints: 0 } as ModuleStats;
 
-/** `spec` with only `share` of its walls up, from its face nearest the ship's middle, laid out where it is. */
+/** `spec` with only `share` of its walls up, from its face nearest the ship's middle: laid out where it is, as `shellOf` gives it. */
 function shell(spec: ModuleSpec, share: number): ModuleSpec {
-    const part = shellOf(spec, NO_STATS, faceNearest(spec, -spec.x, -spec.y), Math.max(0.02, share)).spec;
-    return { ...part, x: spec.x + part.x, y: spec.y + part.y };
+    return shellOf(spec, NO_STATS, faceNearest(spec, 0, 0), Math.max(0.02, share)).spec;
 }
 
 /**
