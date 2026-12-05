@@ -15,10 +15,10 @@ describe("the shutter", () => {
 });
 
 describe("a tracer streak", () => {
-    it("runs half a step either side of now, relative to the camera", () => {
+    it("runs over the last step, relative to the camera, to where the round is now", () => {
         const ends = exposureEnds(100, 50, 400, 300, 0, 300, 0.5);
-        expect(ends.x0).toBeCloseTo(0, 12);
-        expect(ends.x1).toBeCloseTo(200, 12);
+        expect(ends.x0).toBeCloseTo(-100, 12);
+        expect(ends.x1).toBe(100);
         expect(ends.y0).toBeCloseTo(50, 12);
         expect(ends.y1).toBeCloseTo(50, 12);
     });
@@ -73,5 +73,14 @@ describe("a streak just out of the barrel", () => {
         const panned = exposureEnds(5, 0, 600, 0, 2000, 0, 1 / 60);
         const cut = clipToStart(panned, 0, 0, 600, 0);
         expect(Math.min(cut.x0, cut.x1)).toBeGreaterThanOrEqual(0);
+    });
+
+    it("has no length for a fragment on the step it burst, and runs from the burst on the next", () => {
+        const dt = 1 / 60;
+        const born = clipToStart(exposureEnds(0, 0, 600, 0, 0, 0, dt), 0, 0, 600, 0);
+        expect(born.x0).toBe(born.x1);
+        const next = clipToStart(exposureEnds(600 * dt, 0, 600, 0, 0, 0, dt), 0, 0, 600, 0);
+        expect(next.x0).toBeCloseTo(0, 12);
+        expect(next.x1).toBeCloseTo(10, 12);
     });
 });

@@ -71,8 +71,10 @@ describe("robots through a weld", () => {
                     const moved = Math.hypot(x - was[k]![0], y - was[k]![1]);
                     // No further than it crawls in a step, and the hull drifts.
                     expect(moved).toBeLessThan(ROBOT_SPEED / 60 + 0.1);
-                    // And still about what it was about, rather than sent home.
-                    expect([robot.mode, robot.target]).toEqual(doing[k]);
+                    // And still about what it was about, rather than sent home: arrived, at most.
+                    const [mode, target] = doing[k]!;
+                    expect(robot.target).toBe(target);
+                    expect(robot.mode === mode || (mode === 1 && robot.mode === 2)).toBe(true);
                 });
             }
             expect(welded).toBe(true);

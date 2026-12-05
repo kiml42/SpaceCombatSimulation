@@ -9,6 +9,7 @@ import {
     serialiseFleet,
     shipFleet,
     compileBlueprint,
+    LEGACY_RADIUS,
     type Livery,
 } from "../sim/index.js";
 import { CORVETTE, DINKY, GUNSHIP } from "../scenarios/blueprints.js";
@@ -33,17 +34,17 @@ const LIVERY = {
     base: "#d4a017",
     highlight: "#202020",
     pattern: "stripes",
-    size: 0.2,
+    width: 4,
     spacing: 2.5,
     offset: 0.25,
-    lateral: -0.4,
+    along: -8,
     angle: 30,
     chevron: 45,
     points: 0,
 };
 
 function livery(base: string): Livery {
-    return { base, highlight: "#ffffff", pattern: "none", size: 0.1, spacing: 3, offset: 0, lateral: 0, angle: 0, chevron: 0.5, points: 0 };
+    return { base, highlight: "#ffffff", pattern: "none", width: 2, spacing: 3, offset: 0, along: 0, angle: 0, chevron: 0.5, points: 0 };
 }
 
 const fleetFile = (extra: Record<string, unknown>): Record<string, unknown> => ({
@@ -73,14 +74,14 @@ describe("a livery in a file", () => {
         const raw = fleetFile({ livery: { ...LIVERY, spacing: 0.12, pattern: "plaid" } });
         expect(fleetFileProblem(raw)).toBeNull();
         const fleet = parseFleet(raw);
-        expect(fleet.livery).toMatchObject({ base: "#d4a017", highlight: "#202020", size: 0.2, spacing: 3, pattern: "none" });
+        expect(fleet.livery).toMatchObject({ base: "#d4a017", highlight: "#202020", width: 4, spacing: 3, pattern: "none" });
         const warnings = fleetWarnings(fleet);
         expect(warnings).toHaveLength(2);
         expect(warnings.join()).toMatch(/pattern must be one of .*"plaid"/);
         expect(warnings.join()).toMatch(/spacing must be at least one stripe width, got 0.12; 3 is worn instead/);
-        const ship = parseBlueprint({ ...serialiseBlueprint(GUNSHIP), livery: { base: "red", highlight: "#000000", size: 0 } });
-        expect(ship.livery).toMatchObject({ base: "#5b8dd6", highlight: "#000000", size: 0.1 });
-        expect(blueprintWarnings(ship).join()).toMatch(/base must be a colour.*size must be above zero/);
+        const ship = parseBlueprint({ ...serialiseBlueprint(GUNSHIP), livery: { base: "red", highlight: "#000000", width: 0 } });
+        expect(ship.livery).toMatchObject({ base: "#5b8dd6", highlight: "#000000", width: 2 });
+        expect(blueprintWarnings(ship).join()).toMatch(/base must be a colour.*width must be above zero/);
     });
 
     it("reads chevrons, warning of an arm bent past lying along the stripes", () => {
@@ -92,16 +93,27 @@ describe("a livery in a file", () => {
         // Older files, written before chevrons, read with a chevron's defaults.
         const { chevron: _c, points: _p, ...older } = LIVERY;
         expect(parseFleet(fleetFile({ livery: older })).livery).toMatchObject({ points: 0 });
-        const { lateral: _l, ...unmoved } = LIVERY;
-        expect(parseFleet(fleetFile({ livery: unmoved })).livery).toMatchObject({ lateral: 0 });
+        const { along: _l, ...unmoved } = LIVERY;
+        expect(parseFleet(fleetFile({ livery: unmoved })).livery).toMatchObject({ along: 0 });
     });
 
-    it("tiles a zigzag one period of its points tall, and a single chevron three radii either side of its point", () => {
-        const zigzag = { ...livery("#d4a017"), pattern: "chevrons" as const, size: 0.1, spacing: 3, points: 8, chevron: Math.PI / 4 };
+    it("reads a file sized in shares of a ship's radius as metres on a ship of the legacy radius, and writes it in metres", () => {
+        const { width: _w, along: _a, ...rest } = LIVERY;
+        const fleet = parseFleet(fleetFile({ livery: { ...rest, size: 0.1, lateral: -0.5 } }));
+        expect(fleet.livery).toMatchObject({ width: 0.1 * LEGACY_RADIUS, along: -0.5 * LEGACY_RADIUS });
+        expect(fleetWarnings(fleet)).toEqual([]);
+        expect(serialiseFleet(fleet)["livery"]).toEqual({ ...rest, width: 0.1 * LEGACY_RADIUS, along: -0.5 * LEGACY_RADIUS });
+        // Metres win where a file has both.
+        expect(parseFleet(fleetFile({ livery: { ...LIVERY, size: 0.1 } })).livery).toMatchObject({ width: 4 });
+        expect(fleetWarnings(parseFleet(fleetFile({ livery: { ...rest, size: -1 } }))).join()).toMatch(/size must be above zero/);
+    });
+
+    it("tiles a zigzag one period of its points tall, and a single chevron 400 m either side of its point", () => {
+        const zigzag = { ...livery("#d4a017"), pattern: "chevrons" as const, width: 2, spacing: 3, points: 8, chevron: Math.PI / 4 };
         expect(tileKey(zigzag, "#fff")).toBe("chevrons 48x128 90 #fff");
-        expect(tileKey({ ...zigzag, points: 0 }, "#fff")).toBe("chevrons 48x960 90 #fff");
+        expect(tileKey({ ...zigzag, points: 0 }, "#fff")).toBe("chevrons 48x6400 90 #fff");
         // In half degrees of bend; thinner stripes reach further, up to a limit.
-        expect(tileKey({ ...zigzag, points: 0, size: 0.001 }, "#fff")).toBe("chevrons 48x16384 90 #fff");
+        expect(tileKey({ ...zigzag, points: 0, width: 0.01 }, "#fff")).toBe("chevrons 48x16384 90 #fff");
     });
 
     it("lets spots touch, but keeps stripes apart", () => {
@@ -206,21 +218,21 @@ describe("a livery's pattern", () => {
             base: "#2a6a8a",
             highlight: "#f0c040",
             pattern: "stripes",
-            size: 0.1,
+            width: 2,
             spacing: 3,
             offset: 0.25,
-            lateral: 0.3,
+            along: 6,
             angle: 0.5,
             chevron: 0,
             points: 0,
         };
-        const period = livery.spacing * livery.size * design.radius;
+        const period = livery.spacing * livery.width;
         // A tile pixel's place in the design, worked out directly.
         const u = 13;
         const v = 41;
         const s = period / TILE;
         const along = s * u + livery.offset * period;
-        const across = s * v + livery.lateral * design.radius;
+        const across = s * v + livery.along;
         const expected = [
             along * Math.cos(0.5) - across * Math.sin(0.5) - design.centreOfMassX,
             along * Math.sin(0.5) + across * Math.cos(0.5) - design.centreOfMassY,
@@ -235,6 +247,15 @@ describe("a livery's pattern", () => {
             expect(x).toBeCloseTo(expected[0]!, 9);
             expect(y).toBeCloseTo(expected[1]!, 9);
         }
+    });
+
+    it("is as wide on a small ship as on a large one", () => {
+        const stripes: Livery = { ...livery("#2a6a8a"), pattern: "stripes" };
+        const scale = (t: { a: number; b: number }): number => Math.hypot(t.a, t.b);
+        expect(scale(patternTransform(stripes, compileBlueprint(DINKY), 0))).toBeCloseTo(
+            scale(patternTransform(stripes, compileBlueprint(GUNSHIP), 0)),
+            12,
+        );
     });
 
     it("is drawn in the highlight, which picks out an engine's band only where a livery gives one", () => {

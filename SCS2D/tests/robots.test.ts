@@ -24,6 +24,8 @@ import {
     type Blueprint,
 } from "../sim/index.js";
 import { makeBattle } from "../scenarios/battle.js";
+import { walk, walkTime } from "../sim/robots.js";
+import { robotOn } from "../sim/shipRobots.js";
 import { fillsFrom, PATCH_SPEED } from "../sim/fuel.js";
 import { mending } from "../scenarios/mending.js";
 
@@ -233,9 +235,12 @@ describe("robots", () => {
         const metalBefore = metal();
         const discardedBefore = run.ships.discarded;
         expect(out(run)).toBeGreaterThan(0);
-        // Not mended before a robot could have crawled there from the bay.
-        const reach = Math.abs(line.modules[BAY]!.x - line.modules[CORE]!.x);
-        for (let s = 1; s < Math.floor((reach / ROBOT_SPEED) * 60) - 1; s++) run.step();
+        // Not mended before the quickest robot could have crawled there from the bay, by the way it walks.
+        const dist = new Float64Array(line.modules.length);
+        const prev = new Int32Array(line.modules.length);
+        walk(line, BAY, dist, prev, () => true);
+        const soonest = Math.min(...(run.ships.robots.on(body(run)) ?? []).map((r) => walkTime(line, prev, CORE, r.tag)));
+        for (let s = 1; s < Math.floor(soonest * 60) - 1; s++) run.step();
         expect(absorbed(run, CORE)).toBe(capacity(CORE) * 0.3);
         // The nearer structure is left until a robot is free of the core.
         let steps = 0;
@@ -441,8 +446,10 @@ describe("robots", () => {
             const berths = line.modules[BAY]!.stats.robots;
             let steps = 0;
             while (working(run, HOLD) === 0 && steps++ < 60 * 60) run.step();
-            const caught = working(run, HOLD);
-            expect(caught).toBeGreaterThan(0);
+            expect(working(run, HOLD)).toBeGreaterThan(0);
+            // Those on it, working there or crossing it, are lost with it.
+            const design = run.ships.currentStructure(run.a);
+            const caught = (run.ships.robots.on(body(run)) ?? []).filter((r) => r.away < 0 && robotOn(design, r) === HOLD).length;
             const mass = run.world.bodies.mass[body(run)]!;
             const discarded = run.ships.discarded;
             // Torn apart while they are on it.
