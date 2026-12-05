@@ -66,6 +66,23 @@ describe("flight", () => {
         expect(projectiles.owner[p]).toBe(bodies.indexOf(ship));
     });
 
+    it("leaves along the barrel as the hull firing it sees it", () => {
+        // Guns fire once the hull has moved for the step, so the first step flies
+        // only the round's motion relative to the muzzle, here spinning as well:
+        // as a gun passes it, its muzzle velocity carries the spin's 2 × 10 m/s.
+        const r = range();
+        const ship = r.bodies.create({ x: 0, y: 0, vx: 50, vy: 10, angularVel: 2, mass: 1, inertia: 1, radius: 5 });
+        r.grid.rebuild(r.bodies);
+        const p = r.projectiles.fireFrom(r.bodies, r.bodies.indexOf(ship), 10, 0, 800, 20, 0.5, 3, 5, 10, 1, 0);
+        r.projectiles.step(DT, r.bodies, r.grid, r.hits);
+        expect(r.projectiles.x[p]).toBeCloseTo(10 + 800 * DT, 9);
+        expect(r.projectiles.y[p]).toBeCloseTo(0, 9);
+        // From then on, its whole velocity.
+        r.projectiles.step(DT, r.bodies, r.grid, r.hits);
+        expect(r.projectiles.x[p]).toBeCloseTo(10 + 800 * DT + 850 * DT, 9);
+        expect(r.projectiles.y[p]).toBeCloseTo(30 * DT, 9);
+    });
+
     it("defaults to unit mass rather than none", () => {
         // A massless round would impart no momentum, which is a silently wrong
         // default rather than an obviously wrong one.

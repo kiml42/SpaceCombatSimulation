@@ -28,6 +28,7 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 | **design** | What the ship editor makes, and what a fleet places copies of | blueprint |
 | **ship** | One built from a design, in a fleet or a battle | |
 | **fleet** | Ships laid out together, each from a design | |
+| **line** | The skirmish enemy and every answer bred from it, named once a skirmish ("the Hesper line"); each of it is numbered, "Hesper III" bred from "Hesper II" | lineage, family, enemy v3 |
 | **category** | What a design is grouped under; with its name, what it is known by. **Stock** is the game's alone, and **My ships** is where a player's goes with none of its own | folder, group |
 | **ship design file** | A design saved to a file (`.ship.json`) | blueprint file |
 | **fleet file**, **skirmish file** | A fleet or a skirmish saved to a file | |
@@ -50,6 +51,7 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 | **warhead** | A part that fires by blowing itself apart: a tank whose fuel is its charge, burnt last, and whose casing flies out as fragments when an enemy comes within its fire range, across its **spread** | bomb, explosive, payload |
 | **out of the fight** | A ship that can shoot with nothing, main guns or secondary, and so counts for nothing in deciding a battle: its **core is out**, its guns **wrecked**, or it is **out of ammunition** (no metal for a round's casing), **out of fuel** (none to fire its rounds: fuel is their propellant) or **out of charge** | disarmed, knocked out |
 | **landing gear** | What lets a fighter's core bring it down onto a friend's pad to be refuelled, rearmed or mended. Without it on any core, a fighter is still built on a pad and launched from one, but never lands again, and its core is simpler to build | docking gear |
+| **armour** | A ship's structure, as what the skirmish says its enemy changed speaks of it: how much it carries, and whether it moved towards the bow or the stern | plating, hull |
 
 ## How to write them
 

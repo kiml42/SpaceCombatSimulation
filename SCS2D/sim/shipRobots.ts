@@ -157,7 +157,7 @@ export function tend(ships: Ships, world: World): void {
 /** The module a robot is on: where it stands, or of the two its leg joins, the nearer. */
 export function robotOn(design: ShipDesign, robot: Robot): number {
     if (robot.path === null || robot.leg >= robot.path.length - 1) return robot.at;
-    return robot.along * 2 < legLength(design, robot.path, robot.leg) ? robot.at : robot.path[robot.leg + 1]!;
+    return robot.along * 2 < legLength(design, robot.path, robot.leg, robot.tag) ? robot.at : robot.path[robot.leg + 1]!;
 }
 
 /**
