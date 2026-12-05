@@ -531,6 +531,16 @@ describe("the editor in a browser", () => {
         expect(await page.getAttribute("#showRefit", "aria-pressed")).toBe("false");
     });
 
+    it("plays a refit, and says so until it has finished", async () => {
+        await page.click("#newShip");
+        expect(await page.isDisabled("#playRefit")).toBe(true);
+        await addModule(page, "tank");
+        await page.click("#playRefit");
+        expect(await page.textContent("#playRefit")).toBe("Playing…");
+        // Held, built and held again: a few seconds for one module.
+        await page.waitForFunction(() => document.querySelector("#playRefit")?.textContent === "Play refit", null, { timeout: 10_000 });
+    });
+
     it("sets a pad out with a fighter, marking those too big for it", async () => {
         await page.click("#newShip");
         await addModule(page, "pad");

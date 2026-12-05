@@ -202,6 +202,11 @@ export class EditorDocument {
         return this.history.current;
     }
 
+    /** The design as it was opened, which a refit (`refit`) starts from. */
+    get refitBase(): Blueprint {
+        return this.refitFrom;
+    }
+
     private get current(): Blueprint {
         return this.history.current;
     }
