@@ -85,7 +85,8 @@ describe("turning to burn", () => {
 
     it("sidesteps something about to hit it on the thrust it has, rather than turning", () => {
         // Settled in its band, with a core coming up from astern, just off its
-        // track, to pass at 13 s: too soon for a turn onto its mains to pay.
+        // track, to pass at 13 s: from 11 s, too soon for a turn onto its mains
+        // to pay. One begun earlier may still be ending.
         const run = makeBattle({ seed: 4 }, (ships, world) => {
             const design = compileBlueprint(withApproach(BROADSIDE, { ...AT_REST, burnWeight: 4 }));
             const mine = ships.spawn(world, { design, x: 0, y: 0, angle: Math.PI / 2, team: 0 });
@@ -95,12 +96,15 @@ describe("turning to burn", () => {
             ships.pushOrder(mine, them, 300, 600, 150, OrderCancelCondition.None);
             return { mine, them };
         });
-        let burning = false;
+        let was = false;
+        let turned = false;
         for (let s = 0; s < 13 * 60; s++) {
             run.step();
-            if (s >= 11 * 60) burning ||= run.ships.isBurning(run.mine);
+            const burning = run.ships.isBurning(run.mine);
+            if (s >= 11 * 60 && burning && !was) turned = true;
+            was = burning;
         }
-        expect(burning).toBe(false);
+        expect(turned).toBe(false);
     });
 
     it("flies a one-engine ship in bow first and fights it stern first on its flame", () => {

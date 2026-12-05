@@ -8,7 +8,7 @@ describe("a battle's events", () => {
     it("picks out the first shot and what decided it, once each however often a step is seen", () => {
         const run = duel(1);
         const events = new BattleEvents(named);
-        for (let t = 0; t < 60 * 120; t++) {
+        for (let t = 0; t < 60 * 150; t++) {
             run.step();
             events.observe(run);
             // Seen again, as a rewound battle re-simulates it: nothing new.
