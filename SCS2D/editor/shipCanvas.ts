@@ -11,9 +11,11 @@ import {
     type ModulePath,
     type ModuleSpec,
     type ShipDesign,
-    type ShipView,
+    compileDraft,
+    expandBlueprint,
     isHullGun,
 } from "../sim/index.js";
+import { refitLayout, refitSchedule, type RefitSchedule } from "./refitPlay.js";
 import { ARCS_KEY, draw, nextArcs, type Arcs } from "../render/canvas2d.js";
 import { sidesOf, withSides } from "../render/teams.js";
 import { BUILDER_LIGHT } from "../render/light.js";
@@ -77,14 +79,15 @@ import { attackRosette as measureAttack, gunsBearing, landOnSelf, lightSelfBurni
 import type { Aim } from "./demonstrate.js";
 import { burnFigures, burnThrottles, envelopes, pointedThrust, type Envelopes } from "./stats.js";
 
-/** Seconds a refit shown done spends on each module it takes down or builds, at most. */
-const REFIT_STEP_S = 0.5;
-/** Steps it is held on as it starts, before anything is taken down. */
-const REFIT_START_STEPS = 2;
-/** The longest a refit is shown taking, s, however many modules it changes. */
+/** Seconds a refit shown done takes for each module it takes down or builds, at most, as one robot would. */
+const REFIT_STEP_S = 0.8;
+/** The longest a refit is shown taking, s, however much it changes. */
 const REFIT_MOST_S = 8;
-/** Steps it is held on, done, before the view goes back to the design. */
-const REFIT_HOLD_STEPS = 3;
+/** How long it is held as it starts, and done, before the view goes back to the design, s. */
+const REFIT_START_S = 0.6;
+const REFIT_HOLD_S = 1.2;
+/** Pictures of a refit shown done, across the whole of it: it is compiled afresh only as it moves one. */
+const REFIT_FRAMES = 240;
 /**
  * The ship drawn, and the pointer and keys on it: select, move, size, shape
  * and turn modules and assemblies, pan, zoom, undo, and the engines and guns
@@ -283,8 +286,8 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     let showRefit = false;
     /** When a refit being shown done began, ms, or null. */
     let refitPlayed: number | null = null;
-    /** The modules of the shown ship it hid last frame, by position, to put back. */
-    const refitHidden: number[] = [];
+    /** What it is shown doing, and the picture of it last compiled, by `REFIT_FRAMES` frame. */
+    let refitShow: { schedule: RefitSchedule; seconds: number; frame: number; design: ShipDesign | null; fitted: number[] } | null = null;
     let easeFit = false;
     /** Wall time of the last animated frame, or 0 when nothing is animating. */
     let lastFrame = 0;
@@ -472,7 +475,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             snapshot.shipCount = 0;
         }
         if (view.design !== null) demonstration.writeInto(snapshot);
-        const playing = refitPlaying(view.design !== null ? snapshot.ships[0] : undefined);
+        const playing = view.design !== null && refitPlaying(dressed);
         if (view.design !== null && snapshot.ships[0] !== undefined) lightSelfBurning(snapshot.ships[0]);
         // Pointing at the envelope burns the engines the way the ship would to
         // push that way without turning, on top of whatever is selected.
@@ -537,8 +540,8 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
                     selected: doc.selectedLoose(),
                     assemblies: doc.selectedAssemblies(),
                     faulty: view.faulty,
-                    refitBuilt: playing?.built ?? (showRefit ? (doc.refit?.built ?? []) : []),
-                    refitDown: playing?.down ?? (showRefit ? (doc.refit?.takenDown ?? []) : []),
+                    refitBuilt: !playing && showRefit ? (doc.refit?.built ?? []) : [],
+                    refitDown: !playing && showRefit ? (doc.refit?.takenDown ?? []) : [],
                     handles: currentHandles(),
                     envelope: envelope(),
                     envelopeBearing: thrustBearing,
@@ -568,46 +571,73 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     };
 
     /**
-     * How far a refit being shown done has got, `shown` drawn with only what it
-     * has built so far: what it has still to take down, and what it has built.
-     * Null, and every module drawn, when none is.
+     * The ship as a refit being shown done has it now, into the snapshot in
+     * place of the design: what is still up of what it takes down, what it has
+     * built and what it is building, part-built as walls and then bare metal.
+     * False, and the design drawn as it is, when none is being shown.
      */
-    const refitPlaying = (shown: ShipView | undefined): { down: readonly ModuleSpec[]; built: readonly number[] } | null => {
+    const refitPlaying = (dressed: boolean): boolean => {
         const plan = doc.refit;
-        // What it hid last frame put back, leaving what the demonstration hides.
-        if (shown?.drawn !== undefined) for (const k of refitHidden) shown.drawn[k] = true;
-        refitHidden.length = 0;
-        if (refitPlayed === null || plan === null) {
+        if (refitPlayed === null || plan === null || refitShow === null) {
             refitPlayed = null;
-            return null;
+            refitShow = null;
+            return false;
         }
-        const steps = plan.takenDown.length + plan.built.length;
-        const each = Math.min(REFIT_STEP_S, REFIT_MOST_S / Math.max(1, steps));
-        const done = Math.max(0, Math.floor((performance.now() - refitPlayed) / 1000 / each) - REFIT_START_STEPS);
-        if (done > steps + REFIT_HOLD_STEPS) {
+        const elapsed = (performance.now() - refitPlayed) / 1000 - REFIT_START_S;
+        if (elapsed > refitShow.seconds + REFIT_HOLD_S) {
             refitPlayed = null;
+            refitShow = null;
             // So the page can say it has finished.
             hooks.viewChanged?.();
-            return null;
+            return false;
         }
-        const down = plan.takenDown.slice(Math.min(done, plan.takenDown.length));
-        const built = plan.built.slice(0, Math.max(0, done - plan.takenDown.length));
-        if (shown !== undefined) {
-            // On top of what the demonstration hides; the plan's indices are the layout's, which a module carries.
-            const drawn = shown.drawn ?? [];
-            const modules = shown.currentStructure.modules;
-            const waiting = new Set(plan.built.filter((index) => !built.includes(index)));
-            drawn.length = modules.length;
-            for (let k = 0; k < modules.length; k++) {
-                drawn[k] ??= true;
-                if (waiting.has(modules[k]!.index)) {
-                    drawn[k] = false;
-                    refitHidden.push(k);
-                }
+        const share = Math.max(0, Math.min(1, elapsed / refitShow.seconds));
+        const frame = Math.round(share * REFIT_FRAMES);
+        if (frame !== refitShow.frame) {
+            const layout = refitLayout(refitShow.schedule, (frame / REFIT_FRAMES) * refitShow.schedule.length);
+            refitShow.frame = frame;
+            refitShow.fitted = layout.fitted;
+            try {
+                refitShow.design = compileDraft({ ...doc.blueprint, modules: layout.modules });
+            } catch {
+                refitShow.design = null;
             }
-            shown.drawn = drawn;
         }
-        return { down, built };
+        const design = refitShow.design;
+        if (design === null) return true;
+        previewSnapshot(design, snapshot);
+        const shown = snapshot.ships[0]!;
+        if (dressed) shown.team = 0;
+        // Each module's fittings by its place in the layout, which a compiled module carries.
+        shown.fitted = design.modules.map((m) => refitShow!.fitted[m.index] ?? 1);
+        return true;
+    };
+
+    /** Start showing the refit done, as the ship as it was opened would, with its robots. */
+    const startRefit = (): boolean => {
+        const plan = doc.refit;
+        if (plan === null) return false;
+        let now: ModuleSpec[];
+        try {
+            now = expandBlueprint(doc.blueprint);
+        } catch {
+            return false;
+        }
+        // Its robots as it was opened: none, where that will not compile, and so one at work.
+        let robots = 0;
+        try {
+            for (const m of compileDraft(doc.refitBase).modules) if (m.spec.kind === "robotBay") robots += m.stats.robots;
+        } catch {
+            robots = 0;
+        }
+        const schedule = refitSchedule(now, plan, robots);
+        const crew = Math.max(1, robots);
+        const jobs = schedule.jobs.length;
+        // As long as one robot would take on the jobs it has, at most `REFIT_MOST_S`.
+        const seconds = Math.min(REFIT_MOST_S, (REFIT_STEP_S * jobs) / Math.min(crew, Math.max(1, jobs)));
+        refitShow = { schedule, seconds, frame: -1, design: null, fitted: [] };
+        refitPlayed = performance.now();
+        return true;
     };
 
     /**
@@ -1083,9 +1113,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             render();
         },
         playRefit: () => {
-            if (doc.refit === null) return;
-            refitPlayed = performance.now();
-            redraw();
+            if (startRefit()) redraw();
         },
         get playingRefit() {
             return refitPlayed !== null;

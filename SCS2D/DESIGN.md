@@ -126,8 +126,10 @@ inside any one file is not contiguous.
   differs from what it was when opened, it tints green what a ship built to it as opened would have built
   if refitted to it, draws dashed where they stood what it would take down, and says how many of each, and
   whether it could be refitted at all, or never finished for want of a robot bay (`refitPlan`, matched as
-  `Ships.refit` matches). **Play refit** shows it done, a module at a time: what it takes down going from
-  its dashed outlines, then what it builds appearing, the order of it without the robots. A panel in the
+  `Ships.refit` matches). **Play refit** shows it done as the ship's robots would, as many jobs at once as
+  it has (one if none), everything taken down before anything is built: a module coming down loses its
+  fittings, then its walls back to a face; one going up is walls rising from a face, then bare metal as its
+  fittings go in (`editor/refitPlay.ts`). A panel in the
   view's bottom left says what the view draws over the ship: the refit, shown or hidden — hidden to begin
   with — and which firing
   arcs, cycled as A cycles them.
