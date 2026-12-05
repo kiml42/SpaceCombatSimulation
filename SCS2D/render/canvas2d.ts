@@ -4452,11 +4452,11 @@ function drawFlashes(ctx: CanvasRenderingContext2D, snapshot: Snapshot, flashes:
         if (core === null) continue;
         const age = flashes.age[i]!;
         const lifetime = flashes.lifetime[i]!;
-        // Centred on now, as a round's is, and reaching back half a step past the
-        // flash's birth at full brightness: so a burst's flash is brightest where
-        // its fragments' streaks cross.
-        const opened = age - dt * 0.5;
-        const closed = min(lifetime, age + dt * 0.5);
+        // Ending now, as a round's does. Before its birth it is as it was born, so
+        // a newborn flash is drawn whole and a burst's is brightest where its
+        // fragments' streaks start.
+        const opened = age - dt;
+        const closed = min(lifetime, age);
         const exposure = closed - opened;
         // A picture with no step, as the editor's, is an instant rather than an exposure.
         if (dt > 0 ? !(exposure > 0) : !(age < lifetime)) continue;
@@ -4525,7 +4525,7 @@ function drawFlashes(ctx: CanvasRenderingContext2D, snapshot: Snapshot, flashes:
         for (let k = 0; k < n; k++) {
             const u = n === 1 ? 0.5 : (k + 0.5) / n;
             const weight = (n === 1 ? 1 : shutterWeight(u)) / (total * overlapping);
-            const t = opened + u * exposure;
+            const t = max(0, opened + u * exposure);
             const fade = flashFade(t, lifetime);
             if (fade <= 0 || weight <= 0) continue;
             const ahead = t - age;
@@ -4907,7 +4907,7 @@ function drawWedge(
 }
 
 /**
- * Draw a sprite over the stretch a round crosses in a step centred on now: from
+ * Draw a sprite over the stretch a round crossed in the step ending now: from
  * `(x0, y0)` to `(x1, y1)`, `width` across, and half a width further at either
  * end for the round's own size.
  */
