@@ -21,7 +21,7 @@ const ARCS: readonly (readonly [Arcs, string])[] = [
     ["threat", "where enemy guns can reach"],
 ];
 
-/** A battle view's arcs, shot colours, fleet strips and a selected ship's arrows, as its page's menu sets them. */
+/** A battle view's arcs, shot colours, fleet strips, a selected ship's arrows and sound, as its page's menu sets them. */
 export function LookFields({ view }: { readonly view: BattleView }) {
     const [look, setLook] = useState<Look>(() => view.look);
     const change = (next: Partial<Look>): void => {
@@ -61,6 +61,10 @@ export function LookFields({ view }: { readonly view: BattleView }) {
             <label>
                 <input id="lookDrama" type="checkbox" checked={look.drama} onChange={(event) => change({ drama: event.target.checked })} />
                 Shake the view for big blasts on the selected ship
+            </label>
+            <label>
+                <input id="lookSound" type="checkbox" checked={look.sound} onChange={(event) => change({ sound: event.target.checked })} />
+                Sound, as heard on the picked ship&apos;s hull (M)
             </label>
             <fieldset>
                 <legend>A selected ship&apos;s arrows, shown apart from everything else</legend>

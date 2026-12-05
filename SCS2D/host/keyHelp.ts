@@ -45,6 +45,10 @@ export const BATTLE_KEYS: readonly KeyRow[] = [
     },
     { keys: "C", does: "Colour rounds and beams by the side that fired them, or draw them as light" },
     { keys: "T", does: "Hide or show each side's ships down the edges" },
+    {
+        keys: "M",
+        does: "Turn sound on or off: what a microphone on the picked ship's hull picks up, its own engines and guns and whatever hits it. Space carries no sound, so nothing else is heard",
+    },
     { keys: "Escape", does: "Let the picked ship go" },
     { keys: "Drag", does: "Pan" },
     { keys: "Scroll or pinch", does: "Zoom" },
