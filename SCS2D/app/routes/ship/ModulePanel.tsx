@@ -11,7 +11,7 @@ import {
     updatePlacement,
 } from "~/editor/edit";
 import type { DesignInFleet } from "~/editor/handoff";
-import { byCategory, byName, type Library } from "~/editor/library";
+import { byCategory, byName, unusedName, type Library } from "~/editor/library";
 import { selectedPosition } from "~/editor/shipCanvas";
 import { moduleReadout, roundsAboard, type Envelopes, type ModuleReadout, type ReadoutRow } from "~/editor/stats";
 import {
@@ -74,7 +74,7 @@ import { TakeOut } from "./AssemblyPanels";
 import { DoctrineDetails, type DoctrineOpen } from "./DoctrineDetails";
 import { Figures } from "./ShipReport";
 import { Buttons, Field } from "./shipLayout";
-import { asCraft, craftChoices, CRAFT_ANGLES, MODULE_GROUPS, moduleField, numbers, type ModuleNumberField } from "./shipFields";
+import { asCraft, craftChoices, CRAFT_ANGLES, DEFAULTS, MODULE_GROUPS, moduleField, numbers, type ModuleNumberField } from "./shipFields";
 import type { ShipEditing } from "./shipEditing";
 import { playerTech } from "~/scenarios/skirmish";
 
@@ -251,6 +251,8 @@ export interface ModulePanelProps {
     readonly folds: ModuleFolds;
     readonly onFolds: (folds: ModuleFolds) => void;
     readonly onDelete: () => void;
+    /** Open what the selected pad or slipway builds, by its name, in the editor. */
+    readonly onEditCraft: (craft: string) => void;
 }
 
 /** The selected module: its kind, place, size and every setting its kind reads, what it comes to, and its doctrine. */
@@ -274,6 +276,7 @@ export function ModulePanel({
     folds,
     onFolds,
     onDelete,
+    onEditCraft,
 }: ModulePanelProps) {
     const { doc } = editing;
     const path = doc.selection;
@@ -736,6 +739,7 @@ export function ModulePanel({
                     flag={flag}
                     update={update}
                     keepNotes={notes("keep")}
+                    onEdit={onEditCraft}
                 />
             )}
             {/* What tunes it rather than what it is: folded away, open or shut as it was left for the last module. */}
@@ -1031,6 +1035,9 @@ export function ModulePanel({
     );
 }
 
+/** The craft list's entry that makes a new craft rather than naming one; no design is called this. */
+const NEW_CRAFT = "\u0000new";
+
 /** What a pad or slipway builds, whether it sets out with one, how many it keeps, and which way a slipway lays it. */
 function CraftRows({
     editing,
@@ -1040,6 +1047,7 @@ function CraftRows({
     flag,
     update,
     keepNotes,
+    onEdit,
 }: {
     readonly editing: ShipEditing;
     readonly spec: ModuleSpec;
@@ -1049,6 +1057,7 @@ function CraftRows({
     readonly update: (change: (placement: Placement) => Placement, continues?: boolean) => void;
     /** The figures that go under how many it keeps. */
     readonly keepNotes: ReactNode;
+    readonly onEdit: (craft: string) => void;
 }) {
     const { doc } = editing;
     const choices = craftChoices(doc.blueprint, spec.kind, library, inFleet);
@@ -1077,6 +1086,19 @@ function CraftRows({
     const named = spec.craft !== undefined;
     const turn = spec.craftAngle ?? 0;
     const lies = CRAFT_ANGLES.find(({ degrees }) => abs(degreesToRadians(degrees) - turn) < 1e-9);
+    const pad = spec.kind === "pad";
+    // A bare core, for the editor to build on: a pad's a fighter, a slipway's not.
+    const newCraft = (): Blueprint => {
+        const taken = [
+            doc.blueprint.name,
+            ...choices.keys(),
+            ...Object.keys(inFleet?.fleet.designs ?? {}),
+            ...library.list().map((entry) => entry.name),
+        ];
+        const core: ModuleSpec = { ...DEFAULTS.core, x: 0, y: 0 };
+        return { name: unusedName(pad ? "New fighter" : "New ship", taken), modules: [core], ...(pad ? { fighter: true } : {}) };
+    };
+    const editable = spec.craft !== undefined && spec.craft !== doc.blueprint.name && choices.has(spec.craft);
 
     return (
         <>
@@ -1092,10 +1114,12 @@ function CraftRows({
                         const path = doc.selection;
                         if (path === null) return;
                         const name = event.target.value;
-                        editing.change(dockFighter(doc.blueprint, path, name === "" ? null : (choices.get(name) ?? null)));
+                        const craft = name === NEW_CRAFT ? newCraft() : name === "" ? null : (choices.get(name) ?? null);
+                        editing.change(dockFighter(doc.blueprint, path, craft));
                     }}
                 >
                     <option value="">none</option>
+                    <option value={NEW_CRAFT}>{pad ? "new fighter…" : "new ship…"}</option>
                     {byCategory(options, (option) => option.category).map(([category, group]) => (
                         <optgroup key={category} label={category}>
                             {group.map((option) => (
@@ -1107,6 +1131,24 @@ function CraftRows({
                     ))}
                 </select>
             </Field>
+            {named && (
+                <Buttons>
+                    <Button
+                        id="editCraft"
+                        disabled={!editable}
+                        title={
+                            editable
+                                ? `Edit ${spec.craft} for this ${spec.kind}, with a way back up to this ship`
+                                : spec.craft === doc.blueprint.name
+                                  ? "It builds this ship, which is the one being edited"
+                                  : `${spec.craft} is missing`
+                        }
+                        onClick={() => spec.craft !== undefined && onEdit(spec.craft)}
+                    >
+                        {`Edit ${spec.craft ?? ""}`}
+                    </Button>
+                </Buttons>
+            )}
             {/* Whether it sets out with one, how many it keeps and how it lies mean nothing until it names one. */}
             {named && readsDocked(spec.kind) && (
                 <Field id="padDockedRow">

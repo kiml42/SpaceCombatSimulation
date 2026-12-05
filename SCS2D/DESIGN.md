@@ -36,9 +36,9 @@ inside any one file is not contiguous.
   it — the target disarmed, stranded, both, or simply gone — so a plan can be
   given in advance and worked through as targets are put out of the fight. A WebGL
   viewer draws snapshots of all of it — ships, turret bearings, tracers and the wells
-  bending them — with pause, single-step, a scrub bar to wind it back and on, a speed from a quarter to sixteen times, and zoom and pan over an
+  bending them — with pause, single-step, a scrub bar to wind it back and on, marked in each side's colour with what decided the battle — the first shot, a core out, a capital out of the fight, a warhead cooking off, a ram, a side with nothing left to fight with (`scenarios/battleEvents.ts`) — each mark naming, while pointed at, what happened there (several together where they fell together), a click on one winding back to just before it and picking out its ship, a speed from a quarter to sixteen times or Auto, which runs fast while the sides close and slows so the first shot is a couple of real seconds off, then holds 1x while anything is in reach or has fired in the last 5 s — counting only what is in shot, and a ship under a third the size of the largest in shot slowing it less in proportion, so a dogfight among fighters beside capitals is a detail at 3x — and goes back to 1x once the battle has settled: no armed ship with an enemy left, or 20 s since the fighting with nobody firing, in reach or closing; it never moves the camera (`host/autoSpeed.ts`; the skirmish and evolution pages start on it), and zoom and pan over an
   auto-framing camera, by mouse or by touch (pinch to zoom). A ship clicked or tapped is picked out — the larger of two under the click while the smaller is drawn too small to see, so a click on a carrier does not pick out a fighter on its deck — ringed, a line to what it is fighting with how far off it is written upright on the line just past its ring — or, while it is shown in a window, just outside the window on the side facing its target, clear of the target's — so the figure stays with the ship and in frame while it is, every arc and
-  where its guns will fire drawn for it alone, whatever A is set to — until Escape or a tap on empty space; on the evolution page's battles too. Picking it moves the camera only while it is still fitted, never once it has been moved by hand: then Fit (F) does, framing it with what it is fighting and escorting, the asteroid or hulk it is scavenging, and what it is keeping clear of most. Where it or its target is off screen, or under 16 px across, it is shown close up in a window of its own over the view, sized by its ship at one zoom for every window — so the two are drawn to scale, a Gunship's about 150 px and a Corvette's under half that — between 64 and 240 px: over the ship if it is on screen, against the edge it is beyond if not, with a pointer towards it, the picked ship's window framed solid and its target's dashed, with how far the target is from it. Clicking a window picks its ship and frames it. Each side's ships are shown live down the view's edges, a tile each by a camera of its own, turned with its ship so the ship always faces in from its edge, right on the left and left on the right — the even sides on the left, the odd on the right, and past five tiles an edge (`MOST_TILES`) a side's commonest design, fighter or not, sharing a tile that shows the least damaged of them, by the mass of what is left of each, and how many there are, then the next commonest, until five are left or every tile is a design of its own; smaller tiles and then a count of the rest when a side has more than fit — and a click on a tile picks and frames its ship, or every ship a shared tile stands for; a tile whose ships' robots are bringing in metal from rock or wreckage says how much a minute, over the last 20 s of battle (`render/income.ts`); T hides and shows them, remembered with A and C, and the view frames between them. Ships well out of a view are not drawn, so a window costs little. Rounds and beams are drawn as light, or with C in the colours of the side that
+  where its guns will fire drawn for it alone, whatever A is set to — until Escape or a tap on empty space; on the evolution page's battles too. Picking it moves the camera only while it is still fitted, never once it has been moved by hand: then Fit (F) does, framing it with what it is fighting and escorting, the asteroid or hulk it is scavenging, and what it is keeping clear of most. Where it or its target is off screen, or under 16 px across, it is shown close up in a window of its own over the view, sized by its ship at one zoom for every window — so the two are drawn to scale, a Gunship's about 150 px and a Corvette's under half that — between 64 and 240 px: over the ship if it is on screen, against the edge it is beyond if not, with a pointer towards it, the picked ship's window framed solid and its target's dashed, with how far the target is from it. Clicking a window picks its ship and frames it. Each side's ships are shown live down the view's edges, a tile each by a camera of its own, turned with its ship so the ship always faces in from its edge, right on the left and left on the right — the even sides on the left, the odd on the right, and past five tiles an edge (`MOST_TILES`) a side's commonest design, fighter or not, sharing a tile that shows the least damaged of them, by the mass of what is left of each, and how many there are, then the next commonest, until five are left or every tile is a design of its own; smaller tiles and then a count of the rest when a side has more than fit — and a click on a tile picks and frames its ship, or every ship a shared tile stands for; a tile whose ships' robots are bringing in metal from rock or wreckage says how much a minute, over the last 20 s of battle (`render/income.ts`); each tile has a bar along its foot of how much of its ships is left, lit just inside its frame for a moment when they are hit, and a ship out of the fight keeps its tile, blacked out with when it went, after those still in it; T hides and shows them, remembered with A and C, and the view frames between them. Ships well out of a view are not drawn, so a window costs little. Rounds and beams are drawn as light, or with C in the colours of the side that
   fired them, which the evolution page starts with. A, C and the speed are remembered by each page between visits. Every page has a ◀ Menu button. Where a page has something to pause or offer, it and Escape (once there is nothing picked to let go) open a menu, which pauses a battle while open and holds the way back to the main menu, asking first over unsaved work, its keys and mouse table (`?` opens it there), and on a battle the arcs, shot colours and fleet strips; on the Evolution and Library pages and the skirmish's setup screen it goes straight back to the main menu. Behind the main menu a battle plays, dimmed and deaf to the keyboard, a stock scene a minute in turn (`DEMO_SCENES`), unless the browser asks for reduced motion. The landing page is the main menu, and there is no bar across the top. **A core's name is painted on
   it when it is built, and never changes**: its builder's side and which of that side's ships the builder is,
   as "Red 5", numbered by which core of the builder's design it is where that design has more than one
@@ -48,7 +48,7 @@ inside any one file is not contiguous.
   "Red 5.2", and once "Red 5.1" has rebuilt its other half, the core it built reads "Red 5.1.2" beside its
   own "Red 5.1". **A core carries a status light**, in its aft corner beside its generator disc where it
   has one: lit in a gun's ready green while it flies anything, dark once damage has put it out, since a core
-  stops working well before it is wreckage and its wear, which grows with its damage, gives no step at that point. **The camera carries itself along with what it is watching rather
+  stops working well before it is wreckage and its wear, which grows with its damage, gives no step at that point. The light flickers out rather than going dark at once, and a big blast on the selected ship shakes the view as though seen from it, as much as the blast is big beside the ship (`render/drama.ts`); not where the browser asks for less motion, and switchable, and switched off in the pause menu. **The camera carries itself along with what it is watching rather
   than easing after it**, weighting the ships in shot by radius so a fleet action is steered
   by the capital in it; it falls back from the ships still under control to the hulks and then
   to the wreckage, so a fight that ends with every core shot out is still followed; and it
@@ -431,7 +431,8 @@ inside any one file is not contiguous.
   **Ships breed.** A blueprint is mutated into another: the numbers in its modules, the numbers in its
   doctrine, and its shape — a module added, copied onto a free face, or taken off. An engine or hull weapon
   is copied as the same thing again beside it, the same way round, so a copy never sits in its flame or line
-  of fire. **Thrusters arrive in groups**: with a chance of their own, rolled again after each, small engines
+  of fire; anything else is copied half the time onto a face of its original, and half onto a free face of any
+  other module of its hull, clear of bells, muzzles and flames. **Thrusters arrive in groups**: with a chance of their own, rolled again after each, small engines
   are bolted facing out onto free faces (`addThrusters`), since one engine alone mostly spins a ship and so
   is rarely kept long enough for a second to join it. The chance halves for every four engines the ship
   already has, so a ship short of them gains several and a line's engines grow only with its age's logarithm. What decides whether a
@@ -686,7 +687,7 @@ inside any one file is not contiguous.
   growing an engine, a wing appearing on one design and then on half of them. Every ship is drawn at one
   scale, the one that fits the largest on show, and it eases rather than jumps, so seeking through a run
   shows the ships growing rather than each refitting to its own tile; the editor eases between ships the
-  same way. The battle view is still there
+  same way. A ship's or a fleet's picture, here or in the skirmish's timeline, opens big when clicked (`host/pictureZoom.ts`). The battle view is still there
   and is for _whole_ battles: any match of any generation is
   fought again from its seed at whatever speed suits, which is the same match that was scored rather than a
   second one assembled to look like it, and one finishing puts on the run's most recently finished match —
@@ -757,7 +758,7 @@ inside any one file is not contiguous.
   half a hull gun's weight. The Rail Corvette is the Corvette with its bow gun a rail gun, generators and
   batteries along its sides to feed it, and the Rail Gunship the Gunship with its bow gun one too, charged
   from a generator aft and batteries in its outriggers, fighting from far out; each has the shortest
-  extension that filled its bank when its bore was held to its opening. The Rail Duel is the Duel with those in place of its
+  extension that filled its bank when its bore was held to its opening. The Duel's Rail guns variant has those in place of its
   ships.
   **A plasma lance** (`plasmaLance`) is a module of its own, a hull beam on fuel: the same block and
   outlet and the laws that size them (`isHullBeam`), with two prongs between which a field throws a pulse of
@@ -788,7 +789,7 @@ inside any one file is not contiguous.
   between ready and not. The Lance Corvette is the Corvette with its bow gun a lance charged only on
   target, holding a bigger ship in its sights long enough, and the Lance Gunship the Gunship with a heavy
   one kept ready to strike a small ship the moment it bears; both close to knife range. The
-  Lance Duel sets two Lance Corvettes against a Lance Gunship, head on and at rest 1.2 km apart.
+  Duel's Lances variant sets two Lance Corvettes against a Lance Gunship, head on and at rest 1.2 km apart.
   **A warhead** (`warhead`, `sim/warheads.ts`) is a weapon that fires by blowing itself apart. It is a tank:
   its walls are its casing and the fuel it holds is its charge, at a drain priority below any tank's
   (`WARHEAD_DRAIN_PRIORITY`), so its ship burns it only once every other tank on its piece is dry, refuelling
@@ -1086,7 +1087,7 @@ inside any one file is not contiguous.
   going away, and burns what matching the source's motion and then speeding up and stopping again costs at its
   engines' exhaust speed; a source going away faster than it can follow, or holding no more than that, is
   not gone for, nor one spinning so fast that being carried round with it at its gate would take more than
-  half its thrust across its jaws (`SPIN_HOLD`). **It goes for metal too**, with robots of its own, once its claw's piece of hull is down to
+  half its thrust towards its jaws (`SPIN_HOLD`), the pull in that carries it round. **It goes for metal too**, with robots of its own, once its claw's piece of hull is down to
   `scavengeMetalBelow` of a full load of metal (zero, never, by default), until its holds are full: a wreck,
   or a hulk nobody is mending, is then worth what its robots would bring home of it as well, its mass less
   its fuel and `DISASSEMBLY_WASTE`, counted at `fuelPerMetal` kilograms of fuel a kilogram (one by default),
@@ -1327,7 +1328,12 @@ inside any one file is not contiguous.
   the carrier's holds are the price, and the build time is paid in the battle. For a battle's decision, a
   ship that could still build an armed fighter, its pad working and holding the metal for the fighter's
   core, is armed, and a pad building is busy though not firing (`scenarios/decision.ts`). The editor sets
-  the fighter, whether it sets out docked and how many it keeps. The `factory` scenario has a Factory, a
+  the fighter, whether it sets out docked and how many it keeps. A pad or slipway can be given a new craft,
+  a bare core (a fighter, for a pad), and what it builds opened in the ship editor as a design of the fleet,
+  a ship on its own made a fleet of it and what it builds for the purpose (`Mothership` in
+  `editor/handoff.ts`). That editor warns, in the battle's own words, when the pad or slipway it is built on
+  could not build it, rather than refusing it, since the fix may be the pad; _Up to_ takes it back to the
+  ship, the pad selected, and a skirmish's limits come down with it. The `factory` scenario has a Factory, a
   Workshop whose bow pad keeps three Dinkies and sets out with none, build them one at a time, about a
   minute each.
   **A slipway** (`slipway`) is a shipyard in the hull: it names a ship that is not a fighter (`craft`, from
@@ -1580,7 +1586,12 @@ inside any one file is not contiguous.
   not counted as more than whole. A timeline
   lists every match, newest first, each side drawn as the evolution page draws a combatant, the player's
   side stamped victory, defeat or draw, runs one side lost folded away, and any match can be watched again or either fleet saved
-  or exported. **Its numbers are the player's to set**, on a setup screen like the evolution page's before
+  or exported. **What the enemy changed is said**, in two or three sentences against the fleet the player beat
+  (`skirmish/enemyChange.ts`): the ships it fields, the modules it added and dropped, weapons first, how much armour it
+  carries and whether it moved towards the bow or the stern, and the range it now fights from; as the answer is found, and
+  under each answer in the timeline. **Each try is said against the last on its round** (`skirmish/tryOutcome.ts`): how much longer it
+  lasted, how much of the enemy fleet it knocked out by mass, and whether it lost the same ship first, with the best try so far
+  where that was another and what changed in the player's fleet between them; under the result, and under each try in the timeline. **Its numbers are the player's to set**, on a setup screen like the evolution page's before
   a skirmish starts: the round's quiet time, time cap, gap and starting speeds, the answer's mutants,
   matches, match length, growth and the margin it must win by, and the ship, fleet and doctrine mutation odds the enemy is bred with,
   remembered for the next skirmish, kept with this one so it is played out under those it started with,
@@ -1605,7 +1616,7 @@ inside any one file is not contiguous.
   below one; a card for cores is offered only where the skirmish limits them. Three losses in a row on a round (a setup setting), each with a fleet that has not lost it
   before, draw the player a hand of three from the round's seed, held in the fleet editor until one is
   picked, before the next try. Each time the search goes 4 generations without an answer, the enemy draws
-  three simple cards and keeps the one for the limit its best fleet uses most of. **A skirmish has a tech
+  three simple cards and keeps the one for the limit its best fleet uses most of. **Earning a hand also unlocks _Evolve my doctrine_ for the rest of the round** (`evolution/tune.ts`, SCS-164): the player's fleet is bred against the enemy as it stands, its doctrine and load-out alone, in the answer's workers, until a version wins the round, or until _Stop_ offers the best so far; what it found is offered with each number it changed, to use or not, and with the round fought once with the fleet as it was and once with what it found, the player's fleet first as the round sets it: who won, when, and how much of each side was left, and so how much longer the player lasted, or how much more of the enemy they destroyed, where it still loses. Its changes are listed with the clearest trends first: each generation, every version bred is set against the one it was bred from, and a number whose moves one way went with doing better, past what chance would give, is listed first with that trend beside it. Then it measures which changes matter: the round is fought with them all undone, and each group that makes a difference split in two and fought again, down to single changes; those that matter are listed with how the round went without each, the rest folded away as making no difference. All of it but the button that starts it is in a dialog over the page, from the search starting till its offer is used or turned down, as nothing else there is to be touched meanwhile; while it runs, the dialog lists what the best version so far changes. **A skirmish has a tech
   tree** (`skirmish/techTree.ts`): the player starts with the module kinds chosen in its setup (Core,
   Engine and Hull gun unless changed), a hand can deal an unlock card for any kind whose prerequisites they
   have, the ship editor offers only what is unlocked, and a fleet built of a locked kind cannot fight. The
@@ -1613,7 +1624,7 @@ inside any one file is not contiguous.
   a skirmish saved before the tree locks nothing. A card is drawn by
   `host/cardFace.ts`, one face in ems at any size, bordered in the colour of the cost it adds to
   (`render/resources.ts`, which the battle's gauges use too): large to pick, small in either side's hand on
-  the skirmish page, copies stacked, and in the timeline beside the match it came before. Both sides' limits — metal, fuel, build time, ships, cores a ship where limited, and spread — are shown
+  the skirmish page as one deck, the last taken on top and the count on it, which opens to show every card, copies stacked, and in the timeline beside the match it came before. Both sides' limits — metal, fuel, build time, ships, cores a ship where limited, and spread — are shown
   side by side with what each fleet uses of them, on the skirmish page and in the fleet editor (`BudgetTable`). Step 5 is built; what is left of it is
   tuning its numbers (ROADMAP.md §12).
   See ROADMAP.md §8.
@@ -1647,7 +1658,7 @@ inside any one file is not contiguous.
   and hits scored are identical too. Measured by `scenarios/ordering.ts`, which
   flies three gunships of one geometry both stacked in one battle and one to a
   battle each.
-- **Last updated:** 2026-10-25
+- **Last updated:** 2026-12-01
 
 ---
 
@@ -2319,6 +2330,11 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
       `STEER_SPIN`. Zero lets it spin up, which suits a spinner; a turreted ship with even thrust wants it high.
       Off by default because any at all costs a crippled hull its landing: one steering by its push, every
       push a little turn, holds the push back and never settles on its pad.
+    - **Two of the allocator's trade-offs are doctrine's** (`approach.offAxisCost`, 100, and
+      `approach.usefulArm`, 0.01): how reluctant it is to fire an engine pointing away from the push asked
+      for, and how long a lever, as a share of the layout's reach, an engine needs before the pilot asks it
+      for turning. The layout is shared by every ship of a design, so both are passed in on each call rather
+      than held by it.
     - **A pilot never turns into something.** Before turning either way it asks whether that would swing
       any module of its hull towards a module of another hull nearer than it needs to stop turning that
       way, from the rate it has, plus a tenth of its radius; if so it does not start the turn, and stops one
@@ -2394,6 +2410,11 @@ Mass from wall volume, capacity from interior area, strength from thickness and 
   exhaust rather than half into the hull it is bolted to. Everything geometric goes through
   `moduleCentre`; the mounting face and the box's middle lie on the same line of action, so which of
   them thrust is applied at makes no difference to the force or the torque.
+- **A module's mass acts where it sits within the module, not at its middle** (`massCentre`). A hull
+  mount's block and an engine's block are heavier per metre than the barrel or the bells beyond them, so
+  each module's stats say how far along its box its centre of mass lies (`massAlong`), and a ship's centre
+  of mass and inertia are summed from there. A turret's barrels go round with it, so its mass stays at its
+  middle.
 
 ### Determinism
 
@@ -2474,6 +2495,10 @@ SCS2D/
       stays the one description of what things look like. Where WebGL is missing, Pixi falls back to its
       own Canvas2D renderer, without the lighting. The fleet strips down the battle's edges are still drawn
       on a 2D canvas of their own (ROADMAP.md §8 step 17).
+    - **What moves is drawn as though photographed over the last step, ending at the moment drawn.**
+      Tracers and flashes are streaked over it now (`render/exposure.ts`), and so is anything given motion
+      blur later, solid objects included: a thing's leading edge is where the snapshot has it. Not centred
+      on the snapshot, since then a round about to hit lies over its target (DECISIONS.md 2026-12-04).
     - Procedural art means **adding a module type costs zero art**, and module variety _is_ the
       content. It also guarantees the picture matches the simulation, which matters when the picture
       is the instrument you read design failures from.

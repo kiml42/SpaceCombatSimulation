@@ -287,6 +287,13 @@ export class Projectiles {
      * to, it would seem to sweep back into it from behind.
      */
     cleared!: Int32Array;
+    /**
+     * The velocity of the muzzle a round left this step, taken off its first
+     * step's travel and then zeroed: guns fire after the hull has moved, so a
+     * round flown its full velocity would lead its own gun by that move.
+     */
+    carryX!: Float64Array;
+    carryY!: Float64Array;
     alive!: Uint8Array;
     /**
      * Set on impact. A pending round is stopped at the point of contact and is
@@ -377,6 +384,8 @@ export class Projectiles {
         this.broken = broken;
         this.spare = i32(this.spare);
         this.cleared = i32(this.cleared);
+        this.carryX = f64(this.carryX);
+        this.carryY = f64(this.carryY);
 
         const alive = new Uint8Array(capacity);
         if (this.alive) alive.set(this.alive);
@@ -460,6 +469,8 @@ export class Projectiles {
         this.broken[i] = 0;
         this.spare[i] = -1;
         this.cleared[i] = NOT_INSIDE;
+        this.carryX[i] = 0;
+        this.carryY[i] = 0;
         this.alive[i] = 1;
         this.pending[i] = 0;
         this.inside[i] = NOT_INSIDE;
@@ -602,7 +613,11 @@ export class Projectiles {
                 this.vy[i] += ay * dt;
             }
 
-            if (this.cast(i, this.vx[i] * dt, this.vy[i] * dt, 0, 1, bodies, grid, hits, hulls, this.cleared[i]!)) continue;
+            const dx = (this.vx[i] - this.carryX[i]) * dt;
+            const dy = (this.vy[i] - this.carryY[i]) * dt;
+            this.carryX[i] = 0;
+            this.carryY[i] = 0;
+            if (this.cast(i, dx, dy, 0, 1, bodies, grid, hits, hulls, this.cleared[i]!)) continue;
             this.ttl[i] -= dt;
             if (this.ttl[i] <= 0) {
                 this.expiredPx += this.mass[i] * this.vx[i];
@@ -812,6 +827,10 @@ export class Projectiles {
      *
      * The lead a turret needs in order to *hit* something is the aiming problem,
      * not this one; this only makes the round leave the barrel correctly.
+     *
+     * Guns fire after the hull has moved for the step, so the round's first
+     * step flies only what it moves relative to the muzzle (`carryX`): seen from
+     * the hull, it leaves along the barrel rather than a step's motion to one side.
      */
     fireFrom(
         bodies: Bodies,
@@ -835,7 +854,7 @@ export class Projectiles {
         casing = mass,
         metal = 1,
     ): number {
-        return this.spawnRaw(
+        const i = this.spawnRaw(
             muzzleX,
             muzzleY,
             bodies.vx[bodyIndex] + muzzleVx,
@@ -856,5 +875,10 @@ export class Projectiles {
             casing,
             metal,
         );
+        // The muzzle's own velocity: the hull's, and `ω × r` about its centre of mass.
+        const w = bodies.angularVel[bodyIndex]!;
+        this.carryX[i] = bodies.vx[bodyIndex]! - w * (muzzleY - bodies.y[bodyIndex]!);
+        this.carryY[i] = bodies.vy[bodyIndex]! + w * (muzzleX - bodies.x[bodyIndex]!);
+        return i;
     }
 }

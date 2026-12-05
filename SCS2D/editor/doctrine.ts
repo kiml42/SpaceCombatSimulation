@@ -7,6 +7,7 @@ import {
     ORDERED_FIELDS,
     PART_TRAIT_FIELDS,
     TARGETING_FIELDS,
+    UNIT_FIELDS,
     type Approach,
     type Doctrine,
     type ModuleKind,
@@ -48,7 +49,7 @@ export function fieldRange(
     partner: (field: string) => readonly number[],
 ): { min: number | undefined; max: number | undefined } {
     let min = fieldMin(field);
-    let max: number | undefined;
+    let max = UNIT_FIELDS.includes(field) ? 1 : undefined;
     for (const [lower, upper] of ORDERED_FIELDS) {
         const held = partner(field === lower ? upper : lower);
         if (held.length === 0) continue;
@@ -231,18 +232,6 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     },
     { field: "dodgeSpeed", label: "dodges at", hint: "The sideways speed it asks for to get out of the way, metres per second", step: 10 },
     {
-        field: "evasion",
-        label: "evades at",
-        hint: "How fast it evades while an enemy gun is aimed at it, metres per second, making for points round that gun so its lead is stale when its rounds arrive. Zero flies straight",
-        step: 5,
-    },
-    {
-        field: "evasionRadii",
-        label: "evades round by",
-        hint: "How far round the enemy each point it evades to lies, in its own radii",
-        step: 0.5,
-    },
-    {
         field: "responseTime",
         label: "responds in",
         hint: "How quickly it corrects its velocity, seconds: smaller asks its engines for more, and turns to burn more readily",
@@ -253,6 +242,18 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
         label: "resists spin",
         hint: "How hard it refuses to spin faster, held back even when its push would spin it: at 1, a turn tops out at an eighth of a turn a second. 0 lets it spin up",
         step: 0.05,
+    },
+    {
+        field: "offAxisCost",
+        label: "avoids stray thrust",
+        hint: "How reluctant it is to fire an engine pointing away from the push it wants: high keeps the push clean and turns on the engines already pointing that way, low turns more readily for more wasted thrust. 0 treats every engine alike",
+        step: 10,
+    },
+    {
+        field: "usefulArm",
+        label: "turns on levers over",
+        hint: "How far off its centre of mass an engine's thrust must pass before it is asked to turn the ship, as a share of the furthest engine's distance: high saves fuel but turns slower, 0 turns on every engine",
+        step: 0.01,
     },
     { field: "tolerance", label: "slack", hint: "How much closer or further than that is close enough, as a fraction", step: 0.05 },
     {
@@ -457,14 +458,20 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "tangentialMin",
         label: "passes at least",
-        hint: "The least sideways speed it keeps relative to what it is attacking, metres per second. Above 0 it comes in aiming to miss, at the inner edge of its band, and circles if its thrust can hold the turn or makes passes if it cannot. 0 for both comes to rest at its band",
+        hint: "The least sideways speed it keeps relative to what it is attacking, metres per second. Above 0 it comes in aiming to miss, at least that fast sideways when it reaches its band, and circles if its thrust can hold the turn or makes passes if it cannot. 0 for both comes to rest at its band",
         step: 5,
     },
     {
         field: "tangentialMax",
         label: "passes at most",
-        hint: "The most sideways speed it keeps relative to what it is attacking, metres per second; 0 for both comes to rest at its band",
+        hint: "The most sideways speed it keeps relative to what it is attacking, metres per second; 0 for both comes to rest at its band. Above the least, it also evades a gun aimed at it within that room, pushing sideways one way and then another",
         step: 5,
+    },
+    {
+        field: "evasionHold",
+        label: "pushes sideways for",
+        hint: "How long it holds each sideways push while evading before choosing a way again, in flight times of the gun aimed at it; 0 never evades",
+        step: 0.5,
     },
     {
         field: "ramArmed",
@@ -657,6 +664,7 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                         },
                     }),
                     entry("approach", "tangentialMax"),
+                    entry("approach", "evasionHold", { shown: (v) => v.approach.tangentialMax > v.approach.tangentialMin }),
                 ],
             },
             {
@@ -672,6 +680,8 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                 entries: [
                     entry("approach", "responseTime"),
                     entry("approach", "spinResist"),
+                    entry("approach", "offAxisCost"),
+                    entry("approach", "usefulArm"),
                     entry("approach", "approachSpeed"),
                     entry("approach", "accelerate", {
                         absolute: (v, ship) => `≈ ${(v.approach.accelerate * ship.accelFore).toFixed(2)} m/s² ahead`,
@@ -922,8 +932,6 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                     entry("approach", "rockMargin", { shown: (v) => v.approach.separation > 0 }),
                     entry("approach", "orbitWeight"),
                     entry("approach", "dodgeSpeed", { shown: (v) => v.approach.separation > 0 }),
-                    entry("approach", "evasion"),
-                    entry("approach", "evasionRadii", { shown: (v) => v.approach.evasion > 0 }),
                 ],
             },
         ],

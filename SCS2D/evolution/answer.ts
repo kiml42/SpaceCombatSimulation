@@ -13,7 +13,7 @@ import {
 } from "../sim/index.js";
 import { BARE_CORE } from "../scenarios/blueprints.js";
 import { customBattle, tally, type CustomBattle } from "../scenarios/customBattle.js";
-import { Activity } from "../scenarios/decision.js";
+import { Activity, canFight } from "../scenarios/decision.js";
 import {
     atLeast,
     DEFAULT_SKIRMISH_SETTINGS,
@@ -113,6 +113,12 @@ export type AnswerJob = (
 ) & {
     /** What builds the player's fleet and the enemy's before the battle; ready for anything where not given. */
     readonly yards?: readonly [Yard, Yard];
+    /**
+     * Whether the side bred fights the round and matches as side 0, as the
+     * skirmish's player does: set when the player's own fleet is bred. Drills
+     * keep it second either way.
+     */
+    readonly bredFirst?: boolean;
 };
 
 /** What a piece of work adds to its enemy's standing. */
@@ -149,6 +155,10 @@ export class EnemySearch {
     // Bumped whenever the pieces handed out change, so a result for an earlier set is dropped.
     private epoch = 0;
     private handed = 0;
+    // Pieces of the generation whose results are back.
+    private given = 0;
+    /** Told of each generation as it is done: the version bred from first, then those bred from it. */
+    watch: ((standings: readonly Standing[]) => void) | null = null;
     private results: (JobResult | undefined)[] = [];
     private complete: boolean[] = [];
     // The piece being fought by `advance`.
@@ -168,6 +178,8 @@ export class EnemySearch {
         private readonly playerYard?: Yard,
         /** The module kinds the enemy may build with (`skirmish/techTree.ts`); every kind where null. */
         tech: readonly ShipModuleKind[] | null = null,
+        /** Whether the fleet bred fights as side 0, the player's: when it is the player's fleet, tuned (`tune.ts`). */
+        private readonly bredFirst = false,
     ) {
         this.cards = cards;
         this.rng = new Rng(seed);
@@ -181,6 +193,11 @@ export class EnemySearch {
         this.startEnemy = enemy;
         this.best = { enemy, wins: 0, onRound: false, margin: -Infinity };
         this.begin();
+    }
+
+    /** Of the generation being fought, how many pieces of work are back, of how many. */
+    get fought(): { readonly done: number; readonly of: number } {
+        return { done: this.given, of: this.standings.length * this.each };
     }
 
     get progress(): Progress {
@@ -272,12 +289,13 @@ export class EnemySearch {
                 : match <= this.seeds.length
                   ? { kind: "match", enemy, seed: this.seeds[match - 1]! }
                   : { kind: "drill", enemy, drill: this.drills[match - 1 - this.seeds.length]! };
+        const sided: AnswerJob = this.bredFirst ? { ...fight, bredFirst: true } : fight;
         // Built to the enemy's limits as they stand, its cards and all.
         const job: AnswerJob =
             this.playerYard === undefined
-                ? fight
+                ? sided
                 : {
-                      ...fight,
+                      ...sided,
                       yards: [this.playerYard, yardOf(atLeast(withCards(this.start, this.cards), enemy))],
                   };
         return { epoch: this.epoch, index, job };
@@ -287,6 +305,7 @@ export class EnemySearch {
     give(ticket: Ticket, result: JobResult): void {
         if (ticket.epoch !== this.epoch || this.found !== null || this.results[ticket.index] !== undefined) return;
         this.results[ticket.index] = result;
+        this.given++;
         this.tally(ticket.index);
     }
 
@@ -320,6 +339,7 @@ export class EnemySearch {
         for (let i = 0; i < this.settings.shieldedDrills; i++) this.drills.push({ kind: "shielded", seed: this.rng.nextUint32() });
         this.epoch++;
         this.handed = 0;
+        this.given = 0;
         this.results = [];
         this.complete = this.standings.map(() => false);
     }
@@ -347,6 +367,7 @@ export class EnemySearch {
 
     /** Every piece fought: the best that won the round is the answer, or else the best breeds the next. */
     private finishGeneration(): void {
+        this.watch?.(this.standings);
         let best = this.standings[0]!;
         for (const standing of this.standings) if (better(standing, best)) best = standing;
         this.best = best;
@@ -400,6 +421,8 @@ export class JobRunner {
     private readonly activity: Activity | null = null;
     // The weighted damage the enemy has done, J.
     private dealt = 0;
+    /** The side the bred fleet fights as. */
+    private readonly bred: number;
 
     constructor(
         private readonly job: AnswerJob,
@@ -407,12 +430,19 @@ export class JobRunner {
         private readonly settings: AnswerSettings,
         wonSeed: number,
     ) {
+        this.bred = job.kind !== "drill" && job.bredFirst === true ? 0 : 1;
         if (job.kind === "drill") {
             this.battle = drillBattle(job.drill, player, job.enemy, settings, wonSeed, job.yards);
         } else {
             // On the round's map whatever the seed, so the enemy is bred for the place it answers in.
             const seed = job.kind === "round" ? wonSeed : job.seed;
-            this.battle = customBattle(roundBattle(player, job.enemy, seed, settings, wonSeed, job.yards));
+            const first = this.bred === 0;
+            const yards = job.yards === undefined || !first ? job.yards : ([job.yards[1], job.yards[0]] as const);
+            this.battle = customBattle(
+                first
+                    ? roundBattle(job.enemy, player, seed, settings, wonSeed, yards)
+                    : roundBattle(player, job.enemy, seed, settings, wonSeed, yards),
+            );
             // Under the round's own rule for a side gone quiet, or the search breeds enemies that
             // hang back, lose a little less than the player, and are put out of every round they answer.
             this.activity = new Activity(2, settings.timeCap, settings.quietTime);
@@ -431,7 +461,7 @@ export class JobRunner {
         while (taken < steps) {
             battle.step();
             taken++;
-            this.dealt += damageDealt(battle);
+            this.dealt += damageDealt(battle, this.bred);
             const tick = battle.world.tick;
             if (this.job.kind !== "drill") {
                 // The round's rule alone decides it: `winner`, one side having nothing armed, would
@@ -440,16 +470,20 @@ export class JobRunner {
                 if (ruled === null && tick < limit) continue;
                 const now = tally(battle, 2);
                 const decided = ruled?.winner ?? null;
+                const bred = this.bred;
+                const other = 1 - bred;
                 // How much more of itself the enemy has left than the player, as a share
                 // of each: a loss that hurt the player more is a better loss.
-                const ahead = share(now[1]!.mass, battle.start[1]!.mass) - share(now[0]!.mass, battle.start[0]!.mass);
+                const ahead = share(now[bred]!.mass, battle.start[bred]!.mass) - share(now[other]!.mass, battle.start[other]!.mass);
                 // A loss is worth more the longer it was held off, which is what lets a
                 // search that loses every match still tell its enemies apart.
                 const held = math.min(1, tick / limit);
                 // Ahead when time runs out is taken as a win to come; the round is won only by the margin asked.
                 this.result = {
-                    margin: ahead + (decided === 1 ? 1 : decided !== null ? held - 1 : 0) + this.damageScore(),
-                    win: round ? decided === 1 && ahead >= this.settings.answerMargin : decided === 1 || (decided === null && ahead > 0),
+                    margin: ahead + (decided === bred ? 1 : decided !== null ? held - 1 : 0) + this.damageScore(),
+                    win: round
+                        ? decided === bred && ahead >= this.settings.answerMargin
+                        : decided === bred || (decided === null && ahead > 0),
                 };
                 break;
             }
@@ -457,9 +491,11 @@ export class JobRunner {
             // A drill adds to the enemy's score: the share of the other side it destroyed,
             // and one more for finishing the job, less the share of the match that took.
             const target = tally(battle, 2)[0]!;
-            // A bare core is done with once it is gone; a fleet once it has nothing left to fire.
-            const done = this.job.drill.kind === "bareCore" ? target.ships === 0 : target.armed === 0;
-            if (!done && tick < limit) continue;
+            // A bare core is done with once it is gone; a fleet once it has nothing left to fight
+            // with, as the round counts it: a carrier of rammers has no gun, but is not done.
+            const done = this.job.drill.kind === "bareCore" ? target.ships === 0 : !sideCanFight(battle, 0);
+            // An enemy with nothing left to fight with will do no more: no need to wait out the clock.
+            if (!done && tick < limit && sideCanFight(battle, this.bred)) continue;
             const destroyed = 1 - share(target.mass, battle.start[0]!.mass);
             this.result = { margin: destroyed + (done ? 1 - math.min(1, tick / limit) : 0) + this.damageScore(), win: false };
             break;
@@ -480,7 +516,7 @@ export class JobRunner {
      * count for something and each tenfold more for as much again.
      */
     private damageScore(): number {
-        const whole = FUNCTIONAL_WEIGHT * DAMAGE_ENERGY_PER_KG * this.battle.start[0]!.mass;
+        const whole = FUNCTIONAL_WEIGHT * DAMAGE_ENERGY_PER_KG * this.battle.start[1 - this.bred]!.mass;
         return damageScale(whole > 0 ? math.min(1, this.dealt / whole) : 0);
     }
 }
@@ -504,17 +540,23 @@ export function damageScale(share: number): number {
 }
 
 /** The damage the enemy (side 1) did to the player's side (side 0) in the step just taken, weighted, J. */
-export function damageDealt(battle: CustomBattle): number {
+export function damageDealt(battle: CustomBattle, by = 1): number {
     const { ships, credit } = battle;
     let dealt = 0;
     for (let h = 0; h < credit.count; h++) {
         const attacker = ships.attackerOf(credit, h);
         const victim = ships.pilotAt(credit.victim[h]!, credit.module[h]!);
-        if (attacker < 0 || victim < 0 || ships.teamOf(attacker) !== 1 || ships.teamOf(victim) !== 0) continue;
+        if (attacker < 0 || victim < 0 || ships.teamOf(attacker) !== by || ships.teamOf(victim) !== 1 - by) continue;
         const kind = ships.damage.kindAt(credit.victim[h]!, credit.module[h]!);
         dealt += credit.energy[h]! * (kind === "structure" ? 1 : FUNCTIONAL_WEIGHT);
     }
     return dealt;
+}
+
+/** Whether any ship of `team` can still fight, as the round's decision counts it. */
+function sideCanFight({ ships }: CustomBattle, team: number): boolean {
+    for (let i = 0; i < ships.highWater; i++) if (ships.isAlive(i) && ships.teamOf(i) === team && canFight(ships, i)) return true;
+    return false;
 }
 
 /** A match that only adds to an enemy's score. */

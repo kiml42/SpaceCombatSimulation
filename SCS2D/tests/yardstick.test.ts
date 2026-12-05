@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseBlueprint, serialiseBlueprint, type Blueprint } from "../sim/index.js";
 import { runEvolution } from "../evolution/run.js";
 import { latest, measure, trend, Yardstick, yardstickMatch } from "../evolution/yardstick.js";
-import { CORVETTE, DINKY, GUNSHIP } from "../scenarios/blueprints.js";
+import { BARE_CORE, CORVETTE, DINKY, GUNSHIP } from "../scenarios/blueprints.js";
 
 /**
  * Measuring a run against something that does not evolve.
@@ -108,11 +108,13 @@ describe("the yardstick", { timeout: BUDGET }, () => {
         }
     });
 
-    it("says a population beats a fighter more often than a capital", () => {
+    it("says a population beats an unarmed core more often than a capital", () => {
         // The plainest check that the number tracks something real: the same
-        // designs, measured against a harder opponent, do worse.
+        // designs do worse against an opponent that fights back. One that
+        // cannot is easier by construction, where which of two armed ships is
+        // harder is not.
         const run = runEvolution([CORVETTE], settings);
-        const easy = measure(run, DINKY, { match: { duration: 30 } });
+        const easy = measure(run, BARE_CORE, { match: { duration: 30 } });
         const hard = measure(run, GUNSHIP, { match: { duration: 30 } });
         const wins = (report: typeof easy): number => report.points.reduce((total, point) => total + point.wins, 0);
         expect(wins(easy)).toBeGreaterThan(wins(hard));

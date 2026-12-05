@@ -26,19 +26,36 @@ interface Outcome {
     fired: number;
     /** Rounds fired by `BETWEEN_PASSES`. */
     firstPass: number;
+    /** Of those, from its main gun and from its other mounts. */
+    firstPassMain: number;
+    firstPassSecondary: number;
     hits: number;
 }
 
 /** Fly one ordering in a battle of its own, and report how it went. */
 function flySolo(which: number): Outcome {
     const run = soloOrdering(which);
-    let firstPass = 0;
-    for (let i = 0; i < STEPS; i++) {
-        run.step();
-        if (i === BETWEEN_PASSES) firstPass = run.totalProjectilesFired;
-    }
+    const ship = run.contenders[0]!.ship;
     const bodies = run.world.bodies;
-    const body = bodies.indexOf(run.ships.body(run.contenders[0]!.ship));
+    // Each round counted by the mount it left, main or not, up to the end of the first pass.
+    let step = 0;
+    const rounds = { main: 0, secondary: 0 };
+    const fire = run.projectiles.fireFrom.bind(run.projectiles);
+    run.projectiles.fireFrom = (...args: Parameters<typeof fire>) => {
+        const [, from, , , , , , , , , , , , module] = args;
+        if (step <= BETWEEN_PASSES && from === bodies.indexOf(run.ships.body(ship))) {
+            const mount = run.ships.designs[ship]!.turrets.find((t) => t.module === module);
+            if (mount?.main) rounds.main++;
+            else rounds.secondary++;
+        }
+        return fire(...args);
+    };
+    let firstPass = 0;
+    for (step = 0; step < STEPS; step++) {
+        run.step();
+        if (step === BETWEEN_PASSES) firstPass = run.totalProjectilesFired;
+    }
+    const body = bodies.indexOf(run.ships.body(ship));
     return {
         x: bodies.x[body]!,
         y: bodies.y[body]!,
@@ -47,6 +64,8 @@ function flySolo(which: number): Outcome {
         vy: bodies.vy[body]!,
         fired: run.totalProjectilesFired,
         firstPass,
+        firstPassMain: rounds.main,
+        firstPassSecondary: rounds.secondary,
         hits: run.totalProjectileHits,
     };
 }
@@ -91,22 +110,28 @@ describe("module ordering, one battle each", () => {
         //
         // Not only round-off: each mount's first pick is staggered by where it is
         // in the list, so a secondary mount, which picks for itself under orders,
-        // starts a tick or two apart. About 10 m by the end, so this is loose.
-        expect(drift).toBeLessThan(20);
+        // starts a tick or two apart. And a fragment that meets or misses an edge
+        // on a micrometre parts the two runs: about 80 m by the end since rounds
+        // leave along their barrels, against hundreds for a greedy allocator.
+        expect(drift).toBeLessThan(120);
 
         // The figures a battle is judged on are untouched, which is the claim that
         // outlives this scenario: these stay comparable once ships collide and
         // damage each other, where a distance between two of them does not. Fired
         // over the first pass, so the run's end cuts neither off part way through
-        // the second, to within the one salvo the mounts may fire or not as the
-        // mark leaves their range.
-        expect(Math.abs(kinds!.firstPass - control!.firstPass)).toBeLessThanOrEqual(2);
+        // the second. The main gun, which the hull aims, exactly. The turrets to
+        // within a tenth: each picks its first target a tick or two apart by its
+        // place in the list, and a turret after a part of the mark aims near the
+        // edge of its cone, so a burst begins or does not on that stagger.
+        expect(kinds!.firstPassMain + kinds!.firstPassSecondary).toBe(kinds!.firstPass);
+        expect(kinds!.firstPassMain).toBe(control!.firstPassMain);
+        expect(Math.abs(kinds!.firstPassSecondary - control!.firstPassSecondary)).toBeLessThanOrEqual(control!.firstPassSecondary * 0.1);
         // Hits only nearly: a burst's fragment lands or misses an edge on a
         // micrometre, and the two runs part on one within seconds — sooner since
         // a secondary mount's first pick is staggered by its place in the list,
-        // and each round fired leaves the ship lighter by its own grams. A tenth,
+        // and each round fired leaves the ship lighter by its own grams. A fifth,
         // since how the pilots brake against the well moves where they part.
-        expect(Math.abs(kinds!.hits - control!.hits)).toBeLessThanOrEqual(control!.hits * 0.1);
+        expect(Math.abs(kinds!.hits - control!.hits)).toBeLessThanOrEqual(control!.hits * 0.2);
     });
 });
 

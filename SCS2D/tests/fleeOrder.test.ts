@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compileBlueprint, type Blueprint } from "../sim/index.js";
+import { compileBlueprint, DEFAULT_DOCTRINE, type Blueprint } from "../sim/index.js";
 import { NO_TARGET } from "../sim/ships.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { CORVETTE, TANKER } from "../scenarios/blueprints.js";
@@ -17,7 +17,14 @@ const FORT = compileBlueprint({
         { kind: "turret", x: 5, y: 0, length: 4, width: 4, barrels: 1 },
     ],
 } satisfies Blueprint);
-const corvette = compileBlueprint(CORVETTE);
+/** Holding no sideways speed, so it runs straight rather than evading as it goes. */
+const corvette = compileBlueprint({
+    ...CORVETTE,
+    doctrine: {
+        targeting: { ...DEFAULT_DOCTRINE.targeting, ...CORVETTE.doctrine?.targeting },
+        approach: { ...DEFAULT_DOCTRINE.approach, ...CORVETTE.doctrine?.approach, tangentialMin: 0, tangentialMax: 0 },
+    },
+});
 
 type Run = Battle;
 const where = (run: Run, i: number): { x: number; y: number; v: number } => {

@@ -560,6 +560,30 @@ describe("the editor in a browser", () => {
         expect(await page.isVisible("#dockedRow")).toBe(false);
     });
 
+    it("makes a new fighter on a pad, edits it for that pad, and goes back up to the ship", async () => {
+        await page.click("#newShip");
+        const carrier = await page.inputValue("#shipName");
+        await addModule(page, "pad");
+        await page.selectOption("#propDocked", { label: "new fighter…" });
+        const fighter = await page.inputValue("#propDocked");
+        expect(fighter).toMatch(/^New fighter/);
+        await page.click("#editCraft");
+        await page.waitForSelector("#backToMothership");
+        expect(await page.inputValue("#shipName")).toBe(fighter);
+        expect(await page.isChecked("#shipFighter")).toBe(true);
+        expect(await page.isVisible("#backToFleet")).toBe(false);
+        expect(await page.textContent("#builtOn")).toMatch(/12\.0 × 10\.0 m/);
+        // Warned of what the pad makes of it, but not kept from it.
+        await page.uncheck("#shipFighter");
+        expect(await page.textContent("#builtOn")).toMatch(/is not a fighter/);
+        await page.check("#shipFighter");
+        expect(await page.textContent("#builtOn")).not.toMatch(/fighter:/);
+        await page.click("#backToMothership");
+        await page.waitForSelector("#newShip");
+        expect(await page.inputValue("#shipName")).toBe(carrier);
+        expect(await page.inputValue("#propDocked")).toBe(fighter);
+    });
+
     it("explains itself the first time, and builds a first ship step by step from there", () =>
         withoutView(page, async () => {
             try {
@@ -1085,10 +1109,10 @@ describe("the editor in a browser", () => {
             expect(await bore()).toBeLessThan(one);
         }));
 
-    it("keeps doctrine shut and out of the way until it is asked for", async () => {
-        // The feature is meant to be ignorable: a ship can be drawn without this
-        // section ever being opened, and what it says while shut is which
-        // archetype is deciding rather than a number anyone has to read.
+    it("keeps doctrine's sections shut and out of the way until they are asked for", async () => {
+        // The feature is meant to be ignorable: a ship can be drawn without a
+        // section ever being opened, and what each says while shut is what it
+        // changes rather than a box anyone has to read.
         await openShip(page, "Corvette");
         const core = await corvetteCore(page);
         await page.mouse.click(core.x, core.y);
@@ -1096,7 +1120,7 @@ describe("the editor in a browser", () => {
         // A core is asked what its ship does; it is not asked what it shoots at.
         expect(await page.isHidden("#mountDoctrine")).toBe(true);
         expect(await page.isHidden("#shipDoctrine")).toBe(false);
-        expect(await page.isHidden("#shipDoctrineFields")).toBe(true);
+        expect(await page.isHidden("#doctrine-targeting-preferredMass")).toBe(true);
 
         const gun = await corvetteGun(page);
         await page.mouse.click(gun.x, gun.y);
@@ -1104,16 +1128,20 @@ describe("the editor in a browser", () => {
         expect(await page.isHidden("#shipDoctrine")).toBe(true);
         // The corvette's gun states three preferences of its own.
         expect(await page.textContent("#mountDoctrineSummary")).toBe("hull gun, 3 changes");
-        // Shut, so none of its thirteen boxes is between anyone and the layout.
-        expect(await page.isHidden("#mountDoctrineFields")).toBe(true);
+        // Each section's heading lists what it changes, and only those that change something say so.
+        expect(await page.textContent("#mountDoctrineSection0Changes")).toBe("ahead 100, clear shot 50");
+        expect(await page.locator("#mountDoctrineSection1Changes").count()).toBe(0);
+        expect(await page.textContent("#mountDoctrineSection2Changes")).toBe("fires within 1.3");
+        // Shut, so none of its boxes is between anyone and the layout.
+        expect(await page.isHidden("#doctrine-mount-focusWeight")).toBe(true);
     });
 
     it("states a gun’s preference, and takes it back out of the ship", async () => {
         await openShip(page, "Corvette");
         const gun = await corvetteGun(page);
         await page.mouse.click(gun.x, gun.y);
-        await page.click("#mountDoctrine > summary");
-        expect(await page.isHidden("#mountDoctrineFields")).toBe(false);
+        await page.click("#mountDoctrineSection0 > summary");
+        expect(await page.isHidden("#doctrine-mount-focusWeight")).toBe(false);
 
         // Empty over a placeholder of what happens anyway, which is how a box
         // says "the archetype decides this" rather than "zero".
@@ -1125,6 +1153,7 @@ describe("the editor in a browser", () => {
         await page.dispatchEvent("#doctrine-mount-focusWeight", "input");
         // On top of the three the corvette's gun already states.
         expect(await page.textContent("#mountDoctrineSummary")).toBe("hull gun, 4 changes");
+        expect(await page.textContent("#mountDoctrineSection0Changes")).toBe("ship's fight 0, ahead 100, clear shot 50");
 
         // Clearing it takes the statement back out rather than writing a zero, so
         // the gun goes back to only what its file says.
@@ -1138,7 +1167,7 @@ describe("the editor in a browser", () => {
         const gun = await corvetteGun(page);
         await page.mouse.click(gun.x, gun.y);
         // Still open from the test before, which the panel remembers.
-        if (await page.isHidden("#mountDoctrineFields")) await page.click("#mountDoctrine > summary");
+        if (await page.isHidden("#doctrine-mount-focusWeight")) await page.click("#mountDoctrineSection0 > summary");
         const box = page.locator("#doctrine-mount-focusWeight");
         expect(await box.getAttribute("placeholder")).toBe("300");
         expect(await box.isVisible()).toBe(true);
@@ -1155,7 +1184,7 @@ describe("the editor in a browser", () => {
         await openShip(page, "Corvette");
         const core = await corvetteCore(page);
         await page.mouse.click(core.x, core.y);
-        await page.click("#shipDoctrine > summary");
+        await page.click("#shipDoctrineSection0 > summary");
         // The Corvette already says ten things — among them that it fights above
         // its weight — so the count is what the file states rather than nothing.
         expect(await page.textContent("#shipDoctrineSummary")).toBe("10 changes");

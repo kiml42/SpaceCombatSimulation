@@ -55,6 +55,7 @@ function ram(distance: (time: number) => number, until: number, dry = Infinity):
         lastFired: () => 1,
         pilotAt: (body: number) => body,
         canBuildArmed: () => false,
+        canRam: (i: number) => i === 0 && world.tick * dt < dry,
         lastBuilt: () => -1,
         ramTarget: (i: number) => (i === 0 ? 1 : -1),
         distanceBetween: () => distance(world.tick * dt),

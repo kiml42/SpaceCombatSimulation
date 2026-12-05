@@ -1,4 +1,5 @@
 import { unreadOf, type UnreadKeys } from "./unread.js";
+import { OFF_AXIS_COST, USEFUL_ARM_FRACTION } from "./engines.js";
 /**
  * What a craft does when nobody is telling it anything.
  *
@@ -354,15 +355,6 @@ export interface Approach {
      */
     readonly dodgeSpeed: number;
     /**
-     * Whether it evades a gun aimed at it, and how fast, m/s: above zero, it
-     * makes for points round that gun (`evasionRadii`), speeding up and
-     * slowing down all the way so the gun's lead is stale when its rounds
-     * arrive, and no faster than this. Zero flies as straight as its orders say.
-     */
-    readonly evasion: number;
-    /** How far round the enemy each evasion point lies, in its own radii; never under a quarter. */
-    readonly evasionRadii: number;
-    /**
      * How quickly it tries to correct a velocity error, seconds: the pilot asks
      * for the error over this long. Larger is gentler, and asks less of its
      * engines, so it also turns to burn less readily.
@@ -376,6 +368,21 @@ export interface Approach {
      * would spin it further holds that push back instead. Zero lets it spin up.
      */
     readonly spinResist: number;
+    /**
+     * How reluctant its engine allocation is to fire an engine pointing away
+     * from the push asked for. High keeps a push clean and leaves turning to
+     * the engines already pointing the right way; low spends any engine that
+     * helps hold a heading, turning more readily for more wasted thrust. Zero
+     * costs every engine alike.
+     */
+    readonly offAxisCost: number;
+    /**
+     * How far off the centre of mass an engine's thrust must pass, as a share
+     * of the furthest engine's distance from it, before it is asked to turn the
+     * ship: 0 to 1. High turns only on long levers, saving fuel but capping the
+     * turn rate; low asks every engine for turning.
+     */
+    readonly usefulArm: number;
     /** How much closer or further than that is close enough, as a fraction. */
     readonly tolerance: number;
     /**
@@ -575,15 +582,28 @@ export interface Approach {
     /**
      * The sideways speed it wants relative to what it is attacking, m/s, held
      * between this and `tangentialMax`: zero for both comes to rest at its
-     * band, as a gun platform; above zero it comes in aiming to miss, passing
-     * at the band's inner edge, and circles if its thrust can hold the turn
-     * at that speed or makes passes if it cannot, turning back for another
-     * once it is out past the band. Only an attack: a ram, a dock and an
+     * band, as a gun platform. Otherwise it comes in changing its sideways
+     * speed only as far as it must to meet its band with one between the two,
+     * and circles if its thrust can hold the turn at that speed or makes
+     * passes if it cannot, turning back for another once it is out past the
+     * band. Only an attack: a ram, a dock and an
      * escort still close to rest.
      */
     readonly tangentialMin: number;
-    /** The most sideways speed it keeps on an attack, m/s; see `tangentialMin`. */
+    /**
+     * The most sideways speed it keeps on an attack, m/s; see `tangentialMin`.
+     * Above `tangentialMin`, the room between them is also what it evades a gun
+     * aimed at it in: it pushes across that gun's line flat out on the thrusters
+     * it has where it faces, one way and then another, its sideways speed
+     * leaning towards the middle of the band, so the gun's lead is stale when
+     * its rounds arrive.
+     */
     readonly tangentialMax: number;
+    /**
+     * How long it holds each sideways push evading, in flight times of the gun aimed at it: each lasts from
+     * this to twice this. 0 never evades, however much room its band has.
+     */
+    readonly evasionHold: number;
 }
 
 /**
@@ -678,10 +698,10 @@ export const DEFAULT_DOCTRINE: Doctrine = {
         metalReserve: 0,
         chargeReserve: 0.25,
         dodgeSpeed: 60,
-        evasion: 0,
-        evasionRadii: 1,
         responseTime: 2,
         spinResist: 0,
+        offAxisCost: OFF_AXIS_COST,
+        usefulArm: USEFUL_ARM_FRACTION,
         tolerance: 0.2,
         bandFade: 0.1,
         approachSpeed: 60,
@@ -713,6 +733,7 @@ export const DEFAULT_DOCTRINE: Doctrine = {
         hideSize: 1.5,
         tangentialMin: 0,
         tangentialMax: 0,
+        evasionHold: 1,
         rearmBelow: 0,
         repairBelow: 0.6,
         repairArmed: -1,
@@ -924,10 +945,10 @@ export const APPROACH_FIELDS: readonly (keyof Approach)[] = [
     "separationRadii",
     "avoidHorizon",
     "dodgeSpeed",
-    "evasion",
-    "evasionRadii",
     "responseTime",
     "spinResist",
+    "offAxisCost",
+    "usefulArm",
     "tolerance",
     "bandFade",
     "approachSpeed",
@@ -962,6 +983,7 @@ export const APPROACH_FIELDS: readonly (keyof Approach)[] = [
     "launchCharge",
     "tangentialMin",
     "tangentialMax",
+    "evasionHold",
     "rockWeight",
     "clawSpeed",
     "tripWeight",
@@ -972,15 +994,31 @@ export const APPROACH_FIELDS: readonly (keyof Approach)[] = [
     "chargeReserve",
 ];
 
+/**
+ * Fields whose value at or below a point switches what they govern off,
+ * whatever their size above it: `ramRadii` at zero or less never rams. A switch
+ * is a decision as well as a number, which is how evolution treats it.
+ */
+export const SWITCH_FIELDS: Readonly<Record<string, { readonly off: number }>> = {
+    ramRadii: { off: 0 },
+};
+
+/** Whether a switch field's value has it off. */
+export function switchedOff(field: string, value: number): boolean {
+    const off = SWITCH_FIELDS[field]?.off;
+    return off !== undefined && value <= off;
+}
+
 /** Fields that mean nothing below zero, though zero itself is a setting. */
 export const NON_NEGATIVE_FIELDS: readonly string[] = [
     "escortCrowding",
     "guardRange",
-    "evasion",
-    "evasionRadii",
+    "evasionHold",
     "ramSelectiveFuel",
     "escortInner",
     "spinResist",
+    "offAxisCost",
+    "usefulArm",
     "bandFade",
     "fuelReserve",
     "metalReserve",
@@ -1000,6 +1038,9 @@ export const NON_NEGATIVE_FIELDS: readonly string[] = [
     "launchMetal",
     "launchCharge",
 ];
+
+/** Fields that are a share, from 0 to 1. */
+export const UNIT_FIELDS: readonly string[] = ["usefulArm"];
 
 /** Pairs of approach fields that are the two ends of one band, the first no more than the second. */
 export const ORDERED_FIELDS: readonly (readonly [keyof Approach, keyof Approach])[] = [["tangentialMin", "tangentialMax"]];
@@ -1068,6 +1109,7 @@ function halfValueProblems(value: object | undefined, where: string, fields: rea
         if (held === undefined) continue;
         if (POSITIVE_FIELDS.includes(field) && !(held > 0)) problems.push(`${where}.${field} must be greater than zero, got ${held}`);
         else if (NON_NEGATIVE_FIELDS.includes(field) && held < 0) problems.push(`${where}.${field} must not be below zero, got ${held}`);
+        else if (UNIT_FIELDS.includes(field) && held > 1) problems.push(`${where}.${field} must not be above one, got ${held}`);
     }
     return problems;
 }

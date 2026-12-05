@@ -2,6 +2,7 @@ import { styled } from "@linaria/react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
+import { SpeedSelect } from "~/features/battle/SpeedSelect";
 import { LookFields } from "~/features/battle/LookFields";
 import { pauseView } from "~/features/battle/pauseView";
 import { Playback } from "~/features/battle/Playback";
@@ -17,15 +18,21 @@ import { useOrderState } from "~/features/orders/orderState";
 import { ArenaPicture } from "~/features/skirmish/ArenaPicture";
 import { BudgetTable } from "~/features/skirmish/BudgetTable";
 import { describeArena, destinationById } from "~/skirmish/destinations";
+import { enemyChanges, fleetChanges, meanRadius } from "~/skirmish/enemyChange";
+import { bestBefore, compareBest, compareTries, FirstOut, measureTry, tryBefore } from "~/skirmish/tryOutcome";
+import { enemyTitle, lineName } from "~/skirmish/lineage";
 import { DestinationPick } from "~/features/skirmish/DestinationPick";
 import { EarnedCard } from "~/features/skirmish/EarnedCard";
+import { EvolveButton, EvolveDoctrine } from "~/features/skirmish/EvolveDoctrine";
+import { GenerationProgress } from "~/features/skirmish/GenerationProgress";
+import { changesBetween, rankByImpact, rankChanges, type RankedChange } from "~/evolution/tune";
 import { AbandonDialog } from "~/features/skirmish/AbandonDialog";
 import { download, downloadSkirmish, skirmishStatus, skirmishTitle } from "~/features/skirmish/skirmishFile";
 import { useSkirmish } from "~/features/skirmish/SkirmishProvider";
 import { useStorage } from "~/features/storage/StorageContext";
 import { useLibrary } from "~/features/storage/useLibrary";
 import { useViewSettings } from "~/features/storage/useViewSettings";
-import { fleetRoute, handedSkirmish, shipFleet } from "~/editor/handoff";
+import { designRoute, fleetRoute, handedSkirmish, shipFleet, soleDesign } from "~/editor/handoff";
 import { unusedName } from "~/editor/library";
 import type { AnswerProgress } from "~/host/answer";
 import type { BattleView, Watcher } from "~/host/battleView";
@@ -39,7 +46,7 @@ import { lightOf, lit, roundLight } from "~/scenarios/lights";
 import { Activity, mostRelevant, standings, type Decision, type ShipStanding } from "~/scenarios/decision";
 import { ableLine, outLine, quietLine } from "./standingText";
 import { Unarmed } from "~/sim/index";
-import { EMPTY_HISTORY, parseHistory, type History, type WrittenLog } from "~/scenarios/history";
+import { EMPTY_HISTORY, fleetOf, parseHistory, type History, type WrittenLog } from "~/scenarios/history";
 import {
     billOfFleet,
     canFight,
@@ -88,8 +95,7 @@ import { SETTINGS_KEY } from "./skirmishFields";
 import { Timeline } from "./Timeline";
 
 const PAGE = "skirmish";
-const DEFAULTS: ViewSettings = { arcs: "none", teamShots: false, strips: true, speed: 1 };
-const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16];
+const DEFAULTS: ViewSettings = { arcs: "threat", teamShots: false, strips: true, speed: 1, auto: true };
 const NOTES = [
     "You are blue.",
     "Once both sides have fired, a side that has not fired, hit or closed in to ram for the round's quiet time is out of the battle; one with nothing left armed is out at once.",
@@ -325,6 +331,11 @@ const NameField = styled.label`
     }
 `;
 
+const Compared = styled.p`
+    margin: 0.2rem 0 0.3rem !important;
+    color: var(--colour-muted);
+`;
+
 const Outcome = styled.p`
     margin: 0.8rem 0 0.3rem !important;
     font-size: 15px;
@@ -435,7 +446,7 @@ function roundOn(setup: BattleSetup, settings: SkirmishSettings): CustomBattle {
  */
 export function SkirmishPage() {
     const skirmishes = useSkirmish();
-    const { skirmish, history, leading, answering } = skirmishes;
+    const { skirmish, history, leading, answering, evolving } = skirmishes;
     // How a skirmish works is the setup screen's: a skirmish under way has its keys behind ? instead.
     const help = useHelp(SKIRMISH_HELP_KEY, { enabled: skirmish === null });
     const storage = useStorage();
@@ -454,6 +465,7 @@ export function SkirmishPage() {
     const battle = useRef<CustomBattle | null>(null);
     const activity = useRef(new Activity(2));
     const decision = useRef<Decision | null>(null);
+    const firstOut = useRef(new FirstOut(0));
     const mode = useRef<Mode>("round");
     /** Where Back to the round goes from a match watched again. */
     const resume = useRef<(() => void) | null>(null);
@@ -538,6 +550,7 @@ export function SkirmishPage() {
         setRoundOver(false);
         undecided();
         activity.current = new Activity(2, settingsOf(current).timeCap, settingsOf(current).quietTime);
+        firstOut.current = new FirstOut(0);
         const fits = canFight(current);
         setFightable(fits);
         if (fits) {
@@ -669,6 +682,7 @@ export function SkirmishPage() {
             enemy: current.enemy,
             ...(given.length === 0 ? {} : { orders: writeLog(given) }),
             ...(current.picked === undefined ? {} : { card: current.picked }),
+            ...(battle.current === null ? {} : { outcome: measureTry(battle.current, result.time, current.enemy, firstOut.current.name) }),
         });
         setRoundOver(true);
         const at = `at ${result.time.toFixed(0)} s${given.length === 0 ? "" : ", with orders"}`;
@@ -702,6 +716,8 @@ export function SkirmishPage() {
 
     // Every step: has the battle on the view been decided?
     const stepped = (steppedBattle: Battle): void => {
+        if (mode.current === "round" && decision.current === null && steppedBattle === battle.current)
+            firstOut.current.observe(battle.current);
         if (decision.current !== null || skirmishes.skirmish === null || steppedBattle !== battle.current) return;
         // The decision rule has seen the step already, as the view's watcher.
         const result = activity.current.decided;
@@ -764,7 +780,7 @@ export function SkirmishPage() {
         Reflect.set(window, "viewer", next ?? undefined);
         if (next === null) return;
         next.keepView(PAGE);
-        next.setSpeed(settings.speed);
+        next.setSpeed(settings.auto === true ? "auto" : settings.speed);
         // The decision rule goes back with the battle when it is wound back.
         const watcher: Watcher = {
             observe: (steppedBattle) => activity.current.observe(steppedBattle as CustomBattle),
@@ -810,7 +826,13 @@ export function SkirmishPage() {
         const counts = tally(now, 2);
         return JSON.stringify(
             now.start.map((start, i) => ({
-                name: i === 0 ? "You" : (now.setup.fleets[i]?.name ?? "Enemy"),
+                // The line's latest is what a round and its answer fight; a candidate or an old match keeps its fleet's name.
+                name:
+                    i === 0
+                        ? "You"
+                        : mode.current === "round" || mode.current === "answer"
+                          ? enemyTitle(skirmish.line ?? lineName(history.rows[0]?.seed ?? skirmish.seed), history.enemyVersion)
+                          : (now.setup.fleets[i]?.name ?? "Enemy"),
                 colour: teamColour(i, sidesOf(now.liveries)),
                 ships: `${counts[i]!.ships}/${start.ships} ships · ${counts[i]!.armed} armed · ${Math.round(start.mass > 0 ? (1 - counts[i]!.mass / start.mass) * 100 : 0)}% of mass lost`,
             })),
@@ -892,6 +914,8 @@ export function SkirmishPage() {
 
     const fault = skirmish === null ? null : fleetFault(skirmish.player);
     const fits = skirmish !== null && canFight(skirmish);
+    // A fleet of one design is edited quicker in the ship editor, straight from here.
+    const soleShip = skirmish === null ? null : soleDesign(skirmish.player);
     const limit = skirmish === null || fault !== null ? null : overLimit(skirmish);
     // What to fix in your fleet, in a few words under the buttons.
     const fix =
@@ -923,6 +947,7 @@ export function SkirmishPage() {
     const timeline = (
         <Timeline
             history={history}
+            {...(skirmish?.line === undefined ? {} : { line: skirmish.line })}
             leading={leading}
             wide={wideHistory}
             watch={(row, player, enemy) => replay(row.round, row.seed, player, enemy, row.orders)}
@@ -934,6 +959,22 @@ export function SkirmishPage() {
             exportFleet={(fleet) => download(`${fleet.name}.fleet.json`, `${JSON.stringify(serialiseFleet(fleet), null, 2)}\n`)}
         />
     );
+    // The try just decided against the one before it on this round, and what changed in the fleet between them.
+    const tryComparison = (() => {
+        const rows = history.rows;
+        const now = rows.length - 1;
+        const last = rows[now];
+        if (last === undefined || last.kind !== "try") return null;
+        const before = tryBefore(rows, now);
+        if (before === null) return null;
+        const said = [compareTries(last, before), compareBest(last, before, bestBefore(rows, now))];
+        const was = fleetOf(history, before.player);
+        const is = fleetOf(history, last.player);
+        const enemy = fleetOf(history, last.enemy);
+        if (was !== null && is !== null && enemy !== null && before.player !== last.player)
+            said.push(...fleetChanges(was, is, meanRadius(enemy), "Since then, your fleet"));
+        return said.filter((sentence) => sentence !== null).join(" ") || null;
+    })();
     const latest = answering.latest;
     const found = answering.latest?.found ?? null;
     const answerText =
@@ -942,12 +983,38 @@ export function SkirmishPage() {
             : latest === null
               ? "Wait while the enemy evolves an answer: fighting the first generation of mutants…"
               : `Generation ${latest.generation}: the best enemy so far won ${latest.wins} of its ${latest.seeds} matches. It holds ${latest.cards.length} upgrade ${latest.cards.length === 1 ? "card" : "cards"}.`;
+    // What the answer changed from the enemy the player beat: the last one fought, since the search moves `skirmish.enemy` on.
+    const beaten = found === null ? undefined : [...history.rows].reverse().find((row) => row.kind === "try");
+    const was = beaten === undefined ? null : fleetOf(history, beaten.enemy);
+    const changes =
+        was === null || found === null || skirmish === null ? null : enemyChanges(was, found, meanRadius(skirmish.player)).join(" ");
     const toggleWatching = (): void => {
         setWatching(!watching);
         // `watching` is still the old value here, so the new one is passed on.
         if (watching) view?.setRunning(false);
         else if (latest !== null) watch(latest, skirmishes.skirmish, true);
         else view?.setRunning(true);
+    };
+    // What the offer changes: by measured impact once that is done, by the search's trends till then.
+    const offered = ((): { changes: readonly RankedChange[]; folded: readonly RankedChange[] | null } | null => {
+        const { from, impact, latest } = evolving;
+        // Till there is an offer, what the best version so far changes.
+        const offer = evolving.offer ?? latest?.best ?? null;
+        if (from === null || offer === null) return null;
+        const changes = changesBetween(from, offer);
+        if (impact?.done !== true) return { changes: rankChanges(changes, latest?.credit), folded: null };
+        const { ranked, folded } = rankByImpact(changes, impact.impacts, latest?.credit);
+        return { changes: ranked, folded };
+    })();
+    /** The version of your fleet the doctrine search offers, in place of yours, under your fleet's name. */
+    const useEvolved = (): void => {
+        const current = skirmishes.skirmish;
+        const { offer, from } = skirmishes.evolving;
+        if (current === null || offer === null || from === null) return;
+        const going = { ...current, player: { ...offer, name: from.name } };
+        skirmishes.dismissEvolved();
+        skirmishes.setSkirmish(going);
+        showRound(going);
     };
     /** On to the next round, against the answer: fought where it was found to win. */
     const goToNextRound = (): void => {
@@ -1040,25 +1107,7 @@ export function SkirmishPage() {
                         </Button>
                         <Playback>
                             {started && <Scrub view={view} />}
-                            <label>
-                                speed
-                                <select
-                                    id="speed"
-                                    title="How fast the battle runs"
-                                    value={settings.speed}
-                                    onChange={(event) => {
-                                        const speed = Number(event.target.value);
-                                        keepView({ speed });
-                                        view?.setSpeed(speed);
-                                    }}
-                                >
-                                    {SPEEDS.map((speed) => (
-                                        <option key={speed} value={speed}>
-                                            {speed}x
-                                        </option>
-                                    ))}
-                                </select>
-                            </label>
+                            <SpeedSelect view={view} speed={settings.speed} auto={settings.auto ?? false} onChange={keepView} />
                         </Playback>
                         {started && (
                             <Readout id="readout" aria-label="Battle time">
@@ -1104,6 +1153,14 @@ export function SkirmishPage() {
                                 <div>
                                     <strong>{found === null ? "The enemy is evolving an answer" : "The enemy has an answer"}</strong>
                                     <p id="evolvingProgress">{answerText}</p>
+                                    {found === null && (
+                                        <GenerationProgress
+                                            id="evolvingMatch"
+                                            generation={(latest?.generation ?? 0) + 1}
+                                            fought={answering.fought}
+                                        />
+                                    )}
+                                    {changes !== null && <p id="enemyChanges">{changes}</p>}
                                     {headedTo !== null && skirmish !== null && (
                                         <p id="headedTo">
                                             Next round: <b>{headedTo.name}</b>. {describeArena(settingsOf(skirmish))}.
@@ -1256,6 +1313,19 @@ export function SkirmishPage() {
                                     >
                                         Edit fleet
                                     </EditLink>
+                                    {soleShip !== null && (
+                                        <EditLink
+                                            id="editShip"
+                                            href="#/ship"
+                                            title={`Change ${soleShip}, the one design your fleet flies, in the ship editor`}
+                                            onClick={(event) => {
+                                                event.preventDefault();
+                                                void navigate(designRoute({ fleet: skirmish.player, design: soleShip, skirmish }));
+                                            }}
+                                        >
+                                            Edit ship
+                                        </EditLink>
+                                    )}
                                     {started && (
                                         <Button
                                             id="retry"
@@ -1273,9 +1343,31 @@ export function SkirmishPage() {
                             )}
                             {!answeringNow && fix !== null && <Fix id="editFleetWhy">Edit fleet to fight: {fix}.</Fix>}
                             {hand === undefined && progressLine("cardProgress")}
+                            {!answeringNow && hand === undefined && skirmish.canEvolve === true && evolving.from === null && (
+                                <EvolveButton onClick={skirmishes.evolve} />
+                            )}
+                            <EvolveDoctrine
+                                open={evolving.from !== null}
+                                running={evolving.running}
+                                progress={evolving.latest}
+                                startedAt={evolving.startedAt}
+                                fought={evolving.fought}
+                                leader={evolving.leader}
+                                changes={offered?.changes ?? null}
+                                folded={offered?.folded ?? null}
+                                ranking={evolving.impact}
+                                wins={(evolving.latest?.found ?? null) !== null}
+                                measuring={evolving.measuring}
+                                reports={evolving.reports}
+                                error={evolving.error}
+                                onStop={skirmishes.stopEvolving}
+                                onUse={useEvolved}
+                                onKeep={skirmishes.dismissEvolved}
+                            />
                             <Outcome id="outcome" className={outcome.kind}>
                                 {outcome.text}
                             </Outcome>
+                            {roundOver && !replaying && tryComparison !== null && <Compared id="tryComparison">{tryComparison}</Compared>}
                             {answeringNow && (
                                 <div id="answering">
                                     {skirmish.ways !== undefined ? (
@@ -1287,6 +1379,13 @@ export function SkirmishPage() {
                                                 {found === null && <Spinner id="answerSpinner" aria-hidden="true" />}
                                                 <p id="answerProgress">{answerText}</p>
                                             </Waiting>
+                                            {found === null && (
+                                                <GenerationProgress
+                                                    id="answerMatch"
+                                                    generation={(latest?.generation ?? 0) + 1}
+                                                    fought={answering.fought}
+                                                />
+                                            )}
                                             {found === null ? (
                                                 <Buttons>
                                                     <Button

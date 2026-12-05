@@ -2,6 +2,7 @@ import { styled } from "@linaria/react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
+import { SpeedSelect } from "~/features/battle/SpeedSelect";
 import { LookFields } from "~/features/battle/LookFields";
 import { pauseView } from "~/features/battle/pauseView";
 import { Playback } from "~/features/battle/Playback";
@@ -28,6 +29,8 @@ import { CUSTOM, sceneIndex, sceneParam, variantIndex, variantParam } from "./sc
 import { DEFAULT_FIELDS, fieldsOf, setupOf, slotsOf, type SetupFields, type Slot } from "./custom/customSetup";
 import { AddShip } from "./orders/AddShip";
 import { AsteroidCard } from "~/features/battle/AsteroidCard";
+import { canRecordClips, saveClip } from "~/host/clip";
+import { MotionKey, useMotionRows } from "~/features/battle/MotionKey";
 import { DOCTRINE_KEY, DoctrinePanel } from "~/features/orders/DoctrinePanel";
 import { OrderBar } from "~/features/orders/OrderBar";
 import { useOrderState } from "~/features/orders/orderState";
@@ -36,8 +39,7 @@ import { Button } from "~/ui/buttons/Button";
 
 /** The old viewer's own, so a speed kept there is kept here. */
 const PAGE = "viewer";
-const DEFAULTS: ViewSettings = { arcs: "none", teamShots: false, strips: true, speed: 1 };
-const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16];
+const DEFAULTS: ViewSettings = { arcs: "threat", teamShots: false, strips: true, speed: 1, auto: false };
 
 const Main = styled.main`
     display: flex;
@@ -66,6 +68,10 @@ const Body = styled.div`
     min-height: 0;
 `;
 
+/** How long a clip runs, s of video, and how far back from now it starts, s of battle. */
+const CLIP_SECONDS = 12;
+const CLIP_BACK = 3;
+
 const NOTES = [
     "Blue, red, green and magenta are the sides; grey is a side beyond the fourth, or a hulk.",
     "The ring marks where the gravity well pulls at 1 m/s².",
@@ -84,6 +90,7 @@ const FrameRate = styled.output`
 /** A battle chosen from the scenes, run on the wall clock, with the controls to pause, step, wind and speed it. */
 export function BattlePage() {
     const [view, setView] = useState<BattleView | null>(null);
+    const [recording, setRecording] = useState(false);
     const [search, setSearch] = useSearchParams();
     // The address names the scene, so a reload comes back to it.
     const [scene, setScene] = useState(() => sceneIndex(search.get("scene")));
@@ -110,6 +117,7 @@ export function BattlePage() {
         rememberShipSetups(storage, slots, fields);
     }, [storage, slots, fields]);
     const orders = useOrderState(view, () => shown.current);
+    const motionRows = useMotionRows(view, () => shown.current);
     const [doctrineOpen, setDoctrineOpen] = useState(false);
 
     // P opens or closes the picked ships' doctrine, as the button does.
@@ -217,7 +225,7 @@ export function BattlePage() {
         if (next === null) return;
         next.keepView(PAGE);
         next.allowOrders();
-        next.setSpeed(settings.speed);
+        next.setSpeed(settings.auto === true ? "auto" : settings.speed);
         // A custom battle reopened by a reload is held at its start, as it is when picked.
         if (!takeHandOver(next)) show(next, scene, scene !== CUSTOM);
     };
@@ -306,27 +314,28 @@ export function BattlePage() {
                 <Button id="fit" onClick={() => view?.fit()}>
                     Fit
                 </Button>
+                {canRecordClips() && (
+                    <Button
+                        id="clip"
+                        title={`Record ${CLIP_SECONDS} s of the battle alone, from ${CLIP_BACK} s back, as a video to save`}
+                        disabled={view === null || recording}
+                        onClick={() => {
+                            const done = view?.recordClip(CLIP_SECONDS, CLIP_BACK) ?? null;
+                            if (done === null) return;
+                            setRecording(true);
+                            void done.then((blob) => {
+                                setRecording(false);
+                                saveClip(blob, "battle-clip.webm");
+                            });
+                        }}
+                    >
+                        {recording ? "Recording…" : "Clip"}
+                    </Button>
+                )}
                 <AddShip view={view} />
                 <Playback>
                     <Scrub view={view} />
-                    <label>
-                        speed
-                        <select
-                            id="speed"
-                            value={settings.speed}
-                            onChange={(event) => {
-                                const speed = Number(event.target.value);
-                                keep({ speed });
-                                view?.setSpeed(speed);
-                            }}
-                        >
-                            {SPEEDS.map((speed) => (
-                                <option key={speed} value={speed}>
-                                    {speed}x
-                                </option>
-                            ))}
-                        </select>
-                    </label>
+                    <SpeedSelect view={view} speed={settings.speed} auto={settings.auto ?? false} onChange={keep} />
                 </Playback>
                 <Readout id="readout" aria-label="Battle time">
                     {readout}
@@ -345,6 +354,7 @@ export function BattlePage() {
                     onRewound={(rewound) => (battle.current = rewound)}
                 >
                     <AsteroidCard contents={orders.asteroid} mining={orders.mining} />
+                    <MotionKey rows={motionRows} />
                     {view !== null && doctrineOpen && orders.side !== null && (
                         <DoctrinePanel view={view} state={orders} shown={() => shown.current} />
                     )}

@@ -14,7 +14,8 @@
       "escortWeight": 10
     },
     "approach": {
-      "ramRadii": 10
+      "ramRadii": 10,
+      "tangentialMax": 60
     }
   },
   "assemblies": {

@@ -162,6 +162,9 @@ export const REST_TIME = 10;
 /** Seconds a claw that missed waits before it tries again. */
 export const CLAW_RETRY = 0.5;
 
+/** The share of its design's thrust a ship must keep to count as able to steer clear of what it meets (`markSteering`). */
+export const STEERING_THRUST = 0.5;
+
 /** Which turn a module takes to be mended: cores, then engines and weapons, then the rest. */
 /** The fighters a carrier's pads keep, by its launch design's `builds`. */
 interface Brood {
@@ -820,21 +823,29 @@ export class Ships {
     readonly padReach: number[] = [];
     /** What each ship's heaviest dodge this step is from, or -1; and how far off it wants that, centre to centre, m. */
     readonly dodgingFrom: number[] = [];
-    /** The sideways speed each is making for its evasion point at, across the line of an enemy gun aimed at it, m/s; signed (`evade`). */
-    readonly evadeSpeed: number[] = [];
-    /** The step each draws its next evasion point at, if it has not reached this one. */
+    /** How hard each pushes across the line of an enemy gun aimed at it, m/s²; signed (`evade`). */
+    readonly evadePush: number[] = [];
+    /** The step each chooses which way to push next at (`evade`). */
     readonly evadeUntil: number[] = [];
-    /**
-     * The ship each is evading round to a point from, or -1 (`evade`): the
-     * point lies `evadeBearing` round from it, as it bore when drawn, and
-     * `evadeArc` m off along the arc at its range then, signed anticlockwise.
-     */
+    /** The ship each is evading, or -1 (`evade`). */
     readonly evadeFrom: number[] = [];
-    readonly evadeBearing: number[] = [];
-    readonly evadeArc: number[] = [];
-    /** Where each is evading to, world frame, m; NaN for nowhere. For the view. */
-    readonly evadeX: number[] = [];
-    readonly evadeY: number[] = [];
+    /** Which way across the line of fire each is pushing (`evade`): +1 anticlockwise round the gun, -1, or 0 for neither. */
+    readonly evadeSide: number[] = [];
+    /**
+     * The acceleration each one's pilot asked for this step, world frame, m/s², split into what it asked
+     * for keeping clear of others (`avoid`), for holding against the wells' pull, for evading (`evade`),
+     * and all the rest; NaN for none, where nothing flew it. For the view.
+     */
+    readonly pilotAx: number[] = [];
+    readonly pilotAy: number[] = [];
+    readonly clearAx: number[] = [];
+    readonly clearAy: number[] = [];
+    readonly holdAx: number[] = [];
+    readonly holdAy: number[] = [];
+    readonly evadeAx: number[] = [];
+    readonly evadeAy: number[] = [];
+    /** The heading each one's pilot asked for this step, rad; NaN for none. For the view. */
+    readonly helmAngle: number[] = [];
     readonly dodgingRoom: number[] = [];
     /** Metal and fuel each ship's robots have brought in from rock and wreckage, kg, all battle: for the view, as income. */
     readonly gatheredMetal: number[] = [];
@@ -953,6 +964,10 @@ export class Ships {
     urgeAx = 0;
     urgeAy = 0;
     urgeWeight = 0;
+    /** The part of that blend from keeping clear of others (`avoid`), for the view: velocity times weight, and weight. */
+    clearVx = 0;
+    clearVy = 0;
+    clearWeight = 0;
     /** What this step's pilot asks the helm of its heading: `FACE`, `STEER` or `HURRY`. */
     intent = FACE;
     /** The most change of velocity this step's pilot lets the helm make without turning for it, m/s (`steerHeading`). */
@@ -976,6 +991,8 @@ export class Ships {
     /** Which way across the line of fire the ship being flown evades (`evade`). */
     evadeUx = 0;
     evadeUy = 0;
+    /** Whether it has just drawn which way to evade, rather than holding a push or being turned back at its band's edge. */
+    evadeDrawn = false;
     dodgeWhen = 0;
     /** Whether that dodge is from a rock. */
     dodgeRock = false;
@@ -1203,6 +1220,35 @@ export class Ships {
     }
 
     /**
+     * Mark in `steering`, by body index, each body a ship flew this step with at least `STEERING_THRUST` of
+     * its design's thrust: one that could have steered clear of what it met; and in `ramming`, the body
+     * each one flown is ramming, by its orders or its doctrine (`shipOrders.rammingOf`), or -1. Read after
+     * `command`, before the step's contacts damage anything, so a crash is judged by what the ship could do
+     * going in.
+     */
+    markSteering(bodies: Bodies, steering: Uint8Array, ramming: Int32Array): void {
+        steering.fill(0, 0, bodies.count);
+        ramming.fill(-1, 0, bodies.count);
+        for (let i = 0; i < this.alive.length; i++) {
+            // Flown this step: under control, not inert, and not idling on a pad or a partner.
+            if (this.alive[i] === 0 || Number.isNaN(this.pilotAx[i]!)) continue;
+            const b = bodies.indexOf(this.bodyIds[i]!);
+            if (b < 0) continue;
+            const rammed = shipOrders.rammingOf(this, i);
+            if (rammed !== NO_TARGET && this.alive[rammed] === 1) ramming[b] = bodies.indexOf(this.bodyIds[rammed]!);
+            const full = this.designs[i]!.engineLayout.maxThrust;
+            const left = this.layoutOf(i).maxThrust;
+            let had = 0;
+            let has = 0;
+            for (let t = 0; t < full.length; t++) {
+                had += full[t]!;
+                has += left[t]!;
+            }
+            if (had > 0 && has >= STEERING_THRUST * had) steering[b] = 1;
+        }
+    }
+
+    /**
      * Whether this ship is still under control: a core damage has not finished
      * with.
      *
@@ -1414,6 +1460,11 @@ export class Ships {
         const turret = this.designs[i]!.turrets[t];
         if (turret === undefined) return true;
         return !(this.left(i, b, turret.module, DamageEffect.FireRate) > 0);
+    }
+
+    /** Whether ship `i` can fight by ramming: its doctrine rams, and it has an engine sound and fuelled to ram with. */
+    canRam(i: number): boolean {
+        return this.doctrines[i]!.approach.ramRadii > 0 && !this.hasNoEngines(i);
     }
 
     /** Returns true when this ship has no engine that is sound and fuelled. */
@@ -1712,13 +1763,19 @@ export class Ships {
         this.padPush.push(0);
         this.handoff.push(0);
         this.dodgingFrom.push(-1);
-        this.evadeSpeed.push(0);
+        this.evadePush.push(0);
         this.evadeUntil.push(0);
         this.evadeFrom.push(-1);
-        this.evadeBearing.push(0);
-        this.evadeArc.push(0);
-        this.evadeX.push(NaN);
-        this.evadeY.push(NaN);
+        this.evadeSide.push(0);
+        this.pilotAx.push(NaN);
+        this.pilotAy.push(NaN);
+        this.clearAx.push(NaN);
+        this.clearAy.push(NaN);
+        this.holdAx.push(NaN);
+        this.holdAy.push(NaN);
+        this.evadeAx.push(NaN);
+        this.evadeAy.push(NaN);
+        this.helmAngle.push(NaN);
         this.dodgingRoom.push(0);
         this.gatheredMetal.push(0);
         this.gatheredFuel.push(0);
@@ -2412,8 +2469,15 @@ export class Ships {
             this.viaX[i] = NaN;
             this.viaY[i] = NaN;
             this.destX[i] = NaN;
-            this.evadeX[i] = NaN;
-            this.evadeY[i] = NaN;
+            this.pilotAx[i] = NaN;
+            this.pilotAy[i] = NaN;
+            this.clearAx[i] = NaN;
+            this.clearAy[i] = NaN;
+            this.holdAx[i] = NaN;
+            this.holdAy[i] = NaN;
+            this.evadeAx[i] = NaN;
+            this.evadeAy[i] = NaN;
+            this.helmAngle[i] = NaN;
             this.destY[i] = NaN;
             this.routeShown[i] = 0;
             // Nothing controls a severed chunk, or a ship whose cores have been
@@ -2485,8 +2549,8 @@ export class Ships {
         return warheads.cookOff(this, world, projectiles, log);
     }
 
-    scorch(world: World, grid: SpatialGrid, dt: number): void {
-        shipFire.scorch(this, world, grid, dt);
+    scorch(world: World, grid: SpatialGrid, dt: number, credit?: Credit): void {
+        shipFire.scorch(this, world, grid, dt, credit);
     }
 
     removeInvalidOrders(i: number): void {
@@ -2907,6 +2971,8 @@ export class Ships {
         for (let t = 0; t < turrets.length; t++) {
             if (b >= 0 && !this.ownsAt(i, b, mounts[t]!.module)) continue;
             this.turrets.stop(turrets[t]!);
+            // Aimed at nothing, so nothing goes on dodging a gun that will not fire.
+            this.turretAiming[i]![t] = NO_TARGET;
         }
         this.throttles[i]!.fill(0);
         this.demandFx[i] = 0;

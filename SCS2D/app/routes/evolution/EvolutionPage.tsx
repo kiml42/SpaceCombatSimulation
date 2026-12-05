@@ -1,6 +1,7 @@
 import { styled } from "@linaria/react";
 import { useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
+import { SpeedSelect } from "~/features/battle/SpeedSelect";
 import { BackToMenu } from "~/features/menu/BackToMenu";
 import { useStorage } from "~/features/storage/StorageContext";
 import { useLibrary } from "~/features/storage/useLibrary";
@@ -65,8 +66,7 @@ import { Pictures, Viewing, type Replay } from "./viewing";
 
 const PAGE = "evolution";
 // Team colours on here and off on the viewer: a run is watched to see who is doing what.
-const DEFAULTS: ViewSettings = { arcs: "none", teamShots: true, strips: true, speed: 1 };
-const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16];
+const DEFAULTS: ViewSettings = { arcs: "threat", teamShots: true, strips: true, speed: 1, auto: true };
 /** How long the settings must sit still before the preview is built again, ms. */
 const PREVIEW_DELAY_MS = 300;
 /** How often the panels are redrawn from the run, ms: they are a page of DOM, and the run is what the frame is for. */
@@ -311,6 +311,9 @@ function adopt(entrant: Entrant, ships: Library<Blueprint>, fleets: Library<Flee
  * settings have the width to themselves, and a run has it for its charts,
  * combatants and matches.
  */
+/** How long each generation is shown in a time-lapse, ms. */
+const LAPSE_MS = 400;
+
 export function EvolutionPage() {
     const storage = useStorage();
     const { ships, fleets } = useLibrary();
@@ -360,6 +363,22 @@ export function EvolutionPage() {
     const [, sample] = useReducer((n: number) => n + 1, 0);
 
     const [viewing] = useState(() => new Viewing());
+    // Each generation in turn, from the first, a step every `LAPSE_MS`, ending on the newest.
+    const [lapsing, setLapsing] = useState(false);
+    useEffect(() => {
+        if (!lapsing) return;
+        let at = 0;
+        viewing.seek(at);
+        const timer = window.setInterval(() => {
+            at++;
+            if (at >= timeline(driver.run).length) {
+                // Back to following the newest, as before it started, rather than held on the last closed generation.
+                setShown(-1);
+                setLapsing(false);
+            } else viewing.seek(at);
+        }, LAPSE_MS);
+        return () => window.clearInterval(timer);
+    }, [lapsing, viewing, driver]);
     const [pictures] = useState(() => new Pictures());
     const massOf: MassOf = (id, entrant) => pictures.of(id, entrant).mass;
 
@@ -411,6 +430,8 @@ export function EvolutionPage() {
 
     const setMode = (next: "fleet" | "battle"): void => {
         setModeState(next);
+        // Its button is only in the fleet view.
+        setLapsing(false);
         if (next === "fleet") viewing.stop();
     };
 
@@ -530,7 +551,7 @@ export function EvolutionPage() {
     const onView = (next: BattleView | null): void => {
         if (next !== null) {
             next.keepView(PAGE, DEFAULTS);
-            next.setSpeed(settings.speed);
+            next.setSpeed(settings.auto === true ? "auto" : settings.speed);
         }
         viewing.setView(next);
     };
@@ -911,25 +932,22 @@ export function EvolutionPage() {
                                     <Button id="fit" title="F" onClick={() => viewing.view?.fit()}>
                                         Fit
                                     </Button>
-                                    <label>
-                                        speed{" "}
-                                        <select
-                                            id="speed"
-                                            value={settings.speed}
-                                            onChange={(event) => {
-                                                const speed = Number(event.target.value);
-                                                keepView({ speed });
-                                                viewing.view?.setSpeed(speed);
-                                            }}
-                                        >
-                                            {SPEEDS.map((speed) => (
-                                                <option key={speed} value={speed}>
-                                                    {speed}x
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </label>
+                                    <SpeedSelect
+                                        view={viewing.view}
+                                        speed={settings.speed}
+                                        auto={settings.auto ?? false}
+                                        onChange={keepView}
+                                    />
                                 </span>
+                            )}
+                            {mode === "fleet" && timeline(driver.run).length > 1 && (
+                                <Button
+                                    id="timeLapse"
+                                    title="Show each generation in turn, from the first, the ships growing as they go"
+                                    onClick={() => setLapsing(!lapsing)}
+                                >
+                                    {lapsing ? "Stop" : "Time-lapse"}
+                                </Button>
                             )}
                             <span id="watching">{watching}</span>
                         </ViewBar>

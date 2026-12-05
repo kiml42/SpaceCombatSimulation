@@ -9,7 +9,7 @@ const CAPACITY = 1e6;
 const damage = { capacityOf: () => CAPACITY } as unknown as Damage;
 
 /** One step with a contact between bodies `a` and `b` losing `share` of a module, or none at all for `null`. */
-function step(grades: ContactGrades, share: number | null, a = 0, b = 1): void {
+function step(grades: ContactGrades, share: number | null, a = 0, b = 1, steering?: Uint8Array, ramming?: Int32Array): void {
     const contacts = new Contacts();
     if (share !== null) {
         contacts.push(a, b, 0, 0, 1, 0, 0.1, 0, 0);
@@ -17,7 +17,7 @@ function step(grades: ContactGrades, share: number | null, a = 0, b = 1): void {
         contacts.closing[0] = 1;
         contacts.impulse[0] = (share * CAPACITY) / (0.5 * (1 - RESTITUTION));
     }
-    grades.tally(contacts, damage, DT);
+    grades.tally(contacts, damage, DT, steering, ramming);
 }
 
 function quiet(grades: ContactGrades, seconds: number): void {
@@ -61,5 +61,24 @@ describe("grading contacts", () => {
         step(grades, CRASH_SHARE, 0, 1);
         step(grades, CRASH_SHARE, 0, 2);
         expect(grades.crashes).toBe(2);
+    });
+
+    it("counts a crash nothing in could steer clear of apart from one it could", () => {
+        const grades = new ContactGrades();
+        // Body 0 steers; bodies 1 and 2 cannot.
+        const steering = Uint8Array.of(1, 0, 0);
+        step(grades, CRASH_SHARE, 0, 1, steering);
+        step(grades, CRASH_SHARE, 1, 2, steering);
+        expect([grades.crashes, grades.crippledCrashes]).toEqual([1, 1]);
+    });
+
+    it("counts a crash one of the pair meant as a ram, however crippled it was", () => {
+        const grades = new ContactGrades();
+        // Body 1 is ramming body 0, and nothing steers.
+        const steering = Uint8Array.of(0, 0, 0);
+        const ramming = Int32Array.of(-1, 0, -1);
+        step(grades, CRASH_SHARE, 0, 1, steering, ramming);
+        step(grades, CRASH_SHARE, 1, 2, steering, ramming);
+        expect([grades.rams, grades.crashes, grades.crippledCrashes]).toEqual([1, 0, 1]);
     });
 });

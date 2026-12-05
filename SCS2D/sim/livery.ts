@@ -14,8 +14,8 @@ export interface Livery {
     /** `#rrggbb`. */
     highlight: string;
     pattern: LiveryPattern;
-    /** How wide a stripe or spot is, as a share of the ship's radius. */
-    size: number;
+    /** How wide a stripe or spot is, metres, on every ship that wears it, whatever its size. */
+    width: number;
     /**
      * From one stripe or spot to the next, in its widths: at least one, where
      * spots touch and the base still shows between them; stripes that close
@@ -24,8 +24,8 @@ export interface Livery {
     spacing: number;
     /** How far the pattern is moved across the hull, as a share of its spacing. */
     offset: number;
-    /** How far chevrons are moved along their run, as a share of the ship's radius. */
-    lateral: number;
+    /** How far chevrons are moved along their run, metres. */
+    along: number;
     /**
      * Which way stripes or chevrons run across the design, radians here,
      * degrees in the file: stripes within ±90°, chevrons all the way round.
@@ -52,14 +52,20 @@ const DEFAULTS = {
     base: "#5b8dd6",
     highlight: "#a8c8f0",
     pattern: "none",
-    size: 0.1,
+    width: 2,
     spacing: 3,
     offset: 0,
-    lateral: 0,
+    along: 0,
     angle: 0,
     chevron: 45,
     points: 0,
 } as const;
+
+/**
+ * The radius, metres, a livery from a file that sized it as a share of each
+ * ship's radius (`size`, `lateral`) is read as if worn on: about a corvette's.
+ */
+export const LEGACY_RADIUS = 20;
 
 /** The most a chevron's arms turn from straight, degrees: further, and they lie along the stripes' run. */
 export const MOST_CHEVRON = 75;
@@ -73,7 +79,7 @@ function partProblem(key: keyof typeof DEFAULTS, value: unknown): string | null 
     }
     if (key === "pattern") return LIVERY_PATTERNS.includes(value as LiveryPattern) ? null : `must be one of ${LIVERY_PATTERNS.join(", ")}`;
     if (typeof value !== "number" || !Number.isFinite(value)) return "must be a number";
-    if (key === "size" && value <= 0) return "must be above zero";
+    if (key === "width" && value <= 0) return "must be above zero";
     // A stripe as wide as its period would paint the whole hull.
     if (key === "spacing" && value < 1) return "must be at least one stripe width";
     if (key === "chevron" && (value < 0 || value > MOST_CHEVRON)) return `must be from 0 to ${MOST_CHEVRON} degrees`;
@@ -116,9 +122,12 @@ const LIVERY_KEYS: readonly string[] = [
     "base",
     "highlight",
     "pattern",
-    "size",
+    "width",
     "spacing",
     "offset",
+    "along",
+    // Read for the share of a ship's radius they were, and written as `width` and `along`.
+    "size",
     "lateral",
     "angle",
     "chevron",
@@ -141,14 +150,25 @@ export function toLivery(value: unknown): Livery {
         problems.push(`livery: ${key} ${problem}, got ${JSON.stringify(given)}; ${JSON.stringify(DEFAULTS[key])} is worn instead`);
         return DEFAULTS[key];
     };
+    // A file from when these were shares of a ship's radius: in metres as on a ship of `LEGACY_RADIUS`.
+    const metres = (key: "width" | "along", legacy: "size" | "lateral"): unknown => {
+        if (raw[key] !== undefined || raw[legacy] === undefined) return part(key);
+        const given = raw[legacy];
+        const problem = partProblem(key, given);
+        if (problem === null) return (given as number) * LEGACY_RADIUS;
+        problems.push(
+            `livery: ${legacy} ${problem}, got ${JSON.stringify(given)}; ${JSON.stringify(DEFAULTS[key])} metres is worn instead`,
+        );
+        return DEFAULTS[key];
+    };
     const livery: Livery = {
         base: (part("base") as string).toLowerCase(),
         highlight: (part("highlight") as string).toLowerCase(),
         pattern: part("pattern") as LiveryPattern,
-        size: part("size") as number,
+        width: metres("width", "size") as number,
         spacing: part("spacing") as number,
         offset: part("offset") as number,
-        lateral: part("lateral") as number,
+        along: metres("along", "lateral") as number,
         angle: degreesToRadians(part("angle") as number),
         chevron: degreesToRadians(part("chevron") as number),
         points: part("points") as number,
@@ -165,10 +185,10 @@ export function serialiseLivery(livery: Livery): Record<string, unknown> {
         base: livery.base,
         highlight: livery.highlight,
         pattern: livery.pattern,
-        size: livery.size,
+        width: livery.width,
         spacing: livery.spacing,
         offset: livery.offset,
-        lateral: livery.lateral,
+        along: livery.along,
         angle: radiansToDegrees(livery.angle),
         chevron: radiansToDegrees(livery.chevron),
         points: livery.points,

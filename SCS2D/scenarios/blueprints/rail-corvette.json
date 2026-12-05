@@ -13,10 +13,10 @@
     "approach": {
       "standoffRadii": 30,
       "standoff": 0.7,
-      "evasion": 30,
       "tolerance": 0.6,
       "ramRadii": 60,
-      "ramArmed": 0.5
+      "ramArmed": 0.5,
+      "tangentialMax": 30
     }
   },
   "assemblies": {

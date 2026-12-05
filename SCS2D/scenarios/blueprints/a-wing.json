@@ -48,8 +48,7 @@
       "rearmBelow": 0.1,
       "repairBelow": 0.629,
       "tangentialMin": 23.247,
-      "tangentialMax": 64.36,
-      "evasion": 30
+      "tangentialMax": 64.36
     }
   },
   "assemblies": {

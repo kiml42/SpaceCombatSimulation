@@ -6,10 +6,10 @@
     "base": "#4555c7",
     "highlight": "#841c1c",
     "pattern": "stripes",
-    "size": 0.01,
+    "width": 0.3,
     "spacing": 10,
     "offset": 0.41,
-    "lateral": 0,
+    "along": 0,
     "angle": 44,
     "chevron": 45,
     "points": 0
@@ -280,10 +280,10 @@
         "approach": {
           "standoffRadii": 30,
           "standoff": 0.7,
-          "evasion": 30,
           "tolerance": 0.6,
           "ramRadii": 60,
-          "ramArmed": 0.5
+          "ramArmed": 0.5,
+          "tangentialMax": 60
         }
       },
       "assemblies": {
@@ -432,9 +432,9 @@
         "approach": {
           "standoffRadii": 100,
           "escortMinRadii": 1.2,
-          "evasion": 30,
           "tolerance": 0.4,
-          "ramRadii": 30
+          "ramRadii": 30,
+          "tangentialMax": 60
         }
       },
       "assemblies": {

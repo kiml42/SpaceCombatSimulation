@@ -67,10 +67,16 @@ export interface Battle {
     totalBeamHits: number;
     /** Cumulative contacts, every step two hulls touch, so a scenario that stops colliding is detectable. */
     totalContacts: number;
-    /** The same contacts by encounter, as bumps and crashes: what to judge piloting by. */
+    /** The same contacts by encounter, as bumps, rams, crashes, and crashes nothing in could steer clear of: what to judge piloting by. */
     readonly contactGrades: ContactGrades;
+    /** By body index, those a ship could steer this step (`Ships.markSteering`), which is what a crash is judged by. */
+    steering: Uint8Array;
+    /** By body index, the body a ship flying it is ramming this step, or -1 (`Ships.markSteering`). */
+    ramming: Int32Array;
     /** Cumulative pieces broken off hulls, which is how severing shows up. */
     totalSevered: number;
+    /** Cumulative warheads gone off from damage rather than fired. */
+    totalCookOffs: number;
     /** Pairs of bodies a slow ragged contact has hooked into one. */
     totalWelded: number;
     /** Wreckage the world stopped tracking, as pieces let go. */

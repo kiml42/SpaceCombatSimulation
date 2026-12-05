@@ -1,5 +1,6 @@
 import { createContext, use, useEffect, useRef, useState, type ReactNode } from "react";
 import { useStorage } from "~/features/storage/StorageContext";
+import type { Fleet, Yard } from "~/sim/index";
 import type { AnswerProgress } from "~/host/answer";
 import { dropOldest, EMPTY_HISTORY, HISTORY_STORAGE_KEY, parseHistory, record, type History, type Played } from "~/scenarios/history";
 import {
@@ -10,8 +11,16 @@ import {
     settingsOf,
     SKIRMISH_STORAGE_KEY,
     type Skirmish,
+    type SkirmishSettings,
 } from "~/scenarios/skirmish";
-import { startSkirmishAnswer } from "./answerSearch";
+import { changesBetween, type ImpactProgress, type RoundReport } from "~/evolution/tune";
+import { startSkirmishAnswer, startSkirmishMeasure, startSkirmishRank } from "./answerSearch";
+import type { Fought } from "./GenerationProgress";
+
+/** The count of matches back, stamped with when it last moved, so a search that has stalled can say so. */
+function stamped(was: Fought | null, now: { readonly done: number; readonly of: number }): Fought {
+    return was !== null && was.done === now.done && was.of === now.of && was.at !== undefined ? was : { ...now, at: Date.now() };
+}
 
 /** What the enemy's search has come to, as the skirmish route shows it. */
 export interface Answering {
@@ -19,7 +28,48 @@ export interface Answering {
     readonly latest: AnswerProgress | null;
     /** Whether the search is running. */
     readonly running: boolean;
+    /** Of the generation being fought, the matches and drills back, of how many; null before the first word. */
+    readonly fought: Fought | null;
 }
+
+/** The player's search for a better doctrine (SCS-164), as the skirmish route shows it. */
+export interface Evolving {
+    /** The latest finished generation, or null before the first. */
+    readonly latest: AnswerProgress | null;
+    readonly running: boolean;
+    /** When it started, by the page's clock, ms. */
+    readonly startedAt: number;
+    /** Of the generation being fought, the matches and drills back, of how many. */
+    readonly fought: Fought | null;
+    /** How the version leading the generation being fought has done, once one has run long. */
+    readonly leader: { readonly wins: number; readonly seeds: number } | null;
+    /** The fleet it started from, or null with no search since the round began. */
+    readonly from: Fleet | null;
+    /** What it offers in place of `from`: the version that wins, or the best when stopped short. */
+    readonly offer: Fleet | null;
+    /** Whether the round is being fought with both, to compare. */
+    readonly measuring: boolean;
+    /** How the round went with `from`, then with `offer`, once fought. */
+    readonly reports: readonly [RoundReport, RoundReport] | null;
+    /** Which of the offer's changes matter to the round, as far as measuring them has come; null before it starts. */
+    readonly impact: ImpactProgress | null;
+    /** Why it stopped, if something it ran threw. */
+    readonly error: string | null;
+}
+
+const NOT_EVOLVING: Evolving = {
+    latest: null,
+    running: false,
+    startedAt: 0,
+    fought: null,
+    leader: null,
+    from: null,
+    offer: null,
+    measuring: false,
+    reports: null,
+    impact: null,
+    error: null,
+};
 
 export interface SkirmishState {
     readonly skirmish: Skirmish | null;
@@ -39,6 +89,13 @@ export interface SkirmishState {
     answer(): void;
     /** Stop the search, if it is running. */
     stopAnswer(): void;
+    readonly evolving: Evolving;
+    /** Evolve the player's fleet's doctrine and load-out against the enemy as it stands, where the round allows it. */
+    evolve(): void;
+    /** Stop evolving, offering the best version so far. */
+    stopEvolving(): void;
+    /** Forget the search and what it offered. */
+    dismissEvolved(): void;
     /** Hear of each generation of the search as it finishes, while subscribed. */
     subscribe(listener: (now: AnswerProgress) => void): () => void;
 }
@@ -77,11 +134,16 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
         }
     });
     const [leading, setLeading] = useState<History | null>(null);
-    const [answering, setAnswering] = useState<Answering>({ latest: null, running: false });
+    const [answering, setAnswering] = useState<Answering>({ latest: null, running: false, fought: null });
     // The search's callbacks outlive a render, so they read these rather than the state they were started under.
     const now = useRef({ skirmish, history });
     const stop = useRef<(() => void) | null>(null);
     const listeners = useRef(new Set<(now: AnswerProgress) => void>());
+    const [evolving, setEvolving] = useState<Evolving>(NOT_EVOLVING);
+    const stopEvolve = useRef<(() => void) | null>(null);
+    const stopMeasure = useRef<(() => void) | null>(null);
+    /** What the doctrine search's round is fought under, kept from when it started for measuring what it offers. */
+    const evolvedRound = useRef<{ enemy: Fleet; seed: number; settings: SkirmishSettings; yards: readonly [Yard, Yard] } | null>(null);
 
     const setSkirmish = (next: Skirmish | null): void => {
         now.current.skirmish = next;
@@ -119,6 +181,9 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
     };
 
     const progressed = (progress: AnswerProgress): void => {
+        if (progress.partial === true || progress.leading)
+            setAnswering((was) => ({ ...was, fought: stamped(was.fought, progress.fought) }));
+        if (progress.partial === true) return;
         const current = now.current.skirmish;
         if (current === null) return;
         const row: Played = {
@@ -152,11 +217,108 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
                 enemy: progress.found,
             });
         } else recordMatch(drawn === undefined ? row : { ...row, card: drawn });
-        setAnswering({ latest: progress, running: progress.found === null });
+        setAnswering((was) => ({ latest: progress, running: progress.found === null, fought: stamped(was.fought, progress.fought) }));
         for (const listener of listeners.current) listener(progress);
     };
 
+    const endEvolving = (): void => {
+        stopEvolve.current?.();
+        stopEvolve.current = null;
+    };
+    const dismissEvolved = (): void => {
+        endEvolving();
+        stopMeasure.current?.();
+        stopMeasure.current = null;
+        setEvolving(NOT_EVOLVING);
+    };
+    /** The search over with `offer` in place of `from`: fight the round with each, to say what it changed, if it changed anything. */
+    const offered = (from: Fleet, offer: Fleet | null, latest: AnswerProgress | null): void => {
+        const round = evolvedRound.current;
+        const keys = offer === null ? [] : changesBetween(from, offer).map((change) => change.key);
+        const measure = offer !== null && round !== null && keys.length > 0;
+        setEvolving({ ...NOT_EVOLVING, latest, from, offer, measuring: measure });
+        if (!measure) return;
+        const mine = (was: Evolving): boolean => was.from === from && was.offer === offer;
+        const failedWith = (why: string): void => {
+            stopMeasure.current = null;
+            setEvolving((was) => (mine(was) ? { ...was, measuring: false, error: why } : was));
+        };
+        stopMeasure.current?.();
+        stopMeasure.current = startSkirmishMeasure(
+            { player: from, offer, ...round },
+            (reports) => {
+                // Started as soon as the comparison is in, so the summary says so before the first round back.
+                setEvolving((was) =>
+                    mine(was)
+                        ? { ...was, measuring: false, reports, impact: { rounds: 0, left: 1, impacts: [], none: [], done: false } }
+                        : was,
+                );
+                // Then which of the changes made the difference, a round at a time.
+                stopMeasure.current = startSkirmishRank(
+                    { player: from, offer, ...round, keys, withFrom: reports[0], withOffer: reports[1] },
+                    (impact) => {
+                        if (impact.done) stopMeasure.current = null;
+                        setEvolving((was) => (mine(was) ? { ...was, impact } : was));
+                    },
+                    failedWith,
+                );
+            },
+            failedWith,
+        );
+    };
+    const stopEvolving = (): void => {
+        endEvolving();
+        // Stopped before a generation finished, it offers the fleet it started from, which changes nothing.
+        if (evolving.from !== null) offered(evolving.from, evolving.offer ?? evolving.latest?.best ?? evolving.from, evolving.latest);
+    };
+    const evolve = (): void => {
+        const current = now.current.skirmish;
+        if (current === null || current.canEvolve !== true || current.won !== undefined) return;
+        dismissEvolved();
+        const from = current.player;
+        setEvolving({ ...NOT_EVOLVING, running: true, startedAt: Date.now(), from });
+        const yards = roundYards(current);
+        const [, enemyYard] = yards;
+        evolvedRound.current = { enemy: current.enemy, seed: current.seed, settings: settingsOf(current), yards };
+        stopEvolve.current = startSkirmishAnswer(
+            {
+                player: from,
+                enemy: current.enemy,
+                won: current.seed,
+                seed: current.seed,
+                settings: settingsOf(current),
+                budget: current.budget,
+                cards: current.cards ?? [],
+                tune: true,
+                enemyYard,
+            },
+            (progress) => {
+                if (progress.found !== null) {
+                    endEvolving();
+                    offered(from, progress.found, progress);
+                    return;
+                }
+                setEvolving((was) => {
+                    if (was.from !== from) return was;
+                    if (progress.partial === true) return { ...was, fought: stamped(was.fought, progress.fought) };
+                    if (progress.leading)
+                        return {
+                            ...was,
+                            fought: stamped(was.fought, progress.fought),
+                            leader: { wins: progress.wins, seeds: progress.seeds },
+                        };
+                    return { ...was, latest: progress, fought: stamped(was.fought, progress.fought), leader: null };
+                });
+            },
+            (why) => {
+                endEvolving();
+                setEvolving((was) => (was.from !== from ? was : { ...was, running: false, error: why }));
+            },
+        );
+    };
+
     const abandon = (): void => {
+        dismissEvolved();
         stopAnswer();
         setSkirmish(null);
         setHistory(EMPTY_HISTORY);
@@ -166,8 +328,10 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
         const current = now.current.skirmish;
         // Waits for the player to pick where the next round is fought.
         if (current === null || current.won === undefined || current.ways !== undefined) return;
+        // The round is won: a better doctrine for it is no use now.
+        dismissEvolved();
         stop.current?.();
-        setAnswering({ latest: null, running: true });
+        setAnswering({ latest: null, running: true, fought: null });
         stop.current = startSkirmishAnswer(
             {
                 player: current.player,
@@ -191,6 +355,10 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
         return () => {
             stop.current?.();
             stop.current = null;
+            stopEvolve.current?.();
+            stopEvolve.current = null;
+            stopMeasure.current?.();
+            stopMeasure.current = null;
         };
     }, []);
 
@@ -205,6 +373,10 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
         abandon,
         answer,
         stopAnswer,
+        evolving,
+        evolve,
+        stopEvolving,
+        dismissEvolved,
         subscribe: (listener) => {
             listeners.current.add(listener);
             return () => listeners.current.delete(listener);

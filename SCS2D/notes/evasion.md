@@ -119,3 +119,65 @@ evader–plain; damage is what each took.
 Side push alone does not sort them: the A-Wing gains on 0.6 m/s², and the Broadside and Dinky lose on more.
 The Broadside fights side on, so its side is its line of fire; the Dinky is 2.5 m across, so a point one radius
 round is no distance.
+
+## Pushing sideways, against points
+
+A second style, `approach.evasionHold` above zero: push across the line of fire flat out on the thrusters it has
+where it faces, one way for one to two times `evasionHold` flight times of the gun, then a way drawn afresh,
+leaning back towards no sideways speed the faster it goes across and turning back for certain at `evasion`. The
+reasoning: a gun leads on how the ship was moving when it fired, so only acceleration during the round's flight
+spoils the lead, and a push flipped about 0.3 of a flight after a shot cancels it entirely, so a push should
+last at least a flight.
+
+Lead error, 2 km start: a Corvette evading this way is off its lead by 0.14–0.19 radii against 0.09 for points,
+and an X-Wing sits 5% broadside against 29%.
+
+Against a plain copy of itself (12 seeds both ways round; evasion 30 m/s, 1 radius or a hold of 1), and points
+against sideways directly:
+
+| Ship | Points vs plain | Sideways vs plain | Points vs sideways |
+| --- | --- | --- | --- |
+| Corvette | 15–9 | 13–5 | 15–6 |
+| TIE | 19–5 | 13–9 | 15–8 |
+| Fractal | 14–10 | 11–13 | 10–14 |
+| Y-Wing | 9–0 | 1–3 | 4–6 |
+| A-Wing | 7–17 | 13–8 | 11–12 |
+| X-Wing | 2–7 | 8–10 | 5–6 |
+| Dinky | 6–11 | 10–4 | 5–7 |
+| Gunship | 3–21 | 11–13 | 12–12 |
+| Broadside | 13–11 | 14–10 | 6–18 |
+| Rail Corvette | 7–9 | 6–8 | 6–9 |
+
+Against gun ships, the two are much alike: a Beam Corvette beats a Corvette 17–0 either way (15–0 without), an
+X-Wing a TIE 11–0 with points and 9–0 sideways (9–0 without).
+
+Doctrine-only evolution, as before but with plain, points and sideways Corvette founders: at stock range neither
+style was held on to (plain lineages came back, and the champions evaded at 3 m/s or not at all); with `fireRange`
+3 the populations ended sideways, but the champions beat a plain Corvette only 19–13 and 18–13, while the points
+founder beats it 23–8, the sideways founder 16–16, and points beats sideways 21–9. Mutation pushes `evasionHold`
+above zero from either founder, so a population's share is not selection.
+
+In short: points gains more on the agile ships that use it, and costs more on the ones it does not suit;
+sideways gains less but costs almost nothing anywhere.
+
+## The band as evasion's range
+
+Evasion points were dropped for the sideways push (DECISIONS.md 2026-11-29), and the push's speed range became
+the attack's band of sideways speeds, `tangentialMin` to `tangentialMax`. With no band an attack holds station and
+pulls any sideways speed back, so the push settled at its push times a response time, a few m/s; a band lets the
+speed range within it.
+
+Sideways push against a plain copy on its stock band, by band (12 seeds both ways round), with the band alone,
+no evasion, as a control:
+
+| Ship | Stock band | Band 30 | Band 60 | Band 60 alone |
+| --- | --- | --- | --- | --- |
+| Corvette | 13–5 | 13–9 | 19–3 | 18–2 |
+| Rail Corvette (overhauled) | 4–14 | 15–9 | 10–7 | 10–10 (30: 10–9) |
+| Broadside | 14–10 | 23–1 | 24–0 | 24–0 |
+| Fractal | 11–13 | 5–18 | 2–22 | |
+| Gunship | 11–13 | 12–12 | 12–12 | |
+
+Against a gun ship: a Beam Corvette beats a Corvette 21–0 on a band of 60 with or without evasion (15–0 plain); a
+Laser Frigate goes from 0–6 against a Gunship to 4–1 evading on a band of 60, and 0–9 on the band alone. On their own
+bands, an A-Wing beats a plain one 13–8, a Dinky 11–7, a TIE 13–9; an X-Wing beats a TIE 13–1 (8–0 plain).

@@ -32,6 +32,7 @@ import { cardById, drawHand, offerable, unlockedBy, withCards, type Limits } fro
 import { fleetKinds, isTech, joined, KIND_NAMES, lockedIn } from "../skirmish/techTree.js";
 import { fleetId } from "./history.js";
 import { arriveAt, destinationById, offerDestinations } from "../skirmish/destinations.js";
+import { lineName } from "../skirmish/lineage.js";
 import type { Lighting } from "./lights.js";
 
 /**
@@ -76,6 +77,8 @@ export interface Skirmish {
     cards?: readonly string[];
     /** The cards the enemy has drawn, by id, in the order drawn. */
     enemyCards?: readonly string[];
+    /** The name of the enemy's line (`skirmish/lineage.ts`), drawn when it starts; absent from a skirmish begun before lines had names. */
+    line?: string;
     /** Cards offered the player to pick one of, before they fight again. */
     hand?: readonly string[];
     /** Losses towards the next hand, each with a fleet that had not lost this round before. */
@@ -84,6 +87,8 @@ export interface Skirmish {
     losing?: readonly string[];
     /** The card picked since the last try, which the next try's row in the history shows. */
     picked?: string;
+    /** Whether the player may evolve their fleet's doctrine this round: once they have lost enough for a hand (SCS-164). */
+    canEvolve?: boolean;
     /**
      * The module kinds the player started with (`skirmish/techTree.ts`), which
      * their unlock cards add to. Every kind, with no tree, where not given.
@@ -249,6 +254,7 @@ export function newSkirmish(
         round: 1,
         tries: 0,
         seed: seed >>> 0,
+        line: lineName(seed >>> 0),
         ...(settings === undefined ? {} : { settings }),
         ...(tech === undefined ? {} : { tech: [...tech], enemyTech: fleetKinds(enemy) }),
     };
@@ -467,7 +473,7 @@ export function roundBattle(
 
 /** The round won: the enemy is to answer it on a new seed, the next round's. */
 export function won(skirmish: Skirmish): Skirmish {
-    const { picked: _picked, streak: _streak, ...rest } = skirmish;
+    const { picked: _picked, streak: _streak, canEvolve: _canEvolve, ...rest } = skirmish;
     const seed = new Rng(skirmish.seed).nextUint32();
     const ways = offerDestinations(settingsOf(skirmish), seed);
     return { ...rest, won: seed, ...(ways.length === 0 ? {} : { ways }) };
@@ -498,7 +504,8 @@ export function lost(skirmish: Skirmish): Skirmish {
     const hand = drawHand(handRng(skirmish), startLimits(skirmish), skirmish.cards ?? [], (card) =>
         tech === null ? card.unlocks === undefined : offerable(card, tech),
     );
-    return hand.length === 0 ? next : { ...next, streak: 0, hand };
+    // Earned with the hand, even where the deck has none left to deal.
+    return hand.length === 0 ? { ...next, canEvolve: true } : { ...next, streak: 0, hand, canEvolve: true };
 }
 
 /** How many different fleets have lost this round towards a hand of cards, and how many it takes; null with none to earn. */
@@ -525,7 +532,7 @@ export function pick(skirmish: Skirmish, id: string): Skirmish {
  * change to win. The budget is the player's and does not follow the enemy.
  */
 export function nextRound(skirmish: Skirmish, enemy: Fleet): Skirmish {
-    const { won, ways: _ways, headed: _headed, losing: _losing, streak: _streak, ...rest } = skirmish;
+    const { won, ways: _ways, headed: _headed, losing: _losing, streak: _streak, canEvolve: _canEvolve, ...rest } = skirmish;
     return { ...rest, enemy, round: skirmish.round + 1, tries: 0, seed: won ?? skirmish.seed };
 }
 
@@ -541,10 +548,12 @@ export function serialiseSkirmish(skirmish: Skirmish): Record<string, unknown> {
         ...(skirmish.headed === undefined ? {} : { headed: skirmish.headed }),
         ...(skirmish.cards === undefined ? {} : { cards: [...skirmish.cards] }),
         ...(skirmish.enemyCards === undefined ? {} : { enemyCards: [...skirmish.enemyCards] }),
+        ...(skirmish.line === undefined ? {} : { line: skirmish.line }),
         ...(skirmish.hand === undefined ? {} : { hand: [...skirmish.hand] }),
         ...(skirmish.streak === undefined ? {} : { streak: skirmish.streak }),
         ...(skirmish.losing === undefined ? {} : { losing: [...skirmish.losing] }),
         ...(skirmish.picked === undefined ? {} : { picked: skirmish.picked }),
+        ...(skirmish.canEvolve === true ? { canEvolve: true } : {}),
         ...(skirmish.tech === undefined ? {} : { tech: [...skirmish.tech] }),
         ...(skirmish.enemyTech === undefined ? {} : { enemyTech: [...skirmish.enemyTech] }),
         budget: { ...skirmish.budget },
@@ -663,6 +672,10 @@ export function parseSkirmish(value: unknown): Skirmish {
     if (picked !== undefined && (typeof picked !== "string" || cardById(picked) === null)) fail("picked must be a card the deck has");
     const name = file["name"];
     if (name !== undefined && typeof name !== "string") fail("name must be text");
+    const line = file["line"];
+    if (line !== undefined && typeof line !== "string") fail("line must be text");
+    const canEvolve = file["canEvolve"];
+    if (canEvolve !== undefined && typeof canEvolve !== "boolean") fail("canEvolve must be true or false");
     const kinds = (key: string): ShipModuleKind[] | undefined => {
         const raw = file[key];
         if (raw === undefined) return undefined;
@@ -679,10 +692,12 @@ export function parseSkirmish(value: unknown): Skirmish {
         ...(wonSeed === undefined || typeof headed !== "string" ? {} : { headed }),
         ...(cards === undefined ? {} : { cards }),
         ...(enemyCards === undefined ? {} : { enemyCards }),
+        ...(typeof line === "string" && line.trim() !== "" ? { line: line.trim() } : {}),
         ...(hand === undefined ? {} : { hand }),
         ...(streak === undefined ? {} : { streak }),
         ...(losing === undefined ? {} : { losing }),
         ...(typeof picked === "string" ? { picked } : {}),
+        ...(canEvolve === true ? { canEvolve } : {}),
         ...(tech === undefined ? {} : { tech }),
         ...(enemyTech === undefined ? {} : { enemyTech }),
         round: whole("round", 1),

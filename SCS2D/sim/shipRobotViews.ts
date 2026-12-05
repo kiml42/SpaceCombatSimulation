@@ -1,7 +1,8 @@
 import type { ShipDesign } from "./blueprint.js";
 import { berthGrid, ROBOT_BUILD_TIME, ROBOT_CHARGE, ROBOT_LOAD, ROBOT_REFILL_TIME } from "./modules.js";
-import { atan2, cos, floor, length, max, min, sin, sqrt } from "./math.js";
-import { doorBetween, legLength, robotShare, RobotMode, type Robot } from "./robots.js";
+import { atan2, cos, floor, length, max, min, sin } from "./math.js";
+import { doorBetween, legLength, RobotMode, type Robot } from "./robots.js";
+import * as wayStep from "./robots.js";
 import type { Ships } from "./ships.js";
 import * as shipForage from "./shipForage.js";
 
@@ -19,9 +20,6 @@ function robotLoad(robot: Robot): number {
     const fetching = robot.strip || robot.bound >= 0 || robot.away >= 0 || robot.cargo + robot.cargoFuel > 0;
     return (fetching ? robot.cargo + robot.cargoFuel : robot.metal) / ROBOT_LOAD;
 }
-
-/** How much of a module's half-length and half-breadth the robots on it stand within, so all are seen on it. */
-const ROBOT_SPOT_SHARE = 0.6;
 
 /** How far about where its claw grips a robot of a moored ship stands, as a share of its spot on the claw. */
 const ROBOT_GRIP_SPREAD = 0.3;
@@ -145,15 +143,18 @@ export function robotViews(ships: Ships, i: number, out: number[]): void {
 export function robotPlace(ships: Ships, design: ShipDesign, robots: Robot[], r: number): number {
     const robot = robots[r]!;
     const here = design.modules[robot.at]!;
-    spotFor(ships, design, robot.at, robots, r);
+    const path = robot.path;
+    const walking = path !== null && robot.leg < path.length - 1;
+    // Only passing over the module it is on, or the next, it keeps to the way through rather than its spot there.
+    if (!walking || robot.leg === 0 || !passSpot(ships, design, path, robot.leg, robot.tag)) spotFor(ships, design, robot.at, robots, r);
     const fromX = ships.spotX;
     const fromY = ships.spotY;
-    const path = robot.path;
-    if (path !== null && robot.leg < path.length - 1) {
+    if (walking) {
         const next = path[robot.leg + 1]!;
         const there = design.modules[next]!;
-        spotFor(ships, design, next, robots, r);
-        const leg = legLength(design, path, robot.leg);
+        if (robot.leg + 1 === path.length - 1 || !passSpot(ships, design, path, robot.leg + 1, robot.tag))
+            spotFor(ships, design, next, robots, r);
+        const leg = legLength(design, path, robot.leg, robot.tag);
         const t = leg > 0 ? min(1, robot.along / leg) : 0;
         const toX = there.x + ships.spotX - here.x;
         const toY = there.y + ships.spotY - here.y;
@@ -270,35 +271,19 @@ export function aboardIn(ships: Ships, b: number, bay: number): number {
  * `spotY`: over the middle of the module, the robots of one body dotted
  * evenly over it, each module laid out its own way.
  */
+/** `robots.ts`'s `passSpot`, into `spotX` and `spotY`. */
+export function passSpot(ships: Ships, design: ShipDesign, path: Int32Array, j: number, tag: number): boolean {
+    if (!wayStep.passSpot(design, path, j, tag)) return false;
+    ships.spotX = wayStep.spot.x;
+    ships.spotY = wayStep.spot.y;
+    return true;
+}
+
+/** `robots.ts`'s `spotOn`, into `spotX` and `spotY`. */
 export function spotOn(ships: Ships, design: ShipDesign, m: number, tag: number): void {
-    const spec = design.modules[m]!.spec;
-    // A low-discrepancy sequence by tag, so robots numbered together stand apart.
-    const u = (tag * 0.7548776662 + robotShare(m, 1)) % 1;
-    const v = (tag * 0.5698402911 + robotShare(m, 2)) % 1;
-    const corners = spec.vertices;
-    if (corners !== undefined) {
-        // A shaped module's box is not centred on it: one triangle of the fan
-        // from its middle, and a point within it, so the spot is on the matter.
-        const n = corners.length / 2;
-        const k = floor(u * n);
-        const f = u * n - k;
-        const reach = ROBOT_SPOT_SHARE * sqrt(v);
-        const j = (k + 1) % n;
-        const x = reach * ((1 - f) * corners[2 * k]! + f * corners[2 * j]!);
-        const y = reach * ((1 - f) * corners[2 * k + 1]! + f * corners[2 * j + 1]!);
-        const c = cos(spec.angle ?? 0);
-        const s = sin(spec.angle ?? 0);
-        ships.spotX = x * c - y * s;
-        ships.spotY = x * s + y * c;
-        return;
-    }
-    const along = (2 * u - 1) * ROBOT_SPOT_SHARE * 0.5 * spec.length;
-    const across = (2 * v - 1) * ROBOT_SPOT_SHARE * 0.5 * spec.width;
-    const angle = spec.angle ?? 0;
-    const c = cos(angle);
-    const s = sin(angle);
-    ships.spotX = along * c - across * s;
-    ships.spotY = along * s + across * c;
+    wayStep.spotOn(design, m, tag);
+    ships.spotX = wayStep.spot.x;
+    ships.spotY = wayStep.spot.y;
 }
 
 /** `robotViews` for robot `r`, out on its rock, put in the frame of its own ship's body `b`. */

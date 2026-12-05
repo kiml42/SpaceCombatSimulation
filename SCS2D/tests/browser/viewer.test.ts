@@ -454,23 +454,29 @@ describe("the viewer in a browser", () => {
     it("remembers the speed, the arcs and the shot colours for the next visit", async () => {
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         await page.selectOption("#speed", "4");
+        // From the threat, which a battle starts on, round to none and then the firing arcs.
         await page.keyboard.press("Control+a");
         await page.keyboard.press("Control+a");
         await page.keyboard.press("c");
         expect(JSON.parse((await page.evaluate(() => localStorage.getItem("scs2d.view.viewer")))!)).toEqual({
-            arcs: "trigger",
+            arcs: "firing",
             teamShots: true,
             strips: true,
+            parts: { clear: true, hold: true, evade: true },
             speed: 4,
+            auto: false,
+            drama: true,
         });
 
         // Coming back to the page is what the last visit left.
         await page.reload();
         await page.waitForFunction(() => /step \d+/.test(document.getElementById("readout")?.textContent ?? ""));
         expect(await page.inputValue("#speed")).toBe("4");
-        // Pressed once more, the arcs go on round from where they were left, to none.
-        await page.keyboard.press("Control+a");
-        expect(JSON.parse((await page.evaluate(() => localStorage.getItem("scs2d.view.viewer")))!).arcs).toBe("none");
+        // Pressed on, the arcs go round from where they were left, through the threat to none, as the tests after this want.
+        for (const next of ["trigger", "threat", "none"]) {
+            await page.keyboard.press("Control+a");
+            expect(JSON.parse((await page.evaluate(() => localStorage.getItem("scs2d.view.viewer")))!).arcs).toBe(next);
+        }
     });
 
     it("shows a picked ship and its target close up when they are too small to read", async () => {

@@ -60,7 +60,7 @@ const PATTERN_NAMES: Record<LiveryPattern, string> = { none: "plain", stripes: "
 
 /** A slider: its range and step as shown, which is the livery's value times `scale`, in `unit`. */
 interface Slider {
-    readonly field: "size" | "spacing" | "offset" | "lateral" | "angle" | "chevron" | "points";
+    readonly field: "width" | "spacing" | "offset" | "along" | "angle" | "chevron" | "points";
     /** Shown for these patterns. */
     readonly for: readonly LiveryPattern[];
     readonly scale: number;
@@ -76,15 +76,15 @@ const DEGREES = 180 / Math.PI;
 
 const SLIDERS: readonly Slider[] = [
     {
-        field: "size",
+        field: "width",
         for: ["stripes", "spots", "chevrons"],
-        scale: 100,
-        unit: "%",
+        scale: 1,
+        unit: "m",
         label: "size",
-        min: 1,
-        max: 50,
-        step: 1,
-        title: "How thick a stripe, or how wide a spot, as a share of each ship's radius",
+        min: 0.1,
+        max: 20,
+        step: 0.1,
+        title: "How thick a stripe, or how wide a spot, in metres, the same on every ship",
     },
     {
         field: "spacing",
@@ -109,15 +109,15 @@ const SLIDERS: readonly Slider[] = [
         title: "How far the pattern is moved across the hull, as a share of its spacing",
     },
     {
-        field: "lateral",
+        field: "along",
         for: ["chevrons"],
-        scale: 100,
-        unit: "%",
+        scale: 1,
+        unit: "m",
         label: "lateral",
-        min: -100,
-        max: 100,
-        step: 1,
-        title: "How far the chevrons are moved along their run, as a share of each ship's radius",
+        min: -50,
+        max: 50,
+        step: 0.5,
+        title: "How far the chevrons are moved along their run, in metres",
     },
     {
         field: "angle",

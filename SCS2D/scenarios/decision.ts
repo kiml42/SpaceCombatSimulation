@@ -24,6 +24,19 @@ import * as math from "../sim/math.js";
  * draw. A stalemate where both keep fighting ends at `TIME_CAP`.
  */
 
+/**
+ * Whether ship `i` can still fight, as the decision counts it: shoot, ram or
+ * be ramming, or build an armed fighter. A side with none that can is out.
+ */
+export function canFight(
+    ships: Pick<Ships, "hasControl" | "isRamming" | "hasNoEngines" | "canShoot" | "canRam" | "canBuildArmed">,
+    i: number,
+): boolean {
+    const ramming = ships.hasControl(i) && ships.isRamming(i) && !ships.hasNoEngines(i);
+    // A torpedo is armed before it commits to its ram, docked or on its way in.
+    return ramming || ships.canShoot(i) || ships.canRam(i) || ships.canBuildArmed(i);
+}
+
 /** How long a side may go without firing or ramming before it is out of the battle, s. */
 export const QUIET_TIME = 30;
 /** When a battle nobody has won ends anyway, s. */
@@ -49,6 +62,7 @@ export interface Watched {
         | "isRamming"
         | "hasNoEngines"
         | "canShoot"
+        | "canRam"
         | "lastFired"
         | "pilotAt"
         | "attackerOf"
@@ -239,7 +253,7 @@ export class Activity {
             const team = ships.teamOf(i);
             if (team === NEUTRAL_TEAM || team >= this.sides) continue;
             const ramming = ships.hasControl(i) && ships.isRamming(i) && !ships.hasNoEngines(i);
-            if (ramming || ships.canShoot(i) || ships.canBuildArmed(i)) this.able[team] = 1;
+            if (canFight(ships, i)) this.able[team] = 1;
             if (ships.lastFired(i) === tick) {
                 this.lastActive[team] = now;
                 this.fired[team] = 1;

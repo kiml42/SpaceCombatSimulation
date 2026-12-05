@@ -142,10 +142,5 @@
       "y": -5.5,
       "mirror": true
     }
-  ],
-  "doctrine": {
-    "approach": {
-      "evasion": 30
-    }
-  }
+  ]
 }

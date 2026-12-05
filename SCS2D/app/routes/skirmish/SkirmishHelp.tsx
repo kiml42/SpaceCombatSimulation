@@ -51,7 +51,8 @@ export function SkirmishRoundHelp({ open, onClose }: SkirmishHelpProps) {
                     and a draw counts as a loss.
                 </li>
                 <li>
-                    <strong>Edit fleet</strong> changes your ships and their designs, within the budget.
+                    <strong>Edit fleet</strong> changes your ships and their designs, within the budget. With only one design in your fleet,{" "}
+                    <strong>Edit ship</strong> opens it in the ship editor straight away.
                 </li>
             </ul>
         </HelpDialog>
@@ -108,6 +109,11 @@ export function SkirmishCardHelp({ open, onClose }: SkirmishHelpProps) {
             <ul>
                 <li>Most raise one: more metal, fuel or build time, another ship, or room to deploy wider. Some trade one for another.</li>
                 <li>Each card you pick adds to those before it.</li>
+                <li>
+                    Earning a hand also lets you <strong>Evolve my doctrine</strong> for the rest of the round: your fleet's doctrine and
+                    load-out are bred against this enemy until a version wins, which you can use or not. How your ships are built does not
+                    change.
+                </li>
                 <li>
                     <strong>Continue watching</strong> puts the choice off to see the battle out. The hand waits, and you pick before you
                     fight again.

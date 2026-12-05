@@ -1,9 +1,11 @@
 import { expect, it } from "vitest";
-import { asteroidBlueprint, compileBlueprint, DEFAULT_DOCTRINE, math, NEUTRAL_TEAM } from "../sim/index.js";
+import { asteroidBlueprint, compileBlueprint, DEFAULT_DOCTRINE, math, NEUTRAL_TEAM, type Blueprint } from "../sim/index.js";
 import { Rng } from "../sim/rng.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { RIVAL_WELLS } from "../scenarios/rivalMines.js";
 import { DINKY, GUNSHIP } from "../scenarios/blueprints.js";
+import { ANY_RANGE, QUARRY } from "./fixtures/quarry.js";
+import { effectiveOrder } from "../sim/shipOrders.js";
 
 it("keeps a fighter off a rock between it and its target, timed by when it would touch the rock, not pass its middle", () => {
     const run = makeBattle({ seed: 1, wells: [RIVAL_WELLS[0]!] }, (ships, world, wells) => {
@@ -97,4 +99,50 @@ it("orbits a rock hiding its target, getting round where flying at it does not",
     // Flying at it, a ship stops short of the rock and waits there; going round, it gets a shot within a minute.
     expect(straight).toBe(Infinity);
     expect(orbiting).toBeLessThan(60);
+});
+
+it("looks out for a rock between it and the carrier it is coming in to land on, as far ahead as for any rock", () => {
+    const pad: Blueprint = {
+        name: "Carrier",
+        modules: [
+            { kind: "core", x: 0, y: 0, length: 6, width: 6 },
+            { kind: "tank", x: -13, y: 0, length: 20, width: 10 },
+            { kind: "pad", x: 13, y: 0, length: 20, width: 20 },
+        ],
+    };
+    const doctrine = compileBlueprint(DINKY).doctrine;
+    const fighter = compileBlueprint({
+        ...DINKY,
+        doctrine: { ...doctrine, approach: { ...doctrine.approach, rearmBelow: 0, sortieRange: ANY_RANGE } },
+    });
+    const run = makeBattle({ seed: 3 }, (ships, world) => {
+        ships.spawn(world, { design: compileBlueprint(pad), x: 0, y: 0, angle: 0, team: 0 });
+        const r = ships.spawn(world, { design: rock(), x: -1200, y: 0, team: NEUTRAL_TEAM });
+        // Out of rounds, so it heads home to land, flying at its carrier through the rock.
+        const f = ships.spawn(world, { design: fighter, x: -2400, y: 0, angle: 0, vx: 60, team: 0 });
+        const b = world.bodies.indexOf(ships.body(f));
+        for (let m = 0; m < fighter.modules.length; m++) ships.metal.drain(b, m, ships.metal.held(b, m));
+        ships.spawn(world, { design: QUARRY, x: 0, y: 5000, team: 1 });
+        return { f, r };
+    });
+    const ships = run.ships as typeof run.ships & { dodgingFrom: number[] };
+    const b = run.world.bodies;
+    const c = run.collisions.contacts;
+    let landing = false;
+    /** Seconds from the rock's surface when it first starts to keep clear of it, landing. */
+    let ahead: number | null = null;
+    for (let t = 0; t < 60 * 60; t++) {
+        run.step();
+        landing ||= effectiveOrder(ships, run.f)?.land === true;
+        const fb = b.indexOf(ships.body(run.f));
+        const rb = b.indexOf(ships.body(run.r));
+        for (let k = 0; k < c.count; k++) expect((c.a[k] === fb && c.b[k] === rb) || (c.a[k] === rb && c.b[k] === fb)).toBe(false);
+        if (landing && ahead === null && ships.dodgingFrom[run.f] === run.r) {
+            const gap = Math.hypot(b.x[fb]! - b.x[rb]!, b.y[fb]! - b.y[rb]!) - b.radius[fb]! - b.radius[rb]!;
+            ahead = gap / Math.hypot(b.vx[fb]!, b.vy[fb]!);
+        }
+    }
+    expect(landing).toBe(true);
+    // Past the look-ahead for anything else, which only a rock is looked out for beyond.
+    expect(ahead).toBeGreaterThan(doctrine.approach.avoidHorizon);
 });

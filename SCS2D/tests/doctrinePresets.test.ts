@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { APPROACH_FIELDS, compileBlueprint, DEFAULT_DOCTRINE, SHIP_TARGETING_FIELDS } from "../sim/index.js";
 import { DOCTRINE_PRESETS, presetDoctrine, presetFields } from "../editor/doctrinePresets.js";
-import { KKV } from "../scenarios/blueprints.js";
+import { BEAM_CORVETTE, KKV } from "../scenarios/blueprints.js";
 
 const named = (name: string) => DOCTRINE_PRESETS.find((preset) => preset.name === name)!;
 
@@ -35,6 +35,13 @@ describe("doctrine presets", () => {
     it("include a tender and an escort", () => {
         expect(presetDoctrine(named("Tender"))!.approach.deliverFuelAbove).toBeGreaterThan(0);
         expect(presetDoctrine(named("Escort"))!.targeting.escortWeight).toBeGreaterThan(0);
+    });
+
+    // A shell's band shrinks with its target because its lead is a guess; a beam's has no reason to (SCS-153).
+    it("hold a beam ship as far out as the stock beam corvette does", () => {
+        const beam = presetDoctrine(named("Beam"))!;
+        expect(beam.approach.standoffRadii).toBe(compileBlueprint(BEAM_CORVETTE).doctrine.approach.standoffRadii);
+        expect(beam.approach.standoffRadii).toBeGreaterThan(DEFAULT_DOCTRINE.approach.standoffRadii);
     });
 
     // The stock torpedo is the preset: a player starting a torpedo of their own from it gets the one that is tested.

@@ -21,16 +21,23 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 
 | Term | What it is | Not |
 | --- | --- | --- |
-| **evasion point** | Where a ship dodging a gun aimed at it is making for, round that gun at its range; drawn for the selected ship as a red arrow from it to a diamond | dodge point, jink point |
+| **evasion** | A ship pushing sideways, one way and then another, while a gun is aimed at it, so the gun's lead is stale when its rounds arrive; drawn for the selected ship as the red **evading** arrow among the parts of what its pilot asks for | evasion point, evasion step, dodge, jink |
+| **keeping clear** | A ship steering off others, and rocks, it would otherwise pass too close to or hit; drawn for the selected ship as an orange arrow among the parts of what its pilot asks for | avoidance, separation, dodge |
+| **holding against gravity** | What a ship has to push to stay up against the wells' pull: the pull, less what the speed it means to have round each well already gives it, so none in an orbit and all of it climbing straight out or landing; drawn for the selected ship as a violet arrow among the parts of what its pilot asks for | gravity compensation |
+| **everything else** | The part of what a selected ship's pilot asks for that is not drawn apart: where it means to fly, and any part the player has chosen not to show apart | pilot |
 | **design** | What the ship editor makes, and what a fleet places copies of | blueprint |
 | **ship** | One built from a design, in a fleet or a battle | |
 | **fleet** | Ships laid out together, each from a design | |
+| **line** | The skirmish enemy and every answer bred from it, named once a skirmish ("the Hesper line"); each of it is numbered, "Hesper III" bred from "Hesper II" | lineage, family, enemy v3 |
 | **category** | What a design is grouped under; with its name, what it is known by. **Stock** is the game's alone, and **My ships** is where a player's goes with none of its own | folder, group |
 | **ship design file** | A design saved to a file (`.ship.json`) | blueprint file |
 | **fleet file**, **skirmish file** | A fleet or a skirmish saved to a file | |
 | **round** | One stage of a skirmish, fought again until won | |
+| **Auto**, of the speed | The battle's speed picked for you: fast while the sides close, slowing as they come within reach, 1x while they fight in shot and once the battle has settled | auto speed, smart speed |
 | **in the middle**, of a map | A lone major asteroid placed between the sides, which start clear of it: on the line between them at 1, grazing it at 0.5, off it towards 0 | centre rock |
 | **upgrade card** | A change to a side's limits, picked from a hand | |
+| **Evolve my doctrine** | In a skirmish, breeding your fleet's doctrine and load-out against the enemy until a version wins the round, offered to use or not; unlocked with a hand of cards | tune, auto-tune |
+| **load-out** | What a weapon is loaded with, which no ship need be rebuilt for: shells or solid shot, fuse, fragments, burst speed, a warhead's spread | loadout, ammunition settings |
 | **unlock**, **unlock card** | In a skirmish, a module kind a side may build with, and the card that gives it one; offered only once the side has the modules it needs | research, tech |
 | **starting modules** | The module kinds a skirmish's player can build with before any unlock | starting tech |
 | **cores a ship**, **most cores** | In a skirmish, the most cores any one ship may have: a limit like ships and spread, which _Distributed Computing_ raises | core limit |
@@ -43,6 +50,7 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 | **warhead** | A part that fires by blowing itself apart: a tank whose fuel is its charge, burnt last, and whose casing flies out as fragments when an enemy comes within its fire range, across its **spread** | bomb, explosive, payload |
 | **out of the fight** | A ship that can shoot with nothing, main guns or secondary, and so counts for nothing in deciding a battle: its **core is out**, its guns **wrecked**, or it is **out of ammunition** (no metal for a round's casing), **out of fuel** (none to fire its rounds: fuel is their propellant) or **out of charge** | disarmed, knocked out |
 | **landing gear** | What lets a fighter's core bring it down onto a friend's pad to be refuelled, rearmed or mended. Without it on any core, a fighter is still built on a pad and launched from one, but never lands again, and its core is simpler to build | docking gear |
+| **armour** | A ship's structure, as what the skirmish says its enemy changed speaks of it: how much it carries, and whether it moved towards the bow or the stern | plating, hull |
 
 ## How to write them
 
@@ -53,6 +61,7 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 - **Ships are automated, with nobody aboard,** unless something says otherwise (DESIGN.md §2). A ship is flown by
   its core and worked on by its robots, so never write crew, crewed, manned or anyone aboard, on screen or in the
   docs, and don't name code after them either. "Pilot" means the core's flying logic, not a person.
-- **A button that goes somewhere says where:** "Test in Simulator", "Back to fleet", "Back to Skirmish".
+- **A button that goes somewhere says where:** "Test in Simulator", "Back to fleet", "Back to Skirmish", and
+  "Up to" the ship whose pad or slipway builds the design being edited.
 
 A new place or thing gets a row here before it gets a label, so the next screen calls it the same.

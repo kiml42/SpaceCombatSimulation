@@ -103,9 +103,21 @@ export interface ShipView {
     viaY?: number;
     destX?: number;
     destY?: number;
-    /** The point it is evading to, round the gun aimed at it (`approach.evasionRadii`), world frame; absent for none. */
-    evadeX?: number;
-    evadeY?: number;
+    /**
+     * The acceleration its pilot asks for, world frame, m/s², split into what it asks for keeping clear of
+     * others, for holding against the wells' pull, for evading a gun aimed at it, and all the rest; absent
+     * where nothing flies it.
+     */
+    pilotAx?: number;
+    pilotAy?: number;
+    clearAx?: number;
+    clearAy?: number;
+    holdAx?: number;
+    holdAy?: number;
+    evadeAx?: number;
+    evadeAy?: number;
+    /** The heading its pilot asks for, rad; absent where nothing flies it. */
+    helm?: number;
     /** Metal and fuel its robots have brought in from rock and wreckage, kg, all battle; absent for none. */
     gatheredMetal?: number;
     gatheredFuel?: number;
@@ -659,13 +671,27 @@ export function capture(
             delete view.destX;
             delete view.destY;
         }
-        const evadeX = ships.evadeX[i]!;
-        if (evadeX === evadeX) {
-            view.evadeX = evadeX;
-            view.evadeY = ships.evadeY[i]!;
+        const pilotAx = ships.pilotAx[i]!;
+        if (pilotAx === pilotAx) {
+            view.pilotAx = pilotAx;
+            view.pilotAy = ships.pilotAy[i]!;
+            view.clearAx = ships.clearAx[i]!;
+            view.clearAy = ships.clearAy[i]!;
+            view.holdAx = ships.holdAx[i]!;
+            view.holdAy = ships.holdAy[i]!;
+            view.evadeAx = ships.evadeAx[i]!;
+            view.evadeAy = ships.evadeAy[i]!;
+            view.helm = ships.helmAngle[i]!;
         } else {
-            delete view.evadeX;
-            delete view.evadeY;
+            delete view.pilotAx;
+            delete view.pilotAy;
+            delete view.clearAx;
+            delete view.clearAy;
+            delete view.holdAx;
+            delete view.holdAy;
+            delete view.evadeAx;
+            delete view.evadeAy;
+            delete view.helm;
         }
         const gathered = ships.gatheredMetal[i]!;
         const gatheredFuel = ships.gatheredFuel[i]!;

@@ -5,7 +5,7 @@ import type { Camera } from "./camera.js";
 import { HullLayer } from "./hullLayer.js";
 import type { Light } from "./light.js";
 import { PixiCanvas } from "./pixiCanvas.js";
-import { seenLights, seenRounded } from "./canvas2d.js";
+import { cleanPicture, seenLights, seenRounded } from "./canvas2d.js";
 import { LightBuffer, type LightsWanted } from "./lightBuffer.js";
 import { LitBevels } from "./litBevels.js";
 import { LitRounded } from "./litRounded.js";
@@ -138,11 +138,14 @@ export function pixiView(canvas: HTMLCanvasElement): PixiView {
             world.scale.set(camera.scale, -camera.scale);
             backdrop.clear();
             segments.clear();
-            gridSegments(segments, camera, widthPx, heightPx);
-            stroke(GRID);
-            segments.clear();
-            wellSegments(segments, snapshot, camera);
-            stroke(WELL);
+            // Markers for the player, not the battle: left out of a picture of it alone.
+            if (!cleanPicture.on) {
+                gridSegments(segments, camera, widthPx, heightPx);
+                stroke(GRID);
+                segments.clear();
+                wellSegments(segments, snapshot, camera);
+                stroke(WELL);
+            }
             hulls.update(snapshot, camera, widthPx, heightPx, light);
             context.begin();
             return context;
