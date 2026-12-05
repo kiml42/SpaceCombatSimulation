@@ -2496,6 +2496,10 @@ SCS2D/
       stays the one description of what things look like. Where WebGL is missing, Pixi falls back to its
       own Canvas2D renderer, without the lighting. The fleet strips down the battle's edges are still drawn
       on a 2D canvas of their own (ROADMAP.md §8 step 17).
+    - **What moves is drawn as though photographed over the last step, ending at the moment drawn.**
+      Tracers and flashes are streaked over it now (`render/exposure.ts`), and so is anything given motion
+      blur later, solid objects included: a thing's leading edge is where the snapshot has it. Not centred
+      on the snapshot, since then a round about to hit lies over its target (DECISIONS.md 2026-12-04).
     - Procedural art means **adding a module type costs zero art**, and module variety _is_ the
       content. It also guarantees the picture matches the simulation, which matters when the picture
       is the instrument you read design failures from.
