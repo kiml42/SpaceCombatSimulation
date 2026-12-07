@@ -795,8 +795,16 @@ export function ShipPage() {
                         </ToggleButton>
                         <Button
                             id="playRefit"
-                            title="Show the refit done, a module at a time: what it takes down, then what it builds"
-                            disabled={doc.refit === null}
+                            title={
+                                doc.view.problems.length > 0
+                                    ? `Not until it could be built: ${doc.view.problems[0]}`
+                                    : doc.refit?.refused != null
+                                      ? `It cannot be refitted to this: ${doc.refit.refused}`
+                                      : doc.refit?.bay === false
+                                        ? "It cannot be refitted to this without a robot bay to do the work"
+                                        : "Show the refit done, as in battle: the ship as it was opened refitted to this"
+                            }
+                            disabled={doc.refit === null || doc.refit.refused !== null || !doc.refit.bay || doc.view.problems.length > 0}
                             onClick={() => {
                                 engine?.playRefit();
                                 changed();

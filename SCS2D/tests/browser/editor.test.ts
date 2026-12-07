@@ -14,7 +14,7 @@ import { assemblyKnob, ROTATE_ARM_PX } from "../../editor/handles.js";
 import { EditorDocument } from "../../editor/document.js";
 import { previewSnapshot } from "../../editor/preview.js";
 import { frame, type Camera } from "../../render/camera.js";
-import { CORVETTE } from "../../scenarios/blueprints.js";
+import { CORVETTE, SALVAGER } from "../../scenarios/blueprints.js";
 import { MODULE_KINDS, parseBlueprint, type Blueprint } from "../../sim/index.js";
 
 /**
@@ -130,14 +130,19 @@ async function canvasCentre(p: Page): Promise<{ x: number; y: number }> {
  * centre of mass, so the core is not at the middle of the canvas.
  */
 async function onCorvette(p: Page, x: number, y: number): Promise<{ x: number; y: number }> {
+    return onShip(p, CORVETTE, x, y);
+}
+
+/** Where a point of a ship, in its own coordinates, is on the page, with it framed. */
+async function onShip(p: Page, blueprint: Blueprint, x: number, y: number): Promise<{ x: number; y: number }> {
     const box = await p.locator("#view").boundingBox();
     const size = await p.evaluate(() => {
         const canvas = document.getElementById("view") as HTMLCanvasElement;
         return { width: canvas.width, height: canvas.height };
     });
     if (box === null) throw new Error("the canvas has no box");
-    const design = new EditorDocument(CORVETTE).view.design;
-    if (design === null) throw new Error("the corvette does not compile");
+    const design = new EditorDocument(blueprint).view.design;
+    if (design === null) throw new Error(`${blueprint.name} does not compile`);
     const camera: Camera = { x: 0, y: 0, scale: 1 };
     frame(camera, previewSnapshot(design), size.width, size.height, 1);
     const cssPerPx = box.width / size.width;
@@ -533,12 +538,19 @@ describe("the editor in a browser", () => {
 
     it("plays a refit, and says so until it has finished", async () => {
         await page.click("#newShip");
-        expect(await page.isDisabled("#playRefit")).toBe(true);
         await addModule(page, "tank");
+        // Nothing to refit, with no core.
+        expect(await page.isDisabled("#playRefit")).toBe(true);
+        await openShip(page, "Salvager");
+        expect(await page.isDisabled("#playRefit")).toBe(true);
+        // Its main engine, taken off.
+        const engine = await onShip(page, SALVAGER, -8.6, 0);
+        await page.mouse.click(engine.x, engine.y);
+        await page.keyboard.press("Delete");
         await page.click("#playRefit");
         expect(await page.textContent("#playRefit")).toBe("Playing…");
-        // Held, built and held again: a few seconds for one module.
-        await page.waitForFunction(() => document.querySelector("#playRefit")?.textContent === "Play refit", null, { timeout: 10_000 });
+        // The battle's own refit, shown in at most eight seconds and held.
+        await page.waitForFunction(() => document.querySelector("#playRefit")?.textContent === "Play refit", null, { timeout: 20_000 });
     });
 
     it("sets a pad out with a fighter, marking those too big for it", async () => {
