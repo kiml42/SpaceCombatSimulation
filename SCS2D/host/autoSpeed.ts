@@ -83,12 +83,12 @@ export interface Tension {
 export const AUTO_SLOWEST = 0.25;
 /** Real seconds slow motion takes to come down from 1x to `AUTO_SLOWEST`, and to go back up. */
 export const SLOW_RAMP_S = 0.2;
-/** Real seconds it holds after the strike, so the hit itself is seen slow. */
-export const SLOW_HOLD_S = 0.6;
+/** Real seconds it holds after the strike, to watch the debris and the round carry on. */
+export const SLOW_HOLD_S = 1.5;
 /** A view no wider than this, m, is close enough in for slow motion. */
 export const SLOW_VIEW_M = 400;
 /** Battle seconds ahead a heavy round is watched for, to strike. */
-export const SLOW_AHEAD = 0.4;
+export const SLOW_AHEAD = 0.8;
 /** A round at least this wide, m, is heavy: a main gun's, not point defence's. */
 export const HEAVY_CALIBRE = 0.04;
 
