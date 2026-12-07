@@ -54,7 +54,8 @@ export function MotionKey({ rows }: { readonly rows: readonly MotionRow[] }) {
 export function useMotionRows(view: BattleView | null, shown: () => Snapshot | null): readonly MotionRow[] {
     const text = useSampled(() => {
         const at = shown();
-        const ship = view === null || at === null ? null : viewOf(at, view.picked[0]);
+        // Only for a ship picked alone: several are drawn without their arrows.
+        const ship = view === null || at === null || view.picked.length !== 1 ? null : viewOf(at, view.picked[0]);
         return ship === null || view === null ? "[]" : JSON.stringify(motionRows(ship, view.look.parts));
     });
     return useMemo(() => JSON.parse(text) as MotionRow[], [text]);

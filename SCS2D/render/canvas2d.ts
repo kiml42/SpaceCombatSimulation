@@ -2869,7 +2869,7 @@ export function draw(
      * is drawn with any.
      */
     selected = -1,
-    /** Bodies of more ships picked out with it, for orders: ringed, and their orders drawn. */
+    /** Ships picked out together, none of them `selected`: each ringed, with its target and orders. */
     alsoSelected: readonly number[] = [],
     marked: Marked | null = null,
     /**
@@ -3230,8 +3230,9 @@ const CLOSE_UP_POINTER_PX = 9;
 
 /**
  * Where the selected ship and what it is fighting get close-ups: each where
- * the view shows it off screen or too small to read. `ratio` is canvas pixels
- * per CSS pixel.
+ * the view shows it off screen or too small to read. With `also` picked out
+ * too, none of them gets one, and what they are fighting only if it is the
+ * same for all of them. `ratio` is canvas pixels per CSS pixel.
  */
 export function closeUps(
     snapshot: Snapshot,
@@ -3241,10 +3242,15 @@ export function closeUps(
     selected: number,
     ratio = 1,
     strips: Strips | null = null,
+    also: readonly number[] = [],
 ): Inset[] {
-    const ship = shipByBody(snapshot, selected);
-    if (ship === null) return [];
-    const ships: InsetShip[] = [ship, shipByBody(snapshot, ship.fighting ?? -1)]
+    const picked = [selected, ...also.filter((body) => body !== selected)]
+        .map((body) => shipByBody(snapshot, body))
+        .filter((s): s is ShipView => s !== null);
+    if (picked.length === 0) return [];
+    const targets = new Set(picked.map((s) => s.fighting ?? -1));
+    const shared = targets.size === 1 ? shipByBody(snapshot, picked[0]!.fighting ?? -1) : null;
+    const ships: InsetShip[] = (picked.length === 1 ? [picked[0]!, shared] : [shared])
         .filter((s): s is ShipView => s !== null)
         .map((s) => ({ body: s.body, x: s.x, y: s.y, vx: s.vx, vy: s.vy, radius: s.currentStructure.radius }));
     const area: InsetArea = { left: strips?.left.width ?? 0, top: 0, right: widthPx - (strips?.right.width ?? 0), bottom: heightPx };
@@ -3316,6 +3322,7 @@ export function drawCloseUps(
     arcs: Arcs = "none",
     teamShots = false,
     marked: Marked | null = null,
+    also: readonly number[] = [],
 ): void {
     // On the screen, over the battle, however the context lays the battle out.
     const onScreen = (ctx as Partial<{ screenSpace(on: boolean): void }>).screenSpace?.bind(ctx);
@@ -3326,7 +3333,7 @@ export function drawCloseUps(
         ctx.beginPath();
         ctx.rect(inset.x, inset.y, inset.size, inset.size);
         ctx.clip();
-        drawScene(ctx, snapshot, inset.camera, inset.x, inset.y, inset.size, inset.size, flashes, arcs, teamShots, selected, [], marked);
+        drawScene(ctx, snapshot, inset.camera, inset.x, inset.y, inset.size, inset.size, flashes, arcs, teamShots, selected, also, marked);
         ctx.restore();
 
         const ship = shipByBody(snapshot, inset.body)!;
@@ -3684,6 +3691,7 @@ export function drawFleetStrips(
     snapshot: Snapshot,
     strips: Strips,
     selected: number,
+    also: readonly number[],
     ratio = 1,
     flashes?: Flashes,
     arcs: Arcs = "none",
@@ -3694,7 +3702,7 @@ export function drawFleetStrips(
     let index = 0;
     const drawColumn = (column: StripColumn): void => {
         for (const tile of column.tiles) {
-            const picked = tile.body === selected;
+            const picked = tile.bodies.some((body) => body === selected || also.includes(body));
             const fresh = cache === undefined || cache.due(index, picked);
             index++;
             if (!fresh) continue;
@@ -3711,7 +3719,7 @@ export function drawFleetStrips(
             ctx.beginPath();
             ctx.rect(tile.x, tile.y, tile.size, tile.size);
             ctx.clip();
-            drawScene(ctx, snapshot, tile.camera, tile.x, tile.y, tile.size, tile.size, flashes, arcs, teamShots, selected);
+            drawScene(ctx, snapshot, tile.camera, tile.x, tile.y, tile.size, tile.size, flashes, arcs, teamShots, selected, also);
             ctx.restore();
             ctx.save();
             ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -3804,25 +3812,7 @@ function drawSelected(ctx: CanvasRenderingContext2D, snapshot: Snapshot, body: n
     ctx.beginPath();
     ctx.arc(ship.x, ship.y, ship.currentStructure.radius + gap, 0, Math.PI * 2);
     ctx.stroke();
-    // What it is doing, in the colour an order to do it is drawn in, told or not.
-    const target = shipByBody(snapshot, ship.doingTo ?? ship.fighting ?? -1);
-    if (target !== null) {
-        ctx.save();
-        if (ship.doing !== undefined) ctx.strokeStyle = ORDER_COLOURS[ship.doing];
-        if (!ship.hasControl) ctx.globalAlpha *= HELD_ALPHA;
-        drawWay(ctx, ship, target, gap, metresToPx, ship.hasControl ? WAY_DASH : HELD_DASH);
-        // The band it is holding, round what it is holding it against, as the editor draws a ship's own.
-        if (ship.fightingMax !== undefined && target.body === ship.fighting) {
-            ctx.save();
-            drawBand(ctx, target.x, target.y, ship.fightingMin ?? 0, ship.fightingMax, bandFadeOf(ship), metresToPx, ATTACK_BAND);
-            ctx.restore();
-        }
-        ctx.globalAlpha = 0.6;
-        ctx.beginPath();
-        ctx.arc(target.x, target.y, target.currentStructure.radius + gap, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-    }
+    drawTarget(ctx, snapshot, ship, gap, metresToPx, true);
     // What it is escorting, ringed in a broken line: a ship it stays with, not one it shoots.
     const consort = shipByBody(snapshot, ship.covering ?? -1);
     if (consort !== null && ship.coverBand !== undefined) {
@@ -4272,14 +4262,48 @@ function bandFadeOf(ship: ShipView): number {
 }
 
 /** A picked-out ship's ring, without the lines to what it is fighting. */
+/** A ship picked out with the leading one: ringed, with the way to what it is doing. */
 function drawRing(ctx: CanvasRenderingContext2D, snapshot: Snapshot, body: number, metresToPx: number): void {
     const ship = shipByBody(snapshot, body);
     if (ship === null) return;
+    const gap = SELECTED_GAP_PX / metresToPx;
     ctx.save();
     ctx.strokeStyle = markerOf(ship.hasControl && !ship.isMissionKilled ? shipColours(ship.team) : NEUTRAL).trim;
     ctx.lineWidth = 1.5 / metresToPx;
     ctx.beginPath();
-    ctx.arc(ship.x, ship.y, ship.currentStructure.radius + SELECTED_GAP_PX / metresToPx, 0, TAU);
+    ctx.arc(ship.x, ship.y, ship.currentStructure.radius + gap, 0, TAU);
+    ctx.stroke();
+    drawTarget(ctx, snapshot, ship, gap, metresToPx);
+    ctx.restore();
+}
+
+/**
+ * The way to what a ship is doing, and a ring round it, in the colour an order
+ * to do it is drawn in, told or not; with `band`, the band it is holding there.
+ */
+function drawTarget(
+    ctx: CanvasRenderingContext2D,
+    snapshot: Snapshot,
+    ship: ShipView,
+    gap: number,
+    metresToPx: number,
+    band = false,
+): void {
+    const target = shipByBody(snapshot, ship.doingTo ?? ship.fighting ?? -1);
+    if (target === null) return;
+    ctx.save();
+    if (ship.doing !== undefined) ctx.strokeStyle = ORDER_COLOURS[ship.doing];
+    if (!ship.hasControl) ctx.globalAlpha *= HELD_ALPHA;
+    drawWay(ctx, ship, target, gap, metresToPx, ship.hasControl ? WAY_DASH : HELD_DASH);
+    // The band it is holding, round what it is holding it against, as the editor draws a ship's own.
+    if (band && ship.fightingMax !== undefined && target.body === ship.fighting) {
+        ctx.save();
+        drawBand(ctx, target.x, target.y, ship.fightingMin ?? 0, ship.fightingMax, bandFadeOf(ship), metresToPx, ATTACK_BAND);
+        ctx.restore();
+    }
+    ctx.globalAlpha = 0.6;
+    ctx.beginPath();
+    ctx.arc(target.x, target.y, target.currentStructure.radius + gap, 0, TAU);
     ctx.stroke();
     ctx.restore();
 }

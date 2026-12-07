@@ -804,10 +804,11 @@ export function battleView(
             );
         }
         picked = stillThere(view, picked);
-        const pickedView = viewOf(view, picked[0]);
+        // Several picked ships are all drawn alike, as `also`: none leads.
+        const pickedView = picked.length === 1 ? viewOf(view, picked[0]) : null;
         selected = pickedView?.body ?? -1;
         selectedRadius = pickedView?.currentStructure.radius ?? 0;
-        const also = picked.slice(1).map((i) => viewOf(view, i)?.body ?? -1);
+        const also = picked.length > 1 ? picked.map((i) => viewOf(view, i)?.body ?? -1) : [];
         const markedBody = markedModules === null ? -1 : (viewOf(view, markedModules.ship)?.body ?? -1);
         const marked = markedBody < 0 ? null : { body: markedBody, modules: markedModules!.modules };
         ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -842,12 +843,12 @@ export function battleView(
             const side = ownSide ?? viewOf(view, picked[0] ?? -1)?.team ?? 0;
             drawPlanning(into, view, seen, canvas.width, canvas.height, side, ratio);
         }
-        if (tiles !== null) drawFleetStrips(stripCtx, view, tiles, selected, ratio, flashes, shipArcs(arcs), teamShots, stripCache);
+        if (tiles !== null) drawFleetStrips(stripCtx, view, tiles, selected, also, ratio, flashes, shipArcs(arcs), teamShots, stripCache);
         else stripCache.begin(stripCtx, null);
-        const insets = closeUps(view, camera, canvas.width, canvas.height, selected, ratio, tiles);
+        const insets = closeUps(view, camera, canvas.width, canvas.height, selected, ratio, tiles, also);
         if (pixi !== null) {
             if (!clean) {
-                drawCloseUps(into, view, insets, selected, ratio, flashes, shipArcs(arcs), teamShots, marked);
+                drawCloseUps(into, view, insets, selected, ratio, flashes, shipArcs(arcs), teamShots, marked, also);
                 drawTargetRange(into, view, seen, canvas.width, canvas.height, selected, insets, ratio);
             }
             layer.end();
