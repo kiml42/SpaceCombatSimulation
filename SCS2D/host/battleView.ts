@@ -751,7 +751,9 @@ export function battleView(
         lastSimTime = view.time;
 
         const ratio = window.devicePixelRatio || 1;
-        const tiles = strips ? fleetStrips(view, canvas.width, canvas.height, ratio, losses) : null;
+        // Laid out even while hidden, so `losses` knows which ships are still listed.
+        const laidOut = fleetStrips(view, canvas.width, canvas.height, ratio, losses);
+        const tiles = strips ? laidOut : null;
         // Framed between the strips, which cover the view's edges.
         const framedWidth = canvas.width - 2 * stripsWidth(tiles);
         moveWithVisibleShips(camera, view, simDt, canvas.width, canvas.height);
@@ -792,7 +794,8 @@ export function battleView(
                 view.impactHullVy[i]!,
             );
         }
-        picked = stillThere(view, picked);
+        // Several picked are let go as their tiles leave the strips, so the camera follows a loss a while.
+        picked = stillThere(view, picked, (ship) => losses.listed(ship.body));
         // Several picked ships are all drawn alike, as `also`: none leads.
         const pickedView = picked.length === 1 ? viewOf(view, picked[0]) : null;
         selected = pickedView?.body ?? -1;
