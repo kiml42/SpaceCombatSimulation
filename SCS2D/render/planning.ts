@@ -70,8 +70,9 @@ export function drawPlanning(
 /**
  * Where each picked ship (by body) would coast under the wells' pull, its
  * thrust left out since that changes faster than a line can be read, relative
- * to `paths`' frame: what it is fighting, coasting too, else the nearest well,
- * else the world. Drawn from the ship, fading as it goes.
+ * to `paths`' frame (`frameOf`), drawn from the ship and fading as it goes.
+ * Ships whose frames differ are all drawn against the world, so their lines
+ * can be read together.
  */
 export function drawPaths(
     ctx: CanvasRenderingContext2D,
@@ -86,16 +87,21 @@ export function drawPaths(
     if (paths === "off") return;
     const sx = (x: number): number => widthPx / 2 + (x - camera.x) * camera.scale;
     const sy = (y: number): number => heightPx / 2 - (y - camera.y) * camera.scale;
+    const ships: ShipView[] = [];
+    for (const body of picked) {
+        const ship = byBody(snapshot, body);
+        if (ship !== null) ships.push(ship);
+    }
+    const frame = sharedFrame(snapshot, ships, paths);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.lineWidth = 1.5 * ratio;
     ctx.setLineDash([4 * ratio, 4 * ratio]);
     const path = new Float64Array(2 * (PATH_STEPS + 1));
-    for (const body of picked) {
-        const ship = byBody(snapshot, body);
-        if (ship === null || !coastPath(snapshot, ship, paths, path)) continue;
+    for (const ship of ships) {
+        const steps = coastPath(snapshot, ship, frame, path);
         ctx.strokeStyle = markerOf(shipColours(ship.team)).trim;
-        for (let k = 1; k <= PATH_STEPS; k++) {
+        for (let k = 1; k <= steps; k++) {
             ctx.globalAlpha = 0.8 * (1 - (k - 1) / PATH_STEPS);
             ctx.beginPath();
             ctx.moveTo(sx(path[2 * k - 2]!), sy(path[2 * k - 1]!));
@@ -106,21 +112,48 @@ export function drawPaths(
     ctx.restore();
 }
 
-/**
- * `ship`'s coasting path into `out`, x and y by turn, `PATH_STEPS` of them
- * after where it is now, as seen from `paths`' frame where that is now. False
- * where nothing is drawn.
- */
-export function coastPath(snapshot: Snapshot, ship: ShipView, paths: Paths, out: Float64Array): boolean {
-    if (paths === "off") return false;
-    const wells = snapshot.wells;
+/** What a path is drawn against: a ship (what it is fighting), a well, or the world where both are null. */
+export interface Frame {
+    readonly ship: ShipView | null;
+    readonly well: WellSpec | null;
+}
+
+const WORLD: Frame = { ship: null, well: null };
+
+/** `ship`'s frame as `paths` asks: what it is fighting, else the nearest well, else the world. */
+export function frameOf(snapshot: Snapshot, ship: ShipView, paths: Paths): Frame {
     const target = paths === "target" && ship.fighting !== undefined && ship.fighting >= 0 ? byBody(snapshot, ship.fighting) : null;
-    const well = target === null && paths !== "world" ? nearestWell(wells, ship.x, ship.y) : null;
+    if (target !== null) return { ship: target, well: null };
+    const well = paths === "target" || paths === "well" ? nearestWell(snapshot.wells, ship.x, ship.y) : null;
+    return well === null ? WORLD : { ship: null, well };
+}
+
+/** The frame every one of `ships` has, or the world where they differ. */
+export function sharedFrame(snapshot: Snapshot, ships: readonly ShipView[], paths: Paths): Frame {
+    const first = ships[0] === undefined ? WORLD : frameOf(snapshot, ships[0], paths);
+    for (let i = 1; i < ships.length; i++) {
+        const other = frameOf(snapshot, ships[i]!, paths);
+        if (other.ship !== first.ship || other.well !== first.well) return WORLD;
+    }
+    return first;
+}
+
+/**
+ * `ship`'s coasting path into `out`, x and y by turn, as seen from `frame`
+ * where that is now, and how many steps of it there are after where it is
+ * now: up to `PATH_STEPS`, fewer where it comes down on a rock, and none
+ * where it is on one already or carried by another hull, since then it does
+ * not coast at all.
+ */
+export function coastPath(snapshot: Snapshot, ship: ShipView, frame: Frame, out: Float64Array): number {
+    if (ship.riding === true) return 0;
+    const wells = snapshot.wells;
+    const target = frame.ship;
     // The frame: where it is and how it moves, coasting under the wells as the ship does, or a well on its rail.
-    let fx = target?.x ?? well?.x ?? 0;
-    let fy = target?.y ?? well?.y ?? 0;
-    let fvx = target?.vx ?? well?.vx ?? 0;
-    let fvy = target?.vy ?? well?.vy ?? 0;
+    let fx = target?.x ?? frame.well?.x ?? 0;
+    let fy = target?.y ?? frame.well?.y ?? 0;
+    let fvx = target?.vx ?? frame.well?.vx ?? 0;
+    let fvy = target?.vy ?? frame.well?.vy ?? 0;
     const ox = fx;
     const oy = fy;
     let x = ship.x;
@@ -131,6 +164,7 @@ export function coastPath(snapshot: Snapshot, ship: ShipView, paths: Paths, out:
     const dv = { x: 0, y: 0 };
     out[0] = x;
     out[1] = y;
+    if (onRock(snapshot, ship, x, y, 0)) return 0;
     for (let k = 1; k <= PATH_STEPS; k++) {
         const t = (k - 1) * dt;
         pull(wells, x, y, t, dt, dv);
@@ -147,8 +181,22 @@ export function coastPath(snapshot: Snapshot, ship: ShipView, paths: Paths, out:
         fy += fvy * dt;
         out[2 * k] = ox + x - fx;
         out[2 * k + 1] = oy + y - fy;
+        if (onRock(snapshot, ship, x, y, t + dt)) return k;
     }
-    return true;
+    return PATH_STEPS;
+}
+
+/** Whether a point is within an asteroid's reach `t` s on, each going as it is now, `ship` excepted. */
+function onRock(snapshot: Snapshot, ship: ShipView, x: number, y: number, t: number): boolean {
+    for (let i = 0; i < snapshot.shipCount; i++) {
+        const rock = snapshot.ships[i]!;
+        if (rock.rock === undefined || rock === ship) continue;
+        const r = rock.currentStructure.radius;
+        const dx = rock.x + rock.vx * t - x;
+        const dy = rock.y + rock.vy * t - y;
+        if (dx * dx + dy * dy < r * r) return true;
+    }
+    return false;
 }
 
 function nearestWell(wells: readonly WellSpec[], x: number, y: number): WellSpec | null {
