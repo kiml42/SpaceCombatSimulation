@@ -23,7 +23,7 @@ import { overriddenMount, placementOf, type Targeting } from "./doctrine.js";
 import type { World } from "./world.js";
 import type { SpatialGrid } from "./index.js";
 import { MAX_BEAM_LENGTH } from "./beams.js";
-import { type Ships, NEUTRAL_TEAM, NO_TARGET, WHOLE_SHIP, bearing } from "./ships.js";
+import { type Order, type Ships, NEUTRAL_TEAM, NO_TARGET, WHOLE_SHIP, bearing } from "./ships.js";
 
 /**
  * Turrets: what each mount picks to shoot at and which part of it, where it
@@ -864,8 +864,17 @@ export function canAimAt(ships: Ships, i: number, mount: DesignTurret, layers: n
 
 export function focusOf(ships: Ships, i: number): number {
     const given = ships.getCurrentOrder(i);
-    if (given !== undefined && given.defend !== true && given.errand === undefined && given.flee !== true) return given.target;
-    return ships.chosenOf(i);
+    return fights(given) ? given.target : ships.chosenOf(i);
+}
+
+/** What ship `i` has been told to fight; `NO_TARGET` for nothing. */
+export function orderedFocus(ships: Ships, i: number): number {
+    const given = ships.getCurrentOrder(i);
+    return fights(given) ? given.target : NO_TARGET;
+}
+
+function fights(given: Order | undefined): given is Order {
+    return given !== undefined && given.defend !== true && given.errand === undefined && given.flee !== true;
 }
 
 /** A mount's doctrine on ship `i`, with what the ship has been told over it. */
