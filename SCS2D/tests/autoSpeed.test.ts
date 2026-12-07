@@ -13,8 +13,9 @@ import {
     AutoSpeed,
     easeSpeed,
     HEAVY_CALIBRE,
-    SLOW_AT_MOST,
-    slowSpeed,
+    SLOW_HOLD_S,
+    SLOW_RAMP_S,
+    SlowMotion,
     inShot,
     shareFloor,
     strikeSoon,
@@ -186,11 +187,22 @@ describe("slow motion", () => {
         expect(strikeSoon(shown(-200, 1000), { x: 0, y: 0, turn: 0, halfWidth: 300, halfHeight: 300 })).toBe(true);
     });
 
-    it("is plainly slow at once, then slows on", () => {
-        expect(slowSpeed(1, 1 / 60)).toBeLessThanOrEqual(SLOW_AT_MOST);
-        expect(slowSpeed(4, 1 / 60)).toBeLessThanOrEqual(SLOW_AT_MOST);
-        expect(slowSpeed(SLOW_AT_MOST, 0.5)).toBeLessThan(SLOW_AT_MOST);
-        expect(slowSpeed(SLOW_AT_MOST, 10)).toBe(AUTO_SLOWEST);
+    it("steps down quickly, holds through the strike, and steps back up as quickly", () => {
+        const slow = new SlowMotion();
+        const frame = 1 / 60;
+        let speed = 1;
+        let t = 0;
+        // Down to the slowest within the ramp.
+        for (; t < SLOW_RAMP_S + frame; t += frame) speed = slow.step(speed, 1, true, frame);
+        expect(speed).toBe(AUTO_SLOWEST);
+        // Held while the strike is coming, and a while after.
+        for (let k = 0; k < 30; k++) speed = slow.step(speed, 1, true, frame);
+        speed = slow.step(speed, 1, false, SLOW_HOLD_S - frame);
+        expect(speed).toBe(AUTO_SLOWEST);
+        // Then back up to 1x within the same time it took to come down.
+        speed = slow.step(speed, 1, false, frame);
+        for (t = 0; t < SLOW_RAMP_S + frame; t += frame) speed = slow.step(speed, 1, false, frame);
+        expect(speed).toBe(1);
     });
 
     it("is not for one flying away, one too far off yet, a light one, or one out of view", () => {

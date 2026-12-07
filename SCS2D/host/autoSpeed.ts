@@ -79,9 +79,12 @@ export interface Tension {
     readonly settled: boolean;
 }
 
-/** The slowest Auto goes, in slow motion, and the fastest slow motion starts at, straight away rather than eased into. */
+/** How slow slow motion is. */
 export const AUTO_SLOWEST = 0.25;
-export const SLOW_AT_MOST = 0.5;
+/** Real seconds slow motion takes to come down from 1x to `AUTO_SLOWEST`, and to go back up. */
+export const SLOW_RAMP_S = 0.2;
+/** Real seconds it holds after the strike, so the hit itself is seen slow. */
+export const SLOW_HOLD_S = 0.6;
 /** A view no wider than this, m, is close enough in for slow motion. */
 export const SLOW_VIEW_M = 400;
 /** Battle seconds ahead a heavy round is watched for, to strike. */
@@ -129,11 +132,28 @@ export function targetSpeed({ cap, settled }: Pick<Tension, "cap" | "settled">):
 }
 
 /**
- * `current` in slow motion: at once no faster than `SLOW_AT_MOST`, so it is
- * plainly slow and not a touch slower, then eased on down to `AUTO_SLOWEST`.
+ * Slow motion as a step, not a drift: down from wherever the speed is to
+ * `AUTO_SLOWEST` in `SLOW_RAMP_S`, held while a strike is coming and for
+ * `SLOW_HOLD_S` after, then back up to 1x as steeply, so it reads plainly as
+ * slow motion ending. Past 1x Auto's own easing takes over again.
  */
-export function slowSpeed(current: number, elapsed: number): number {
-    return easeSpeed(Math.min(current, SLOW_AT_MOST), AUTO_SLOWEST, elapsed);
+export class SlowMotion {
+    private hold = 0;
+    private ramping = false;
+
+    /** The speed this frame, from `speed` last frame, `normal` what Auto would otherwise ease to, over `elapsed` real seconds. */
+    step(speed: number, normal: number, striking: boolean, elapsed: number): number {
+        const rate = ((1 - AUTO_SLOWEST) / SLOW_RAMP_S) * elapsed;
+        if (striking) this.hold = SLOW_HOLD_S;
+        else this.hold = Math.max(0, this.hold - elapsed);
+        if (striking || this.hold > 0) {
+            this.ramping = true;
+            return Math.max(AUTO_SLOWEST, speed - rate);
+        }
+        if (this.ramping && speed < 1) return Math.min(1, speed + rate);
+        this.ramping = false;
+        return easeSpeed(speed, normal, elapsed);
+    }
 }
 
 /** `current` eased towards `target` over `elapsed` real seconds: quickly down, gently up. */
