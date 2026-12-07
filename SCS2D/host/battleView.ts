@@ -46,7 +46,7 @@ import {
     type Camera,
     type JumpAnchor,
 } from "../render/camera.js";
-import { boxed, clicked, sameDesign, shipViewAt, sideOf, stillThere, viewOf, wholeSide } from "../render/picking.js";
+import { boxed, clicked, sameDesign, shiftTile, shipViewAt, sideOf, stillThere, viewOf, wholeSide } from "../render/picking.js";
 import type { Command, Held, Logged, Order } from "../scenarios/commands.js";
 import type { Battle } from "../scenarios/types.js";
 import { drawPaths, drawPlanning, nextPaths, PATHS_KEY, type Paths } from "../render/planning.js";
@@ -421,6 +421,17 @@ export function battleView(
             const p = canvasAt(canvas, camera, x, y);
             const sx = camera.x + p.px / camera.scale;
             const sy = camera.y - p.py / camera.scale;
+            // Shift on a tile adds its ships to the selection, or lets them go.
+            const shiftedTile =
+                shift && armed === null ? overlayTileAt(shownStrips, shownInsets, camera, canvas.width, canvas.height, sx, sy) : null;
+            if (shiftedTile !== null) {
+                picked = shiftTile(
+                    snapshot,
+                    picked,
+                    shiftedTile.bodies.flatMap((body) => viewByBody(snapshot, body) ?? []),
+                );
+                return;
+            }
             // A tile or close-up first: it is drawn over whatever is under it. Not
             // with Shift, which adds the ship under the pointer in the battle itself.
             const shown = shift ? -1 : overlayAt(shownStrips, shownInsets, camera, canvas.width, canvas.height, sx, sy);
@@ -755,7 +766,9 @@ export function battleView(
         lastSimTime = view.time;
 
         const ratio = window.devicePixelRatio || 1;
-        const tiles = strips ? fleetStrips(view, canvas.width, canvas.height, ratio, losses) : null;
+        // Laid out even while hidden, so `losses` knows which ships are still listed.
+        const laidOut = fleetStrips(view, canvas.width, canvas.height, ratio, losses);
+        const tiles = strips ? laidOut : null;
         // Framed between the strips, which cover the view's edges.
         const framedWidth = canvas.width - 2 * stripsWidth(tiles);
         moveWithVisibleShips(camera, view, simDt, canvas.width, canvas.height);
@@ -796,7 +809,8 @@ export function battleView(
                 view.impactHullVy[i]!,
             );
         }
-        picked = stillThere(view, picked);
+        // Several picked are let go as their tiles leave the strips, so the camera follows a loss a while.
+        picked = stillThere(view, picked, (ship) => losses.listed(ship.body));
         // Several picked ships are all drawn alike, as `also`: none leads.
         const pickedView = picked.length === 1 ? viewOf(view, picked[0]) : null;
         selected = pickedView?.body ?? -1;
