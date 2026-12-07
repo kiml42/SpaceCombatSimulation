@@ -5131,7 +5131,9 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, snapshot: Snapshot, came
     ctx.save();
     for (let pass = 0; pass < 2; pass++) {
         const glowPass = pass === 0;
-        for (let i = 0; i < snapshot.projectileCount; i++) {
+        // The spent rounds after them too: their last streak is part of this exposure.
+        const count = snapshot.projectileCount + snapshot.spentProjectileCount;
+        for (let i = 0; i < count; i++) {
             const inside = snapshot.projectileInside[i] === 1;
             // Wreckage is cold metal: no glow, and its own dull colour whoever threw it.
             const wreckage = snapshot.projectileWreckage[i] === 1;
