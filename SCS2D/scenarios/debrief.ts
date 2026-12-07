@@ -17,7 +17,7 @@ export interface GunRecord {
     /** Each gun, as its kind, and the times it fired: a volley or a beam's pulse counts once. */
     readonly guns: readonly { readonly gun: string; readonly shots: number }[];
     readonly shots: number;
-    /** Steps it did damage on to another side's ship: about how many of its shots landed. */
+    /** Runs of steps it did damage to another side's ship on, a step or two apart at most: about how many of its shots landed. */
     readonly hits: number;
     /** Damage it did to other sides' ships, J. */
     readonly damage: number;
@@ -45,6 +45,8 @@ const LOPSIDED = 0.65;
 const POOR_AIM = 0.15;
 /** Shots a gun must have fired before its hit rate says anything. */
 const ENOUGH_SHOTS = 8;
+/** Steps apart that damage is still the same hit: a round going through a hull over a few steps, or a beam's pulse. */
+const SAME_HIT_STEPS = 2;
 
 interface Gunner {
     shots: number[];
@@ -64,6 +66,7 @@ export class GunTally {
     private readonly hulls = new Map<number, Hull>();
     private readonly names = new Map<number, string>();
     private readonly states = new Map<string, number>();
+    private readonly timers = new Map<string, number>();
     /** How to take back what each step added, so a step taken again after a rewind is not counted twice. */
     private readonly undo: { step: number; undo: () => void }[] = [];
     private lastStep = -1;
@@ -87,7 +90,19 @@ export class GunTally {
                 const key = `${i}:${t}`;
                 const now = states[t] ?? TurretState.Idle;
                 const was = this.states.get(key) ?? TurretState.Idle;
-                if (was === TurretState.Idle && now !== TurretState.Idle) {
+                const timer = ships.cooldownOf(i, t);
+                const before = this.timers.get(key) ?? 0;
+                // A shot starts its timer again: a beam's on-time, or a gun's reload. A gun that fires again the
+                // step it is ready is never seen idle, so the timer going back up says so; a beam going from its
+                // pulse to its reload is the same shot.
+                const fired =
+                    (now === TurretState.CommittedOn && was !== TurretState.CommittedOn) ||
+                    (now === TurretState.Reloading && was !== TurretState.CommittedOn && (was === TurretState.Idle || timer > before));
+                if (timer !== before) {
+                    this.timers.set(key, timer);
+                    this.undo.push({ step, undo: () => void this.timers.set(key, before) });
+                }
+                if (fired) {
                     const shots = this.gunner(i).shots;
                     shots[t] = (shots[t] ?? 0) + 1;
                     this.undo.push({ step, undo: () => void (shots[t] = shots[t]! - 1) });
@@ -110,8 +125,9 @@ export class GunTally {
             if (from === this.team && credit.attackerModule[h]! < 0) {
                 const gunner = this.gunner(attacker);
                 gunner.damage += energy;
-                // A round crossing several modules in a step is one hit.
-                const hit = gunner.lastHit !== step;
+                // A round crossing several modules, over a step or a few, is one hit, and so is a beam's pulse.
+                const hit = gunner.lastHit < 0 || step - gunner.lastHit > SAME_HIT_STEPS;
+                const lastHit = gunner.lastHit;
                 if (hit) gunner.hits++;
                 gunner.lastHit = step;
                 this.undo.push({
@@ -119,7 +135,7 @@ export class GunTally {
                     undo: () => {
                         gunner.damage -= energy;
                         if (hit) gunner.hits--;
-                        gunner.lastHit = -1;
+                        gunner.lastHit = lastHit;
                     },
                 });
             }
@@ -164,9 +180,18 @@ export class GunTally {
             })
             .filter((record) => record.shots > 0 || record.damage > 0)
             .sort((a, b) => b.damage - a.damage);
-        const hits: HitRecord[] = [...this.hulls]
+        // A ship cut in two is still one ship, under one name.
+        const hulls = new Map<string, Hull>();
+        for (const [ship, hull] of this.hulls) {
+            const into = hulls.get(name(ship)) ?? { taken: 0, fore: 0, aft: 0 };
+            into.taken += hull.taken;
+            into.fore += hull.fore;
+            into.aft += hull.aft;
+            hulls.set(name(ship), into);
+        }
+        const hits: HitRecord[] = [...hulls]
             .map(([ship, hull]) => ({
-                ship: name(ship),
+                ship,
                 taken: hull.taken,
                 fore: hull.taken > 0 ? hull.fore / hull.taken : 0,
                 aft: hull.taken > 0 ? hull.aft / hull.taken : 0,

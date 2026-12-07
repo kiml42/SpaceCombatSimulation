@@ -26,6 +26,11 @@ describe("a battle's debrief", () => {
         expect(dealt).toBeGreaterThan(0);
         expect(dealt).toBeLessThanOrEqual(taken + 1e3);
         for (const hull of red.report(run).hits) expect(hull.fore + hull.aft).toBeCloseTo(1, 6);
+        // Each shot, not each time a gun opens fire: the gunship's turrets fire every few seconds for the minute,
+        // and its hits are about as many as its shots, not many times more.
+        const gunship = red.report(run).guns[0]!;
+        expect(gunship.shots).toBeGreaterThan(20);
+        expect(gunship.hits).toBeLessThanOrEqual(gunship.shots * 1.5);
     });
 
     it("counts a step taken again after a rewind once", () => {
