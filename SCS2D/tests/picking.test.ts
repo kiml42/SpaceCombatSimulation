@@ -104,5 +104,7 @@ describe("picking ships out", () => {
         const scene = snapshotOf([ship(0, 0, 0), out, hulk]);
         expect(stillThere(scene, [0, 1, 2])).toEqual([0]);
         expect(stillThere(scene, [1])).toEqual([1]);
+        // Or those it is told to keep.
+        expect(stillThere(scene, [0, 1, 2], (ship) => ship.ship !== 2)).toEqual([0, 1]);
     });
 });
