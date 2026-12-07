@@ -8,10 +8,13 @@ import {
     AUTO_LULL,
     AUTO_MAX,
     AUTO_SETTLED,
+    AUTO_SLOWEST,
     AUTO_WARNING,
     AutoSpeed,
     easeSpeed,
     HEAVY_CALIBRE,
+    SLOW_AT_MOST,
+    slowSpeed,
     inShot,
     shareFloor,
     strikeSoon,
@@ -181,6 +184,13 @@ describe("slow motion", () => {
 
     it("is for a heavy round in view about to strike another side's ship", () => {
         expect(strikeSoon(shown(-200, 1000), { x: 0, y: 0, turn: 0, halfWidth: 300, halfHeight: 300 })).toBe(true);
+    });
+
+    it("is plainly slow at once, then slows on", () => {
+        expect(slowSpeed(1, 1 / 60)).toBeLessThanOrEqual(SLOW_AT_MOST);
+        expect(slowSpeed(4, 1 / 60)).toBeLessThanOrEqual(SLOW_AT_MOST);
+        expect(slowSpeed(SLOW_AT_MOST, 0.5)).toBeLessThan(SLOW_AT_MOST);
+        expect(slowSpeed(SLOW_AT_MOST, 10)).toBe(AUTO_SLOWEST);
     });
 
     it("is not for one flying away, one too far off yet, a light one, or one out of view", () => {

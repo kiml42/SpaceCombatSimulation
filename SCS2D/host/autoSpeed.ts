@@ -79,8 +79,9 @@ export interface Tension {
     readonly settled: boolean;
 }
 
-/** The slowest Auto goes, in slow motion. */
+/** The slowest Auto goes, in slow motion, and the fastest slow motion starts at, straight away rather than eased into. */
 export const AUTO_SLOWEST = 0.25;
+export const SLOW_AT_MOST = 0.5;
 /** A view no wider than this, m, is close enough in for slow motion. */
 export const SLOW_VIEW_M = 400;
 /** Battle seconds ahead a heavy round is watched for, to strike. */
@@ -124,6 +125,14 @@ export function strikeSoon(snapshot: Snapshot, view: AutoView): boolean {
 export function targetSpeed({ cap, settled }: Pick<Tension, "cap" | "settled">): number {
     if (settled) return 1;
     return Math.min(AUTO_MAX, Math.max(1, cap));
+}
+
+/**
+ * `current` in slow motion: at once no faster than `SLOW_AT_MOST`, so it is
+ * plainly slow and not a touch slower, then eased on down to `AUTO_SLOWEST`.
+ */
+export function slowSpeed(current: number, elapsed: number): number {
+    return easeSpeed(Math.min(current, SLOW_AT_MOST), AUTO_SLOWEST, elapsed);
 }
 
 /** `current` eased towards `target` over `elapsed` real seconds: quickly down, gently up. */
