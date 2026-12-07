@@ -40,10 +40,10 @@ describe("close-ups", () => {
     });
 
     it("show only the target several picked ships share", () => {
-        expect(shown(snapshot, 1, [2])).toEqual([9]);
+        expect(shown(snapshot, -1, [1, 2])).toEqual([9]);
     });
 
     it("show nothing for several picked ships with different targets", () => {
-        expect(shown(snapshot, 1, [2, 3])).toEqual([]);
+        expect(shown(snapshot, -1, [1, 2, 3])).toEqual([]);
     });
 });

@@ -2869,7 +2869,7 @@ export function draw(
      * is drawn with any.
      */
     selected = -1,
-    /** Bodies of more ships picked out with it, for orders: ringed, and their orders drawn. */
+    /** Ships picked out together, none of them `selected`: each ringed, with its target and orders. */
     alsoSelected: readonly number[] = [],
     marked: Marked | null = null,
     /**
@@ -3322,6 +3322,7 @@ export function drawCloseUps(
     arcs: Arcs = "none",
     teamShots = false,
     marked: Marked | null = null,
+    also: readonly number[] = [],
 ): void {
     // On the screen, over the battle, however the context lays the battle out.
     const onScreen = (ctx as Partial<{ screenSpace(on: boolean): void }>).screenSpace?.bind(ctx);
@@ -3332,7 +3333,7 @@ export function drawCloseUps(
         ctx.beginPath();
         ctx.rect(inset.x, inset.y, inset.size, inset.size);
         ctx.clip();
-        drawScene(ctx, snapshot, inset.camera, inset.x, inset.y, inset.size, inset.size, flashes, arcs, teamShots, selected, [], marked);
+        drawScene(ctx, snapshot, inset.camera, inset.x, inset.y, inset.size, inset.size, flashes, arcs, teamShots, selected, also, marked);
         ctx.restore();
 
         const ship = shipByBody(snapshot, inset.body)!;
@@ -3690,6 +3691,7 @@ export function drawFleetStrips(
     snapshot: Snapshot,
     strips: Strips,
     selected: number,
+    also: readonly number[],
     ratio = 1,
     flashes?: Flashes,
     arcs: Arcs = "none",
@@ -3700,7 +3702,7 @@ export function drawFleetStrips(
     let index = 0;
     const drawColumn = (column: StripColumn): void => {
         for (const tile of column.tiles) {
-            const picked = tile.body === selected;
+            const picked = tile.bodies.some((body) => body === selected || also.includes(body));
             const fresh = cache === undefined || cache.due(index, picked);
             index++;
             if (!fresh) continue;
@@ -3717,7 +3719,7 @@ export function drawFleetStrips(
             ctx.beginPath();
             ctx.rect(tile.x, tile.y, tile.size, tile.size);
             ctx.clip();
-            drawScene(ctx, snapshot, tile.camera, tile.x, tile.y, tile.size, tile.size, flashes, arcs, teamShots, selected);
+            drawScene(ctx, snapshot, tile.camera, tile.x, tile.y, tile.size, tile.size, flashes, arcs, teamShots, selected, also);
             ctx.restore();
             ctx.save();
             ctx.setTransform(1, 0, 0, 1, 0, 0);
