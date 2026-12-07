@@ -1,4 +1,12 @@
-import { compileBlueprint, DEFAULT_DOCTRINE, expandWithOrigins, MODULE_KINDS, type Blueprint, type ModuleSpec } from "../sim/index.js";
+import {
+    compileBlueprint,
+    DEFAULT_DOCTRINE,
+    expandWithOrigins,
+    MODULE_KINDS,
+    type Blueprint,
+    type ModuleSpec,
+    type Placement,
+} from "../sim/index.js";
 import { NO_TARGET, OrderCancelCondition } from "../sim/ships.js";
 import type { Battle } from "./types.js";
 import { CROSSING, SIDE_WELL, makeBattle } from "./battle.js";
@@ -34,10 +42,26 @@ export interface OrderingBattle extends Battle {
     readonly target: number;
 }
 
-/** The Gunship with its assemblies expanded away, its modules listed in `order`. */
+const solidShot = (placements: readonly Placement[]): Placement[] =>
+    placements.map((p) => ("fragments" in p && p.fragments !== undefined ? { ...p, fragments: 1 } : p));
+
+/**
+ * The Gunship with every gun on solid shot. A burst's fragments meet or miss an
+ * edge on a micrometre and scatter on the battle's random draws, so they part
+ * two runs by chance rather than by how the ship is flown.
+ */
+const SOLID_GUNSHIP: Blueprint = {
+    ...GUNSHIP,
+    modules: solidShot(GUNSHIP.modules),
+    assemblies: Object.fromEntries(
+        Object.entries(GUNSHIP.assemblies ?? {}).map(([name, a]) => [name, { ...a, modules: solidShot(a.modules) }]),
+    ),
+};
+
+/** That Gunship with its assemblies expanded away, its modules listed in `order`. */
 function flatGunship(order: (modules: ModuleSpec[]) => ModuleSpec[]): Blueprint {
-    const flat: Blueprint = { name: GUNSHIP.name, modules: order(expandWithOrigins(GUNSHIP).modules) };
-    if (GUNSHIP.doctrine !== undefined) flat.doctrine = GUNSHIP.doctrine;
+    const flat: Blueprint = { name: SOLID_GUNSHIP.name, modules: order(expandWithOrigins(SOLID_GUNSHIP).modules) };
+    if (SOLID_GUNSHIP.doctrine !== undefined) flat.doctrine = SOLID_GUNSHIP.doctrine;
     return flat;
 }
 
@@ -61,7 +85,7 @@ const STILL_MARK: Blueprint = {
 export const ORDERINGS = [
     { name: "flat, expansion order", blueprint: flatGunship((modules) => modules) },
     { name: "flat, kinds together", blueprint: flatGunship(byKind) },
-    { name: "assemblies", blueprint: GUNSHIP },
+    { name: "assemblies", blueprint: SOLID_GUNSHIP },
 ] as const;
 
 /**
@@ -83,13 +107,16 @@ function battle(which: readonly number[], seed: number): OrderingBattle {
         // detail: a mount ignores what lies beyond its reach, and from the full
         // 3.6 km these ships spend the whole run closing and never fire a shot.
         // What is being measured is what module order does to engine allocation
-        // and gunnery, so both have to actually happen.
+        // and gunnery, so both have to actually happen. A quarter of its crossing
+        // speed for the same reason: at full speed they are soon past each other
+        // and too far apart for solid shot to be worth firing.
         const contenders = which.map((i) => ({
             name: ORDERINGS[i]!.name,
             ship: ships.spawn(world, {
                 design: compileBlueprint(ORDERINGS[i]!.blueprint),
                 ...CROSSING.west,
                 x: CROSSING.west.x / 2,
+                vy: CROSSING.west.vy / 4,
                 team: 0,
             }),
         }));
@@ -100,6 +127,7 @@ function battle(which: readonly number[], seed: number): OrderingBattle {
             design: compileBlueprint(STILL_MARK),
             ...CROSSING.east,
             x: CROSSING.east.x / 2,
+            vy: CROSSING.east.vy / 4,
             team: 1,
         });
 
