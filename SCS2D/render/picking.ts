@@ -120,9 +120,16 @@ export function wholeSide(snapshot: Snapshot, team: number): number[] {
     return out;
 }
 
-/** The selection, less ships no longer in the picture. */
+/**
+ * The selection, less ships no longer in the picture; and, while several are
+ * picked, less those out of the fight or with no core in control.
+ */
 export function stillThere(snapshot: Snapshot, picked: readonly number[]): number[] {
-    return picked.filter((i) => viewOf(snapshot, i) !== null);
+    const several = picked.length > 1;
+    return picked.filter((i) => {
+        const ship = viewOf(snapshot, i);
+        return ship !== null && (!several || (ship.hasControl && !ship.isMissionKilled));
+    });
 }
 
 /** A ship's view in the picture, by the simulation's index for it. */

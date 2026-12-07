@@ -97,4 +97,12 @@ describe("picking ships out", () => {
     it("lets go of ships no longer there", () => {
         expect(stillThere(snapshotOf(ships.slice(1)), [0, 1])).toEqual([1]);
     });
+
+    it("lets go of ships out of the fight while several are picked, but not one picked alone", () => {
+        const out = { ...ship(1, 0, 0), isMissionKilled: true };
+        const hulk = { ...ship(2, 0, 0), hasControl: false };
+        const scene = snapshotOf([ship(0, 0, 0), out, hulk]);
+        expect(stillThere(scene, [0, 1, 2])).toEqual([0]);
+        expect(stillThere(scene, [1])).toEqual([1]);
+    });
 });
