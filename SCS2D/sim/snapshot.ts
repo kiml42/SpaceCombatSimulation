@@ -599,6 +599,8 @@ export function capture(
         into.y = well.y;
         into.gm = well.gm;
         into.softening = well.softening ?? 0;
+        into.vx = well.vx ?? 0;
+        into.vy = well.vy ?? 0;
     }
 
     let minX = Infinity;

@@ -2,6 +2,7 @@ import { styled } from "@linaria/react";
 import { useState } from "react";
 import type { BattleView, Look } from "~/host/battleView";
 import { MOTION_KEY, type Arcs, type MotionParts } from "~/render/canvas2d";
+import type { Paths } from "~/render/planning";
 
 const Fields = styled.div`
     display: grid;
@@ -21,6 +22,13 @@ const ARCS: readonly (readonly [Arcs, string])[] = [
     ["threat", "where enemy guns can reach"],
 ];
 
+const PATHS: readonly (readonly [Paths, string])[] = [
+    ["off", "none"],
+    ["target", "against what each is fighting"],
+    ["well", "against the nearest well"],
+    ["world", "against the world"],
+];
+
 /** A battle view's arcs, shot colours, fleet strips, a selected ship's arrows and sound, as its page's menu sets them. */
 export function LookFields({ view }: { readonly view: BattleView }) {
     const [look, setLook] = useState<Look>(() => view.look);
@@ -34,6 +42,16 @@ export function LookFields({ view }: { readonly view: BattleView }) {
                 Firing arcs (Ctrl+A)
                 <select id="lookArcs" value={look.arcs} onChange={(event) => change({ arcs: event.target.value as Arcs })}>
                     {ARCS.map(([value, label]) => (
+                        <option key={value} value={value}>
+                            {label}
+                        </option>
+                    ))}
+                </select>
+            </label>
+            <label>
+                Picked ships&apos; paths, coasting (V)
+                <select id="lookPaths" value={look.paths} onChange={(event) => change({ paths: event.target.value as Paths })}>
+                    {PATHS.map(([value, label]) => (
                         <option key={value} value={value}>
                             {label}
                         </option>

@@ -46,6 +46,10 @@ export const BATTLE_KEYS: readonly KeyRow[] = [
     { keys: "C", does: "Colour rounds and beams by the side that fired them, or draw them as light" },
     { keys: "T", does: "Hide or show each side's ships down the edges" },
     {
+        keys: "V",
+        does: "Cycle the picked ships' paths, coasting under gravity: none, or against what each is fighting (else the nearest well), the nearest well (else the world), or the world; picked ships with different frames all against the world, and none while landed",
+    },
+    {
         keys: "M",
         does: "Turn sound on or off: what a microphone on the picked ship's hull picks up, its own engines and guns and whatever hits it. Space carries no sound, so nothing else is heard",
     },
