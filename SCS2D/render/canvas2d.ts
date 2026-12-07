@@ -3809,8 +3809,8 @@ function drawSelected(ctx: CanvasRenderingContext2D, snapshot: Snapshot, body: n
     if (target !== null) {
         ctx.save();
         if (ship.doing !== undefined) ctx.strokeStyle = ORDER_COLOURS[ship.doing];
-        if (!ship.hasControl) held(ctx, metresToPx);
-        drawWay(ctx, ship, target, gap, metresToPx);
+        if (!ship.hasControl) ctx.globalAlpha *= HELD_ALPHA;
+        drawWay(ctx, ship, target, gap, metresToPx, ship.hasControl ? WAY_DASH : HELD_DASH);
         // The band it is holding, round what it is holding it against, as the editor draws a ship's own.
         if (ship.fightingMax !== undefined && target.body === ship.fighting) {
             ctx.save();
@@ -4151,7 +4151,14 @@ const DEST_MARK_PX = 4;
  * the point it means to end up at, if it has them, or else to the edge of
  * what it is after. The corner is ringed, the first point dotted, the end ringed larger.
  */
-function drawWay(ctx: CanvasRenderingContext2D, ship: ShipView, target: ShipView, gap: number, metresToPx: number): void {
+function drawWay(
+    ctx: CanvasRenderingContext2D,
+    ship: ShipView,
+    target: ShipView,
+    gap: number,
+    metresToPx: number,
+    dash: readonly number[],
+): void {
     const corner = ship.routeX !== undefined && ship.routeY !== undefined;
     const via = ship.viaX !== undefined && ship.viaY !== undefined;
     const dest = ship.destX !== undefined && ship.destY !== undefined;
@@ -4187,8 +4194,7 @@ function drawWay(ctx: CanvasRenderingContext2D, ship: ShipView, target: ShipView
     const dy = ys[0]! - ship.y;
     const length = Math.sqrt(dx * dx + dy * dy);
     const from = ship.currentStructure.radius + gap;
-    // Broken, or more broken still where the caller says (`held`).
-    if (ctx.getLineDash().length === 0) ctx.setLineDash([6 / metresToPx, 6 / metresToPx]);
+    ctx.setLineDash(dash.map((px) => px / metresToPx));
     ctx.beginPath();
     if (length > from) ctx.moveTo(ship.x + (dx / length) * from, ship.y + (dy / length) * from);
     else ctx.moveTo(xs[0]!, ys[0]!);
@@ -4318,7 +4324,10 @@ function drawOrders(
             if (target === null) return;
             ctx.strokeStyle = ORDER_COLOURS[order.kind];
             ctx.globalAlpha = n === 0 ? 0.9 : 0.5;
-            if (!ship.hasControl) held(ctx, metresToPx);
+            if (!ship.hasControl) {
+                ctx.globalAlpha *= HELD_ALPHA;
+                ctx.setLineDash(HELD_DASH.map((px) => px / metresToPx));
+            }
             ctx.beginPath();
             ctx.moveTo(fromX, fromY);
             ctx.lineTo(target.x, target.y);
@@ -4337,11 +4346,11 @@ function drawOrders(
     ctx.restore();
 }
 
-/** An order held by a ship whose cores are out: faded and broken, since nothing is carrying it out. */
-function held(ctx: CanvasRenderingContext2D, metresToPx: number): void {
-    ctx.globalAlpha *= 0.5;
-    ctx.setLineDash([2 / metresToPx, 6 / metresToPx]);
-}
+/** The broken line to what a ship is after, in screen pixels. */
+const WAY_DASH = [6, 6];
+/** The fainter, finer line of an order held by a ship whose cores are out, as nothing is carrying it out. */
+const HELD_DASH = [2, 6];
+const HELD_ALPHA = 0.5;
 
 /** Text at a world point, upright and at a fixed size on screen, just above it. */
 function drawScreenText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, colour: string): void {
