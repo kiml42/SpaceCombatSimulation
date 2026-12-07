@@ -23,6 +23,8 @@ export function nextPaths(paths: Paths): Paths {
 /** How far ahead a path is drawn, s, and in how many steps. */
 const PATH_SECONDS = 40;
 const PATH_STEPS = 160;
+/** How long a path's points are, as `coastPath` writes them. */
+export const PATH_POINTS = 2 * (PATH_STEPS + 1);
 
 /** How finely an arc's edge is drawn, radians a step. */
 const ARC_STEP = 0.08;
@@ -97,7 +99,7 @@ export function drawPaths(
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.lineWidth = 1.5 * ratio;
     ctx.setLineDash([4 * ratio, 4 * ratio]);
-    const path = new Float64Array(2 * (PATH_STEPS + 1));
+    const path = new Float64Array(PATH_POINTS);
     for (const ship of ships) {
         const steps = coastPath(snapshot, ship, frame, path);
         ctx.strokeStyle = markerOf(shipColours(ship.team)).trim;
