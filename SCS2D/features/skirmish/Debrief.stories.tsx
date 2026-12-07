@@ -21,7 +21,7 @@ const meta = {
                 },
             ],
             hits: [{ ship: "Corvette 1", taken: 120e6, fore: 0.25, aft: 0.75 }],
-            finding: "75% of the damage to your Corvette 1 landed on its aft half: armour it there, or keep it facing what it fights.",
+            finding: "75% of the damage to your Corvette 1 landed on its aft half: keep it facing what it fights, or make it more evasive.",
         },
     },
 } satisfies Meta<typeof Debrief>;

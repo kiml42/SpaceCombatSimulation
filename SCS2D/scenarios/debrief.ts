@@ -210,14 +210,14 @@ const KIND_WORDS: Readonly<Record<string, string>> = {
     turret: "turret",
 };
 
-/** The one finding most worth acting on: a lopsided hammering, else a gun that mostly missed. */
+/** The one finding most worth acting on: a lopsided hammering, else a gun that mostly missed. Armour stops little, so never armour. */
 function finding(guns: readonly GunRecord[], hits: readonly HitRecord[]): string | null {
     const worst = hits[0];
     if (worst !== undefined && worst.taken > 0) {
         if (worst.aft >= LOPSIDED)
-            return `${percent(worst.aft)} of the damage to your ${worst.ship} landed on its aft half: armour it there, or keep it facing what it fights.`;
+            return `${percent(worst.aft)} of the damage to your ${worst.ship} landed on its aft half: keep it facing what it fights, or make it more evasive.`;
         if (worst.fore >= LOPSIDED)
-            return `${percent(worst.fore)} of the damage to your ${worst.ship} landed on its fore half: armour its bow.`;
+            return `${percent(worst.fore)} of the damage to your ${worst.ship} landed on its fore half: make it more evasive.`;
     }
     const missing = guns.filter((gun) => gun.shots >= ENOUGH_SHOTS && gun.hits / gun.shots < POOR_AIM).sort((a, b) => b.shots - a.shots)[0];
     if (missing !== undefined) {
