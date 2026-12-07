@@ -138,13 +138,18 @@ export function wholeSide(snapshot: Snapshot, team: number): number[] {
 
 /**
  * The selection, less ships no longer in the picture; and, while several are
- * picked, less those out of the fight or with no core in control.
+ * picked, less those not `kept`: by default, those out of the fight or with
+ * no core in control.
  */
-export function stillThere(snapshot: Snapshot, picked: readonly number[]): number[] {
+export function stillThere(
+    snapshot: Snapshot,
+    picked: readonly number[],
+    kept: (ship: ShipView) => boolean = (ship) => ship.hasControl && !ship.isMissionKilled,
+): number[] {
     const several = picked.length > 1;
     return picked.filter((i) => {
         const ship = viewOf(snapshot, i);
-        return ship !== null && (!several || (ship.hasControl && !ship.isMissionKilled));
+        return ship !== null && (!several || kept(ship));
     });
 }
 
