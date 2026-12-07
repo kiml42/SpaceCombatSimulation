@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+    NO_TARGET,
     Ships,
     World,
     blueprintProblem,
@@ -165,6 +166,26 @@ describe("a ship with its core shot out", () => {
         }
         expect(b.vx[s.body]).toBeCloseTo(vx, 6);
         expect(b.angularVel[s.body]).toBeCloseTo(spin, 9);
+    });
+
+    it("forgets what it was fighting, so nothing shows it still at it", () => {
+        const s = scene(design);
+        const mark = s.ships.spawn(s.world, { design, x: 2000, y: 0, team: 3 });
+        const step = (): void => {
+            s.ships.command(DT, s.world);
+            s.world.step();
+        };
+        for (let k = 0; k < 120; k++) step();
+        expect(s.ships.chosenOf(s.ship)).toBe(mark);
+        expect(s.ships.doingOf(s.ship)).not.toBeNull();
+
+        s.ships.damage.absorb(s.body, 0, 1e12);
+        s.ships.damage.clearStep();
+        step();
+        expect(s.ships.chosenOf(s.ship)).toBe(NO_TARGET);
+        expect(s.ships.fightingOf(s.ship)).toBe(NO_TARGET);
+        expect(s.ships.doingOf(s.ship)).toBeNull();
+        expect(s.ships.targetOfTurret(s.world.bodies, s.ship, 0)).toBe(NO_TARGET);
     });
 
     it("cuts its engines and stops its turrets if the core is lost mid-burn, and drifts", () => {

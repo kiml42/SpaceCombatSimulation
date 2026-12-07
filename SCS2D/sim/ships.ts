@@ -2077,6 +2077,8 @@ export class Ships {
      */
     /** What this ship is fighting: its order's target, else what its doctrine chose; `NO_TARGET` for nothing. */
     fightingOf(i: number): number {
+        // An order outlives a lost core, but nothing is carrying it out.
+        if (!this.hasControl(i)) return NO_TARGET;
         return shipAim.focusOf(this, i);
     }
 
@@ -2086,6 +2088,7 @@ export class Ships {
      * or an attack. Null for nothing.
      */
     doingOf(i: number): { kind: "attack" | "defend" | "ram" | "flee" | "hide" | Errand; target: number } | null {
+        if (!this.hasControl(i)) return null;
         const given = shipOrders.getCurrentOrder(this, i);
         if (given?.flee === true) {
             const from = shipFlight.fleeTarget(this, given);
@@ -2481,11 +2484,11 @@ export class Ships {
             this.destY[i] = NaN;
             this.routeShown[i] = 0;
             // Nothing controls a severed chunk, or a ship whose cores have been
-            // shot out, so nothing holds its heading or kills its
-            // drift: its engines and turrets fail safe and stop, and it tumbles on
-            // with whatever the break or the last hit gave it.
+            // shot out, so nothing holds its heading, kills its drift or
+            // remembers what it was fighting: it tumbles on with whatever the
+            // break or the last hit gave it.
             if (!this.hasControl(i)) {
-                this.failSafe(i);
+                this.shutDown(i);
                 continue;
             }
             // Nor does a ship with nothing left to push or shoot with fly or aim:
@@ -2973,6 +2976,7 @@ export class Ships {
             this.turrets.stop(turrets[t]!);
             // Aimed at nothing, so nothing goes on dodging a gun that will not fire.
             this.turretAiming[i]![t] = NO_TARGET;
+            this.turretTarget[i]![t] = NO_TARGET;
         }
         this.throttles[i]!.fill(0);
         this.demandFx[i] = 0;
