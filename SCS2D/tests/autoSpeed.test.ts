@@ -198,6 +198,8 @@ describe("slow motion", () => {
         expect(strikeSoon(shown(-2000, 1000), { x: 0, y: 0, turn: 0, halfWidth: 3000, halfHeight: 3000 })).toBe(false);
         expect(strikeSoon(shown(-200, 1000, HEAVY_CALIBRE / 3), { x: 0, y: 0, turn: 0, halfWidth: 300, halfHeight: 300 })).toBe(false);
         expect(strikeSoon(shown(-200, 1000), { x: 1000, y: 0, turn: 0, halfWidth: 300, halfHeight: 300 })).toBe(false);
+        // In view, but the ship it strikes is not.
+        expect(strikeSoon(shown(-200, 1000), { x: -300, y: 0, turn: 0, halfWidth: 150, halfHeight: 150 })).toBe(false);
         // Fired from inside the ship's circle, as by a ship alongside it.
         expect(strikeSoon(shown(-10, 1000), { x: 0, y: 0, turn: 0, halfWidth: 300, halfHeight: 300 })).toBe(false);
     });

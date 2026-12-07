@@ -90,7 +90,7 @@ export const SLOW_AHEAD = 0.4;
 export const HEAVY_CALIBRE = 0.04;
 
 /**
- * Whether a heavy round in `view` will strike another side's ship within
+ * Whether a heavy round in `view` will strike another side's ship in it within
  * `SLOW_AHEAD`: its line over that time, relative to the ship, meets the ship's
  * bounding circle. Rough, as a glance would be.
  */
@@ -104,6 +104,7 @@ export function strikeSoon(snapshot: Snapshot, view: AutoView): boolean {
         for (let k = 0; k < snapshot.shipCount; k++) {
             const ship = snapshot.ships[k]!;
             if (ship.team < 0 || ship.team === snapshot.projectileTeam[p] || !ship.hasControl || ship.isMissionKilled) continue;
+            if (!inShot(view, ship.x, ship.y, ship.currentStructure.radius)) continue;
             // The round's path relative to the ship, from now to `SLOW_AHEAD` on, and its nearest to the ship's middle.
             const dx = (snapshot.projectileVx[p]! - ship.vx) * SLOW_AHEAD;
             const dy = (snapshot.projectileVy[p]! - ship.vy) * SLOW_AHEAD;
