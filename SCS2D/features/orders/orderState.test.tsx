@@ -27,3 +27,17 @@ describe("the asteroid card", () => {
         expect(orderState(view([0]), shown([idle, rock])).asteroid).toBeNull();
     });
 });
+
+describe("a ship's orders", () => {
+    const told = { ...miner, hasControl: true, orders: [{ kind: "attack", target: 11 }] } as ShipView;
+
+    it("are carried out while it has a working core", () => {
+        expect(orderState(view([0]), shown([told, rock])).queue?.held).toBe(false);
+    });
+
+    it("are held, not dropped, while its cores are out", () => {
+        const queue = orderState(view([0]), shown([{ ...told, hasControl: false }, rock])).queue;
+        expect(queue?.orders).toHaveLength(1);
+        expect(queue?.held).toBe(true);
+    });
+});
