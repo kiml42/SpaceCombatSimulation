@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { capture, Snapshot, type ShipView } from "../sim/snapshot.js";
-import { IMPACT_BURST, IMPACT_EXIT, IMPACT_MUZZLE, IMPACT_ROUND } from "../sim/index.js";
+import { IMPACT_BURST, IMPACT_COLLISION, IMPACT_EXIT, IMPACT_MUZZLE, IMPACT_ROUND, subDesign } from "../sim/index.js";
 import { duel } from "../scenarios/duel.js";
 import {
     blowLoudness,
     blowPitch,
-    breaking,
+    BUMP_SPEED,
     engineNoise,
     hear,
+    hullChanges,
+    hullChangesOf,
     microphoneOf,
+    severing,
+    SOUND_PARTS,
     sourceOf,
     type Breaking,
     type EngineNoise,
@@ -51,8 +55,18 @@ describe("hearing through the hull", () => {
     it("hears nothing through open space: a burst makes no sound, a shot and a hit do", () => {
         expect(sourceOf(IMPACT_BURST)).toBeNull();
         expect(sourceOf(IMPACT_MUZZLE)).toBe("shot");
-        expect(sourceOf(IMPACT_ROUND)).toBe("hit");
-        expect(sourceOf(IMPACT_EXIT)).toBe("hit");
+        expect(sourceOf(IMPACT_ROUND)).toBe("impact");
+        expect(sourceOf(IMPACT_EXIT)).toBe("exit");
+    });
+
+    it("hears hulls meeting slowly as a bump, and fast as a crash", () => {
+        expect(sourceOf(IMPACT_COLLISION, BUMP_SPEED / 2)).toBe("bump");
+        expect(sourceOf(IMPACT_COLLISION, BUMP_SPEED * 2)).toBe("crash");
+    });
+
+    it("names every sound part once", () => {
+        const parts = SOUND_PARTS.map(({ part }) => part);
+        expect(new Set(parts).size).toBe(parts.length);
     });
 
     it("hears a bigger blow louder and lower", () => {
@@ -85,16 +99,49 @@ describe("a ship's engines", () => {
     });
 });
 
-describe("modules breaking", () => {
-    it("is heard once, as a module's integrity runs out", () => {
+describe("the hull's modules", () => {
+    it("are heard destroyed once, as a module's integrity runs out", () => {
         const ship = { ...firstShip() };
         const m = microphoneOf(ship, mic());
         const was: number[] = [];
-        const out: Breaking = { loudness: 0, pan: 0, cutoff: 0 };
-        expect(breaking(ship, m, was, out).loudness).toBe(0);
+        const out = hullChanges();
+        expect(hullChangesOf(ship, m, was, 0.1, out).destroyed.loudness).toBe(0);
         ship.integrity = ship.integrity.map((v, i) => (i === 0 ? 0 : v));
-        expect(breaking(ship, m, was, out).loudness).toBeGreaterThan(0);
-        expect(breaking(ship, m, was, out).loudness).toBe(0);
+        expect(hullChangesOf(ship, m, was, 0.1, out).destroyed.loudness).toBeGreaterThan(0);
+        expect(hullChangesOf(ship, m, was, 0.1, out).destroyed.loudness).toBe(0);
+    });
+
+    it("are heard battered going down past a quarter, but not destroyed", () => {
+        const ship = { ...firstShip() };
+        const m = microphoneOf(ship, mic());
+        const was: number[] = [];
+        const out = hullChanges();
+        hullChangesOf(ship, m, was, 0.1, out);
+        ship.integrity = ship.integrity.map((v, i) => (i === 0 ? 0.2 : v));
+        hullChangesOf(ship, m, was, 0.1, out);
+        expect(out.battered.loudness).toBeGreaterThan(0);
+        expect(out.destroyed.loudness).toBe(0);
+    });
+
+    it("are heard mended as their integrity comes back", () => {
+        const ship = { ...firstShip() };
+        const m = microphoneOf(ship, mic());
+        const was: number[] = [];
+        const out = hullChanges();
+        ship.integrity = ship.integrity.map((v, i) => (i === 0 ? 0.5 : v));
+        hullChangesOf(ship, m, was, 0.1, out);
+        expect(out.mending.gain).toBe(0);
+        ship.integrity = ship.integrity.map((v, i) => (i === 0 ? 0.51 : v));
+        expect(hullChangesOf(ship, m, was, 0.1, out).mending.gain).toBeGreaterThan(0);
+    });
+
+    it("are heard ripping as a piece comes off, and not otherwise", () => {
+        const design = firstShip().currentStructure;
+        expect(design.modules.length).toBeGreaterThan(1);
+        const out: Breaking = { loudness: 0, pan: 0, cutoff: 0 };
+        expect(severing(design, design, mic(), out).loudness).toBe(0);
+        const kept = design.modules.map((_, k) => k).slice(0, -1);
+        expect(severing(design, subDesign(design, kept), mic(), out).loudness).toBeGreaterThan(0);
     });
 });
 

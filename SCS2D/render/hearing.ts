@@ -13,7 +13,57 @@
  * and nothing here may change what happens. DOM-free.
  */
 
-import { IMPACT_BEAM, IMPACT_COLLISION, IMPACT_EXIT, IMPACT_MUZZLE, IMPACT_ROUND, type ShipView } from "../sim/index.js";
+import {
+    IMPACT_BEAM,
+    IMPACT_COLLISION,
+    IMPACT_EXIT,
+    IMPACT_MUZZLE,
+    IMPACT_ROUND,
+    RAGGED_INTEGRITY,
+    ROBOT_VIEW_STRIDE,
+    type GunStats,
+    type ShipDesign,
+    type ShipView,
+} from "../sim/index.js";
+
+/**
+ * Each sound, to be turned on and off on its own: a stop-gap while each is
+ * being got right, to go once they all are. `ready` false for one the
+ * simulation does not yet say enough to make.
+ */
+export const SOUND_PARTS = [
+    { part: "valveOpen", group: "Engines", label: "Valve opening: a throttle from shut to open", ready: true },
+    { part: "valveShut", group: "Engines", label: "Valve shutting: a throttle from open to shut", ready: true },
+    { part: "roar", group: "Engines", label: "Roar of the big engines, and their pumps' whine", ready: true },
+    { part: "hiss", group: "Engines", label: "Hiss of the small thrusters", ready: true },
+    { part: "gun", group: "Firing", label: "Guns: by calibre and muzzle speed", ready: true },
+    { part: "rail", group: "Firing", label: "Rail guns: by calibre and muzzle speed", ready: true },
+    { part: "beam", group: "Firing", label: "Beams: the hum of what powers them", ready: true },
+    { part: "lance", group: "Firing", label: "Plasma lances: the jet", ready: true },
+    { part: "impact", group: "Hits", label: "Impact: a round or fragment striking a plate", ready: true },
+    { part: "penetration", group: "Hits", label: "Penetration: a round tearing out through a plate", ready: true },
+    { part: "beamHit", group: "Hits", label: "Beam on the hull: sizzle", ready: true },
+    { part: "lanceHit", group: "Hits", label: "Plasma lance on the hull: roar", ready: true },
+    { part: "burn", group: "Hits", label: "Plume on the hull (the sim does not log it yet)", ready: false },
+    { part: "destroyed", group: "Damage", label: "Module destroyed", ready: true },
+    { part: "battered", group: "Damage", label: "Module heavily damaged: down past a quarter", ready: true },
+    { part: "creak", group: "Damage", label: "Welds creaking under load (the sim does not log it yet)", ready: false },
+    { part: "rip", group: "Damage", label: "Ripping: a piece severed", ready: true },
+    { part: "leak", group: "Damage", label: "Leaks: fuel venting", ready: true },
+    { part: "crawl", group: "Repairs", label: "Robots crawling over the hull", ready: true },
+    { part: "mend", group: "Repairs", label: "Robots mending or fitting a module", ready: true },
+    { part: "pad", group: "Repairs", label: "Pads' fields working on a fighter", ready: true },
+    { part: "crash", group: "Contacts", label: "Crash: hulls meeting hard", ready: true },
+    { part: "bump", group: "Contacts", label: "Bump: hulls touching gently, as docking or a nudge", ready: true },
+] as const;
+
+export type SoundPart = (typeof SOUND_PARTS)[number]["part"];
+export type SoundParts = Readonly<Record<SoundPart, boolean>>;
+
+/** Every part on, or every part off. */
+export function everySoundPart(on: boolean): Record<SoundPart, boolean> {
+    return Object.fromEntries(SOUND_PARTS.map(({ part }) => [part, on])) as Record<SoundPart, boolean>;
+}
 
 /** Metres of hull over which a source falls to half as loud. */
 export const HALF_LOUD_DISTANCE = 8;
@@ -82,24 +132,55 @@ export function decade(value: number, low: number, high: number): number {
 }
 
 /** What a sound comes from. */
-export type Source = "shot" | "hit" | "crash" | "beam";
+export type Source = "shot" | "impact" | "exit" | "crash" | "bump" | "beam";
 
-/** Which impacts make a sound, and as what: none for a burst, which is in open space. */
-export function sourceOf(kind: number): Source | null {
+/** Closing speed below which hulls meeting is a bump rather than a crash, m/s. */
+export const BUMP_SPEED = 2;
+
+/**
+ * Which impacts make a sound, and as what: none for a burst, which is in open
+ * space. `speed` is how fast it happened, which tells a bump from a crash.
+ */
+export function sourceOf(kind: number, speed = 0): Source | null {
     switch (kind) {
         case IMPACT_MUZZLE:
             return "shot";
-        // A round going in or out is one blow to the hull.
         case IMPACT_ROUND:
+            return "impact";
         case IMPACT_EXIT:
-            return "hit";
+            return "exit";
         case IMPACT_COLLISION:
-            return "crash";
+            return speed < BUMP_SPEED ? "bump" : "crash";
         case IMPACT_BEAM:
             return "beam";
         default:
             return null;
     }
+}
+
+/** What sort of weapon a gun is, to be heard as. */
+export type GunSound = "gun" | "rail" | "beam" | "lance";
+
+export function gunSound(gun: GunStats): GunSound {
+    if (gun.beamPower > 0) return gun.plasmaReach > 0 ? "lance" : "beam";
+    // No propellant: the round is thrown by a field, not a charge.
+    return gun.propellant > 0 ? "gun" : "rail";
+}
+
+/** The turret whose mount is nearest `x`, `y`, body frame, or -1 for none. */
+export function nearestTurret(design: ShipDesign, x: number, y: number): number {
+    let best = -1;
+    let bestD = Infinity;
+    for (let t = 0; t < design.turrets.length; t++) {
+        const module = design.modules[design.turrets[t]!.module];
+        if (module === undefined) continue;
+        const d = (module.x - x) ** 2 + (module.y - y) ** 2;
+        if (d < bestD) {
+            bestD = d;
+            best = t;
+        }
+    }
+    return best;
 }
 
 /** Joules over which a shot or hit goes from barely heard to as loud as it gets. */
@@ -209,39 +290,187 @@ export function engineNoise(ship: ShipView, mic: Microphone, was: number[], out:
     return out;
 }
 
-/** Each module's integrity last frame, compared to this frame's: which were just destroyed, and how loudly. */
+/** Loudness summed over a frame's worth of something, and where the loudest of it was. */
 export interface Breaking {
     loudness: number;
     pan: number;
     cutoff: number;
 }
 
-/**
- * How loud the modules destroyed since last frame are, summed, with `was`
- * updated; a `was` of the wrong length, for a ship just picked, hears none.
- */
-export function breaking(ship: ShipView, mic: Microphone, was: number[], out: Breaking): Breaking {
-    const modules = ship.currentStructure.modules;
-    const fresh = was.length !== modules.length;
-    if (fresh) was.length = modules.length;
+/** What happened to the hull's modules since last frame. */
+export interface HullChanges {
+    /** Modules whose integrity ran out. */
+    destroyed: Breaking;
+    /** Modules that went down past `RAGGED_INTEGRITY` without running out. */
+    battered: Breaking;
+    /** Robots' work: integrity or fittings going up, heard as a rate. */
+    mending: Heard;
+}
+
+export function hullChanges(): HullChanges {
+    return {
+        destroyed: { loudness: 0, pan: 0, cutoff: 0 },
+        battered: { loudness: 0, pan: 0, cutoff: 0 },
+        mending: { gain: 0, pan: 0, cutoff: 0 },
+    };
+}
+
+function clear(out: Breaking): void {
     out.loudness = 0;
     out.pan = 0;
     out.cutoff = NEAR_CUTOFF;
-    let loudest = 0;
-    for (let m = 0; m < modules.length; m++) {
+}
+
+/** `heard` added to `out`, which is heard from somewhere between, as loud as both. */
+function add(out: Breaking, loudness: number): void {
+    const total = out.loudness + loudness;
+    if (!(total > 0)) return;
+    out.pan = (out.pan * out.loudness + heard.pan * loudness) / total;
+    out.cutoff = Math.max(out.cutoff === NEAR_CUTOFF && out.loudness === 0 ? 0 : out.cutoff, heard.cutoff);
+    out.loudness = total;
+}
+
+/** A module's share mended a second over which mending goes from barely heard to as loud as it gets. */
+const QUIETEST_MEND = 0.002;
+const LOUDEST_MEND = 0.2;
+
+/**
+ * How each module's integrity and fittings have changed over the `dt`
+ * seconds since last frame, given them then in `was` (integrity, then
+ * fittings), which is updated. A `was` of the wrong length, for a ship just
+ * picked or just changed shape, hears nothing.
+ */
+export function hullChangesOf(ship: ShipView, mic: Microphone, was: number[], dt: number, out: HullChanges): HullChanges {
+    const modules = ship.currentStructure.modules;
+    const n = modules.length;
+    const fresh = was.length !== 2 * n;
+    if (fresh) was.length = 2 * n;
+    clear(out.destroyed);
+    clear(out.battered);
+    out.mending.gain = 0;
+    out.mending.pan = 0;
+    out.mending.cutoff = NEAR_CUTOFF;
+    let mended = 0;
+    let pan = 0;
+    let cutoff = 0;
+    for (let m = 0; m < n; m++) {
         const now = ship.integrity[m] ?? 0;
+        const fitted = ship.fitted?.[m] ?? 1;
         const before = fresh ? now : (was[m] ?? 0);
+        const fittedBefore = fresh ? fitted : (was[n + m] ?? 0);
         was[m] = now;
-        if (!(before > 0 && now <= 0)) continue;
+        was[n + m] = fitted;
         const module = modules[m]!;
-        hear(mic, module.x, module.y, 0.3 + 0.7 * decade(module.stats.mass, 10, 1e5), heard);
-        out.loudness += heard.gain;
-        if (heard.gain > loudest) {
-            loudest = heard.gain;
-            out.pan = heard.pan;
-            out.cutoff = heard.cutoff;
+        const heft = 0.3 + 0.7 * decade(module.stats.mass, 10, 1e5);
+        if (before > 0 && now <= 0) {
+            hear(mic, module.x, module.y, heft, heard);
+            add(out.destroyed, heard.gain);
+        } else if (before > RAGGED_INTEGRITY && now <= RAGGED_INTEGRITY) {
+            hear(mic, module.x, module.y, 0.7 * heft, heard);
+            add(out.battered, heard.gain);
+        }
+        const rise = Math.max(0, now - before) + Math.max(0, fitted - fittedBefore);
+        if (rise > 0 && dt > 0) {
+            hear(mic, module.x, module.y, 1, heard);
+            mended += rise;
+            pan += rise * heard.pan;
+            cutoff += rise * heard.cutoff;
         }
     }
+    if (mended > 0) {
+        out.mending.gain = decade(mended / dt, QUIETEST_MEND, LOUDEST_MEND);
+        out.mending.pan = pan / mended;
+        out.mending.cutoff = cutoff / mended;
+    }
+    return out;
+}
+
+/**
+ * How loud a piece coming off is: the mass of every module the design `was`
+ * had that `now` has lost, heard from where they were on the old hull.
+ * Zero for a design that has lost none.
+ */
+export function severing(was: ShipDesign, now: ShipDesign, mic: Microphone, out: Breaking): Breaking {
+    clear(out);
+    if (now.modules.length >= was.modules.length) return out;
+    const kept = new Set<number>();
+    for (const module of now.modules) kept.add(module.index);
+    let mass = 0;
+    let x = 0;
+    let y = 0;
+    for (const module of was.modules) {
+        if (kept.has(module.index)) continue;
+        mass += module.stats.mass;
+        x += module.stats.mass * module.x;
+        y += module.stats.mass * module.y;
+    }
+    if (!(mass > 0)) return out;
+    hear(mic, x / mass, y / mass, 0.4 + 0.6 * decade(mass, 10, 1e6), heard);
+    out.loudness = heard.gain;
+    out.pan = heard.pan;
+    out.cutoff = heard.cutoff;
+    return out;
+}
+
+/** Metres a robot crawls for each footfall heard. */
+export const ROBOT_STRIDE = 0.4;
+
+/**
+ * Metres crawled by the robots out on the hull since last frame, given where
+ * each was in `was`, which is updated, and where it was heard. A `was` of
+ * another length, as when one leaves or comes home, counts none.
+ */
+export function crawling(ship: ShipView, mic: Microphone, was: number[], out: Heard): number {
+    const robots = ship.robots ?? [];
+    const fresh = was.length !== robots.length;
+    out.gain = 0;
+    out.pan = 0;
+    out.cutoff = NEAR_CUTOFF;
+    let metres = 0;
+    let pan = 0;
+    let cutoff = 0;
+    let gain = 0;
+    for (let i = 0; i + 1 < robots.length; i += ROBOT_VIEW_STRIDE) {
+        const x = robots[i]!;
+        const y = robots[i + 1]!;
+        if (fresh) continue;
+        const moved = Math.sqrt((x - was[i]!) ** 2 + (y - was[i + 1]!) ** 2);
+        if (!(moved > 0)) continue;
+        hear(mic, x, y, 1, heard);
+        metres += moved;
+        gain += moved * heard.gain;
+        pan += moved * heard.pan;
+        cutoff += moved * heard.cutoff;
+    }
+    was.length = robots.length;
+    for (let i = 0; i < robots.length; i++) was[i] = robots[i]!;
+    if (metres > 0) {
+        out.gain = gain / metres;
+        out.pan = pan / metres;
+        out.cutoff = cutoff / metres;
+    }
+    return metres;
+}
+
+/** Every pad's field working on the fighter it holds, heard as one hum. */
+export function padding(ship: ShipView, mic: Microphone, out: Heard): Heard {
+    out.gain = 0;
+    out.pan = 0;
+    out.cutoff = NEAR_CUTOFF;
+    const field = ship.padField;
+    if (field === undefined) return out;
+    const modules = ship.currentStructure.modules;
+    let pan = 0;
+    for (let m = 0; m < field.length; m++) {
+        const f = field[m]!;
+        const module = modules[m];
+        if (!(f > 0) || module === undefined) continue;
+        hear(mic, module.x, module.y, f, heard);
+        out.gain += heard.gain;
+        pan += heard.gain * heard.pan;
+        out.cutoff = Math.min(out.cutoff, heard.cutoff);
+    }
+    if (out.gain > 0) out.pan = pan / out.gain;
     return out;
 }
 

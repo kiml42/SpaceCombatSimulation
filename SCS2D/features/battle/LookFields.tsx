@@ -2,6 +2,7 @@ import { styled } from "@linaria/react";
 import { useState } from "react";
 import type { BattleView, Look } from "~/host/battleView";
 import { MOTION_KEY, type Arcs, type MotionParts } from "~/render/canvas2d";
+import { SOUND_PARTS, everySoundPart, type SoundParts } from "~/render/hearing";
 import type { Paths } from "~/render/planning";
 
 const Fields = styled.div`
@@ -84,6 +85,33 @@ export function LookFields({ view }: { readonly view: BattleView }) {
                 <input id="lookSound" type="checkbox" checked={look.sound} onChange={(event) => change({ sound: event.target.checked })} />
                 Sound, as heard on the picked ship&apos;s hull (M)
             </label>
+            {look.sound && (
+                <fieldset>
+                    <legend>
+                        Sounds, one at a time{" "}
+                        <button type="button" onClick={() => change({ soundParts: everySoundPart(true) })}>
+                            all
+                        </button>{" "}
+                        <button type="button" onClick={() => change({ soundParts: everySoundPart(false) })}>
+                            none
+                        </button>
+                    </legend>
+                    {SOUND_PARTS.map(({ part, group, label, ready }) => (
+                        <label key={part}>
+                            <input
+                                id={`lookSoundPart-${part}`}
+                                type="checkbox"
+                                disabled={!ready}
+                                checked={ready && look.soundParts[part]}
+                                onChange={(event) =>
+                                    change({ soundParts: { ...look.soundParts, [part]: event.target.checked } as SoundParts })
+                                }
+                            />
+                            {group}: {label}
+                        </label>
+                    ))}
+                </fieldset>
+            )}
             <fieldset>
                 <legend>A selected ship&apos;s arrows, shown apart from everything else</legend>
                 {MOTION_KEY.flatMap(({ part, label }) =>

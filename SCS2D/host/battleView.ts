@@ -61,6 +61,7 @@ import { sidesOf, STOCK, teamName, withSides, type Sides } from "../render/teams
 import { canvasAt, fromMiddle, layerUnder, worldAt as worldUnder, type LayerView } from "../render/layerView.js";
 import { loadView, saveView, type ViewSettings } from "./viewSettings.js";
 import { ShipSound } from "./shipSound.js";
+import type { SoundParts } from "../render/hearing.js";
 
 /**
  * A battle drawn on a canvas and run on the wall clock: the camera, the
@@ -133,6 +134,8 @@ export type Look = Pick<ViewSettings, "arcs" | "teamShots" | "strips"> & {
     drama: boolean;
     /** Whether the picked ship's hull is heard (`M`); kept for every page alike. */
     sound: boolean;
+    /** Which of its sounds are, to get each right on its own. */
+    soundParts: SoundParts;
 };
 
 export interface BattleView {
@@ -415,7 +418,7 @@ export function battleView(
             events.truncate(rewind.reached);
             rewind.step();
         }
-        sound.listen(battle.impacts.log, battle.world.tick * battle.world.dt);
+        sound.listen(battle.impacts.log, battle.world.tick * battle.world.dt, battle.world.bodies);
         watcher?.observe(battle);
         events.observe(battle);
         stepped(battle);
@@ -1076,7 +1079,7 @@ export function battleView(
             drama.on = settings.drama ?? true;
         },
         get look() {
-            return { arcs, teamShots, strips, paths, parts, drama: drama.on, sound: sound.enabled };
+            return { arcs, teamShots, strips, paths, parts, drama: drama.on, sound: sound.enabled, soundParts: sound.soundParts };
         },
         setLook(next) {
             arcs = next.arcs ?? arcs;
@@ -1086,6 +1089,7 @@ export function battleView(
             parts = next.parts ?? parts;
             drama.on = next.drama ?? drama.on;
             if (next.sound !== undefined && next.sound !== sound.enabled) sound.setEnabled(next.sound);
+            if (next.soundParts !== undefined) sound.setSoundParts(next.soundParts);
             remember();
         },
         dispose() {
