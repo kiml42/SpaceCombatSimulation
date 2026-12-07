@@ -188,6 +188,20 @@ describe("a ship with its core shot out", () => {
         expect(s.ships.targetOfTurret(s.world.bodies, s.ship, 0)).toBe(NO_TARGET);
     });
 
+    it("still shows an order it was given, for if it is mended", () => {
+        const s = scene(design);
+        const mark = s.ships.spawn(s.world, { design, x: 2000, y: 0, team: 3 });
+        s.ships.clearOrder(s.ship);
+        s.ships.pushOrder(s.ship, mark, 0, 0, 50);
+        s.ships.damage.absorb(s.body, 0, 1e12);
+        s.ships.damage.clearStep();
+        s.ships.command(DT, s.world);
+        s.world.step();
+        expect(s.ships.hasControl(s.ship)).toBe(false);
+        expect(s.ships.fightingOf(s.ship)).toBe(mark);
+        expect(s.ships.doingOf(s.ship)).toEqual({ kind: "attack", target: mark });
+    });
+
     it("cuts its engines and stops its turrets if the core is lost mid-burn, and drifts", () => {
         const s = scene(design);
         const mark = s.ships.spawn(s.world, { design, x: 50_000, y: 0, team: 3 });

@@ -2077,9 +2077,8 @@ export class Ships {
      */
     /** What this ship is fighting: its order's target, else what its doctrine chose; `NO_TARGET` for nothing. */
     fightingOf(i: number): number {
-        // An order outlives a lost core, but nothing is carrying it out.
-        if (!this.hasControl(i)) return NO_TARGET;
-        return shipAim.focusOf(this, i);
+        // Its doctrine's choice goes with its cores; an order waits for them to be mended.
+        return this.hasControl(i) ? shipAim.focusOf(this, i) : shipAim.orderedFocus(this, i);
     }
 
     /**
@@ -2088,8 +2087,8 @@ export class Ships {
      * or an attack. Null for nothing.
      */
     doingOf(i: number): { kind: "attack" | "defend" | "ram" | "flee" | "hide" | Errand; target: number } | null {
-        if (!this.hasControl(i)) return null;
         const given = shipOrders.getCurrentOrder(this, i);
+        if (given === undefined && !this.hasControl(i)) return null;
         if (given?.flee === true) {
             const from = shipFlight.fleeTarget(this, given);
             return from === NO_TARGET ? null : { kind: given.hide === true ? "hide" : "flee", target: from };
