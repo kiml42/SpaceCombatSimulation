@@ -33,7 +33,7 @@ import { emptyBlueprint, MY_SHIPS, nextName, toFileText, unusedName } from "~/ed
 import { ANGLE_SNAP_DEGREES, type ShipCanvas as Engine } from "~/editor/shipCanvas";
 import type { KeyRow } from "~/host/keyHelp";
 import { ARC_LABELS } from "~/render/canvas2d";
-import { inSkirmish, playerTech } from "~/scenarios/skirmish";
+import { inSkirmish, playerTech, roundRange, settingsOf } from "~/scenarios/skirmish";
 import {
     blueprintFaults,
     fighterProblem,
@@ -903,7 +903,22 @@ export function ShipPage() {
                     {skirmishNow !== null && <SkirmishBudget skirmish={skirmishNow} flies={broken === undefined} enemy={false} />}
                     <section>
                         <h2>What it works out to</h2>
-                        <ShipStats doc={doc} envelope={engine?.envelope() ?? null} />
+                        <ShipStats
+                            doc={doc}
+                            envelope={engine?.envelope() ?? null}
+                            against={
+                                inFleet?.skirmish === undefined
+                                    ? null
+                                    : {
+                                          enemy: inFleet.skirmish.enemy,
+                                          range: roundRange(
+                                              inFleet.skirmish.player,
+                                              inFleet.skirmish.enemy,
+                                              settingsOf(inFleet.skirmish).gap,
+                                          ),
+                                      }
+                            }
+                        />
                     </section>
                     <ShipRefit doc={doc} />
                     <LiveryPanel
