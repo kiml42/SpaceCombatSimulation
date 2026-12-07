@@ -237,6 +237,13 @@ export class StripLosses {
     /** By `StripShip.id`, or its body where it has none. */
     private readonly seen = new Map<string | number, { ship: StripShip; first: number; out: number | null }>();
     private time = -Infinity;
+    /** The bodies of the ships the last `with` gave. */
+    private readonly listedBodies = new Set<number>();
+
+    /** Whether a ship was in the strips as last given, in the fight or lost and not yet let go. */
+    listed(body: number): boolean {
+        return this.listedBodies.has(body);
+    }
 
     /** The ships in the fight at `time`, then those it has lost, in the order lost. */
     with(live: readonly StripShip[], time: number): StripShip[] {
@@ -265,6 +272,9 @@ export class StripLosses {
             if (time - entry.out <= outFor(entry.ship.mass ?? 0)) lost.push({ ship: entry.ship, out: entry.out });
         }
         lost.sort((a, b) => a.out - b.out || a.ship.body - b.ship.body);
+        this.listedBodies.clear();
+        for (const ship of live) this.listedBodies.add(ship.body);
+        for (const { ship } of lost) this.listedBodies.add(ship.body);
         return [...live, ...lost.map(({ ship, out }) => ({ ...ship, out }))];
     }
 }

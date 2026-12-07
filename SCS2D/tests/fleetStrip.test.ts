@@ -223,6 +223,16 @@ describe("the ships a battle has lost", () => {
         expect(tiles.map((tile) => tile.out)).toEqual([undefined, 10, 20]);
     });
 
+    it("says which ships are listed, a loss until its tile goes", () => {
+        const losses = new StripLosses();
+        const light = (body: number): StripShip => ({ ...ship(body, 0), mass: 0 });
+        losses.with([light(1), light(2)], 0);
+        losses.with([light(1)], 10);
+        expect([losses.listed(1), losses.listed(2)]).toEqual([true, true]);
+        losses.with([light(1)], 10 + outFor(0) + 1);
+        expect([losses.listed(1), losses.listed(2)]).toEqual([true, false]);
+    });
+
     it("keeps a loss when its body goes to another ship, and keeps a ship that changes body", () => {
         const losses = new StripLosses();
         const named = (body: number, id: string): StripShip => ({ ...ship(body, 0), id });
