@@ -134,6 +134,22 @@ export function drawArena(canvas: HTMLCanvasElement, battle: Battle): void {
     withSides(sidesOf(liveries), () => drawNow(canvas, make, scale, liveries));
 }
 
+/**
+ * Draw a snapshot as `drawCentred` does, but only if the renderer has started:
+ * whether it drew. If not, the canvas is left blank and nothing waits on it;
+ * `picturesStarted` says when to try again.
+ */
+export function drawCentredNow(canvas: HTMLCanvasElement, make: (into: Snapshot) => Snapshot, scale: number, livery?: Livery): boolean {
+    const view = sharedView();
+    if (view?.ready !== true) return false;
+    return withSides(sidesOf([livery]), () => drawnWith(view, canvas, make(scratch), scale));
+}
+
+/** Once the pictures' renderer has started, or failed to. */
+export function picturesStarted(): Promise<boolean> {
+    return sharedView()?.started ?? Promise.resolve(false);
+}
+
 function drawNow(
     canvas: HTMLCanvasElement,
     make: (into: Snapshot) => Snapshot,
