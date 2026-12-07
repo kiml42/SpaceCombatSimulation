@@ -46,7 +46,7 @@ import {
     type Camera,
     type JumpAnchor,
 } from "../render/camera.js";
-import { boxed, clicked, sameDesign, shipViewAt, sideOf, stillThere, viewOf, wholeSide } from "../render/picking.js";
+import { boxed, clicked, sameDesign, shiftTile, shipViewAt, sideOf, stillThere, viewOf, wholeSide } from "../render/picking.js";
 import type { Command, Held, Logged, Order } from "../scenarios/commands.js";
 import type { Battle } from "../scenarios/types.js";
 import { drawPlanning } from "../render/planning.js";
@@ -420,6 +420,17 @@ export function battleView(
             const p = canvasAt(canvas, camera, x, y);
             const sx = camera.x + p.px / camera.scale;
             const sy = camera.y - p.py / camera.scale;
+            // Shift on a tile adds its ships to the selection, or lets them go.
+            const shiftedTile =
+                shift && armed === null ? overlayTileAt(shownStrips, shownInsets, camera, canvas.width, canvas.height, sx, sy) : null;
+            if (shiftedTile !== null) {
+                picked = shiftTile(
+                    snapshot,
+                    picked,
+                    shiftedTile.bodies.flatMap((body) => viewByBody(snapshot, body) ?? []),
+                );
+                return;
+            }
             // A tile or close-up first: it is drawn over whatever is under it. Not
             // with Shift, which adds the ship under the pointer in the battle itself.
             const shown = shift ? -1 : overlayAt(shownStrips, shownInsets, camera, canvas.width, canvas.height, sx, sy);

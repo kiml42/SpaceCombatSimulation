@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NEUTRAL_TEAM, Snapshot, type ShipView } from "../sim/index.js";
-import { boxed, clicked, sameDesign, shipViewAt, sideOf, stillThere, wholeSide } from "../render/picking.js";
+import { boxed, clicked, sameDesign, shiftTile, shipViewAt, sideOf, stillThere, wholeSide } from "../render/picking.js";
 
 function ship(index: number, team: number, x: number, y = 0, design = "Corvette"): ShipView {
     return {
@@ -92,6 +92,14 @@ describe("picking ships out", () => {
     it("takes every ship of a design on its side, or the whole side", () => {
         expect(sameDesign(picture, ships[0]!)).toEqual([0, 2]);
         expect(wholeSide(picture, 1)).toEqual([3, 4]);
+    });
+
+    it("adds a tile's ships with Shift, lets them go if all are picked, and keeps to the side picked", () => {
+        expect(shiftTile(picture, [0], [ships[1]!, ships[2]!])).toEqual([0, 1, 2]);
+        expect(shiftTile(picture, [0, 1, 2], [ships[1]!, ships[2]!])).toEqual([0]);
+        expect(shiftTile(picture, [0, 1], [ships[1]!, ships[2]!])).toEqual([0, 1, 2]);
+        expect(shiftTile(picture, [0], [ships[3]!])).toEqual([0]);
+        expect(shiftTile(picture, [], [ships[3]!, ships[4]!])).toEqual([3, 4]);
     });
 
     it("lets go of ships no longer there", () => {

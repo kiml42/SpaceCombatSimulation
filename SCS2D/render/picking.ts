@@ -55,6 +55,22 @@ export function clicked(snapshot: Snapshot, picked: readonly number[], ship: Shi
 }
 
 /**
+ * A tile's ships Shift-clicked: added to the selection, or let go if all of
+ * them are in it already. As with `clicked`, Shift never changes the side
+ * picked, and with none picked they become the selection.
+ */
+export function shiftTile(snapshot: Snapshot, picked: readonly number[], ships: readonly ShipView[]): number[] {
+    const tile = ships.filter((ship) => ship.ship !== undefined && ship.team !== NEUTRAL_TEAM);
+    if (tile.length === 0) return [...picked];
+    const indices = tile.map((ship) => ship.ship!);
+    const side = sideOf(snapshot, picked);
+    if (side === null) return indices;
+    if (tile[0]!.team !== side) return [...picked];
+    if (indices.every((i) => picked.includes(i))) return picked.filter((i) => !indices.includes(i));
+    return [...picked, ...indices.filter((i) => !picked.includes(i))];
+}
+
+/**
  * A box dragged from (x0, y0) to (x1, y1), added to the selection: the ships
  * inside it of the selection's side, or with none picked, of whichever side
  * has the most ships in it, a tie going to the side of the ship nearest
