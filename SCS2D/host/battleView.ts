@@ -830,6 +830,7 @@ export function battleView(
                 true,
                 battle.light ?? DEFAULT_LIGHT,
                 clean ? NO_PARTS : parts,
+                clean ? "off" : paths,
             );
         if (pixi !== null && arcs === "threat" && !clean) {
             // The player's own side where it has one: picking an enemy to look at does not change whose guns are a threat.
