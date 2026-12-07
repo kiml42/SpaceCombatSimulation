@@ -462,6 +462,7 @@ describe("the viewer in a browser", () => {
             arcs: "firing",
             teamShots: true,
             strips: true,
+            paths: "target",
             parts: { clear: true, hold: true, evade: true },
             speed: 4,
             auto: false,
@@ -483,8 +484,9 @@ describe("the viewer in a browser", () => {
         await page.click("#reset");
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         if ((await page.textContent("#play")) !== "Play") await page.keyboard.press("Space");
-        // Without the fleets down the edges, which are lit pixels of their own.
+        // Without the fleets down the edges, or the picked ship's path, which are lit pixels of their own.
         await page.keyboard.press("t");
+        for (let i = 0; i < 3; i++) await page.keyboard.press("v");
         await painted(page);
         const box = (await page.locator("#view").boundingBox())!;
         // The brightest pixel is on a ship.
@@ -529,6 +531,7 @@ describe("the viewer in a browser", () => {
         // Two windows of hull, frame and rings, against two specks.
         expect(picked).toBeGreaterThan(dropped * 4 + 500);
         await page.keyboard.press("t");
+        await page.keyboard.press("v");
     });
 
     it("shows each side down the edges, hides them with T, and picks a ship from its tile", async () => {
