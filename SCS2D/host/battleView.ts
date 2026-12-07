@@ -833,11 +833,11 @@ export function battleView(
         }
         if (tiles !== null) drawFleetStrips(stripCtx, view, tiles, selected, ratio, flashes, shipArcs(arcs), teamShots, stripCache);
         else stripCache.begin(stripCtx, null);
-        const insets = closeUps(view, camera, canvas.width, canvas.height, selected, ratio, tiles);
+        const insets = closeUps(view, camera, canvas.width, canvas.height, selected, ratio, tiles, also);
         if (pixi !== null) {
             if (!clean) {
                 drawCloseUps(into, view, insets, selected, ratio, flashes, shipArcs(arcs), teamShots, marked);
-                drawTargetRange(into, view, seen, canvas.width, canvas.height, selected, insets, ratio);
+                if (also.length === 0) drawTargetRange(into, view, seen, canvas.width, canvas.height, selected, insets, ratio);
             }
             layer.end();
         }

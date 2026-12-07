@@ -3230,8 +3230,9 @@ const CLOSE_UP_POINTER_PX = 9;
 
 /**
  * Where the selected ship and what it is fighting get close-ups: each where
- * the view shows it off screen or too small to read. `ratio` is canvas pixels
- * per CSS pixel.
+ * the view shows it off screen or too small to read. With `also` picked out
+ * too, none of them gets one, and what they are fighting only if it is the
+ * same for all of them. `ratio` is canvas pixels per CSS pixel.
  */
 export function closeUps(
     snapshot: Snapshot,
@@ -3241,10 +3242,15 @@ export function closeUps(
     selected: number,
     ratio = 1,
     strips: Strips | null = null,
+    also: readonly number[] = [],
 ): Inset[] {
-    const ship = shipByBody(snapshot, selected);
-    if (ship === null) return [];
-    const ships: InsetShip[] = [ship, shipByBody(snapshot, ship.fighting ?? -1)]
+    const picked = [selected, ...also.filter((body) => body !== selected)]
+        .map((body) => shipByBody(snapshot, body))
+        .filter((s): s is ShipView => s !== null);
+    if (picked.length === 0) return [];
+    const targets = new Set(picked.map((s) => s.fighting ?? -1));
+    const shared = targets.size === 1 ? shipByBody(snapshot, picked[0]!.fighting ?? -1) : null;
+    const ships: InsetShip[] = (picked.length === 1 ? [picked[0]!, shared] : [shared])
         .filter((s): s is ShipView => s !== null)
         .map((s) => ({ body: s.body, x: s.x, y: s.y, vx: s.vx, vy: s.vy, radius: s.currentStructure.radius }));
     const area: InsetArea = { left: strips?.left.width ?? 0, top: 0, right: widthPx - (strips?.right.width ?? 0), bottom: heightPx };
@@ -3804,23 +3810,16 @@ function drawSelected(ctx: CanvasRenderingContext2D, snapshot: Snapshot, body: n
     ctx.beginPath();
     ctx.arc(ship.x, ship.y, ship.currentStructure.radius + gap, 0, Math.PI * 2);
     ctx.stroke();
-    // What it is doing, in the colour an order to do it is drawn in, told or not.
-    const target = shipByBody(snapshot, ship.doingTo ?? ship.fighting ?? -1);
-    if (target !== null) {
-        if (ship.doing !== undefined) ctx.strokeStyle = ORDER_COLOURS[ship.doing];
-        drawWay(ctx, ship, target, gap, metresToPx);
-        // The band it is holding, round what it is holding it against, as the editor draws a ship's own.
-        if (ship.fightingMax !== undefined && target.body === ship.fighting) {
-            ctx.save();
-            drawBand(ctx, target.x, target.y, ship.fightingMin ?? 0, ship.fightingMax, bandFadeOf(ship), metresToPx, ATTACK_BAND);
-            ctx.restore();
-        }
-        ctx.globalAlpha = 0.6;
-        ctx.beginPath();
-        ctx.arc(target.x, target.y, target.currentStructure.radius + gap, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.strokeStyle = colour;
+    const alpha = ctx.globalAlpha;
+    const target = drawTarget(ctx, snapshot, ship, gap, metresToPx);
+    // The band it is holding, round what it is holding it against, as the editor draws a ship's own.
+    if (target !== null && ship.fightingMax !== undefined && target.body === ship.fighting) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        drawBand(ctx, target.x, target.y, ship.fightingMin ?? 0, ship.fightingMax, bandFadeOf(ship), metresToPx, ATTACK_BAND);
+        ctx.restore();
     }
+    ctx.strokeStyle = colour;
     // What it is escorting, ringed in a broken line: a ship it stays with, not one it shoots.
     const consort = shipByBody(snapshot, ship.covering ?? -1);
     if (consort !== null && ship.coverBand !== undefined) {
@@ -4263,16 +4262,35 @@ function bandFadeOf(ship: ShipView): number {
 }
 
 /** A picked-out ship's ring, without the lines to what it is fighting. */
+/** A ship picked out with the leading one: ringed, with the way to what it is doing. */
 function drawRing(ctx: CanvasRenderingContext2D, snapshot: Snapshot, body: number, metresToPx: number): void {
     const ship = shipByBody(snapshot, body);
     if (ship === null) return;
+    const gap = SELECTED_GAP_PX / metresToPx;
     ctx.save();
     ctx.strokeStyle = markerOf(ship.hasControl && !ship.isMissionKilled ? shipColours(ship.team) : NEUTRAL).trim;
     ctx.lineWidth = 1.5 / metresToPx;
     ctx.beginPath();
-    ctx.arc(ship.x, ship.y, ship.currentStructure.radius + SELECTED_GAP_PX / metresToPx, 0, TAU);
+    ctx.arc(ship.x, ship.y, ship.currentStructure.radius + gap, 0, TAU);
     ctx.stroke();
+    drawTarget(ctx, snapshot, ship, gap, metresToPx);
     ctx.restore();
+}
+
+/**
+ * The way to what a ship is doing, and a ring round it, in the colour an order
+ * to do it is drawn in, told or not. Leaves the stroke style and alpha changed.
+ */
+function drawTarget(ctx: CanvasRenderingContext2D, snapshot: Snapshot, ship: ShipView, gap: number, metresToPx: number): ShipView | null {
+    const target = shipByBody(snapshot, ship.doingTo ?? ship.fighting ?? -1);
+    if (target === null) return null;
+    if (ship.doing !== undefined) ctx.strokeStyle = ORDER_COLOURS[ship.doing];
+    drawWay(ctx, ship, target, gap, metresToPx);
+    ctx.globalAlpha = 0.6;
+    ctx.beginPath();
+    ctx.arc(target.x, target.y, target.currentStructure.radius + gap, 0, TAU);
+    ctx.stroke();
+    return target;
 }
 
 /** Each order's colour, by what it says to do. */
