@@ -1,4 +1,5 @@
 import type { Ships } from "../sim/ships.js";
+import type { Snapshot } from "../sim/snapshot.js";
 import { canFight } from "../scenarios/decision.js";
 
 /**
@@ -7,7 +8,8 @@ import { canFight } from "../scenarios/decision.js";
  * always a couple of real seconds off; a lull speeds back up. Only what is in
  * shot counts, and a fight drawn small slows it less than one drawn large. Once
  * the battle has settled, with nothing left to fight or nothing happening for a
- * while, it goes back to 1x. Never below 1x, and it leaves the camera alone.
+ * while, it goes back to 1x. Below 1x only in slow motion: the view close in and
+ * a heavy round in it about to strike (SCS-230). It leaves the camera alone.
  *
  * Reads the battle and changes nothing in it.
  */
@@ -77,10 +79,81 @@ export interface Tension {
     readonly settled: boolean;
 }
 
+/** How slow slow motion is. */
+export const AUTO_SLOWEST = 0.25;
+/** Real seconds slow motion takes to come down from 1x to `AUTO_SLOWEST`, and to go back up. */
+export const SLOW_RAMP_S = 0.2;
+/** Real seconds it holds after the strike, to watch the debris and the round carry on. */
+export const SLOW_HOLD_S = 1.5;
+/** A view no wider than this, m, is close enough in for slow motion. */
+export const SLOW_VIEW_M = 400;
+/** Battle seconds ahead a heavy round is watched for, to strike. */
+export const SLOW_AHEAD = 0.8;
+/** A round at least this wide, m, is heavy: a main gun's, not point defence's. */
+export const HEAVY_CALIBRE = 0.04;
+
+/**
+ * Whether a heavy round in `view` will strike another side's ship in it within
+ * `SLOW_AHEAD`: its line over that time, relative to the ship, meets the ship's
+ * bounding circle. Rough, as a glance would be.
+ */
+export function strikeSoon(snapshot: Snapshot, view: AutoView): boolean {
+    for (let p = 0; p < snapshot.projectileCount; p++) {
+        if (snapshot.projectileWidth[p]! < HEAVY_CALIBRE || snapshot.projectileWreckage[p] === 1 || snapshot.projectileInside[p] === 1)
+            continue;
+        const px = snapshot.projectileX[p]!;
+        const py = snapshot.projectileY[p]!;
+        if (!inShot(view, px, py, 0)) continue;
+        for (let k = 0; k < snapshot.shipCount; k++) {
+            const ship = snapshot.ships[k]!;
+            if (ship.team < 0 || ship.team === snapshot.projectileTeam[p] || !ship.hasControl || ship.isMissionKilled) continue;
+            if (!inShot(view, ship.x, ship.y, ship.currentStructure.radius)) continue;
+            // The round's path relative to the ship, from now to `SLOW_AHEAD` on, and its nearest to the ship's middle.
+            const dx = (snapshot.projectileVx[p]! - ship.vx) * SLOW_AHEAD;
+            const dy = (snapshot.projectileVy[p]! - ship.vy) * SLOW_AHEAD;
+            const ox = ship.x - px;
+            const oy = ship.y - py;
+            const r = ship.currentStructure.radius;
+            // Only one coming in from outside: a round fired from within, or flying away, strikes nothing new.
+            if (ox * ox + oy * oy <= r * r || ox * dx + oy * dy <= 0) continue;
+            const along = dx * dx + dy * dy > 0 ? Math.max(0, Math.min(1, (ox * dx + oy * dy) / (dx * dx + dy * dy))) : 0;
+            const mx = ox - dx * along;
+            const my = oy - dy * along;
+            if (mx * mx + my * my <= r * r) return true;
+        }
+    }
+    return false;
+}
+
 /** The speed Auto aims for. */
 export function targetSpeed({ cap, settled }: Pick<Tension, "cap" | "settled">): number {
     if (settled) return 1;
     return Math.min(AUTO_MAX, Math.max(1, cap));
+}
+
+/**
+ * Slow motion as a step, not a drift: down from wherever the speed is to
+ * `AUTO_SLOWEST` in `SLOW_RAMP_S`, held while a strike is coming and for
+ * `SLOW_HOLD_S` after, then back up to 1x as steeply, so it reads plainly as
+ * slow motion ending. Past 1x Auto's own easing takes over again.
+ */
+export class SlowMotion {
+    private hold = 0;
+    private ramping = false;
+
+    /** The speed this frame, from `speed` last frame, `normal` what Auto would otherwise ease to, over `elapsed` real seconds. */
+    step(speed: number, normal: number, striking: boolean, elapsed: number): number {
+        const rate = ((1 - AUTO_SLOWEST) / SLOW_RAMP_S) * elapsed;
+        if (striking) this.hold = SLOW_HOLD_S;
+        else this.hold = Math.max(0, this.hold - elapsed);
+        if (striking || this.hold > 0) {
+            this.ramping = true;
+            return Math.max(AUTO_SLOWEST, speed - rate);
+        }
+        if (this.ramping && speed < 1) return Math.min(1, speed + rate);
+        this.ramping = false;
+        return easeSpeed(speed, normal, elapsed);
+    }
 }
 
 /** `current` eased towards `target` over `elapsed` real seconds: quickly down, gently up. */

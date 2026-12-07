@@ -8,14 +8,21 @@ import {
     AUTO_LULL,
     AUTO_MAX,
     AUTO_SETTLED,
+    AUTO_SLOWEST,
     AUTO_WARNING,
     AutoSpeed,
     easeSpeed,
+    HEAVY_CALIBRE,
+    SLOW_HOLD_S,
+    SLOW_RAMP_S,
+    SlowMotion,
     inShot,
     shareFloor,
+    strikeSoon,
     targetSpeed,
     type AutoView,
 } from "../host/autoSpeed.js";
+import { Snapshot, type ShipView } from "../sim/index.js";
 
 describe("the speed Auto aims for", () => {
     it("runs no faster than what is in shot allows, between 1x and the top speed", () => {
@@ -144,5 +151,68 @@ describe("a skirmish round's tension", () => {
         // Quiet with no shot yet fired, as while ships mine and build towards a fight, is not settled.
         const before = new AutoSpeed();
         expect(before.measure({ ...quiet(-1), world: { tick: late * 2, dt: battle.dt } }).settled).toBe(false);
+    });
+});
+
+describe("slow motion", () => {
+    /** One ship of side 1 at the origin, and one round of side 0 at `x` flying at `vx`, `calibre` wide. */
+    function shown(x: number, vx: number, calibre = HEAVY_CALIBRE): Snapshot {
+        const snapshot = new Snapshot();
+        snapshot.ships = [
+            {
+                team: 1,
+                x: 0,
+                y: 0,
+                vx: 0,
+                vy: 0,
+                hasControl: true,
+                isMissionKilled: false,
+                currentStructure: { radius: 20 },
+            } as unknown as ShipView,
+        ];
+        snapshot.shipCount = 1;
+        snapshot.projectileCount = 1;
+        snapshot.projectileX = Float64Array.of(x);
+        snapshot.projectileY = Float64Array.of(0);
+        snapshot.projectileVx = Float64Array.of(vx);
+        snapshot.projectileVy = Float64Array.of(0);
+        snapshot.projectileWidth = Float64Array.of(calibre);
+        snapshot.projectileTeam = Int16Array.of(0);
+        snapshot.projectileWreckage = Uint8Array.of(0);
+        snapshot.projectileInside = Uint8Array.of(0);
+        return snapshot;
+    }
+
+    it("is for a heavy round in view about to strike another side's ship", () => {
+        expect(strikeSoon(shown(-200, 1000), { x: 0, y: 0, turn: 0, halfWidth: 300, halfHeight: 300 })).toBe(true);
+    });
+
+    it("steps down quickly, holds through the strike, and steps back up as quickly", () => {
+        const slow = new SlowMotion();
+        const frame = 1 / 60;
+        let speed = 1;
+        let t = 0;
+        // Down to the slowest within the ramp.
+        for (; t < SLOW_RAMP_S + frame; t += frame) speed = slow.step(speed, 1, true, frame);
+        expect(speed).toBe(AUTO_SLOWEST);
+        // Held while the strike is coming, and a while after.
+        for (let k = 0; k < 30; k++) speed = slow.step(speed, 1, true, frame);
+        speed = slow.step(speed, 1, false, SLOW_HOLD_S - frame);
+        expect(speed).toBe(AUTO_SLOWEST);
+        // Then back up to 1x within the same time it took to come down.
+        speed = slow.step(speed, 1, false, frame);
+        for (t = 0; t < SLOW_RAMP_S + frame; t += frame) speed = slow.step(speed, 1, false, frame);
+        expect(speed).toBe(1);
+    });
+
+    it("is not for one flying away, one too far off yet, a light one, or one out of view", () => {
+        expect(strikeSoon(shown(-200, -1000), { x: 0, y: 0, turn: 0, halfWidth: 300, halfHeight: 300 })).toBe(false);
+        expect(strikeSoon(shown(-2000, 1000), { x: 0, y: 0, turn: 0, halfWidth: 3000, halfHeight: 3000 })).toBe(false);
+        expect(strikeSoon(shown(-200, 1000, HEAVY_CALIBRE / 3), { x: 0, y: 0, turn: 0, halfWidth: 300, halfHeight: 300 })).toBe(false);
+        expect(strikeSoon(shown(-200, 1000), { x: 1000, y: 0, turn: 0, halfWidth: 300, halfHeight: 300 })).toBe(false);
+        // In view, but the ship it strikes is not.
+        expect(strikeSoon(shown(-200, 1000), { x: -300, y: 0, turn: 0, halfWidth: 150, halfHeight: 150 })).toBe(false);
+        // Fired from inside the ship's circle, as by a ship alongside it.
+        expect(strikeSoon(shown(-10, 1000), { x: 0, y: 0, turn: 0, halfWidth: 300, halfHeight: 300 })).toBe(false);
     });
 });
