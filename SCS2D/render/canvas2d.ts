@@ -127,6 +127,7 @@ import { eachCloudPuff, eachPuff, type Cloud, type Fills, type Hole, type Pose, 
 import { Poses } from "./poses.js";
 import { bit, bitCount, seedOf, spark, sparkColour, sparkCount, sparkFade, sprayOf, type Bit, type Spark } from "./particles.js";
 import type { PixiCanvas } from "./pixiCanvas.js";
+import { coastPath, frameOf, PATH_POINTS, type Paths } from "./planning.js";
 import type { Solid3D } from "./solid3d.js";
 import { iconAlpha, ICON_OUTLINE, ICON_PX, iconShape, isWreckage, LONG_ICON_OUTLINE, LONG_ICON_SCALE, SQUARE_ICON_HALF } from "./icons.js";
 
@@ -2869,7 +2870,7 @@ export function draw(
      * is drawn with any.
      */
     selected = -1,
-    /** Bodies of more ships picked out with it, for orders: ringed, and their orders drawn. */
+    /** Ships picked out together, none of them `selected`: each ringed, with its target and orders. */
     alsoSelected: readonly number[] = [],
     marked: Marked | null = null,
     /**
@@ -2881,8 +2882,11 @@ export function draw(
     light?: Light,
     /** Which parts of what a selected ship asks for are drawn as arrows of their own (`MOTION_KEY`). */
     parts: MotionParts = ALL_PARTS,
+    /** Where a selected ship's path is drawn (`drawPaths`), its speed is written where the path leaves its ring, in place of the velocity arrow. */
+    paths: Paths = "off",
 ): void {
     motionParts = parts;
+    motionPaths = alsoSelected.length === 0 ? paths : "off";
     drawnAt = snapshot.time;
     // Lit by the lights of this view's last frame: this one's are not all known
     // until it is drawn, and a frame on there is no telling them apart.
@@ -3230,8 +3234,9 @@ const CLOSE_UP_POINTER_PX = 9;
 
 /**
  * Where the selected ship and what it is fighting get close-ups: each where
- * the view shows it off screen or too small to read. `ratio` is canvas pixels
- * per CSS pixel.
+ * the view shows it off screen or too small to read. With `also` picked out
+ * too, none of them gets one, and what they are fighting only if it is the
+ * same for all of them. `ratio` is canvas pixels per CSS pixel.
  */
 export function closeUps(
     snapshot: Snapshot,
@@ -3241,10 +3246,15 @@ export function closeUps(
     selected: number,
     ratio = 1,
     strips: Strips | null = null,
+    also: readonly number[] = [],
 ): Inset[] {
-    const ship = shipByBody(snapshot, selected);
-    if (ship === null) return [];
-    const ships: InsetShip[] = [ship, shipByBody(snapshot, ship.fighting ?? -1)]
+    const picked = [selected, ...also.filter((body) => body !== selected)]
+        .map((body) => shipByBody(snapshot, body))
+        .filter((s): s is ShipView => s !== null);
+    if (picked.length === 0) return [];
+    const targets = new Set(picked.map((s) => s.fighting ?? -1));
+    const shared = targets.size === 1 ? shipByBody(snapshot, picked[0]!.fighting ?? -1) : null;
+    const ships: InsetShip[] = (picked.length === 1 ? [picked[0]!, shared] : [shared])
         .filter((s): s is ShipView => s !== null)
         .map((s) => ({ body: s.body, x: s.x, y: s.y, vx: s.vx, vy: s.vy, radius: s.currentStructure.radius }));
     const area: InsetArea = { left: strips?.left.width ?? 0, top: 0, right: widthPx - (strips?.right.width ?? 0), bottom: heightPx };
@@ -3316,6 +3326,7 @@ export function drawCloseUps(
     arcs: Arcs = "none",
     teamShots = false,
     marked: Marked | null = null,
+    also: readonly number[] = [],
 ): void {
     // On the screen, over the battle, however the context lays the battle out.
     const onScreen = (ctx as Partial<{ screenSpace(on: boolean): void }>).screenSpace?.bind(ctx);
@@ -3326,7 +3337,7 @@ export function drawCloseUps(
         ctx.beginPath();
         ctx.rect(inset.x, inset.y, inset.size, inset.size);
         ctx.clip();
-        drawScene(ctx, snapshot, inset.camera, inset.x, inset.y, inset.size, inset.size, flashes, arcs, teamShots, selected, [], marked);
+        drawScene(ctx, snapshot, inset.camera, inset.x, inset.y, inset.size, inset.size, flashes, arcs, teamShots, selected, also, marked);
         ctx.restore();
 
         const ship = shipByBody(snapshot, inset.body)!;
@@ -3684,6 +3695,7 @@ export function drawFleetStrips(
     snapshot: Snapshot,
     strips: Strips,
     selected: number,
+    also: readonly number[],
     ratio = 1,
     flashes?: Flashes,
     arcs: Arcs = "none",
@@ -3694,7 +3706,7 @@ export function drawFleetStrips(
     let index = 0;
     const drawColumn = (column: StripColumn): void => {
         for (const tile of column.tiles) {
-            const picked = tile.body === selected;
+            const picked = tile.bodies.some((body) => body === selected || also.includes(body));
             const fresh = cache === undefined || cache.due(index, picked);
             index++;
             if (!fresh) continue;
@@ -3711,7 +3723,7 @@ export function drawFleetStrips(
             ctx.beginPath();
             ctx.rect(tile.x, tile.y, tile.size, tile.size);
             ctx.clip();
-            drawScene(ctx, snapshot, tile.camera, tile.x, tile.y, tile.size, tile.size, flashes, arcs, teamShots, selected);
+            drawScene(ctx, snapshot, tile.camera, tile.x, tile.y, tile.size, tile.size, flashes, arcs, teamShots, selected, also);
             ctx.restore();
             ctx.save();
             ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -3804,23 +3816,7 @@ function drawSelected(ctx: CanvasRenderingContext2D, snapshot: Snapshot, body: n
     ctx.beginPath();
     ctx.arc(ship.x, ship.y, ship.currentStructure.radius + gap, 0, Math.PI * 2);
     ctx.stroke();
-    // What it is doing, in the colour an order to do it is drawn in, told or not.
-    const target = shipByBody(snapshot, ship.doingTo ?? ship.fighting ?? -1);
-    if (target !== null) {
-        if (ship.doing !== undefined) ctx.strokeStyle = ORDER_COLOURS[ship.doing];
-        drawWay(ctx, ship, target, gap, metresToPx);
-        // The band it is holding, round what it is holding it against, as the editor draws a ship's own.
-        if (ship.fightingMax !== undefined && target.body === ship.fighting) {
-            ctx.save();
-            drawBand(ctx, target.x, target.y, ship.fightingMin ?? 0, ship.fightingMax, bandFadeOf(ship), metresToPx, ATTACK_BAND);
-            ctx.restore();
-        }
-        ctx.globalAlpha = 0.6;
-        ctx.beginPath();
-        ctx.arc(target.x, target.y, target.currentStructure.radius + gap, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.strokeStyle = colour;
-    }
+    drawTarget(ctx, snapshot, ship, gap, metresToPx, true);
     // What it is escorting, ringed in a broken line: a ship it stays with, not one it shoots.
     const consort = shipByBody(snapshot, ship.covering ?? -1);
     if (consort !== null && ship.coverBand !== undefined) {
@@ -3839,7 +3835,7 @@ function drawSelected(ctx: CanvasRenderingContext2D, snapshot: Snapshot, body: n
     }
     const hazard = shipByBody(snapshot, ship.avoiding ?? -1);
     if (hazard !== null && ship.avoidRoom !== undefined) drawAvoiding(ctx, ship, hazard, ship.avoidRoom, metresToPx);
-    drawMotion(ctx, ship, shipByBody(snapshot, ship.doingTo ?? ship.fighting ?? -1), colour, gap, metresToPx, snapshot.time);
+    drawMotion(ctx, snapshot, ship, shipByBody(snapshot, ship.doingTo ?? ship.fighting ?? -1), colour, gap, metresToPx, snapshot.time);
     ctx.restore();
 }
 
@@ -3885,6 +3881,8 @@ export const cleanPicture = { on: false };
 
 /** The parts the frame being drawn shows apart (`draw`). */
 let motionParts: MotionParts = ALL_PARTS;
+let motionPaths: Paths = "off";
+const motionPath = new Float64Array(PATH_POINTS);
 
 /** The parts of the acceleration a ship asks for, as they are chained: scratch. */
 const PARTS = [
@@ -3965,6 +3963,71 @@ export function motionRows(ship: ShipView, parts: MotionParts): MotionRow[] {
     return rows;
 }
 
+/** A selected ship's velocity against `target`, as an arrow out from its ring, labelled with its speed. */
+function drawVelocity(
+    ctx: CanvasRenderingContext2D,
+    ship: ShipView,
+    target: ShipView | null,
+    ring: number,
+    colour: string,
+    metresToPx: number,
+): void {
+    const vx = ship.vx - (target?.vx ?? 0);
+    const vy = ship.vy - (target?.vy ?? 0);
+    const speed = Math.sqrt(vx * vx + vy * vy);
+    if (speed * VELOCITY_PX < MOTION_MIN_PX) return;
+    const length = Math.min(speed * VELOCITY_PX, MOTION_MAX_PX) / metresToPx;
+    const ux = vx / speed;
+    const uy = vy / speed;
+    ctx.strokeStyle = colour;
+    arrow(ctx, ship.x + ux * ring, ship.y + uy * ring, ship.x + ux * (ring + length), ship.y + uy * (ring + length), metresToPx);
+    arrowLabel(ctx, `${speed.toFixed(0)} m/s`, ship.x + ux * (ring + length), ship.y + uy * (ring + length), ux, uy, colour);
+}
+
+/**
+ * A selected ship's speed against its path's frame (`frameOf`), written where
+ * its coasting path leaves its ring, or where the path ends inside it. False
+ * where it has no path, being carried or landed.
+ */
+function pathSpeed(ctx: CanvasRenderingContext2D, snapshot: Snapshot, ship: ShipView, ring: number, colour: string): boolean {
+    const frame = frameOf(snapshot, ship, motionPaths);
+    const path = motionPath;
+    const steps = coastPath(snapshot, ship, frame, path);
+    if (steps === 0) return false;
+    const vx = ship.vx - (frame.ship?.vx ?? frame.well?.vx ?? 0);
+    const vy = ship.vy - (frame.ship?.vy ?? frame.well?.vy ?? 0);
+    const speed = Math.sqrt(vx * vx + vy * vy);
+    const ox = path[0]!;
+    const oy = path[1]!;
+    // The first step out past the ring, and where along it the ring is crossed.
+    let k = 1;
+    while (k < steps && (path[2 * k]! - ox) ** 2 + (path[2 * k + 1]! - oy) ** 2 < ring * ring) k++;
+    const ax = path[2 * k - 2]! - ox;
+    const ay = path[2 * k - 1]! - oy;
+    const bx = path[2 * k]! - ox;
+    const by = path[2 * k + 1]! - oy;
+    const along = crossing(ax, ay, bx, by, ring);
+    const x = ax + (bx - ax) * along;
+    const y = ay + (by - ay) * along;
+    const out = Math.sqrt(x * x + y * y);
+    if (!(out > 0)) return true;
+    arrowLabel(ctx, `${speed.toFixed(0)} m/s`, ship.x + x, ship.y + y, x / out, y / out, colour);
+    return true;
+}
+
+/** How far from a to b, 0 to 1, a segment first reaches `r` from the origin going out; 1 where it does not. */
+function crossing(ax: number, ay: number, bx: number, by: number, r: number): number {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const a = dx * dx + dy * dy;
+    const b = 2 * (ax * dx + ay * dy);
+    const c = ax * ax + ay * ay - r * r;
+    const disc = b * b - 4 * a * c;
+    if (!(a > 0) || disc < 0) return 1;
+    const t = (-b + Math.sqrt(disc)) / (2 * a);
+    return t >= 0 && t <= 1 ? t : 1;
+}
+
 /**
  * How a selected ship is moving and what its pilot is asking of it, all from
  * the ring round it outwards: its velocity against what it is fighting; the
@@ -3975,6 +4038,7 @@ export function motionRows(ship: ShipView, parts: MotionParts): MotionRow[] {
  */
 function drawMotion(
     ctx: CanvasRenderingContext2D,
+    snapshot: Snapshot,
     ship: ShipView,
     target: ShipView | null,
     colour: string,
@@ -3985,18 +4049,9 @@ function drawMotion(
     const ring = ship.currentStructure.radius + gap;
     ctx.save();
     ctx.lineWidth = 1.5 / metresToPx;
-    // Its velocity, against what it is doing something to.
-    const vx = ship.vx - (target?.vx ?? 0);
-    const vy = ship.vy - (target?.vy ?? 0);
-    const speed = Math.sqrt(vx * vx + vy * vy);
-    if (speed * VELOCITY_PX >= MOTION_MIN_PX) {
-        const length = Math.min(speed * VELOCITY_PX, MOTION_MAX_PX) / metresToPx;
-        const ux = vx / speed;
-        const uy = vy / speed;
-        ctx.strokeStyle = colour;
-        arrow(ctx, ship.x + ux * ring, ship.y + uy * ring, ship.x + ux * (ring + length), ship.y + uy * (ring + length), metresToPx);
-        arrowLabel(ctx, `${speed.toFixed(0)} m/s`, ship.x + ux * (ring + length), ship.y + uy * (ring + length), ux, uy, colour);
-    }
+    // Its speed where its path leaves the ring, against what the path is drawn against;
+    // or its velocity as an arrow, against what it is doing something to.
+    if (motionPaths === "off" || !pathSpeed(ctx, snapshot, ship, ring, colour)) drawVelocity(ctx, ship, target, ring, colour, metresToPx);
     // What it asks for, as the sum of its parts, each from the tip of the one before.
     if (chainParts(ship, motionParts)) {
         const { nx, ny, net, pxPer } = CHAIN;
@@ -4149,7 +4204,14 @@ const DEST_MARK_PX = 4;
  * the point it means to end up at, if it has them, or else to the edge of
  * what it is after. The corner is ringed, the first point dotted, the end ringed larger.
  */
-function drawWay(ctx: CanvasRenderingContext2D, ship: ShipView, target: ShipView, gap: number, metresToPx: number): void {
+function drawWay(
+    ctx: CanvasRenderingContext2D,
+    ship: ShipView,
+    target: ShipView,
+    gap: number,
+    metresToPx: number,
+    dash: readonly number[],
+): void {
     const corner = ship.routeX !== undefined && ship.routeY !== undefined;
     const via = ship.viaX !== undefined && ship.viaY !== undefined;
     const dest = ship.destX !== undefined && ship.destY !== undefined;
@@ -4185,7 +4247,7 @@ function drawWay(ctx: CanvasRenderingContext2D, ship: ShipView, target: ShipView
     const dy = ys[0]! - ship.y;
     const length = Math.sqrt(dx * dx + dy * dy);
     const from = ship.currentStructure.radius + gap;
-    ctx.setLineDash([6 / metresToPx, 6 / metresToPx]);
+    ctx.setLineDash(dash.map((px) => px / metresToPx));
     ctx.beginPath();
     if (length > from) ctx.moveTo(ship.x + (dx / length) * from, ship.y + (dy / length) * from);
     else ctx.moveTo(xs[0]!, ys[0]!);
@@ -4263,14 +4325,48 @@ function bandFadeOf(ship: ShipView): number {
 }
 
 /** A picked-out ship's ring, without the lines to what it is fighting. */
+/** A ship picked out with the leading one: ringed, with the way to what it is doing. */
 function drawRing(ctx: CanvasRenderingContext2D, snapshot: Snapshot, body: number, metresToPx: number): void {
     const ship = shipByBody(snapshot, body);
     if (ship === null) return;
+    const gap = SELECTED_GAP_PX / metresToPx;
     ctx.save();
     ctx.strokeStyle = markerOf(ship.hasControl && !ship.isMissionKilled ? shipColours(ship.team) : NEUTRAL).trim;
     ctx.lineWidth = 1.5 / metresToPx;
     ctx.beginPath();
-    ctx.arc(ship.x, ship.y, ship.currentStructure.radius + SELECTED_GAP_PX / metresToPx, 0, TAU);
+    ctx.arc(ship.x, ship.y, ship.currentStructure.radius + gap, 0, TAU);
+    ctx.stroke();
+    drawTarget(ctx, snapshot, ship, gap, metresToPx);
+    ctx.restore();
+}
+
+/**
+ * The way to what a ship is doing, and a ring round it, in the colour an order
+ * to do it is drawn in, told or not; with `band`, the band it is holding there.
+ */
+function drawTarget(
+    ctx: CanvasRenderingContext2D,
+    snapshot: Snapshot,
+    ship: ShipView,
+    gap: number,
+    metresToPx: number,
+    band = false,
+): void {
+    const target = shipByBody(snapshot, ship.doingTo ?? ship.fighting ?? -1);
+    if (target === null) return;
+    ctx.save();
+    if (ship.doing !== undefined) ctx.strokeStyle = ORDER_COLOURS[ship.doing];
+    if (!ship.hasControl) ctx.globalAlpha *= HELD_ALPHA;
+    drawWay(ctx, ship, target, gap, metresToPx, ship.hasControl ? WAY_DASH : HELD_DASH);
+    // The band it is holding, round what it is holding it against, as the editor draws a ship's own.
+    if (band && ship.fightingMax !== undefined && target.body === ship.fighting) {
+        ctx.save();
+        drawBand(ctx, target.x, target.y, ship.fightingMin ?? 0, ship.fightingMax, bandFadeOf(ship), metresToPx, ATTACK_BAND);
+        ctx.restore();
+    }
+    ctx.globalAlpha = 0.6;
+    ctx.beginPath();
+    ctx.arc(target.x, target.y, target.currentStructure.radius + gap, 0, TAU);
     ctx.stroke();
     ctx.restore();
 }
@@ -4315,10 +4411,15 @@ function drawOrders(
             if (target === null) return;
             ctx.strokeStyle = ORDER_COLOURS[order.kind];
             ctx.globalAlpha = n === 0 ? 0.9 : 0.5;
+            if (!ship.hasControl) {
+                ctx.globalAlpha *= HELD_ALPHA;
+                ctx.setLineDash(HELD_DASH.map((px) => px / metresToPx));
+            }
             ctx.beginPath();
             ctx.moveTo(fromX, fromY);
             ctx.lineTo(target.x, target.y);
             ctx.stroke();
+            ctx.setLineDash([]);
             const place = places.get(target.body);
             if (place === undefined) places.set(target.body, { ship: target, text: `${n + 1}`, colour: ORDER_COLOURS[order.kind] });
             else place.text += `, ${n + 1}`;
@@ -4331,6 +4432,12 @@ function drawOrders(
     }
     ctx.restore();
 }
+
+/** The broken line to what a ship is after, in screen pixels. */
+const WAY_DASH = [6, 6];
+/** The fainter, finer line of an order held by a ship whose cores are out, as nothing is carrying it out. */
+const HELD_DASH = [2, 6];
+const HELD_ALPHA = 0.5;
 
 /** Text at a world point, upright and at a fixed size on screen, just above it. */
 function drawScreenText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, colour: string): void {
