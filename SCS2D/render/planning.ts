@@ -1,4 +1,4 @@
-import { addTurret, AttackArcs, reachAgainst, type Snapshot, type ShipView } from "../sim/index.js";
+import { addTurret, AttackArcs, reachAgainst, wellPull, type Snapshot, type ShipView, type WellSpec } from "../sim/index.js";
 import type { Camera } from "./camera.js";
 import { markerOf, shipColours } from "./teams.js";
 
@@ -6,18 +6,28 @@ import { markerOf, shipColours } from "./teams.js";
  * The threat, as the battle view's arcs can be set to show (`Arcs`): where
  * every enemy gun can reach, shaded the darker the more guns reach there, each
  * as far as it would fire at what its ship is fighting now, and leaving out
- * where its own ship or another mount is in the way; and where each picked
- * ship is going relative to what it is fighting, drawn from where that is now.
+ * where its own ship or another mount is in the way. And where each picked
+ * ship would coast (`drawPaths`).
  */
 
-/** How far ahead a picked ship's path is drawn, s, and in how many steps. */
-const PATH_SECONDS = 6;
-const PATH_STEPS = 24;
+/** What a picked ship's path is drawn relative to: none drawn, what it is fighting, the nearest well, or the world. */
+export type Paths = "off" | "target" | "well" | "world";
+export const PATHS: readonly Paths[] = ["off", "target", "well", "world"];
+/** Cycles the paths. */
+export const PATHS_KEY = "v";
+
+export function nextPaths(paths: Paths): Paths {
+    return PATHS[(PATHS.indexOf(paths) + 1) % PATHS.length]!;
+}
+
+/** How far ahead a path is drawn, s, and in how many steps. */
+const PATH_SECONDS = 40;
+const PATH_STEPS = 160;
 
 /** How finely an arc's edge is drawn, radians a step. */
 const ARC_STEP = 0.08;
 
-/** Draw it over a frame drawn with `camera`, for `side`, whose enemies' guns are shaded, with `picked` the bodies picked out. */
+/** Draw it over a frame drawn with `camera`, for `side`, whose enemies' guns are shaded. */
 export function drawPlanning(
     ctx: CanvasRenderingContext2D,
     snapshot: Snapshot,
@@ -25,7 +35,6 @@ export function drawPlanning(
     widthPx: number,
     heightPx: number,
     side: number,
-    picked: readonly number[],
     ratio = 1,
 ): void {
     const sx = (x: number): number => widthPx / 2 + (x - camera.x) * camera.scale;
@@ -55,40 +64,122 @@ export function drawPlanning(
         ctx.stroke();
     }
 
-    // Where each picked ship is going as it is pushing now, relative to what it is fighting as that is pushing:
-    // how it closes, circles or slips away, which against the field behind them says little.
-    ctx.globalAlpha = 0.8;
-    ctx.lineWidth = 1.5 * ratio;
-    ctx.setLineDash([4 * ratio, 4 * ratio]);
-    for (const body of picked) {
-        const ship = byBody(snapshot, body);
-        const target = ship === null || ship.fighting === undefined || ship.fighting < 0 ? null : byBody(snapshot, ship.fighting);
-        if (ship === null || target === null) continue;
-        const dx = ship.x - target.x;
-        const dy = ship.y - target.y;
-        const dvx = ship.vx - target.vx;
-        const dvy = ship.vy - target.vy;
-        const dax = pushX(ship) - pushX(target);
-        const day = pushY(ship) - pushY(target);
-        ctx.strokeStyle = markerOf(shipColours(ship.team)).trim;
-        ctx.beginPath();
-        ctx.moveTo(sx(ship.x), sy(ship.y));
-        for (let k = 1; k <= PATH_STEPS; k++) {
-            const t = (k / PATH_STEPS) * PATH_SECONDS;
-            ctx.lineTo(sx(target.x + dx + dvx * t + 0.5 * dax * t * t), sy(target.y + dy + dvy * t + 0.5 * day * t * t));
-        }
-        ctx.stroke();
-    }
-    ctx.setLineDash([]);
     ctx.restore();
 }
 
-/** How hard a ship is pushing itself, m/s², as its pilot asks. */
-function pushX(ship: ShipView): number {
-    return (ship.pilotAx ?? 0) + (ship.clearAx ?? 0) + (ship.evadeAx ?? 0);
+/**
+ * Where each picked ship (by body) would coast under the wells' pull, its
+ * thrust left out since that changes faster than a line can be read, relative
+ * to `paths`' frame: what it is fighting, coasting too, else the nearest well,
+ * else the world. Drawn from the ship, fading as it goes.
+ */
+export function drawPaths(
+    ctx: CanvasRenderingContext2D,
+    snapshot: Snapshot,
+    camera: Camera,
+    widthPx: number,
+    heightPx: number,
+    picked: readonly number[],
+    paths: Paths,
+    ratio = 1,
+): void {
+    if (paths === "off") return;
+    const sx = (x: number): number => widthPx / 2 + (x - camera.x) * camera.scale;
+    const sy = (y: number): number => heightPx / 2 - (y - camera.y) * camera.scale;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.lineWidth = 1.5 * ratio;
+    ctx.setLineDash([4 * ratio, 4 * ratio]);
+    const path = new Float64Array(2 * (PATH_STEPS + 1));
+    for (const body of picked) {
+        const ship = byBody(snapshot, body);
+        if (ship === null || !coastPath(snapshot, ship, paths, path)) continue;
+        ctx.strokeStyle = markerOf(shipColours(ship.team)).trim;
+        for (let k = 1; k <= PATH_STEPS; k++) {
+            ctx.globalAlpha = 0.8 * (1 - (k - 1) / PATH_STEPS);
+            ctx.beginPath();
+            ctx.moveTo(sx(path[2 * k - 2]!), sy(path[2 * k - 1]!));
+            ctx.lineTo(sx(path[2 * k]!), sy(path[2 * k + 1]!));
+            ctx.stroke();
+        }
+    }
+    ctx.restore();
 }
-function pushY(ship: ShipView): number {
-    return (ship.pilotAy ?? 0) + (ship.clearAy ?? 0) + (ship.evadeAy ?? 0);
+
+/**
+ * `ship`'s coasting path into `out`, x and y by turn, `PATH_STEPS` of them
+ * after where it is now, as seen from `paths`' frame where that is now. False
+ * where nothing is drawn.
+ */
+export function coastPath(snapshot: Snapshot, ship: ShipView, paths: Paths, out: Float64Array): boolean {
+    if (paths === "off") return false;
+    const wells = snapshot.wells;
+    const target = paths === "target" && ship.fighting !== undefined && ship.fighting >= 0 ? byBody(snapshot, ship.fighting) : null;
+    const well = target === null && paths !== "world" ? nearestWell(wells, ship.x, ship.y) : null;
+    // The frame: where it is and how it moves, coasting under the wells as the ship does, or a well on its rail.
+    let fx = target?.x ?? well?.x ?? 0;
+    let fy = target?.y ?? well?.y ?? 0;
+    let fvx = target?.vx ?? well?.vx ?? 0;
+    let fvy = target?.vy ?? well?.vy ?? 0;
+    const ox = fx;
+    const oy = fy;
+    let x = ship.x;
+    let y = ship.y;
+    let vx = ship.vx;
+    let vy = ship.vy;
+    const dt = PATH_SECONDS / PATH_STEPS;
+    const dv = { x: 0, y: 0 };
+    out[0] = x;
+    out[1] = y;
+    for (let k = 1; k <= PATH_STEPS; k++) {
+        const t = (k - 1) * dt;
+        pull(wells, x, y, t, dt, dv);
+        vx += dv.x;
+        vy += dv.y;
+        x += vx * dt;
+        y += vy * dt;
+        if (target !== null) {
+            pull(wells, fx, fy, t, dt, dv);
+            fvx += dv.x;
+            fvy += dv.y;
+        }
+        fx += fvx * dt;
+        fy += fvy * dt;
+        out[2 * k] = ox + x - fx;
+        out[2 * k + 1] = oy + y - fy;
+    }
+    return true;
+}
+
+function nearestWell(wells: readonly WellSpec[], x: number, y: number): WellSpec | null {
+    let best: WellSpec | null = null;
+    let bestD2 = Infinity;
+    for (const well of wells) {
+        const d2 = (well.x - x) ** 2 + (well.y - y) ** 2;
+        if (d2 < bestD2) {
+            best = well;
+            bestD2 = d2;
+        }
+    }
+    return best;
+}
+
+const MOVED: WellSpec = { x: 0, y: 0, gm: 0 };
+
+/** Into `dv`, the wells' pull on a point over `dt`, m/s, each well `t` s on along its rail as it moves now. */
+function pull(wells: readonly WellSpec[], x: number, y: number, t: number, dt: number, dv: { x: number; y: number }): void {
+    dv.x = 0;
+    dv.y = 0;
+    const at = MOVED;
+    for (const well of wells) {
+        at.x = well.x + (well.vx ?? 0) * t;
+        at.y = well.y + (well.vy ?? 0) * t;
+        at.gm = well.gm;
+        at.softening = well.softening ?? 0;
+        const g = wellPull(at, x, y) * dt;
+        dv.x += (at.x - x) * g;
+        dv.y += (at.y - y) * g;
+    }
 }
 
 /**
