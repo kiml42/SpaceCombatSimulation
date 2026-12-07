@@ -62,10 +62,10 @@ export const GOLDEN: Record<ScenarioName, string> = {
     kernels: "2edd1189",
     // ships=12 inFlight=0 p.fired=83 p.hits=129 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=30.0t · 47.5 µs/step
     asteroidField: "77bb5a21",
-    // ships=7 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=2 bumps=2 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=-25.6t · 35.4 µs/step
-    mining: "1f01f11a",
-    // ships=17 inFlight=0 p.fired=684 p.hits=1581 b.fired=0 b.hits=0 contacts=1763 bumps=4 rams=0 crashes=1 crippledCrashes=2 severed=1 culled=0 scrap=67.7t · 476.4 µs/step
-    rivalMines: "e8e13fa6",
+    // ships=7 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=2 bumps=2 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=-27.0t · 30.6 µs/step
+    mining: "909a951d",
+    // ships=16 inFlight=0 p.fired=562 p.hits=1262 b.fired=0 b.hits=0 contacts=2028 bumps=8 rams=0 crashes=1 crippledCrashes=4 severed=1 culled=0 scrap=-39.0t · 489.5 µs/step
+    rivalMines: "770db26f",
     // ships=22 inFlight=18 p.fired=89 p.hits=51 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=0.8t · 383.4 µs/step
     swarm: "b9b13be3",
     // ships=303 inFlight=306 p.fired=743 p.hits=992 b.fired=0 b.hits=0 contacts=137 bumps=2 rams=0 crashes=7 crippledCrashes=0 severed=6 culled=5 scrap=20.2t · 17628.9 µs/step

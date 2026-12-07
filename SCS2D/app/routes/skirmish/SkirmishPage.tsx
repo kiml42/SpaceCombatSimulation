@@ -16,6 +16,7 @@ import { DOCTRINE_KEY, DoctrinePanel } from "~/features/orders/DoctrinePanel";
 import { OrderBar } from "~/features/orders/OrderBar";
 import { useOrderState } from "~/features/orders/orderState";
 import { ArenaPicture } from "~/features/skirmish/ArenaPicture";
+import { Debrief } from "~/features/skirmish/Debrief";
 import { BudgetTable } from "~/features/skirmish/BudgetTable";
 import { describeArena, destinationById } from "~/skirmish/destinations";
 import { enemyChanges, fleetChanges, meanRadius } from "~/skirmish/enemyChange";
@@ -46,6 +47,7 @@ import { lightOf, lit, roundLight } from "~/scenarios/lights";
 import { Activity, mostRelevant, standings, type Decision, type ShipStanding } from "~/scenarios/decision";
 import { ableLine, outLine, quietLine } from "./standingText";
 import { Unarmed } from "~/sim/index";
+import { GunTally, type Debrief as DebriefReport } from "~/scenarios/debrief";
 import { EMPTY_HISTORY, fleetOf, parseHistory, type History, type WrittenLog } from "~/scenarios/history";
 import {
     billOfFleet,
@@ -465,6 +467,8 @@ export function SkirmishPage() {
     const battle = useRef<CustomBattle | null>(null);
     const activity = useRef(new Activity(2));
     const decision = useRef<Decision | null>(null);
+    const gunTally = useRef(new GunTally(0));
+    const [debrief, setDebrief] = useState<DebriefReport | null>(null);
     const firstOut = useRef(new FirstOut(0));
     const mode = useRef<Mode>("round");
     /** Where Back to the round goes from a match watched again. */
@@ -550,6 +554,8 @@ export function SkirmishPage() {
         setRoundOver(false);
         undecided();
         activity.current = new Activity(2, settingsOf(current).timeCap, settingsOf(current).quietTime);
+        gunTally.current = new GunTally(0);
+        setDebrief(null);
         firstOut.current = new FirstOut(0);
         const fits = canFight(current);
         setFightable(fits);
@@ -647,6 +653,7 @@ export function SkirmishPage() {
         }
         mode.current = "replay";
         setRoundOver(true);
+        setDebrief(null);
         undecided();
         activity.current = newActivity();
         const settings = skirmish === null ? DEFAULT_SKIRMISH_SETTINGS : settingsOf(skirmish);
@@ -716,8 +723,10 @@ export function SkirmishPage() {
 
     // Every step: has the battle on the view been decided?
     const stepped = (steppedBattle: Battle): void => {
-        if (mode.current === "round" && decision.current === null && steppedBattle === battle.current)
+        if (mode.current === "round" && decision.current === null && steppedBattle === battle.current) {
+            gunTally.current.observe(steppedBattle);
             firstOut.current.observe(battle.current);
+        }
         if (decision.current !== null || skirmishes.skirmish === null || steppedBattle !== battle.current) return;
         // The decision rule has seen the step already, as the view's watcher.
         const result = activity.current.decided;
@@ -726,8 +735,10 @@ export function SkirmishPage() {
         setDecided(result);
         setStood(standings(steppedBattle, 2));
         setStoodSides(sidesOf(steppedBattle.liveries));
-        if (mode.current === "round") roundDecided(result);
-        else if (mode.current === "replay")
+        if (mode.current === "round") {
+            setDebrief(gunTally.current.report(steppedBattle));
+            roundDecided(result);
+        } else if (mode.current === "replay")
             setOutcome({
                 text:
                     result.winner === 0
@@ -1367,6 +1378,7 @@ export function SkirmishPage() {
                             <Outcome id="outcome" className={outcome.kind}>
                                 {outcome.text}
                             </Outcome>
+                            {roundOver && debrief !== null && <Debrief report={debrief} />}
                             {roundOver && !replaying && tryComparison !== null && <Compared id="tryComparison">{tryComparison}</Compared>}
                             {answeringNow && (
                                 <div id="answering">

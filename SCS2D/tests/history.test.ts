@@ -29,6 +29,15 @@ describe("the skirmish history", () => {
         expect(fleetId(serialiseFleet(gunship))).toBe(history.rows[0]!.player);
     });
 
+    it("reads each kept fleet once, however many matches record it", () => {
+        const once = play(EMPTY_HISTORY, "search", 0, gunship, corvette, 1);
+        const twice = play(once, "search", 0, gunship, corvette, 2);
+        const id = twice.rows[0]!.player;
+        expect(twice.fleets[id!]).toBe(once.fleets[id!]);
+        expect(fleetOf(twice, id)).toBe(fleetOf(once, id));
+        expect(fleetOf(twice, id)?.name).toBe(gunship.name);
+    });
+
     it("numbers the player's fleet by its changes and the enemy's by its answers", () => {
         let history = play(EMPTY_HISTORY, "try", 1);
         history = play(history, "try", 1);

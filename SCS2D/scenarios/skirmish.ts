@@ -457,11 +457,10 @@ export function roundBattle(
     const gap = settings.gap + settings.gapSpread * draw.nextRange(-1, 1);
     const closingSpeed = settings.closingSpeed + settings.closingSpread * draw.nextRange(-1, 1);
     const crossingSpeed = settings.crossingSpeed + settings.crossingSpread * draw.nextRange(-1, 1);
-    const reach = fleetReach(fleetHulls(player)) + fleetReach(fleetHulls(enemy));
     const map = roundMap(mapSeed, settings);
     return {
         fleets: [player, enemy],
-        range: math.max(MIN_RANGE, reach + math.max(0, gap)),
+        range: roundRange(player, enemy, gap),
         closingSpeed,
         crossingSpeed,
         rotation: 0,
@@ -469,6 +468,12 @@ export function roundBattle(
         ...(hasAsteroids(map) ? { map, mapSeed } : {}),
         ...(yards === undefined ? {} : { yards }),
     };
+}
+
+/** How far apart a round sets out `player` and `enemy`, fleet to fleet, with `gap` of clear water between them, m. */
+export function roundRange(player: Fleet, enemy: Fleet, gap: number): number {
+    const reach = fleetReach(fleetHulls(player)) + fleetReach(fleetHulls(enemy));
+    return math.max(MIN_RANGE, reach + math.max(0, gap));
 }
 
 /** The round won: the enemy is to answer it on a new seed, the next round's. */

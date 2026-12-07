@@ -281,7 +281,8 @@ export function chooseGrip(
                 // Outside: no other module just beyond it, nor a mount's own barrels.
                 if (insideAnyOutline(ships, m, px + nx * 0.01, py + ny * 0.01)) continue;
                 if (block !== null && insideOutline(ships, m, px + nx * 0.01, py + ny * 0.01)) continue;
-                const cost = length(px + nx * gate - qx, py + ny * gate - qy);
+                // Nearer, and on rock richer in what a rock holds: the robots mine out from where it grips.
+                const cost = length(px + nx * gate - qx, py + ny * gate - qy) / (RICH_FLOOR + wedgeWorth(spec));
                 const fits = span >= width ? 2 : 0;
                 // Not worth asking about room in front of one that could not win with it.
                 if (fits + 1 < bestTier || (fits + 1 === bestTier && !(cost < best))) continue;
@@ -310,6 +311,15 @@ export function chooseGrip(
     ships.gripHull[i] = hull;
     ships.gripAt[i] = ships.now;
     return true;
+}
+
+/** How much a barren wedge still counts for, against a wedge all ore and ice, in choosing where to grip. */
+const RICH_FLOOR = 0.25;
+
+/** What a module holds for mining, 0 to 1: a rock wedge's ore and ice; anything else, all of it. */
+function wedgeWorth(spec: ModuleSpec): number {
+    if (spec.kind !== "rock") return 1;
+    return min(1, (spec.ore ?? 0) + (spec.ice ?? 0));
 }
 
 /**

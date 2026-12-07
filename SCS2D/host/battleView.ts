@@ -10,7 +10,7 @@ import {
 } from "../sim/index.js";
 import { NO_TARGET, OrderCancelCondition } from "../sim/ships.js";
 import { Flashes } from "../render/flashes.js";
-import { AutoSpeed, easeSpeed, targetSpeed, type AutoView } from "./autoSpeed.js";
+import { AutoSpeed, SLOW_VIEW_M, SlowMotion, strikeSoon, targetSpeed, type AutoView } from "./autoSpeed.js";
 import {
     ARCS_KEY,
     closeUps,
@@ -340,6 +340,7 @@ export function battleView(
     let running = false;
     let speed = 1;
     let auto: AutoSpeed | null = null;
+    const slowMotion = new SlowMotion();
     const autoView: AutoView = { x: 0, y: 0, turn: 0, halfWidth: 0, halfHeight: 0 };
     let accumulator = 0;
     let last = 0;
@@ -754,7 +755,10 @@ export function battleView(
                 autoView.turn = camera.turn ?? 0;
                 autoView.halfWidth = canvas.width / 2 / camera.scale;
                 autoView.halfHeight = canvas.height / 2 / camera.scale;
-                speed = easeSpeed(speed, targetSpeed(auto.measure(battle, camera.scale > 0 ? autoView : undefined)), elapsed);
+                const target = targetSpeed(auto.measure(battle, camera.scale > 0 ? autoView : undefined));
+                // Close in on a heavy round about to strike: slow motion.
+                const striking = camera.scale > 0 && 2 * autoView.halfWidth <= SLOW_VIEW_M && strikeSoon(snapshot, autoView);
+                speed = slowMotion.step(speed, target, striking, elapsed);
             }
             // Recording, each frame is one of the clip's, however long it took to draw.
             accumulator += clip !== null ? speed / CLIP_FPS : elapsed * speed;
@@ -859,6 +863,7 @@ export function battleView(
                 true,
                 battle.light ?? DEFAULT_LIGHT,
                 clean ? NO_PARTS : parts,
+                clean ? "off" : paths,
             );
         if (pixi !== null && arcs === "threat" && !clean) {
             // The player's own side where it has one: picking an enemy to look at does not change whose guns are a threat.

@@ -127,6 +127,7 @@ import { eachCloudPuff, eachPuff, type Cloud, type Fills, type Hole, type Pose, 
 import { Poses } from "./poses.js";
 import { bit, bitCount, seedOf, spark, sparkColour, sparkCount, sparkFade, sprayOf, type Bit, type Spark } from "./particles.js";
 import type { PixiCanvas } from "./pixiCanvas.js";
+import { coastPath, frameOf, PATH_POINTS, type Paths } from "./planning.js";
 import type { Solid3D } from "./solid3d.js";
 import { iconAlpha, ICON_OUTLINE, ICON_PX, iconShape, isWreckage, LONG_ICON_OUTLINE, LONG_ICON_SCALE, SQUARE_ICON_HALF } from "./icons.js";
 
@@ -2881,8 +2882,11 @@ export function draw(
     light?: Light,
     /** Which parts of what a selected ship asks for are drawn as arrows of their own (`MOTION_KEY`). */
     parts: MotionParts = ALL_PARTS,
+    /** Where a selected ship's path is drawn (`drawPaths`), its speed is written where the path leaves its ring, in place of the velocity arrow. */
+    paths: Paths = "off",
 ): void {
     motionParts = parts;
+    motionPaths = alsoSelected.length === 0 ? paths : "off";
     drawnAt = snapshot.time;
     // Lit by the lights of this view's last frame: this one's are not all known
     // until it is drawn, and a frame on there is no telling them apart.
@@ -3831,7 +3835,7 @@ function drawSelected(ctx: CanvasRenderingContext2D, snapshot: Snapshot, body: n
     }
     const hazard = shipByBody(snapshot, ship.avoiding ?? -1);
     if (hazard !== null && ship.avoidRoom !== undefined) drawAvoiding(ctx, ship, hazard, ship.avoidRoom, metresToPx);
-    drawMotion(ctx, ship, shipByBody(snapshot, ship.doingTo ?? ship.fighting ?? -1), colour, gap, metresToPx, snapshot.time);
+    drawMotion(ctx, snapshot, ship, shipByBody(snapshot, ship.doingTo ?? ship.fighting ?? -1), colour, gap, metresToPx, snapshot.time);
     ctx.restore();
 }
 
@@ -3877,6 +3881,8 @@ export const cleanPicture = { on: false };
 
 /** The parts the frame being drawn shows apart (`draw`). */
 let motionParts: MotionParts = ALL_PARTS;
+let motionPaths: Paths = "off";
+const motionPath = new Float64Array(PATH_POINTS);
 
 /** The parts of the acceleration a ship asks for, as they are chained: scratch. */
 const PARTS = [
@@ -3957,6 +3963,71 @@ export function motionRows(ship: ShipView, parts: MotionParts): MotionRow[] {
     return rows;
 }
 
+/** A selected ship's velocity against `target`, as an arrow out from its ring, labelled with its speed. */
+function drawVelocity(
+    ctx: CanvasRenderingContext2D,
+    ship: ShipView,
+    target: ShipView | null,
+    ring: number,
+    colour: string,
+    metresToPx: number,
+): void {
+    const vx = ship.vx - (target?.vx ?? 0);
+    const vy = ship.vy - (target?.vy ?? 0);
+    const speed = Math.sqrt(vx * vx + vy * vy);
+    if (speed * VELOCITY_PX < MOTION_MIN_PX) return;
+    const length = Math.min(speed * VELOCITY_PX, MOTION_MAX_PX) / metresToPx;
+    const ux = vx / speed;
+    const uy = vy / speed;
+    ctx.strokeStyle = colour;
+    arrow(ctx, ship.x + ux * ring, ship.y + uy * ring, ship.x + ux * (ring + length), ship.y + uy * (ring + length), metresToPx);
+    arrowLabel(ctx, `${speed.toFixed(0)} m/s`, ship.x + ux * (ring + length), ship.y + uy * (ring + length), ux, uy, colour);
+}
+
+/**
+ * A selected ship's speed against its path's frame (`frameOf`), written where
+ * its coasting path leaves its ring, or where the path ends inside it. False
+ * where it has no path, being carried or landed.
+ */
+function pathSpeed(ctx: CanvasRenderingContext2D, snapshot: Snapshot, ship: ShipView, ring: number, colour: string): boolean {
+    const frame = frameOf(snapshot, ship, motionPaths);
+    const path = motionPath;
+    const steps = coastPath(snapshot, ship, frame, path);
+    if (steps === 0) return false;
+    const vx = ship.vx - (frame.ship?.vx ?? frame.well?.vx ?? 0);
+    const vy = ship.vy - (frame.ship?.vy ?? frame.well?.vy ?? 0);
+    const speed = Math.sqrt(vx * vx + vy * vy);
+    const ox = path[0]!;
+    const oy = path[1]!;
+    // The first step out past the ring, and where along it the ring is crossed.
+    let k = 1;
+    while (k < steps && (path[2 * k]! - ox) ** 2 + (path[2 * k + 1]! - oy) ** 2 < ring * ring) k++;
+    const ax = path[2 * k - 2]! - ox;
+    const ay = path[2 * k - 1]! - oy;
+    const bx = path[2 * k]! - ox;
+    const by = path[2 * k + 1]! - oy;
+    const along = crossing(ax, ay, bx, by, ring);
+    const x = ax + (bx - ax) * along;
+    const y = ay + (by - ay) * along;
+    const out = Math.sqrt(x * x + y * y);
+    if (!(out > 0)) return true;
+    arrowLabel(ctx, `${speed.toFixed(0)} m/s`, ship.x + x, ship.y + y, x / out, y / out, colour);
+    return true;
+}
+
+/** How far from a to b, 0 to 1, a segment first reaches `r` from the origin going out; 1 where it does not. */
+function crossing(ax: number, ay: number, bx: number, by: number, r: number): number {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const a = dx * dx + dy * dy;
+    const b = 2 * (ax * dx + ay * dy);
+    const c = ax * ax + ay * ay - r * r;
+    const disc = b * b - 4 * a * c;
+    if (!(a > 0) || disc < 0) return 1;
+    const t = (-b + Math.sqrt(disc)) / (2 * a);
+    return t >= 0 && t <= 1 ? t : 1;
+}
+
 /**
  * How a selected ship is moving and what its pilot is asking of it, all from
  * the ring round it outwards: its velocity against what it is fighting; the
@@ -3967,6 +4038,7 @@ export function motionRows(ship: ShipView, parts: MotionParts): MotionRow[] {
  */
 function drawMotion(
     ctx: CanvasRenderingContext2D,
+    snapshot: Snapshot,
     ship: ShipView,
     target: ShipView | null,
     colour: string,
@@ -3977,18 +4049,9 @@ function drawMotion(
     const ring = ship.currentStructure.radius + gap;
     ctx.save();
     ctx.lineWidth = 1.5 / metresToPx;
-    // Its velocity, against what it is doing something to.
-    const vx = ship.vx - (target?.vx ?? 0);
-    const vy = ship.vy - (target?.vy ?? 0);
-    const speed = Math.sqrt(vx * vx + vy * vy);
-    if (speed * VELOCITY_PX >= MOTION_MIN_PX) {
-        const length = Math.min(speed * VELOCITY_PX, MOTION_MAX_PX) / metresToPx;
-        const ux = vx / speed;
-        const uy = vy / speed;
-        ctx.strokeStyle = colour;
-        arrow(ctx, ship.x + ux * ring, ship.y + uy * ring, ship.x + ux * (ring + length), ship.y + uy * (ring + length), metresToPx);
-        arrowLabel(ctx, `${speed.toFixed(0)} m/s`, ship.x + ux * (ring + length), ship.y + uy * (ring + length), ux, uy, colour);
-    }
+    // Its speed where its path leaves the ring, against what the path is drawn against;
+    // or its velocity as an arrow, against what it is doing something to.
+    if (motionPaths === "off" || !pathSpeed(ctx, snapshot, ship, ring, colour)) drawVelocity(ctx, ship, target, ring, colour, metresToPx);
     // What it asks for, as the sum of its parts, each from the tip of the one before.
     if (chainParts(ship, motionParts)) {
         const { nx, ny, net, pxPer } = CHAIN;
