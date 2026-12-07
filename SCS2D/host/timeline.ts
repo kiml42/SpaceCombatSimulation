@@ -1,4 +1,4 @@
-import { Snapshot, type Fleet } from "../sim/index.js";
+import { Snapshot, type Fleet, type Livery } from "../sim/index.js";
 import { fitScale } from "../render/camera.js";
 import { sidesOf, teamColour } from "../render/teams.js";
 import { chains, fleetOf, type Chain, type History, type MatchRow } from "../scenarios/history.js";
@@ -6,7 +6,7 @@ import { enemyChanges, meanRadius } from "../skirmish/enemyChange.js";
 import { compareTries, tryBefore } from "../skirmish/tryOutcome.js";
 import { enemyTitle, lineName } from "../skirmish/lineage.js";
 import { cardPile, HELD_SCALE } from "./cardFace.js";
-import { drawCentred, formationSnapshot, kindSnapshot, pictureOf, type Picture } from "./fleetPicture.js";
+import { drawCentredNow, formationSnapshot, kindSnapshot, pictureOf, picturesStarted, type Picture } from "./fleetPicture.js";
 import { zoomsTo } from "./pictureZoom.js";
 
 /**
@@ -23,6 +23,10 @@ const FORMATION_WIDTH = 64;
 const FORMATION_HEIGHT = 40;
 /** Fleets drawn and kept, so a long history does not compile every design it ever held. */
 const PICTURES_KEPT = 200;
+/** Pictures drawn and kept, to copy rather than draw again. */
+const DRAWINGS_KEPT = 500;
+/** How long a slice of drawing pictures runs, ms, before the page has a turn. */
+const DRAW_SLICE_MS = 30;
 
 export interface TimelineActions {
     watch(row: MatchRow, player: Fleet, enemy: Fleet): void;
@@ -64,6 +68,45 @@ export function timeline(box: HTMLElement, actions: TimelineActions): Timeline {
         made.style.width = `${width}px`;
         made.style.height = `${height}px`;
         return made;
+    };
+
+    // A big fleet takes tens of ms to draw, and a long run shows it on many rows: each picture is drawn once,
+    // a slice at a time so the page stays responsive, and copied to every canvas that shows it.
+    const drawings = new Map<string, HTMLCanvasElement>();
+    const waiting = new Map<string, { make: (into: Snapshot) => Snapshot; scale: number; livery?: Livery; into: HTMLCanvasElement[] }>();
+    let drawing = false;
+    const paint = (into: HTMLCanvasElement, key: string, make: (into: Snapshot) => Snapshot, scale: number, livery?: Livery): void => {
+        const keyed = `${key} ${into.width}×${into.height}`;
+        const kept = drawings.get(keyed);
+        if (kept !== undefined) {
+            into.getContext("2d")?.drawImage(kept, 0, 0);
+            return;
+        }
+        const wait = waiting.get(keyed);
+        if (wait !== undefined) wait.into.push(into);
+        else waiting.set(keyed, { make, scale, ...(livery === undefined ? {} : { livery }), into: [into] });
+        if (!drawing) {
+            drawing = true;
+            void picturesStarted().then((started) => (started ? drawSome() : (drawing = false)));
+        }
+    };
+    const drawSome = (): void => {
+        const until = performance.now() + DRAW_SLICE_MS;
+        for (const [keyed, { make, scale, livery, into }] of waiting) {
+            if (performance.now() > until) {
+                setTimeout(drawSome, 0);
+                return;
+            }
+            const drawn = document.createElement("canvas");
+            drawn.width = into[0]!.width;
+            drawn.height = into[0]!.height;
+            if (!drawCentredNow(drawn, make, scale, livery)) break;
+            waiting.delete(keyed);
+            drawings.set(keyed, drawn);
+            if (drawings.size > DRAWINGS_KEPT) drawings.delete(drawings.keys().next().value!);
+            for (const each of into) each.getContext("2d")?.drawImage(drawn, 0, 0);
+        }
+        drawing = false;
     };
 
     /** One side of a match: the player's stamp, its name and version, its pictures and what can be done with it. */
@@ -114,7 +157,13 @@ export function timeline(box: HTMLElement, actions: TimelineActions): Timeline {
         whole.title = "how it is arranged: click to see it bigger";
         // The enemy as it sets out in the battle, facing the player's fleet.
         const turned = which === 1;
-        drawCentred(whole, (into) => formationSnapshot(drawn, into, turned), scales.formation, drawn.livery);
+        paint(
+            whole,
+            `${id} ${turned} formation ${scales.formation}`,
+            (into) => formationSnapshot(drawn, into, turned),
+            scales.formation,
+            drawn.livery,
+        );
         zoomsTo(
             whole,
             `${which === 0 ? row.playerName : row.enemyName}, as it is arranged`,
@@ -122,12 +171,12 @@ export function timeline(box: HTMLElement, actions: TimelineActions): Timeline {
             drawn.livery,
         );
         pictures.append(whole);
-        for (const kind of drawn.kinds) {
+        for (const [k, kind] of drawn.kinds.entries()) {
             const tile = document.createElement("span");
             tile.className = "kind";
             const hull = canvas(KIND_WIDTH, KIND_HEIGHT);
             hull.title = `${kind.name}: click to see it bigger`;
-            drawCentred(hull, (into) => kindSnapshot(kind, into, turned), scales.kind, kind.livery);
+            paint(hull, `${id} ${turned} kind ${k} ${scales.kind}`, (into) => kindSnapshot(kind, into, turned), scales.kind, kind.livery);
             zoomsTo(hull, kind.name, (into) => kindSnapshot(kind, into, turned), kind.livery);
             tile.append(hull);
             if (kind.count > 1) {
@@ -227,19 +276,19 @@ export function timeline(box: HTMLElement, actions: TimelineActions): Timeline {
     const scalesFor = (rows: readonly MatchRow[]): { kind: number; formation: number } => {
         let kind = Infinity;
         let formation = Infinity;
-        for (const row of rows) {
-            for (const id of [row.player, row.enemy]) {
-                const fleet = history === null ? null : fleetOf(history, id);
-                if (fleet === null || id === null) continue;
-                const drawn = picture(id, fleet);
-                for (const k of drawn.kinds) {
-                    kind = Math.min(kind, fitScale(kindSnapshot(k, scratch), KIND_WIDTH * ratio(), KIND_HEIGHT * ratio()));
-                }
-                formation = Math.min(
-                    formation,
-                    fitScale(formationSnapshot(drawn, scratch), FORMATION_WIDTH * ratio(), FORMATION_HEIGHT * ratio()),
-                );
+        // A long run fights the same few fleets many times over.
+        const ids = new Set(rows.flatMap((row) => [row.player, row.enemy]));
+        for (const id of ids) {
+            const fleet = history === null ? null : fleetOf(history, id);
+            if (fleet === null || id === null) continue;
+            const drawn = picture(id, fleet);
+            for (const k of drawn.kinds) {
+                kind = Math.min(kind, fitScale(kindSnapshot(k, scratch), KIND_WIDTH * ratio(), KIND_HEIGHT * ratio()));
             }
+            formation = Math.min(
+                formation,
+                fitScale(formationSnapshot(drawn, scratch), FORMATION_WIDTH * ratio(), FORMATION_HEIGHT * ratio()),
+            );
         }
         return { kind: Number.isFinite(kind) ? kind : 1, formation: Number.isFinite(formation) ? formation : 1 };
     };
@@ -272,34 +321,34 @@ export function timeline(box: HTMLElement, actions: TimelineActions): Timeline {
         return details;
     };
 
-    return {
-        show(next, leading = false, named) {
-            history = next;
-            line = named;
-            leadingRow = leading ? (next.rows[next.rows.length - 1] ?? null) : null;
-            box.replaceChildren();
-            const rows = next.rows;
-            if (rows.length === 0) {
-                const none = document.createElement("p");
-                none.className = "muted";
-                none.textContent = "No matches yet.";
-                box.append(none);
-                return;
-            }
-            const all = chains(rows);
-            const current = all[all.length - 1]!;
-            // Every row on show at one scale: the run still being fought, and the runs of one.
-            const shown = rows.filter(
-                (_, i) => i >= current.start || all.some((chain) => chain.start === i && chain.end - chain.start === 1),
-            );
-            const scales = scalesFor(shown);
-            // Newest first: the run still being fought, then the rest folded.
-            for (let i = current.end - 1; i >= current.start; i--) box.append(matchRow(rows[i]!, scales));
-            for (let c = all.length - 2; c >= 0; c--) {
-                const chain = all[c]!;
-                if (chain.end - chain.start === 1) box.append(matchRow(rows[chain.start]!, scales));
-                else box.append(folded(chain, rows));
-            }
-        },
+    const show = (next: History, leading = false, named?: string): void => {
+        history = next;
+        line = named;
+        // What was shown is gone: only what is shown now waits to be drawn.
+        waiting.clear();
+        leadingRow = leading ? (next.rows[next.rows.length - 1] ?? null) : null;
+        box.replaceChildren();
+        const rows = next.rows;
+        if (rows.length === 0) {
+            const none = document.createElement("p");
+            none.className = "muted";
+            none.textContent = "No matches yet.";
+            box.append(none);
+            return;
+        }
+        const all = chains(rows);
+        const current = all[all.length - 1]!;
+        // Every row on show at one scale: the run still being fought, and the runs of one.
+        const shown = rows.filter((_, i) => i >= current.start || all.some((chain) => chain.start === i && chain.end - chain.start === 1));
+        const scales = scalesFor(shown);
+        // Newest first: the run still being fought, then the rest folded.
+        for (let i = current.end - 1; i >= current.start; i--) box.append(matchRow(rows[i]!, scales));
+        for (let c = all.length - 2; c >= 0; c--) {
+            const chain = all[c]!;
+            if (chain.end - chain.start === 1) box.append(matchRow(rows[chain.start]!, scales));
+            else box.append(folded(chain, rows));
+        }
     };
+
+    return { show };
 }
