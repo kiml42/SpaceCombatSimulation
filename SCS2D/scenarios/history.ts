@@ -123,7 +123,8 @@ export function record(history: History, match: Played): History {
         ...(match.outcome === undefined ? {} : { outcome: match.outcome }),
     };
     return {
-        fleets: { ...history.fleets, [player]: playerFile, [enemy]: enemyFile },
+        // A file already kept stays the same object, so what `fleetOf` read from it stands.
+        fleets: { ...history.fleets, [player]: history.fleets[player] ?? playerFile, [enemy]: history.fleets[enemy] ?? enemyFile },
         rows: [...history.rows, row],
         playerVersion,
         enemyVersion: match.kind === "answer" ? history.enemyVersion + 1 : history.enemyVersion,
@@ -156,11 +157,28 @@ export function chains(rows: readonly MatchRow[]): Chain[] {
     return out;
 }
 
+/**
+ * Fleets read from their files, by file: a big fleet takes tens of ms to read,
+ * and the timeline asks for each several times a redraw. Shared, so not to be
+ * changed in place.
+ */
+const read = new WeakMap<object, Fleet | null>();
+
 /** A row's fleet, or null if it has been dropped for room. */
 export function fleetOf(history: History, id: string | null): Fleet | null {
     if (id === null) return null;
     const file = history.fleets[id];
     if (file === undefined) return null;
+    if (typeof file !== "object" || file === null) return readFleet(file);
+    let fleet = read.get(file);
+    if (fleet === undefined) {
+        fleet = readFleet(file);
+        read.set(file, fleet);
+    }
+    return fleet;
+}
+
+function readFleet(file: unknown): Fleet | null {
     try {
         return repairFleet(parseFleet(file)).fleet;
     } catch {

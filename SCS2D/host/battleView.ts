@@ -46,10 +46,10 @@ import {
     type Camera,
     type JumpAnchor,
 } from "../render/camera.js";
-import { boxed, clicked, sameDesign, shipViewAt, sideOf, stillThere, viewOf, wholeSide } from "../render/picking.js";
+import { boxed, clicked, sameDesign, shiftTile, shipViewAt, sideOf, stillThere, viewOf, wholeSide } from "../render/picking.js";
 import type { Command, Held, Logged, Order } from "../scenarios/commands.js";
 import type { Battle } from "../scenarios/types.js";
-import { drawPlanning } from "../render/planning.js";
+import { drawPaths, drawPlanning, nextPaths, PATHS_KEY, type Paths } from "../render/planning.js";
 import { canRecordClips, CLIP_FPS, ClipRecorder } from "./clip.js";
 import { BACKGROUND } from "../render/backdrop.js";
 import { Drama } from "../render/drama.js";
@@ -124,7 +124,7 @@ function pickedBounds(view: Snapshot, picked: readonly number[]): Bounds | null 
 const FPS_WINDOW_MS = 500;
 
 /** What a battle view draws besides the battle, set from its page's menu or by key. */
-export type Look = Pick<ViewSettings, "arcs" | "teamShots" | "strips"> & { parts: MotionParts; drama: boolean };
+export type Look = Pick<ViewSettings, "arcs" | "teamShots" | "strips"> & { paths: Paths; parts: MotionParts; drama: boolean };
 
 export interface BattleView {
     /**
@@ -346,6 +346,7 @@ export function battleView(
         return x === 0 && y === 0 ? camera : { ...camera, x: camera.x + x / camera.scale, y: camera.y - y / camera.scale };
     };
     let strips = true;
+    let paths: Paths = "target";
     let parts: MotionParts = ALL_PARTS;
     /** What was last drawn over the view, for a tap to find. */
     let shownStrips: Strips | null = null;
@@ -367,7 +368,7 @@ export function battleView(
     const remember = (): void => {
         if (kept === null) return;
         // Over what is kept now, whose speed the page may have changed since.
-        kept.settings = { ...loadView(kept.page, kept.settings), arcs, teamShots, strips, parts, drama: drama.on };
+        kept.settings = { ...loadView(kept.page, kept.settings), arcs, teamShots, strips, paths, parts, drama: drama.on };
         saveView(kept.page, kept.settings);
     };
 
@@ -420,6 +421,17 @@ export function battleView(
             const p = canvasAt(canvas, camera, x, y);
             const sx = camera.x + p.px / camera.scale;
             const sy = camera.y - p.py / camera.scale;
+            // Shift on a tile adds its ships to the selection, or lets them go.
+            const shiftedTile =
+                shift && armed === null ? overlayTileAt(shownStrips, shownInsets, camera, canvas.width, canvas.height, sx, sy) : null;
+            if (shiftedTile !== null) {
+                picked = shiftTile(
+                    snapshot,
+                    picked,
+                    shiftedTile.bodies.flatMap((body) => viewByBody(snapshot, body) ?? []),
+                );
+                return;
+            }
             // A tile or close-up first: it is drawn over whatever is under it. Not
             // with Shift, which adds the ship under the pointer in the battle itself.
             const shown = shift ? -1 : overlayAt(shownStrips, shownInsets, camera, canvas.width, canvas.height, sx, sy);
@@ -641,6 +653,9 @@ export function battleView(
         } else if (event.key.toLowerCase() === TEAM_SHOTS_KEY && !event.ctrlKey && !event.metaKey) {
             teamShots = !teamShots;
             remember();
+        } else if (event.key.toLowerCase() === PATHS_KEY && !event.ctrlKey && !event.metaKey) {
+            paths = nextPaths(paths);
+            remember();
         } else if (event.key.toLowerCase() === STRIPS_KEY && !event.ctrlKey && !event.metaKey) {
             strips = !strips;
             remember();
@@ -751,7 +766,9 @@ export function battleView(
         lastSimTime = view.time;
 
         const ratio = window.devicePixelRatio || 1;
-        const tiles = strips ? fleetStrips(view, canvas.width, canvas.height, ratio, losses) : null;
+        // Laid out even while hidden, so `losses` knows which ships are still listed.
+        const laidOut = fleetStrips(view, canvas.width, canvas.height, ratio, losses);
+        const tiles = strips ? laidOut : null;
         // Framed between the strips, which cover the view's edges.
         const framedWidth = canvas.width - 2 * stripsWidth(tiles);
         moveWithVisibleShips(camera, view, simDt, canvas.width, canvas.height);
@@ -792,11 +809,13 @@ export function battleView(
                 view.impactHullVy[i]!,
             );
         }
-        picked = stillThere(view, picked);
-        const pickedView = viewOf(view, picked[0]);
+        // Several picked are let go as their tiles leave the strips, so the camera follows a loss a while.
+        picked = stillThere(view, picked, (ship) => losses.listed(ship.body));
+        // Several picked ships are all drawn alike, as `also`: none leads.
+        const pickedView = picked.length === 1 ? viewOf(view, picked[0]) : null;
         selected = pickedView?.body ?? -1;
         selectedRadius = pickedView?.currentStructure.radius ?? 0;
-        const also = picked.slice(1).map((i) => viewOf(view, i)?.body ?? -1);
+        const also = picked.length > 1 ? picked.map((i) => viewOf(view, i)?.body ?? -1) : [];
         const markedBody = markedModules === null ? -1 : (viewOf(view, markedModules.ship)?.body ?? -1);
         const marked = markedBody < 0 ? null : { body: markedBody, modules: markedModules!.modules };
         ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -825,18 +844,23 @@ export function battleView(
                 true,
                 battle.light ?? DEFAULT_LIGHT,
                 clean ? NO_PARTS : parts,
+                clean ? "off" : paths,
             );
         if (pixi !== null && arcs === "threat" && !clean) {
             // The player's own side where it has one: picking an enemy to look at does not change whose guns are a threat.
             const side = ownSide ?? viewOf(view, picked[0] ?? -1)?.team ?? 0;
             drawPlanning(into, view, seen, canvas.width, canvas.height, side, ratio);
         }
-        if (tiles !== null) drawFleetStrips(stripCtx, view, tiles, selected, ratio, flashes, shipArcs(arcs), teamShots, stripCache);
+        if (pixi !== null && !clean) {
+            const bodies = picked.map((i) => viewOf(view, i)?.body ?? -1);
+            drawPaths(into, view, seen, canvas.width, canvas.height, bodies, paths, ratio);
+        }
+        if (tiles !== null) drawFleetStrips(stripCtx, view, tiles, selected, also, ratio, flashes, shipArcs(arcs), teamShots, stripCache);
         else stripCache.begin(stripCtx, null);
-        const insets = closeUps(view, camera, canvas.width, canvas.height, selected, ratio, tiles);
+        const insets = closeUps(view, camera, canvas.width, canvas.height, selected, ratio, tiles, also);
         if (pixi !== null) {
             if (!clean) {
-                drawCloseUps(into, view, insets, selected, ratio, flashes, shipArcs(arcs), teamShots, marked);
+                drawCloseUps(into, view, insets, selected, ratio, flashes, shipArcs(arcs), teamShots, marked, also);
                 drawTargetRange(into, view, seen, canvas.width, canvas.height, selected, insets, ratio);
             }
             layer.end();
@@ -1023,21 +1047,23 @@ export function battleView(
             framePicked = true;
         },
         keepView(page, defaults) {
-            const settings = loadView(page, defaults ?? { arcs, teamShots, strips, parts, speed, drama: drama.on });
+            const settings = loadView(page, defaults ?? { arcs, teamShots, strips, paths, parts, speed, drama: drama.on });
             kept = { page, settings };
             arcs = settings.arcs;
             teamShots = settings.teamShots;
             strips = settings.strips;
+            paths = settings.paths ?? "target";
             parts = settings.parts ?? ALL_PARTS;
             drama.on = settings.drama ?? true;
         },
         get look() {
-            return { arcs, teamShots, strips, parts, drama: drama.on };
+            return { arcs, teamShots, strips, paths, parts, drama: drama.on };
         },
         setLook(next) {
             arcs = next.arcs ?? arcs;
             teamShots = next.teamShots ?? teamShots;
             strips = next.strips ?? strips;
+            paths = next.paths ?? paths;
             parts = next.parts ?? parts;
             drama.on = next.drama ?? drama.on;
             remember();

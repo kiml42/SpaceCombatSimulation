@@ -214,6 +214,9 @@ export function OrderBar({ view, state, shown, doctrineOpen, onDoctrine }: Order
                     Nearest (Enter)
                 </Button>
             )}
+            {state.queue !== null && state.queue.orders.length > 0 && state.queue.held && (
+                <Warn id="held">⚠ Its core is out: these orders wait until it is mended.</Warn>
+            )}
             {state.queue !== null && state.queue.orders.length > 0 && (
                 <Queue id="queue" aria-label="Its orders">
                     {state.queue.orders.map((text, index) => (
