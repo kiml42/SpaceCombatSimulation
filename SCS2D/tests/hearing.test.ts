@@ -28,7 +28,19 @@ function firstShip(): ShipView {
 
 const mic = (): Microphone => ({ x: 0, y: 0, rightX: 0, rightY: -1, span: 10 });
 const heard = (): Heard => ({ gain: 0, cutoff: 0, pan: 0 });
-const noise = (): EngineNoise => ({ rumble: 0, hiss: 0, size: 0, hissSize: 0, pan: 0, cutoff: 0, lit: 0, litPan: 0, litCutoff: 0, out: 0 });
+const noise = (): EngineNoise => ({
+    rumble: 0,
+    hiss: 0,
+    full: 1,
+    size: 0,
+    hissSize: 0,
+    pan: 0,
+    cutoff: 0,
+    lit: 0,
+    litPan: 0,
+    litCutoff: 0,
+    out: 0,
+});
 
 describe("hearing through the hull", () => {
     it("hears a source further across the hull quieter and duller", () => {
@@ -81,6 +93,19 @@ describe("a ship's engines", () => {
         ship.throttles = ship.throttles.map(() => 0);
         const out = engineNoise(ship, microphoneOf(ship, mic()), [], noise());
         expect(out.rumble + out.hiss).toBe(0);
+    });
+
+    it("sound the same whatever else the ship has, adding as powers", () => {
+        const ship = { ...firstShip() };
+        const engines = ship.currentStructure.engines;
+        const m = microphoneOf(ship, mic());
+        const alone = (e: number) => {
+            const out = engineNoise({ ...ship, throttles: engines.map((_, i) => (i === e ? 1 : 0)) }, m, [], noise());
+            return Math.hypot(out.rumble, out.hiss);
+        };
+        const both = engineNoise({ ...ship, throttles: engines.map((_, i) => (i < 2 ? 1 : 0)) }, m, [], noise());
+        expect(Math.hypot(both.rumble, both.hiss)).toBeCloseTo(Math.hypot(alone(0), alone(1)), 9);
+        expect(both.full).toBeGreaterThanOrEqual(Math.hypot(both.rumble, both.hiss));
     });
 
     it("light with a knock once a throttle opens, not on the frame a ship is first heard", () => {
