@@ -184,6 +184,7 @@ export class ShipSound {
         rumble: 0,
         hiss: 0,
         size: 0,
+        hissSize: 0,
         pan: 0,
         cutoff: 0,
         lit: 0,
@@ -415,7 +416,9 @@ export class ShipSound {
         const hiss = this.hiss!;
         hiss.gain.gain.setTargetAtTime(parts.hiss ? 0.08 * (1 - Math.exp(-engines.hiss)) : 0, t, FOLLOW);
         hiss.pan.pan.setTargetAtTime(engines.pan, t, FOLLOW);
-        hiss.filter.frequency.setTargetAtTime(Math.min(engines.cutoff, 1100), t, FOLLOW);
+        // A smaller thruster hisses higher, over three octaves.
+        const hissAt = 3000 * 2 ** (-3 * engines.hissSize);
+        hiss.filter.frequency.setTargetAtTime(Math.min(engines.cutoff, hissAt), t, FOLLOW);
 
         // A beam on the hull: power, not energy, is what it sizzles with.
         const power = dt > 0 ? beamEnergy / dt : 0;
@@ -603,7 +606,9 @@ export class ShipSound {
         popsHigh.frequency.value = 400;
         this.pops = this.loop(crackleNoise(ctx, 4));
         this.pops.connect(popsHigh).connect(this.popping.filter);
-        this.hiss = this.drone(this.white, "bandpass", 1100, 0.4);
+        // Gas rushing out: pink noise, softer at the top than white, unsteady.
+        this.hiss = this.drone(this.pink, "bandpass", 1100, 0.5);
+        this.crackle(this.hiss, 8, 15);
         this.sizzle = this.drone(this.white, "highpass", 3000, 0.7);
         this.vent = this.drone(this.white, "bandpass", 4000, 0.5);
         this.hum = this.drone(null, "lowpass", 900, 1);
@@ -629,7 +634,7 @@ export class ShipSound {
     }
 
     /** Noise shaking a drone's level about `rate` times a second, so it spits and crackles. */
-    private crackle(drone: Drone, rate: number): { filter: BiquadFilterNode; shake: GainNode } {
+    private crackle(drone: Drone, rate: number, depth = 2): { filter: BiquadFilterNode; shake: GainNode } {
         const ctx = this.ctx!;
         const shake = ctx.createGain();
         shake.gain.value = 0.6;
@@ -638,9 +643,9 @@ export class ShipSound {
         const filter = ctx.createBiquadFilter();
         filter.type = "lowpass";
         filter.frequency.value = rate;
-        const depth = ctx.createGain();
-        depth.gain.value = 2;
-        this.loop(this.white!).connect(filter).connect(depth).connect(shake.gain);
+        const deep = ctx.createGain();
+        deep.gain.value = depth;
+        this.loop(this.white!).connect(filter).connect(deep).connect(shake.gain);
         return { filter, shake };
     }
 
