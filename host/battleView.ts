@@ -706,7 +706,7 @@ export function battleView(
         let anchors: JumpAnchor[] | null = null;
         if (seeking >= 0 && rewind !== null) {
             // The ships being followed, from the picture last drawn, before it is replaced.
-            if (!autoFrame) anchors = jumpAnchors(camera, snapshot, canvas.width, canvas.height);
+            if (!autoFrame) anchors = jumpAnchors(camera, snapshot, canvas.width, canvas.height, picked);
             // Flashes are those kept with the checkpoint, then rebuilt across the steps re-simulated.
             const restored = rewind.seek(
                 seeking,
@@ -775,7 +775,7 @@ export function battleView(
         const tiles = strips ? laidOut : null;
         // Framed between the strips, which cover the view's edges.
         const framedWidth = canvas.width - 2 * stripsWidth(tiles);
-        moveWithVisibleShips(camera, view, simDt, canvas.width, canvas.height);
+        moveWithVisibleShips(camera, view, simDt, canvas.width, canvas.height, picked);
         if (anchors !== null) moveAcrossJump(camera, anchors, view);
         if (autoFrame) {
             // A camera still fitted fits to what is picked; one moved by hand is left where it is.

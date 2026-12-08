@@ -353,6 +353,18 @@ describe("the pace the camera keeps", () => {
         expect(camera.x).toBeGreaterThan(0);
     });
 
+    it("all but holds a picked ship still, whatever else is in shot", () => {
+        // Three ships the same size, the picked one going the other way.
+        const watched = { ...ship(0, 0, 300, 0), ship: 7 };
+        const others = [
+            { ...ship(50, 0, -300, 0), ship: 1 },
+            { ...ship(-50, 0, -300, 0), ship: 2 },
+        ];
+        const camera: Camera = { x: 0, y: 0, scale: 0.1 };
+        moveWithVisibleShips(camera, snapshotOf([watched, ...others]), 1, WIDTH, HEIGHT, [7]);
+        expect(camera.vx).toBeGreaterThan(0.8 * watched.vx);
+    });
+
     it("holds still when there is nothing in shot at all", () => {
         // Panned away: nothing to keep up with, and dividing by none of them would
         // put the camera at NaN and take the view with it. Emptiness rather than a
