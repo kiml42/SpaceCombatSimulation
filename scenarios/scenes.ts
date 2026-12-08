@@ -4,10 +4,10 @@ import { DUEL_VARIANTS, duel } from "./duel.js";
 import { LONG_RANGE_VARIANTS, longRange } from "./longRange.js";
 import { armour, ARMOUR_ATTACKERS, ARMOUR_LEVELS } from "./armour.js";
 import { swarm } from "./swarm.js";
-import { torpedoes } from "./torpedoes.js";
+import { torpedoes, torpedoesAtSwarm } from "./torpedoes.js";
 import { torpedoBoat } from "./torpedoBoat.js";
 import { DISARMERS, disarm } from "./disarm.js";
-import { BEAM_GUNSHIP, GUN_PLATFORM, KKV, SHAPED_TORPEDO, TORPEDO } from "./blueprints.js";
+import { BEAM_GUNSHIP, GUN_PLATFORM, KKV, LATERAL_TORPEDO, SHAPED_TORPEDO, TORPEDO } from "./blueprints.js";
 import { starWars } from "./starWars.js";
 import { standoff } from "./standoff.js";
 import { column } from "./column.js";
@@ -80,7 +80,9 @@ export const SCENES: readonly Scene[] = [
     {
         name: "Torpedoes",
         // Each torpedo against the Beam Gunship, as in a real battle, then against the Gun Platform, whose guns
-        // cannot follow them, to see what each does when it gets there.
+        // cannot follow them, to see what each does when it gets there; then the Torpedo against a swarm of
+        // Dinkies, ahead and sideways, to see whether a warhead going off beside fighters does better than one aimed
+        // where it is going.
         variants: [
             "KKVs, Beam Gunship",
             "Torpedoes, Beam Gunship",
@@ -88,10 +90,19 @@ export const SCENES: readonly Scene[] = [
             "KKVs, Gun Platform",
             "Torpedoes, Gun Platform",
             "Shaped Torpedoes, Gun Platform",
+            "Torpedoes, Dinky swarm",
+            "Lateral Torpedoes, Dinky swarm",
         ],
         create: (variant = 0) =>
             lit(
-                torpedoes(SCENE_SEED, undefined, variant < 3 ? BEAM_GUNSHIP : GUN_PLATFORM, [KKV, TORPEDO, SHAPED_TORPEDO][variant % 3]),
+                variant >= 6
+                    ? torpedoesAtSwarm(SCENE_SEED, undefined, variant === 6 ? TORPEDO : LATERAL_TORPEDO)
+                    : torpedoes(
+                          SCENE_SEED,
+                          undefined,
+                          variant < 3 ? BEAM_GUNSHIP : GUN_PLATFORM,
+                          [KKV, TORPEDO, SHAPED_TORPEDO][variant % 3],
+                      ),
                 LIGHTS.violet,
             ),
     },

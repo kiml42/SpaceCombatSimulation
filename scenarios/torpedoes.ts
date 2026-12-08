@@ -1,41 +1,68 @@
-import { compileBlueprint, math, type Blueprint } from "../sim/index.js";
+import { compileBlueprint, math, type Blueprint, type Ships, type World } from "../sim/index.js";
 import { type Battle } from "./types.js";
 import { CROSSING, makeBattle } from "./battle.js";
-import { BEAM_GUNSHIP, KKV } from "./blueprints.js";
+import { BEAM_GUNSHIP, DINKY, KKV } from "./blueprints.js";
 import { Rng } from "../sim/rng.js";
 
 /**
- * A salvo of torpedoes against a gunship.
+ * A salvo of torpedoes against a gunship, or against a swarm of fighters.
  *
  * A torpedo is a fighter with no weapons and a doctrine that rams from any
- * range, so nothing here is ordered: each picks the gunship and commits to
+ * range, so nothing here is ordered: each picks a target and commits to
  * hitting it. The beam gunship's turrets reach the weapons layer the torpedoes
  * fly in, and across seeds shoot down about half the salvo before it arrives.
  */
-/** How far off the gunship the salvo is launched, metres. */
+/** How far off the target the salvo is launched, metres. */
 const LAUNCH_RANGE = 1500;
 
 export function torpedoes(seed = 20260905, count = 12, target: Blueprint = BEAM_GUNSHIP, launched: Blueprint = KKV): Battle {
     return makeBattle({ seed }, (ships, world) => {
-        const torpedo = compileBlueprint(launched);
         ships.spawn(world, { design: compileBlueprint(target), ...CROSSING.east, team: 1 });
+        launch(ships, world, new Rng(seed), launched, count);
+    });
+}
 
+/** The salvo against Dinkies spread across `SWARM_RADIUS`, where `torpedoes` puts its gunship. */
+export function torpedoesAtSwarm(seed = 20260905, count = 12, launched: Blueprint = KKV, fighters = 20): Battle {
+    return makeBattle({ seed }, (ships, world) => {
         const rng = new Rng(seed);
-        const randomRadius = 400;
-        // Launched together from a point this far off the gunship's beam, moving with it.
-        const launchX = CROSSING.east.x - LAUNCH_RANGE;
-        for (let i = 0; i < count; i++) {
+        launch(ships, world, rng, launched, count);
+        const dinky = compileBlueprint(DINKY);
+        for (let i = 0; i < fighters; i++) {
             const angle = rng.nextRange(0, 2 * math.PI);
-            const radius = math.sqrt(rng.nextRange(0, 1)) * randomRadius;
+            const radius = math.sqrt(rng.nextRange(0, 1)) * SWARM_RADIUS;
             ships.spawn(world, {
-                design: torpedo,
-                x: launchX + radius * math.cos(angle),
+                design: dinky,
+                x: CROSSING.east.x + radius * math.cos(angle),
                 y: CROSSING.east.y + radius * math.sin(angle),
-                angle: 0,
-                vx: CROSSING.east.vx + rng.nextRange(-10, 10),
-                vy: CROSSING.east.vy + rng.nextRange(-10, 10),
-                team: 0,
+                angle: rng.nextRange(0, 2 * math.PI),
+                vx: CROSSING.east.vx + rng.nextRange(-20, 20),
+                vy: CROSSING.east.vy + rng.nextRange(-20, 20),
+                team: 1,
             });
         }
     });
+}
+
+/** How widely the swarm is spread, metres. */
+const SWARM_RADIUS = 400;
+
+/** Launches the salvo together from a point `LAUNCH_RANGE` off the target's beam, moving with it. */
+function launch(ships: Ships, world: World, rng: Rng, launched: Blueprint, count: number): void {
+    const torpedo = compileBlueprint(launched);
+    const randomRadius = 400;
+    const launchX = CROSSING.east.x - LAUNCH_RANGE;
+    for (let i = 0; i < count; i++) {
+        const angle = rng.nextRange(0, 2 * math.PI);
+        const radius = math.sqrt(rng.nextRange(0, 1)) * randomRadius;
+        ships.spawn(world, {
+            design: torpedo,
+            x: launchX + radius * math.cos(angle),
+            y: CROSSING.east.y + radius * math.sin(angle),
+            angle: 0,
+            vx: CROSSING.east.vx + rng.nextRange(-10, 10),
+            vy: CROSSING.east.vy + rng.nextRange(-10, 10),
+            team: 0,
+        });
+    }
 }

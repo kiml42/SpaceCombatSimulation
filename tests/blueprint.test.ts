@@ -499,6 +499,7 @@ const FLEET: readonly BlueprintName[] = [
     "kkv",
     "torpedo",
     "shapedTorpedo",
+    "lateralTorpedo",
     "torpedoBoat",
     "broadside",
     "scavenger",
