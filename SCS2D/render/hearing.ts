@@ -69,7 +69,7 @@ export const HALF_LOUD_DISTANCE = 8;
 /** The brightest a source right at the microphone is heard, Hz. */
 const NEAR_CUTOFF = 12000;
 /** Metres of hull over which that brightness halves. */
-const HALF_BRIGHT_DISTANCE = 4;
+const HALF_BRIGHT_DISTANCE = 8;
 /** The dullest anything is heard, Hz. */
 const FAR_CUTOFF = 300;
 
@@ -118,7 +118,7 @@ export function hear(mic: Microphone, x: number, y: number, loudness: number, ou
     const distance = Math.sqrt(dx * dx + dy * dy);
     // Spreading over a plate rather than through a room: it falls with the root of the distance.
     out.gain = loudness / Math.sqrt(1 + (3 * distance) / HALF_LOUD_DISTANCE);
-    out.cutoff = Math.max(FAR_CUTOFF, NEAR_CUTOFF / (1 + distance / HALF_BRIGHT_DISTANCE));
+    out.cutoff = Math.max(FAR_CUTOFF, NEAR_CUTOFF / Math.sqrt(1 + (3 * distance) / HALF_BRIGHT_DISTANCE));
     // Never wholly to one side: the hull rings everywhere at once.
     out.pan = 0.8 * Math.max(-1, Math.min(1, (dx * mic.rightX + dy * mic.rightY) / mic.span));
     return out;
