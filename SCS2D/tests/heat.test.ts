@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { glowShare, roundBrightness, roundTemperature, subPixelFade } from "../render/heat.js";
+import { glowOpacity, glowShare, roundBrightness, roundTemperature, subPixelFade } from "../render/heat.js";
 
 /** How hot a round is drawn, and how brightly that shows. */
 describe("roundTemperature", () => {
@@ -36,12 +36,20 @@ describe("roundBrightness", () => {
 });
 
 describe("glowShare", () => {
-    it("is none unless overexposed, and grows to all of it", () => {
-        expect(glowShare(0.9)).toBe(0);
-        expect(glowShare(1)).toBe(0);
-        expect(glowShare(3)).toBeGreaterThan(0);
+    it("is some for every round, and grows to all of it once overexposed", () => {
+        expect(glowShare(0.1)).toBeGreaterThan(0);
+        expect(glowShare(0.1)).toBe(glowShare(1));
+        expect(glowShare(3)).toBeGreaterThan(glowShare(1));
         expect(glowShare(3)).toBeLessThan(glowShare(6));
         expect(glowShare(1000)).toBe(1);
+    });
+});
+
+describe("glowOpacity", () => {
+    it("goes with brightness, so it keeps the rounds in order, up to full", () => {
+        expect(glowOpacity(0)).toBe(0);
+        expect(glowOpacity(0.2)).toBeCloseTo(2 * glowOpacity(0.1));
+        expect(glowOpacity(10)).toBe(1);
     });
 });
 

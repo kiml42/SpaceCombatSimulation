@@ -114,7 +114,7 @@ import { SOOT, SOOT_ALPHA, turretWearLie, turretWearTransform, wearLevel, wearSe
 
 export { teamColour } from "./teams.js";
 import { beamAlpha, BEAM_GLOW_ALPHA, flooredFade, legibleWidth, plumeAlpha, tracerAlpha } from "./strokes.js";
-import { glowShare, roundBrightness, roundTemperature, subPixelFade } from "./heat.js";
+import { glowOpacity, glowShare, roundBrightness, roundTemperature, subPixelFade } from "./heat.js";
 import { flashExtent, flashFade, flashPosition, muzzleWedge, type Flashes } from "./flashes.js";
 import { clipToStart, exposureEnds, flashSamples, shutterWeight, shutterWeightSince } from "./exposure.js";
 import { flameSprite, rgba, SHARDS, sprite, WEDGE_HEADROOM, WEDGE_STEPS, wedgeBox, wedgeSprite } from "./sprites.js";
@@ -242,11 +242,12 @@ const BEAM = "#3df72c";
 const BEAM_GLOW = "#a8f132";
 
 /**
- * Width of a round's halo at its widest, in calibres. Only an overexposed round
- * has one, narrower the less it is overexposed (`glowShare`). Proportional to
- * the round, so close up a heavy round's is large and a light one's small.
+ * Width of a round's halo at its widest, in calibres: every round has one,
+ * as bright as the round (`glowOpacity`), widest once overexposed (`glowShare`).
+ * Proportional to the round, so close up a heavy round's is large and a light
+ * one's small.
  */
-const GLOW_CALIBRES = 7;
+const GLOW_CALIBRES = 9;
 
 /**
  * Smallest widths anything is drawn at on screen, in pixels.
@@ -260,7 +261,7 @@ const GLOW_CALIBRES = 7;
  * The glow's floor is for a round's widest halo, so that an overexposed round
  * far out still shows one around it.
  */
-const MIN_GLOW_PX = 5;
+const MIN_GLOW_PX = 6;
 /** A beam's halo, in its widths, and its floor on screen: kept apart from a tracer's. */
 const BEAM_GLOW_WIDTHS = 5;
 /** How far a beam's glow reaches to either side, as a share of `BEAM_GLOW_WIDTHS` of it: past the half, as it fades out to its edge. */
@@ -5196,10 +5197,10 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, snapshot: Snapshot, came
                 );
                 const brightness = roundBrightness(temperature, SHELL_CALIBRES * calibre, travel, calibre * camera.scale);
                 if (glowPass) {
-                    const glow = glowShare(brightness);
-                    if (glow <= 0) continue;
-                    width = legibleWidth(GLOW_CALIBRES * calibre, MIN_GLOW_PX, camera.scale) * glow;
-                    ctx.globalAlpha = fade;
+                    const opacity = glowOpacity(brightness);
+                    if (opacity < MIN_ROUND_BRIGHTNESS) continue;
+                    width = legibleWidth(GLOW_CALIBRES * calibre, MIN_GLOW_PX, camera.scale) * glowShare(brightness);
+                    ctx.globalAlpha = opacity * fade;
                 } else {
                     if (brightness < MIN_ROUND_BRIGHTNESS) continue;
                     width = legibleWidth(calibre, MIN_ROUND_PX, camera.scale);

@@ -53,11 +53,23 @@ export function roundBrightness(temperature: number, length: number, travel: num
 /** The brightness at which a round's glow is at its widest. */
 const FULL_GLOW_BRIGHTNESS = 10;
 
-/** How much of its widest glow a round of `brightness` has: none unless it is overexposed, growing as it is more so. */
+/** The share of its widest glow every round has, before it is overexposed. */
+const LEAST_GLOW = 0.5;
+
+/** How much of its widest glow a round of `brightness` has: `LEAST_GLOW` until it is overexposed, then growing as it is more so. */
 export function glowShare(brightness: number): number {
-    if (!(brightness > 1)) return 0;
+    if (!(brightness > 1)) return LEAST_GLOW;
     const share = Math.log(brightness) / Math.log(FULL_GLOW_BRIGHTNESS);
-    return share >= 1 ? 1 : Math.sqrt(share);
+    return LEAST_GLOW + (1 - LEAST_GLOW) * (share >= 1 ? 1 : Math.sqrt(share));
+}
+
+/** How much brighter a round's glow is drawn than its core, so a faint round is easier to see without being drawn any wider. */
+const GLOW_GAIN = 2;
+
+/** How opaque a round's glow is: in proportion to its brightness, so it keeps the rounds in order, and full once it is overexposed enough. */
+export function glowOpacity(brightness: number): number {
+    const alpha = GLOW_GAIN * brightness;
+    return alpha < 1 ? (alpha > 0 ? alpha : 0) : 1;
 }
 
 /** How much a light drawn `floor` across rather than its true `size`, which is smaller, is dimmed to keep its light the same: by area. */
