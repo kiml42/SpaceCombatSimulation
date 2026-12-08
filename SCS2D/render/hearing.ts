@@ -36,6 +36,7 @@ import {
 export const SOUND_PARTS = [
     { part: "valve", group: "Engines", label: "Valves: a throttle opening from shut, or shutting", ready: true },
     { part: "roar", group: "Engines", label: "Roar of the big engines", ready: true },
+    { part: "crackle", group: "Engines", label: "Crackle of the big engines", ready: true },
     { part: "hiss", group: "Engines", label: "Hiss of the small thrusters", ready: true },
     { part: "gun", group: "Firing", label: "Guns: by calibre and muzzle speed", ready: true },
     { part: "rail", group: "Firing", label: "Rail guns: by calibre and muzzle speed", ready: true },
