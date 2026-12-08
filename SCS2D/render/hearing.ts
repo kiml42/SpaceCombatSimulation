@@ -261,6 +261,7 @@ export function engineNoise(ship: ShipView, mic: Microphone, was: number[], out:
     let weight = 0;
     let loudestLit = 0;
     let biggest = 0;
+    let roaring = 0;
     for (const engine of engines) biggest = Math.max(biggest, engine.maxThrust);
     for (let e = 0; e < engines.length; e++) {
         const engine = engines[e]!;
@@ -288,13 +289,15 @@ export function engineNoise(ship: ShipView, mic: Microphone, was: number[], out:
         const main = decade(engine.maxThrust / biggest, THRUSTER_SHARE, 1);
         out.rumble += g * main;
         out.hiss += g * (1 - main);
-        out.size += g * size;
+        // How big what roars is: the thrusters' hiss has its own pitch.
+        out.size += g * main * size;
+        roaring += g * main;
         out.pan += g * heard.pan;
         out.cutoff += g * heard.cutoff;
         weight += g;
     }
     if (weight > 0) {
-        out.size /= weight;
+        out.size = roaring > 0 ? out.size / roaring : 0;
         out.pan /= weight;
         out.cutoff /= weight;
     } else {
