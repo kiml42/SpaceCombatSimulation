@@ -72,18 +72,18 @@ export const GOLDEN: Record<ScenarioName, string> = {
     superSwarm: "c7f55b57",
     // ships=7 inFlight=0 p.fired=0 p.hits=1197 b.fired=6 b.hits=927 contacts=109 bumps=1 rams=0 crashes=2 crippledCrashes=0 severed=2 culled=0 scrap=25.8t · 110.6 µs/step
     torpedoes: "34f7ea83",
-    // ships=9 inFlight=0 p.fired=0 p.hits=403 b.fired=5 b.hits=61 contacts=262 bumps=0 rams=0 crashes=3 crippledCrashes=1 severed=2 culled=0 scrap=35.2t · 115.5 µs/step
-    torpedoesWarhead: "26e1d901",
+    // ships=10 inFlight=0 p.fired=0 p.hits=271 b.fired=5 b.hits=141 contacts=101 bumps=1 rams=0 crashes=2 crippledCrashes=1 severed=2 culled=0 scrap=36.1t · 95.8 µs/step
+    torpedoesWarhead: "1cd6b133",
     // ships=10 inFlight=0 p.fired=0 p.hits=387 b.fired=7 b.hits=275 contacts=59 bumps=0 rams=0 crashes=2 crippledCrashes=2 severed=1 culled=0 scrap=18.6t · 103.2 µs/step
     torpedoesShaped: "74952338",
     // ships=5 inFlight=0 p.fired=3 p.hits=124 b.fired=0 b.hits=0 contacts=21 bumps=0 rams=2 crashes=2 crippledCrashes=0 severed=1 culled=0 scrap=56.2t · 91.3 µs/step
     torpedoesGunPlatform: "2622d0a9",
-    // ships=5 inFlight=0 p.fired=2 p.hits=372 b.fired=0 b.hits=0 contacts=10 bumps=0 rams=1 crashes=1 crippledCrashes=0 severed=0 culled=0 scrap=62.8t · 108.8 µs/step
-    torpedoesWarheadGunPlatform: "6bd50dbc",
+    // ships=2 inFlight=0 p.fired=2 p.hits=298 b.fired=0 b.hits=0 contacts=17 bumps=0 rams=0 crashes=2 crippledCrashes=0 severed=1 culled=0 scrap=72.0t · 79.8 µs/step
+    torpedoesWarheadGunPlatform: "ea994f49",
     // ships=8 inFlight=0 p.fired=2 p.hits=277 b.fired=0 b.hits=0 contacts=230 bumps=0 rams=0 crashes=1 crippledCrashes=0 severed=1 culled=0 scrap=37.7t · 100.9 µs/step
     torpedoesShapedGunPlatform: "1a8dd682",
-    // ships=8 inFlight=0 p.fired=16 p.hits=165 b.fired=0 b.hits=0 contacts=61 bumps=0 rams=0 crashes=1 crippledCrashes=0 severed=1 culled=0 scrap=16.7t · 182.9 µs/step
-    torpedoBoatTorpedoes: "61cd1cfa",
+    // ships=8 inFlight=0 p.fired=19 p.hits=82 b.fired=0 b.hits=0 contacts=1 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=8.9t · 135.2 µs/step
+    torpedoBoatTorpedoes: "eb69558d",
     // ships=6 inFlight=25 p.fired=134 p.hits=267 b.fired=0 b.hits=0 contacts=310 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=2 culled=0 scrap=53.0t · 91.8 µs/step
     disarm: "abaff790",
     // ships=3 inFlight=0 p.fired=28 p.hits=34 b.fired=52 b.hits=2569 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=36.2t · 90.1 µs/step
