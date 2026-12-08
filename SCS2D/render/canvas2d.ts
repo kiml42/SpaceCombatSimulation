@@ -4557,7 +4557,10 @@ function drawFlashes(ctx: CanvasRenderingContext2D, snapshot: Snapshot, flashes:
         const core = sprite(kind === IMPACT_BURST || kind === IMPACT_MUZZLE ? "halo" : "hot", coreColour);
         const boost = kind === IMPACT_BURST ? BURST_BRIGHTNESS : 1;
         if (core === null) continue;
-        const age = flashes.age[i]!;
+        // A shell bursts at some moment in the step, recorded at its end: taken
+        // as half a step before, so on that frame the burst starts from the
+        // middle of the shell's last streak and widens along it.
+        const age = flashes.age[i]! + (kind === IMPACT_BURST && dt > 0 ? dt / 2 : 0);
         const lifetime = flashes.lifetime[i]!;
         // Ending now, as a round's does, and from its birth if that was later:
         // before it there is nothing to see, as a fragment has no streak from
