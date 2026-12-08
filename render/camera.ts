@@ -171,6 +171,15 @@ function matchedPace(out: number): number {
  *
  * Fixed at module scope so a frame allocates nothing.
  */
+/**
+ * How many times harder a picked ship pulls on the camera's pace than one of
+ * the same size that is not picked. Picking a ship says it is the one being
+ * watched, so the camera should all but hold it still, letting the rest drift.
+ */
+export const PICKED_WEIGHT = 20;
+
+const NONE_PICKED: readonly number[] = [];
+
 const FOLLOW_ORDER: readonly ((ship: ShipView) => boolean)[] = [
     (ship) => !isHulk(ship),
     (ship) => isHulk(ship) && !isWreckage(ship),
@@ -194,6 +203,10 @@ const FOLLOW_ORDER: readonly ((ship: ShipView) => boolean)[] = [
  * that averaged them evenly would be steered by whichever side brought the
  * most fighters.
  *
+ * **Picked ships pull far harder still**, by `PICKED_WEIGHT`, so the camera
+ * keeps pace with what the viewer chose to watch. `picked` holds their ship
+ * indices, as `ShipView.ship` gives them.
+ *
  * **And ships near the middle pull harder than ships near the edge — which is
  * a statement about pace, not only about the average.** The attenuated
  * velocities are divided by the *unattenuated* weights, so holding back is
@@ -210,7 +223,14 @@ const FOLLOW_ORDER: readonly ((ship: ShipView) => boolean)[] = [
  * The pace is left in `camera.vx`/`vy` even when `dt` is zero, so a paused
  * picture is drawn as if it were still moving.
  */
-export function moveWithVisibleShips(camera: Camera, snapshot: Snapshot, dt: number, widthPx: number, heightPx: number): void {
+export function moveWithVisibleShips(
+    camera: Camera,
+    snapshot: Snapshot,
+    dt: number,
+    widthPx: number,
+    heightPx: number,
+    picked: readonly number[] = NONE_PICKED,
+): void {
     camera.vx = 0;
     camera.vy = 0;
     if (snapshot.shipCount === 0) return;
@@ -226,7 +246,7 @@ export function moveWithVisibleShips(camera: Camera, snapshot: Snapshot, dt: num
     // the viewer has deliberately left behind, and rather than dividing by none
     // of them, which would put the camera at NaN and take the view with it.
     for (const worthFollowing of FOLLOW_ORDER) {
-        if (keepPaceWith(camera, snapshot, dt, halfWidth, halfHeight, worthFollowing)) break;
+        if (keepPaceWith(camera, snapshot, dt, halfWidth, halfHeight, worthFollowing, picked)) break;
     }
     if (dt > 0) {
         camera.x += camera.vx * dt;
@@ -246,12 +266,13 @@ function keepPaceWith(
     halfWidth: number,
     halfHeight: number,
     worthFollowing: (ship: ShipView) => boolean,
+    picked: readonly number[],
 ): boolean {
     let vx = 0;
     let vy = 0;
     // Unattenuated on purpose: see the note on pace above.
     let weight = 0;
-    weighInShot(camera, snapshot, dt, halfWidth, halfHeight, worthFollowing, (ship, pace, r) => {
+    weighInShot(camera, snapshot, dt, halfWidth, halfHeight, worthFollowing, picked, (ship, pace, r) => {
         vx += ship.vx * r * pace;
         vy += ship.vy * r * pace;
         weight += r;
@@ -277,13 +298,19 @@ export interface JumpAnchor {
  * The ships to carry the camera with across a jump in time — a seek, or a
  * step back — as `moveWithVisibleShips` would pick them, taken before it.
  */
-export function jumpAnchors(camera: Camera, snapshot: Snapshot, widthPx: number, heightPx: number): JumpAnchor[] {
+export function jumpAnchors(
+    camera: Camera,
+    snapshot: Snapshot,
+    widthPx: number,
+    heightPx: number,
+    picked: readonly number[] = NONE_PICKED,
+): JumpAnchor[] {
     const anchors: JumpAnchor[] = [];
     if (!(camera.scale > 0) || !(widthPx > 0) || !(heightPx > 0)) return anchors;
     const halfWidth = widthPx / (2 * camera.scale);
     const halfHeight = heightPx / (2 * camera.scale);
     for (const worthFollowing of FOLLOW_ORDER) {
-        weighInShot(camera, snapshot, 0, halfWidth, halfHeight, worthFollowing, (ship, pace, weight) => {
+        weighInShot(camera, snapshot, 0, halfWidth, halfHeight, worthFollowing, picked, (ship, pace, weight) => {
             anchors.push({ team: ship.team, serial: ship.serial, x: ship.x, y: ship.y, pace, weight });
         });
         if (anchors.length > 0) break;
@@ -333,6 +360,7 @@ function weighInShot(
     halfWidth: number,
     halfHeight: number,
     worthFollowing: (ship: ShipView) => boolean,
+    picked: readonly number[],
     visit: (ship: ShipView, pace: number, weight: number) => void,
 ): void {
     for (let i = 0; i < snapshot.shipCount; i++) {
@@ -361,7 +389,8 @@ function weighInShot(
         // The bounding radius is generous for a long thin hull, so this errs
         // towards holding a big ship still, which is the forgiving direction.
         const out = min(1, max(max(0, outX - r) / halfWidth, max(0, outY - r) / halfHeight));
-        visit(ship, matchedPace(out), r);
+        const isPicked = ship.ship !== undefined && picked.includes(ship.ship);
+        visit(ship, matchedPace(out), isPicked ? r * PICKED_WEIGHT : r);
     }
 }
 
