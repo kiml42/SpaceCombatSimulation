@@ -6,7 +6,8 @@ A planar, physics-driven fleet-tactics game with deep ship design, built in Type
 in [ROADMAP.md](ROADMAP.md), and why things ended up as they are is in [DECISIONS.md](DECISIONS.md). This
 file is only about getting it running.
 
-It replaces a 2017–2021 Unity 3D prototype, which is no longer in the tree: DESIGN.md §10 says where to find it.
+It replaces a 2017–2021 Unity 3D prototype, now in its own repository:
+[SpaceCombatSimulationUnity](https://github.com/kiml42/SpaceCombatSimulationUnity).
 
 ## Playing it without a checkout
 
