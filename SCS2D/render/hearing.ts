@@ -230,6 +230,8 @@ export interface EngineNoise {
     hiss: number;
     /** Weighted size of what is burning, 0 to 1, by thrust from `SMALLEST_THRUST` to `BIGGEST_THRUST`. */
     size: number;
+    /** The same for what hisses. */
+    hissSize: number;
     pan: number;
     cutoff: number;
     /** Total loudness of engines lit and put out this frame, and where the loudest was. */
@@ -260,6 +262,7 @@ export function engineNoise(ship: ShipView, mic: Microphone, was: number[], out:
     out.rumble = 0;
     out.hiss = 0;
     out.size = 0;
+    out.hissSize = 0;
     out.pan = 0;
     out.cutoff = 0;
     out.lit = 0;
@@ -270,6 +273,7 @@ export function engineNoise(ship: ShipView, mic: Microphone, was: number[], out:
     let loudestLit = 0;
     let biggest = 0;
     let roaring = 0;
+    let hissing = 0;
     for (const engine of engines) biggest = Math.max(biggest, engine.maxThrust);
     for (let e = 0; e < engines.length; e++) {
         const engine = engines[e]!;
@@ -297,15 +301,18 @@ export function engineNoise(ship: ShipView, mic: Microphone, was: number[], out:
         const main = decade(engine.maxThrust / biggest, THRUSTER_SHARE, 1);
         out.rumble += g * main;
         out.hiss += g * (1 - main);
-        // How big what roars is: the thrusters' hiss has its own pitch.
+        // How big what roars, and what hisses.
         out.size += g * main * size;
         roaring += g * main;
+        out.hissSize += g * (1 - main) * size;
+        hissing += g * (1 - main);
         out.pan += g * heard.pan;
         out.cutoff += g * heard.cutoff;
         weight += g;
     }
     if (weight > 0) {
         out.size = roaring > 0 ? out.size / roaring : 0;
+        out.hissSize = hissing > 0 ? out.hissSize / hissing : 0;
         out.pan /= weight;
         out.cutoff /= weight;
     } else {

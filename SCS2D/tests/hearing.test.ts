@@ -28,7 +28,7 @@ function firstShip(): ShipView {
 
 const mic = (): Microphone => ({ x: 0, y: 0, rightX: 0, rightY: -1, span: 10 });
 const heard = (): Heard => ({ gain: 0, cutoff: 0, pan: 0 });
-const noise = (): EngineNoise => ({ rumble: 0, hiss: 0, size: 0, pan: 0, cutoff: 0, lit: 0, litPan: 0, litCutoff: 0, out: 0 });
+const noise = (): EngineNoise => ({ rumble: 0, hiss: 0, size: 0, hissSize: 0, pan: 0, cutoff: 0, lit: 0, litPan: 0, litCutoff: 0, out: 0 });
 
 describe("hearing through the hull", () => {
     it("hears a source further across the hull quieter and duller", () => {
