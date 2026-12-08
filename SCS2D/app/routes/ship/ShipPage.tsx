@@ -85,6 +85,7 @@ const KEYS: readonly KeyRow[] = [
     { keys: "Scroll", does: "Zoom" },
     { keys: "F", does: "Fit the ship in view" },
     { keys: "A", does: "Cycle the arcs drawn" },
+    { keys: "M", does: "Turn sound on or off: the selected engine or gun as heard on the hull, from its core" },
     { keys: "Delete or Backspace", does: "Remove what is selected" },
     { keys: "Escape", does: "Select nothing" },
     { keys: "Ctrl+Z, Ctrl+Shift+Z", does: "Undo, redo" },

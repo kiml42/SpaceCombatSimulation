@@ -60,7 +60,7 @@ import { DEFAULT_LIGHT } from "../render/light.js";
 import { sidesOf, STOCK, teamName, withSides, type Sides } from "../render/teams.js";
 import { canvasAt, fromMiddle, layerUnder, worldAt as worldUnder, type LayerView } from "../render/layerView.js";
 import { loadView, saveView, type ViewSettings } from "./viewSettings.js";
-import { ShipSound } from "./shipSound.js";
+import { ShipSound, SOUND_KEY } from "./shipSound.js";
 import type { SoundParts } from "../render/hearing.js";
 
 /**
@@ -95,8 +95,6 @@ const VERB_KEYS: Readonly<Record<string, Verb>> = {
 const STOP_KEY = "s";
 /** Picks the whole side of the selection, or the first side. */
 const SIDE_KEY = "a";
-/** Turns the sound on or off. */
-const SOUND_KEY = "m";
 const BOX_COLOUR = "#9fb4cc";
 
 /** The ship drawn as a body, or null. */

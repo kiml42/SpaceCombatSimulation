@@ -36,6 +36,7 @@ import {
     type InstancePose,
 } from "./edit.js";
 import { Demonstration } from "./demonstrate.js";
+import { ShipSound, SOUND_KEY } from "../host/shipSound.js";
 import {
     attackBearingAt,
     drawOverlay,
@@ -264,6 +265,9 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     const anglesNow = (): number[] => drawnAngles(doc.view.modules, (i) => doc.covers(i));
     const snapshot = new Snapshot();
     const demonstration = new Demonstration();
+    // The selected engine or gun heard as a battle's picked ship would hear it, on the same setting (`M`).
+    const sound = new ShipSound();
+    let soundTime = 0;
     let fitPending = true;
     let arcs: Arcs = "trigger";
     // Off until asked for: nothing opens the editor to refit a ship yet.
@@ -568,6 +572,10 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         lastFrame = now;
         demonstration.step(design, doc.selectedModules(), dt, attackAim);
         render();
+        soundTime += dt;
+        for (const t of demonstration.fired) sound.hearShot(t, design.turrets[t]?.gun.muzzleEnergy ?? 0, soundTime);
+        demonstration.fired.length = 0;
+        sound.frame(snapshot, snapshot.ships[0] ?? null, 1, dt > 0 && demonstration.running, soundTime);
         if (demonstration.running) requestFrame();
         else lastFrame = 0;
     };
@@ -966,6 +974,9 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         } else if (event.key.toLowerCase() === ARCS_KEY && !event.ctrlKey && !event.metaKey) {
             cycleArcs();
             hooks.viewChanged?.();
+        } else if (event.key.toLowerCase() === SOUND_KEY && !event.ctrlKey && !event.metaKey) {
+            sound.setEnabled(!sound.enabled);
+            requestFrame();
         } else if (event.key === "Delete" || event.key === "Backspace") {
             if (doc.selection === null) return;
             event.preventDefault();
@@ -1030,6 +1041,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             canvas.removeEventListener("pointerleave", pointerLeave);
             canvas.removeEventListener("wheel", wheel);
             window.removeEventListener("keydown", keyDown);
+            sound.dispose();
             resized.disconnect();
             stacked.remove();
         },
