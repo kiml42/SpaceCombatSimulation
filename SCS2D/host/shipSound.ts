@@ -55,6 +55,8 @@ const INAUDIBLE = 0.002;
 const STORAGE_KEY = "scs2d.sound";
 /** Where the parts turned off are kept. */
 const PARTS_KEY = "scs2d.soundParts";
+/** How fast the engines' roar comes up to full as more and bigger engines burn. */
+const ROAR_SATURATION = 1.5;
 /** How loud a valve is beside everything else: real, but nothing a player is listening for. */
 const VALVE_GAIN = 0.25;
 /** The most footfalls of the robots heard a frame. */
@@ -127,8 +129,7 @@ export class ShipSound {
     private rumble: Drone | null = null;
     private rumbleLow: BiquadFilterNode | null = null;
     private flutter: GainNode | null = null;
-    private whine: OscillatorNode | null = null;
-    private whineGain: GainNode | null = null;
+    private roar: Drone | null = null;
     private hiss: Drone | null = null;
     private sizzle: Drone | null = null;
     private vent: Drone | null = null;
@@ -356,21 +357,19 @@ export class ShipSound {
         const t = ctx.currentTime;
         const rumble = this.rumble!;
         // Many engines together saturate rather than add up without end.
-        const level = parts.roar ? 1 - Math.exp(-engines.rumble) : 0;
-        rumble.gain.gain.setTargetAtTime(0.3 * level, t, FOLLOW);
-        this.flutter!.gain.setTargetAtTime(0.15 * level, t, FOLLOW);
+        const level = parts.roar ? 1 - Math.exp(-ROAR_SATURATION * engines.rumble) : 0;
+        // Bigger engines roar lower; further ones duller.
+        const big = engines.size;
+        rumble.gain.gain.setTargetAtTime(0.2 * level, t, FOLLOW);
+        this.flutter!.gain.setTargetAtTime(0.2 * level, t, FOLLOW);
         rumble.pan.pan.setTargetAtTime(engines.pan, t, FOLLOW);
-        // Bigger engines rumble lower; further ones duller.
-        rumble.filter.frequency.setTargetAtTime(Math.min(engines.cutoff, 260 - 190 * engines.size), t, FOLLOW);
-        this.rumbleLow!.frequency.setTargetAtTime(30 + 50 * (1 - engines.size), t, FOLLOW);
-        // The pumps spin up with the burn, never quite steadily.
-        const spin = (0.7 + 0.3 * level) * (1 + 0.01 * (Math.random() - 0.5));
-        this.whine!.frequency.setTargetAtTime((700 + 1800 * (1 - engines.size)) * spin, t, 0.3);
-        this.whineGain!.gain.setTargetAtTime(0.006 * level * engines.size, t, 0.2);
+        rumble.filter.frequency.setTargetAtTime(Math.min(engines.cutoff, 90 + 120 * (1 - big)), t, FOLLOW);
+        this.rumbleLow!.frequency.setTargetAtTime(40 + 60 * (1 - big), t, FOLLOW);
+        this.follow(this.roar!, 1.2 * level, engines.pan, Math.min(engines.cutoff, 200 + 500 * (1 - big)), FOLLOW);
         const hiss = this.hiss!;
-        hiss.gain.gain.setTargetAtTime(parts.hiss ? 0.12 * (1 - Math.exp(-engines.hiss)) : 0, t, FOLLOW);
+        hiss.gain.gain.setTargetAtTime(parts.hiss ? 0.08 * (1 - Math.exp(-engines.hiss)) : 0, t, FOLLOW);
         hiss.pan.pan.setTargetAtTime(engines.pan, t, FOLLOW);
-        hiss.filter.frequency.setTargetAtTime(Math.min(engines.cutoff, 2500), t, FOLLOW);
+        hiss.filter.frequency.setTargetAtTime(Math.min(engines.cutoff, 1100), t, FOLLOW);
 
         // A beam on the hull: power, not energy, is what it sizzles with.
         const power = dt > 0 ? beamEnergy / dt : 0;
@@ -487,10 +486,20 @@ export class ShipSound {
 
     private silence(): void {
         const t = this.ctx!.currentTime;
-        for (const drone of [this.rumble, this.hiss, this.sizzle, this.vent, this.hum, this.jet, this.scorch, this.weld, this.padHum])
+        for (const drone of [
+            this.rumble,
+            this.roar,
+            this.hiss,
+            this.sizzle,
+            this.vent,
+            this.hum,
+            this.jet,
+            this.scorch,
+            this.weld,
+            this.padHum,
+        ])
             drone?.gain.gain.setTargetAtTime(0, t, 0.05);
         this.flutter?.gain.setTargetAtTime(0, t, 0.05);
-        this.whineGain?.gain.setTargetAtTime(0, t, 0.05);
     }
 
     private build(): void {
@@ -514,7 +523,8 @@ export class ShipSound {
         wet.gain.value = 0.45;
         this.bus.connect(this.reverb).connect(wet).connect(compressor);
 
-        // Engines: a low rumble that flutters as the burn does, a pump's whine, and small thrusters' hiss.
+        // Engines: a deep rumble that surges as the burn does, a broad rough
+        // roar above it, and the small thrusters' hiss. No tone: a burn is noise.
         this.rumble = this.drone(this.brown, "lowpass", 150, 0.7);
         this.rumbleLow = ctx.createBiquadFilter();
         this.rumbleLow.type = "lowshelf";
@@ -529,13 +539,10 @@ export class ShipSound {
         this.flutter.gain.value = 0;
         // Slow noise shaking the rumble's level: combustion is never steady.
         flutterSource.connect(flutterFilter).connect(this.flutter).connect(this.rumble.gain.gain);
-        this.whine = ctx.createOscillator();
-        this.whine.type = "triangle";
-        this.whineGain = ctx.createGain();
-        this.whineGain.gain.value = 0;
-        this.whine.connect(this.whineGain).connect(this.rumble.pan);
-        this.whine.start();
-        this.hiss = this.drone(this.white, "bandpass", 1500, 0.6);
+        this.roar = this.drone(this.white, "bandpass", 250, 0.5);
+        // Fast, uneven shaking: the roughness of a big burn.
+        this.crackle(this.roar, 60);
+        this.hiss = this.drone(this.white, "bandpass", 1100, 0.4);
         this.sizzle = this.drone(this.white, "highpass", 3000, 0.7);
         this.vent = this.drone(this.white, "bandpass", 4000, 0.5);
         this.hum = this.drone(null, "lowpass", 900, 1);
