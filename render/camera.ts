@@ -153,6 +153,15 @@ function matchedPace(out: number): number {
 }
 
 /**
+ * How many times harder a picked ship pulls on the camera's pace than one of
+ * the same size that is not picked. Picking a ship says it is the one being
+ * watched, so the camera should all but hold it still, letting the rest drift.
+ */
+export const PICKED_WEIGHT = 20;
+
+const NONE_PICKED: readonly number[] = [];
+
+/**
  * What the camera would rather be following, best first.
  *
  * A battle is what anybody is watching, so ships still in the fight come
@@ -171,15 +180,6 @@ function matchedPace(out: number): number {
  *
  * Fixed at module scope so a frame allocates nothing.
  */
-/**
- * How many times harder a picked ship pulls on the camera's pace than one of
- * the same size that is not picked. Picking a ship says it is the one being
- * watched, so the camera should all but hold it still, letting the rest drift.
- */
-export const PICKED_WEIGHT = 20;
-
-const NONE_PICKED: readonly number[] = [];
-
 const FOLLOW_ORDER: readonly ((ship: ShipView) => boolean)[] = [
     (ship) => !isHulk(ship),
     (ship) => isHulk(ship) && !isWreckage(ship),
