@@ -22,6 +22,11 @@ Ideas, bugs and open questions are issues, with statuses, labels, priority and e
 this document is maintained" describes. A Question is closed by the change that records its answer in
 DECISIONS.md.
 
+Play-test notes go in the Linear document
+[Play-test feedback](https://linear.app/space-combat-simulation/document/play-test-feedback-84eca2887a5b), a
+new heading for each play test, with each point linked to the issue it led to. Issues raised from them link
+back to it.
+
 Linear is reached through its GraphQL API (`https://api.linear.app/graphql`) with the key in
 `SCS_LINEAR_API_KEY`, sent as the `Authorization` header. The Linear MCP connector, where present, is a
 different workspace: don't file this project's issues through it. Issues are in team `SCS`. References
