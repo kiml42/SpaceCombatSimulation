@@ -34,10 +34,7 @@ import {
  * simulation does not yet say enough to make.
  */
 export const SOUND_PARTS = [
-    { part: "valve", group: "Engines", label: "Valves: a throttle opening from shut, or shutting", ready: true },
-    { part: "roar", group: "Engines", label: "Roar of the big engines", ready: true },
-    { part: "crackle", group: "Engines", label: "Crackle of the big engines", ready: true },
-    { part: "hiss", group: "Engines", label: "Hiss of the small thrusters", ready: true },
+    { part: "engines", group: "Engines", label: "Engines: their roar, and valves as they light or shut", ready: true },
     { part: "gun", group: "Firing", label: "Guns: by calibre and muzzle speed", ready: true },
     { part: "rail", group: "Firing", label: "Rail guns: by calibre and muzzle speed", ready: true },
     { part: "beam", group: "Firing", label: "Beams: the hum of what powers them", ready: true },
@@ -225,15 +222,14 @@ export const UNIT_THRUST = 1e6;
  * sets the pitch), where they are heard, and which have just lit or gone out.
  */
 export interface EngineNoise {
-    /** Roar and hiss: the engines' powers added, so the root of their loudnesses squared. */
-    rumble: number;
-    hiss: number;
+    /** The roar of the bigger engines and of the smaller: their powers added, so the root of their loudnesses squared. */
+    big: number;
+    small: number;
     /** How loud every engine of the ship's design is, all at full throttle. */
     full: number;
-    /** Weighted size of what is burning, 0 to 1, by thrust from `SMALLEST_THRUST` to `BIGGEST_THRUST`. */
-    size: number;
-    /** The same for what hisses. */
-    hissSize: number;
+    /** Weighted size of each's engines, 0 to 1, by thrust from `SMALLEST_THRUST` to `BIGGEST_THRUST`. */
+    bigSize: number;
+    smallSize: number;
     pan: number;
     cutoff: number;
     /** Total loudness of engines lit and put out this frame, and where the loudest was. */
@@ -245,9 +241,13 @@ export interface EngineNoise {
 
 const heard: Heard = { gain: 0, cutoff: 0, pan: 0 };
 
-/** Newtons below which an engine only hisses, and above which it only roars; between, it does both. */
-export const HISS_THRUST = 5e4;
-export const ROAR_THRUST = 5e5;
+/**
+ * Newtons below which an engine is heard only with the smaller engines, and
+ * above which only with the bigger; between, with both. Two voices, so a big
+ * ship's thrusters are not lost in its main engines' roar.
+ */
+export const SMALL_THRUST = 5e4;
+export const BIG_THRUST = 5e5;
 
 /** The loudness of the quietest engine a ship is heard by, so one without any is not heard by nothing. */
 const QUIETEST_FULL = Math.sqrt(SMALLEST_THRUST / UNIT_THRUST);
@@ -265,10 +265,10 @@ export function engineNoise(ship: ShipView, mic: Microphone, was: number[], out:
     const engines = ship.currentStructure.engines;
     const fresh = was.length !== engines.length;
     if (fresh) was.length = engines.length;
-    out.rumble = 0;
-    out.hiss = 0;
-    out.size = 0;
-    out.hissSize = 0;
+    out.big = 0;
+    out.small = 0;
+    out.bigSize = 0;
+    out.smallSize = 0;
     out.pan = 0;
     out.cutoff = 0;
     out.lit = 0;
@@ -277,8 +277,8 @@ export function engineNoise(ship: ShipView, mic: Microphone, was: number[], out:
     out.out = 0;
     let weight = 0;
     let loudestLit = 0;
-    let roaring = 0;
-    let hissing = 0;
+    let bigs = 0;
+    let smalls = 0;
     // Engines are unrelated noises, so their powers add: loudness squared.
     let full = 0;
     for (const engine of (ship.blueprint ?? ship.currentStructure).engines) {
@@ -307,26 +307,25 @@ export function engineNoise(ship: ShipView, mic: Microphone, was: number[], out:
         if (throttle < LIT_THROTTLE) continue;
         hear(mic, engine.x, engine.y, Math.sqrt((throttle * engine.maxThrust) / UNIT_THRUST), heard);
         const g = heard.gain;
-        // A big engine roars and a small one hisses, whatever else the ship has; its power is split between them.
-        const main = decade(engine.maxThrust, HISS_THRUST, ROAR_THRUST);
-        const roar = g * g * main;
-        const hiss = g * g * (1 - main);
-        out.rumble += roar;
-        out.hiss += hiss;
-        // How big what roars, and what hisses.
-        out.size += roar * size;
-        roaring += roar;
-        out.hissSize += hiss * size;
-        hissing += hiss;
+        // Which voice an engine is heard in goes by its own thrust, whatever else the ship has.
+        const share = decade(engine.maxThrust, SMALL_THRUST, BIG_THRUST);
+        const big = g * g * share;
+        const small = g * g * (1 - share);
+        out.big += big;
+        out.small += small;
+        out.bigSize += big * size;
+        bigs += big;
+        out.smallSize += small * size;
+        smalls += small;
         out.pan += g * heard.pan;
         out.cutoff += g * heard.cutoff;
         weight += g;
     }
-    out.rumble = Math.sqrt(out.rumble);
-    out.hiss = Math.sqrt(out.hiss);
+    out.big = Math.sqrt(out.big);
+    out.small = Math.sqrt(out.small);
     if (weight > 0) {
-        out.size = roaring > 0 ? out.size / roaring : 0;
-        out.hissSize = hissing > 0 ? out.hissSize / hissing : 0;
+        out.bigSize = bigs > 0 ? out.bigSize / bigs : 0;
+        out.smallSize = smalls > 0 ? out.smallSize / smalls : 0;
         out.pan /= weight;
         out.cutoff /= weight;
     } else {

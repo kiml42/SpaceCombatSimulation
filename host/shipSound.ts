@@ -63,9 +63,9 @@ const PARTS_KEY = "scs2d.soundParts";
  * also shakes more for the same push.
  */
 const FULL_LOUDNESS = 2;
-/** How big an engine, by `EngineNoise.size`, past which it crackles. */
+/** How big an engine, by `EngineNoise.bigSize`, past which it crackles. */
 const CRACKLE_FROM = 0.5;
-/** How big an engine, by `EngineNoise.size`, past which its roar broadens rather than only deepening. */
+/** How big an engine, by `EngineNoise.bigSize`, past which its roar broadens rather than only deepening. */
 const BROAD_FROM = 0.55;
 /** How loud a valve is beside everything else: real, but nothing a player is listening for. */
 const VALVE_GAIN = 0.25;
@@ -129,6 +129,21 @@ interface Drone {
     pan: StereoPannerNode;
 }
 
+/** The nodes of an engine's burn, as `ShipSound.burner` builds them. */
+interface Burn {
+    rumble: Drone;
+    rumbleLow: BiquadFilterNode;
+    flutter: GainNode;
+    /** How fast the rumble surges and the roar shakes: slower for a bigger engine. */
+    surge: BiquadFilterNode;
+    roar: Drone;
+    /** The roar's low edge. */
+    roarHigh: BiquadFilterNode;
+    shake: BiquadFilterNode;
+    popping: Drone;
+    pops: AudioBufferSourceNode;
+}
+
 export class ShipSound {
     private ctx: AudioContext | null = null;
     private bus: GainNode | null = null;
@@ -139,19 +154,9 @@ export class ShipSound {
     private white: AudioBuffer | null = null;
     private brown: AudioBuffer | null = null;
     private pink: AudioBuffer | null = null;
-    private rumble: Drone | null = null;
-    private rumbleLow: BiquadFilterNode | null = null;
-    private flutter: GainNode | null = null;
-    private roar: Drone | null = null;
-    /** The roar's low edge. */
-    private roarHigh: BiquadFilterNode | null = null;
-    /** A big engine's crackle, and how fast it comes. */
-    private popping: Drone | null = null;
-    private pops: AudioBufferSourceNode | null = null;
-    /** How fast the rumble surges and the roar shakes: slower for a bigger engine. */
-    private surge: BiquadFilterNode | null = null;
-    private shake: BiquadFilterNode | null = null;
-    private hiss: Drone | null = null;
+    /** The bigger engines' roar and the smaller's: the same sound, each pitched by its own engines' size. */
+    private bigBurn: Burn | null = null;
+    private smallBurn: Burn | null = null;
     private sizzle: Drone | null = null;
     private vent: Drone | null = null;
     private hum: Drone | null = null;
@@ -185,11 +190,11 @@ export class ShipSound {
     private readonly mic: Microphone = { x: 0, y: 0, rightX: 1, rightY: 0, span: 1 };
     private readonly heard: Heard = { gain: 0, cutoff: 0, pan: 0 };
     private readonly engines: EngineNoise = {
-        rumble: 0,
-        hiss: 0,
+        big: 0,
+        small: 0,
         full: 1,
-        size: 0,
-        hissSize: 0,
+        bigSize: 0,
+        smallSize: 0,
         pan: 0,
         cutoff: 0,
         lit: 0,
@@ -380,8 +385,8 @@ export class ShipSound {
         this.eventCount = 0;
 
         const engines = engineNoise(ship, mic, this.throttles, this.engines);
-        if (live && parts.valve && engines.lit > INAUDIBLE) this.valve(engines.lit, engines.litPan, engines.litCutoff, now, true);
-        if (live && parts.valve && engines.out > INAUDIBLE) this.valve(engines.out, engines.litPan, engines.litCutoff, now, false);
+        if (live && parts.engines && engines.lit > INAUDIBLE) this.valve(engines.lit, engines.litPan, engines.litCutoff, now, true);
+        if (live && parts.engines && engines.out > INAUDIBLE) this.valve(engines.out, engines.litPan, engines.litCutoff, now, false);
         const changes = hullChangesOf(ship, mic, this.integrity, dt, this.changes);
         if (live && parts.destroyed && changes.destroyed.loudness > INAUDIBLE) this.groan(changes.destroyed, now);
         if (live && parts.battered && changes.battered.loudness > INAUDIBLE) this.buckle(changes.battered, now);
@@ -393,40 +398,15 @@ export class ShipSound {
             return;
         }
         const t = ctx.currentTime;
-        const rumble = this.rumble!;
         // Set at once, for a ship just picked or redesigned: only the design changes it.
         if (engines.full !== this.full) {
             this.full = engines.full;
             this.bus!.gain.cancelScheduledValues(t);
             this.bus!.gain.setValueAtTime(FULL_LOUDNESS / engines.full, t);
         }
-        const burning = engines.rumble;
-        const level = parts.roar ? burning : 0;
-        // Bigger engines roar lower and surge slower, over three octaves from the smallest to the biggest; further ones duller.
-        const small = 1 - engines.size;
-        rumble.gain.gain.setTargetAtTime(0.05 * level, t, FOLLOW);
-        this.flutter!.gain.setTargetAtTime(0.05 * level, t, FOLLOW);
-        rumble.pan.pan.setTargetAtTime(engines.pan, t, FOLLOW);
-        rumble.filter.frequency.setTargetAtTime(Math.min(engines.cutoff, 60 * 2 ** (2.5 * small)), t, FOLLOW);
-        this.rumbleLow!.frequency.setTargetAtTime(35 * 2 ** (2 * small), t, FOLLOW);
-        // Up to a middling engine, smaller is higher; past it, bigger opens up and gets broader.
-        const broad = Math.max(0, (engines.size - BROAD_FROM) / (1 - BROAD_FROM)) ** 1.5;
-        const top = 180 * 2 ** (3 * small) + 3000 * broad;
-        this.follow(this.roar!, 0.25 * level, engines.pan, Math.min(engines.cutoff, top), FOLLOW);
-        this.roarHigh!.frequency.setTargetAtTime(25 * 2 ** (2 * small), t, FOLLOW);
-        // Only a big engine crackles, and a bigger one more, and with lower, heavier pops.
-        const crackling = Math.max(0, (engines.size - CRACKLE_FROM) / (1 - CRACKLE_FROM)) ** 1.5;
-        const crackle = parts.crackle ? 0.5 * burning * crackling : 0;
-        this.follow(this.popping!, crackle, engines.pan, Math.min(engines.cutoff, 9000), FOLLOW);
-        this.pops!.playbackRate.setTargetAtTime(0.7 + 0.6 * small, t, FOLLOW);
-        this.surge!.frequency.setTargetAtTime(5 + 25 * small, t, FOLLOW);
-        this.shake!.frequency.setTargetAtTime(15 + 90 * small, t, FOLLOW);
-        const hiss = this.hiss!;
-        hiss.gain.gain.setTargetAtTime(parts.hiss ? 0.1 * engines.hiss : 0, t, FOLLOW);
-        hiss.pan.pan.setTargetAtTime(engines.pan, t, FOLLOW);
-        // A smaller thruster hisses higher, over three octaves.
-        const hissAt = 3000 * 2 ** (-3 * engines.hissSize);
-        hiss.filter.frequency.setTargetAtTime(Math.min(engines.cutoff, hissAt), t, FOLLOW);
+        const on = parts.engines ? 1 : 0;
+        this.burn(this.bigBurn!, on * engines.big, engines.bigSize, engines.pan, engines.cutoff);
+        this.burn(this.smallBurn!, on * engines.small, engines.smallSize, engines.pan, engines.cutoff);
 
         // A beam on the hull: power, not energy, is what it sizzles with.
         const power = dt > 0 ? beamEnergy / dt : 0;
@@ -544,10 +524,12 @@ export class ShipSound {
     private silence(): void {
         const t = this.ctx!.currentTime;
         for (const drone of [
-            this.rumble,
-            this.roar,
-            this.popping,
-            this.hiss,
+            this.bigBurn?.rumble,
+            this.bigBurn?.roar,
+            this.bigBurn?.popping,
+            this.smallBurn?.rumble,
+            this.smallBurn?.roar,
+            this.smallBurn?.popping,
             this.sizzle,
             this.vent,
             this.hum,
@@ -557,7 +539,8 @@ export class ShipSound {
             this.padHum,
         ])
             drone?.gain.gain.setTargetAtTime(0, t, 0.05);
-        this.flutter?.gain.setTargetAtTime(0, t, 0.05);
+        this.bigBurn?.flutter.gain.setTargetAtTime(0, t, 0.05);
+        this.smallBurn?.flutter.gain.setTargetAtTime(0, t, 0.05);
     }
 
     private build(): void {
@@ -583,41 +566,8 @@ export class ShipSound {
         wet.gain.value = 0.45;
         this.bus.connect(this.reverb).connect(wet).connect(compressor);
 
-        // Engines: a deep rumble that surges as the burn does, a broad rough
-        // roar above it, and the small thrusters' hiss. No tone: a burn is noise.
-        this.rumble = this.drone(this.brown, "lowpass", 150, 0.7);
-        this.rumbleLow = ctx.createBiquadFilter();
-        this.rumbleLow.type = "lowshelf";
-        this.rumbleLow.gain.value = 6;
-        this.rumble.filter.disconnect();
-        this.rumble.filter.connect(this.rumbleLow).connect(this.rumble.gain);
-        const flutterSource = this.loop(this.white!);
-        const flutterFilter = ctx.createBiquadFilter();
-        flutterFilter.type = "lowpass";
-        flutterFilter.frequency.value = 14;
-        this.surge = flutterFilter;
-        this.flutter = ctx.createGain();
-        this.flutter.gain.value = 0;
-        // Slow noise shaking the rumble's level: combustion is never steady.
-        flutterSource.connect(flutterFilter).connect(this.flutter).connect(this.rumble.gain.gain);
-        // Broad noise between a low edge and a high one: a bigger engine reaches both further.
-        this.roar = this.drone(null, "lowpass", 250, 0.7);
-        this.roarHigh = ctx.createBiquadFilter();
-        this.roarHigh.type = "highpass";
-        this.roarHigh.frequency.value = 60;
-        this.loop(this.pink!).connect(this.roarHigh).connect(this.roar.filter);
-        // Fast, uneven shaking: the roughness of a big burn.
-        this.shake = this.crackle(this.roar, 60).filter;
-        // A big burn's crackle: sharp one-sided pops at random, mostly small, now and then a loud one.
-        this.popping = this.drone(null, "lowpass", 9000, 0.7);
-        const popsHigh = ctx.createBiquadFilter();
-        popsHigh.type = "highpass";
-        popsHigh.frequency.value = 400;
-        this.pops = this.loop(crackleNoise(ctx, 4));
-        this.pops.connect(popsHigh).connect(this.popping.filter);
-        // Gas rushing out: pink noise, softer at the top than white, unsteady.
-        this.hiss = this.drone(this.pink, "bandpass", 1100, 0.5);
-        this.crackle(this.hiss, 8, 15);
+        this.bigBurn = this.burner();
+        this.smallBurn = this.burner();
         this.sizzle = this.drone(this.white, "highpass", 3000, 0.7);
         this.vent = this.drone(this.white, "bandpass", 4000, 0.5);
         this.hum = this.drone(null, "lowpass", 900, 1);
@@ -640,6 +590,63 @@ export class ShipSound {
         this.padTone.frequency.value = 60;
         this.padTone.connect(this.padHum.filter);
         this.padTone.start();
+    }
+
+    /**
+     * An engine burning: a deep rumble that surges, a broad rough roar above
+     * it, and the crackle of a big one. No tone: a burn is noise.
+     */
+    private burner(): Burn {
+        const ctx = this.ctx!;
+        const rumble = this.drone(this.brown, "lowpass", 150, 0.7);
+        const rumbleLow = ctx.createBiquadFilter();
+        rumbleLow.type = "lowshelf";
+        rumbleLow.gain.value = 6;
+        rumble.filter.disconnect();
+        rumble.filter.connect(rumbleLow).connect(rumble.gain);
+        const surge = ctx.createBiquadFilter();
+        surge.type = "lowpass";
+        surge.frequency.value = 14;
+        const flutter = ctx.createGain();
+        flutter.gain.value = 0;
+        // Slow noise shaking the rumble's level: combustion is never steady.
+        this.loop(this.white!).connect(surge).connect(flutter).connect(rumble.gain.gain);
+        // Broad noise between a low edge and a high one: a bigger engine reaches both further.
+        const roar = this.drone(null, "lowpass", 250, 0.7);
+        const roarHigh = ctx.createBiquadFilter();
+        roarHigh.type = "highpass";
+        roarHigh.frequency.value = 60;
+        this.loop(this.pink!).connect(roarHigh).connect(roar.filter);
+        // Fast, uneven shaking: the roughness of a burn.
+        const shake = this.crackle(roar, 60).filter;
+        // Sharp one-sided pops at random, mostly small, now and then a loud one.
+        const popping = this.drone(null, "lowpass", 9000, 0.7);
+        const popsHigh = ctx.createBiquadFilter();
+        popsHigh.type = "highpass";
+        popsHigh.frequency.value = 400;
+        const pops = this.loop(crackleNoise(ctx, 4));
+        pops.connect(popsHigh).connect(popping.filter);
+        return { rumble, rumbleLow, flutter, surge, roar, roarHigh, shake, popping, pops };
+    }
+
+    /** Engines of a `size` burning at loudness `level`: bigger is lower, slower, broader past middling, and crackles. */
+    private burn(burn: Burn, level: number, size: number, pan: number, cutoff: number): void {
+        const t = this.ctx!.currentTime;
+        const small = 1 - size;
+        burn.rumble.gain.gain.setTargetAtTime(0.05 * level, t, FOLLOW);
+        burn.flutter.gain.setTargetAtTime(0.05 * level, t, FOLLOW);
+        burn.rumble.pan.pan.setTargetAtTime(pan, t, FOLLOW);
+        burn.rumble.filter.frequency.setTargetAtTime(Math.min(cutoff, 60 * 2 ** (2.5 * small)), t, FOLLOW);
+        burn.rumbleLow.frequency.setTargetAtTime(35 * 2 ** (2 * small), t, FOLLOW);
+        const broad = Math.max(0, (size - BROAD_FROM) / (1 - BROAD_FROM)) ** 1.5;
+        const top = 180 * 2 ** (3 * small) + 3000 * broad;
+        this.follow(burn.roar, 0.25 * level, pan, Math.min(cutoff, top), FOLLOW);
+        burn.roarHigh.frequency.setTargetAtTime(25 * 2 ** (2 * small), t, FOLLOW);
+        const crackling = Math.max(0, (size - CRACKLE_FROM) / (1 - CRACKLE_FROM)) ** 1.5;
+        this.follow(burn.popping, 0.5 * level * crackling, pan, Math.min(cutoff, 9000), FOLLOW);
+        burn.pops.playbackRate.setTargetAtTime(0.7 + 0.6 * small, t, FOLLOW);
+        burn.surge.frequency.setTargetAtTime(5 + 25 * small, t, FOLLOW);
+        burn.shake.frequency.setTargetAtTime(15 + 90 * small, t, FOLLOW);
     }
 
     /** Noise shaking a drone's level about `rate` times a second, so it spits and crackles. */
