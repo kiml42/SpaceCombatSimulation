@@ -77,7 +77,7 @@ export const SPARES_NONE = 0x7fffffff;
 export const FRAGMENT_LIFE_SPREAD = 0.25;
 
 /** The share of a fragment's life it spends fading out, at its end, so it is at its brightest while it is likely to strike. Presentation only. */
-export const FRAGMENT_FADE = 0.2;
+export const FRAGMENT_FADE = 0.5;
 
 /** One fragment's life, drawn about a burst's `life` by `FRAGMENT_LIFE_SPREAD`. */
 export function fragmentLifeOf(life: number, rng: Rng): number {
