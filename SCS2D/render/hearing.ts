@@ -32,8 +32,7 @@ import {
  * simulation does not yet say enough to make.
  */
 export const SOUND_PARTS = [
-    { part: "valveOpen", group: "Engines", label: "Valve opening: a throttle from shut to open", ready: true },
-    { part: "valveShut", group: "Engines", label: "Valve shutting: a throttle from open to shut", ready: true },
+    { part: "valve", group: "Engines", label: "Valves: a throttle opening from shut, or shutting", ready: true },
     { part: "roar", group: "Engines", label: "Roar of the big engines, and their pumps' whine", ready: true },
     { part: "hiss", group: "Engines", label: "Hiss of the small thrusters", ready: true },
     { part: "gun", group: "Firing", label: "Guns: by calibre and muzzle speed", ready: true },

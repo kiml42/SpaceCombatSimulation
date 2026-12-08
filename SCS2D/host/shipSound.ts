@@ -55,6 +55,8 @@ const INAUDIBLE = 0.002;
 const STORAGE_KEY = "scs2d.sound";
 /** Where the parts turned off are kept. */
 const PARTS_KEY = "scs2d.soundParts";
+/** How loud a valve is beside everything else: real, but nothing a player is listening for. */
+const VALVE_GAIN = 0.25;
 /** The most footfalls of the robots heard a frame. */
 const MOST_STEPS = 4;
 
@@ -339,8 +341,8 @@ export class ShipSound {
         this.eventCount = 0;
 
         const engines = engineNoise(ship, mic, this.throttles, this.engines);
-        if (live && parts.valveOpen && engines.lit > INAUDIBLE) this.valve(engines.lit, engines.litPan, engines.litCutoff, now, true);
-        if (live && parts.valveShut && engines.out > INAUDIBLE) this.valve(engines.out, engines.litPan, engines.litCutoff, now, false);
+        if (live && parts.valve && engines.lit > INAUDIBLE) this.valve(engines.lit, engines.litPan, engines.litCutoff, now, true);
+        if (live && parts.valve && engines.out > INAUDIBLE) this.valve(engines.out, engines.litPan, engines.litCutoff, now, false);
         const changes = hullChangesOf(ship, mic, this.integrity, dt, this.changes);
         if (live && parts.destroyed && changes.destroyed.loudness > INAUDIBLE) this.groan(changes.destroyed, now);
         if (live && parts.battered && changes.battered.loudness > INAUDIBLE) this.buckle(changes.battered, now);
@@ -811,15 +813,40 @@ export class ShipSound {
         }
     }
 
-    /** An engine lighting (a soft whump) or shutting off (a valve's knock). */
-    private valve(loudness: number, pan: number, cutoff: number, at: number, lit: boolean): void {
+    /**
+     * A valve opening or shutting: no blow, but the double tick of a poppet
+     * leaving or meeting its seat, then the flow starting with a rising rush or
+     * stopping with a falling one and the short knock of it halting in the line.
+     * Kept quiet: it is heard because it is real, not because it matters.
+     */
+    private valve(loudness: number, pan: number, cutoff: number, at: number, open: boolean): void {
         const heard: Heard = { gain: Math.min(1, loudness), pan, cutoff };
-        const into = this.voice(heard, at, 0.5);
+        const into = this.voice(heard, at, 0.4);
         if (into === null) return;
-        const g = heard.gain;
-        this.burst(into, at, 0.25 * g, 0.025, "bandpass", 1800, 5);
-        this.thump(into, at, 0.5 * g, 0.08, 160, 70);
-        if (lit) this.burst(into, at, 0.6 * g, 0.2, "lowpass", 220, 0.8, true);
+        const g = VALVE_GAIN * heard.gain;
+        const tick = 2600 + 1200 * Math.random();
+        const gap = 0.006 + 0.006 * Math.random();
+        this.burst(into, at, g, 0.004, "bandpass", tick, 8);
+        this.burst(into, at + gap, 0.6 * g, 0.004, "bandpass", tick * 1.3, 8);
+        // The flow: a rush of noise sweeping up as the line fills, or down as it empties.
+        const ctx = this.ctx!;
+        const source = ctx.createBufferSource();
+        source.buffer = this.white;
+        const filter = ctx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.Q.value = 1.5;
+        const length = open ? 0.25 : 0.08;
+        filter.frequency.setValueAtTime(open ? 500 : 2200, at + gap);
+        filter.frequency.exponentialRampToValueAtTime(open ? 2200 : 500, at + gap + length);
+        const envelope = ctx.createGain();
+        envelope.gain.setValueAtTime(0, at + gap);
+        envelope.gain.linearRampToValueAtTime(0.5 * g, at + gap + (open ? 0.08 : 0.005));
+        envelope.gain.exponentialRampToValueAtTime(0.0001, at + gap + length);
+        source.connect(filter).connect(envelope).connect(into);
+        source.start(at + gap, Math.random());
+        source.stop(at + gap + length + 0.02);
+        // Water hammer: the column of propellant stopping dead rings the pipe, not the hull.
+        if (!open) this.burst(into, at + gap, 0.4 * g, 0.12, "bandpass", 300 + 150 * Math.random(), 25);
     }
 
     /** Modules destroyed: the frame groaning as it gives, and the crunch of what goes. */
