@@ -57,6 +57,8 @@ const STORAGE_KEY = "scs2d.sound";
 const PARTS_KEY = "scs2d.soundParts";
 /** The engines' loudness, at the microphone, past which more of it counts for less. */
 const ROAR_KNEE = 3;
+/** How big an engine, by `EngineNoise.size`, past which it crackles. */
+const CRACKLE_FROM = 0.5;
 /** How big an engine, by `EngineNoise.size`, past which its roar broadens rather than only deepening. */
 const BROAD_FROM = 0.55;
 /** How much of the spread in engines' loudness is kept, as a power: under 1 so a torpedo's is still heard beside a capital ship's. */
@@ -135,10 +137,11 @@ export class ShipSound {
     private rumbleLow: BiquadFilterNode | null = null;
     private flutter: GainNode | null = null;
     private roar: Drone | null = null;
-    /** The roar's low edge, and the thrum swelling it: what a big engine's lowest notes are heard as. */
+    /** The roar's low edge. */
     private roarHigh: BiquadFilterNode | null = null;
-    private thrum: AudioBufferSourceNode | null = null;
-    private thrumDepth: GainNode | null = null;
+    /** A big engine's crackle, and how fast it comes. */
+    private popping: Drone | null = null;
+    private pops: AudioBufferSourceNode | null = null;
     /** How fast the rumble surges and the roar shakes: slower for a bigger engine. */
     private surge: BiquadFilterNode | null = null;
     private shake: BiquadFilterNode | null = null;
@@ -379,14 +382,16 @@ export class ShipSound {
         rumble.pan.pan.setTargetAtTime(engines.pan, t, FOLLOW);
         rumble.filter.frequency.setTargetAtTime(Math.min(engines.cutoff, 60 * 2 ** (2.5 * small)), t, FOLLOW);
         this.rumbleLow!.frequency.setTargetAtTime(35 * 2 ** (2 * small), t, FOLLOW);
-        // Up to a middling engine, smaller is higher; past it, bigger opens up and gets broader, and thrums.
+        // Up to a middling engine, smaller is higher; past it, bigger opens up and gets broader.
         const broad = Math.max(0, (engines.size - BROAD_FROM) / (1 - BROAD_FROM)) ** 1.5;
         const top = 180 * 2 ** (3 * small) + 3000 * broad;
         this.follow(this.roar!, 0.25 * level, engines.pan, Math.min(engines.cutoff, top), FOLLOW);
         this.roarHigh!.frequency.setTargetAtTime(25 * 2 ** (2 * small), t, FOLLOW);
-        // Swells a few times a second, at random: slower for a bigger engine.
-        this.thrum!.playbackRate.setTargetAtTime((3 * 2 ** (2 * small)) / SWELLS_PER_SECOND, t, 0.2);
-        this.thrumDepth!.gain.setTargetAtTime(0.5 * engines.size ** 2, t, FOLLOW);
+        // Only a big engine crackles, and a bigger one more, and with lower, heavier pops.
+        const crackling = Math.max(0, (engines.size - CRACKLE_FROM) / (1 - CRACKLE_FROM)) ** 1.5;
+        const crackle = parts.crackle ? 0.5 * level * crackling : 0;
+        this.follow(this.popping!, crackle, engines.pan, Math.min(engines.cutoff, 9000), FOLLOW);
+        this.pops!.playbackRate.setTargetAtTime(0.7 + 0.6 * small, t, FOLLOW);
         this.surge!.frequency.setTargetAtTime(5 + 25 * small, t, FOLLOW);
         this.shake!.frequency.setTargetAtTime(15 + 90 * small, t, FOLLOW);
         const hiss = this.hiss!;
@@ -512,6 +517,7 @@ export class ShipSound {
         for (const drone of [
             this.rumble,
             this.roar,
+            this.popping,
             this.hiss,
             this.sizzle,
             this.vent,
@@ -571,14 +577,14 @@ export class ShipSound {
         this.roarHigh.frequency.value = 60;
         this.loop(this.pink!).connect(this.roarHigh).connect(this.roar.filter);
         // Fast, uneven shaking: the roughness of a big burn.
-        const shaking = this.crackle(this.roar, 60);
-        this.shake = shaking.filter;
-        // The thrum: the lowest notes heard as the roar's loudness swelling and ebbing, unevenly,
-        // not as a tone of their own; a steady beat would be a rotor's.
-        this.thrum = this.loop(swells(ctx, 20));
-        this.thrumDepth = ctx.createGain();
-        this.thrumDepth.gain.value = 0;
-        this.thrum.connect(this.thrumDepth).connect(shaking.shake.gain);
+        this.shake = this.crackle(this.roar, 60).filter;
+        // A big burn's crackle: sharp one-sided pops at random, mostly small, now and then a loud one.
+        this.popping = this.drone(null, "lowpass", 9000, 0.7);
+        const popsHigh = ctx.createBiquadFilter();
+        popsHigh.type = "highpass";
+        popsHigh.frequency.value = 400;
+        this.pops = this.loop(crackleNoise(ctx, 4));
+        this.pops.connect(popsHigh).connect(this.popping.filter);
         this.hiss = this.drone(this.white, "bandpass", 1100, 0.4);
         this.sizzle = this.drone(this.white, "highpass", 3000, 0.7);
         this.vent = this.drone(this.white, "bandpass", 4000, 0.5);
@@ -986,23 +992,26 @@ function strike(gain: AudioParam, at: number, peak: number, attack: number, deca
     gain.setValueAtTime(0, at + Math.max(decay, attack + 0.001) + 0.001);
 }
 
-/** How often the swells in a `swells` buffer come, played at its own rate. */
-const SWELLS_PER_SECOND = 10;
+/** Pops a second in a `crackleNoise` buffer, played at its own rate. */
+const POPS_PER_SECOND = 180;
+/** Seconds a pop takes to die away. */
+const POP_DECAY = 0.0005;
 
-/** Seconds of smooth random swells, `SWELLS_PER_SECOND` of them, between −1 and 1: a level wandering, never in step. */
-function swells(ctx: BaseAudioContext, seconds: number): AudioBuffer {
+/**
+ * Seconds of crackle: pops at random times, each a sharp rise and a fast fall,
+ * all one way, as a shock is. Their sizes have a long tail, so most are small
+ * and now and then one cracks.
+ */
+function crackleNoise(ctx: BaseAudioContext, seconds: number): AudioBuffer {
     const buffer = ctx.createBuffer(1, Math.floor(seconds * ctx.sampleRate), ctx.sampleRate);
     const data = buffer.getChannelData(0);
-    const per = ctx.sampleRate / SWELLS_PER_SECOND;
-    const points = Math.ceil(data.length / per);
-    const at = Array.from({ length: points + 1 }, () => Math.random() * 2 - 1);
-    // Loops cleanly: the last point is the first.
-    at[points] = at[0]!;
+    const fall = Math.exp(-1 / (POP_DECAY * ctx.sampleRate));
+    const chance = POPS_PER_SECOND / ctx.sampleRate;
+    let level = 0;
     for (let i = 0; i < data.length; i++) {
-        const k = Math.floor(i / per);
-        const f = i / per - k;
-        const w = (1 - Math.cos(Math.PI * f)) / 2;
-        data[i] = at[k]! * (1 - w) + at[k + 1]! * w;
+        level *= fall;
+        if (Math.random() < chance) level += Math.min(1, (-Math.log(1 - Math.random())) ** 2 / 6);
+        data[i] = level;
     }
     return buffer;
 }
