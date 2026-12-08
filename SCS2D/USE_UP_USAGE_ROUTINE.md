@@ -6,7 +6,8 @@ Issues are tracked here: https://linear.app/space-combat-simulation/team/SCS/all
 
 Check for outstanding branches and PRs to make sure you don't start working on something that's already in progress, or going to cause difficult conflicts.
 
-**Keep at most 10 open non-draft PRs.** Count them before starting anything that would open one. At the limit, don't start new
+**Keep at most 10 open non-draft PRs.** Count them before starting anything that would open one. That count
+is the only check: once started, finish the work and open its PR even if the limit is reached in the meantime. At the limit, don't start new
 work that ends in a PR; do priority 0 and priority 4 instead, then the work below, which ends in Linear rather than a PR.
 Skip anything you've already commented on unless something has changed since.
 
