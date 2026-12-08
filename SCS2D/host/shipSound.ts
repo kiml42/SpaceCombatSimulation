@@ -391,7 +391,8 @@ export class ShipSound {
         // Many engines together saturate rather than add up without end.
         // Louder without end as more and bigger engines burn, but less and less so.
         const heard = engines.rumble ** ROAR_SPREAD;
-        const level = parts.roar ? heard / (1 + heard / ROAR_KNEE) : 0;
+        const burning = heard / (1 + heard / ROAR_KNEE);
+        const level = parts.roar ? burning : 0;
         // Bigger engines roar lower and surge slower, over three octaves from the smallest to the biggest; further ones duller.
         const small = 1 - engines.size;
         rumble.gain.gain.setTargetAtTime(0.05 * level, t, FOLLOW);
@@ -406,7 +407,7 @@ export class ShipSound {
         this.roarHigh!.frequency.setTargetAtTime(25 * 2 ** (2 * small), t, FOLLOW);
         // Only a big engine crackles, and a bigger one more, and with lower, heavier pops.
         const crackling = Math.max(0, (engines.size - CRACKLE_FROM) / (1 - CRACKLE_FROM)) ** 1.5;
-        const crackle = parts.crackle ? 0.5 * level * crackling : 0;
+        const crackle = parts.crackle ? 0.5 * burning * crackling : 0;
         this.follow(this.popping!, crackle, engines.pan, Math.min(engines.cutoff, 9000), FOLLOW);
         this.pops!.playbackRate.setTargetAtTime(0.7 + 0.6 * small, t, FOLLOW);
         this.surge!.frequency.setTargetAtTime(5 + 25 * small, t, FOLLOW);
