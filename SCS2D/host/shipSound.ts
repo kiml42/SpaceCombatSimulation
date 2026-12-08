@@ -135,9 +135,9 @@ export class ShipSound {
     private rumbleLow: BiquadFilterNode | null = null;
     private flutter: GainNode | null = null;
     private roar: Drone | null = null;
-    /** The roar's low edge, and the thrum pulsing it: what a big engine's lowest notes are heard as. */
+    /** The roar's low edge, and the thrum swelling it: what a big engine's lowest notes are heard as. */
     private roarHigh: BiquadFilterNode | null = null;
-    private thrum: OscillatorNode | null = null;
+    private thrum: AudioBufferSourceNode | null = null;
     private thrumDepth: GainNode | null = null;
     /** How fast the rumble surges and the roar shakes: slower for a bigger engine. */
     private surge: BiquadFilterNode | null = null;
@@ -384,10 +384,11 @@ export class ShipSound {
         const top = 180 * 2 ** (3 * small) + 3000 * broad;
         this.follow(this.roar!, 0.25 * level, engines.pan, Math.min(engines.cutoff, top), FOLLOW);
         this.roarHigh!.frequency.setTargetAtTime(25 * 2 ** (2 * small), t, FOLLOW);
-        this.thrum!.frequency.setTargetAtTime(20 * 2 ** (1.5 * small) * (1 + 0.03 * (Math.random() - 0.5)), t, 0.2);
+        // Swells a few times a second, at random: slower for a bigger engine.
+        this.thrum!.playbackRate.setTargetAtTime((3 * 2 ** (2 * small)) / SWELLS_PER_SECOND, t, 0.2);
         this.thrumDepth!.gain.setTargetAtTime(0.5 * engines.size ** 2, t, FOLLOW);
         this.surge!.frequency.setTargetAtTime(5 + 25 * small, t, FOLLOW);
-        this.shake!.frequency.setTargetAtTime(30 + 90 * small, t, FOLLOW);
+        this.shake!.frequency.setTargetAtTime(15 + 90 * small, t, FOLLOW);
         const hiss = this.hiss!;
         hiss.gain.gain.setTargetAtTime(parts.hiss ? 0.08 * (1 - Math.exp(-engines.hiss)) : 0, t, FOLLOW);
         hiss.pan.pan.setTargetAtTime(engines.pan, t, FOLLOW);
@@ -572,13 +573,12 @@ export class ShipSound {
         // Fast, uneven shaking: the roughness of a big burn.
         const shaking = this.crackle(this.roar, 60);
         this.shake = shaking.filter;
-        // The thrum: the lowest notes heard as the roar's loudness pulsing, not as a tone of their own.
-        this.thrum = ctx.createOscillator();
-        this.thrum.frequency.value = 30;
+        // The thrum: the lowest notes heard as the roar's loudness swelling and ebbing, unevenly,
+        // not as a tone of their own; a steady beat would be a rotor's.
+        this.thrum = this.loop(swells(ctx, 20));
         this.thrumDepth = ctx.createGain();
         this.thrumDepth.gain.value = 0;
         this.thrum.connect(this.thrumDepth).connect(shaking.shake.gain);
-        this.thrum.start();
         this.hiss = this.drone(this.white, "bandpass", 1100, 0.4);
         this.sizzle = this.drone(this.white, "highpass", 3000, 0.7);
         this.vent = this.drone(this.white, "bandpass", 4000, 0.5);
@@ -984,6 +984,27 @@ function strike(gain: AudioParam, at: number, peak: number, attack: number, deca
     gain.linearRampToValueAtTime(Math.max(peak, 0.0002), at + attack);
     gain.exponentialRampToValueAtTime(0.0001, at + Math.max(decay, attack + 0.001));
     gain.setValueAtTime(0, at + Math.max(decay, attack + 0.001) + 0.001);
+}
+
+/** How often the swells in a `swells` buffer come, played at its own rate. */
+const SWELLS_PER_SECOND = 10;
+
+/** Seconds of smooth random swells, `SWELLS_PER_SECOND` of them, between −1 and 1: a level wandering, never in step. */
+function swells(ctx: BaseAudioContext, seconds: number): AudioBuffer {
+    const buffer = ctx.createBuffer(1, Math.floor(seconds * ctx.sampleRate), ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    const per = ctx.sampleRate / SWELLS_PER_SECOND;
+    const points = Math.ceil(data.length / per);
+    const at = Array.from({ length: points + 1 }, () => Math.random() * 2 - 1);
+    // Loops cleanly: the last point is the first.
+    at[points] = at[0]!;
+    for (let i = 0; i < data.length; i++) {
+        const k = Math.floor(i / per);
+        const f = i / per - k;
+        const w = (1 - Math.cos(Math.PI * f)) / 2;
+        data[i] = at[k]! * (1 - w) + at[k + 1]! * w;
+    }
+    return buffer;
 }
 
 /** Seconds of pink noise, as loud in every octave: the broad sound of a big burn. */
