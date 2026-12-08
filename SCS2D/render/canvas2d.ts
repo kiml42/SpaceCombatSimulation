@@ -5114,6 +5114,27 @@ function tracerColour(team: number, teamShots: boolean, glow: boolean, inside: b
     return inside ? `${trim}40` : trim;
 }
 
+let roundOrder = new Uint32Array(0);
+let roundWeight = new Float64Array(0);
+
+/** The rounds' indices, lightest first, so the heaviest are drawn over the rest: weighed by calibre³ × speed², as their kinetic energy goes. */
+function roundsByWeight(snapshot: Snapshot): Uint32Array {
+    const n = snapshot.projectileCount;
+    if (roundOrder.length < n) {
+        roundOrder = new Uint32Array(n * 2);
+        roundWeight = new Float64Array(n * 2);
+    }
+    for (let i = 0; i < n; i++) {
+        const w = snapshot.projectileWidth[i]!;
+        const vx = snapshot.projectileVx[i]!;
+        const vy = snapshot.projectileVy[i]!;
+        roundOrder[i] = i;
+        roundWeight[i] = w * w * w * (vx * vx + vy * vy);
+    }
+    const weight = roundWeight;
+    return roundOrder.subarray(0, n).sort((a, b) => weight[a]! - weight[b]!);
+}
+
 function drawProjectiles(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Camera, teamShots: boolean) {
     // Tracers, in two passes so that every glow sits under every streak. Each
     // is exposed for the last step, as a camera would photograph it: drawn over
@@ -5123,7 +5144,9 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, snapshot: Snapshot, came
     // floored on screen, so a round is true to size close up and legible from
     // far out. A round that covers each point of its streak for longer, by being
     // longer or slower, is more opaque; its glow is wider instead, which is what
-    // a brighter soft glow looks like.
+    // a brighter soft glow looks like. The heaviest go on top, so a main gun's
+    // shells are not buried under a flurry of light rounds.
+    const order = roundsByWeight(snapshot);
     const dt = snapshot.dt;
     const cvx = camera.vx ?? 0;
     const cvy = camera.vy ?? 0;
@@ -5131,7 +5154,7 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, snapshot: Snapshot, came
     ctx.save();
     for (let pass = 0; pass < 2; pass++) {
         const glowPass = pass === 0;
-        for (let i = 0; i < snapshot.projectileCount; i++) {
+        for (const i of order) {
             const inside = snapshot.projectileInside[i] === 1;
             // Wreckage is cold metal: no glow, and its own dull colour whoever threw it.
             const wreckage = snapshot.projectileWreckage[i] === 1;
