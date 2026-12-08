@@ -277,6 +277,12 @@ export class Projectiles {
     metal!: Float64Array;
     /** 1 for a fragment of a burst, rather than a round a gun fired. */
     fragment!: Uint8Array;
+    /** Energy per kilogram the round left its gun with, J/kg; a fragment keeps its round's. For drawing how hot it is: nothing in the simulation reads it. */
+    launch!: Float64Array;
+    /** 1 for a rail gun's round, or a fragment of one. For drawing, as `launch` is. */
+    rail!: Uint8Array;
+    /** How hard the burst that threw a fragment threw it, m/s; 0 for anything else. For drawing, as `launch` is. */
+    burstSpeed!: Float64Array;
     /** 1 for debris of a round that broke up going through a module: it wears away at each module it goes through. */
     broken!: Uint8Array;
     /** A module of the hull it is in that its line starts inside and must not strike again, or -1. */
@@ -378,6 +384,11 @@ export class Projectiles {
         this.metal = f64(this.metal);
         const fragment = new Uint8Array(capacity);
         if (this.fragment) fragment.set(this.fragment);
+        this.launch = f64(this.launch);
+        const rail = new Uint8Array(capacity);
+        if (this.rail) rail.set(this.rail);
+        this.rail = rail;
+        this.burstSpeed = f64(this.burstSpeed);
         this.fragment = fragment;
         const broken = new Uint8Array(capacity);
         if (this.broken) broken.set(this.broken);
@@ -466,6 +477,9 @@ export class Projectiles {
         this.casing[i] = casing;
         this.metal[i] = metal;
         this.fragment[i] = 0;
+        this.launch[i] = 0;
+        this.rail[i] = 0;
+        this.burstSpeed[i] = 0;
         this.broken[i] = 0;
         this.spare[i] = -1;
         this.cleared[i] = NOT_INSIDE;
@@ -641,6 +655,14 @@ export class Projectiles {
     burstCharge: number[] = [];
     burstCount = 0;
 
+    /** Mark round `i` a fragment thrown at `speed` from a round that left its gun with `launch` J/kg. */
+    asFragment(i: number, launch: number, rail: number, speed: number): void {
+        this.fragment[i] = 1;
+        this.launch[i] = launch;
+        this.rail[i] = rail;
+        this.burstSpeed[i] = speed;
+    }
+
     /**
      * Replace a round with its `fragments`, sharing its casing, energy and the
      * metal of its bore: their widths sum in area to what was not charge.
@@ -676,13 +698,15 @@ export class Projectiles {
         const spread = this.spread[i]!;
         const home = this.layers[i]!;
         const lone = n === 1;
+        const launch = this.launch[i]!;
+        const rail = this.rail[i]!;
         this.kill(i);
         for (let k = 0; k + 1 < n; k += 2) {
             const angle = rng.nextFloat() * TAU;
             const speed = spread * sqrt(rng.nextFloat());
             const kx = cos(angle) * speed;
             const ky = sin(angle) * speed;
-            this.fragment[
+            this.asFragment(
                 this.spawnRaw(
                     x,
                     y,
@@ -697,9 +721,12 @@ export class Projectiles {
                     kind,
                     from,
                     fragmentLayer(home, rng, lone),
-                )
-            ] = 1;
-            this.fragment[
+                ),
+                launch,
+                rail,
+                spread,
+            );
+            this.asFragment(
                 this.spawnRaw(
                     x,
                     y,
@@ -714,11 +741,14 @@ export class Projectiles {
                     kind,
                     from,
                     fragmentLayer(home, rng, lone),
-                )
-            ] = 1;
+                ),
+                launch,
+                rail,
+                spread,
+            );
         }
         if (n % 2 === 1) {
-            this.fragment[
+            this.asFragment(
                 this.spawnRaw(
                     x,
                     y,
@@ -733,8 +763,11 @@ export class Projectiles {
                     kind,
                     from,
                     fragmentLayer(home, rng, lone),
-                )
-            ] = 1;
+                ),
+                launch,
+                rail,
+                spread,
+            );
         }
     }
 

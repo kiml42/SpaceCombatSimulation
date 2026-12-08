@@ -181,7 +181,7 @@ export function fire(
                     if (volley && gun.barrelCount > 1) {
                         ships.turrets.firingSolution(bodies, ti, ships.solution, (r - (gun.barrelCount - 1) * 0.5) * gun.barrelSpacing);
                     }
-                    projectiles.fireFrom(
+                    const round = projectiles.fireFrom(
                         bodies,
                         bodyIdx,
                         ships.solution.x,
@@ -203,6 +203,8 @@ export function fire(
                         gun.casing,
                         firesShells(fuse) ? 1 - chargeShare(fuse.burstSpeed ?? DEFAULT_BURST_SPEED) : 1,
                     );
+                    projectiles.launch[round] = gun.muzzleEnergy / gun.roundMass;
+                    projectiles.rail[round] = volley ? 1 : 0;
                     log?.push(
                         ships.solution.x,
                         ships.solution.y,
