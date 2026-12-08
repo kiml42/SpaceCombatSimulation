@@ -114,8 +114,9 @@ import { SOOT, SOOT_ALPHA, turretWearLie, turretWearTransform, wearLevel, wearSe
 
 export { teamColour } from "./teams.js";
 import { beamAlpha, BEAM_GLOW_ALPHA, flooredFade, legibleWidth, plumeAlpha, tracerAlpha } from "./strokes.js";
+import { glowOpacity, glowShare, roundBrightness, roundTemperature, subPixelFade } from "./heat.js";
 import { flashExtent, flashFade, flashPosition, muzzleWedge, type Flashes } from "./flashes.js";
-import { clipToStart, exposureEnds, flashSamples, shutterWeight } from "./exposure.js";
+import { clipToStart, exposureEnds, flashSamples, shutterWeight, shutterWeightSince } from "./exposure.js";
 import { flameSprite, rgba, SHARDS, sprite, WEDGE_HEADROOM, WEDGE_STEPS, wedgeBox, wedgeSprite } from "./sprites.js";
 import { drawGlows, Lights, type Transform } from "./glows.js";
 import { Overshadowed } from "./blocks.js";
@@ -241,35 +242,26 @@ const BEAM = "#3df72c";
 const BEAM_GLOW = "#a8f132";
 
 /**
- * Width of the tracer's halo, in calibres, for a round at full opacity
- * (`tracerAlpha`); a fainter round's is narrower by as much, floored or not.
- * Proportional to the round rather than a fixed size, so that close up a light
- * round is a small bright thing and a heavy one is a large one — a fixed halo
- * makes every round look the same size at the zoom where its true size is
- * finally legible.
+ * Width of a round's halo at its widest, in calibres: every round has one,
+ * as bright as the round (`glowOpacity`), widest once overexposed (`glowShare`).
+ * Proportional to the round, so close up a heavy round's is large and a light
+ * one's small.
  */
-const GLOW_CALIBRES = 7;
+const GLOW_CALIBRES = 9;
 
 /**
  * Smallest widths anything is drawn at on screen, in pixels.
  *
  * Zoomed out, honest widths go to a fraction of a pixel and detail that
- * carries meaning stops being drawn at all: a round's two colours collapse
- * into one, and a barrel — a few centimetres of steel — disappears, taking
- * with it the only indication of where a turret is pointing. Below these
- * floors a stroke is therefore drawn wider than life. Above them the true
- * width wins and what is on screen is to scale, which is the point of having
- * derived it from the mount in the first place.
+ * carries meaning stops being drawn at all: a barrel — a few centimetres of
+ * steel — disappears, taking with it the only indication of where a turret is
+ * pointing. Below these floors a stroke is therefore drawn wider than life.
+ * Above them the true width wins and what is on screen is to scale.
  *
- * The glow's floor is the widest because it has to stay visible *around* the
- * tracer rather than merely be present. That ordering holds at every zoom, and
- * not by luck: where the tracer is at its floor the glow's larger floor wins,
- * and where the tracer is at its true width the glow is at least
- * `GLOW_CALIBRES * TRACER_MIN_ALPHA` times it. The glow's floor is for a round
- * at full opacity, so zoomed out a fainter round's glow is smaller: it is then
- * the only thing that tells a heavy round from a light one.
+ * The glow's floor is for a round's widest halo, so that an overexposed round
+ * far out still shows one around it.
  */
-const MIN_GLOW_PX = 5;
+const MIN_GLOW_PX = 6;
 /** A beam's halo, in its widths, and its floor on screen: kept apart from a tracer's. */
 const BEAM_GLOW_WIDTHS = 5;
 /** How far a beam's glow reaches to either side, as a share of `BEAM_GLOW_WIDTHS` of it: past the half, as it fades out to its edge. */
@@ -282,7 +274,12 @@ const BEAM_EMITTER_BRIGHTNESS = 0.6;
 /** Pixels across a beam is drawn as a rod lit across it, under which it is a line. */
 const MIN_ROD_PX = 2;
 const MIN_BEAM_GLOW_PX = 3;
+/** Wreckage's floor. */
 const MIN_TRACER_PX = 0.1;
+/** A hot round narrower than this is drawn this wide and dimmed for it (`roundBrightness`), its light spread over a pixel. */
+const MIN_ROUND_PX = 1;
+/** Fainter than this, a round is not drawn: too dim to see. */
+const MIN_ROUND_BRIGHTNESS = 0.01;
 /** A flash is never smaller than this on screen, however far out the camera is. */
 const MIN_FLASH_PX = 1;
 
@@ -4559,10 +4556,11 @@ function drawFlashes(ctx: CanvasRenderingContext2D, snapshot: Snapshot, flashes:
         if (core === null) continue;
         const age = flashes.age[i]!;
         const lifetime = flashes.lifetime[i]!;
-        // Ending now, as a round's does. Before its birth it is as it was born, so
-        // a newborn flash is drawn whole and a burst's is brightest where its
-        // fragments' streaks start.
-        const opened = age - dt;
+        // Ending now, as a round's does, and from its birth if that was later:
+        // before it there is nothing to see, as a fragment has no streak from
+        // before it was thrown. So a burst is streaked along its way from where
+        // it went off, rather than piled up there.
+        const opened = max(0, age - dt);
         const closed = min(lifetime, age);
         const exposure = closed - opened;
         // A picture with no step, as the editor's, is an instant rather than an exposure.
@@ -4607,16 +4605,21 @@ function drawFlashes(ctx: CanvasRenderingContext2D, snapshot: Snapshot, flashes:
         const glowShare = blast ? 1 : FLASH_GLOW_SHARE;
         const start = blast ? radius * FLASH_GLOW_SHARE : radius;
         const rStart = max(flashExtent(start, growth, opened, lifetime) * coreShare, floor);
-        const rEnd = max(flashExtent(start, growth, closed, lifetime) * coreShare, floor);
+        const trueEnd = flashExtent(start, growth, closed, lifetime) * coreShare;
+        const rEnd = max(trueEnd, floor);
+        // Smaller than a pixel, it is drawn one across and dimmed to give off no more light than it would.
+        const seen = subPixelFade(trueEnd, floor);
         const travelPx = length(rvx, rvy) * exposure * camera.scale;
         const widestPx = 2 * max(rStart, rEnd) * camera.scale;
         const n = flashSamples(travelPx, (rEnd - rStart) * camera.scale, widestPx * 0.5);
 
         // Shared between the moments, but only between those that overlap: a
         // flash streaked out along its path stays as bright at any one point as
-        // it would standing still.
+        // it would standing still. Each is weighted by how open the shutter was
+        // then, and a flash there for only part of the step is dimmer for it.
         let total = 0;
         for (let k = 0; k < n; k++) total += n === 1 ? 1 : shutterWeight((k + 0.5) / n);
+        const share = dt > 0 ? exposure / dt : 1;
         const overlapping = travelPx > widestPx ? widestPx / travelPx : 1;
         // A muzzle flash's light: one small point at the muzzle, far brighter than
         // its wedge's glow, so it reaches back along the barrel to the gun's own
@@ -4631,9 +4634,10 @@ function drawFlashes(ctx: CanvasRenderingContext2D, snapshot: Snapshot, flashes:
         }
         for (let k = 0; k < n; k++) {
             const u = n === 1 ? 0.5 : (k + 0.5) / n;
-            const weight = (n === 1 ? 1 : shutterWeight(u)) / (total * overlapping);
             const t = max(0, opened + u * exposure);
-            const fade = flashFade(t, lifetime);
+            const open = n === 1 || !(dt > 0) ? 1 : shutterWeightSince((t - (age - dt)) / dt, 1 - age / dt);
+            const weight = (open * share) / (total * overlapping);
+            const fade = flashFade(t, lifetime) * seen;
             if (fade <= 0 || weight <= 0) continue;
             const ahead = t - age;
             const x = at.x + rvx * ahead;
@@ -4781,7 +4785,10 @@ function drawThrown(ctx: CanvasRenderingContext2D, snapshot: Snapshot, flashes: 
             const rvx = thrown.vx - cvx;
             const rvy = thrown.vy - cvy;
             const speed = length(rvx, rvy);
-            const streak = max(thrown.width, speed * dt);
+            // Only since it was thrown, and nothing the moment it is.
+            const flown = min(dt, flashes.age[i]!);
+            if (dt > 0 && !(flown > 0)) continue;
+            const streak = max(thrown.width, speed * flown);
             // Under a pixel it is not drawn.
             if (max(streak, thrown.width) < pixel) continue;
             batch ??= batches.call(ctx, image, true);
@@ -5114,16 +5121,38 @@ function tracerColour(team: number, teamShots: boolean, glow: boolean, inside: b
     return inside ? `${trim}40` : trim;
 }
 
+let roundOrder = new Uint32Array(0);
+let roundWeight = new Float64Array(0);
+
+/** The rounds' indices, lightest first, so the heaviest are drawn over the rest: weighed by calibre³ × speed², as their kinetic energy goes. */
+function roundsByWeight(snapshot: Snapshot): Uint32Array {
+    // With the spent rounds held after those in flight: their last streak is part of this exposure.
+    const n = snapshot.projectileCount + snapshot.spentProjectileCount;
+    if (roundOrder.length < n) {
+        roundOrder = new Uint32Array(n * 2);
+        roundWeight = new Float64Array(n * 2);
+    }
+    for (let i = 0; i < n; i++) {
+        const w = snapshot.projectileWidth[i]!;
+        const vx = snapshot.projectileVx[i]!;
+        const vy = snapshot.projectileVy[i]!;
+        roundOrder[i] = i;
+        roundWeight[i] = w * w * w * (vx * vx + vy * vy);
+    }
+    const weight = roundWeight;
+    return roundOrder.subarray(0, n).sort((a, b) => weight[a]! - weight[b]!);
+}
+
 function drawProjectiles(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Camera, teamShots: boolean) {
     // Tracers, in two passes so that every glow sits under every streak. Each
     // is exposed for the last step, as a camera would photograph it: drawn over
     // the line it crossed relative to the camera, fading in and out towards
-    // either end as the shutter opens and closes. The round has hard sides; its
-    // glow fades out from the line as well. Both are sized from the calibre and
-    // floored on screen, so a round is true to size close up and legible from
-    // far out. A round that covers each point of its streak for longer, by being
-    // longer or slower, is more opaque; its glow is wider instead, which is what
-    // a brighter soft glow looks like.
+    // either end as the shutter opens and closes. A round is as bright as the
+    // light it gives off makes it (`roundBrightness`): hotter, slower or wider
+    // than a pixel is brighter, and only an overexposed one glows. The heaviest
+    // go on top, so a main gun's shells are not buried under a flurry of light
+    // rounds.
+    const order = roundsByWeight(snapshot);
     const dt = snapshot.dt;
     const cvx = camera.vx ?? 0;
     const cvy = camera.vy ?? 0;
@@ -5131,7 +5160,7 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, snapshot: Snapshot, came
     ctx.save();
     for (let pass = 0; pass < 2; pass++) {
         const glowPass = pass === 0;
-        for (let i = 0; i < snapshot.projectileCount; i++) {
+        for (const i of order) {
             const inside = snapshot.projectileInside[i] === 1;
             // Wreckage is cold metal: no glow, and its own dull colour whoever threw it.
             const wreckage = snapshot.projectileWreckage[i] === 1;
@@ -5149,14 +5178,35 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, snapshot: Snapshot, came
             if (!nearShown(x - 2 * (vx - cvx) * dt, y - 2 * (vy - cvy) * dt, x + 2 * (vx - cvx) * dt, y + 2 * (vy - cvy) * dt)) continue;
             const sx = snapshot.projectileStartX[i];
             const sy = snapshot.projectileStartY[i];
+            // Not yet flown since it was made, as a fragment in the step its shell burst: nothing to draw.
+            if (x === sx && y === sy) continue;
             const open = exposureEnds(x, y, vx, vy, cvx, cvy, dt);
             // The editor's demonstration fills only the rounds' own figures.
             const ends = sx === undefined || sy === undefined ? open : clipToStart(open, sx, sy, vx, vy);
-            const exposure = tracerAlpha(SHELL_CALIBRES * calibre, length(ends.x1 - ends.x0, ends.y1 - ends.y0));
-            const width = glowPass
-                ? legibleWidth(GLOW_CALIBRES * calibre, MIN_GLOW_PX, camera.scale) * exposure
-                : legibleWidth(calibre, MIN_TRACER_PX, camera.scale);
-            ctx.globalAlpha = (glowPass ? 1 : exposure) * (snapshot.projectileFade[i] ?? 1);
+            const travel = length(ends.x1 - ends.x0, ends.y1 - ends.y0);
+            const fade = snapshot.projectileFade[i] ?? 1;
+            let width: number;
+            if (wreckage) {
+                width = legibleWidth(calibre, MIN_TRACER_PX, camera.scale);
+                ctx.globalAlpha = tracerAlpha(SHELL_CALIBRES * calibre, travel) * fade;
+            } else {
+                const temperature = roundTemperature(
+                    snapshot.projectileLaunch[i] ?? 0,
+                    snapshot.projectileRail[i] === 1,
+                    snapshot.projectileBurst[i] ?? 0,
+                );
+                const brightness = roundBrightness(temperature, SHELL_CALIBRES * calibre, travel, calibre * camera.scale);
+                if (glowPass) {
+                    const opacity = glowOpacity(brightness);
+                    if (opacity < MIN_ROUND_BRIGHTNESS) continue;
+                    width = legibleWidth(GLOW_CALIBRES * calibre, MIN_GLOW_PX, camera.scale) * glowShare(brightness);
+                    ctx.globalAlpha = opacity * fade;
+                } else {
+                    if (brightness < MIN_ROUND_BRIGHTNESS) continue;
+                    width = legibleWidth(calibre, MIN_ROUND_PX, camera.scale);
+                    ctx.globalAlpha = min(1, brightness) * fade;
+                }
+            }
             if (fx !== null) {
                 // In the world's frame: the last streak left the context in its own.
                 ctx.setTransform(base);

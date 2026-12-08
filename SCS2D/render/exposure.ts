@@ -20,6 +20,16 @@ export function shutterWeight(u: number): number {
 }
 
 /**
+ * `shutterWeight` for something that began `born` of the way through the
+ * exposure: if that was once the shutter had started opening, it is not faded
+ * in with it, so a flash is at its brightest at its first moment.
+ */
+export function shutterWeightSince(u: number, born: number): number {
+    if (born >= 0 && u >= born && u < 0.5) return 1;
+    return shutterWeight(u);
+}
+
+/**
  * Where something at `(x, y)` moving at `(vx, vy)` is at the opening and the
  * closing of an exposure of `dt` ending now, relative to a camera moving at
  * `(cvx, cvy)`. Ending now, so a round's tip is where it is: one about to hit

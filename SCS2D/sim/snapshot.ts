@@ -376,7 +376,17 @@ export class Snapshot {
     projectileLayers = new Uint8Array(0);
     /** How opaque each is drawn, 0 to 1: a fragment fades out at the end of its life (`roundFade`). */
     projectileFade = new Float64Array(0);
+    /** What says how hot each is: `Projectiles.launch`, `rail` and `burstSpeed`. */
+    projectileLaunch = new Float64Array(0);
+    projectileRail = new Uint8Array(0);
+    projectileBurst = new Float64Array(0);
     projectileCount = 0;
+    /**
+     * Rounds that expired or burst at the end of the last step, held in the
+     * projectile arrays after the `projectileCount` in flight: the step's
+     * picture still shows the streak they flew in it.
+     */
+    spentProjectileCount = 0;
 
     /** Beams in flight, as flat pairs so a renderer can loop without objects. */
     beamStartX = new Float64Array(0);
@@ -493,6 +503,9 @@ function growProjectiles(snapshot: Snapshot, needed: number): void {
     snapshot.projectileWreckage = new Uint8Array(size);
     snapshot.projectileLayers = new Uint8Array(size);
     snapshot.projectileFade = new Float64Array(size);
+    snapshot.projectileLaunch = new Float64Array(size);
+    snapshot.projectileRail = new Uint8Array(size);
+    snapshot.projectileBurst = new Float64Array(size);
 }
 
 function growBeams(snapshot: Snapshot, needed: number): void {
@@ -975,7 +988,7 @@ export function capture(
         }
     }
 
-    growProjectiles(out, projectiles.count);
+    growProjectiles(out, projectiles.count + projectiles.spentCount);
     let p = 0;
     for (let i = 0; i < projectiles.highWater; i++) {
         if (projectiles.alive[i] === 0) continue;
@@ -991,9 +1004,30 @@ export function capture(
         out.projectileWreckage[p] = projectiles.kind[i] === ROUND_WRECKAGE || projectiles.kind[i] === ROUND_SHRAPNEL ? 1 : 0;
         out.projectileLayers[p] = projectiles.layers[i]!;
         out.projectileFade[p] = roundFade(projectiles, i);
+        out.projectileLaunch[p] = projectiles.launch[i]!;
+        out.projectileRail[p] = projectiles.rail[i]!;
+        out.projectileBurst[p] = projectiles.burstSpeed[i]!;
         p++;
     }
     out.projectileCount = p;
+    for (let k = 0; k < projectiles.spentCount; k++, p++) {
+        out.projectileX[p] = projectiles.spentX[k]!;
+        out.projectileY[p] = projectiles.spentY[k]!;
+        out.projectileStartX[p] = projectiles.spentStartX[k]!;
+        out.projectileStartY[p] = projectiles.spentStartY[k]!;
+        out.projectileVx[p] = projectiles.spentVx[k]!;
+        out.projectileVy[p] = projectiles.spentVy[k]!;
+        out.projectileWidth[p] = projectiles.spentWidth[k]!;
+        out.projectileInside[p] = 0;
+        out.projectileTeam[p] = bodyTeam[projectiles.spentOwner[k]!] ?? -1;
+        out.projectileWreckage[p] = projectiles.spentKind[k] === ROUND_WRECKAGE || projectiles.spentKind[k] === ROUND_SHRAPNEL ? 1 : 0;
+        out.projectileLayers[p] = projectiles.spentLayers[k]!;
+        out.projectileFade[p] = projectiles.spentFade[k]!;
+        out.projectileLaunch[p] = projectiles.spentLaunch[k]!;
+        out.projectileRail[p] = projectiles.spentRail[k]!;
+        out.projectileBurst[p] = projectiles.spentBurst[k]!;
+    }
+    out.spentProjectileCount = projectiles.spentCount;
 
     growBeams(out, beams.count);
     let b = 0;

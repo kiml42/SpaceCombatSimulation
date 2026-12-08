@@ -2031,7 +2031,7 @@ export class Impacts {
                 projectiles.layers[round]!,
             );
             projectiles.ship[piece] = projectiles.ship[round]!;
-            projectiles.fragment[piece] = 1;
+            projectiles.asFragment(piece, projectiles.launch[round]!, projectiles.rail[round]!, 0);
             projectiles.broken[piece] = 1;
             projectiles.enter(piece, b, lx, ly, ux, uy);
             projectiles.spare[piece] = out.spare;
