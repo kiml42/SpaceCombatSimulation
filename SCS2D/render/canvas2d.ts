@@ -4553,10 +4553,7 @@ function drawFlashes(ctx: CanvasRenderingContext2D, snapshot: Snapshot, flashes:
         const core = sprite(kind === IMPACT_BURST || kind === IMPACT_MUZZLE ? "halo" : "hot", coreColour);
         const boost = kind === IMPACT_BURST ? BURST_BRIGHTNESS : 1;
         if (core === null) continue;
-        // A shell bursts at some moment in the step, recorded at its end: taken
-        // as half a step before, so on that frame the burst starts from the
-        // middle of the shell's last streak and widens along it.
-        const age = flashes.age[i]! + (kind === IMPACT_BURST && dt > 0 ? dt / 2 : 0);
+        const age = flashes.age[i]!;
         const lifetime = flashes.lifetime[i]!;
         // Ending now, as a round's does, and from its birth if that was later:
         // before it there is nothing to see, as a fragment has no streak from
@@ -4787,8 +4784,10 @@ function drawThrown(ctx: CanvasRenderingContext2D, snapshot: Snapshot, flashes: 
             const rvx = thrown.vx - cvx;
             const rvy = thrown.vy - cvy;
             const speed = length(rvx, rvy);
-            // Only since it was thrown: a spark has no streak from before.
-            const streak = max(thrown.width, speed * min(dt, flashes.age[i]!));
+            // Only since it was thrown, and nothing the moment it is.
+            const flown = min(dt, flashes.age[i]!);
+            if (dt > 0 && !(flown > 0)) continue;
+            const streak = max(thrown.width, speed * flown);
             // Under a pixel it is not drawn.
             if (max(streak, thrown.width) < pixel) continue;
             batch ??= batches.call(ctx, image, true);
@@ -5178,6 +5177,8 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, snapshot: Snapshot, came
             if (!nearShown(x - 2 * (vx - cvx) * dt, y - 2 * (vy - cvy) * dt, x + 2 * (vx - cvx) * dt, y + 2 * (vy - cvy) * dt)) continue;
             const sx = snapshot.projectileStartX[i];
             const sy = snapshot.projectileStartY[i];
+            // Not yet flown since it was made, as a fragment in the step its shell burst: nothing to draw.
+            if (x === sx && y === sy) continue;
             const open = exposureEnds(x, y, vx, vy, cvx, cvy, dt);
             // The editor's demonstration fills only the rounds' own figures.
             const ends = sx === undefined || sy === undefined ? open : clipToStart(open, sx, sy, vx, vy);
