@@ -5119,7 +5119,8 @@ let roundWeight = new Float64Array(0);
 
 /** The rounds' indices, lightest first, so the heaviest are drawn over the rest: weighed by calibre³ × speed², as their kinetic energy goes. */
 function roundsByWeight(snapshot: Snapshot): Uint32Array {
-    const n = snapshot.projectileCount;
+    // With the spent rounds held after those in flight: their last streak is part of this exposure.
+    const n = snapshot.projectileCount + snapshot.spentProjectileCount;
     if (roundOrder.length < n) {
         roundOrder = new Uint32Array(n * 2);
         roundWeight = new Float64Array(n * 2);
