@@ -6,7 +6,18 @@ Issues are tracked here: https://linear.app/space-combat-simulation/team/SCS/all
 
 Check for outstanding branches and PRs to make sure you don't start working on something that's already in progress, or going to cause difficult conflicts.
 
+**Keep at most 10 open non-draft PRs.** Count them before starting anything that would open one. At the limit, don't start new
+work that ends in a PR; do priority 0 and priority 4 instead, and anything else that only touches Linear.
+
 Priorities:
+0. Tidy up existing work before starting anything new:
+   - Every branch except `master` should have an open PR. For one without:
+     - if its work never landed, open a PR for it (a draft if it's a prototype or unfinished), named for its Linear issue;
+     - if its PR merged and what's left doesn't matter, don't delete it; list it as safe to delete in the run's summary.
+   - Review every open non-draft PR with `/code-review` and post the findings as PR comments. Name the head commit reviewed
+     in the comment, and skip a PR whose head you've already reviewed.
+   - End each review with a short summary: what the PR does, its risks, and whether it looks ready for `RTM`.
+   - Merge `master` into any PR that conflicts with it, following the rules in CLAUDE.md.
 1. Update dependencies of the SCS2D project to latest stable versions. Put each major version bump with breaking changes in its own PR.
 2. Pick up issues that are already well defined from linear favouring the most unambiguous, and highest priority
 3. If you run out of well defined issues to work on, look for ones that you can make a good educated guess about how to approach. It's fine if they end up needing some changes later.
@@ -17,4 +28,4 @@ Priorities:
 If you look at an issue and it's not clear what to do, add a comment to state what else needs to be defined, with suggestions of how best to approach it, and mark it with a "needs-definition" label. Don't look at any issues with this label - it will be removed when they become well defined.
 Move any issues you start work on into in progress.
 
-If you finish an implementation, and have the PR ready for review, pick up another task. If it's in the same area as the first, or touches the same files significantly, branch off the previous and create a stacked PR. The priorities aren't strict, e.g. if you have a really good idea that isn't already documented, go for it.
+If you finish an implementation, and have the PR ready for review, pick up another task (within the PR limit above). If it's in the same area as the first, or touches the same files significantly, branch off the previous and create a stacked PR. The priorities aren't strict, e.g. if you have a really good idea that isn't already documented, go for it.
