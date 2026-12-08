@@ -76,20 +76,23 @@ export const SPARES_NONE = 0x7fffffff;
 /** How far a fragment's life strays either side of its burst's, as a share of it, so a burst's fragments do not all vanish at once. */
 export const FRAGMENT_LIFE_SPREAD = 0.25;
 
-/** The share of a fragment's life it spends fading out, at its end. Presentation only. */
-export const FRAGMENT_FADE = 0.4;
+/** The share of a fragment's life it spends fading out, at its end, so it is at its brightest while it is likely to strike. Presentation only. */
+export const FRAGMENT_FADE = 0.2;
 
 /** One fragment's life, drawn about a burst's `life` by `FRAGMENT_LIFE_SPREAD`. */
 export function fragmentLifeOf(life: number, rng: Rng): number {
     return life * (1 + FRAGMENT_LIFE_SPREAD * (2 * rng.nextFloat() - 1));
 }
 
-/** How opaque round `i` is drawn: 1, but for a fragment in the last `FRAGMENT_FADE` of its life. */
+/** How opaque round `i` is drawn: 1, but for a fragment in the last `FRAGMENT_FADE` of its life, fading slowly at first and fast at the end. */
 export function roundFade(projectiles: Projectiles, i: number): number {
     if (projectiles.fragment[i] !== 1) return 1;
     const fading = FRAGMENT_FADE * projectiles.life[i]!;
     const left = projectiles.ttl[i]!;
-    return left >= fading ? 1 : left > 0 ? left / fading : 0;
+    if (left >= fading) return 1;
+    if (!(left > 0)) return 0;
+    const s = left / fading;
+    return s * (2 - s);
 }
 
 /** A fragment's `life`, but no longer than the `left` of the round it burst from. */
@@ -666,7 +669,6 @@ export class Projectiles {
     spentLaunch: number[] = [];
     spentRail: number[] = [];
     spentBurst: number[] = [];
-    spentAge: number[] = [];
     spentCount = 0;
 
     private spend(i: number): void {
@@ -687,7 +689,6 @@ export class Projectiles {
         this.spentLaunch[k] = this.launch[i]!;
         this.spentRail[k] = this.rail[i]!;
         this.spentBurst[k] = this.burstSpeed[i]!;
-        this.spentAge[k] = this.life[i]! - this.ttl[i]!;
     }
 
     /** Where rounds burst this step, how fast they were going, and the charge each spent, kg. Presentation only. */

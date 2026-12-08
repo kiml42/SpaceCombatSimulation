@@ -17,27 +17,17 @@ export const RAIL_HEAT = 1.25;
 const BURST_HEAT = 1;
 const BURST_REFERENCE = 650;
 /**
- * Seconds per metre of a fragment's width it takes to cool from temperature 1
- * to about half. Far quicker than radiating into vacuum would really manage,
- * which takes minutes, so that a fragment visibly cools in its short life;
- * smaller ones cool faster, as more surface for their volume makes them.
- */
-const COOLING_TIME = 40;
-
-/**
  * Temperature of a round that left its gun with `launch` J/kg, from a rail gun
- * or not. A fragment `burst` m/s from its round's path is hotter for the burst
- * and cools with `age`, faster for a smaller `width`. A round that does not say
- * (`launch` 0 and no burst, as in a picture made up for the editor) is a typical one.
+ * or not. A fragment `burst` m/s from its round's path is hotter for the burst.
+ * It keeps that heat until it fades out at the end of its life (`roundFade`),
+ * so it is at its brightest while it is likely to strike. A round that does
+ * not say (`launch` 0 and no burst, as in a picture made up for the editor) is
+ * a typical one.
  */
-export function roundTemperature(launch: number, rail: boolean, burst: number, age: number, width: number): number {
+export function roundTemperature(launch: number, rail: boolean, burst: number): number {
     let t = launch > 0 ? (launch / LAUNCH_REFERENCE) ** LAUNCH_HEAT_EXPONENT : burst > 0 ? 0 : 1;
     if (rail) t *= RAIL_HEAT;
-    if (!(burst > 0)) return t;
-    t += (BURST_HEAT * burst) / BURST_REFERENCE;
-    // Cooling by radiation, dT/dt ∝ -T⁴ / width, solved.
-    const cooled = 1 + (3 * age * t * t * t) / (COOLING_TIME * width);
-    return cooled > 1 ? t / Math.cbrt(cooled) : t;
+    return burst > 0 ? t + (BURST_HEAT * burst) / BURST_REFERENCE : t;
 }
 
 /** The share of an exposure over each point of its streak drawn fully bright at temperature 1, about a heavy shell's at gunnery speed. */

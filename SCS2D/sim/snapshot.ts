@@ -376,11 +376,10 @@ export class Snapshot {
     projectileLayers = new Uint8Array(0);
     /** How opaque each is drawn, 0 to 1: a fragment fades out at the end of its life (`roundFade`). */
     projectileFade = new Float64Array(0);
-    /** What says how hot each is (`Projectiles.launch`, `rail`, `burstSpeed`), and seconds since it was fired or thrown. */
+    /** What says how hot each is: `Projectiles.launch`, `rail` and `burstSpeed`. */
     projectileLaunch = new Float64Array(0);
     projectileRail = new Uint8Array(0);
     projectileBurst = new Float64Array(0);
-    projectileAge = new Float64Array(0);
     projectileCount = 0;
     /**
      * Rounds that expired or burst at the end of the last step, held in the
@@ -507,7 +506,6 @@ function growProjectiles(snapshot: Snapshot, needed: number): void {
     snapshot.projectileLaunch = new Float64Array(size);
     snapshot.projectileRail = new Uint8Array(size);
     snapshot.projectileBurst = new Float64Array(size);
-    snapshot.projectileAge = new Float64Array(size);
 }
 
 function growBeams(snapshot: Snapshot, needed: number): void {
@@ -1009,7 +1007,6 @@ export function capture(
         out.projectileLaunch[p] = projectiles.launch[i]!;
         out.projectileRail[p] = projectiles.rail[i]!;
         out.projectileBurst[p] = projectiles.burstSpeed[i]!;
-        out.projectileAge[p] = projectiles.life[i]! - projectiles.ttl[i]!;
         p++;
     }
     out.projectileCount = p;
@@ -1029,7 +1026,6 @@ export function capture(
         out.projectileLaunch[p] = projectiles.spentLaunch[k]!;
         out.projectileRail[p] = projectiles.spentRail[k]!;
         out.projectileBurst[p] = projectiles.spentBurst[k]!;
-        out.projectileAge[p] = projectiles.spentAge[k]!;
     }
     out.spentProjectileCount = projectiles.spentCount;
 

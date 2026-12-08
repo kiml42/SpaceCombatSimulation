@@ -5193,8 +5193,6 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, snapshot: Snapshot, came
                     snapshot.projectileLaunch[i] ?? 0,
                     snapshot.projectileRail[i] === 1,
                     snapshot.projectileBurst[i] ?? 0,
-                    snapshot.projectileAge[i] ?? 0,
-                    calibre,
                 );
                 const brightness = roundBrightness(temperature, SHELL_CALIBRES * calibre, travel, calibre * camera.scale);
                 if (glowPass) {

@@ -4,27 +4,19 @@ import { glowShare, roundBrightness, roundTemperature, subPixelFade } from "../r
 /** How hot a round is drawn, and how brightly that shows. */
 describe("roundTemperature", () => {
     it("is hotter for more energy per kilogram, and hotter again from a rail", () => {
-        const gun = roundTemperature(3e5, false, 0, 0, 0.05);
-        expect(roundTemperature(6e5, false, 0, 0, 0.05)).toBeGreaterThan(gun);
-        expect(roundTemperature(3e5, true, 0, 0, 0.05)).toBeGreaterThan(gun);
+        const gun = roundTemperature(3e5, false, 0);
+        expect(roundTemperature(6e5, false, 0)).toBeGreaterThan(gun);
+        expect(roundTemperature(3e5, true, 0)).toBeGreaterThan(gun);
     });
 
     it("takes a round that does not say as a typical one", () => {
-        expect(roundTemperature(0, false, 0, 0, 0.05)).toBe(1);
+        expect(roundTemperature(0, false, 0)).toBe(1);
     });
 
-    it("does not cool a round a gun fired", () => {
-        expect(roundTemperature(3e5, false, 0, 5, 0.05)).toBe(roundTemperature(3e5, false, 0, 0, 0.05));
-    });
-
-    it("heats a burst's fragments, and cools them, small ones faster", () => {
-        const round = roundTemperature(3e5, false, 0, 0, 0.05);
-        const fresh = roundTemperature(3e5, false, 300, 0, 0.02);
-        expect(fresh).toBeGreaterThan(round);
-        const small = roundTemperature(3e5, false, 300, 0.2, 0.02);
-        const large = roundTemperature(3e5, false, 300, 0.2, 0.2);
-        expect(small).toBeLessThan(large);
-        expect(large).toBeLessThan(fresh);
+    it("heats a burst's fragments, more for a harder burst", () => {
+        const round = roundTemperature(3e5, false, 0);
+        expect(roundTemperature(3e5, false, 200)).toBeGreaterThan(round);
+        expect(roundTemperature(3e5, false, 600)).toBeGreaterThan(roundTemperature(3e5, false, 200));
     });
 });
 
