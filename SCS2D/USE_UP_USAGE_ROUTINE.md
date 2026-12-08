@@ -18,6 +18,13 @@ Skip anything you've already commented on unless something has changed since.
   dominant designs and doctrines, degenerate strategies, results at odds with DESIGN.md. File balance problems as issues.
 - **Non-negotiables audit.** Search `sim/` and `evolution/` for breaches of SCS2D/CLAUDE.md's non-negotiables, including
   subtle ones such as iteration order that depends on object keys. File each finding as an issue.
+- **Simulated first play.** Pick one screen or route and play it as someone who has never seen the game: `pnpm build`,
+  then drive the page with Playwright and look at screenshots. Before reading any docs or code, note what you expected each
+  control to do and to happen next, and which words meant nothing. Then compare those notes with DESIGN.md and GLOSSARY.md
+  and record where they differ. Write it in the Play-test feedback document under its own heading, "Simulated first play
+  (Claude), <date>", so it isn't mistaken for a human play test. Skip points already raised there or in an open issue, and
+  file each concrete problem as an issue, linked both ways as SCS2D/CLAUDE.md describes. Leave pacing, fun and difficulty to
+  human play tests.
 
 Priorities:
 0. Tidy up existing work before starting anything new:
