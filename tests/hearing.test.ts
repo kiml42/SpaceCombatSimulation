@@ -29,11 +29,11 @@ function firstShip(): ShipView {
 const mic = (): Microphone => ({ x: 0, y: 0, rightX: 0, rightY: -1, span: 10 });
 const heard = (): Heard => ({ gain: 0, cutoff: 0, pan: 0 });
 const noise = (): EngineNoise => ({
-    rumble: 0,
-    hiss: 0,
+    big: 0,
+    small: 0,
     full: 1,
-    size: 0,
-    hissSize: 0,
+    bigSize: 0,
+    smallSize: 0,
     pan: 0,
     cutoff: 0,
     lit: 0,
@@ -92,7 +92,7 @@ describe("a ship's engines", () => {
         const ship = { ...firstShip() };
         ship.throttles = ship.throttles.map(() => 0);
         const out = engineNoise(ship, microphoneOf(ship, mic()), [], noise());
-        expect(out.rumble + out.hiss).toBe(0);
+        expect(out.big + out.small).toBe(0);
     });
 
     it("sound the same whatever else the ship has, adding as powers", () => {
@@ -101,11 +101,11 @@ describe("a ship's engines", () => {
         const m = microphoneOf(ship, mic());
         const alone = (e: number) => {
             const out = engineNoise({ ...ship, throttles: engines.map((_, i) => (i === e ? 1 : 0)) }, m, [], noise());
-            return Math.hypot(out.rumble, out.hiss);
+            return Math.hypot(out.big, out.small);
         };
         const both = engineNoise({ ...ship, throttles: engines.map((_, i) => (i < 2 ? 1 : 0)) }, m, [], noise());
-        expect(Math.hypot(both.rumble, both.hiss)).toBeCloseTo(Math.hypot(alone(0), alone(1)), 9);
-        expect(both.full).toBeGreaterThanOrEqual(Math.hypot(both.rumble, both.hiss));
+        expect(Math.hypot(both.big, both.small)).toBeCloseTo(Math.hypot(alone(0), alone(1)), 9);
+        expect(both.full).toBeGreaterThanOrEqual(Math.hypot(both.big, both.small));
     });
 
     it("light with a knock once a throttle opens, not on the frame a ship is first heard", () => {
@@ -118,7 +118,7 @@ describe("a ship's engines", () => {
         ship.throttles = ship.throttles.map(() => 1);
         const out = engineNoise(ship, m, was, noise());
         expect(out.lit).toBeGreaterThan(0);
-        expect(out.rumble + out.hiss).toBeGreaterThan(0);
+        expect(out.big + out.small).toBeGreaterThan(0);
         // And burning on is no new knock.
         expect(engineNoise(ship, m, was, noise()).lit).toBe(0);
     });
