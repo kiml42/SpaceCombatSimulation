@@ -6,7 +6,28 @@ Issues are tracked here: https://linear.app/space-combat-simulation/team/SCS/all
 
 Check for outstanding branches and PRs to make sure you don't start working on something that's already in progress, or going to cause difficult conflicts.
 
+**Keep at most 10 open non-draft PRs.** Count them before starting anything that would open one. That count
+is the only check: once started, finish the work and open its PR even if the limit is reached in the meantime. At the limit, don't start new
+work that ends in a PR; do priority 0 and priority 4 instead, then the work below, which ends in Linear rather than a PR.
+Skip anything you've already commented on unless something has changed since.
+
+- **Open Questions.** Read the DESIGN.md sections a Question touches, §11 Rejected alternatives and DECISIONS.md, and
+  Atomic Rockets where relevant. Comment with two or three options, their trade-offs and a recommendation.
+- **`needs-definition` issues.** Propose a definition as a comment. Leave the label: removing it is the author's call.
+- **Evolution experiments.** Run `pnpm evolve` and `pnpm yardstick` with varied settings and write up what came out:
+  dominant designs and doctrines, degenerate strategies, results at odds with DESIGN.md. File balance problems as issues.
+- **Non-negotiables audit.** Search `sim/` and `evolution/` for breaches of SCS2D/CLAUDE.md's non-negotiables, including
+  subtle ones such as iteration order that depends on object keys. File each finding as an issue.
+
 Priorities:
+0. Tidy up existing work before starting anything new:
+   - Every branch except `master` should have an open PR. For one without:
+     - if its work never landed, open a PR for it (a draft if it's a prototype or unfinished), named for its Linear issue;
+     - if its PR merged and what's left doesn't matter, don't delete it; list it as safe to delete in the run's summary.
+   - Review every open non-draft PR with `/code-review` and post the findings as PR comments. Name the head commit reviewed
+     in the comment, and skip a PR whose head you've already reviewed.
+   - End each review with a short summary: what the PR does, its risks, and whether it looks ready for `RTM`.
+   - Merge `master` into any PR that conflicts with it, following the rules in CLAUDE.md.
 1. Update dependencies of the SCS2D project to latest stable versions. Put each major version bump with breaking changes in its own PR.
 2. Pick up issues that are already well defined from linear favouring the most unambiguous, and highest priority
 3. If you run out of well defined issues to work on, look for ones that you can make a good educated guess about how to approach. It's fine if they end up needing some changes later.
@@ -14,7 +35,7 @@ Priorities:
 5. Generally tidy up documentation (and check that the documentation matches the code), or do minor refactors that will make the code easier to work with in future.
 6. Anything else you think would be a fun or useful addition to the project.
 
-If you look at an issue and it's not clear what to do, add a comment to state what else needs to be defined, with suggestions of how best to approach it, and mark it with a "needs-definition" label. Don't look at any issues with this label - it will be removed when they become well defined.
+If you look at an issue and it's not clear what to do, add a comment to state what else needs to be defined, with suggestions of how best to approach it, and mark it with a "needs-definition" label. Don't pick these up for implementation; the label will be removed when they become well defined.
 Move any issues you start work on into in progress.
 
-If you finish an implementation, and have the PR ready for review, pick up another task. If it's in the same area as the first, or touches the same files significantly, branch off the previous and create a stacked PR. The priorities aren't strict, e.g. if you have a really good idea that isn't already documented, go for it.
+If you finish an implementation, and have the PR ready for review, pick up another task (within the PR limit above). If it's in the same area as the first, or touches the same files significantly, branch off the previous and create a stacked PR. The priorities aren't strict, e.g. if you have a really good idea that isn't already documented, go for it.

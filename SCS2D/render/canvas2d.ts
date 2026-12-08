@@ -4555,10 +4555,11 @@ function drawFlashes(ctx: CanvasRenderingContext2D, snapshot: Snapshot, flashes:
         if (core === null) continue;
         const age = flashes.age[i]!;
         const lifetime = flashes.lifetime[i]!;
-        // Ending now, as a round's does. Before its birth it is as it was born, so
-        // a newborn flash is drawn whole and a burst's is brightest where its
-        // fragments' streaks start.
-        const opened = age - dt;
+        // Ending now, as a round's does, and from its birth if that was later:
+        // before it there is nothing to see, as a fragment has no streak from
+        // before it was thrown. So a burst is streaked along its way from where
+        // it went off, rather than piled up there.
+        const opened = max(0, age - dt);
         const closed = min(lifetime, age);
         const exposure = closed - opened;
         // A picture with no step, as the editor's, is an instant rather than an exposure.
@@ -4613,9 +4614,11 @@ function drawFlashes(ctx: CanvasRenderingContext2D, snapshot: Snapshot, flashes:
 
         // Shared between the moments, but only between those that overlap: a
         // flash streaked out along its path stays as bright at any one point as
-        // it would standing still.
+        // it would standing still. Each is weighted by how open the shutter was
+        // then, and a flash there for only part of the step is dimmer for it.
         let total = 0;
         for (let k = 0; k < n; k++) total += n === 1 ? 1 : shutterWeight((k + 0.5) / n);
+        const share = dt > 0 ? exposure / dt : 1;
         const overlapping = travelPx > widestPx ? widestPx / travelPx : 1;
         // A muzzle flash's light: one small point at the muzzle, far brighter than
         // its wedge's glow, so it reaches back along the barrel to the gun's own
@@ -4630,8 +4633,9 @@ function drawFlashes(ctx: CanvasRenderingContext2D, snapshot: Snapshot, flashes:
         }
         for (let k = 0; k < n; k++) {
             const u = n === 1 ? 0.5 : (k + 0.5) / n;
-            const weight = (n === 1 ? 1 : shutterWeight(u)) / (total * overlapping);
             const t = max(0, opened + u * exposure);
+            const open = n === 1 || !(dt > 0) ? 1 : shutterWeight((t - (age - dt)) / dt);
+            const weight = (open * share) / (total * overlapping);
             const fade = flashFade(t, lifetime) * seen;
             if (fade <= 0 || weight <= 0) continue;
             const ahead = t - age;
@@ -4780,7 +4784,8 @@ function drawThrown(ctx: CanvasRenderingContext2D, snapshot: Snapshot, flashes: 
             const rvx = thrown.vx - cvx;
             const rvy = thrown.vy - cvy;
             const speed = length(rvx, rvy);
-            const streak = max(thrown.width, speed * dt);
+            // Only since it was thrown: a spark has no streak from before.
+            const streak = max(thrown.width, speed * min(dt, flashes.age[i]!));
             // Under a pixel it is not drawn.
             if (max(streak, thrown.width) < pixel) continue;
             batch ??= batches.call(ctx, image, true);
