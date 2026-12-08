@@ -185,6 +185,51 @@ describe("a fused round", () => {
         expect(home).toBeLessThan(64);
     });
 
+    it("leaves the streak it flew in the step it burst, for that step only", () => {
+        const rounds = new Projectiles(64);
+        const bodies = new Bodies();
+        const grid = new SpatialGrid(64);
+        grid.rebuild(bodies);
+        rounds.spawn({
+            x: 0,
+            y: 0,
+            vx: 600,
+            vy: 40,
+            width: 0.4,
+            ttl: 30,
+            mass: 8,
+            casing: 6,
+            fuse: 0.1,
+            spread: 50,
+            fragmentLife: 1,
+            fragments: 8,
+        });
+        const rng = new Rng(3);
+        while (rounds.burstCount === 0) rounds.step(DT, bodies, grid, new ProjectileHits(), undefined, undefined, rng);
+        expect(rounds.spentCount).toBe(1);
+        expect(rounds.spentX[0]).toBe(rounds.burstX[0]);
+        expect(rounds.spentY[0]).toBe(rounds.burstY[0]);
+        expect([rounds.spentVx[0], rounds.spentVy[0], rounds.spentWidth[0]]).toEqual([600, 40, 0.4]);
+        expect([rounds.spentStartX[0], rounds.spentStartY[0], rounds.spentFade[0]]).toEqual([0, 0, 1]);
+        rounds.step(DT, bodies, grid, new ProjectileHits(), undefined, undefined, rng);
+        expect(rounds.spentCount).toBe(0);
+    });
+
+    it("leaves the streak a round flew in the step it expired, but not a faded fragment's", () => {
+        const rounds = new Projectiles(8);
+        const bodies = new Bodies();
+        const grid = new SpatialGrid(64);
+        grid.rebuild(bodies);
+        rounds.spawn({ x: 0, y: 0, vx: 600, vy: 0, width: 0.4, ttl: 0.1 });
+        while (rounds.count > 0) rounds.step(DT, bodies, grid, new ProjectileHits());
+        expect(rounds.spentCount).toBe(1);
+        expect(rounds.spentX[0]).toBeGreaterThan(0);
+
+        const { rounds: burst } = burstOne(0.5);
+        while (burst.count > 0) burst.step(DT, bodies, grid, new ProjectileHits());
+        expect(burst.spentCount).toBe(0);
+    });
+
     it("flies on whole with no fuse", () => {
         const rounds = new Projectiles(8);
         const bodies = new Bodies();

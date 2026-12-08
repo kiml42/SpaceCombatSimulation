@@ -5118,7 +5118,8 @@ let roundWeight = new Float64Array(0);
 
 /** The rounds' indices, lightest first, so the heaviest are drawn over the rest: weighed by calibre³ × speed², as their kinetic energy goes. */
 function roundsByWeight(snapshot: Snapshot): Uint32Array {
-    const n = snapshot.projectileCount;
+    // With the spent rounds held after those in flight: their last streak is part of this exposure.
+    const n = snapshot.projectileCount + snapshot.spentProjectileCount;
     if (roundOrder.length < n) {
         roundOrder = new Uint32Array(n * 2);
         roundWeight = new Float64Array(n * 2);
@@ -5140,8 +5141,9 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, snapshot: Snapshot, came
     // the line it crossed relative to the camera, fading in and out towards
     // either end as the shutter opens and closes. A round is as bright as the
     // light it gives off makes it (`roundBrightness`): hotter, slower or wider
-    // than a pixel is brighter, and only an overexposed one glows. The heaviest go on top, so a main gun's
-    // shells are not buried under a flurry of light rounds.
+    // than a pixel is brighter, and only an overexposed one glows. The heaviest
+    // go on top, so a main gun's shells are not buried under a flurry of light
+    // rounds.
     const order = roundsByWeight(snapshot);
     const dt = snapshot.dt;
     const cvx = camera.vx ?? 0;

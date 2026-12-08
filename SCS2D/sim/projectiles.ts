@@ -589,6 +589,7 @@ export class Projectiles {
         this.pendingCount = 0;
         this.insideCount = 0;
         this.highWater = 0;
+        this.spentCount = 0;
     }
 
     /**
@@ -610,6 +611,7 @@ export class Projectiles {
         const bursting = this.bursting;
         bursting.length = 0;
         this.burstCount = 0;
+        this.spentCount = 0;
 
         for (let i = 0; i < this.highWater; i++) {
             if (this.alive[i] === 0 || this.pending[i] === 1 || this.inside[i] !== NOT_INSIDE) continue;
@@ -636,6 +638,7 @@ export class Projectiles {
             if (this.ttl[i] <= 0) {
                 this.expiredPx += this.mass[i] * this.vx[i];
                 this.expiredPy += this.mass[i] * this.vy[i];
+                this.spend(i);
                 this.kill(i);
             } else if ((this.fuse[i] -= dt) <= 0 && rng !== undefined && this.fragments[i] > 1) bursting.push(i);
         }
@@ -644,6 +647,48 @@ export class Projectiles {
     }
 
     private readonly bursting: number[] = [];
+
+    /**
+     * Rounds that flew this step and then expired or burst, as they were at the
+     * end of it. Presentation only: the step's picture still shows their streak.
+     */
+    spentX: number[] = [];
+    spentY: number[] = [];
+    spentStartX: number[] = [];
+    spentStartY: number[] = [];
+    spentVx: number[] = [];
+    spentVy: number[] = [];
+    spentWidth: number[] = [];
+    spentOwner: number[] = [];
+    spentKind: number[] = [];
+    spentLayers: number[] = [];
+    spentFade: number[] = [];
+    spentLaunch: number[] = [];
+    spentRail: number[] = [];
+    spentBurst: number[] = [];
+    spentAge: number[] = [];
+    spentCount = 0;
+
+    private spend(i: number): void {
+        const fade = roundFade(this, i);
+        if (!(fade > 0)) return;
+        const k = this.spentCount++;
+        this.spentX[k] = this.x[i]!;
+        this.spentY[k] = this.y[i]!;
+        this.spentStartX[k] = this.startX[i]!;
+        this.spentStartY[k] = this.startY[i]!;
+        this.spentVx[k] = this.vx[i]!;
+        this.spentVy[k] = this.vy[i]!;
+        this.spentWidth[k] = this.width[i]!;
+        this.spentOwner[k] = this.owner[i]!;
+        this.spentKind[k] = this.kind[i]!;
+        this.spentLayers[k] = this.layers[i]!;
+        this.spentFade[k] = fade;
+        this.spentLaunch[k] = this.launch[i]!;
+        this.spentRail[k] = this.rail[i]!;
+        this.spentBurst[k] = this.burstSpeed[i]!;
+        this.spentAge[k] = this.life[i]! - this.ttl[i]!;
+    }
 
     /** Where rounds burst this step, how fast they were going, and the charge each spent, kg. Presentation only. */
     burstX: number[] = [];
@@ -700,6 +745,7 @@ export class Projectiles {
         const lone = n === 1;
         const launch = this.launch[i]!;
         const rail = this.rail[i]!;
+        this.spend(i);
         this.kill(i);
         for (let k = 0; k + 1 < n; k += 2) {
             const angle = rng.nextFloat() * TAU;
