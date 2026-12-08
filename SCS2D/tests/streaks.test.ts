@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { clipToStart, exposureEnds, flashSamples, MAX_FLASH_SAMPLES, SHUTTER_RAMP, shutterWeight } from "../render/exposure.js";
+import {
+    clipToStart,
+    exposureEnds,
+    flashSamples,
+    MAX_FLASH_SAMPLES,
+    SHUTTER_RAMP,
+    shutterWeight,
+    shutterWeightSince,
+} from "../render/exposure.js";
 import { rgba } from "../render/sprites.js";
 
 /** What moves is drawn as though photographed with a shutter open for one step. */
@@ -82,5 +90,17 @@ describe("a streak just out of the barrel", () => {
         const next = clipToStart(exposureEnds(600 * dt, 0, 600, 0, 0, 0, dt), 0, 0, 600, 0);
         expect(next.x0).toBeCloseTo(0, 12);
         expect(next.x1).toBeCloseTo(10, 12);
+    });
+});
+
+describe("shutterWeightSince", () => {
+    it("does not fade in what began once the shutter had started opening", () => {
+        expect(shutterWeightSince(0.01, 0)).toBe(1);
+        expect(shutterWeightSince(0.1, 0.05)).toBe(1);
+        expect(shutterWeightSince(1 - SHUTTER_RAMP / 2, 0)).toBeCloseTo(0.5, 12);
+    });
+
+    it("fades in, as the shutter does, what began before it opened", () => {
+        expect(shutterWeightSince(SHUTTER_RAMP / 2, -0.5)).toBeCloseTo(0.5, 12);
     });
 });

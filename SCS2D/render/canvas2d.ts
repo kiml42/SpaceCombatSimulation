@@ -115,7 +115,7 @@ import { SOOT, SOOT_ALPHA, turretWearLie, turretWearTransform, wearLevel, wearSe
 export { teamColour } from "./teams.js";
 import { beamAlpha, BEAM_GLOW_ALPHA, flooredFade, legibleWidth, plumeAlpha, tracerAlpha } from "./strokes.js";
 import { flashExtent, flashFade, flashPosition, muzzleWedge, type Flashes } from "./flashes.js";
-import { clipToStart, exposureEnds, flashSamples, shutterWeight } from "./exposure.js";
+import { clipToStart, exposureEnds, flashSamples, shutterWeight, shutterWeightSince } from "./exposure.js";
 import { flameSprite, rgba, SHARDS, sprite, WEDGE_HEADROOM, WEDGE_STEPS, wedgeBox, wedgeSprite } from "./sprites.js";
 import { drawGlows, Lights, type Transform } from "./glows.js";
 import { Overshadowed } from "./blocks.js";
@@ -4635,7 +4635,7 @@ function drawFlashes(ctx: CanvasRenderingContext2D, snapshot: Snapshot, flashes:
         for (let k = 0; k < n; k++) {
             const u = n === 1 ? 0.5 : (k + 0.5) / n;
             const t = max(0, opened + u * exposure);
-            const open = n === 1 || !(dt > 0) ? 1 : shutterWeight((t - (age - dt)) / dt);
+            const open = n === 1 || !(dt > 0) ? 1 : shutterWeightSince((t - (age - dt)) / dt, 1 - age / dt);
             const weight = (open * share) / (total * overlapping);
             const fade = flashFade(t, lifetime);
             if (fade <= 0 || weight <= 0) continue;
