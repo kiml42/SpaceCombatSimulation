@@ -57,6 +57,8 @@ const STORAGE_KEY = "scs2d.sound";
 const PARTS_KEY = "scs2d.soundParts";
 /** The engines' loudness, at the microphone, past which more of it counts for less. */
 const ROAR_KNEE = 3;
+/** How big an engine, by `EngineNoise.size`, past which its roar broadens rather than only deepening. */
+const BROAD_FROM = 0.55;
 /** How much of the spread in engines' loudness is kept, as a power: under 1 so a torpedo's is still heard beside a capital ship's. */
 const ROAR_SPREAD = 0.6;
 /** How loud a valve is beside everything else: real, but nothing a player is listening for. */
@@ -128,10 +130,15 @@ export class ShipSound {
     private reverb: ConvolverNode | null = null;
     private white: AudioBuffer | null = null;
     private brown: AudioBuffer | null = null;
+    private pink: AudioBuffer | null = null;
     private rumble: Drone | null = null;
     private rumbleLow: BiquadFilterNode | null = null;
     private flutter: GainNode | null = null;
     private roar: Drone | null = null;
+    /** The roar's low edge, and the thrum pulsing it: what a big engine's lowest notes are heard as. */
+    private roarHigh: BiquadFilterNode | null = null;
+    private thrum: OscillatorNode | null = null;
+    private thrumDepth: GainNode | null = null;
     /** How fast the rumble surges and the roar shakes: slower for a bigger engine. */
     private surge: BiquadFilterNode | null = null;
     private shake: BiquadFilterNode | null = null;
@@ -367,12 +374,18 @@ export class ShipSound {
         const level = parts.roar ? heard / (1 + heard / ROAR_KNEE) : 0;
         // Bigger engines roar lower and surge slower, over three octaves from the smallest to the biggest; further ones duller.
         const small = 1 - engines.size;
-        rumble.gain.gain.setTargetAtTime(0.12 * level, t, FOLLOW);
-        this.flutter!.gain.setTargetAtTime(0.12 * level, t, FOLLOW);
+        rumble.gain.gain.setTargetAtTime(0.05 * level, t, FOLLOW);
+        this.flutter!.gain.setTargetAtTime(0.05 * level, t, FOLLOW);
         rumble.pan.pan.setTargetAtTime(engines.pan, t, FOLLOW);
         rumble.filter.frequency.setTargetAtTime(Math.min(engines.cutoff, 60 * 2 ** (2.5 * small)), t, FOLLOW);
         this.rumbleLow!.frequency.setTargetAtTime(35 * 2 ** (2 * small), t, FOLLOW);
-        this.follow(this.roar!, 0.25 * level, engines.pan, Math.min(engines.cutoff, 180 * 2 ** (3 * small)), FOLLOW);
+        // Up to a middling engine, smaller is higher; past it, bigger opens up and gets broader, and thrums.
+        const broad = Math.max(0, (engines.size - BROAD_FROM) / (1 - BROAD_FROM)) ** 1.5;
+        const top = 180 * 2 ** (3 * small) + 3000 * broad;
+        this.follow(this.roar!, 0.25 * level, engines.pan, Math.min(engines.cutoff, top), FOLLOW);
+        this.roarHigh!.frequency.setTargetAtTime(25 * 2 ** (2 * small), t, FOLLOW);
+        this.thrum!.frequency.setTargetAtTime(20 * 2 ** (1.5 * small) * (1 + 0.03 * (Math.random() - 0.5)), t, 0.2);
+        this.thrumDepth!.gain.setTargetAtTime(0.5 * engines.size ** 2, t, FOLLOW);
         this.surge!.frequency.setTargetAtTime(5 + 25 * small, t, FOLLOW);
         this.shake!.frequency.setTargetAtTime(30 + 90 * small, t, FOLLOW);
         const hiss = this.hiss!;
@@ -516,6 +529,7 @@ export class ShipSound {
         this.ctx = ctx;
         this.white = noiseBuffer(ctx, 2, false);
         this.brown = noiseBuffer(ctx, 4, true);
+        this.pink = pinkNoise(ctx, 4);
         const compressor = ctx.createDynamicsCompressor();
         compressor.threshold.value = -18;
         compressor.ratio.value = 6;
@@ -549,10 +563,22 @@ export class ShipSound {
         this.flutter.gain.value = 0;
         // Slow noise shaking the rumble's level: combustion is never steady.
         flutterSource.connect(flutterFilter).connect(this.flutter).connect(this.rumble.gain.gain);
-        // Deep noise through a steep cut, so where the cut is set is what is heard: how big the engine is.
-        this.roar = this.drone(this.brown, "lowpass", 250, 0.7);
+        // Broad noise between a low edge and a high one: a bigger engine reaches both further.
+        this.roar = this.drone(null, "lowpass", 250, 0.7);
+        this.roarHigh = ctx.createBiquadFilter();
+        this.roarHigh.type = "highpass";
+        this.roarHigh.frequency.value = 60;
+        this.loop(this.pink!).connect(this.roarHigh).connect(this.roar.filter);
         // Fast, uneven shaking: the roughness of a big burn.
-        this.shake = this.crackle(this.roar, 60);
+        const shaking = this.crackle(this.roar, 60);
+        this.shake = shaking.filter;
+        // The thrum: the lowest notes heard as the roar's loudness pulsing, not as a tone of their own.
+        this.thrum = ctx.createOscillator();
+        this.thrum.frequency.value = 30;
+        this.thrumDepth = ctx.createGain();
+        this.thrumDepth.gain.value = 0;
+        this.thrum.connect(this.thrumDepth).connect(shaking.shake.gain);
+        this.thrum.start();
         this.hiss = this.drone(this.white, "bandpass", 1100, 0.4);
         this.sizzle = this.drone(this.white, "highpass", 3000, 0.7);
         this.vent = this.drone(this.white, "bandpass", 4000, 0.5);
@@ -579,7 +605,7 @@ export class ShipSound {
     }
 
     /** Noise shaking a drone's level about `rate` times a second, so it spits and crackles. */
-    private crackle(drone: Drone, rate: number): BiquadFilterNode {
+    private crackle(drone: Drone, rate: number): { filter: BiquadFilterNode; shake: GainNode } {
         const ctx = this.ctx!;
         const shake = ctx.createGain();
         shake.gain.value = 0.6;
@@ -591,7 +617,7 @@ export class ShipSound {
         const depth = ctx.createGain();
         depth.gain.value = 2;
         this.loop(this.white!).connect(filter).connect(depth).connect(shake.gain);
-        return filter;
+        return { filter, shake };
     }
 
     /** A continuous sound, silent until set. */
@@ -958,6 +984,24 @@ function strike(gain: AudioParam, at: number, peak: number, attack: number, deca
     gain.linearRampToValueAtTime(Math.max(peak, 0.0002), at + attack);
     gain.exponentialRampToValueAtTime(0.0001, at + Math.max(decay, attack + 0.001));
     gain.setValueAtTime(0, at + Math.max(decay, attack + 0.001) + 0.001);
+}
+
+/** Seconds of pink noise, as loud in every octave: the broad sound of a big burn. */
+function pinkNoise(ctx: BaseAudioContext, seconds: number): AudioBuffer {
+    const buffer = ctx.createBuffer(1, Math.floor(seconds * ctx.sampleRate), ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let b0 = 0;
+    let b1 = 0;
+    let b2 = 0;
+    for (let i = 0; i < data.length; i++) {
+        const white = Math.random() * 2 - 1;
+        // Paul Kellet's three-pole approximation.
+        b0 = 0.99765 * b0 + white * 0.099046;
+        b1 = 0.963 * b1 + white * 0.2965164;
+        b2 = 0.57 * b2 + white * 1.0526913;
+        data[i] = (b0 + b1 + b2 + white * 0.1848) * 0.25;
+    }
+    return buffer;
 }
 
 /** Seconds of noise: white, or brown (integrated), which is mostly low. */
