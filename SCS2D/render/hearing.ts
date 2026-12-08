@@ -116,7 +116,8 @@ export function hear(mic: Microphone, x: number, y: number, loudness: number, ou
     const dx = x - mic.x;
     const dy = y - mic.y;
     const distance = Math.sqrt(dx * dx + dy * dy);
-    out.gain = loudness / (1 + distance / HALF_LOUD_DISTANCE);
+    // Spreading over a plate rather than through a room: it falls with the root of the distance.
+    out.gain = loudness / Math.sqrt(1 + (3 * distance) / HALF_LOUD_DISTANCE);
     out.cutoff = Math.max(FAR_CUTOFF, NEAR_CUTOFF / (1 + distance / HALF_BRIGHT_DISTANCE));
     // Never wholly to one side: the hull rings everywhere at once.
     out.pan = 0.8 * Math.max(-1, Math.min(1, (dx * mic.rightX + dy * mic.rightY) / mic.span));
@@ -199,9 +200,16 @@ export function blowPitch(energy: number): number {
     return 900 - 780 * decade(energy, QUIETEST_BLOW, LOUDEST_BLOW);
 }
 
-/** Newtons over which an engine goes from barely heard to as loud as it gets. */
-export const QUIETEST_THRUST = 50;
-export const LOUDEST_THRUST = 5e6;
+/** Newtons over which an engine goes from the smallest to the biggest sounding: what sets its pitch. */
+export const SMALLEST_THRUST = 1e4;
+export const BIGGEST_THRUST = 2e7;
+/**
+ * Newtons of thrust an engine is heard at a loudness of 1 with, at the
+ * microphone. Loudness goes with the root of power, which goes with thrust at
+ * a given exhaust speed, so four times the thrust is twice as loud, without
+ * end: a big engine far aft still outroars a small one beside the core.
+ */
+export const UNIT_THRUST = 1e6;
 
 /**
  * Everything a ship's engines put into its hull this frame, summed: how hard
@@ -209,10 +217,10 @@ export const LOUDEST_THRUST = 5e6;
  * sets the pitch), where they are heard, and which have just lit or gone out.
  */
 export interface EngineNoise {
-    /** Rumble from the big engines and hiss from the small, 0 up. */
+    /** Rumble from the main engines and hiss from the thrusters, 0 up. */
     rumble: number;
     hiss: number;
-    /** Weighted size of what is burning, 0 to 1. */
+    /** Weighted size of what is burning, 0 to 1, by thrust from `SMALLEST_THRUST` to `BIGGEST_THRUST`. */
     size: number;
     pan: number;
     cutoff: number;
@@ -224,6 +232,9 @@ export interface EngineNoise {
 }
 
 const heard: Heard = { gain: 0, cutoff: 0, pan: 0 };
+
+/** An engine with this share of the ship's biggest one's thrust or less is a thruster, heard as a hiss. */
+export const THRUSTER_SHARE = 0.1;
 
 /** Below this throttle, an engine is out. */
 const LIT_THROTTLE = 0.02;
@@ -249,12 +260,14 @@ export function engineNoise(ship: ShipView, mic: Microphone, was: number[], out:
     out.out = 0;
     let weight = 0;
     let loudestLit = 0;
+    let biggest = 0;
+    for (const engine of engines) biggest = Math.max(biggest, engine.maxThrust);
     for (let e = 0; e < engines.length; e++) {
         const engine = engines[e]!;
         const throttle = ship.throttles[e] ?? 0;
         const before = fresh ? throttle : (was[e] ?? 0);
         was[e] = throttle;
-        const size = decade(engine.maxThrust, QUIETEST_THRUST, LOUDEST_THRUST);
+        const size = decade(engine.maxThrust, SMALLEST_THRUST, BIGGEST_THRUST);
         // A valve opening or shutting is a knock, louder for a bigger engine and a bigger change.
         if (before < LIT_THROTTLE !== throttle < LIT_THROTTLE) {
             hear(mic, engine.x, engine.y, 0.2 + 0.8 * size, heard);
@@ -269,11 +282,12 @@ export function engineNoise(ship: ShipView, mic: Microphone, was: number[], out:
             } else out.out += knock;
         }
         if (throttle < LIT_THROTTLE) continue;
-        // Loudness goes with the root of power, which goes with thrust at a given exhaust speed.
-        hear(mic, engine.x, engine.y, Math.sqrt(throttle) * (0.15 + 0.85 * size), heard);
+        hear(mic, engine.x, engine.y, Math.sqrt((throttle * engine.maxThrust) / UNIT_THRUST), heard);
         const g = heard.gain;
-        out.rumble += g * size;
-        out.hiss += g * (1 - size);
+        // The ship's main engines roar, whatever their size; those a fraction of them are thrusters, and hiss.
+        const main = decade(engine.maxThrust / biggest, THRUSTER_SHARE, 1);
+        out.rumble += g * main;
+        out.hiss += g * (1 - main);
         out.size += g * size;
         out.pan += g * heard.pan;
         out.cutoff += g * heard.cutoff;
