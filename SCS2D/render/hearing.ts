@@ -6,8 +6,10 @@
  * microphone only through the hull it is bolted to: the ship's own engines and
  * guns, and whatever strikes it. A shell bursting a hundred metres off is
  * silent until its fragments land. Distance is measured across the hull, from
- * the source to the flown core, where the microphone is; metal carries the low
- * end further than the high, so a far source is quieter and duller.
+ * the source to the flown core, where the microphone is. With nowhere for it
+ * to go, a hull rings as a whole and loses little to damping, so distance
+ * matters only a little: a far source is a little quieter, duller, and has
+ * less of a side to come from.
  *
  * Presentation only, like the flashes: it reads a snapshot and the impact log,
  * and nothing here may change what happens. DOM-free.
@@ -64,12 +66,14 @@ export function everySoundPart(on: boolean): Record<SoundPart, boolean> {
     return Object.fromEntries(SOUND_PARTS.map(({ part }) => [part, on])) as Record<SoundPart, boolean>;
 }
 
-/** Metres of hull over which a source falls to half as loud. */
+/** The share of a source heard as the whole hull ringing, whatever the distance. */
+export const REVERBERANT_SHARE = 0.6;
+/** Metres of hull over which the share that comes straight across falls to half. */
 export const HALF_LOUD_DISTANCE = 8;
 /** The brightest a source right at the microphone is heard, Hz. */
 const NEAR_CUTOFF = 12000;
-/** Metres of hull over which that brightness halves. */
-const HALF_BRIGHT_DISTANCE = 8;
+/** Metres of hull over which that brightness halves: damping takes the high notes first, but slowly. */
+const HALF_BRIGHT_DISTANCE = 40;
 /** The dullest anything is heard, Hz. */
 const FAR_CUTOFF = 300;
 
@@ -116,11 +120,14 @@ export function hear(mic: Microphone, x: number, y: number, loudness: number, ou
     const dx = x - mic.x;
     const dy = y - mic.y;
     const distance = Math.sqrt(dx * dx + dy * dy);
-    // Spreading over a plate rather than through a room: it falls with the root of the distance.
-    out.gain = loudness / Math.sqrt(1 + (3 * distance) / HALF_LOUD_DISTANCE);
+    // A closed hull rings as a whole, losing little to damping, so most of what is heard is that
+    // and the same anywhere aboard; only the share that comes straight across falls with distance.
+    const direct = (1 - REVERBERANT_SHARE) / Math.sqrt(1 + (3 * distance) / HALF_LOUD_DISTANCE);
+    out.gain = loudness * (REVERBERANT_SHARE + direct);
     out.cutoff = Math.max(FAR_CUTOFF, NEAR_CUTOFF / Math.sqrt(1 + (3 * distance) / HALF_BRIGHT_DISTANCE));
-    // Never wholly to one side: the hull rings everywhere at once.
-    out.pan = 0.8 * Math.max(-1, Math.min(1, (dx * mic.rightX + dy * mic.rightY) / mic.span));
+    // Only what comes straight across has a side to come from; the hull's ringing is all round.
+    const side = Math.max(-1, Math.min(1, (dx * mic.rightX + dy * mic.rightY) / mic.span));
+    out.pan = (0.8 * side * direct) / (REVERBERANT_SHARE + direct);
     return out;
 }
 
