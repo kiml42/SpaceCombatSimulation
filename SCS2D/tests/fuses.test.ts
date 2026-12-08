@@ -172,7 +172,9 @@ describe("a fused round", () => {
         for (const i of fragments) {
             expect(roundFade(rounds, i)).toBe(1);
             rounds.ttl[i] = (FRAGMENT_FADE * rounds.life[i]!) / 2;
-            expect(roundFade(rounds, i)).toBeCloseTo(0.5, 9);
+            expect(roundFade(rounds, i)).toBeCloseTo(0.75, 9);
+            rounds.ttl[i] = (FRAGMENT_FADE * rounds.life[i]!) / 10;
+            expect(roundFade(rounds, i)).toBeCloseTo(0.19, 9);
         }
     });
 

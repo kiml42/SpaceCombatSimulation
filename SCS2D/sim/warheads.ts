@@ -588,7 +588,7 @@ function throwOne(
         fragmentLayer(BLAST.home, rng, lone),
     );
     projectiles.ship[round] = i;
-    projectiles.fragment[round] = 1;
+    projectiles.asFragment(round, 0, 0, speed);
     BLAST.px += each * ux;
     BLAST.py += each * uy;
 }
