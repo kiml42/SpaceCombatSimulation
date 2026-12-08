@@ -575,8 +575,10 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         soundTime += dt;
         for (const t of demonstration.fired) sound.hearShot(t, design.turrets[t]?.gun.muzzleEnergy ?? 0, soundTime);
         demonstration.fired.length = 0;
-        sound.frame(snapshot, snapshot.ships[0] ?? null, 1, dt > 0 && demonstration.running, soundTime);
-        if (demonstration.running) requestFrame();
+        // Pointing at the thrust envelope burns the engines without the demonstration running.
+        const sounding = demonstration.running || (sound.enabled && thrustBearing !== null);
+        sound.frame(snapshot, snapshot.ships[0] ?? null, 1, dt > 0 && sounding, soundTime);
+        if (sounding) requestFrame();
         else lastFrame = 0;
     };
 
@@ -860,6 +862,8 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
                 thrustReach = reach;
                 thrustExpanded = expanded;
                 render();
+                // Frames while it burns, for the sound of it.
+                requestFrame();
             }
             const onAttack = !expanded && attackRosette() !== null && overAttack(canvas.width, canvas.height, x, y, attackExpanded);
             const aimed = onAttack ? attackBearingAt(canvas.width, canvas.height, x, y, true) : null;
@@ -935,6 +939,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         attackExpanded = false;
         pointAttack(null);
         render();
+        requestFrame();
     };
 
     const wheel = (event: WheelEvent): void => {
