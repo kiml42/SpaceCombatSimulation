@@ -55,14 +55,16 @@ const INAUDIBLE = 0.002;
 const STORAGE_KEY = "scs2d.sound";
 /** Where the parts turned off are kept. */
 const PARTS_KEY = "scs2d.soundParts";
-/** The engines' loudness, at the microphone, past which more of it counts for less. */
-const ROAR_KNEE = 3;
+/**
+ * How loud every engine of a ship at full throttle is heard, whatever the
+ * ship: the microphone's gain is set for the ship it is on, as a small hull
+ * also shakes more for the same push.
+ */
+const FULL_LOUDNESS = 2;
 /** How big an engine, by `EngineNoise.size`, past which it crackles. */
 const CRACKLE_FROM = 0.5;
 /** How big an engine, by `EngineNoise.size`, past which its roar broadens rather than only deepening. */
 const BROAD_FROM = 0.55;
-/** How much of the spread in engines' loudness is kept, as a power: under 1 so a torpedo's is still heard beside a capital ship's. */
-const ROAR_SPREAD = 0.6;
 /** How loud a valve is beside everything else: real, but nothing a player is listening for. */
 const VALVE_GAIN = 0.25;
 /** The most footfalls of the robots heard a frame. */
@@ -129,6 +131,8 @@ export class ShipSound {
     private ctx: AudioContext | null = null;
     private bus: GainNode | null = null;
     private master: GainNode | null = null;
+    /** The design's engines at full throttle, as `EngineNoise.full`, that the microphone's gain is set for. */
+    private full = 0;
     private reverb: ConvolverNode | null = null;
     private white: AudioBuffer | null = null;
     private brown: AudioBuffer | null = null;
@@ -181,6 +185,7 @@ export class ShipSound {
     private readonly engines: EngineNoise = {
         rumble: 0,
         hiss: 0,
+        full: 1,
         size: 0,
         hissSize: 0,
         pan: 0,
@@ -372,10 +377,13 @@ export class ShipSound {
         }
         const t = ctx.currentTime;
         const rumble = this.rumble!;
-        // Many engines together saturate rather than add up without end.
-        // Louder without end as more and bigger engines burn, but less and less so.
-        const heard = engines.rumble ** ROAR_SPREAD;
-        const burning = heard / (1 + heard / ROAR_KNEE);
+        // Set at once, for a ship just picked or redesigned: only the design changes it.
+        if (engines.full !== this.full) {
+            this.full = engines.full;
+            this.bus!.gain.cancelScheduledValues(t);
+            this.bus!.gain.setValueAtTime(FULL_LOUDNESS / engines.full, t);
+        }
+        const burning = engines.rumble;
         const level = parts.roar ? burning : 0;
         // Bigger engines roar lower and surge slower, over three octaves from the smallest to the biggest; further ones duller.
         const small = 1 - engines.size;
@@ -397,7 +405,7 @@ export class ShipSound {
         this.surge!.frequency.setTargetAtTime(5 + 25 * small, t, FOLLOW);
         this.shake!.frequency.setTargetAtTime(15 + 90 * small, t, FOLLOW);
         const hiss = this.hiss!;
-        hiss.gain.gain.setTargetAtTime(parts.hiss ? 0.08 * (1 - Math.exp(-engines.hiss)) : 0, t, FOLLOW);
+        hiss.gain.gain.setTargetAtTime(parts.hiss ? 0.1 * engines.hiss : 0, t, FOLLOW);
         hiss.pan.pan.setTargetAtTime(engines.pan, t, FOLLOW);
         // A smaller thruster hisses higher, over three octaves.
         const hissAt = 3000 * 2 ** (-3 * engines.hissSize);
@@ -551,6 +559,7 @@ export class ShipSound {
         compressor.connect(this.master).connect(ctx.destination);
         // Everything heard goes through the hull, which rings with it.
         this.bus = ctx.createGain();
+        this.full = 0;
         this.bus.connect(compressor);
         this.reverb = ctx.createConvolver();
         const wet = ctx.createGain();
