@@ -231,7 +231,7 @@ meaningfully, and never "fix" a failing golden test by re-recording it without u
 
 ## The archived Unity project
 
-The 2017–2021 Unity prototype now lives in its own repository, [SpaceCombatSimulationUnity](https://github.com/kiml42/SpaceCombatSimulationUnity); it is also
+The 2017–2021 Unity prototype now lives in its own repository, [SpaceCombatSimulationUnity](https://github.com/kiml42/SpaceCombatSimulationUnity/tree/master); it is also
 in this repository's history at commit `6e667dc`. DESIGN.md §10 indexes the parts worth consulting — the circular
 genome and species naming, neither of which has been rebuilt — and the failures worth avoiding.
 

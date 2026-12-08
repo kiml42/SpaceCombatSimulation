@@ -7,7 +7,7 @@ in [ROADMAP.md](ROADMAP.md), and why things ended up as they are is in [DECISION
 file is only about getting it running.
 
 It replaces a 2017–2021 Unity 3D prototype, now in its own repository:
-[SpaceCombatSimulationUnity](https://github.com/kiml42/SpaceCombatSimulationUnity).
+[SpaceCombatSimulationUnity](https://github.com/kiml42/SpaceCombatSimulationUnity/tree/master).
 
 ## Playing it without a checkout
 

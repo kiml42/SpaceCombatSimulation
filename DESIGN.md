@@ -2,7 +2,7 @@
 
 A planar, physics-driven fleet-tactics game with deep ship design, built in TypeScript.
 This is the successor to a 2017–2021 Unity project, now in its own repository,
-[SpaceCombatSimulationUnity](https://github.com/kiml42/SpaceCombatSimulationUnity) (§10).
+[SpaceCombatSimulationUnity](https://github.com/kiml42/SpaceCombatSimulationUnity/tree/master) (§10).
 
 **These are living documents.** Amend them when decisions change, and record the change in
 [DECISIONS.md](DECISIONS.md). Their job is to stop already-settled questions from being re-litigated
@@ -2658,7 +2658,7 @@ procrastination available to a programmer and they feel like progress.
 ## 10. The old Unity project
 
 A 2017–2021 Unity 3D prototype, in `SpaceCombatSimulation/` until it was removed from the tree once the new sim
-ran evolution headlessly. It now lives in [SpaceCombatSimulationUnity](https://github.com/kiml42/SpaceCombatSimulationUnity), and in this repository's history at
+ran evolution headlessly. It now lives in [SpaceCombatSimulationUnity](https://github.com/kiml42/SpaceCombatSimulationUnity/tree/master), and in this repository's history at
 commit `6e667dc` (`git show 6e667dc:<path>`). Opening it in a Unity 6
 editor converts it irreversibly, since it is pinned to 2022.3.15f1.
 
