@@ -57,8 +57,10 @@ export const SOUND_KEY = "m";
 const STORAGE_KEY = "scs2d.sound";
 /** Where the parts turned off are kept. */
 const PARTS_KEY = "scs2d.soundParts";
-/** How fast the engines' roar comes up to full as more and bigger engines burn. */
-const ROAR_SATURATION = 1;
+/** The engines' loudness, at the microphone, past which more of it counts for less. */
+const ROAR_KNEE = 3;
+/** How much of the spread in engines' loudness is kept, as a power: under 1 so a torpedo's is still heard beside a capital ship's. */
+const ROAR_SPREAD = 0.6;
 /** How loud a valve is beside everything else: real, but nothing a player is listening for. */
 const VALVE_GAIN = 0.25;
 /** The most footfalls of the robots heard a frame. */
@@ -377,15 +379,17 @@ export class ShipSound {
         const t = ctx.currentTime;
         const rumble = this.rumble!;
         // Many engines together saturate rather than add up without end.
-        const level = parts.roar ? 1 - Math.exp(-ROAR_SATURATION * engines.rumble) : 0;
+        // Louder without end as more and bigger engines burn, but less and less so.
+        const heard = engines.rumble ** ROAR_SPREAD;
+        const level = parts.roar ? heard / (1 + heard / ROAR_KNEE) : 0;
         // Bigger engines roar lower and surge slower, over three octaves from the smallest to the biggest; further ones duller.
         const small = 1 - engines.size;
-        rumble.gain.gain.setTargetAtTime(0.2 * level, t, FOLLOW);
-        this.flutter!.gain.setTargetAtTime(0.2 * level, t, FOLLOW);
+        rumble.gain.gain.setTargetAtTime(0.12 * level, t, FOLLOW);
+        this.flutter!.gain.setTargetAtTime(0.12 * level, t, FOLLOW);
         rumble.pan.pan.setTargetAtTime(engines.pan, t, FOLLOW);
         rumble.filter.frequency.setTargetAtTime(Math.min(engines.cutoff, 60 * 2 ** (2.5 * small)), t, FOLLOW);
         this.rumbleLow!.frequency.setTargetAtTime(35 * 2 ** (2 * small), t, FOLLOW);
-        this.follow(this.roar!, 1.2 * level, engines.pan, Math.min(engines.cutoff, 120 * 2 ** (3.3 * small)), FOLLOW);
+        this.follow(this.roar!, 0.25 * level, engines.pan, Math.min(engines.cutoff, 180 * 2 ** (3 * small)), FOLLOW);
         this.surge!.frequency.setTargetAtTime(5 + 25 * small, t, FOLLOW);
         this.shake!.frequency.setTargetAtTime(30 + 90 * small, t, FOLLOW);
         const hiss = this.hiss!;
@@ -562,7 +566,8 @@ export class ShipSound {
         this.flutter.gain.value = 0;
         // Slow noise shaking the rumble's level: combustion is never steady.
         flutterSource.connect(flutterFilter).connect(this.flutter).connect(this.rumble.gain.gain);
-        this.roar = this.drone(this.white, "bandpass", 250, 0.5);
+        // Deep noise through a steep cut, so where the cut is set is what is heard: how big the engine is.
+        this.roar = this.drone(this.brown, "lowpass", 250, 0.7);
         // Fast, uneven shaking: the roughness of a big burn.
         this.shake = this.crackle(this.roar, 60);
         this.hiss = this.drone(this.white, "bandpass", 1100, 0.4);
