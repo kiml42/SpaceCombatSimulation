@@ -40,9 +40,18 @@ const WAYS = [
     "ahead and to starboard",
 ] as const;
 
-/** Every warning a design earns, its handling's only where its envelopes are known. */
+/**
+ * Every warning a design earns, its handling's only where its envelopes are known. Each is the
+ * most general that holds, and stands for those it makes inevitable: a ship with no engines is
+ * told that, not every way it cannot push or turn.
+ */
 export function designWarnings(design: ShipDesign | null, envelope: Envelopes | null): DesignWarning[] {
-    return [...reachWarnings(design), ...handlingWarnings(design, envelope)];
+    if (design === null) return [];
+    const reach = reachWarnings(design);
+    const pushes = (d: ShipDesign): boolean => d.modules.some((module) => module.stats.thrust > 0);
+    if (pushes(inReachDesign(design))) return [...reach, ...handlingWarnings(design, envelope)];
+    // None in reach is among the reach warnings already.
+    return pushes(design) ? reach : [...reach, { text: "it has no engines, so it cannot move or turn", measures: { noEngines: 1 } }];
 }
 
 /** Whether a warning is no worse than it was when it was ignored. */
@@ -94,19 +103,25 @@ export function fleetLaunchWarnings(
     return out;
 }
 
-/** What flies but does nothing: a module out of every core's reach, and a gun that can only point at its own ship. */
+/**
+ * What flies but does nothing: a module out of every core's reach, and a gun that can only point at
+ * its own ship. Every engine out of reach is one warning, that it cannot move, and a gun out of reach
+ * is not also said never to fire.
+ */
 export function reachWarnings(design: ShipDesign | null): DesignWarning[] {
     if (design === null) return [];
+    const out = (m: number): boolean => design.coveredBy?.[m]?.length === 0;
+    const engines = design.modules.flatMap((module, m) => (module.stats.thrust > 0 ? [m] : []));
+    const stranded = engines.length > 0 && engines.every(out);
     const unreached: [number, string][] = [];
-    design.coveredBy?.forEach((cores, m) => {
-        if (cores === null || cores.length > 0) return;
-        const module = design.modules[m]!;
+    design.modules.forEach((module, m) => {
+        if (!out(m) || (stranded && module.stats.thrust > 0)) return;
         unreached.push([module.index, `module ${module.index} (${module.spec.kind}) is out of every core's reach, so it will not work`]);
     });
     const blind: [number, string][] = [];
     for (const turret of design.turrets) {
         const mount = turret.mount;
-        if (!masksWholeArc(mount.mask ?? [], mount.leftArc ?? math.PI, mount.rightArc ?? math.PI)) continue;
+        if (out(turret.module) || !masksWholeArc(mount.mask ?? [], mount.leftArc ?? math.PI, mount.rightArc ?? math.PI)) continue;
         const module = design.modules[turret.module]!;
         blind.push([
             module.index,
@@ -115,6 +130,9 @@ export function reachWarnings(design: ShipDesign | null): DesignWarning[] {
     }
     // Each by its module, so ignoring one does not hide another.
     return [
+        ...(stranded
+            ? [{ text: "none of its engines is in a core's reach, so it cannot move or turn", measures: { enginesOutOfReach: 1 } }]
+            : []),
         ...unreached.map(([index, text]) => ({ text, measures: { [`outOfReach:${index}`]: 1 } })),
         ...blind.map(([index, text]) => ({ text, measures: { [`neverFires:${index}`]: 1 } })),
     ];
@@ -147,6 +165,18 @@ export function handlingWarnings(design: ShipDesign | null, envelope: Envelopes 
         push[`push:${way}`] = blocked[k]! / sampled[k]!;
         named.push(way);
     });
+    const limit = SWING_PER_ROOT_METRE * Math.sqrt(reachable.radius);
+    // The least turn that swings 180° within the limit, rad/s², and how far short of it each way is, 0 to 1.
+    const needed = (2 * math.PI) / (limit * limit);
+    const left = swingTime(math.PI, s.holdingTurnLeft);
+    const right = swingTime(math.PI, s.holdingTurnRight);
+    const short = { turnLeft: 1 - s.holdingTurnLeft / needed, turnRight: 1 - s.holdingTurnRight / needed };
+
+    if (named.length === WAYS.length && !Number.isFinite(left) && !Number.isFinite(right)) {
+        // Every push turns it and every turn pushes it: one warning, not one for each.
+        out.push({ text: "it cannot push itself without turning, or turn without pushing itself", measures: { ...push, ...short } });
+        return out;
+    }
     if (named.length === WAYS.length) {
         out.push({ text: "it cannot push itself any way without turning, so it cannot move while it holds a heading", measures: push });
     } else if (named.length > 0) {
@@ -157,12 +187,6 @@ export function handlingWarnings(design: ShipDesign | null, envelope: Envelopes 
         });
     }
 
-    const limit = SWING_PER_ROOT_METRE * Math.sqrt(reachable.radius);
-    // The least turn that swings 180° within the limit, rad/s², and how far short of it each way is, 0 to 1.
-    const needed = (2 * math.PI) / (limit * limit);
-    const left = swingTime(math.PI, s.holdingTurnLeft);
-    const right = swingTime(math.PI, s.holdingTurnRight);
-    const short = { turnLeft: 1 - s.holdingTurnLeft / needed, turnRight: 1 - s.holdingTurnRight / needed };
     const slow = (time: number): boolean => !(time <= limit);
     const turn = (side: string, time: number): string =>
         Number.isFinite(time)

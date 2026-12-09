@@ -8,12 +8,8 @@ const meta = {
         open: true,
         what: "Drifter",
         warnings: [
-            {
-                key: "push",
-                text: "it cannot push itself any way without turning, so it cannot move while it holds a heading",
-                ignored: false,
-            },
-            { key: "turn", text: "it cannot turn at all without pushing itself", ignored: false },
+            { key: "reach", text: "module 2 (turret) is out of every core's reach, so it will not work", ignored: false },
+            { key: "engines", text: "it has no engines, so it cannot move or turn", ignored: false },
         ],
         onIgnore: fn(),
         onKeepEditing: fn(),
@@ -27,7 +23,7 @@ type Story = StoryObj<typeof meta>;
 export const KeepEditing: Story = {
     play: async ({ args, canvas }) => {
         await expect(canvas.getByRole("dialog", { name: "Launch Drifter with 2 warnings?" })).toBeVisible();
-        await expect(canvas.getByText(/cannot turn at all/)).toBeVisible();
+        await expect(canvas.getByText(/no engines/)).toBeVisible();
         await userEvent.click(canvas.getByRole("checkbox", { name: "Ignore them all" }));
         await expect(args.onIgnore).toHaveBeenCalledWith(["push", "turn"], true);
         await userEvent.click(canvas.getByRole("button", { name: "Keep editing" }));

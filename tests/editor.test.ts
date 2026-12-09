@@ -1106,6 +1106,8 @@ describe("the handling warnings", () => {
     const warnings = (blueprint: Blueprint): string[] => flagged(blueprint).map((warning) => warning.text);
     // One engine forward of the centre of mass pushing to port, so every turn it gives pushes too.
     const offset = { kind: "engine", x: 6, y: -4, angle: -math.HALF_PI, length: 2, width: 3 } as const;
+    // Flown from a core, so that engine works.
+    const lone = ship({ modules: [hull, { kind: "core", x: 6, y: 4, length: 2, width: 2 }, offset] });
 
     it("turns without pushing only as hard as engines working against each other can", () => {
         const one = new EditorDocument(ship({ modules: [hull, offset] })).view.design!;
@@ -1124,21 +1126,19 @@ describe("the handling warnings", () => {
         expect(swingTime(Math.PI, 2)).toBeCloseTo(Math.sqrt(Math.PI), 12);
     });
 
-    it("says a ship with no engines can neither push nor turn", () => {
-        expect(warnings(ship({ modules: [{ kind: "core", x: 0, y: 0, length: 2, width: 2 }] }))).toEqual([
-            "it cannot push itself any way without turning, so it cannot move while it holds a heading",
-            "it cannot turn at all without pushing itself",
+    it("says a ship with no engines has none, and nothing that follows from it", () => {
+        expect(warnings(ship({ modules: [core0] }))).toEqual(["it has no engines, so it cannot move or turn"]);
+        // Engines it cannot work are one warning, rather than one for each engine and for how it handles.
+        const spine = { kind: "structure", x: -16, y: 0, length: 30, width: 2 } as const;
+        const engine = (y: number) => ({ kind: "engine", x: -32, y, length: 2, width: 2 }) as const;
+        expect(warnings(ship({ modules: [core0, spine, engine(2), engine(-2)] }))).toEqual([
+            "none of its engines is in a core's reach, so it cannot move or turn",
         ]);
     });
 
     it("names the ways a ship cannot push, and the way it cannot turn, without the other", () => {
-        // Its one engine pushes only by turning it, and turns it only by pushing.
-        expect(warnings(ship({ modules: [hull, offset] }))).toEqual(
-            expect.arrayContaining([
-                "it cannot push itself any way without turning, so it cannot move while it holds a heading",
-                "it cannot turn at all without pushing itself",
-            ]),
-        );
+        // Its one engine pushes only by turning it, and turns it only by pushing: one warning says both.
+        expect(warnings(lone)).toEqual(["it cannot push itself without turning, or turn without pushing itself"]);
         // A gap in its push is not also counted as all its push given up to hold its heading.
         expect(warnings(DINKY).some((w) => /100%/.test(w))).toBe(false);
         expect(warnings(DINKY)[0]).toBe(
@@ -1194,7 +1194,7 @@ describe("the handling warnings", () => {
         const quasar = flagged(QUASAR).find((w) => "turnLeft" in w.measures)!;
         expect(quasar.measures["turnLeft"]).toBeGreaterThan(0);
         expect(quasar.measures["turnLeft"]).toBeLessThan(1);
-        const none = flagged(ship({ modules: [core0] })).find((w) => "turnLeft" in w.measures)!;
+        const none = flagged(lone).find((w) => "turnLeft" in w.measures)!;
         expect(none.measures["turnLeft"]).toBe(1);
         // Ignored at the Quasar's turn, one that cannot turn at all is still warned of.
         expect(isIgnored(none, { turnLeft: quasar.measures["turnLeft"]!, turnRight: quasar.measures["turnRight"]! })).toBe(false);
