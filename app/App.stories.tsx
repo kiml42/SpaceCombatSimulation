@@ -256,6 +256,13 @@ export const Evolution: Story = {
         await userEvent.click(canvas.getByRole("button", { name: "Start" }));
         await expect(canvas.getByRole("button", { name: "Run" })).toHaveAttribute("aria-pressed", "true");
         await waitFor(() => expect(canvas.getByText("running")).toBeVisible());
+        // Starting again would throw the run away, so it asks first.
+        await userEvent.click(canvas.getByRole("button", { name: "Start again" }));
+        const asking = await within(document.body).findByRole("dialog", { name: "Start again?" });
+        await userEvent.click(within(asking).getByRole("button", { name: "Cancel" }));
+        await expect(canvas.getByText("running")).toBeVisible();
         await userEvent.click(canvas.getByRole("button", { name: "Stop" }));
+        // Stopped, the run is kept on screen and Start no longer asks.
+        await expect(canvas.getByRole("button", { name: "Start" })).toBeVisible();
     },
 };

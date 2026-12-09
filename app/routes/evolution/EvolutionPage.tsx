@@ -20,6 +20,7 @@ import type { ViewSettings } from "~/host/viewSettings";
 import { sidesOf, teamColour } from "~/render/teams";
 import { serialiseBlueprint, serialiseFleet, type Blueprint, type Fleet } from "~/sim/index";
 import { Button, ToggleButton } from "~/ui/buttons/Button";
+import { ConfirmDialog } from "~/ui/dialogs/ConfirmDialog";
 import { Combatants, SCORE_COLUMNS } from "./Combatants";
 import {
     coevolutionOf,
@@ -570,7 +571,22 @@ export function EvolutionPage() {
         sample();
     };
 
+    // A run going or paused is thrown away by Start, so it asks first; one stopped or finished is kept on screen until then.
+    const underWay = run instanceof LiveRun && !run.done && !stopped;
+    const [asking, setAsking] = useState(false);
+    // A run that finishes while Start is asking is kept, as any finished run is.
+    if (asking && !underWay) setAsking(false);
+
     const start = (): void => {
+        if (underWay) {
+            setAsking(true);
+            return;
+        }
+        startAfresh();
+    };
+
+    const startAfresh = (): void => {
+        setAsking(false);
         if (founders.length === 0) {
             setNotice({ text: "Pick at least one ship or fleet to start from.", warn: true });
             return;
@@ -818,13 +834,16 @@ export function EvolutionPage() {
                         Run
                     </ToggleButton>
                 </span>
-                <Button id="start" variant="primary" onClick={start}>
-                    Start
+                <Button id="start" variant={underWay ? "plain" : "primary"} onClick={start}>
+                    {underWay ? "Start again" : "Start"}
                 </Button>
                 <Button
                     id="pause"
+                    variant={underWay && driver.paused ? "primary" : "plain"}
                     disabled={run === null || run.done}
                     onClick={() => {
+                        // Resumed, a stopped run is fighting again, so it can be stopped again and Start asks again.
+                        if (driver.paused) setStopped(false);
                         driver.setPaused(!driver.paused);
                         sample();
                     }}
@@ -1051,6 +1070,19 @@ export function EvolutionPage() {
                     grid={gridShown}
                 />
             </Body>
+            <ConfirmDialog
+                open={asking && underWay}
+                title="Start again?"
+                confirmLabel="Start again"
+                confirmId="startAgain"
+                onConfirm={startAfresh}
+                onCancel={() => setAsking(false)}
+            >
+                <p>
+                    The {driver.paused ? "paused run" : "run under way"} will be thrown away, with every generation fought so far. Save its
+                    champion to the editor or export it first to keep it.
+                </p>
+            </ConfirmDialog>
         </Main>
     );
 }
