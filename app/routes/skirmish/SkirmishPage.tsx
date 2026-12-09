@@ -79,7 +79,7 @@ import { serialiseFleet, type Budget, type Fleet, type ShipModuleKind, type Snap
 import { Button } from "~/ui/buttons/Button";
 import { EditLink } from "~/ui/buttons/EditButton";
 import { EMPTY } from "./FleetChoices";
-import { largestShip } from "./largestShip";
+import { sideShips } from "./sideShips";
 import { keptSettings, SetupScreen } from "./SetupScreen";
 import {
     SKIRMISH_CARD_HELP_KEY,
@@ -566,9 +566,8 @@ export function SkirmishPage() {
             // Your round alone takes orders, and can be wound back.
             on.allowOrders(0);
             on.show(battle.current, false, true);
-            // Your largest ship offered, shown close up in a window over the whole battle; showing a round has let any pick go.
-            const largest = largestShip(battle.current.ships, 0);
-            if (largest !== null) on.offer([largest]);
+            // Your ships picked out and framed with what they fight; showing a round has let any pick go.
+            on.offer(sideShips(battle.current.ships, 0));
         } else {
             // Your fleet laid out against the enemy's as the round would be, to see, but not to fight.
             battle.current = null;

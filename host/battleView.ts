@@ -186,9 +186,8 @@ export interface BattleView {
     /** Pick out these ships, by the simulation's index, and frame them. */
     pick(ships: readonly number[]): void;
     /**
-     * Pick out these ships without moving the camera, as the page's suggestion
-     * rather than the viewer's pick: Escape leaves it to the page, and it is
-     * framed only once Fit asks. Gone once the viewer picks anything.
+     * Pick out and frame these ships as the page's suggestion rather than the
+     * viewer's pick: Escape leaves it to the page. Gone once the viewer picks anything.
      */
     offer(ships: readonly number[]): void;
     /** What has decided the battle so far, oldest first, up to the furthest step reached (`scenarios/battleEvents.ts`). */
@@ -784,11 +783,11 @@ export function battleView(
         const tiles = strips ? laidOut : null;
         // Framed between the strips, which cover the view's edges.
         const framedWidth = canvas.width - 2 * stripsWidth(tiles);
-        moveWithVisibleShips(camera, view, simDt, canvas.width, canvas.height, picked === offered ? undefined : picked);
+        moveWithVisibleShips(camera, view, simDt, canvas.width, canvas.height, picked);
         if (anchors !== null) moveAcrossJump(camera, anchors, view);
         if (autoFrame) {
             // A camera still fitted fits to what is picked; one moved by hand is left where it is.
-            if (picked.length > 0 && picked !== offered) framePicked = true;
+            if (picked.length > 0) framePicked = true;
             if (!framed) {
                 frame(camera, view, framedWidth, canvas.height, 1);
                 framed = true;
@@ -823,9 +822,12 @@ export function battleView(
             );
         }
         // Several picked are let go as their tiles leave the strips, so the camera follows a loss a while.
-        // Kept as the same array while nothing goes, so an offered pick stays one.
+        // Kept as the same array while nothing goes, so a pick stays offered.
         const kept = stillThere(view, picked, (ship) => losses.listed(ship.body));
-        if (kept.length !== picked.length) picked = kept;
+        if (kept.length !== picked.length) {
+            if (picked === offered) offered = kept;
+            picked = kept;
+        }
         // Several picked ships are all drawn alike, as `also`: none leads.
         const pickedView = picked.length === 1 ? viewOf(view, picked[0]) : null;
         selected = pickedView?.body ?? -1;
@@ -994,6 +996,8 @@ export function battleView(
         offer(ships) {
             picked = [...ships];
             offered = picked;
+            framePicked = picked.length > 0;
+            if (framePicked) autoFrame = true;
         },
         get events() {
             return events.events;
