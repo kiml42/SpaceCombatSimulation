@@ -24,7 +24,7 @@ function Asking() {
                     setAnswer("cancelled");
                 }}
             >
-                The run under way will be thrown away.
+                <p>The run under way will be thrown away.</p>
             </ConfirmDialog>
         </>
     );
@@ -38,7 +38,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The dialog is in the top layer, outside the story's canvas, so it is found from the document. */
+/** The dialog, looked up from the document. */
 const page = () => within(document.body);
 
 export const CancelThenConfirm: Story = {

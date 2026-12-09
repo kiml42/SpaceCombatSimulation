@@ -574,6 +574,8 @@ export function EvolutionPage() {
     // A run going or paused is thrown away by Start, so it asks first; one stopped or finished is kept on screen until then.
     const underWay = run instanceof LiveRun && !run.done && !stopped;
     const [asking, setAsking] = useState(false);
+    // A run that finishes while Start is asking is kept, as any finished run is.
+    if (asking && !underWay) setAsking(false);
 
     const start = (): void => {
         if (underWay) {
@@ -840,6 +842,8 @@ export function EvolutionPage() {
                     variant={underWay && driver.paused ? "primary" : "plain"}
                     disabled={run === null || run.done}
                     onClick={() => {
+                        // Resumed, a stopped run is fighting again, so it can be stopped again and Start asks again.
+                        if (driver.paused) setStopped(false);
                         driver.setPaused(!driver.paused);
                         sample();
                     }}
@@ -1067,15 +1071,17 @@ export function EvolutionPage() {
                 />
             </Body>
             <ConfirmDialog
-                open={asking}
+                open={asking && underWay}
                 title="Start again?"
                 confirmLabel="Start again"
                 confirmId="startAgain"
                 onConfirm={startAfresh}
                 onCancel={() => setAsking(false)}
             >
-                The run {driver.paused ? "paused" : "under way"} will be thrown away, with every generation fought so far. Save its champion
-                to the editor or export it first to keep it.
+                <p>
+                    The {driver.paused ? "paused run" : "run under way"} will be thrown away, with every generation fought so far. Save its
+                    champion to the editor or export it first to keep it.
+                </p>
             </ConfirmDialog>
         </Main>
     );
