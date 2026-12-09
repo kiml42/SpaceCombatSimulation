@@ -27,7 +27,7 @@ import { type MutationLimits } from "./mutate.js";
 import { DEFAULT_FLEET_LIMITS, type FleetMutationLimits } from "./fleetMutate.js";
 import { blank, breed, fitness, Generation, offspring, type Individual } from "./generation.js";
 import type { CoevolutionConfig } from "./coevolution.js";
-import { withFleetFighters } from "../sim/fleetHangar.js";
+import { joinHangars, withFleetFighters } from "../sim/fleetHangar.js";
 import { firstLivery, liveryRng } from "../sim/liveryDrift.js";
 import { decodeExact, encodeExact } from "./exactJson.js";
 
@@ -419,7 +419,8 @@ export function seedPopulation(founders: readonly Entrant[], rng: Rng, config: R
     let id = firstId;
     // Each founder painted, if it is not, unlike those before it: drawn from the run's generator, which it does not move.
     const painted: string[] = [];
-    const entrants = (fleets ? founders.map((founder) => (isFleet(founder) ? founder : shipFleet(founder))) : founders).map(
+    // A ship's hangar given up to its fleet, so what its pads build is bred with it.
+    const entrants = (fleets ? founders.map((founder) => (isFleet(founder) ? founder : joinHangars(shipFleet(founder)))) : founders).map(
         (founder, k) => {
             const livery = founder.livery ?? firstLivery(liveryRng(rng, firstId + k), painted);
             painted.push(livery.base);
