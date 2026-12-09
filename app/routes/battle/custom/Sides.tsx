@@ -45,7 +45,7 @@ export function Sides({ current, decided }: { readonly current: () => CustomBatt
     const now = battle === null ? [] : tally(battle, battle.start.length);
     const sides = sidesOf(battle?.liveries);
     const decision = battle === null ? null : decided();
-    const who = (team: number): string => sideName(team, sides, battle?.setup.fleets[team]?.name ?? "");
+    const who = (team: number): string => sideName(team, sides, battle?.setup.fleets[team]?.name);
     const result =
         decision === null ? null : `${decision.winner < 0 ? "A draw" : `${who(decision.winner)} wins`} at ${decision.time.toFixed(1)} s.`;
 

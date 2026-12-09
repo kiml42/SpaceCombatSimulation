@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { DINKY } from "~/scenarios/blueprints";
+import { DINKY, GUNSHIP, TANKER } from "~/scenarios/blueprints";
 import { customBattle } from "~/scenarios/customBattle";
 import { Activity } from "~/scenarios/decision";
 import { LINE_OF_BATTLE } from "~/scenarios/fleets";
 import { SCENES } from "~/scenarios/scenes";
 import type { Battle } from "~/scenarios/types";
-import type { Fleet } from "~/sim/index";
+import { compileBlueprint, type Blueprint, type Fleet } from "~/sim/index";
 import { Decider } from "./decider";
 import { verdictLines } from "./Verdict";
 
 const lone: Fleet = { name: "Lone", designs: { Dinky: DINKY }, ships: [{ design: "Dinky", x: 0, y: 0 }] };
 const fight = () => customBattle({ fleets: [LINE_OF_BATTLE, lone], range: 1000, closingSpeed: 20, crossingSpeed: 0, rotation: 0, seed: 7 });
+
+/** A ship of `team` added `x` m along, as the Add ship tool adds one. */
+function add(battle: Battle, design: Blueprint, team: number, x: number): void {
+    battle.ships.spawn(battle.world, { design: compileBlueprint(design), x, y: 0, angle: 0, team });
+}
 
 /** Steps `battle` until `decider` decides, or `most` steps pass. */
 function run(decider: Decider, battle: Battle, most: number) {
@@ -51,6 +56,40 @@ describe("the Simulator's decision", () => {
         expect(decider.decided).toBeNull();
         decider.restore(undefined);
         expect(decider.decided).toBeNull();
+    });
+});
+
+describe("a side joining part way", () => {
+    it("makes a fight of a battle with only one side able to fight", () => {
+        const alone = customBattle({ fleets: [LINE_OF_BATTLE], range: 1000, closingSpeed: 0, crossingSpeed: 0, rotation: 0, seed: 7 });
+        const decider = new Decider();
+        expect(run(decider, alone, 60)).toBeNull();
+        add(alone, DINKY, 1, 600);
+        expect(run(decider, alone, 60 * 120)?.winner).toBe(0);
+    });
+
+    it("is counted, so the battle is not decided while it can still fight", () => {
+        const first = new Decider();
+        const battle = fight();
+        run(first, battle, 60 * 120);
+        const decidedAt = battle.world.tick;
+        const joined = fight();
+        const decider = new Decider();
+        run(decider, joined, 1);
+        // Far off, it fires at nobody, but it is armed: Blue has not beaten it.
+        add(joined, GUNSHIP, 2, 100_000);
+        expect(run(decider, joined, decidedAt + 600)).toBeNull();
+    });
+});
+
+describe("a side unable to fight", () => {
+    it("does not keep the quiet rule from deciding the rest", () => {
+        const disarm = SCENES.find((scene) => scene.name === "Disarm")!;
+        const expected = run(new Decider(), disarm.create(0), 60 * 300);
+        expect(expected?.reason).toBe("quiet");
+        const battle = disarm.create(0);
+        add(battle, TANKER, 2, 100_000);
+        expect(run(new Decider(), battle, 60 * 300)?.reason).toBe("quiet");
     });
 });
 
