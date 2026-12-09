@@ -412,7 +412,12 @@ export function ShipPage() {
 
     const entries = library.list();
     // Names are a category's own: a new ship or a copy goes under the player's.
-    const taken = (): string[] => entries.filter((entry) => entry.category === MY_SHIPS).map((entry) => entry.name);
+    // Read when called, so a name saved since this render, as by Save and leave, counts.
+    const taken = (): string[] =>
+        library
+            .list()
+            .filter((entry) => entry.category === MY_SHIPS)
+            .map((entry) => entry.name);
     const listed = entries.some((entry) => entry.key === key);
     const reserved = library.reserved();
     // What Revert goes back to: the saved copy, where the work differs from it.
@@ -512,8 +517,11 @@ export function ShipPage() {
               ];
     // On a blank ship of its own; a fleet's design is the fleet's, so on that as it stands, its goals met so far ticked.
     const startTutorial = (): void => {
-        if (inFleet === null) reopen(emptyBlueprint(unusedName("New ship", taken())));
-        setTour(0);
+        if (inFleet !== null) return setTour(0);
+        menu.current?.leave(() => {
+            reopen(emptyBlueprint(unusedName("New ship", taken())));
+            setTour(0);
+        });
     };
     // In a skirmish, the first weapon unlocked where a turret is not.
     const tech = inFleet?.skirmish === undefined ? null : playerTech(inFleet.skirmish);

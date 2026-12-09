@@ -73,7 +73,7 @@ export interface MenuAction {
     readonly onSelect: () => void;
 }
 
-/** Work that would be left behind on the way to the main menu, and how to keep it. */
+/** Work that would be left behind, for the main menu or another ship or fleet, and how to keep it. */
 export interface Unsaved {
     readonly what: string;
     readonly save: () => void;
@@ -98,7 +98,7 @@ export interface PauseMenuProps {
     readonly children?: ReactNode;
     readonly keys?: readonly KeyRow[];
     readonly notes?: readonly string[];
-    /** Asked before leaving for the main menu; null when nothing would be lost. */
+    /** Asked before leaving for the main menu, or before `leave`; null when nothing would be lost. */
     readonly unsaved?: Unsaved | null;
     /** The page's help, behind a ? beside the menu button and the ? key. */
     readonly help?: PageHelp;
@@ -180,7 +180,8 @@ export function PauseMenu({ ref, title, pause, actions = [], settings, keys, not
         leave: (then) => {
             if (unsaved === null) return then();
             onward.current = then;
-            open("leaving");
+            if (shown.current) setView("leaving");
+            else open("leaving");
         },
     }));
 

@@ -97,7 +97,7 @@ async function openShip(p: Page, name: string): Promise<void> {
     await p.keyboard.press("f");
 }
 
-/** Leave unsaved work behind if the editor asks, as it once did without asking. */
+/** Leave unsaved work behind, if the editor asks. */
 async function leaveIfAsked(p: Page): Promise<void> {
     if ((await p.locator("#leaveUnsaved").count()) > 0) await p.click("#leaveUnsaved");
 }
@@ -610,6 +610,7 @@ describe("the editor in a browser", () => {
                 await page.evaluate(() => (location.hash = "#/ship"));
                 await page.waitForSelector("#shipHelp[open]");
                 await page.click("#shipHelpTutorial");
+                await leaveIfAsked(page);
                 expect(await page.isVisible("#shipHelp")).toBe(false);
                 expect(await page.inputValue("#shipName")).toMatch(/^New ship/);
                 expect(await page.getAttribute("#shipTour", "data-step")).toBe("core");
@@ -1530,6 +1531,34 @@ describe("the editor in a browser", () => {
         await page.evaluate(() => window.localStorage.removeItem("scs2d.ship.My ships/Corvette"));
         await page.reload();
         expect(await page.locator('#ship option[value="My ships/Corvette"]').count()).toBe(0);
+    });
+
+    it("asks before another ship replaces unsaved work, and keeps it under its own name on Save and leave", async () => {
+        await openShip(page, "Corvette");
+        await newShip(page);
+        const name = await page.inputValue("#shipName");
+        const key = await page.inputValue("#ship");
+        await page.fill("#shipNotes", "keep me");
+        const asking = page.getByRole("dialog", { name: "Unsaved changes" });
+
+        // Cancelled, the work stays open as it was.
+        await page.selectOption("#ship", "Dinky");
+        await asking.getByRole("button", { name: "Cancel" }).click();
+        expect(await page.locator("#leaveUnsaved").count()).toBe(0);
+        expect(await page.inputValue("#ship")).toBe(key);
+        expect(await page.inputValue("#shipName")).toBe(name);
+        expect(await page.inputValue("#shipNotes")).toBe("keep me");
+
+        // Saved and left for a new ship, which takes a name of its own rather than the one just saved.
+        await page.click("#newShip");
+        await page.click("#saveAndLeave");
+        expect(await page.inputValue("#shipName")).toMatch(/^New ship/);
+        expect(await page.inputValue("#shipName")).not.toBe(name);
+        const saved = await page.evaluate((at) => localStorage.getItem(`scs2d.ship.${at}`), key);
+        expect(JSON.parse(saved!)).toMatchObject({ name, notes: "keep me" });
+
+        await page.evaluate((at) => localStorage.removeItem(`scs2d.ship.${at}`), key);
+        await page.reload();
     });
 
     it("reopens the ship it had open after a reload, as it was saved", async () => {

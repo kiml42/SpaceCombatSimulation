@@ -348,7 +348,8 @@ export function FleetPage() {
     const library = ships.list();
     const entries = fleets.list();
     const name = doc.fleet.name;
-    const taken = (): string[] => entries.map((entry) => entry.name);
+    // Read when called, so a name saved since this render, as by Save and leave, counts.
+    const taken = (): string[] => fleets.list().map((entry) => entry.name);
     const listed = entries.some((entry) => entry.name === name);
     const kept = listed ? fleets.load(name) : null;
     const unsavedChanges = kept === null || JSON.stringify(serialiseFleet(kept)) !== JSON.stringify(serialiseFleet(doc.fleet));
