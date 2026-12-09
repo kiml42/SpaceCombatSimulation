@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import type { Browser, Page } from "playwright";
-import { launchChromium } from "./launch.js";
+import { launchChromium, launchThrough } from "./launch.js";
 import { frame, type Camera } from "../../render/camera.js";
 import { FleetDocument } from "../../editor/fleetDocument.js";
 import { fleetSnapshot } from "../../editor/fleetPreview.js";
@@ -66,6 +66,8 @@ beforeAll(async () => {
 
     browser = await launchChromium();
     page = await browser.newPage({ viewport: { width: 1200, height: 700 } });
+    // Under the test's own timeout, so a step that hangs fails naming itself.
+    page.setDefaultTimeout(15_000);
     page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
     page.on("console", (message) => {
         if (message.type() === "error") problems.push(`console: ${message.text()}`);
@@ -243,7 +245,7 @@ describe("the fleet editor in a browser", () => {
     });
 
     it("hands the fleet being edited to a custom battle as its first side", async () => {
-        await page.click("#battleLink");
+        await launchThrough(page, "#battleLink");
         await page.waitForFunction(() => document.getElementById("custom")?.hidden === false);
         expect(await page.locator("#fleetSlots select option:checked").first().textContent()).toBe("Saved Fleet (from the editor)");
         expect(await page.textContent("#play")).toBe("Play");
@@ -270,7 +272,7 @@ describe("the fleet editor in a browser", () => {
         await page.click("#menuButton");
         expect(await page.locator("#duplicateShip").count()).toBe(0);
         await page.click("#resume");
-        await page.click("#backToFleet");
+        await launchThrough(page, "#backToFleet");
         await page.waitForURL(/index\.html#\/fleet\?fleet=/);
         expect(await page.inputValue("#fleetName")).toBe("Line of Battle");
         expect(problems).toEqual([]);
@@ -281,7 +283,7 @@ describe("the fleet editor in a browser", () => {
         await page.waitForURL(/#\/ship\?design=/);
         expect(await page.textContent("#inFleetTitle")).toBe("In Line of Battle");
         expect(await page.inputValue("#shipName")).toBe("Corvette");
-        await page.click("#backToFleet");
+        await launchThrough(page, "#backToFleet");
         await page.waitForURL(/index\.html#\/fleet\?fleet=/);
         expect(problems).toEqual([]);
     });
@@ -306,8 +308,10 @@ describe("the fleet editor in a browser", () => {
         expect(await core.getAttribute("data-variant")).toBe("primary");
         await core.click();
         expect(await core.getAttribute("data-variant")).toBe("plain");
-        await page.click("#backToFleet");
-        await page.waitForURL(/index\.html#\/fleet\?fleet=/);
+        await launchThrough(page, "#backToFleet");
+        await page.waitForURL(/index\.html#\/fleet\?fleet=/).catch(() => {
+            throw new Error(`Back to fleet went to ${page.url().slice(0, 300)}`);
+        });
         await page.locator('#designList a[data-design="Ship 1"]').waitFor();
         expect(await page.locator("#canvasHint").count()).toBe(0);
         // Another of a design, from its row, beside the first.
