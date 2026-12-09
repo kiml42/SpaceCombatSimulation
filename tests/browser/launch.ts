@@ -159,7 +159,10 @@ export async function withoutView<T>(page: Page, body: () => Promise<T>): Promis
 
 /** Click what launches a ship or fleet, saying Launch anyway if it is asked about warnings. */
 export async function launchThrough(page: Page, selector: string): Promise<void> {
+    const from = page.url();
     await page.click(selector);
+    // Either it has gone, or it is asking: the dialog opens a render after the click.
+    await page.waitForFunction((start) => window.location.href !== start || document.querySelector("#launchDialog[open]") !== null, from);
     const anyway = page.locator("#launchAnyway");
     if (await anyway.isVisible()) await anyway.click();
 }
