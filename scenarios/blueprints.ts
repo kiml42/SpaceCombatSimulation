@@ -79,7 +79,7 @@ export const KKV: Blueprint = parseBlueprint(kkvFile);
 export const TORPEDO: Blueprint = parseBlueprint(torpedoFile);
 /** The KKV's frame with a shaped charge, one slug, in its nose. */
 export const SHAPED_TORPEDO: Blueprint = parseBlueprint(shapedTorpedoFile);
-/** The Torpedo with its warhead facing sideways, to go off beside what it passes. */
+/** The Torpedo with its warhead turned abeam, to go off beside what it passes. */
 export const LATERAL_TORPEDO: Blueprint = parseBlueprint(lateralTorpedoFile);
 export const TORPEDO_BOAT: Blueprint = parseBlueprint(torpedoBoatFile);
 export const BROADSIDE: Blueprint = parseBlueprint(broadsideFile);

@@ -22,7 +22,7 @@ export function torpedoes(seed = 20260905, count = 12, target: Blueprint = BEAM_
     });
 }
 
-/** The salvo against Dinkies spread across `SWARM_RADIUS`, where `torpedoes` puts its gunship. */
+/** The salvo against Dinkies within `SWARM_RADIUS` of a point, where `torpedoes` puts its gunship. */
 export function torpedoesAtSwarm(seed = 20260905, count = 12, launched: Blueprint = KKV, fighters = 20): Battle {
     return makeBattle({ seed }, (ships, world) => {
         const rng = new Rng(seed);
@@ -44,7 +44,7 @@ export function torpedoesAtSwarm(seed = 20260905, count = 12, launched: Blueprin
     });
 }
 
-/** How widely the swarm is spread, metres. */
+/** How far from its centre the swarm is spread, metres. */
 const SWARM_RADIUS = 400;
 
 /** Launches the salvo together from a point `LAUNCH_RANGE` off the target's beam, moving with it. */

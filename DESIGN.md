@@ -847,7 +847,7 @@ inside any one file is not contiguous.
   is as long as its fragments are fast and as thick as their calibre, the thickest as thick as its casing
   allows, so they show how hard it throws each way. In the editor its spread is drawn as its trigger cone; and the attack rosette sets it off, hiding it until
   the pointer leaves. The KKV is the stock torpedo with an armoured nose and no warhead, which rams; the
-  Torpedo has a 16-fragment, 60° warhead in its nose, the Lateral Torpedo the same warhead facing to one side, and the Shaped Torpedo a slug, all still flying the
+  Torpedo has a 16-fragment, 60° warhead in its nose, the Lateral Torpedo a spray turned abeam, throwing to both sides, and the Shaped Torpedo a slug, all still flying the
   KKV's ram, so one whose fuze is dead rams. A craft that rams whatever it carries fights from its ram's run
   however close its warhead goes off (`reachOf`), so it sorties as a KKV does.
   **Two layers** (§3). Every module is in the hull layer. Turrets and anything marked _thick_ stand up into

@@ -2,7 +2,7 @@
     "formatVersion": 2,
     "name": "Lateral Torpedo",
     "category": "Stock",
-    "notes": "The Torpedo with its warhead turned to throw its sixteen fragments across a 60° cone to one side rather than ahead, so it goes off beside what it passes rather than in front of what it rams.",
+    "notes": "The Torpedo with its warhead turned abeam, throwing its sixteen fragments across a 60° cone to each side rather than ahead and behind, so it goes off beside what it passes rather than in front of what it rams.",
     "fighter": true,
     "doctrine": {
         "targeting": {
