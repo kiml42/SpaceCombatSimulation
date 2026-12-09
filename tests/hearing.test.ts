@@ -11,6 +11,7 @@ import {
     hullChanges,
     hullChangesOf,
     microphoneOf,
+    QUIET_SPEED,
     severing,
     SOUND_PARTS,
     sourceOf,
@@ -39,6 +40,8 @@ const noise = (): EngineNoise => ({
     lit: 0,
     litPan: 0,
     litCutoff: 0,
+    outPan: 0,
+    outCutoff: 0,
     out: 0,
 });
 
@@ -72,6 +75,7 @@ describe("hearing through the hull", () => {
     });
 
     it("hears hulls meeting slowly as a bump, and fast as a crash", () => {
+        expect(sourceOf(IMPACT_COLLISION, QUIET_SPEED / 2)).toBeNull();
         expect(sourceOf(IMPACT_COLLISION, BUMP_SPEED / 2)).toBe("bump");
         expect(sourceOf(IMPACT_COLLISION, BUMP_SPEED * 2)).toBe("crash");
     });
@@ -128,7 +132,7 @@ describe("the hull's modules", () => {
     it("are heard destroyed once, as a module's integrity runs out", () => {
         const ship = { ...firstShip() };
         const m = microphoneOf(ship, mic());
-        const was: number[] = [];
+        const was = new Map<number, number>();
         const out = hullChanges();
         expect(hullChangesOf(ship, m, was, 0.1, out).destroyed.loudness).toBe(0);
         ship.integrity = ship.integrity.map((v, i) => (i === 0 ? 0 : v));
@@ -136,10 +140,22 @@ describe("the hull's modules", () => {
         expect(hullChangesOf(ship, m, was, 0.1, out).destroyed.loudness).toBe(0);
     });
 
+    it("are heard destroyed though a piece came off in the same frame", () => {
+        const ship = { ...firstShip() };
+        const m = microphoneOf(ship, mic());
+        const was = new Map<number, number>();
+        const out = hullChanges();
+        hullChangesOf(ship, m, was, 0.1, out);
+        const design = ship.currentStructure;
+        ship.currentStructure = { ...design, modules: design.modules.slice(1) };
+        ship.integrity = ship.integrity.slice(1).map((v, i) => (i === 0 ? 0 : v));
+        expect(hullChangesOf(ship, m, was, 0.1, out).destroyed.loudness).toBeGreaterThan(0);
+    });
+
     it("are heard battered going down past a quarter, but not destroyed", () => {
         const ship = { ...firstShip() };
         const m = microphoneOf(ship, mic());
-        const was: number[] = [];
+        const was = new Map<number, number>();
         const out = hullChanges();
         hullChangesOf(ship, m, was, 0.1, out);
         ship.integrity = ship.integrity.map((v, i) => (i === 0 ? 0.2 : v));
@@ -151,7 +167,7 @@ describe("the hull's modules", () => {
     it("are heard mended as their integrity comes back", () => {
         const ship = { ...firstShip() };
         const m = microphoneOf(ship, mic());
-        const was: number[] = [];
+        const was = new Map<number, number>();
         const out = hullChanges();
         ship.integrity = ship.integrity.map((v, i) => (i === 0 ? 0.5 : v));
         hullChangesOf(ship, m, was, 0.1, out);

@@ -158,6 +158,8 @@ export interface ShipView {
     angle: number;
     /** The way it points (`Ships.flownCore`), where that is not its body's `angle`. */
     heading?: number;
+    /** The module its pilot flies it from (`Ships.flownCore`); absent where nothing flies it. */
+    flownCore?: number;
     /** Whether it rides a body another ship owns, or is parked on a pad: that ship's icon stands for it. */
     riding?: boolean;
     /** How far a fighter has been lowered towards a pad by its field, 0 to 1 (`Ships.lowered`); absent for none. */
@@ -787,6 +789,8 @@ export function capture(
         view.y = bodies.y[b]!;
         view.angle = bodies.angle[b]!;
         const core = ships.flownCore(i);
+        if (core >= 0) view.flownCore = core;
+        else delete view.flownCore;
         if (core >= 0) {
             const origin = originOf(design, core);
             view.heading = view.angle + design.modules[core]!.angle - origin.design.modules[origin.module]!.angle;

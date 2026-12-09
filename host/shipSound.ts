@@ -179,8 +179,9 @@ export class ShipSound {
     /** Which body the microphone is on, and the design it last rang like. */
     private body = -1;
     private ringRadius = -1;
+    private readonly rings = new Map<number, AudioBuffer>();
     private readonly throttles: number[] = [];
-    private readonly integrity: number[] = [];
+    private readonly integrity = new Map<number, number>();
     private readonly robots: number[] = [];
     /** Metres the robots have crawled since their last footfall. */
     private stride = 0;
@@ -200,6 +201,8 @@ export class ShipSound {
         lit: 0,
         litPan: 0,
         litCutoff: 0,
+        outPan: 0,
+        outCutoff: 0,
         out: 0,
     };
     private readonly changes = hullChanges();
@@ -208,8 +211,10 @@ export class ShipSound {
         if (this.on) this.start();
     };
 
-    constructor(on = loadSoundSetting()) {
-        this.on = on;
+    /** `audible` false for a view nobody can pick a ship in or turn sound on from, which never builds any. */
+    constructor(on = loadSoundSetting(), audible = true) {
+        this.on = on && audible;
+        if (!audible) return;
         // Browsers only let audio start from something the person did.
         window.addEventListener("pointerdown", this.unlock);
         window.addEventListener("keydown", this.unlock);
@@ -252,7 +257,6 @@ export class ShipSound {
         }
         if (log.count < this.cursor) this.cursor = 0;
         const design = this.design;
-        const reach = design === null ? 0 : design.radius * 1.2;
         // One sound a kind a step: a round tearing through several modules is one blow, a volley one bang.
         const first = this.eventCount;
         for (let i = this.cursor; i < log.count; i++) {
@@ -262,14 +266,13 @@ export class ShipSound {
             let x = log.localX[i]!;
             let y = log.localY[i]!;
             if (log.body[i] !== this.body) {
-                // A collision is logged against one of the two hulls only.
-                if ((source !== "crash" && source !== "bump") || bodies === undefined || this.body >= bodies.count) continue;
+                // Hulls meeting are logged against one of the two only.
+                if (log.other[i] !== this.body || bodies === undefined || this.body >= bodies.count) continue;
                 const angle = bodies.angle[this.body]!;
                 const dx = log.x[i]! - bodies.x[this.body]!;
                 const dy = log.y[i]! - bodies.y[this.body]!;
                 x = dx * Math.cos(angle) + dy * Math.sin(angle);
                 y = -dx * Math.sin(angle) + dy * Math.cos(angle);
-                if (x * x + y * y > reach * reach) continue;
             }
             const turret = source === "shot" && design !== null ? nearestTurret(design, x, y) : -1;
             this.add(first, source, turret, log.energy[i]!, x, y, log.speed[i]!, time);
@@ -345,6 +348,8 @@ export class ShipSound {
         if (body !== this.body) {
             this.body = body;
             this.forget();
+            // Another ship, not this one come apart.
+            this.design = null;
         }
         if (ctx === null || !this.on || ctx.state !== "running" || ship === null) {
             this.eventCount = 0;
@@ -403,7 +408,7 @@ export class ShipSound {
 
         const engines = engineNoise(ship, mic, this.throttles, this.engines);
         if (live && parts.engines && engines.lit > INAUDIBLE) this.valve(engines.lit, engines.litPan, engines.litCutoff, now, true);
-        if (live && parts.engines && engines.out > INAUDIBLE) this.valve(engines.out, engines.litPan, engines.litCutoff, now, false);
+        if (live && parts.engines && engines.out > INAUDIBLE) this.valve(engines.out, engines.outPan, engines.outCutoff, now, false);
         const changes = hullChangesOf(ship, mic, this.integrity, dt, this.changes);
         if (live && parts.destroyed && changes.destroyed.loudness > INAUDIBLE) this.groan(changes.destroyed, now);
         if (live && parts.battered && changes.battered.loudness > INAUDIBLE) this.buckle(changes.battered, now);
@@ -466,7 +471,7 @@ export class ShipSound {
 
     private forget(): void {
         this.throttles.length = 0;
-        this.integrity.length = 0;
+        this.integrity.clear();
         this.robots.length = 0;
         this.stride = 0;
     }
@@ -579,6 +584,7 @@ export class ShipSound {
         this.full = 0;
         this.bus.connect(compressor);
         this.reverb = ctx.createConvolver();
+        this.ringRadius = -1;
         const wet = ctx.createGain();
         wet.gain.value = 0.45;
         this.bus.connect(this.reverb).connect(wet).connect(compressor);
@@ -709,7 +715,11 @@ export class ShipSound {
     private ringLike(radius: number): void {
         if (this.ringRadius > 0 && Math.abs(radius - this.ringRadius) < 0.2 * this.ringRadius) return;
         this.ringRadius = radius;
-        this.reverb!.buffer = hullRing(this.ctx!, radius);
+        // Built once a size, a fifth apart: building one is millions of sines.
+        const size = Math.round(Math.log(Math.max(radius, 0.5)) / Math.log(1.2));
+        let ring = this.rings.get(size);
+        if (ring === undefined) this.rings.set(size, (ring = hullRing(this.ctx!, 1.2 ** size)));
+        this.reverb!.buffer = ring;
     }
 
     /** Where a one-shot sound goes: through the hull's dulling and to its side. */

@@ -34,7 +34,7 @@ import {
  * simulation does not yet say enough to make.
  */
 export const SOUND_PARTS = [
-    { part: "engines", group: "Engines", label: "Engines: their roar, and valves as they light or shut", ready: true },
+    { part: "engines", group: "Engines", label: "Their roar, and valves as they light or shut", ready: true },
     { part: "gun", group: "Firing", label: "Guns: by calibre and muzzle speed", ready: true },
     { part: "rail", group: "Firing", label: "Rail guns: by calibre and muzzle speed", ready: true },
     { part: "beam", group: "Firing", label: "Beams: the hum of what powers them", ready: true },
@@ -90,14 +90,19 @@ export function microphoneOf(ship: ShipView, out: Microphone): Microphone {
     const design = ship.currentStructure;
     out.x = 0;
     out.y = 0;
-    for (let k = 0; k < design.cores.length; k++) {
-        if (ship.coresWorking !== undefined && ship.coresWorking[k] === false) continue;
-        const module = design.modules[design.cores[k]!];
-        if (module === undefined) continue;
-        out.x = module.x;
-        out.y = module.y;
-        break;
-    }
+    const flown = ship.flownCore === undefined ? undefined : design.modules[ship.flownCore];
+    if (flown !== undefined) {
+        out.x = flown.x;
+        out.y = flown.y;
+    } else
+        for (let k = 0; k < design.cores.length; k++) {
+            if (ship.coresWorking !== undefined && ship.coresWorking[k] === false) continue;
+            const module = design.modules[design.cores[k]!];
+            if (module === undefined) continue;
+            out.x = module.x;
+            out.y = module.y;
+            break;
+        }
     // World y is up, so right of a bow along (cos h, sin h) is (sin h, −cos h).
     const h = (ship.heading ?? ship.angle) - ship.angle;
     out.rightX = Math.sin(h);
@@ -139,6 +144,8 @@ export function decade(value: number, low: number, high: number): number {
 /** What a sound comes from. */
 export type Source = "shot" | "impact" | "exit" | "crash" | "bump" | "beam";
 
+/** Closing speed below which hulls touching make no sound, m/s. */
+export const QUIET_SPEED = 0.2;
 /** Closing speed below which hulls meeting is a bump rather than a crash, m/s. */
 export const BUMP_SPEED = 2;
 
@@ -155,6 +162,8 @@ export function sourceOf(kind: number, speed = 0): Source | null {
         case IMPACT_EXIT:
             return "exit";
         case IMPACT_COLLISION:
+            // Slower than this is hulls resting against each other, logged every step: no sound.
+            if (speed < QUIET_SPEED) return null;
             return speed < BUMP_SPEED ? "bump" : "crash";
         case IMPACT_BEAM:
             return "beam";
@@ -237,6 +246,8 @@ export interface EngineNoise {
     litPan: number;
     litCutoff: number;
     out: number;
+    outPan: number;
+    outCutoff: number;
 }
 
 const heard: Heard = { gain: 0, cutoff: 0, pan: 0 };
@@ -275,8 +286,11 @@ export function engineNoise(ship: ShipView, mic: Microphone, was: number[], out:
     out.litPan = 0;
     out.litCutoff = 0;
     out.out = 0;
+    out.outPan = 0;
+    out.outCutoff = 0;
     let weight = 0;
     let loudestLit = 0;
+    let loudestOut = 0;
     let bigs = 0;
     let smalls = 0;
     // Engines are unrelated noises, so their powers add: loudness squared.
@@ -302,7 +316,14 @@ export function engineNoise(ship: ShipView, mic: Microphone, was: number[], out:
                     out.litPan = heard.pan;
                     out.litCutoff = heard.cutoff;
                 }
-            } else out.out += knock;
+            } else {
+                out.out += knock;
+                if (knock > loudestOut) {
+                    loudestOut = knock;
+                    out.outPan = heard.pan;
+                    out.outCutoff = heard.cutoff;
+                }
+            }
         }
         if (throttle < LIT_THROTTLE) continue;
         hear(mic, engine.x, engine.y, Math.sqrt((throttle * engine.maxThrust) / UNIT_THRUST), heard);
@@ -384,11 +405,11 @@ const LOUDEST_MEND = 0.2;
  * fittings), which is updated. A `was` of the wrong length, for a ship just
  * picked or just changed shape, hears nothing.
  */
-export function hullChangesOf(ship: ShipView, mic: Microphone, was: number[], dt: number, out: HullChanges): HullChanges {
+export function hullChangesOf(ship: ShipView, mic: Microphone, was: Map<number, number>, dt: number, out: HullChanges): HullChanges {
     const modules = ship.currentStructure.modules;
     const n = modules.length;
-    const fresh = was.length !== 2 * n;
-    if (fresh) was.length = 2 * n;
+    // Keyed by each module's own index, so a piece coming off keeps what the rest were.
+    const fresh = was.size === 0;
     clear(out.destroyed);
     clear(out.battered);
     out.mending.gain = 0;
@@ -398,13 +419,13 @@ export function hullChangesOf(ship: ShipView, mic: Microphone, was: number[], dt
     let pan = 0;
     let cutoff = 0;
     for (let m = 0; m < n; m++) {
+        const module = modules[m]!;
         const now = ship.integrity[m] ?? 0;
         const fitted = ship.fitted?.[m] ?? 1;
-        const before = fresh ? now : (was[m] ?? 0);
-        const fittedBefore = fresh ? fitted : (was[n + m] ?? 0);
-        was[m] = now;
-        was[n + m] = fitted;
-        const module = modules[m]!;
+        const before = fresh ? now : (was.get(2 * module.index) ?? now);
+        const fittedBefore = fresh ? fitted : (was.get(2 * module.index + 1) ?? fitted);
+        was.set(2 * module.index, now);
+        was.set(2 * module.index + 1, fitted);
         const heft = 0.3 + 0.7 * decade(module.stats.mass, 10, 1e5);
         if (before > 0 && now <= 0) {
             hear(mic, module.x, module.y, heft, heard);

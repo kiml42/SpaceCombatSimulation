@@ -1,5 +1,5 @@
 import { styled } from "@linaria/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { BattleView, Look } from "~/host/battleView";
 import { MOTION_KEY, type Arcs, type MotionParts } from "~/render/canvas2d";
 import { SOUND_PARTS, everySoundPart, type SoundParts } from "~/render/hearing";
@@ -37,6 +37,12 @@ export function LookFields({ view }: { readonly view: BattleView }) {
         view.setLook(next);
         setLook(view.look);
     };
+    // The view's own keys change its look too, after this sees the key.
+    useEffect(() => {
+        const reread = (): void => void setTimeout(() => setLook(view.look));
+        window.addEventListener("keydown", reread);
+        return () => window.removeEventListener("keydown", reread);
+    }, [view]);
     return (
         <Fields>
             <label>
