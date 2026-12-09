@@ -30,7 +30,7 @@ import { SelectionPanel } from "./SelectionPanel";
 import { backBlock, SkirmishBudget, SkirmishCards, SkirmishTitle } from "./SkirmishCard";
 import { Button } from "~/ui/buttons/Button";
 import { useHelp } from "~/features/help/Help";
-import { PauseMenu } from "~/features/menu/PauseMenu";
+import { PauseMenu, type PauseMenuHandle } from "~/features/menu/PauseMenu";
 
 const KEYS: readonly KeyRow[] = [
     { keys: "Add ship", does: "Add a ship to the fleet" },
@@ -238,6 +238,7 @@ export function FleetPage() {
     const [liveryOpen, setLiveryOpen] = useState(false);
     // Whether the next livery change continues the last: a slider dragged is one undo step.
     const gesture = useRef(false);
+    const menu = useRef<PauseMenuHandle>(null);
 
     // A design saved since, here or in another tab, is checked against the fleet's copy again.
     const [checked, setChecked] = useState(ships);
@@ -386,7 +387,8 @@ export function FleetPage() {
     const library = ships.list();
     const entries = fleets.list();
     const name = doc.fleet.name;
-    const taken = (): string[] => entries.map((entry) => entry.name);
+    // Read when called, so a name saved since this render, as by Save and leave, counts.
+    const taken = (): string[] => fleets.list().map((entry) => entry.name);
     const listed = entries.some((entry) => entry.name === name);
     const kept = listed ? fleets.load(name) : null;
     const unsavedChanges = kept === null || JSON.stringify(serialiseFleet(kept)) !== JSON.stringify(serialiseFleet(doc.fleet));
@@ -395,6 +397,7 @@ export function FleetPage() {
         <Main>
             <Bar>
                 <PauseMenu
+                    ref={menu}
                     title="Fleet editor"
                     actions={[
                         ...(skirmish === null
@@ -402,7 +405,7 @@ export function FleetPage() {
                                   {
                                       id: "newFleet",
                                       label: "New fleet",
-                                      onSelect: () => open(emptyFleet(unusedName("New fleet", taken()))),
+                                      onSelect: () => menu.current?.leave(() => open(emptyFleet(unusedName("New fleet", taken())))),
                                   },
                                   {
                                       id: "duplicateFleet",
@@ -480,7 +483,8 @@ export function FleetPage() {
                         value={name}
                         onChange={(event) => {
                             const fleet = fromLibrary(fleets, event.target.value);
-                            if (fleet !== null) open(fleet);
+                            // Left on this fleet, which the list goes on showing, if the player cancels.
+                            if (fleet !== null) menu.current?.leave(() => open(fleet));
                         }}
                     >
                         {!listed && <option value={name}>{`${name} (unsaved)`}</option>}
@@ -507,7 +511,8 @@ export function FleetPage() {
                                 if (answer === null) return;
                                 fleet = { ...fleet, name: answer.trim() || fleet.name };
                             }
-                            open(fleet);
+                            const read = fleet;
+                            menu.current?.leave(() => open(read));
                         });
                     }}
                 />
