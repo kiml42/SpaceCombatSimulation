@@ -51,7 +51,9 @@ export function MoreMenu({ folded, label, side = "bottom", id, children }: MoreM
             </Popover.Trigger>
             <Popover.Portal keepMounted>
                 <Popover.Positioner side={side} sideOffset={6} collisionPadding={8} style={{ zIndex: 10 }}>
-                    <Popover.Popup aria-label={label} render={<Popup />}>{children}</Popover.Popup>
+                    <Popover.Popup aria-label={label} render={<Popup />}>
+                        {children}
+                    </Popover.Popup>
                 </Popover.Positioner>
             </Popover.Portal>
         </Popover.Root>
