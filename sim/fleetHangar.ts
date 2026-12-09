@@ -101,9 +101,9 @@ export function hangarClashes(fleet: Fleet): string[] {
     return out;
 }
 
-/** The designs a fleet's pads name, from the designs `from` reach, and those they reach in turn. */
+/** The fleet's designs among `from`, those their pads name, and those they reach in turn. */
 export function padReached(fleet: Fleet, from: Iterable<string>): Set<string> {
-    const reached = new Set<string>(from);
+    const reached = new Set<string>([...from].filter((name) => fleet.designs[name] !== undefined));
     const queue = [...reached];
     while (queue.length > 0) {
         const blueprint = fleet.designs[queue.pop()!];

@@ -34,7 +34,7 @@ import { byContent } from "../sim/byContent.js";
 import { driftLivery, liveryRng, STOCK_BASES } from "../sim/liveryDrift.js";
 import { BARE_CORE } from "../scenarios/blueprints.js";
 import { DEFAULT_LIMITS, drift, mutate, scaledBlueprint, type MutationLimits } from "./mutate.js";
-import { fleetBlueprint, hangarClashes, padReached, renamePadFighter, withFleetFighters } from "../sim/fleetHangar.js";
+import { fleetBlueprint, hangarClashes, joinHangars, padReached, renamePadFighter, withFleetFighters } from "../sim/fleetHangar.js";
 
 /**
  * An angle that a file, which holds degrees, reads back as exactly itself, so
@@ -409,7 +409,7 @@ function entryMass(fleet: Fleet, entry: FleetEntry): number {
 function stealDesign(fleet: Fleet, rivals: readonly Fleet[], rng: Rng, layout: Layout): string[] {
     const fielded = rivals.filter((rival) => rival.ships.length > 0);
     if (fielded.length === 0 || fleet.ships.length === 0) return [];
-    const rival = fielded[rng.nextInt(fielded.length)]!;
+    const rival = joinHangars(fielded[rng.nextInt(fielded.length)]!);
     const from = heaviest(rival, rng);
     if (from === null) return [];
     const names = takeDesigns(fleet, rival, padReached(rival, [from]));
@@ -704,7 +704,8 @@ function graft(fleet: Fleet, rivals: readonly Fleet[], rng: Rng): string[] {
     const fielded = rivals.filter((rival) => rival.ships.length > 0);
     if (flown.length === 0 || fielded.length === 0) return [];
     const ship = flown[rng.nextInt(flown.length)]!;
-    const rival = fielded[rng.nextInt(fielded.length)]!;
+    // Its hangars given up, so what its half builds is among its designs to copy.
+    const rival = joinHangars(fielded[rng.nextInt(fielded.length)]!);
     const from = heaviest(rival, rng);
     if (from === null) return [];
     const a = cut(fleetBlueprint(fleet, ship.design), rng);

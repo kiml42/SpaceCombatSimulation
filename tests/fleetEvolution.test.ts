@@ -8,6 +8,8 @@ import {
     fleetMass,
     fleetReach,
     NO_BUDGET,
+    padFighterNames,
+    padReached,
     Rng,
     serialiseFleet,
     shipFleet,
@@ -17,10 +19,10 @@ import {
 import { isFleet, Match, runMatch } from "../evolution/match.js";
 import { DEFAULT_KINDS } from "../evolution/mutate.js";
 import { DEFAULT_FLEET_LIMITS, fleetFits, mutateFleet, type FleetMutationLimits, type FleetOperator } from "../evolution/fleetMutate.js";
-import { entrantOf, generationSize, runEvolution, shipCount } from "../evolution/run.js";
+import { entrantOf, generationSize, runEvolution, seedPopulation, shipCount } from "../evolution/run.js";
 import { parseRunConfig, runConfigFileProblem, runConfigWarnings, serialiseRunConfig } from "../evolution/configFile.js";
 import { DEFAULT_RUN } from "../evolution/run.js";
-import { BARE_CORE, CATAMARAN, CORVETTE, DINKY, GUNSHIP } from "../scenarios/blueprints.js";
+import { BARE_CORE, CATAMARAN, CORVETTE, DINKY, GUNSHIP, TORPEDO_BOAT } from "../scenarios/blueprints.js";
 import { LINE_OF_BATTLE } from "../scenarios/fleets.js";
 import { FACTORY } from "../scenarios/carrier.js";
 import { addShip, emptyFleet } from "../editor/fleetEdit.js";
@@ -286,6 +288,28 @@ describe("breeding a fleet", () => {
         expect(grafted).toBeGreaterThan(5);
         // No rival, nothing grafted.
         expect(mutateFleet(pair(), new Rng(3), only("graft")).edits).toEqual([]);
+    });
+
+    it("grafts and steals from a rival whose carrier keeps its craft in its own hangar", () => {
+        // The KKV is only in the Torpedo Boat's hangar, not among the rival's designs.
+        const rival = shipFleet(TORPEDO_BOAT);
+        expect(Object.keys(rival.designs)).toEqual(["Torpedo Boat"]);
+        expect([...padReached(rival, ["Torpedo Boat", "KKV"])]).toEqual(["Torpedo Boat"]);
+        for (const operator of ["graft", "steal"] as const) {
+            for (let seed = 0; seed < 5; seed++) {
+                const child = mutateFleet(shipFleet(CORVETTE), new Rng(seed), { ...only(operator), move: 0, rivals: [rival] });
+                const crafts = Object.values(child.fleet.designs).flatMap((design) => padFighterNames(design));
+                expect(crafts.every((name) => child.fleet.designs[name] !== undefined)).toBe(true);
+            }
+        }
+    });
+
+    it("founds a run of fleets on a carrier with its craft among the fleet's designs", () => {
+        const founder = seedPopulation([TORPEDO_BOAT], new Rng(1), { ...DEFAULT_RUN, population: 1, fleet: { maxShips: 2 } })
+            .individuals[0]!;
+        const fleet = founder.entrant as Fleet;
+        expect(Object.keys(fleet.designs).sort()).toEqual(["KKV", "Torpedo Boat"]);
+        expect(fleet.designs["Torpedo Boat"]!.hangar).toBeUndefined();
     });
 
     it("swaps a ship onto another of its fleet's designs, keeping the count", () => {
