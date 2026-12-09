@@ -33,7 +33,7 @@ export function designWarnings(design: ShipDesign | null, envelope: Envelopes | 
     if (design === null) return [];
     const reach = reachWarnings(design);
     const pushes = (d: ShipDesign): boolean => d.modules.some((module) => module.stats.thrust > 0);
-    if (pushes(inReachDesign(design))) return [...reach, ...handlingWarnings(design, envelope)];
+    if (pushes(inReachDesign(design))) return [...reach, ...exhaustWarnings(design), ...handlingWarnings(design, envelope)];
     // None in reach is among the reach warnings already.
     return pushes(design) ? reach : [...reach, { text: "it has no engines, so it cannot move or turn", measures: { noEngines: 1 } }];
 }
@@ -120,6 +120,25 @@ export function reachWarnings(design: ShipDesign | null): DesignWarning[] {
         ...unreached.map(([index, text]) => ({ text, measures: { [`outOfReach:${index}`]: 1 } })),
         ...blind.map(([index, text]) => ({ text, measures: { [`neverFires:${index}`]: 1 } })),
     ];
+}
+
+/**
+ * Exhaust that hits its own hull, by any amount: the hull should be clear of every plume. As a share of
+ * all its working engines' exhaust with them all firing, so it is one figure however many are at fault.
+ */
+export function exhaustWarnings(design: ShipDesign): DesignWarning[] {
+    let thrust = 0;
+    let blocked = 0;
+    for (const engine of design.engines) {
+        if (design.coveredBy?.[engine.module ?? -1]?.length === 0) continue;
+        thrust += engine.maxThrust;
+        blocked += engine.maxThrust * (1 - (engine.escaping ?? 1));
+    }
+    const share = thrust > 0 ? blocked / thrust : 0;
+    // Round-off is not a plume touching the hull.
+    if (!(share > 1e-9)) return [];
+    const shown = share < 0.005 ? "under 1" : (share * 100).toFixed(0);
+    return [{ text: `${shown}% of its exhaust hits its own hull`, measures: { exhaustBlocked: share } }];
 }
 
 /**

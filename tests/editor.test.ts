@@ -1137,6 +1137,19 @@ describe("the handling warnings", () => {
         expect(warnings(lone)).toEqual([expect.stringMatching(/^it cannot turn to (port|starboard)$/)]);
     });
 
+    it("says how much of its exhaust hits its own hull, all its engines together", () => {
+        // One of the pair turned round, so it fires into the hull.
+        const into = { ...stern(-2, 2), angle: 0 };
+        const fouled = ship({ modules: [hull, { kind: "core", x: 12, y: 0, length: 4, width: 4 }, stern(2, 2), into] });
+        const [said, ...rest] = flagged(fouled).filter((w) => "exhaustBlocked" in w.measures);
+        expect(rest).toEqual([]);
+        expect(said!.text).toMatch(/^\d+% of its exhaust hits its own hull$/);
+        // Half its engines' thrust, nearly all of that one blocked.
+        expect(said!.measures["exhaustBlocked"]).toBeGreaterThan(0.4);
+        expect(said!.measures["exhaustBlocked"]).toBeLessThanOrEqual(0.5);
+        expect(warnings(pair(2, 2))).toEqual([]);
+    });
+
     it("leaves how a ship pushes to be seen in flight", () => {
         for (const blueprint of [CORVETTE, GUNSHIP, SCAVENGER, DINKY, QUASAR, TORCH]) expect(warnings(blueprint)).toEqual([]);
     });
