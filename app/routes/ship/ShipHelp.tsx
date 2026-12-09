@@ -12,10 +12,12 @@ export interface ShipHelpProps {
     readonly open: boolean;
     readonly onClose: () => void;
     readonly onTutorial: () => void;
+    /** In a skirmish, which has no Simulator: a design goes back to the skirmish to fight. */
+    readonly skirmish?: boolean;
 }
 
 /** What the editor is, in brief, and the way into the tutorial that builds a first ship. */
-export function ShipHelp({ open, onClose, onTutorial }: ShipHelpProps) {
+export function ShipHelp({ open, onClose, onTutorial, skirmish = false }: ShipHelpProps) {
     return (
         <HelpDialog
             id="shipHelp"
@@ -33,7 +35,15 @@ export function ShipHelp({ open, onClose, onTutorial }: ShipHelpProps) {
                     <strong>The right shows the design as a whole:</strong> its overall stats, and any problems that stop it from working.
                 </li>
                 <li>
-                    <strong>Save it, or Test in Simulator</strong> to see it in action.
+                    {skirmish ? (
+                        <>
+                            <strong>Save it</strong>, or go <strong>Back to Skirmish</strong> to fight the round with it.
+                        </>
+                    ) : (
+                        <>
+                            <strong>Save it, or Test in Simulator</strong> to see it in action.
+                        </>
+                    )}
                 </li>
             </ol>
             <p>The tutorial builds a first ship with you, one step at a time. You can start it again from ? whenever you like.</p>

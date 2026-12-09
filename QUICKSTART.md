@@ -62,9 +62,9 @@ your upgrade card** offers a hand: each moves your limits, such as more metal, f
 ship, or room to deploy wider, and some trade one for another. What you pick lasts for the rest of the
 skirmish. The enemy draws cards of its own when its evolving stalls.
 
-You start with only some module kinds, your **starting modules**: Core, Engine and Hull gun, unless the
-setup screen says otherwise. An **unlock card** in a hand adds another kind, once you have the ones it
-needs, and the ship editor offers only what you have. The enemy has what its first fleet was built of, and
+You start with only some module kinds, your **starting modules**: Structure, Tank, Core, Engine and Hull
+gun, unless the setup screen says otherwise. An **unlock card** in a hand adds another kind, once you have
+the ones it needs, and the ship editor offers only what you have. The enemy has what its first fleet was built of, and
 whatever you unlock.
 
 ### After a win
