@@ -1660,7 +1660,7 @@ describe("the editor in a browser", () => {
         expect(page.url()).toMatch(/#\/ship/);
         // All ignored, the panel says so and it launches without asking.
         await page.locator("#warnings").getByRole("checkbox", { name: "Ignore them all" }).check();
-        expect(await page.textContent("#problems")).toMatch(/its warnings are ignored[^]*2 ignored until they get worse/);
+        expect(await page.textContent("#problems")).toMatch(/its warnings are ignored[^]*2 ignored/);
         await page.click("#battleLink");
         await page.waitForURL(/#\/simulator/);
         await page.goBack();

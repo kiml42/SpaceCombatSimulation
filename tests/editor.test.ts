@@ -1146,6 +1146,16 @@ describe("the handling warnings", () => {
         );
     });
 
+    it("says what a ship can push, when it can push only one way", () => {
+        // Two engines side by side at the stern: dead ahead, and nothing else, without turning.
+        const engine = (y: number) => ({ kind: "engine", x: -11, y, length: 2, width: 2 }) as const;
+        const pair = ship({ modules: [hull, { kind: "core", x: 12, y: 0, length: 4, width: 4 }, engine(2), engine(-2)] });
+        const said = warnings(pair);
+        expect(said.filter((w) => w.includes("push itself"))).toEqual([
+            expect.stringMatching(/^it can push itself only (ahead|astern) without turning, so it must turn to move any other way$/),
+        ]);
+    });
+
     it("leaves a ship that handles well alone", () => {
         for (const blueprint of [CORVETTE, GUNSHIP, SCAVENGER]) expect(warnings(blueprint)).toEqual([]);
     });

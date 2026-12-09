@@ -159,12 +159,19 @@ export function handlingWarnings(design: ShipDesign | null, envelope: Envelopes 
     }
     // Each way by itself, so ignoring one does not hide another, as the share of it that is blocked.
     const push: Record<string, number> = {};
-    const named: string[] = [];
     WAYS.forEach((way, k) => {
-        if (blocked[k]! === 0) return;
-        push[`push:${way}`] = blocked[k]! / sampled[k]!;
-        named.push(way);
+        if (blocked[k]! > 0) push[`push:${way}`] = blocked[k]! / sampled[k]!;
     });
+    const pushes = (i: number): boolean => envelope.holding[i % envelope.samples]! > 0;
+    const anyWay = envelope.holding.some((_, i) => pushes(i));
+    // A way is named if it cannot push straight that way or along most of it, so a ship that pushes only
+    // dead ahead is not told it cannot push ahead; a narrow gap between two ways names those it falls in.
+    let named = WAYS.filter((_, k) => !pushes((k * envelope.samples) / WAYS.length) || blocked[k]! * 2 >= sampled[k]!);
+    if (named.length === 0) named = WAYS.filter((_, k) => blocked[k]! > 0);
+    // Pushing only between ways, it is told the ways it pushes some of.
+    if (named.length === WAYS.length) named = WAYS.filter((_, k) => blocked[k] === sampled[k]);
+    const list = (ways: readonly string[], and: string): string =>
+        ways.length === 1 ? ways[0]! : `${ways.slice(0, -1).join(", ")} ${and} ${ways[ways.length - 1]!}`;
     const limit = SWING_PER_ROOT_METRE * Math.sqrt(reachable.radius);
     // The least turn that swings 180° within the limit, rad/s², and how far short of it each way is, 0 to 1.
     const needed = (2 * math.PI) / (limit * limit);
@@ -172,21 +179,26 @@ export function handlingWarnings(design: ShipDesign | null, envelope: Envelopes 
     const right = swingTime(math.PI, s.holdingTurnRight);
     const short = { turnLeft: 1 - s.holdingTurnLeft / needed, turnRight: 1 - s.holdingTurnRight / needed };
 
-    if (named.length === WAYS.length && !Number.isFinite(left) && !Number.isFinite(right)) {
+    if (!anyWay && !Number.isFinite(left) && !Number.isFinite(right)) {
         // Every push turns it and every turn pushes it: one warning, not one for each.
         out.push({ text: "it cannot push itself without turning, or turn without pushing itself", measures: { ...push, ...short } });
         return out;
     }
-    if (named.length === WAYS.length) {
+    if (!anyWay) {
         out.push({ text: "it cannot push itself any way without turning, so it cannot move while it holds a heading", measures: push });
-    } else if (named.length > 0) {
-        const listed = named.length === 1 ? named[0]! : `${named.slice(0, -1).join(", ")} or ${named[named.length - 1]!}`;
+    } else if (named.length * 2 > WAYS.length) {
+        // Most ways blocked: what it can do is the shorter and more useful list.
+        const free = WAYS.filter((way) => !named.includes(way));
         out.push({
-            text: `it cannot push itself ${listed} without turning, so it cannot move that way while it holds a heading`,
+            text: `it can push itself only ${list(free, "and")} without turning, so it must turn to move any other way`,
+            measures: push,
+        });
+    } else if (named.length > 0) {
+        out.push({
+            text: `it cannot push itself ${list(named, "or")} without turning, so it cannot move that way while it holds a heading`,
             measures: push,
         });
     }
-
     const slow = (time: number): boolean => !(time <= limit);
     const turn = (side: string, time: number): string =>
         Number.isFinite(time)
