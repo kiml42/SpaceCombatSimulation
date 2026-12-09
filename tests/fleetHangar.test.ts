@@ -42,7 +42,7 @@ describe("a carrier joining a fleet", () => {
         expect(same.designs["Laden"]!.hangar).toBeUndefined();
         const differ = addShip(addShip(emptyFleet("F"), CLIPPED, 50, 0), LADEN, 0, 0);
         expect(Object.keys(differ.designs["Laden"]!.hangar ?? {})).toEqual(["Dinky"]);
-        expect(hangarClashes(differ)).toEqual(["Laden carries a Dinky that is not the fleet's Dinky"]);
+        expect(hangarClashes(differ)).toEqual(["Laden carries its own Dinky, not the fleet's"]);
     });
 
     it("does so as a file is read, too", () => {
