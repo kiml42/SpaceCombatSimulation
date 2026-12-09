@@ -774,24 +774,22 @@ export class ShipSound {
     }
 
     /**
-     * A gun firing a round on a charge: a heavy kick through the mount, the
-     * crack of the charge, the breech cycling. A bigger bore kicks lower and
-     * longer; a faster round cracks brighter.
+     * A gun firing, heard through its mount: the hard crack of the charge going
+     * off, the pop of the barrel taking it, the kick of the recoil, a little of
+     * the hull ringing, and the mechanism cycling. Bigger is longer and fuller
+     * below, never duller; faster is brighter.
      */
     private shot(gun: GunStats | undefined, energy: number, heard: Heard, at: number): void {
         const d = decade(energy, 1e3, 1e8);
         const size = gun === undefined ? d : decade(gun.calibre, 0.005, 0.5);
         const fast = gun === undefined ? 0.5 : decade(gun.muzzleSpeed, 300, 3000);
-        const decay = 0.12 + 0.6 * size;
-        const into = this.voice(heard, at, decay + 0.3);
+        const into = this.voice(heard, at, 0.6 + 0.4 * size);
         if (into === null) return;
         const g = heard.gain;
-        const low = 30 + 90 * (1 - size);
-        this.thump(into, at, 1.4 * g, decay, low * 3.5, low);
-        this.burst(into, at, 0.5 * g, 0.02 + 0.05 * size, "bandpass", 900 + 2600 * fast, 0.8);
-        this.burst(into, at, 0.8 * g, decay * 0.7, "lowpass", 300, 0.7, true);
-        // The kick through the mount sets the hull ringing, as a blow does.
-        this.ring(into, at, 0.6 * g, blowPitch(energy) * 0.7, 0.2 + 0.5 * size);
+        this.burst(into, at, 1.2 * g, 0.004 + 0.02 * size, "highpass", 600 + 1400 * fast, 0.5);
+        this.burst(into, at, (0.5 + 0.5 * size) * g, 0.02 + 0.08 * size, "lowpass", 2500, 0.5);
+        this.burst(into, at, 0.6 * size * g, 0.06 + 0.2 * size, "lowpass", 160, 0.7, true);
+        this.ring(into, at, 0.2 * g, blowPitch(energy), 0.15 + 0.3 * size);
         // The round and its casing cycling through the mechanism.
         const cycle = 0.05 + 0.15 * size;
         this.burst(into, at + cycle, 0.12 * g, 0.025, "bandpass", 3200, 6);
@@ -811,9 +809,8 @@ export class ShipSound {
         const g = heard.gain;
         this.burst(into, at, 0.9 * g, 0.008, "highpass", 5000, 0.7);
         this.sweep(into, at, 0.35 * g, 0.06, 2000 + 4000 * fast, 150, 0.04, "sawtooth");
-        const low = 40 + 80 * (1 - size);
-        this.thump(into, at, 0.8 * g, 0.1 + 0.3 * size, low * 4, low);
-        this.ring(into, at, 0.5 * g, blowPitch(energy) * 0.8, 0.2 + 0.4 * size);
+        this.burst(into, at, 0.6 * size * g, 0.06 + 0.2 * size, "lowpass", 160, 0.7, true);
+        this.ring(into, at, 0.2 * g, blowPitch(energy), 0.15 + 0.3 * size);
         // The bank charging again.
         const ctx = this.ctx!;
         const whine = ctx.createOscillator();
