@@ -301,7 +301,7 @@ describe("the editor in a browser", () => {
             await page.click("#cycleArcs");
             labels.push((await page.textContent("#cycleArcs")) ?? "");
         }
-        expect(labels).toEqual(["Arcs: off", "Arcs: firing", "Arcs: trigger"]);
+        expect(labels).toEqual(["Arcs: off", "Arcs: where guns point", "Arcs: where guns fire"]);
         expect(alike(await picture(), before)).toBe(true);
     });
 
