@@ -25,7 +25,7 @@ export const KeepEditing: Story = {
         await expect(canvas.getByRole("dialog", { name: "Launch Drifter with 2 warnings?" })).toBeVisible();
         await expect(canvas.getByText(/no engines/)).toBeVisible();
         await userEvent.click(canvas.getByRole("checkbox", { name: "Ignore them all" }));
-        await expect(args.onIgnore).toHaveBeenCalledWith(["push", "turn"], true);
+        await expect(args.onIgnore).toHaveBeenCalledWith(["reach", "engines"], true);
         await userEvent.click(canvas.getByRole("button", { name: "Keep editing" }));
         await expect(args.onKeepEditing).toHaveBeenCalledOnce();
         await expect(args.onLaunch).not.toHaveBeenCalled();
