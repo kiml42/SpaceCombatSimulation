@@ -230,6 +230,10 @@ describe("the skirmish in a browser", () => {
             // Structure taken away takes the turret that needs it.
             await page.uncheck('[data-tech="structure"]');
             expect(await page.isChecked('[data-tech="turret"]')).toBe(false);
+            // A module ticked brings what it needs.
+            expect(await page.isChecked('[data-tech="generator"]')).toBe(false);
+            await page.check('[data-tech="battery"]');
+            expect(await page.isChecked('[data-tech="generator"]')).toBe(true);
             expect(problems).toEqual([]);
         }));
 
