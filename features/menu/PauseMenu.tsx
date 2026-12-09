@@ -1,5 +1,5 @@
 import { styled } from "@linaria/react";
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { useNavigate } from "react-router";
 import { HelpButton, type PageHelp } from "~/features/help/Help";
 import { Button } from "~/ui/buttons/Button";
@@ -79,7 +79,14 @@ export interface Unsaved {
     readonly save: () => void;
 }
 
+/** What a page can ask of its menu. */
+export interface PauseMenuHandle {
+    /** Do this, asking first over the unsaved work as leaving for the main menu does. */
+    leave(then: () => void): void;
+}
+
 export interface PauseMenuProps {
+    readonly ref?: Ref<PauseMenuHandle>;
     /** "Paused" where opening it stops something, else the page's name. */
     readonly title: string;
     /** Stop the page while the menu is open, returning how to carry on as it was. */
@@ -110,9 +117,11 @@ const typing = (): boolean =>
  * `preventDefault` on the Escape it takes. `?` opens it at the keys, unless
  * the page has help, which `?` is for then.
  */
-export function PauseMenu({ title, pause, actions = [], settings, keys, notes, unsaved = null, help, children }: PauseMenuProps) {
+export function PauseMenu({ ref, title, pause, actions = [], settings, keys, notes, unsaved = null, help, children }: PauseMenuProps) {
     const dialog = useRef<HTMLDialogElement>(null);
     const resume = useRef<(() => void) | null>(null);
+    // Where the unsaved question leads, if not to the main menu.
+    const onward = useRef<(() => void) | null>(null);
     const [view, setView] = useState<View | null>(null);
     const navigate = useNavigate();
     const helped = help !== undefined;
@@ -158,10 +167,18 @@ export function PauseMenu({ title, pause, actions = [], settings, keys, notes, u
 
     /** Escape: back to the menu from what it opened, or out of it. */
     const back = (): void => {
-        if (view === "main") close();
+        if (view === "main" || (view === "leaving" && onward.current !== null)) close();
         else setView("main");
     };
-    const leave = (): void => close(() => void navigate("/"));
+    const leave = (): void => close(onward.current ?? (() => void navigate("/")));
+
+    useImperativeHandle(ref, () => ({
+        leave: (then) => {
+            if (unsaved === null) return then();
+            onward.current = then;
+            open("leaving");
+        },
+    }));
 
     return (
         <>
@@ -219,7 +236,14 @@ export function PauseMenu({ title, pause, actions = [], settings, keys, notes, u
                                     Keys and mouse
                                 </Button>
                             )}
-                            <Button id="mainMenu" onClick={() => (unsaved === null ? leave() : setView("leaving"))}>
+                            <Button
+                                id="mainMenu"
+                                onClick={() => {
+                                    onward.current = null;
+                                    if (unsaved === null) leave();
+                                    else setView("leaving");
+                                }}
+                            >
                                 Main menu
                             </Button>
                         </Items>
@@ -243,7 +267,7 @@ export function PauseMenu({ title, pause, actions = [], settings, keys, notes, u
                             <strong>{unsaved.what}</strong> has changes that are not saved.
                         </p>
                         <Row>
-                            <Button onClick={() => setView("main")}>Cancel</Button>
+                            <Button onClick={back}>Cancel</Button>
                             <Button id="leaveUnsaved" onClick={leave}>
                                 Leave without saving
                             </Button>

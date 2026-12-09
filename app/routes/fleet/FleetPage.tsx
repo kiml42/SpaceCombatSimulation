@@ -28,7 +28,7 @@ import { SelectionPanel } from "./SelectionPanel";
 import { backBlock, SkirmishBudget, SkirmishCards, SkirmishTitle } from "./SkirmishCard";
 import { Button } from "~/ui/buttons/Button";
 import { useHelp } from "~/features/help/Help";
-import { PauseMenu } from "~/features/menu/PauseMenu";
+import { PauseMenu, type PauseMenuHandle } from "~/features/menu/PauseMenu";
 
 const KEYS: readonly KeyRow[] = [
     { keys: "Add ship", does: "Add a ship to the fleet" },
@@ -236,6 +236,7 @@ export function FleetPage() {
     const [liveryOpen, setLiveryOpen] = useState(false);
     // Whether the next livery change continues the last: a slider dragged is one undo step.
     const gesture = useRef(false);
+    const menu = useRef<PauseMenuHandle>(null);
 
     // A design saved since, here or in another tab, is checked against the fleet's copy again.
     const [checked, setChecked] = useState(ships);
@@ -356,6 +357,7 @@ export function FleetPage() {
         <Main>
             <Bar>
                 <PauseMenu
+                    ref={menu}
                     title="Fleet editor"
                     actions={[
                         ...(skirmish === null
@@ -441,7 +443,8 @@ export function FleetPage() {
                         value={name}
                         onChange={(event) => {
                             const fleet = fromLibrary(fleets, event.target.value);
-                            if (fleet !== null) open(fleet);
+                            // Left on this fleet, which the list goes on showing, if the player cancels.
+                            if (fleet !== null) menu.current?.leave(() => open(fleet));
                         }}
                     >
                         {!listed && <option value={name}>{`${name} (unsaved)`}</option>}
