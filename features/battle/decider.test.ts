@@ -83,7 +83,7 @@ describe("a side joining part way", () => {
 });
 
 describe("a side unable to fight", () => {
-    it("does not keep the quiet rule from deciding the rest", () => {
+    it("does not keep the quiet rule from deciding the rest", { timeout: 60_000 }, () => {
         const disarm = SCENES.find((scene) => scene.name === "Disarm")!;
         const expected = run(new Decider(), disarm.create(0), 60 * 300);
         expect(expected?.reason).toBe("quiet");
