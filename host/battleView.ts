@@ -309,7 +309,7 @@ export function battleView(
     let seeking = -1;
     const snapshot = new Snapshot();
     const flashes = new Flashes();
-    const sound = new ShipSound();
+    const sound = new ShipSound(undefined, keys);
     const stripCache = new StripCache();
     /** The ships the battle has lost, whose tiles stay in the strips. */
     let losses = new StripLosses();
