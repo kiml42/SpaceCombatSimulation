@@ -60,6 +60,17 @@ const Controls = styled.div`
         align-items: center;
         color: var(--colour-muted);
     }
+
+    /* One row a finger scrolls along, rather than rows that bury the battle. */
+    @media (width <= 800px), (height <= 500px) {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding: 0.4rem 0.6rem;
+
+        > * {
+            flex-shrink: 0;
+        }
+    }
 `;
 
 const Body = styled.div`
@@ -80,11 +91,19 @@ const NOTES = [
 const Readout = styled.output`
     margin-left: auto;
     color: var(--colour-muted);
+
+    @media (width <= 800px), (height <= 500px) {
+        display: none;
+    }
 `;
 
 const FrameRate = styled.output`
     margin-left: 1.5em;
     color: var(--colour-muted);
+
+    @media (width <= 800px), (height <= 500px) {
+        display: none;
+    }
 `;
 
 /** A battle chosen from the scenes, run on the wall clock, with the controls to pause, step, wind and speed it. */
