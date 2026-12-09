@@ -1646,11 +1646,11 @@ describe("the editor in a browser", () => {
         // Never said to fly beside warnings that it cannot.
         expect(panel).not.toMatch(/would fly/);
         expect(panel).toMatch(/No problems stop it launching/);
-        // With no engines it is told that, not each way it cannot push or turn.
+        // With no engines it is told that, not that it cannot turn.
         expect(panel).toMatch(/2 warnings/);
         expect(panel).toMatch(/module 2 \(turret\) is out of every core's reach/);
         expect(panel).toMatch(/it has no engines, so it cannot move or turn/);
-        expect(panel).not.toMatch(/without turning|without pushing/);
+        expect(panel).not.toMatch(/cannot turn/);
         // Launching it asks first, and keeping on editing stays here.
         await page.click("#battleLink");
         await page.waitForSelector("#launchDialog[open]");

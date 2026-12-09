@@ -35,9 +35,7 @@ export const KeepEditing: Story = {
 export const LaunchAnyway: Story = {
     args: {
         what: "this fleet",
-        warnings: [
-            { key: "Tanker 0", text: "Tanker: it turns to port slowly without pushing itself: 180° from rest takes 90 s", ignored: false },
-        ],
+        warnings: [{ key: "Tanker 0", text: "Tanker: it turns to port slowly: 180° from rest takes 90 s", ignored: false }],
     },
     play: async ({ args, canvas }) => {
         await expect(canvas.getByRole("dialog", { name: "Launch this fleet with a warning?" })).toBeVisible();

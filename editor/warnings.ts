@@ -15,35 +15,19 @@ export interface DesignWarning {
     readonly measures: Readonly<Record<string, number>>;
 }
 
-/** Above this share of its push given up to stop it spinning, a layout's balance is worth a warning. */
-const HEADING_COST_WARNING = 0.25;
-
 /**
- * Seconds per √metre of radius a ship may take to swing 180° from rest on the turn it has without
- * pushing itself, before it is slow. By √radius because a ship built alike but bigger turns slower
- * as √size.
+ * Seconds per √metre of radius a ship may take to swing 180° from rest on the turn it has one way,
+ * before it is slow. By √radius because a ship built alike but bigger turns slower as √size.
  */
 const SWING_PER_ROOT_METRE = 10;
 
 /** How much worse than it was ignored at a measure may be and stay ignored: round-off, not a change. */
 const IGNORE_TOLERANCE = 1e-6;
 
-/** The eight ways round from the bow, anticlockwise, as a player reads them. */
-const WAYS = [
-    "ahead",
-    "ahead and to port",
-    "to port",
-    "astern and to port",
-    "astern",
-    "astern and to starboard",
-    "to starboard",
-    "ahead and to starboard",
-] as const;
-
 /**
  * Every warning a design earns, its handling's only where its envelopes are known. Each is the
  * most general that holds, and stands for those it makes inevitable: a ship with no engines is
- * told that, not every way it cannot push or turn.
+ * told that, not that it cannot turn.
  */
 export function designWarnings(design: ShipDesign | null, envelope: Envelopes | null): DesignWarning[] {
     if (design === null) return [];
@@ -138,90 +122,29 @@ export function reachWarnings(design: ShipDesign | null): DesignWarning[] {
     ];
 }
 
-/** What flies but flies badly: ways it cannot push without turning, turns it cannot make without pushing, and a costly balance. */
+/**
+ * What flies too badly to launch unasked: a turn one way too slow, or none. A turn counts whatever it
+ * pushes the ship, as steering by uneven thrust does; how it flies otherwise is for the player to see.
+ */
 export function handlingWarnings(design: ShipDesign | null, envelope: Envelopes | null): DesignWarning[] {
     if (design === null || envelope === null) return [];
     const reachable = inReachDesign(design);
     const s = designStats(reachable, envelope);
-    const out: DesignWarning[] = [];
-
-    // How many of each way's samples it cannot push along; halfway between two ways counts for both,
-    // so a gap reads the same either side of the bow.
-    const blocked = new Array<number>(WAYS.length).fill(0);
-    const sampled = new Array<number>(WAYS.length).fill(0);
-    for (let i = 0; i < envelope.samples; i++) {
-        const at = (i * WAYS.length) / envelope.samples;
-        const ways = at % 1 === 0.5 ? [Math.floor(at), Math.ceil(at)] : [Math.floor(at + 0.5)];
-        for (const way of ways) {
-            sampled[way % WAYS.length]!++;
-            if (!(envelope.holding[i]! > 0)) blocked[way % WAYS.length]!++;
-        }
-    }
-    // Each way by itself, so ignoring one does not hide another, as the share of it that is blocked.
-    const push: Record<string, number> = {};
-    WAYS.forEach((way, k) => {
-        if (blocked[k]! > 0) push[`push:${way}`] = blocked[k]! / sampled[k]!;
-    });
-    const pushes = (i: number): boolean => envelope.holding[i % envelope.samples]! > 0;
-    const anyWay = envelope.holding.some((_, i) => pushes(i));
-    // A way is named if it cannot push straight that way or along most of it, so a ship that pushes only
-    // dead ahead is not told it cannot push ahead; a narrow gap between two ways names those it falls in.
-    let named = WAYS.filter((_, k) => !pushes((k * envelope.samples) / WAYS.length) || blocked[k]! * 2 >= sampled[k]!);
-    if (named.length === 0) named = WAYS.filter((_, k) => blocked[k]! > 0);
-    // Pushing only between ways, it is told the ways it pushes some of.
-    if (named.length === WAYS.length) named = WAYS.filter((_, k) => blocked[k] === sampled[k]);
-    const list = (ways: readonly string[], and: string): string =>
-        ways.length === 1 ? ways[0]! : `${ways.slice(0, -1).join(", ")} ${and} ${ways[ways.length - 1]!}`;
     const limit = SWING_PER_ROOT_METRE * Math.sqrt(reachable.radius);
     // The least turn that swings 180° within the limit, rad/s², and how far short of it each way is, 0 to 1.
     const needed = (2 * math.PI) / (limit * limit);
-    const left = swingTime(math.PI, s.holdingTurnLeft);
-    const right = swingTime(math.PI, s.holdingTurnRight);
-    const short = { turnLeft: 1 - s.holdingTurnLeft / needed, turnRight: 1 - s.holdingTurnRight / needed };
-
-    if (!anyWay && !Number.isFinite(left) && !Number.isFinite(right)) {
-        // Every push turns it and every turn pushes it: one warning, not one for each.
-        out.push({ text: "it cannot push itself without turning, or turn without pushing itself", measures: { ...push, ...short } });
-        return out;
-    }
-    if (!anyWay) {
-        out.push({ text: "it cannot push itself any way without turning, so it cannot move while it holds a heading", measures: push });
-    } else if (named.length * 2 > WAYS.length) {
-        // Most ways blocked: what it can do is the shorter and more useful list.
-        const free = WAYS.filter((way) => !named.includes(way));
-        out.push({
-            text: `it can push itself only ${list(free, "and")} without turning, so it must turn to move any other way`,
-            measures: push,
-        });
-    } else if (named.length > 0) {
-        out.push({
-            text: `it cannot push itself ${list(named, "or")} without turning, so it cannot move that way while it holds a heading`,
-            measures: push,
-        });
-    }
+    const left = swingTime(math.PI, s.turnLeft);
+    const right = swingTime(math.PI, s.turnRight);
+    const short = { turnLeft: 1 - s.turnLeft / needed, turnRight: 1 - s.turnRight / needed };
     const slow = (time: number): boolean => !(time <= limit);
+    // So far past the limit it is round-off, as from an engine whose exhaust the hull blocks: none.
     const turn = (side: string, time: number): string =>
-        Number.isFinite(time)
-            ? `it turns ${side} slowly without pushing itself: 180° from rest takes ${time.toFixed(0)} s`
-            : `it cannot turn ${side} without pushing itself`;
+        time < 1000 * limit ? `it turns ${side} slowly: 180° from rest takes ${time.toFixed(0)} s` : `it cannot turn ${side}`;
     if (slow(left) && slow(right) && turn("", left) === turn("", right)) {
-        out.push({ text: turn(Number.isFinite(left) ? "either way" : "at all", left), measures: short });
-    } else {
-        if (slow(left)) out.push({ text: turn("to port", left), measures: { turnLeft: short.turnLeft } });
-        if (slow(right)) out.push({ text: turn("to starboard", right), measures: { turnRight: short.turnRight } });
+        return [{ text: turn(left < 1000 * limit ? "either way" : "at all", left), measures: short }];
     }
-
-    // Where it can push at all: a way it cannot is warned of above, not as everything given up.
-    let cost = 0;
-    for (let i = 0; i < envelope.samples; i++) {
-        const free = envelope.free[i]!;
-        if (envelope.holding[i]! > 0 && free > 0) cost = Math.max(cost, 1 - envelope.holding[i]! / free);
-    }
-    if (cost > HEADING_COST_WARNING) {
-        out.push({
-            text: `its thrust is off its centre of mass: pushing some ways it gives up to ${(cost * 100).toFixed(0)}% of its push to hold its heading`,
-            measures: { headingCost: cost },
-        });
-    }
+    const out: DesignWarning[] = [];
+    if (slow(left)) out.push({ text: turn("to port", left), measures: { turnLeft: short.turnLeft } });
+    if (slow(right)) out.push({ text: turn("to starboard", right), measures: { turnRight: short.turnRight } });
     return out;
 }
