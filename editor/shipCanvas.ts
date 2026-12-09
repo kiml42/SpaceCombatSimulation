@@ -268,6 +268,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     // The selected engine or gun heard as a battle's picked ship would hear it, on the same setting (`M`).
     const sound = new ShipSound();
     let soundTime = 0;
+    let soundDesign: ShipDesign | null = null;
     let fitPending = true;
     let arcs: Arcs = "trigger";
     // Off until asked for: nothing opens the editor to refit a ship yet.
@@ -566,18 +567,24 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         const design = doc.view.design;
         if (design === null) {
             lastFrame = 0;
+            sound.hush();
             return;
         }
         const dt = lastFrame === 0 ? 0 : Math.min((now - lastFrame) / 1000, 0.1);
         lastFrame = now;
         demonstration.step(design, doc.selectedModules(), dt, attackAim);
         render();
-        soundTime += dt;
-        for (const t of demonstration.fired) sound.hearShot(t, design.turrets[t]?.gun.muzzleEnergy ?? 0, soundTime);
+        if (design !== soundDesign) {
+            soundDesign = design;
+            sound.redesigned();
+        }
+        // Sound's clock moves on a frame with none elapsed too, so a round fired on it is heard.
+        soundTime += dt > 0 ? dt : 1 / 60;
+        for (const t of demonstration.fired) sound.hearShot(design, t, design.turrets[t]?.gun.muzzleEnergy ?? 0, soundTime);
         demonstration.fired.length = 0;
         // Pointing at the thrust envelope burns the engines without the demonstration running.
-        const sounding = demonstration.running || (sound.enabled && thrustBearing !== null);
-        sound.frame(snapshot, snapshot.ships[0] ?? null, 1, dt > 0 && sounding, soundTime);
+        const sounding = demonstration.running || (sound.playing && thrustBearing !== null);
+        sound.frame(snapshot, snapshot.ships[0] ?? null, 1, sounding, soundTime);
         if (sounding) requestFrame();
         else lastFrame = 0;
     };

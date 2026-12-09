@@ -219,6 +219,11 @@ export class ShipSound {
         return this.on;
     }
 
+    /** Whether anything set to play can be heard now. */
+    get playing(): boolean {
+        return this.on && this.ctx?.state === "running";
+    }
+
     get soundParts(): SoundParts {
         return this.parts;
     }
@@ -273,13 +278,25 @@ export class ShipSound {
     }
 
     /**
-     * Turret `turret` of the design last heard firing a round of `energy`
-     * joules at `time`, for a ship shown firing rather than fighting.
+     * Turret `turret` of `design`, the one about to be heard, firing a round
+     * of `energy` joules at `time`, for a ship shown firing rather than fighting.
      */
-    hearShot(turret: number, energy: number, time: number): void {
-        const module = this.design?.modules[this.design.turrets[turret]?.module ?? -1];
+    hearShot(design: ShipDesign, turret: number, energy: number, time: number): void {
+        const module = design.modules[design.turrets[turret]?.module ?? -1];
         if (!this.on || module === undefined) return;
         this.add(this.eventCount, "shot", turret, energy, module.x, module.y, 0, time);
+    }
+
+    /** The ship redesigned rather than damaged: what came off or changed was not torn off or broken. */
+    redesigned(): void {
+        this.forget();
+        this.design = null;
+    }
+
+    /** Nothing to hear: every continuous sound winds down. */
+    hush(): void {
+        this.eventCount = 0;
+        if (this.ctx !== null) this.silence();
     }
 
     /** One impact into this step's events, from `first` on, merged with one of its kind and turret. */
