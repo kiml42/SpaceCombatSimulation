@@ -37,7 +37,7 @@ export function ShipHelp({ open, onClose, onTutorial, skirmish = false }: ShipHe
                 <li>
                     {skirmish ? (
                         <>
-                            <strong>Go Back to Skirmish</strong> to fight the round with it.
+                            <strong>Save it</strong>, or go <strong>Back to Skirmish</strong> to fight the round with it.
                         </>
                     ) : (
                         <>
