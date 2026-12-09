@@ -296,11 +296,14 @@ describe("breeding a fleet", () => {
         expect(Object.keys(rival.designs)).toEqual(["Torpedo Boat"]);
         expect([...padReached(rival, ["Torpedo Boat", "KKV"])]).toEqual(["Torpedo Boat"]);
         for (const operator of ["graft", "steal"] as const) {
-            for (let seed = 0; seed < 5; seed++) {
+            let tookCraft = 0;
+            for (let seed = 0; seed < 10; seed++) {
                 const child = mutateFleet(shipFleet(CORVETTE), new Rng(seed), { ...only(operator), move: 0, rivals: [rival] });
                 const crafts = Object.values(child.fleet.designs).flatMap((design) => padFighterNames(design));
                 expect(crafts.every((name) => child.fleet.designs[name] !== undefined)).toBe(true);
+                if (child.edits.some((edit) => edit.includes("Torpedo Boat")) && child.fleet.designs["KKV"] !== undefined) tookCraft++;
             }
+            expect(tookCraft, operator).toBeGreaterThan(0);
         }
     });
 

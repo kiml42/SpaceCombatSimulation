@@ -162,6 +162,8 @@ export function mutateFleet(parent: Fleet, rng: Rng, limits?: Partial<FleetMutat
         ...given,
         maxShips: max(given.maxShips, hulls.length),
         ...(given.maxCores === undefined ? {} : { maxCores: max(given.maxCores, mostCores(hulls)) }),
+        // Hangars given up, so what a rival's carriers build is among its designs to steal or graft.
+        rivals: given.rivals.map(joinHangars),
     };
     const draft = clone(parent);
     const edits: string[] = [];
@@ -409,7 +411,7 @@ function entryMass(fleet: Fleet, entry: FleetEntry): number {
 function stealDesign(fleet: Fleet, rivals: readonly Fleet[], rng: Rng, layout: Layout): string[] {
     const fielded = rivals.filter((rival) => rival.ships.length > 0);
     if (fielded.length === 0 || fleet.ships.length === 0) return [];
-    const rival = joinHangars(fielded[rng.nextInt(fielded.length)]!);
+    const rival = fielded[rng.nextInt(fielded.length)]!;
     const from = heaviest(rival, rng);
     if (from === null) return [];
     const names = takeDesigns(fleet, rival, padReached(rival, [from]));
@@ -448,7 +450,11 @@ function takeDesigns(fleet: Fleet, rival: Fleet, taking: Iterable<string>): Map<
         for (let n = 2; taken(free); n++) free = `${name.replace(/ \d+$/, "")} ${n}`;
         names.set(name, free);
     }
-    for (const [name, as] of names) fleet.designs[as] = { ...recraft(rival.designs[name]!, names), name: as };
+    // Without its hangar: what its pads build is among those taken, and a hangar's clash would come too.
+    for (const [name, as] of names) {
+        const { hangar: _, ...design } = recraft(rival.designs[name]!, names);
+        fleet.designs[as] = { ...design, name: as };
+    }
     return names;
 }
 
@@ -704,8 +710,7 @@ function graft(fleet: Fleet, rivals: readonly Fleet[], rng: Rng): string[] {
     const fielded = rivals.filter((rival) => rival.ships.length > 0);
     if (flown.length === 0 || fielded.length === 0) return [];
     const ship = flown[rng.nextInt(flown.length)]!;
-    // Its hangars given up, so what its half builds is among its designs to copy.
-    const rival = joinHangars(fielded[rng.nextInt(fielded.length)]!);
+    const rival = fielded[rng.nextInt(fielded.length)]!;
     const from = heaviest(rival, rng);
     if (from === null) return [];
     const a = cut(fleetBlueprint(fleet, ship.design), rng);
@@ -713,7 +718,9 @@ function graft(fleet: Fleet, rivals: readonly Fleet[], rng: Rng): string[] {
     if (a === null || b === null) return [];
     // What the rival's half builds comes with it, under the fleet's names.
     const crafts = new Set(b.modules.flatMap((spec) => (spec.craft === undefined ? [] : [spec.craft])));
-    const builds = [...padReached(rival, [...crafts])];
+    const builds = padReached(rival, [...crafts]);
+    // A craft the rival lacks is refused, not left to build the fleet's own design of that name.
+    if ([...crafts].some((craft) => !builds.has(craft))) return [];
     const names = takeDesigns(fleet, rival, builds);
     const half = {
         ...b,

@@ -75,14 +75,19 @@ function canonical(blueprint: Blueprint): string {
 export function joinHangars(fleet: Fleet): Fleet {
     let designs: Record<string, Blueprint> | null = null;
     const all = (): Record<string, Blueprint> => (designs ??= { ...fleet.designs });
-    for (const [name, blueprint] of Object.entries(fleet.designs)) {
-        const hangar = blueprint.hangar;
+    // A fighter lifted in is visited in turn, so a hangar within a hangar is given up too.
+    const queue = Object.keys(fleet.designs);
+    for (let i = 0; i < queue.length; i++) {
+        const name = queue[i]!;
+        const hangar = (designs ?? fleet.designs)[name]!.hangar;
         if (hangar === undefined) continue;
         const kept: Record<string, Blueprint> = {};
         for (const [fighter, copy] of Object.entries(hangar)) {
             const theirs = (designs ?? fleet.designs)[fighter];
-            if (theirs === undefined) all()[fighter] = copy;
-            else if (!sameBlueprint(theirs, copy)) kept[fighter] = copy;
+            if (theirs === undefined) {
+                all()[fighter] = copy;
+                queue.push(fighter);
+            } else if (!sameBlueprint(theirs, copy)) kept[fighter] = copy;
         }
         const { hangar: _, ...rest } = all()[name]!;
         all()[name] = Object.keys(kept).length > 0 ? { ...rest, hangar: kept } : rest;
