@@ -14,6 +14,10 @@ import { Rng } from "../sim/rng.js";
  */
 /** How far off the target the salvo is launched, metres. */
 const LAUNCH_RANGE = 1500;
+/** How far from its centre the salvo is scattered, metres. */
+const LAUNCH_SCATTER = 400;
+/** How far from its centre the swarm is spread, metres. */
+const SWARM_RADIUS = 400;
 
 export function torpedoes(seed = 20260905, count = 12, target: Blueprint = BEAM_GUNSHIP, launched: Blueprint = KKV): Battle {
     return makeBattle({ seed }, (ships, world) => {
@@ -44,17 +48,13 @@ export function torpedoesAtSwarm(seed = 20260905, count = 12, launched: Blueprin
     });
 }
 
-/** How far from its centre the swarm is spread, metres. */
-const SWARM_RADIUS = 400;
-
 /** Launches the salvo together from a point `LAUNCH_RANGE` off the target's beam, moving with it. */
 function launch(ships: Ships, world: World, rng: Rng, launched: Blueprint, count: number): void {
     const torpedo = compileBlueprint(launched);
-    const randomRadius = 400;
     const launchX = CROSSING.east.x - LAUNCH_RANGE;
     for (let i = 0; i < count; i++) {
         const angle = rng.nextRange(0, 2 * math.PI);
-        const radius = math.sqrt(rng.nextRange(0, 1)) * randomRadius;
+        const radius = math.sqrt(rng.nextRange(0, 1)) * LAUNCH_SCATTER;
         ships.spawn(world, {
             design: torpedo,
             x: launchX + radius * math.cos(angle),
