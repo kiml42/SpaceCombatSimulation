@@ -173,5 +173,15 @@ export async function launchThrough(page: Page, selector: string): Promise<void>
             throw new Error(`${selector} neither left ${from} nor asked about warnings`);
         });
     const anyway = page.locator("#launchAnyway");
-    if (await anyway.isVisible()) await anyway.click();
+    const asked = await anyway.isVisible();
+    if (asked) await anyway.click();
+    await page
+        .waitForFunction((start) => window.location.hash.split("?")[0] !== start, from, { timeout: 10_000 })
+        .catch(async () => {
+            const [hash, dialog] = await page.evaluate(() => [
+                window.location.hash,
+                document.querySelector("#launchDialog")?.outerHTML.slice(0, 2000) ?? "no dialog",
+            ]);
+            throw new Error(`${selector} did not leave ${from}${asked ? " after Launch anyway" : ""}: at ${hash}, ${dialog}`);
+        });
 }
