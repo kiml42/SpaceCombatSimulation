@@ -51,7 +51,7 @@ import {
 } from "~/sim/index";
 import { Button, ToggleButton } from "~/ui/buttons/Button";
 import { LaunchDialog } from "~/ui/dialogs/LaunchDialog";
-import { designWarnings } from "~/editor/warnings";
+import { designWarnings, ignoring, isIgnored } from "~/editor/warnings";
 import { PauseMenu, type MenuAction } from "~/features/menu/PauseMenu";
 import { useHelp } from "~/features/help/Help";
 import { Tour } from "~/features/help/Tour";
@@ -432,10 +432,20 @@ export function ShipPage() {
         window.alert(`Fix the design first: ${broken}`);
         return true;
     };
-    // Launched on with warnings only once asked: what is waiting on the answer.
-    const [launching, setLaunching] = useState<(() => void) | null>(null);
+    const shipWarnings = () => designWarnings(doc.view.design, engine?.envelope() ?? null);
+    const ignoreWarnings = (texts: readonly string[], ignore: boolean): void =>
+        editing.change(
+            ignoring(
+                doc.blueprint,
+                shipWarnings().filter((warning) => texts.includes(warning.text)),
+                ignore,
+            ),
+        );
+    // Launched on with warnings it does not ignore only once asked: what is waiting on the answer, and what it asked about.
+    const [launching, setLaunching] = useState<{ readonly go: () => void; readonly asked: readonly string[] } | null>(null);
     const launch = (go: () => void): void => {
-        if (designWarnings(doc.view.design, engine?.envelope() ?? null).length > 0) setLaunching(() => go);
+        const live = shipWarnings().filter((warning) => !isIgnored(warning, doc.blueprint.ignoredWarnings));
+        if (live.length > 0) setLaunching({ go, asked: live.map((warning) => warning.text) });
         else go();
     };
 
@@ -913,7 +923,7 @@ export function ShipPage() {
                     </Naming>
                     <section>
                         <h2>Problems</h2>
-                        <ShipProblems doc={doc} envelope={engine?.envelope() ?? null} />
+                        <ShipProblems doc={doc} envelope={engine?.envelope() ?? null} onIgnore={ignoreWarnings} />
                     </section>
                     {skirmishNow !== null && <SkirmishBudget skirmish={skirmishNow} flies={broken === undefined} enemy={false} />}
                     <section>
@@ -976,11 +986,22 @@ export function ShipPage() {
             <LaunchDialog
                 open={launching !== null}
                 what={doc.blueprint.name}
-                warnings={launching === null ? [] : designWarnings(doc.view.design, engine?.envelope() ?? null)}
+                warnings={
+                    launching === null
+                        ? []
+                        : shipWarnings()
+                              .filter((warning) => launching.asked.includes(warning.text))
+                              .map((warning) => ({
+                                  key: warning.text,
+                                  text: warning.text,
+                                  ignored: isIgnored(warning, doc.blueprint.ignoredWarnings),
+                              }))
+                }
+                onIgnore={ignoreWarnings}
                 onKeepEditing={() => setLaunching(null)}
                 onLaunch={() => {
                     setLaunching(null);
-                    launching?.();
+                    launching?.go();
                 }}
             />
             {tourSteps !== null && <Tour id="shipTour" steps={tourSteps} at={tour!} onAt={setTour} onEnd={() => setTour(null)} />}

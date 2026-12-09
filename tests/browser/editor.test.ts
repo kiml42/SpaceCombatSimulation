@@ -1585,7 +1585,7 @@ describe("the editor in a browser", () => {
             expect(await page.textContent("#problems")).toMatch(/would fly/);
         }));
 
-    it("warns of each module out of every core's reach, and asks before launching the ship anyway", async () => {
+    it("warns of each module out of every core's reach, asks before launching the ship anyway, and can be told not to", async () => {
         // A gun 30 m down a spine from a core that reaches 15 m.
         await openWritten(page, "Far Gun", {
             formatVersion: 2,
@@ -1607,10 +1607,18 @@ describe("the editor in a browser", () => {
         expect(panel).toMatch(/cannot turn at all without pushing itself/);
         // Launching it asks first, and keeping on editing stays here.
         await page.click("#battleLink");
+        await page.waitForSelector("#launchDialog[open]");
         expect(await page.textContent("#launchTitle")).toBe("Launch Far Gun with 3 warnings?");
         await page.click("#launchKeepEditing");
         expect(await page.isVisible("#launchDialog")).toBe(false);
         expect(page.url()).toMatch(/#\/ship/);
+        // All ignored, the panel says so and it launches without asking.
+        await page.locator("#warnings").getByRole("checkbox", { name: "Ignore them all" }).check();
+        expect(await page.textContent("#problems")).toMatch(/its warnings are ignored[^]*3 ignored until they get worse/);
+        await page.click("#battleLink");
+        await page.waitForURL(/#\/simulator/);
+        await page.goBack();
+        await page.waitForSelector("#ship");
         await openShip(page, "Torch");
         expect(await page.textContent("#problems")).not.toMatch(/out of every core's reach/);
     });

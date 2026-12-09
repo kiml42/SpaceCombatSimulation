@@ -28,6 +28,8 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 | **design** | What the ship editor makes, and what a fleet places copies of | blueprint |
 | **ship** | One built from a design, in a fleet or a battle | |
 | **fleet** | Ships laid out together, each from a design | |
+| **problem** | Something wrong with a design or fleet that stops it launching until it is fixed | error, fault |
+| **warning**, **ignored** | Something about a design that lets it launch but flies badly or does nothing, asked about before it launches; ticked to ignore it, it is not given again until it gets worse | issue, alert, dismissed, muted |
 | **line** | The skirmish enemy and every answer bred from it, named once a skirmish ("the Hesper line"); each of it is numbered, "Hesper III" bred from "Hesper II" | lineage, family, enemy v3 |
 | **category** | What a design is grouped under; with its name, what it is known by. **Stock** is the game's alone, and **My ships** is where a player's goes with none of its own | folder, group |
 | **ship design file** | A design saved to a file (`.ship.json`) | blueprint file |

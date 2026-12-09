@@ -208,10 +208,10 @@ export function distinctDesign(fleet: Fleet, blueprint: Blueprint): Blueprint {
     }
 }
 
-/** Whether the embedded copy differs from another, by what a file would say: but for livery, which a fleet's own overrides, and category. */
+/** Whether the embedded copy differs from another, by what a file would say: but for livery, which a fleet's own overrides, category, and the warnings it ignores. */
 export function differs(a: Blueprint, b: Blueprint): boolean {
-    const { livery: _a, unreadLivery: _ua, category: _c, ...left } = a;
-    const { livery: _b, unreadLivery: _ub, category: _d, ...right } = b;
+    const { livery: _a, unreadLivery: _ua, category: _c, ignoredWarnings: _i, ...left } = a;
+    const { livery: _b, unreadLivery: _ub, category: _d, ignoredWarnings: _j, ...right } = b;
     return !sameBlueprint(left, right);
 }
 
