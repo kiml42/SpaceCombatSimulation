@@ -5,6 +5,8 @@ import { isSolid, panBetween, rendererChoice, worldAt, zoomAbout } from "../rend
 const CLICK_SLOP_PX = 4;
 /** The same for a finger, which wobbles more than a mouse. */
 const TOUCH_SLOP_PX = 10;
+/** How long a finger is held still for a right-click's order, ms: Safari on a phone never sends `contextmenu`. */
+const LONG_PRESS_MS = 500;
 
 /**
  * Pan and zoom a battle view: drag with the main or middle button to pan, wheel
@@ -88,11 +90,18 @@ export function viewGestures(
     let order: { x: number; y: number; dragged: boolean } | null = null;
     let orderEnded = -Infinity;
 
+    /** A finger held down that will order as a right-click does, unless it moves or lifts first. */
+    let hold: ReturnType<typeof setTimeout> | null = null;
+    const dropHold = (): void => {
+        if (hold !== null) clearTimeout(hold);
+        hold = null;
+    };
+
     if (picking !== undefined) {
         canvas.addEventListener("contextmenu", (event) => {
             event.preventDefault();
-            // A mouse's right-click orders as it is let go; this is a long press.
-            if (order !== null || performance.now() - orderEnded < 500) return;
+            // A mouse's right-click orders as it is let go, and a held finger by its own timer.
+            if (order !== null || hold !== null || performance.now() - orderEnded < 500) return;
             const at = world(event.clientX, event.clientY);
             picking.commanded(at.x, at.y, reachOf(event), queued(event));
         });
@@ -149,6 +158,19 @@ export function viewGestures(
                       panned: middle,
                   }
                 : null;
+        dropHold();
+        if (picking !== undefined && event.pointerType === "touch" && press !== null) {
+            const at = world(event.clientX, event.clientY);
+            const reach = reachOf(event);
+            hold = setTimeout(() => {
+                hold = null;
+                if (press === null || press.panned || pointers.size !== 1) return;
+                // Not a tap as well when it lifts.
+                press.panned = true;
+                orderEnded = performance.now();
+                picking.commanded(at.x, at.y, reach, false);
+            }, LONG_PRESS_MS);
+        }
     });
     canvas.addEventListener("pointermove", (event) => {
         if (box !== null && press !== null) {
@@ -169,6 +191,7 @@ export function viewGestures(
         if (press !== null && !press.panned) {
             if (Math.hypot(event.clientX - press.x, event.clientY - press.y) <= press.slop) return;
             press.panned = true;
+            dropHold();
         }
         // Before and after over the same pointers, so a finger lifting mid-pinch
         // carries on as a pan from where it is rather than jumping.
@@ -200,10 +223,12 @@ export function viewGestures(
         }
         pointers.delete(event.pointerId);
         press = null;
+        dropHold();
     });
     canvas.addEventListener("pointercancel", (event) => {
         pointers.delete(event.pointerId);
         press = null;
+        dropHold();
         if (box !== null) {
             box = null;
             picking!.boxing(null);
