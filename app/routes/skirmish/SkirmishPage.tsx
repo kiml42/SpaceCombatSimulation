@@ -21,7 +21,6 @@ import { BudgetTable } from "~/features/skirmish/BudgetTable";
 import { describeArena, destinationById } from "~/skirmish/destinations";
 import { enemyChanges, fleetChanges, meanRadius } from "~/skirmish/enemyChange";
 import { bestBefore, compareBest, compareTries, FirstOut, measureTry, tryBefore } from "~/skirmish/tryOutcome";
-import { enemyTitle, lineName } from "~/skirmish/lineage";
 import { DestinationPick } from "~/features/skirmish/DestinationPick";
 import { EarnedCard } from "~/features/skirmish/EarnedCard";
 import { EvolveButton, EvolveDoctrine } from "~/features/skirmish/EvolveDoctrine";
@@ -54,8 +53,10 @@ import {
     canFight,
     cardProgress,
     DEFAULT_SKIRMISH_SETTINGS,
+    enemyTitleOf,
     fleetFault,
     goTo,
+    lineOf,
     lost,
     newSkirmish,
     nextRound,
@@ -419,6 +420,14 @@ const SideStats = styled.div`
 /** What is on the screen: the round, the best enemy so far fighting it, the answer it found, or a match watched again. */
 type Mode = "round" | "watching" | "answer" | "replay";
 
+/** Which of the enemy's line is on the screen: its latest, the next being bred, or the one a match watched again fought; and what to add. */
+interface ShownEnemy {
+    readonly version: "latest" | "next" | number;
+    readonly note?: string;
+}
+
+const LATEST: ShownEnemy = { version: "latest" };
+
 /** The enemy where it will stand, in its colour, with nobody yet on the other side. */
 /** The things a skirmish's fleet is over budget on, as "metal and build time". */
 function overBudget(skirmish: Skirmish): string {
@@ -483,7 +492,7 @@ export function SkirmishPage() {
     // The sides as the battle drew them, so the standings name each as its hulls do.
     const [stoodSides, setStoodSides] = useState<Sides>(STOCK);
     const [outcome, setOutcome] = useState<{ text: string; kind: "" | "won" | "lost" }>({ text: "", kind: "" });
-    const [enemyLine, setEnemyLine] = useState<string | null>(null);
+    const [shownEnemy, setShownEnemy] = useState<ShownEnemy>(LATEST);
     const [fightable, setFightable] = useState(false);
     const [roundOver, setRoundOver] = useState(false);
     const [begun, setBegun] = useState(false);
@@ -498,6 +507,19 @@ export function SkirmishPage() {
     const [enemyCost, setEnemyCost] = useState<Budget | null>(null);
     // What a round's end means, told once each; ? stays the pause menu's keys.
     const told = roundOver && !replaying && picking === null;
+    // The enemy on the screen, named as the timeline names it, wherever it is named.
+    const enemyName = (() => {
+        if (skirmish === null) return "Enemy";
+        const { version, note } = shownEnemy;
+        const title = enemyTitleOf(
+            skirmish,
+            history,
+            version === "latest" ? history.enemyVersion : version === "next" ? history.enemyVersion + 1 : version,
+        );
+        return note === undefined ? title : `${title}, ${note}`;
+    })();
+    // The budget's enemy column is the skirmish's enemy, whichever match is watched again.
+    const budgetEnemyName = skirmish === null || typeof shownEnemy.version !== "number" ? enemyName : enemyTitleOf(skirmish, history);
     // Not over the enemy's answer to a round won, which is shown as a loss too.
     const lossHelp = useHelp(SKIRMISH_LOSS_HELP_KEY, {
         enabled: told && outcome.kind === "lost" && skirmish?.won === undefined,
@@ -550,7 +572,7 @@ export function SkirmishPage() {
         resume.current = null;
         setReplaying(false);
         setOutcome({ text: "", kind: "" });
-        setEnemyLine(null);
+        setShownEnemy(LATEST);
         setRoundOver(false);
         undecided();
         activity.current = new Activity(2, settingsOf(current).timeCap, settingsOf(current).quietTime);
@@ -595,10 +617,10 @@ export function SkirmishPage() {
         );
         if (current.ways !== undefined) {
             setOutcome({ text: "Round won. Pick where the next round is fought.", kind: "won" });
-            setEnemyLine(current.enemy.name);
+            setShownEnemy(LATEST);
         } else {
             setOutcome({ text: "The enemy as it stands against your fleet, evolving an answer.", kind: "" });
-            setEnemyLine(`${current.enemy.name}, evolving`);
+            setShownEnemy({ version: "next", note: "evolving" });
         }
         setFightable(true);
         showOn(on, battle.current, run);
@@ -615,7 +637,7 @@ export function SkirmishPage() {
             settingsOf(current),
         );
         setOutcome({ text: `Generation ${now.generation}'s best enemy against your fleet.`, kind: "" });
-        setEnemyLine(`${now.best.name}, evolving`);
+        setShownEnemy({ version: "next", note: "evolving" });
         setFightable(true);
         showOn(view, battle.current, true);
     };
@@ -631,13 +653,13 @@ export function SkirmishPage() {
             settingsOf(current),
         );
         setOutcome({ text: "The enemy's answer.", kind: "lost" });
-        setEnemyLine(`${enemy.name}, the answer`);
+        setShownEnemy({ version: "latest", note: "the answer" });
         setFightable(true);
         showOn(view, battle.current, run);
     };
 
     /** Fight a match of the history again on the battle view, and come back to where things were. */
-    const replay = (round: number, seed: number, player: Fleet, enemy: Fleet, written?: WrittenLog): void => {
+    const replay = (round: number, seed: number, player: Fleet, enemy: Fleet, enemyVersion: number, written?: WrittenLog): void => {
         if (view === null) return;
         if (mode.current !== "replay") {
             const was = mode.current;
@@ -664,6 +686,7 @@ export function SkirmishPage() {
         setOutcome({ text: `Round ${round}, again.`, kind: "" });
         setFightable(true);
         setReplaying(true);
+        setShownEnemy({ version: enemyVersion });
         // What the player told their fleet, as they told it; a log that cannot be read is played without.
         let given: readonly Logged[] = [];
         try {
@@ -837,13 +860,7 @@ export function SkirmishPage() {
         const counts = tally(now, 2);
         return JSON.stringify(
             now.start.map((start, i) => ({
-                // The line's latest is what a round and its answer fight; a candidate or an old match keeps its fleet's name.
-                name:
-                    i === 0
-                        ? "You"
-                        : mode.current === "round" || mode.current === "answer"
-                          ? enemyTitle(skirmish.line ?? lineName(history.rows[0]?.seed ?? skirmish.seed), history.enemyVersion)
-                          : (now.setup.fleets[i]?.name ?? "Enemy"),
+                name: i === 0 ? "You" : enemyName,
                 colour: teamColour(i, sidesOf(now.liveries)),
                 ships: `${counts[i]!.ships}/${start.ships} ships · ${counts[i]!.armed} armed · ${Math.round(start.mass > 0 ? (1 - counts[i]!.mass / start.mass) * 100 : 0)}% of mass lost`,
             })),
@@ -958,10 +975,10 @@ export function SkirmishPage() {
     const timeline = (
         <Timeline
             history={history}
-            {...(skirmish?.line === undefined ? {} : { line: skirmish.line })}
+            {...(skirmish === null ? {} : { line: lineOf(skirmish, history) })}
             leading={leading}
             wide={wideHistory}
-            watch={(row, player, enemy) => replay(row.round, row.seed, player, enemy, row.orders)}
+            watch={(row, player, enemy) => replay(row.round, row.seed, player, enemy, row.enemyVersion, row.orders)}
             save={(fleet) => {
                 const name = unusedName(fleet.name, fleets.savedNames());
                 fleets.save({ ...fleet, name });
@@ -990,7 +1007,7 @@ export function SkirmishPage() {
     const found = answering.latest?.found ?? null;
     const answerText =
         found !== null
-            ? `Found in generation ${latest!.generation}: ${found.name}, which beats your fleet on the next round's seed.`
+            ? `Found in generation ${latest!.generation}: ${skirmish === null ? found.name : enemyTitleOf(skirmish, history)}, which beats your fleet on the next round's seed.`
             : latest === null
               ? "Wait while the enemy evolves an answer: fighting the first generation of mutants…"
               : `Generation ${latest.generation}: the best enemy so far won ${latest.wins} of its ${latest.seeds} matches. It holds ${latest.cards.length} upgrade ${latest.cards.length === 1 ? "card" : "cards"}.`;
@@ -1293,7 +1310,7 @@ export function SkirmishPage() {
                             <BudgetTable
                                 id="budget"
                                 skirmish={skirmish}
-                                names={{ player: skirmish.player.name, enemy: enemyLine ?? skirmish.enemy.name }}
+                                names={{ player: skirmish.player.name, enemy: budgetEnemyName }}
                                 cards={{ player: skirmish.cards ?? [], enemy: skirmish.enemyCards ?? [] }}
                             />
                             {/* A hand dealt is what to do next: it stands in for the buttons that wait on it. */}
@@ -1463,7 +1480,7 @@ export function SkirmishPage() {
                 <AbandonDialog
                     open={abandoning}
                     title={skirmishTitle(skirmish)}
-                    status={skirmishStatus(skirmish)}
+                    status={skirmishStatus(skirmish, history)}
                     onExport={exportSkirmish}
                     onAbandon={abandon}
                     onCancel={() => setAbandoning(false)}
