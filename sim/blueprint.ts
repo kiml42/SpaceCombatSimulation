@@ -466,6 +466,11 @@ export interface Blueprint {
     /** What it is grouped under where ships are chosen, as "Star Wars" or "Stock". Nothing the battle reads. */
     category?: string;
     /**
+     * Warnings the editor was told not to give again, each by its kind, with how bad it was then:
+     * a warning comes back once it is worse than that. Nothing the battle reads.
+     */
+    ignoredWarnings?: Readonly<Record<string, number>>;
+    /**
      * What a craft of this design does when it has no orders. Left out, it
      * fights by `DEFAULT_DOCTRINE`.
      */

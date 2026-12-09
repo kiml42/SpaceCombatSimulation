@@ -1,5 +1,5 @@
 import { styled } from "@linaria/react";
-import { useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useLibrary } from "~/features/storage/useLibrary";
 import { useSkirmish } from "~/features/skirmish/SkirmishProvider";
@@ -9,7 +9,7 @@ import { ANGLE_SNAP_DEGREES } from "~/editor/fleetCanvas";
 import { centreOf, FleetDocument, type FleetView } from "~/editor/fleetDocument";
 import { addShip, distinctDesign, emptyFleet, refreshDesign } from "~/editor/fleetEdit";
 import { battleRoute, designRoute, handedToFleet } from "~/editor/handoff";
-import { fleetLaunchWarnings } from "~/editor/warnings";
+import { fleetLaunchWarnings, ignoring, type FleetWarning } from "~/editor/warnings";
 import { LaunchDialog } from "~/ui/dialogs/LaunchDialog";
 import { emptyBlueprint, Library, nextName, SHIPS, unusedName } from "~/editor/library";
 import { snap } from "~/editor/edit";
@@ -279,12 +279,42 @@ export function FleetPage() {
     const now: Skirmish | null = skirmish === null ? null : { ...skirmish, player: doc.fleet };
     const view = doc.view;
     const flies = view.faults.length === 0;
-    // Launched with warnings only once asked: what is waiting on the answer, and the warnings it was asked about.
-    const [launching, setLaunching] = useState<{ readonly go: () => void; readonly warnings: readonly string[] } | null>(null);
-    const launch = (go: () => void): void => {
-        const warnings = fleetLaunchWarnings(view.ships, view.designs);
-        if (warnings.length > 0) setLaunching({ go, warnings });
-        else go();
+    // Launched with warnings its designs do not ignore only once asked: what is waiting on the answer, and what it asked about.
+    const [launching, setLaunching] = useState<{ readonly to: "simulator" | "skirmish"; readonly asked: readonly string[] } | null>(null);
+    const launchWarnings = () => fleetLaunchWarnings(view.ships, view.designs, doc.fleet.designs);
+    const asking = launching !== null;
+    // An envelope sweep a design: only while the dialog is open, and once a change, not once a render.
+    const fleetDesigns = doc.fleet.designs;
+    const shown = useMemo(() => (asking ? fleetLaunchWarnings(view.ships, view.designs, fleetDesigns) : []), [asking, view, fleetDesigns]);
+    const keyOf = (flagged: FleetWarning): string => `${flagged.design}: ${flagged.warning.text}`;
+    // Built each render, so a launch answered in the dialog takes what was ignored there with it.
+    const launches = {
+        simulator: () => void navigate(battleRoute(doc.fleet)),
+        skirmish: () => {
+            if (now === null) return;
+            skirmishes.setSkirmish(now);
+            void navigate("/skirmish");
+        },
+    };
+    const launch = (to: keyof typeof launches): void => {
+        const live = launchWarnings().filter((flagged) => !flagged.ignored);
+        if (live.length > 0) setLaunching({ to, asked: live.map(keyOf) });
+        else launches[to]();
+    };
+    // Each design's own copy in the fleet keeps what it ignores.
+    const ignoreWarnings = (keys: readonly string[], ignore: boolean): void => {
+        const designs = { ...doc.fleet.designs };
+        const all = shown;
+        for (const name of Object.keys(designs)) {
+            const chosen = all.filter((flagged) => flagged.design === name && keys.includes(keyOf(flagged)));
+            if (chosen.length > 0)
+                designs[name] = ignoring(
+                    designs[name]!,
+                    chosen.map((flagged) => flagged.warning),
+                    ignore,
+                );
+        }
+        apply({ ...doc.fleet, designs });
     };
     // Kept as it is edited, in the address and as the skirmish under way, so a reload or the skirmish picks up where this left off.
     const remember = useEffectEvent(() => {
@@ -516,7 +546,7 @@ export function FleetPage() {
                         onClick={(event) => {
                             event.preventDefault();
                             if (!flies) return window.alert(`Fix the fleet first: ${view.faults[0]}`);
-                            launch(() => void navigate(battleRoute(doc.fleet)));
+                            launch("simulator");
                         }}
                     >
                         Test in Simulator
@@ -535,10 +565,7 @@ export function FleetPage() {
                                 return;
                             }
                             event.preventDefault();
-                            launch(() => {
-                                skirmishes.setSkirmish(now);
-                                void navigate("/skirmish");
-                            });
+                            launch("skirmish");
                         }}
                     >
                         Back to Skirmish
@@ -549,11 +576,18 @@ export function FleetPage() {
             <LaunchDialog
                 open={launching !== null}
                 what="this fleet"
-                warnings={launching?.warnings ?? []}
+                warnings={
+                    launching === null
+                        ? []
+                        : shown
+                              .filter((flagged) => launching.asked.includes(keyOf(flagged)))
+                              .map((flagged) => ({ key: keyOf(flagged), text: keyOf(flagged), ignored: flagged.ignored }))
+                }
+                onIgnore={ignoreWarnings}
                 onKeepEditing={() => setLaunching(null)}
                 onLaunch={() => {
                     setLaunching(null);
-                    launching?.go();
+                    if (launching !== null) launches[launching.to]();
                 }}
             />
             <Body>

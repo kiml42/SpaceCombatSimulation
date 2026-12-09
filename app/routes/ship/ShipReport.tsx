@@ -3,7 +3,8 @@ import type { EditorDocument } from "~/editor/document";
 import { buildTime, designStats, megajoules, megawatts, type Envelopes } from "~/editor/stats";
 import { inReachDesign, moduleOutline, radiansToDegrees, type Fleet, type ShipDesign } from "~/sim/index";
 import { outlook } from "~/editor/outlook";
-import { designWarnings } from "~/editor/warnings";
+import { designWarnings, isIgnored } from "~/editor/warnings";
+import { WarningList } from "~/ui/dialogs/WarningList";
 import { numbers } from "./shipFields";
 
 export const Figures = styled.table`
@@ -197,19 +198,28 @@ export function ShipStats({
     );
 }
 
-/** What is wrong with the layout, listed rather than refused; what flies but does nothing; and what a file carried that nothing reads. */
-export function ShipProblems({ doc, envelope }: { readonly doc: EditorDocument; readonly envelope: Envelopes | null }) {
+/** What is wrong with the layout, listed rather than refused; what flies but badly or does nothing, each to ignore; and what a file carried that nothing reads. */
+export function ShipProblems({
+    doc,
+    envelope,
+    onIgnore,
+}: {
+    readonly doc: EditorDocument;
+    readonly envelope: Envelopes | null;
+    /** Ignore the warnings with these texts until they get worse, or stop ignoring them. */
+    readonly onIgnore: (texts: readonly string[], ignore: boolean) => void;
+}) {
     const { problems, warnings, design } = doc.view;
-    const reach = designWarnings(design, envelope);
+    const flagged = designWarnings(design, envelope).map((warning) => ({
+        key: warning.text,
+        text: warning.text,
+        ignored: isIgnored(warning, doc.blueprint.ignoredWarnings),
+    }));
+    const live = flagged.filter((warning) => !warning.ignored).length;
+    const ignored = flagged.length - live;
     return (
         <div id="problems">
-            {problems.length === 0 ? (
-                reach.length === 0 ? (
-                    <Ok>No problems — this layout would fly.</Ok>
-                ) : (
-                    <None>No problems stop it launching, but it has warnings.</None>
-                )
-            ) : (
+            {problems.length > 0 ? (
                 <Warn>
                     <p>{`${problems.length} problem${problems.length > 1 ? "s" : ""}`}</p>
                     <ul>
@@ -218,15 +228,20 @@ export function ShipProblems({ doc, envelope }: { readonly doc: EditorDocument; 
                         ))}
                     </ul>
                 </Warn>
+            ) : live > 0 ? (
+                <None>No problems stop it launching, but it has warnings.</None>
+            ) : ignored > 0 ? (
+                <None>No problems stop it launching, and its warnings are ignored.</None>
+            ) : (
+                <Ok>No problems — this layout would fly.</Ok>
             )}
-            {reach.length > 0 && (
-                <Note>
-                    <p>{`${reach.length} warning${reach.length > 1 ? "s" : ""}`}</p>
-                    <ul>
-                        {reach.map((warning) => (
-                            <li key={warning}>{warning}</li>
-                        ))}
-                    </ul>
+            {flagged.length > 0 && (
+                <Note id="warnings">
+                    <p>
+                        {`${flagged.length} warning${flagged.length > 1 ? "s" : ""}`}
+                        {ignored > 0 && `, ${ignored} ignored until ${ignored > 1 ? "they get" : "it gets"} worse`}
+                    </p>
+                    <WarningList items={flagged} onIgnore={onIgnore} />
                 </Note>
             )}
             {warnings.length > 0 && (
