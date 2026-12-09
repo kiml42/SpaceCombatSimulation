@@ -464,7 +464,7 @@ export function ShipPage() {
         gesture.current = false;
         refresh();
     };
-    const newShip = (): void => reopen(emptyBlueprint(unusedName("New ship", taken())));
+    const newShip = (): void => menu.current?.leave(() => reopen(emptyBlueprint(unusedName("New ship", taken()))));
     // On the undo stack, so undo brings the ship back and Save puts it in the library again.
     const deleteShip = (): void => {
         if (!window.confirm(`Delete the saved copy of ${name}?`)) return;
@@ -641,7 +641,8 @@ export function ShipPage() {
                                 if (answer === null) return;
                                 imported = { ...imported, name: answer.trim() || imported.name };
                             }
-                            reopen(imported);
+                            const read = imported;
+                            menu.current?.leave(() => reopen(read));
                         });
                     }}
                 />
