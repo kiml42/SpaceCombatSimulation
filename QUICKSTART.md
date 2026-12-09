@@ -77,7 +77,7 @@ you'll need to adapt and upgrade it.
 
 ## The fleet editor
 
-- **Add ship ▾** adds a design from the fleet or the ship library. Drag a ship to move it, and drag its knob
+- **Add saved ship ▾** adds a design from the fleet or the ship library. Drag a ship to move it, and drag its knob
   to turn it.
 - Selecting a ship lets you set **copies** and a **step** to lay out a line or a wedge. **Make group** keeps
   a formation together.

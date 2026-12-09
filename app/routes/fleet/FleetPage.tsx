@@ -33,7 +33,6 @@ import { useHelp } from "~/features/help/Help";
 import { PauseMenu, type PauseMenuHandle } from "~/features/menu/PauseMenu";
 
 const KEYS: readonly KeyRow[] = [
-    { keys: "Add ship", does: "Add a ship to the fleet" },
     { keys: "Click a ship", does: "Select it" },
     { keys: "Shift-click", does: "Select several" },
     { keys: "Drag a ship", does: "Move it" },
@@ -44,7 +43,7 @@ const KEYS: readonly KeyRow[] = [
     { keys: "F", does: "Fit the fleet in view" },
     { keys: "A", does: "Cycle the arcs drawn" },
     { keys: "Delete or Backspace", does: "Remove what is selected" },
-    { keys: "Escape", does: "Close the Add ship menu, or select nothing" },
+    { keys: "Escape", does: "Close the Add saved ship menu, or select nothing" },
     { keys: "Ctrl+Z, Ctrl+Shift+Z", does: "Undo, redo" },
 ];
 

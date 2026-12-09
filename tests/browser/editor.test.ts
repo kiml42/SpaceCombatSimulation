@@ -301,7 +301,7 @@ describe("the editor in a browser", () => {
             await page.click("#cycleArcs");
             labels.push((await page.textContent("#cycleArcs")) ?? "");
         }
-        expect(labels).toEqual(["Arcs: off", "Arcs: firing", "Arcs: trigger"]);
+        expect(labels).toEqual(["Arcs: off", "Arcs: where guns point", "Arcs: where guns fire"]);
         expect(alike(await picture(), before)).toBe(true);
     });
 
@@ -1646,21 +1646,21 @@ describe("the editor in a browser", () => {
         // Never said to fly beside warnings that it cannot.
         expect(panel).not.toMatch(/would fly/);
         expect(panel).toMatch(/No problems stop it launching/);
-        // With no engines, it can neither push nor turn without the other.
-        expect(panel).toMatch(/3 warnings/);
+        // With no engines it is told that, not that it cannot turn.
+        expect(panel).toMatch(/2 warnings/);
         expect(panel).toMatch(/module 2 \(turret\) is out of every core's reach/);
-        expect(panel).toMatch(/cannot push itself any way without turning/);
-        expect(panel).toMatch(/cannot turn at all without pushing itself/);
+        expect(panel).toMatch(/it has no engines, so it cannot move or turn/);
+        expect(panel).not.toMatch(/cannot turn/);
         // Launching it asks first, and keeping on editing stays here.
         await page.click("#battleLink");
         await page.waitForSelector("#launchDialog[open]");
-        expect(await page.textContent("#launchTitle")).toBe("Launch Far Gun with 3 warnings?");
+        expect(await page.textContent("#launchTitle")).toBe("Launch Far Gun with 2 warnings?");
         await page.click("#launchKeepEditing");
         expect(await page.isVisible("#launchDialog")).toBe(false);
         expect(page.url()).toMatch(/#\/ship/);
         // All ignored, the panel says so and it launches without asking.
         await page.locator("#warnings").getByRole("checkbox", { name: "Ignore them all" }).check();
-        expect(await page.textContent("#problems")).toMatch(/its warnings are ignored[^]*3 ignored until they get worse/);
+        expect(await page.textContent("#problems")).toMatch(/its warnings are ignored[^]*2 ignored/);
         await page.click("#battleLink");
         await page.waitForURL(/#\/simulator/);
         await page.goBack();

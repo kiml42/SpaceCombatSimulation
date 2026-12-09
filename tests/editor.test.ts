@@ -102,7 +102,6 @@ import {
     envelopes,
     assemblyMass,
     headingCost,
-    holdingTorque,
     moduleReadout,
     pushAlong,
     roundsAboard,
@@ -1105,59 +1104,65 @@ describe("the handling warnings", () => {
         return designWarnings(design, envelopes(design));
     };
     const warnings = (blueprint: Blueprint): string[] => flagged(blueprint).map((warning) => warning.text);
-    // One engine forward of the centre of mass pushing to port, so every turn it gives pushes too.
+    // One engine forward of the centre of mass pushing to port, so it turns the ship one way only.
     const offset = { kind: "engine", x: 6, y: -4, angle: -math.HALF_PI, length: 2, width: 3 } as const;
+    // Flown from a core, so that engine works.
+    const lone = ship({ modules: [hull, { kind: "core", x: 6, y: 4, length: 2, width: 2 }, offset] });
+    // Two engines side by side at the stern, pushing it ahead and steering it by thrusting unevenly.
+    const stern = (y: number, size: number) =>
+        ({ kind: "engine", x: -10 - size / 2, y, angle: math.PI, length: size, width: size }) as const;
+    const pair = (y: number, size: number) =>
+        ship({ modules: [hull, { kind: "core", x: 12, y: 0, length: 4, width: 4 }, stern(y, size), stern(-y, size)] });
 
-    it("turns without pushing only as hard as engines working against each other can", () => {
-        const one = new EditorDocument(ship({ modules: [hull, offset] })).view.design!;
-        expect(one.engineLayout.maxTorque(1)).toBeGreaterThan(0);
-        expect(holdingTorque(one, 1)).toBe(0);
-        // A second engine aft, pushing the other way: a couple, all torque and no push.
-        const couple = new EditorDocument(
-            ship({ modules: [hull, offset, { kind: "engine", x: -6, y: 4, angle: math.HALF_PI, length: 2, width: 3 }] }),
-        ).view.design!;
-        expect(holdingTorque(couple, 1)).toBeCloseTo(couple.engineLayout.support(0, 0, 1), 0);
-        expect(holdingTorque(couple, -1)).toBe(0);
-        // No more than the battle asks for: with every engine too near the centre to be worth turning with, none.
-        expect(couple.engineLayout.maxTorque(1, 2)).toBe(0);
-        expect(holdingTorque(couple, 1, 2)).toBe(0);
+    it("times a swing from rest", () => {
         expect(swingTime(Math.PI, 0)).toBe(Infinity);
         expect(swingTime(Math.PI, 2)).toBeCloseTo(Math.sqrt(Math.PI), 12);
     });
 
-    it("says a ship with no engines can neither push nor turn", () => {
-        expect(warnings(ship({ modules: [{ kind: "core", x: 0, y: 0, length: 2, width: 2 }] }))).toEqual([
-            "it cannot push itself any way without turning, so it cannot move while it holds a heading",
-            "it cannot turn at all without pushing itself",
+    it("says a ship with no engines has none, and nothing that follows from it", () => {
+        expect(warnings(ship({ modules: [core0] }))).toEqual(["it has no engines, so it cannot move or turn"]);
+        // Engines it cannot work are one warning, rather than one for each engine and for how it turns.
+        const spine = { kind: "structure", x: -16, y: 0, length: 30, width: 2 } as const;
+        const engine = (y: number) => ({ kind: "engine", x: -32, y, length: 2, width: 2 }) as const;
+        expect(warnings(ship({ modules: [core0, spine, engine(2), engine(-2)] }))).toEqual([
+            "none of its engines is in a core's reach, so it cannot move or turn",
         ]);
     });
 
-    it("names the ways a ship cannot push, and the way it cannot turn, without the other", () => {
-        // Its one engine pushes only by turning it, and turns it only by pushing.
-        expect(warnings(ship({ modules: [hull, offset] }))).toEqual(
-            expect.arrayContaining([
-                "it cannot push itself any way without turning, so it cannot move while it holds a heading",
-                "it cannot turn at all without pushing itself",
-            ]),
-        );
-        // A gap in its push is not also counted as all its push given up to hold its heading.
-        expect(warnings(DINKY).some((w) => /100%/.test(w))).toBe(false);
-        expect(warnings(DINKY)[0]).toBe(
-            "it cannot push itself astern without turning, so it cannot move that way while it holds a heading",
-        );
+    it("counts a turn that pushes the ship as well, so steering by uneven thrust is enough", () => {
+        expect(warnings(pair(2, 2))).toEqual([]);
+        // Two small engines close together steer it, but slowly.
+        expect(warnings(pair(0.4, 0.6))).toEqual([expect.stringMatching(/^it turns either way slowly: 180° from rest takes \d+ s$/)]);
+        // One engine off the centre turns it one way only.
+        expect(warnings(lone)).toEqual([expect.stringMatching(/^it cannot turn to (port|starboard)$/)]);
     });
 
-    it("leaves a ship that handles well alone", () => {
-        for (const blueprint of [CORVETTE, GUNSHIP, SCAVENGER]) expect(warnings(blueprint)).toEqual([]);
+    it("says how much of its exhaust hits its own hull, all its engines together", () => {
+        // One of the pair turned round, so it fires into the hull.
+        const into = { ...stern(-2, 2), angle: 0 };
+        const fouled = ship({ modules: [hull, { kind: "core", x: 12, y: 0, length: 4, width: 4 }, stern(2, 2), into] });
+        const [said, ...rest] = flagged(fouled).filter((w) => "exhaustBlocked" in w.measures);
+        expect(rest).toEqual([]);
+        expect(said!.text).toMatch(/^\d+% of its exhaust hits its own hull$/);
+        // Half its engines' thrust, nearly all of that one blocked.
+        expect(said!.measures["exhaustBlocked"]).toBeGreaterThan(0.4);
+        expect(said!.measures["exhaustBlocked"]).toBeLessThanOrEqual(0.5);
+        expect(warnings(pair(2, 2))).toEqual([]);
+    });
+
+    it("leaves how a ship pushes to be seen in flight", () => {
+        for (const blueprint of [CORVETTE, GUNSHIP, SCAVENGER, DINKY, QUASAR, TORCH]) expect(warnings(blueprint)).toEqual([]);
     });
 
     it("lists a fleet's warnings once a design, named by it", () => {
-        const view = new FleetDocument(DINKY_PAIR, () => null).view;
-        const said = fleetLaunchWarnings(view.ships, view.designs, DINKY_PAIR.designs);
-        expect(said.map((w) => w.warning.text)).toEqual(warnings(DINKY));
+        // A pair of Dinkies whose design turns one way only.
+        const fleet = { ...DINKY_PAIR, designs: { ...DINKY_PAIR.designs, Dinky: { ...lone, name: "Dinky" } } };
+        const view = new FleetDocument(fleet, () => null).view;
+        const said = fleetLaunchWarnings(view.ships, view.designs, fleet.designs);
+        expect(said.map((w) => w.warning.text)).toEqual(warnings(lone));
         expect(said.every((w) => w.design === "Dinky" && !w.ignored)).toBe(true);
         // Ignored in the fleet's own copy of the design, they are said to be.
-        const designs = { ...DINKY_PAIR.designs, Dinky: ignoring(DINKY_PAIR.designs["Dinky"]!, flagged(DINKY), true) };
+        const designs = { ...fleet.designs, Dinky: ignoring(fleet.designs.Dinky, flagged(lone), true) };
         expect(fleetLaunchWarnings(view.ships, view.designs, designs).every((w) => w.ignored)).toBe(true);
     });
 
@@ -1183,23 +1188,15 @@ describe("the handling warnings", () => {
         expect(ignoring(ignored, reach, false).ignoredWarnings).toBeUndefined();
     });
 
-    it("ignores each way a ship cannot push by itself, so a new one is warned of", () => {
-        const astern = flagged(DINKY).find((w) => "push:astern" in w.measures)!;
-        expect(Object.keys(astern.measures)).toEqual(["push:astern"]);
-        const ignored = ignoring(DINKY, [astern], true).ignoredWarnings;
-        expect(isIgnored(astern, ignored)).toBe(true);
-        expect(isIgnored({ text: "", measures: { ...astern.measures, "push:ahead": 0.2 } }, ignored)).toBe(false);
-    });
-
     it("measures a turn by how far short it falls, so a slower one comes back", () => {
-        const quasar = flagged(QUASAR).find((w) => "turnLeft" in w.measures)!;
-        expect(quasar.measures["turnLeft"]).toBeGreaterThan(0);
-        expect(quasar.measures["turnLeft"]).toBeLessThan(1);
-        const none = flagged(ship({ modules: [core0] })).find((w) => "turnLeft" in w.measures)!;
-        expect(none.measures["turnLeft"]).toBe(1);
-        // Ignored at the Quasar's turn, one that cannot turn at all is still warned of.
-        expect(isIgnored(none, { turnLeft: quasar.measures["turnLeft"]!, turnRight: quasar.measures["turnRight"]! })).toBe(false);
-        expect(isIgnored(quasar, { turnLeft: 1, turnRight: 1 })).toBe(true);
+        const slow = flagged(pair(0.4, 0.6))[0]!;
+        expect(slow.measures["turnLeft"]).toBeGreaterThan(0);
+        expect(slow.measures["turnLeft"]).toBeLessThan(1);
+        const none = flagged(lone)[0]!;
+        expect(Object.values(none.measures)).toEqual([1]);
+        // Ignored at the slow turn, one that cannot turn that way at all is still warned of.
+        expect(isIgnored(none, { turnLeft: slow.measures["turnLeft"]!, turnRight: slow.measures["turnRight"]! })).toBe(false);
+        expect(isIgnored(slow, { turnLeft: 1, turnRight: 1 })).toBe(true);
     });
 });
 

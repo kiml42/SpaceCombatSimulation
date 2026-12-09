@@ -32,7 +32,8 @@ import { draftOf, keepDraft, sameShip } from "~/editor/draft";
 import { emptyBlueprint, MY_SHIPS, nextName, toFileText, unusedName } from "~/editor/library";
 import { ANGLE_SNAP_DEGREES, type ShipCanvas as Engine } from "~/editor/shipCanvas";
 import type { KeyRow } from "~/host/keyHelp";
-import { ARC_LABELS } from "~/render/canvas2d";
+import { ARC_KEY, ARC_LABELS, ARC_TITLES } from "~/render/canvas2d";
+import { ColourKey } from "~/ui/keys/ColourKey";
 import { inSkirmish, playerTech, roundRange, settingsOf } from "~/scenarios/skirmish";
 import {
     blueprintFaults,
@@ -80,7 +81,7 @@ const KEYS: readonly KeyRow[] = [
     },
     { keys: "Drag the knob", does: "Turn it" },
     { keys: "Two touching selected", does: "Drag the face between them" },
-    { keys: "Shift-click", does: "Pick several, to Create assembly or Add them to the last assembly picked" },
+    { keys: "Shift-click", does: "Pick several, for Create assembly, or Add to the last assembly picked" },
     { keys: "Assembly selected", does: "A new module goes into it" },
     { keys: "Alt", does: `Hold to escape the snaps: positions to a tenth of the grid on screen, facings to ${ANGLE_SNAP_DEGREES}°` },
     { keys: "Drag empty space", does: "Pan" },
@@ -147,6 +148,7 @@ const Overlays = styled.div`
     left: 0.6rem;
     display: flex;
     gap: 0.4rem;
+    align-items: center;
     padding: 0.35rem;
     border: 1px solid var(--colour-border);
     border-radius: 6px;
@@ -838,7 +840,7 @@ export function ShipPage() {
                         </ToggleButton>
                         <Button
                             id="cycleArcs"
-                            title="Cycle the firing arcs drawn: none, where each gun may point, and where each will fire (A)"
+                            title={ARC_TITLES[engine?.arcs ?? "trigger"]}
                             onClick={() => {
                                 engine?.cycleArcs();
                                 changed();
@@ -846,6 +848,7 @@ export function ShipPage() {
                         >
                             {ARC_LABELS[engine?.arcs ?? "trigger"]}
                         </Button>
+                        <ColourKey aria-label="Arcs key" entries={ARC_KEY[engine?.arcs ?? "trigger"]} />
                     </Overlays>
                 </ShipCanvas>
                 <Panel>

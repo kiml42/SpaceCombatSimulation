@@ -111,7 +111,7 @@ export function shipTutorial(doc: EditorDocument, inFleet = false, weapon: ShipM
             body: (
                 <p>
                     {weapon === "turret" ? "A turret" : `A ${KIND_NAMES[weapon].toLowerCase()}`} is a good start. Arcs, on the drawing,
-                    shows where each gun can point and where it will fire.
+                    shows where guns point and where guns fire.
                 </p>
             ),
             targets: [`[data-add="${weapon}"]`, "#addFolded > summary"],

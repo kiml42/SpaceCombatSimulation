@@ -15,34 +15,27 @@ export interface DesignWarning {
     readonly measures: Readonly<Record<string, number>>;
 }
 
-/** Above this share of its push given up to stop it spinning, a layout's balance is worth a warning. */
-const HEADING_COST_WARNING = 0.25;
-
 /**
- * Seconds per √metre of radius a ship may take to swing 180° from rest on the turn it has without
- * pushing itself, before it is slow. By √radius because a ship built alike but bigger turns slower
- * as √size.
+ * Seconds per √metre of radius a ship may take to swing 180° from rest on the turn it has one way,
+ * before it is slow. By √radius because a ship built alike but bigger turns slower as √size.
  */
 const SWING_PER_ROOT_METRE = 10;
 
 /** How much worse than it was ignored at a measure may be and stay ignored: round-off, not a change. */
 const IGNORE_TOLERANCE = 1e-6;
 
-/** The eight ways round from the bow, anticlockwise, as a player reads them. */
-const WAYS = [
-    "ahead",
-    "ahead and to port",
-    "to port",
-    "astern and to port",
-    "astern",
-    "astern and to starboard",
-    "to starboard",
-    "ahead and to starboard",
-] as const;
-
-/** Every warning a design earns, its handling's only where its envelopes are known. */
+/**
+ * Every warning a design earns, its handling's only where its envelopes are known. Each is the
+ * most general that holds, and stands for those it makes inevitable: a ship with no engines is
+ * told that, not that it cannot turn.
+ */
 export function designWarnings(design: ShipDesign | null, envelope: Envelopes | null): DesignWarning[] {
-    return [...reachWarnings(design), ...handlingWarnings(design, envelope)];
+    if (design === null) return [];
+    const reach = reachWarnings(design);
+    const pushes = (d: ShipDesign): boolean => d.modules.some((module) => module.stats.thrust > 0);
+    if (pushes(inReachDesign(design))) return [...reach, ...exhaustWarnings(design), ...handlingWarnings(design, envelope)];
+    // None in reach is among the reach warnings already.
+    return pushes(design) ? reach : [...reach, { text: "it has no engines, so it cannot move or turn", measures: { noEngines: 1 } }];
 }
 
 /** Whether a warning is no worse than it was when it was ignored. */
@@ -94,19 +87,25 @@ export function fleetLaunchWarnings(
     return out;
 }
 
-/** What flies but does nothing: a module out of every core's reach, and a gun that can only point at its own ship. */
+/**
+ * What flies but does nothing: a module out of every core's reach, and a gun that can only point at
+ * its own ship. Every engine out of reach is one warning, that it cannot move, and a gun out of reach
+ * is not also said never to fire.
+ */
 export function reachWarnings(design: ShipDesign | null): DesignWarning[] {
     if (design === null) return [];
+    const out = (m: number): boolean => design.coveredBy?.[m]?.length === 0;
+    const engines = design.modules.flatMap((module, m) => (module.stats.thrust > 0 ? [m] : []));
+    const stranded = engines.length > 0 && engines.every(out);
     const unreached: [number, string][] = [];
-    design.coveredBy?.forEach((cores, m) => {
-        if (cores === null || cores.length > 0) return;
-        const module = design.modules[m]!;
+    design.modules.forEach((module, m) => {
+        if (!out(m) || (stranded && module.stats.thrust > 0)) return;
         unreached.push([module.index, `module ${module.index} (${module.spec.kind}) is out of every core's reach, so it will not work`]);
     });
     const blind: [number, string][] = [];
     for (const turret of design.turrets) {
         const mount = turret.mount;
-        if (!masksWholeArc(mount.mask ?? [], mount.leftArc ?? math.PI, mount.rightArc ?? math.PI)) continue;
+        if (out(turret.module) || !masksWholeArc(mount.mask ?? [], mount.leftArc ?? math.PI, mount.rightArc ?? math.PI)) continue;
         const module = design.modules[turret.module]!;
         blind.push([
             module.index,
@@ -115,77 +114,56 @@ export function reachWarnings(design: ShipDesign | null): DesignWarning[] {
     }
     // Each by its module, so ignoring one does not hide another.
     return [
+        ...(stranded
+            ? [{ text: "none of its engines is in a core's reach, so it cannot move or turn", measures: { enginesOutOfReach: 1 } }]
+            : []),
         ...unreached.map(([index, text]) => ({ text, measures: { [`outOfReach:${index}`]: 1 } })),
         ...blind.map(([index, text]) => ({ text, measures: { [`neverFires:${index}`]: 1 } })),
     ];
 }
 
-/** What flies but flies badly: ways it cannot push without turning, turns it cannot make without pushing, and a costly balance. */
+/**
+ * Exhaust that hits its own hull, by any amount: the hull should be clear of every plume. As a share of
+ * all its working engines' exhaust with them all firing, so it is one figure however many are at fault.
+ */
+export function exhaustWarnings(design: ShipDesign): DesignWarning[] {
+    let thrust = 0;
+    let blocked = 0;
+    for (const engine of design.engines) {
+        if (design.coveredBy?.[engine.module ?? -1]?.length === 0) continue;
+        thrust += engine.maxThrust;
+        blocked += engine.maxThrust * (1 - (engine.escaping ?? 1));
+    }
+    const share = thrust > 0 ? blocked / thrust : 0;
+    // Round-off is not a plume touching the hull.
+    if (!(share > 1e-9)) return [];
+    const shown = share < 0.005 ? "under 1" : (share * 100).toFixed(0);
+    return [{ text: `${shown}% of its exhaust hits its own hull`, measures: { exhaustBlocked: share } }];
+}
+
+/**
+ * What flies too badly to launch unasked: a turn one way too slow, or none. A turn counts whatever it
+ * pushes the ship, as steering by uneven thrust does; how it flies otherwise is for the player to see.
+ */
 export function handlingWarnings(design: ShipDesign | null, envelope: Envelopes | null): DesignWarning[] {
     if (design === null || envelope === null) return [];
     const reachable = inReachDesign(design);
     const s = designStats(reachable, envelope);
-    const out: DesignWarning[] = [];
-
-    // How many of each way's samples it cannot push along; halfway between two ways counts for both,
-    // so a gap reads the same either side of the bow.
-    const blocked = new Array<number>(WAYS.length).fill(0);
-    const sampled = new Array<number>(WAYS.length).fill(0);
-    for (let i = 0; i < envelope.samples; i++) {
-        const at = (i * WAYS.length) / envelope.samples;
-        const ways = at % 1 === 0.5 ? [Math.floor(at), Math.ceil(at)] : [Math.floor(at + 0.5)];
-        for (const way of ways) {
-            sampled[way % WAYS.length]!++;
-            if (!(envelope.holding[i]! > 0)) blocked[way % WAYS.length]!++;
-        }
-    }
-    // Each way by itself, so ignoring one does not hide another, as the share of it that is blocked.
-    const push: Record<string, number> = {};
-    const named: string[] = [];
-    WAYS.forEach((way, k) => {
-        if (blocked[k]! === 0) return;
-        push[`push:${way}`] = blocked[k]! / sampled[k]!;
-        named.push(way);
-    });
-    if (named.length === WAYS.length) {
-        out.push({ text: "it cannot push itself any way without turning, so it cannot move while it holds a heading", measures: push });
-    } else if (named.length > 0) {
-        const listed = named.length === 1 ? named[0]! : `${named.slice(0, -1).join(", ")} or ${named[named.length - 1]!}`;
-        out.push({
-            text: `it cannot push itself ${listed} without turning, so it cannot move that way while it holds a heading`,
-            measures: push,
-        });
-    }
-
     const limit = SWING_PER_ROOT_METRE * Math.sqrt(reachable.radius);
     // The least turn that swings 180° within the limit, rad/s², and how far short of it each way is, 0 to 1.
     const needed = (2 * math.PI) / (limit * limit);
-    const left = swingTime(math.PI, s.holdingTurnLeft);
-    const right = swingTime(math.PI, s.holdingTurnRight);
-    const short = { turnLeft: 1 - s.holdingTurnLeft / needed, turnRight: 1 - s.holdingTurnRight / needed };
+    const left = swingTime(math.PI, s.turnLeft);
+    const right = swingTime(math.PI, s.turnRight);
+    const short = { turnLeft: 1 - s.turnLeft / needed, turnRight: 1 - s.turnRight / needed };
     const slow = (time: number): boolean => !(time <= limit);
+    // So far past the limit it is round-off, as from an engine whose exhaust the hull blocks: none.
     const turn = (side: string, time: number): string =>
-        Number.isFinite(time)
-            ? `it turns ${side} slowly without pushing itself: 180° from rest takes ${time.toFixed(0)} s`
-            : `it cannot turn ${side} without pushing itself`;
+        time < 1000 * limit ? `it turns ${side} slowly: 180° from rest takes ${time.toFixed(0)} s` : `it cannot turn ${side}`;
     if (slow(left) && slow(right) && turn("", left) === turn("", right)) {
-        out.push({ text: turn(Number.isFinite(left) ? "either way" : "at all", left), measures: short });
-    } else {
-        if (slow(left)) out.push({ text: turn("to port", left), measures: { turnLeft: short.turnLeft } });
-        if (slow(right)) out.push({ text: turn("to starboard", right), measures: { turnRight: short.turnRight } });
+        return [{ text: turn(left < 1000 * limit ? "either way" : "at all", left), measures: short }];
     }
-
-    // Where it can push at all: a way it cannot is warned of above, not as everything given up.
-    let cost = 0;
-    for (let i = 0; i < envelope.samples; i++) {
-        const free = envelope.free[i]!;
-        if (envelope.holding[i]! > 0 && free > 0) cost = Math.max(cost, 1 - envelope.holding[i]! / free);
-    }
-    if (cost > HEADING_COST_WARNING) {
-        out.push({
-            text: `its thrust is off its centre of mass: pushing some ways it gives up to ${(cost * 100).toFixed(0)}% of its push to hold its heading`,
-            measures: { headingCost: cost },
-        });
-    }
+    const out: DesignWarning[] = [];
+    if (slow(left)) out.push({ text: turn("to port", left), measures: { turnLeft: short.turnLeft } });
+    if (slow(right)) out.push({ text: turn("to starboard", right), measures: { turnRight: short.turnRight } });
     return out;
 }

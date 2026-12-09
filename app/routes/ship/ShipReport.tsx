@@ -239,7 +239,7 @@ export function ShipProblems({
                 <Note id="warnings">
                     <p>
                         {`${flagged.length} warning${flagged.length > 1 ? "s" : ""}`}
-                        {ignored > 0 && `, ${ignored} ignored until ${ignored > 1 ? "they get" : "it gets"} worse`}
+                        {ignored > 0 && `, ${ignored} ignored`}
                     </p>
                     <WarningList items={flagged} onIgnore={onIgnore} />
                 </Note>
