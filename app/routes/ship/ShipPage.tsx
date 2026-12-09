@@ -355,7 +355,8 @@ export function ShipPage() {
     // Opened from a fleet, the address is kept up to date as the design is edited, so a reload picks up where this left off.
     const blueprint = doc.blueprint;
     const remember = useEffectEvent(() => {
-        if (inFleet === null) return;
+        // Not once it has left: the next page may not be drawn yet, and this would take its address.
+        if (inFleet === null || !window.location.hash.startsWith("#/ship")) return;
         const fleet = backToFleet(inFleet.fleet, inFleet.design, doc.blueprint);
         const design = replacedName(inFleet.fleet, inFleet.design, doc.blueprint);
         const route = designRoute({ ...inFleet, fleet, design });

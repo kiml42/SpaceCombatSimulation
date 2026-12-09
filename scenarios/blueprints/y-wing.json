@@ -160,10 +160,7 @@
         "coreWeight": 119.549,
         "structureWeight": 3.283,
         "closingWeight": 11.843
-      },
-      "fuse": 0.046,
-      "fragments": 4,
-      "burstSpeed": 157.5
+      }
     },
     {
       "id": 3,

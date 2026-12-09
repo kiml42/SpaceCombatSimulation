@@ -100,7 +100,7 @@ export function hangarClashes(fleet: Fleet): string[] {
     const out: string[] = [];
     for (const [name, blueprint] of Object.entries(fleet.designs)) {
         for (const fighter of Object.keys(blueprint.hangar ?? {})) {
-            if (fleet.designs[fighter] !== undefined) out.push(`${name} carries a ${fighter} that is not the fleet's ${fighter}`);
+            if (fleet.designs[fighter] !== undefined) out.push(`${name} carries its own ${fighter}, not the fleet's`);
         }
     }
     return out;
