@@ -207,6 +207,13 @@ describe("FleetDocument", () => {
         expect(doc.fleet.designs["Dinky"]!.notes).toBe("refitted");
     });
 
+    it("keeps the warnings the fleet's copy ignores when it is refreshed from the library", () => {
+        const ignored = { ...DINKY, ignoredWarnings: { "push:astern": 1 } };
+        const refreshed = refreshDesign(addShip(emptyFleet("F"), ignored, 0, 0), { ...DINKY, notes: "refitted" });
+        expect(refreshed.designs["Dinky"]!.ignoredWarnings).toEqual({ "push:astern": 1 });
+        expect(refreshed.designs["Dinky"]!.notes).toBe("refitted");
+    });
+
     it("picks a whole group first, and a member of it on the next click", () => {
         const doc = new FleetDocument(LINE_OF_BATTLE, noLibrary);
         const group = LINE_OF_BATTLE.ships.findIndex((entry) => "group" in entry);
