@@ -185,6 +185,12 @@ export interface BattleView {
     readonly picked: readonly number[];
     /** Pick out these ships, by the simulation's index, and frame them. */
     pick(ships: readonly number[]): void;
+    /**
+     * Pick out these ships without moving the camera, as the page's suggestion
+     * rather than the viewer's pick: Escape leaves it to the page, and it is
+     * framed only once Fit asks. Gone once the viewer picks anything.
+     */
+    offer(ships: readonly number[]): void;
     /** What has decided the battle so far, oldest first, up to the furthest step reached (`scenarios/battleEvents.ts`). */
     readonly events: readonly BattleEvent[];
     /** The verb the next click on a ship gives, or null. */
@@ -315,6 +321,8 @@ export function battleView(
     let selected = -1;
     let selectedRadius = 0;
     let picked: number[] = [];
+    /** The pick `offer` made, while it is still the pick: the same array, as any other pick is a new one. */
+    let offered: number[] | null = null;
     let ordersAllowed = false;
     let partPicker: ((ship: ShipView, x: number, y: number) => boolean) | null = null;
     let markedModules: { readonly ship: number; readonly modules: readonly number[] } | null = null;
@@ -622,13 +630,14 @@ export function battleView(
             nearest(event.ctrlKey || event.metaKey || event.shiftKey);
         } else if (event.key === "Escape") {
             // Taken only when there was something to let go, so the page's menu opens on the next.
-            if (placing !== null || armed !== null || picked.length > 0) event.preventDefault();
+            const own = picked.length > 0 && picked !== offered;
+            if (placing !== null || armed !== null || own) event.preventDefault();
             if (placing !== null) {
                 const ended = placing.ended;
                 placing = null;
                 ended?.();
             } else if (armed !== null) armed = null;
-            else picked = [];
+            else if (own) picked = [];
         } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === ARCS_KEY) {
             // Not the browser's select-all.
             event.preventDefault();
@@ -775,11 +784,11 @@ export function battleView(
         const tiles = strips ? laidOut : null;
         // Framed between the strips, which cover the view's edges.
         const framedWidth = canvas.width - 2 * stripsWidth(tiles);
-        moveWithVisibleShips(camera, view, simDt, canvas.width, canvas.height, picked);
+        moveWithVisibleShips(camera, view, simDt, canvas.width, canvas.height, picked === offered ? undefined : picked);
         if (anchors !== null) moveAcrossJump(camera, anchors, view);
         if (autoFrame) {
             // A camera still fitted fits to what is picked; one moved by hand is left where it is.
-            if (picked.length > 0) framePicked = true;
+            if (picked.length > 0 && picked !== offered) framePicked = true;
             if (!framed) {
                 frame(camera, view, framedWidth, canvas.height, 1);
                 framed = true;
@@ -814,7 +823,9 @@ export function battleView(
             );
         }
         // Several picked are let go as their tiles leave the strips, so the camera follows a loss a while.
-        picked = stillThere(view, picked, (ship) => losses.listed(ship.body));
+        // Kept as the same array while nothing goes, so an offered pick stays one.
+        const kept = stillThere(view, picked, (ship) => losses.listed(ship.body));
+        if (kept.length !== picked.length) picked = kept;
         // Several picked ships are all drawn alike, as `also`: none leads.
         const pickedView = picked.length === 1 ? viewOf(view, picked[0]) : null;
         selected = pickedView?.body ?? -1;
@@ -979,6 +990,10 @@ export function battleView(
             picked = [...ships];
             framePicked = picked.length > 0;
             if (framePicked) autoFrame = true;
+        },
+        offer(ships) {
+            picked = [...ships];
+            offered = picked;
         },
         get events() {
             return events.events;

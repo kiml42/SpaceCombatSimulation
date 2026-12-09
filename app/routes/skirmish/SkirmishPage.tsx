@@ -547,6 +547,7 @@ export function SkirmishPage() {
     const showRound = (current: Skirmish | null = skirmishes.skirmish, on: BattleView | null = view): void => {
         if (current === null || on === null) return;
         setBegun(false);
+        setDoctrineOpen(false);
         mode.current = "round";
         resume.current = null;
         setReplaying(false);
@@ -565,9 +566,9 @@ export function SkirmishPage() {
             // Your round alone takes orders, and can be wound back.
             on.allowOrders(0);
             on.show(battle.current, false, true);
-            // Your largest ship picked out, so you can see what it does; showing a round has let any pick go.
+            // Your largest ship offered, shown close up in a window over the whole battle; showing a round has let any pick go.
             const largest = largestShip(battle.current.ships, 0);
-            if (largest !== null) on.pick([largest]);
+            if (largest !== null) on.offer([largest]);
         } else {
             // Your fleet laid out against the enemy's as the round would be, to see, but not to fight.
             battle.current = null;
