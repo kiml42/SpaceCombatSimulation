@@ -1,35 +1,18 @@
-# CI for the TypeScript game in SCS2D/.
-#
-# The archived Unity project in SpaceCombatSimulation/ is deliberately not
-# built or tested here: it is pinned to an editor version that is not installed
-# on any runner, running its tests would need a Unity licence, and it is not
-# under development. See CLAUDE.md.
-#
-# Path filters mean tinkering with the Unity tree never queues a run.
+# CI for the TypeScript game.
 
 name: CI
 
 on:
   push:
     branches: [master]
-    paths:
-      - 'SCS2D/**'
-      - '.github/workflows/ci.yml'
   pull_request:
     branches: [master]
-    paths:
-      - 'SCS2D/**'
-      - '.github/workflows/ci.yml'
   workflow_dispatch:
 
 # A new push supersedes the previous run on the same branch.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
-
-defaults:
-  run:
-    working-directory: SCS2D
 
 jobs:
   typecheck:
@@ -38,16 +21,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The version comes from `packageManager` in SCS2D/package.json.
+      # The version comes from `packageManager` in package.json.
       - uses: pnpm/action-setup@v6
         with:
-          package_json_file: SCS2D/package.json
+          package_json_file: package.json
 
       - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: pnpm
-          cache-dependency-path: SCS2D/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
 
@@ -69,21 +52,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The version comes from `packageManager` in SCS2D/package.json.
+      # The version comes from `packageManager` in package.json.
       - uses: pnpm/action-setup@v6
         with:
-          package_json_file: SCS2D/package.json
+          package_json_file: package.json
 
       - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: pnpm
-          cache-dependency-path: SCS2D/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
 
       # The hardware this job got, to compare slow runs against.
-      - run: node ../.github/runner-info.mjs
+      - run: node .github/runner-info.mjs
         env:
           JOB_LABEL: ${{ github.job }} ${{ matrix.os || runner.os }} ${{ matrix.node }}
 
@@ -92,7 +75,7 @@ jobs:
       # Super Swarm last. Saved by every run and restored from the latest.
       - uses: actions/cache@v6
         with:
-          path: SCS2D/node_modules/.vite/vitest
+          path: node_modules/.vite/vitest
           key: vitest-results-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: vitest-results-
 
@@ -107,7 +90,7 @@ jobs:
     strategy:
       fail-fast: false
       # A deliberately sparse matrix: the rest of the Node axis on Linux, and
-      # one Windows row. No macOS row: see SCS2D/DECISIONS.md, 2026-11-04.
+      # one Windows row. No macOS row: see DECISIONS.md, 2026-11-04.
       #
       # Why several Node versions: the golden tests pin exact checksums, so
       # passing them on three V8 versions is what actually verifies the
@@ -133,21 +116,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The version comes from `packageManager` in SCS2D/package.json.
+      # The version comes from `packageManager` in package.json.
       - uses: pnpm/action-setup@v6
         with:
-          package_json_file: SCS2D/package.json
+          package_json_file: package.json
 
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
           cache: pnpm
-          cache-dependency-path: SCS2D/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
 
       # The hardware this job got, to compare slow runs against.
-      - run: node ../.github/runner-info.mjs
+      - run: node .github/runner-info.mjs
         env:
           JOB_LABEL: ${{ github.job }} ${{ matrix.os || runner.os }} ${{ matrix.node }}
 
@@ -163,21 +146,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The version comes from `packageManager` in SCS2D/package.json.
+      # The version comes from `packageManager` in package.json.
       - uses: pnpm/action-setup@v6
         with:
-          package_json_file: SCS2D/package.json
+          package_json_file: package.json
 
       - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: pnpm
-          cache-dependency-path: SCS2D/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
 
       # The hardware this job got, to compare slow runs against.
-      - run: node ../.github/runner-info.mjs
+      - run: node .github/runner-info.mjs
         env:
           JOB_LABEL: ${{ github.job }} ${{ matrix.os || runner.os }} ${{ matrix.node }}
 
@@ -187,20 +170,54 @@ jobs:
 
       - run: pnpm test:browser
 
+  # The Pages build and deploy are separate jobs, as in GitHub's own Pages
+  # workflows. Deploying straight after uploading in the same job failed
+  # intermittently: the artifact was not yet visible to deploy-pages. The
+  # build runs alongside the tests; only the deploy waits for them.
+  pages-build:
+    name: Build Pages
+    # A pull request builds the viewer through the browser job already, so
+    # there is nothing to publish from one.
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # The version comes from `packageManager` in package.json.
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: package.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      # Built here rather than committed. A bundle in the tree conflicts on
+      # every branch that touches a source file, and nothing would guarantee it
+      # matched the source it claims to come from — so it goes stale silently
+      # and someone eventually demonstrates a build from last month.
+      #
+      # The app comes out of this one command as `dist/index.html`, and the
+      # whole of `dist` is uploaded.
+      - run: pnpm build
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
   pages:
     name: Publish to Pages
-    # Only master, and only once everything else is green: the published page
-    # is the one people are handed, so it must never be a build that failed its
-    # own tests. A pull request builds the viewer through the browser job
-    # already, so there is nothing to publish from one.
+    # Only once everything else is green: the published page is the one people
+    # are handed, so it must never be a build that failed its own tests.
     if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
-    needs: [typecheck, test, platform, viewer]
+    needs: [typecheck, test, platform, viewer, pages-build]
     runs-on: ubuntu-latest
 
     permissions:
-      # Naming any scope sets every unnamed one to `none`, so `contents: read`
-      # has to be here or the checkout cannot read the repository.
-      contents: read
       pages: write
       id-token: write
 
@@ -216,35 +233,7 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
 
     steps:
-      - uses: actions/checkout@v7
-
-      # The version comes from `packageManager` in SCS2D/package.json.
-      - uses: pnpm/action-setup@v6
-        with:
-          package_json_file: SCS2D/package.json
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: pnpm
-          cache-dependency-path: SCS2D/pnpm-lock.yaml
-
-      - run: pnpm install --frozen-lockfile
-
-      # Built here rather than committed. A bundle in the tree conflicts on
-      # every branch that touches a source file, and nothing would guarantee it
-      # matched the source it claims to come from — so it goes stale silently
-      # and someone eventually demonstrates a build from last month.
-      #
-      # The app comes out of this one command as `dist/index.html`, and the
-      # whole of `dist` is uploaded.
-      - run: pnpm build
-
       - uses: actions/configure-pages@v6
-
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: SCS2D/dist
 
       - id: deploy
         uses: actions/deploy-pages@v5

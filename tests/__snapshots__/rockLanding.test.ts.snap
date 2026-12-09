@@ -1,0 +1,172 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Rock Landing > Raider,  one way, spins [1, 4, 10] 1`] = `
+{
+  "bumps": 0,
+  "crashes": 0,
+  "crippledCrashes": 0,
+  "landed": {
+    "0": "not by 150 s",
+    "1": "not by 150 s",
+    "2": "not by 150 s",
+    "3": "not by 150 s",
+    "4": "not by 150 s",
+    "5": "not by 150 s",
+    "6": "not by 150 s",
+    "7": "not by 150 s",
+  },
+  "rams": 0,
+}
+`;
+
+exports[`Rock Landing > Raider,  one way, spins [4, 7, 10] 1`] = `
+{
+  "bumps": 0,
+  "crashes": 0,
+  "crippledCrashes": 0,
+  "landed": {
+    "0": "not by 150 s",
+    "1": "not by 150 s",
+    "2": "not by 150 s",
+    "3": "not by 150 s",
+    "4": "not by 150 s",
+    "5": "not by 150 s",
+    "6": "not by 150 s",
+    "7": "not by 150 s",
+  },
+  "rams": 0,
+}
+`;
+
+exports[`Rock Landing > Raider, no main [2, 4] 1`] = `
+{
+  "bumps": 3,
+  "crashes": 0,
+  "crippledCrashes": 0,
+  "landed": {
+    "0": "143.70 s",
+    "1": "132.17 s",
+    "2": "106.33 s",
+    "3": "48.97 s",
+    "4": "136.50 s",
+    "5": "48.95 s",
+    "6": "not by 150 s",
+    "7": "49.15 s",
+  },
+  "rams": 0,
+}
+`;
+
+exports[`Rock Landing > Raider, no main [4] 1`] = `
+{
+  "bumps": 0,
+  "crashes": 0,
+  "crippledCrashes": 0,
+  "landed": {
+    "0": "65.05 s",
+    "1": "76.15 s",
+    "2": "63.05 s",
+    "3": "80.57 s",
+    "4": "64.98 s",
+    "5": "79.62 s",
+    "6": "65.68 s",
+    "7": "80.73 s",
+  },
+  "rams": 0,
+}
+`;
+
+exports[`Rock Landing > Raider, one turn far weaker [1, 8] 1`] = `
+{
+  "bumps": 0,
+  "crashes": 0,
+  "crippledCrashes": 0,
+  "landed": {
+    "0": "64.43 s",
+    "1": "63.55 s",
+    "2": "61.50 s",
+    "3": "65.60 s",
+    "4": "63.25 s",
+    "5": "66.52 s",
+    "6": "64.05 s",
+    "7": "65.88 s",
+  },
+  "rams": 0,
+}
+`;
+
+exports[`Rock Landing > Raider, one turn far weaker [3, 7] 1`] = `
+{
+  "bumps": 0,
+  "crashes": 0,
+  "crippledCrashes": 0,
+  "landed": {
+    "0": "64.17 s",
+    "1": "57.95 s",
+    "2": "61.25 s",
+    "3": "60.97 s",
+    "4": "64.28 s",
+    "5": "76.55 s",
+    "6": "61.10 s",
+    "7": "74.10 s",
+  },
+  "rams": 0,
+}
+`;
+
+exports[`Rock Landing > Raider, pushes turn it [4, 6] 1`] = `
+{
+  "bumps": 0,
+  "crashes": 0,
+  "crippledCrashes": 0,
+  "landed": {
+    "0": "not by 150 s",
+    "1": "not by 150 s",
+    "2": "not by 150 s",
+    "3": "not by 150 s",
+    "4": "not by 150 s",
+    "5": "not by 150 s",
+    "6": "not by 150 s",
+    "7": "not by 150 s",
+  },
+  "rams": 0,
+}
+`;
+
+exports[`Rock Landing > Raider, pushes turn it [4, 8, 10] 1`] = `
+{
+  "bumps": 0,
+  "crashes": 0,
+  "crippledCrashes": 0,
+  "landed": {
+    "0": "not by 150 s",
+    "1": "not by 150 s",
+    "2": "not by 150 s",
+    "3": "not by 150 s",
+    "4": "not by 150 s",
+    "5": "not by 150 s",
+    "6": "not by 150 s",
+    "7": "not by 150 s",
+  },
+  "rams": 0,
+}
+`;
+
+exports[`Rock Landing > Raider, undamaged 1`] = `
+{
+  "bumps": 7,
+  "crashes": 3,
+  "crippledCrashes": 7,
+  "landed": {
+    "0": "25.93 s",
+    "1": "not by 150 s",
+    "2": "25.77 s",
+    "3": "stopped at 89.67 s",
+    "4": "25.97 s",
+    "5": "25.02 s",
+    "6": "26.33 s",
+    "7": "stopped at 89.12 s",
+  },
+  "rams": 0,
+}
+`;
