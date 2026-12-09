@@ -21,8 +21,7 @@ const HEADING_COST_WARNING = 0.25;
 /**
  * Seconds per √metre of radius a ship may take to swing 180° from rest on the turn it has without
  * pushing itself, before it is slow. By √radius because a ship built alike but bigger turns slower
- * as √size; 10 lets every stock warship through, 1 km ones included, and catches a ship whose
- * turn that way needs most of its push to be cancelled.
+ * as √size.
  */
 const SWING_PER_ROOT_METRE = 10;
 
@@ -98,23 +97,26 @@ export function fleetLaunchWarnings(
 /** What flies but does nothing: a module out of every core's reach, and a gun that can only point at its own ship. */
 export function reachWarnings(design: ShipDesign | null): DesignWarning[] {
     if (design === null) return [];
-    const unreached: string[] = [];
+    const unreached: [number, string][] = [];
     design.coveredBy?.forEach((cores, m) => {
         if (cores === null || cores.length > 0) return;
         const module = design.modules[m]!;
-        unreached.push(`module ${module.index} (${module.spec.kind}) is out of every core's reach, so it will not work`);
+        unreached.push([module.index, `module ${module.index} (${module.spec.kind}) is out of every core's reach, so it will not work`]);
     });
-    const blind: string[] = [];
+    const blind: [number, string][] = [];
     for (const turret of design.turrets) {
         const mount = turret.mount;
         if (!masksWholeArc(mount.mask ?? [], mount.leftArc ?? math.PI, mount.rightArc ?? math.PI)) continue;
         const module = design.modules[turret.module]!;
-        blind.push(`module ${module.index} (${module.spec.kind}) can only point where its own ship is in the way, so it will never fire`);
+        blind.push([
+            module.index,
+            `module ${module.index} (${module.spec.kind}) can only point where its own ship is in the way, so it will never fire`,
+        ]);
     }
-    // By how many there are: ignoring one is ignoring that many, and one more brings them back.
+    // Each by its module, so ignoring one does not hide another.
     return [
-        ...unreached.map((text) => ({ text, measures: { outOfReach: unreached.length } })),
-        ...blind.map((text) => ({ text, measures: { neverFires: blind.length } })),
+        ...unreached.map(([index, text]) => ({ text, measures: { [`outOfReach:${index}`]: 1 } })),
+        ...blind.map(([index, text]) => ({ text, measures: { [`neverFires:${index}`]: 1 } })),
     ];
 }
 
@@ -125,20 +127,30 @@ export function handlingWarnings(design: ShipDesign | null, envelope: Envelopes 
     const s = designStats(reachable, envelope);
     const out: DesignWarning[] = [];
 
-    const blocked = new Set<number>();
-    let blockedSamples = 0;
+    // How many of each way's samples it cannot push along; halfway between two ways counts for both,
+    // so a gap reads the same either side of the bow.
+    const blocked = new Array<number>(WAYS.length).fill(0);
+    const sampled = new Array<number>(WAYS.length).fill(0);
     for (let i = 0; i < envelope.samples; i++) {
-        if (envelope.holding[i]! > 0) continue;
-        blockedSamples++;
-        blocked.add(Math.round((i * WAYS.length) / envelope.samples) % WAYS.length);
+        const at = (i * WAYS.length) / envelope.samples;
+        const ways = at % 1 === 0.5 ? [Math.floor(at), Math.ceil(at)] : [Math.floor(at + 0.5)];
+        for (const way of ways) {
+            sampled[way % WAYS.length]!++;
+            if (!(envelope.holding[i]! > 0)) blocked[way % WAYS.length]!++;
+        }
     }
-    // The share of the way round it cannot push.
-    const push = { push: blockedSamples / envelope.samples };
-    if (blocked.size === WAYS.length) {
+    // Each way by itself, so ignoring one does not hide another, as the share of it that is blocked.
+    const push: Record<string, number> = {};
+    const named: string[] = [];
+    WAYS.forEach((way, k) => {
+        if (blocked[k]! === 0) return;
+        push[`push:${way}`] = blocked[k]! / sampled[k]!;
+        named.push(way);
+    });
+    if (named.length === WAYS.length) {
         out.push({ text: "it cannot push itself any way without turning, so it cannot move while it holds a heading", measures: push });
-    } else if (blocked.size > 0) {
-        const ways = [...blocked].sort((a, b) => a - b).map((k) => WAYS[k]!);
-        const listed = ways.length === 1 ? ways[0]! : `${ways.slice(0, -1).join(", ")} or ${ways[ways.length - 1]!}`;
+    } else if (named.length > 0) {
+        const listed = named.length === 1 ? named[0]! : `${named.slice(0, -1).join(", ")} or ${named[named.length - 1]!}`;
         out.push({
             text: `it cannot push itself ${listed} without turning, so it cannot move that way while it holds a heading`,
             measures: push,
@@ -159,8 +171,8 @@ export function handlingWarnings(design: ShipDesign | null, envelope: Envelopes 
     if (slow(left) && slow(right) && turn("", left) === turn("", right)) {
         out.push({ text: turn(Number.isFinite(left) ? "either way" : "at all", left), measures: short });
     } else {
-        if (slow(left)) out.push({ text: turn("left", left), measures: { turnLeft: short.turnLeft } });
-        if (slow(right)) out.push({ text: turn("right", right), measures: { turnRight: short.turnRight } });
+        if (slow(left)) out.push({ text: turn("to port", left), measures: { turnLeft: short.turnLeft } });
+        if (slow(right)) out.push({ text: turn("to starboard", right), measures: { turnRight: short.turnRight } });
     }
 
     // Where it can push at all: a way it cannot is warned of above, not as everything given up.

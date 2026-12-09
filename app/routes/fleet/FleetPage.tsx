@@ -279,13 +279,22 @@ export function FleetPage() {
     const view = doc.view;
     const flies = view.faults.length === 0;
     // Launched with warnings its designs do not ignore only once asked: what is waiting on the answer, and what it asked about.
-    const [launching, setLaunching] = useState<{ readonly go: () => void; readonly asked: readonly string[] } | null>(null);
+    const [launching, setLaunching] = useState<{ readonly to: "simulator" | "skirmish"; readonly asked: readonly string[] } | null>(null);
     const launchWarnings = () => fleetLaunchWarnings(view.ships, view.designs, doc.fleet.designs);
     const keyOf = (flagged: FleetWarning): string => `${flagged.design}: ${flagged.warning.text}`;
-    const launch = (go: () => void): void => {
+    // Built each render, so a launch answered in the dialog takes what was ignored there with it.
+    const launches = {
+        simulator: () => void navigate(battleRoute(doc.fleet)),
+        skirmish: () => {
+            if (now === null) return;
+            skirmishes.setSkirmish(now);
+            void navigate("/skirmish");
+        },
+    };
+    const launch = (to: keyof typeof launches): void => {
         const live = launchWarnings().filter((flagged) => !flagged.ignored);
-        if (live.length > 0) setLaunching({ go, asked: live.map(keyOf) });
-        else go();
+        if (live.length > 0) setLaunching({ to, asked: live.map(keyOf) });
+        else launches[to]();
     };
     // Each design's own copy in the fleet keeps what it ignores.
     const ignoreWarnings = (keys: readonly string[], ignore: boolean): void => {
@@ -528,7 +537,7 @@ export function FleetPage() {
                         onClick={(event) => {
                             event.preventDefault();
                             if (!flies) return window.alert(`Fix the fleet first: ${view.faults[0]}`);
-                            launch(() => void navigate(battleRoute(doc.fleet)));
+                            launch("simulator");
                         }}
                     >
                         Test in Simulator
@@ -547,10 +556,7 @@ export function FleetPage() {
                                 return;
                             }
                             event.preventDefault();
-                            launch(() => {
-                                skirmishes.setSkirmish(now);
-                                void navigate("/skirmish");
-                            });
+                            launch("skirmish");
                         }}
                     >
                         Back to Skirmish
@@ -572,7 +578,7 @@ export function FleetPage() {
                 onKeepEditing={() => setLaunching(null)}
                 onLaunch={() => {
                     setLaunching(null);
-                    launching?.go();
+                    if (launching !== null) launches[launching.to]();
                 }}
             />
             <Body>

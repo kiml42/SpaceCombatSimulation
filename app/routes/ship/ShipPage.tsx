@@ -261,6 +261,9 @@ function selectOnOpen(state: unknown): ModulePath | null {
  * `compileDraft`, and the ship is drawn by the battle's own renderer, so the
  * picture and the numbers are what the battle would make of it.
  */
+/** Where the ship editor launches a design. */
+type LaunchTo = "simulator" | "skirmish" | "fleet";
+
 export function ShipPage() {
     const { ships: library } = useLibrary();
     const storage = useStorage();
@@ -441,13 +444,8 @@ export function ShipPage() {
                 ignore,
             ),
         );
-    // Launched on with warnings it does not ignore only once asked: what is waiting on the answer, and what it asked about.
-    const [launching, setLaunching] = useState<{ readonly go: () => void; readonly asked: readonly string[] } | null>(null);
-    const launch = (go: () => void): void => {
-        const live = shipWarnings().filter((warning) => !isIgnored(warning, doc.blueprint.ignoredWarnings));
-        if (live.length > 0) setLaunching({ go, asked: live.map((warning) => warning.text) });
-        else go();
-    };
+    // Launched on with warnings it does not ignore only once asked: where it is going, and what it asked about.
+    const [launching, setLaunching] = useState<{ readonly to: LaunchTo; readonly asked: readonly string[] } | null>(null);
 
     const placement = doc.selections.length < 2 ? doc.selectedPlacement : null;
     const into = doc.selectedAssemblyPath();
@@ -540,6 +538,23 @@ export function ShipPage() {
     const tourSuggests = tourSteps === null ? null : tutorialSuggests(tourSteps[tour!], weapon);
     const fleetNow = inFleet === null ? null : backToFleet(inFleet.fleet, inFleet.design, blueprint);
     const skirmishNow = inFleet?.skirmish === undefined || fleetNow === null ? null : { ...inFleet.skirmish, player: fleetNow };
+    // Built each render, so a launch answered in the dialog takes what was ignored there with it.
+    const launches: Record<LaunchTo, () => void> = {
+        simulator: () => void navigate(battleRoute(shipFleet(doc.blueprint), true)),
+        skirmish: () => {
+            if (skirmishNow === null) return;
+            skirmishes.setSkirmish(skirmishNow);
+            void navigate("/skirmish");
+        },
+        fleet: () => {
+            if (inFleet !== null) void navigate(fleetRoute(backToFleet(inFleet.fleet, inFleet.design, doc.blueprint), inFleet.skirmish));
+        },
+    };
+    const launch = (to: LaunchTo): void => {
+        const live = shipWarnings().filter((warning) => !isIgnored(warning, doc.blueprint.ignoredWarnings));
+        if (live.length > 0) setLaunching({ to, asked: live.map((warning) => warning.text) });
+        else launches[to]();
+    };
 
     // Down to what a pad or slipway builds, as a design of the fleet; a ship on its own is made a fleet of it and what it builds.
     const editCraft = (craft: string): void => {
@@ -693,7 +708,7 @@ export function ShipPage() {
                         aria-disabled={broken !== undefined}
                         onClick={(event) => {
                             event.preventDefault();
-                            if (!refuseBroken(event)) launch(() => void navigate(battleRoute(shipFleet(doc.blueprint), true)));
+                            if (!refuseBroken(event)) launch("simulator");
                         }}
                     >
                         Test in Simulator
@@ -721,10 +736,7 @@ export function ShipPage() {
                             if (refuseBroken(event)) return;
                             const block = backBlock(skirmishNow, true);
                             if (block !== null) return window.alert(block);
-                            launch(() => {
-                                skirmishes.setSkirmish(skirmishNow);
-                                void navigate("/skirmish");
-                            });
+                            launch("skirmish");
                         }}
                     >
                         Back to Skirmish
@@ -738,13 +750,7 @@ export function ShipPage() {
                         aria-disabled={broken !== undefined}
                         onClick={(event) => {
                             event.preventDefault();
-                            if (!refuseBroken(event))
-                                launch(
-                                    () =>
-                                        void navigate(
-                                            fleetRoute(backToFleet(inFleet.fleet, inFleet.design, doc.blueprint), inFleet.skirmish),
-                                        ),
-                                );
+                            if (!refuseBroken(event)) launch("fleet");
                         }}
                     >
                         Back to fleet
@@ -1001,7 +1007,7 @@ export function ShipPage() {
                 onKeepEditing={() => setLaunching(null)}
                 onLaunch={() => {
                     setLaunching(null);
-                    launching?.go();
+                    if (launching !== null) launches[launching.to]();
                 }}
             />
             {tourSteps !== null && <Tour id="shipTour" steps={tourSteps} at={tour!} onAt={setTour} onEnd={() => setTour(null)} />}

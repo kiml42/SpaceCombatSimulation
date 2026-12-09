@@ -28,6 +28,7 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 | **design** | What the ship editor makes, and what a fleet places copies of | blueprint |
 | **ship** | One built from a design, in a fleet or a battle | |
 | **fleet** | Ships laid out together, each from a design | |
+| **launch** (a design or fleet) | Take it out of its editor to fly: into the Simulator, back to its fleet, or into the skirmish. Asked about first if it has warnings. A fighter leaving its pad is also launched | leave, export |
 | **problem** | Something wrong with a design or fleet that stops it launching until it is fixed | error, fault |
 | **warning**, **ignored** | Something about a design that lets it launch but flies badly or does nothing, asked about before it launches; ticked to ignore it, it is not given again until it gets worse | issue, alert, dismissed, muted |
 | **line** | The skirmish enemy and every answer bred from it, named once a skirmish ("the Hesper line"); each of it is numbered, "Hesper III" bred from "Hesper II" | lineage, family, enemy v3 |

@@ -367,8 +367,8 @@ export function designStats(design: ShipDesign, envelope: Envelopes): DesignStat
         turnLeft: layout.maxTorque(1, usefulArm) / inertia,
         turnRight: layout.maxTorque(-1, usefulArm) / inertia,
         turnAbout: turnTime(math.PI, layout.maxTorque(1, usefulArm) / inertia, layout.maxTorque(-1, usefulArm) / inertia),
-        holdingTurnLeft: holdingTorque(design, 1) / inertia,
-        holdingTurnRight: holdingTorque(design, -1) / inertia,
+        holdingTurnLeft: holdingTorque(design, 1, usefulArm) / inertia,
+        holdingTurnRight: holdingTorque(design, -1, usefulArm) / inertia,
         fullAuthority: layout.hasFullAuthority(),
         headingCost: headingCost(envelope),
         mainRounds: mainRounds(design),
@@ -846,10 +846,11 @@ function trimmer(design: ShipDesign, throttles = new Float64Array(design.engines
  * The most torque this design turns at in `sense` (+1 anticlockwise, −1 clockwise) with no
  * net force, N·m — through the allocator the ship flies with, as `trimmer` measures pushes.
  */
-export function holdingTorque(design: ShipDesign, sense: number): number {
+export function holdingTorque(design: ShipDesign, sense: number, usefulArm = design.doctrine.approach.usefulArm): number {
     const layout = design.engineLayout;
     const dir = sense >= 0 ? 1 : -1;
-    const ceiling = layout.support(0, 0, dir);
+    // No more than the battle asks for: `maxTorque` leaves out engines too near the centre to turn with.
+    const ceiling = Math.min(layout.support(0, 0, dir), layout.maxTorque(dir, usefulArm));
     if (!(ceiling > 0)) return 0;
     const throttles = new Float64Array(design.engines.length);
     const result = new Allocation();

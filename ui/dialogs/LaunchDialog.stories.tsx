@@ -40,7 +40,7 @@ export const LaunchAnyway: Story = {
     args: {
         what: "this fleet",
         warnings: [
-            { key: "Tanker 0", text: "Tanker: it turns left slowly without pushing itself: 180° from rest takes 90 s", ignored: false },
+            { key: "Tanker 0", text: "Tanker: it turns to port slowly without pushing itself: 180° from rest takes 90 s", ignored: false },
         ],
     },
     play: async ({ args, canvas }) => {

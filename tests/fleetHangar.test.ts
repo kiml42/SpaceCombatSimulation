@@ -45,6 +45,13 @@ describe("a carrier joining a fleet", () => {
         expect(hangarClashes(differ)).toEqual(["Laden carries a Dinky that is not the fleet's Dinky"]);
     });
 
+    it("takes a fighter that differs only in the warnings it ignores as the fleet's own", () => {
+        const ignoring = { ...DINKY, ignoredWarnings: { "push:astern": 1 } };
+        const fleet = addShip(addShip(emptyFleet("F"), ignoring, 50, 0), LADEN, 0, 0);
+        expect(fleet.designs["Laden"]!.hangar).toBeUndefined();
+        expect(hangarClashes(fleet)).toEqual([]);
+    });
+
     it("does so as a file is read, too", () => {
         const fleet: Fleet = { name: "F", designs: { Laden: LADEN }, ships: [{ design: "Laden", x: 0, y: 0 }] };
         const read = parseFleet(serialiseFleet(fleet));

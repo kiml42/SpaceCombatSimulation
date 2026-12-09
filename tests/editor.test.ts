@@ -1117,6 +1117,9 @@ describe("the handling warnings", () => {
         ).view.design!;
         expect(holdingTorque(couple, 1)).toBeCloseTo(couple.engineLayout.support(0, 0, 1), 0);
         expect(holdingTorque(couple, -1)).toBe(0);
+        // No more than the battle asks for: with every engine too near the centre to be worth turning with, none.
+        expect(couple.engineLayout.maxTorque(1, 2)).toBe(0);
+        expect(holdingTorque(couple, 1, 2)).toBe(0);
         expect(swingTime(Math.PI, 0)).toBe(Infinity);
         expect(swingTime(Math.PI, 2)).toBeCloseTo(Math.sqrt(Math.PI), 12);
     });
@@ -1163,20 +1166,28 @@ describe("the handling warnings", () => {
         const spine = { kind: "structure", x: -16, y: 0, length: 30, width: 2 } as const;
         const gun = (y: number) => ({ kind: "turret", x: -30, y, length: 2, width: 2 }) as const;
         const one = ship({ modules: [core, spine, gun(2)] });
-        const reach = flagged(one).filter((w) => "outOfReach" in w.measures);
+        const unreached = (w: DesignWarning): boolean => Object.keys(w.measures).some((kind) => kind.startsWith("outOfReach:"));
+        const reach = flagged(one).filter(unreached);
         expect(reach.length).toBe(1);
         const ignored = ignoring(one, reach, true);
-        expect(ignored.ignoredWarnings).toEqual({ outOfReach: 1 });
+        expect(ignored.ignoredWarnings).toEqual({ "outOfReach:2": 1 });
         expect(isIgnored(reach[0]!, ignored.ignoredWarnings)).toBe(true);
         // Written to the ship's file and read back.
-        expect(parseBlueprint(serialiseBlueprint(ignored)).ignoredWarnings).toEqual({ outOfReach: 1 });
-        // A second gun out of reach is worse: both come back.
+        expect(parseBlueprint(serialiseBlueprint(ignored)).ignoredWarnings).toEqual({ "outOfReach:2": 1 });
+        // A second gun out of reach is warned of by itself; the first stays ignored.
         const two = { ...ignored, modules: [...ignored.modules, gun(-2)] };
-        const both = flagged(two).filter((w) => "outOfReach" in w.measures);
-        expect(both.length).toBe(2);
-        expect(both.some((w) => isIgnored(w, two.ignoredWarnings))).toBe(false);
+        const both = flagged(two).filter(unreached);
+        expect(both.map((w) => isIgnored(w, two.ignoredWarnings))).toEqual([true, false]);
         // No longer ignored, the design carries nothing for it.
         expect(ignoring(ignored, reach, false).ignoredWarnings).toBeUndefined();
+    });
+
+    it("ignores each way a ship cannot push by itself, so a new one is warned of", () => {
+        const astern = flagged(DINKY).find((w) => "push:astern" in w.measures)!;
+        expect(Object.keys(astern.measures)).toEqual(["push:astern"]);
+        const ignored = ignoring(DINKY, [astern], true).ignoredWarnings;
+        expect(isIgnored(astern, ignored)).toBe(true);
+        expect(isIgnored({ text: "", measures: { ...astern.measures, "push:ahead": 0.2 } }, ignored)).toBe(false);
     });
 
     it("measures a turn by how far short it falls, so a slower one comes back", () => {
