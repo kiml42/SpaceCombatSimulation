@@ -320,7 +320,8 @@ describe("EditorDocument", () => {
     it("has nothing to measure in an empty layout, and says why", () => {
         const doc = new EditorDocument(emptyBlueprint("Blank"));
         expect(doc.view.design).toBeNull();
-        expect(doc.view.underivable).toMatch(/at least one module/);
+        expect(doc.view.underivable).toBeNull();
+        expect(doc.view.problems).toEqual([expect.stringMatching(/no core/)]);
     });
 
     it("undoes and redoes", () => {
