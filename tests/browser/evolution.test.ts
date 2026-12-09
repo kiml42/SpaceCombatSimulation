@@ -247,7 +247,7 @@ describe("the evolution route in a browser", () => {
         // And what was done to make it, which used to be a line in the sidebar.
         expect((await best.locator("td.done").textContent())?.length).toBeGreaterThan(0);
         expect(await rows(page, "matches")).toBeGreaterThan(0);
-        expect(await page.textContent("#championLine")).toMatch(/best of generation \d/);
+        expect(await page.textContent("#championLine")).toMatch(/best of generation \d.* t, one ship$/);
         // A finished generation owes nothing, so each count is of matches won rather than matches owed.
         const counts = await page.$$eval("#fleet td.score .count", (cells) => cells.map((cell) => cell.textContent));
         expect(counts.every((text) => /^won \d+\/\d+$/.test(text ?? ""))).toBe(true);
@@ -617,7 +617,12 @@ describe("the evolution route in a browser", () => {
 
     it("hands the best of it to the editor", async () => {
         await page.click("#saveChampion");
-        expect(await page.textContent("#championLine")).toMatch(/saved as/);
+        const said = /^Saved to the Library as a design, "(.+)"\.$/.exec((await page.textContent("#championLine")) ?? "");
+        expect(said).not.toBeNull();
+        // The link opens what was just saved, in the editor for it.
+        const href = await page.getAttribute("#results a.openSaved", "href");
+        expect(href).toMatch(/^#\/ship\?open=/);
+        expect(href).toContain(encodeURIComponent(said![1]!));
         const saved = await page.evaluate(() => Object.keys(window.localStorage).filter((key) => key.startsWith("scs2d.ship.")));
         expect(saved.length).toBeGreaterThan(0);
     });
