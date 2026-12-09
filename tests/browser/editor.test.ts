@@ -92,9 +92,15 @@ async function openShip(p: Page, name: string): Promise<void> {
         },
         name,
     );
-    await p.selectOption("#ship", key);
+    await leaveFor(p, key);
     await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await p.keyboard.press("f");
+}
+
+/** Pick a ship from the list by its key or label, leaving any unsaved work behind when asked. */
+async function leaveFor(p: Page, ship: string): Promise<void> {
+    await p.selectOption("#ship", ship);
+    if ((await p.locator("#leaveUnsaved").count()) > 0) await p.click("#leaveUnsaved");
 }
 
 /** Add a module of a kind, opening Add a module first where it is folded below what is selected. */
@@ -1009,7 +1015,7 @@ describe("the editor in a browser", () => {
         // The step changes in jumps, so it can read the same twice mid-ease:
         // settled means unchanged for a whole second.
         const stepFitTo = async (ship: string): Promise<number> => {
-            await page.selectOption("#ship", ship);
+            await leaveFor(page, ship);
             const centre = await canvasCentre(page);
             await page.mouse.click(centre.x, centre.y);
             const step = async (): Promise<number> => Number(await page.getAttribute("#propLength", "step"));
@@ -1820,7 +1826,7 @@ describe("the editor in a browser", () => {
                         });
                     }),
             );
-        await page.selectOption("#ship", "Dinky");
+        await leaveFor(page, "Dinky");
         // The Dinky first appears at the corvette's scale, and grows into frame.
         await oneFrame();
         const early = await hull();

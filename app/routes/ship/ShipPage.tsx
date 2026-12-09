@@ -50,7 +50,7 @@ import {
     type ShipModuleKind,
 } from "~/sim/index";
 import { Button, ToggleButton } from "~/ui/buttons/Button";
-import { PauseMenu, type MenuAction } from "~/features/menu/PauseMenu";
+import { PauseMenu, type MenuAction, type PauseMenuHandle } from "~/features/menu/PauseMenu";
 import { useHelp } from "~/features/help/Help";
 import { Tour } from "~/features/help/Tour";
 import { SHIP_HELP_KEY, SHIP_HELP_LABEL, ShipHelp, shipTutorial, tutorialSuggests } from "./ShipHelp";
@@ -295,6 +295,7 @@ export function ShipPage() {
     const [adding, setAdding] = useState(false);
     // Whether the next edit continues the last: a drag or a held arrow key is one undo step, not hundreds.
     const gesture = useRef(false);
+    const menu = useRef<PauseMenuHandle>(null);
     const help = useHelp(SHIP_HELP_KEY);
     // The tutorial's step, while it runs.
     const [tour, setTour] = useState<number | null>(null);
@@ -577,6 +578,7 @@ export function ShipPage() {
         <Main>
             <Bar>
                 <PauseMenu
+                    ref={menu}
                     title="Ship editor"
                     actions={actions}
                     keys={KEYS}
@@ -592,7 +594,7 @@ export function ShipPage() {
                         value={key}
                         onChange={(event) => {
                             const opened = fromLibrary(library, event.target.value);
-                            if (opened !== null) reopen(opened);
+                            if (opened !== null) menu.current?.leave(() => reopen(opened));
                         }}
                     >
                         {!listed && <option value={key}>{`${name} (unsaved)`}</option>}

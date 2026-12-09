@@ -123,16 +123,20 @@ export function PauseMenu({ ref, title, pause, actions = [], settings, keys, not
     // Where the unsaved question leads, if not to the main menu.
     const onward = useRef<(() => void) | null>(null);
     const [view, setView] = useState<View | null>(null);
+    // Open or not as of now, where `view` is as of the last render: an action can close the menu and ask at once.
+    const shown = useRef(false);
     const navigate = useNavigate();
     const helped = help !== undefined;
 
     const open = (at: View): void => {
-        if (view !== null) return;
+        if (shown.current) return;
+        shown.current = true;
         resume.current = pause?.() ?? null;
         setView(at);
     };
     const openByKey = useEffectEvent(open);
     const close = (then?: () => void): void => {
+        shown.current = false;
         setView(null);
         const carryOn = resume.current;
         resume.current = null;

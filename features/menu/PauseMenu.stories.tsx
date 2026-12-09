@@ -13,7 +13,11 @@ function Page({ onward = () => {}, ...props }: PageProps) {
     const menu = useRef<PauseMenuHandle>(null);
     return (
         <>
-            <PauseMenu ref={menu} {...props} />
+            <PauseMenu
+                ref={menu}
+                {...props}
+                actions={[...(props.actions ?? []), { id: "newPage", label: "New page", onSelect: () => menu.current?.leave(onward) }]}
+            />
             <button onClick={() => menu.current?.leave(onward)}>Open another</button>
         </>
     );
@@ -106,6 +110,13 @@ export const AsksBeforeOpeningAnother: Story = {
         await expect(args.unsaved!.save).not.toHaveBeenCalled();
         // Still on the page: the question led on to what the page asked, not the main menu.
         await expect(canvas.getByRole("button", { name: "Menu" })).toBeVisible();
+
+        // The same from one of the menu's own actions.
+        await userEvent.click(canvas.getByRole("button", { name: "Menu" }));
+        await userEvent.click(canvas.getByRole("button", { name: "New page" }));
+        await userEvent.click(within(canvas.getByRole("dialog", { name: "Unsaved changes" })).getByRole("button", { name: "Cancel" }));
+        await expect(canvas.queryByRole("dialog")).toBeNull();
+        await expect(args.onward).toHaveBeenCalledOnce();
 
         // The main menu still leads to the main menu after it.
         await userEvent.click(canvas.getByRole("button", { name: "Menu" }));

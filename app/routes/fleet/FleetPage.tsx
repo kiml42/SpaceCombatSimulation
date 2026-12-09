@@ -365,7 +365,7 @@ export function FleetPage() {
                                   {
                                       id: "newFleet",
                                       label: "New fleet",
-                                      onSelect: () => open(emptyFleet(unusedName("New fleet", taken()))),
+                                      onSelect: () => menu.current?.leave(() => open(emptyFleet(unusedName("New fleet", taken())))),
                                   },
                                   {
                                       id: "duplicateFleet",
@@ -471,7 +471,8 @@ export function FleetPage() {
                                 if (answer === null) return;
                                 fleet = { ...fleet, name: answer.trim() || fleet.name };
                             }
-                            open(fleet);
+                            const read = fleet;
+                            menu.current?.leave(() => open(read));
                         });
                     }}
                 />

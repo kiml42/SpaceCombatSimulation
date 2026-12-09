@@ -78,6 +78,13 @@ afterAll(async () => {
     await browser?.close();
 });
 
+/** Start a new fleet from the menu, leaving any unsaved work behind when asked. */
+async function newFleet(): Promise<void> {
+    await page.click("#menuButton");
+    await page.click("#newFleet");
+    if ((await page.locator("#leaveUnsaved").count()) > 0) await page.click("#leaveUnsaved");
+}
+
 describe("the fleet editor in a browser", () => {
     it("opens the stock fleet without errors", async () => {
         expect(problems).toEqual([]);
@@ -281,8 +288,7 @@ describe("the fleet editor in a browser", () => {
 
     it("starts a new design from New ship, highlighted while the fleet is empty, and places it", async () => {
         await page.goto(fleetRoute());
-        await page.click("#menuButton");
-        await page.click("#newFleet");
+        await newFleet();
         expect(await page.getAttribute("#newDesign", "data-variant")).toBe("primary");
         // Empty, it has no designs to list, and having no ships is a problem.
         expect(await page.locator("#designList").count()).toBe(0);
@@ -314,8 +320,7 @@ describe("the fleet editor in a browser", () => {
 
     it("places each ship added beside the others rather than on top of them", async () => {
         await page.goto(fleetRoute());
-        await page.click("#menuButton");
-        await page.click("#newFleet");
+        await newFleet();
         // The hint sits under the fleet's origin, and moves with it.
         const hint = async (): Promise<number> => (await page.locator("#canvasHint").boundingBox())!.x;
         const before = await hint();
