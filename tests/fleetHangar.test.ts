@@ -6,6 +6,7 @@ import {
     joinHangars,
     parseFleet,
     serialiseFleet,
+    shipFleet,
     type Blueprint,
     type Fleet,
 } from "../sim/index.js";
@@ -95,6 +96,21 @@ describe("a pad in a fleet", () => {
         const back = replaceDesign(fleet, "Laden", opened);
         expect(back.designs["Laden"]!.hangar).toBeUndefined();
         expect(hangarClashes(back)).toEqual([]);
+    });
+
+    it("gives up a hangar within a hangar too", () => {
+        // Top builds Mid, which builds Dinkies, each carried in the hangar of what builds it.
+        const mid: Blueprint = { ...FACTORY, name: "Mid" };
+        const top: Blueprint = {
+            ...FACTORY,
+            name: "Top",
+            modules: FACTORY.modules.map((m, i) => (i === PAD ? { ...m, craft: "Mid" } : m)),
+            hangar: { Mid: mid, Dinky: DINKY },
+        };
+        const joined = joinHangars(shipFleet(top));
+        expect(Object.keys(joined.designs).sort()).toEqual(["Dinky", "Mid", "Top"]);
+        expect(Object.values(joined.designs).every((design) => design.hangar === undefined)).toBe(true);
+        expect(hangarClashes(joined)).toEqual([]);
     });
 
     it("is left alone where there is nothing to join", () => {
