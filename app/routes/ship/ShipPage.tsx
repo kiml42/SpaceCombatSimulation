@@ -81,7 +81,7 @@ const KEYS: readonly KeyRow[] = [
     },
     { keys: "Drag the knob", does: "Turn it" },
     { keys: "Two touching selected", does: "Drag the face between them" },
-    { keys: "Shift-click", does: "Pick several, to Create assembly or Add them to the last assembly picked" },
+    { keys: "Shift-click", does: "Pick several, for Create assembly, or Add to the last assembly picked" },
     { keys: "Assembly selected", does: "A new module goes into it" },
     { keys: "Alt", does: `Hold to escape the snaps: positions to a tenth of the grid on screen, facings to ${ANGLE_SNAP_DEGREES}°` },
     { keys: "Drag empty space", does: "Pan" },
