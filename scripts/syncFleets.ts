@@ -1,7 +1,7 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseBlueprint, serialiseBlueprint } from "../sim/index.js";
+import { parseBlueprint, sameBlueprint, serialiseBlueprint, type Blueprint } from "../sim/index.js";
 
 /**
  * Copy each stock blueprint into every stock fleet that embeds a design of the
@@ -9,10 +9,11 @@ import { parseBlueprint, serialiseBlueprint } from "../sim/index.js";
  * that carries a fighter of that name, so editing
  * `scenarios/blueprints/x-wing.json` updates the X Wings in the fleets and the
  * carriers too. Designs are matched by name; one with no blueprint of its name
- * is left alone. Both sides are compared as parsed, so a legacy spelling or key
- * order alone is not a change, and what is written is the canonical form the
- * fleet editor would save. `pnpm dev` runs this on start and whenever a
- * blueprint is saved.
+ * is left alone. Copies are compared as `sameBlueprint` does, so a legacy
+ * spelling or key order alone is not a change, and what is written is the
+ * canonical form the fleet editor would save. A file changed on disk since it
+ * was read is left for the next sync rather than overwritten. `pnpm dev` runs
+ * this on start and whenever a blueprint is saved.
  */
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -23,6 +24,10 @@ type Json = Record<string, unknown>;
 interface JsonFile {
     path: string;
     text: string;
+    json: Json;
+}
+interface Stock {
+    blueprint: Blueprint;
     json: Json;
 }
 
@@ -37,18 +42,22 @@ async function readJsonDir(dir: string): Promise<JsonFile[]> {
     );
 }
 
-async function write(file: JsonFile): Promise<void> {
+/** Write it back in its own indentation, unless it changed since it was read; whether it was written. */
+async function write(file: JsonFile): Promise<boolean> {
+    if ((await readFile(file.path, "utf8")) !== file.text) return false;
+    const indent = /^\{\r?\n([ \t]+)/.exec(file.text)?.[1] ?? "  ";
     const eol = file.text.endsWith("\n") ? "\n" : "";
-    await writeFile(file.path, JSON.stringify(file.json, null, 2) + eol, "utf8");
+    await writeFile(file.path, JSON.stringify(file.json, null, indent) + eol, "utf8");
+    return true;
 }
 
 /** Replace each of `designs` that differs from the stock blueprint of its name; the names replaced. */
-function syncDesigns(designs: Record<string, Json>, blueprints: ReadonlyMap<string, Json>): string[] {
+function syncDesigns(designs: Record<string, Json>, stock: ReadonlyMap<string, Stock>): string[] {
     const updated: string[] = [];
     for (const name of Object.keys(designs)) {
-        const blueprint = blueprints.get(name);
-        if (blueprint && JSON.stringify(blueprint) !== JSON.stringify(serialiseBlueprint(parseBlueprint(designs[name])))) {
-            designs[name] = blueprint;
+        const theirs = stock.get(name);
+        if (theirs && !sameBlueprint(parseBlueprint(designs[name]), theirs.blueprint)) {
+            designs[name] = structuredClone(theirs.json);
             updated.push(name);
         }
     }
@@ -56,45 +65,55 @@ function syncDesigns(designs: Record<string, Json>, blueprints: ReadonlyMap<stri
 }
 
 /** Sync the fighters in a design's hangar; each replaced, as "carrier's fighter". */
-function syncHangar(name: string, design: Json, blueprints: ReadonlyMap<string, Json>): string[] {
+function syncHangar(name: string, design: Json, stock: ReadonlyMap<string, Stock>): string[] {
     const hangar = design["hangar"] as Record<string, Json> | undefined;
     if (hangar === undefined) return [];
-    return syncDesigns(hangar, blueprints).map((fighter) => `${name}'s ${fighter}`);
+    return syncDesigns(hangar, stock).map((fighter) => `${name}'s ${fighter}`);
 }
 
-function canonicalByName(files: readonly JsonFile[]): Map<string, Json> {
-    const out = new Map<string, Json>();
+function stockByName(files: readonly JsonFile[]): Map<string, Stock> {
+    const out = new Map<string, Stock>();
     for (const { json } of files) {
-        const canonical = serialiseBlueprint(parseBlueprint(json));
-        out.set(canonical["name"] as string, canonical);
+        const blueprint = parseBlueprint(json);
+        out.set(blueprint.name, { blueprint, json: serialiseBlueprint(blueprint) });
     }
     return out;
 }
 
-/** Returns a line per design updated. */
+/** Returns a line per design updated, or left alone because its file changed mid-sync. */
 export async function syncFleets(): Promise<string[]> {
     const changes: string[] = [];
 
-    // Hangars first, so a carrier copied into a fleet below carries its fighters as they are now.
-    const stock = await readJsonDir(BLUEPRINT_DIR);
-    const before = canonicalByName(stock);
-    for (const file of stock) {
-        const updated = syncHangar(file.json["name"] as string, file.json, before);
-        if (updated.length === 0) continue;
-        await write(file);
-        const name = file.path.slice(BLUEPRINT_DIR.length + 1);
-        changes.push(...updated.map((line) => `blueprints/${name}: updated ${line}`));
+    // Hangars first, so a carrier copied into a fleet below carries its fighters as they are now. A pass
+    // at a time until none changes, so a carrier carrying a carrier takes the inner one's update too.
+    const files = await readJsonDir(BLUEPRINT_DIR);
+    const updated = new Map<JsonFile, string[]>();
+    for (let pass = 0; pass <= files.length; pass++) {
+        const stock = stockByName(files);
+        let changed = false;
+        for (const file of files) {
+            const lines = syncHangar(file.json["name"] as string, file.json, stock);
+            if (lines.length === 0) continue;
+            changed = true;
+            updated.set(file, [...(updated.get(file) ?? []), ...lines]);
+        }
+        if (!changed) break;
+    }
+    for (const [file, lines] of updated) {
+        const name = `blueprints/${file.path.slice(BLUEPRINT_DIR.length + 1)}`;
+        if (await write(file)) changes.push(...lines.map((line) => `${name}: updated ${line}`));
+        else changes.push(`${name}: changed while syncing, left for the next sync`);
     }
 
-    const blueprints = canonicalByName(stock);
+    const stock = stockByName(files);
     for (const fleet of await readJsonDir(FLEET_DIR)) {
         const designs = fleet.json["designs"] as Record<string, Json>;
-        const updated = syncDesigns(designs, blueprints);
-        for (const [name, design] of Object.entries(designs)) updated.push(...syncHangar(name, design, blueprints));
-        if (updated.length === 0) continue;
-        await write(fleet);
-        const file = fleet.path.slice(FLEET_DIR.length + 1);
-        changes.push(...updated.map((name) => `fleets/${file}: updated ${name}`));
+        const lines = syncDesigns(designs, stock);
+        for (const [name, design] of Object.entries(designs)) lines.push(...syncHangar(name, design, stock));
+        if (lines.length === 0) continue;
+        const name = `fleets/${fleet.path.slice(FLEET_DIR.length + 1)}`;
+        if (await write(fleet)) changes.push(...lines.map((line) => `${name}: updated ${line}`));
+        else changes.push(`${name}: changed while syncing, left for the next sync`);
     }
     return changes;
 }

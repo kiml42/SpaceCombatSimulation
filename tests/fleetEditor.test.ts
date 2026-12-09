@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blueprintWarnings, math, type Blueprint, type Fleet } from "../sim/index.js";
+import { blueprintWarnings, math, sameBlueprint, type Blueprint, type Fleet } from "../sim/index.js";
 import { BEAM_CARRIER, BLUEPRINTS, DINKY, GUNSHIP } from "../scenarios/blueprints.js";
 import { FLEETS, LINE_OF_BATTLE } from "../scenarios/fleets.js";
 import { FACTORY } from "../scenarios/carrier.js";
@@ -312,6 +312,15 @@ describe("the stock ships and fleets", () => {
 
     it.each(Object.values(BLUEPRINTS).map((b) => [b.name, b] as const))("%s opens with nothing unread", (_, blueprint) => {
         expect(blueprintWarnings(blueprint)).toEqual([]);
+    });
+
+    it("carries each stock fighter in a hangar as the stock blueprint has it", () => {
+        for (const carrier of Object.values(BLUEPRINTS)) {
+            for (const [name, copy] of Object.entries(carrier.hangar ?? {})) {
+                const theirs = stock(name);
+                if (theirs !== null) expect(sameBlueprint(copy, theirs), `${carrier.name}'s ${name}`).toBe(true);
+            }
+        }
     });
 
     it.each(Object.entries(FLEETS))("%s opens with no problems", (_, fleet) => {
