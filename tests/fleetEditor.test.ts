@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { math, type Blueprint, type Fleet } from "../sim/index.js";
-import { BEAM_CARRIER, DINKY, GUNSHIP } from "../scenarios/blueprints.js";
-import { LINE_OF_BATTLE } from "../scenarios/fleets.js";
+import { blueprintWarnings, math, type Blueprint, type Fleet } from "../sim/index.js";
+import { BEAM_CARRIER, BLUEPRINTS, DINKY, GUNSHIP } from "../scenarios/blueprints.js";
+import { FLEETS, LINE_OF_BATTLE } from "../scenarios/fleets.js";
 import { FACTORY } from "../scenarios/carrier.js";
 import { History } from "../editor/history.js";
 import { FLEET_FILES, Library, type KeyValueStore } from "../editor/library.js";
@@ -304,5 +304,18 @@ describe("fleetSnapshot", () => {
         const padY = ship!.y + pad.x * s + pad.y * c;
         expect(Math.hypot(fighter!.x - padX, fighter!.y - padY)).toBeLessThan(Math.min(pad.spec.length, pad.spec.width) / 2);
         expect(fighter!.angle).toBeCloseTo(ship!.angle + pad.angle, 9);
+    });
+});
+
+describe("the stock ships and fleets", () => {
+    const stock = (name: string): Blueprint | null => Object.values(BLUEPRINTS).find((b) => b.name === name) ?? null;
+
+    it.each(Object.values(BLUEPRINTS).map((b) => [b.name, b] as const))("%s opens with nothing unread", (_, blueprint) => {
+        expect(blueprintWarnings(blueprint)).toEqual([]);
+    });
+
+    it.each(Object.entries(FLEETS))("%s opens with no problems", (_, fleet) => {
+        const { problems, warnings } = new FleetDocument(fleet, stock).view;
+        expect({ problems, warnings }).toEqual({ problems: [], warnings: [] });
     });
 });
