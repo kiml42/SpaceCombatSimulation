@@ -162,7 +162,13 @@ export async function launchThrough(page: Page, selector: string): Promise<void>
     const from = page.url();
     await page.click(selector);
     // Either it has gone, or it is asking: the dialog opens a render after the click.
-    await page.waitForFunction((start) => window.location.href !== start || document.querySelector("#launchDialog[open]") !== null, from);
+    await page
+        .waitForFunction((start) => window.location.href !== start || document.querySelector("#launchDialog[open]") !== null, from, {
+            timeout: 10_000,
+        })
+        .catch(() => {
+            throw new Error(`${selector} neither left ${from} nor asked about warnings`);
+        });
     const anyway = page.locator("#launchAnyway");
     if (await anyway.isVisible()) await anyway.click();
 }
