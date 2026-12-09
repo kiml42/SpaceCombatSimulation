@@ -957,7 +957,7 @@ export function ShipPage() {
                     </section>
                 </Panel>
             </Body>
-            <ShipHelp open={help.open} onClose={help.close} onTutorial={startTutorial} />
+            <ShipHelp open={help.open} onClose={help.close} onTutorial={startTutorial} skirmish={inFleet?.skirmish !== undefined} />
             {tourSteps !== null && <Tour id="shipTour" steps={tourSteps} at={tour!} onAt={setTour} onEnd={() => setTour(null)} />}
         </Main>
     );
