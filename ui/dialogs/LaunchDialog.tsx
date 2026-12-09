@@ -1,6 +1,7 @@
 import { styled } from "@linaria/react";
 import { useEffect, useRef } from "react";
 import { Button } from "~/ui/buttons/Button";
+import { WarningList, type WarningItem } from "./WarningList";
 
 const Dialog = styled.dialog`
     max-width: min(32rem, 92vw);
@@ -20,19 +21,14 @@ const Dialog = styled.dialog`
         font-size: 1rem;
     }
 
-    ul {
-        margin: 0 0 1rem;
-        padding-left: 1.1rem;
-        color: var(--colour-warning);
-    }
-
-    li {
-        margin-bottom: 0.2rem;
-        overflow-wrap: anywhere;
+    p {
+        margin: 0 0 0.6rem;
+        color: var(--colour-muted);
     }
 `;
 
 const Actions = styled.div`
+    margin-top: 1rem;
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
@@ -43,13 +39,15 @@ export interface LaunchDialogProps {
     readonly open: boolean;
     /** What is launched, as the player knows it: a ship's name or "this fleet". */
     readonly what: string;
-    readonly warnings: readonly string[];
+    /** What it was asked about, as it opened, and whether each is ignored since. */
+    readonly warnings: readonly WarningItem[];
+    readonly onIgnore: (keys: readonly string[], ignore: boolean) => void;
     readonly onKeepEditing: () => void;
     readonly onLaunch: () => void;
 }
 
 /** Asks before a ship or fleet with warnings is launched: it may, but the player should know first. */
-export function LaunchDialog({ open, what, warnings, onKeepEditing, onLaunch }: LaunchDialogProps) {
+export function LaunchDialog({ open, what, warnings, onIgnore, onKeepEditing, onLaunch }: LaunchDialogProps) {
     const dialog = useRef<HTMLDialogElement>(null);
     useEffect(() => {
         const element = dialog.current;
@@ -71,11 +69,8 @@ export function LaunchDialog({ open, what, warnings, onKeepEditing, onLaunch }: 
             onKeyDown={(event) => event.stopPropagation()}
         >
             <h2 id="launchTitle">{`Launch ${what} with ${warnings.length === 1 ? "a warning" : `${warnings.length} warnings`}?`}</h2>
-            <ul>
-                {warnings.map((warning) => (
-                    <li key={warning}>{warning}</li>
-                ))}
-            </ul>
+            <p>Tick one to stop being warned of it until it gets worse.</p>
+            <WarningList items={warnings} onIgnore={onIgnore} />
             <Actions>
                 <Button id="launchKeepEditing" variant="primary" onClick={onKeepEditing}>
                     Keep editing

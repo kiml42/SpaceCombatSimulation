@@ -28,7 +28,7 @@ import {
     EngineLayout,
     isPressureFed,
 } from "../sim/index.js";
-import { CORVETTE, DINKY, GUNSHIP, RAIL_CORVETTE, SALVAGER, SCAVENGER, TORCH } from "../scenarios/blueprints.js";
+import { CORVETTE, DINKY, GUNSHIP, QUASAR, RAIL_CORVETTE, SALVAGER, SCAVENGER, TORCH } from "../scenarios/blueprints.js";
 import { DINKY_PAIR } from "../scenarios/fleets.js";
 import { FleetDocument } from "../editor/fleetDocument.js";
 import { EditorDocument } from "../editor/document.js";
@@ -109,7 +109,7 @@ import {
     swingTime,
     turnTime,
 } from "../editor/stats.js";
-import { designWarnings, fleetLaunchWarnings } from "../editor/warnings.js";
+import { designWarnings, fleetLaunchWarnings, ignoring, isIgnored, type DesignWarning } from "../editor/warnings.js";
 
 /**
  * The editor's half: what an edit does to a layout, and what the page reads
@@ -1098,10 +1098,12 @@ describe("the manoeuvring envelopes", () => {
 });
 
 describe("the handling warnings", () => {
-    const warnings = (blueprint: Blueprint): string[] => {
+    const core0 = { kind: "core", x: 0, y: 0, length: 2, width: 2 } as const;
+    const flagged = (blueprint: Blueprint): DesignWarning[] => {
         const design = new EditorDocument(blueprint).view.design!;
         return designWarnings(design, envelopes(design));
     };
+    const warnings = (blueprint: Blueprint): string[] => flagged(blueprint).map((warning) => warning.text);
     // One engine forward of the centre of mass pushing to port, so every turn it gives pushes too.
     const offset = { kind: "engine", x: 6, y: -4, angle: -math.HALF_PI, length: 2, width: 3 } as const;
 
@@ -1150,9 +1152,53 @@ describe("the handling warnings", () => {
 
     it("lists a fleet's warnings once a design, named by it", () => {
         const view = new FleetDocument(DINKY_PAIR, () => null).view;
-        const said = fleetLaunchWarnings(view.ships, view.designs);
-        expect(said.length).toBe(warnings(DINKY).length);
-        expect(said.every((w) => w.startsWith("Dinky: "))).toBe(true);
+        const said = fleetLaunchWarnings(view.ships, view.designs, DINKY_PAIR.designs);
+        expect(said.map((w) => w.warning.text)).toEqual(warnings(DINKY));
+        expect(said.every((w) => w.design === "Dinky" && !w.ignored)).toBe(true);
+        // Ignored in the fleet's own copy of the design, they are said to be.
+        const designs = { ...DINKY_PAIR.designs, Dinky: ignoring(DINKY_PAIR.designs["Dinky"]!, flagged(DINKY), true) };
+        expect(fleetLaunchWarnings(view.ships, view.designs, designs).every((w) => w.ignored)).toBe(true);
+    });
+
+    it("ignores a warning until it gets worse, and keeps that in the file", () => {
+        // A gun out of reach of the core: one warning, of one module.
+        const core = { kind: "core", x: 0, y: 0, length: 2, width: 2 } as const;
+        const spine = { kind: "structure", x: -16, y: 0, length: 30, width: 2 } as const;
+        const gun = (y: number) => ({ kind: "turret", x: -30, y, length: 2, width: 2 }) as const;
+        const one = ship({ modules: [core, spine, gun(2)] });
+        const unreached = (w: DesignWarning): boolean => Object.keys(w.measures).some((kind) => kind.startsWith("outOfReach:"));
+        const reach = flagged(one).filter(unreached);
+        expect(reach.length).toBe(1);
+        const ignored = ignoring(one, reach, true);
+        expect(ignored.ignoredWarnings).toEqual({ "outOfReach:2": 1 });
+        expect(isIgnored(reach[0]!, ignored.ignoredWarnings)).toBe(true);
+        // Written to the ship's file and read back.
+        expect(parseBlueprint(serialiseBlueprint(ignored)).ignoredWarnings).toEqual({ "outOfReach:2": 1 });
+        // A second gun out of reach is warned of by itself; the first stays ignored.
+        const two = { ...ignored, modules: [...ignored.modules, gun(-2)] };
+        const both = flagged(two).filter(unreached);
+        expect(both.map((w) => isIgnored(w, two.ignoredWarnings))).toEqual([true, false]);
+        // No longer ignored, the design carries nothing for it.
+        expect(ignoring(ignored, reach, false).ignoredWarnings).toBeUndefined();
+    });
+
+    it("ignores each way a ship cannot push by itself, so a new one is warned of", () => {
+        const astern = flagged(DINKY).find((w) => "push:astern" in w.measures)!;
+        expect(Object.keys(astern.measures)).toEqual(["push:astern"]);
+        const ignored = ignoring(DINKY, [astern], true).ignoredWarnings;
+        expect(isIgnored(astern, ignored)).toBe(true);
+        expect(isIgnored({ text: "", measures: { ...astern.measures, "push:ahead": 0.2 } }, ignored)).toBe(false);
+    });
+
+    it("measures a turn by how far short it falls, so a slower one comes back", () => {
+        const quasar = flagged(QUASAR).find((w) => "turnLeft" in w.measures)!;
+        expect(quasar.measures["turnLeft"]).toBeGreaterThan(0);
+        expect(quasar.measures["turnLeft"]).toBeLessThan(1);
+        const none = flagged(ship({ modules: [core0] })).find((w) => "turnLeft" in w.measures)!;
+        expect(none.measures["turnLeft"]).toBe(1);
+        // Ignored at the Quasar's turn, one that cannot turn at all is still warned of.
+        expect(isIgnored(none, { turnLeft: quasar.measures["turnLeft"]!, turnRight: quasar.measures["turnRight"]! })).toBe(false);
+        expect(isIgnored(quasar, { turnLeft: 1, turnRight: 1 })).toBe(true);
     });
 });
 

@@ -42,7 +42,14 @@ describe("a carrier joining a fleet", () => {
         expect(same.designs["Laden"]!.hangar).toBeUndefined();
         const differ = addShip(addShip(emptyFleet("F"), CLIPPED, 50, 0), LADEN, 0, 0);
         expect(Object.keys(differ.designs["Laden"]!.hangar ?? {})).toEqual(["Dinky"]);
-        expect(hangarClashes(differ)).toEqual(["Laden carries a Dinky that is not the fleet's Dinky"]);
+        expect(hangarClashes(differ)).toEqual(["Laden carries its own Dinky, not the fleet's"]);
+    });
+
+    it("takes a fighter that differs only in the warnings it ignores as the fleet's own", () => {
+        const ignoring = { ...DINKY, ignoredWarnings: { "push:astern": 1 } };
+        const fleet = addShip(addShip(emptyFleet("F"), ignoring, 50, 0), LADEN, 0, 0);
+        expect(fleet.designs["Laden"]!.hangar).toBeUndefined();
+        expect(hangarClashes(fleet)).toEqual([]);
     });
 
     it("does so as a file is read, too", () => {

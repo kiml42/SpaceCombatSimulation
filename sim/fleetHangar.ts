@@ -49,7 +49,7 @@ export function fleetBlueprint(fleet: Fleet, name: string): Blueprint {
     return withFleetFighters(fleet.designs[name]!, fleet.designs);
 }
 
-/** Whether two blueprints say the same thing, their hangars' fighters in whatever order. */
+/** Whether two blueprints say the same thing, their hangars' fighters in whatever order, whatever warnings each ignores. */
 export function sameBlueprint(a: Blueprint, b: Blueprint): boolean {
     return canonical(a) === canonical(b);
 }
@@ -57,12 +57,17 @@ export function sameBlueprint(a: Blueprint, b: Blueprint): boolean {
 function canonical(blueprint: Blueprint): string {
     // Ids settled first: a copy written before placements had them is the same design given them.
     const raw = serialiseBlueprint(settleIds(blueprint));
-    const hangar = raw["hangar"] as Record<string, unknown> | undefined;
+    // What the editor was told not to warn of is no part of what the design is.
+    delete raw["ignoredWarnings"];
+    const hangar = raw["hangar"] as Record<string, Record<string, unknown>> | undefined;
     if (hangar !== undefined)
         raw["hangar"] = Object.fromEntries(
             Object.keys(hangar)
                 .sort()
-                .map((k) => [k, hangar[k]]),
+                .map((k) => {
+                    const { ignoredWarnings: _, ...fighter } = hangar[k]!;
+                    return [k, fighter];
+                }),
         );
     return JSON.stringify(raw);
 }
@@ -95,7 +100,7 @@ export function hangarClashes(fleet: Fleet): string[] {
     const out: string[] = [];
     for (const [name, blueprint] of Object.entries(fleet.designs)) {
         for (const fighter of Object.keys(blueprint.hangar ?? {})) {
-            if (fleet.designs[fighter] !== undefined) out.push(`${name} carries a ${fighter} that is not the fleet's ${fighter}`);
+            if (fleet.designs[fighter] !== undefined) out.push(`${name} carries its own ${fighter}, not the fleet's`);
         }
     }
     return out;
