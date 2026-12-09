@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import type { Browser, Page } from "playwright";
-import { launchChromium, shownPixels, withoutView, type Pixels } from "./launch.js";
+import { launchChromium, launchThrough, shownPixels, withoutView, type Pixels } from "./launch.js";
 import { assemblyKnob, ROTATE_ARM_PX } from "../../editor/handles.js";
 import { EditorDocument } from "../../editor/document.js";
 import { previewSnapshot } from "../../editor/preview.js";
@@ -92,9 +92,26 @@ async function openShip(p: Page, name: string): Promise<void> {
         },
         name,
     );
-    await p.selectOption("#ship", key);
+    await leaveFor(p, key);
     await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await p.keyboard.press("f");
+}
+
+/** Leave unsaved work behind, if the editor asks. */
+async function leaveIfAsked(p: Page): Promise<void> {
+    if ((await p.locator("#leaveUnsaved").count()) > 0) await p.click("#leaveUnsaved");
+}
+
+/** Pick a ship from the list by its key or label, leaving any unsaved work behind. */
+async function leaveFor(p: Page, ship: string): Promise<void> {
+    await p.selectOption("#ship", ship);
+    await leaveIfAsked(p);
+}
+
+/** Start a new ship, leaving any unsaved work behind. */
+async function newShip(p: Page): Promise<void> {
+    await p.click("#newShip");
+    await leaveIfAsked(p);
 }
 
 /** Add a module of a kind, opening Add a module first where it is folded below what is selected. */
@@ -495,7 +512,7 @@ describe("the editor in a browser", () => {
 
     it("offers a button for every kind of module, each adding one of that kind", () =>
         withoutView(page, async () => {
-            await page.click("#newShip");
+            await newShip(page);
             const kinds = [...MODULE_KINDS];
             const buttons = await page.$$eval("[data-add]", (found) => found.map((b) => (b as HTMLElement).dataset["add"]));
             expect([...buttons].sort()).toEqual([...kinds].sort());
@@ -507,7 +524,7 @@ describe("the editor in a browser", () => {
 
     it("says what a refit from the ship as it was opened would build, once it differs", () =>
         withoutView(page, async () => {
-            await page.click("#newShip");
+            await newShip(page);
             expect(await page.isVisible("#refitSection")).toBe(false);
             await addModule(page, "tank");
             expect(await page.isVisible("#refitSection")).toBe(true);
@@ -516,7 +533,7 @@ describe("the editor in a browser", () => {
 
     it("hides and shows the refit from the panel over the view, which has nothing to toggle until there is one", async () => {
         const picture = (): Promise<Pixels> => shownPicture(page);
-        await page.click("#newShip");
+        await newShip(page);
         expect(await page.isDisabled("#showRefit")).toBe(true);
         await addModule(page, "tank");
         expect(await page.isDisabled("#showRefit")).toBe(false);
@@ -532,7 +549,7 @@ describe("the editor in a browser", () => {
     });
 
     it("sets a pad out with a fighter, marking those too big for it", async () => {
-        await page.click("#newShip");
+        await newShip(page);
         await addModule(page, "pad");
         expect(await page.isVisible("#dockedRow")).toBe(true);
         const label = async (name: string): Promise<string> => (await page.textContent(`#propDocked option[value="${name}"]`)) ?? "";
@@ -561,7 +578,7 @@ describe("the editor in a browser", () => {
     });
 
     it("makes a new fighter on a pad, edits it for that pad, and goes back up to the ship", async () => {
-        await page.click("#newShip");
+        await newShip(page);
         const carrier = await page.inputValue("#shipName");
         await addModule(page, "pad");
         await page.selectOption("#propDocked", { label: "new fighter…" });
@@ -593,6 +610,7 @@ describe("the editor in a browser", () => {
                 await page.evaluate(() => (location.hash = "#/ship"));
                 await page.waitForSelector("#shipHelp[open]");
                 await page.click("#shipHelpTutorial");
+                await leaveIfAsked(page);
                 expect(await page.isVisible("#shipHelp")).toBe(false);
                 expect(await page.inputValue("#shipName")).toMatch(/^New ship/);
                 expect(await page.getAttribute("#shipTour", "data-step")).toBe("core");
@@ -620,7 +638,7 @@ describe("the editor in a browser", () => {
                 await page.click("#helpOpen");
                 expect(await page.isVisible("#shipHelp")).toBe(true);
                 await page.click("#shipHelpClose");
-                await page.click("#newShip");
+                await newShip(page);
             } finally {
                 // Marked seen again, so a failure here cannot leave the help over every later reload.
                 await page.evaluate(() => localStorage.setItem("scs2d.help.ship", "seen"));
@@ -629,7 +647,7 @@ describe("the editor in a browser", () => {
 
     it("marks a ship a fighter, which rules out turrets and thick modules", () =>
         withoutView(page, async () => {
-            await page.click("#newShip");
+            await newShip(page);
             await addModule(page, "structure");
             expect(await page.isDisabled("#propThick")).toBe(false);
             await page.check("#shipFighter");
@@ -649,7 +667,7 @@ describe("the editor in a browser", () => {
 
     it("offers a shell on a gun and not on a beam", () =>
         withoutView(page, async () => {
-            await page.click("#newShip");
+            await newShip(page);
             await addModule(page, "turret");
             // A shell's settings tune it, so they are under More settings.
             expect(await page.isVisible("#shellRow")).toBe(false);
@@ -669,7 +687,7 @@ describe("the editor in a browser", () => {
         }));
 
     it("lets an engine be thick only once its nozzle is wider than a deck", async () => {
-        await page.click("#newShip");
+        await newShip(page);
         await addModule(page, "engine");
         // The default is a deck wide, so already as deep as it is wide.
         expect(await page.isDisabled("#propThick")).toBe(true);
@@ -696,7 +714,7 @@ describe("the editor in a browser", () => {
             return warm;
         };
 
-        await page.click("#newShip");
+        await newShip(page);
         await addModule(page, "engine");
         expect(await page.inputValue("#propKind")).toBe("engine");
         // Facing aft along its bell, so it pushes the ship forward.
@@ -723,7 +741,7 @@ describe("the editor in a browser", () => {
 
     it("swaps a module for another kind, keeping the way it faces", () =>
         withoutView(page, async () => {
-            await page.click("#newShip");
+            await newShip(page);
             await addModule(page, "hullGun");
             expect(await page.inputValue("#propAngle")).toBe("0");
             await page.selectOption("#propKind", "engine");
@@ -1009,7 +1027,7 @@ describe("the editor in a browser", () => {
         // The step changes in jumps, so it can read the same twice mid-ease:
         // settled means unchanged for a whole second.
         const stepFitTo = async (ship: string): Promise<number> => {
-            await page.selectOption("#ship", ship);
+            await leaveFor(page, ship);
             const centre = await canvasCentre(page);
             await page.mouse.click(centre.x, centre.y);
             const step = async (): Promise<number> => Number(await page.getAttribute("#propLength", "step"));
@@ -1053,7 +1071,7 @@ describe("the editor in a browser", () => {
 
     it("shows a worked-out default and a per cent as round numbers, not a float's tail", () =>
         withoutView(page, async () => {
-            await page.click("#newShip");
+            await newShip(page);
             await addModule(page, "hullGun");
             // The traverse is worked out from the mount where the layout gives none, to a tenth of a degree.
             expect(await page.inputValue("#propTraverse")).toMatch(/^\d+(\.\d)?$/);
@@ -1087,7 +1105,7 @@ describe("the editor in a browser", () => {
             // A beam is worse for having several — the aperture is divided between
             // them and only one fires at a time — which is a reason to say what it
             // costs rather than a reason to hide the field.
-            await page.click("#newShip");
+            await newShip(page);
             await addModule(page, "beamTurret");
             expect(await page.inputValue("#propKind")).toBe("beamTurret");
             expect(await page.isHidden("#barrelsRow")).toBe(false);
@@ -1203,7 +1221,7 @@ describe("the editor in a browser", () => {
     });
 
     it("sizes a module about its middle when Shift is held", async () => {
-        await page.click("#newShip");
+        await newShip(page);
         await addModule(page, "structure");
         await page.keyboard.press("f");
         const centre = await canvasCentre(page);
@@ -1236,7 +1254,7 @@ describe("the editor in a browser", () => {
         // the middle of the canvas and its handles can be worked out rather than
         // aimed at. Pixels per metre is measured here rather than assumed, since it
         // comes from a fit that depends on the canvas size.
-        await page.click("#newShip");
+        await newShip(page);
         await addModule(page, "structure");
         await page.keyboard.press("f");
         const centre = await canvasCentre(page);
@@ -1328,7 +1346,7 @@ describe("the editor in a browser", () => {
     });
 
     it("turns a selected assembly by its knob, about its origin", async () => {
-        await page.click("#newShip");
+        await newShip(page);
         await addModule(page, "structure");
         const original = await page.inputValue("#propY");
         await page.click("#propDuplicate");
@@ -1425,7 +1443,7 @@ describe("the editor in a browser", () => {
     });
 
     it("sets a hull gun's barrel in calibres by dragging its muzzle", async () => {
-        await page.click("#newShip");
+        await newShip(page);
         await addModule(page, "hullGun");
         expect(Number(await page.inputValue("#propBarrelCalibres"))).toBe(10);
         expect(await page.textContent("#barrelCalibresFigures")).toMatch(/barrel\s*4 m/);
@@ -1515,6 +1533,34 @@ describe("the editor in a browser", () => {
         expect(await page.locator('#ship option[value="My ships/Corvette"]').count()).toBe(0);
     });
 
+    it("asks before another ship replaces unsaved work, and keeps it under its own name on Save and leave", async () => {
+        await openShip(page, "Corvette");
+        await newShip(page);
+        const name = await page.inputValue("#shipName");
+        const key = await page.inputValue("#ship");
+        await page.fill("#shipNotes", "keep me");
+        const asking = page.getByRole("dialog", { name: "Unsaved changes" });
+
+        // Cancelled, the work stays open as it was.
+        await page.selectOption("#ship", "Dinky");
+        await asking.getByRole("button", { name: "Cancel" }).click();
+        expect(await page.locator("#leaveUnsaved").count()).toBe(0);
+        expect(await page.inputValue("#ship")).toBe(key);
+        expect(await page.inputValue("#shipName")).toBe(name);
+        expect(await page.inputValue("#shipNotes")).toBe("keep me");
+
+        // Saved and left for a new ship, which takes a name of its own rather than the one just saved.
+        await page.click("#newShip");
+        await page.click("#saveAndLeave");
+        expect(await page.inputValue("#shipName")).toMatch(/^New ship/);
+        expect(await page.inputValue("#shipName")).not.toBe(name);
+        const saved = await page.evaluate((at) => localStorage.getItem(`scs2d.ship.${at}`), key);
+        expect(JSON.parse(saved!)).toMatchObject({ name, notes: "keep me" });
+
+        await page.evaluate((at) => localStorage.removeItem(`scs2d.ship.${at}`), key);
+        await page.reload();
+    });
+
     it("reopens the ship it had open after a reload, as it was saved", async () => {
         await openShip(page, "Dinky");
         expect(new URL(page.url()).hash).toBe("#/ship?open=Stock%2FDinky");
@@ -1585,7 +1631,7 @@ describe("the editor in a browser", () => {
             expect(await page.textContent("#problems")).toMatch(/would fly/);
         }));
 
-    it("warns of each module out of every core's reach, and flies the ship anyway", async () => {
+    it("warns of each module out of every core's reach, and asks before launching the ship anyway", async () => {
         // A gun 30 m down a spine from a core that reaches 15 m.
         await openWritten(page, "Far Gun", {
             formatVersion: 2,
@@ -1597,11 +1643,20 @@ describe("the editor in a browser", () => {
             ],
         });
         const panel = (await page.textContent("#problems")) ?? "";
-        expect(panel).toMatch(/would fly/);
-        // With no engines, it cannot hold a heading either.
-        expect(panel).toMatch(/2 warnings/);
+        // Never said to fly beside warnings that it cannot.
+        expect(panel).not.toMatch(/would fly/);
+        expect(panel).toMatch(/No problems stop it launching/);
+        // With no engines, it can neither push nor turn without the other.
+        expect(panel).toMatch(/3 warnings/);
         expect(panel).toMatch(/module 2 \(turret\) is out of every core's reach/);
-        expect(panel).toMatch(/cannot hold a heading/);
+        expect(panel).toMatch(/cannot push itself any way without turning/);
+        expect(panel).toMatch(/cannot turn at all without pushing itself/);
+        // Launching it asks first, and keeping on editing stays here.
+        await page.click("#battleLink");
+        expect(await page.textContent("#launchTitle")).toBe("Launch Far Gun with 3 warnings?");
+        await page.click("#launchKeepEditing");
+        expect(await page.isVisible("#launchDialog")).toBe(false);
+        expect(page.url()).toMatch(/#\/ship/);
         await openShip(page, "Torch");
         expect(await page.textContent("#problems")).not.toMatch(/out of every core's reach/);
     });
@@ -1820,7 +1875,7 @@ describe("the editor in a browser", () => {
                         });
                     }),
             );
-        await page.selectOption("#ship", "Dinky");
+        await leaveFor(page, "Dinky");
         // The Dinky first appears at the corvette's scale, and grows into frame.
         await oneFrame();
         const early = await hull();
@@ -1876,6 +1931,13 @@ describe("the editor in a browser", () => {
                 mimeType: "application/json",
                 buffer: Buffer.from(JSON.stringify(typo)),
             });
+            // The file is read before anything is asked.
+            await page.waitForFunction(
+                () =>
+                    document.getElementById("leaveUnsaved") !== null ||
+                    /Kept as written/.test(document.getElementById("problems")?.textContent ?? ""),
+            );
+            await leaveIfAsked(page);
             await page.waitForFunction(() => /Kept as written/.test(document.getElementById("problems")?.textContent ?? ""));
             const problems = (await page.textContent("#problems")) ?? "";
             expect(problems).toMatch(/colour/);
@@ -1888,7 +1950,7 @@ describe("the editor in a browser", () => {
 
     it("hands the ship being edited to a custom battle as a fleet of one, against an opponent", async () => {
         await openShip(page, "Corvette");
-        await page.click("#battleLink");
+        await launchThrough(page, "#battleLink");
         await page.waitForFunction(() => document.getElementById("custom")?.hidden === false);
         expect(await page.locator("#fleetSlots select option:checked").first().textContent()).toBe("Corvette (from the editor)");
         // Its last opponent if it has fought before, else a stock ship of its mass.

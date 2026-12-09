@@ -28,7 +28,9 @@ import {
     EngineLayout,
     isPressureFed,
 } from "../sim/index.js";
-import { CORVETTE, GUNSHIP, RAIL_CORVETTE, SALVAGER, SCAVENGER, TORCH } from "../scenarios/blueprints.js";
+import { CORVETTE, DINKY, GUNSHIP, RAIL_CORVETTE, SALVAGER, SCAVENGER, TORCH } from "../scenarios/blueprints.js";
+import { DINKY_PAIR } from "../scenarios/fleets.js";
+import { FleetDocument } from "../editor/fleetDocument.js";
 import { EditorDocument } from "../editor/document.js";
 import {
     addModule,
@@ -95,7 +97,19 @@ import {
     type Handle,
 } from "../editor/handles.js";
 import { doctrineBand, previewSnapshot } from "../editor/preview.js";
-import { designStats, envelopes, assemblyMass, headingCost, moduleReadout, pushAlong, roundsAboard, turnTime } from "../editor/stats.js";
+import {
+    designStats,
+    envelopes,
+    assemblyMass,
+    headingCost,
+    holdingTorque,
+    moduleReadout,
+    pushAlong,
+    roundsAboard,
+    swingTime,
+    turnTime,
+} from "../editor/stats.js";
+import { designWarnings, fleetLaunchWarnings } from "../editor/warnings.js";
 
 /**
  * The editor's half: what an edit does to a layout, and what the page reads
@@ -1080,6 +1094,65 @@ describe("the manoeuvring envelopes", () => {
         expect(envelope.free[1]).toBeGreaterThan(0);
         expect(envelope.holding[1]).toBe(0);
         expect(headingCost(envelope)).toBeCloseTo(1, 6);
+    });
+});
+
+describe("the handling warnings", () => {
+    const warnings = (blueprint: Blueprint): string[] => {
+        const design = new EditorDocument(blueprint).view.design!;
+        return designWarnings(design, envelopes(design));
+    };
+    // One engine forward of the centre of mass pushing to port, so every turn it gives pushes too.
+    const offset = { kind: "engine", x: 6, y: -4, angle: -math.HALF_PI, length: 2, width: 3 } as const;
+
+    it("turns without pushing only as hard as engines working against each other can", () => {
+        const one = new EditorDocument(ship({ modules: [hull, offset] })).view.design!;
+        expect(one.engineLayout.maxTorque(1)).toBeGreaterThan(0);
+        expect(holdingTorque(one, 1)).toBe(0);
+        // A second engine aft, pushing the other way: a couple, all torque and no push.
+        const couple = new EditorDocument(
+            ship({ modules: [hull, offset, { kind: "engine", x: -6, y: 4, angle: math.HALF_PI, length: 2, width: 3 }] }),
+        ).view.design!;
+        expect(holdingTorque(couple, 1)).toBeCloseTo(couple.engineLayout.support(0, 0, 1), 0);
+        expect(holdingTorque(couple, -1)).toBe(0);
+        // No more than the battle asks for: with every engine too near the centre to be worth turning with, none.
+        expect(couple.engineLayout.maxTorque(1, 2)).toBe(0);
+        expect(holdingTorque(couple, 1, 2)).toBe(0);
+        expect(swingTime(Math.PI, 0)).toBe(Infinity);
+        expect(swingTime(Math.PI, 2)).toBeCloseTo(Math.sqrt(Math.PI), 12);
+    });
+
+    it("says a ship with no engines can neither push nor turn", () => {
+        expect(warnings(ship({ modules: [{ kind: "core", x: 0, y: 0, length: 2, width: 2 }] }))).toEqual([
+            "it cannot push itself any way without turning, so it cannot move while it holds a heading",
+            "it cannot turn at all without pushing itself",
+        ]);
+    });
+
+    it("names the ways a ship cannot push, and the way it cannot turn, without the other", () => {
+        // Its one engine pushes only by turning it, and turns it only by pushing.
+        expect(warnings(ship({ modules: [hull, offset] }))).toEqual(
+            expect.arrayContaining([
+                "it cannot push itself any way without turning, so it cannot move while it holds a heading",
+                "it cannot turn at all without pushing itself",
+            ]),
+        );
+        // A gap in its push is not also counted as all its push given up to hold its heading.
+        expect(warnings(DINKY).some((w) => /100%/.test(w))).toBe(false);
+        expect(warnings(DINKY)[0]).toBe(
+            "it cannot push itself astern without turning, so it cannot move that way while it holds a heading",
+        );
+    });
+
+    it("leaves a ship that handles well alone", () => {
+        for (const blueprint of [CORVETTE, GUNSHIP, SCAVENGER]) expect(warnings(blueprint)).toEqual([]);
+    });
+
+    it("lists a fleet's warnings once a design, named by it", () => {
+        const view = new FleetDocument(DINKY_PAIR, () => null).view;
+        const said = fleetLaunchWarnings(view.ships, view.designs);
+        expect(said.length).toBe(warnings(DINKY).length);
+        expect(said.every((w) => w.startsWith("Dinky: "))).toBe(true);
     });
 });
 

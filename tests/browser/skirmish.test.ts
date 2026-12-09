@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import type { Browser, Page } from "playwright";
-import { launchChromium, withoutView } from "./launch.js";
+import { launchChromium, launchThrough, withoutView } from "./launch.js";
 import { shipFleet, type Blueprint } from "../../sim/index.js";
 import { BARE_CORE, CORVETTE, GUNSHIP } from "../../scenarios/blueprints.js";
 import { HISTORY_STORAGE_KEY } from "../../scenarios/history.js";
@@ -346,7 +346,7 @@ describe("the skirmish in a browser", () => {
             expect(await page.isVisible("#saveFleet")).toBe(true);
             expect(await page.locator("#newFleet").count()).toBe(0);
             await page.click("#resume");
-            await page.click("#backToSkirmish");
+            await launchThrough(page, "#backToSkirmish");
             await page.waitForURL(/#\/skirmish/);
             await page.waitForSelector("#round");
             expect(await page.textContent("#playerName")).toBe("Gunship");
@@ -376,7 +376,7 @@ describe("the skirmish in a browser", () => {
         expect(await page.textContent("#skirmishBudget")).toContain("metal");
         expect(await page.textContent("#skirmishBudget")).not.toContain("Enemy");
         await page.fill("#shipName", "Gunship Mk II");
-        await page.click("#backToFleet");
+        await launchThrough(page, "#backToFleet");
         await page.waitForURL(/index\.html#\/fleet\?skirmish=/);
         await page.waitForSelector("#fleetName");
         await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -422,7 +422,7 @@ describe("the skirmish in a browser", () => {
         await page.waitForSelector("#shipName");
         expect(await page.isVisible("#backToFleet")).toBe(true);
         await page.fill("#shipName", "Gunship Mk II");
-        await page.click("#backToSkirmish");
+        await launchThrough(page, "#backToSkirmish");
         await page.waitForURL(/#\/skirmish/);
         await page.waitForSelector("#editShip");
         expect(await page.getAttribute("#editShip", "title")).toContain("Gunship Mk II");
@@ -459,7 +459,7 @@ describe("the skirmish in a browser", () => {
         expect(await page.locator("#cardPick").count()).toBe(0);
         // Not yet told what a card is.
         await page.evaluate(() => localStorage.removeItem("scs2d.help.skirmishCard"));
-        await page.click("#backToSkirmish");
+        await launchThrough(page, "#backToSkirmish");
         await page.waitForSelector("#round");
         // Offered in place of Fight and Edit fleet, and opened only when asked for.
         expect(await page.locator("#earnedCard").count()).toBe(0);

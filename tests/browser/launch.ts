@@ -156,3 +156,32 @@ export async function withoutView<T>(page: Page, body: () => Promise<T>): Promis
         await page.keyboard.press("f");
     }
 }
+
+/** Click what launches a ship or fleet, saying Launch anyway if it is asked about warnings. */
+export async function launchThrough(page: Page, selector: string): Promise<void> {
+    // By route alone: the ship editor rewrites its own query a moment after an edit, without going anywhere.
+    const from = await page.evaluate(() => window.location.hash.split("?")[0]);
+    await page.click(selector);
+    // Either it has gone, or it is asking: the dialog opens a render after the click.
+    await page
+        .waitForFunction(
+            (start) => window.location.hash.split("?")[0] !== start || document.querySelector("#launchDialog[open]") !== null,
+            from,
+            { timeout: 10_000 },
+        )
+        .catch(() => {
+            throw new Error(`${selector} neither left ${from} nor asked about warnings`);
+        });
+    const anyway = page.locator("#launchAnyway");
+    const asked = await anyway.isVisible();
+    if (asked) await anyway.click();
+    await page
+        .waitForFunction((start) => window.location.hash.split("?")[0] !== start, from, { timeout: 10_000 })
+        .catch(async () => {
+            const [hash, dialog] = await page.evaluate(() => [
+                window.location.hash,
+                document.querySelector("#launchDialog")?.outerHTML.slice(0, 2000) ?? "no dialog",
+            ]);
+            throw new Error(`${selector} did not leave ${from}${asked ? " after Launch anyway" : ""}: at ${hash}, ${dialog}`);
+        });
+}

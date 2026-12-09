@@ -188,6 +188,14 @@ describe("the evolution route in a browser", () => {
         // first match is over and must then put it on.
         await page.selectOption("#mode", "battle");
         await page.click("#start");
+        // Paused, Resume is the thing to press, and Start asks before throwing the run away.
+        await page.click("#pause");
+        expect(await page.getAttribute("#pause", "data-variant")).toBe("primary");
+        expect(await page.getAttribute("#start", "data-variant")).toBe("plain");
+        await page.click("#start");
+        await page.getByRole("dialog", { name: "Start again?" }).getByRole("button", { name: "Cancel" }).click();
+        expect(await page.textContent("#state")).toBe("paused");
+        await page.click("#pause");
         // The frame loop is what advances the run, so a page that blocked would
         // fail here rather than merely being slow: `waitForFunction` is polled
         // through the same event loop the run is being sliced into.

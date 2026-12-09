@@ -50,7 +50,9 @@ import {
     type ShipModuleKind,
 } from "~/sim/index";
 import { Button, ToggleButton } from "~/ui/buttons/Button";
-import { PauseMenu, type MenuAction } from "~/features/menu/PauseMenu";
+import { LaunchDialog } from "~/ui/dialogs/LaunchDialog";
+import { designWarnings } from "~/editor/warnings";
+import { PauseMenu, type MenuAction, type PauseMenuHandle } from "~/features/menu/PauseMenu";
 import { useHelp } from "~/features/help/Help";
 import { Tour } from "~/features/help/Tour";
 import { SHIP_HELP_KEY, SHIP_HELP_LABEL, ShipHelp, shipTutorial, tutorialSuggests } from "./ShipHelp";
@@ -295,6 +297,7 @@ export function ShipPage() {
     const [adding, setAdding] = useState(false);
     // Whether the next edit continues the last: a drag or a held arrow key is one undo step, not hundreds.
     const gesture = useRef(false);
+    const menu = useRef<PauseMenuHandle>(null);
     const help = useHelp(SHIP_HELP_KEY);
     // The tutorial's step, while it runs.
     const [tour, setTour] = useState<number | null>(null);
@@ -411,7 +414,12 @@ export function ShipPage() {
 
     const entries = library.list();
     // Names are a category's own: a new ship or a copy goes under the player's.
-    const taken = (): string[] => entries.filter((entry) => entry.category === MY_SHIPS).map((entry) => entry.name);
+    // Read when called, so a name saved since this render, as by Save and leave, counts.
+    const taken = (): string[] =>
+        library
+            .list()
+            .filter((entry) => entry.category === MY_SHIPS)
+            .map((entry) => entry.name);
     const listed = entries.some((entry) => entry.key === key);
     const reserved = library.reserved();
     // What Revert goes back to: the saved copy, where the work differs from it.
@@ -429,6 +437,12 @@ export function ShipPage() {
         event.preventDefault();
         window.alert(`Fix the design first: ${broken}`);
         return true;
+    };
+    // Launched on with warnings only once asked: what is waiting on the answer.
+    const [launching, setLaunching] = useState<(() => void) | null>(null);
+    const launch = (go: () => void): void => {
+        if (designWarnings(doc.view.design, engine?.envelope() ?? null).length > 0) setLaunching(() => go);
+        else go();
     };
 
     const placement = doc.selections.length < 2 ? doc.selectedPlacement : null;
@@ -463,7 +477,7 @@ export function ShipPage() {
         gesture.current = false;
         refresh();
     };
-    const newShip = (): void => reopen(emptyBlueprint(unusedName("New ship", taken())));
+    const newShip = (): void => menu.current?.leave(() => reopen(emptyBlueprint(unusedName("New ship", taken()))));
     // On the undo stack, so undo brings the ship back and Save puts it in the library again.
     const deleteShip = (): void => {
         if (!window.confirm(`Delete the saved copy of ${name}?`)) return;
@@ -511,8 +525,11 @@ export function ShipPage() {
               ];
     // On a blank ship of its own; a fleet's design is the fleet's, so on that as it stands, its goals met so far ticked.
     const startTutorial = (): void => {
-        if (inFleet === null) reopen(emptyBlueprint(unusedName("New ship", taken())));
-        setTour(0);
+        if (inFleet !== null) return setTour(0);
+        menu.current?.leave(() => {
+            reopen(emptyBlueprint(unusedName("New ship", taken())));
+            setTour(0);
+        });
     };
     // In a skirmish, the first weapon unlocked where a turret is not.
     const tech = inFleet?.skirmish === undefined ? null : playerTech(inFleet.skirmish);
@@ -577,6 +594,7 @@ export function ShipPage() {
         <Main>
             <Bar>
                 <PauseMenu
+                    ref={menu}
                     title="Ship editor"
                     actions={actions}
                     keys={KEYS}
@@ -592,7 +610,7 @@ export function ShipPage() {
                         value={key}
                         onChange={(event) => {
                             const opened = fromLibrary(library, event.target.value);
-                            if (opened !== null) reopen(opened);
+                            if (opened !== null) menu.current?.leave(() => reopen(opened));
                         }}
                     >
                         {!listed && <option value={key}>{`${name} (unsaved)`}</option>}
@@ -639,7 +657,8 @@ export function ShipPage() {
                                 if (answer === null) return;
                                 imported = { ...imported, name: answer.trim() || imported.name };
                             }
-                            reopen(imported);
+                            const read = imported;
+                            menu.current?.leave(() => reopen(read));
                         });
                     }}
                 />
@@ -675,7 +694,7 @@ export function ShipPage() {
                         aria-disabled={broken !== undefined}
                         onClick={(event) => {
                             event.preventDefault();
-                            if (!refuseBroken(event)) void navigate(battleRoute(shipFleet(doc.blueprint), true));
+                            if (!refuseBroken(event)) launch(() => void navigate(battleRoute(shipFleet(doc.blueprint), true)));
                         }}
                     >
                         Test in Simulator
@@ -703,8 +722,10 @@ export function ShipPage() {
                             if (refuseBroken(event)) return;
                             const block = backBlock(skirmishNow, true);
                             if (block !== null) return window.alert(block);
-                            skirmishes.setSkirmish(skirmishNow);
-                            void navigate("/skirmish");
+                            launch(() => {
+                                skirmishes.setSkirmish(skirmishNow);
+                                void navigate("/skirmish");
+                            });
                         }}
                     >
                         Back to Skirmish
@@ -719,7 +740,12 @@ export function ShipPage() {
                         onClick={(event) => {
                             event.preventDefault();
                             if (!refuseBroken(event))
-                                void navigate(fleetRoute(backToFleet(inFleet.fleet, inFleet.design, doc.blueprint), inFleet.skirmish));
+                                launch(
+                                    () =>
+                                        void navigate(
+                                            fleetRoute(backToFleet(inFleet.fleet, inFleet.design, doc.blueprint), inFleet.skirmish),
+                                        ),
+                                );
                         }}
                     >
                         Back to fleet
@@ -958,6 +984,16 @@ export function ShipPage() {
                 </Panel>
             </Body>
             <ShipHelp open={help.open} onClose={help.close} onTutorial={startTutorial} skirmish={inFleet?.skirmish !== undefined} />
+            <LaunchDialog
+                open={launching !== null}
+                what={doc.blueprint.name}
+                warnings={launching === null ? [] : designWarnings(doc.view.design, engine?.envelope() ?? null)}
+                onKeepEditing={() => setLaunching(null)}
+                onLaunch={() => {
+                    setLaunching(null);
+                    launching?.();
+                }}
+            />
             {tourSteps !== null && <Tour id="shipTour" steps={tourSteps} at={tour!} onAt={setTour} onEnd={() => setTour(null)} />}
         </Main>
     );
