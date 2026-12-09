@@ -1,4 +1,5 @@
 import { styled } from "@linaria/react";
+import type { MouseEvent } from "react";
 import type { Library } from "~/editor/library";
 import type { MatchRecord } from "~/evolution/run";
 import { gridLabel, type ChampionGrid } from "~/evolution/yardstick";
@@ -128,6 +129,8 @@ export interface ResultsProps {
     readonly champion: string;
     /** The champions just saved, each opened in its editor from a link under the line. */
     readonly saved: readonly SavedChampion[];
+    /** A saved champion's link followed: the page may stop it, to ask first. */
+    readonly onOpen: (saved: SavedChampion, event: MouseEvent<HTMLAnchorElement>) => void;
     readonly hasChampion: boolean;
     readonly onSave: () => void;
     readonly onExport: () => void;
@@ -204,9 +207,9 @@ export function Results(props: ResultsProps) {
             <Fold k="whatitarrivedat" title="What it arrived at">
                 <Note id="championLine">{props.champion}</Note>
                 {props.saved.map((each) => (
-                    <Opens key={each.href}>
-                        <EditLink className="openSaved" href={each.href}>
-                            {` Open "${each.name}" in the ${each.fleet ? "fleet" : "ship"} editor`}
+                    <Opens key={each.route}>
+                        <EditLink className="openSaved" href={`#${each.route}`} onClick={(event) => props.onOpen(each, event)}>
+                            {`Open "${each.name}" in the ${each.fleet ? "fleet" : "ship"} editor`}
                         </EditLink>
                     </Opens>
                 ))}

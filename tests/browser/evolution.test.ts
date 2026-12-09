@@ -617,8 +617,12 @@ describe("the evolution route in a browser", () => {
 
     it("hands the best of it to the editor", async () => {
         await page.click("#saveChampion");
-        expect(await page.textContent("#championLine")).toMatch(/^Saved to the Library as a design, ".+"\.$/);
-        expect(await page.getAttribute("#results a.openSaved", "href")).toMatch(/^#\/ship\?open=/);
+        const said = /^Saved to the Library as a design, "(.+)"\.$/.exec((await page.textContent("#championLine")) ?? "");
+        expect(said).not.toBeNull();
+        // The link opens what was just saved, in the editor for it.
+        const href = await page.getAttribute("#results a.openSaved", "href");
+        expect(href).toMatch(/^#\/ship\?open=/);
+        expect(href).toContain(encodeURIComponent(said![1]!));
         const saved = await page.evaluate(() => Object.keys(window.localStorage).filter((key) => key.startsWith("scs2d.ship.")));
         expect(saved.length).toBeGreaterThan(0);
     });

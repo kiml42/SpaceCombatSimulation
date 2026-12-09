@@ -15,6 +15,7 @@ import {
     type MatchRecord,
 } from "~/evolution/run";
 import type { YardstickPoint } from "~/evolution/yardstick";
+import { unusedName } from "~/editor/library";
 import { teamColour } from "~/render/canvas2d";
 import type { Series } from "~/render/chart";
 import { shipColours } from "~/render/teams";
@@ -279,10 +280,17 @@ export function finalists(run: AnyRun | null): Finalist[] {
     return out;
 }
 
+// A record is never changed once made, so its fleet is counted once rather than parsed at every sample.
+const counted = new WeakMap<IndividualRecord, number>();
+
 /** What an individual fields, as the champion line says it: "one ship" or "a fleet of 5 ships". */
 export function fieldsText(individual: IndividualRecord): string {
     if (individual.fleet === undefined) return "one ship";
-    const ships = shipCount(individual);
+    let ships = counted.get(individual);
+    if (ships === undefined) {
+        ships = shipCount(individual);
+        counted.set(individual, ships);
+    }
     return `a fleet of ${ships === 1 ? "one ship" : `${ships} ships`}`;
 }
 
@@ -290,8 +298,17 @@ export function fieldsText(individual: IndividualRecord): string {
 export interface SavedChampion {
     readonly name: string;
     readonly fleet: boolean;
-    /** The editor's address, opening it. */
-    readonly href: string;
+    /** The editor's route, opening it. */
+    readonly route: string;
+}
+
+/**
+ * A name for a champion that nothing in the library, or the ship editor's draft, goes by,
+ * so saving it never overwrites another and opening it opens this one: "Dinky g4", else
+ * "Dinky g4 2", and so on, so the generation in it stays true.
+ */
+export function championName(wanted: string, taken: readonly string[]): string {
+    return taken.includes(wanted) ? unusedName(`${wanted} 2`, taken) : wanted;
 }
 
 /** What the page says once the champions are saved: under what names, and whether each is a design or a fleet. */
