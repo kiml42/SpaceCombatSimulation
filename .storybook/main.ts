@@ -2,12 +2,7 @@ import type { StorybookConfig } from "@storybook/react-vite";
 
 const config: StorybookConfig = {
     stories: ["../app/**/*.stories.tsx", "../ui/**/*.stories.tsx", "../features/**/*.stories.tsx"],
-    addons: [
-        "@storybook/addon-vitest",
-        "@storybook/addon-a11y",
-        "@storybook/addon-docs",
-        "storybook-addon-pseudo-states",
-    ],
+    addons: ["@storybook/addon-vitest", "@storybook/addon-a11y", "@storybook/addon-docs", "storybook-addon-pseudo-states"],
     framework: "@storybook/react-vite",
     core: { disableTelemetry: true },
     viteFinal(config) {
