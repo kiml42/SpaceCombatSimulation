@@ -213,10 +213,11 @@ describe("the skirmish in a browser", () => {
             expect(await page.isDisabled('[data-tech="core"]')).toBe(true);
             expect(await page.isChecked('[data-tech="hullGun"]')).toBe(true);
             expect(await page.isChecked('[data-tech="turret"]')).toBe(false);
+            expect(await page.isChecked('[data-tech="structure"]')).toBe(true);
             await page.check('[data-tech="turret"]');
-            // A turret needs structure, which comes with it.
             expect(await page.evaluate(() => JSON.parse(window.localStorage.getItem("scs2d.skirmish.tech")!))).toEqual([
                 "structure",
+                "tank",
                 "core",
                 "engine",
                 "turret",
