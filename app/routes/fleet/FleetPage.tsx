@@ -9,6 +9,8 @@ import { ANGLE_SNAP_DEGREES } from "~/editor/fleetCanvas";
 import { centreOf, FleetDocument, type FleetView } from "~/editor/fleetDocument";
 import { addShip, distinctDesign, emptyFleet, refreshDesign } from "~/editor/fleetEdit";
 import { battleRoute, designRoute, handedToFleet } from "~/editor/handoff";
+import { fleetLaunchWarnings } from "~/editor/warnings";
+import { LaunchDialog } from "~/ui/dialogs/LaunchDialog";
 import { emptyBlueprint, Library, nextName, SHIPS, unusedName } from "~/editor/library";
 import { snap } from "~/editor/edit";
 import type { KeyRow } from "~/host/keyHelp";
@@ -276,6 +278,13 @@ export function FleetPage() {
     const now: Skirmish | null = skirmish === null ? null : { ...skirmish, player: doc.fleet };
     const view = doc.view;
     const flies = view.faults.length === 0;
+    // Launched with warnings only once asked: what is waiting on the answer, and the warnings it was asked about.
+    const [launching, setLaunching] = useState<{ readonly go: () => void; readonly warnings: readonly string[] } | null>(null);
+    const launch = (go: () => void): void => {
+        const warnings = fleetLaunchWarnings(view.ships, view.designs);
+        if (warnings.length > 0) setLaunching({ go, warnings });
+        else go();
+    };
     // Kept as it is edited, in the address and as the skirmish under way, so a reload or the skirmish picks up where this left off.
     const remember = useEffectEvent(() => {
         if (now === null) return;
@@ -502,7 +511,7 @@ export function FleetPage() {
                         onClick={(event) => {
                             event.preventDefault();
                             if (!flies) return window.alert(`Fix the fleet first: ${view.faults[0]}`);
-                            void navigate(battleRoute(doc.fleet));
+                            launch(() => void navigate(battleRoute(doc.fleet)));
                         }}
                     >
                         Test in Simulator
@@ -521,8 +530,10 @@ export function FleetPage() {
                                 return;
                             }
                             event.preventDefault();
-                            skirmishes.setSkirmish(now);
-                            void navigate("/skirmish");
+                            launch(() => {
+                                skirmishes.setSkirmish(now);
+                                void navigate("/skirmish");
+                            });
                         }}
                     >
                         Back to Skirmish
@@ -530,6 +541,16 @@ export function FleetPage() {
                 )}
             </Bar>
             <FleetHelp open={help.open} onClose={help.close} skirmish={skirmish !== null} />
+            <LaunchDialog
+                open={launching !== null}
+                what="this fleet"
+                warnings={launching?.warnings ?? []}
+                onKeepEditing={() => setLaunching(null)}
+                onLaunch={() => {
+                    setLaunching(null);
+                    launching?.go();
+                }}
+            />
             <Body>
                 <FleetCanvas
                     doc={doc}

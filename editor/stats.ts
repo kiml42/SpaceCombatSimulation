@@ -227,6 +227,13 @@ export interface DesignStats {
      */
     turnAbout: number;
     /**
+     * Angular acceleration it can turn at each way without pushing itself anywhere, rad/s²:
+     * the turning counterpart of the holding envelope. Below `turnLeft` and `turnRight` where
+     * the engines that turn it also push it, and zero where every turn that way does.
+     */
+    holdingTurnLeft: number;
+    holdingTurnRight: number;
+    /**
      * Whether the layout can push both ways on both axes and turn both ways. A
      * ship without it cannot hold a heading while translating, which is a design
      * error worth finding at the drawing board rather than in a battle.
@@ -360,6 +367,8 @@ export function designStats(design: ShipDesign, envelope: Envelopes): DesignStat
         turnLeft: layout.maxTorque(1, usefulArm) / inertia,
         turnRight: layout.maxTorque(-1, usefulArm) / inertia,
         turnAbout: turnTime(math.PI, layout.maxTorque(1, usefulArm) / inertia, layout.maxTorque(-1, usefulArm) / inertia),
+        holdingTurnLeft: holdingTorque(design, 1) / inertia,
+        holdingTurnRight: holdingTorque(design, -1) / inertia,
         fullAuthority: layout.hasFullAuthority(),
         headingCost: headingCost(envelope),
         mainRounds: mainRounds(design),
@@ -831,6 +840,33 @@ function trimmer(design: ShipDesign, throttles = new Float64Array(design.engines
         }
         return 0;
     };
+}
+
+/**
+ * The most torque this design turns at in `sense` (+1 anticlockwise, −1 clockwise) with no
+ * net force, N·m — through the allocator the ship flies with, as `trimmer` measures pushes.
+ */
+export function holdingTorque(design: ShipDesign, sense: number): number {
+    const layout = design.engineLayout;
+    const dir = sense >= 0 ? 1 : -1;
+    const ceiling = layout.support(0, 0, dir);
+    if (!(ceiling > 0)) return 0;
+    const throttles = new Float64Array(design.engines.length);
+    const result = new Allocation();
+    for (let step = MAGNITUDE_STEPS; step > 0; step--) {
+        const torque = (dir * ceiling * step) / MAGNITUDE_STEPS;
+        layout.allocate(0, 0, torque, throttles, result, design.doctrine.approach.offAxisCost);
+        if (shortfall(0, 0, torque, result) < TOLERANCE) return Math.abs(torque);
+    }
+    return 0;
+}
+
+/**
+ * Seconds to turn `angle` from rest at `acceleration`, rad/s², without stopping at the end:
+ * how slow a ship is to turn one way, whatever it has to stop the turn.
+ */
+export function swingTime(angle: number, acceleration: number): number {
+    return acceleration > 0 ? Math.sqrt((2 * angle) / acceleration) : Infinity;
 }
 
 /**

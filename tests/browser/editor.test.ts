@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import type { Browser, Page } from "playwright";
-import { launchChromium, shownPixels, withoutView, type Pixels } from "./launch.js";
+import { launchChromium, launchThrough, shownPixels, withoutView, type Pixels } from "./launch.js";
 import { assemblyKnob, ROTATE_ARM_PX } from "../../editor/handles.js";
 import { EditorDocument } from "../../editor/document.js";
 import { previewSnapshot } from "../../editor/preview.js";
@@ -1585,7 +1585,7 @@ describe("the editor in a browser", () => {
             expect(await page.textContent("#problems")).toMatch(/would fly/);
         }));
 
-    it("warns of each module out of every core's reach, and flies the ship anyway", async () => {
+    it("warns of each module out of every core's reach, and asks before launching the ship anyway", async () => {
         // A gun 30 m down a spine from a core that reaches 15 m.
         await openWritten(page, "Far Gun", {
             formatVersion: 2,
@@ -1597,11 +1597,20 @@ describe("the editor in a browser", () => {
             ],
         });
         const panel = (await page.textContent("#problems")) ?? "";
-        expect(panel).toMatch(/would fly/);
-        // With no engines, it cannot hold a heading either.
-        expect(panel).toMatch(/2 warnings/);
+        // Never said to fly beside warnings that it cannot.
+        expect(panel).not.toMatch(/would fly/);
+        expect(panel).toMatch(/No problems stop it launching/);
+        // With no engines, it can neither push nor turn without the other.
+        expect(panel).toMatch(/3 warnings/);
         expect(panel).toMatch(/module 2 \(turret\) is out of every core's reach/);
-        expect(panel).toMatch(/cannot hold a heading/);
+        expect(panel).toMatch(/cannot push itself any way without turning/);
+        expect(panel).toMatch(/cannot turn at all without pushing itself/);
+        // Launching it asks first, and keeping on editing stays here.
+        await page.click("#battleLink");
+        expect(await page.textContent("#launchTitle")).toBe("Launch Far Gun with 3 warnings?");
+        await page.click("#launchKeepEditing");
+        expect(await page.isVisible("#launchDialog")).toBe(false);
+        expect(page.url()).toMatch(/#\/ship/);
         await openShip(page, "Torch");
         expect(await page.textContent("#problems")).not.toMatch(/out of every core's reach/);
     });
@@ -1888,7 +1897,7 @@ describe("the editor in a browser", () => {
 
     it("hands the ship being edited to a custom battle as a fleet of one, against an opponent", async () => {
         await openShip(page, "Corvette");
-        await page.click("#battleLink");
+        await launchThrough(page, "#battleLink");
         await page.waitForFunction(() => document.getElementById("custom")?.hidden === false);
         expect(await page.locator("#fleetSlots select option:checked").first().textContent()).toBe("Corvette (from the editor)");
         // Its last opponent if it has fought before, else a stock ship of its mass.

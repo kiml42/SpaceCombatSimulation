@@ -50,6 +50,8 @@ import {
     type ShipModuleKind,
 } from "~/sim/index";
 import { Button, ToggleButton } from "~/ui/buttons/Button";
+import { LaunchDialog } from "~/ui/dialogs/LaunchDialog";
+import { designWarnings } from "~/editor/warnings";
 import { PauseMenu, type MenuAction } from "~/features/menu/PauseMenu";
 import { useHelp } from "~/features/help/Help";
 import { Tour } from "~/features/help/Tour";
@@ -430,6 +432,12 @@ export function ShipPage() {
         window.alert(`Fix the design first: ${broken}`);
         return true;
     };
+    // Launched on with warnings only once asked: what is waiting on the answer.
+    const [launching, setLaunching] = useState<(() => void) | null>(null);
+    const launch = (go: () => void): void => {
+        if (designWarnings(doc.view.design, engine?.envelope() ?? null).length > 0) setLaunching(() => go);
+        else go();
+    };
 
     const placement = doc.selections.length < 2 ? doc.selectedPlacement : null;
     const into = doc.selectedAssemblyPath();
@@ -675,7 +683,7 @@ export function ShipPage() {
                         aria-disabled={broken !== undefined}
                         onClick={(event) => {
                             event.preventDefault();
-                            if (!refuseBroken(event)) void navigate(battleRoute(shipFleet(doc.blueprint), true));
+                            if (!refuseBroken(event)) launch(() => void navigate(battleRoute(shipFleet(doc.blueprint), true)));
                         }}
                     >
                         Test in Simulator
@@ -703,8 +711,10 @@ export function ShipPage() {
                             if (refuseBroken(event)) return;
                             const block = backBlock(skirmishNow, true);
                             if (block !== null) return window.alert(block);
-                            skirmishes.setSkirmish(skirmishNow);
-                            void navigate("/skirmish");
+                            launch(() => {
+                                skirmishes.setSkirmish(skirmishNow);
+                                void navigate("/skirmish");
+                            });
                         }}
                     >
                         Back to Skirmish
@@ -719,7 +729,12 @@ export function ShipPage() {
                         onClick={(event) => {
                             event.preventDefault();
                             if (!refuseBroken(event))
-                                void navigate(fleetRoute(backToFleet(inFleet.fleet, inFleet.design, doc.blueprint), inFleet.skirmish));
+                                launch(
+                                    () =>
+                                        void navigate(
+                                            fleetRoute(backToFleet(inFleet.fleet, inFleet.design, doc.blueprint), inFleet.skirmish),
+                                        ),
+                                );
                         }}
                     >
                         Back to fleet
@@ -958,6 +973,16 @@ export function ShipPage() {
                 </Panel>
             </Body>
             <ShipHelp open={help.open} onClose={help.close} onTutorial={startTutorial} />
+            <LaunchDialog
+                open={launching !== null}
+                what={doc.blueprint.name}
+                warnings={launching === null ? [] : designWarnings(doc.view.design, engine?.envelope() ?? null)}
+                onKeepEditing={() => setLaunching(null)}
+                onLaunch={() => {
+                    setLaunching(null);
+                    launching?.();
+                }}
+            />
             {tourSteps !== null && <Tour id="shipTour" steps={tourSteps} at={tour!} onAt={setTour} onEnd={() => setTour(null)} />}
         </Main>
     );

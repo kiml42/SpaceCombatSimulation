@@ -156,3 +156,10 @@ export async function withoutView<T>(page: Page, body: () => Promise<T>): Promis
         await page.keyboard.press("f");
     }
 }
+
+/** Click what launches a ship or fleet, saying Launch anyway if it is asked about warnings. */
+export async function launchThrough(page: Page, selector: string): Promise<void> {
+    await page.click(selector);
+    const anyway = page.locator("#launchAnyway");
+    if (await anyway.isVisible()) await anyway.click();
+}

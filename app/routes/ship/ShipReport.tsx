@@ -3,7 +3,8 @@ import type { EditorDocument } from "~/editor/document";
 import { buildTime, designStats, megajoules, megawatts, type Envelopes } from "~/editor/stats";
 import { inReachDesign, moduleOutline, radiansToDegrees, type Fleet, type ShipDesign } from "~/sim/index";
 import { outlook } from "~/editor/outlook";
-import { numbers, reachWarnings } from "./shipFields";
+import { designWarnings } from "~/editor/warnings";
+import { numbers } from "./shipFields";
 
 export const Figures = styled.table`
     width: 100%;
@@ -70,9 +71,6 @@ const None = styled.p`
     margin: 0;
     color: var(--colour-muted);
 `;
-
-/** Above this share of its push given up to stop it spinning, a layout's balance is worth a warning. */
-const HEADING_COST_WARNING = 0.25;
 
 /** How long and wide the hull is along its bow and across it, metres. */
 function extent(design: ShipDesign): { length: number; width: number } {
@@ -199,28 +197,18 @@ export function ShipStats({
     );
 }
 
-/** What flies but flies badly: no way to hold a heading, or a balance that costs much of its push. */
-function handlingWarnings(design: ShipDesign | null, envelope: Envelopes | null): string[] {
-    if (design === null || envelope === null) return [];
-    const s = designStats(inReachDesign(design), envelope);
-    const out: string[] = [];
-    if (!s.fullAuthority) out.push("its engines cannot push and turn it every way, so it cannot hold a heading while it moves");
-    if (s.headingCost > HEADING_COST_WARNING) {
-        out.push(
-            `its thrust is off its centre of mass: pushing some ways it gives up to ${numbers(s.headingCost * 100, 0)}% of its push to hold its heading`,
-        );
-    }
-    return out;
-}
-
 /** What is wrong with the layout, listed rather than refused; what flies but does nothing; and what a file carried that nothing reads. */
 export function ShipProblems({ doc, envelope }: { readonly doc: EditorDocument; readonly envelope: Envelopes | null }) {
     const { problems, warnings, design } = doc.view;
-    const reach = [...reachWarnings(design), ...handlingWarnings(design, envelope)];
+    const reach = designWarnings(design, envelope);
     return (
         <div id="problems">
             {problems.length === 0 ? (
-                <Ok>No problems — this layout would fly.</Ok>
+                reach.length === 0 ? (
+                    <Ok>No problems — this layout would fly.</Ok>
+                ) : (
+                    <None>No problems stop it launching, but it has warnings.</None>
+                )
             ) : (
                 <Warn>
                     <p>{`${problems.length} problem${problems.length > 1 ? "s" : ""}`}</p>
