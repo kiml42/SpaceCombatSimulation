@@ -309,7 +309,9 @@ describe("the fleet editor in a browser", () => {
         await core.click();
         expect(await core.getAttribute("data-variant")).toBe("plain");
         await launchThrough(page, "#backToFleet");
-        await page.waitForURL(/index\.html#\/fleet\?fleet=/);
+        await page.waitForURL(/index\.html#\/fleet\?fleet=/).catch(() => {
+            throw new Error(`Back to fleet went to ${page.url().slice(0, 300)}`);
+        });
         await page.locator('#designList a[data-design="Ship 1"]').waitFor();
         expect(await page.locator("#canvasHint").count()).toBe(0);
         // Another of a design, from its row, beside the first.
