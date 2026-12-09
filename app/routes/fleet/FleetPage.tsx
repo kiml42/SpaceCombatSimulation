@@ -1,5 +1,5 @@
 import { styled } from "@linaria/react";
-import { useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useLibrary } from "~/features/storage/useLibrary";
 import { useSkirmish } from "~/features/skirmish/SkirmishProvider";
@@ -281,6 +281,10 @@ export function FleetPage() {
     // Launched with warnings its designs do not ignore only once asked: what is waiting on the answer, and what it asked about.
     const [launching, setLaunching] = useState<{ readonly to: "simulator" | "skirmish"; readonly asked: readonly string[] } | null>(null);
     const launchWarnings = () => fleetLaunchWarnings(view.ships, view.designs, doc.fleet.designs);
+    const asking = launching !== null;
+    // An envelope sweep a design: only while the dialog is open, and once a change, not once a render.
+    const fleetDesigns = doc.fleet.designs;
+    const shown = useMemo(() => (asking ? fleetLaunchWarnings(view.ships, view.designs, fleetDesigns) : []), [asking, view, fleetDesigns]);
     const keyOf = (flagged: FleetWarning): string => `${flagged.design}: ${flagged.warning.text}`;
     // Built each render, so a launch answered in the dialog takes what was ignored there with it.
     const launches = {
@@ -299,7 +303,7 @@ export function FleetPage() {
     // Each design's own copy in the fleet keeps what it ignores.
     const ignoreWarnings = (keys: readonly string[], ignore: boolean): void => {
         const designs = { ...doc.fleet.designs };
-        const all = launchWarnings();
+        const all = shown;
         for (const name of Object.keys(designs)) {
             const chosen = all.filter((flagged) => flagged.design === name && keys.includes(keyOf(flagged)));
             if (chosen.length > 0)
@@ -570,7 +574,7 @@ export function FleetPage() {
                 warnings={
                     launching === null
                         ? []
-                        : launchWarnings()
+                        : shown
                               .filter((flagged) => launching.asked.includes(keyOf(flagged)))
                               .map((flagged) => ({ key: keyOf(flagged), text: keyOf(flagged), ignored: flagged.ignored }))
                 }
