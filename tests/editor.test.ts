@@ -1115,6 +1115,9 @@ describe("the handling warnings", () => {
         ).view.design!;
         expect(holdingTorque(couple, 1)).toBeCloseTo(couple.engineLayout.support(0, 0, 1), 0);
         expect(holdingTorque(couple, -1)).toBe(0);
+        // No more than the battle asks for: with every engine too near the centre to be worth turning with, none.
+        expect(couple.engineLayout.maxTorque(1, 2)).toBe(0);
+        expect(holdingTorque(couple, 1, 2)).toBe(0);
         expect(swingTime(Math.PI, 0)).toBe(Infinity);
         expect(swingTime(Math.PI, 2)).toBeCloseTo(Math.sqrt(Math.PI), 12);
     });

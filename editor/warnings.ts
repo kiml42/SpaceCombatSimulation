@@ -12,8 +12,7 @@ const HEADING_COST_WARNING = 0.25;
 /**
  * Seconds per √metre of radius a ship may take to swing 180° from rest on the turn it has without
  * pushing itself, before it is slow. By √radius because a ship built alike but bigger turns slower
- * as √size; 10 lets every stock warship through, 1 km ones included, and catches a ship whose
- * turn that way needs most of its push to be cancelled.
+ * as √size.
  */
 const SWING_PER_ROOT_METRE = 10;
 
@@ -73,7 +72,11 @@ export function handlingWarnings(design: ShipDesign | null, envelope: Envelopes 
 
     const blocked = new Set<number>();
     for (let i = 0; i < envelope.samples; i++) {
-        if (!(envelope.holding[i]! > 0)) blocked.add(Math.round((i * WAYS.length) / envelope.samples) % WAYS.length);
+        if (envelope.holding[i]! > 0) continue;
+        // Halfway between two ways is named as both, so a gap reads the same either side of the bow.
+        const at = (i * WAYS.length) / envelope.samples;
+        blocked.add(Math.floor(at + 0.5) % WAYS.length);
+        if (at % 1 === 0.5) blocked.add(Math.floor(at) % WAYS.length);
     }
     if (blocked.size === WAYS.length) {
         out.push("it cannot push itself any way without turning, so it cannot move while it holds a heading");
@@ -94,8 +97,8 @@ export function handlingWarnings(design: ShipDesign | null, envelope: Envelopes 
     if (slow(left) && slow(right) && turn("", left) === turn("", right))
         out.push(turn(Number.isFinite(left) ? "either way" : "at all", left));
     else {
-        if (slow(left)) out.push(turn("left", left));
-        if (slow(right)) out.push(turn("right", right));
+        if (slow(left)) out.push(turn("to port", left));
+        if (slow(right)) out.push(turn("to starboard", right));
     }
 
     // Where it can push at all: a way it cannot is warned of above, not as everything given up.
