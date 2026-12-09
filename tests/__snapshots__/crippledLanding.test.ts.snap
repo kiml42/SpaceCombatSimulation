@@ -1,0 +1,229 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Crippled Landing > Carrier, no front [2, 3, 6, 8, 9, 10] 1`] = `
+{
+  "bumps": 0,
+  "crashes": 0,
+  "crippledCrashes": 0,
+  "landed": {
+    "0": "31.53 s",
+    "1": "26.47 s",
+    "2": "26.72 s",
+    "3": "27.12 s",
+    "4": "35.68 s",
+    "5": "34.02 s",
+    "6": "49.12 s",
+    "7": "27.83 s",
+  },
+  "rams": 0,
+}
+`;
+
+exports[`Crippled Landing > Dinky,  anticlockwise only [2, 7, 8] 1`] = `
+{
+  "bumps": 0,
+  "crashes": 0,
+  "crippledCrashes": 0,
+  "landed": {
+    "0": "48.07 s",
+    "1": "48.65 s",
+    "2": "49.17 s",
+    "3": "49.25 s",
+    "4": "47.65 s",
+    "5": "48.65 s",
+    "6": "49.70 s",
+    "7": "47.40 s",
+  },
+  "rams": 0,
+}
+`;
+
+exports[`Crippled Landing > Dinky,  clockwise only [1, 2, 9] 1`] = `
+{
+  "bumps": 0,
+  "crashes": 0,
+  "crippledCrashes": 0,
+  "landed": {
+    "0": "51.92 s",
+    "1": "49.93 s",
+    "2": "49.50 s",
+    "3": "49.27 s",
+    "4": "49.88 s",
+    "5": "49.88 s",
+    "6": "50.03 s",
+    "7": "50.87 s",
+  },
+  "rams": 0,
+}
+`;
+
+exports[`Crippled Landing > Dinky, no front [2, 3, 6, 8, 9, 10] 1`] = `
+{
+  "bumps": 0,
+  "crashes": 0,
+  "crippledCrashes": 0,
+  "landed": {
+    "0": "23.53 s",
+    "1": "21.12 s",
+    "2": "23.40 s",
+    "3": "22.87 s",
+    "4": "23.73 s",
+    "5": "22.83 s",
+    "6": "23.50 s",
+    "7": "21.20 s",
+  },
+  "rams": 0,
+}
+`;
+
+exports[`Crippled Landing > Raider,  one way, spins [1, 4, 10] 1`] = `
+{
+  "bumps": 0,
+  "crashes": 0,
+  "crippledCrashes": 0,
+  "landed": {
+    "0": "198.02 s",
+    "1": "149.12 s",
+    "2": "136.93 s",
+    "3": "130.52 s",
+    "4": "131.07 s",
+    "5": "131.23 s",
+    "6": "133.72 s",
+    "7": "131.32 s",
+  },
+  "rams": 0,
+}
+`;
+
+exports[`Crippled Landing > Raider,  one way, spins [4, 7, 10] 1`] = `
+{
+  "bumps": 0,
+  "crashes": 0,
+  "crippledCrashes": 0,
+  "landed": {
+    "0": "192.90 s",
+    "1": "141.92 s",
+    "2": "139.65 s",
+    "3": "140.35 s",
+    "4": "139.20 s",
+    "5": "137.33 s",
+    "6": "136.88 s",
+    "7": "134.37 s",
+  },
+  "rams": 0,
+}
+`;
+
+exports[`Crippled Landing > Raider, no main [2, 4] 1`] = `
+{
+  "bumps": 0,
+  "crashes": 0,
+  "crippledCrashes": 0,
+  "landed": {
+    "0": "190.73 s",
+    "1": "139.83 s",
+    "2": "139.65 s",
+    "3": "190.37 s",
+    "4": "158.98 s",
+    "5": "97.82 s",
+    "6": "not by 300 s",
+    "7": "124.27 s",
+  },
+  "rams": 0,
+}
+`;
+
+exports[`Crippled Landing > Raider, no main [4] 1`] = `
+{
+  "bumps": 0,
+  "crashes": 0,
+  "crippledCrashes": 0,
+  "landed": {
+    "0": "52.65 s",
+    "1": "52.97 s",
+    "2": "66.67 s",
+    "3": "54.20 s",
+    "4": "75.48 s",
+    "5": "73.98 s",
+    "6": "53.05 s",
+    "7": "52.73 s",
+  },
+  "rams": 0,
+}
+`;
+
+exports[`Crippled Landing > Raider, one turn far weaker [1, 8] 1`] = `
+{
+  "bumps": 0,
+  "crashes": 0,
+  "crippledCrashes": 0,
+  "landed": {
+    "0": "52.93 s",
+    "1": "51.18 s",
+    "2": "49.52 s",
+    "3": "47.15 s",
+    "4": "49.80 s",
+    "5": "49.83 s",
+    "6": "51.17 s",
+    "7": "50.22 s",
+  },
+  "rams": 0,
+}
+`;
+
+exports[`Crippled Landing > Raider, one turn far weaker [3, 7] 1`] = `
+{
+  "bumps": 0,
+  "crashes": 0,
+  "crippledCrashes": 0,
+  "landed": {
+    "0": "50.47 s",
+    "1": "52.23 s",
+    "2": "47.08 s",
+    "3": "46.05 s",
+    "4": "46.78 s",
+    "5": "47.40 s",
+    "6": "46.20 s",
+    "7": "48.05 s",
+  },
+  "rams": 0,
+}
+`;
+
+exports[`Crippled Landing > Raider, pushes turn it [4, 6] 1`] = `
+{
+  "bumps": 0,
+  "crashes": 0,
+  "crippledCrashes": 0,
+  "landed": {
+    "0": "93.27 s",
+    "1": "92.92 s",
+    "2": "95.35 s",
+    "3": "95.80 s",
+    "4": "95.55 s",
+    "5": "95.12 s",
+    "6": "94.53 s",
+    "7": "93.62 s",
+  },
+  "rams": 0,
+}
+`;
+
+exports[`Crippled Landing > Raider, pushes turn it [4, 8, 10] 1`] = `
+{
+  "bumps": 0,
+  "crashes": 0,
+  "crippledCrashes": 0,
+  "landed": {
+    "0": "94.80 s",
+    "1": "95.25 s",
+    "2": "96.30 s",
+    "3": "97.05 s",
+    "4": "97.17 s",
+    "5": "97.63 s",
+    "6": "96.22 s",
+    "7": "96.30 s",
+  },
+  "rams": 0,
+}
+`;
