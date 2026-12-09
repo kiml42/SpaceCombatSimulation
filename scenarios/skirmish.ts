@@ -30,9 +30,9 @@ import { repairFleet } from "../sim/repair.js";
 import { firstLivery, liveryRng, STOCK_BASES } from "../sim/liveryDrift.js";
 import { cardById, drawHand, offerable, unlockedBy, withCards, type Limits } from "../skirmish/cards.js";
 import { fleetKinds, isTech, joined, KIND_NAMES, lockedIn } from "../skirmish/techTree.js";
-import { fleetId } from "./history.js";
+import { fleetId, type History } from "./history.js";
 import { arriveAt, destinationById, offerDestinations } from "../skirmish/destinations.js";
-import { lineName } from "../skirmish/lineage.js";
+import { enemyTitle, lineName } from "../skirmish/lineage.js";
 import type { Lighting } from "./lights.js";
 
 /**
@@ -258,6 +258,16 @@ export function newSkirmish(
         ...(settings === undefined ? {} : { settings }),
         ...(tech === undefined ? {} : { tech: [...tech], enemyTech: fleetKinds(enemy) }),
     };
+}
+
+/** The name of the enemy's line: the skirmish's own, or for one begun before lines had names, drawn from its first match's seed. */
+export function lineOf(skirmish: Skirmish, history: History): string {
+    return skirmish.line ?? lineName(history.rows[0]?.seed ?? skirmish.seed);
+}
+
+/** What every panel calls the enemy: its line's `version`th, as "Hesper III"; the latest where not given. */
+export function enemyTitleOf(skirmish: Skirmish, history: History, version: number = history.enemyVersion): string {
+    return enemyTitle(lineOf(skirmish, history), version);
 }
 
 /** The module kinds the player may build with: what they started with and what their cards unlock; null for every kind. */

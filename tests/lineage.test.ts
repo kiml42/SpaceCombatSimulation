@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { enemyTitle, lineName, roman } from "../skirmish/lineage.js";
-import { newSkirmish, parseSkirmish, serialiseSkirmish } from "../scenarios/skirmish.js";
+import { enemyTitleOf, lineOf, newSkirmish, parseSkirmish, serialiseSkirmish } from "../scenarios/skirmish.js";
+import { EMPTY_HISTORY } from "../scenarios/history.js";
 import { shipFleet } from "../sim/index.js";
 import { CORVETTE, GUNSHIP } from "../scenarios/blueprints.js";
 
@@ -21,5 +22,18 @@ describe("the skirmish enemy's line", () => {
         const skirmish = newSkirmish(shipFleet(GUNSHIP), shipFleet(CORVETTE), 777);
         expect(skirmish.line).toBe(lineName(777));
         expect(parseSkirmish(serialiseSkirmish(skirmish)).line).toBe(skirmish.line);
+    });
+
+    it("names the enemy one way wherever it is named, the line's latest unless another is asked for", () => {
+        const skirmish = newSkirmish(shipFleet(GUNSHIP), shipFleet(CORVETTE), 777);
+        const history = { ...EMPTY_HISTORY, enemyVersion: 3 };
+        expect(enemyTitleOf(skirmish, history)).toBe(enemyTitle(lineName(777), 3));
+        expect(enemyTitleOf(skirmish, history, 4)).toBe(enemyTitle(lineName(777), 4));
+    });
+
+    it("draws a line for a skirmish begun before lines had names from its first match, not its round's seed", () => {
+        const { line: _line, ...older } = { ...newSkirmish(shipFleet(GUNSHIP), shipFleet(CORVETTE), 777), seed: 999 };
+        const first = { seed: 777 } as (typeof EMPTY_HISTORY.rows)[number];
+        expect(lineOf(older, { ...EMPTY_HISTORY, rows: [first, { ...first, seed: 999 }] })).toBe(lineName(777));
     });
 });
