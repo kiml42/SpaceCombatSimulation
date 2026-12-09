@@ -7,7 +7,6 @@ const config: StorybookConfig = {
         "@storybook/addon-a11y",
         "@storybook/addon-docs",
         "storybook-addon-pseudo-states",
-        "storybook-design-token",
     ],
     framework: "@storybook/react-vite",
     core: { disableTelemetry: true },
