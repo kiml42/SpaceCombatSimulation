@@ -41,7 +41,7 @@ const KEYS: readonly KeyRow[] = [
     { keys: "F", does: "Fit the fleet in view" },
     { keys: "A", does: "Cycle the arcs drawn" },
     { keys: "Delete or Backspace", does: "Remove what is selected" },
-    { keys: "Escape", does: "Close the Add saved ship list, or select nothing" },
+    { keys: "Escape", does: "Close the Add saved ship menu, or select nothing" },
     { keys: "Ctrl+Z, Ctrl+Shift+Z", does: "Undo, redo" },
 ];
 
