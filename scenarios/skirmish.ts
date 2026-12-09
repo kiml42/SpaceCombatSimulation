@@ -260,14 +260,29 @@ export function newSkirmish(
     };
 }
 
-/** The name of the enemy's line: the skirmish's own, or for one begun before lines had names, drawn from its first match's seed. */
+/**
+ * The name of the enemy's line: the skirmish's own, or for one begun before
+ * lines had names, drawn from its first match's seed, or with no matches kept,
+ * its round's. `withLine` keeps what is drawn, so it does not change.
+ */
 export function lineOf(skirmish: Skirmish, history: History): string {
     return skirmish.line ?? lineName(history.rows[0]?.seed ?? skirmish.seed);
 }
 
-/** What every panel calls the enemy: its line's `version`th, as "Hesper III"; the latest where not given. */
+/** The skirmish with its line named, drawn as `lineOf` draws it where it has none. */
+export function withLine(skirmish: Skirmish, history: History): Skirmish {
+    return skirmish.line === undefined ? { ...skirmish, line: lineOf(skirmish, history) } : skirmish;
+}
+
+/**
+ * What every panel calls the enemy: its line's `version`th, as "Hesper III";
+ * the latest where not given. Just the line's name where the history is not
+ * this skirmish's from its start (lost, or a file without one), since its
+ * count of versions starts again.
+ */
 export function enemyTitleOf(skirmish: Skirmish, history: History, version: number = history.enemyVersion): string {
-    return enemyTitle(lineOf(skirmish, history), version);
+    const line = lineOf(skirmish, history);
+    return history.rows.length === 0 && skirmish.round > 1 ? line : enemyTitle(line, version);
 }
 
 /** The module kinds the player may build with: what they started with and what their cards unlock; null for every kind. */

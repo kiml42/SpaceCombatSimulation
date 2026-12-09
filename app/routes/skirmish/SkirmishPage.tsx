@@ -518,6 +518,8 @@ export function SkirmishPage() {
         );
         return note === undefined ? title : `${title}, ${note}`;
     })();
+    // The budget's enemy column is the skirmish's enemy, whichever match is watched again.
+    const budgetEnemyName = skirmish === null || typeof shownEnemy.version !== "number" ? enemyName : enemyTitleOf(skirmish, history);
     // Not over the enemy's answer to a round won, which is shown as a loss too.
     const lossHelp = useHelp(SKIRMISH_LOSS_HELP_KEY, {
         enabled: told && outcome.kind === "lost" && skirmish?.won === undefined,
@@ -1308,7 +1310,7 @@ export function SkirmishPage() {
                             <BudgetTable
                                 id="budget"
                                 skirmish={skirmish}
-                                names={{ player: skirmish.player.name, enemy: enemyName }}
+                                names={{ player: skirmish.player.name, enemy: budgetEnemyName }}
                                 cards={{ player: skirmish.cards ?? [], enemy: skirmish.enemyCards ?? [] }}
                             />
                             {/* A hand dealt is what to do next: it stands in for the buttons that wait on it. */}
