@@ -6,6 +6,7 @@ import { BackToMenu } from "~/features/menu/BackToMenu";
 import { useStorage } from "~/features/storage/StorageContext";
 import { useLibrary } from "~/features/storage/useLibrary";
 import { useViewSettings } from "~/features/storage/useViewSettings";
+import { openFleetRoute, openShipRoute } from "~/editor/handoff";
 import { nextName, toFileText, type Library } from "~/editor/library";
 import { parseRunConfig, runConfigWarnings, serialiseRunConfig, type RunSetup } from "~/evolution/configFile";
 import { isFleet, Match, planned, type Entrant } from "~/evolution/match";
@@ -46,10 +47,12 @@ import {
     champions,
     doctrineMoved,
     entrantById,
+    fieldsText,
     finalists,
     inRounds,
     markedGeneration,
     pointLabel,
+    savedText,
     scoreSeries,
     showing,
     sizeDigits,
@@ -60,6 +63,7 @@ import {
     type AnyRun,
     type MassOf,
     type Row,
+    type SavedChampion,
     type SizeMetric,
 } from "./runView";
 import { SetupScreen } from "./SetupScreen";
@@ -357,7 +361,7 @@ export function EvolutionPage() {
     const showScore = !(coRun(form) && form.rivalEvolves);
     const sizeMetric: SizeMetric = metric === "score" ? "mass" : metric;
     const [notice, setNotice] = useState({ text: "", warn: false });
-    const [savedAs, setSavedAs] = useState<{ id: number; text: string } | null>(null);
+    const [savedAs, setSavedAs] = useState<{ id: number; saved: readonly SavedChampion[] } | null>(null);
     const [benchmark, setBenchmark] = useState(OWN_FINAL);
     const [measureNote, setMeasureNote] = useState(MEASURE_INTRO);
     const [running, setRunning] = useState(false);
@@ -667,15 +671,16 @@ export function EvolutionPage() {
     const saveChampion = (): void => {
         const best = champions(run);
         if (best.length === 0) return;
-        for (const { entrant } of best) {
-            if (isFleet(entrant)) fleets.save(entrant);
-            else ships.save(entrant);
-        }
-        // Kept until there is a new best.
-        setSavedAs({
-            id: best[0]!.id,
-            text: `saved as ${best.map(({ entrant }) => `"${entrant.name}"`).join(" and ")} — open ${best.length > 1 ? "them" : "it"} in the editor`,
+        const saved = best.map(({ entrant }): SavedChampion => {
+            if (isFleet(entrant)) {
+                const kept = fleets.save(entrant);
+                return { name: kept.name, fleet: true, href: `#${openFleetRoute(fleets.keyOf(kept))}` };
+            }
+            const kept = ships.save(entrant);
+            return { name: kept.name, fleet: false, href: `#${openShipRoute(ships.keyOf(kept))}` };
         });
+        // Kept until there is a new best.
+        setSavedAs({ id: best[0]!.id, saved });
     };
 
     const chosenBenchmark = (): Entrant | null =>
@@ -743,13 +748,13 @@ export function EvolutionPage() {
         top === null
             ? "—"
             : savedAs?.id === top.individual.id
-              ? savedAs.text
+              ? savedText(savedAs.saved)
               : tops
                     .map(
                         (each) =>
                             `${each.label}#${each.individual.id}, best of generation ${each.generation + 1}: ` +
                             `${each.individual.fitness.toFixed(3)} over ${each.individual.matches} matches, ` +
-                            `${(each.individual.mass / 1000).toFixed(1)} t`,
+                            `${(each.individual.mass / 1000).toFixed(1)} t, ${fieldsText(each.individual)}`,
                     )
                     .join(" · ");
 
@@ -1053,6 +1058,7 @@ export function EvolutionPage() {
                     watched={r?.record ?? null}
                     onWatch={(record) => startReplay(record, now.rows)}
                     champion={champion}
+                    saved={savedAs !== null && savedAs.id === top?.individual.id ? savedAs.saved : []}
                     hasChampion={top !== null}
                     onSave={saveChampion}
                     onExport={() => {

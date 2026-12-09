@@ -247,7 +247,7 @@ describe("the evolution route in a browser", () => {
         // And what was done to make it, which used to be a line in the sidebar.
         expect((await best.locator("td.done").textContent())?.length).toBeGreaterThan(0);
         expect(await rows(page, "matches")).toBeGreaterThan(0);
-        expect(await page.textContent("#championLine")).toMatch(/best of generation \d/);
+        expect(await page.textContent("#championLine")).toMatch(/best of generation \d.* t, one ship$/);
         // A finished generation owes nothing, so each count is of matches won rather than matches owed.
         const counts = await page.$$eval("#fleet td.score .count", (cells) => cells.map((cell) => cell.textContent));
         expect(counts.every((text) => /^won \d+\/\d+$/.test(text ?? ""))).toBe(true);
@@ -617,7 +617,8 @@ describe("the evolution route in a browser", () => {
 
     it("hands the best of it to the editor", async () => {
         await page.click("#saveChampion");
-        expect(await page.textContent("#championLine")).toMatch(/saved as/);
+        expect(await page.textContent("#championLine")).toMatch(/^Saved to the Library as a design, ".+"\.$/);
+        expect(await page.getAttribute("#results a.openSaved", "href")).toMatch(/^#\/ship\?open=/);
         const saved = await page.evaluate(() => Object.keys(window.localStorage).filter((key) => key.startsWith("scs2d.ship.")));
         expect(saved.length).toBeGreaterThan(0);
     });

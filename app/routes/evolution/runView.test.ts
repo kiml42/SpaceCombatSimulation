@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { YardstickPoint } from "~/evolution/yardstick";
-import { scoreSeries, type AnyRun } from "./runView";
+import type { IndividualRecord } from "~/evolution/run";
+import { fieldsText, savedText, scoreSeries, type AnyRun } from "./runView";
 
 /** A run of one generation scored as though nothing happened in any match: nobody hurt, nobody moved. */
 function untouched(weights: Record<string, number> = {}): AnyRun {
@@ -29,4 +30,21 @@ test("what was lost is drawn below 0", () => {
     (run.generations[0] as unknown as { mean: { survival: number } }).mean.survival = 0.25;
     const hull = scoreSeries(run, undefined).find((series) => series.name === "hull lost")!;
     expect(hull.values[0]).toBe(-0.75);
+});
+
+test("saving says whether each champion comes back as a design or a fleet", () => {
+    expect(savedText([{ name: "Corvette g2", fleet: true, href: "#/fleet?open=Corvette%20g2" }])).toBe(
+        'Saved to the Library as a fleet, "Corvette g2".',
+    );
+    expect(savedText([{ name: "Dinky g4", fleet: false, href: "#/ship?open=x" }])).toBe('Saved to the Library as a design, "Dinky g4".');
+    expect(
+        savedText([
+            { name: "Dinky A g3", fleet: false, href: "#/ship?open=a" },
+            { name: "Corvette B g3", fleet: true, href: "#/fleet?open=b" },
+        ]),
+    ).toBe('Saved to the Library: "Dinky A g3", a design, and "Corvette B g3", a fleet.');
+});
+
+test("a champion that fought as a ship is said to be one", () => {
+    expect(fieldsText({ blueprint: {} } as unknown as IndividualRecord)).toBe("one ship");
 });
