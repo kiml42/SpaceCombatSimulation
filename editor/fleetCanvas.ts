@@ -82,6 +82,7 @@ export function fleetCanvas(canvas: HTMLCanvasElement, doc: FleetDocument, hooks
                     render();
                 },
                 key: () => ARC_KEY[arcs],
+                keyName: "Arcs key",
             },
         ],
         "bottom-left",

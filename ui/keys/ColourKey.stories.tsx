@@ -8,8 +8,9 @@ const meta = {
     args: {
         "aria-label": "Arcs key",
         entries: [
-            { label: "can point", colour: "#c4d2e8" },
-            { label: "will fire", colour: "#ffd76a" },
+            { label: "can point", colour: "rgba(196, 210, 232, 0.2)", edge: "rgb(196, 210, 232)" },
+            { label: "will fire", colour: "#ffd76a2e", edge: "#ffd76a" },
+            { label: "bearing it fights on", colour: "#7fd6c2b0", edge: "#7fd6c2b0", line: true },
         ],
     },
 } satisfies Meta<typeof ColourKey>;
@@ -22,6 +23,7 @@ export const Default: Story = {
         const key = canvas.getByRole("list", { name: "Arcs key" });
         await expect(key).toHaveTextContent("can point");
         await expect(key).toHaveTextContent("will fire");
+        await expect(canvas.getAllByRole("listitem")).toHaveLength(3);
     },
 };
 

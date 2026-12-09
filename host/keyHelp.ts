@@ -41,7 +41,7 @@ export const BATTLE_KEYS: readonly KeyRow[] = [
     { keys: "F", does: "Frame everything again, or the picked ship and its target" },
     {
         keys: "Ctrl+A",
-        does: "Cycle the arcs drawn: none, where each gun can point, where it will fire (amber when on target), and the threat: where every enemy gun can reach what it is fighting",
+        does: "Cycle the arcs drawn: off, where guns point, where guns fire (yellow when on target), and where enemy guns reach: where every enemy gun can reach what it is fighting",
     },
     { keys: "C", does: "Colour rounds and beams by the side that fired them, or draw them as light" },
     { keys: "T", does: "Hide or show each side's ships down the edges" },
