@@ -17,9 +17,9 @@ const Fields = styled.div`
 
 const ARCS: readonly (readonly [Arcs, string])[] = [
     ["none", "none"],
-    ["firing", "where each gun can point"],
-    ["trigger", "where each will fire"],
-    ["threat", "where enemy guns can reach"],
+    ["firing", "where guns point"],
+    ["trigger", "where guns fire"],
+    ["threat", "where enemy guns reach"],
 ];
 
 const PATHS: readonly (readonly [Paths, string])[] = [

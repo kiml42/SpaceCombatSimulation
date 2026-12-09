@@ -7,8 +7,11 @@
 export interface ViewOption {
     /** What the button reads, as the setting stands. */
     label(): string;
-    title: string;
+    /** Its tooltip, as the setting stands. */
+    title(): string;
     press(): void;
+    /** The colours the setting draws in and what each marks, shown beside the button while there are any. */
+    key?(): readonly { readonly label: string; readonly colour: string }[];
 }
 
 export interface ViewOptions {
@@ -39,7 +42,6 @@ export function viewOptions(over: HTMLElement, options: readonly ViewOption[], p
     });
     const buttons = options.map((option) => {
         const button = document.createElement("button");
-        button.title = option.title;
         // Never focused, so Space goes on pausing the battle rather than pressing it again.
         button.addEventListener("mousedown", (event) => event.preventDefault());
         button.addEventListener("click", () => {
@@ -47,11 +49,34 @@ export function viewOptions(over: HTMLElement, options: readonly ViewOption[], p
             refresh();
         });
         bar.append(button);
-        return button;
+        const key = document.createElement("span");
+        Object.assign(key.style, { flexWrap: "wrap", alignItems: "center", gap: "0.2rem 0.6rem", fontSize: "0.75rem" });
+        bar.append(key);
+        return { button, key };
     });
     const refresh = (): void => {
         options.forEach((option, k) => {
-            buttons[k]!.textContent = option.label();
+            const { button, key } = buttons[k]!;
+            button.textContent = option.label();
+            button.title = option.title();
+            const entries = option.key?.() ?? [];
+            key.style.display = entries.length === 0 ? "none" : "flex";
+            key.replaceChildren(
+                ...entries.map(({ label, colour }) => {
+                    const entry = document.createElement("span");
+                    const swatch = document.createElement("span");
+                    Object.assign(swatch.style, {
+                        display: "inline-block",
+                        width: "0.7em",
+                        height: "0.7em",
+                        marginRight: "0.3em",
+                        borderRadius: "2px",
+                        background: colour,
+                    });
+                    entry.append(swatch, label);
+                    return entry;
+                }),
+            );
         });
     };
     refresh();

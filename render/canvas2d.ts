@@ -224,9 +224,37 @@ export function shipArcs(arcs: Arcs): Arcs {
 /** What a button cycling `Arcs` reads. */
 export const ARC_LABELS: Record<Arcs, string> = {
     none: "Arcs: off",
-    firing: "Arcs: firing",
-    trigger: "Arcs: trigger",
-    threat: "Arcs: threat",
+    firing: "Arcs: where guns point",
+    trigger: "Arcs: where guns fire",
+    threat: "Arcs: where enemy guns reach",
+};
+
+/** What that button's tooltip says each setting draws. */
+export const ARC_TITLES: Record<Arcs, string> = {
+    none: "No arcs drawn. Press for where guns point, then where guns fire (A)",
+    firing: "Where guns point: a grey fan round each gun, over every bearing it can turn to. Press for where guns fire (A)",
+    trigger:
+        "Where guns fire: where each gun can point, a wedge out to its reach where it will fire, and the band of ranges the ship closes to. Press to turn arcs off (A)",
+    threat: "Where enemy guns reach",
+};
+
+/** One colour of a key beside the view, and what it marks. */
+export interface KeyEntry {
+    readonly label: string;
+    readonly colour: string;
+}
+
+/** The colours each setting of `Arcs` draws in, opaque so a swatch reads: `SWEEP`, `TRIGGER_ON`, `TRIGGER_FOULED`, `ATTACK_BAND`. */
+export const ARC_KEY: Record<Arcs, readonly KeyEntry[]> = {
+    none: [],
+    firing: [{ label: "can point", colour: "#c4d2e8" }],
+    trigger: [
+        { label: "can point", colour: "#c4d2e8" },
+        { label: "will fire", colour: "#ffd76a" },
+        { label: "would hit itself", colour: "#ff5a5a" },
+        { label: "range it closes to", colour: "#ff9a3c" },
+    ],
+    threat: [],
 };
 
 /** The key that cycles `Arcs`: alone in the editors, with Ctrl or Cmd on a battle, where alone it picks a side. */
