@@ -10,6 +10,7 @@ import {
     IMPACT_SHATTER,
     IMPACT_STRAIN,
     subDesign,
+    weldDesigns,
 } from "../sim/index.js";
 import { duel } from "../scenarios/duel.js";
 import { BEAM_CORVETTE, CORVETTE, LANCE_CORVETTE, RAIL_CORVETTE } from "../scenarios/blueprints.js";
@@ -25,6 +26,7 @@ import {
     microphoneOf,
     charging,
     moduleCentredAt,
+    moduleKey,
     venting,
     plumeLoudness,
     sparking,
@@ -161,6 +163,19 @@ describe("the hull's modules", () => {
         expect(hullChangesOf(ship, m, was, out).destroyed.loudness).toBe(0);
     });
 
+    it("are not heard destroyed over and over on a hull welded from two, whose modules share layout indices", () => {
+        const ship = { ...firstShip() };
+        const design = ship.currentStructure;
+        const welded = weldDesigns(design, design, 2 * design.radius, 0, 0, 0, 0, 1);
+        ship.currentStructure = welded;
+        // The second hull's first module wrecked, the first's whole.
+        ship.integrity = welded.modules.map((_, k) => (k === design.modules.length ? 0 : 1));
+        const m = microphoneOf(ship, mic());
+        const was = new Map<number, number>();
+        const out = hullChanges();
+        for (let k = 0; k < 3; k++) expect(hullChangesOf(ship, m, was, out).destroyed.loudness).toBe(0);
+    });
+
     it("are heard destroyed though a piece came off in the same frame", () => {
         const ship = { ...firstShip() };
         const m = microphoneOf(ship, mic());
@@ -246,16 +261,17 @@ describe("a capacitor charging", () => {
 describe("a module shattering", () => {
     it("is found by its centre, and not heard again as a piece coming off", () => {
         const design = compileBlueprint(CORVETTE);
-        const gone = design.modules[design.modules.length - 1]!;
-        expect(moduleCentredAt(design, gone.x, gone.y)).toBe(gone);
-        expect(moduleCentredAt(design, gone.x + 0.5, gone.y)).toBeUndefined();
+        const last = design.modules.length - 1;
+        const gone = design.modules[last]!;
+        expect(moduleCentredAt(design, gone.x, gone.y)).toBe(last);
+        expect(moduleCentredAt(design, gone.x + 0.5, gone.y)).toBe(-1);
         const now = subDesign(
             design,
             design.modules.slice(0, -1).map((_, i) => i),
         );
         const heard = { loudness: 0, pan: 0, cutoff: 0 };
         expect(severing(design, now, mic(), heard).loudness).toBeGreaterThan(0);
-        expect(severing(design, now, mic(), heard, new Set([gone.index])).loudness).toBe(0);
+        expect(severing(design, now, mic(), heard, new Set([moduleKey(design, last)])).loudness).toBe(0);
     });
 });
 
