@@ -146,6 +146,15 @@ interface Reload {
 /** The most reload sounds waiting. */
 const MOST_RELOADS = 64;
 
+/** Watts of beam heard at `BIG_BEAM_LOUDNESS`: a gunship's main beam. */
+const BIG_BEAM = 1e8;
+const BIG_BEAM_LOUDNESS = 0.83;
+
+/** How loud beams drawing `power` watts hum: a tenth of the power is about half as loud. */
+function beamLoudness(power: number): number {
+    return Math.min(1.2, BIG_BEAM_LOUDNESS * (power / BIG_BEAM) ** 0.35);
+}
+
 /** The nodes of an engine's burn, as `ShipSound.burner` builds them. */
 interface Burn {
     rumble: Drone;
@@ -575,7 +584,7 @@ export class ShipSound {
             }
         }
         const parts = this.parts;
-        if (beam > 0 && parts.beam) hear(mic, bx / beam, by / beam, decade(beam, 1e3, 1e9), this.heard);
+        if (beam > 0 && parts.beam) hear(mic, bx / beam, by / beam, beamLoudness(beam), this.heard);
         else this.heard.gain = 0;
         this.follow(this.hum!, 0.25 * this.heard.gain, this.heard.pan, Math.min(this.heard.cutoff, 1800), 0.015);
         this.humTone!.frequency.setTargetAtTime(100 + 20 * decade(beam, 1e3, 1e9), t, 0.2);
