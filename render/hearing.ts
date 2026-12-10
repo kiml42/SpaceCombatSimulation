@@ -484,8 +484,9 @@ export function hullChangesOf(ship: ShipView, mic: Microphone, was: Map<number, 
     for (let m = 0; m < n; m++) {
         const module = modules[m]!;
         const now = ship.integrity[m] ?? 0;
-        const before = fresh ? now : (was.get(module.index) ?? now);
-        was.set(module.index, now);
+        const key = moduleKey(ship.currentStructure, m);
+        const before = fresh ? now : (was.get(key) ?? now);
+        was.set(key, now);
         const heft = 0.3 + 0.7 * decade(module.stats.mass, 10, 1e5);
         if (before > 0 && now <= 0) {
             hear(mic, module.x, module.y, heft, heard);
@@ -501,19 +502,21 @@ export function hullChangesOf(ship: ShipView, mic: Microphone, was: Map<number, 
 /**
  * How loud a piece coming off is: the mass of every module the design `was`
  * had that `now` has lost, heard from where they were on the old hull.
- * Zero for a design that has lost none. Modules in `skip` (by their own
- * index) went another way, as shattering, and are not counted.
+ * Zero for a design that has lost none. Modules in `skip` (by `moduleKey`)
+ * went another way, as shattering, and are not counted.
  */
 export function severing(was: ShipDesign, now: ShipDesign, mic: Microphone, out: Breaking, skip?: ReadonlySet<number>): Breaking {
     clear(out);
     if (now.modules.length >= was.modules.length) return out;
     const kept = new Set<number>();
-    for (const module of now.modules) kept.add(module.index);
+    for (let m = 0; m < now.modules.length; m++) kept.add(moduleKey(now, m));
     let mass = 0;
     let x = 0;
     let y = 0;
-    for (const module of was.modules) {
-        if (kept.has(module.index) || skip?.has(module.index)) continue;
+    for (let m = 0; m < was.modules.length; m++) {
+        const key = moduleKey(was, m);
+        if (kept.has(key) || skip?.has(key)) continue;
+        const module = was.modules[m]!;
         mass += module.stats.mass;
         x += module.stats.mass * module.x;
         y += module.stats.mass * module.y;
@@ -526,10 +529,21 @@ export function severing(was: ShipDesign, now: ShipDesign, mic: Microphone, out:
     return out;
 }
 
-/** The module of `design` centred at `x`, `y` in its body's frame, as a shatter is logged, or undefined for none. */
-export function moduleCentredAt(design: ShipDesign, x: number, y: number): ShipDesign["modules"][number] | undefined {
-    for (const module of design.modules) if (Math.abs(module.x - x) < 1e-3 && Math.abs(module.y - y) < 1e-3) return module;
-    return undefined;
+/** Where in `design` the module centred at `x`, `y` in its body's frame is, as a shatter is logged, or -1 for none. */
+export function moduleCentredAt(design: ShipDesign, x: number, y: number): number {
+    return design.modules.findIndex((module) => Math.abs(module.x - x) < 1e-3 && Math.abs(module.y - y) < 1e-3);
+}
+
+/** Welded pieces a hull can be keyed apart by. */
+const PIECE_KEYS = 1 << 20;
+
+/**
+ * Module `m` of `design`, named so it keeps its name as the hull gains or
+ * loses modules. Its layout index alone does not do: a hull welded from two
+ * has both's, from 0 each.
+ */
+export function moduleKey(design: ShipDesign, m: number): number {
+    return (design.pieces?.[m] ?? 0) * PIECE_KEYS + design.modules[m]!.index;
 }
 
 /** Metres a robot crawls for each footfall heard. */

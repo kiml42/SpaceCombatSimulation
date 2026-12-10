@@ -30,6 +30,7 @@ import {
     nearestTurret,
     charging,
     moduleCentredAt,
+    moduleKey,
     plumeLoudness,
     sparking,
     type Charging,
@@ -498,8 +499,9 @@ export class ShipSound {
         // Modules blown apart: each a blast of its own, heard where it was on the hull as it was, and not a piece coming off.
         this.shatteredModules.clear();
         for (const s of this.shatters) {
-            const module = this.design === null ? undefined : moduleCentredAt(this.design, s.x, s.y);
-            if (module !== undefined) this.shatteredModules.add(module.index);
+            const m = this.design === null ? -1 : moduleCentredAt(this.design, s.x, s.y);
+            const module = m < 0 ? undefined : this.design!.modules[m];
+            if (m >= 0) this.shatteredModules.add(moduleKey(this.design!, m));
             if (!live || !parts.damage) continue;
             const at = now + (speed > 0 ? Math.max(0, (s.time - view.dt - from) / speed) : 0);
             hear(this.lastMic, s.x, s.y, Math.min(1.3, 1.2 * blowLoudness(s.energy)), this.heard);
