@@ -3272,8 +3272,14 @@ const CLOSE_UP_MIN_PX = 64;
 const CLOSE_UP_MAX_PX = 240;
 /** Gap kept from the view's edge and between close-ups, CSS pixels. */
 const CLOSE_UP_MARGIN_PX = 10;
+/** The most of the view's shorter side a close-up takes at full size; a smaller view shrinks them all to keep to it. */
+const CLOSE_UP_SHARE = 0.35;
 /** A ship drawn smaller across than this, CSS pixels, gets a close-up. */
 const CLOSE_UP_SMALLEST_PX = 16;
+/** How many times bigger a close-up must show a ship on screen than the view does, to be worth showing. */
+const CLOSE_UP_GAIN = 1.5;
+/** The sizes a close-up may be set to, as a share of the sizes above: a page's menu chooses. */
+export const CLOSE_UP_SCALES = [0.5, 0.75, 1, 1.25, 1.5] as const;
 /** The pointer on a close-up's frame towards a ship off screen, CSS pixels. */
 const CLOSE_UP_POINTER_PX = 9;
 
@@ -3281,7 +3287,7 @@ const CLOSE_UP_POINTER_PX = 9;
  * Where the selected ship and what it is fighting get close-ups: each where
  * the view shows it off screen or too small to read. With `also` picked out
  * too, none of them gets one, and what they are fighting only if it is the
- * same for all of them. `ratio` is canvas pixels per CSS pixel.
+ * same for all of them. `ratio` is canvas pixels per CSS pixel, and `scale` one of `CLOSE_UP_SCALES`.
  */
 export function closeUps(
     snapshot: Snapshot,
@@ -3292,6 +3298,7 @@ export function closeUps(
     ratio = 1,
     strips: Strips | null = null,
     also: readonly number[] = [],
+    scale = 1,
 ): Inset[] {
     const picked = [selected, ...also.filter((body) => body !== selected)]
         .map((body) => shipByBody(snapshot, body))
@@ -3303,17 +3310,20 @@ export function closeUps(
         .filter((s): s is ShipView => s !== null)
         .map((s) => ({ body: s.body, x: s.x, y: s.y, vx: s.vx, vy: s.vy, radius: s.currentStructure.radius }));
     const area: InsetArea = { left: strips?.left.width ?? 0, top: 0, right: widthPx - (strips?.right.width ?? 0), bottom: heightPx };
+    // Scaled together, so two close-ups stay to scale with each other: kept to the view, then sized as chosen.
+    const fit = scale * Math.min(1, (CLOSE_UP_SHARE * Math.min(area.right - area.left, heightPx)) / (CLOSE_UP_MAX_PX * ratio));
     return insetsFor(
         ships,
         camera,
         widthPx,
         heightPx,
         {
-            zoom: CLOSE_UP_ZOOM * ratio,
-            least: CLOSE_UP_MIN_PX * ratio,
-            most: CLOSE_UP_MAX_PX * ratio,
+            zoom: CLOSE_UP_ZOOM * ratio * fit,
+            least: CLOSE_UP_MIN_PX * ratio * fit,
+            most: CLOSE_UP_MAX_PX * ratio * fit,
             margin: CLOSE_UP_MARGIN_PX * ratio,
             smallest: CLOSE_UP_SMALLEST_PX * ratio,
+            gain: CLOSE_UP_GAIN,
         },
         area,
     );
