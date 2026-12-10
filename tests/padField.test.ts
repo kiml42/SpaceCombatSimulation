@@ -75,7 +75,7 @@ describe("a pad's field", () => {
         expect(drawn).toBeGreaterThan(0);
     });
 
-    it("shows on its carrier's view, for the pad's lights, while it holds a fighter", () => {
+    it("shows on its carrier's view, for the pad's lights, and on the fighter's, while it holds a fighter", () => {
         const run = overThePad(3, 1.5);
         const pad = run.ships.designs[run.c]!.modules.findIndex((m) => m.spec.kind === "pad");
         const view = new Snapshot();
@@ -84,11 +84,16 @@ describe("a pad's field", () => {
             run.step();
             capture(view, run.world, run.ships, run.projectiles, run.beams);
             const carrier = view.ships.slice(0, view.shipCount).find((s) => s.ship === run.c)!;
+            const fighter = view.ships.slice(0, view.shipCount).find((s) => s.ship === run.f)!;
             expect(carrier.padField).toBeDefined();
             if (run.ships.padHeld[run.f] === 1) {
                 expect(carrier.padField![pad]).toBeGreaterThan(0);
+                expect(fighter.heldField).toBe(carrier.padField![pad]);
                 lit++;
-            } else expect(carrier.padField![pad]).toBe(0);
+            } else {
+                expect(carrier.padField![pad]).toBe(0);
+                expect(fighter.heldField).toBe(0);
+            }
         }
         expect(lit).toBeGreaterThan(0);
     });

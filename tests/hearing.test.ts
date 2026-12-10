@@ -34,6 +34,7 @@ import {
     severing,
     SOUND_PARTS,
     sourceOf,
+    padding,
     stepping,
     type Footfall,
     strainLoudness,
@@ -366,5 +367,16 @@ describe("robots walking", () => {
         stepping(ship, m, was, walked, [], 12);
         ship.robots = [20, 0, 0, 1, 1];
         expect(stepping(ship, m, was, walked, [], 12).length).toBe(0);
+    });
+});
+
+describe("a pad's field", () => {
+    it("is heard by the fighter it holds, from its middle", () => {
+        const ship = { ...firstShip(), heldField: 0 };
+        const m = microphoneOf(ship, mic());
+        const out = { gain: 0, pan: 0, cutoff: 0 };
+        expect(padding(ship, m, out).gain).toBe(0);
+        ship.heldField = 0.5;
+        expect(padding(ship, m, out).gain).toBeGreaterThan(0);
     });
 });

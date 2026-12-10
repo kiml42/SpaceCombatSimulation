@@ -277,6 +277,8 @@ export interface ShipView {
      * the most it can, and 0 for any other module; absent on a ship with no pads.
      */
     padField?: number[];
+    /** How hard the field of the pad holding it is working on it, 0 to 1 of the most it can; 0 when no pad holds it. */
+    heldField?: number;
     /**
      * Holes in what holds fuel, body frame: where each is, the way the fuel
      * leaves, how wide the hole is, and how fast it is going out, kg/s. Kept
@@ -897,6 +899,7 @@ export function capture(
             field.length = design.modules.length;
             field.fill(0);
         } else delete view.padField;
+        view.heldField = 0;
         const charge = (view.charge ??= []);
         charge.length = design.modules.length;
         for (let m = 0; m < design.modules.length; m++) {
@@ -977,6 +980,7 @@ export function capture(
             if (carrier.body !== cb || carrier.ship !== ships.salvaging[f] || carrier.padField === undefined) continue;
             carrier.padField[ships.landingPad[f]!] = ships.padPush[f]!;
         }
+        fighter.heldField = ships.padPush[f]!;
     }
 
     // Unless every one of them is wreckage, in which case the wreckage is the
