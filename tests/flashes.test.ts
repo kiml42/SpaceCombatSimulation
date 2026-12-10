@@ -20,7 +20,7 @@ import {
     muzzleLifetime,
     muzzleWedge,
 } from "../render/flashes.js";
-import { IMPACT_BEAM, IMPACT_BURST, IMPACT_COLLISION, IMPACT_MUZZLE, IMPACT_ROUND, ImpactLog } from "../sim/index.js";
+import { IMPACT_BEAM, IMPACT_BURST, IMPACT_COLLISION, IMPACT_MUZZLE, IMPACT_ROUND, IMPACT_STRAIN, ImpactLog } from "../sim/index.js";
 import { Bodies, bodyIndex } from "../sim/bodies.js";
 import { bit, bitCount, METAL_LIFE, seedOf, spark, sparkCount, type Bit, type Spark } from "../render/particles.js";
 
@@ -91,6 +91,12 @@ describe("how a flash fades", () => {
 });
 
 describe("the store", () => {
+    it("shows nothing for a weld straining, which is heard and not seen", () => {
+        const flashes = new Flashes();
+        flashes.add(10, 20, 0.9, IMPACT_STRAIN);
+        expect(flashes.count).toBe(0);
+    });
+
     it("keeps a flash until a step after its life runs out", () => {
         const flashes = new Flashes();
         // A burst throws nothing, so is kept for its own light alone.

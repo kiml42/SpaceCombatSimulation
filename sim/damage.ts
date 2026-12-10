@@ -1718,6 +1718,12 @@ export const IMPACT_PLUME = 6;
  * drawn, since its debris already is.
  */
 export const IMPACT_SHATTER = 7;
+/**
+ * A weld loaded hard by a blow that held, logged at the weld. Its `energy` is
+ * not joules but the share of what would have torn the weld, from
+ * `STRAIN_LEAST` to 1. Heard, not drawn.
+ */
+export const IMPACT_STRAIN = 8;
 
 /**
  * Resolving a step's impacts: what each hit does, and a log of them to draw.

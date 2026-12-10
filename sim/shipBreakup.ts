@@ -2,7 +2,7 @@ import { UNPAINTED } from "./debris.js";
 import { Bodies } from "./bodies.js";
 import { shotSpread, subDesign, triggerMask, type ShipDesign } from "./blueprint.js";
 import { components, cuts, jointBetween, joints, type Joint } from "./connectivity.js";
-import { DamageEffect, IMPACT_SHATTER, SHATTER, type ImpactLog } from "./damage.js";
+import { DamageEffect, IMPACT_SHATTER, IMPACT_STRAIN, SHATTER, type ImpactLog } from "./damage.js";
 import type { Leak } from "./fuel.js";
 import { moduleOutline } from "./modules.js";
 import { landedLength } from "./exhaust.js";
@@ -44,6 +44,9 @@ export const SHOCK_REACH = 15;
  * been shot out fell to pieces at the first nudge.
  */
 const WRECK_STRENGTH = 0.05;
+
+/** The least share of its strength a blow must load a weld with for its holding to be logged (`IMPACT_STRAIN`). */
+export const STRAIN_LEAST = 0.5;
 
 /**
  * Below this mass, a severed piece is scrap and is never put in the world at
@@ -153,6 +156,7 @@ export function blow(ships: Ships, bodyIndex: number, module: number, jx: number
  */
 export function sever(ships: Ships, world: World, contacts?: Contacts, log?: ImpactLog): number {
     const bodies = world.bodies;
+    ships.strains = 0;
     ships.bodyStore = bodies;
     settleShed(ships, bodies);
 
@@ -186,7 +190,44 @@ export function sever(ships: Ships, world: World, contacts?: Contacts, log?: Imp
         );
     }
     ships.blows = 0;
+    if (log !== undefined) logStrains(ships, bodies, log);
+    ships.strains = 0;
     return pieces;
+}
+
+/**
+ * Log each weld this step's blows strained, at the weld, unless its hull has
+ * since come apart: then a weld that held may be gone or elsewhere.
+ */
+function logStrains(ships: Ships, bodies: Bodies, log: ImpactLog): void {
+    for (let k = 0; k < ships.strains; k++) {
+        const b = ships.strainBody[k]!;
+        if (bodies.alive[b] === 0) continue;
+        const i = ships.shipAt(bodies, b);
+        const design = ships.strainDesign[k]!;
+        if (i < 0 || ships.designs[i] !== design) continue;
+        const joint = joints(design)[ships.strainJoint[k]!]!;
+        const angle = bodies.angle[b]!;
+        const c = cos(angle);
+        const s = sin(angle);
+        const x = bodies.x[b]! + joint.x * c - joint.y * s;
+        const y = bodies.y[b]! + joint.x * s + joint.y * c;
+        log.push(x, y, ships.strainShare[k]!, IMPACT_STRAIN, bodies, b);
+    }
+}
+
+/** Note that a blow loaded weld `joint` with `share` of its strength and it held, keeping the hardest per weld. */
+function strain(ships: Ships, bodyIndex: number, design: ShipDesign, joint: number, share: number): void {
+    for (let k = 0; k < ships.strains; k++) {
+        if (ships.strainBody[k] !== bodyIndex || ships.strainJoint[k] !== joint || ships.strainDesign[k] !== design) continue;
+        if (share > ships.strainShare[k]!) ships.strainShare[k] = share;
+        return;
+    }
+    const k = ships.strains++;
+    ships.strainBody[k] = bodyIndex;
+    ships.strainJoint[k] = joint;
+    ships.strainShare[k] = share;
+    ships.strainDesign[k] = design;
 }
 
 /**
@@ -619,7 +660,12 @@ export function answer(
             const carried = SHOCK_REACH / (SHOCK_REACH + away);
             const load = (mass * sqrt(fx * fx + fy * fy) * budget * carried) / delivered;
             const strength = weldStrength(ships, bodyIndex, joint, k);
-            if (load <= strength) continue;
+            if (load <= strength) {
+                // The first pass is the full blow, the hardest any weld here is loaded.
+                if (budget === delivered && strength > 0 && load >= STRAIN_LEAST * strength)
+                    strain(ships, bodyIndex, design, k, load / strength);
+                continue;
+            }
             if (load - strength <= worstLoad - worstStrength) continue;
             worst = k;
             worstLoad = load;
