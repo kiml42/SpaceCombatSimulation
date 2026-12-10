@@ -420,10 +420,9 @@ export class ShipSound {
             if (e.source === "shot") {
                 const gun = design.turrets[e.turret]?.gun;
                 const sort = gun === undefined ? "gun" : gunSound(gun);
-                if (sort === "rail" && parts.rail) this.rail(gun!, e.energy, this.heard, at);
-                else if (sort === "gun" && parts.gun) this.shot(gun, e.energy, this.heard, at);
-                if (gun !== undefined && (sort === "rail" ? parts.rail : sort === "gun" && parts.gun))
-                    this.reloading(gun, sort === "rail", e.time);
+                if (sort === "rail" && parts.weapons) this.rail(gun!, e.energy, this.heard, at);
+                else if (sort === "gun" && parts.weapons) this.shot(gun, e.energy, this.heard, at);
+                if (gun !== undefined && parts.weapons && (sort === "rail" || sort === "gun")) this.reloading(gun, sort === "rail", e.time);
             } else if (e.source === "impact" && parts.impact) this.impact(e.energy, this.heard, at);
             else if (e.source === "exit" && parts.penetration) this.penetration(e.energy, this.heard, at);
             else if (e.source === "crash" && parts.crash) this.crash(e.energy, e.speed, this.heard, at);
@@ -485,7 +484,8 @@ export class ShipSound {
         this.padTone!.frequency.setTargetAtTime(55 + 25 * Math.min(1, pads.gain), t, 0.3);
 
         // A rail gun's bank, or a beam's or lance's capacitor: rising as it fills, for as long as it takes, only while it charges.
-        const charge = charging(ship, mic, parts.rail, parts.beam, parts.lance, this.charging);
+        const charge = charging(ship, mic, this.charging);
+        if (!parts.weapons) charge.gain = 0;
         // Six octaves, ending at the top of hearing and beyond for a fast round.
         const pitch = 300 * 2 ** ((5.5 + 0.7 * charge.fast) * charge.fill);
         this.chargeTone!.frequency.setTargetAtTime(pitch, t, FOLLOW);
@@ -563,7 +563,7 @@ export class ShipSound {
         }
         // A beam locks on until it is done, so a step in the power is one switched on or off.
         const step = beam - this.beamPower;
-        if (live && parts.beam && this.beamPower >= 0 && Math.abs(step) > 0.01 * Math.max(beam, this.beamPower)) {
+        if (live && parts.weapons && this.beamPower >= 0 && Math.abs(step) > 0.01 * Math.max(beam, this.beamPower)) {
             const on = step > 0;
             hear(mic, on ? bx : this.beamX, on ? by : this.beamY, beamLoudness(Math.abs(step)), this.heard);
             this.switched(Math.abs(step), on, this.heard, now);
@@ -573,11 +573,11 @@ export class ShipSound {
             this.beamX = bx;
             this.beamY = by;
         }
-        if (beam > 0 && parts.beam) hear(mic, bx, by, beamLoudness(beam), this.heard);
+        if (beam > 0 && parts.weapons) hear(mic, bx, by, beamLoudness(beam), this.heard);
         else this.heard.gain = 0;
         this.follow(this.hum!, 0.25 * this.heard.gain, this.heard.pan, Math.min(this.heard.cutoff, 1800), 0.015);
         this.humTone!.frequency.setTargetAtTime(100 + 20 * decade(beam, 1e3, 1e9), t, 0.2);
-        if (lance > 0 && parts.lance) hear(mic, lx / lance, ly / lance, 0.5 + 0.5 * decade(lance, 1e8, 1e10), this.heard);
+        if (lance > 0 && parts.weapons) hear(mic, lx / lance, ly / lance, 0.5 + 0.5 * decade(lance, 1e8, 1e10), this.heard);
         else this.heard.gain = 0;
         // Like an engine burning and a beam humming at once, the hum spitting as its arc does.
         const size = decade(lance, 1e8, 1e10);
@@ -587,7 +587,7 @@ export class ShipSound {
         this.lanceTone!.frequency.setTargetAtTime(110 - 40 * size, t, 0.2);
         this.follow(this.arc!, 0.9 * g, this.heard.pan, Math.min(this.heard.cutoff, 2500), 0.015);
         // Charged and waiting: its lightning crackles, louder the fuller it is.
-        const spark = parts.lance && lance === 0 ? sparking(ship, mic, this.sparking) : null;
+        const spark = parts.weapons && lance === 0 ? sparking(ship, mic, this.sparking) : null;
         const held = spark === null ? 0 : spark.gain * spark.fill;
         this.follow(this.spark!, 0.6 * held, spark?.pan ?? 0, Math.min(spark?.cutoff ?? 4000, 4000), 0.05);
     }
