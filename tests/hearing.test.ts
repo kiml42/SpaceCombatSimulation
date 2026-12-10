@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { capture, Snapshot, type ShipView } from "../sim/snapshot.js";
 import { IMPACT_BURST, IMPACT_COLLISION, IMPACT_EXIT, IMPACT_MUZZLE, IMPACT_ROUND, subDesign } from "../sim/index.js";
 import { duel } from "../scenarios/duel.js";
+import { RAIL_CORVETTE } from "../scenarios/blueprints.js";
+import { compileBlueprint } from "../sim/blueprint.js";
 import {
     blowLoudness,
     blowPitch,
@@ -11,6 +13,7 @@ import {
     hullChanges,
     hullChangesOf,
     microphoneOf,
+    railCharging,
     QUIET_SPEED,
     severing,
     SOUND_PARTS,
@@ -200,5 +203,27 @@ describe("what the log carries for the microphone", () => {
             }
         }
         expect(bodies.size).toBeGreaterThan(0);
+    });
+});
+
+describe("a rail gun's bank", () => {
+    const design = compileBlueprint(RAIL_CORVETTE);
+    const rails = design.turrets.length;
+    const ship = (reloading: boolean, load: number): ShipView =>
+        ({
+            ...firstShip(),
+            currentStructure: design,
+            turretLoad: new Array<number>(rails).fill(load),
+            turretReloading: new Array<boolean>(rails).fill(reloading),
+        }) as ShipView;
+    const charging = () => ({ gain: 0, pan: 0, cutoff: 0, fill: 0, fast: 0 });
+
+    it("is heard charging, as full as its load, only while it charges", () => {
+        expect(rails).toBeGreaterThan(0);
+        const m = mic();
+        const half = railCharging(ship(true, 0.5), m, charging());
+        expect(half.gain).toBeGreaterThan(0);
+        expect(half.fill).toBe(0.5);
+        expect(railCharging(ship(false, 1), m, charging()).gain).toBe(0);
     });
 });
