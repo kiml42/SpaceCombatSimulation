@@ -485,6 +485,8 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     // And on what of it is left while it pushes as it means to: thrusters that push and turn it the
     // wrong way take their share, and a turn planned on the whole overshoots. The helm gives up push
     // for no more than `TURN_SHARE` of a starved turn, so it plans on no less.
+    // Setting down, it steers as much by what its pushes turn it as by its turning engines, so it takes the turn as it comes.
+    const acrossCost = order !== undefined && (order.land || order.dock) ? 0 : approach.acrossCost;
     const brakeSense = error >= 0 ? -1 : 1;
     let brakeTorque = layout.maxTorque(brakeSense, arm);
     if (spin === 0 && brakeTorque > 0 && (localFx !== 0 || localFy !== 0)) {
@@ -495,7 +497,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
             ships.throttles[i]!,
             ships.allocation,
             approach.offAxisCost,
-            approach.acrossCost,
+            acrossCost,
         );
         brakeTorque = clamp(brakeSense * ships.allocation.torque, TURN_SHARE * brakeTorque, brakeTorque);
     }
@@ -544,7 +546,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     // Past the clamp, so a spin it cannot stop still holds back the push that feeds it.
     demandTorque += spinCheck(layout, bodies.angularVel[b]!, approach.spinResist, arm);
     const throttles = ships.throttles[i]!;
-    layout.allocate(demandFx, demandFy, demandTorque, throttles, ships.allocation, approach.offAxisCost, approach.acrossCost);
+    layout.allocate(demandFx, demandFy, demandTorque, throttles, ships.allocation, approach.offAxisCost, acrossCost);
     // Asked for more force than it has, the allocator can give up the turn for
     // it, and a lopsided layout can even turn the wrong way. So ask for less:
     // hurrying, until it gets most of its turn; otherwise only while a turn worth
@@ -565,7 +567,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
         }
         demandFx *= 0.5;
         demandFy *= 0.5;
-        layout.allocate(demandFx, demandFy, demandTorque, throttles, ships.allocation, approach.offAxisCost, approach.acrossCost);
+        layout.allocate(demandFx, demandFy, demandTorque, throttles, ships.allocation, approach.offAxisCost, acrossCost);
     }
 
     if (firing === 0) {

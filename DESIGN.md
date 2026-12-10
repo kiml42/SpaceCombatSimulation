@@ -2339,7 +2339,8 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
       `approach.acrossCost`, 10, and `approach.usefulArm`, 0.01): how reluctant it is to fire an engine
       pointing away from the push asked for; where it cannot meet the whole demand, how much more it minds
       pushing across the way asked than pushing short or turning, so a lopsided ship pushes the way it is
-      asked and turns rather than drifting off course; and how long a lever, as a share of the layout's
+      asked and turns rather than drifting off course, except while landing or docking, when it steers as much by
+      what its pushes turn it as by its turning engines; and how long a lever, as a share of the layout's
       reach, an engine needs before the pilot asks it for turning. The layout is shared by every ship of a
       design, so all three are passed in on each call rather than held by it.
     - **A pilot never turns into something.** Before turning either way it asks whether that would swing
