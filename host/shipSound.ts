@@ -1420,97 +1420,40 @@ export class ShipSound {
         }
     }
 
-    /** Which of the trial creaks plays: a stop-gap until one is chosen. */
-    creakStyle: "creak" | "moan" | "ping" | "squeal" = "creak";
-
-    /** A weld strained by a blow and holding, `share` of the way to tearing. */
+    /**
+     * A weld strained by a blow and holding, `share` of the way to tearing:
+     * the joint catching and letting go, a train of clicks rung through the
+     * plate. Nearer tearing is louder and longer.
+     */
     private creak(share: number, heard: Heard, at: number): void {
         const near = strainNearness(share);
-        const into = this.voice("damage", heard, at, 1.5);
+        const length = 0.2 + 0.5 * near;
+        const into = this.voice("damage", heard, at, length + 0.1);
         if (into === null) return;
         const g = heard.gain;
         const ctx = this.ctx!;
-        const style = this.creakStyle;
-        if (style === "creak") {
-            // Stick-slip: the joint catching and letting go, a train of clicks rung through the plate.
-            const length = 0.2 + 0.5 * near;
-            const osc = ctx.createOscillator();
-            osc.type = "sawtooth";
-            const rate = 35 + 25 * Math.random();
-            osc.frequency.setValueAtTime(rate, at);
-            osc.frequency.linearRampToValueAtTime(rate * (0.6 + 0.2 * Math.random()), at + length);
-            const wobble = ctx.createOscillator();
-            wobble.frequency.value = 7 + 5 * Math.random();
-            const depth = ctx.createGain();
-            depth.gain.value = 0.25 * rate;
-            wobble.connect(depth).connect(osc.frequency);
-            const band = ctx.createBiquadFilter();
-            band.type = "bandpass";
-            band.frequency.value = 900 + 600 * Math.random();
-            band.Q.value = 6;
-            const envelope = ctx.createGain();
-            envelope.gain.setValueAtTime(0, at);
-            envelope.gain.linearRampToValueAtTime(0.9 * g, at + 0.3 * length);
-            envelope.gain.linearRampToValueAtTime(0.0001, at + length);
-            osc.connect(band).connect(envelope).connect(into);
-            for (const o of [osc, wobble]) {
-                o.start(at);
-                o.stop(at + length + 0.05);
-            }
-        } else if (style === "moan") {
-            // The joint flexing: a low metallic moan bending down, like a hull under pressure.
-            const length = 0.4 + 0.8 * near;
-            const start = 160 + 80 * Math.random();
-            const osc = ctx.createOscillator();
-            osc.type = "sawtooth";
-            osc.frequency.setValueAtTime(start, at);
-            osc.frequency.exponentialRampToValueAtTime(start * (0.75 - 0.1 * near), at + length);
-            const band = ctx.createBiquadFilter();
-            band.type = "bandpass";
-            band.frequency.value = 500;
-            band.Q.value = 2;
-            const envelope = ctx.createGain();
-            envelope.gain.setValueAtTime(0, at);
-            envelope.gain.linearRampToValueAtTime(0.33 * g, at + 0.15 * length);
-            envelope.gain.exponentialRampToValueAtTime(0.0001, at + length);
-            osc.connect(band).connect(envelope).connect(into);
-            osc.start(at);
-            osc.stop(at + length + 0.05);
-            this.burst(into, at, 0.17 * g, 0.5 * length, "bandpass", 1500, 4);
-        } else if (style === "ping") {
-            // The strain snapping back: a hard metallic ping, and near tearing, the tiny cracks of it starting to.
-            this.burst(into, at, 0.65 * g, 0.004, "highpass", 3000, 0.7);
-            this.ring(into, at, 0.4 * g, 1800 + 1200 * Math.random() - 600 * near, 0.15 + 0.35 * near);
-            let t = at + 0.02;
-            for (let k = 0; k < Math.round(12 * near); k++) {
-                this.burst(into, t, (0.08 + 0.16 * Math.random()) * g, 0.003, "highpass", 4000, 0.7);
-                t += 0.01 + 0.04 * Math.random();
-            }
-        } else {
-            // Metal on metal: the faces either side of the weld grinding, a short screech.
-            const length = 0.15 + 0.35 * near;
-            const pitch = 1600 + 1200 * Math.random();
-            const osc = ctx.createOscillator();
-            osc.type = "triangle";
-            osc.frequency.setValueAtTime(pitch, at);
-            osc.frequency.linearRampToValueAtTime(pitch * (1.1 + 0.15 * Math.random()), at + 0.5 * length);
-            osc.frequency.linearRampToValueAtTime(pitch * 0.9, at + length);
-            const wobble = ctx.createOscillator();
-            wobble.frequency.value = 25 + 20 * Math.random();
-            const depth = ctx.createGain();
-            depth.gain.value = 0.03 * pitch;
-            wobble.connect(depth).connect(osc.frequency);
-            const envelope = ctx.createGain();
-            envelope.gain.setValueAtTime(0, at);
-            envelope.gain.linearRampToValueAtTime(0.055 * g, at + 0.02);
-            envelope.gain.setValueAtTime(0.055 * g, at + 0.6 * length);
-            envelope.gain.exponentialRampToValueAtTime(0.0001, at + length);
-            osc.connect(envelope).connect(into);
-            for (const o of [osc, wobble]) {
-                o.start(at);
-                o.stop(at + length + 0.05);
-            }
-            this.burst(into, at, 0.09 * g, length, "bandpass", pitch * 1.5, 3);
+        const osc = ctx.createOscillator();
+        osc.type = "sawtooth";
+        const rate = 35 + 25 * Math.random();
+        osc.frequency.setValueAtTime(rate, at);
+        osc.frequency.linearRampToValueAtTime(rate * (0.6 + 0.2 * Math.random()), at + length);
+        const wobble = ctx.createOscillator();
+        wobble.frequency.value = 7 + 5 * Math.random();
+        const depth = ctx.createGain();
+        depth.gain.value = 0.25 * rate;
+        wobble.connect(depth).connect(osc.frequency);
+        const band = ctx.createBiquadFilter();
+        band.type = "bandpass";
+        band.frequency.value = 900 + 600 * Math.random();
+        band.Q.value = 6;
+        const envelope = ctx.createGain();
+        envelope.gain.setValueAtTime(0, at);
+        envelope.gain.linearRampToValueAtTime(0.9 * g, at + 0.3 * length);
+        envelope.gain.linearRampToValueAtTime(0.0001, at + length);
+        osc.connect(band).connect(envelope).connect(into);
+        for (const o of [osc, wobble]) {
+            o.start(at);
+            o.stop(at + length + 0.05);
         }
     }
 
