@@ -14,6 +14,7 @@ import {
     hullChangesOf,
     microphoneOf,
     charging,
+    sparking,
     QUIET_SPEED,
     severing,
     SOUND_PARTS,
@@ -237,5 +238,24 @@ describe("a capacitor charging", () => {
         const lances = compileBlueprint(LANCE_CORVETTE);
         expect(charging(ship(true, 0.5, lances), mic(), false, false, true, charged()).gain).toBeGreaterThan(0);
         expect(charging(ship(true, 0.5, lances), mic(), true, true, false, charged()).gain).toBe(0);
+    });
+});
+
+describe("a charged lance sparking", () => {
+    const lances = compileBlueprint(LANCE_CORVETTE);
+    const ship = (sparks: number): ShipView =>
+        ({
+            ...firstShip(),
+            currentStructure: lances,
+            turretSparks: new Array<number>(lances.turrets.length).fill(sparks),
+        }) as ShipView;
+    const out = () => ({ gain: 0, pan: 0, cutoff: 0, fill: 0, fast: 0 });
+
+    it("crackles as charged as its lightning shows, and not at all with none", () => {
+        const full = sparking(ship(1), mic(), out());
+        expect(full.gain).toBeGreaterThan(0);
+        expect(full.fill).toBe(1);
+        expect(sparking(ship(0.5), mic(), out()).gain).toBeLessThan(full.gain);
+        expect(sparking(ship(0), mic(), out()).gain).toBe(0);
     });
 });
