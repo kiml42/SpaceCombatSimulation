@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { capture, Snapshot, type ShipView } from "../sim/snapshot.js";
-import { IMPACT_BURST, IMPACT_COLLISION, IMPACT_EXIT, IMPACT_MUZZLE, IMPACT_PLUME, IMPACT_ROUND, subDesign } from "../sim/index.js";
+import {
+    IMPACT_BURST,
+    IMPACT_COLLISION,
+    IMPACT_EXIT,
+    IMPACT_MUZZLE,
+    IMPACT_PLUME,
+    IMPACT_ROUND,
+    IMPACT_SHATTER,
+    subDesign,
+} from "../sim/index.js";
 import { duel } from "../scenarios/duel.js";
 import { BEAM_CORVETTE, CORVETTE, LANCE_CORVETTE, RAIL_CORVETTE } from "../scenarios/blueprints.js";
 import { compileBlueprint } from "../sim/blueprint.js";
@@ -14,6 +23,7 @@ import {
     hullChangesOf,
     microphoneOf,
     charging,
+    moduleCentredAt,
     venting,
     plumeLoudness,
     sparking,
@@ -79,6 +89,7 @@ describe("hearing through the hull", () => {
         expect(sourceOf(IMPACT_ROUND)).toBe("impact");
         expect(sourceOf(IMPACT_EXIT)).toBe("exit");
         expect(sourceOf(IMPACT_PLUME)).toBe("plume");
+        expect(sourceOf(IMPACT_SHATTER)).toBe("shatter");
     });
 
     it("hears hulls meeting slowly as a bump, and fast as a crash", () => {
@@ -238,6 +249,22 @@ describe("a capacitor charging", () => {
 
     it("is not heard in a gun's reload: no capacitor charges", () => {
         expect(charging(ship(true, 0.5, compileBlueprint(CORVETTE)), mic(), charged()).gain).toBe(0);
+    });
+});
+
+describe("a module shattering", () => {
+    it("is found by its centre, and not heard again as a piece coming off", () => {
+        const design = compileBlueprint(CORVETTE);
+        const gone = design.modules[design.modules.length - 1]!;
+        expect(moduleCentredAt(design, gone.x, gone.y)).toBe(gone);
+        expect(moduleCentredAt(design, gone.x + 0.5, gone.y)).toBeUndefined();
+        const now = subDesign(
+            design,
+            design.modules.slice(0, -1).map((_, i) => i),
+        );
+        const heard = { loudness: 0, pan: 0, cutoff: 0 };
+        expect(severing(design, now, mic(), heard).loudness).toBeGreaterThan(0);
+        expect(severing(design, now, mic(), heard, new Set([gone.index])).loudness).toBe(0);
     });
 });
 

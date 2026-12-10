@@ -27,6 +27,7 @@ import {
     microphoneOf,
     nearestTurret,
     charging,
+    moduleCentredAt,
     plumeLoudness,
     sparking,
     type Charging,
@@ -265,6 +266,9 @@ export class ShipSound {
     };
     private readonly changes = hullChanges();
     private readonly ripped: Breaking = { loudness: 0, pan: 0, cutoff: 0 };
+    /** Modules shattered since last frame, where on the hull and how hard, by the simulation's clock. */
+    private readonly shatters: { x: number; y: number; energy: number; time: number }[] = [];
+    private readonly shatteredModules = new Set<number>();
     private readonly unlock = (): void => {
         if (this.on) this.start();
     };
@@ -338,6 +342,10 @@ export class ShipSound {
                 x = dx * Math.cos(angle) + dy * Math.sin(angle);
                 y = -dx * Math.sin(angle) + dy * Math.cos(angle);
             }
+            if (source === "shatter") {
+                if (this.shatters.length < MOST_EVENTS) this.shatters.push({ x, y, energy: log.energy[i]!, time });
+                continue;
+            }
             const turret = source === "shot" && design !== null ? nearestTurret(design, x, y) : -1;
             const energy = log.energy[i]!;
             let e: Event | undefined;
@@ -408,9 +416,21 @@ export class ShipSound {
         const live = flowing && view.time > from && from >= 0;
         const dt = view.time - from;
 
+        // Modules blown apart: each a blast of its own, heard where it was on the hull as it was, and not a piece coming off.
+        this.shatteredModules.clear();
+        for (const s of this.shatters) {
+            const module = this.design === null ? undefined : moduleCentredAt(this.design, s.x, s.y);
+            if (module !== undefined) this.shatteredModules.add(module.index);
+            if (!live || !parts.shatter) continue;
+            const at = now + (speed > 0 ? Math.max(0, (s.time - view.dt - from) / speed) : 0);
+            hear(this.lastMic, s.x, s.y, Math.min(1.3, 1.2 * blowLoudness(s.energy)), this.heard);
+            if (this.heard.gain > INAUDIBLE) this.shattered(module?.stats.mass ?? 100, this.heard, at);
+        }
+        this.shatters.length = 0;
+
         // A piece come off: heard from where it was on the hull as it was.
         if (this.design !== null && this.design !== design) {
-            const ripped = severing(this.design, design, this.lastMic, this.ripped);
+            const ripped = severing(this.design, design, this.lastMic, this.ripped, this.shatteredModules);
             if (live && parts.rip && ripped.loudness > INAUDIBLE) this.rip(ripped, now);
         }
         this.design = design;
@@ -553,6 +573,7 @@ export class ShipSound {
         this.integrity.clear();
         this.robots.length = 0;
         this.stride = 0;
+        this.shatters.length = 0;
         this.beamPower = -1;
     }
 
@@ -1250,6 +1271,40 @@ export class ShipSound {
         osc.stop(at + 1.05);
         this.burst(into, at, 0.7 * g, 0.5, "lowpass", 900, 0.7);
         this.burst(into, at + 0.05, 0.4 * g, 0.35, "bandpass", 300, 1, true);
+    }
+
+    /**
+     * A module blown apart: the crack of it bursting, a deep boom and a thump
+     * through the frame, the crunch of it breaking up, the whole hull ringing,
+     * then its debris rattling off the plates near it. A heavier module is
+     * longer and deeper.
+     */
+    private shattered(mass: number, heard: Heard, at: number): void {
+        const size = decade(mass, 10, 1e5);
+        const into = this.voice(heard, at, 1.5);
+        if (into === null) return;
+        const g = heard.gain;
+        this.burst(into, at, 1.5 * g, 0.006 + 0.02 * size, "highpass", 800, 0.5);
+        this.burst(into, at, (1 + size) * g, 0.2 + 0.6 * size, "lowpass", 140, 0.7, true);
+        this.thump(into, at, 1.2 * g, 0.3 + 0.4 * size, 140 - 50 * size, 30);
+        this.grit(into, at, 0.8 * g, 0.1 + 0.3 * size);
+        this.burst(into, at, (0.6 + 0.4 * size) * g, 0.08 + 0.2 * size, "lowpass", 1500, 0.7);
+        this.ring(into, at, 0.25 * g, 600 - 400 * size, 0.3 + 0.4 * size);
+        // Its pieces striking what is near: many, quick, and dying away.
+        let t = at + 0.05;
+        for (let k = 0; k < 14; k++) {
+            const fade = 1 - k / 14;
+            this.burst(
+                into,
+                t,
+                (0.15 + 0.25 * Math.random()) * fade * g,
+                0.01 + 0.03 * Math.random(),
+                "bandpass",
+                1200 + 3000 * Math.random(),
+                3,
+            );
+            t += 0.02 + 0.07 * Math.random();
+        }
     }
 
     /** Modules badly hurt: metal bending and a crunch, shorter and higher than one going altogether. */

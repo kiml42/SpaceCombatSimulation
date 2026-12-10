@@ -18,6 +18,7 @@
 import {
     IMPACT_BEAM,
     IMPACT_PLUME,
+    IMPACT_SHATTER,
     PLUME_POWER_PER_NEWTON,
     IMPACT_COLLISION,
     IMPACT_EXIT,
@@ -44,6 +45,7 @@ export const SOUND_PARTS = [
     { part: "lanceHit", group: "Hits", label: "Plasma lance on the hull: roar", ready: true },
     { part: "burn", group: "Hits", label: "Plume on the hull: roar", ready: true },
     { part: "destroyed", group: "Damage", label: "Module destroyed", ready: true },
+    { part: "shatter", group: "Damage", label: "Module shattered: blown apart", ready: true },
     { part: "battered", group: "Damage", label: "Module heavily damaged: down past a quarter", ready: true },
     { part: "creak", group: "Damage", label: "Welds creaking under load (the sim does not log it yet)", ready: false },
     { part: "rip", group: "Damage", label: "Ripping: a piece severed", ready: true },
@@ -141,7 +143,7 @@ export function decade(value: number, low: number, high: number): number {
 }
 
 /** What a sound comes from. */
-export type Source = "shot" | "impact" | "exit" | "crash" | "bump" | "beam" | "plume";
+export type Source = "shot" | "impact" | "exit" | "crash" | "bump" | "beam" | "plume" | "shatter";
 
 /** Closing speed below which hulls touching make no sound, m/s. */
 export const QUIET_SPEED = 0.2;
@@ -168,6 +170,8 @@ export function sourceOf(kind: number, speed = 0): Source | null {
             return "beam";
         case IMPACT_PLUME:
             return "plume";
+        case IMPACT_SHATTER:
+            return "shatter";
         default:
             return null;
     }
@@ -527,9 +531,10 @@ export function hullChangesOf(ship: ShipView, mic: Microphone, was: Map<number, 
 /**
  * How loud a piece coming off is: the mass of every module the design `was`
  * had that `now` has lost, heard from where they were on the old hull.
- * Zero for a design that has lost none.
+ * Zero for a design that has lost none. Modules in `skip` (by their own
+ * index) went another way, as shattering, and are not counted.
  */
-export function severing(was: ShipDesign, now: ShipDesign, mic: Microphone, out: Breaking): Breaking {
+export function severing(was: ShipDesign, now: ShipDesign, mic: Microphone, out: Breaking, skip?: ReadonlySet<number>): Breaking {
     clear(out);
     if (now.modules.length >= was.modules.length) return out;
     const kept = new Set<number>();
@@ -538,7 +543,7 @@ export function severing(was: ShipDesign, now: ShipDesign, mic: Microphone, out:
     let x = 0;
     let y = 0;
     for (const module of was.modules) {
-        if (kept.has(module.index)) continue;
+        if (kept.has(module.index) || skip?.has(module.index)) continue;
         mass += module.stats.mass;
         x += module.stats.mass * module.x;
         y += module.stats.mass * module.y;
@@ -549,6 +554,12 @@ export function severing(was: ShipDesign, now: ShipDesign, mic: Microphone, out:
     out.pan = heard.pan;
     out.cutoff = heard.cutoff;
     return out;
+}
+
+/** The module of `design` centred at `x`, `y` in its body's frame, as a shatter is logged, or undefined for none. */
+export function moduleCentredAt(design: ShipDesign, x: number, y: number): ShipDesign["modules"][number] | undefined {
+    for (const module of design.modules) if (Math.abs(module.x - x) < 1e-3 && Math.abs(module.y - y) < 1e-3) return module;
+    return undefined;
 }
 
 /** Metres a robot crawls for each footfall heard. */
