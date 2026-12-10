@@ -1,6 +1,6 @@
 import type { Bodies } from "./bodies.js";
 import type { DesignModule, ShipDesign } from "./blueprint.js";
-import { SEAM_CUT_ENERGY_PER_AREA, type Credit, type Damage } from "./damage.js";
+import { IMPACT_PLUME, SEAM_CUT_ENERGY_PER_AREA, type Credit, type Damage, type ImpactLog } from "./damage.js";
 import { joints, jointsOf } from "./connectivity.js";
 import {
     BOTH_LAYERS,
@@ -726,6 +726,8 @@ export class Plumes {
         /** Where to say whose flame did what to another body, as a round or a beam says it, and the ship burning. */
         credit?: Credit,
         ship = -1,
+        /** Where to log the flame burning another body. */
+        log?: ImpactLog,
     ): void {
         if (!(dt > 0) || !(force > 0)) return;
         const spec = design.engines[slot];
@@ -765,6 +767,7 @@ export class Plumes {
                 // holes to the next one along, as it does a beam; what gets through
                 // the last of them goes on out and pushes nothing.
                 let through = 1;
+                let burnt = 0;
                 for (let k = 0; through > MIN_PLUME_SHARE; k++) {
                     if (k > 0 && k >= hulls.crossings) break;
                     if (k > 0) hulls.select(k);
@@ -772,6 +775,7 @@ export class Plumes {
                     const clear = module >= 0 ? hulls.transparency(this.body, module) : 0;
                     const joules = PLUME_POWER_PER_NEWTON * carried * through * (1 - clear) * dt;
                     damage.absorb(this.body, module, joules);
+                    burnt += joules;
                     if (this.body !== bodyIndex) credit?.push(bodyIndex, this.body, joules, module, -1, ship);
                     if (k === 0 && joules > 0)
                         damage.scarInWorld(bodies, this.body, module, SCAR_BURN, this.x, this.y, this.dirX, this.dirY, joules);
@@ -779,6 +783,7 @@ export class Plumes {
                     through *= clear;
                 }
                 if (this.body === bodyIndex) continue;
+                if (burnt > 0) log?.push(this.x, this.y, burnt, IMPACT_PLUME, bodies, this.body, 0, 0, 0, this.dirX, this.dirY);
                 const stopped = carried * (1 - through);
                 shove(bodies, this.body, this.dirX * stopped * dt, this.dirY * stopped * dt, this.x, this.y);
             }

@@ -2,7 +2,7 @@ import { UNPAINTED } from "./debris.js";
 import { Bodies } from "./bodies.js";
 import { shotSpread, subDesign, triggerMask, type ShipDesign } from "./blueprint.js";
 import { components, cuts, jointBetween, joints, type Joint } from "./connectivity.js";
-import { DamageEffect, SHATTER } from "./damage.js";
+import { DamageEffect, IMPACT_SHATTER, SHATTER, type ImpactLog } from "./damage.js";
 import type { Leak } from "./fuel.js";
 import { moduleOutline } from "./modules.js";
 import { landedLength } from "./exhaust.js";
@@ -151,7 +151,7 @@ export function blow(ships: Ships, bodyIndex: number, module: number, jx: number
  * `contacts` are this step's collisions, which are blows like any other and
  * the heaviest a battle has.
  */
-export function sever(ships: Ships, world: World, contacts?: Contacts): number {
+export function sever(ships: Ships, world: World, contacts?: Contacts, log?: ImpactLog): number {
     const bodies = world.bodies;
     ships.bodyStore = bodies;
     settleShed(ships, bodies);
@@ -170,7 +170,7 @@ export function sever(ships: Ships, world: World, contacts?: Contacts): number {
         }
     }
 
-    let pieces = shatter(ships, world);
+    let pieces = shatter(ships, world, log);
     pieces += partCutWelds(ships, world);
     for (let k = 0; k < ships.blows; k++) {
         shipForage.shakeLoose(ships, world, k);
@@ -195,9 +195,10 @@ export function sever(ships: Ships, world: World, contacts?: Contacts): number {
  * broken into debris, and what is left of the hull is split into the parts
  * still welded together without it, as severing splits one. A hull that was
  * nothing else goes altogether. Robots rebuild a shattered module as any
- * module lost. Not for a body more than one ship rides.
+ * module lost. Not for a body more than one ship rides. Given `log`, each
+ * module shattered is logged against its body.
  */
-export function shatter(ships: Ships, world: World): number {
+export function shatter(ships: Ships, world: World, log?: ImpactLog): number {
     const damage = ships.damage;
     const bodies = world.bodies;
     let pieces = 0;
@@ -211,7 +212,17 @@ export function shatter(ships: Ships, world: World): number {
         if (bodies.alive[b] === 0 || (ships.shipByBody[b] ?? -1) < 0 || ships.pilots[b] != null) continue;
         lost ??= new Map();
         const modules = lost.get(b) ?? [];
-        if (!modules.includes(m)) modules.push(m);
+        if (!modules.includes(m)) {
+            modules.push(m);
+            const module = ships.designs[ships.shipByBody[b]!]!.modules[m];
+            if (log !== undefined && module !== undefined) {
+                const c = cos(bodies.angle[b]!);
+                const s = sin(bodies.angle[b]!);
+                const x = bodies.x[b]! + module.x * c - module.y * s;
+                const y = bodies.y[b]! + module.x * s + module.y * c;
+                log.push(x, y, damage.stepJoules[k]!, IMPACT_SHATTER, bodies, b);
+            }
+        }
         lost.set(b, modules);
         // How hard it was struck, and where and which way, for how it is thrown.
         const struck = damage.stepStruck[k]!;

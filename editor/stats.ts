@@ -833,7 +833,7 @@ function trimmer(design: ShipDesign, throttles = new Float64Array(design.engines
             const accel = (ceiling * step) / MAGNITUDE_STEPS;
             const fx = accel * design.mass * dirX;
             const fy = accel * design.mass * dirY;
-            layout.allocate(fx, fy, 0, throttles, result, design.doctrine.approach.offAxisCost);
+            layout.allocate(fx, fy, 0, throttles, result, design.doctrine.approach.offAxisCost, design.doctrine.approach.acrossCost);
             if (shortfall(fx, fy, 0, result) < TOLERANCE) return accel;
         }
         return 0;
@@ -866,7 +866,7 @@ export function holdingThrottles(design: ShipDesign, angle: number): Float64Arra
         const accel = (ceiling * step) / MAGNITUDE_STEPS;
         const fx = accel * design.mass * dirX;
         const fy = accel * design.mass * dirY;
-        layout.allocate(fx, fy, 0, throttles, result, design.doctrine.approach.offAxisCost);
+        layout.allocate(fx, fy, 0, throttles, result, design.doctrine.approach.offAxisCost, design.doctrine.approach.acrossCost);
         if (shortfall(fx, fy, 0, result) < TOLERANCE) return throttles;
     }
     throttles.fill(0);
@@ -904,6 +904,7 @@ export function burnThrottles(design: ShipDesign, angle: number, acceleration: n
         throttles,
         new Allocation(),
         design.doctrine.approach.offAxisCost,
+        design.doctrine.approach.acrossCost,
     );
     return throttles;
 }
@@ -990,7 +991,15 @@ export function pushingThrottles(
     if (ceiling > 0) {
         let force = ceiling * OVERASK;
         for (let k = 0; k <= PUSH_STEPS; k++, force *= PUSH_RATIO) {
-            layout.allocate(force * dirX, force * dirY, 0, throttles, result, design.doctrine.approach.offAxisCost);
+            layout.allocate(
+                force * dirX,
+                force * dirY,
+                0,
+                throttles,
+                result,
+                design.doctrine.approach.offAxisCost,
+                design.doctrine.approach.acrossCost,
+            );
             const along = result.fx * dirX + result.fy * dirY;
             const across = result.fy * dirX - result.fx * dirY;
             if (along > 0 && Math.abs(across) <= ACROSS_SLACK * along) return along / design.mass;

@@ -1,7 +1,7 @@
 import { styled } from "@linaria/react";
 import { useState } from "react";
 import type { BattleView, Look } from "~/host/battleView";
-import { MOTION_KEY, type Arcs, type MotionParts } from "~/render/canvas2d";
+import { CLOSE_UP_SCALES, MOTION_KEY, type Arcs, type MotionParts } from "~/render/canvas2d";
 import type { Paths } from "~/render/planning";
 
 const Fields = styled.div`
@@ -29,7 +29,7 @@ const PATHS: readonly (readonly [Paths, string])[] = [
     ["world", "against the world"],
 ];
 
-/** A battle view's arcs, shot colours, fleet strips and a selected ship's arrows, as its page's menu sets them. */
+/** A battle view's arcs, shot colours, fleet strips, close-ups and a selected ship's arrows, as its page's menu sets them. */
 export function LookFields({ view }: { readonly view: BattleView }) {
     const [look, setLook] = useState<Look>(() => view.look);
     const change = (next: Partial<Look>): void => {
@@ -54,6 +54,16 @@ export function LookFields({ view }: { readonly view: BattleView }) {
                     {PATHS.map(([value, label]) => (
                         <option key={value} value={value}>
                             {label}
+                        </option>
+                    ))}
+                </select>
+            </label>
+            <label>
+                Close-ups of the selected ship and its target
+                <select id="lookCloseUps" value={look.closeUps} onChange={(event) => change({ closeUps: Number(event.target.value) })}>
+                    {CLOSE_UP_SCALES.map((scale) => (
+                        <option key={scale} value={scale}>
+                            {`${scale * 100}%`}
                         </option>
                     ))}
                 </select>
