@@ -1516,7 +1516,7 @@ export class ShipSound {
         const steps = Math.floor(this.stride / ROBOT_STRIDE);
         this.stride -= steps * ROBOT_STRIDE;
         const n = Math.min(steps, MOST_STEPS);
-        const heard: Heard = { gain: 0.5 * this.heard.gain, pan: this.heard.pan, cutoff: this.heard.cutoff };
+        const heard: Heard = { gain: 0.2 * this.heard.gain, pan: this.heard.pan, cutoff: this.heard.cutoff };
         if (heard.gain < INAUDIBLE) return;
         for (let k = 0; k < n; k++) {
             const at = now + (k * seconds) / n + 0.01 * Math.random();
