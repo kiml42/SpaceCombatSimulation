@@ -37,7 +37,7 @@ export const SOUND_PARTS = [
     { part: "engines", group: "Engines", label: "Their roar, and valves as they light or shut", ready: true },
     { part: "gun", group: "Firing", label: "Guns: by calibre and muzzle speed", ready: true },
     { part: "rail", group: "Firing", label: "Rail guns: by calibre and muzzle speed", ready: true },
-    { part: "beam", group: "Firing", label: "Beams: the hum of what powers them", ready: true },
+    { part: "beam", group: "Firing", label: "Beams: the click and hum of what powers them", ready: true },
     { part: "lance", group: "Firing", label: "Plasma lances: the jet", ready: true },
     { part: "impact", group: "Hits", label: "Impact: a round or fragment striking a plate", ready: true },
     { part: "penetration", group: "Hits", label: "Penetration: a round tearing out through a plate", ready: true },
