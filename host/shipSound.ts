@@ -189,6 +189,10 @@ export class ShipSound {
     private bigBurn: Burn | null = null;
     private smallBurn: Burn | null = null;
     private sizzle: Drone | null = null;
+    /** A beam on the hull: the buzz of the plate heated in time with the ripple of what powers it, and molten metal spitting. */
+    private buzz: Drone | null = null;
+    private buzzTone: OscillatorNode | null = null;
+    private spatter: Drone | null = null;
     private vent: Drone | null = null;
     private hum: Drone | null = null;
     /** A rail gun's bank whining up as it charges. */
@@ -477,6 +481,11 @@ export class ShipSound {
             Math.max(2000, this.heard.cutoff),
             0.02,
         );
+        // Heated in pulses, with the ripple of what powers the beam, the plate buzzes.
+        const beamOn = parts.beamHit ? this.heard.gain * (1 - lanceShare) : 0;
+        this.buzzTone!.frequency.setTargetAtTime(200 + 40 * decade(power, 1e3, 1e9), t, 0.2);
+        this.follow(this.buzz!, 0.25 * beamOn, this.heard.pan, Math.min(900, Math.max(300, this.heard.cutoff)), 0.02);
+        this.follow(this.spatter!, 1.2 * beamOn, this.heard.pan, Math.max(1500, Math.min(this.heard.cutoff, 6000)), 0.02);
         this.follow(
             this.scorch!,
             parts.lanceHit ? 0.5 * this.heard.gain * lanceShare : 0,
@@ -626,6 +635,8 @@ export class ShipSound {
             this.smallBurn?.roar,
             this.smallBurn?.popping,
             this.sizzle,
+            this.buzz,
+            this.spatter,
             this.vent,
             this.hum,
             this.charge,
@@ -675,6 +686,15 @@ export class ShipSound {
         this.bigBurn = this.burner();
         this.smallBurn = this.burner();
         this.sizzle = this.drone(this.white, "highpass", 3000, 0.7);
+        this.buzz = this.drone(null, "bandpass", 600, 0.8);
+        this.buzzTone = ctx.createOscillator();
+        this.buzzTone.type = "square";
+        this.buzzTone.frequency.value = 110;
+        this.buzzTone.connect(this.buzz.filter);
+        this.buzzTone.start();
+        this.crackle(this.buzz, 20, 1);
+        this.spatter = this.drone(this.pops, "highpass", 1500, 0.7);
+        this.crackle(this.spatter, 15, 3);
         this.vent = this.drone(this.white, "bandpass", 4000, 0.5);
         this.charge = this.drone(null, "lowpass", 3000, 0.7);
         this.chargeTone = ctx.createOscillator();
