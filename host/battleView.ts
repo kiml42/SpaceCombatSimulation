@@ -124,7 +124,12 @@ function pickedBounds(view: Snapshot, picked: readonly number[]): Bounds | null 
 const FPS_WINDOW_MS = 500;
 
 /** What a battle view draws besides the battle, set from its page's menu or by key. */
-export type Look = Pick<ViewSettings, "arcs" | "teamShots" | "strips"> & { paths: Paths; parts: MotionParts; drama: boolean };
+export type Look = Pick<ViewSettings, "arcs" | "teamShots" | "strips"> & {
+    paths: Paths;
+    parts: MotionParts;
+    drama: boolean;
+    closeUps: number;
+};
 
 export interface BattleView {
     /**
@@ -341,6 +346,8 @@ export function battleView(
     let teamShots = false;
     /** The view shaken by big blasts on the selected ship (`render/drama.ts`). */
     const drama = new Drama();
+    /** How big close-ups are, one of `CLOSE_UP_SCALES`. */
+    let closeUpScale = 1;
     /** The camera as the battle is drawn through it at `now` ms: shaken, for a big blast. */
     const shaken = (now: number): Camera => {
         const { x, y } = drama.offset(now);
@@ -369,7 +376,16 @@ export function battleView(
     const remember = (): void => {
         if (kept === null) return;
         // Over what is kept now, whose speed the page may have changed since.
-        kept.settings = { ...loadView(kept.page, kept.settings), arcs, teamShots, strips, paths, parts, drama: drama.on };
+        kept.settings = {
+            ...loadView(kept.page, kept.settings),
+            arcs,
+            teamShots,
+            strips,
+            paths,
+            parts,
+            drama: drama.on,
+            closeUps: closeUpScale,
+        };
         saveView(kept.page, kept.settings);
     };
 
@@ -861,7 +877,7 @@ export function battleView(
         }
         if (tiles !== null) drawFleetStrips(stripCtx, view, tiles, selected, also, ratio, flashes, shipArcs(arcs), teamShots, stripCache);
         else stripCache.begin(stripCtx, null);
-        const insets = closeUps(view, camera, canvas.width, canvas.height, selected, ratio, tiles, also);
+        const insets = closeUps(view, camera, canvas.width, canvas.height, selected, ratio, tiles, also, closeUpScale);
         if (pixi !== null) {
             if (!clean) {
                 drawCloseUps(into, view, insets, selected, ratio, flashes, shipArcs(arcs), teamShots, marked, also);
@@ -1051,7 +1067,10 @@ export function battleView(
             framePicked = true;
         },
         keepView(page, defaults) {
-            const settings = loadView(page, defaults ?? { arcs, teamShots, strips, paths, parts, speed, drama: drama.on });
+            const settings = loadView(
+                page,
+                defaults ?? { arcs, teamShots, strips, paths, parts, speed, drama: drama.on, closeUps: closeUpScale },
+            );
             kept = { page, settings };
             arcs = settings.arcs;
             teamShots = settings.teamShots;
@@ -1059,9 +1078,10 @@ export function battleView(
             paths = settings.paths ?? "target";
             parts = settings.parts ?? ALL_PARTS;
             drama.on = settings.drama ?? true;
+            closeUpScale = settings.closeUps ?? 1;
         },
         get look() {
-            return { arcs, teamShots, strips, paths, parts, drama: drama.on };
+            return { arcs, teamShots, strips, paths, parts, drama: drama.on, closeUps: closeUpScale };
         },
         setLook(next) {
             arcs = next.arcs ?? arcs;
@@ -1070,6 +1090,7 @@ export function battleView(
             paths = next.paths ?? paths;
             parts = next.parts ?? parts;
             drama.on = next.drama ?? drama.on;
+            closeUpScale = next.closeUps ?? closeUpScale;
             remember();
         },
         dispose() {
