@@ -580,6 +580,7 @@ export {
     IMPACT_PLUME,
     IMPACT_SHATTER,
     IMPACT_ROUND,
+    IMPACT_STRAIN,
     ImpactLog,
     Impacts,
     resolveCollision,

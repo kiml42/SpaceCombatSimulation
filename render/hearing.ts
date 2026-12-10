@@ -19,6 +19,7 @@ import {
     IMPACT_BEAM,
     IMPACT_PLUME,
     IMPACT_SHATTER,
+    IMPACT_STRAIN,
     PLUME_POWER_PER_NEWTON,
     IMPACT_COLLISION,
     IMPACT_EXIT,
@@ -129,7 +130,7 @@ export function decade(value: number, low: number, high: number): number {
 }
 
 /** What a sound comes from. */
-export type Source = "shot" | "impact" | "exit" | "crash" | "bump" | "beam" | "plume" | "shatter";
+export type Source = "shot" | "impact" | "exit" | "crash" | "bump" | "beam" | "plume" | "shatter" | "strain";
 
 /** Closing speed below which hulls touching make no sound, m/s. */
 export const QUIET_SPEED = 0.2;
@@ -158,9 +159,21 @@ export function sourceOf(kind: number, speed = 0): Source | null {
             return "plume";
         case IMPACT_SHATTER:
             return "shatter";
+        case IMPACT_STRAIN:
+            return "strain";
         default:
             return null;
     }
+}
+
+/** How near a strained weld came to tearing, from just logged (0) to on the point of it (1), given `IMPACT_STRAIN`'s share of its strength. */
+export function strainNearness(share: number): number {
+    return Math.max(0, Math.min(1, (share - 0.5) / 0.5));
+}
+
+/** How loud a weld straining is, from its share: quiet when barely loaded, as loud as a hit on the point of tearing. */
+export function strainLoudness(share: number): number {
+    return 0.25 + 0.75 * strainNearness(share);
 }
 
 /** What sort of weapon a gun is, to be heard as. */
