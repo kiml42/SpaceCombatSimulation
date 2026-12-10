@@ -889,14 +889,15 @@ export class ShipSound {
             const big = r.size;
             if (r.kind === "work") {
                 // The mechanism moving: a smaller tick and slide.
-                this.burst(into, at, (0.05 + 0.1 * big) * g, 0.02, "bandpass", 1800 * 2 ** -big, 3);
-                this.burst(into, at + 0.03, (0.03 + 0.08 * big) * g, 0.06, "bandpass", 900 * 2 ** -big, 1.5);
+                this.burst(into, at, (0.02 + 0.13 * big * big) * g, 0.02, "bandpass", 1800 * 2 ** -big, 3);
+                this.burst(into, at + 0.03, (0.01 + 0.1 * big * big) * g, 0.06, "bandpass", 900 * 2 ** -big, 1.5);
                 continue;
             }
             // A breech opening or slamming shut: bigger is louder and deeper, with a clunk under it.
             const pitch = (r.kind === "open" ? 3200 : 2400) * 2 ** (-1.5 * big);
-            this.burst(into, at, (0.12 + 0.35 * big) * g, 0.02 + 0.03 * big, "bandpass", pitch, 6);
-            this.burst(into, at, 0.6 * big * g, 0.04 + 0.1 * big, "lowpass", 300, 0.7, true);
+            // Squared, so the biggest guns keep their weight and a light turret's is a tick.
+            this.burst(into, at, (0.05 + 0.4 * big * big) * g, 0.02 + 0.03 * big, "bandpass", pitch, 6);
+            this.burst(into, at, 0.6 * big * big * g, 0.04 + 0.1 * big, "lowpass", 300, 0.7, true);
         }
         sounds.length = kept;
     }
