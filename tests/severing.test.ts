@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { GUNSHIP } from "../scenarios/blueprints.js";
-import { Contacts, Ships, World, compileBlueprint, joints, type Blueprint, type ModuleSpec, type ShipDesign } from "../sim/index.js";
+import {
+    Contacts,
+    IMPACT_STRAIN,
+    ImpactLog,
+    Ships,
+    World,
+    compileBlueprint,
+    joints,
+    type Blueprint,
+    type ModuleSpec,
+    type ShipDesign,
+} from "../sim/index.js";
 
 /**
  * Hulls coming apart.
@@ -221,6 +232,45 @@ describe("cutting a weld through", () => {
         const kept = joints(left)[0]!;
         expect(joints(left)).toHaveLength(1);
         expect(s.ships.damage.weldIntegrity(s.body, 0, kept.width)).toBeCloseTo(0.5, 9);
+    });
+});
+
+describe("a weld straining under a blow", () => {
+    /** The strain entries a step's blows leave in the log. */
+    function strains(s: Scene): { share: number; x: number; y: number }[] {
+        const log = new ImpactLog();
+        s.ships.sever(s.world, undefined, log);
+        const out = [];
+        for (let i = 0; i < log.count; i++) {
+            if (log.kind[i] === IMPACT_STRAIN) out.push({ share: log.energy[i]!, x: log.localX[i]!, y: log.localY[i]! });
+        }
+        return out;
+    }
+
+    it("logs a weld loaded hard that holds, once, at the weld, with the hardest load", () => {
+        const s = scene();
+        hit(s, TIP, TIP_JOINT.strength * 2);
+        hit(s, TIP, TIP_JOINT.strength * 3);
+        const logged = strains(s);
+        expect(logged).toHaveLength(1);
+        expect(logged[0]!.share).toBeGreaterThan(0.5);
+        expect(logged[0]!.share).toBeLessThanOrEqual(1);
+        expect(logged[0]!.x).toBeCloseTo(TIP_JOINT.x, 6);
+        expect(logged[0]!.y).toBeCloseTo(TIP_JOINT.y, 6);
+        expect(s.ships.currentStructure(s.ship).modules).toHaveLength(3);
+    });
+
+    it("logs nothing for a knock", () => {
+        const s = scene();
+        hit(s, TIP, GENTLE);
+        expect(strains(s)).toHaveLength(0);
+    });
+
+    it("logs nothing for a weld that tears", () => {
+        const s = scene();
+        hit(s, TIP, HARD);
+        expect(strains(s)).toHaveLength(0);
+        expect(s.ships.currentStructure(s.ship).modules).toHaveLength(2);
     });
 });
 

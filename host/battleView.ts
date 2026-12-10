@@ -3,6 +3,7 @@ import {
     compileBlueprint,
     IMPACT_PLUME,
     IMPACT_SHATTER,
+    IMPACT_STRAIN,
     NEUTRAL_TEAM,
     Snapshot,
     WAYPOINT_REACH,
@@ -790,7 +791,12 @@ export function battleView(
         if (!jumped && selected >= 0) {
             const ratio = window.devicePixelRatio || 1;
             for (let k = 0; k < log.count; k++)
-                if (log.body[k] === selected && log.kind[k] !== IMPACT_PLUME && log.kind[k] !== IMPACT_SHATTER)
+                if (
+                    log.body[k] === selected &&
+                    log.kind[k] !== IMPACT_PLUME &&
+                    log.kind[k] !== IMPACT_SHATTER &&
+                    log.kind[k] !== IMPACT_STRAIN
+                )
                     drama.blast(log.energy[k]!, selectedRadius, ratio, now);
         }
         const view = capture(snapshot, battle.world, battle.ships, battle.projectiles, battle.beams, battle.wells, log);
