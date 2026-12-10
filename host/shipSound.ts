@@ -426,7 +426,7 @@ export class ShipSound {
             else if (e.source === "bump" && parts.bump) this.bump(e.energy, this.heard, at);
         }
         this.eventCount = 0;
-        this.reloaded(live, view.time, from, speed, now);
+        this.reloaded(live, time, from, speed, now);
 
         const engines = engineNoise(ship, mic, this.throttles, this.engines);
         if (live && parts.engines && engines.lit > INAUDIBLE) this.valve(engines.lit, engines.litPan, engines.litCutoff, now, true);
