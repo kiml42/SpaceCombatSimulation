@@ -230,12 +230,11 @@ describe("allocation", () => {
         expect(checked).toBeGreaterThan(100);
         // Redistribution is a heuristic, so it can fall short of a demand that is
         // strictly achievable. What matters is that it is close nearly always and
-        // never wild: measured at a mean of 0.056% and a worst case of 13.6% over
-        // randomised — near-adversarial — geometry, the worst up from 5.9% since a
-        // push off course costs more than one short (`ACROSS_COST`). Thresholds sit
-        // above those with headroom, so this catches a regression rather than tracking noise.
+        // never wild: measured at a mean of 0.016% and a worst case of 5.4% over
+        // randomised — near-adversarial — geometry. Thresholds sit above those with
+        // headroom, so this catches a regression rather than tracking noise.
         expect(total / checked).toBeLessThan(0.002);
-        expect(worst).toBeLessThan(0.2);
+        expect(worst).toBeLessThan(0.1);
     });
 
     it("saturates gracefully rather than exploding", () => {
@@ -432,6 +431,23 @@ describe("doctrine's allocation settings", () => {
         };
         expect(bow(0)).toBeGreaterThan(bow(10));
         expect(bow(10)).toBeGreaterThan(bow(1000));
+    });
+
+    it("keeps a push on course, at the cost of turning, the higher its across cost", () => {
+        // Its only push across the axis is ahead of the centre, so it cannot push that way without turning.
+        const layout = new EngineLayout([
+            { x: -20, y: 0, dirX: 1, dirY: 0, maxThrust: 1000 },
+            { x: 20, y: 0, dirX: -1, dirY: 0, maxThrust: 1000 },
+            { x: 15, y: 0, dirX: 0, dirY: 1, maxThrust: 1000 },
+        ]);
+        const asked = (67.5 * Math.PI) / 180;
+        const heading = (cost: number): number => {
+            const out = new Allocation();
+            layout.allocate(500 * Math.cos(asked), 500 * Math.sin(asked), 0, new Float64Array(3), out, undefined, cost);
+            return Math.atan2(out.fy, out.fx);
+        };
+        expect(asked - heading(0)).toBeGreaterThan(0.5);
+        expect(asked - heading(10)).toBeLessThan(0.1);
     });
 
     it("asks for turning from fewer engines the longer the lever it wants", () => {

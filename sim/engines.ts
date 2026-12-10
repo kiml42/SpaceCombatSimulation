@@ -136,9 +136,10 @@ const RIDGE = 1e-9;
  * torque. Only where the demand cannot all be met: then a ship pushes nearer
  * the way it was asked, less hard or turning, rather than somewhere else. The
  * default for doctrine's `approach.acrossCost`: higher misses the way less but
- * holds the heading worse, which aiming relies on.
+ * holds the heading worse, which aiming relies on. 0, minding every error
+ * alike, since minding this one more won no more battles.
  */
-export const ACROSS_COST = 10;
+export const ACROSS_COST = 0;
 
 /** How near zero a determinant must be, relative to the matrix scale, to count as singular. */
 const DET_EPSILON = 1e-12;
@@ -462,8 +463,8 @@ export class EngineLayout {
      * Redistribution is a **heuristic, not an exact solver**, and it can fall
      * short of a demand that is strictly achievable. An engine pinned at a bound
      * is never released, so an early guess is never revisited. Measured across
-     * randomised layouts with full authority: **mean shortfall 0.056%, worst
-     * 13.6%** of the demand. Randomised geometry is close to adversarial — real
+     * randomised layouts with full authority: **mean shortfall 0.016%, worst
+     * 5.4%** of the demand (at `acrossCost` 0; at 10, 0.056% and 13.6%). Randomised geometry is close to adversarial — real
      * layouts, where engines are placed on purpose, sit far better than that.
      *
      * Making it exact means bounded-variable least squares: releasing pinned
@@ -498,20 +499,24 @@ export class EngineLayout {
 
         const uniform = this.weigh(demandFx, demandFy, demandTorque * this.torqueScale, offAxisCost);
         // The solve's frame: x along the force asked for, y across it and dearer.
+        // With no across cost the world's, which rounds the same as it always has.
         const force = sqrt(demandFx * demandFx + demandFy * demandFy);
-        const ux = force > 0 ? demandFx / force : 1;
-        const uy = force > 0 ? demandFy / force : 0;
-        const across = force > 0 ? sqrt(1 + acrossCost) : 1;
+        const turned = acrossCost !== 0 && force > 0;
+        const ux = turned ? demandFx / force : 1;
+        const uy = turned ? demandFy / force : 0;
+        const across = turned ? sqrt(1 + acrossCost) : 1;
+        const fx0 = turned ? force : demandFx;
+        const fy0 = turned ? 0 : demandFy;
         for (let i = 0; i < n; i++) {
-            this.cx[i] = this.wfx[i] * ux + this.wfy[i] * uy;
-            this.cy[i] = (this.wfy[i] * ux - this.wfx[i] * uy) * across;
+            this.cx[i] = turned ? this.wfx[i]! * ux + this.wfy[i]! * uy : this.wfx[i]!;
+            this.cy[i] = turned ? (this.wfy[i]! * ux - this.wfx[i]! * uy) * across : this.wfy[i]!;
             this.ct[i] = this.wts[i]!;
         }
 
         // Demand still to be met, after the contribution of anything pinned at 1,
         // in that frame. Torque is carried in preconditioned units throughout the solve.
-        let rx = force;
-        let ry = 0;
+        let rx = fx0;
+        let ry = fy0;
         let rt = demandTorque * this.torqueScale;
 
         const passLimit = n + 1 < MAX_PASSES ? n + 1 : MAX_PASSES;
@@ -539,8 +544,8 @@ export class EngineLayout {
                 if (violated) {
                     // Recompute the residual from scratch: solveOverdetermined pins as it
                     // goes, and anything pinned at full throttle has taken its share.
-                    rx = force;
-                    ry = 0;
+                    rx = fx0;
+                    ry = fy0;
                     rt = demandTorque * this.torqueScale;
                     for (let i = 0; i < n; i++) {
                         if (this.pinned[i] === 1 && throttles[i]! === 1) {

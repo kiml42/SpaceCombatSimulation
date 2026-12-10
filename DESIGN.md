@@ -2336,7 +2336,7 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
       Off by default because any at all costs a crippled hull its landing: one steering by its push, every
       push a little turn, holds the push back and never settles on its pad.
     - **Three of the allocator's trade-offs are doctrine's** (`approach.offAxisCost`, 100,
-      `approach.acrossCost`, 10, and `approach.usefulArm`, 0.01): how reluctant it is to fire an engine
+      `approach.acrossCost`, 0, and `approach.usefulArm`, 0.01): how reluctant it is to fire an engine
       pointing away from the push asked for; where it cannot meet the whole demand, how much more it minds
       pushing across the way asked than pushing short or turning, so a lopsided ship pushes the way it is
       asked and turns rather than drifting off course, except while landing or docking, when it steers as much by

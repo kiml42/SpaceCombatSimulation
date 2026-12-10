@@ -70,8 +70,7 @@ describe("resisting spin", () => {
      */
     function fastestSpin(spinResist: number, seconds: number): number {
         const run = makeBattle({ seed: 4 }, (ships, world) => {
-            // Minding nothing more for pushing off course, as allocation once did: else it pushes straight and never spins.
-            const design = compileBlueprint(withApproach(DINKY, { spinResist, acrossCost: 0, tangentialMin: 60, tangentialMax: 100 }));
+            const design = compileBlueprint(withApproach(DINKY, { spinResist, tangentialMin: 60, tangentialMax: 100 }));
             const mine = ships.spawn(world, { design, x: 0, y: 0, team: 0 });
             const them = ships.spawn(world, { design: compileBlueprint(BARE_CORE), x: 3000, y: 0, team: 1 });
             const b = world.bodies.indexOf(ships.body(mine));
