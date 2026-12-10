@@ -3,7 +3,9 @@ import type { EditorDocument } from "~/editor/document";
 import { buildTime, designStats, megajoules, megawatts, type Envelopes } from "~/editor/stats";
 import { inReachDesign, moduleOutline, radiansToDegrees, type Fleet, type ShipDesign } from "~/sim/index";
 import { outlook } from "~/editor/outlook";
-import { numbers, reachWarnings } from "./shipFields";
+import { designWarnings, isIgnored } from "~/editor/warnings";
+import { WarningList } from "~/ui/dialogs/WarningList";
+import { numbers } from "./shipFields";
 
 export const Figures = styled.table`
     width: 100%;
@@ -70,9 +72,6 @@ const None = styled.p`
     margin: 0;
     color: var(--colour-muted);
 `;
-
-/** Above this share of its push given up to stop it spinning, a layout's balance is worth a warning. */
-const HEADING_COST_WARNING = 0.25;
 
 /** How long and wide the hull is along its bow and across it, metres. */
 function extent(design: ShipDesign): { length: number; width: number } {
@@ -199,29 +198,28 @@ export function ShipStats({
     );
 }
 
-/** What flies but flies badly: no way to hold a heading, or a balance that costs much of its push. */
-function handlingWarnings(design: ShipDesign | null, envelope: Envelopes | null): string[] {
-    if (design === null || envelope === null) return [];
-    const s = designStats(inReachDesign(design), envelope);
-    const out: string[] = [];
-    if (!s.fullAuthority) out.push("its engines cannot push and turn it every way, so it cannot hold a heading while it moves");
-    if (s.headingCost > HEADING_COST_WARNING) {
-        out.push(
-            `its thrust is off its centre of mass: pushing some ways it gives up to ${numbers(s.headingCost * 100, 0)}% of its push to hold its heading`,
-        );
-    }
-    return out;
-}
-
-/** What is wrong with the layout, listed rather than refused; what flies but does nothing; and what a file carried that nothing reads. */
-export function ShipProblems({ doc, envelope }: { readonly doc: EditorDocument; readonly envelope: Envelopes | null }) {
+/** What is wrong with the layout, listed rather than refused; what flies but badly or does nothing, each to ignore; and what a file carried that nothing reads. */
+export function ShipProblems({
+    doc,
+    envelope,
+    onIgnore,
+}: {
+    readonly doc: EditorDocument;
+    readonly envelope: Envelopes | null;
+    /** Ignore the warnings with these texts until they get worse, or stop ignoring them. */
+    readonly onIgnore: (texts: readonly string[], ignore: boolean) => void;
+}) {
     const { problems, warnings, design } = doc.view;
-    const reach = [...reachWarnings(design), ...handlingWarnings(design, envelope)];
+    const flagged = designWarnings(design, envelope).map((warning) => ({
+        key: warning.text,
+        text: warning.text,
+        ignored: isIgnored(warning, doc.blueprint.ignoredWarnings),
+    }));
+    const live = flagged.filter((warning) => !warning.ignored).length;
+    const ignored = flagged.length - live;
     return (
         <div id="problems">
-            {problems.length === 0 ? (
-                <Ok>No problems — this layout would fly.</Ok>
-            ) : (
+            {problems.length > 0 ? (
                 <Warn>
                     <p>{`${problems.length} problem${problems.length > 1 ? "s" : ""}`}</p>
                     <ul>
@@ -230,15 +228,20 @@ export function ShipProblems({ doc, envelope }: { readonly doc: EditorDocument; 
                         ))}
                     </ul>
                 </Warn>
+            ) : live > 0 ? (
+                <None>No problems stop it launching, but it has warnings.</None>
+            ) : ignored > 0 ? (
+                <None>No problems stop it launching, and its warnings are ignored.</None>
+            ) : (
+                <Ok>No problems — this layout would fly.</Ok>
             )}
-            {reach.length > 0 && (
-                <Note>
-                    <p>{`${reach.length} warning${reach.length > 1 ? "s" : ""}`}</p>
-                    <ul>
-                        {reach.map((warning) => (
-                            <li key={warning}>{warning}</li>
-                        ))}
-                    </ul>
+            {flagged.length > 0 && (
+                <Note id="warnings">
+                    <p>
+                        {`${flagged.length} warning${flagged.length > 1 ? "s" : ""}`}
+                        {ignored > 0 && `, ${ignored} ignored`}
+                    </p>
+                    <WarningList items={flagged} onIgnore={onIgnore} />
                 </Note>
             )}
             {warnings.length > 0 && (

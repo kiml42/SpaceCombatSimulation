@@ -1,15 +1,20 @@
 import { styled } from "@linaria/react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { BattleView } from "~/host/battleView";
 import { motionRows, type MotionRow } from "~/render/canvas2d";
 import { viewOf } from "~/render/picking";
 import type { Snapshot } from "~/sim/index";
+import { useSmallScreen } from "~/features/layout/useSmallScreen";
+import { ToggleButton } from "~/ui/buttons/Button";
 import { useSampled } from "./useSampled";
 
-const Card = styled.table`
+const Corner = styled.div`
     position: absolute;
     top: 0;
     left: var(--strips-left, 0);
+`;
+
+const Card = styled.table`
     padding: 0.4rem 0.7rem;
     border: 1px solid var(--colour-border);
     border-width: 0 1px 1px 0;
@@ -30,9 +35,27 @@ const Swatch = styled.span`
     vertical-align: middle;
 `;
 
-/** What each arrow round a selected ship stands for, in its colour, and how big it is; the last row the whole. */
+/**
+ * What each arrow round a selected ship stands for, in its colour, and how big it is; the last row the whole.
+ * On a phone it starts folded behind a button, so it does not cover the battle.
+ */
 export function MotionKey({ rows }: { readonly rows: readonly MotionRow[] }) {
+    const small = useSmallScreen();
+    const [open, setOpen] = useState(false);
     if (rows.length === 0) return null;
+    return (
+        <Corner>
+            {small && (
+                <ToggleButton id="motionKeyToggle" pressed={open} onPressedChange={setOpen}>
+                    Arrows
+                </ToggleButton>
+            )}
+            {(!small || open) && <Table rows={rows} />}
+        </Corner>
+    );
+}
+
+function Table({ rows }: { readonly rows: readonly MotionRow[] }) {
     return (
         <Card id="motionKey" aria-label="Arrows">
             <tbody>

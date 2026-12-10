@@ -132,6 +132,7 @@ export type Look = Pick<ViewSettings, "arcs" | "teamShots" | "strips"> & {
     paths: Paths;
     parts: MotionParts;
     drama: boolean;
+    closeUps: number;
     /** Whether the picked ship's hull is heard (`M`); kept for every page alike. */
     sound: boolean;
     /** Which of its sounds are, to get each right on its own. */
@@ -197,6 +198,11 @@ export interface BattleView {
     readonly picked: readonly number[];
     /** Pick out these ships, by the simulation's index, and frame them. */
     pick(ships: readonly number[]): void;
+    /**
+     * Pick out and frame these ships as the page's suggestion rather than the
+     * viewer's pick: Escape leaves it to the page. Gone once the viewer picks anything.
+     */
+    offer(ships: readonly number[]): void;
     /** What has decided the battle so far, oldest first, up to the furthest step reached (`scenarios/battleEvents.ts`). */
     readonly events: readonly BattleEvent[];
     /** The verb the next click on a ship gives, or null. */
@@ -328,6 +334,8 @@ export function battleView(
     let selected = -1;
     let selectedRadius = 0;
     let picked: number[] = [];
+    /** The pick `offer` made, while it is still the pick: the same array, as any other pick is a new one. */
+    let offered: number[] | null = null;
     let ordersAllowed = false;
     let partPicker: ((ship: ShipView, x: number, y: number) => boolean) | null = null;
     let markedModules: { readonly ship: number; readonly modules: readonly number[] } | null = null;
@@ -354,6 +362,8 @@ export function battleView(
     let teamShots = false;
     /** The view shaken by big blasts on the selected ship (`render/drama.ts`). */
     const drama = new Drama();
+    /** How big close-ups are, one of `CLOSE_UP_SCALES`. */
+    let closeUpScale = 1;
     /** The camera as the battle is drawn through it at `now` ms: shaken, for a big blast. */
     const shaken = (now: number): Camera => {
         const { x, y } = drama.offset(now);
@@ -382,7 +392,16 @@ export function battleView(
     const remember = (): void => {
         if (kept === null) return;
         // Over what is kept now, whose speed the page may have changed since.
-        kept.settings = { ...loadView(kept.page, kept.settings), arcs, teamShots, strips, paths, parts, drama: drama.on };
+        kept.settings = {
+            ...loadView(kept.page, kept.settings),
+            arcs,
+            teamShots,
+            strips,
+            paths,
+            parts,
+            drama: drama.on,
+            closeUps: closeUpScale,
+        };
         saveView(kept.page, kept.settings);
     };
 
@@ -636,13 +655,14 @@ export function battleView(
             nearest(event.ctrlKey || event.metaKey || event.shiftKey);
         } else if (event.key === "Escape") {
             // Taken only when there was something to let go, so the page's menu opens on the next.
-            if (placing !== null || armed !== null || picked.length > 0) event.preventDefault();
+            const own = picked.length > 0 && picked !== offered;
+            if (placing !== null || armed !== null || own) event.preventDefault();
             if (placing !== null) {
                 const ended = placing.ended;
                 placing = null;
                 ended?.();
             } else if (armed !== null) armed = null;
-            else picked = [];
+            else if (own) picked = [];
         } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === ARCS_KEY) {
             // Not the browser's select-all.
             event.preventDefault();
@@ -722,7 +742,7 @@ export function battleView(
         let anchors: JumpAnchor[] | null = null;
         if (seeking >= 0 && rewind !== null) {
             // The ships being followed, from the picture last drawn, before it is replaced.
-            if (!autoFrame) anchors = jumpAnchors(camera, snapshot, canvas.width, canvas.height);
+            if (!autoFrame) anchors = jumpAnchors(camera, snapshot, canvas.width, canvas.height, picked);
             // Flashes are those kept with the checkpoint, then rebuilt across the steps re-simulated.
             const restored = rewind.seek(
                 seeking,
@@ -792,7 +812,7 @@ export function battleView(
         const tiles = strips ? laidOut : null;
         // Framed between the strips, which cover the view's edges.
         const framedWidth = canvas.width - 2 * stripsWidth(tiles);
-        moveWithVisibleShips(camera, view, simDt, canvas.width, canvas.height);
+        moveWithVisibleShips(camera, view, simDt, canvas.width, canvas.height, picked);
         if (anchors !== null) moveAcrossJump(camera, anchors, view);
         if (autoFrame) {
             // A camera still fitted fits to what is picked; one moved by hand is left where it is.
@@ -831,7 +851,12 @@ export function battleView(
             );
         }
         // Several picked are let go as their tiles leave the strips, so the camera follows a loss a while.
-        picked = stillThere(view, picked, (ship) => losses.listed(ship.body));
+        // Kept as the same array while nothing goes, so a pick stays offered.
+        const kept = stillThere(view, picked, (ship) => losses.listed(ship.body));
+        if (kept.length !== picked.length) {
+            if (picked === offered) offered = kept;
+            picked = kept;
+        }
         // Several picked ships are all drawn alike, as `also`: none leads.
         const pickedView = picked.length === 1 ? viewOf(view, picked[0]) : null;
         selected = pickedView?.body ?? -1;
@@ -879,7 +904,7 @@ export function battleView(
         }
         if (tiles !== null) drawFleetStrips(stripCtx, view, tiles, selected, also, ratio, flashes, shipArcs(arcs), teamShots, stripCache);
         else stripCache.begin(stripCtx, null);
-        const insets = closeUps(view, camera, canvas.width, canvas.height, selected, ratio, tiles, also);
+        const insets = closeUps(view, camera, canvas.width, canvas.height, selected, ratio, tiles, also, closeUpScale);
         if (pixi !== null) {
             if (!clean) {
                 drawCloseUps(into, view, insets, selected, ratio, flashes, shipArcs(arcs), teamShots, marked, also);
@@ -998,6 +1023,12 @@ export function battleView(
             framePicked = picked.length > 0;
             if (framePicked) autoFrame = true;
         },
+        offer(ships) {
+            picked = [...ships];
+            offered = picked;
+            framePicked = picked.length > 0;
+            if (framePicked) autoFrame = true;
+        },
         get events() {
             return events.events;
         },
@@ -1069,7 +1100,10 @@ export function battleView(
             framePicked = true;
         },
         keepView(page, defaults) {
-            const settings = loadView(page, defaults ?? { arcs, teamShots, strips, paths, parts, speed, drama: drama.on });
+            const settings = loadView(
+                page,
+                defaults ?? { arcs, teamShots, strips, paths, parts, speed, drama: drama.on, closeUps: closeUpScale },
+            );
             kept = { page, settings };
             arcs = settings.arcs;
             teamShots = settings.teamShots;
@@ -1077,9 +1111,20 @@ export function battleView(
             paths = settings.paths ?? "target";
             parts = settings.parts ?? ALL_PARTS;
             drama.on = settings.drama ?? true;
+            closeUpScale = settings.closeUps ?? 1;
         },
         get look() {
-            return { arcs, teamShots, strips, paths, parts, drama: drama.on, sound: sound.enabled, soundParts: sound.soundParts };
+            return {
+                arcs,
+                teamShots,
+                strips,
+                paths,
+                parts,
+                drama: drama.on,
+                closeUps: closeUpScale,
+                sound: sound.enabled,
+                soundParts: sound.soundParts,
+            };
         },
         setLook(next) {
             arcs = next.arcs ?? arcs;
@@ -1088,6 +1133,7 @@ export function battleView(
             paths = next.paths ?? paths;
             parts = next.parts ?? parts;
             drama.on = next.drama ?? drama.on;
+            closeUpScale = next.closeUps ?? closeUpScale;
             if (next.sound !== undefined && next.sound !== sound.enabled) sound.setEnabled(next.sound);
             if (next.soundParts !== undefined) sound.setSoundParts(next.soundParts);
             remember();

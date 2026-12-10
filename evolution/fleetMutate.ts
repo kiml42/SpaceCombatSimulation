@@ -34,7 +34,7 @@ import { byContent } from "../sim/byContent.js";
 import { driftLivery, liveryRng, STOCK_BASES } from "../sim/liveryDrift.js";
 import { BARE_CORE } from "../scenarios/blueprints.js";
 import { DEFAULT_LIMITS, drift, mutate, scaledBlueprint, type MutationLimits } from "./mutate.js";
-import { fleetBlueprint, hangarClashes, padReached, renamePadFighter, withFleetFighters } from "../sim/fleetHangar.js";
+import { fleetBlueprint, hangarClashes, joinHangars, padReached, renamePadFighter, withFleetFighters } from "../sim/fleetHangar.js";
 
 /**
  * An angle that a file, which holds degrees, reads back as exactly itself, so
@@ -162,6 +162,8 @@ export function mutateFleet(parent: Fleet, rng: Rng, limits?: Partial<FleetMutat
         ...given,
         maxShips: max(given.maxShips, hulls.length),
         ...(given.maxCores === undefined ? {} : { maxCores: max(given.maxCores, mostCores(hulls)) }),
+        // Hangars given up, so what a rival's carriers build is among its designs to steal or graft.
+        rivals: given.rivals.map(joinHangars),
     };
     const draft = clone(parent);
     const edits: string[] = [];
@@ -448,7 +450,11 @@ function takeDesigns(fleet: Fleet, rival: Fleet, taking: Iterable<string>): Map<
         for (let n = 2; taken(free); n++) free = `${name.replace(/ \d+$/, "")} ${n}`;
         names.set(name, free);
     }
-    for (const [name, as] of names) fleet.designs[as] = { ...recraft(rival.designs[name]!, names), name: as };
+    // Without its hangar: what its pads build is among those taken, and a hangar's clash would come too.
+    for (const [name, as] of names) {
+        const { hangar: _, ...design } = recraft(rival.designs[name]!, names);
+        fleet.designs[as] = { ...design, name: as };
+    }
     return names;
 }
 
@@ -712,7 +718,9 @@ function graft(fleet: Fleet, rivals: readonly Fleet[], rng: Rng): string[] {
     if (a === null || b === null) return [];
     // What the rival's half builds comes with it, under the fleet's names.
     const crafts = new Set(b.modules.flatMap((spec) => (spec.craft === undefined ? [] : [spec.craft])));
-    const builds = [...padReached(rival, [...crafts])];
+    const builds = padReached(rival, [...crafts]);
+    // A craft the rival lacks is refused, not left to build the fleet's own design of that name.
+    if ([...crafts].some((craft) => !builds.has(craft))) return [];
     const names = takeDesigns(fleet, rival, builds);
     const half = {
         ...b,

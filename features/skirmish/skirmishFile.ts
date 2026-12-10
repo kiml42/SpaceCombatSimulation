@@ -1,5 +1,5 @@
 import type { History } from "~/scenarios/history";
-import { serialiseSkirmish, skirmishFileName, type Skirmish, type SkirmishSettings } from "~/scenarios/skirmish";
+import { enemyTitleOf, serialiseSkirmish, skirmishFileName, type Skirmish, type SkirmishSettings } from "~/scenarios/skirmish";
 
 /** Save a skirmish to a file the Skirmish page's import reads back. */
 export function downloadSkirmish(setup: SkirmishSettings, skirmish: Skirmish | null, history: History): void {
@@ -31,9 +31,9 @@ export function skirmishTitle(skirmish: Skirmish): string {
 }
 
 /** Where a skirmish has got to, in a line. */
-export function skirmishStatus(skirmish: Skirmish): string {
+export function skirmishStatus(skirmish: Skirmish, history: History): string {
     const round = `Round ${skirmish.round}`;
     if (skirmish.ways !== undefined) return `${round} won · pick where to fight next`;
     if (skirmish.won !== undefined) return `${round} won · the enemy is adapting`;
-    return `${round}${skirmish.tries > 0 ? ` · try ${skirmish.tries + 1}` : ""} · against ${skirmish.enemy.name}`;
+    return `${round}${skirmish.tries > 0 ? ` · try ${skirmish.tries + 1}` : ""} · against ${enemyTitleOf(skirmish, history)}`;
 }
