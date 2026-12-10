@@ -14,6 +14,7 @@ import {
     hullChangesOf,
     microphoneOf,
     charging,
+    venting,
     plumeLoudness,
     sparking,
     QUIET_SPEED,
@@ -237,6 +238,30 @@ describe("a capacitor charging", () => {
 
     it("is not heard in a gun's reload: no capacitor charges", () => {
         expect(charging(ship(true, 0.5, compileBlueprint(CORVETTE)), mic(), charged()).gain).toBe(0);
+    });
+});
+
+describe("fuel venting", () => {
+    const leaking = (rates: number[], widths: number[]): ShipView =>
+        ({
+            ...firstShip(),
+            leakRate: rates,
+            leakWidth: widths,
+            leakX: rates.map(() => 0),
+            leakY: rates.map(() => 0),
+        }) as ShipView;
+    const out = () => ({ gain: 0, pan: 0, cutoff: 0, width: 0 });
+
+    it("is the root of its rate as loud, holes adding as power", () => {
+        const m = mic();
+        const one = venting(leaking([1], [0.01]), m, out()).gain;
+        expect(venting(leaking([100], [0.1]), m, out()).gain / one).toBeCloseTo(10, 6);
+        expect(venting(leaking([1, 1, 1, 1], [0.01, 0.01, 0.01, 0.01]), m, out()).gain / one).toBeCloseTo(2, 6);
+    });
+
+    it("pitches by the width of the loudest holes", () => {
+        expect(venting(leaking([1, 100], [0.01, 0.1]), mic(), out()).width).toBeGreaterThan(0.09);
+        expect(venting(leaking([], []), mic(), out()).gain).toBe(0);
     });
 });
 

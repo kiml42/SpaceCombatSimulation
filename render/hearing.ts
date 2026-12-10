@@ -613,21 +613,43 @@ export function padding(ship: ShipView, mic: Microphone, out: Heard): Heard {
     return out;
 }
 
-/** Fuel going out of every hole in the hull, kg/s, heard as one hiss. */
-export function venting(ship: ShipView, mic: Microphone, out: Heard): Heard {
+/** Kilograms a second of fuel venting heard at a loudness of 1: a 10 cm hole in a full tank. */
+export const UNIT_LEAK = 100;
+
+/** Fuel venting, as heard: `width` is the holes' width, metres, weighted by how loud each is, which sets the pitch. */
+export interface Venting extends Heard {
+    width: number;
+}
+
+/**
+ * Fuel going out of every hole in the hull, heard as one hiss. A jet's sound
+ * goes with the fuel through it at a given pressure, so its loudness goes with
+ * the root of the rate and holes add as power: a hole of twice the width is
+ * twice as loud. A wider hole hisses lower.
+ */
+export function venting(ship: ShipView, mic: Microphone, out: Venting): Venting {
     out.gain = 0;
     out.pan = 0;
     out.cutoff = NEAR_CUTOFF;
+    out.width = 0;
     const rates = ship.leakRate;
     if (rates === undefined || ship.leakX === undefined || ship.leakY === undefined) return out;
+    let power = 0;
     let pan = 0;
+    let width = 0;
     for (let i = 0; i < rates.length; i++) {
         const rate = rates[i]!;
         if (!(rate > 0)) continue;
-        hear(mic, ship.leakX[i]!, ship.leakY[i]!, decade(rate, 0.01, 100), heard);
-        out.gain += heard.gain;
-        pan += heard.gain * heard.pan;
+        hear(mic, ship.leakX[i]!, ship.leakY[i]!, Math.sqrt(rate / UNIT_LEAK), heard);
+        const p = heard.gain * heard.gain;
+        power += p;
+        pan += p * heard.pan;
+        width += p * (ship.leakWidth?.[i] ?? 0);
     }
-    if (out.gain > 0) out.pan = pan / out.gain;
+    if (power > 0) {
+        out.gain = Math.sqrt(power);
+        out.pan = pan / power;
+        out.width = width / power;
+    }
     return out;
 }
