@@ -1700,6 +1700,12 @@ export const IMPACT_BURST = 3;
 export const IMPACT_MUZZLE = 4;
 /** A round coming out of a hull, or down a step from thick to thin, with what the plate it left took. */
 export const IMPACT_EXIT = 5;
+/**
+ * A weld loaded hard by a blow that held, logged at the weld. Its `energy` is
+ * not joules but the share of what would have torn the weld, from
+ * `STRAIN_LEAST` to 1. Heard, not drawn.
+ */
+export const IMPACT_STRAIN = 6;
 
 /**
  * Resolving a step's impacts: what each hit does, and a log of them to draw.

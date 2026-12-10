@@ -718,6 +718,13 @@ export class Ships {
     readonly blowY: number[] = [];
     blows = 0;
 
+    /** Welds this step's blows loaded hard without tearing, each once, for `sever` to log. */
+    readonly strainBody: number[] = [];
+    readonly strainJoint: number[] = [];
+    readonly strainShare: number[] = [];
+    readonly strainDesign: ShipDesign[] = [];
+    strains = 0;
+
     /**
      * Each ship's orders, oldest first: `orders[ship][n]`.
      *
@@ -2576,8 +2583,8 @@ export class Ships {
         shipBreakup.blow(this, bodyIndex, module, jx, jy, px, py);
     }
 
-    sever(world: World, contacts?: Contacts): number {
-        return shipBreakup.sever(this, world, contacts);
+    sever(world: World, contacts?: Contacts, log?: ImpactLog): number {
+        return shipBreakup.sever(this, world, contacts, log);
     }
 
     weld(world: World, contacts: Contacts): number {
