@@ -40,6 +40,7 @@ import {
     type EngineNoise,
     type Heard,
     type Microphone,
+    type Venting,
     type SoundPart,
     type SoundParts,
     type Source,
@@ -211,6 +212,7 @@ export class ShipSound {
     private arc: Drone | null = null;
     /** A charged lance's lightning crackling on its mount. */
     private spark: Drone | null = null;
+    private readonly venting: Venting = { gain: 0, pan: 0, cutoff: 0, width: 0 };
     private readonly sparking: Charging = { gain: 0, pan: 0, cutoff: 0, fill: 0, fast: 0 };
     private scorch: Drone | null = null;
     private weld: Drone | null = null;
@@ -515,8 +517,10 @@ export class ShipSound {
             0.02,
         );
 
-        const vent = venting(ship, mic, this.heard);
-        this.follow(this.vent!, parts.leak ? 0.2 * Math.min(1.5, vent.gain) : 0, vent.pan, 4000, FOLLOW);
+        const vent = venting(ship, mic, this.venting);
+        // A 5 mm hole hisses about 6 kHz, a 40 cm one under 1 kHz.
+        const hiss = vent.width > 0 ? 6000 * Math.sqrt(0.005 / Math.max(0.005, vent.width)) : 4000;
+        this.follow(this.vent!, parts.leak ? 0.2 * Math.min(3, vent.gain) : 0, vent.pan, Math.min(hiss, vent.cutoff), FOLLOW);
 
         const mending = changes.mending;
         this.follow(this.weld!, parts.mend ? 0.12 * mending.gain : 0, mending.pan, Math.min(mending.cutoff, 5000), 0.1);
