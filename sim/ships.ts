@@ -2551,8 +2551,8 @@ export class Ships {
         return warheads.cookOff(this, world, projectiles, log);
     }
 
-    scorch(world: World, grid: SpatialGrid, dt: number, credit?: Credit): void {
-        shipFire.scorch(this, world, grid, dt, credit);
+    scorch(world: World, grid: SpatialGrid, dt: number, credit?: Credit, log?: ImpactLog): void {
+        shipFire.scorch(this, world, grid, dt, credit, log);
     }
 
     removeInvalidOrders(i: number): void {
