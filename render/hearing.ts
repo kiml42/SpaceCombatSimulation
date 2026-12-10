@@ -31,20 +31,24 @@ import {
     type ShipView,
 } from "../sim/index.js";
 
-/** Each kind of sound, to be turned on and off on its own. */
+/** Each kind of sound, with a volume of its own, for the balance between them. */
 export const SOUND_PARTS = [
     { part: "engines", label: "Engines" },
     { part: "weapons", label: "Firing" },
     { part: "hits", label: "Hits" },
     { part: "damage", label: "Damage" },
+    // Repairs, and hulls touching.
+    { part: "other", label: "Other" },
 ] as const;
 
 export type SoundPart = (typeof SOUND_PARTS)[number]["part"];
-export type SoundParts = Readonly<Record<SoundPart, boolean>>;
+/** Each part's volume: 0 silent, 1 as made, up to `LOUDEST_PART`. */
+export type SoundParts = Readonly<Record<SoundPart, number>>;
+export const LOUDEST_PART = 2;
 
-/** Every part on, or every part off. */
-export function everySoundPart(on: boolean): Record<SoundPart, boolean> {
-    return Object.fromEntries(SOUND_PARTS.map(({ part }) => [part, on])) as Record<SoundPart, boolean>;
+/** Every part at `volume`. */
+export function everySoundPart(volume: number): Record<SoundPart, number> {
+    return Object.fromEntries(SOUND_PARTS.map(({ part }) => [part, volume])) as Record<SoundPart, number>;
 }
 
 /** The share of a source heard as the whole hull ringing, whatever the distance. */

@@ -2,7 +2,7 @@ import { styled } from "@linaria/react";
 import { useEffect, useState } from "react";
 import type { BattleView, Look } from "~/host/battleView";
 import { CLOSE_UP_SCALES, MOTION_KEY, type Arcs, type MotionParts } from "~/render/canvas2d";
-import { SOUND_PARTS, everySoundPart, type SoundParts } from "~/render/hearing";
+import { LOUDEST_PART, SOUND_PARTS, everySoundPart, type SoundParts } from "~/render/hearing";
 import type { Paths } from "~/render/planning";
 
 const Fields = styled.div`
@@ -105,24 +105,24 @@ export function LookFields({ view }: { readonly view: BattleView }) {
                 <fieldset>
                     <legend>
                         Sounds{" "}
-                        <button type="button" onClick={() => change({ soundParts: everySoundPart(true) })}>
-                            all
-                        </button>{" "}
-                        <button type="button" onClick={() => change({ soundParts: everySoundPart(false) })}>
-                            none
+                        <button type="button" onClick={() => change({ soundParts: everySoundPart(1) })}>
+                            as made
                         </button>
                     </legend>
                     {SOUND_PARTS.map(({ part, label }) => (
                         <label key={part}>
                             <input
                                 id={`lookSoundPart-${part}`}
-                                type="checkbox"
-                                checked={look.soundParts[part]}
+                                type="range"
+                                min={0}
+                                max={LOUDEST_PART}
+                                step={0.05}
+                                value={look.soundParts[part]}
                                 onChange={(event) =>
-                                    change({ soundParts: { ...look.soundParts, [part]: event.target.checked } as SoundParts })
+                                    change({ soundParts: { ...look.soundParts, [part]: Number(event.target.value) } as SoundParts })
                                 }
                             />
-                            {label}
+                            {label} {Math.round(100 * look.soundParts[part])}%
                         </label>
                     ))}
                 </fieldset>

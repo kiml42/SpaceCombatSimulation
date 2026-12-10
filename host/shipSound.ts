@@ -34,6 +34,7 @@ import {
     padding,
     ROBOT_STRIDE,
     severing,
+    LOUDEST_PART,
     SOUND_PARTS,
     sourceOf,
     venting,
@@ -61,8 +62,8 @@ const INAUDIBLE = 0.002;
 export const SOUND_KEY = "m";
 /** Where the on-or-off setting is kept, for every page alike. */
 const STORAGE_KEY = "scs2d.sound";
-/** Where the parts turned off are kept. */
-const PARTS_KEY = "scs2d.soundParts";
+/** Where each part's volume is kept. */
+const PARTS_KEY = "scs2d.soundVolumes";
 /**
  * How loud every engine of a ship at full throttle is heard, whatever the
  * ship: the microphone's gain is set for the ship it is on, as a small hull
@@ -86,23 +87,32 @@ export function loadSoundSetting(): boolean {
     }
 }
 
-function loadSoundParts(): Record<SoundPart, boolean> {
-    const parts = everySoundPart(true);
+function loadSoundParts(): Record<SoundPart, number> {
+    const parts = everySoundPart(1);
     try {
-        const off: unknown = JSON.parse(window.localStorage.getItem(PARTS_KEY) ?? "[]");
-        if (Array.isArray(off)) for (const part of off) if (part in parts) parts[part as SoundPart] = false;
+        const kept: unknown = JSON.parse(window.localStorage.getItem(PARTS_KEY) ?? "{}");
+        if (typeof kept === "object" && kept !== null) {
+            for (const { part } of SOUND_PARTS) {
+                const volume = (kept as Record<string, unknown>)[part];
+                if (typeof volume === "number" && volume >= 0) parts[part] = Math.min(LOUDEST_PART, volume);
+            }
+        }
     } catch {
-        // Every part on.
+        // Every part as made.
     }
     return parts;
 }
 
+/** Which parts are heard at all: those not turned right down. */
+function heardParts(volumes: SoundParts): Record<SoundPart, boolean> {
+    return Object.fromEntries(SOUND_PARTS.map(({ part }) => [part, volumes[part] > 0])) as Record<SoundPart, boolean>;
+}
+
 function saveSoundParts(parts: SoundParts): void {
     try {
-        const off = SOUND_PARTS.filter(({ part }) => !parts[part]).map(({ part }) => part);
-        window.localStorage.setItem(PARTS_KEY, JSON.stringify(off));
+        window.localStorage.setItem(PARTS_KEY, JSON.stringify(parts));
     } catch {
-        // Every part on next visit.
+        // Every part as made next visit.
     }
 }
 
@@ -223,7 +233,11 @@ export class ShipSound {
     private padTone: OscillatorNode | null = null;
 
     private on = false;
-    private parts: Record<SoundPart, boolean> = loadSoundParts();
+    private volumes: Record<SoundPart, number> = loadSoundParts();
+    /** Which parts are heard at all: those not turned right down. */
+    private parts: Record<SoundPart, boolean> = heardParts(this.volumes);
+    /** Each part's own volume, into the hull's ring and past it, set by `volumes`. */
+    private groups: Record<SoundPart, { wet: GainNode; dry: GainNode }> | null = null;
     private voices = 0;
     /** The sounds of guns reloading, to come, by the simulation's clock: a gun's reload is its own time, not the frame's. */
     private readonly reloads: Reload[] = [];
@@ -305,12 +319,25 @@ export class ShipSound {
     }
 
     get soundParts(): SoundParts {
-        return this.parts;
+        return this.volumes;
     }
 
     setSoundParts(parts: SoundParts): void {
-        this.parts = { ...parts };
-        saveSoundParts(this.parts);
+        this.volumes = { ...parts };
+        this.parts = heardParts(this.volumes);
+        saveSoundParts(this.volumes);
+        this.turnUp();
+    }
+
+    /** Each part's gain set to its volume. */
+    private turnUp(): void {
+        if (this.ctx === null || this.groups === null) return;
+        const t = this.ctx.currentTime;
+        for (const { part } of SOUND_PARTS) {
+            const group = this.groups[part];
+            group.wet.gain.setTargetAtTime(this.volumes[part], t, 0.02);
+            group.dry.gain.setTargetAtTime(this.volumes[part], t, 0.02);
+        }
     }
 
     setEnabled(on: boolean): void {
@@ -516,8 +543,8 @@ export class ShipSound {
                 if (gun !== undefined && parts.weapons && (sort === "rail" || sort === "gun")) this.reloading(gun, sort === "rail", e.time);
             } else if (e.source === "impact" && parts.hits) this.impact(e.energy, e.energy > 0 ? e.through / e.energy : 0, this.heard, at);
             else if (e.source === "exit" && parts.hits) this.penetration(e.energy, this.heard, at);
-            else if (e.source === "crash" && parts.hits) this.crash(e.energy, e.speed, this.heard, at);
-            else if (e.source === "bump" && parts.hits) this.bump(e.energy, this.heard, at);
+            else if (e.source === "crash" && parts.other) this.crash(e.energy, e.speed, this.heard, at);
+            else if (e.source === "bump" && parts.other) this.bump(e.energy, this.heard, at);
         }
         this.eventCount = 0;
         this.reloaded(live, time, from, speed, now);
@@ -529,7 +556,7 @@ export class ShipSound {
         if (live && parts.damage && changes.destroyed.loudness > INAUDIBLE) this.groan(changes.destroyed, now);
         if (live && parts.damage && changes.battered.loudness > INAUDIBLE) this.buckle(changes.battered, now);
         const crawled = crawling(ship, mic, this.robots, this.heard);
-        if (live && parts.damage && crawled > 0) this.footfalls(crawled, now, speed > 0 ? dt / speed : 0);
+        if (live && parts.other && crawled > 0) this.footfalls(crawled, now, speed > 0 ? dt / speed : 0);
 
         if (!live) {
             this.silence();
@@ -586,9 +613,9 @@ export class ShipSound {
         this.follow(this.vent!, parts.damage ? 0.2 * Math.min(3, vent.gain) : 0, vent.pan, Math.min(hiss, vent.cutoff), FOLLOW);
 
         const mending = changes.mending;
-        this.follow(this.weld!, parts.damage ? 0.12 * mending.gain : 0, mending.pan, Math.min(mending.cutoff, 5000), 0.1);
+        this.follow(this.weld!, parts.other ? 0.12 * mending.gain : 0, mending.pan, Math.min(mending.cutoff, 5000), 0.1);
         const pads = padding(ship, mic, this.heard);
-        this.follow(this.padHum!, parts.damage ? 0.1 * Math.min(1.5, pads.gain) : 0, pads.pan, Math.min(pads.cutoff, 2400), 0.1);
+        this.follow(this.padHum!, parts.other ? 0.1 * Math.min(1.5, pads.gain) : 0, pads.pan, Math.min(pads.cutoff, 2400), 0.1);
         this.padTone!.frequency.setTargetAtTime(55 + 25 * Math.min(1, pads.gain), t, 0.3);
 
         // A rail gun's bank, or a beam's or lance's capacitor: rising as it fills, for as long as it takes, only while it charges.
@@ -771,59 +798,69 @@ export class ShipSound {
         this.bus.connect(compressor);
         this.dry = ctx.createGain();
         this.dry.connect(compressor);
+        const groups = {} as Record<SoundPart, { wet: GainNode; dry: GainNode }>;
+        for (const { part } of SOUND_PARTS) {
+            const wet = ctx.createGain();
+            wet.connect(this.bus);
+            const dry = ctx.createGain();
+            dry.connect(this.dry);
+            groups[part] = { wet, dry };
+        }
+        this.groups = groups;
+        this.turnUp();
         this.reverb = ctx.createConvolver();
         this.ringRadius = -1;
         const wet = ctx.createGain();
         wet.gain.value = 0.45;
         this.bus.connect(this.reverb).connect(wet).connect(compressor);
 
-        this.bigBurn = this.burner();
-        this.smallBurn = this.burner();
-        this.sizzle = this.drone(this.white, "highpass", 3000, 0.7);
-        this.buzz = this.drone(null, "bandpass", 600, 0.8);
+        this.bigBurn = this.burner("engines");
+        this.smallBurn = this.burner("engines");
+        this.sizzle = this.drone("hits", this.white, "highpass", 3000, 0.7);
+        this.buzz = this.drone("hits", null, "bandpass", 600, 0.8);
         this.buzzTone = ctx.createOscillator();
         this.buzzTone.type = "square";
         this.buzzTone.frequency.value = 110;
         this.buzzTone.connect(this.buzz.filter);
         this.buzzTone.start();
         this.crackle(this.buzz, 20, 1);
-        this.spatter = this.drone(this.pops, "highpass", 1500, 0.7);
+        this.spatter = this.drone("hits", this.pops, "highpass", 1500, 0.7);
         this.crackle(this.spatter, 15, 3);
-        this.vent = this.drone(this.white, "bandpass", 4000, 0.5);
-        this.charge = this.drone(null, "lowpass", 3000, 0.7);
+        this.vent = this.drone("damage", this.white, "bandpass", 4000, 0.5);
+        this.charge = this.drone("weapons", null, "lowpass", 3000, 0.7);
         this.chargeTone = ctx.createOscillator();
         this.chargeTone.type = "sawtooth";
         this.chargeTone.connect(this.charge.filter);
         this.chargeTone.start();
-        this.hum = this.drone(null, "lowpass", 900, 1);
+        this.hum = this.drone("weapons", null, "lowpass", 900, 1);
         this.humTone = ctx.createOscillator();
         this.humTone.type = "sawtooth";
         this.humTone.frequency.value = 110;
         this.humTone.connect(this.hum.filter);
         this.humTone.start();
-        this.lanceBurn = this.burner();
-        this.blast = this.burner();
-        this.scour = this.drone(this.white, "bandpass", 2500, 0.5);
+        this.lanceBurn = this.burner("weapons");
+        this.blast = this.burner("hits");
+        this.scour = this.drone("hits", this.white, "bandpass", 2500, 0.5);
         this.crackle(this.scour, 30);
-        this.lanceHum = this.drone(null, "lowpass", 1500, 1);
+        this.lanceHum = this.drone("weapons", null, "lowpass", 1500, 1);
         this.lanceTone = ctx.createOscillator();
         this.lanceTone.type = "sawtooth";
         this.lanceTone.frequency.value = 90;
         this.lanceTone.connect(this.lanceHum.filter);
         this.lanceTone.start();
         this.crackle(this.lanceHum, 70, 3);
-        this.arc = this.drone(this.pops, "bandpass", 2500, 0.6);
+        this.arc = this.drone("weapons", this.pops, "bandpass", 2500, 0.6);
         this.crackle(this.arc, 30);
-        this.spark = this.drone(this.pops, "bandpass", 4000, 0.8);
+        this.spark = this.drone("weapons", this.pops, "bandpass", 4000, 0.8);
         this.crackle(this.spark, 12, 3);
         // The lance's pulse roaring on the hull it reaches.
-        this.scorch = this.drone(this.brown, "bandpass", 600, 0.6);
+        this.scorch = this.drone("hits", this.brown, "bandpass", 600, 0.6);
         this.crackle(this.scorch, 40);
         // Robots mending: the spit of a welding arc, never steady.
-        this.weld = this.drone(this.white, "bandpass", 3500, 1.2);
+        this.weld = this.drone("other", this.white, "bandpass", 3500, 1.2);
         this.crackle(this.weld, 25);
         // A pad's field: mains-like hum and its buzz.
-        this.padHum = this.drone(null, "lowpass", 1200, 0.7);
+        this.padHum = this.drone("other", null, "lowpass", 1200, 0.7);
         this.padTone = ctx.createOscillator();
         this.padTone.type = "square";
         this.padTone.frequency.value = 60;
@@ -835,9 +872,9 @@ export class ShipSound {
      * An engine burning: a deep rumble that surges, a broad rough roar above
      * it, and the crackle of a big one. No tone: a burn is noise.
      */
-    private burner(): Burn {
+    private burner(part: SoundPart): Burn {
         const ctx = this.ctx!;
-        const rumble = this.drone(this.brown, "lowpass", 150, 0.7);
+        const rumble = this.drone(part, this.brown, "lowpass", 150, 0.7);
         const rumbleLow = ctx.createBiquadFilter();
         rumbleLow.type = "lowshelf";
         rumbleLow.gain.value = 6;
@@ -851,7 +888,7 @@ export class ShipSound {
         // Slow noise shaking the rumble's level: combustion is never steady.
         this.loop(this.white!).connect(surge).connect(flutter).connect(rumble.gain.gain);
         // Broad noise between a low edge and a high one: a bigger engine reaches both further.
-        const roar = this.drone(null, "lowpass", 250, 0.7);
+        const roar = this.drone(part, null, "lowpass", 250, 0.7);
         const roarHigh = ctx.createBiquadFilter();
         roarHigh.type = "highpass";
         roarHigh.frequency.value = 60;
@@ -859,7 +896,7 @@ export class ShipSound {
         // Fast, uneven shaking: the roughness of a burn.
         const shake = this.crackle(roar, 60).filter;
         // Sharp one-sided pops at random, mostly small, now and then a loud one.
-        const popping = this.drone(null, "lowpass", 9000, 0.7);
+        const popping = this.drone(part, null, "lowpass", 9000, 0.7);
         const popsHigh = ctx.createBiquadFilter();
         popsHigh.type = "highpass";
         popsHigh.frequency.value = 400;
@@ -905,7 +942,7 @@ export class ShipSound {
     }
 
     /** A continuous sound, silent until set. */
-    private drone(buffer: AudioBuffer | null, type: BiquadFilterType, frequency: number, q: number): Drone {
+    private drone(part: SoundPart, buffer: AudioBuffer | null, type: BiquadFilterType, frequency: number, q: number): Drone {
         const ctx = this.ctx!;
         const filter = ctx.createBiquadFilter();
         filter.type = type;
@@ -914,7 +951,7 @@ export class ShipSound {
         const gain = ctx.createGain();
         gain.gain.value = 0;
         const pan = ctx.createStereoPanner();
-        filter.connect(gain).connect(pan).connect(this.bus!);
+        filter.connect(gain).connect(pan).connect(this.groups![part].wet);
         if (buffer !== null) this.loop(buffer).connect(filter);
         return { filter, gain, pan };
     }
@@ -939,7 +976,7 @@ export class ShipSound {
     }
 
     /** Where a one-shot sound goes: through the hull's dulling and to its side, and `ring` of it into the hull's ring. */
-    private voice(heard: Heard, at: number, length: number, ring = 1): AudioNode | null {
+    private voice(part: SoundPart, heard: Heard, at: number, length: number, ring = 1): AudioNode | null {
         if (this.voices >= MOST_VOICES) return null;
         const ctx = this.ctx!;
         const dull = ctx.createBiquadFilter();
@@ -950,10 +987,10 @@ export class ShipSound {
         dull.connect(pan);
         const wet = ctx.createGain();
         wet.gain.value = ring;
-        pan.connect(wet).connect(this.bus!);
+        pan.connect(wet).connect(this.groups![part].wet);
         const dry = ctx.createGain();
         dry.gain.value = 1 - ring;
-        pan.connect(dry).connect(this.dry!);
+        pan.connect(dry).connect(this.groups![part].dry);
         this.voices++;
         // A silent source whose end says when the voice is done.
         const timer = ctx.createConstantSource();
@@ -1030,7 +1067,7 @@ export class ShipSound {
      */
     private switched(power: number, on: boolean, heard: Heard, at: number): void {
         const size = decade(power, 1e6, 1e8);
-        const into = this.voice(heard, at, 0.4);
+        const into = this.voice("weapons", heard, at, 0.4);
         if (into === null) return;
         const g = heard.gain;
         const pitch = 3000 * 2 ** (-2 * size);
@@ -1054,7 +1091,7 @@ export class ShipSound {
         const d = decade(energy, 1e3, 1e8);
         const size = gun === undefined ? d : decade(gun.calibre, 0.005, 0.5);
         const fast = gun === undefined ? 0.5 : decade(gun.muzzleSpeed, 300, 3000);
-        const into = this.voice(heard, at, 0.6 + 0.4 * size);
+        const into = this.voice("weapons", heard, at, 0.6 + 0.4 * size);
         if (into === null) return;
         const g = heard.gain;
         this.burst(into, at, 1.2 * g, 0.004 + 0.02 * size, "highpass", 600 + 1400 * fast, 0.5);
@@ -1073,7 +1110,7 @@ export class ShipSound {
     private rail(gun: GunStats, energy: number, heard: Heard, at: number): void {
         const size = decade(gun.calibre, 0.005, 0.5);
         const fast = decade(gun.muzzleSpeed, 1000, 10000);
-        const into = this.voice(heard, at, 1);
+        const into = this.voice("weapons", heard, at, 1);
         if (into === null) return;
         const g = heard.gain;
         // The bank dumping into the rails: a violent electric crack, the arc spitting as the round leaves.
@@ -1132,7 +1169,7 @@ export class ShipSound {
             this.heard.pan = r.pan;
             this.heard.cutoff = r.cutoff;
             const at = now + (speed > 0 ? Math.max(0, (r.time - from) / speed) : 0);
-            const into = this.voice(this.heard, at, 0.3);
+            const into = this.voice("weapons", this.heard, at, 0.3);
             if (into === null) continue;
             const g = r.gain;
             const big = r.size;
@@ -1178,7 +1215,7 @@ export class ShipSound {
         const d = decade(energy, 1e3, 1e8);
         const heavy = Math.max(0, (d - 0.3) / 0.7);
         const stopped = 1 - through;
-        const into = this.voice(heard, at, 0.8, 0.15 + 0.85 * d * d);
+        const into = this.voice("hits", heard, at, 0.8, 0.15 + 0.85 * d * d);
         if (into === null) return;
         const g = heard.gain;
         this.burst(into, at, (0.9 + 0.3 * through) * g, 0.004 + 0.01 * d, "bandpass", 3500 - 1500 * d, 0.8);
@@ -1194,7 +1231,7 @@ export class ShipSound {
     /** A round tearing out through a plate: the crack of it giving, the shriek and crunch of torn metal. */
     private penetration(energy: number, heard: Heard, at: number): void {
         const d = decade(energy, 1e3, 1e8);
-        const into = this.voice(heard, at, 0.6);
+        const into = this.voice("hits", heard, at, 0.6);
         if (into === null) return;
         const g = heard.gain;
         this.burst(into, at, 0.5 * g, 0.01, "highpass", 4000, 0.7);
@@ -1207,7 +1244,7 @@ export class ShipSound {
         const d = decade(energy, 1e3, 1e8);
         const ring = 0.25 + 0.9 * d;
         const scrape = Math.min(1.5, 0.15 + speed / 40);
-        const into = this.voice(heard, at, Math.max(ring, scrape) + 0.3);
+        const into = this.voice("other", heard, at, Math.max(ring, scrape) + 0.3);
         if (into === null) return;
         const g = heard.gain;
         this.ring(into, at, g, blowPitch(energy), ring);
@@ -1219,7 +1256,7 @@ export class ShipSound {
 
     /** Hulls touching gently: a soft clunk, as a fighter settling or a nudge. */
     private bump(energy: number, heard: Heard, at: number): void {
-        const into = this.voice(heard, at, 0.5);
+        const into = this.voice("other", heard, at, 0.5);
         if (into === null) return;
         const g = heard.gain;
         this.thump(into, at, 0.8 * g, 0.12, 140, 60);
@@ -1262,7 +1299,7 @@ export class ShipSound {
      */
     private valve(loudness: number, pan: number, cutoff: number, at: number, open: boolean): void {
         const heard: Heard = { gain: Math.min(1, loudness), pan, cutoff };
-        const into = this.voice(heard, at, 0.4);
+        const into = this.voice("engines", heard, at, 0.4);
         if (into === null) return;
         const g = VALVE_GAIN * heard.gain;
         const tick = 2600 + 1200 * Math.random();
@@ -1293,7 +1330,7 @@ export class ShipSound {
     /** Modules destroyed: the frame groaning as it gives, and the crunch of what goes. */
     private groan(broken: Breaking, at: number): void {
         const heard: Heard = { gain: Math.min(1, broken.loudness), pan: broken.pan, cutoff: broken.cutoff };
-        const into = this.voice(heard, at, 1.3);
+        const into = this.voice("damage", heard, at, 1.3);
         if (into === null) return;
         const ctx = this.ctx!;
         const g = heard.gain;
@@ -1324,7 +1361,7 @@ export class ShipSound {
      */
     private shattered(mass: number, heard: Heard, at: number): void {
         const size = decade(mass, 10, 1e5);
-        const into = this.voice(heard, at, 1.5);
+        const into = this.voice("damage", heard, at, 1.5);
         if (into === null) return;
         const g = heard.gain;
         this.burst(into, at, 1.5 * g, 0.006 + 0.02 * size, "highpass", 800, 0.5);
@@ -1353,7 +1390,7 @@ export class ShipSound {
     /** Modules badly hurt: metal bending and a crunch, shorter and higher than one going altogether. */
     private buckle(battered: Breaking, at: number): void {
         const heard: Heard = { gain: Math.min(1, battered.loudness), pan: battered.pan, cutoff: battered.cutoff };
-        const into = this.voice(heard, at, 0.7);
+        const into = this.voice("damage", heard, at, 0.7);
         if (into === null) return;
         const g = heard.gain;
         this.sweep(into, at, 0.25 * g, 0.4, 130 + 30 * Math.random(), 70, 0.35, "sawtooth");
@@ -1364,7 +1401,7 @@ export class ShipSound {
     /** A piece torn off: a run of snapping welds, a heavy lurch, and the frame groaning. */
     private rip(ripped: Breaking, at: number): void {
         const heard: Heard = { gain: Math.min(1, ripped.loudness), pan: ripped.pan, cutoff: ripped.cutoff };
-        const into = this.voice(heard, at, 1.3);
+        const into = this.voice("damage", heard, at, 1.3);
         if (into === null) return;
         const g = heard.gain;
         let t = at;
@@ -1389,7 +1426,7 @@ export class ShipSound {
         if (heard.gain < INAUDIBLE) return;
         for (let k = 0; k < n; k++) {
             const at = now + (k * seconds) / n + 0.01 * Math.random();
-            const into = this.voice(heard, at, 0.1);
+            const into = this.voice("other", heard, at, 0.1);
             if (into === null) return;
             this.burst(into, at, 0.3 * heard.gain, 0.015, "bandpass", 4000 + 1500 * Math.random(), 5);
             this.thump(into, at, 0.2 * heard.gain, 0.03, 600, 300);
