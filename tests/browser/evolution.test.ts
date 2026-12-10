@@ -826,11 +826,17 @@ describe("the evolution route in a browser", () => {
         const shipAt = (() => {
             const lit = (i: number): boolean => data[i]! + data[i + 1]! + data[i + 2]! > 150;
             let left = Infinity;
-            for (let i = 0; i < data.length; i += 4) if (lit(i)) left = Math.min(left, (i / 4) % width);
+            let top = 0;
+            for (let i = 0; i < data.length; i += 4) {
+                if (!lit(i) || (i / 4) % width >= left) continue;
+                left = (i / 4) % width;
+                top = Math.floor(i / 4 / width);
+            }
+            // Near it every way, so a plume trailing from the ship does not draw the click off it.
             let x = 0;
             let y = 0;
             let n = 0;
-            for (let row = 0; row < height; row++) {
+            for (let row = Math.max(0, top - 15); row < top + 15 && row < height; row++) {
                 for (let col = left; col < left + 30 && col < width; col++) {
                     if (!lit((row * width + col) * 4)) continue;
                     x += col;

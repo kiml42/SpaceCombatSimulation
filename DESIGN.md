@@ -69,9 +69,11 @@ inside any one file is not contiguous.
   an engine and has lost them all, or the stores to use them. A severed piece gets no arrowhead at all, nor does a grey ship under 150 t (`HULK_ICON_MASS`, below an intact Y-wing), which is framed with the wreckage too, so a dead swarm of fighters and torpedoes stops reading as a live one; nor does a ship riding another's hull, or a fighter parked on its pad. An arrowhead points the way its ship's core does, which is not always its body's way: a ship that has docked with another keeps the frame of the hull they shared. A ship editor on a second page of its own draws a layout
   through that same renderer and reports what it bought: mass, inertia, how long it takes to turn
   about from rest on full torque, the acceleration available in each direction — as figures, and as a pair of
-  envelope curves separating what a layout can project from what it can use
-  while holding a heading, the ship burning its engines as it would to push whichever way the pointer is
-  over them, with a dotted third curve for how much of its fuel's worth each push gets — and each turret's calibre, rate of fire, muzzle
+  envelope curves, what a layout can use while holding a heading in blue and, past it, what the battle's
+  allocator pushes with when it lets the ship turn, shaded towards red by how hard, the ship burning its
+  engines as it would to push whichever way the pointer is over them, with curved arrows round its centre of
+  mass as opaque as any turn that makes is hard, and a dotted third curve for how much of its fuel's worth
+  each holding push gets — and each turret's calibre, rate of fire, muzzle
   speed and arc. A module is added at the layout's origin while that is on screen and in the middle of
   the view when it is not, at its usual size unless the zoom would make that a speck or fill the view,
   when it arrives an eighth of the view across. Modules are
@@ -2335,11 +2337,14 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
       `STEER_SPIN`. Zero lets it spin up, which suits a spinner; a turreted ship with even thrust wants it high.
       Off by default because any at all costs a crippled hull its landing: one steering by its push, every
       push a little turn, holds the push back and never settles on its pad.
-    - **Two of the allocator's trade-offs are doctrine's** (`approach.offAxisCost`, 100, and
-      `approach.usefulArm`, 0.01): how reluctant it is to fire an engine pointing away from the push asked
-      for, and how long a lever, as a share of the layout's reach, an engine needs before the pilot asks it
-      for turning. The layout is shared by every ship of a design, so both are passed in on each call rather
-      than held by it.
+    - **Three of the allocator's trade-offs are doctrine's** (`approach.offAxisCost`, 100,
+      `approach.acrossCost`, 0, and `approach.usefulArm`, 0.01): how reluctant it is to fire an engine
+      pointing away from the push asked for; where it cannot meet the whole demand, how much more it minds
+      pushing across the way asked than pushing short or turning, so a lopsided ship pushes the way it is
+      asked and turns rather than drifting off course, except while landing or docking, when it steers as much by
+      what its pushes turn it as by its turning engines; and how long a lever, as a share of the layout's
+      reach, an engine needs before the pilot asks it for turning. The layout is shared by every ship of a
+      design, so all three are passed in on each call rather than held by it.
     - **A pilot never turns into something.** Before turning either way it asks whether that would swing
       any module of its hull towards a module of another hull nearer than it needs to stop turning that
       way, from the rate it has, plus a tenth of its radius; if so it does not start the turn, and stops one
