@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { BattleView, Look } from "~/host/battleView";
 import { CLOSE_UP_SCALES, MOTION_KEY, type Arcs, type MotionParts } from "~/render/canvas2d";
 import { LOUDEST_PART, SOUND_PARTS, everySoundPart, type SoundParts } from "~/render/hearing";
+import { SliderField } from "~/ui/fields/SliderField";
 import type { Paths } from "~/render/planning";
 
 const Fields = styled.div`
@@ -110,20 +111,18 @@ export function LookFields({ view }: { readonly view: BattleView }) {
                         </button>
                     </legend>
                     {SOUND_PARTS.map(({ part, label }) => (
-                        <label key={part}>
-                            <input
-                                id={`lookSoundPart-${part}`}
-                                type="range"
-                                min={0}
-                                max={LOUDEST_PART}
-                                step={0.05}
-                                value={look.soundParts[part]}
-                                onChange={(event) =>
-                                    change({ soundParts: { ...look.soundParts, [part]: Number(event.target.value) } as SoundParts })
-                                }
-                            />
-                            {label} {Math.round(100 * look.soundParts[part])}%
-                        </label>
+                        <SliderField
+                            key={part}
+                            id={`lookSoundPart-${part}`}
+                            label={label}
+                            title={`How loud ${label.toLowerCase()} is heard, against the rest`}
+                            value={Math.round(100 * look.soundParts[part])}
+                            min={0}
+                            max={100 * LOUDEST_PART}
+                            step={5}
+                            unit="%"
+                            onChange={(percent) => change({ soundParts: { ...look.soundParts, [part]: percent / 100 } as SoundParts })}
+                        />
                     ))}
                 </fieldset>
             )}
