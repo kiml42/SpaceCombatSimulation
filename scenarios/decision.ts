@@ -282,6 +282,11 @@ export class Activity {
         return this.now - this.lastActive[side]! >= this.quietTime;
     }
 
+    /** Count `side` as having fired: one with no part in the fight would otherwise keep the rest from ever going quiet. */
+    excuse(side: number): void {
+        this.fired[side] = 1;
+    }
+
     /** Whether `side` has landed a hit on another side's ship. */
     hasStruck(side: number): boolean {
         return this.struck[side] === 1;

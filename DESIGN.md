@@ -941,8 +941,12 @@ inside any one file is not contiguous.
   allowed, for watching an escort. Both editors' Battle links open it with what is being edited as the
   first side. It is set up paused at its first step, the
   picture following every change, and started with Fight. It says how each side stands — ships still
-  under control, how many armed and how many mobile, and the share of its mass lost — and names the winner once no
-  more than one side can fight on, without stopping the battle.
+  under control, how many armed and how many mobile, and the share of its mass lost — and names the winner once the
+  battle is decided, without stopping it. Every battle in the Simulator, a scene or a custom battle, is decided by
+  the skirmish's rule (`scenarios/decision.ts`) without its time cap, and says so over the top of the picture:
+  who won or that it was a draw, when, and why. It is not decided until two sides have been able to fight, so a
+  scene showing off mining or a shipyard never is; a side that never could need not fire before the quiet rule
+  counts; and a side joined part way, by a ship added, starts the judging again.
   **Fleet evolution** breeds fleets, scored as one entrant each, under a whole fleet's budget, a deployment
   radius and a ship count — headless with `pnpm evolve --fleet`, and on the evolution page, whose
   founders are ships and fleets alike; a ship grows into a fleet unless the most ships allowed is one. A fleet carries designs it does not fly: a

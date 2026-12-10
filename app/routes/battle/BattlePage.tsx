@@ -35,6 +35,9 @@ import { DOCTRINE_KEY, DoctrinePanel } from "~/features/orders/DoctrinePanel";
 import { OrderBar } from "~/features/orders/OrderBar";
 import { useOrderState } from "~/features/orders/orderState";
 import { Scrub } from "~/features/battle/Scrub";
+import { Decider } from "~/features/battle/decider";
+import { sideName, Verdict, verdictLines, type VerdictLines } from "~/features/battle/Verdict";
+import { teamColour } from "~/render/teams";
 import { Button } from "~/ui/buttons/Button";
 import { MoreMenu } from "~/ui/buttons/MoreMenu";
 import { useSmallScreen } from "~/features/layout/useSmallScreen";
@@ -132,6 +135,8 @@ export function BattlePage() {
     const [settings, keep] = useViewSettings(PAGE, DEFAULTS);
     const shown = useRef<Snapshot | null>(null);
     const battle = useRef<Battle | null>(null);
+    // Who won, by the skirmish's rule, followed through rewinds.
+    const [decider] = useState(() => new Decider());
     const storage = useStorage();
     const { ships, fleets } = useLibrary();
     const navigate = useNavigate();
@@ -170,6 +175,7 @@ export function BattlePage() {
     ): void => {
         if (next === null) return;
         battle.current = index === CUSTOM ? customBattle(setup ?? setupOf(slots, fields)) : SCENES[index]!.create(which);
+        decider.reset();
         next.show(battle.current, run, true, logged);
     };
     /** A custom battle handed over whole, by an editor or a link, held at its start. */
@@ -252,6 +258,7 @@ export function BattlePage() {
         if (next === null) return;
         next.keepView(PAGE);
         next.allowOrders();
+        next.watch(decider);
         next.setSpeed(settings.auto === true ? "auto" : settings.speed);
         // A custom battle reopened by a reload is held at its start, as it is when picked.
         if (!takeHandOver(next)) show(next, scene, scene !== CUSTOM);
@@ -263,6 +270,15 @@ export function BattlePage() {
         if (at === null || view === null) return "";
         return `t ${at.time.toFixed(1)} s · step ${at.tick} · grid ${gridStep(view.camera.scale)} m`;
     });
+    const verdict = useSampled(() => {
+        const decided = decider.decided;
+        const now = battle.current;
+        if (decided === null || now === null || view === null) return "";
+        const fleet = (team: number): string | undefined => (scene === CUSTOM ? (now as CustomBattle).setup.fleets[team]?.name : undefined);
+        const lines = verdictLines(decided, (team) => sideName(team, view.sides, fleet(team)));
+        return JSON.stringify({ lines, colour: decided.winner < 0 ? undefined : teamColour(decided.winner, view.sides) });
+    });
+    const shownVerdict = verdict === "" ? null : (JSON.parse(verdict) as { lines: VerdictLines; colour?: string });
     // Not shown: kept for the browser tests and anyone inspecting the page, as the old viewer had it.
     const metrics = useSampled(() => {
         const at = shown.current;
@@ -389,6 +405,7 @@ export function BattlePage() {
                 >
                     <AsteroidCard contents={orders.asteroid} mining={orders.mining} />
                     <MotionKey rows={motionRows} />
+                    <Verdict lines={shownVerdict?.lines ?? null} colour={shownVerdict?.colour} />
                     {view !== null && doctrineOpen && orders.side !== null && (
                         <DoctrinePanel view={view} state={orders} shown={() => shown.current} />
                     )}
@@ -410,6 +427,7 @@ export function BattlePage() {
                         onEdit={editSide}
                         onFight={() => show(view, CUSTOM, true)}
                         current={() => (scene === CUSTOM ? (battle.current as CustomBattle | null) : null)}
+                        decided={() => decider.decided}
                         orders={() => view?.orders ?? []}
                     />
                 )}
