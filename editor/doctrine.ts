@@ -250,6 +250,12 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
         step: 10,
     },
     {
+        field: "acrossCost",
+        label: "keeps its push on course",
+        hint: "Where its engines cannot push the way it wants without turning, how much more it minds pushing off course than turning or pushing less: high pushes the way it wants and turns as it goes, low holds its heading and lets the push drift. 0 minds them alike",
+        step: 1,
+    },
+    {
         field: "usefulArm",
         label: "turns on levers over",
         hint: "How far off its centre of mass an engine's thrust must pass before it is asked to turn the ship, as a share of the furthest engine's distance: high saves fuel but turns slower, 0 turns on every engine",
@@ -681,6 +687,7 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                     entry("approach", "responseTime"),
                     entry("approach", "spinResist"),
                     entry("approach", "offAxisCost"),
+                    entry("approach", "acrossCost"),
                     entry("approach", "usefulArm"),
                     entry("approach", "approachSpeed"),
                     entry("approach", "accelerate", {

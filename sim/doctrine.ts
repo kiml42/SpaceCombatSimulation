@@ -1,5 +1,5 @@
 import { unreadOf, type UnreadKeys } from "./unread.js";
-import { OFF_AXIS_COST, USEFUL_ARM_FRACTION } from "./engines.js";
+import { ACROSS_COST, OFF_AXIS_COST, USEFUL_ARM_FRACTION } from "./engines.js";
 /**
  * What a craft does when nobody is telling it anything.
  *
@@ -377,6 +377,13 @@ export interface Approach {
      */
     readonly offAxisCost: number;
     /**
+     * How much more its engine allocation minds pushing off the way asked than
+     * pushing short or turning, where it cannot do all three: 0 or more. High
+     * pushes the way asked and lets a lopsided layout turn; low holds the
+     * heading and lets the push wander.
+     */
+    readonly acrossCost: number;
+    /**
      * How far off the centre of mass an engine's thrust must pass, as a share
      * of the furthest engine's distance from it, before it is asked to turn the
      * ship: 0 to 1. High turns only on long levers, saving fuel but capping the
@@ -701,6 +708,7 @@ export const DEFAULT_DOCTRINE: Doctrine = {
         responseTime: 2,
         spinResist: 0,
         offAxisCost: OFF_AXIS_COST,
+        acrossCost: ACROSS_COST,
         usefulArm: USEFUL_ARM_FRACTION,
         tolerance: 0.2,
         bandFade: 0.1,
@@ -948,6 +956,7 @@ export const APPROACH_FIELDS: readonly (keyof Approach)[] = [
     "responseTime",
     "spinResist",
     "offAxisCost",
+    "acrossCost",
     "usefulArm",
     "tolerance",
     "bandFade",
@@ -1018,6 +1027,7 @@ export const NON_NEGATIVE_FIELDS: readonly string[] = [
     "escortInner",
     "spinResist",
     "offAxisCost",
+    "acrossCost",
     "usefulArm",
     "bandFade",
     "fuelReserve",

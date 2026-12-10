@@ -74,7 +74,7 @@ import {
 } from "./snapping.js";
 import { attackRosette as measureAttack, gunsBearing, landOnSelf, lightSelfBurning, previewSnapshot } from "./preview.js";
 import type { Aim } from "./demonstrate.js";
-import { burnFigures, burnThrottles, envelopes, pointedThrust, type Envelopes } from "./stats.js";
+import { burnFigures, burnThrottles, burnTurn, envelopes, pointedThrust, type Envelopes } from "./stats.js";
 
 /**
  * The ship drawn, and the pointer and keys on it: select, move, size, shape
@@ -424,9 +424,14 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     };
 
     // In its livery where it has one, and grey where not, being on nobody's side.
+    /** Whether the burn pointed at turns the ship, whose arrows then want frames. */
+    let turning = false;
     const render = (): void => {
+        turning = false;
         const livery = doc.blueprint.livery;
         withSides(sidesOf([livery]), () => paint(livery !== undefined));
+        // A turn shown spins its arrows, whatever drew it.
+        if (turning) requestFrame();
     };
     const paint = (dressed: boolean): void => {
         if (disposed) return;
@@ -457,9 +462,9 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         if (view.design !== null) demonstration.writeInto(snapshot);
         if (view.design !== null && snapshot.ships[0] !== undefined) lightSelfBurning(snapshot.ships[0]);
         // Pointing at the envelope burns the engines the way the ship would to
-        // push that way without turning, on top of whatever is selected.
+        // push that way, on top of whatever is selected.
         const shown = snapshot.ships[0];
-        let burn: { isp: number; endurance: number } | null = null;
+        let burn: { isp: number; endurance: number; turn: number } | null = null;
         if (thrustBearing !== null && view.design !== null && shown !== undefined) {
             const measured = envelope();
             if (
@@ -475,7 +480,8 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
                 burningFor = { design: view.design, bearing: thrustBearing, reach: thrustReach, throttles };
             }
             const burning = burningFor?.throttles ?? new Float64Array(0);
-            burn = burnFigures(view.design, burning);
+            burn = { ...burnFigures(view.design, burning), turn: burnTurn(view.design, burning) };
+            turning = burn.turn !== 0;
             for (let t = 0; t < shown.throttles.length; t++) {
                 shown.throttles[t] = Math.max(shown.throttles[t] ?? 0, burning[t] ?? 0);
             }
@@ -526,6 +532,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
                     envelopeBearing: thrustBearing,
                     envelopeReach: thrustReach,
                     envelopeBurn: burn,
+                    time: performance.now() / 1000,
                     envelopeExpanded: thrustExpanded,
                     attack: attackRosette(),
                     attackBearing,
@@ -568,7 +575,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         lastFrame = now;
         demonstration.step(design, doc.selectedModules(), dt, attackAim);
         render();
-        if (demonstration.running) requestFrame();
+        if (demonstration.running || turning) requestFrame();
         else lastFrame = 0;
     };
 
