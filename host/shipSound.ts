@@ -1354,36 +1354,50 @@ export class ShipSound {
     }
 
     /**
-     * A module blown apart: the crack of it bursting, a deep boom and a thump
-     * through the frame, the crunch of it breaking up, the whole hull ringing,
-     * then its debris rattling off the plates near it. A heavier module is
-     * longer and deeper.
+     * A module shattering: no debris rattling, since its pieces fly off into
+     * nothing, but the bang of it failing all at once, the fracture tearing
+     * through it and the welds to its neighbours letting go, and the frame,
+     * shocked, booming and ringing low. A heavier module is longer and deeper.
      */
     private shattered(mass: number, heard: Heard, at: number): void {
         const size = decade(mass, 10, 1e5);
-        const into = this.voice("damage", heard, at, 1.5);
+        const into = this.voice("damage", heard, at, 1.2 + 1.5 * size);
         if (into === null) return;
         const g = heard.gain;
-        this.burst(into, at, 1.5 * g, 0.006 + 0.02 * size, "highpass", 800, 0.5);
-        this.burst(into, at, (1 + size) * g, 0.2 + 0.6 * size, "lowpass", 140, 0.7, true);
-        this.thump(into, at, 1.2 * g, 0.3 + 0.4 * size, 140 - 50 * size, 30);
-        this.grit(into, at, 0.8 * g, 0.1 + 0.3 * size);
-        this.burst(into, at, (0.6 + 0.4 * size) * g, 0.08 + 0.2 * size, "lowpass", 1500, 0.7);
-        this.ring(into, at, 0.25 * g, 600 - 400 * size, 0.3 + 0.4 * size);
-        // Its pieces striking what is near: many, quick, and dying away.
-        let t = at + 0.05;
-        for (let k = 0; k < 14; k++) {
-            const fade = 1 - k / 14;
-            this.burst(
-                into,
-                t,
-                (0.15 + 0.25 * Math.random()) * fade * g,
-                0.01 + 0.03 * Math.random(),
-                "bandpass",
-                1200 + 3000 * Math.random(),
-                3,
-            );
-            t += 0.02 + 0.07 * Math.random();
+        this.burst(into, at, 1.8 * g, 0.01 + 0.03 * size, "highpass", 600, 0.5);
+        this.burst(into, at, 1.2 * g, 0.15 + 0.2 * size, "lowpass", 2500, 0.7);
+        this.tear(into, at + 0.01, (0.8 + 0.4 * size) * g, 0.25 + 0.45 * size, 3500, 250);
+        this.tear(into, at + 0.08 + 0.1 * Math.random(), 0.5 * g, 0.15 + 0.25 * size, 2500, 400);
+        this.burst(into, at, (1.2 + size) * g, 0.5 + 0.9 * size, "lowpass", 120, 0.7, true);
+        this.thump(into, at, 1.5 * g, 0.4 + 0.5 * size, 120 - 40 * size, 28);
+        this.ring(into, at, 0.4 * g, 250 - 150 * size, 0.8 + 1.2 * size);
+    }
+
+    /** Metal tearing: crackle and a rush through a band falling from `high` to `low` Hz as the tear runs. */
+    private tear(into: AudioNode, at: number, gain: number, length: number, high: number, low: number): void {
+        const ctx = this.ctx!;
+        const band = ctx.createBiquadFilter();
+        band.type = "bandpass";
+        band.Q.value = 2;
+        band.frequency.setValueAtTime(high, at);
+        band.frequency.exponentialRampToValueAtTime(low, at + length);
+        const envelope = ctx.createGain();
+        envelope.gain.setValueAtTime(0, at);
+        envelope.gain.linearRampToValueAtTime(gain, at + 0.01);
+        envelope.gain.setValueAtTime(gain, at + 0.4 * length);
+        envelope.gain.exponentialRampToValueAtTime(0.0001, at + length);
+        band.connect(envelope).connect(into);
+        for (const [buffer, share] of [
+            [this.pops!, 1],
+            [this.white!, 0.3],
+        ] as const) {
+            const source = ctx.createBufferSource();
+            source.buffer = buffer;
+            const level = ctx.createGain();
+            level.gain.value = share;
+            source.connect(level).connect(band);
+            source.start(at, Math.random() * (buffer.duration - length - 0.1));
+            source.stop(at + length + 0.05);
         }
     }
 
