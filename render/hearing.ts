@@ -274,6 +274,11 @@ export function blowLoudness(energy: number): number {
     return 0.15 + 0.85 * decade(energy, QUIETEST_BLOW, LOUDEST_BLOW);
 }
 
+/** How loud hulls meeting are: as a blow, and louder on past the hardest a gun strikes, up to a ship driven into a rock. */
+export function crashLoudness(energy: number): number {
+    return blowLoudness(energy) * (1 + 0.5 * decade(energy, LOUDEST_BLOW, 1e12));
+}
+
 /**
  * The lowest note a blow rings at, Hz: a heavy one shakes more of the hull,
  * so rings lower.

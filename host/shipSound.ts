@@ -16,6 +16,7 @@ import { IMPACT_EXIT, type Bodies, type GunStats, type ImpactLog, type ShipDesig
 import {
     blowLoudness,
     blowPitch,
+    crashLoudness,
     strainLoudness,
     strainNearness,
     stepping,
@@ -555,7 +556,7 @@ export class ShipSound {
             }
             if (!live) continue;
             const at = now + (speed > 0 ? Math.max(0, (e.time - view.dt - from) / speed) : 0);
-            hear(mic, e.x, e.y, blowLoudness(e.energy), this.heard);
+            hear(mic, e.x, e.y, e.source === "crash" ? crashLoudness(e.energy) : blowLoudness(e.energy), this.heard);
             if (this.heard.gain < INAUDIBLE) continue;
             if (e.source === "shot") {
                 const gun = design.turrets[e.turret]?.gun;
@@ -1046,7 +1047,8 @@ export class ShipSound {
         const envelope = ctx.createGain();
         strike(envelope.gain, at, gain, 0.001, decay);
         source.connect(filter).connect(envelope).connect(into);
-        source.start(at, Math.random() * (source.buffer!.duration - decay - 0.1));
+        source.loop = true;
+        source.start(at, Math.random() * source.buffer!.duration);
         source.stop(at + decay + 0.05);
     }
 
@@ -1216,7 +1218,8 @@ export class ShipSound {
         const envelope = ctx.createGain();
         strike(envelope.gain, at, gain, 0.001, decay);
         source.connect(high).connect(envelope).connect(into);
-        source.start(at, Math.random() * (source.buffer.duration - decay - 0.1));
+        source.loop = true;
+        source.start(at, Math.random() * source.buffer.duration);
         source.stop(at + decay + 0.05);
     }
 
@@ -1256,19 +1259,31 @@ export class ShipSound {
         this.burst(into, at + 0.005, 0.3 * g, 0.08 + 0.2 * d, "bandpass", 3000, 4);
     }
 
-    /** Hulls meeting hard: a blow that grinds on for as long as they close. */
+    /**
+     * Hulls meeting hard: a blow that grinds on for as long as they close. One
+     * past anything a gun can do, as a ship driven into a rock, crumples the
+     * hull: a deep boom that rolls on, the frame thudding through, plates
+     * tearing as they fold, and the whole hull ringing low and long.
+     */
     private crash(energy: number, speed: number, heard: Heard, at: number): void {
         const d = decade(energy, 1e3, 1e8);
-        const ring = 0.25 + 0.9 * d;
+        const huge = decade(energy, 1e8, 1e12);
+        const ring = 0.25 + 0.9 * d + 1.5 * huge;
         const scrape = Math.min(1.5, 0.15 + speed / 40);
-        const into = this.voice("other", heard, at, Math.max(ring, scrape) + 0.3);
+        const into = this.voice("other", heard, at, Math.max(ring, scrape, 1 + 2 * huge) + 0.3);
         if (into === null) return;
         const g = heard.gain;
-        this.ring(into, at, g, blowPitch(energy), ring);
+        this.ring(into, at, g, blowPitch(energy) * (1 - 0.4 * huge), ring);
         this.thump(into, at, g, 0.1 + 0.3 * d, 180, 45 + 40 * (1 - d));
         this.burst(into, at, (0.15 + 0.6 * d) * g, 0.05 + 0.25 * d, "lowpass", 1400, 0.7);
         this.burst(into, at, 0.6 * g, scrape, "bandpass", 500, 1.5, true);
         this.burst(into, at, 0.3 * g, scrape * 0.8, "bandpass", 2600, 3);
+        if (!(huge > 0)) return;
+        this.burst(into, at, 2.5 * huge * g, 1 + 2 * huge, "lowpass", 90, 0.7, true);
+        this.thump(into, at, 2 * huge * g, 0.6 + huge, 70, 22);
+        this.grit(into, at, huge * g, 0.3 + 0.7 * huge);
+        this.tear(into, at + 0.02, 1.2 * huge * g, 0.5 + 1.5 * huge, 2500, 200);
+        this.tear(into, at + 0.15 + 0.2 * Math.random(), 0.8 * huge * g, 0.3 + huge, 1800, 250);
     }
 
     /** Hulls touching gently: a soft clunk, as a fighter settling or a nudge. */
@@ -1413,7 +1428,9 @@ export class ShipSound {
             const level = ctx.createGain();
             level.gain.value = share;
             source.connect(level).connect(band);
-            source.start(at, Math.random() * (buffer.duration - length - 0.1));
+            // Looped, so a tear longer than the noise does not run out of it.
+            source.loop = true;
+            source.start(at, Math.random() * buffer.duration);
             source.stop(at + length + 0.05);
         }
     }
