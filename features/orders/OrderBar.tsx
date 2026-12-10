@@ -9,6 +9,8 @@ import type { Snapshot } from "~/sim/index";
 import { OrderCancelCondition } from "~/sim/ships";
 import type { OrderState } from "./orderState";
 import { Button, ToggleButton } from "~/ui/buttons/Button";
+import { MoreMenu } from "~/ui/buttons/MoreMenu";
+import { useSmallScreen } from "~/features/layout/useSmallScreen";
 import { clampOnBlur } from "~/ui/fields/clamp";
 
 // Over the battle rather than beside it, so picking a ship out never resizes the view under the pointer.
@@ -48,6 +50,11 @@ const Bar = styled.div`
 
         > * {
             flex-shrink: 0;
+        }
+
+        /* First, so it is on screen however far along the verbs go. */
+        > [id="orderMore"] {
+            order: -1;
         }
     }
 `;
@@ -118,7 +125,33 @@ export function OrderBar({ view, state, shown, doctrineOpen, onDoctrine }: Order
     const [finish, setFinish] = useState(OrderCancelCondition.CompleteDisable);
     const [distance, setDistance] = useState("");
     const [speed, setSpeed] = useState("");
+    const small = useSmallScreen();
     if (state.side === null) return null;
+
+    const finishes = (
+        <select
+            id="cancelOn"
+            aria-label="What finishes an attack"
+            title="What finishes an attack given with the button"
+            value={finish}
+            onChange={(event) => setFinish(Number(event.target.value) as OrderCancelCondition)}
+        >
+            {FINISHES.map(([value, text]) => (
+                <option key={value} value={value}>
+                    {text}
+                </option>
+            ))}
+        </select>
+    );
+    const stop = (
+        <Button
+            id="stop"
+            title="Clear their orders, back to doctrine (S)"
+            onClick={() => state.picked.length > 0 && view.issue({ kind: "stop", ships: [...state.picked] })}
+        >
+            Stop
+        </Button>
+    );
 
     const hold = (nextDistance: string, nextSpeed: string): void => {
         const d = told(nextDistance, false);
@@ -140,85 +173,71 @@ export function OrderBar({ view, state, shown, doctrineOpen, onDoctrine }: Order
                     >
                         {label}
                     </ToggleButton>
-                    {verb === "attack" && (
-                        <>
-                            {" "}
-                            <select
-                                id="cancelOn"
-                                aria-label="What finishes an attack"
-                                title="What finishes an attack given with the button"
-                                value={finish}
-                                onChange={(event) => setFinish(Number(event.target.value) as OrderCancelCondition)}
-                            >
-                                {FINISHES.map(([value, text]) => (
-                                    <option key={value} value={value}>
-                                        {text}
-                                    </option>
-                                ))}
-                            </select>
-                        </>
-                    )}
+                    {verb === "attack" && !small && <> {finishes}</>}
                 </span>
             ))}
-            <label title="How far off every attack or defence given holds its target, metres from its skin; empty for doctrine's, as it changes">
-                hold
-                <input
-                    id="holdDistance"
-                    type="number"
-                    min={0}
-                    step={10}
-                    placeholder="doctrine"
-                    value={distance}
-                    disabled={armed !== null && armed !== "attack" && armed !== "defend"}
-                    onChange={(event) => {
-                        setDistance(event.target.value);
-                        hold(event.target.value, speed);
-                    }}
-                    onBlur={clampOnBlur((value) => {
-                        setDistance(value);
-                        hold(value, speed);
-                    })}
+            <MoreMenu id="orderMore" folded={small} label="More orders" side="top">
+                {small && finishes}
+                <label title="How far off every attack or defence given holds its target, metres from its skin; empty for doctrine's, as it changes">
+                    hold
+                    <input
+                        id="holdDistance"
+                        type="number"
+                        min={0}
+                        step={10}
+                        placeholder="doctrine"
+                        value={distance}
+                        disabled={armed !== null && armed !== "attack" && armed !== "defend"}
+                        onChange={(event) => {
+                            setDistance(event.target.value);
+                            hold(event.target.value, speed);
+                        }}
+                        onBlur={clampOnBlur((value) => {
+                            setDistance(value);
+                            hold(value, speed);
+                        })}
+                    />
+                    m
+                </label>
+                <label title="How fast every attack, defence or ram given closes, metres a second; empty for doctrine's, as it changes">
+                    at
+                    <input
+                        id="holdSpeed"
+                        type="number"
+                        min={0}
+                        step={5}
+                        placeholder={state.speed}
+                        value={speed}
+                        disabled={armed !== null && armed !== "attack" && armed !== "defend" && armed !== "ram"}
+                        onChange={(event) => {
+                            setSpeed(event.target.value);
+                            hold(distance, event.target.value);
+                        }}
+                        onBlur={clampOnBlur((value) => {
+                            setSpeed(value);
+                            hold(distance, value);
+                        })}
+                    />
+                    m/s
+                </label>
+                {!small && stop}
+                <ToggleButton
+                    id="doctrine"
+                    title="How they fight, over what their designs say (P)"
+                    pressed={doctrineOpen}
+                    onPressedChange={onDoctrine}
+                >
+                    Doctrine
+                </ToggleButton>
+                {/* Put back to what they are whenever the picking changes. */}
+                <RemodelPicker
+                    key={JSON.stringify([state.picked, state.designs, state.hasRobots])}
+                    view={view}
+                    state={state}
+                    shown={shown}
                 />
-                m
-            </label>
-            <label title="How fast every attack, defence or ram given closes, metres a second; empty for doctrine's, as it changes">
-                at
-                <input
-                    id="holdSpeed"
-                    type="number"
-                    min={0}
-                    step={5}
-                    placeholder={state.speed}
-                    value={speed}
-                    disabled={armed !== null && armed !== "attack" && armed !== "defend" && armed !== "ram"}
-                    onChange={(event) => {
-                        setSpeed(event.target.value);
-                        hold(distance, event.target.value);
-                    }}
-                    onBlur={clampOnBlur((value) => {
-                        setSpeed(value);
-                        hold(distance, value);
-                    })}
-                />
-                m/s
-            </label>
-            <Button
-                id="stop"
-                title="Clear their orders, back to doctrine (S)"
-                onClick={() => state.picked.length > 0 && view.issue({ kind: "stop", ships: [...state.picked] })}
-            >
-                Stop
-            </Button>
-            <ToggleButton
-                id="doctrine"
-                title="How they fight, over what their designs say (P)"
-                pressed={doctrineOpen}
-                onPressedChange={onDoctrine}
-            >
-                Doctrine
-            </ToggleButton>
-            {/* Put back to what they are whenever the picking changes. */}
-            <RemodelPicker key={JSON.stringify([state.picked, state.designs, state.hasRobots])} view={view} state={state} shown={shown} />
+            </MoreMenu>
+            {small && stop}
             {armed !== null && <Warn>{`click a ship to ${armed} · Ctrl to queue · Esc${optional ? " · or" : ""}`}</Warn>}
             {optional && (
                 <Button

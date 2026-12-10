@@ -1,5 +1,18 @@
+import { styled } from "@linaria/react";
 import { useSampled } from "~/features/battle/useSampled";
 import type { BattleView } from "~/host/battleView";
+
+/** The label's word, which a phone keeps for screen readers alone: the list says what it is. */
+const Word = styled.span`
+    @media (width <= 800px), (height <= 500px) {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+`;
 
 export const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16];
 
@@ -23,7 +36,7 @@ export function SpeedSelect({
     const live = useSampled(() => view?.speed ?? 1);
     return (
         <label>
-            speed{" "}
+            <Word>speed</Word>
             <select
                 id="speed"
                 title="How fast the battle runs"

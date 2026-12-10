@@ -36,6 +36,8 @@ import { OrderBar } from "~/features/orders/OrderBar";
 import { useOrderState } from "~/features/orders/orderState";
 import { Scrub } from "~/features/battle/Scrub";
 import { Button } from "~/ui/buttons/Button";
+import { MoreMenu } from "~/ui/buttons/MoreMenu";
+import { useSmallScreen } from "~/features/layout/useSmallScreen";
 
 /** The old viewer's own, so a speed kept there is kept here. */
 const PAGE = "viewer";
@@ -69,6 +71,11 @@ const Controls = styled.div`
 
         > * {
             flex-shrink: 0;
+        }
+
+        > ${Playback} {
+            flex-shrink: 1;
+            min-width: 0;
         }
     }
 `;
@@ -109,6 +116,7 @@ const FrameRate = styled.output`
 /** A battle chosen from the scenes, run on the wall clock, with the controls to pause, step, wind and speed it. */
 export function BattlePage() {
     const [view, setView] = useState<BattleView | null>(null);
+    const small = useSmallScreen();
     const [recording, setRecording] = useState(false);
     const [search, setSearch] = useSearchParams();
     // The address names the scene, so a reload comes back to it.
@@ -271,6 +279,12 @@ export function BattlePage() {
         );
     });
 
+    const fit = (
+        <Button id="fit" onClick={() => view?.fit()}>
+            Fit
+        </Button>
+    );
+
     return (
         <Main>
             <Controls>
@@ -285,73 +299,74 @@ export function BattlePage() {
                 <Button id="play" onClick={() => view?.setRunning(!running)}>
                     {running ? "Pause" : "Play"}
                 </Button>
-                <Button id="step" onClick={() => view?.step()}>
-                    Step
-                </Button>
-                <Button id="reset" onClick={() => show(view, scene, scene !== CUSTOM && running)}>
-                    Reset
-                </Button>
-                <select
-                    id="scene"
-                    aria-label="Scenario"
-                    value={scene}
-                    onChange={(event) => {
-                        const index = Number(event.target.value);
-                        if (index === CUSTOM) return openCustom();
-                        pick(index);
-                        show(view, index);
-                    }}
-                >
-                    {SCENES.map((entry, index) => (
-                        <option key={entry.name} value={index}>
-                            {entry.name}
-                        </option>
-                    ))}
-                    <option value={CUSTOM}>Custom battle</option>
-                </select>
-                {SCENES[scene]?.variants !== undefined && (
+                {small && fit}
+                <MoreMenu id="more" folded={small} label="More controls">
+                    <Button id="step" onClick={() => view?.step()}>
+                        Step
+                    </Button>
+                    <Button id="reset" onClick={() => show(view, scene, scene !== CUSTOM && running)}>
+                        Reset
+                    </Button>
                     <select
-                        id="variant"
-                        aria-label="Variant"
-                        value={variant}
+                        id="scene"
+                        aria-label="Scenario"
+                        value={scene}
                         onChange={(event) => {
                             const index = Number(event.target.value);
-                            pick(scene, index);
-                            show(view, scene, running, undefined, [], index);
+                            if (index === CUSTOM) return openCustom();
+                            pick(index);
+                            show(view, index);
                         }}
                     >
-                        {SCENES[scene]!.variants!.map((name, index) => (
-                            <option key={name} value={index}>
-                                {name}
+                        {SCENES.map((entry, index) => (
+                            <option key={entry.name} value={index}>
+                                {entry.name}
                             </option>
                         ))}
+                        <option value={CUSTOM}>Custom battle</option>
                     </select>
-                )}
-                <Button id="customBattle" title="Set up a battle between fleets" onClick={openCustom}>
-                    Custom
-                </Button>
-                <Button id="fit" onClick={() => view?.fit()}>
-                    Fit
-                </Button>
-                {canRecordClips() && (
-                    <Button
-                        id="clip"
-                        title={`Record ${CLIP_SECONDS} s of the battle alone, from ${CLIP_BACK} s back, as a video to save`}
-                        disabled={view === null || recording}
-                        onClick={() => {
-                            const done = view?.recordClip(CLIP_SECONDS, CLIP_BACK) ?? null;
-                            if (done === null) return;
-                            setRecording(true);
-                            void done.then((blob) => {
-                                setRecording(false);
-                                saveClip(blob, "battle-clip.webm");
-                            });
-                        }}
-                    >
-                        {recording ? "Recording…" : "Clip"}
+                    {SCENES[scene]?.variants !== undefined && (
+                        <select
+                            id="variant"
+                            aria-label="Variant"
+                            value={variant}
+                            onChange={(event) => {
+                                const index = Number(event.target.value);
+                                pick(scene, index);
+                                show(view, scene, running, undefined, [], index);
+                            }}
+                        >
+                            {SCENES[scene]!.variants!.map((name, index) => (
+                                <option key={name} value={index}>
+                                    {name}
+                                </option>
+                            ))}
+                        </select>
+                    )}
+                    <Button id="customBattle" title="Set up a battle between fleets" onClick={openCustom}>
+                        Custom
                     </Button>
-                )}
-                <AddShip view={view} />
+                    {!small && fit}
+                    {canRecordClips() && (
+                        <Button
+                            id="clip"
+                            title={`Record ${CLIP_SECONDS} s of the battle alone, from ${CLIP_BACK} s back, as a video to save`}
+                            disabled={view === null || recording}
+                            onClick={() => {
+                                const done = view?.recordClip(CLIP_SECONDS, CLIP_BACK) ?? null;
+                                if (done === null) return;
+                                setRecording(true);
+                                void done.then((blob) => {
+                                    setRecording(false);
+                                    saveClip(blob, "battle-clip.webm");
+                                });
+                            }}
+                        >
+                            {recording ? "Recording…" : "Clip"}
+                        </Button>
+                    )}
+                    <AddShip view={view} />
+                </MoreMenu>
                 <Playback>
                     <Scrub view={view} />
                     <SpeedSelect view={view} speed={settings.speed} auto={settings.auto ?? false} onChange={keep} />
