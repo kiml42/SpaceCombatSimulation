@@ -18,7 +18,8 @@ import {
     blowPitch,
     strainLoudness,
     strainNearness,
-    crawling,
+    stepping,
+    type Footfall,
     decade,
     engineNoise,
     everySoundPart,
@@ -35,7 +36,6 @@ import {
     sparking,
     type Charging,
     padding,
-    ROBOT_STRIDE,
     severing,
     LOUDEST_PART,
     SOUND_PARTS,
@@ -84,7 +84,7 @@ const BROAD_FROM = 0.55;
 /** How loud a valve is beside everything else: real, but nothing a player is listening for. */
 const VALVE_GAIN = 0.25;
 /** The most footfalls of the robots heard a frame. */
-const MOST_STEPS = 4;
+const MOST_STEPS = 12;
 
 export function loadSoundSetting(): boolean {
     try {
@@ -260,8 +260,9 @@ export class ShipSound {
     private readonly throttles: number[] = [];
     private readonly integrity = new Map<number, number>();
     private readonly robots: number[] = [];
-    /** Metres the robots have crawled since their last footfall. */
-    private stride = 0;
+    /** How far into its stride each robot is, metres. */
+    private readonly walked: number[] = [];
+    private readonly steps: Footfall[] = [];
     /** The power of the ship's beams last frame, and where they left it; -1 for not yet known. */
     private beamPower = -1;
     private beamX = 0;
@@ -576,8 +577,8 @@ export class ShipSound {
         const changes = hullChangesOf(ship, mic, this.integrity, this.changes);
         if (live && parts.damage && changes.destroyed.loudness > INAUDIBLE) this.groan(changes.destroyed, now);
         if (live && parts.damage && changes.battered.loudness > INAUDIBLE) this.buckle(changes.battered, now);
-        const crawled = crawling(ship, mic, this.robots, this.heard);
-        if (live && parts.other && crawled > 0) this.footfalls(crawled, now, speed > 0 ? dt / speed : 0);
+        const steps = stepping(ship, mic, this.robots, this.walked, this.steps, MOST_STEPS);
+        if (live && parts.other) this.footfalls(steps, now, speed > 0 ? dt / speed : 0);
 
         if (!live) {
             this.silence();
@@ -661,7 +662,7 @@ export class ShipSound {
         this.throttles.length = 0;
         this.integrity.clear();
         this.robots.length = 0;
-        this.stride = 0;
+        this.walked.length = 0;
         this.shatters.length = 0;
         this.strains.length = 0;
         this.beamPower = -1;
@@ -1503,22 +1504,19 @@ export class ShipSound {
     }
 
     /**
-     * The robots' footfalls: one for each stride of the `metres` they crawled,
-     * spread over the `seconds` the frame plays for, heard where `this.heard` says.
+     * The robots' footfalls, each where its robot is and when in the frame
+     * it came down, over the `seconds` the frame plays for: a tick of the foot
+     * and a soft knock, each foot its own pitch, so a walk is heard as one.
      */
-    private footfalls(metres: number, now: number, seconds: number): void {
-        this.stride += metres;
-        const steps = Math.floor(this.stride / ROBOT_STRIDE);
-        this.stride -= steps * ROBOT_STRIDE;
-        const n = Math.min(steps, MOST_STEPS);
-        const heard: Heard = { gain: 0.2 * this.heard.gain, pan: this.heard.pan, cutoff: this.heard.cutoff };
-        if (heard.gain < INAUDIBLE) return;
-        for (let k = 0; k < n; k++) {
-            const at = now + (k * seconds) / n + 0.01 * Math.random();
+    private footfalls(steps: readonly Footfall[], now: number, seconds: number): void {
+        for (const step of steps) {
+            const heard: Heard = { gain: 0.2 * step.gain, pan: step.pan, cutoff: step.cutoff };
+            if (heard.gain < INAUDIBLE) continue;
+            const at = now + step.when * seconds;
             const into = this.voice("other", heard, at, 0.1);
             if (into === null) return;
-            this.burst(into, at, 0.3 * heard.gain, 0.015, "bandpass", 4000 + 1500 * Math.random(), 5);
-            this.thump(into, at, 0.2 * heard.gain, 0.03, 600, 300);
+            this.burst(into, at, 0.3 * heard.gain, 0.015, "bandpass", step.foot === 0 ? 4300 : 5000, 5);
+            this.thump(into, at, 0.2 * heard.gain, 0.03, step.foot === 0 ? 600 : 680, 300);
         }
     }
 }
