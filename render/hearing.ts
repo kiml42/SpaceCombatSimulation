@@ -445,15 +445,12 @@ export interface HullChanges {
     destroyed: Breaking;
     /** Modules that went down past `RAGGED_INTEGRITY` without running out. */
     battered: Breaking;
-    /** Robots' work: integrity or fittings going up, heard as a rate. */
-    mending: Heard;
 }
 
 export function hullChanges(): HullChanges {
     return {
         destroyed: { loudness: 0, pan: 0, cutoff: 0 },
         battered: { loudness: 0, pan: 0, cutoff: 0 },
-        mending: { gain: 0, pan: 0, cutoff: 0 },
     };
 }
 
@@ -472,37 +469,23 @@ function add(out: Breaking, loudness: number): void {
     out.loudness = total;
 }
 
-/** A module's share mended a second over which mending goes from barely heard to as loud as it gets. */
-const QUIETEST_MEND = 0.002;
-const LOUDEST_MEND = 0.2;
-
 /**
- * How each module's integrity and fittings have changed over the `dt`
- * seconds since last frame, given them then in `was` (integrity, then
- * fittings), which is updated. A `was` of the wrong length, for a ship just
+ * How each module's integrity has changed since last frame, given it then
+ * in `was`, which is updated. A `was` of the wrong length, for a ship just
  * picked or just changed shape, hears nothing.
  */
-export function hullChangesOf(ship: ShipView, mic: Microphone, was: Map<number, number>, dt: number, out: HullChanges): HullChanges {
+export function hullChangesOf(ship: ShipView, mic: Microphone, was: Map<number, number>, out: HullChanges): HullChanges {
     const modules = ship.currentStructure.modules;
     const n = modules.length;
     // Keyed by each module's own index, so a piece coming off keeps what the rest were.
     const fresh = was.size === 0;
     clear(out.destroyed);
     clear(out.battered);
-    out.mending.gain = 0;
-    out.mending.pan = 0;
-    out.mending.cutoff = NEAR_CUTOFF;
-    let mended = 0;
-    let pan = 0;
-    let cutoff = 0;
     for (let m = 0; m < n; m++) {
         const module = modules[m]!;
         const now = ship.integrity[m] ?? 0;
-        const fitted = ship.fitted?.[m] ?? 1;
-        const before = fresh ? now : (was.get(2 * module.index) ?? now);
-        const fittedBefore = fresh ? fitted : (was.get(2 * module.index + 1) ?? fitted);
-        was.set(2 * module.index, now);
-        was.set(2 * module.index + 1, fitted);
+        const before = fresh ? now : (was.get(module.index) ?? now);
+        was.set(module.index, now);
         const heft = 0.3 + 0.7 * decade(module.stats.mass, 10, 1e5);
         if (before > 0 && now <= 0) {
             hear(mic, module.x, module.y, heft, heard);
@@ -511,18 +494,6 @@ export function hullChangesOf(ship: ShipView, mic: Microphone, was: Map<number, 
             hear(mic, module.x, module.y, 0.7 * heft, heard);
             add(out.battered, heard.gain);
         }
-        const rise = Math.max(0, now - before) + Math.max(0, fitted - fittedBefore);
-        if (rise > 0 && dt > 0) {
-            hear(mic, module.x, module.y, 1, heard);
-            mended += rise;
-            pan += rise * heard.pan;
-            cutoff += rise * heard.cutoff;
-        }
-    }
-    if (mended > 0) {
-        out.mending.gain = decade(mended / dt, QUIETEST_MEND, LOUDEST_MEND);
-        out.mending.pan = pan / mended;
-        out.mending.cutoff = cutoff / mended;
     }
     return out;
 }

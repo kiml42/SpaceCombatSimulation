@@ -155,10 +155,10 @@ describe("the hull's modules", () => {
         const m = microphoneOf(ship, mic());
         const was = new Map<number, number>();
         const out = hullChanges();
-        expect(hullChangesOf(ship, m, was, 0.1, out).destroyed.loudness).toBe(0);
+        expect(hullChangesOf(ship, m, was, out).destroyed.loudness).toBe(0);
         ship.integrity = ship.integrity.map((v, i) => (i === 0 ? 0 : v));
-        expect(hullChangesOf(ship, m, was, 0.1, out).destroyed.loudness).toBeGreaterThan(0);
-        expect(hullChangesOf(ship, m, was, 0.1, out).destroyed.loudness).toBe(0);
+        expect(hullChangesOf(ship, m, was, out).destroyed.loudness).toBeGreaterThan(0);
+        expect(hullChangesOf(ship, m, was, out).destroyed.loudness).toBe(0);
     });
 
     it("are heard destroyed though a piece came off in the same frame", () => {
@@ -166,11 +166,11 @@ describe("the hull's modules", () => {
         const m = microphoneOf(ship, mic());
         const was = new Map<number, number>();
         const out = hullChanges();
-        hullChangesOf(ship, m, was, 0.1, out);
+        hullChangesOf(ship, m, was, out);
         const design = ship.currentStructure;
         ship.currentStructure = { ...design, modules: design.modules.slice(1) };
         ship.integrity = ship.integrity.slice(1).map((v, i) => (i === 0 ? 0 : v));
-        expect(hullChangesOf(ship, m, was, 0.1, out).destroyed.loudness).toBeGreaterThan(0);
+        expect(hullChangesOf(ship, m, was, out).destroyed.loudness).toBeGreaterThan(0);
     });
 
     it("are heard battered going down past a quarter, but not destroyed", () => {
@@ -178,23 +178,11 @@ describe("the hull's modules", () => {
         const m = microphoneOf(ship, mic());
         const was = new Map<number, number>();
         const out = hullChanges();
-        hullChangesOf(ship, m, was, 0.1, out);
+        hullChangesOf(ship, m, was, out);
         ship.integrity = ship.integrity.map((v, i) => (i === 0 ? 0.2 : v));
-        hullChangesOf(ship, m, was, 0.1, out);
+        hullChangesOf(ship, m, was, out);
         expect(out.battered.loudness).toBeGreaterThan(0);
         expect(out.destroyed.loudness).toBe(0);
-    });
-
-    it("are heard mended as their integrity comes back", () => {
-        const ship = { ...firstShip() };
-        const m = microphoneOf(ship, mic());
-        const was = new Map<number, number>();
-        const out = hullChanges();
-        ship.integrity = ship.integrity.map((v, i) => (i === 0 ? 0.5 : v));
-        hullChangesOf(ship, m, was, 0.1, out);
-        expect(out.mending.gain).toBe(0);
-        ship.integrity = ship.integrity.map((v, i) => (i === 0 ? 0.51 : v));
-        expect(hullChangesOf(ship, m, was, 0.1, out).mending.gain).toBeGreaterThan(0);
     });
 
     it("are heard ripping as a piece comes off, and not otherwise", () => {

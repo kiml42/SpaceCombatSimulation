@@ -234,7 +234,6 @@ export class ShipSound {
     private readonly venting: Venting = { gain: 0, pan: 0, cutoff: 0, width: 0 };
     private readonly sparking: Charging = { gain: 0, pan: 0, cutoff: 0, fill: 0, fast: 0 };
     private scorch: Drone | null = null;
-    private weld: Drone | null = null;
     private padHum: Drone | null = null;
     private padTone: OscillatorNode | null = null;
 
@@ -572,7 +571,7 @@ export class ShipSound {
         const engines = engineNoise(ship, mic, this.throttles, this.engines);
         if (live && parts.engines && engines.lit > INAUDIBLE) this.valve(engines.lit, engines.litPan, engines.litCutoff, now, true);
         if (live && parts.engines && engines.out > INAUDIBLE) this.valve(engines.out, engines.outPan, engines.outCutoff, now, false);
-        const changes = hullChangesOf(ship, mic, this.integrity, dt, this.changes);
+        const changes = hullChangesOf(ship, mic, this.integrity, this.changes);
         if (live && parts.damage && changes.destroyed.loudness > INAUDIBLE) this.groan(changes.destroyed, now);
         if (live && parts.damage && changes.battered.loudness > INAUDIBLE) this.buckle(changes.battered, now);
         const crawled = crawling(ship, mic, this.robots, this.heard);
@@ -632,8 +631,6 @@ export class ShipSound {
         const hiss = vent.width > 0 ? 6000 * Math.sqrt(0.005 / Math.max(0.005, vent.width)) : 4000;
         this.follow(this.vent!, parts.damage ? 0.1 * Math.min(3, vent.gain) : 0, vent.pan, Math.min(hiss, vent.cutoff), FOLLOW);
 
-        const mending = changes.mending;
-        this.follow(this.weld!, parts.other ? 0.12 * mending.gain : 0, mending.pan, Math.min(mending.cutoff, 5000), 0.1);
         const pads = padding(ship, mic, this.heard);
         this.follow(this.padHum!, parts.other ? 0.1 * Math.min(1.5, pads.gain) : 0, pads.pan, Math.min(pads.cutoff, 2400), 0.1);
         this.padTone!.frequency.setTargetAtTime(55 + 25 * Math.min(1, pads.gain), t, 0.3);
@@ -788,7 +785,6 @@ export class ShipSound {
             this.arc,
             this.spark,
             this.scorch,
-            this.weld,
             this.padHum,
         ])
             drone?.gain.gain.setTargetAtTime(0, t, 0.05);
@@ -877,9 +873,6 @@ export class ShipSound {
         // The lance's pulse roaring on the hull it reaches.
         this.scorch = this.drone("hits", this.brown, "bandpass", 600, 0.6);
         this.crackle(this.scorch, 40);
-        // Robots mending: the spit of a welding arc, never steady.
-        this.weld = this.drone("other", this.white, "bandpass", 3500, 1.2);
-        this.crackle(this.weld, 25);
         // A pad's field: mains-like hum and its buzz.
         this.padHum = this.drone("other", null, "lowpass", 1200, 0.7);
         this.padTone = ctx.createOscillator();
