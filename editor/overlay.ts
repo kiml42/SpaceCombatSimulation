@@ -212,6 +212,8 @@ export interface OverlayView {
     /** How many main guns, and how many secondaries, bear on `attackBearing`. */
     attackBearingGuns?: number;
     attackBearingSecondaries?: number;
+    /** Device pixels along the canvas's foot covered by something over it, which the rosettes and the grid caption sit above. */
+    bottomInsetPx?: number;
 }
 
 /** Room above a grown rosette for the value at the bearing pointed at, pixels. */
@@ -351,15 +353,17 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, view: OverlayView, ca
     // every label upside down.
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    drawGridCaption(ctx, camera, heightPx);
+    // The rosettes and the caption are laid out in the canvas above what covers its foot.
+    const roomPx = heightPx - (view.bottomInsetPx ?? 0);
+    drawGridCaption(ctx, camera, roomPx);
     const thrust = (): void => {
         if (view.envelope !== null) {
-            drawEnvelope(ctx, view, view.envelope, widthPx, heightPx, view.envelopeBearing ?? null, view.envelopeExpanded === true);
+            drawEnvelope(ctx, view, view.envelope, widthPx, roomPx, view.envelopeBearing ?? null, view.envelopeExpanded === true);
         }
     };
     const attack = (): void => {
         if (view.attack != null && view.design !== null) {
-            drawAttack(ctx, view, view.design, view.attack, widthPx, heightPx);
+            drawAttack(ctx, view, view.design, view.attack, widthPx, roomPx);
         }
     };
     thrust();

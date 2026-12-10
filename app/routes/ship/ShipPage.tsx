@@ -88,8 +88,9 @@ const KEYS: readonly KeyRow[] = [
     { keys: "Scroll", does: "Zoom" },
     { keys: "F", does: "Fit the ship in view" },
     { keys: "A", does: "Cycle the arcs drawn" },
+    { keys: "Click a diagram in the corner", does: "Open it and hold the bearing clicked; click off it to close" },
     { keys: "Delete or Backspace", does: "Remove what is selected" },
-    { keys: "Escape", does: "Select nothing" },
+    { keys: "Escape", does: "Close an open diagram, or select nothing" },
     { keys: "Ctrl+Z, Ctrl+Shift+Z", does: "Undo, redo" },
 ];
 
@@ -141,11 +142,8 @@ const Body = styled.div`
     }
 `;
 
-// In a corner, where the readouts drawn on the canvas leave room.
+// Along the canvas's foot, below the readouts drawn on it.
 const Overlays = styled.div`
-    position: absolute;
-    bottom: 0.6rem;
-    left: 0.6rem;
     display: flex;
     gap: 0.4rem;
     align-items: center;
