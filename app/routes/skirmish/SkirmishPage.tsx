@@ -497,6 +497,12 @@ export function SkirmishPage() {
     const [fightable, setFightable] = useState(false);
     const [roundOver, setRoundOver] = useState(false);
     const [begun, setBegun] = useState(false);
+    // Once a round starts, your ships picked out and framed with what they fight, unless you picked first:
+    // before the first step they have no targets, so framing them would zoom in on your fleet alone.
+    useEffect(() => {
+        if (!begun || mode.current !== "round" || view === null || battle.current === null) return;
+        if (view.picked.length === 0) view.offer(sideShips(battle.current.ships, 0));
+    }, [begun, view]);
     // Which choice is open over the battle, a hand dealt or where to go next, and whether the battle was running when it opened.
     const [picking, setPicking] = useState<"card" | "way" | null>(null);
     // Whether the last loss was with a fleet that had already lost the round, and so did not count towards a card.
@@ -564,8 +570,8 @@ export function SkirmishPage() {
     const showOn = (on: BattleView, shownBattle: Battle, run: boolean, given: readonly Logged[] = []): void => {
         on.allowOrders(false);
         on.show(shownBattle, run, true, given);
-        // Your ships picked out and framed with what they fight, as in a round.
-        on.offer(sideShips(shownBattle.ships, 0));
+        // Your ships picked out and framed with what they fight, once they have something to fight.
+        if (run) on.offer(sideShips(shownBattle.ships, 0));
     };
 
     const showRound = (current: Skirmish | null = skirmishes.skirmish, on: BattleView | null = view): void => {
@@ -590,8 +596,6 @@ export function SkirmishPage() {
             // Your round alone takes orders, and can be wound back.
             on.allowOrders(0);
             on.show(battle.current, false, true);
-            // Your ships picked out and framed with what they fight; showing a round has let any pick go.
-            on.offer(sideShips(battle.current.ships, 0));
         } else {
             // Your fleet laid out against the enemy's as the round would be, to see, but not to fight.
             battle.current = null;
