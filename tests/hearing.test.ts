@@ -8,6 +8,7 @@ import {
     IMPACT_PLUME,
     IMPACT_ROUND,
     IMPACT_SHATTER,
+    IMPACT_STRAIN,
     subDesign,
 } from "../sim/index.js";
 import { duel } from "../scenarios/duel.js";
@@ -31,6 +32,7 @@ import {
     severing,
     SOUND_PARTS,
     sourceOf,
+    strainLoudness,
     type Breaking,
     type EngineNoise,
     type Heard,
@@ -90,6 +92,7 @@ describe("hearing through the hull", () => {
         expect(sourceOf(IMPACT_EXIT)).toBe("exit");
         expect(sourceOf(IMPACT_PLUME)).toBe("plume");
         expect(sourceOf(IMPACT_SHATTER)).toBe("shatter");
+        expect(sourceOf(IMPACT_STRAIN)).toBe("strain");
     });
 
     it("hears hulls meeting slowly as a bump, and fast as a crash", () => {
@@ -315,5 +318,14 @@ describe("a charged lance sparking", () => {
         expect(full.fill).toBe(1);
         expect(sparking(ship(0.5), mic(), out()).gain).toBeLessThan(full.gain);
         expect(sparking(ship(0), mic(), out()).gain).toBe(0);
+    });
+});
+
+describe("a weld straining", () => {
+    it("is louder the nearer it came to tearing, and never louder than that", () => {
+        expect(strainLoudness(0.5)).toBeGreaterThan(0);
+        expect(strainLoudness(0.75)).toBeGreaterThan(strainLoudness(0.5));
+        expect(strainLoudness(1)).toBeGreaterThan(strainLoudness(0.75));
+        expect(strainLoudness(2)).toBe(strainLoudness(1));
     });
 });

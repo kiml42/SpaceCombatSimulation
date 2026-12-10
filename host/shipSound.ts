@@ -16,6 +16,8 @@ import { IMPACT_EXIT, type Bodies, type GunStats, type ImpactLog, type ShipDesig
 import {
     blowLoudness,
     blowPitch,
+    strainLoudness,
+    strainNearness,
     crawling,
     decade,
     engineNoise,
@@ -53,6 +55,8 @@ const LATENCY = 0.08;
 /** The most sounds of a moment playing at once; more are dropped, quietest first being too hard to know. */
 const MOST_VOICES = 40;
 /** The most events kept from a frame's steps. */
+/** Welds heard straining a frame, the hardest strained first. */
+const MOST_CREAKS = 3;
 const MOST_EVENTS = 256;
 /** Seconds a continuous sound takes to follow a change. */
 const FOLLOW = 0.04;
@@ -282,6 +286,8 @@ export class ShipSound {
     private readonly ripped: Breaking = { loudness: 0, pan: 0, cutoff: 0 };
     /** Modules shattered since last frame, where on the hull and how hard, by the simulation's clock. */
     private readonly shatters: { x: number; y: number; energy: number; time: number }[] = [];
+    /** Welds strained since last frame, where and how near tearing (`IMPACT_STRAIN`'s share), by the simulation's clock. */
+    private readonly strains: { x: number; y: number; energy: number; time: number }[] = [];
     private readonly shatteredModules = new Set<number>();
     private readonly unlock = (): void => {
         if (this.on) this.start();
@@ -369,8 +375,9 @@ export class ShipSound {
                 x = dx * Math.cos(angle) + dy * Math.sin(angle);
                 y = -dx * Math.sin(angle) + dy * Math.cos(angle);
             }
-            if (source === "shatter") {
-                if (this.shatters.length < MOST_EVENTS) this.shatters.push({ x, y, energy: log.energy[i]!, time });
+            if (source === "shatter" || source === "strain") {
+                const list = source === "shatter" ? this.shatters : this.strains;
+                if (list.length < MOST_EVENTS) list.push({ x, y, energy: log.energy[i]!, time });
                 continue;
             }
             const turret = source === "shot" && design !== null ? nearestTurret(design, x, y) : -1;
@@ -454,6 +461,17 @@ export class ShipSound {
             if (this.heard.gain > INAUDIBLE) this.shattered(module?.stats.mass ?? 100, this.heard, at);
         }
         this.shatters.length = 0;
+
+        // Welds strained: the hardest few, each from where it is.
+        this.strains.sort((a, b) => b.energy - a.energy);
+        for (let k = 0; k < Math.min(MOST_CREAKS, this.strains.length); k++) {
+            const s = this.strains[k]!;
+            if (!live || !parts.damage) break;
+            const at = now + (speed > 0 ? Math.max(0, (s.time - view.dt - from) / speed) : 0) + 0.03 * k;
+            hear(this.lastMic, s.x, s.y, strainLoudness(s.energy), this.heard);
+            if (this.heard.gain > INAUDIBLE) this.creak(s.energy, this.heard, at);
+        }
+        this.strains.length = 0;
 
         // A piece come off: heard from where it was on the hull as it was.
         if (this.design !== null && this.design !== design) {
@@ -600,6 +618,7 @@ export class ShipSound {
         this.robots.length = 0;
         this.stride = 0;
         this.shatters.length = 0;
+        this.strains.length = 0;
         this.beamPower = -1;
     }
 
@@ -1354,6 +1373,100 @@ export class ShipSound {
             source.connect(level).connect(band);
             source.start(at, Math.random() * (buffer.duration - length - 0.1));
             source.stop(at + length + 0.05);
+        }
+    }
+
+    /** Which of the trial creaks plays: a stop-gap until one is chosen. */
+    creakStyle: "creak" | "moan" | "ping" | "squeal" = "creak";
+
+    /** A weld strained by a blow and holding, `share` of the way to tearing. */
+    private creak(share: number, heard: Heard, at: number): void {
+        const near = strainNearness(share);
+        const into = this.voice("damage", heard, at, 1.5);
+        if (into === null) return;
+        const g = heard.gain;
+        const ctx = this.ctx!;
+        const style = this.creakStyle;
+        if (style === "creak") {
+            // Stick-slip: the joint catching and letting go, a train of clicks rung through the plate.
+            const length = 0.2 + 0.5 * near;
+            const osc = ctx.createOscillator();
+            osc.type = "sawtooth";
+            const rate = 35 + 25 * Math.random();
+            osc.frequency.setValueAtTime(rate, at);
+            osc.frequency.linearRampToValueAtTime(rate * (0.6 + 0.2 * Math.random()), at + length);
+            const wobble = ctx.createOscillator();
+            wobble.frequency.value = 7 + 5 * Math.random();
+            const depth = ctx.createGain();
+            depth.gain.value = 0.25 * rate;
+            wobble.connect(depth).connect(osc.frequency);
+            const band = ctx.createBiquadFilter();
+            band.type = "bandpass";
+            band.frequency.value = 900 + 600 * Math.random();
+            band.Q.value = 6;
+            const envelope = ctx.createGain();
+            envelope.gain.setValueAtTime(0, at);
+            envelope.gain.linearRampToValueAtTime(0.9 * g, at + 0.3 * length);
+            envelope.gain.linearRampToValueAtTime(0.0001, at + length);
+            osc.connect(band).connect(envelope).connect(into);
+            for (const o of [osc, wobble]) {
+                o.start(at);
+                o.stop(at + length + 0.05);
+            }
+        } else if (style === "moan") {
+            // The joint flexing: a low metallic moan bending down, like a hull under pressure.
+            const length = 0.4 + 0.8 * near;
+            const start = 160 + 80 * Math.random();
+            const osc = ctx.createOscillator();
+            osc.type = "sawtooth";
+            osc.frequency.setValueAtTime(start, at);
+            osc.frequency.exponentialRampToValueAtTime(start * (0.75 - 0.1 * near), at + length);
+            const band = ctx.createBiquadFilter();
+            band.type = "bandpass";
+            band.frequency.value = 500;
+            band.Q.value = 2;
+            const envelope = ctx.createGain();
+            envelope.gain.setValueAtTime(0, at);
+            envelope.gain.linearRampToValueAtTime(0.33 * g, at + 0.15 * length);
+            envelope.gain.exponentialRampToValueAtTime(0.0001, at + length);
+            osc.connect(band).connect(envelope).connect(into);
+            osc.start(at);
+            osc.stop(at + length + 0.05);
+            this.burst(into, at, 0.17 * g, 0.5 * length, "bandpass", 1500, 4);
+        } else if (style === "ping") {
+            // The strain snapping back: a hard metallic ping, and near tearing, the tiny cracks of it starting to.
+            this.burst(into, at, 0.65 * g, 0.004, "highpass", 3000, 0.7);
+            this.ring(into, at, 0.4 * g, 1800 + 1200 * Math.random() - 600 * near, 0.15 + 0.35 * near);
+            let t = at + 0.02;
+            for (let k = 0; k < Math.round(12 * near); k++) {
+                this.burst(into, t, (0.08 + 0.16 * Math.random()) * g, 0.003, "highpass", 4000, 0.7);
+                t += 0.01 + 0.04 * Math.random();
+            }
+        } else {
+            // Metal on metal: the faces either side of the weld grinding, a short screech.
+            const length = 0.15 + 0.35 * near;
+            const pitch = 1600 + 1200 * Math.random();
+            const osc = ctx.createOscillator();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(pitch, at);
+            osc.frequency.linearRampToValueAtTime(pitch * (1.1 + 0.15 * Math.random()), at + 0.5 * length);
+            osc.frequency.linearRampToValueAtTime(pitch * 0.9, at + length);
+            const wobble = ctx.createOscillator();
+            wobble.frequency.value = 25 + 20 * Math.random();
+            const depth = ctx.createGain();
+            depth.gain.value = 0.03 * pitch;
+            wobble.connect(depth).connect(osc.frequency);
+            const envelope = ctx.createGain();
+            envelope.gain.setValueAtTime(0, at);
+            envelope.gain.linearRampToValueAtTime(0.055 * g, at + 0.02);
+            envelope.gain.setValueAtTime(0.055 * g, at + 0.6 * length);
+            envelope.gain.exponentialRampToValueAtTime(0.0001, at + length);
+            osc.connect(envelope).connect(into);
+            for (const o of [osc, wobble]) {
+                o.start(at);
+                o.stop(at + length + 0.05);
+            }
+            this.burst(into, at, 0.09 * g, length, "bandpass", pitch * 1.5, 3);
         }
     }
 
