@@ -27,6 +27,7 @@ import {
     microphoneOf,
     nearestTurret,
     charging,
+    plumeLoudness,
     sparking,
     type Charging,
     padding,
@@ -482,12 +483,12 @@ export class ShipSound {
         this.burn(this.bigBurn!, on * engines.big, engines.bigSize, engines.pan, engines.cutoff);
         this.burn(this.smallBurn!, on * engines.small, engines.smallSize, engines.pan, engines.cutoff);
 
-        // A plume on the hull: its power roars on the plate as an engine of that power would.
+        // A plume on the hull: its power roars on the plate as the engines making it would, and adds as theirs do.
         const plumePower = dt > 0 ? plumeEnergy / dt : 0;
-        if (plumeEnergy > 0 && parts.burn) hear(mic, plumeX / plumeEnergy, plumeY / plumeEnergy, decade(plumePower, 1e4, 1e8), this.heard);
+        if (plumeEnergy > 0 && parts.burn) hear(mic, plumeX / plumeEnergy, plumeY / plumeEnergy, plumeLoudness(plumePower), this.heard);
         else this.heard.gain = 0;
         const blast = decade(plumePower, 1e5, 1e8);
-        this.burn(this.blast!, 1.5 * this.heard.gain, blast, this.heard.pan, this.heard.cutoff);
+        this.burn(this.blast!, this.heard.gain, blast, this.heard.pan, this.heard.cutoff);
         this.follow(this.scour!, 0.3 * this.heard.gain, this.heard.pan, Math.max(1500, Math.min(this.heard.cutoff, 4000)), FOLLOW);
 
         // A beam on the hull: power, not energy, is what it sizzles with.

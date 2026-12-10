@@ -14,6 +14,7 @@ import {
     hullChangesOf,
     microphoneOf,
     charging,
+    plumeLoudness,
     sparking,
     QUIET_SPEED,
     severing,
@@ -236,6 +237,13 @@ describe("a capacitor charging", () => {
 
     it("is not heard in a gun's reload: no capacitor charges", () => {
         expect(charging(ship(true, 0.5, compileBlueprint(CORVETTE)), mic(), charged()).gain).toBe(0);
+    });
+});
+
+describe("plumes on the hull", () => {
+    it("add as the engines making them do: three are the root of three times as loud as one", () => {
+        expect(plumeLoudness(3e6) / plumeLoudness(1e6)).toBeCloseTo(Math.sqrt(3), 9);
+        expect(plumeLoudness(0)).toBe(0);
     });
 });
 

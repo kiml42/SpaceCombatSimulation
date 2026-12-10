@@ -18,6 +18,7 @@
 import {
     IMPACT_BEAM,
     IMPACT_PLUME,
+    PLUME_POWER_PER_NEWTON,
     IMPACT_COLLISION,
     IMPACT_EXIT,
     IMPACT_MUZZLE,
@@ -288,6 +289,15 @@ export const BIGGEST_THRUST = 2e7;
  * end: a big engine far aft still outroars a small one beside the core.
  */
 export const UNIT_THRUST = 1e6;
+
+/**
+ * How loud plumes putting `power` watts into a hull are, right at the
+ * microphone: as loud as the thrust that makes that much flame, by the same
+ * law, so three plumes are as loud together as their engines would be.
+ */
+export function plumeLoudness(power: number): number {
+    return Math.sqrt(Math.max(0, power) / PLUME_POWER_PER_NEWTON / UNIT_THRUST);
+}
 
 /**
  * Everything a ship's engines put into its hull this frame, summed: how hard
