@@ -224,10 +224,31 @@ export function shipArcs(arcs: Arcs): Arcs {
 /** What a button cycling `Arcs` reads. */
 export const ARC_LABELS: Record<Arcs, string> = {
     none: "Arcs: off",
-    firing: "Arcs: firing",
-    trigger: "Arcs: trigger",
-    threat: "Arcs: threat",
+    firing: "Arcs: where guns point",
+    trigger: "Arcs: where guns fire",
+    threat: "Arcs: where enemy guns reach",
 };
+
+/** What that button's tooltip says each setting draws. */
+export const ARC_TITLES: Record<Arcs, string> = {
+    none: "No arcs drawn. Press for where guns point, then where guns fire (A)",
+    firing: "Where guns point: a grey fan round each gun, over every bearing it can turn to, red-orange where its own ship is in the way. Press for where guns fire (A)",
+    trigger:
+        "Where guns fire: where each gun can point, a wedge out to its reach where it will fire, the band of ranges the ship closes to and the bearings it fights on. Press to turn arcs off (A)",
+    threat: "Where enemy guns reach",
+};
+
+/**
+ * One colour of a key beside the view, and what it marks, as it is drawn: a
+ * translucent `colour` over the canvas with `edge` round it, or a dashed line
+ * in `edge`.
+ */
+export interface KeyEntry {
+    readonly label: string;
+    readonly colour: string;
+    readonly edge: string;
+    readonly line?: boolean;
+}
 
 /** The key that cycles `Arcs`: alone in the editors, with Ctrl or Cmd on a battle, where alone it picks a side. */
 export const ARCS_KEY = "a";
@@ -425,6 +446,33 @@ const SWEEP = "rgba(196, 210, 232, 0.2)";
 const SWEEP_EDGE = "rgba(196, 210, 232, 0)";
 /** The part of a sweep a mount may not fire into. */
 const MASKED = "rgba(226, 110, 84, 0.28)";
+
+/** A `#rrggbbaa` or `rgba()` colour without its alpha, for the edge of a key's swatch. */
+function opaque(colour: string): string {
+    if (colour.startsWith("#")) return colour.slice(0, 7);
+    const [r, g, b] = colour.slice(colour.indexOf("(") + 1).split(",");
+    return `rgb(${r!.trim()}, ${g!.trim()}, ${b!.trim()})`;
+}
+
+const keyed = (label: string, colour: string, edge = opaque(colour)): KeyEntry => ({ label, colour, edge });
+const CAN_POINT = keyed("can point", SWEEP);
+const MAY_NOT_FIRE = keyed("may not fire", MASKED);
+
+/** The colours each setting of `Arcs` draws in, for a key beside its button. */
+export const ARC_KEY: Record<Arcs, readonly KeyEntry[]> = {
+    none: [],
+    firing: [CAN_POINT, MAY_NOT_FIRE],
+    trigger: [
+        CAN_POINT,
+        MAY_NOT_FIRE,
+        keyed("will fire", TRIGGER_ON),
+        keyed("not yet", TRIGGER_OFF),
+        keyed("would hit itself", TRIGGER_FOULED),
+        keyed("range it closes to", ATTACK_BAND.fill, ATTACK_BAND.edge),
+        { label: "bearing it fights on", colour: ATTACK_LINE, edge: ATTACK_LINE, line: true },
+    ],
+    threat: [],
+};
 
 /** A pad's ways in: the arrows on it its fighters come in along. */
 const APPROACH_EDGE = "rgba(150, 214, 170, 0.8)";

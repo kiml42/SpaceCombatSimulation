@@ -16,10 +16,10 @@ const Fields = styled.div`
 `;
 
 const ARCS: readonly (readonly [Arcs, string])[] = [
-    ["none", "none"],
-    ["firing", "where each gun can point"],
-    ["trigger", "where each will fire"],
-    ["threat", "where enemy guns can reach"],
+    ["none", "off"],
+    ["firing", "where guns point"],
+    ["trigger", "where guns fire"],
+    ["threat", "where enemy guns reach"],
 ];
 
 const PATHS: readonly (readonly [Paths, string])[] = [
@@ -39,7 +39,7 @@ export function LookFields({ view }: { readonly view: BattleView }) {
     return (
         <Fields>
             <label>
-                Firing arcs (Ctrl+A)
+                Arcs (Ctrl+A)
                 <select id="lookArcs" value={look.arcs} onChange={(event) => change({ arcs: event.target.value as Arcs })}>
                     {ARCS.map(([value, label]) => (
                         <option key={value} value={value}>

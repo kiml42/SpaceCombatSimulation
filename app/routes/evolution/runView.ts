@@ -6,13 +6,16 @@ import {
     finalist,
     generationDoctrine,
     generationSize,
+    shipCount,
     spreadOf,
     type GenerationDoctrine,
     type GenerationRecord,
     type GenerationSize,
+    type IndividualRecord,
     type MatchRecord,
 } from "~/evolution/run";
 import type { YardstickPoint } from "~/evolution/yardstick";
+import { unusedName } from "~/editor/library";
 import { teamColour } from "~/render/canvas2d";
 import type { Series } from "~/render/chart";
 import { shipColours } from "~/render/teams";
@@ -275,6 +278,44 @@ export function finalists(run: AnyRun | null): Finalist[] {
     if (a !== null) out.push({ ...a, label: "A " });
     if (b !== null) out.push({ ...b, label: "B " });
     return out;
+}
+
+// A record is never changed once made, so its fleet is counted once rather than parsed at every sample.
+const counted = new WeakMap<IndividualRecord, number>();
+
+/** What an individual fields, as the champion line says it: "one ship" or "a fleet of 5 ships". */
+export function fieldsText(individual: IndividualRecord): string {
+    if (individual.fleet === undefined) return "one ship";
+    let ships = counted.get(individual);
+    if (ships === undefined) {
+        ships = shipCount(individual);
+        counted.set(individual, ships);
+    }
+    return `a fleet of ${ships === 1 ? "one ship" : `${ships} ships`}`;
+}
+
+/** A champion saved to the library, and the editor that opens it. */
+export interface SavedChampion {
+    readonly name: string;
+    readonly fleet: boolean;
+    /** The editor's route, opening it. */
+    readonly route: string;
+}
+
+/**
+ * A name for a champion that nothing in the library, or the ship editor's draft, goes by,
+ * so saving it never overwrites another and opening it opens this one: "Dinky g4", else
+ * "Dinky g4 2", and so on, so the generation in it stays true.
+ */
+export function championName(wanted: string, taken: readonly string[]): string {
+    return taken.includes(wanted) ? unusedName(`${wanted} 2`, taken) : wanted;
+}
+
+/** What the page says once the champions are saved: under what names, and whether each is a design or a fleet. */
+export function savedText(saved: readonly SavedChampion[]): string {
+    const as = ({ fleet }: SavedChampion): string => (fleet ? "a fleet" : "a design");
+    if (saved.length === 1) return `Saved to the Library as ${as(saved[0]!)}, "${saved[0]!.name}".`;
+    return `Saved to the Library: ${saved.map((each) => `"${each.name}", ${as(each)}`).join(", and ")}.`;
 }
 
 /** The run's best, a side each in a co-evolution run, renamed for the side and generation it came from. */

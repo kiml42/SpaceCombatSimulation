@@ -216,7 +216,7 @@ describe("blueprint validation", () => {
     });
 
     it("rejects an empty ship and reports which module is impossible", () => {
-        expect(blueprintProblem({ name: "Nothing", modules: [] })).toMatch(/at least one module/);
+        expect(blueprintProblem({ name: "Nothing", modules: [] })).toMatch(/no core/);
         expect(blueprintProblem({ name: "Bad", modules: [structure(0, 0, 10, 4), structure(20, 0, 0, 4)] })).toMatch(/module 1/);
     });
 });

@@ -833,6 +833,14 @@ function trimmer(design: ShipDesign, throttles = new Float64Array(design.engines
 }
 
 /**
+ * Seconds to turn `angle` from rest at `acceleration`, rad/s², without stopping at the end:
+ * how slow a ship is to turn one way, whatever it has to stop the turn.
+ */
+export function swingTime(angle: number, acceleration: number): number {
+    return acceleration > 0 ? Math.sqrt((2 * angle) / acceleration) : Infinity;
+}
+
+/**
  * How each engine is throttled to push hardest at `angle` (radians from the
  * bow, anticlockwise, ship frame) without turning the ship: the point the
  * holding curve reaches in that direction, as the throttles that reach it. All

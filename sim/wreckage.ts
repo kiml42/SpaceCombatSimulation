@@ -80,7 +80,9 @@ export function throwWreckage(ships: Ships, bodies: Bodies, projectiles: Project
         let nearest = Infinity;
         for (let n = 0; n < contacts.count; n++) {
             if (!(contacts.impulse[n]! > 0) || (contacts.a[n] !== b && contacts.b[n] !== b)) continue;
-            const d = (contacts.x[n]! - mx) ** 2 + (contacts.y[n]! - my) ** 2;
+            const dx = contacts.x[n]! - mx;
+            const dy = contacts.y[n]! - my;
+            const d = dx * dx + dy * dy;
             if (d < nearest) {
                 nearest = d;
                 k = n;

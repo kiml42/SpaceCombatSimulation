@@ -21,7 +21,7 @@ export const FirstVisit: Story = {
 };
 
 export const Continuing: Story = {
-    args: { current: { title: "Iron Tide", status: "Round 4 · try 2 · against Line of Battle" } },
+    args: { current: { title: "Iron Tide", status: "Round 4 · try 2 · against Hesper III" } },
     play: async ({ canvas, args }) => {
         await expect(canvas.getByRole("link", { name: /^Continue: Iron Tide/ })).toBeVisible();
         await userEvent.click(canvas.getByRole("button", { name: "New skirmish" }));

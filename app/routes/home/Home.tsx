@@ -236,7 +236,7 @@ export function Home() {
     const navigate = useNavigate();
     const [asking, setAsking] = useState(false);
     const { skirmish } = skirmishes;
-    const current = skirmish === null ? null : { title: skirmishTitle(skirmish), status: skirmishStatus(skirmish) };
+    const current = skirmish === null ? null : { title: skirmishTitle(skirmish), status: skirmishStatus(skirmish, skirmishes.history) };
 
     return (
         <>

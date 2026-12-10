@@ -1,11 +1,14 @@
 import { styled } from "@linaria/react";
 import { useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
 import { SpeedSelect } from "~/features/battle/SpeedSelect";
 import { BackToMenu } from "~/features/menu/BackToMenu";
 import { useStorage } from "~/features/storage/StorageContext";
 import { useLibrary } from "~/features/storage/useLibrary";
 import { useViewSettings } from "~/features/storage/useViewSettings";
+import { draftOf } from "~/editor/draft";
+import { openFleetRoute, openShipRoute } from "~/editor/handoff";
 import { nextName, toFileText, type Library } from "~/editor/library";
 import { parseRunConfig, runConfigWarnings, serialiseRunConfig, type RunSetup } from "~/evolution/configFile";
 import { isFleet, Match, planned, type Entrant } from "~/evolution/match";
@@ -20,6 +23,7 @@ import type { ViewSettings } from "~/host/viewSettings";
 import { sidesOf, teamColour } from "~/render/teams";
 import { serialiseBlueprint, serialiseFleet, type Blueprint, type Fleet } from "~/sim/index";
 import { Button, ToggleButton } from "~/ui/buttons/Button";
+import { ConfirmDialog } from "~/ui/dialogs/ConfirmDialog";
 import { Combatants, SCORE_COLUMNS } from "./Combatants";
 import {
     coevolutionOf,
@@ -42,13 +46,16 @@ import { RunCharts } from "./RunCharts";
 import { RunDriver } from "./runDriver";
 import { startEvolution } from "./runWorker";
 import {
+    championName,
     champions,
     doctrineMoved,
     entrantById,
+    fieldsText,
     finalists,
     inRounds,
     markedGeneration,
     pointLabel,
+    savedText,
     scoreSeries,
     showing,
     sizeDigits,
@@ -59,6 +66,7 @@ import {
     type AnyRun,
     type MassOf,
     type Row,
+    type SavedChampion,
     type SizeMetric,
 } from "./runView";
 import { SetupScreen } from "./SetupScreen";
@@ -316,6 +324,7 @@ const LAPSE_MS = 400;
 
 export function EvolutionPage() {
     const storage = useStorage();
+    const navigate = useNavigate();
     const { ships, fleets } = useLibrary();
     const [settings, keepView] = useViewSettings(PAGE, DEFAULTS);
     const [form, setFormState] = useState<SetupForm>(() => {
@@ -356,7 +365,10 @@ export function EvolutionPage() {
     const showScore = !(coRun(form) && form.rivalEvolves);
     const sizeMetric: SizeMetric = metric === "score" ? "mass" : metric;
     const [notice, setNotice] = useState({ text: "", warn: false });
-    const [savedAs, setSavedAs] = useState<{ id: number; text: string } | null>(null);
+    // Each side's champion by its id, so a new best on either side shows as unsaved.
+    const [savedAs, setSavedAs] = useState<{ ids: readonly number[]; saved: readonly SavedChampion[] } | null>(null);
+    // A saved champion whose editor is asked for while the run is under way, which leaving would throw away.
+    const [leaving, setLeaving] = useState<SavedChampion | null>(null);
     const [benchmark, setBenchmark] = useState(OWN_FINAL);
     const [measureNote, setMeasureNote] = useState(MEASURE_INTRO);
     const [running, setRunning] = useState(false);
@@ -570,7 +582,23 @@ export function EvolutionPage() {
         sample();
     };
 
+    // A run going or paused is thrown away by Start, so it asks first; one stopped or finished is kept on screen until then.
+    const underWay = run instanceof LiveRun && !run.done && !stopped;
+    const [asking, setAsking] = useState(false);
+    // A run that finishes while Start is asking is kept, as any finished run is.
+    if (asking && !underWay) setAsking(false);
+    if (leaving !== null && !underWay) setLeaving(null);
+
     const start = (): void => {
+        if (underWay) {
+            setAsking(true);
+            return;
+        }
+        startAfresh();
+    };
+
+    const startAfresh = (): void => {
+        setAsking(false);
         if (founders.length === 0) {
             setNotice({ text: "Pick at least one ship or fleet to start from.", warn: true });
             return;
@@ -650,16 +678,24 @@ export function EvolutionPage() {
 
     const saveChampion = (): void => {
         const best = champions(run);
-        if (best.length === 0) return;
-        for (const { entrant } of best) {
-            if (isFleet(entrant)) fleets.save(entrant);
-            else ships.save(entrant);
-        }
-        // Kept until there is a new best.
-        setSavedAs({
-            id: best[0]!.id,
-            text: `saved as ${best.map(({ entrant }) => `"${entrant.name}"`).join(" and ")} — open ${best.length > 1 ? "them" : "it"} in the editor`,
+        if (best.length === 0 || isSaved) return;
+        const saved = best.map(({ entrant }): SavedChampion => {
+            if (isFleet(entrant)) {
+                const name = championName(
+                    entrant.name,
+                    fleets.list().map((entry) => entry.name),
+                );
+                const kept = fleets.save({ ...entrant, name });
+                return { name, fleet: true, route: openFleetRoute(fleets.keyOf(kept)) };
+            }
+            const draft = draftOf(storage, null)?.name;
+            const taken = ships.list().map((entry) => entry.name);
+            const name = championName(entrant.name, draft === undefined ? taken : [...taken, draft]);
+            const kept = ships.save({ ...entrant, name });
+            return { name, fleet: false, route: openShipRoute(ships.keyOf(kept)) };
         });
+        // Kept until there is a new best.
+        setSavedAs({ ids: best.map(({ id }) => id), saved });
     };
 
     const chosenBenchmark = (): Entrant | null =>
@@ -723,17 +759,19 @@ export function EvolutionPage() {
 
     const tops = finalists(run);
     const top = tops[0] ?? null;
+    const isSaved =
+        savedAs !== null && savedAs.ids.length === tops.length && tops.every((each, i) => each.individual.id === savedAs.ids[i]);
     const champion =
         top === null
             ? "—"
-            : savedAs?.id === top.individual.id
-              ? savedAs.text
+            : isSaved
+              ? savedText(savedAs.saved)
               : tops
                     .map(
                         (each) =>
                             `${each.label}#${each.individual.id}, best of generation ${each.generation + 1}: ` +
                             `${each.individual.fitness.toFixed(3)} over ${each.individual.matches} matches, ` +
-                            `${(each.individual.mass / 1000).toFixed(1)} t`,
+                            `${(each.individual.mass / 1000).toFixed(1)} t, ${fieldsText(each.individual)}`,
                     )
                     .join(" · ");
 
@@ -818,13 +856,16 @@ export function EvolutionPage() {
                         Run
                     </ToggleButton>
                 </span>
-                <Button id="start" variant="primary" onClick={start}>
-                    Start
+                <Button id="start" variant={underWay ? "plain" : "primary"} onClick={start}>
+                    {underWay ? "Start again" : "Start"}
                 </Button>
                 <Button
                     id="pause"
+                    variant={underWay && driver.paused ? "primary" : "plain"}
                     disabled={run === null || run.done}
                     onClick={() => {
+                        // Resumed, a stopped run is fighting again, so it can be stopped again and Start asks again.
+                        if (driver.paused) setStopped(false);
                         driver.setPaused(!driver.paused);
                         sample();
                     }}
@@ -1034,6 +1075,13 @@ export function EvolutionPage() {
                     watched={r?.record ?? null}
                     onWatch={(record) => startReplay(record, now.rows)}
                     champion={champion}
+                    saved={isSaved ? savedAs.saved : []}
+                    onOpen={(saved, event) => {
+                        // A click that opens a new tab leaves the run be.
+                        if (!underWay || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                        event.preventDefault();
+                        setLeaving(saved);
+                    }}
                     hasChampion={top !== null}
                     onSave={saveChampion}
                     onExport={() => {
@@ -1051,6 +1099,34 @@ export function EvolutionPage() {
                     grid={gridShown}
                 />
             </Body>
+            <ConfirmDialog
+                open={asking && underWay}
+                title="Start again?"
+                confirmLabel="Start again"
+                confirmId="startAgain"
+                onConfirm={startAfresh}
+                onCancel={() => setAsking(false)}
+            >
+                <p>
+                    The {driver.paused ? "paused run" : "run under way"} will be thrown away, with every generation fought so far. Save its
+                    champion to the editor or export it first to keep it.
+                </p>
+            </ConfirmDialog>
+            <ConfirmDialog
+                open={leaving !== null && underWay}
+                title="Leave the run?"
+                confirmLabel={`Open the ${leaving?.fleet ? "fleet" : "ship"} editor`}
+                confirmId="leaveRun"
+                onConfirm={() => {
+                    if (leaving !== null) void navigate(leaving.route);
+                }}
+                onCancel={() => setLeaving(null)}
+            >
+                <p>
+                    The {driver.paused ? "paused run" : "run under way"} will be thrown away, with every generation fought so far. Its
+                    champion is saved. To keep the run going, open the link in a new tab instead.
+                </p>
+            </ConfirmDialog>
         </Main>
     );
 }

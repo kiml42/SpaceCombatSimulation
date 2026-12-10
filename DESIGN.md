@@ -941,8 +941,12 @@ inside any one file is not contiguous.
   allowed, for watching an escort. Both editors' Battle links open it with what is being edited as the
   first side. It is set up paused at its first step, the
   picture following every change, and started with Fight. It says how each side stands — ships still
-  under control, how many armed and how many mobile, and the share of its mass lost — and names the winner once no
-  more than one side can fight on, without stopping the battle.
+  under control, how many armed and how many mobile, and the share of its mass lost — and names the winner once the
+  battle is decided, without stopping it. Every battle in the Simulator, a scene or a custom battle, is decided by
+  the skirmish's rule (`scenarios/decision.ts`) without its time cap, and says so over the top of the picture:
+  who won or that it was a draw, when, and why. It is not decided until two sides have been able to fight, so a
+  scene showing off mining or a shipyard never is; a side that never could need not fire before the quiet rule
+  counts; and a side joined part way, by a ship added, starts the judging again.
   **Fleet evolution** breeds fleets, scored as one entrant each, under a whole fleet's budget, a deployment
   radius and a ship count — headless with `pnpm evolve --fleet`, and on the evolution page, whose
   founders are ships and fleets alike; a ship grows into a fleet unless the most ships allowed is one. A fleet carries designs it does not fly: a
@@ -1618,8 +1622,8 @@ inside any one file is not contiguous.
   before, draw the player a hand of three from the round's seed, held in the fleet editor until one is
   picked, before the next try. Each time the search goes 4 generations without an answer, the enemy draws
   three simple cards and keeps the one for the limit its best fleet uses most of. **Earning a hand also unlocks _Evolve my doctrine_ for the rest of the round** (`evolution/tune.ts`, SCS-164): the player's fleet is bred against the enemy as it stands, its doctrine and load-out alone, in the answer's workers, until a version wins the round, or until _Stop_ offers the best so far; what it found is offered with each number it changed, to use or not, and with the round fought once with the fleet as it was and once with what it found, the player's fleet first as the round sets it: who won, when, and how much of each side was left, and so how much longer the player lasted, or how much more of the enemy they destroyed, where it still loses. Its changes are listed with the clearest trends first: each generation, every version bred is set against the one it was bred from, and a number whose moves one way went with doing better, past what chance would give, is listed first with that trend beside it. Then it measures which changes matter: the round is fought with them all undone, and each group that makes a difference split in two and fought again, down to single changes; those that matter are listed with how the round went without each, the rest folded away as making no difference. All of it but the button that starts it is in a dialog over the page, from the search starting till its offer is used or turned down, as nothing else there is to be touched meanwhile; while it runs, the dialog lists what the best version so far changes. **A skirmish has a tech
-  tree** (`skirmish/techTree.ts`): the player starts with the module kinds chosen in its setup (Core,
-  Engine and Hull gun unless changed), a hand can deal an unlock card for any kind whose prerequisites they
+  tree** (`skirmish/techTree.ts`): the player starts with the module kinds chosen in its setup (Structure,
+  Tank, Core, Engine and Hull gun unless changed), a hand can deal an unlock card for any kind whose prerequisites they
   have, the ship editor offers only what is unlocked, and a fleet built of a locked kind cannot fight. The
   enemy has what its first fleet was built of and whatever the player unlocks, and is bred only with those;
   a skirmish saved before the tree locks nothing. A card is drawn by

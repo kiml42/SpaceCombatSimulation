@@ -70,12 +70,11 @@ describe("a layout needs a core", () => {
         expect(() => compileBlueprint(hull)).toThrow(/no core/);
     });
 
-    it("says nothing about an empty layout beyond its being empty", () => {
-        // One mistake, one complaint: a layout with no modules at all has not
-        // also forgotten its core.
+    it("tells an empty layout only that it needs a core", () => {
+        // Its first module had best be one, and anything else would earn this anyway.
         const problems = blueprintProblems({ name: "Nothing", modules: [] });
         expect(problems).toHaveLength(1);
-        expect(problems[0]).toMatch(/at least one module/);
+        expect(problems[0]).toMatch(/no core/);
     });
 
     it("accepts more than one, which is what redundancy is", () => {

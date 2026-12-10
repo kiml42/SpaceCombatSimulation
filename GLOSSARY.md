@@ -28,6 +28,9 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 | **design** | What the ship editor makes, and what a fleet places copies of | blueprint |
 | **ship** | One built from a design, in a fleet or a battle | |
 | **fleet** | Ships laid out together, each from a design | |
+| **launch** (a design or fleet) | Take it out of its editor to fly: into the Simulator, back to its fleet, or into the skirmish. Asked about first if it has warnings. A fighter leaving its pad is also launched | leave, export |
+| **problem** | Something wrong with a design or fleet that stops it launching until it is fixed | error, fault |
+| **warning**, **ignored** | Something about a design that lets it launch but flies badly or does nothing, asked about before it launches; ticked to ignore it, it is not given again until it gets worse | issue, alert, dismissed, muted |
 | **line** | The skirmish enemy and every answer bred from it, named once a skirmish ("the Hesper line"); each of it is numbered, "Hesper III" bred from "Hesper II" | lineage, family, enemy v3 |
 | **category** | What a design is grouped under; with its name, what it is known by. **Stock** is the game's alone, and **My ships** is where a player's goes with none of its own | folder, group |
 | **ship design file** | A design saved to a file (`.ship.json`) | blueprint file |
@@ -50,6 +53,9 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 | **warhead** | A part that fires by blowing itself apart: a tank whose fuel is its charge, burnt last, and whose casing flies out as fragments when an enemy comes within its fire range, across its **spread** | bomb, explosive, payload |
 | **out of the fight** | A ship that can shoot with nothing, main guns or secondary, and so counts for nothing in deciding a battle: its **core is out**, its guns **wrecked**, or it is **out of ammunition** (no metal for a round's casing), **out of fuel** (none to fire its rounds: fuel is their propellant) or **out of charge** | disarmed, knocked out |
 | **landing gear** | What lets a fighter's core bring it down onto a friend's pad to be refuelled, rearmed or mended. Without it on any core, a fighter is still built on a pad and launched from one, but never lands again, and its core is simpler to build | docking gear |
+| **Arcs** | The view setting, in the editors and the Simulator (A, or Ctrl+A in a battle), that draws each ship's guns: **off**, **where guns point** or **where guns fire**, and in a battle **where enemy guns reach**; while on in an editor, a key beside its button names the colours | |
+| **where guns point** | Each gun's arc: a grey fan round it over every bearing its mount can turn it to (its **firing arc**), red-orange where it **may not fire** because its own ship is in the way | firing (as a setting), masked |
+| **where guns fire** | Where guns point, and with it a wedge from each gun, weapon engine and warhead out to its reach where it will fire (yellow when it **will fire**, grey **not yet**, red where it **would hit itself**), the orange band of ranges the ship's doctrine **closes to**, and dashed teal lines on the **bearings it fights on**, where it turns its target to | trigger, trigger arcs, attack bearings |
 | **armour** | A ship's structure, as what the skirmish says its enemy changed speaks of it: how much it carries, and whether it moved towards the bow or the stern | plating, hull |
 
 ## How to write them

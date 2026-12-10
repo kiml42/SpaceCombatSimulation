@@ -6,6 +6,7 @@ import {
     joinHangars,
     parseFleet,
     serialiseFleet,
+    shipFleet,
     type Blueprint,
     type Fleet,
 } from "../sim/index.js";
@@ -42,7 +43,14 @@ describe("a carrier joining a fleet", () => {
         expect(same.designs["Laden"]!.hangar).toBeUndefined();
         const differ = addShip(addShip(emptyFleet("F"), CLIPPED, 50, 0), LADEN, 0, 0);
         expect(Object.keys(differ.designs["Laden"]!.hangar ?? {})).toEqual(["Dinky"]);
-        expect(hangarClashes(differ)).toEqual(["Laden carries a Dinky that is not the fleet's Dinky"]);
+        expect(hangarClashes(differ)).toEqual(["Laden carries its own Dinky, not the fleet's"]);
+    });
+
+    it("takes a fighter that differs only in the warnings it ignores as the fleet's own", () => {
+        const ignoring = { ...DINKY, ignoredWarnings: { "push:astern": 1 } };
+        const fleet = addShip(addShip(emptyFleet("F"), ignoring, 50, 0), LADEN, 0, 0);
+        expect(fleet.designs["Laden"]!.hangar).toBeUndefined();
+        expect(hangarClashes(fleet)).toEqual([]);
     });
 
     it("does so as a file is read, too", () => {
@@ -88,6 +96,21 @@ describe("a pad in a fleet", () => {
         const back = replaceDesign(fleet, "Laden", opened);
         expect(back.designs["Laden"]!.hangar).toBeUndefined();
         expect(hangarClashes(back)).toEqual([]);
+    });
+
+    it("gives up a hangar within a hangar too", () => {
+        // Top builds Mid, which builds Dinkies, each carried in the hangar of what builds it.
+        const mid: Blueprint = { ...FACTORY, name: "Mid" };
+        const top: Blueprint = {
+            ...FACTORY,
+            name: "Top",
+            modules: FACTORY.modules.map((m, i) => (i === PAD ? { ...m, craft: "Mid" } : m)),
+            hangar: { Mid: mid, Dinky: DINKY },
+        };
+        const joined = joinHangars(shipFleet(top));
+        expect(Object.keys(joined.designs).sort()).toEqual(["Dinky", "Mid", "Top"]);
+        expect(Object.values(joined.designs).every((design) => design.hangar === undefined)).toBe(true);
+        expect(hangarClashes(joined)).toEqual([]);
     });
 
     it("is left alone where there is nothing to join", () => {
