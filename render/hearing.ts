@@ -35,7 +35,7 @@ import {
  */
 export const SOUND_PARTS = [
     { part: "engines", group: "Engines", label: "Their roar, and valves as they light or shut", ready: true },
-    { part: "weapons", group: "Firing", label: "Guns, rail guns, beams and plasma lances: firing, reloading and charging", ready: true },
+    { part: "weapons", group: "Firing", label: "Weapons firing", ready: true },
     { part: "impact", group: "Hits", label: "Impact: a round or fragment striking a plate", ready: true },
     { part: "penetration", group: "Hits", label: "Penetration: a round tearing out through a plate", ready: true },
     { part: "beamHit", group: "Hits", label: "Beam on the hull: sizzle", ready: true },
