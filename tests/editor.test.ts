@@ -1921,6 +1921,40 @@ describe("Demonstration", () => {
         expect(view.turretLoad![0]).toBeCloseTo(0.5, 1);
     });
 
+    it("fills a rail gun's display over its whole charge, and never past full", () => {
+        const design = new EditorDocument(
+            ship({
+                modules: [
+                    { kind: "structure", x: 0, y: 0, length: 20, width: 6 },
+                    { kind: "railGun", x: 13, y: 0, length: 6, width: 1 },
+                    { kind: "engine", x: -11, y: 0, angle: Math.PI, length: 2, width: 6 },
+                ],
+            }),
+        ).view.design!;
+        const turret = design.turrets[0]!;
+        const period = firingPeriod(turret.gun);
+        // Charging, not the cycle, sets the pace: the case the display overran.
+        expect(period).toBeGreaterThan(turret.gun.cycleTime);
+        const demo = new Demonstration();
+        const snapshot = previewSnapshot(design);
+        const view = snapshot.ships[0]!;
+        const selected = [design.modules[turret.module]!.index];
+
+        demo.step(design, selected, 1 / 240);
+        let most = 0;
+        let t = 0;
+        for (; t < period / 2; t += 1 / 240) demo.step(design, selected, 1 / 240);
+        demo.writeInto(snapshot);
+        expect(view.turretLoad![0]).toBeCloseTo(0.5, 1);
+        for (; t < period - 1 / 120; t += 1 / 240) {
+            demo.step(design, selected, 1 / 240);
+            demo.writeInto(snapshot);
+            most = Math.max(most, view.turretLoad![0]!);
+        }
+        expect(most).toBeLessThanOrEqual(1);
+        expect(most).toBeGreaterThan(0.95);
+    });
+
     /** A beam mount, to show the other branch of `fire`. */
     const beamBoat = (): ShipDesign =>
         new EditorDocument(
