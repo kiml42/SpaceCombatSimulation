@@ -55,6 +55,8 @@ const LATENCY = 0.08;
 /** The most sounds of a moment playing at once; more are dropped, quietest first being too hard to know. */
 const MOST_VOICES = 40;
 /** The most events kept from a frame's steps. */
+/** How loud a piece torn off is, against the rest. */
+const RIP_GAIN = 0.6;
 /** Welds heard straining a frame, the hardest strained first. */
 const MOST_CREAKS = 3;
 const MOST_EVENTS = 256;
@@ -1468,80 +1470,41 @@ export class ShipSound {
         this.ring(into, at, 0.3 * g, 400, 0.4);
     }
 
-    /** Which of the trial rips plays: a stop-gap until one is chosen. */
-    ripStyle: "rip" | "zip" | "snap" | "strain" = "rip";
-
-    /** A piece torn off: a run of snapping welds, a heavy lurch, and the frame groaning. */
+    /**
+     * A piece torn off: the seam unzipping, welds going one after another
+     * faster and faster under a running tear, with the hard snap now and then
+     * of one going all at once; then the last letting go, the hull kicking free
+     * of the load and ringing as it springs back. A heavier piece takes longer
+     * and rings lower.
+     */
     private rip(ripped: Breaking, at: number): void {
         const heard: Heard = { gain: Math.min(1, ripped.loudness), pan: ripped.pan, cutoff: ripped.cutoff };
-        const into = this.voice("damage", heard, at, 2);
-        if (into === null) return;
-        const style = this.ripStyle;
-        const g = heard.gain * { rip: 1, zip: 0.82, snap: 0.52, strain: 0.7 }[style];
         const big = Math.max(0, (heard.gain - 0.4) / 0.6);
-        if (style === "rip") {
-            let t = at;
-            for (let k = 0; k < 10; k++) {
-                this.burst(
-                    into,
-                    t,
-                    (0.25 + 0.25 * Math.random()) * g,
-                    0.04 + 0.04 * Math.random(),
-                    "bandpass",
-                    700 + 2300 * Math.random(),
-                    2,
-                );
-                t += 0.02 + 0.06 * Math.random();
-            }
-            this.thump(into, at, g, 0.5, 120, 35);
-            this.sweep(into, at, 0.2 * g, 0.9, 90, 45, 0.8, "sawtooth");
-        } else if (style === "zip") {
-            // The seam unzipping: welds going one after another, faster and faster, under a running tear, then the lurch.
-            const length = 0.3 + 0.5 * big;
-            this.tear(into, at, 0.7 * g, length, 3000, 500);
-            let t = at;
-            let gap = 0.08;
-            while (t < at + length) {
-                this.burst(into, t, (0.3 + 0.3 * Math.random()) * g, 0.008, "highpass", 1500, 0.7);
-                this.ring(into, t, 0.05 * g, 900 + 900 * Math.random(), 0.05);
-                t += gap * (0.7 + 0.6 * Math.random());
-                gap = Math.max(0.012, gap * 0.8);
-            }
-            this.thump(into, at + length, 1.2 * g, 0.5, 110, 32);
-            this.burst(into, at + length, 0.8 * g, 0.4 + 0.4 * big, "lowpass", 150, 0.7, true);
-        } else if (style === "snap") {
-            // The last weld letting go at once: one hard crack, the hull kicking free of the load, and ringing as it springs back.
-            this.burst(into, at, 1.6 * g, 0.012, "highpass", 1200, 0.5);
-            this.burst(into, at, 0.9 * g, 0.08, "bandpass", 2200, 1.5);
-            this.thump(into, at + 0.01, 1.4 * g, 0.5 + 0.3 * big, 130, 30);
-            this.burst(into, at + 0.01, (0.6 + 0.6 * big) * g, 0.5 + 0.5 * big, "lowpass", 140, 0.7, true);
-            this.ring(into, at, 0.35 * g, 300 - 120 * big, 0.6 + 0.8 * big);
-        } else {
-            // Load building in the seam until it gives: a creak rising, then the snap and the lurch.
-            const build = 0.3 + 0.4 * big;
-            const ctx = this.ctx!;
-            const osc = ctx.createOscillator();
-            osc.type = "sawtooth";
-            osc.frequency.setValueAtTime(20, at);
-            osc.frequency.exponentialRampToValueAtTime(70, at + build);
-            const band = ctx.createBiquadFilter();
-            band.type = "bandpass";
-            band.frequency.setValueAtTime(700, at);
-            band.frequency.exponentialRampToValueAtTime(1400, at + build);
-            band.Q.value = 6;
-            const envelope = ctx.createGain();
-            envelope.gain.setValueAtTime(0.0001, at);
-            envelope.gain.exponentialRampToValueAtTime(0.9 * g, at + build);
-            envelope.gain.linearRampToValueAtTime(0, at + build + 0.01);
-            osc.connect(band).connect(envelope).connect(into);
-            osc.start(at);
-            osc.stop(at + build + 0.05);
-            const snap = at + build;
-            this.burst(into, snap, 1.4 * g, 0.01, "highpass", 1200, 0.5);
-            this.thump(into, snap, 1.2 * g, 0.5, 120, 32);
-            this.burst(into, snap, 0.7 * g, 0.5 + 0.4 * big, "lowpass", 150, 0.7, true);
-            this.ring(into, snap, 0.25 * g, 280, 0.6);
+        const length = 0.3 + 0.5 * big;
+        const into = this.voice("damage", heard, at, length + 1.6);
+        if (into === null) return;
+        const g = RIP_GAIN * heard.gain;
+        this.tear(into, at, 0.5 * g, length, 3000, 500);
+        let t = at;
+        let gap = 0.08;
+        while (t < at + length) {
+            this.burst(into, t, (0.2 + 0.2 * Math.random()) * g, 0.008, "highpass", 1500, 0.7);
+            this.ring(into, t, 0.04 * g, 900 + 900 * Math.random(), 0.05);
+            t += gap * (0.7 + 0.6 * Math.random());
+            gap = Math.max(0.012, gap * 0.8);
         }
+        for (let k = Math.round(2 + 3 * big); k > 0; k--) this.snap(into, at + length * Math.random(), (0.5 + 0.4 * Math.random()) * g);
+        const free = at + length;
+        this.snap(into, free, 1.3 * g);
+        this.thump(into, free + 0.01, 1.3 * g, 0.5 + 0.3 * big, 130, 30);
+        this.burst(into, free + 0.01, (0.6 + 0.5 * big) * g, 0.5 + 0.5 * big, "lowpass", 140, 0.7, true);
+        this.ring(into, free, 0.3 * g, 300 - 120 * big, 0.6 + 0.8 * big);
+    }
+
+    /** A weld letting go all at once: a hard crack and the bright edge of it. */
+    private snap(into: AudioNode, at: number, gain: number): void {
+        this.burst(into, at, gain, 0.012, "highpass", 1200, 0.5);
+        this.burst(into, at, 0.55 * gain, 0.08, "bandpass", 1800 + 900 * Math.random(), 1.5);
     }
 
     /**
