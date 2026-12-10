@@ -204,6 +204,9 @@ export class ShipSound {
     private humTone: OscillatorNode | null = null;
     /** A lance firing: a burn like an engine's, the hum of what powers it, and its arc spitting. */
     private lanceBurn: Burn | null = null;
+    /** Another ship's plume on the hull: an engine's burn heard from where it lands, and the hiss of gas scouring the plate. */
+    private blast: Burn | null = null;
+    private scour: Drone | null = null;
     private lanceHum: Drone | null = null;
     private lanceTone: OscillatorNode | null = null;
     private arc: Drone | null = null;
@@ -459,10 +462,19 @@ export class ShipSound {
 
         // One-shot sounds, laid out across the frame as their steps were.
         let beamEnergy = 0;
+        let plumeEnergy = 0;
+        let plumeX = 0;
+        let plumeY = 0;
         let beamX = 0;
         let beamY = 0;
         for (let i = 0; i < this.eventCount; i++) {
             const e = this.events[i]!;
+            if (e.source === "plume") {
+                plumeEnergy += e.energy;
+                plumeX += e.energy * e.x;
+                plumeY += e.energy * e.y;
+                continue;
+            }
             if (e.source === "beam") {
                 beamEnergy += e.energy;
                 beamX += e.energy * e.x;
@@ -513,6 +525,14 @@ export class ShipSound {
         const on = parts.engines ? 1 : 0;
         this.burn(this.bigBurn!, on * engines.big, engines.bigSize, engines.pan, engines.cutoff);
         this.burn(this.smallBurn!, on * engines.small, engines.smallSize, engines.pan, engines.cutoff);
+
+        // A plume on the hull: its power roars on the plate as an engine of that power would.
+        const plumePower = dt > 0 ? plumeEnergy / dt : 0;
+        if (plumeEnergy > 0 && parts.burn) hear(mic, plumeX / plumeEnergy, plumeY / plumeEnergy, decade(plumePower, 1e4, 1e8), this.heard);
+        else this.heard.gain = 0;
+        const blast = decade(plumePower, 1e5, 1e8);
+        this.burn(this.blast!, 1.5 * this.heard.gain, blast, this.heard.pan, this.heard.cutoff);
+        this.follow(this.scour!, 0.3 * this.heard.gain, this.heard.pan, Math.max(1500, Math.min(this.heard.cutoff, 4000)), FOLLOW);
 
         // A beam on the hull: power, not energy, is what it sizzles with.
         const power = dt > 0 ? beamEnergy / dt : 0;
@@ -687,6 +707,10 @@ export class ShipSound {
             this.lanceBurn?.rumble,
             this.lanceBurn?.roar,
             this.lanceBurn?.popping,
+            this.blast?.rumble,
+            this.blast?.roar,
+            this.blast?.popping,
+            this.scour,
             this.lanceHum,
             this.arc,
             this.spark,
@@ -698,6 +722,7 @@ export class ShipSound {
         this.bigBurn?.flutter.gain.setTargetAtTime(0, t, 0.05);
         this.smallBurn?.flutter.gain.setTargetAtTime(0, t, 0.05);
         this.lanceBurn?.flutter.gain.setTargetAtTime(0, t, 0.05);
+        this.blast?.flutter.gain.setTargetAtTime(0, t, 0.05);
     }
 
     private build(): void {
@@ -752,6 +777,9 @@ export class ShipSound {
         this.humTone.connect(this.hum.filter);
         this.humTone.start();
         this.lanceBurn = this.burner();
+        this.blast = this.burner();
+        this.scour = this.drone(this.white, "bandpass", 2500, 0.5);
+        this.crackle(this.scour, 30);
         this.lanceHum = this.drone(null, "lowpass", 1500, 1);
         this.lanceTone = ctx.createOscillator();
         this.lanceTone.type = "sawtooth";

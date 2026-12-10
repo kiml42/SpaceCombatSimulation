@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { capture, Snapshot, type ShipView } from "../sim/snapshot.js";
-import { IMPACT_BURST, IMPACT_COLLISION, IMPACT_EXIT, IMPACT_MUZZLE, IMPACT_ROUND, subDesign } from "../sim/index.js";
+import { IMPACT_BURST, IMPACT_COLLISION, IMPACT_EXIT, IMPACT_MUZZLE, IMPACT_PLUME, IMPACT_ROUND, subDesign } from "../sim/index.js";
 import { duel } from "../scenarios/duel.js";
 import { BEAM_CORVETTE, CORVETTE, LANCE_CORVETTE, RAIL_CORVETTE } from "../scenarios/blueprints.js";
 import { compileBlueprint } from "../sim/blueprint.js";
@@ -76,6 +76,7 @@ describe("hearing through the hull", () => {
         expect(sourceOf(IMPACT_MUZZLE)).toBe("shot");
         expect(sourceOf(IMPACT_ROUND)).toBe("impact");
         expect(sourceOf(IMPACT_EXIT)).toBe("exit");
+        expect(sourceOf(IMPACT_PLUME)).toBe("plume");
     });
 
     it("hears hulls meeting slowly as a bump, and fast as a crash", () => {
