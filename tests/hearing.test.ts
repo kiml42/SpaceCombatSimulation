@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { capture, Snapshot, type ShipView } from "../sim/snapshot.js";
 import { IMPACT_BURST, IMPACT_COLLISION, IMPACT_EXIT, IMPACT_MUZZLE, IMPACT_ROUND, subDesign } from "../sim/index.js";
 import { duel } from "../scenarios/duel.js";
-import { BEAM_CORVETTE, RAIL_CORVETTE } from "../scenarios/blueprints.js";
+import { BEAM_CORVETTE, LANCE_CORVETTE, RAIL_CORVETTE } from "../scenarios/blueprints.js";
 import { compileBlueprint } from "../sim/blueprint.js";
 import {
     blowLoudness,
@@ -221,15 +221,21 @@ describe("a capacitor charging", () => {
     it("is heard in a rail gun's bank, as full as its load, only while it charges", () => {
         expect(rails).toBeGreaterThan(0);
         const m = mic();
-        const half = charging(ship(true, 0.5), m, true, true, charged());
+        const half = charging(ship(true, 0.5), m, true, true, true, charged());
         expect(half.gain).toBeGreaterThan(0);
         expect(half.fill).toBe(0.5);
-        expect(charging(ship(false, 1), m, true, true, charged()).gain).toBe(0);
+        expect(charging(ship(false, 1), m, true, true, true, charged()).gain).toBe(0);
     });
 
     it("is heard in a beam's reload, and not when beams are off", () => {
         const beams = compileBlueprint(BEAM_CORVETTE);
-        expect(charging(ship(true, 0.5, beams), mic(), false, true, charged()).gain).toBeGreaterThan(0);
-        expect(charging(ship(true, 0.5, beams), mic(), true, false, charged()).gain).toBe(0);
+        expect(charging(ship(true, 0.5, beams), mic(), false, true, false, charged()).gain).toBeGreaterThan(0);
+        expect(charging(ship(true, 0.5, beams), mic(), true, false, true, charged()).gain).toBe(0);
+    });
+
+    it("is heard in a plasma lance's reload, and not when lances are off", () => {
+        const lances = compileBlueprint(LANCE_CORVETTE);
+        expect(charging(ship(true, 0.5, lances), mic(), false, false, true, charged()).gain).toBeGreaterThan(0);
+        expect(charging(ship(true, 0.5, lances), mic(), true, true, false, charged()).gain).toBe(0);
     });
 });

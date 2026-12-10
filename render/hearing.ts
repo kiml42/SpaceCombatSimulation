@@ -189,10 +189,10 @@ export interface Charging extends Heard {
 
 /**
  * The loudest of the ship's capacitors charging towards a next shot, by its
- * gun's load in the snapshot: a rail gun's bank, if `rails`, and a beam's
- * reload, if `beams`. Silent where none is.
+ * gun's load in the snapshot: a rail gun's bank, if `rails`, a beam's
+ * reload, if `beams`, and a plasma lance's, if `lances`. Silent where none is.
  */
-export function charging(ship: ShipView, mic: Microphone, rails: boolean, beams: boolean, out: Charging): Charging {
+export function charging(ship: ShipView, mic: Microphone, rails: boolean, beams: boolean, lances: boolean, out: Charging): Charging {
     out.gain = 0;
     const design = ship.currentStructure;
     const load = ship.turretLoad;
@@ -202,7 +202,7 @@ export function charging(ship: ShipView, mic: Microphone, rails: boolean, beams:
         const turret = design.turrets[t]!;
         if (!reloading[t]) continue;
         const sound = gunSound(turret.gun);
-        if (!(sound === "rail" ? rails : sound === "beam" && beams)) continue;
+        if (!(sound === "rail" ? rails : sound === "beam" ? beams : lances)) continue;
         const module = design.modules[turret.module];
         if (module === undefined) continue;
         const size = sound === "rail" ? decade(turret.gun.calibre, 0.005, 0.5) : decade(turret.gun.beamPower, 1e6, 1e9);
