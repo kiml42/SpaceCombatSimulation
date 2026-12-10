@@ -2576,8 +2576,8 @@ export class Ships {
         shipBreakup.blow(this, bodyIndex, module, jx, jy, px, py);
     }
 
-    sever(world: World, contacts?: Contacts): number {
-        return shipBreakup.sever(this, world, contacts);
+    sever(world: World, contacts?: Contacts, log?: ImpactLog): number {
+        return shipBreakup.sever(this, world, contacts, log);
     }
 
     weld(world: World, contacts: Contacts): number {

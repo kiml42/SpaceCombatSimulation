@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compileBlueprint, Ships, World, type ShipDesign } from "../sim/index.js";
+import { compileBlueprint, IMPACT_SHATTER, ImpactLog, Ships, World, type ShipDesign } from "../sim/index.js";
 
 /**
  * A module taking far more than breaks it in a single step is shattered: gone
@@ -89,6 +89,34 @@ describe("shattering", () => {
         }
         expect(along / debris.count).toBeGreaterThan(5);
         expect(along).toBeGreaterThan(1.5 * across);
+    });
+
+    it("logs it shattering at its centre on its body, with the blow, to be heard there", () => {
+        const s = scene();
+        const log = new ImpactLog();
+        const end = at(ROW, 4);
+        const m = ROW.modules[end]!;
+        const blow = 3.5 * s.ships.damage.capacityOf(s.body, end);
+        s.ships.damage.absorb(s.body, end, blow);
+        s.ships.sever(s.world, undefined, log);
+        const k = Array.from(log.kind.subarray(0, log.count)).indexOf(IMPACT_SHATTER);
+        expect(k).toBeGreaterThanOrEqual(0);
+        expect(log.body[k]).toBe(s.body);
+        expect(log.energy[k]).toBeCloseTo(blow, 6);
+        expect(log.localX[k]).toBeCloseTo(m.x, 6);
+        expect(log.localY[k]).toBeCloseTo(m.y, 6);
+    });
+
+    it("logs nothing for one that took as much over several steps", () => {
+        const s = scene();
+        const log = new ImpactLog();
+        const end = at(ROW, 4);
+        const capacity = s.ships.damage.capacityOf(s.body, end);
+        for (let k = 0; k < 4; k++) {
+            s.ships.damage.absorb(s.body, end, capacity);
+            s.ships.sever(s.world, undefined, log);
+        }
+        expect(Array.from(log.kind.subarray(0, log.count))).not.toContain(IMPACT_SHATTER);
     });
 
     it("keeps one that took as much over several steps, broken but still there", () => {

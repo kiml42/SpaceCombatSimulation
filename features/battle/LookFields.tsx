@@ -104,7 +104,7 @@ export function LookFields({ view }: { readonly view: BattleView }) {
             {look.sound && (
                 <fieldset>
                     <legend>
-                        Sounds, one at a time{" "}
+                        Sounds{" "}
                         <button type="button" onClick={() => change({ soundParts: everySoundPart(true) })}>
                             all
                         </button>{" "}
@@ -112,18 +112,17 @@ export function LookFields({ view }: { readonly view: BattleView }) {
                             none
                         </button>
                     </legend>
-                    {SOUND_PARTS.map(({ part, group, label, ready }) => (
+                    {SOUND_PARTS.map(({ part, label }) => (
                         <label key={part}>
                             <input
                                 id={`lookSoundPart-${part}`}
                                 type="checkbox"
-                                disabled={!ready}
-                                checked={ready && look.soundParts[part]}
+                                checked={look.soundParts[part]}
                                 onChange={(event) =>
                                     change({ soundParts: { ...look.soundParts, [part]: event.target.checked } as SoundParts })
                                 }
                             />
-                            {group}: {label}
+                            {label}
                         </label>
                     ))}
                 </fieldset>
