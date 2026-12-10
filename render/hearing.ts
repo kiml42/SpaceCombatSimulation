@@ -38,7 +38,7 @@ export const SOUND_PARTS = [
     { part: "gun", group: "Firing", label: "Guns: by calibre and muzzle speed", ready: true },
     { part: "rail", group: "Firing", label: "Rail guns: by calibre and muzzle speed", ready: true },
     { part: "beam", group: "Firing", label: "Beams: the click and hum of what powers them", ready: true },
-    { part: "lance", group: "Firing", label: "Plasma lances: the jet", ready: true },
+    { part: "lance", group: "Firing", label: "Plasma lances: the burn and spit as they fire, and the crackle while charged", ready: true },
     { part: "impact", group: "Hits", label: "Impact: a round or fragment striking a plate", ready: true },
     { part: "penetration", group: "Hits", label: "Penetration: a round tearing out through a plate", ready: true },
     { part: "beamHit", group: "Hits", label: "Beam on the hull: sizzle", ready: true },
@@ -213,6 +213,34 @@ export function charging(ship: ShipView, mic: Microphone, rails: boolean, beams:
         out.cutoff = heard.cutoff;
         out.fill = Math.max(0, Math.min(1, load[t] ?? 0));
         out.fast = sound === "rail" ? decade(turret.gun.muzzleSpeed, 1000, 10000) : 0.5;
+    }
+    return out;
+}
+
+/**
+ * The loudest of the ship's plasma lances crackling with its held charge, as
+ * the lightning on its mount shows: `fill` is how charged, 0 to 1, and `fast`
+ * how big the lance is. Silent where none sparks.
+ */
+export function sparking(ship: ShipView, mic: Microphone, out: Charging): Charging {
+    out.gain = 0;
+    const design = ship.currentStructure;
+    const sparks = ship.turretSparks;
+    if (sparks === undefined) return out;
+    for (let t = 0; t < design.turrets.length; t++) {
+        const fill = sparks[t] ?? 0;
+        if (!(fill > 0)) continue;
+        const turret = design.turrets[t]!;
+        const module = design.modules[turret.module];
+        if (module === undefined) continue;
+        const size = decade(turret.gun.beamPower, 1e8, 1e10);
+        hear(mic, module.x, module.y, (0.4 + 0.6 * size) * Math.min(1, fill), heard);
+        if (heard.gain <= out.gain) continue;
+        out.gain = heard.gain;
+        out.pan = heard.pan;
+        out.cutoff = heard.cutoff;
+        out.fill = Math.min(1, fill);
+        out.fast = size;
     }
     return out;
 }

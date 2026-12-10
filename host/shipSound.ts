@@ -27,6 +27,7 @@ import {
     microphoneOf,
     nearestTurret,
     charging,
+    sparking,
     type Charging,
     padding,
     ROBOT_STRIDE,
@@ -191,7 +192,14 @@ export class ShipSound {
     private chargeTone: OscillatorNode | null = null;
     private readonly charging: Charging = { gain: 0, pan: 0, cutoff: 0, fill: 0, fast: 0 };
     private humTone: OscillatorNode | null = null;
-    private jet: Drone | null = null;
+    /** A lance firing: a burn like an engine's, the hum of what powers it, and its arc spitting. */
+    private lanceBurn: Burn | null = null;
+    private lanceHum: Drone | null = null;
+    private lanceTone: OscillatorNode | null = null;
+    private arc: Drone | null = null;
+    /** A charged lance's lightning crackling on its mount. */
+    private spark: Drone | null = null;
+    private readonly sparking: Charging = { gain: 0, pan: 0, cutoff: 0, fill: 0, fast: 0 };
     private scorch: Drone | null = null;
     private weld: Drone | null = null;
     private padHum: Drone | null = null;
@@ -519,7 +527,7 @@ export class ShipSound {
         return all > 0 ? lance / all : 0;
     }
 
-    /** The ship's own beams and lances going out: the hum of what powers a beam, a lance's jet, heard where they leave. */
+    /** The ship's own beams and lances going out: the hum of what powers a beam, a lance burning and spitting, heard where they leave. */
     private firing(view: Snapshot, ship: ShipView, mic: Microphone, t: number, live: boolean, now: number): void {
         let beam = 0;
         let bx = 0;
@@ -569,9 +577,19 @@ export class ShipSound {
         else this.heard.gain = 0;
         this.follow(this.hum!, 0.25 * this.heard.gain, this.heard.pan, Math.min(this.heard.cutoff, 1800), 0.015);
         this.humTone!.frequency.setTargetAtTime(100 + 20 * decade(beam, 1e3, 1e9), t, 0.2);
-        if (lance > 0 && parts.lance) hear(mic, lx / lance, ly / lance, decade(lance, 1e3, 1e9), this.heard);
+        if (lance > 0 && parts.lance) hear(mic, lx / lance, ly / lance, 0.5 + 0.5 * decade(lance, 1e8, 1e10), this.heard);
         else this.heard.gain = 0;
-        this.follow(this.jet!, 0.35 * this.heard.gain, this.heard.pan, Math.min(this.heard.cutoff, 900), 0.01);
+        // Like an engine burning and a beam humming at once, the hum spitting as its arc does.
+        const size = decade(lance, 1e8, 1e10);
+        const g = this.heard.gain;
+        this.burn(this.lanceBurn!, 2 * g, 0.6 + 0.4 * size, this.heard.pan, this.heard.cutoff);
+        this.follow(this.lanceHum!, 0.3 * g, this.heard.pan, Math.min(this.heard.cutoff, 1500), 0.015);
+        this.lanceTone!.frequency.setTargetAtTime(110 - 40 * size, t, 0.2);
+        this.follow(this.arc!, 0.9 * g, this.heard.pan, Math.min(this.heard.cutoff, 2500), 0.015);
+        // Charged and waiting: its lightning crackles, louder the fuller it is.
+        const spark = parts.lance && lance === 0 ? sparking(ship, mic, this.sparking) : null;
+        const held = spark === null ? 0 : spark.gain * spark.fill;
+        this.follow(this.spark!, 0.6 * held, spark?.pan ?? 0, Math.min(spark?.cutoff ?? 4000, 4000), 0.05);
     }
 
     dispose(): void {
@@ -600,7 +618,12 @@ export class ShipSound {
             this.vent,
             this.hum,
             this.charge,
-            this.jet,
+            this.lanceBurn?.rumble,
+            this.lanceBurn?.roar,
+            this.lanceBurn?.popping,
+            this.lanceHum,
+            this.arc,
+            this.spark,
             this.scorch,
             this.weld,
             this.padHum,
@@ -608,6 +631,7 @@ export class ShipSound {
             drone?.gain.gain.setTargetAtTime(0, t, 0.05);
         this.bigBurn?.flutter.gain.setTargetAtTime(0, t, 0.05);
         this.smallBurn?.flutter.gain.setTargetAtTime(0, t, 0.05);
+        this.lanceBurn?.flutter.gain.setTargetAtTime(0, t, 0.05);
     }
 
     private build(): void {
@@ -650,8 +674,19 @@ export class ShipSound {
         this.humTone.frequency.value = 110;
         this.humTone.connect(this.hum.filter);
         this.humTone.start();
-        // A lance's jet roaring out of its own mount; its pulse roaring on the hull it reaches.
-        this.jet = this.drone(this.brown, "lowpass", 700, 0.8);
+        this.lanceBurn = this.burner();
+        this.lanceHum = this.drone(null, "lowpass", 1500, 1);
+        this.lanceTone = ctx.createOscillator();
+        this.lanceTone.type = "sawtooth";
+        this.lanceTone.frequency.value = 90;
+        this.lanceTone.connect(this.lanceHum.filter);
+        this.lanceTone.start();
+        this.crackle(this.lanceHum, 70, 3);
+        this.arc = this.drone(this.pops, "bandpass", 2500, 0.6);
+        this.crackle(this.arc, 30);
+        this.spark = this.drone(this.pops, "bandpass", 4000, 0.8);
+        this.crackle(this.spark, 12, 3);
+        // The lance's pulse roaring on the hull it reaches.
         this.scorch = this.drone(this.brown, "bandpass", 600, 0.6);
         this.crackle(this.scorch, 40);
         // Robots mending: the spit of a welding arc, never steady.
