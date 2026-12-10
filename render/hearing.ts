@@ -181,17 +181,18 @@ export function gunSound(gun: GunStats): GunSound {
     return gun.propellant > 0 ? "gun" : "rail";
 }
 
-/** A rail gun's bank charging, as heard: how loud, where, how full (0 to 1) and how fast its rounds go (0 to 1). */
+/** A capacitor charging, as heard: how loud, where, how full (0 to 1) and how fast its gun's rounds go (0 to 1). */
 export interface Charging extends Heard {
     fill: number;
     fast: number;
 }
 
 /**
- * The loudest of the ship's rail guns whose bank is charging towards its next
- * volley, by its load in the snapshot; silent where none is.
+ * The loudest of the ship's capacitors charging towards a next shot, by its
+ * gun's load in the snapshot: a rail gun's bank, if `rails`, and a beam's
+ * reload, if `beams`. Silent where none is.
  */
-export function railCharging(ship: ShipView, mic: Microphone, out: Charging): Charging {
+export function charging(ship: ShipView, mic: Microphone, rails: boolean, beams: boolean, out: Charging): Charging {
     out.gain = 0;
     const design = ship.currentStructure;
     const load = ship.turretLoad;
@@ -199,16 +200,19 @@ export function railCharging(ship: ShipView, mic: Microphone, out: Charging): Ch
     if (load === undefined || reloading === undefined) return out;
     for (let t = 0; t < design.turrets.length; t++) {
         const turret = design.turrets[t]!;
-        if (!reloading[t] || gunSound(turret.gun) !== "rail") continue;
+        if (!reloading[t]) continue;
+        const sound = gunSound(turret.gun);
+        if (!(sound === "rail" ? rails : sound === "beam" && beams)) continue;
         const module = design.modules[turret.module];
         if (module === undefined) continue;
-        hear(mic, module.x, module.y, 0.3 + 0.7 * decade(turret.gun.calibre, 0.005, 0.5), heard);
+        const size = sound === "rail" ? decade(turret.gun.calibre, 0.005, 0.5) : decade(turret.gun.beamPower, 1e6, 1e9);
+        hear(mic, module.x, module.y, 0.3 + 0.7 * size, heard);
         if (heard.gain <= out.gain) continue;
         out.gain = heard.gain;
         out.pan = heard.pan;
         out.cutoff = heard.cutoff;
         out.fill = Math.max(0, Math.min(1, load[t] ?? 0));
-        out.fast = decade(turret.gun.muzzleSpeed, 1000, 10000);
+        out.fast = sound === "rail" ? decade(turret.gun.muzzleSpeed, 1000, 10000) : 0.5;
     }
     return out;
 }

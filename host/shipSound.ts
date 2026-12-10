@@ -26,7 +26,7 @@ import {
     hullChangesOf,
     microphoneOf,
     nearestTurret,
-    railCharging,
+    charging,
     type Charging,
     padding,
     ROBOT_STRIDE,
@@ -472,18 +472,12 @@ export class ShipSound {
         this.follow(this.padHum!, parts.pad ? 0.1 * Math.min(1.5, pads.gain) : 0, pads.pan, Math.min(pads.cutoff, 2400), 0.1);
         this.padTone!.frequency.setTargetAtTime(55 + 25 * Math.min(1, pads.gain), t, 0.3);
 
-        // Rising with the bank as it fills, for as long as it takes, and only while it charges.
-        const charging = railCharging(ship, mic, this.charging);
+        // A rail gun's bank or a beam's capacitor: rising as it fills, for as long as it takes, only while it charges.
+        const charge = charging(ship, mic, parts.rail, parts.beam, this.charging);
         // Six octaves, ending at the top of hearing and beyond for a fast round.
-        const pitch = 300 * 2 ** ((5.5 + 0.7 * charging.fast) * charging.fill);
+        const pitch = 300 * 2 ** ((5.5 + 0.7 * charge.fast) * charge.fill);
         this.chargeTone!.frequency.setTargetAtTime(pitch, t, FOLLOW);
-        this.follow(
-            this.charge!,
-            parts.rail ? 0.005 * charging.gain : 0,
-            charging.pan,
-            Math.max(1.2 * pitch, Math.min(charging.cutoff, 2 * pitch)),
-            FOLLOW,
-        );
+        this.follow(this.charge!, 0.005 * charge.gain, charge.pan, Math.max(1.2 * pitch, Math.min(charge.cutoff, 2 * pitch)), FOLLOW);
 
         this.firing(view, ship, mic, t);
     }

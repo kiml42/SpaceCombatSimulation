@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { capture, Snapshot, type ShipView } from "../sim/snapshot.js";
 import { IMPACT_BURST, IMPACT_COLLISION, IMPACT_EXIT, IMPACT_MUZZLE, IMPACT_ROUND, subDesign } from "../sim/index.js";
 import { duel } from "../scenarios/duel.js";
-import { RAIL_CORVETTE } from "../scenarios/blueprints.js";
+import { BEAM_CORVETTE, RAIL_CORVETTE } from "../scenarios/blueprints.js";
 import { compileBlueprint } from "../sim/blueprint.js";
 import {
     blowLoudness,
@@ -13,7 +13,7 @@ import {
     hullChanges,
     hullChangesOf,
     microphoneOf,
-    railCharging,
+    charging,
     QUIET_SPEED,
     severing,
     SOUND_PARTS,
@@ -206,24 +206,30 @@ describe("what the log carries for the microphone", () => {
     });
 });
 
-describe("a rail gun's bank", () => {
+describe("a capacitor charging", () => {
     const design = compileBlueprint(RAIL_CORVETTE);
     const rails = design.turrets.length;
-    const ship = (reloading: boolean, load: number): ShipView =>
+    const ship = (reloading: boolean, load: number, built = design): ShipView =>
         ({
             ...firstShip(),
-            currentStructure: design,
-            turretLoad: new Array<number>(rails).fill(load),
-            turretReloading: new Array<boolean>(rails).fill(reloading),
+            currentStructure: built,
+            turretLoad: new Array<number>(built.turrets.length).fill(load),
+            turretReloading: new Array<boolean>(built.turrets.length).fill(reloading),
         }) as ShipView;
-    const charging = () => ({ gain: 0, pan: 0, cutoff: 0, fill: 0, fast: 0 });
+    const charged = () => ({ gain: 0, pan: 0, cutoff: 0, fill: 0, fast: 0 });
 
-    it("is heard charging, as full as its load, only while it charges", () => {
+    it("is heard in a rail gun's bank, as full as its load, only while it charges", () => {
         expect(rails).toBeGreaterThan(0);
         const m = mic();
-        const half = railCharging(ship(true, 0.5), m, charging());
+        const half = charging(ship(true, 0.5), m, true, true, charged());
         expect(half.gain).toBeGreaterThan(0);
         expect(half.fill).toBe(0.5);
-        expect(railCharging(ship(false, 1), m, charging()).gain).toBe(0);
+        expect(charging(ship(false, 1), m, true, true, charged()).gain).toBe(0);
+    });
+
+    it("is heard in a beam's reload, and not when beams are off", () => {
+        const beams = compileBlueprint(BEAM_CORVETTE);
+        expect(charging(ship(true, 0.5, beams), mic(), false, true, charged()).gain).toBeGreaterThan(0);
+        expect(charging(ship(true, 0.5, beams), mic(), true, false, charged()).gain).toBe(0);
     });
 });
