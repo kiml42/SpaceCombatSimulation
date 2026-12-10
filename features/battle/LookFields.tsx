@@ -15,6 +15,11 @@ const Fields = styled.div`
         gap: 0.5rem;
         align-items: center;
     }
+
+    /* A fieldset is otherwise never narrower than what is in it, and a slider is wide in some browsers. */
+    fieldset {
+        min-inline-size: 0;
+    }
 `;
 
 const ARCS: readonly (readonly [Arcs, string])[] = [
