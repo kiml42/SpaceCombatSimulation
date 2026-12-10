@@ -236,6 +236,16 @@ export class ShipSound {
         if (this.on) this.start();
     };
 
+    /** A hidden page draws no frames to tell the sound to stop, so it stops with the page. */
+    private readonly visibility = (): void => {
+        if (this.ctx === null) return;
+        if (document.hidden) {
+            this.silence();
+            this.eventCount = 0;
+            void this.ctx.suspend();
+        } else if (this.on) void this.ctx.resume();
+    };
+
     /** `audible` false for a view nobody can pick a ship in or turn sound on from, which never builds any. */
     constructor(on = loadSoundSetting(), audible = true) {
         this.on = on && audible;
@@ -243,6 +253,7 @@ export class ShipSound {
         // Browsers only let audio start from something the person did.
         window.addEventListener("pointerdown", this.unlock);
         window.addEventListener("keydown", this.unlock);
+        document.addEventListener("visibilitychange", this.visibility);
     }
 
     get enabled(): boolean {
@@ -576,6 +587,7 @@ export class ShipSound {
     dispose(): void {
         window.removeEventListener("pointerdown", this.unlock);
         window.removeEventListener("keydown", this.unlock);
+        document.removeEventListener("visibilitychange", this.visibility);
         void this.ctx?.close();
         this.ctx = null;
     }
