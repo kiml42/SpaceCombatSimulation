@@ -564,6 +564,8 @@ export function SkirmishPage() {
     const showOn = (on: BattleView, shownBattle: Battle, run: boolean, given: readonly Logged[] = []): void => {
         on.allowOrders(false);
         on.show(shownBattle, run, true, given);
+        // Your ships picked out and framed with what they fight, as in a round.
+        on.offer(sideShips(shownBattle.ships, 0));
     };
 
     const showRound = (current: Skirmish | null = skirmishes.skirmish, on: BattleView | null = view): void => {
