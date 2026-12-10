@@ -17,6 +17,7 @@
 
 import {
     IMPACT_BEAM,
+    IMPACT_PLUME,
     IMPACT_COLLISION,
     IMPACT_EXIT,
     IMPACT_MUZZLE,
@@ -40,7 +41,7 @@ export const SOUND_PARTS = [
     { part: "penetration", group: "Hits", label: "Penetration: a round tearing out through a plate", ready: true },
     { part: "beamHit", group: "Hits", label: "Beam on the hull: sizzle and buzz", ready: true },
     { part: "lanceHit", group: "Hits", label: "Plasma lance on the hull: roar", ready: true },
-    { part: "burn", group: "Hits", label: "Plume on the hull (the sim does not log it yet)", ready: false },
+    { part: "burn", group: "Hits", label: "Plume on the hull: roar", ready: true },
     { part: "destroyed", group: "Damage", label: "Module destroyed", ready: true },
     { part: "battered", group: "Damage", label: "Module heavily damaged: down past a quarter", ready: true },
     { part: "creak", group: "Damage", label: "Welds creaking under load (the sim does not log it yet)", ready: false },
@@ -139,7 +140,7 @@ export function decade(value: number, low: number, high: number): number {
 }
 
 /** What a sound comes from. */
-export type Source = "shot" | "impact" | "exit" | "crash" | "bump" | "beam";
+export type Source = "shot" | "impact" | "exit" | "crash" | "bump" | "beam" | "plume";
 
 /** Closing speed below which hulls touching make no sound, m/s. */
 export const QUIET_SPEED = 0.2;
@@ -164,6 +165,8 @@ export function sourceOf(kind: number, speed = 0): Source | null {
             return speed < BUMP_SPEED ? "bump" : "crash";
         case IMPACT_BEAM:
             return "beam";
+        case IMPACT_PLUME:
+            return "plume";
         default:
             return null;
     }
