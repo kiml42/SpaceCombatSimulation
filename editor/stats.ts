@@ -832,7 +832,7 @@ function trimmer(design: ShipDesign, throttles = new Float64Array(design.engines
             const accel = (ceiling * step) / MAGNITUDE_STEPS;
             const fx = accel * design.mass * dirX;
             const fy = accel * design.mass * dirY;
-            layout.allocate(fx, fy, 0, throttles, result, design.doctrine.approach.offAxisCost);
+            layout.allocate(fx, fy, 0, throttles, result, design.doctrine.approach.offAxisCost, design.doctrine.approach.acrossCost);
             if (shortfall(fx, fy, 0, result) < TOLERANCE) return accel;
         }
         return 0;
@@ -865,7 +865,7 @@ export function holdingThrottles(design: ShipDesign, angle: number): Float64Arra
         const accel = (ceiling * step) / MAGNITUDE_STEPS;
         const fx = accel * design.mass * dirX;
         const fy = accel * design.mass * dirY;
-        layout.allocate(fx, fy, 0, throttles, result, design.doctrine.approach.offAxisCost);
+        layout.allocate(fx, fy, 0, throttles, result, design.doctrine.approach.offAxisCost, design.doctrine.approach.acrossCost);
         if (shortfall(fx, fy, 0, result) < TOLERANCE) return throttles;
     }
     throttles.fill(0);
@@ -902,6 +902,7 @@ export function burnThrottles(design: ShipDesign, angle: number, acceleration: n
         throttles,
         new Allocation(),
         design.doctrine.approach.offAxisCost,
+        design.doctrine.approach.acrossCost,
     );
     return throttles;
 }

@@ -2551,8 +2551,8 @@ export class Ships {
         return warheads.cookOff(this, world, projectiles, log);
     }
 
-    scorch(world: World, grid: SpatialGrid, dt: number, credit?: Credit): void {
-        shipFire.scorch(this, world, grid, dt, credit);
+    scorch(world: World, grid: SpatialGrid, dt: number, credit?: Credit, log?: ImpactLog): void {
+        shipFire.scorch(this, world, grid, dt, credit, log);
     }
 
     removeInvalidOrders(i: number): void {
@@ -2576,8 +2576,8 @@ export class Ships {
         shipBreakup.blow(this, bodyIndex, module, jx, jy, px, py);
     }
 
-    sever(world: World, contacts?: Contacts): number {
-        return shipBreakup.sever(this, world, contacts);
+    sever(world: World, contacts?: Contacts, log?: ImpactLog): number {
+        return shipBreakup.sever(this, world, contacts, log);
     }
 
     weld(world: World, contacts: Contacts): number {

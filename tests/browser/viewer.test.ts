@@ -467,6 +467,7 @@ describe("the viewer in a browser", () => {
             speed: 4,
             auto: false,
             drama: true,
+            closeUps: 1,
         });
 
         // Coming back to the page is what the last visit left.

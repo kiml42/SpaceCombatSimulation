@@ -80,6 +80,7 @@ import { serialiseFleet, type Budget, type Fleet, type ShipModuleKind, type Snap
 import { Button } from "~/ui/buttons/Button";
 import { EditLink } from "~/ui/buttons/EditButton";
 import { EMPTY } from "./FleetChoices";
+import { sideShips } from "./sideShips";
 import { keptSettings, SetupScreen } from "./SetupScreen";
 import {
     SKIRMISH_CARD_HELP_KEY,
@@ -496,6 +497,12 @@ export function SkirmishPage() {
     const [fightable, setFightable] = useState(false);
     const [roundOver, setRoundOver] = useState(false);
     const [begun, setBegun] = useState(false);
+    // Once a round starts, your ships picked out and framed with what they fight, unless you picked first:
+    // before the first step they have no targets, so framing them would zoom in on your fleet alone.
+    useEffect(() => {
+        if (!begun || mode.current !== "round" || view === null || battle.current === null) return;
+        if (view.picked.length === 0) view.offer(sideShips(battle.current.ships, 0));
+    }, [begun, view]);
     // Which choice is open over the battle, a hand dealt or where to go next, and whether the battle was running when it opened.
     const [picking, setPicking] = useState<"card" | "way" | null>(null);
     // Whether the last loss was with a fleet that had already lost the round, and so did not count towards a card.
@@ -563,11 +570,14 @@ export function SkirmishPage() {
     const showOn = (on: BattleView, shownBattle: Battle, run: boolean, given: readonly Logged[] = []): void => {
         on.allowOrders(false);
         on.show(shownBattle, run, true, given);
+        // Your ships picked out and framed with what they fight, once they have something to fight.
+        if (run) on.offer(sideShips(shownBattle.ships, 0));
     };
 
     const showRound = (current: Skirmish | null = skirmishes.skirmish, on: BattleView | null = view): void => {
         if (current === null || on === null) return;
         setBegun(false);
+        setDoctrineOpen(false);
         mode.current = "round";
         resume.current = null;
         setReplaying(false);
@@ -1021,7 +1031,11 @@ export function SkirmishPage() {
         // `watching` is still the old value here, so the new one is passed on.
         if (watching) view?.setRunning(false);
         else if (latest !== null) watch(latest, skirmishes.skirmish, true);
-        else view?.setRunning(true);
+        else if (view !== null) {
+            // The enemy as it stands, shown paused, set going: your ships picked out as it is.
+            view.setRunning(true);
+            if (view.picked.length === 0 && battle.current !== null) view.offer(sideShips(battle.current.ships, 0));
+        }
     };
     // What the offer changes: by measured impact once that is done, by the search's trends till then.
     const offered = ((): { changes: readonly RankedChange[]; folded: readonly RankedChange[] | null } | null => {

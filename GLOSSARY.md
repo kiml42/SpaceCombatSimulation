@@ -27,6 +27,7 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 | **everything else** | The part of what a selected ship's pilot asks for that is not drawn apart: where it means to fly, and any part the player has chosen not to show apart | pilot |
 | **design** | What the ship editor makes, and what a fleet places copies of | blueprint |
 | **ship** | One built from a design, in a fleet or a battle | |
+| **close-up** | A window over the battle showing the selected ship, or what it is fighting, bigger than the view does, where the view shows it off screen or too small to make out | inset, zoom window, frame |
 | **fleet** | Ships laid out together, each from a design | |
 | **launch** (a design or fleet) | Take it out of its editor to fly: into the Simulator, back to its fleet, or into the skirmish. Asked about first if it has warnings. A fighter leaving its pad is also launched | leave, export |
 | **problem** | Something wrong with a design or fleet that stops it launching until it is fixed | error, fault |

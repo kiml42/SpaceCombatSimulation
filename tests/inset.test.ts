@@ -4,7 +4,7 @@ import { describeRange, insetAt, insetFor, insetsFor, labelAlong, labelBeside, s
 const W = 1000;
 const H = 600;
 /** A metre a pixel, so a window is 2.86 times its ship's radius across within its bounds. */
-const SETTINGS = { zoom: 1, least: 60, most: 200, margin: 10, smallest: 24 };
+const SETTINGS = { zoom: 1, least: 60, most: 200, margin: 10, smallest: 24, gain: 1.5 };
 /** A view centred on the origin at 1 px a metre. */
 const CAMERA = { x: 0, y: 0, scale: 1 };
 
