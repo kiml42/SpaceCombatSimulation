@@ -129,6 +129,21 @@ interface Drone {
     pan: StereoPannerNode;
 }
 
+type ReloadKind = "open" | "work" | "shut";
+
+/** A gun reloading's sound to come, heard from where the gun was when it fired. */
+interface Reload {
+    time: number;
+    kind: ReloadKind;
+    size: number;
+    gain: number;
+    pan: number;
+    cutoff: number;
+}
+
+/** The most reload sounds waiting. */
+const MOST_RELOADS = 64;
+
 /** The nodes of an engine's burn, as `ShipSound.burner` builds them. */
 interface Burn {
     rumble: Drone;
@@ -152,6 +167,8 @@ export class ShipSound {
     private full = 0;
     private reverb: ConvolverNode | null = null;
     private white: AudioBuffer | null = null;
+    /** Random pops, as `crackleNoise`. */
+    private pops: AudioBuffer | null = null;
     private brown: AudioBuffer | null = null;
     private pink: AudioBuffer | null = null;
     /** The bigger engines' roar and the smaller's: the same sound, each pitched by its own engines' size. */
@@ -170,6 +187,8 @@ export class ShipSound {
     private on = false;
     private parts: Record<SoundPart, boolean> = loadSoundParts();
     private voices = 0;
+    /** The sounds of guns reloading, to come, by the simulation's clock: a gun's reload is its own time, not the frame's. */
+    private readonly reloads: Reload[] = [];
     private readonly events: Event[] = [];
     private eventCount = 0;
     /** How far into the impact log has been read. */
@@ -399,12 +418,15 @@ export class ShipSound {
                 const sort = gun === undefined ? "gun" : gunSound(gun);
                 if (sort === "rail" && parts.rail) this.rail(gun!, e.energy, this.heard, at);
                 else if (sort === "gun" && parts.gun) this.shot(gun, e.energy, this.heard, at);
+                if (gun !== undefined && (sort === "rail" ? parts.rail : sort === "gun" && parts.gun))
+                    this.reloading(gun, sort === "rail", e.time);
             } else if (e.source === "impact" && parts.impact) this.impact(e.energy, this.heard, at);
             else if (e.source === "exit" && parts.penetration) this.penetration(e.energy, this.heard, at);
             else if (e.source === "crash" && parts.crash) this.crash(e.energy, e.speed, this.heard, at);
             else if (e.source === "bump" && parts.bump) this.bump(e.energy, this.heard, at);
         }
         this.eventCount = 0;
+        this.reloaded(live, view.time, from, speed, now);
 
         const engines = engineNoise(ship, mic, this.throttles, this.engines);
         if (live && parts.engines && engines.lit > INAUDIBLE) this.valve(engines.lit, engines.litPan, engines.litCutoff, now, true);
@@ -470,6 +492,7 @@ export class ShipSound {
     }
 
     private forget(): void {
+        this.reloads.length = 0;
         this.throttles.length = 0;
         this.integrity.clear();
         this.robots.length = 0;
@@ -571,6 +594,7 @@ export class ShipSound {
         this.white = noiseBuffer(ctx, 2, false);
         this.brown = noiseBuffer(ctx, 4, true);
         this.pink = pinkNoise(ctx, 4);
+        this.pops = crackleNoise(ctx, 4);
         const compressor = ctx.createDynamicsCompressor();
         compressor.threshold.value = -18;
         compressor.ratio.value = 6;
@@ -647,7 +671,7 @@ export class ShipSound {
         const popsHigh = ctx.createBiquadFilter();
         popsHigh.type = "highpass";
         popsHigh.frequency.value = 400;
-        const pops = this.loop(crackleNoise(ctx, 4));
+        const pops = this.loop(this.pops!);
         pops.connect(popsHigh).connect(popping.filter);
         return { rumble, rumbleLow, flutter, surge, roar, roarHigh, shake, popping, pops };
     }
@@ -814,13 +838,11 @@ export class ShipSound {
         if (into === null) return;
         const g = heard.gain;
         this.burst(into, at, 1.2 * g, 0.004 + 0.02 * size, "highpass", 600 + 1400 * fast, 0.5);
-        this.burst(into, at, (0.5 + 0.5 * size) * g, 0.02 + 0.08 * size, "lowpass", 2500, 0.5);
-        this.burst(into, at, 0.6 * size * g, 0.06 + 0.2 * size, "lowpass", 160, 0.7, true);
-        this.ring(into, at, 0.2 * g, blowPitch(energy), 0.15 + 0.3 * size);
-        // The round and its casing cycling through the mechanism.
-        const cycle = 0.05 + 0.15 * size;
-        this.burst(into, at + cycle, 0.12 * g, 0.025, "bandpass", 3200, 6);
-        this.burst(into, at + cycle + 0.04 + 0.06 * size, 0.1 * g, 0.03, "bandpass", 2400, 6);
+        // The charge burning out: a rough, rolling boom rather than one blow.
+        this.burst(into, at, (0.6 + 0.6 * size) * g, 0.05 + 0.25 * size, "lowpass", 1200 + 1500 * fast, 0.5);
+        this.grit(into, at, (0.4 + 0.6 * size) * g, 0.04 + 0.2 * size);
+        this.burst(into, at, 0.8 * size * g, 0.08 + 0.3 * size, "lowpass", 160, 0.7, true);
+        this.ring(into, at, 0.06 * g, blowPitch(energy), 0.1 + 0.15 * size);
     }
 
     /**
@@ -837,7 +859,7 @@ export class ShipSound {
         this.burst(into, at, 0.9 * g, 0.008, "highpass", 5000, 0.7);
         this.sweep(into, at, 0.35 * g, 0.06, 2000 + 4000 * fast, 150, 0.04, "sawtooth");
         this.burst(into, at, 0.6 * size * g, 0.06 + 0.2 * size, "lowpass", 160, 0.7, true);
-        this.ring(into, at, 0.2 * g, blowPitch(energy), 0.15 + 0.3 * size);
+        this.ring(into, at, 0.1 * g, blowPitch(energy), 0.1 + 0.2 * size);
         // The bank charging again.
         const ctx = this.ctx!;
         const whine = ctx.createOscillator();
@@ -850,6 +872,82 @@ export class ShipSound {
         whine.connect(envelope).connect(into);
         whine.start(at + 0.05);
         whine.stop(at + 0.75);
+    }
+
+    /**
+     * What a gun's reload will sound like, from the shot at `time`: a click
+     * as the breech opens, another just before it is ready, and for a long
+     * one the mechanism working between. A rail gun's are quick and simple:
+     * most of its wait is the bank charging.
+     */
+    private reloading(gun: GunStats, rail: boolean, time: number): void {
+        const size = decade(gun.calibre, 0.005, 0.5);
+        const cycle = gun.cycleTime;
+        const sounds = this.reloads;
+        const add = (after: number, kind: ReloadKind): void => {
+            if (sounds.length >= MOST_RELOADS) sounds.shift();
+            sounds.push({ time: time + after, kind, size, gain: this.heard.gain, pan: this.heard.pan, cutoff: this.heard.cutoff });
+        };
+        if (rail) {
+            add(Math.min(0.06, 0.2 * cycle), "open");
+            add(Math.min(0.2, 0.5 * cycle), "shut");
+            return;
+        }
+        const open = Math.min(0.1 + 0.2 * size, 0.25 * cycle);
+        const shut = Math.max(open + 0.05, cycle - 0.1 - 0.15 * size);
+        add(open, "open");
+        const between = Math.min(4, Math.floor((shut - open) / 1.2));
+        for (let k = 1; k <= between; k++) add(open + ((shut - open) * (k - 0.2 + 0.4 * Math.random())) / (between + 1), "work");
+        add(shut, "shut");
+    }
+
+    /** The reload sounds falling due between `from` and `time` on the simulation's clock. */
+    private reloaded(live: boolean, time: number, from: number, speed: number, now: number): void {
+        const sounds = this.reloads;
+        // Gone back in time: what was to come never will.
+        if (time < from) sounds.length = 0;
+        let kept = 0;
+        for (const r of sounds) {
+            if (r.time > time && r.time - time < 60) {
+                sounds[kept++] = r;
+                continue;
+            }
+            if (!live || r.time <= from) continue;
+            this.heard.gain = r.gain;
+            this.heard.pan = r.pan;
+            this.heard.cutoff = r.cutoff;
+            const at = now + (speed > 0 ? Math.max(0, (r.time - from) / speed) : 0);
+            const into = this.voice(this.heard, at, 0.3);
+            if (into === null) continue;
+            const g = r.gain;
+            const big = r.size;
+            if (r.kind === "work") {
+                // The mechanism moving: a smaller tick and slide.
+                this.burst(into, at, (0.05 + 0.1 * big) * g, 0.02, "bandpass", 1800 * 2 ** -big, 3);
+                this.burst(into, at + 0.03, (0.03 + 0.08 * big) * g, 0.06, "bandpass", 900 * 2 ** -big, 1.5);
+                continue;
+            }
+            // A breech opening or slamming shut: bigger is louder and deeper, with a clunk under it.
+            const pitch = (r.kind === "open" ? 3200 : 2400) * 2 ** (-1.5 * big);
+            this.burst(into, at, (0.12 + 0.35 * big) * g, 0.02 + 0.03 * big, "bandpass", pitch, 6);
+            this.burst(into, at, 0.6 * big * g, 0.04 + 0.1 * big, "lowpass", 300, 0.7, true);
+        }
+        sounds.length = kept;
+    }
+
+    /** A short burst of uneven pops: what makes a blast rough rather than smooth. */
+    private grit(into: AudioNode, at: number, gain: number, decay: number): void {
+        const ctx = this.ctx!;
+        const source = ctx.createBufferSource();
+        source.buffer = this.pops!;
+        const high = ctx.createBiquadFilter();
+        high.type = "highpass";
+        high.frequency.value = 300;
+        const envelope = ctx.createGain();
+        strike(envelope.gain, at, gain, 0.001, decay);
+        source.connect(high).connect(envelope).connect(into);
+        source.start(at, Math.random() * (source.buffer.duration - decay - 0.1));
+        source.stop(at + decay + 0.05);
     }
 
     /** Something solid striking a plate: the clang of the plate, the thud through the frame, the click of contact. */
