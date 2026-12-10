@@ -2335,11 +2335,14 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
       `STEER_SPIN`. Zero lets it spin up, which suits a spinner; a turreted ship with even thrust wants it high.
       Off by default because any at all costs a crippled hull its landing: one steering by its push, every
       push a little turn, holds the push back and never settles on its pad.
-    - **Two of the allocator's trade-offs are doctrine's** (`approach.offAxisCost`, 100, and
-      `approach.usefulArm`, 0.01): how reluctant it is to fire an engine pointing away from the push asked
-      for, and how long a lever, as a share of the layout's reach, an engine needs before the pilot asks it
-      for turning. The layout is shared by every ship of a design, so both are passed in on each call rather
-      than held by it.
+    - **Three of the allocator's trade-offs are doctrine's** (`approach.offAxisCost`, 100,
+      `approach.acrossCost`, 0, and `approach.usefulArm`, 0.01): how reluctant it is to fire an engine
+      pointing away from the push asked for; where it cannot meet the whole demand, how much more it minds
+      pushing across the way asked than pushing short or turning, so a lopsided ship pushes the way it is
+      asked and turns rather than drifting off course, except while landing or docking, when it steers as much by
+      what its pushes turn it as by its turning engines; and how long a lever, as a share of the layout's
+      reach, an engine needs before the pilot asks it for turning. The layout is shared by every ship of a
+      design, so all three are passed in on each call rather than held by it.
     - **A pilot never turns into something.** Before turning either way it asks whether that would swing
       any module of its hull towards a module of another hull nearer than it needs to stop turning that
       way, from the rate it has, plus a tenth of its radius; if so it does not start the turn, and stops one
