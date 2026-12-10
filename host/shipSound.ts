@@ -456,7 +456,7 @@ export class ShipSound {
         const charging = railCharging(ship, mic, this.charging);
         const pitch = 300 + (2500 + 2000 * charging.fast) * charging.fill ** 1.5;
         this.chargeTone!.frequency.setTargetAtTime(pitch, t, FOLLOW);
-        this.follow(this.charge!, parts.rail ? 0.04 * charging.gain : 0, charging.pan, Math.min(charging.cutoff, 3 * pitch), FOLLOW);
+        this.follow(this.charge!, parts.rail ? 0.008 * charging.gain : 0, charging.pan, Math.min(charging.cutoff, 2 * pitch), FOLLOW);
 
         this.firing(view, ship, mic, t);
     }
@@ -841,11 +841,12 @@ export class ShipSound {
         if (into === null) return;
         const g = heard.gain;
         // The bank dumping into the rails: a violent electric crack, the arc spitting as the round leaves.
-        this.burst(into, at, 1.5 * g, 0.006, "highpass", 2500, 0.7);
+        this.burst(into, at, 2.2 * g, 0.004, "highpass", 2500, 0.7);
+        this.burst(into, at, 1.2 * g, 0.015, "highpass", 200, 0.5);
         this.grit(into, at, (0.7 + 0.5 * size) * g, 0.03 + 0.06 * size);
         this.sweep(into, at, 0.5 * g, 0.06, 2000 + 4000 * fast, 150, 0.04, "sawtooth");
         // The round slamming out and the rails kicking back in their mount.
-        this.burst(into, at, (0.8 + 0.6 * size) * g, 0.03 + 0.1 * size, "lowpass", 2000, 0.5);
+        this.burst(into, at, (1 + 0.6 * size) * g, 0.03 + 0.1 * size, "lowpass", 4000, 0.5);
         this.burst(into, at, size * g, 0.08 + 0.25 * size, "lowpass", 160, 0.7, true);
         this.ring(into, at, 0.1 * g, blowPitch(energy), 0.1 + 0.2 * size);
     }
