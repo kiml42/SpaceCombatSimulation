@@ -38,7 +38,7 @@ export const SOUND_PARTS = [
     { part: "weapons", group: "Firing", label: "Weapons firing", ready: true },
     { part: "impact", group: "Hits", label: "Impact: a round or fragment striking a plate", ready: true },
     { part: "penetration", group: "Hits", label: "Penetration: a round tearing out through a plate", ready: true },
-    { part: "beamHit", group: "Hits", label: "Beam on the hull: sizzle", ready: true },
+    { part: "beamHit", group: "Hits", label: "Beam on the hull: sizzle and buzz", ready: true },
     { part: "lanceHit", group: "Hits", label: "Plasma lance on the hull: roar", ready: true },
     { part: "burn", group: "Hits", label: "Plume on the hull (the sim does not log it yet)", ready: false },
     { part: "destroyed", group: "Damage", label: "Module destroyed", ready: true },
