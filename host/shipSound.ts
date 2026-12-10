@@ -26,6 +26,8 @@ import {
     hullChangesOf,
     microphoneOf,
     nearestTurret,
+    railCharging,
+    type Charging,
     padding,
     ROBOT_STRIDE,
     severing,
@@ -175,6 +177,10 @@ export class ShipSound {
     private sizzle: Drone | null = null;
     private vent: Drone | null = null;
     private hum: Drone | null = null;
+    /** A rail gun's bank whining up as it charges. */
+    private charge: Drone | null = null;
+    private chargeTone: OscillatorNode | null = null;
+    private readonly charging: Charging = { gain: 0, pan: 0, cutoff: 0, fill: 0, fast: 0 };
     private humTone: OscillatorNode | null = null;
     private jet: Drone | null = null;
     private scorch: Drone | null = null;
@@ -446,6 +452,12 @@ export class ShipSound {
         this.follow(this.padHum!, parts.pad ? 0.1 * Math.min(1.5, pads.gain) : 0, pads.pan, Math.min(pads.cutoff, 2400), 0.1);
         this.padTone!.frequency.setTargetAtTime(55 + 25 * Math.min(1, pads.gain), t, 0.3);
 
+        // Rising with the bank as it fills, for as long as it takes, and only while it charges.
+        const charging = railCharging(ship, mic, this.charging);
+        const pitch = 300 + (2500 + 2000 * charging.fast) * charging.fill ** 1.5;
+        this.chargeTone!.frequency.setTargetAtTime(pitch, t, FOLLOW);
+        this.follow(this.charge!, parts.rail ? 0.04 * charging.gain : 0, charging.pan, Math.min(charging.cutoff, 3 * pitch), FOLLOW);
+
         this.firing(view, ship, mic, t);
     }
 
@@ -544,6 +556,7 @@ export class ShipSound {
             this.sizzle,
             this.vent,
             this.hum,
+            this.charge,
             this.jet,
             this.scorch,
             this.weld,
@@ -583,6 +596,11 @@ export class ShipSound {
         this.smallBurn = this.burner();
         this.sizzle = this.drone(this.white, "highpass", 3000, 0.7);
         this.vent = this.drone(this.white, "bandpass", 4000, 0.5);
+        this.charge = this.drone(null, "lowpass", 3000, 0.7);
+        this.chargeTone = ctx.createOscillator();
+        this.chargeTone.type = "sawtooth";
+        this.chargeTone.connect(this.charge.filter);
+        this.chargeTone.start();
         this.hum = this.drone(null, "lowpass", 900, 1);
         this.humTone = ctx.createOscillator();
         this.humTone.type = "sawtooth";
@@ -812,9 +830,9 @@ export class ShipSound {
     }
 
     /**
-     * A rail gun: no charge going off, so no boom, but the snap of the bank
-     * dumping into the rails, the round slamming out, and the bank whining up
-     * again. A faster round snaps higher; a bigger one thumps lower.
+     * A rail gun firing: no charge going off, but its bank dumping into the
+     * rails in a violent electric crack, the arc spitting, and the round
+     * slamming out. A faster round snaps higher; a bigger one kicks harder.
      */
     private rail(gun: GunStats, energy: number, heard: Heard, at: number): void {
         const size = decade(gun.calibre, 0.005, 0.5);
@@ -822,22 +840,14 @@ export class ShipSound {
         const into = this.voice(heard, at, 1);
         if (into === null) return;
         const g = heard.gain;
-        this.burst(into, at, 0.9 * g, 0.008, "highpass", 5000, 0.7);
-        this.sweep(into, at, 0.35 * g, 0.06, 2000 + 4000 * fast, 150, 0.04, "sawtooth");
-        this.burst(into, at, 0.6 * size * g, 0.06 + 0.2 * size, "lowpass", 160, 0.7, true);
+        // The bank dumping into the rails: a violent electric crack, the arc spitting as the round leaves.
+        this.burst(into, at, 1.5 * g, 0.006, "highpass", 2500, 0.7);
+        this.grit(into, at, (0.7 + 0.5 * size) * g, 0.03 + 0.06 * size);
+        this.sweep(into, at, 0.5 * g, 0.06, 2000 + 4000 * fast, 150, 0.04, "sawtooth");
+        // The round slamming out and the rails kicking back in their mount.
+        this.burst(into, at, (0.8 + 0.6 * size) * g, 0.03 + 0.1 * size, "lowpass", 2000, 0.5);
+        this.burst(into, at, size * g, 0.08 + 0.25 * size, "lowpass", 160, 0.7, true);
         this.ring(into, at, 0.1 * g, blowPitch(energy), 0.1 + 0.2 * size);
-        // The bank charging again.
-        const ctx = this.ctx!;
-        const whine = ctx.createOscillator();
-        whine.frequency.setValueAtTime(600, at + 0.05);
-        whine.frequency.exponentialRampToValueAtTime(3500 + 2000 * fast, at + 0.7);
-        const envelope = ctx.createGain();
-        envelope.gain.setValueAtTime(0, at + 0.05);
-        envelope.gain.linearRampToValueAtTime(0.03 * g, at + 0.15);
-        envelope.gain.linearRampToValueAtTime(0, at + 0.7);
-        whine.connect(envelope).connect(into);
-        whine.start(at + 0.05);
-        whine.stop(at + 0.75);
     }
 
     /**

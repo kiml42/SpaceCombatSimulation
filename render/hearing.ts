@@ -181,6 +181,38 @@ export function gunSound(gun: GunStats): GunSound {
     return gun.propellant > 0 ? "gun" : "rail";
 }
 
+/** A rail gun's bank charging, as heard: how loud, where, how full (0 to 1) and how fast its rounds go (0 to 1). */
+export interface Charging extends Heard {
+    fill: number;
+    fast: number;
+}
+
+/**
+ * The loudest of the ship's rail guns whose bank is charging towards its next
+ * volley, by its load in the snapshot; silent where none is.
+ */
+export function railCharging(ship: ShipView, mic: Microphone, out: Charging): Charging {
+    out.gain = 0;
+    const design = ship.currentStructure;
+    const load = ship.turretLoad;
+    const reloading = ship.turretReloading;
+    if (load === undefined || reloading === undefined) return out;
+    for (let t = 0; t < design.turrets.length; t++) {
+        const turret = design.turrets[t]!;
+        if (!reloading[t] || gunSound(turret.gun) !== "rail") continue;
+        const module = design.modules[turret.module];
+        if (module === undefined) continue;
+        hear(mic, module.x, module.y, 0.3 + 0.7 * decade(turret.gun.calibre, 0.005, 0.5), heard);
+        if (heard.gain <= out.gain) continue;
+        out.gain = heard.gain;
+        out.pan = heard.pan;
+        out.cutoff = heard.cutoff;
+        out.fill = Math.max(0, Math.min(1, load[t] ?? 0));
+        out.fast = decade(turret.gun.muzzleSpeed, 1000, 10000);
+    }
+    return out;
+}
+
 /** The turret whose mount is nearest `x`, `y`, body frame, or -1 for none. */
 export function nearestTurret(design: ShipDesign, x: number, y: number): number {
     let best = -1;
