@@ -421,7 +421,7 @@ export class ShipSound {
         for (const s of this.shatters) {
             const module = this.design === null ? undefined : moduleCentredAt(this.design, s.x, s.y);
             if (module !== undefined) this.shatteredModules.add(module.index);
-            if (!live || !parts.shatter) continue;
+            if (!live || !parts.damage) continue;
             const at = now + (speed > 0 ? Math.max(0, (s.time - view.dt - from) / speed) : 0);
             hear(this.lastMic, s.x, s.y, Math.min(1.3, 1.2 * blowLoudness(s.energy)), this.heard);
             if (this.heard.gain > INAUDIBLE) this.shattered(module?.stats.mass ?? 100, this.heard, at);
@@ -431,7 +431,7 @@ export class ShipSound {
         // A piece come off: heard from where it was on the hull as it was.
         if (this.design !== null && this.design !== design) {
             const ripped = severing(this.design, design, this.lastMic, this.ripped, this.shatteredModules);
-            if (live && parts.rip && ripped.loudness > INAUDIBLE) this.rip(ripped, now);
+            if (live && parts.damage && ripped.loudness > INAUDIBLE) this.rip(ripped, now);
         }
         this.design = design;
         Object.assign(this.lastMic, mic);
@@ -470,11 +470,10 @@ export class ShipSound {
                 if (sort === "rail" && parts.weapons) this.rail(gun!, e.energy, this.heard, at);
                 else if (sort === "gun" && parts.weapons) this.shot(gun, e.energy, this.heard, at);
                 if (gun !== undefined && parts.weapons && (sort === "rail" || sort === "gun")) this.reloading(gun, sort === "rail", e.time);
-            } else if (e.source === "impact" && parts.impact)
-                this.impact(e.energy, e.energy > 0 ? e.through / e.energy : 0, this.heard, at);
-            else if (e.source === "exit" && parts.penetration) this.penetration(e.energy, this.heard, at);
-            else if (e.source === "crash" && parts.crash) this.crash(e.energy, e.speed, this.heard, at);
-            else if (e.source === "bump" && parts.bump) this.bump(e.energy, this.heard, at);
+            } else if (e.source === "impact" && parts.hits) this.impact(e.energy, e.energy > 0 ? e.through / e.energy : 0, this.heard, at);
+            else if (e.source === "exit" && parts.hits) this.penetration(e.energy, this.heard, at);
+            else if (e.source === "crash" && parts.hits) this.crash(e.energy, e.speed, this.heard, at);
+            else if (e.source === "bump" && parts.hits) this.bump(e.energy, this.heard, at);
         }
         this.eventCount = 0;
         this.reloaded(live, view.time, from, speed, now);
@@ -483,10 +482,10 @@ export class ShipSound {
         if (live && parts.engines && engines.lit > INAUDIBLE) this.valve(engines.lit, engines.litPan, engines.litCutoff, now, true);
         if (live && parts.engines && engines.out > INAUDIBLE) this.valve(engines.out, engines.outPan, engines.outCutoff, now, false);
         const changes = hullChangesOf(ship, mic, this.integrity, dt, this.changes);
-        if (live && parts.destroyed && changes.destroyed.loudness > INAUDIBLE) this.groan(changes.destroyed, now);
-        if (live && parts.battered && changes.battered.loudness > INAUDIBLE) this.buckle(changes.battered, now);
+        if (live && parts.damage && changes.destroyed.loudness > INAUDIBLE) this.groan(changes.destroyed, now);
+        if (live && parts.damage && changes.battered.loudness > INAUDIBLE) this.buckle(changes.battered, now);
         const crawled = crawling(ship, mic, this.robots, this.heard);
-        if (live && parts.crawl && crawled > 0) this.footfalls(crawled, now, speed > 0 ? dt / speed : 0);
+        if (live && parts.damage && crawled > 0) this.footfalls(crawled, now, speed > 0 ? dt / speed : 0);
 
         if (!live) {
             this.silence();
@@ -507,7 +506,7 @@ export class ShipSound {
 
         // A plume on the hull: its power roars on the plate as the engines making it would, and adds as theirs do.
         const plumePower = dt > 0 ? plumeEnergy / dt : 0;
-        if (plumeEnergy > 0 && parts.burn) hear(mic, plumeX / plumeEnergy, plumeY / plumeEnergy, plumeLoudness(plumePower), this.heard);
+        if (plumeEnergy > 0 && parts.hits) hear(mic, plumeX / plumeEnergy, plumeY / plumeEnergy, plumeLoudness(plumePower), this.heard);
         else this.heard.gain = 0;
         const blast = decade(plumePower, 1e5, 1e8);
         this.burn(this.blast!, this.heard.gain, blast, this.heard.pan, this.heard.cutoff);
@@ -519,19 +518,19 @@ export class ShipSound {
         else this.heard.gain = 0;
         this.follow(
             this.sizzle!,
-            parts.beamHit ? 0.35 * this.heard.gain * (1 - lanceShare) : 0,
+            parts.hits ? 0.35 * this.heard.gain * (1 - lanceShare) : 0,
             this.heard.pan,
             Math.max(2000, this.heard.cutoff),
             0.02,
         );
         // Heated in pulses, with the ripple of what powers the beam, the plate buzzes.
-        const beamOn = parts.beamHit ? this.heard.gain * (1 - lanceShare) : 0;
+        const beamOn = parts.hits ? this.heard.gain * (1 - lanceShare) : 0;
         this.buzzTone!.frequency.setTargetAtTime(200 + 40 * decade(power, 1e3, 1e9), t, 0.2);
         this.follow(this.buzz!, 0.25 * beamOn, this.heard.pan, Math.min(900, Math.max(300, this.heard.cutoff)), 0.02);
         this.follow(this.spatter!, 1.2 * beamOn, this.heard.pan, Math.max(1500, Math.min(this.heard.cutoff, 6000)), 0.02);
         this.follow(
             this.scorch!,
-            parts.lanceHit ? 0.5 * this.heard.gain * lanceShare : 0,
+            parts.hits ? 0.5 * this.heard.gain * lanceShare : 0,
             this.heard.pan,
             Math.min(1500, this.heard.cutoff),
             0.02,
@@ -540,12 +539,12 @@ export class ShipSound {
         const vent = venting(ship, mic, this.venting);
         // A 5 mm hole hisses about 6 kHz, a 40 cm one under 1 kHz.
         const hiss = vent.width > 0 ? 6000 * Math.sqrt(0.005 / Math.max(0.005, vent.width)) : 4000;
-        this.follow(this.vent!, parts.leak ? 0.2 * Math.min(3, vent.gain) : 0, vent.pan, Math.min(hiss, vent.cutoff), FOLLOW);
+        this.follow(this.vent!, parts.damage ? 0.2 * Math.min(3, vent.gain) : 0, vent.pan, Math.min(hiss, vent.cutoff), FOLLOW);
 
         const mending = changes.mending;
-        this.follow(this.weld!, parts.mend ? 0.12 * mending.gain : 0, mending.pan, Math.min(mending.cutoff, 5000), 0.1);
+        this.follow(this.weld!, parts.damage ? 0.12 * mending.gain : 0, mending.pan, Math.min(mending.cutoff, 5000), 0.1);
         const pads = padding(ship, mic, this.heard);
-        this.follow(this.padHum!, parts.pad ? 0.1 * Math.min(1.5, pads.gain) : 0, pads.pan, Math.min(pads.cutoff, 2400), 0.1);
+        this.follow(this.padHum!, parts.damage ? 0.1 * Math.min(1.5, pads.gain) : 0, pads.pan, Math.min(pads.cutoff, 2400), 0.1);
         this.padTone!.frequency.setTargetAtTime(55 + 25 * Math.min(1, pads.gain), t, 0.3);
 
         // A rail gun's bank, or a beam's or lance's capacitor: rising as it fills, for as long as it takes, only while it charges.

@@ -31,30 +31,12 @@ import {
     type ShipView,
 } from "../sim/index.js";
 
-/**
- * Each sound, to be turned on and off on its own: a stop-gap while each is
- * being got right, to go once they all are. `ready` false for one the
- * simulation does not yet say enough to make.
- */
+/** Each kind of sound, to be turned on and off on its own. */
 export const SOUND_PARTS = [
-    { part: "engines", group: "Engines", label: "Their roar, and valves as they light or shut", ready: true },
-    { part: "weapons", group: "Firing", label: "Weapons firing", ready: true },
-    { part: "impact", group: "Hits", label: "Impact: a round or fragment striking a plate", ready: true },
-    { part: "penetration", group: "Hits", label: "Penetration: a round tearing out through a plate", ready: true },
-    { part: "beamHit", group: "Hits", label: "Beam on the hull: sizzle and buzz", ready: true },
-    { part: "lanceHit", group: "Hits", label: "Plasma lance on the hull: roar", ready: true },
-    { part: "burn", group: "Hits", label: "Plume on the hull: roar", ready: true },
-    { part: "destroyed", group: "Damage", label: "Module destroyed", ready: true },
-    { part: "shatter", group: "Damage", label: "Module shattered: blown apart", ready: true },
-    { part: "battered", group: "Damage", label: "Module heavily damaged: down past a quarter", ready: true },
-    { part: "creak", group: "Damage", label: "Welds creaking under load (the sim does not log it yet)", ready: false },
-    { part: "rip", group: "Damage", label: "Ripping: a piece severed", ready: true },
-    { part: "leak", group: "Damage", label: "Leaks: fuel venting", ready: true },
-    { part: "crawl", group: "Repairs", label: "Robots crawling over the hull", ready: true },
-    { part: "mend", group: "Repairs", label: "Robots mending or fitting a module", ready: true },
-    { part: "pad", group: "Repairs", label: "Pads' fields working on a fighter", ready: true },
-    { part: "crash", group: "Contacts", label: "Crash: hulls meeting hard", ready: true },
-    { part: "bump", group: "Contacts", label: "Bump: hulls touching gently, as docking or a nudge", ready: true },
+    { part: "engines", label: "Engines" },
+    { part: "weapons", label: "Firing" },
+    { part: "hits", label: "Hits" },
+    { part: "damage", label: "Damage" },
 ] as const;
 
 export type SoundPart = (typeof SOUND_PARTS)[number]["part"];
