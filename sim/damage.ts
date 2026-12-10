@@ -1707,6 +1707,12 @@ export const IMPACT_EXIT = 5;
  */
 export const IMPACT_PLUME = 6;
 /**
+ * A module shattered: logged at its centre on the body it was blown out of,
+ * with the energy of the blow that did it. For what is heard on that hull, not
+ * drawn, since its debris already is.
+ */
+export const IMPACT_SHATTER = 7;
+/**
  * A weld loaded hard by a blow that held, logged at the weld. Its `energy` is
  * not joules but the share of what would have torn the weld, from
  * `STRAIN_LEAST` to 1. Heard, not drawn.
