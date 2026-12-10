@@ -12,7 +12,7 @@
  * Presentation only: nothing here may change what happens.
  */
 
-import { type Bodies, type GunStats, type ImpactLog, type ShipDesign, type ShipView, type Snapshot } from "../sim/index.js";
+import { IMPACT_EXIT, type Bodies, type GunStats, type ImpactLog, type ShipDesign, type ShipView, type Snapshot } from "../sim/index.js";
 import {
     blowLoudness,
     blowPitch,
@@ -121,6 +121,8 @@ interface Event {
     loudest: number;
     /** For a shot, the turret it came from, or -1 for none known. */
     turret: number;
+    /** For a round striking, the energy of the strikes it went on through: a plate punched, not stopped. */
+    through: number;
 }
 
 /** A looping noise source into a filter, a gain and a panner: one continuous sound. */
@@ -333,15 +335,19 @@ export class ShipSound {
             }
             if (e === undefined) {
                 if (this.eventCount >= MOST_EVENTS) continue;
-                e = this.events[this.eventCount++] ??= { source, energy: 0, x: 0, y: 0, speed: 0, time: 0, loudest: 0, turret };
+                e = this.events[this.eventCount++] ??= { source, energy: 0, x: 0, y: 0, speed: 0, time: 0, loudest: 0, turret, through: 0 };
                 e.source = source;
                 e.turret = turret;
                 e.energy = 0;
+                e.through = 0;
                 e.loudest = 0;
                 e.speed = 0;
                 e.time = time;
             }
             e.energy += energy;
+            // A round's faces are logged in the order it met them: one that comes straight out went through.
+            if (source === "impact" && i + 1 < log.count && log.kind[i + 1] === IMPACT_EXIT && log.body[i + 1] === log.body[i])
+                e.through += energy;
             e.speed = Math.max(e.speed, log.speed[i]!);
             // Heard from where the most of it landed.
             if (energy >= e.loudest) {
@@ -423,7 +429,8 @@ export class ShipSound {
                 if (sort === "rail" && parts.weapons) this.rail(gun!, e.energy, this.heard, at);
                 else if (sort === "gun" && parts.weapons) this.shot(gun, e.energy, this.heard, at);
                 if (gun !== undefined && parts.weapons && (sort === "rail" || sort === "gun")) this.reloading(gun, sort === "rail", e.time);
-            } else if (e.source === "impact" && parts.impact) this.impact(e.energy, this.heard, at);
+            } else if (e.source === "impact" && parts.impact)
+                this.impact(e.energy, e.energy > 0 ? e.through / e.energy : 0, this.heard, at);
             else if (e.source === "exit" && parts.penetration) this.penetration(e.energy, this.heard, at);
             else if (e.source === "crash" && parts.crash) this.crash(e.energy, e.speed, this.heard, at);
             else if (e.source === "bump" && parts.bump) this.bump(e.energy, this.heard, at);
@@ -1028,16 +1035,24 @@ export class ShipSound {
         source.stop(at + decay + 0.05);
     }
 
-    /** Something solid striking a plate: the clang of the plate, the thud through the frame, the click of contact. */
-    private impact(energy: number, heard: Heard, at: number): void {
+    /**
+     * A round or fragment striking: the crack of the blow and the thud of the
+     * plate and frame taking it. A welded plate is damped, so only a heavy blow
+     * that stops rings it, and briefly; the long ring is the whole hull's. One
+     * that punches `through` (a share, 0 to 1) spends itself tearing the plate
+     * instead: a sharper crack, less thud. A small one is a tick.
+     */
+    private impact(energy: number, through: number, heard: Heard, at: number): void {
         const d = decade(energy, 1e3, 1e8);
-        const ring = 0.25 + 0.9 * d;
-        const into = this.voice(heard, at, ring + 0.3);
+        const heavy = Math.max(0, (d - 0.3) / 0.7);
+        const stopped = 1 - through;
+        const into = this.voice(heard, at, 0.6);
         if (into === null) return;
         const g = heard.gain;
-        this.ring(into, at, g, blowPitch(energy), ring);
-        this.thump(into, at, g, 0.1 + 0.3 * d, 180, 45 + 40 * (1 - d));
-        this.burst(into, at, 0.4 * g, 0.01, "bandpass", 2500, 1);
+        this.burst(into, at, (0.9 + 0.3 * through) * g, 0.004 + 0.01 * d, "bandpass", 3500 - 1500 * d, 0.8);
+        this.thump(into, at, (0.2 + 0.8 * d) * (0.4 + 0.6 * stopped) * g, 0.04 + 0.2 * d, 160, 40 + 40 * (1 - d));
+        this.burst(into, at, 0.5 * d * stopped * g, 0.03 + 0.12 * d, "lowpass", 500, 0.7, true);
+        if (heavy > 0) this.ring(into, at, 0.35 * heavy * (0.2 + 0.8 * stopped) * g, blowPitch(energy), 0.05 + 0.3 * heavy);
     }
 
     /** A round tearing out through a plate: the crack of it giving, the shriek and crunch of torn metal. */
