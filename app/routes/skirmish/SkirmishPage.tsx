@@ -1031,7 +1031,11 @@ export function SkirmishPage() {
         // `watching` is still the old value here, so the new one is passed on.
         if (watching) view?.setRunning(false);
         else if (latest !== null) watch(latest, skirmishes.skirmish, true);
-        else view?.setRunning(true);
+        else if (view !== null) {
+            // The enemy as it stands, shown paused, set going: your ships picked out as it is.
+            view.setRunning(true);
+            if (view.picked.length === 0 && battle.current !== null) view.offer(sideShips(battle.current.ships, 0));
+        }
     };
     // What the offer changes: by measured impact once that is done, by the search's trends till then.
     const offered = ((): { changes: readonly RankedChange[]; folded: readonly RankedChange[] | null } | null => {
