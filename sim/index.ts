@@ -577,6 +577,7 @@ export {
     IMPACT_COLLISION,
     IMPACT_MUZZLE,
     IMPACT_EXIT,
+    IMPACT_PLUME,
     IMPACT_ROUND,
     IMPACT_STRAIN,
     ImpactLog,
