@@ -270,14 +270,3 @@ export function tally(battle: Battle, sides: number): SideTally[] {
     }
     return out;
 }
-
-/**
- * The side left able to fight once no other is, -1 when none is, or null while
- * two or more still are. Armed, not merely under control: two sides with nothing left
- * to shoot with would otherwise drift for ever without deciding anything.
- */
-export function winner(sides: readonly SideTally[]): number | null {
-    const standing = sides.filter((side) => side.armed > 0);
-    if (standing.length > 1) return null;
-    return standing[0]?.team ?? -1;
-}
