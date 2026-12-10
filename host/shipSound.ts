@@ -854,7 +854,8 @@ export class ShipSound {
         this.sweep(into, at, 0.5 * g, 0.06, 2000 + 4000 * fast, 150, 0.04, "sawtooth");
         // The round slamming out and the rails kicking back in their mount.
         this.burst(into, at, (1 + 0.6 * size) * g, 0.03 + 0.1 * size, "lowpass", 4000, 0.5);
-        this.burst(into, at, (0.8 + 0.8 * size) * g, 0.08 + 0.25 * size, "lowpass", 1500, 0.5);
+        // Most of its body in the middle, where every speaker plays it.
+        this.burst(into, at, (1.2 + 1.2 * size) * g, 0.08 + 0.25 * size, "bandpass", 1000, 0.6);
         this.burst(into, at, 1.4 * size * g, 0.1 + 0.35 * size, "lowpass", 160, 0.7, true);
         this.ring(into, at, 0.1 * g, blowPitch(energy), 0.1 + 0.2 * size);
     }
