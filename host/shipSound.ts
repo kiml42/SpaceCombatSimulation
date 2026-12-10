@@ -219,6 +219,10 @@ export class ShipSound {
     private readonly robots: number[] = [];
     /** Metres the robots have crawled since their last footfall. */
     private stride = 0;
+    /** The power of the ship's beams last frame, and where they left it; -1 for not yet known. */
+    private beamPower = -1;
+    private beamX = 0;
+    private beamY = 0;
     /** The design the microphone was on last frame, and where on it, to hear what comes off it. */
     private design: ShipDesign | null = null;
     private readonly lastMic: Microphone = { x: 0, y: 0, rightX: 1, rightY: 0, span: 1 };
@@ -513,7 +517,7 @@ export class ShipSound {
         this.chargeTone!.frequency.setTargetAtTime(pitch, t, FOLLOW);
         this.follow(this.charge!, 0.005 * charge.gain, charge.pan, Math.max(1.2 * pitch, Math.min(charge.cutoff, 2 * pitch)), FOLLOW);
 
-        this.firing(view, ship, mic, t);
+        this.firing(view, ship, mic, t, live, now);
     }
 
     /** A continuous sound set to follow: how loud, where, how bright. */
@@ -530,6 +534,7 @@ export class ShipSound {
         this.integrity.clear();
         this.robots.length = 0;
         this.stride = 0;
+        this.beamPower = -1;
     }
 
     /** The share of the beams ending on `ship` that are plasma lances', by power. */
@@ -549,7 +554,7 @@ export class ShipSound {
     }
 
     /** The ship's own beams and lances going out: the hum of what powers a beam, a lance's jet, heard where they leave. */
-    private firing(view: Snapshot, ship: ShipView, mic: Microphone, t: number): void {
+    private firing(view: Snapshot, ship: ShipView, mic: Microphone, t: number, live: boolean, now: number): void {
         let beam = 0;
         let bx = 0;
         let by = 0;
@@ -578,7 +583,23 @@ export class ShipSound {
             }
         }
         const parts = this.parts;
-        if (beam > 0 && parts.beam) hear(mic, bx / beam, by / beam, beamLoudness(beam), this.heard);
+        if (beam > 0) {
+            bx /= beam;
+            by /= beam;
+        }
+        // A beam locks on until it is done, so a step in the power is one switched on or off.
+        const step = beam - this.beamPower;
+        if (live && parts.beam && this.beamPower >= 0 && Math.abs(step) > 0.01 * Math.max(beam, this.beamPower)) {
+            const on = step > 0;
+            hear(mic, on ? bx : this.beamX, on ? by : this.beamY, beamLoudness(Math.abs(step)), this.heard);
+            this.switched(Math.abs(step), on, this.heard, now);
+        }
+        this.beamPower = beam;
+        if (beam > 0) {
+            this.beamX = bx;
+            this.beamY = by;
+        }
+        if (beam > 0 && parts.beam) hear(mic, bx, by, beamLoudness(beam), this.heard);
         else this.heard.gain = 0;
         this.follow(this.hum!, 0.25 * this.heard.gain, this.heard.pan, Math.min(this.heard.cutoff, 1800), 0.015);
         this.humTone!.frequency.setTargetAtTime(100 + 20 * decade(beam, 1e3, 1e9), t, 0.2);
@@ -862,6 +883,26 @@ export class ShipSound {
         osc.connect(envelope).connect(into);
         osc.start(at);
         osc.stop(at + decay + 0.05);
+    }
+
+    /**
+     * A beam's power switched on or off: the click of the switch, and on, the
+     * thump of the surge shaking its mountings. More power is lower and louder.
+     */
+    private switched(power: number, on: boolean, heard: Heard, at: number): void {
+        const size = decade(power, 1e6, 1e8);
+        const into = this.voice(heard, at, 0.4);
+        if (into === null) return;
+        const g = heard.gain;
+        const pitch = 3000 * 2 ** (-2 * size);
+        if (on) {
+            this.burst(into, at, (0.3 + 0.5 * size) * g, 0.006 + 0.02 * size, "bandpass", pitch, 5);
+            this.thump(into, at + 0.004, (0.2 + 0.6 * size) * g, 0.06 + 0.2 * size, 140 - 60 * size, 45);
+            this.burst(into, at + 0.004, 0.4 * size * g, 0.05 + 0.15 * size, "lowpass", 200, 0.7, true);
+        } else {
+            this.burst(into, at, (0.3 + 0.4 * size) * g, 0.006 + 0.015 * size, "bandpass", 1.2 * pitch, 5);
+            this.thump(into, at + 0.004, 0.3 * size * g, 0.04 + 0.08 * size, 110 - 40 * size, 45);
+        }
     }
 
     /**
