@@ -38,7 +38,7 @@ export const SOUND_PARTS = [
     { part: "weapons", label: "Firing" },
     { part: "hits", label: "Hits" },
     { part: "damage", label: "Damage" },
-    // Repairs, and hulls touching.
+    // Robots' footfalls, pads, and hulls touching.
     { part: "other", label: "Other" },
 ] as const;
 
