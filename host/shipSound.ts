@@ -488,9 +488,16 @@ export class ShipSound {
 
         // Rising with the bank as it fills, for as long as it takes, and only while it charges.
         const charging = railCharging(ship, mic, this.charging);
-        const pitch = 300 + (2500 + 2000 * charging.fast) * charging.fill ** 1.5;
+        // Six octaves, ending at the top of hearing and beyond for a fast round.
+        const pitch = 300 * 2 ** ((5.5 + 0.7 * charging.fast) * charging.fill);
         this.chargeTone!.frequency.setTargetAtTime(pitch, t, FOLLOW);
-        this.follow(this.charge!, parts.rail ? 0.008 * charging.gain : 0, charging.pan, Math.min(charging.cutoff, 2 * pitch), FOLLOW);
+        this.follow(
+            this.charge!,
+            parts.rail ? 0.005 * charging.gain : 0,
+            charging.pan,
+            Math.max(1.2 * pitch, Math.min(charging.cutoff, 2 * pitch)),
+            FOLLOW,
+        );
 
         this.firing(view, ship, mic, t);
     }
@@ -881,7 +888,8 @@ export class ShipSound {
         this.sweep(into, at, 0.5 * g, 0.06, 2000 + 4000 * fast, 150, 0.04, "sawtooth");
         // The round slamming out and the rails kicking back in their mount.
         this.burst(into, at, (1 + 0.6 * size) * g, 0.03 + 0.1 * size, "lowpass", 4000, 0.5);
-        this.burst(into, at, size * g, 0.08 + 0.25 * size, "lowpass", 160, 0.7, true);
+        this.burst(into, at, (0.8 + 0.8 * size) * g, 0.08 + 0.25 * size, "lowpass", 1500, 0.5);
+        this.burst(into, at, 1.4 * size * g, 0.1 + 0.35 * size, "lowpass", 160, 0.7, true);
         this.ring(into, at, 0.1 * g, blowPitch(energy), 0.1 + 0.2 * size);
     }
 
