@@ -39,6 +39,17 @@ const Bar = styled.div`
         align-items: center;
         color: var(--colour-muted);
     }
+
+    @media (width <= 800px), (height <= 500px) {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding: 0.4rem 0.6rem;
+        white-space: nowrap;
+
+        > * {
+            flex-shrink: 0;
+        }
+    }
 `;
 
 const Warn = styled.span`
@@ -52,6 +63,10 @@ const Queue = styled.ol`
     margin: 0;
     padding: 0;
     list-style-position: inside;
+
+    @media (width <= 800px), (height <= 500px) {
+        flex-wrap: nowrap;
+    }
 `;
 
 const VERBS: readonly { readonly verb: Verb; readonly label: string; readonly title: string }[] = [
