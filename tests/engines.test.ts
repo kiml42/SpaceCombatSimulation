@@ -230,11 +230,12 @@ describe("allocation", () => {
         expect(checked).toBeGreaterThan(100);
         // Redistribution is a heuristic, so it can fall short of a demand that is
         // strictly achievable. What matters is that it is close nearly always and
-        // never wild: measured at a mean of 0.016% and a worst case of 5.4% over
-        // randomised — near-adversarial — geometry. Thresholds sit above those with
-        // headroom, so this catches a regression rather than tracking noise.
+        // never wild: measured at a mean of 0.056% and a worst case of 13.6% over
+        // randomised — near-adversarial — geometry, the worst up from 5.9% since a
+        // push off course costs more than one short (`ACROSS_COST`). Thresholds sit
+        // above those with headroom, so this catches a regression rather than tracking noise.
         expect(total / checked).toBeLessThan(0.002);
-        expect(worst).toBeLessThan(0.1);
+        expect(worst).toBeLessThan(0.2);
     });
 
     it("saturates gracefully rather than exploding", () => {

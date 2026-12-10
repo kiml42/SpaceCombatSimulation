@@ -488,7 +488,15 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     const brakeSense = error >= 0 ? -1 : 1;
     let brakeTorque = layout.maxTorque(brakeSense, arm);
     if (spin === 0 && brakeTorque > 0 && (localFx !== 0 || localFy !== 0)) {
-        layout.allocate(localFx, localFy, brakeSense * brakeTorque, ships.throttles[i]!, ships.allocation, approach.offAxisCost);
+        layout.allocate(
+            localFx,
+            localFy,
+            brakeSense * brakeTorque,
+            ships.throttles[i]!,
+            ships.allocation,
+            approach.offAxisCost,
+            approach.acrossCost,
+        );
         brakeTorque = clamp(brakeSense * ships.allocation.torque, TURN_SHARE * brakeTorque, brakeTorque);
     }
     const maxAlpha = inertia > 0 ? brakeTorque / inertia : 0;
@@ -536,7 +544,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     // Past the clamp, so a spin it cannot stop still holds back the push that feeds it.
     demandTorque += spinCheck(layout, bodies.angularVel[b]!, approach.spinResist, arm);
     const throttles = ships.throttles[i]!;
-    layout.allocate(demandFx, demandFy, demandTorque, throttles, ships.allocation, approach.offAxisCost);
+    layout.allocate(demandFx, demandFy, demandTorque, throttles, ships.allocation, approach.offAxisCost, approach.acrossCost);
     // Asked for more force than it has, the allocator can give up the turn for
     // it, and a lopsided layout can even turn the wrong way. So ask for less:
     // hurrying, until it gets most of its turn; otherwise only while a turn worth
@@ -557,7 +565,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
         }
         demandFx *= 0.5;
         demandFy *= 0.5;
-        layout.allocate(demandFx, demandFy, demandTorque, throttles, ships.allocation, approach.offAxisCost);
+        layout.allocate(demandFx, demandFy, demandTorque, throttles, ships.allocation, approach.offAxisCost, approach.acrossCost);
     }
 
     if (firing === 0) {
