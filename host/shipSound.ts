@@ -472,8 +472,8 @@ export class ShipSound {
         this.follow(this.padHum!, parts.pad ? 0.1 * Math.min(1.5, pads.gain) : 0, pads.pan, Math.min(pads.cutoff, 2400), 0.1);
         this.padTone!.frequency.setTargetAtTime(55 + 25 * Math.min(1, pads.gain), t, 0.3);
 
-        // A rail gun's bank or a beam's capacitor: rising as it fills, for as long as it takes, only while it charges.
-        const charge = charging(ship, mic, parts.rail, parts.beam, this.charging);
+        // A rail gun's bank, or a beam's or lance's capacitor: rising as it fills, for as long as it takes, only while it charges.
+        const charge = charging(ship, mic, parts.rail, parts.beam, parts.lance, this.charging);
         // Six octaves, ending at the top of hearing and beyond for a fast round.
         const pitch = 300 * 2 ** ((5.5 + 0.7 * charge.fast) * charge.fill);
         this.chargeTone!.frequency.setTargetAtTime(pitch, t, FOLLOW);
