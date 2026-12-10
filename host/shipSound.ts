@@ -174,6 +174,8 @@ interface Burn {
 export class ShipSound {
     private ctx: AudioContext | null = null;
     private bus: GainNode | null = null;
+    /** As `bus`, but not into the hull's ring: what a blow too small to ring the whole hull is heard through. */
+    private dry: GainNode | null = null;
     private master: GainNode | null = null;
     /** The design's engines at full throttle, as `EngineNoise.full`, that the microphone's gain is set for. */
     private full = 0;
@@ -457,6 +459,8 @@ export class ShipSound {
             this.full = engines.full;
             this.bus!.gain.cancelScheduledValues(t);
             this.bus!.gain.setValueAtTime(FULL_LOUDNESS / engines.full, t);
+            this.dry!.gain.cancelScheduledValues(t);
+            this.dry!.gain.setValueAtTime(FULL_LOUDNESS / engines.full, t);
         }
         const on = parts.engines ? 1 : 0;
         this.burn(this.bigBurn!, on * engines.big, engines.bigSize, engines.pan, engines.cutoff);
@@ -660,6 +664,8 @@ export class ShipSound {
         this.bus = ctx.createGain();
         this.full = 0;
         this.bus.connect(compressor);
+        this.dry = ctx.createGain();
+        this.dry.connect(compressor);
         this.reverb = ctx.createConvolver();
         this.ringRadius = -1;
         const wet = ctx.createGain();
@@ -815,8 +821,8 @@ export class ShipSound {
         this.reverb!.buffer = ring;
     }
 
-    /** Where a one-shot sound goes: through the hull's dulling and to its side. */
-    private voice(heard: Heard, at: number, length: number): AudioNode | null {
+    /** Where a one-shot sound goes: through the hull's dulling and to its side, and `ring` of it into the hull's ring. */
+    private voice(heard: Heard, at: number, length: number, ring = 1): AudioNode | null {
         if (this.voices >= MOST_VOICES) return null;
         const ctx = this.ctx!;
         const dull = ctx.createBiquadFilter();
@@ -824,7 +830,13 @@ export class ShipSound {
         dull.frequency.value = heard.cutoff;
         const pan = ctx.createStereoPanner();
         pan.pan.value = heard.pan;
-        dull.connect(pan).connect(this.bus!);
+        dull.connect(pan);
+        const wet = ctx.createGain();
+        wet.gain.value = ring;
+        pan.connect(wet).connect(this.bus!);
+        const dry = ctx.createGain();
+        dry.gain.value = 1 - ring;
+        pan.connect(dry).connect(this.dry!);
         this.voices++;
         // A silent source whose end says when the voice is done.
         const timer = ctx.createConstantSource();
@@ -836,6 +848,8 @@ export class ShipSound {
             this.voices--;
             dull.disconnect();
             pan.disconnect();
+            wet.disconnect();
+            dry.disconnect();
         };
         return dull;
     }
@@ -1038,21 +1052,26 @@ export class ShipSound {
     /**
      * A round or fragment striking: the crack of the blow and the thud of the
      * plate and frame taking it. A welded plate is damped, so only a heavy blow
-     * that stops rings it, and briefly; the long ring is the whole hull's. One
-     * that punches `through` (a share, 0 to 1) spends itself tearing the plate
-     * instead: a sharper crack, less thud. A small one is a tick.
+     * that stops rings it, and briefly; a small one is a tick that dies where
+     * it lands, too small to ring the whole hull. A heavy one booms and
+     * crunches through the frame. One that punches `through` (a share, 0 to 1)
+     * spends itself tearing the plate instead: a sharper crack, less thud.
      */
     private impact(energy: number, through: number, heard: Heard, at: number): void {
         const d = decade(energy, 1e3, 1e8);
         const heavy = Math.max(0, (d - 0.3) / 0.7);
         const stopped = 1 - through;
-        const into = this.voice(heard, at, 0.6);
+        const into = this.voice(heard, at, 0.8, 0.15 + 0.85 * d * d);
         if (into === null) return;
         const g = heard.gain;
         this.burst(into, at, (0.9 + 0.3 * through) * g, 0.004 + 0.01 * d, "bandpass", 3500 - 1500 * d, 0.8);
-        this.thump(into, at, (0.2 + 0.8 * d) * (0.4 + 0.6 * stopped) * g, 0.04 + 0.2 * d, 160, 40 + 40 * (1 - d));
+        this.thump(into, at, (0.2 + 1.2 * d * d) * (0.4 + 0.6 * stopped) * g, 0.04 + 0.25 * d, 160, 35 + 45 * (1 - d));
         this.burst(into, at, 0.5 * d * stopped * g, 0.03 + 0.12 * d, "lowpass", 500, 0.7, true);
-        if (heavy > 0) this.ring(into, at, 0.35 * heavy * (0.2 + 0.8 * stopped) * g, blowPitch(energy), 0.05 + 0.3 * heavy);
+        if (heavy > 0) {
+            this.burst(into, at, 1.2 * heavy * heavy * (0.5 + 0.5 * stopped) * g, 0.1 + 0.4 * heavy, "lowpass", 150, 0.7, true);
+            this.grit(into, at, 0.7 * heavy * g, 0.04 + 0.2 * heavy);
+            this.ring(into, at, 0.35 * heavy * (0.2 + 0.8 * stopped) * g, blowPitch(energy), 0.05 + 0.3 * heavy);
+        }
     }
 
     /** A round tearing out through a plate: the crack of it giving, the shriek and crunch of torn metal. */
