@@ -549,41 +549,54 @@ export function moduleKey(design: ShipDesign, m: number): number {
 /** Metres a robot crawls for each footfall heard. */
 export const ROBOT_STRIDE = 0.4;
 
+/** Further than this a robot has gone in a frame, metres, and it was put there rather than walked. */
+const FARTHEST_WALK = 5;
+
+/** A robot's foot coming down: when in the frame, as a share of it, which foot, and how it is heard. */
+export interface Footfall extends Heard {
+    when: number;
+    foot: number;
+}
+
 /**
- * Metres crawled by the robots out on the hull since last frame, given where
- * each was in `was`, which is updated, and where it was heard. A `was` of
- * another length, as when one leaves or comes home, counts none.
+ * The footfalls of the robots out on the hull since last frame, into `out`,
+ * whose length says how many: each robot walks a cycle of its own, a foot
+ * down every `ROBOT_STRIDE` it goes, given where each was in `was` and how far
+ * into its stride it was in `walked`, both updated. At most `most` are heard.
+ * A `was` of another length, as when one leaves or comes home, starts every
+ * robot's walk afresh.
  */
-export function crawling(ship: ShipView, mic: Microphone, was: number[], out: Heard): number {
+export function stepping(ship: ShipView, mic: Microphone, was: number[], walked: number[], out: Footfall[], most: number): Footfall[] {
     const robots = ship.robots ?? [];
     const fresh = was.length !== robots.length;
-    out.gain = 0;
-    out.pan = 0;
-    out.cutoff = NEAR_CUTOFF;
-    let metres = 0;
-    let pan = 0;
-    let cutoff = 0;
-    let gain = 0;
-    for (let i = 0; i + 1 < robots.length; i += ROBOT_VIEW_STRIDE) {
+    let n = 0;
+    for (let i = 0, r = 0; i + 1 < robots.length; i += ROBOT_VIEW_STRIDE, r++) {
+        if (fresh) {
+            walked[r] = 0;
+            continue;
+        }
         const x = robots[i]!;
         const y = robots[i + 1]!;
-        if (fresh) continue;
         const moved = Math.sqrt((x - was[i]!) ** 2 + (y - was[i + 1]!) ** 2);
-        if (!(moved > 0)) continue;
-        hear(mic, x, y, 1, heard);
-        metres += moved;
-        gain += moved * heard.gain;
-        pan += moved * heard.pan;
-        cutoff += moved * heard.cutoff;
+        if (!(moved > 0) || moved > FARTHEST_WALK) continue;
+        const before = walked[r] ?? 0;
+        const after = before + moved;
+        for (let k = Math.floor(before / ROBOT_STRIDE) + 1; k * ROBOT_STRIDE <= after && n < most; k++) {
+            hear(mic, x, y, 1, heard);
+            const step = (out[n++] ??= { gain: 0, pan: 0, cutoff: 0, when: 0, foot: 0 });
+            step.gain = heard.gain;
+            step.pan = heard.pan;
+            step.cutoff = heard.cutoff;
+            step.when = (k * ROBOT_STRIDE - before) / moved;
+            step.foot = k % 2;
+        }
+        // Kept within a stride either side of a pair, so it neither grows nor loses which foot is next.
+        walked[r] = after % (2 * ROBOT_STRIDE);
     }
     was.length = robots.length;
     for (let i = 0; i < robots.length; i++) was[i] = robots[i]!;
-    if (metres > 0) {
-        out.gain = gain / metres;
-        out.pan = pan / metres;
-        out.cutoff = cutoff / metres;
-    }
-    return metres;
+    out.length = n;
+    return out;
 }
 
 /** Every pad's field working on the fighter it holds, heard as one hum. */

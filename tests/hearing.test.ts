@@ -34,6 +34,8 @@ import {
     severing,
     SOUND_PARTS,
     sourceOf,
+    stepping,
+    type Footfall,
     strainLoudness,
     type Breaking,
     type EngineNoise,
@@ -331,5 +333,38 @@ describe("a weld straining", () => {
         expect(strainLoudness(0.75)).toBeGreaterThan(strainLoudness(0.5));
         expect(strainLoudness(1)).toBeGreaterThan(strainLoudness(0.75));
         expect(strainLoudness(2)).toBe(strainLoudness(1));
+    });
+});
+
+describe("robots walking", () => {
+    it("put a foot down each stride, alternate feet, at the right moment in the frame", () => {
+        const ship = { ...firstShip(), robots: [0, 0, 0, 1, 1] };
+        const m = microphoneOf(ship, mic());
+        const was: number[] = [];
+        const walked: number[] = [];
+        const out: Footfall[] = [];
+        expect(stepping(ship, m, was, walked, out, 12).length).toBe(0);
+        ship.robots = [1, 0, 0, 1, 1];
+        const steps = stepping(ship, m, was, walked, out, 12).map((s) => ({ when: s.when, foot: s.foot }));
+        expect(steps.length).toBe(2);
+        expect(steps[0]!.when).toBeCloseTo(0.4);
+        expect(steps[1]!.when).toBeCloseTo(0.8);
+        expect(steps[0]!.foot).not.toBe(steps[1]!.foot);
+        // A short step on: the next foot comes down two thirds of the way through it.
+        ship.robots = [1.3, 0, 0, 1, 1];
+        const next = stepping(ship, m, was, walked, out, 12);
+        expect(next.length).toBe(1);
+        expect(next[0]!.when).toBeCloseTo(2 / 3);
+        expect(next[0]!.foot).toBe(steps[0]!.foot);
+    });
+
+    it("are not heard walking when put somewhere rather than walking there", () => {
+        const ship = { ...firstShip(), robots: [0, 0, 0, 1, 1] };
+        const m = microphoneOf(ship, mic());
+        const was: number[] = [];
+        const walked: number[] = [];
+        stepping(ship, m, was, walked, [], 12);
+        ship.robots = [20, 0, 0, 1, 1];
+        expect(stepping(ship, m, was, walked, [], 12).length).toBe(0);
     });
 });
