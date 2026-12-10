@@ -430,6 +430,8 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         turning = false;
         const livery = doc.blueprint.livery;
         withSides(sidesOf([livery]), () => paint(livery !== undefined));
+        // A turn shown spins its arrows, whatever drew it.
+        if (turning) requestFrame();
     };
     const paint = (dressed: boolean): void => {
         if (disposed) return;
@@ -573,7 +575,6 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         lastFrame = now;
         demonstration.step(design, doc.selectedModules(), dt, attackAim);
         render();
-        // A turn shown spins its arrows.
         if (demonstration.running || turning) requestFrame();
         else lastFrame = 0;
     };
