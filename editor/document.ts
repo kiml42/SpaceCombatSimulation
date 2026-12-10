@@ -72,7 +72,7 @@ export interface Derived {
      * through another is how you get it past.
      */
     design: ShipDesign | null;
-    /** Why there is no design, when there is none. */
+    /** Why there is no design, when there is none and that is wrong; null for an empty layout too. */
     underivable: string | null;
     /** Everything wrong with the layout, shown rather than enforced. */
     problems: readonly string[];
@@ -124,6 +124,8 @@ function derive(blueprint: Blueprint): Derived {
         };
     }
     const faulty = faultyModules(faults, modules.length);
+    // Nothing to measure, which is not a fault: its problems say what it needs first.
+    if (modules.length === 0) return { modules, origins, design: null, underivable: null, problems, warnings, faulty };
     try {
         return {
             modules,

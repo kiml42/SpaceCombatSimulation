@@ -392,7 +392,8 @@ export class Demonstration {
         if (elapsed < burst) {
             load[t] = 1 - elapsed / burst;
         } else {
-            load[t] = gun.cycleTime > 0 ? (elapsed - burst) / gun.cycleTime : 1;
+            // Over the whole gap between shots, which a rail gun's charging can stretch past its cycle time.
+            load[t] = min(1, (elapsed - burst) / (cycle - burst));
             reloading[t] = true;
         }
     }

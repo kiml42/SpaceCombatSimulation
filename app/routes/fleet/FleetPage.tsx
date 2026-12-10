@@ -1,5 +1,5 @@
 import { styled } from "@linaria/react";
-import { useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useLibrary } from "~/features/storage/useLibrary";
 import { useSkirmish } from "~/features/skirmish/SkirmishProvider";
@@ -9,6 +9,8 @@ import { ANGLE_SNAP_DEGREES } from "~/editor/fleetCanvas";
 import { centreOf, FleetDocument, type FleetView } from "~/editor/fleetDocument";
 import { addShip, distinctDesign, emptyFleet, refreshDesign } from "~/editor/fleetEdit";
 import { battleRoute, designRoute, handedToFleet } from "~/editor/handoff";
+import { fleetLaunchWarnings, ignoring, type FleetWarning } from "~/editor/warnings";
+import { LaunchDialog } from "~/ui/dialogs/LaunchDialog";
 import { emptyBlueprint, Library, nextName, SHIPS, unusedName } from "~/editor/library";
 import { snap } from "~/editor/edit";
 import type { KeyRow } from "~/host/keyHelp";
@@ -28,10 +30,9 @@ import { SelectionPanel } from "./SelectionPanel";
 import { backBlock, SkirmishBudget, SkirmishCards, SkirmishTitle } from "./SkirmishCard";
 import { Button } from "~/ui/buttons/Button";
 import { useHelp } from "~/features/help/Help";
-import { PauseMenu } from "~/features/menu/PauseMenu";
+import { PauseMenu, type PauseMenuHandle } from "~/features/menu/PauseMenu";
 
 const KEYS: readonly KeyRow[] = [
-    { keys: "Add ship", does: "Add a ship to the fleet" },
     { keys: "Click a ship", does: "Select it" },
     { keys: "Shift-click", does: "Select several" },
     { keys: "Drag a ship", does: "Move it" },
@@ -42,7 +43,7 @@ const KEYS: readonly KeyRow[] = [
     { keys: "F", does: "Fit the fleet in view" },
     { keys: "A", does: "Cycle the arcs drawn" },
     { keys: "Delete or Backspace", does: "Remove what is selected" },
-    { keys: "Escape", does: "Close the Add ship menu, or select nothing" },
+    { keys: "Escape", does: "Close the Add saved ship menu, or select nothing" },
     { keys: "Ctrl+Z, Ctrl+Shift+Z", does: "Undo, redo" },
 ];
 
@@ -236,6 +237,7 @@ export function FleetPage() {
     const [liveryOpen, setLiveryOpen] = useState(false);
     // Whether the next livery change continues the last: a slider dragged is one undo step.
     const gesture = useRef(false);
+    const menu = useRef<PauseMenuHandle>(null);
 
     // A design saved since, here or in another tab, is checked against the fleet's copy again.
     const [checked, setChecked] = useState(ships);
@@ -276,6 +278,43 @@ export function FleetPage() {
     const now: Skirmish | null = skirmish === null ? null : { ...skirmish, player: doc.fleet };
     const view = doc.view;
     const flies = view.faults.length === 0;
+    // Launched with warnings its designs do not ignore only once asked: what is waiting on the answer, and what it asked about.
+    const [launching, setLaunching] = useState<{ readonly to: "simulator" | "skirmish"; readonly asked: readonly string[] } | null>(null);
+    const launchWarnings = () => fleetLaunchWarnings(view.ships, view.designs, doc.fleet.designs);
+    const asking = launching !== null;
+    // An envelope sweep a design: only while the dialog is open, and once a change, not once a render.
+    const fleetDesigns = doc.fleet.designs;
+    const shown = useMemo(() => (asking ? fleetLaunchWarnings(view.ships, view.designs, fleetDesigns) : []), [asking, view, fleetDesigns]);
+    const keyOf = (flagged: FleetWarning): string => `${flagged.design}: ${flagged.warning.text}`;
+    // Built each render, so a launch answered in the dialog takes what was ignored there with it.
+    const launches = {
+        simulator: () => void navigate(battleRoute(doc.fleet)),
+        skirmish: () => {
+            if (now === null) return;
+            skirmishes.setSkirmish(now);
+            void navigate("/skirmish");
+        },
+    };
+    const launch = (to: keyof typeof launches): void => {
+        const live = launchWarnings().filter((flagged) => !flagged.ignored);
+        if (live.length > 0) setLaunching({ to, asked: live.map(keyOf) });
+        else launches[to]();
+    };
+    // Each design's own copy in the fleet keeps what it ignores.
+    const ignoreWarnings = (keys: readonly string[], ignore: boolean): void => {
+        const designs = { ...doc.fleet.designs };
+        const all = shown;
+        for (const name of Object.keys(designs)) {
+            const chosen = all.filter((flagged) => flagged.design === name && keys.includes(keyOf(flagged)));
+            if (chosen.length > 0)
+                designs[name] = ignoring(
+                    designs[name]!,
+                    chosen.map((flagged) => flagged.warning),
+                    ignore,
+                );
+        }
+        apply({ ...doc.fleet, designs });
+    };
     // Kept as it is edited, in the address and as the skirmish under way, so a reload or the skirmish picks up where this left off.
     const remember = useEffectEvent(() => {
         if (now === null) return;
@@ -347,7 +386,8 @@ export function FleetPage() {
     const library = ships.list();
     const entries = fleets.list();
     const name = doc.fleet.name;
-    const taken = (): string[] => entries.map((entry) => entry.name);
+    // Read when called, so a name saved since this render, as by Save and leave, counts.
+    const taken = (): string[] => fleets.list().map((entry) => entry.name);
     const listed = entries.some((entry) => entry.name === name);
     const kept = listed ? fleets.load(name) : null;
     const unsavedChanges = kept === null || JSON.stringify(serialiseFleet(kept)) !== JSON.stringify(serialiseFleet(doc.fleet));
@@ -356,6 +396,7 @@ export function FleetPage() {
         <Main>
             <Bar>
                 <PauseMenu
+                    ref={menu}
                     title="Fleet editor"
                     actions={[
                         ...(skirmish === null
@@ -363,7 +404,7 @@ export function FleetPage() {
                                   {
                                       id: "newFleet",
                                       label: "New fleet",
-                                      onSelect: () => open(emptyFleet(unusedName("New fleet", taken()))),
+                                      onSelect: () => menu.current?.leave(() => open(emptyFleet(unusedName("New fleet", taken())))),
                                   },
                                   {
                                       id: "duplicateFleet",
@@ -441,7 +482,8 @@ export function FleetPage() {
                         value={name}
                         onChange={(event) => {
                             const fleet = fromLibrary(fleets, event.target.value);
-                            if (fleet !== null) open(fleet);
+                            // Left on this fleet, which the list goes on showing, if the player cancels.
+                            if (fleet !== null) menu.current?.leave(() => open(fleet));
                         }}
                     >
                         {!listed && <option value={name}>{`${name} (unsaved)`}</option>}
@@ -468,7 +510,8 @@ export function FleetPage() {
                                 if (answer === null) return;
                                 fleet = { ...fleet, name: answer.trim() || fleet.name };
                             }
-                            open(fleet);
+                            const read = fleet;
+                            menu.current?.leave(() => open(read));
                         });
                     }}
                 />
@@ -502,7 +545,7 @@ export function FleetPage() {
                         onClick={(event) => {
                             event.preventDefault();
                             if (!flies) return window.alert(`Fix the fleet first: ${view.faults[0]}`);
-                            void navigate(battleRoute(doc.fleet));
+                            launch("simulator");
                         }}
                     >
                         Test in Simulator
@@ -521,8 +564,7 @@ export function FleetPage() {
                                 return;
                             }
                             event.preventDefault();
-                            skirmishes.setSkirmish(now);
-                            void navigate("/skirmish");
+                            launch("skirmish");
                         }}
                     >
                         Back to Skirmish
@@ -530,6 +572,23 @@ export function FleetPage() {
                 )}
             </Bar>
             <FleetHelp open={help.open} onClose={help.close} skirmish={skirmish !== null} />
+            <LaunchDialog
+                open={launching !== null}
+                what="this fleet"
+                warnings={
+                    launching === null
+                        ? []
+                        : shown
+                              .filter((flagged) => launching.asked.includes(keyOf(flagged)))
+                              .map((flagged) => ({ key: keyOf(flagged), text: keyOf(flagged), ignored: flagged.ignored }))
+                }
+                onIgnore={ignoreWarnings}
+                onKeepEditing={() => setLaunching(null)}
+                onLaunch={() => {
+                    setLaunching(null);
+                    if (launching !== null) launches[launching.to]();
+                }}
+            />
             <Body>
                 <FleetCanvas
                     doc={doc}

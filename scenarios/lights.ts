@@ -81,7 +81,8 @@ export function roundLight(seed: number, scale = 1): Light {
     const hue = draw.nextRange(0, 6);
     const tint = draw.nextRange(0, MOST_TINT);
     // Drawn whatever the scale, so a scale leaves the rest of the draw as it was.
-    const ambient = MOST_AMBIENT * draw.nextRange(0, 1) ** 2 * scale;
+    const dim = draw.nextRange(0, 1);
+    const ambient = MOST_AMBIENT * dim * dim * scale;
     const brightness = math.min(1, draw.nextRange(LEAST_BRIGHTNESS, 1) * scale);
     return { from, colour: hsvHex(hue, tint, brightness), ambient: math.min(1, ambient) };
 }
@@ -95,7 +96,8 @@ export function startLighting(seed: number): Lighting {
     const from = draw.nextRange(0, math.TAU);
     const hue = draw.nextRange(0, 6);
     const tint = draw.nextRange(0, MOST_TINT);
-    const ambient = MOST_AMBIENT * draw.nextRange(0, 1) ** 2;
+    const dim = draw.nextRange(0, 1);
+    const ambient = MOST_AMBIENT * dim * dim;
     const brightness = draw.nextRange(LEAST_BRIGHTNESS, 1);
     return { from, slant: 1, hue, tint, brightness, ambient: ambient * brightness, ambientHue: hue, ambientTint: tint };
 }

@@ -115,7 +115,7 @@ export function AddShipMenu({ open, onOpen, roster, library, onAdd, onAddFile }:
                 </Button>
             </Pair>
             {open && (
-                <Menu ref={menu} id="addMenu" role="menu" aria-label="Add ship">
+                <Menu ref={menu} id="addMenu" role="menu" aria-label="Add saved ship">
                     {group(
                         "In this fleet",
                         roster.map((line) => [CARRIED + line.name, line.name]),

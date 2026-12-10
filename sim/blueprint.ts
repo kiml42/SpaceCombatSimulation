@@ -466,6 +466,11 @@ export interface Blueprint {
     /** What it is grouped under where ships are chosen, as "Star Wars" or "Stock". Nothing the battle reads. */
     category?: string;
     /**
+     * Warnings the editor was told not to give again, each by its kind, with how bad it was then:
+     * a warning comes back once it is worse than that. Nothing the battle reads.
+     */
+    ignoredWarnings?: Readonly<Record<string, number>>;
+    /**
      * What a craft of this design does when it has no orders. Left out, it
      * fights by `DEFAULT_DOCTRINE`.
      */
@@ -2295,10 +2300,6 @@ function faultsWith(blueprint: Blueprint, crafts: Crafts): BlueprintFault[] {
     }
 
     const faults: BlueprintFault[] = [];
-    if (modules.length === 0) {
-        faults.push({ message: `${blueprint.name}: a ship needs at least one module`, modules: [] });
-    }
-
     if (blueprint.doctrine !== undefined) {
         for (const problem of doctrineValueProblems(blueprint.doctrine))
             faults.push({ message: `${blueprint.name}: ${problem}`, modules: [] });
@@ -2355,12 +2356,12 @@ function faultsWith(blueprint: Blueprint, crafts: Crafts): BlueprintFault[] {
 
     // A ship is flown from a core, so a layout without one is a hull and not a
     // ship. It is the anchor every other rule about how the layout hangs
-    // together is stated against, which is why it is checked before them. A
-    // layout with nothing in it at all is one mistake and is already one
-    // complaint, so it does not earn this one as well. An asteroid is the one
-    // hull that is meant to have none, and its kernel or rock says so.
+    // together is stated against, which is why it is checked before them. An
+    // empty layout is told only this, since its first module had best be one.
+    // An asteroid is the one hull that is meant to have none, and its kernel or
+    // rock says so.
     const asteroid = modules.some((spec) => spec.kind === "kernel" || spec.kind === "rock");
-    if (modules.length > 0 && !asteroid && !modules.some((spec) => spec.kind === "core" && moduleProblem(spec) === null)) {
+    if (!asteroid && !modules.some((spec) => spec.kind === "core" && moduleProblem(spec) === null)) {
         faults.push({
             message:
                 `${blueprint.name}: no core — a ship needs at least one core module to be flown from, ` +

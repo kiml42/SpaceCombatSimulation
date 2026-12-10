@@ -40,7 +40,6 @@ export default defineConfig({
                 plugins: [wyw({ include: ["**/*.{ts,tsx}"] }), storybookTest({ configDir: ".storybook" })],
                 test: {
                     name: "storybook",
-                    setupFiles: [".storybook/vitest.setup.ts"],
                     browser: {
                         enabled: true,
                         headless: true,

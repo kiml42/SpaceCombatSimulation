@@ -149,7 +149,7 @@ describe("blueprintFaults", () => {
     });
 
     it("names none for a complaint about the layout as a whole", () => {
-        expect(blueprintFaults(ship({ modules: [] }))).toEqual([{ message: expect.stringMatching(/at least one module/), modules: [] }]);
+        expect(blueprintFaults(ship({ modules: [] }))).toEqual([{ message: expect.stringMatching(/no core/), modules: [] }]);
     });
 
     it("says the same things blueprintProblems does", () => {
