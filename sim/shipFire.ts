@@ -321,9 +321,10 @@ export function fire(
  * The thrust it burns with is what the engine is actually producing rather
  * than what it is rated at, so an engine that damage has already half killed
  * leaves a shorter, weaker flame — which is also the flame the renderer
- * draws, since `throttleOf` reports the same fraction.
+ * draws, since `throttleOf` reports the same fraction. Given `log`, a flame
+ * burning another body is logged against it.
  */
-export function scorch(ships: Ships, world: World, grid: SpatialGrid, dt: number, credit?: Credit): void {
+export function scorch(ships: Ships, world: World, grid: SpatialGrid, dt: number, credit?: Credit, log?: ImpactLog): void {
     const bodies = world.bodies;
     ships.bodyStore = bodies;
 
@@ -340,7 +341,7 @@ export function scorch(ships: Ships, world: World, grid: SpatialGrid, dt: number
             const force = throttles[t]! * ships.exhaustOf(i, design, bodyIdx, t);
             if (!(force > 0)) continue;
             const layers = ships.pieceLayers(i, bodyIdx, design, design.engines[t]!.module ?? -1);
-            ships.plumes.burn(design, t, force, ships.damage, bodies, bodyIdx, grid, ships.holedHulls, dt, landed, layers, credit, i);
+            ships.plumes.burn(design, t, force, ships.damage, bodies, bodyIdx, grid, ships.holedHulls, dt, landed, layers, credit, i, log);
         }
     }
 }

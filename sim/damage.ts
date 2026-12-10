@@ -1700,6 +1700,12 @@ export const IMPACT_BURST = 3;
 export const IMPACT_MUZZLE = 4;
 /** A round coming out of a hull, or down a step from thick to thin, with what the plate it left took. */
 export const IMPACT_EXIT = 5;
+/**
+ * An engine's plume burning another body, logged against the body burnt with
+ * what it took in the step: for what is heard on that hull, not drawn, since
+ * the flame already is.
+ */
+export const IMPACT_PLUME = 6;
 
 /**
  * Resolving a step's impacts: what each hit does, and a log of them to draw.
