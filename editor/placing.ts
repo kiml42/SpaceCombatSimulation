@@ -104,7 +104,7 @@ export function sizedLike(spec: ModuleSpec, modules: readonly ModuleSpec[]): Mod
  * `free` leaves the hull out, as Alt does.
  */
 export function arriveAt(arrived: Arrival, x: number, y: number, reach: number, within: number, step: number, free = false): Blueprint {
-    const spot = (free ? null : hullSpot(arrived.others, arrived.spec, x, y, reach, within, step)) ?? under(arrived.spec, x, y, step);
+    const spot = (free ? null : hullSpot(arrived.others, arrived.spec, x, y, { reach, within, step })) ?? under(arrived.spec, x, y, step);
     return movedTo(arrived.blueprint, arrived.origin, arrived.spec, spot) ?? arrived.blueprint;
 }
 
@@ -155,6 +155,6 @@ export function arriveOnHull(arrived: Arrival, within: number, step: number): Bl
                 : { x: midX, y: minY };
     // Anywhere on the ship will do, the nearest face to where its kind goes first.
     const reach = maxX - minX + maxY - minY;
-    const spot = hullSpot(others, spec, target.x, target.y, reach, within, step);
+    const spot = hullSpot(others, spec, target.x, target.y, { reach, within, step });
     return spot === null ? null : movedTo(arrived.blueprint, arrived.origin, spec, spot);
 }

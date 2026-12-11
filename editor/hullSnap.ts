@@ -82,38 +82,56 @@ interface Face {
     half: number;
 }
 
+/** How a module lands on the hull. */
+export interface HullSnapping {
+    /** How far from the hull, metres beyond the module's own size, it still snaps onto it. */
+    readonly reach: number;
+    /** How far from lining up with an end, a corner or the middle of a face it still lines up, metres. */
+    readonly within: number;
+    /** The grid its position lands on along a face where it lines up with nothing, metres; 0 for none. */
+    readonly step?: number;
+    /**
+     * Keep the way it faces wherever one of its sides lies flat against the
+     * face and it fits there, as for a module already placed: it turns only
+     * where it would not. Without, anything with a facing faces out.
+     */
+    readonly keepFacing?: boolean;
+}
+
 /**
  * Where `spec` goes on the hull made of `others`, wanting the middle of its
- * block (`blockCentre`) at `tx, ty`, or null where no face is within `reach` metres of its size.
+ * block (`blockCentre`) at `tx, ty`, or null where no face is within reach.
  *
  * The nearest face that takes it without an overlap wins. Along that face it
  * slides to wherever the target is, keeping at least half of its own side in
- * contact, and lines up with either end of the face, or its middle, within
- * `within` metres. Elsewhere along it the module's position lands on a
- * multiple of `step` metres along the face, as a drag on the grid does.
+ * contact, and stops against an end of the face, its middle, or another face
+ * across its way — into a corner — within reach of one. Elsewhere along it
+ * the module's position lands on the grid along the face.
  */
-export function hullSpot(
-    others: readonly ModuleSpec[],
-    spec: ModuleSpec,
-    tx: number,
-    ty: number,
-    reach: number,
-    within: number,
-    step = 0,
-): HullSpot | null {
+export function hullSpot(others: readonly ModuleSpec[], spec: ModuleSpec, tx: number, ty: number, snapping: HullSnapping): HullSpot | null {
     const own = facesOf(spec);
     if (own.faces.length === 0) return null;
-    const near = reach + own.radius;
-    const edges = edgesNear(others, tx, ty, near);
+    const edges = edgesNear(others, tx, ty, snapping.reach + own.radius);
+    const outlines = others.map((other) => {
+        const outline: number[] = [];
+        moduleOutline(other, outline);
+        return outline;
+    });
     const current = spec.angle ?? 0;
     for (const edge of edges) {
         const wanted = atan2(-edge.ny, -edge.nx);
-        // The faces that could lie on this edge, least turning first.
-        const options = own.faces
-            .map((face) => ({ face, angle: halfTurnPositive(normalizeAngle(wanted - face.normal)) }))
-            .sort((a, b) => abs(normalizeAngle(a.angle - current)) - abs(normalizeAngle(b.angle - current)));
+        const turned = (face: Face): number => halfTurnPositive(normalizeAngle(wanted - face.normal));
+        // As it is, where a side lies flat on the face; then the faces it may go on by, least turning first.
+        const kept =
+            snapping.keepFacing === true ? own.faces.filter((face) => abs(normalizeAngle(turned(face) - current)) < KEEP_TOLERANCE) : [];
+        const options = [
+            ...kept.map((face) => ({ face, angle: current })),
+            ...own.onto
+                .map((face) => ({ face, angle: turned(face) }))
+                .sort((a, b) => abs(normalizeAngle(a.angle - current)) - abs(normalizeAngle(b.angle - current))),
+        ];
         for (const { face, angle } of options) {
-            for (const spot of onEdge(edge, face, own.cx, own.cy, angle, tx, ty, within, step)) {
+            for (const spot of onEdge(edge, face, spec, own.cx, own.cy, angle, tx, ty, outlines, snapping)) {
                 const placed: ModuleSpec = { ...spec, x: spot.x, y: spot.y, angle };
                 if (!overlapsAny(placed, others)) return spot;
             }
@@ -122,6 +140,9 @@ export function hullSpot(
     return null;
 }
 
+/** How far off square to a face, radians, a module may be and still be kept the way it faces. */
+const KEEP_TOLERANCE = 1e-6;
+
 /** An angle with a half turn written as +180°, as a facing is typed, rather than -180°. */
 export function halfTurnPositive(angle: number): number {
     return angle <= 1e-12 - PI ? PI : angle;
@@ -129,19 +150,20 @@ export function halfTurnPositive(angle: number): number {
 
 /**
  * The module placed with `face` against `edge`, slid along it towards the
- * target; then, where that does not fit, flush with either end of the edge or
- * on its middle, nearest the target first.
+ * target; then, where that does not fit, against an end of the edge, on its
+ * middle, or against whatever crosses its way along it, nearest the target first.
  */
 function onEdge(
     edge: Edge,
     face: Face,
+    spec: ModuleSpec,
     cx: number,
     cy: number,
     angle: number,
     tx: number,
     ty: number,
-    within: number,
-    step: number,
+    outlines: readonly (readonly number[])[],
+    { within, step = 0 }: HullSnapping,
 ): HullSpot[] {
     const c = cos(angle);
     const s = sin(angle);
@@ -158,19 +180,92 @@ function onEdge(
         at = round((along + offset) / step) * step - offset;
     }
     at = at < 0 ? 0 : at > edge.length ? edge.length : at;
-    const flushes = [face.half, edge.length - face.half, edge.length / 2].filter((flush) => flush >= 0 && flush <= edge.length);
-    const near = flushes.find((flush) => abs(flush - along) < within);
-    if (near !== undefined) at = near;
+    const stops = [face.half, edge.length - face.half, edge.length / 2, ...stopsAlong(edge, spec, angle, mx, my, outlines)].filter(
+        (stop) => stop >= 0 && stop <= edge.length,
+    );
+    let nearest = within;
+    for (const stop of stops) {
+        if (abs(stop - along) < nearest) {
+            nearest = abs(stop - along);
+            at = stop;
+        }
+    }
     const spot = (k: number): HullSpot => ({ x: edge.ax + edge.ux * k - mx, y: edge.ay + edge.uy * k - my, angle });
-    return [at, ...flushes.filter((flush) => flush !== at).sort((a, b) => abs(a - along) - abs(b - along))].map(spot);
+    return [at, ...stops.filter((stop) => stop !== at).sort((a, b) => abs(a - along) - abs(b - along))].map(spot);
 }
+
+/**
+ * Where along `edge` the module, sliding on it, comes up against something:
+ * one of its own sides against a face of another module standing in the strip
+ * it slides through. Measured as where its face's middle is along the edge.
+ */
+function stopsAlong(
+    edge: Edge,
+    spec: ModuleSpec,
+    angle: number,
+    mx: number,
+    my: number,
+    outlines: readonly (readonly number[])[],
+): number[] {
+    // The module's own reach either way along the edge, from its face's middle, and how far out it stands.
+    const corners: number[] = [];
+    const count = moduleOutline({ ...spec, x: 0, y: 0, angle }, corners);
+    let lo = Infinity;
+    let hi = -Infinity;
+    let depth = 0;
+    for (let k = 0; k < count; k++) {
+        const px = corners[k * 2]! - mx;
+        const py = corners[k * 2 + 1]! - my;
+        const u = px * edge.ux + py * edge.uy;
+        const d = px * edge.nx + py * edge.ny;
+        if (u < lo) lo = u;
+        if (u > hi) hi = u;
+        if (d > depth) depth = d;
+    }
+    const top = depth - STOP_MARGIN;
+    const stops: number[] = [];
+    for (const outline of outlines) {
+        const n = outline.length / 2;
+        for (let k = 0; k < n; k++) {
+            const j = (k + 1) % n;
+            const ax = outline[k * 2]! - edge.ax;
+            const ay = outline[k * 2 + 1]! - edge.ay;
+            const bx = outline[j * 2]! - edge.ax;
+            const by = outline[j * 2 + 1]! - edge.ay;
+            const d0 = ax * edge.nx + ay * edge.ny;
+            const d1 = bx * edge.nx + by * edge.ny;
+            // The part of it within the strip the module slides through.
+            let t0 = 0;
+            let t1 = 1;
+            if (d0 === d1) {
+                if (d0 <= STOP_MARGIN || d0 >= top) continue;
+            } else {
+                const ta = (STOP_MARGIN - d0) / (d1 - d0);
+                const tb = (top - d0) / (d1 - d0);
+                t0 = Math.max(0, Math.min(ta, tb));
+                t1 = Math.min(1, Math.max(ta, tb));
+                if (t0 >= t1) continue;
+            }
+            const u0 = ax * edge.ux + ay * edge.uy;
+            const u1 = bx * edge.ux + by * edge.uy;
+            const ua = u0 + (u1 - u0) * t0;
+            const ub = u0 + (u1 - u0) * t1;
+            // Its high side against the near end of it, its low side against the far end.
+            stops.push(Math.min(ua, ub) - hi, Math.max(ua, ub) - lo);
+        }
+    }
+    return stops;
+}
+
+/** How far inside the strip a face must reach to stop a module sliding along it, metres: a neighbour flush with the edge does not. */
+const STOP_MARGIN = 1e-6;
 
 /**
  * The faces a module can go on by, the middle of its block — what the pointer
  * holds it by, rather than half way along a barrel — and its size, measured
  * facing 0.
  */
-function facesOf(spec: ModuleSpec): { faces: Face[]; cx: number; cy: number; radius: number } {
+function facesOf(spec: ModuleSpec): { faces: Face[]; onto: Face[]; cx: number; cy: number; radius: number } {
     const outline: number[] = [];
     const unturned = { ...spec, x: 0, y: 0, angle: 0 };
     const corners = moduleOutline(unturned, outline);
@@ -201,7 +296,7 @@ function facesOf(spec: ModuleSpec): { faces: Face[]; cx: number; cy: number; rad
     const back = facesOut(spec.kind)
         ? faces.reduce<Face | null>((best, f) => (best === null || cos(f.normal) < cos(best.normal) ? f : best), null)
         : null;
-    return { faces: back === null ? faces : [back], cx: block.x, cy: block.y, radius: moduleRadius(spec) };
+    return { faces, onto: back === null ? faces : [back], cx: block.x, cy: block.y, radius: moduleRadius(spec) };
 }
 
 /**

@@ -979,15 +979,12 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         const held = moving.hull;
         if (held === null) return null;
         const others = doc.view.modules.filter((_, i) => !doc.covers(i));
-        const spot = hullSpot(
-            others,
-            held.spec,
-            held.cx + world.x - moving.startX,
-            held.cy + world.y - moving.startY,
-            HULL_SNAP_PIXELS / camera.scale,
-            SNAP_WITHIN_PIXELS / camera.scale,
-            snapMetres(),
-        );
+        const spot = hullSpot(others, held.spec, held.cx + world.x - moving.startX, held.cy + world.y - moving.startY, {
+            reach: HULL_SNAP_PIXELS / camera.scale,
+            within: SNAP_WITHIN_PIXELS / camera.scale,
+            step: snapMetres(),
+            keepFacing: true,
+        });
         return spot === null ? null : movedTo(moving.from, held.origin, held.spec, spot);
     };
 
