@@ -14,12 +14,10 @@ export interface ShipHelpProps {
     readonly open: boolean;
     readonly onClose: () => void;
     readonly onTutorial: () => void;
-    /** In a skirmish, which has no Simulator: a design goes back to the skirmish to fight. */
-    readonly skirmish?: boolean;
 }
 
-/** What the editor is, in brief, and the way into the tutorial that builds a first ship. */
-export function ShipHelp({ open, onClose, onTutorial, skirmish = false }: ShipHelpProps) {
+/** The way into the tutorial, which shows the editor as it goes: it starts by itself on a first ship from nothing. */
+export function ShipHelp({ open, onClose, onTutorial }: ShipHelpProps) {
     return (
         <HelpDialog
             id="shipHelp"
@@ -28,27 +26,7 @@ export function ShipHelp({ open, onClose, onTutorial, skirmish = false }: ShipHe
             onClose={onClose}
             tutorial={{ label: "Start the tutorial", onStart: onTutorial }}
         >
-            <ol>
-                <li>
-                    <strong>A ship is built from modules.</strong> Add them from the left, and drag them into place on the drawing. Select
-                    one to change its settings.
-                </li>
-                <li>
-                    <strong>The right shows the design as a whole:</strong> its overall stats, and any problems that stop it from working.
-                </li>
-                <li>
-                    {skirmish ? (
-                        <>
-                            <strong>Save it</strong>, or go <strong>Back to Skirmish</strong> to fight the round with it.
-                        </>
-                    ) : (
-                        <>
-                            <strong>Save it, or Test in Simulator</strong> to see it in action.
-                        </>
-                    )}
-                </li>
-            </ol>
-            <p>The tutorial builds a first ship with you, one step at a time. You can start it again from ? whenever you like.</p>
+            <p>This is where you design ships. The tutorial builds a first one with you, one step at a time.</p>
         </HelpDialog>
     );
 }
@@ -84,7 +62,11 @@ export function shipTutorial(
         {
             id: "core",
             title: "Add a core",
-            body: <p>The core is the ship&apos;s brain: everything it controls has to be within its reach.</p>,
+            body: (
+                <p>
+                    A ship is built from modules, added from here. The core is its brain: everything it controls has to be within its reach.
+                </p>
+            ),
             targets: ['[data-add="core"]'],
             beside: "#selectionPanel",
             goal: { label: "It has a core", done: core !== undefined },
@@ -103,7 +85,7 @@ export function shipTutorial(
             body: (
                 <p>
                     Drag it on the drawing until it sits behind the core, touching it. The thrust diagram in the corner shows which way the
-                    ship can push.
+                    ship can push, and Problems, on the right, says what is wrong with it.
                 </p>
             ),
             // Out of the way of the drawing it is about.
@@ -141,8 +123,8 @@ export function shipTutorial(
                     </p>
                     <p>
                         The simplest layout that does both is two engines on each side, as near the corners as they will go, each flame
-                        pointing outwards: turn one by its knob, or set its angle. Make them smaller if they do not fit, and keep every
-                        flame clear of the hull. The thrust diagram fills in each way it can push without turning.
+                        pointing outwards: select one to turn it by its knob, or set its angle. Make them smaller if they do not fit, and
+                        keep every flame clear of the hull. The thrust diagram fills in each way it can push without turning.
                     </p>
                 </>
             ),

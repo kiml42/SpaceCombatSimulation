@@ -31,7 +31,7 @@ const SEEN_HELP = [
 
 /**
  * Every page the browser opens has the ship editor's help marked seen as it
- * first loads, and is loaded again if the help had already opened. Marked once
+ * first loads, and is loaded again if the help or its tutorial had already opened. Marked once
  * rather than by an init script on every load, which left tests that reload
  * the editor timing out; a test of the help takes the key away itself.
  */
@@ -51,7 +51,7 @@ function quietHelp(browser: Browser): Browser {
                 } catch {
                     // Storage refused: nothing to keep.
                 }
-                return document.querySelector("#shipHelp[open]") !== null;
+                return document.querySelector("#shipHelp[open], #shipTour") !== null;
             }, SEEN_HELP);
             return opened ? page.reload(gotoOptions) : response;
         };

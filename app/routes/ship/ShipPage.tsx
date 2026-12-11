@@ -302,9 +302,20 @@ export function ShipPage() {
     // Whether the next edit continues the last: a drag or a held arrow key is one undo step, not hundreds.
     const gesture = useRef(false);
     const menu = useRef<PauseMenuHandle>(null);
-    const help = useHelp(SHIP_HELP_KEY);
+    // A first ship from nothing goes straight into the tutorial; anything else is offered it first.
+    const [startsBlank] = useState(() => doc.view.modules.length === 0);
+    const help = useHelp(SHIP_HELP_KEY, { auto: !startsBlank });
+    const [toured] = useState(() => startsBlank && !help.seen);
     // The tutorial's step, while it runs.
-    const [tour, setTour] = useState<number | null>(null);
+    const [tour, setTour] = useState<number | null>(toured ? 0 : null);
+    useEffect(() => {
+        if (!toured) return;
+        try {
+            storage.setItem(SHIP_HELP_KEY, "seen");
+        } catch {
+            // Not remembered: it starts again next time.
+        }
+    }, [toured, storage]);
 
     const refresh = (): void => {
         changed();
@@ -1002,7 +1013,7 @@ export function ShipPage() {
                     </section>
                 </Panel>
             </Body>
-            <ShipHelp open={help.open} onClose={help.close} onTutorial={startTutorial} skirmish={inFleet?.skirmish !== undefined} />
+            <ShipHelp open={help.open} onClose={help.close} onTutorial={startTutorial} />
             <LaunchDialog
                 open={launching !== null}
                 what={doc.blueprint.name}

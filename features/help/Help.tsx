@@ -189,5 +189,5 @@ export function useHelp(seenKey: string, { enabled = true, auto = true, key = tr
             // Not remembered: it opens again next time.
         }
     };
-    return { open, show: () => setAsked(true), close };
+    return { open, seen, show: () => setAsked(true), close };
 }

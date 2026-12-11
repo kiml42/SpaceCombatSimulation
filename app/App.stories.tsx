@@ -184,6 +184,17 @@ export const ShipTutorial: Story = {
     },
 };
 
+/** A first ship from nothing, from a skirmish's fleet: straight into the tutorial, with no help to read first. */
+export const FirstShipTutorial: Story = {
+    args: { path: "/skirmish", saved: { "scs2d.help.skirmish": "seen", "scs2d.help.fleet": "seen" } },
+    play: async ({ canvas }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Start: build your fleet" }));
+        await userEvent.click(await canvas.findByRole("button", { name: "Add new ship" }));
+        await expect(await canvas.findByRole("dialog", { name: "Add a core" })).toHaveTextContent("Step 1 of 8");
+        await expect(canvas.queryByRole("dialog", { name: "Designing a ship" })).toBeNull();
+    },
+};
+
 /** The setup screen and the fleet editor, their help already seen. */
 const SEEN_HELP = { "scs2d.help.skirmish": "seen", "scs2d.help.fleet": "seen", "scs2d.help.ship": "seen" };
 
