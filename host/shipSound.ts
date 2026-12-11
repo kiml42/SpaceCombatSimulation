@@ -522,7 +522,7 @@ export class ShipSound {
                 if (gun !== undefined && parts.weapons && (sort === "rail" || sort === "gun")) this.reloading(gun, sort === "rail", e.time);
             } else if (e.source === "impact" && parts.hits) this.impact(e.energy, e.energy > 0 ? e.through / e.energy : 0, this.heard, at);
             else if (e.source === "exit" && parts.hits) this.penetration(e.energy, this.heard, at);
-            else if (e.source === "crash" && parts.other) this.crash(e.energy, e.speed, this.heard, at);
+            else if (e.source === "crash" && parts.hits) this.crash(e.energy, e.speed, this.heard, at);
             else if (e.source === "bump" && parts.other) this.bump(e.energy, this.heard, at);
         }
         this.eventCount = 0;
@@ -1226,7 +1226,7 @@ export class ShipSound {
         const huge = decade(energy, 1e8, 1e12);
         const ring = 0.25 + 0.9 * d + 1.5 * huge;
         const scrape = Math.min(1.5, 0.15 + speed / 40);
-        const into = this.voice("other", heard, at, Math.max(ring, scrape, 1 + 2 * huge) + 0.3);
+        const into = this.voice("hits", heard, at, Math.max(ring, scrape, 1 + 2 * huge) + 0.3);
         if (into === null) return;
         const g = heard.gain;
         this.ring(into, at, g, blowPitch(energy) * (1 - 0.4 * huge), ring);

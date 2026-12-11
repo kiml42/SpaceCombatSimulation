@@ -36,9 +36,10 @@ import {
 export const SOUND_PARTS = [
     { part: "engines", label: "Engines" },
     { part: "weapons", label: "Firing" },
+    // What strikes the hull: rounds, beams, plumes, and hulls meeting hard.
     { part: "hits", label: "Hits" },
     { part: "damage", label: "Damage" },
-    // Robots' footfalls, pads, and hulls touching.
+    // Robots' footfalls, pads, and hulls touching gently.
     { part: "other", label: "Other" },
 ] as const;
 
