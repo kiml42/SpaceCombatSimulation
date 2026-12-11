@@ -69,8 +69,8 @@ inside any one file is not contiguous.
   an engine and has lost them all, or the stores to use them. A severed piece gets no arrowhead at all, nor does a grey ship under 150 t (`HULK_ICON_MASS`, below an intact Y-wing), which is framed with the wreckage too, so a dead swarm of fighters and torpedoes stops reading as a live one; nor does a ship riding another's hull, or a fighter parked on its pad. An arrowhead points the way its ship's core does, which is not always its body's way: a ship that has docked with another keeps the frame of the hull they shared. A ship editor on a second page of its own draws a layout
   through that same renderer and reports what it bought: mass, inertia, how long it takes to turn
   about from rest on full torque, the acceleration available in each direction — as figures, and as a pair of
-  envelope curves, what a layout can use while holding a heading in blue and, past it, what the battle's
-  allocator pushes with when it lets the ship turn, shaded towards red by how hard, the ship burning its
+  envelope curves, what a layout can use while holding a heading in blue and, past it, all it can push each
+  way if it lets itself turn, shaded towards red by how hard, the ship burning its
   engines as it would to push whichever way the pointer is over them, with curved arrows round its centre of
   mass as opaque as any turn that makes is hard, and a dotted third curve for how much of its fuel's worth
   each holding push gets — and each turret's calibre, rate of fire, muzzle
@@ -185,7 +185,7 @@ inside any one file is not contiguous.
   it breaks (`SHED_AT_BREAK`), and goes on shedding at that rate under further damage until it has lost
   half (`SHED_FLOOR`). The hull is lighter to push and to turn by what it shed, its centre of mass staying
   where it was, and what was shed is counted as discarded, momentum and angular momentum with it. The
-  metal each module has shed is what repairing it will put back (`Damage.shedAt`). Hits and gun muzzles flash on the canvas, and wrecked modules are drawn as wreckage.
+  metal each module has shed is what repairing it will put back (`Damage.shedAt`). Hits and gun muzzles flash on the canvas, and wrecked modules are drawn as wreckage. **The picked ship is heard as a microphone on its hull would hear it** (`M`, or the menu; off until turned on): space carries no sound, so only what reaches it through the hull is — its own engines (a rumble for big ones, hiss for small, a knock as each lights or shuts), its own guns firing and beams drawing power, what strikes it (a clang at a plate's modes, a crash and grind for a collision, a sizzle for a beam), fuel venting from holes, and modules giving way. Each is quieter and duller the further across the hull from the flown core it is, panned to the side of the bow it is on, and timed to the step it happened in. All of it is synthesised from the impact log and the snapshot (`render/hearing.ts`, `host/shipSound.ts`), so nothing is heard that did not happen.
   **An engine is a weapon at close quarters**: a plume reaches back a fixed number of its own nozzle's
   widths, further for machinery that feeds it harder and for a bell that collimates it, though a long bell's
   narrow throat passes less to carry, so a flame reaches furthest from a moderate bell, and a big
@@ -2673,13 +2673,13 @@ editor converts it irreversibly, since it is pinned to 2022.3.15f1.
 
 Nothing ported as code. What ports is the **design**. Worth reading rather than reinventing (paths as at `6e667dc`):
 
-| What                                                               | Where                                                                                          |
-| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| Circular-genome-with-jumps encoding — not rebuilt; §12's sandbox   | `SpaceCombatSimulation/Assets/Src/Evolution/GenomeWrapper.cs`                                  |
-| Species/subspecies naming from the module tree — not rebuilt       | `SpaceCombatSimulation/Assets/Src/ModuleSystem/ModuleRecord.cs`                                |
-| Competitor selection — rebuilt in `evolution/generation.ts`        | `SpaceCombatSimulation/Assets/Src/Evolution/Generation.cs`                                     |
-| Spawn positioning, orientation, velocity — superseded by maps      | `SpaceCombatSimulation/Assets/Src/Evolution/MatchConfig.cs`                                    |
-| Evolution schema and analysis SQL                                  | `SpaceCombatSimulation/Assets/StreamingAssets/CreateBlankDatabase.sql`, `DebuggingScripts.sql` |
+| What                                                             | Where                                                                                          |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Circular-genome-with-jumps encoding — not rebuilt; §12's sandbox | `SpaceCombatSimulation/Assets/Src/Evolution/GenomeWrapper.cs`                                  |
+| Species/subspecies naming from the module tree — not rebuilt     | `SpaceCombatSimulation/Assets/Src/ModuleSystem/ModuleRecord.cs`                                |
+| Competitor selection — rebuilt in `evolution/generation.ts`      | `SpaceCombatSimulation/Assets/Src/Evolution/Generation.cs`                                     |
+| Spawn positioning, orientation, velocity — superseded by maps    | `SpaceCombatSimulation/Assets/Src/Evolution/MatchConfig.cs`                                    |
+| Evolution schema and analysis SQL                                | `SpaceCombatSimulation/Assets/StreamingAssets/CreateBlankDatabase.sql`, `DebuggingScripts.sql` |
 
 Specific failures worth not repeating:
 

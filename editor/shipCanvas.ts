@@ -36,6 +36,7 @@ import {
     type InstancePose,
 } from "./edit.js";
 import { Demonstration } from "./demonstrate.js";
+import { ShipSound, SOUND_KEY } from "../host/shipSound.js";
 import {
     attackBearingAt,
     drawOverlay,
@@ -266,6 +267,10 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     const anglesNow = (): number[] => drawnAngles(doc.view.modules, (i) => doc.covers(i));
     const snapshot = new Snapshot();
     const demonstration = new Demonstration();
+    // The selected engine or gun heard as a battle's picked ship would hear it, on the same setting (`M`).
+    const sound = new ShipSound();
+    let soundTime = 0;
+    let soundDesign: ShipDesign | null = null;
     let fitPending = true;
     let arcs: Arcs = "trigger";
     // Off until asked for: nothing opens the editor to refit a ship yet.
@@ -580,13 +585,25 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         const design = doc.view.design;
         if (design === null) {
             lastFrame = 0;
+            sound.hush();
             return;
         }
         const dt = lastFrame === 0 ? 0 : Math.min((now - lastFrame) / 1000, 0.1);
         lastFrame = now;
         demonstration.step(design, doc.selectedModules(), dt, attackAim);
         render();
-        if (demonstration.running || turning) requestFrame();
+        if (design !== soundDesign) {
+            soundDesign = design;
+            sound.redesigned();
+        }
+        // Sound's clock moves on a frame with none elapsed too, so a round fired on it is heard.
+        soundTime += dt > 0 ? dt : 1 / 60;
+        for (const t of demonstration.fired) sound.hearShot(design, t, design.turrets[t]?.gun.muzzleEnergy ?? 0, soundTime);
+        demonstration.fired.length = 0;
+        // Pointing at the thrust envelope burns the engines without the demonstration running.
+        const sounding = demonstration.running || (sound.playing && thrustBearing !== null);
+        sound.frame(snapshot, snapshot.ships[0] ?? null, 1, sounding, soundTime);
+        if (sounding || turning) requestFrame();
         else lastFrame = 0;
     };
 
@@ -939,6 +956,8 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
                 thrustReach = reach;
                 thrustExpanded = expanded;
                 render();
+                // Frames while it burns, for the sound of it.
+                requestFrame();
             }
             const onAttack = !expanded && attackRosette() !== null && overAttack(canvas.width, room, x, y, attackExpanded);
             const aimed = onAttack ? attackBearingAt(canvas.width, room, x, y, true) : null;
@@ -1016,6 +1035,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         attackExpanded = false;
         pointAttack(null);
         render();
+        requestFrame();
     };
 
     const wheel = (event: WheelEvent): void => {
@@ -1055,6 +1075,9 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         } else if (event.key.toLowerCase() === ARCS_KEY && !event.ctrlKey && !event.metaKey) {
             cycleArcs();
             hooks.viewChanged?.();
+        } else if (event.key.toLowerCase() === SOUND_KEY && !event.ctrlKey && !event.metaKey) {
+            sound.setEnabled(!sound.enabled);
+            requestFrame();
         } else if (event.key === "Delete" || event.key === "Backspace") {
             if (doc.selection === null) return;
             event.preventDefault();
@@ -1129,6 +1152,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             canvas.removeEventListener("pointerleave", pointerLeave);
             canvas.removeEventListener("wheel", wheel);
             window.removeEventListener("keydown", keyDown);
+            sound.dispose();
             resized.disconnect();
             stacked.remove();
         },
