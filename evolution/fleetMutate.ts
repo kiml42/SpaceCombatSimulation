@@ -174,9 +174,12 @@ export function mutateFleet(parent: Fleet, rng: Rng, limits?: Partial<FleetMutat
         if (!rng.chance(bounds.design)) continue;
         const before = draft.designs[name]!;
         const changed = mutateDesign(draft, name, rng, bounds);
-        if (changed.length === 0) continue;
-        if (fleetFits(draft, bounds)) edits.push(...changed);
-        else draft.designs[name] = before;
+        if (changed.edits.length === 0) continue;
+        if (fleetFits(draft, bounds)) edits.push(...changed.edits);
+        else {
+            if (changed.as !== name) renameDesign(draft, changed.as, name);
+            draft.designs[name] = before;
+        }
     }
 
     // An operator with nothing to work on draws as though there were no such operator.
@@ -266,14 +269,35 @@ function apply(operator: FleetOperator, fleet: Fleet, rng: Rng, bounds: FleetMut
     }
 }
 
-/** Mutate one design, which changes every ship built to it. */
-function mutateDesign(fleet: Fleet, name: string, rng: Rng, bounds: FleetMutationLimits): string[] {
+/**
+ * Mutate one design, which changes every ship built to it. A name it drifts to
+ * (`mutate`'s `rename`) is taken unless the fleet already carries a design by
+ * that name. Its edits, and the name it goes by now.
+ */
+function mutateDesign(fleet: Fleet, name: string, rng: Rng, bounds: FleetMutationLimits): { edits: string[]; as: string } {
     // Bred as it flies here, its pads' fighters the fleet's; given back without them.
     const child = mutate(fleetBlueprint(fleet, name), rng, { ...bounds.ship, budget: bounds.budget });
-    if (child.edits.length === 0) return [];
+    if (child.edits.length === 0) return { edits: [], as: name };
     const { hangar: _, ...bred } = child.blueprint;
     fleet.designs[name] = { ...bred, name };
-    return child.edits.map((edit) => `${name}: ${edit}`);
+    const edits = child.edits.map((edit) => `${name}: ${edit}`);
+    if (bred.name === name || fleet.designs[bred.name] !== undefined) return { edits, as: name };
+    renameDesign(fleet, name, bred.name);
+    return { edits: [...edits, `${name} renamed ${bred.name}`], as: bred.name };
+}
+
+/** Call design `from` `to`, in its place among the designs, and repoint every entry, pad and slipway that names it. */
+function renameDesign(fleet: Fleet, from: string, to: string): void {
+    fleet.designs = Object.fromEntries(
+        Object.entries(fleet.designs).map(([key, design]) =>
+            key === from ? [to, renamePadFighter({ ...design, name: to }, from, to)] : [key, renamePadFighter(design, from, to)],
+        ),
+    );
+    const repoint = (entries: FleetEntry[]): void => {
+        for (const entry of entries) if (!isGroupUse(entry) && entry.design === from) entry.design = to;
+    };
+    repoint(fleet.ships);
+    for (const group of Object.values(fleet.groups ?? {})) repoint(group.ships);
 }
 
 /**
@@ -299,12 +323,13 @@ export function mutateHangar(
                     ...DEFAULT_FLEET_LIMITS,
                     ship: limits,
                     budget: limits.budget ?? DEFAULT_FLEET_LIMITS.budget,
-                }),
+                }).edits,
             );
     }
     if (edits.length === 0) return { blueprint: ship, edits };
-    const { [ship.name]: _, ...bred } = fleet.designs;
-    return { blueprint: { ...ship, hangar: bred }, edits };
+    // The ship as the fleet left it, its pads naming any craft renamed.
+    const { [ship.name]: own, ...bred } = fleet.designs;
+    return { blueprint: { ...own!, hangar: bred }, edits };
 }
 
 /**
