@@ -4141,10 +4141,10 @@ function drawMotion(
     // Where it points, filled, and where its pilot wants it to, outlined.
     ctx.fillStyle = colour;
     ctx.strokeStyle = colour;
-    headingMark(ctx, ship, ship.heading ?? ship.angle, ring, metresToPx);
+    headingMark(ctx, ship.x, ship.y, ship.heading ?? ship.angle, ring, metresToPx);
     ctx.fill();
     if (ship.helm !== undefined) {
-        headingMark(ctx, ship, ship.helm, ring, metresToPx);
+        headingMark(ctx, ship.x, ship.y, ship.helm, ring, metresToPx);
         ctx.stroke();
     }
     ctx.restore();
@@ -4187,7 +4187,15 @@ const ARROW_LABEL_PAD_PX = 2;
  * (`ux`, `uy`, world frame), upright and a fixed size on screen, on the
  * background so it reads over whatever is behind it.
  */
-function arrowLabel(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, ux: number, uy: number, colour: string): void {
+export function arrowLabel(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    x: number,
+    y: number,
+    ux: number,
+    uy: number,
+    colour: string,
+): void {
     const view = ctx.getTransform();
     // The arrow's way on screen, where y may run the other way to the world's.
     let sx = view.a * ux + view.c * uy;
@@ -4233,14 +4241,14 @@ function arrow(ctx: CanvasRenderingContext2D, fromX: number, fromY: number, toX:
     ctx.stroke();
 }
 
-/** A triangle standing out from the ring at `angle`, its back along the ring: a path, for the caller to fill or stroke. */
-function headingMark(ctx: CanvasRenderingContext2D, ship: ShipView, angle: number, ring: number, metresToPx: number): void {
+/** A triangle standing out from a ring round (`x`, `y`) at `angle`, its back along the ring: a path, for the caller to fill or stroke. */
+export function headingMark(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number, ring: number, metresToPx: number): void {
     const ux = Math.cos(angle);
     const uy = Math.sin(angle);
     const half = HEADING_MARK_HALF_PX / metresToPx;
     const out = HEADING_MARK_PX / metresToPx;
-    const backX = ship.x + ux * ring;
-    const backY = ship.y + uy * ring;
+    const backX = x + ux * ring;
+    const backY = y + uy * ring;
     ctx.beginPath();
     ctx.moveTo(backX - uy * half, backY + ux * half);
     ctx.lineTo(backX + ux * out, backY + uy * out);

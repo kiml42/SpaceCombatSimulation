@@ -1,6 +1,6 @@
 import { degreesToRadians, isGroupUse, math, radiansToDegrees, Snapshot, type Fleet } from "../sim/index.js";
 import { ARC_KEY, ARC_LABELS, ARC_TITLES, ARCS_KEY, draw, nextArcs, type Arcs } from "../render/canvas2d.js";
-import { sidesOf, withSides } from "../render/teams.js";
+import { markerOf, shipColours, sidesOf, withSides } from "../render/teams.js";
 import { frame, snapStep, type Camera } from "../render/camera.js";
 import { viewOptions } from "../host/viewOptions.js";
 import { BUILDER_LIGHT } from "../render/light.js";
@@ -9,7 +9,7 @@ import { snap } from "./edit.js";
 import { deleteEntries, entryAt, moveEntries, samePath, updateEntry, type EntryPath } from "./fleetEdit.js";
 import { centreOf, toFrame, toFrameAngle, type EntryFrame, type FleetDocument } from "./fleetDocument.js";
 import { drawFleetOverlay, knobFor, type FleetOverlayView } from "./fleetOverlay.js";
-import { fleetSnapshot } from "./fleetPreview.js";
+import { FLEET_TEAM, fleetSnapshot } from "./fleetPreview.js";
 import { HANDLE_GRAB_PX } from "./handles.js";
 
 /**
@@ -168,8 +168,9 @@ export function fleetCanvas(canvas: HTMLCanvasElement, doc: FleetDocument, hooks
                     hulls: doc.view.hulls,
                     circles: doc.view.ships.map((ship, i) => {
                         const design = doc.view.designs[i];
-                        return design == null ? null : { ...centreOf(ship, design), radius: design.radius };
+                        return design == null ? null : { ...centreOf(ship, design), radius: design.radius, angle: ship.angle };
                     }),
+                    colours: markerOf(shipColours(FLEET_TEAM)),
                     faulty: doc.view.faulty,
                     spread,
                     outside: spread === null ? [] : outsideOf(spread),
