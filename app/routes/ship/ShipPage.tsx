@@ -545,7 +545,7 @@ export function ShipPage() {
     const tech = inFleet?.skirmish === undefined ? null : playerTech(inFleet.skirmish);
     const weapon: ShipModuleKind =
         tech === null || tech.includes("turret") ? "turret" : (WEAPON_KINDS.find((kind) => tech.includes(kind)) ?? "turret");
-    const tourSteps = tour === null ? null : shipTutorial(doc, inFleet !== null, weapon);
+    const tourSteps = tour === null ? null : shipTutorial(doc, engine?.envelope() ?? null, inFleet !== null, weapon);
     const tourSuggests = tourSteps === null ? null : tutorialSuggests(tourSteps[tour!], weapon);
     const fleetNow = inFleet === null ? null : backToFleet(inFleet.fleet, inFleet.design, blueprint);
     const skirmishNow = inFleet?.skirmish === undefined || fleetNow === null ? null : { ...inFleet.skirmish, player: fleetNow };

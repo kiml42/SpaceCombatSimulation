@@ -2,6 +2,8 @@ import { KIND_NAMES } from "~/skirmish/techTree";
 import type { EditorDocument } from "~/editor/document";
 import { HelpDialog } from "~/features/help/Help";
 import type { TourStep } from "~/features/help/Tour";
+import { holdingAt, type Envelopes } from "~/editor/stats";
+import { designWarnings } from "~/editor/warnings";
 import { isWeaponMount, type ShipModuleKind } from "~/sim/index";
 
 /** Where it is kept that the player has seen what the ship editor is, so it opens by itself only once. */
@@ -51,14 +53,33 @@ export function ShipHelp({ open, onClose, onTutorial, skirmish = false }: ShipHe
     );
 }
 
-/** The tutorial's steps, each done when the design shows it: a first ship from a blank one. */
-export function shipTutorial(doc: EditorDocument, inFleet = false, weapon: ShipModuleKind = "turret"): TourStep[] {
+/** The least share of a ship's mass its weapons should be for the tutorial to call it armed: small stock warships carry 12–35%. */
+export const TUTORIAL_WEAPON_SHARE = 0.1;
+
+/**
+ * The tutorial's steps, each done when the design shows it: a first ship from a blank one, which ends able to
+ * push every way while it holds its heading, turn both ways, and hit hard enough to matter.
+ */
+export function shipTutorial(
+    doc: EditorDocument,
+    envelope: Envelopes | null,
+    inFleet = false,
+    weapon: ShipModuleKind = "turret",
+): TourStep[] {
     const modules = doc.view.modules;
     const design = doc.view.design;
     const core = modules.find((spec) => spec.kind === "core");
     const engines = modules.filter((spec) => spec.kind === "engine");
     const clear = doc.view.problems.length === 0;
-    const flies = design !== null && clear && design.engineLayout.hasFullAuthority();
+    const aft = core === undefined ? [] : engines.filter((engine) => engine.x < core.x);
+    // Holding its heading, as a ship has to while its guns are on the enemy.
+    const everyWay = envelope !== null && envelope.holding.every((accel) => accel > 0);
+    // Ignored or not: a tutorial ship has nothing wrong with it.
+    const warned = designWarnings(design, envelope).length > 0;
+    const manoeuvres = clear && !warned && everyWay;
+    let weaponMass = 0;
+    for (const module of design?.modules ?? []) if (isWeaponMount(module.spec.kind)) weaponMass += module.stats.mass;
+    const share = design === null || !(design.mass > 0) ? 0 : weaponMass / design.mass;
     return [
         {
             id: "core",
@@ -90,20 +111,43 @@ export function shipTutorial(doc: EditorDocument, inFleet = false, weapon: ShipM
             // Behind it, and fitting: overlapping or adrift is a problem.
             goal: {
                 label: "An engine is behind the core, and nothing is wrong",
-                done: core !== undefined && engines.some((engine) => engine.x < core.x) && clear,
+                done: aft.length > 0 && clear,
             },
         },
         {
-            id: "fly",
-            title: "Make it able to fly",
+            id: "aftPair",
+            title: "Add a second engine behind it",
             body: (
                 <p>
-                    A ship has to push every way and turn both ways. Add more engines, and turn them by their knobs, until Problems says
-                    nothing stops it.
+                    An engine off to one side of the centre turns the ship as well as pushing it. Put a second one behind the core, so the
+                    two sit either side of its middle, as near its corners as they will go: together they push it straight ahead.
                 </p>
             ),
+            targets: ['[data-add="engine"]', "#addFolded > summary"],
+            beside: "#selectionPanel",
+            goal: {
+                label: "Two engines behind the core push it ahead without turning, and nothing is wrong",
+                done: clear && aft.length >= 2 && envelope !== null && holdingAt(envelope, 0) > 0,
+            },
+        },
+        {
+            id: "everySide",
+            title: "Pair engines on every side",
+            body: (
+                <>
+                    <p>
+                        There is no air to slow a ship down: to stop or to dodge, it has to push the other way, without turning its back on
+                        the enemy. And to turn, it fires one engine of a pair.
+                    </p>
+                    <p>
+                        The simplest layout that does both is two engines on each side, as near the corners as they will go, each flame
+                        pointing outwards: turn one by its knob, or set its angle. Make them smaller if they do not fit, and keep every
+                        flame clear of the hull. The thrust diagram fills in each way it can push without turning.
+                    </p>
+                </>
+            ),
             targets: ["#problems"],
-            goal: { label: "Nothing stops it flying", done: flies },
+            goal: { label: "It pushes every way and turns both ways, and nothing is wrong or warned of", done: manoeuvres },
         },
         {
             id: "weapon",
@@ -118,6 +162,21 @@ export function shipTutorial(doc: EditorDocument, inFleet = false, weapon: ShipM
             beside: "#selectionPanel",
             // Placed where it fits, too: a weapon dropped on the hull is a problem.
             goal: { label: "It has a weapon, and nothing is wrong", done: modules.some((spec) => isWeaponMount(spec.kind)) && clear },
+        },
+        {
+            id: "bigGun",
+            title: "Make its weapons big enough",
+            body: (
+                <p>
+                    A bigger gun hits harder and further, and a small one barely scratches a ship its own size. Make its weapons at least a
+                    tenth of the ship&apos;s mass: drag their handles, or set their length and width.
+                </p>
+            ),
+            beside: "#selectionPanel",
+            goal: {
+                label: `Its weapons are a tenth of its mass or more (now ${(share * 100).toFixed(0)}%), and nothing is wrong or warned of`,
+                done: share >= TUTORIAL_WEAPON_SHARE && clear && !warned,
+            },
         },
         inFleet
             ? {
@@ -150,7 +209,8 @@ export function tutorialSuggests(step: TourStep | undefined, weapon: ShipModuleK
         case "core":
             return "core";
         case "engine":
-        case "fly":
+        case "aftPair":
+        case "everySide":
             return "engine";
         case "weapon":
             return weapon;
