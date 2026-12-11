@@ -189,11 +189,11 @@ function Legend({ id, series, hover, digits, unit, rightDigits = digits, rightUn
 const SCORE_KEY: readonly Series[] = [
     { name: "best", colour: "#e6edf5", values: [] },
     { name: "mean", colour: "#7fa8e0", values: [] },
-    { name: "hull lost", colour: "#7fd6a0", values: [] },
-    { name: "function lost", colour: "#b48ee0", values: [] },
-    { name: "damage", colour: "#e0655f", values: [] },
+    { name: "hull kept", colour: "#7fd6a0", values: [] },
+    { name: "function kept", colour: "#b48ee0", values: [] },
+    { name: "damage done", colour: "#e0655f", values: [] },
     { name: "function taken", colour: "#e08ec0", values: [] },
-    { name: "ground", colour: "#e9c05f", values: [] },
+    { name: "ground gained", colour: "#e9c05f", values: [] },
     { name: "vs. yardstick", colour: "#5bd6d6", values: [] },
 ];
 
@@ -230,7 +230,7 @@ export function RunCharts({ score, showScore, size, metric, onMetric, doctrineLa
                     id="chartMetric"
                     value={scored ? "score" : metric}
                     onChange={(event) => onMetric(event.target.value)}
-                    title="What the chart shows over the generations. How far apart the scores are: the middle half and best to worst on the left, how many tied on the right. Narrow, or many tied, and selection can hardly tell the designs apart."
+                    title="What the chart shows over the generations. The score: each generation's best and mean, and the mean of each part, as the table of combatants scores them. How far apart the scores are: the middle half and best to worst on the left, how many tied on the right. Narrow, or many tied, and selection can hardly tell the designs apart."
                 >
                     {showScore && <option value="score">score</option>}
                     <option value="mass">size: mass and ships</option>
