@@ -1,6 +1,6 @@
 import type { Bodies } from "./bodies.js";
 import { asin, atan2, cos, distanceToSegment, length, max, min, PI, sin, sqrt } from "./math.js";
-import { moduleRadius } from "./modules.js";
+import { radiusOf } from "./blueprint.js";
 import * as shipFlight from "./shipFlight.js";
 import { type Ships, NO_TARGET, type Spot } from "./ships.js";
 
@@ -347,7 +347,7 @@ function addDeck(ships: Ships, bodies: Bodies, t: number, ob: number, mine: numb
         add(
             bodies.x[ob]! + module.x * c - module.y * s,
             bodies.y[ob]! + module.x * s + module.y * c,
-            moduleRadius(module.spec) + mine,
+            radiusOf(module) + mine,
             t,
             ob,
         );

@@ -1,6 +1,6 @@
 import { Debris } from "./debris.js";
 import { Bodies, type BodyId } from "./bodies.js";
-import { aboardPose, padHolds, sameOrigin, slipwayHolds, type DesignTurret, type ShipDesign } from "./blueprint.js";
+import { aboardPose, padHolds, radiusOf, sameOrigin, slipwayHolds, type DesignTurret, type ShipDesign } from "./blueprint.js";
 import { FULLY_READY, readied, type Ready } from "./readying.js";
 import { billOf } from "./bill.js";
 import { components, joints } from "./connectivity.js";
@@ -14,7 +14,7 @@ import { SEAL_REACH, SEAL_SPEED, partPriority } from "./modules.js";
 import type { Rng } from "./rng.js";
 import { geometryOf, landedIndex, landedLength, plumeLayers, Plumes, weaponPlumeReach } from "./exhaust.js";
 import { Choice } from "./targeting.js";
-import { moduleRadius, shotCharge, shotFuel, shotMetal, volleyCharge, type ModuleSpec } from "./modules.js";
+import { shotCharge, shotFuel, shotMetal, volleyCharge, type ModuleSpec } from "./modules.js";
 import { atan2, clamp, cos, floor, length, max, min, round, sin } from "./math.js";
 import { Projectiles } from "./projectiles.js";
 import type { Store } from "./store.js";
@@ -2017,7 +2017,7 @@ export class Ships {
         for (let k = 0; k < design.modules.length; k++) {
             if (pilots[k] !== t || this.damage.spent(tb, k)) continue;
             const m = design.modules[k]!;
-            radius = max(radius, length(m.x - cx, m.y - cy) + moduleRadius(m.spec));
+            radius = max(radius, length(m.x - cx, m.y - cy) + radiusOf(m));
         }
         const angle = bodies.angle[tb]!;
         const rx = cx * cos(angle) - cy * sin(angle);
