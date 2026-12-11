@@ -138,6 +138,8 @@ export interface ShipCanvas {
     easeToNext(): void;
     cycleArcs(): void;
     toggleRefit(): void;
+    /** CSS pixels along the canvas's foot that something drawn over it covers, which the rosettes keep clear of. */
+    setBottomInset(px: number): void;
     dispose(): void;
 }
 
@@ -420,6 +422,14 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     let attackExpanded = false;
     /** The main guns turned to `attackBearing`, and the weapon engines that bear on it. */
     let attackAim: (Aim & { turrets: readonly boolean[]; engines: readonly boolean[] }) | null = null;
+    /** The rosette a press opened, which stays grown with its point pinned until a press off it. */
+    let opened: "thrust" | "attack" | null = null;
+    /** Whether a press on the opened rosette is being dragged, moving the pin with it. */
+    let pinning = false;
+    let bottomInsetCss = 0;
+    const insetPx = (): number => Math.round(bottomInsetCss * (window.devicePixelRatio || 1));
+    /** The canvas's height above what covers its foot, which the rosettes are laid out in. */
+    const roomPx = (): number => max(1, canvas.height - insetPx());
     let attackAimFor: ShipDesign | null = null;
     const pointAttack = (bearing: number | null): void => {
         attackBearing = bearing;
@@ -542,6 +552,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
                     attack: attackRosette(),
                     attackBearing,
                     attackExpanded,
+                    bottomInsetPx: insetPx(),
                     attackBearingGuns:
                         attackAim === null || view.design === null
                             ? 0
@@ -761,12 +772,77 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         changed();
     };
 
+    /** Where an event is on the canvas, device pixels from its top left. */
+    const canvasPoint = (event: PointerEvent): { x: number; y: number } => {
+        const rect = canvas.getBoundingClientRect();
+        const ratio = canvas.width / rect.width;
+        return { x: (event.clientX - rect.left) * ratio, y: (event.clientY - rect.top) * ratio };
+    };
+
+    /** Pin the opened rosette's bearing to a point on it; its centre, or off it, leaves the pin where it was. */
+    const pin = (x: number, y: number): void => {
+        if (opened === "thrust") {
+            const bearing = envelopeBearingAt(canvas.width, roomPx(), x, y, true);
+            if (bearing === null) return;
+            thrustBearing = bearing;
+            thrustReach = envelopeReachAt(canvas.width, roomPx(), x, y, true);
+            render();
+        } else if (opened === "attack") {
+            const bearing = attackBearingAt(canvas.width, roomPx(), x, y, true);
+            if (bearing === null) return;
+            pointAttack(bearing);
+            redraw();
+        }
+    };
+
+    const closeRosette = (): void => {
+        opened = null;
+        thrustBearing = null;
+        thrustExpanded = false;
+        attackExpanded = false;
+        pointAttack(null);
+        redraw();
+    };
+
+    /**
+     * A press on a rosette opens it and pins the point pressed, so the pointer
+     * is free to go elsewhere, and a touch screen, which has no hover, can use
+     * it. A press off it while it is open closes it, and does nothing more.
+     */
+    const rosettePressed = (event: PointerEvent): boolean => {
+        const { x, y } = canvasPoint(event);
+        const room = roomPx();
+        if (opened !== null) {
+            const on = opened === "thrust" ? overEnvelope(canvas.width, room, x, y, true) : overAttack(canvas.width, room, x, y, true);
+            if (!on) {
+                closeRosette();
+                return true;
+            }
+        } else if (event.button !== 0) {
+            return false;
+        } else if (envelope() !== null && overEnvelope(canvas.width, room, x, y, thrustExpanded)) {
+            opened = "thrust";
+            thrustExpanded = true;
+        } else if (!thrustExpanded && attackRosette() !== null && overAttack(canvas.width, room, x, y, attackExpanded)) {
+            opened = "attack";
+            attackExpanded = true;
+        } else {
+            return false;
+        }
+        canvas.setPointerCapture(event.pointerId);
+        pinning = true;
+        pin(x, y);
+        render();
+        return true;
+    };
+
     const pointerDown = (event: PointerEvent): void => {
         // A canvas is not focusable, so clicking it does not move focus off a
         // properties box on its own. Leaving focus there would keep that box out
         // of every refresh, and would swallow Delete, Escape and F, which are all
         // held back while something is being typed into.
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        if (rosettePressed(event)) return;
         const world = worldAt(event);
         canvas.setPointerCapture(event.pointerId);
         // The selection's own handles are tested before the layout under them: a
@@ -863,14 +939,18 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
 
     const pointerMove = (event: PointerEvent): void => {
         if (drag === null) {
-            const rect = canvas.getBoundingClientRect();
-            const ratio = canvas.width / rect.width;
-            const x = (event.clientX - rect.left) * ratio;
-            const y = (event.clientY - rect.top) * ratio;
+            const { x, y } = canvasPoint(event);
+            if (pinning) {
+                pin(x, y);
+                return;
+            }
+            // An opened rosette shows its pin, not what the pointer passes over.
+            if (opened !== null) return;
+            const room = roomPx();
             // Grown while pointed at, and so kept until the pointer leaves it at the larger size.
-            const expanded = envelope() !== null && overEnvelope(canvas.width, canvas.height, x, y, thrustExpanded);
-            const bearing = expanded ? envelopeBearingAt(canvas.width, canvas.height, x, y, true) : null;
-            const reach = expanded ? envelopeReachAt(canvas.width, canvas.height, x, y, true) : 1;
+            const expanded = envelope() !== null && overEnvelope(canvas.width, room, x, y, thrustExpanded);
+            const bearing = expanded ? envelopeBearingAt(canvas.width, room, x, y, true) : null;
+            const reach = expanded ? envelopeReachAt(canvas.width, room, x, y, true) : 1;
             if (bearing !== thrustBearing || expanded !== thrustExpanded || reach !== thrustReach) {
                 thrustBearing = bearing;
                 thrustReach = reach;
@@ -879,8 +959,8 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
                 // Frames while it burns, for the sound of it.
                 requestFrame();
             }
-            const onAttack = !expanded && attackRosette() !== null && overAttack(canvas.width, canvas.height, x, y, attackExpanded);
-            const aimed = onAttack ? attackBearingAt(canvas.width, canvas.height, x, y, true) : null;
+            const onAttack = !expanded && attackRosette() !== null && overAttack(canvas.width, room, x, y, attackExpanded);
+            const aimed = onAttack ? attackBearingAt(canvas.width, room, x, y, true) : null;
             if (aimed !== attackBearing || onAttack !== attackExpanded) {
                 attackExpanded = onAttack;
                 pointAttack(aimed);
@@ -931,6 +1011,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     };
 
     const endDrag = (): void => {
+        pinning = false;
         // A press that never became a drag is a click, and a click on something
         // already selected goes in a level: assembly, then part of the assembly, then
         // nothing further.
@@ -947,6 +1028,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     };
 
     const pointerLeave = (): void => {
+        if (opened !== null) return;
         if (thrustBearing === null && !thrustExpanded && attackBearing === null && !attackExpanded) return;
         thrustBearing = null;
         thrustExpanded = false;
@@ -1001,6 +1083,11 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             event.preventDefault();
             hooks.deleteSelected();
         } else if (event.key === "Escape") {
+            if (opened !== null) {
+                event.preventDefault();
+                closeRosette();
+                return;
+            }
             // Taken only with something to let go, so the page's menu opens on the next.
             if (doc.selection === null) return;
             event.preventDefault();
@@ -1049,6 +1136,11 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         cycleArcs,
         toggleRefit: () => {
             showRefit = !showRefit;
+            render();
+        },
+        setBottomInset: (px: number) => {
+            if (px === bottomInsetCss) return;
+            bottomInsetCss = px;
             render();
         },
         dispose: () => {
