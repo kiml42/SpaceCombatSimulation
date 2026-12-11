@@ -451,7 +451,9 @@ describe("the skirmish in a browser", () => {
     it("lists a part not yet unlocked with the fleet's problems", async () => {
         const fleet = shipFleet(GUNSHIP);
         const locked = { ...newSkirmish(fleet, fleet, 3, undefined, undefined, undefined, ["structure", "core"]), player: fleet };
-        await page.goto(`${pathToFileURL(join(root, "dist", "index.html")).href}#${fleetRoute(locked.player, locked)}`);
+        // Loaded afresh, not as a change of hash, which would keep the last test's fleet.
+        await page.goto("about:blank");
+        await page.goto(`${pathToFileURL(appPage).href}#${fleetRoute(locked.player, locked)}`);
         await page.waitForSelector("#backToSkirmish");
         expect(await page.getAttribute("#backToSkirmish", "aria-disabled")).toBe("true");
         expect(await page.textContent("#problems")).toMatch(/not unlocked/);
