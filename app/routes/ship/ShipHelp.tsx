@@ -31,6 +31,28 @@ export function ShipHelp({ open, onClose, onTutorial }: ShipHelpProps) {
     );
 }
 
+/** Where it is kept that the player has been told what a core's reach is, so it is told only once. */
+export const SHIP_REACH_KEY = "scs2d.help.shipReach";
+
+/** Whether a design that is otherwise sound has a module out of every core's reach: the time to explain reach. */
+export function outOfReach(doc: EditorDocument): boolean {
+    const design = doc.view.design;
+    return design !== null && doc.view.problems.length === 0 && (design.coveredBy?.some((cores) => cores?.length === 0) ?? false);
+}
+
+/** What a core's reach is, the first time something is out of it. */
+export const REACH_TIP: TourStep = {
+    id: "reach",
+    title: "Out of the core's reach",
+    body: (
+        <p>
+            A core controls only what is inside its dashed circle. Anything outside, tinted purple, will not work in a battle. Move it
+            closer, give the core more computing, or add another core.
+        </p>
+    ),
+    beside: "#selectionPanel",
+};
+
 /** The least share of a ship's mass its weapons should be for the tutorial to call it armed: small stock warships carry 12–35%. */
 export const TUTORIAL_WEAPON_SHARE = 0.1;
 

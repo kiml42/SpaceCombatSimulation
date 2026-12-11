@@ -56,7 +56,16 @@ import { designWarnings, ignoring, isIgnored } from "~/editor/warnings";
 import { PauseMenu, type MenuAction, type PauseMenuHandle } from "~/features/menu/PauseMenu";
 import { useHelp } from "~/features/help/Help";
 import { Tour } from "~/features/help/Tour";
-import { SHIP_HELP_KEY, SHIP_HELP_LABEL, ShipHelp, shipTutorial, tutorialSuggests } from "./ShipHelp";
+import {
+    outOfReach,
+    REACH_TIP,
+    SHIP_HELP_KEY,
+    SHIP_HELP_LABEL,
+    SHIP_REACH_KEY,
+    ShipHelp,
+    shipTutorial,
+    tutorialSuggests,
+} from "./ShipHelp";
 import { LiveText } from "~/ui/fields/LiveText";
 import { fromLibrary } from "../fleet/fleetOptions";
 import { LibraryOptions } from "../fleet/LibraryOptions";
@@ -308,6 +317,8 @@ export function ShipPage() {
     const [toured] = useState(() => startsBlank && !help.seen);
     // The tutorial's step, while it runs.
     const [tour, setTour] = useState<number | null>(toured ? 0 : null);
+    // Told what a core's reach is the first time something is out of it, and not while anything else is showing.
+    const reachTip = useHelp(SHIP_REACH_KEY, { auto: false, key: false });
     useEffect(() => {
         if (!toured) return;
         try {
@@ -1036,6 +1047,9 @@ export function ShipPage() {
                 }}
             />
             {tourSteps !== null && <Tour id="shipTour" steps={tourSteps} at={tour!} onAt={setTour} onEnd={() => setTour(null)} />}
+            {!reachTip.seen && tourSteps === null && !help.open && outOfReach(doc) && (
+                <Tour id="shipReachTip" steps={[REACH_TIP]} at={0} onAt={reachTip.close} onEnd={reachTip.close} />
+            )}
         </Main>
     );
 }

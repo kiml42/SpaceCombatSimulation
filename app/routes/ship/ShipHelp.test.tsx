@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EditorDocument } from "~/editor/document";
 import { envelopes } from "~/editor/stats";
 import { inReachDesign, math, parseBlueprint } from "~/sim/index";
-import { shipTutorial } from "./ShipHelp";
+import { outOfReach, shipTutorial } from "./ShipHelp";
 
 const engine = (x: number, y: number, angle: number) => ({ kind: "engine", x, y, angle: (angle * 180) / math.PI, length: 1.5, width: 1.5 });
 const CORE = { kind: "core", x: 0, y: 0, length: 3, width: 3 };
@@ -60,5 +60,20 @@ describe("the ship tutorial", () => {
         expect(small.weapon).toBe(true);
         expect(small.bigGun).toBe(false);
         expect(goals([CORE, ...PAIRS, turret(3)]).bigGun).toBe(true);
+    });
+});
+
+describe("the reach tip", () => {
+    const doc = (modules: readonly object[]) => new EditorDocument(parseBlueprint({ formatVersion: 2, name: "Reach", modules }));
+    const boom = { kind: "structure", x: -21.5, y: 0, length: 40, width: 2 };
+
+    it("comes up for a sound ship with an engine out of the core's reach", () => {
+        expect(outOfReach(doc([CORE, boom, engine(-41.5, 0, math.PI)]))).toBe(true);
+    });
+
+    it("waits while anything is wrong, and never comes up for a ship in reach", () => {
+        // Adrift: a problem, which is told first.
+        expect(outOfReach(doc([CORE, engine(-41.5, 0, math.PI)]))).toBe(false);
+        expect(outOfReach(doc([CORE, ...PAIRS]))).toBe(false);
     });
 });

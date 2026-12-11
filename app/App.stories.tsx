@@ -6,7 +6,8 @@ import { SkirmishProvider } from "~/features/skirmish/SkirmishProvider";
 import { StorageProvider } from "~/features/storage/StorageProvider";
 import { BLUEPRINTS, CORVETTE } from "~/scenarios/blueprints";
 import { newSkirmish, serialiseSkirmish, SKIRMISH_STORAGE_KEY } from "~/scenarios/skirmish";
-import { serialiseBlueprint, shipFleet } from "~/sim/index";
+import { openShipRoute } from "~/editor/handoff";
+import { parseBlueprint, serialiseBlueprint, shipFleet } from "~/sim/index";
 import { EvolutionProvider } from "./routes/evolution/EvolutionProvider";
 import { ROUTES } from "./routes";
 
@@ -192,6 +193,30 @@ export const FirstShipTutorial: Story = {
         await userEvent.click(await canvas.findByRole("button", { name: "Add new ship" }));
         await expect(await canvas.findByRole("dialog", { name: "Add a core" })).toHaveTextContent("Step 1 of 8");
         await expect(canvas.queryByRole("dialog", { name: "Designing a ship" })).toBeNull();
+    },
+};
+
+/** An engine out on a boom, past the core's dashed circle: what reach is, once, the first time. */
+const FAR_ENGINE = parseBlueprint({
+    formatVersion: 2,
+    name: "Far engine",
+    modules: [
+        { kind: "core", x: 0, y: 0, length: 3, width: 3 },
+        { kind: "structure", x: -21.5, y: 0, length: 40, width: 2 },
+        { kind: "engine", x: -41.5, y: 0, angle: 180, length: 1.5, width: 2 },
+    ],
+});
+
+export const ReachTip: Story = {
+    args: {
+        path: openShipRoute("My ships/Far engine"),
+        saved: { "scs2d.help.ship": "seen", "scs2d.ship.My ships/Far engine": JSON.stringify(serialiseBlueprint(FAR_ENGINE)) },
+    },
+    play: async ({ canvas }) => {
+        const tip = await canvas.findByRole("dialog", { name: "Out of the core's reach" });
+        await expect(tip).not.toHaveTextContent(/Step \d/);
+        await userEvent.click(within(tip).getByRole("button", { name: "Got it" }));
+        await expect(canvas.queryByRole("dialog", { name: "Out of the core's reach" })).toBeNull();
     },
 };
 
