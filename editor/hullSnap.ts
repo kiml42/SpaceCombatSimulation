@@ -107,16 +107,21 @@ export function hullSpot(
             .map((face) => ({ face, angle: normalizeAngle(wanted - face.normal) }))
             .sort((a, b) => abs(normalizeAngle(a.angle - current)) - abs(normalizeAngle(b.angle - current)));
         for (const { face, angle } of options) {
-            const spot = onEdge(edge, face, own.cx, own.cy, angle, tx, ty, within);
-            const placed: ModuleSpec = { ...spec, x: spot.x, y: spot.y, angle };
-            if (!overlapsAny(placed, others)) return spot;
+            for (const spot of onEdge(edge, face, own.cx, own.cy, angle, tx, ty, within)) {
+                const placed: ModuleSpec = { ...spec, x: spot.x, y: spot.y, angle };
+                if (!overlapsAny(placed, others)) return spot;
+            }
         }
     }
     return null;
 }
 
-/** The module placed with `face` against `edge`, slid along it towards the target. */
-function onEdge(edge: Edge, face: Face, cx: number, cy: number, angle: number, tx: number, ty: number, within: number): HullSpot {
+/**
+ * The module placed with `face` against `edge`, slid along it towards the
+ * target; then, where that does not fit, flush with either end of the edge or
+ * on its middle, nearest the target first.
+ */
+function onEdge(edge: Edge, face: Face, cx: number, cy: number, angle: number, tx: number, ty: number, within: number): HullSpot[] {
     const c = cos(angle);
     const s = sin(angle);
     const mx = face.mx * c - face.my * s;
@@ -126,13 +131,11 @@ function onEdge(edge: Edge, face: Face, cx: number, cy: number, angle: number, t
     // Where the face's middle would be with the block's middle on the target.
     const along = (tx + mx - ox - edge.ax) * edge.ux + (ty + my - oy - edge.ay) * edge.uy;
     let at = along < 0 ? 0 : along > edge.length ? edge.length : along;
-    for (const flush of [face.half, edge.length - face.half, edge.length / 2]) {
-        if (flush >= 0 && flush <= edge.length && abs(flush - along) < within) {
-            at = flush;
-            break;
-        }
-    }
-    return { x: edge.ax + edge.ux * at - mx, y: edge.ay + edge.uy * at - my, angle };
+    const flushes = [face.half, edge.length - face.half, edge.length / 2].filter((flush) => flush >= 0 && flush <= edge.length);
+    const near = flushes.find((flush) => abs(flush - along) < within);
+    if (near !== undefined) at = near;
+    const spot = (k: number): HullSpot => ({ x: edge.ax + edge.ux * k - mx, y: edge.ay + edge.uy * k - my, angle });
+    return [at, ...flushes.filter((flush) => flush !== at).sort((a, b) => abs(a - along) - abs(b - along))].map(spot);
 }
 
 /**

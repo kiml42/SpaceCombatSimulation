@@ -71,3 +71,52 @@ describe("what the hull offers", () => {
         expect(spot!.y).toBeLessThan(4.6);
     });
 });
+
+describe("a face partly blocked", () => {
+    it("slides along it to where the module fits, rather than giving up on it", () => {
+        // The stock Corvette, whose stern is all main engine: wanted behind it, a new engine
+        // fits only centred on the free stern face of a side block, not off its end.
+        const corvette = [
+            { kind: "tank", x: 4.25, y: 0, length: 4.5, width: 6, reinforcement: 1 },
+            { kind: "engine", x: -2, y: 0, length: 5, width: 6, angle: PI, nozzle: 0.8333, thick: true },
+            { kind: "structure", x: 4, y: 4.5, length: 4, width: 3, reinforcement: 1 },
+            { kind: "structure", x: -4, y: 4.5, length: 4, width: 3, reinforcement: 1 },
+            { kind: "engine", x: 4, y: 6, length: 1, width: 3, angle: PI / 2, nozzle: 0.3333 },
+            { kind: "engine", x: -4, y: 6, length: 1, width: 3, angle: PI / 2, nozzle: 0.3333 },
+            { kind: "engine", x: 6, y: 4.5, length: 1, width: 3, angle: 0, reinforcement: 1.5, nozzle: 0.3333 },
+            { kind: "structure", x: 4, y: -4.5, length: 4, width: 3, reinforcement: 1 },
+            { kind: "structure", x: -4, y: -4.5, length: 4, width: 3, reinforcement: 1 },
+            { kind: "engine", x: 4, y: -6, length: 1, width: 3, angle: -PI / 2, nozzle: 0.3333 },
+            { kind: "engine", x: -4, y: -6, length: 1, width: 3, angle: -PI / 2, nozzle: 0.3333 },
+            { kind: "engine", x: 6, y: -4.5, length: 1, width: 3, angle: 0, reinforcement: 1.5, nozzle: 0.3333 },
+            {
+                kind: "core",
+                x: 0,
+                y: 0,
+                length: 4,
+                width: 6,
+                notes: "Amidships, with a section of hull either side of it: the compartment the ship is flown from is the one thing worth putting the rest of the ship in front of.",
+            },
+            {
+                kind: "hullGun",
+                x: 8,
+                y: 0,
+                length: 3,
+                width: 4,
+                angle: 0,
+                reinforcement: 1.5,
+                barrels: 2,
+                barrelCalibres: 50,
+                traverse: 0.2617993877991494,
+                fuse: 0.04,
+                burstSpeed: 200,
+                targeting: { facingWeight: 100, sightWeight: 50, fireRange: 1.3 },
+            },
+        ] as ModuleSpec[];
+        const engine: ModuleSpec = { kind: "engine", x: 0, y: 0, angle: PI, length: 1, width: 3 };
+        const spot = hullSpot(corvette, engine, -12, 0, 47.5, 0.64);
+        expect(spot).not.toBeNull();
+        const placed = { ...engine, ...spot! };
+        for (const other of corvette) expect(modulesOverlap(placed, other)).toBe(false);
+    });
+});
