@@ -144,8 +144,20 @@ export function FleetStats({ view }: { readonly view: FleetView }) {
     );
 }
 
-/** What is wrong with it, listed rather than refused, with a way to update a design that differs from the library's. */
-export function FleetProblems({ view, onUpdate }: { readonly view: FleetView; readonly onUpdate: (design: string) => void }) {
+/**
+ * What is wrong with it, listed rather than refused, with a way to update a design that differs from the library's.
+ * `blocks` are what stop it fighting beyond the fleet itself, as a skirmish's limits.
+ */
+export function FleetProblems({
+    view,
+    blocks = [],
+    onUpdate,
+}: {
+    readonly view: FleetView;
+    readonly blocks?: readonly string[];
+    readonly onUpdate: (design: string) => void;
+}) {
+    const problems = [...view.problems, ...blocks];
     const note =
         view.warnings.length === 0 ? null : (
             <Note>
@@ -159,11 +171,11 @@ export function FleetProblems({ view, onUpdate }: { readonly view: FleetView; re
         );
     return (
         <div id="problems">
-            {view.problems.length === 0 ? (
+            {problems.length === 0 ? (
                 <Ok>None.</Ok>
             ) : (
                 <Listed>
-                    {view.problems.map((problem) => (
+                    {problems.map((problem) => (
                         <li key={problem}>{problem}</li>
                     ))}
                 </Listed>

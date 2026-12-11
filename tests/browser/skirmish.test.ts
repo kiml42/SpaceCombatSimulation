@@ -448,6 +448,16 @@ describe("the skirmish in a browser", () => {
         expect(problems).toEqual([]);
     });
 
+    it("lists a part not yet unlocked with the fleet's problems", async () => {
+        const fleet = shipFleet(GUNSHIP);
+        const locked = { ...newSkirmish(fleet, fleet, 3, undefined, undefined, undefined, ["structure", "core"]), player: fleet };
+        await page.goto(`${pathToFileURL(join(root, "dist", "index.html")).href}#${fleetRoute(locked.player, locked)}`);
+        await page.waitForSelector("#backToSkirmish");
+        expect(await page.getAttribute("#backToSkirmish", "aria-disabled")).toBe("true");
+        expect(await page.textContent("#problems")).toMatch(/not unlocked/);
+        expect(problems).toEqual([]);
+    });
+
     it("offers an upgrade card earned over the battle, not in the fleet editor", async () => {
         const fleet = shipFleet(GUNSHIP);
         const dealt = { ...newSkirmish(fleet, fleet, 3), player: fleet, hand: ["metal", "fuel", "build"] };

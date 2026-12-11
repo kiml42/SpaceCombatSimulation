@@ -27,7 +27,7 @@ import { designOf, fromLibrary } from "./fleetOptions";
 import { LibraryOptions } from "./LibraryOptions";
 import { DesignList, FleetProblems, FleetStats } from "./FleetReport";
 import { SelectionPanel } from "./SelectionPanel";
-import { backBlock, SkirmishBudget, SkirmishCards, SkirmishTitle } from "./SkirmishCard";
+import { backBlock, SkirmishBudget, SkirmishCards, skirmishLimit, SkirmishTitle } from "./SkirmishCard";
 import { Button } from "~/ui/buttons/Button";
 import { useHelp } from "~/features/help/Help";
 import { PauseMenu, type PauseMenuHandle } from "~/features/menu/PauseMenu";
@@ -286,6 +286,8 @@ export function FleetPage() {
     const now: Skirmish | null = skirmish === null ? null : { ...skirmish, player: doc.fleet };
     const view = doc.view;
     const flies = view.faults.length === 0;
+    // A fleet that flies may still break the skirmish's rules: listed with its problems, as they block the fight too.
+    const limit = now !== null && flies ? skirmishLimit(now) : null;
     // Launched with warnings its designs do not ignore only once asked: what is waiting on the answer, and what it asked about.
     const [launching, setLaunching] = useState<{ readonly to: "simulator" | "skirmish"; readonly asked: readonly string[] } | null>(null);
     const launchWarnings = () => fleetLaunchWarnings(view.ships, view.designs, doc.fleet.designs);
@@ -698,6 +700,7 @@ export function FleetPage() {
                         <h2>Problems</h2>
                         <FleetProblems
                             view={view}
+                            blocks={limit === null ? [] : [limit]}
                             onUpdate={(design) => {
                                 const carried = doc.fleet.designs[design];
                                 const blueprint = carried === undefined ? null : libraryCopy(storage, carried);
