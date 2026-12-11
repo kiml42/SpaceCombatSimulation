@@ -59,6 +59,8 @@ const MOST_VOICES = 40;
 /** The most events kept from a frame's steps. */
 /** How loud a piece torn off is, against the rest. */
 const RIP_GAIN = 0.6;
+/** Each group's level at 100%, for the balance between them. */
+const PART_GAIN: Readonly<Record<SoundPart, number>> = { engines: 1, weapons: 1, hits: 1.6, damage: 1, other: 1 };
 /** Welds heard straining a frame, the hardest strained first. */
 const MOST_CREAKS = 3;
 const MOST_EVENTS = 256;
@@ -338,8 +340,8 @@ export class ShipSound {
         const t = this.ctx.currentTime;
         for (const { part } of SOUND_PARTS) {
             const group = this.groups[part];
-            group.wet.gain.setTargetAtTime(this.volumes[part], t, 0.02);
-            group.dry.gain.setTargetAtTime(this.volumes[part], t, 0.02);
+            group.wet.gain.setTargetAtTime(PART_GAIN[part] * this.volumes[part], t, 0.02);
+            group.dry.gain.setTargetAtTime(PART_GAIN[part] * this.volumes[part], t, 0.02);
         }
     }
 
@@ -589,7 +591,7 @@ export class ShipSound {
         const vent = venting(ship, mic, this.venting);
         // A 5 mm hole hisses about 6 kHz, a 40 cm one under 1 kHz.
         const hiss = vent.width > 0 ? 6000 * Math.sqrt(0.005 / Math.max(0.005, vent.width)) : 4000;
-        this.follow(this.vent!, parts.damage ? 0.1 * Math.min(3, vent.gain) : 0, vent.pan, Math.min(hiss, vent.cutoff), FOLLOW);
+        this.follow(this.vent!, parts.damage ? 0.07 * Math.min(3, vent.gain) : 0, vent.pan, Math.min(hiss, vent.cutoff), FOLLOW);
 
         const pads = padding(ship, mic, this.heard);
         this.follow(this.padHum!, parts.other ? 0.1 * Math.min(1.5, pads.gain) : 0, pads.pan, Math.min(pads.cutoff, 2400), 0.1);
@@ -1068,7 +1070,8 @@ export class ShipSound {
         const fast = gun === undefined ? 0.5 : decade(gun.muzzleSpeed, 300, 3000);
         const into = this.voice("weapons", heard, at, 0.6 + 0.4 * size);
         if (into === null) return;
-        const g = heard.gain;
+        // A ship's main gun stands well clear of its turrets, which lose nothing.
+        const g = heard.gain * (1 + decade(energy, 1e6, 1e9));
         this.burst(into, at, 1.2 * g, 0.004 + 0.02 * size, "highpass", 600 + 1400 * fast, 0.5);
         // The charge burning out: a rough, rolling boom rather than one blow.
         this.burst(into, at, (0.6 + 0.6 * size) * g, 0.05 + 0.25 * size, "lowpass", 1200 + 1500 * fast, 0.5);
