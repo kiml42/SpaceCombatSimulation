@@ -115,18 +115,26 @@ export function shipTutorial(
             },
         },
         {
-            id: "aftPair",
-            title: "Add a second engine behind it",
-            body: (
-                <p>
-                    An engine off to one side of the centre turns the ship as well as pushing it. Put a second one behind the core, so the
-                    two sit either side of its middle, as near its corners as they will go: together they push it straight ahead.
-                </p>
-            ),
+            id: "secondAft",
+            title: "Add a second engine behind the core",
+            body: <p>Add another engine, and drag it behind the core beside the first. Make them narrower if they do not both fit.</p>,
             targets: ['[data-add="engine"]', "#addFolded > summary"],
             beside: "#selectionPanel",
+            goal: { label: "Two engines are behind the core, and nothing is wrong", done: aft.length >= 2 && clear },
+        },
+        {
+            id: "balanceAft",
+            title: "Balance them",
+            body: (
+                <p>
+                    An engine off to one side of the centre turns the ship as well as pushing it. Slide the two apart, so they sit either
+                    side of the core&apos;s middle, as near its corners as they will go: together they push it straight ahead. The thrust
+                    diagram shows when they do.
+                </p>
+            ),
+            beside: "#selectionPanel",
             goal: {
-                label: "Two engines behind the core push it ahead without turning, and nothing is wrong",
+                label: "They push it straight ahead without turning, and nothing is wrong",
                 done: clear && aft.length >= 2 && envelope !== null && holdingAt(envelope, 0) > 0,
             },
         },
@@ -209,7 +217,7 @@ export function tutorialSuggests(step: TourStep | undefined, weapon: ShipModuleK
         case "core":
             return "core";
         case "engine":
-        case "aftPair":
+        case "secondAft":
         case "everySide":
             return "engine";
         case "weapon":

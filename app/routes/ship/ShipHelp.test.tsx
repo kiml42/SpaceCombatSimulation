@@ -32,10 +32,19 @@ describe("the ship tutorial", () => {
     it("asks for a second engine behind, either side of the middle", () => {
         const one = goals([CORE, AFT[0]!]);
         expect(one.aft).toBe(true);
-        expect(one.aftPair).toBe(false);
+        expect(one.secondAft).toBe(false);
         const two = goals([CORE, ...AFT]);
-        expect(two.aftPair).toBe(true);
+        expect(two.secondAft).toBe(true);
+        expect(two.balanceAft).toBe(true);
         expect(two.everySide).toBe(false);
+    });
+
+    it("places two behind before balancing them", () => {
+        // Both to port of the middle: in place, but they turn it as they push.
+        const narrow = (y: number) => ({ ...engine(-1.5, y, math.PI), width: 0.75 });
+        const done = goals([CORE, narrow(0.375), narrow(1.125)]);
+        expect(done.secondAft).toBe(true);
+        expect(done.balanceAft).toBe(false);
     });
 
     it("does not pass one engine on each side, which cannot turn", () => {
