@@ -17,6 +17,7 @@ import {
     blowLoudness,
     blowPitch,
     crashLoudness,
+    crumpling,
     strainLoudness,
     strainNearness,
     stepping,
@@ -1220,13 +1221,13 @@ export class ShipSound {
 
     /**
      * Hulls meeting hard: a blow that grinds on for as long as they close. One
-     * past anything a gun can do, as a ship driven into a rock, crumples the
-     * hull: a deep boom that rolls on, the frame thudding through, plates
+     * as hard as a heavy shell's or harder, as a ram or a ship driven into a
+     * rock, crumples the hull: a deep boom that rolls on, the frame thudding through, plates
      * tearing as they fold, and the whole hull ringing low and long.
      */
     private crash(energy: number, speed: number, heard: Heard, at: number): void {
         const d = decade(energy, 1e3, 1e8);
-        const huge = decade(energy, 1e8, 1e12);
+        const huge = crumpling(energy);
         const ring = 0.25 + 0.9 * d + 1.5 * huge;
         const scrape = Math.min(1.5, 0.15 + speed / 40);
         const into = this.voice("hits", heard, at, Math.max(ring, scrape, 1 + 2 * huge) + 0.3);
