@@ -4,14 +4,13 @@ import {
     joinHangars,
     padReached,
     renamePadFighter,
-    sameBlueprint,
     stepsOf,
     type Blueprint,
     type Fleet,
     type FleetEntry,
     type FleetStep,
 } from "../sim/index.js";
-import { nextName, unusedName } from "./library.js";
+import { differs, nextName, unusedName } from "./library.js";
 
 /**
  * Edits to a fleet, as pure functions from one fleet to the next — the fleet
@@ -209,13 +208,6 @@ export function distinctDesign(fleet: Fleet, blueprint: Blueprint): Blueprint {
         const other = fleet.designs[name];
         if (other === undefined || !differs(other, { ...blueprint, name })) return { ...blueprint, name };
     }
-}
-
-/** Whether the embedded copy differs from another, by what a file would say: but for livery, which a fleet's own overrides, category, and the warnings it ignores. */
-export function differs(a: Blueprint, b: Blueprint): boolean {
-    const { livery: _a, unreadLivery: _ua, category: _c, ignoredWarnings: _i, ...left } = a;
-    const { livery: _b, unreadLivery: _ub, category: _d, ignoredWarnings: _j, ...right } = b;
-    return !sameBlueprint(left, right);
 }
 
 /** Drop every design nothing flies, and no pad of anything flown keeps. */

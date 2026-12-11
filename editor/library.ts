@@ -1,4 +1,4 @@
-import { parseBlueprint, parseFleet, serialiseBlueprint, serialiseFleet, type Blueprint, type Fleet } from "../sim/index.js";
+import { parseBlueprint, parseFleet, sameBlueprint, serialiseBlueprint, serialiseFleet, type Blueprint, type Fleet } from "../sim/index.js";
 import { BLUEPRINTS } from "../scenarios/blueprints.js";
 import { FLEETS } from "../scenarios/fleets.js";
 
@@ -42,6 +42,8 @@ export interface LibraryKind<T extends { name: string }> {
     /** Where saves kept before it was categorised are, to be moved under `prefix`. */
     readonly formerPrefix?: string;
     readonly builtIn: readonly T[];
+    /** `value` as a save files what it carries, where that is not `value` itself. */
+    filed?(value: T): T;
     parse(value: unknown): T;
     serialise(value: T): Record<string, unknown>;
 }
@@ -49,10 +51,13 @@ export interface LibraryKind<T extends { name: string }> {
 /** The ships that come with the game, by name. */
 export const BUILT_IN: readonly Blueprint[] = Object.values(BLUEPRINTS);
 
+/** Categories kept for the game's own ships: nothing a player saves is filed under one. */
+export const RESERVED: readonly string[] = ["Stock"];
+
 export const SHIPS: LibraryKind<Blueprint> = {
     prefix: "scs2d.ship.",
     categorised: true,
-    reserved: ["Stock"],
+    reserved: RESERVED,
     formerPrefix: "scs2d.blueprint.",
     builtIn: BUILT_IN,
     parse: parseBlueprint,
@@ -62,6 +67,7 @@ export const SHIPS: LibraryKind<Blueprint> = {
 export const FLEET_FILES: LibraryKind<Fleet> = {
     prefix: "scs2d.fleet.",
     builtIn: Object.values(FLEETS),
+    filed: (fleet) => fleetFiled(fleet, MY_SHIPS),
     parse: parseFleet,
     serialise: serialiseFleet,
 };
@@ -97,6 +103,9 @@ export const UNCATEGORISED = "Uncategorised";
 
 /** Where a player's ship goes with no category of its own, or one kept for the game's. */
 export const MY_SHIPS = "My ships";
+
+/** Where an evolved design goes with no category of the player's. */
+export const EVOLVED = "Evolved";
 
 /** A stock entry a saved one of its name shadows, told apart from it, where a name alone is its key. */
 export const STOCK = "stock:";
@@ -135,9 +144,8 @@ export class Library<T extends { name: string; category?: string } = Blueprint> 
 
     /** `value` as a save files it: under a category of the player's, if it is known by one. */
     filed(value: T): T {
-        if (this.kind.categorised !== true) return value;
-        const category = categoryIn(value);
-        return category !== undefined && !this.reserved().has(category) ? value : { ...value, category: MY_SHIPS };
+        if (this.kind.categorised !== true) return this.kind.filed?.(value) ?? value;
+        return shipFiled(value, MY_SHIPS);
     }
 
     /** What `value` is known by where it stands: a stock ship's key while it is in its stock category. */
@@ -329,6 +337,36 @@ export class Library<T extends { name: string; category?: string } = Blueprint> 
             this.store.removeItem(key);
         }
     }
+}
+
+/** `blueprint` under `fallback` where its category is none, or one kept for the game's. */
+export function shipFiled<T extends { name: string; category?: string }>(blueprint: T, fallback: string): T {
+    const category = categoryIn(blueprint);
+    return category !== undefined && !RESERVED.includes(category) ? blueprint : { ...blueprint, category: fallback };
+}
+
+/**
+ * `fleet` with each design it carries under a reserved category moved to
+ * `fallback`, unless it is still that category's own design unchanged.
+ */
+export function fleetFiled(fleet: Fleet, fallback: string): Fleet {
+    let designs: Record<string, Blueprint> | null = null;
+    for (const [name, design] of Object.entries(fleet.designs)) {
+        const category = categoryIn(design);
+        if (category === undefined || !RESERVED.includes(category)) continue;
+        const own = BUILT_IN.find((each) => each.name === design.name && categoryIn(each) === category);
+        if (own !== undefined && !differs(own, design)) continue;
+        designs ??= { ...fleet.designs };
+        designs[name] = { ...design, category: fallback };
+    }
+    return designs === null ? fleet : { ...fleet, designs };
+}
+
+/** Whether the embedded copy differs from another, by what a file would say: but for livery, which a fleet's own overrides, category, and the warnings it ignores. */
+export function differs(a: Blueprint, b: Blueprint): boolean {
+    const { livery: _a, unreadLivery: _ua, category: _c, ignoredWarnings: _i, ...left } = a;
+    const { livery: _b, unreadLivery: _ub, category: _d, ignoredWarnings: _j, ...right } = b;
+    return !sameBlueprint(left, right);
 }
 
 function categoryIn(value: unknown): string | undefined {

@@ -8,7 +8,7 @@ import { useLibrary } from "~/features/storage/useLibrary";
 import { useViewSettings } from "~/features/storage/useViewSettings";
 import { draftOf } from "~/editor/draft";
 import { openFleetRoute, openShipRoute } from "~/editor/handoff";
-import { nextName, toFileText, type Library } from "~/editor/library";
+import { EVOLVED, fleetFiled, nextName, shipFiled, toFileText, type Library } from "~/editor/library";
 import { parseRunConfig, runConfigWarnings, serialiseRunConfig, type RunSetup } from "~/evolution/configFile";
 import { isFleet, Match, planned, type Entrant } from "~/evolution/match";
 import { parseRunRecord, RecordedRun, winsIn } from "~/evolution/recorded";
@@ -681,13 +681,13 @@ export function EvolutionPage() {
                     entrant.name,
                     fleets.list().map((entry) => entry.name),
                 );
-                const kept = fleets.save({ ...entrant, name });
+                const kept = fleets.save(fleetFiled({ ...entrant, name }, EVOLVED));
                 return { name, fleet: true, route: openFleetRoute(fleets.keyOf(kept)) };
             }
             const draft = draftOf(storage, null)?.name;
             const taken = ships.list().map((entry) => entry.name);
             const name = championName(entrant.name, draft === undefined ? taken : [...taken, draft]);
-            const kept = ships.save({ ...entrant, name });
+            const kept = ships.save(shipFiled({ ...entrant, name }, EVOLVED));
             return { name, fleet: false, route: openShipRoute(ships.keyOf(kept)) };
         });
         // Kept until there is a new best.

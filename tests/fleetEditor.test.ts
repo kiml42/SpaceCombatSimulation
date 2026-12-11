@@ -198,7 +198,7 @@ describe("FleetDocument", () => {
 
     it("warns when an embedded design differs from the library, until refreshed", () => {
         const newer = { ...DINKY, notes: "refitted" };
-        const lookup = (name: string) => (name === "Dinky" ? newer : null);
+        const lookup = (design: Blueprint) => (design.name === "Dinky" ? newer : null);
         const doc = new FleetDocument(addShip(emptyFleet("F"), DINKY, 0, 0), lookup);
         expect(doc.view.stale).toEqual(["Dinky"]);
         expect(doc.view.problems).toEqual(["Dinky differs from the library's Dinky"]);
@@ -331,7 +331,7 @@ describe("the stock ships and fleets", () => {
     });
 
     it.each(Object.entries(FLEETS))("%s opens with no problems", (_, fleet) => {
-        const { problems, warnings } = new FleetDocument(fleet, stock).view;
+        const { problems, warnings } = new FleetDocument(fleet, (design) => stock(design.name)).view;
         expect({ problems, warnings }).toEqual({ problems: [], warnings: [] });
     });
 });

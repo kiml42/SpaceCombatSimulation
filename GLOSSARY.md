@@ -33,7 +33,7 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 | **problem** | Something wrong with a design or fleet that stops it launching until it is fixed | error, fault |
 | **warning**, **ignored** | Something about a design that lets it launch but flies badly or does nothing, asked about before it launches; ticked to ignore it, it is not given again until it gets worse | issue, alert, dismissed, muted |
 | **line** | The skirmish enemy and every answer bred from it, named once a skirmish ("the Hesper line"); each of it is numbered, "Hesper III" bred from "Hesper II" | lineage, family, enemy v3 |
-| **category** | What a design is grouped under; with its name, what it is known by. **Stock** is the game's alone, and **My ships** is where a player's goes with none of its own | folder, group |
+| **category** | What a design is grouped under; with its name, what it is known by. **Stock** is the game's alone: nothing saved goes there. **My ships** is where a player's goes with none of its own, and **Evolved** where an evolved design does | folder, group |
 | **ship design file** | A design saved to a file (`.ship.json`) | blueprint file |
 | **fleet file**, **skirmish file** | A fleet or a skirmish saved to a file | |
 | **round** | One stage of a skirmish, fought again until won | |

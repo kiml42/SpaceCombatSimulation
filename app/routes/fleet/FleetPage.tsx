@@ -11,7 +11,7 @@ import { addShip, distinctDesign, emptyFleet, refreshDesign } from "~/editor/fle
 import { battleRoute, designRoute, handedToFleet } from "~/editor/handoff";
 import { fleetLaunchWarnings, ignoring, type FleetWarning } from "~/editor/warnings";
 import { LaunchDialog } from "~/ui/dialogs/LaunchDialog";
-import { emptyBlueprint, Library, nextName, SHIPS, unusedName } from "~/editor/library";
+import { emptyBlueprint, Library, nextName, SHIPS, unusedName, type KeyValueStore } from "~/editor/library";
 import { snap } from "~/editor/edit";
 import type { KeyRow } from "~/host/keyHelp";
 import { snapStep } from "~/render/camera";
@@ -190,6 +190,16 @@ function problemOf(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
 
+/** The library's copy of a design: by its category and name where it has a category, else by name. */
+function libraryCopy(storage: KeyValueStore, design: Blueprint): Blueprint | null {
+    const ships = new Library(storage, SHIPS);
+    try {
+        return ships.load(design.category === undefined ? design.name : ships.keyOf(design));
+    } catch {
+        return null;
+    }
+}
+
 /** The fleet handed over in the address, or null after saying why it could not be read. */
 function handed(search: URLSearchParams): { fleet: Fleet; skirmish: Skirmish | null } | null {
     try {
@@ -222,13 +232,7 @@ export function FleetPage() {
             opened = fromLibrary(fleets, first.key);
         }
         // Read when asked, so a design saved since is what it is compared with.
-        return new FleetDocument(opened ?? emptyFleet("New fleet"), (name) => {
-            try {
-                return new Library(storage, SHIPS).load(name);
-            } catch {
-                return null;
-            }
-        });
+        return new FleetDocument(opened ?? emptyFleet("New fleet"), (design) => libraryCopy(storage, design));
     });
     // The document is changed in place; this is what re-renders the panel when it is.
     const [, changed] = useReducer((n: number) => n + 1, 0);
@@ -691,7 +695,8 @@ export function FleetPage() {
                         <FleetProblems
                             view={view}
                             onUpdate={(design) => {
-                                const blueprint = new Library(storage, SHIPS).load(design);
+                                const carried = doc.fleet.designs[design];
+                                const blueprint = carried === undefined ? null : libraryCopy(storage, carried);
                                 if (blueprint !== null) apply(refreshDesign(doc.fleet, blueprint));
                             }}
                         />
