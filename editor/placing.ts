@@ -11,7 +11,7 @@ import {
 } from "../sim/index.js";
 import type { EditorDocument } from "./document.js";
 import { addModule, addModuleTo, instanceOf, snap, toPlacementAngle } from "./edit.js";
-import { hullSpot, movedTo, type HullSpot } from "./hullSnap.js";
+import { halfTurnPositive, hullSpot, movedTo, type HullSpot } from "./hullSnap.js";
 
 /**
  * Putting a new module on the ship: clicked in the list, it goes somewhere
@@ -43,7 +43,12 @@ export function arrival(doc: EditorDocument, spec: ModuleSpec): Arrival | null {
     if (into !== null) {
         const member = memberOf(doc, into);
         const frame = member < 0 ? null : doc.view.origins[member]!;
-        const written = { ...spec, x: 0, y: 0, ...(frame === null ? {} : { angle: toPlacementAngle(frame, spec.angle ?? 0) }) };
+        const written = {
+            ...spec,
+            x: 0,
+            y: 0,
+            ...(frame === null ? {} : { angle: halfTurnPositive(toPlacementAngle(frame, spec.angle ?? 0)) }),
+        };
         added = addModuleTo(doc.blueprint, into, written);
         copy = frame?.path.slice(0, into.length) ?? null;
     } else {

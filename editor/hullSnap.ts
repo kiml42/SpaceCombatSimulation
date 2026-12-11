@@ -123,7 +123,7 @@ export function hullSpot(
 }
 
 /** An angle with a half turn written as +180°, as a facing is typed, rather than -180°. */
-function halfTurnPositive(angle: number): number {
+export function halfTurnPositive(angle: number): number {
     return angle <= 1e-12 - PI ? PI : angle;
 }
 
@@ -269,5 +269,5 @@ export function movedTo(from: Blueprint, origin: ModuleOrigin, spec: ModuleSpec,
     const moved = movePlacement(from, origin, tidyMetres(spot.x - spec.x), tidyMetres(spot.y - spec.y));
     if (moved === null) return null;
     if (abs(normalizeAngle(spot.angle - (spec.angle ?? 0))) < 1e-9) return moved;
-    return updatePlacement(moved, origin.path, (p) => ({ ...p, angle: toPlacementAngle(origin, spot.angle) }));
+    return updatePlacement(moved, origin.path, (p) => ({ ...p, angle: halfTurnPositive(toPlacementAngle(origin, spot.angle)) }));
 }
