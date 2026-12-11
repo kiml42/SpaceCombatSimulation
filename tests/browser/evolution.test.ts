@@ -626,6 +626,18 @@ describe("the evolution route in a browser", () => {
         const saved = await page.evaluate(() => Object.keys(window.localStorage).filter((key) => key.startsWith("scs2d.ship.")));
         expect(saved.length).toBeGreaterThan(0);
     });
+
+    it("keeps the run, and what was on show of it, while the player looks elsewhere (SCS-277)", async () => {
+        const champion = await page.textContent("#championLine");
+        await page.evaluate(() => (window.location.hash = "#/library"));
+        await page.waitForSelector("#start", { state: "detached" });
+        await page.evaluate(() => (window.location.hash = "#/evolution"));
+        await page.waitForSelector("#start");
+        expect(await page.textContent("#state")).toBe("finished");
+        expect(await page.getAttribute("#toRun", "aria-pressed")).toBe("true");
+        expect(await page.textContent("#championLine")).toBe(champion);
+        expect(problems).toEqual([]);
+    });
     it("draws every ship in a generation at one scale, so sizes compare", async () => {
         // A Dinky and a corvette in one generation: fitted each to its own tile
         // they would fill it alike, and at one scale the corvette is far bigger.
