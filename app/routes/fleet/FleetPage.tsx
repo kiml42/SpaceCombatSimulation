@@ -579,7 +579,7 @@ export function FleetPage() {
                     </Back>
                 )}
             </Bar>
-            <FleetHelp open={help.open} onClose={help.close} skirmish={skirmish !== null} />
+            <FleetHelp open={help.open} onClose={help.close} />
             <LaunchDialog
                 open={launching !== null}
                 what="this fleet"
