@@ -56,7 +56,16 @@ import { designWarnings, ignoring, isIgnored } from "~/editor/warnings";
 import { PauseMenu, type MenuAction, type PauseMenuHandle } from "~/features/menu/PauseMenu";
 import { useHelp } from "~/features/help/Help";
 import { Tour } from "~/features/help/Tour";
-import { SHIP_HELP_KEY, SHIP_HELP_LABEL, ShipHelp, shipTutorial, tutorialSuggests } from "./ShipHelp";
+import {
+    outOfReach,
+    REACH_TIP,
+    SHIP_HELP_KEY,
+    SHIP_HELP_LABEL,
+    SHIP_REACH_KEY,
+    ShipHelp,
+    shipTutorial,
+    tutorialSuggests,
+} from "./ShipHelp";
 import { LiveText } from "~/ui/fields/LiveText";
 import { fromLibrary } from "../fleet/fleetOptions";
 import { LibraryOptions } from "../fleet/LibraryOptions";
@@ -302,9 +311,22 @@ export function ShipPage() {
     // Whether the next edit continues the last: a drag or a held arrow key is one undo step, not hundreds.
     const gesture = useRef(false);
     const menu = useRef<PauseMenuHandle>(null);
-    const help = useHelp(SHIP_HELP_KEY);
+    // A first ship from nothing goes straight into the tutorial; anything else is offered it first.
+    const [startsBlank] = useState(() => doc.view.modules.length === 0);
+    const help = useHelp(SHIP_HELP_KEY, { auto: !startsBlank });
+    const [toured] = useState(() => startsBlank && !help.seen);
     // The tutorial's step, while it runs.
-    const [tour, setTour] = useState<number | null>(null);
+    const [tour, setTour] = useState<number | null>(toured ? 0 : null);
+    // Told what a core's reach is the first time something is out of it, and not while anything else is showing.
+    const reachTip = useHelp(SHIP_REACH_KEY, { auto: false, key: false });
+    useEffect(() => {
+        if (!toured) return;
+        try {
+            storage.setItem(SHIP_HELP_KEY, "seen");
+        } catch {
+            // Not remembered: it starts again next time.
+        }
+    }, [toured, storage]);
 
     const refresh = (): void => {
         changed();
@@ -545,7 +567,7 @@ export function ShipPage() {
     const tech = inFleet?.skirmish === undefined ? null : playerTech(inFleet.skirmish);
     const weapon: ShipModuleKind =
         tech === null || tech.includes("turret") ? "turret" : (WEAPON_KINDS.find((kind) => tech.includes(kind)) ?? "turret");
-    const tourSteps = tour === null ? null : shipTutorial(doc, inFleet !== null, weapon);
+    const tourSteps = tour === null ? null : shipTutorial(doc, engine?.envelope() ?? null, inFleet !== null, weapon);
     const tourSuggests = tourSteps === null ? null : tutorialSuggests(tourSteps[tour!], weapon);
     const fleetNow = inFleet === null ? null : backToFleet(inFleet.fleet, inFleet.design, blueprint);
     const skirmishNow = inFleet?.skirmish === undefined || fleetNow === null ? null : { ...inFleet.skirmish, player: fleetNow };
@@ -1002,7 +1024,7 @@ export function ShipPage() {
                     </section>
                 </Panel>
             </Body>
-            <ShipHelp open={help.open} onClose={help.close} onTutorial={startTutorial} skirmish={inFleet?.skirmish !== undefined} />
+            <ShipHelp open={help.open} onClose={help.close} onTutorial={startTutorial} />
             <LaunchDialog
                 open={launching !== null}
                 what={doc.blueprint.name}
@@ -1025,6 +1047,9 @@ export function ShipPage() {
                 }}
             />
             {tourSteps !== null && <Tour id="shipTour" steps={tourSteps} at={tour!} onAt={setTour} onEnd={() => setTour(null)} />}
+            {!reachTip.seen && tourSteps === null && !help.open && outOfReach(doc) && (
+                <Tour id="shipReachTip" steps={[REACH_TIP]} at={0} onAt={reachTip.close} onEnd={reachTip.close} />
+            )}
         </Main>
     );
 }

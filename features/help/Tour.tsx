@@ -62,7 +62,7 @@ const Callout = styled.section`
 `;
 
 const Count = styled.div`
-    color: var(--colour-faint);
+    color: var(--colour-muted);
     font-size: 0.8rem;
 `;
 
@@ -182,6 +182,8 @@ export function Tour({ id, steps, at, onAt, onEnd }: TourProps) {
 
     if (step === undefined) return null;
     const last = at === steps.length - 1;
+    // A tip on its own, rather than a tour: nothing to count, go back to or end early.
+    const lone = steps.length === 1;
     const where =
         target === null && side !== null
             ? { left: side.left + side.width + GAP, top: window.innerHeight - height - 4 * MARGIN }
@@ -202,7 +204,7 @@ export function Tour({ id, steps, at, onAt, onEnd }: TourProps) {
                 data-step={step.id}
                 style={{ left: where.left, top: where.top }}
             >
-                <Count>{`Step ${at + 1} of ${steps.length}`}</Count>
+                {!lone && <Count>{`Step ${at + 1} of ${steps.length}`}</Count>}
                 <h2 id={`${id}Title`}>{step.title}</h2>
                 {step.body}
                 {step.goal !== undefined && (
@@ -212,19 +214,23 @@ export function Tour({ id, steps, at, onAt, onEnd }: TourProps) {
                     </Goal>
                 )}
                 <Actions>
-                    <Button id={`${id}End`} variant="plain" title="End the tutorial" onClick={onEnd}>
-                        End
-                    </Button>
-                    <Button id={`${id}Back`} disabled={at === 0} onClick={() => onAt(at - 1)}>
-                        Back
-                    </Button>
+                    {!lone && (
+                        <>
+                            <Button id={`${id}End`} variant="plain" title="End the tutorial" onClick={onEnd}>
+                                End
+                            </Button>
+                            <Button id={`${id}Back`} disabled={at === 0} onClick={() => onAt(at - 1)}>
+                                Back
+                            </Button>
+                        </>
+                    )}
                     <Button
                         id={`${id}Next`}
                         variant={done ? "primary" : "plain"}
                         {...(done ? {} : { title: "On to the next step without doing this one" })}
                         onClick={() => (last ? onEnd() : onAt(at + 1))}
                     >
-                        {done ? (last ? "Finish" : "Next") : "Skip"}
+                        {lone ? "Got it" : done ? (last ? "Finish" : "Next") : "Skip"}
                     </Button>
                 </Actions>
             </Callout>
