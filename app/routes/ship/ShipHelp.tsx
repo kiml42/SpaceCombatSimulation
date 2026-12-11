@@ -62,11 +62,7 @@ export function shipTutorial(
         {
             id: "core",
             title: "Add a core",
-            body: (
-                <p>
-                    A ship is built from modules, added from here. The core is its brain: everything it controls has to be within its reach.
-                </p>
-            ),
+            body: <p>Every ship needs a core: it holds the computer that controls the ship.</p>,
             targets: ['[data-add="core"]'],
             beside: "#selectionPanel",
             goal: { label: "It has a core", done: core !== undefined },
