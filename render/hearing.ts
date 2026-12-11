@@ -275,9 +275,14 @@ export function blowLoudness(energy: number): number {
     return 0.15 + 0.85 * decade(energy, QUIETEST_BLOW, LOUDEST_BLOW);
 }
 
-/** How loud hulls meeting are: as a blow, and louder on past the hardest a gun strikes, up to a ship driven into a rock. */
+/** How far hulls meeting crumple each other, 0 to 1: from a heavy shell's blow, by way of a ram, to a ship driven into a rock. */
+export function crumpling(energy: number): number {
+    return decade(energy, 1e7, 1e11);
+}
+
+/** How loud hulls meeting are: as a blow, and louder as they crumple. */
 export function crashLoudness(energy: number): number {
-    return blowLoudness(energy) * (1 + 0.5 * decade(energy, LOUDEST_BLOW, 1e12));
+    return blowLoudness(energy) * (1 + 0.5 * crumpling(energy));
 }
 
 /**
