@@ -114,9 +114,8 @@ async function newShip(p: Page): Promise<void> {
     await leaveIfAsked(p);
 }
 
-/** Add a module of a kind, opening Add a module first where it is folded below what is selected. */
+/** Add a module of a kind, by clicking it in Add a module. */
 async function addModule(p: Page, kind: string): Promise<void> {
-    if ((await p.locator("#addFolded:not([open])").count()) > 0) await p.click("#addFolded > summary");
     await p.click(`[data-add="${kind}"]`);
 }
 
@@ -623,13 +622,19 @@ describe("the editor in a browser", () => {
                 expect(await page.isChecked("#shipTourGoal")).toBe(true);
                 expect(await page.textContent("#shipTourNext")).toBe("Next");
                 await page.click("#shipTourNext");
-                await page.click('[data-add="engine"]');
-                await page.click("#shipTourNext");
-                expect(await page.getAttribute("#shipTour", "data-step")).toBe("aft");
-                // Unticked again when it stops being true: the new engine sits on the core.
-                expect(await page.isChecked("#shipTourGoal")).toBe(false);
-                await page.click("#shipTourBack");
+                // Clicked, the engine goes on the back of the core, which is what the step asks.
                 expect(await page.getAttribute("#shipTour", "data-step")).toBe("engine");
+                expect(await page.isChecked("#shipTourGoal")).toBe(false);
+                const button = (await page.locator('[data-add="engine"]').boundingBox())!;
+                await page.click('[data-add="engine"]');
+                expect(await page.isChecked("#shipTourGoal")).toBe(true);
+                // Unticked again when it stops being true: the engine taken back off.
+                await page.click("#undo");
+                expect(await page.isChecked("#shipTourGoal")).toBe(false);
+                // Neither the list nor the step moved for what was selected meanwhile.
+                expect(await page.locator('[data-add="engine"]').boundingBox()).toEqual(button);
+                await page.click("#shipTourBack");
+                expect(await page.getAttribute("#shipTour", "data-step")).toBe("core");
                 await page.click("#shipTourEnd");
                 expect(await page.isVisible("#shipTour")).toBe(false);
 
@@ -848,9 +853,10 @@ describe("the editor in a browser", () => {
 
         await addModule(page, "engine");
         expect(await page.inputValue("#propKind")).toBe("engine");
-        // At the assembly's own origin, which is the first module picked.
-        expect(await page.inputValue("#propX")).toBe("0");
-        expect(await page.inputValue("#propY")).toBe("0");
+        // On the hull rather than over the assembly's origin, which is the first module picked, flame aft.
+        expect(await page.inputValue("#propX")).not.toBe("0");
+        expect(await page.inputValue("#propAngle")).toBe("180");
+        expect(await page.textContent("#problems")).not.toMatch(/overlap/);
         await page.click("#propSelectAssembly");
         expect(await page.textContent("#assemblyOf")).toMatch(/^3 modules/);
         await page.click("#undo");
@@ -1328,21 +1334,13 @@ describe("the editor in a browser", () => {
         expect(Number(await page.inputValue("#propLength"))).toBe(length);
     });
 
-    it("adds a module where the view is, at a size it can be seen at", async () => {
+    it("adds a module on the hull, as big as the last of its kind", async () => {
         await openShip(page, "Star Destroyer");
         await addModule(page, "tank");
-        // Framed on the whole ship, the origin is in view: a module goes there, and
-        // a 6 m tank would be a speck on a kilometre of hull, so it is scaled up.
-        expect(await page.inputValue("#propX")).toBe("0");
+        // A 6 m tank would be a speck on a kilometre of hull: it comes at the size of the ship's own tanks.
         expect(Number(await page.inputValue("#propLength"))).toBeGreaterThan(6);
+        expect(await page.textContent("#problems")).not.toMatch(/overlap|touches nothing/);
         await page.click("#undo");
-
-        // Zoomed in on the bow, with the origin far off screen: it lands in view.
-        const box = (await page.locator("#view").boundingBox())!;
-        await page.mouse.move(box.x + box.width * 0.05, box.y + box.height / 2);
-        for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -400);
-        await addModule(page, "tank");
-        expect(Number(await page.inputValue("#propX"))).not.toBe(0);
     });
 
     it("turns a selected assembly by its knob, about its origin", async () => {

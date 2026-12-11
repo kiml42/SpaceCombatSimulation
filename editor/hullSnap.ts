@@ -6,11 +6,15 @@ import {
     moduleRadius,
     modulesOverlap,
     weldBox,
+    type Blueprint,
     type ModuleKind,
+    type ModuleOrigin,
     type ModuleSpec,
 } from "../sim/index.js";
+import { movePlacement, toPlacementAngle, updatePlacement } from "./edit.js";
+import { tidyMetres } from "./snapping.js";
 
-const { abs, atan2, cos, sin, sqrt, normalizeAngle } = math;
+const { abs, atan2, cos, sin, sqrt, round, normalizeAngle, PI } = math;
 
 /**
  * Snapping a module onto the hull: against the nearest face of what is already
@@ -85,7 +89,8 @@ interface Face {
  * The nearest face that takes it without an overlap wins. Along that face it
  * slides to wherever the target is, keeping at least half of its own side in
  * contact, and lines up with either end of the face, or its middle, within
- * `within` metres.
+ * `within` metres. Elsewhere along it the module's position lands on a
+ * multiple of `step` metres along the face, as a drag on the grid does.
  */
 export function hullSpot(
     others: readonly ModuleSpec[],
@@ -94,6 +99,7 @@ export function hullSpot(
     ty: number,
     reach: number,
     within: number,
+    step = 0,
 ): HullSpot | null {
     const own = facesOf(spec);
     if (own.faces.length === 0) return null;
@@ -104,10 +110,10 @@ export function hullSpot(
         const wanted = atan2(-edge.ny, -edge.nx);
         // The faces that could lie on this edge, least turning first.
         const options = own.faces
-            .map((face) => ({ face, angle: normalizeAngle(wanted - face.normal) }))
+            .map((face) => ({ face, angle: halfTurnPositive(normalizeAngle(wanted - face.normal)) }))
             .sort((a, b) => abs(normalizeAngle(a.angle - current)) - abs(normalizeAngle(b.angle - current)));
         for (const { face, angle } of options) {
-            const spot = onEdge(edge, face, own.cx, own.cy, angle, tx, ty, within);
+            const spot = onEdge(edge, face, own.cx, own.cy, angle, tx, ty, within, step);
             const placed: ModuleSpec = { ...spec, x: spot.x, y: spot.y, angle };
             if (!overlapsAny(placed, others)) return spot;
         }
@@ -115,8 +121,23 @@ export function hullSpot(
     return null;
 }
 
+/** An angle with a half turn written as +180°, as a facing is typed, rather than -180°. */
+function halfTurnPositive(angle: number): number {
+    return angle <= 1e-12 - PI ? PI : angle;
+}
+
 /** The module placed with `face` against `edge`, slid along it towards the target. */
-function onEdge(edge: Edge, face: Face, cx: number, cy: number, angle: number, tx: number, ty: number, within: number): HullSpot {
+function onEdge(
+    edge: Edge,
+    face: Face,
+    cx: number,
+    cy: number,
+    angle: number,
+    tx: number,
+    ty: number,
+    within: number,
+    step: number,
+): HullSpot {
     const c = cos(angle);
     const s = sin(angle);
     const mx = face.mx * c - face.my * s;
@@ -125,7 +146,13 @@ function onEdge(edge: Edge, face: Face, cx: number, cy: number, angle: number, t
     const oy = cx * s + cy * c;
     // Where the face's middle would be with the block's middle on the target.
     const along = (tx + mx - ox - edge.ax) * edge.ux + (ty + my - oy - edge.ay) * edge.uy;
-    let at = along < 0 ? 0 : along > edge.length ? edge.length : along;
+    let at = along;
+    if (step > 0) {
+        // The position's own coordinate along the face, on the grid.
+        const offset = edge.ax * edge.ux + edge.ay * edge.uy - (mx * edge.ux + my * edge.uy);
+        at = round((along + offset) / step) * step - offset;
+    }
+    at = at < 0 ? 0 : at > edge.length ? edge.length : at;
     for (const flush of [face.half, edge.length - face.half, edge.length / 2]) {
         if (flush >= 0 && flush <= edge.length && abs(flush - along) < within) {
             at = flush;
@@ -226,4 +253,18 @@ function overlapsAny(spec: ModuleSpec, others: readonly ModuleSpec[]): boolean {
         if (modulesOverlap(spec, other)) return true;
     }
     return false;
+}
+
+/**
+ * The blueprint with a drawn module moved to `spot`, or null where it cannot be.
+ *
+ * `spec` is the module as drawn in `from`, and `origin` what wrote it, so a
+ * module inside a turned or mirrored assembly is written in its own frame and
+ * every copy of it moves alike.
+ */
+export function movedTo(from: Blueprint, origin: ModuleOrigin, spec: ModuleSpec, spot: HullSpot): Blueprint | null {
+    const moved = movePlacement(from, origin, tidyMetres(spot.x - spec.x), tidyMetres(spot.y - spec.y));
+    if (moved === null) return null;
+    if (abs(normalizeAngle(spot.angle - (spec.angle ?? 0))) < 1e-9) return moved;
+    return updatePlacement(moved, origin.path, (p) => ({ ...p, angle: toPlacementAngle(origin, spot.angle) }));
 }

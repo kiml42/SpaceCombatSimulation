@@ -39,6 +39,8 @@ describe("snapping onto the hull", () => {
         close(hullSpot([hull], box, 1.3, 5, 10, 0.2), 1.3, 3.5, 0);
         // ...flush with a corner within reach of one...
         close(hullSpot([hull], box, 2.9, 5, 10, 0.2), 3, 3.5, 0);
+        // ...on the grid along it, where there is one...
+        close(hullSpot([hull], box, 1.3, 5, 10, 0.2, 0.5), 1.5, 3.5, 0);
         // ...and never past half off the end.
         close(hullSpot([hull], box, 5, 6, 10, 0.2), 4, 3.5, 0);
     });

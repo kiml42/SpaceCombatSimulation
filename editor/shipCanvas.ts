@@ -14,7 +14,7 @@ import {
     type ShipDesign,
     isHullGun,
 } from "../sim/index.js";
-import { HULL_SNAP_PIXELS, hullSpot } from "./hullSnap.js";
+import { HULL_SNAP_PIXELS, hullSpot, movedTo } from "./hullSnap.js";
 import { ARCS_KEY, draw, nextArcs, type Arcs } from "../render/canvas2d.js";
 import { sidesOf, withSides } from "../render/teams.js";
 import { BUILDER_LIGHT } from "../render/light.js";
@@ -86,7 +86,7 @@ import { burnFigures, burnThrottles, burnTurn, envelopes, pointedThrust, type En
  * tells it when the ship, the selection or the zoom has changed under it.
  */
 
-const { abs, max, normalizeAngle } = math;
+const { max } = math;
 
 /** How far a press on a module moves, pixels, before it is a drag onto the hull rather than a click. */
 const CLICK_SLOP_PX = 4;
@@ -135,6 +135,8 @@ export interface ShipCanvas {
     envelope(): Envelopes | null;
     /** The part of the ship's frame in view, metres. */
     visible(): { x: number; y: number; width: number; height: number };
+    /** The point in the ship's frame under a point on the page, or null off the canvas. */
+    pointAt(clientX: number, clientY: number): { x: number; y: number } | null;
     /** The ship or the selection changed outside: draw it, and show what is selected working. */
     changed(): void;
     /** Frame the ship at once, at the next draw. */
@@ -984,12 +986,9 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             held.cy + world.y - moving.startY,
             HULL_SNAP_PIXELS / camera.scale,
             SNAP_WITHIN_PIXELS / camera.scale,
+            snapMetres(),
         );
-        if (spot === null) return null;
-        const moved = movePlacement(moving.from, held.origin, tidyMetres(spot.x - held.spec.x), tidyMetres(spot.y - held.spec.y));
-        if (moved === null) return null;
-        if (abs(normalizeAngle(spot.angle - (held.spec.angle ?? 0))) < 1e-9) return moved;
-        return updatePlacement(moved, held.origin.path, (p) => ({ ...p, angle: toPlacementAngle(held.origin, spot.angle) }));
+        return spot === null ? null : movedTo(moving.from, held.origin, held.spec, spot);
     };
 
     const pointerMove = (event: PointerEvent): void => {
@@ -1192,6 +1191,12 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         snapMetres,
         envelope,
         visible: () => ({ x: camera.x, y: camera.y, width: canvas.width / camera.scale, height: canvas.height / camera.scale }),
+        pointAt: (clientX: number, clientY: number) => {
+            const box = canvas.getBoundingClientRect();
+            if (clientX < box.left || clientX > box.right || clientY < box.top || clientY > box.bottom) return null;
+            const at = fromMiddle(canvas, clientX, clientY);
+            return worldUnder(canvas, camera, at.px, at.py);
+        },
         changed: redraw,
         fit: () => {
             fitPending = true;
