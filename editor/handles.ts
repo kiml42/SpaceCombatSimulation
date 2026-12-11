@@ -22,7 +22,7 @@ import {
 import { snap } from "./edit.js";
 import { snapBearing } from "./snapping.js";
 
-const { abs, atan2, cos, sin, max, round, sqrt, HALF_PI } = math;
+const { abs, atan2, cos, sin, max, min, round, sqrt, HALF_PI } = math;
 
 /**
  * The grab points on a selected module: a corner or an edge to size it by, and
@@ -49,9 +49,11 @@ export interface Handle {
      * turns it; the seam between two selected modules, which moves the face
      * they share; or the end of an engine's bell or a hull gun's barrel, which
      * sets how far it reaches; or the square on a repeated row's second copy,
-     * which moves it and so sets the row's step.
+     * which moves it and so sets the row's step; or the square in the middle of
+     * a module big enough on screen to hold it, which drags it on the grid
+     * rather than onto the hull.
      */
-    kind: "size" | "vertex" | "rotate" | "seam" | "tip" | "step";
+    kind: "size" | "vertex" | "rotate" | "seam" | "tip" | "step" | "move";
     x: number;
     y: number;
     /**
@@ -109,6 +111,12 @@ export const HANDLE_GRAB_PX = 10;
 /** How far the rotate knob stands off the module's bow face, pixels. */
 export const ROTATE_ARM_PX = 26;
 /**
+ * How big a module must be on screen, pixels across its narrower side, to hold
+ * the square that drags it on the grid. Smaller, the square would crowd the
+ * handles on its faces, and hide most of what it moves.
+ */
+export const MOVE_HANDLE_MIN_PX = 48;
+/**
  * The smallest a module can be dragged to, metres.
  *
  * A floor on the drag, under which no zoom can take it. The grid is the other
@@ -156,6 +164,11 @@ export function handlesFor(spec: ModuleSpec, scale: number): Handle[] {
         }
         const reach = moduleRadius(spec) + ROTATE_ARM_PX / scale;
         corners.push({ kind: "rotate", x: mid.x + reach * c, y: mid.y + reach * s, along: 0, across: 0 });
+        if (inscribed(corners) * 2 * scale >= MOVE_HANDLE_MIN_PX) {
+            const x = (corners[0]!.x + corners[1]!.x + corners[2]!.x) / 3;
+            const y = (corners[0]!.y + corners[1]!.y + corners[2]!.y) / 3;
+            corners.push({ kind: "move", x, y, along: 0, across: 0 });
+        }
         return corners;
     }
     const size = (along: Handle["along"], across: Handle["across"]): Handle => ({
@@ -185,7 +198,21 @@ export function handlesFor(spec: ModuleSpec, scale: number): Handle[] {
             across: 0,
         },
         ...tip,
+        ...(min(spec.length, spec.width) * scale >= MOVE_HANDLE_MIN_PX
+            ? [{ kind: "move", x: mid.x, y: mid.y, along: 0, across: 0 } as const]
+            : []),
     ];
+}
+
+/** The radius of the circle that fits inside a triangle, from its first three handles. */
+function inscribed(corners: readonly Handle[]): number {
+    const [a, b, c] = corners as [Handle, Handle, Handle];
+    const ab = sqrt((b.x - a.x) ** 2 + (b.y - a.y) ** 2);
+    const bc = sqrt((c.x - b.x) ** 2 + (c.y - b.y) ** 2);
+    const ca = sqrt((a.x - c.x) ** 2 + (a.y - c.y) ** 2);
+    const area = abs((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) / 2;
+    const perimeter = ab + bc + ca;
+    return perimeter > 0 ? (2 * area) / perimeter : 0;
 }
 
 /** How far an engine's bell or a hull weapon's barrel reaches past its block. */
