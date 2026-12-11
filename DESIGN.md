@@ -79,9 +79,11 @@ inside any one file is not contiguous.
   when it arrives an eighth of the view across. Modules are
   clicked to select, dragged to move — a single module **onto the hull** (`editor/hullSnap.ts`), against the
   nearest face of what can be welded to that takes it without an overlap, sliding along that face to where the
-  pointer holds it and lining up with either end or the middle: anything with a facing (an engine, a gun or
-  turret, a claw, a port, a slipway, a warhead) by its back, facing out, and anything else turned as little as
-  it takes for one of its sides to lie flat against the face; and on a snapping grid a tenth of the grid drawn
+  pointer holds it and lining up with either end, the middle, or a neighbour standing on the face, so it goes
+  into a corner against two sides; it keeps the way it faces wherever a side of it lies flat there and it fits,
+  and otherwise turns — anything with a facing (an engine, a gun or turret, a claw, a port, a slipway, a
+  warhead) to go on by its back, facing out, and anything else as little as it takes for one of its sides to
+  lie flat against the face; and on a snapping grid a tenth of the grid drawn
   on screen — so the step follows the zoom, from tens of metres on a Star Destroyer down to centimetres on a
   drone — for a selection of several, an assembly, a module out of reach of the hull, and a module dragged by
   the square with arrows in its middle, drawn once it is big enough on screen to hold one — sized by dragging a corner

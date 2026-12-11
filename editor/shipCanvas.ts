@@ -14,7 +14,7 @@ import {
     type ShipDesign,
     isHullGun,
 } from "../sim/index.js";
-import { HULL_SNAP_PIXELS, hullSpot } from "./hullSnap.js";
+import { HULL_SNAP_PIXELS, hullSpot, movedTo } from "./hullSnap.js";
 import { ARCS_KEY, draw, nextArcs, type Arcs } from "../render/canvas2d.js";
 import { sidesOf, withSides } from "../render/teams.js";
 import { BUILDER_LIGHT } from "../render/light.js";
@@ -86,7 +86,7 @@ import { burnFigures, burnThrottles, burnTurn, envelopes, pointedThrust, type En
  * tells it when the ship, the selection or the zoom has changed under it.
  */
 
-const { abs, max, normalizeAngle } = math;
+const { max } = math;
 
 /** How far a press on a module moves, pixels, before it is a drag onto the hull rather than a click. */
 const CLICK_SLOP_PX = 4;
@@ -977,19 +977,13 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         const held = moving.hull;
         if (held === null) return null;
         const others = doc.view.modules.filter((_, i) => !doc.covers(i));
-        const spot = hullSpot(
-            others,
-            held.spec,
-            held.cx + world.x - moving.startX,
-            held.cy + world.y - moving.startY,
-            HULL_SNAP_PIXELS / camera.scale,
-            SNAP_WITHIN_PIXELS / camera.scale,
-        );
-        if (spot === null) return null;
-        const moved = movePlacement(moving.from, held.origin, tidyMetres(spot.x - held.spec.x), tidyMetres(spot.y - held.spec.y));
-        if (moved === null) return null;
-        if (abs(normalizeAngle(spot.angle - (held.spec.angle ?? 0))) < 1e-9) return moved;
-        return updatePlacement(moved, held.origin.path, (p) => ({ ...p, angle: toPlacementAngle(held.origin, spot.angle) }));
+        const spot = hullSpot(others, held.spec, held.cx + world.x - moving.startX, held.cy + world.y - moving.startY, {
+            reach: HULL_SNAP_PIXELS / camera.scale,
+            within: SNAP_WITHIN_PIXELS / camera.scale,
+            step: snapMetres(),
+            keepFacing: true,
+        });
+        return spot === null ? null : movedTo(moving.from, held.origin, held.spec, spot);
     };
 
     const pointerMove = (event: PointerEvent): void => {
