@@ -107,27 +107,22 @@ export function shipTutorial(
         {
             id: "aft",
             title: "Drag the engine behind the core",
-            body: (
-                <p>
-                    Drag it on the drawing until it sits behind the core, touching it. The thrust diagram in the corner shows which way the
-                    ship can push, and Problems, on the right, says what is wrong with it.
-                </p>
-            ),
+            body: <p>Drag it behind the core, touching it. Problems, on the right, says if anything is wrong.</p>,
             // Out of the way of the drawing it is about.
             beside: "#selectionPanel",
             // Behind it, and fitting: overlapping or adrift is a problem.
             goal: {
-                label: "An engine is behind the core, and nothing is wrong",
+                label: "An engine is behind the core",
                 done: aft.length > 0 && clear,
             },
         },
         {
             id: "secondAft",
             title: "Add a second engine behind the core",
-            body: <p>Add another engine, and drag it behind the core beside the first. Make them narrower if they do not both fit.</p>,
+            body: <p>Add another, and drag it behind the core beside the first.</p>,
             targets: ['[data-add="engine"]', "#addFolded > summary"],
             beside: "#selectionPanel",
-            goal: { label: "Two engines are behind the core, and nothing is wrong", done: aft.length >= 2 && clear },
+            goal: { label: "Two engines are behind the core", done: aft.length >= 2 && clear },
         },
         {
             id: "balanceAft",
@@ -143,47 +138,30 @@ export function shipTutorial(
             id: "everySide",
             title: "Pair engines on every side",
             body: (
-                <>
-                    <p>
-                        There is no air to slow a ship down: to stop or to dodge, it has to push the other way, without turning its back on
-                        the enemy. And to turn, it fires one engine of a pair.
-                    </p>
-                    <p>
-                        The simplest layout that does both is two engines on each side, as near the corners as they will go, each flame
-                        pointing outwards: select one to turn it by its knob, or set its angle. Make them smaller if they do not fit, and
-                        keep every flame clear of the hull. The thrust diagram fills in each way it can push without turning.
-                    </p>
-                </>
+                <p>
+                    Do the same on every side, turning each by its knob so its flame points out. Then it can stop or dodge without turning
+                    away.
+                </p>
             ),
             targets: ["#problems"],
-            goal: { label: "It pushes every way and turns both ways, and nothing is wrong or warned of", done: manoeuvres },
+            goal: { label: "It pushes every way without turning, and turns both ways", done: manoeuvres },
         },
         {
             id: "weapon",
             title: "Add a weapon",
-            body: (
-                <p>
-                    {weapon === "turret" ? "A turret" : `A ${KIND_NAMES[weapon].toLowerCase()}`} is a good start. Arcs, on the drawing,
-                    shows where guns point and where guns fire.
-                </p>
-            ),
+            body: <p>{weapon === "turret" ? "A turret" : `A ${KIND_NAMES[weapon].toLowerCase()}`} is a good start.</p>,
             targets: [`[data-add="${weapon}"]`, "#addFolded > summary"],
             beside: "#selectionPanel",
             // Placed where it fits, too: a weapon dropped on the hull is a problem.
-            goal: { label: "It has a weapon, and nothing is wrong", done: modules.some((spec) => isWeaponMount(spec.kind)) && clear },
+            goal: { label: "It has a weapon", done: modules.some((spec) => isWeaponMount(spec.kind)) && clear },
         },
         {
             id: "bigGun",
             title: "Make its weapons big enough",
-            body: (
-                <p>
-                    A bigger gun hits harder and further, and a small one barely scratches a ship its own size. Make its weapons at least a
-                    tenth of the ship&apos;s mass: drag their handles, or set their length and width.
-                </p>
-            ),
+            body: <p>Make its weapons at least a tenth of its mass: small ones barely scratch an enemy.</p>,
             beside: "#selectionPanel",
             goal: {
-                label: `Its weapons are a tenth of its mass or more (now ${(share * 100).toFixed(0)}%), and nothing is wrong or warned of`,
+                label: `Its weapons are a tenth of its mass (now ${(share * 100).toFixed(0)}%)`,
                 done: share >= TUTORIAL_WEAPON_SHARE && clear && !warned,
             },
         },
@@ -193,7 +171,7 @@ export function shipTutorial(
                   title: "Take it back to the fleet",
                   body: (
                       <p>
-                          <strong>Back to fleet</strong> puts it in your fleet, where you can place more ships of it.
+                          <strong>Back to fleet</strong> puts it in your fleet.
                       </p>
                   ),
                   targets: ["#backToFleet"],
@@ -203,8 +181,7 @@ export function shipTutorial(
                   title: "Save it, or try it",
                   body: (
                       <p>
-                          <strong>Save</strong> keeps it in your library under My ships. <strong>Test in Simulator</strong> shows it
-                          fighting what it fought last time or, the first time, a stock ship of about its mass.
+                          <strong>Save</strong> keeps it under My ships, and <strong>Test in Simulator</strong> shows it fighting.
                       </p>
                   ),
                   targets: ["#saveShip"],
