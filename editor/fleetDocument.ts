@@ -23,7 +23,8 @@ import {
     type PlacedShip,
     type ShipDesign,
 } from "../sim/index.js";
-import { cloneFleet, differs, entryAt, isWithin, samePath, type EntryPath } from "./fleetEdit.js";
+import { cloneFleet, entryAt, isWithin, samePath, type EntryPath } from "./fleetEdit.js";
+import { differs } from "./library.js";
 import { History } from "./history.js";
 import { moduleAt } from "./edit.js";
 import { fleetBlueprint, hangarClashes, withFleetFighters } from "../sim/fleetHangar.js";
@@ -78,8 +79,8 @@ export interface FleetView {
     roster: readonly RosterLine[];
 }
 
-/** The library copy of a design, or null. What an out-of-sync warning compares with. */
-export type LibraryLookup = (name: string) => Blueprint | null;
+/** The library's copy of a design a fleet carries, or null. What an out-of-sync warning compares with. */
+export type LibraryLookup = (design: Blueprint) => Blueprint | null;
 
 function derive(fleet: Fleet, lookup: LibraryLookup): FleetView {
     const problems: string[] = [];
@@ -120,7 +121,7 @@ function derive(fleet: Fleet, lookup: LibraryLookup): FleetView {
             // Named by `blueprintProblem` above.
         }
         compiled.set(name, { design, modules });
-        const library = lookup(name);
+        const library = lookup(carried);
         if (library !== null && differs(blueprint, withFleetFighters(library, fleet.designs))) stale.push(name);
     }
 

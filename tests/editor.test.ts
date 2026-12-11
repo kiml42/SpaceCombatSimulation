@@ -69,11 +69,15 @@ import {
 import {
     byCategory,
     emptyBlueprint,
+    EVOLVED,
+    FLEET_FILES,
+    fleetFiled,
     Library,
     nextName,
     toFileText,
     UNCATEGORISED,
     MY_SHIPS,
+    shipFiled,
     unusedName,
     type KeyValueStore,
 } from "../editor/library.js";
@@ -1284,6 +1288,26 @@ describe("Library", () => {
         ]);
         library.remove("My ships/Corvette");
         expect(library.load(CORVETTE.name)).toEqual(CORVETTE);
+    });
+
+    it("files an evolved design under Evolved unless it is in a category of the player's", () => {
+        expect(shipFiled({ ...CORVETTE, notes: "evolved" }, EVOLVED).category).toBe(EVOLVED);
+        expect(shipFiled<Blueprint>({ name: "Loose", modules: [] }, EVOLVED).category).toBe(EVOLVED);
+        expect(shipFiled({ ...CORVETTE, category: "Mine" }, EVOLVED).category).toBe("Mine");
+    });
+
+    it("files a saved fleet's changed stock designs under the player's, and keeps unchanged ones Stock", () => {
+        const fleet = {
+            name: "Pair",
+            designs: { Corvette: CORVETTE, Changed: { ...CORVETTE, name: "Changed", notes: "refitted" } },
+            ships: [],
+        };
+        const saved = new Library(fakeStore(), FLEET_FILES).save(fleet);
+        expect(saved.designs["Corvette"]!.category).toBe("Stock");
+        expect(saved.designs["Changed"]!.category).toBe(MY_SHIPS);
+        const refitted = { ...fleet, designs: { Corvette: { ...CORVETTE, notes: "refitted" } } };
+        expect(fleetFiled(refitted, EVOLVED).designs["Corvette"]!.category).toBe(EVOLVED);
+        expect(fleetFiled(fleet, EVOLVED).designs["Corvette"]).toBe(CORVETTE);
     });
 
     it("keeps Stock for the game's ships, and shares the rest", () => {
