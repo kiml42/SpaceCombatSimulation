@@ -47,6 +47,14 @@ describe("the ship tutorial", () => {
         expect(done.balanceAft).toBe(false);
     });
 
+    it("does not balance one engine on the centre line and one off it, which turns one way far harder", () => {
+        const done = goals([CORE, engine(-1.5, 0, math.PI), { ...engine(-1.5, -1.125, math.PI), width: 0.75 }]);
+        expect(done.secondAft).toBe(true);
+        expect(done.balanceAft).toBe(false);
+        // Either side of the middle, if not evenly: balanced enough.
+        expect(goals([CORE, engine(-1.5, 0.75, math.PI), { ...engine(-1.5, -1.125, math.PI), width: 0.75 }]).balanceAft).toBe(true);
+    });
+
     it("does not pass one engine on each side, which cannot turn", () => {
         expect(goals([CORE, ...CENTRED]).everySide).toBe(false);
     });

@@ -53,6 +53,9 @@ export const REACH_TIP: TourStep = {
     beside: "#selectionPanel",
 };
 
+/** The least the weaker turn may be of the stronger for the tutorial to call a pair balanced: a centred engine and one off to the side make about a seventh. */
+const TURN_BALANCE = 0.25;
+
 /** The least share of a ship's mass its weapons should be for the tutorial to call it armed: small stock warships carry 12–35%. */
 export const TUTORIAL_WEAPON_SHARE = 0.1;
 
@@ -72,6 +75,10 @@ export function shipTutorial(
     const engines = modules.filter((spec) => spec.kind === "engine");
     const clear = doc.view.problems.length === 0;
     const aft = core === undefined ? [] : engines.filter((engine) => engine.x < core.x);
+    // An engine either side of the middle: not one on the centre line, which turns it the other way by a sliver.
+    const port = design?.engineLayout.maxTorque(1) ?? 0;
+    const starboard = design?.engineLayout.maxTorque(-1) ?? 0;
+    const turnsBothWays = port > 0 && Math.min(port, starboard) >= TURN_BALANCE * Math.max(port, starboard);
     // Holding its heading, as a ship has to while its guns are on the enemy.
     const everyWay = envelope !== null && envelope.holding.every((accel) => accel > 0);
     // Ignored or not: a tutorial ship has nothing wrong with it.
@@ -128,14 +135,14 @@ export function shipTutorial(
             body: (
                 <p>
                     An engine off to one side of the centre turns the ship as well as pushing it. Slide the two apart, so they sit either
-                    side of the core&apos;s middle, as near its corners as they will go: together they push it straight ahead. The thrust
-                    diagram shows when they do.
+                    side of the core&apos;s middle, as near its corners as they will go: each turns it a different way, and together they
+                    push it straight ahead. The thrust diagram shows when they do.
                 </p>
             ),
             beside: "#selectionPanel",
             goal: {
-                label: "They push it straight ahead without turning, and nothing is wrong",
-                done: clear && aft.length >= 2 && envelope !== null && holdingAt(envelope, 0) > 0,
+                label: "They can turn it either way, push it straight ahead without turning, and nothing is wrong",
+                done: clear && aft.length >= 2 && turnsBothWays && envelope !== null && holdingAt(envelope, 0) > 0,
             },
         },
         {
