@@ -190,11 +190,15 @@ function problemOf(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
 
-/** The library's copy of a design: by its category and name where it has a category, else by name. */
+/**
+ * The library's copy of a design: by its category and name where it has a category of the player's,
+ * else by name, as the library opens a name: the player's own copy before the stock one.
+ */
 function libraryCopy(storage: KeyValueStore, design: Blueprint): Blueprint | null {
     const ships = new Library(storage, SHIPS);
     try {
-        return ships.load(design.category === undefined ? design.name : ships.keyOf(design));
+        const byName = design.category === undefined || ships.reserved().has(design.category);
+        return ships.load(byName ? design.name : ships.keyOf(design));
     } catch {
         return null;
     }
