@@ -132,16 +132,10 @@ export function shipTutorial(
         {
             id: "balanceAft",
             title: "Balance them",
-            body: (
-                <p>
-                    An engine off to one side of the centre turns the ship as well as pushing it. Slide the two apart, so they sit either
-                    side of the core&apos;s middle, as near its corners as they will go: each turns it a different way, and together they
-                    push it straight ahead. The thrust diagram shows when they do.
-                </p>
-            ),
+            body: <p>Put the engines near the corners, so one turns it each way.</p>,
             beside: "#selectionPanel",
             goal: {
-                label: "They can turn it either way, push it straight ahead without turning, and nothing is wrong",
+                label: "One turns it each way, and together they push it straight ahead",
                 done: clear && aft.length >= 2 && turnsBothWays && envelope !== null && holdingAt(envelope, 0) > 0,
             },
         },
