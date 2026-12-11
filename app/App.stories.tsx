@@ -7,6 +7,7 @@ import { StorageProvider } from "~/features/storage/StorageProvider";
 import { BLUEPRINTS, CORVETTE } from "~/scenarios/blueprints";
 import { newSkirmish, serialiseSkirmish, SKIRMISH_STORAGE_KEY } from "~/scenarios/skirmish";
 import { serialiseBlueprint, shipFleet } from "~/sim/index";
+import { EvolutionProvider } from "./routes/evolution/EvolutionProvider";
 import { ROUTES } from "./routes";
 
 /** The whole app at one path, with storage of its own. */
@@ -15,7 +16,9 @@ function App({ path, saved = {} }: { readonly path: string; readonly saved?: Rec
     return (
         <StorageProvider storage={new ObservedStorage(memoryStore(saved))}>
             <SkirmishProvider>
-                <RouterProvider router={router} />
+                <EvolutionProvider>
+                    <RouterProvider router={router} />
+                </EvolutionProvider>
             </SkirmishProvider>
         </StorageProvider>
     );
