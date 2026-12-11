@@ -69,6 +69,8 @@ const MOST_EVENTS = 256;
 const FOLLOW = 0.04;
 /** Below this a one-shot sound is not worth playing. */
 const INAUDIBLE = 0.002;
+/** The key that turns sound on and off, on every page that has it. */
+export const SOUND_KEY = "m";
 /** Where the on-or-off setting is kept, for every page alike. */
 const STORAGE_KEY = "scs2d.sound";
 /** Where each part's volume is kept. */
@@ -324,6 +326,11 @@ export class ShipSound {
         return this.on;
     }
 
+    /** Whether anything set to play can be heard now. */
+    get playing(): boolean {
+        return this.on && this.ctx?.state === "running";
+    }
+
     get soundParts(): SoundParts {
         return this.volumes;
     }
@@ -388,36 +395,72 @@ export class ShipSound {
                 continue;
             }
             const turret = source === "shot" && design !== null ? nearestTurret(design, x, y) : -1;
-            const energy = log.energy[i]!;
-            let e: Event | undefined;
-            for (let k = first; k < this.eventCount; k++) {
-                const other = this.events[k]!;
-                if (other.source === source && other.turret === turret) e = other;
-            }
-            if (e === undefined) {
-                if (this.eventCount >= MOST_EVENTS) continue;
-                e = this.events[this.eventCount++] ??= { source, energy: 0, x: 0, y: 0, speed: 0, time: 0, loudest: 0, turret, through: 0 };
-                e.source = source;
-                e.turret = turret;
-                e.energy = 0;
-                e.through = 0;
-                e.loudest = 0;
-                e.speed = 0;
-                e.time = time;
-            }
-            e.energy += energy;
             // A round's faces are logged in the order it met them: one that comes straight out went through.
-            if (source === "impact" && i + 1 < log.count && log.kind[i + 1] === IMPACT_EXIT && log.body[i + 1] === log.body[i])
-                e.through += energy;
-            e.speed = Math.max(e.speed, log.speed[i]!);
-            // Heard from where the most of it landed.
-            if (energy >= e.loudest) {
-                e.loudest = energy;
-                e.x = x;
-                e.y = y;
-            }
+            const through = source === "impact" && i + 1 < log.count && log.kind[i + 1] === IMPACT_EXIT && log.body[i + 1] === log.body[i];
+            this.add(first, source, turret, log.energy[i]!, x, y, log.speed[i]!, time, through);
         }
         this.cursor = log.count;
+    }
+
+    /**
+     * Turret `turret` of `design`, the one about to be heard, firing a round
+     * of `energy` joules at `time`, for a ship shown firing rather than fighting.
+     */
+    hearShot(design: ShipDesign, turret: number, energy: number, time: number): void {
+        const module = design.modules[design.turrets[turret]?.module ?? -1];
+        if (!this.on || module === undefined) return;
+        this.add(this.eventCount, "shot", turret, energy, module.x, module.y, 0, time);
+    }
+
+    /** The ship redesigned rather than damaged: what came off or changed was not torn off or broken. */
+    redesigned(): void {
+        this.forget();
+        this.design = null;
+    }
+
+    /** Nothing to hear: every continuous sound winds down. */
+    hush(): void {
+        this.eventCount = 0;
+        if (this.ctx !== null) this.silence();
+    }
+
+    /** One impact into this step's events, from `first` on, merged with one of its kind and turret. */
+    private add(
+        first: number,
+        source: Source,
+        turret: number,
+        energy: number,
+        x: number,
+        y: number,
+        speed: number,
+        time: number,
+        through = false,
+    ): void {
+        let e: Event | undefined;
+        for (let k = first; k < this.eventCount; k++) {
+            const other = this.events[k]!;
+            if (other.source === source && other.turret === turret) e = other;
+        }
+        if (e === undefined) {
+            if (this.eventCount >= MOST_EVENTS) return;
+            e = this.events[this.eventCount++] ??= { source, energy: 0, x: 0, y: 0, speed: 0, time: 0, loudest: 0, turret, through: 0 };
+            e.source = source;
+            e.turret = turret;
+            e.energy = 0;
+            e.through = 0;
+            e.loudest = 0;
+            e.speed = 0;
+            e.time = time;
+        }
+        e.energy += energy;
+        if (through) e.through += energy;
+        e.speed = Math.max(e.speed, speed);
+        // Heard from where the most of it landed.
+        if (energy >= e.loudest) {
+            e.loudest = energy;
+            e.x = x;
+            e.y = y;
+        }
     }
 
     /** The log has been emptied, as a picture of the battle is taken. */
@@ -428,12 +471,13 @@ export class ShipSound {
     /**
      * Each frame: play what the steps since the last frame did to `ship`, the
      * one the microphone is on, or nothing for none. `flowing` is false while
-     * no battle time passes, as when paused or jumping.
+     * no battle time passes, as when paused or jumping. `time` is the view's
+     * unless it keeps none, as a ship shown in the editor does not.
      */
-    frame(view: Snapshot, ship: ShipView | null, speed: number, flowing: boolean): void {
+    frame(view: Snapshot, ship: ShipView | null, speed: number, flowing: boolean, time = view.time): void {
         const ctx = this.ctx;
         const from = this.frameTime;
-        this.frameTime = view.time;
+        this.frameTime = time;
         const body = ship?.body ?? -1;
         if (body !== this.body) {
             this.body = body;
@@ -454,8 +498,8 @@ export class ShipSound {
         const mic = microphoneOf(ship, this.mic);
         this.ringLike(design.radius);
         const now = ctx.currentTime + LATENCY;
-        const live = flowing && view.time > from && from >= 0;
-        const dt = view.time - from;
+        const live = flowing && time > from && from >= 0;
+        const dt = time - from;
 
         // Modules blown apart: each a blast of its own, heard where it was on the hull as it was, and not a piece coming off.
         this.shatteredModules.clear();
@@ -529,7 +573,7 @@ export class ShipSound {
             else if (e.source === "bump" && parts.other) this.bump(e.energy, this.heard, at);
         }
         this.eventCount = 0;
-        this.reloaded(live, view.time, from, speed, now);
+        this.reloaded(live, time, from, speed, now);
 
         const engines = engineNoise(ship, mic, this.throttles, this.engines);
         if (live && parts.engines && engines.lit > INAUDIBLE) this.valve(engines.lit, engines.litPan, engines.litCutoff, now, true);
