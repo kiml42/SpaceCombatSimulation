@@ -897,8 +897,8 @@ function drawTurn(ctx: CanvasRenderingContext2D, design: ShipDesign, camera: Cam
  * dent that says an engine is missing.
  *
  * **The filled blue curve is what the ship can use holding its heading; past
- * it is what the battle's allocator pushes with when it lets the ship turn**
- * (`Envelopes.pushing`), shaded from blue to red by how hard. The gap is what
+ * it is all it can push each way if it lets itself turn** (`Envelopes.pushing`),
+ * shaded from blue to red by how hard. The gap is what
  * KSP shows as a centre of thrust offset from the centre of mass, in the units
  * that matter here: a lopsided layout either gives up acceleration or turns,
  * and two curves make that a shape the eye reads at a glance.
