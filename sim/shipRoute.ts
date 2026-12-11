@@ -344,13 +344,7 @@ function addDeck(ships: Ships, bodies: Bodies, t: number, ob: number, mine: numb
     for (let m = 0; m < design.modules.length && obstacles < MAX_OBSTACLES; m++) {
         const module = design.modules[m]!;
         if (!module.weaponsLayer || ships.damage.spent(ob, m)) continue;
-        add(
-            bodies.x[ob]! + module.x * c - module.y * s,
-            bodies.y[ob]! + module.x * s + module.y * c,
-            radiusOf(module) + mine,
-            t,
-            ob,
-        );
+        add(bodies.x[ob]! + module.x * c - module.y * s, bodies.y[ob]! + module.x * s + module.y * c, radiusOf(module) + mine, t, ob);
     }
 }
 

@@ -1,5 +1,14 @@
 import { Bodies } from "./bodies.js";
-import { aimRadiusOf, aspectAlong, EVASION_ACCEL, lethalRadius, radiusOf, reachAgainst, type DesignTurret, type ShipDesign } from "./blueprint.js";
+import {
+    aimRadiusOf,
+    aspectAlong,
+    EVASION_ACCEL,
+    lethalRadius,
+    radiusOf,
+    reachAgainst,
+    type DesignTurret,
+    type ShipDesign,
+} from "./blueprint.js";
 import { BOTH_LAYERS, HULL_LAYER, moduleLayers, OWN_LAYERS, WEAPONS_LAYER } from "./hull.js";
 import { DamageEffect } from "./damage.js";
 import { lookFrom, score, visibility } from "./targeting.js";
