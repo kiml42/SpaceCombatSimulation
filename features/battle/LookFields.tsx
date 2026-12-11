@@ -1,7 +1,9 @@
 import { styled } from "@linaria/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { BattleView, Look } from "~/host/battleView";
 import { CLOSE_UP_SCALES, MOTION_KEY, type Arcs, type MotionParts } from "~/render/canvas2d";
+import { LOUDEST_PART, SOUND_PARTS, everySoundPart, type SoundParts } from "~/render/hearing";
+import { SliderField } from "~/ui/fields/SliderField";
 import type { Paths } from "~/render/planning";
 
 const Fields = styled.div`
@@ -12,6 +14,11 @@ const Fields = styled.div`
         display: flex;
         gap: 0.5rem;
         align-items: center;
+    }
+
+    /* A fieldset is otherwise never narrower than what is in it, and a slider is wide in some browsers. */
+    fieldset {
+        min-inline-size: 0;
     }
 `;
 
@@ -29,13 +36,19 @@ const PATHS: readonly (readonly [Paths, string])[] = [
     ["world", "against the world"],
 ];
 
-/** A battle view's arcs, shot colours, fleet strips, close-ups and a selected ship's arrows, as its page's menu sets them. */
+/** A battle view's arcs, shot colours, fleet strips, close-ups, a selected ship's arrows and sound, as its page's menu sets them. */
 export function LookFields({ view }: { readonly view: BattleView }) {
     const [look, setLook] = useState<Look>(() => view.look);
     const change = (next: Partial<Look>): void => {
         view.setLook(next);
         setLook(view.look);
     };
+    // The view's own keys change its look too, after this sees the key.
+    useEffect(() => {
+        const reread = (): void => void setTimeout(() => setLook(view.look));
+        window.addEventListener("keydown", reread);
+        return () => window.removeEventListener("keydown", reread);
+    }, [view]);
     return (
         <Fields>
             <label>
@@ -90,6 +103,34 @@ export function LookFields({ view }: { readonly view: BattleView }) {
                 <input id="lookDrama" type="checkbox" checked={look.drama} onChange={(event) => change({ drama: event.target.checked })} />
                 Shake the view for big blasts on the selected ship
             </label>
+            <label>
+                <input id="lookSound" type="checkbox" checked={look.sound} onChange={(event) => change({ sound: event.target.checked })} />
+                Sound, as heard on the picked ship&apos;s hull (M)
+            </label>
+            {look.sound && (
+                <fieldset>
+                    <legend>
+                        Sounds{" "}
+                        <button type="button" onClick={() => change({ soundParts: everySoundPart(1) })}>
+                            as made
+                        </button>
+                    </legend>
+                    {SOUND_PARTS.map(({ part, label }) => (
+                        <SliderField
+                            key={part}
+                            id={`lookSoundPart-${part}`}
+                            label={label}
+                            title={`How loud ${label.toLowerCase()} is heard, against the rest`}
+                            value={Math.round(100 * look.soundParts[part])}
+                            min={0}
+                            max={100 * LOUDEST_PART}
+                            step={5}
+                            unit="%"
+                            onChange={(percent) => change({ soundParts: { ...look.soundParts, [part]: percent / 100 } as SoundParts })}
+                        />
+                    ))}
+                </fieldset>
+            )}
             <fieldset>
                 <legend>A selected ship&apos;s arrows, shown apart from everything else</legend>
                 {MOTION_KEY.flatMap(({ part, label }) =>
