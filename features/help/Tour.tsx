@@ -62,7 +62,7 @@ const Callout = styled.section`
 `;
 
 const Count = styled.div`
-    color: var(--colour-faint);
+    color: var(--colour-muted);
     font-size: 0.8rem;
 `;
 
