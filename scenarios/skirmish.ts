@@ -1,6 +1,7 @@
 import {
     affords,
     blueprintProblem,
+    expandBlueprint,
     expandFleet,
     fleetBill,
     fleetHulls,
@@ -29,7 +30,7 @@ import { fleetBlueprint, hangarClashes } from "../sim/fleetHangar.js";
 import { repairFleet } from "../sim/repair.js";
 import { firstLivery, liveryRng, STOCK_BASES } from "../sim/liveryDrift.js";
 import { cardById, drawHand, offerable, unlockedBy, withCards, type Limits } from "../skirmish/cards.js";
-import { fleetKinds, isTech, joined, KIND_NAMES, lockedIn } from "../skirmish/techTree.js";
+import { blueprintKinds, fleetKinds, isTech, joined, KIND_NAMES, lockedIn } from "../skirmish/techTree.js";
 import { fleetId, type History } from "./history.js";
 import { arriveAt, destinationById, offerDestinations } from "../skirmish/destinations.js";
 import { enemyTitle, lineName } from "../skirmish/lineage.js";
@@ -170,6 +171,11 @@ export interface SkirmishSettings {
      */
     readonly map: MapSettings;
     readonly mapSpread: MapSettings;
+    /**
+     * Whether the fleet editor offers the game's stock ships beside the
+     * player's own, those the player cannot field yet locked (SCS-241).
+     */
+    readonly stockShips: boolean;
 }
 
 export const DEFAULT_SKIRMISH_SETTINGS: SkirmishSettings = {
@@ -196,6 +202,7 @@ export const DEFAULT_SKIRMISH_SETTINGS: SkirmishSettings = {
     breeding: {},
     map: {},
     mapSpread: {},
+    stockShips: false,
 };
 
 /** A ship made or changed for a skirmish, filed under the skirmish's name. */
@@ -420,6 +427,28 @@ export function overLimit(skirmish: Skirmish): string | null {
 }
 
 /**
+ * Why the player cannot field `blueprint` yet, or null if they can: a module
+ * not unlocked, or more cores than a ship may have. Its cost is left to the
+ * fleet editor's budget, as a fleet may be cut down to fit.
+ */
+export function designLock(skirmish: Skirmish, blueprint: Blueprint): string | null {
+    const tech = playerTech(skirmish);
+    const locked = tech === null ? [] : blueprintKinds(blueprint).filter((kind) => !tech.includes(kind));
+    if (locked.length > 0) return `needs ${locked.map((k) => KIND_NAMES[k]).join(", ")} unlocked`;
+    const { maxCores } = playerLimits(skirmish);
+    const cores = mostCoresOf(blueprint);
+    if (maxCores !== undefined && cores > maxCores) return `${cores} cores, more than the ${maxCores} allowed a ship`;
+    return null;
+}
+
+/** The most cores of any hull `blueprint` launches: its own, or a fighter's in its hangar. */
+function mostCoresOf(blueprint: Blueprint): number {
+    let most = expandBlueprint(blueprint).filter((m) => m.kind === "core").length;
+    for (const craft of Object.values(blueprint.hangar ?? {})) most = math.max(most, mostCoresOf(craft));
+    return most;
+}
+
+/**
  * Whether the player's fleet has a ship to fight with, every design flies, and
  * it is within budget and limits, with no card waiting to be picked.
  */
@@ -602,7 +631,7 @@ export function parseSkirmishSettings(value: unknown): SkirmishSettings {
     const file = value as Record<string, unknown>;
     const out: Record<string, unknown> = {};
     for (const key of Object.keys(DEFAULT_SKIRMISH_SETTINGS) as (keyof SkirmishSettings)[]) {
-        if (key === "breeding" || key === "map" || key === "mapSpread") continue;
+        if (key === "breeding" || key === "map" || key === "mapSpread" || key === "stockShips") continue;
         const n = file[key];
         if (n === undefined) continue;
         // Speeds may be negative; nothing else may.
@@ -638,6 +667,11 @@ export function parseSkirmishSettings(value: unknown): SkirmishSettings {
         const problem = mapProblem(file[key], key, false);
         if (problem !== null) fail(problem);
         map[key] = { ...(file[key] as MapSettings) };
+    }
+    const stock = file["stockShips"];
+    if (stock !== undefined) {
+        if (typeof stock !== "boolean") fail("stockShips must be true or false");
+        out["stockShips"] = stock;
     }
     return { ...DEFAULT_SKIRMISH_SETTINGS, ...out, breeding, ...map };
 }
@@ -740,13 +774,14 @@ export function parseSkirmish(value: unknown): Skirmish {
     };
     function settingsIn(raw: unknown): SkirmishSettings {
         try {
-            // Settings saved before answers had a margin, or ships a core limit, go on without one.
+            // Settings saved before answers had a margin, or ships a core limit, go on without one; before stock ships were a setting, with them.
             const settings = parseSkirmishSettings(raw);
             const saved = raw as Record<string, unknown>;
             return {
                 ...settings,
                 ...(saved["answerMargin"] === undefined ? { answerMargin: 0 } : {}),
                 ...(saved["maxCores"] === undefined ? { maxCores: 0 } : {}),
+                ...(saved["stockShips"] === undefined ? { stockShips: true } : {}),
             };
         } catch (error) {
             return fail(`settings: ${(error as Error).message}`);
