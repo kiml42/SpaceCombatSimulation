@@ -54,6 +54,10 @@ const Dialog = styled.dialog`
         margin: 0;
         color: var(--colour-muted);
     }
+
+    p + p {
+        margin-top: 0.6rem;
+    }
 `;
 
 const Actions = styled.div`

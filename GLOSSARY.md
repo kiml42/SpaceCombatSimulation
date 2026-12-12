@@ -27,8 +27,13 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 | **everything else** | The part of what a selected ship's pilot asks for that is not drawn apart: where it means to fly, and any part the player has chosen not to show apart | pilot |
 | **design** | What the ship editor makes, and what a fleet places copies of | blueprint |
 | **ship** | One built from a design, in a fleet or a battle | |
+| **scenario** | A battle set up in advance, picked from the Simulator's list; some have **variants**, picked from the list beside it | scene, preset |
+| **custom battle** | One the player sets up in the Simulator, between fleets, with **Custom** | sandbox battle |
+| **timeline** | The bar beside a battle's speed that winds it back or on, with what happened marked along it | scrubber, scrub bar |
+| **clip** | A few seconds of a battle saved as a video | recording, replay |
 | **close-up** | A window over the battle showing the selected ship, or what it is fighting, bigger than the view does, where the view shows it off screen or too small to make out | inset, zoom window, frame |
 | **fleet** | Ships laid out together, each from a design | |
+| **forward** | The way a fleet faces the enemy; labels the fleet editor's arrow from the middle of the formation | front, ahead, up |
 | **launch** (a design or fleet) | Take it out of its editor to fly: into the Simulator, back to its fleet, or into the skirmish. Asked about first if it has warnings. A fighter leaving its pad is also launched | leave, export |
 | **problem** | Something wrong with a design or fleet that stops it launching until it is fixed | error, fault |
 | **warning**, **ignored** | Something about a design that lets it launch but flies badly or does nothing, asked about before it launches; ticked to ignore it, it is not given again until it gets worse | issue, alert, dismissed, muted |
@@ -44,6 +49,7 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 | **Evolve my doctrine** | In a skirmish, breeding your fleet's doctrine and load-out against the enemy until a version wins the round, offered to use or not; unlocked with a hand of cards | tune, auto-tune |
 | **load-out** | What a weapon is loaded with, which no ship need be rebuilt for: shells or solid shot, fuse, fragments, burst speed, a warhead's spread | loadout, ammunition settings |
 | **unlock**, **unlock card** | In a skirmish, a module kind a side may build with, and the card that gives it one; offered only once the side has the modules it needs | research, tech |
+| **Stock ships** | In a skirmish's setup, whether the fleet editor offers the game's own ships beside the player's; off unless ticked. One the player cannot field yet is **locked**, with why | ready-made ships, presets |
 | **starting modules** | The module kinds a skirmish's player can build with before any unlock | starting tech |
 | **cores a ship**, **most cores** | In a skirmish, the most cores any one ship may have: a limit like ships and spread, which _Distributed Computing_ raises | core limit |
 | **reach**, of a core | How far a core controls, drawn round it as a dashed circle: an engine, gun or other working part outside every core's reach does nothing | range, control radius |

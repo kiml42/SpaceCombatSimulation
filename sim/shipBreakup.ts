@@ -1269,6 +1269,8 @@ export function adopt(
     ships.landed[i] = new Float64Array(landedLength(design));
     ships.layouts[i] = null;
     ships.layoutVersion[i] = -1;
+    ships.layoutLeft[i] = new Float64Array(design.engines.length);
+    ships.ownLayouts[i] = null;
     ships.damage.register(b, design, scars, weldScars, unbuilt, marks);
     const leaks = leaksInto(ships, design.modules.length, (m) => ({ body: bodyOf(shipOf(m)), module: moduleOf(m) }));
     ships.fuel.register(b, design, fuel, leaks);

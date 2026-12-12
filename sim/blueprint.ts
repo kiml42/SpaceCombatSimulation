@@ -10,6 +10,8 @@ import {
     moduleCentre,
     massCentre,
     bodySpec,
+    moduleRadius,
+    aimRadius,
     moduleOutline,
     moduleProblem,
     moduleStats,
@@ -545,6 +547,29 @@ export interface Shell {
      * a fighter's core laid down on a pad.
      */
     readonly placed?: ModuleSpec;
+}
+
+const RADII = new WeakMap<DesignModule, number>();
+const AIM_RADII = new WeakMap<DesignModule, number>();
+
+/** `moduleRadius` of a compiled module, worked out once: other ships ask it of every module every step. */
+export function radiusOf(module: DesignModule): number {
+    let radius = RADII.get(module);
+    if (radius === undefined) {
+        radius = moduleRadius(module.spec);
+        RADII.set(module, radius);
+    }
+    return radius;
+}
+
+/** `aimRadius` of a compiled module, worked out once. */
+export function aimRadiusOf(module: DesignModule): number {
+    let radius = AIM_RADII.get(module);
+    if (radius === undefined) {
+        radius = aimRadius(module.spec);
+        AIM_RADII.set(module, radius);
+    }
+    return radius;
 }
 
 /** What a module carries over from the design it was cut or welded from. */
