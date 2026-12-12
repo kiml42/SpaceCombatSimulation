@@ -15,6 +15,7 @@ import {
     type MatchRecord,
 } from "~/evolution/run";
 import type { YardstickPoint } from "~/evolution/yardstick";
+import { doctrineNumberLabel } from "~/editor/doctrine";
 import { unusedName } from "~/editor/library";
 import { teamColour } from "~/render/canvas2d";
 import type { Series } from "~/render/chart";
@@ -445,11 +446,12 @@ export function sizeSeries(run: AnyRun | null, metric: SizeMetric): Series[] {
 
     if (metric.startsWith("doctrine:")) {
         const key = metric.slice("doctrine:".length);
+        const label = doctrineNumberLabel(key);
         return sides.flatMap((side) => {
             const values = each(side.records, doctrineOf);
             return [
-                { name: `${side.label}mean ${key}`, colour: side.mass, values: values.map((d) => d?.mean[key] ?? NaN) },
-                { name: `${side.label}best's ${key}`, colour: side.mass, values: values.map((d) => d?.best[key] ?? NaN), dashed: true },
+                { name: `${side.label}mean ${label}`, colour: side.mass, values: values.map((d) => d?.mean[key] ?? NaN) },
+                { name: `${side.label}best's ${label}`, colour: side.mass, values: values.map((d) => d?.best[key] ?? NaN), dashed: true },
             ];
         });
     }

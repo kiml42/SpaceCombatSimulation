@@ -224,11 +224,11 @@ describe("the evolution route in a browser", () => {
             await page.selectOption("#chartMetric", "spread");
             expect(await page.textContent("#legend")).toMatch(/middle half.*best to worst.*tied/);
             expect(await distinctColours(page, "chart")).toBeGreaterThan(2);
-            // Or how a doctrine number moved, each option labelled with how far its mean went over the run.
+            // Or how a doctrine number moved, each option labelled as the doctrine panel labels it, with how far its mean went over the run.
             await page.selectOption("#chartMetric", "doctrine:approach.standoff");
-            expect(await page.textContent("#legend")).toMatch(/mean approach\.standoff.*best's approach\.standoff/);
+            expect(await page.textContent("#legend")).toMatch(/mean range cap.*best's range cap/);
             expect(await distinctColours(page, "chart")).toBeGreaterThan(2);
-            expect(await page.textContent('#chartMetric option[value="doctrine:approach.standoff"]')).toMatch(/^approach\.standoff \([+-]/);
+            expect(await page.textContent('#chartMetric option[value="doctrine:approach.standoff"]')).toMatch(/^range cap \([+-]/);
             await page.selectOption("#chartMetric", "score");
             expect(await page.textContent("#legend")).toMatch(/best.*mean/);
         }));
