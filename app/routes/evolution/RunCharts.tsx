@@ -1,7 +1,11 @@
 import { styled } from "@linaria/react";
 import { useEffect, useRef, useState } from "react";
 import { drawChart, indexAt, xOf, type ChartLayout, type Series } from "~/render/chart";
+import { doctrineNumberSections } from "~/editor/doctrine";
 import { DOCTRINE_NUMBERS } from "~/evolution/run";
+
+/** The doctrine numbers a chart can show, under the doctrine panel's sections and labels. */
+const DOCTRINE_SECTIONS = doctrineNumberSections(DOCTRINE_NUMBERS);
 
 const NO_LAYOUT: ChartLayout = { x: 0, y: 0, width: 0, height: 0, count: 0 };
 
@@ -206,7 +210,7 @@ export interface RunChartsProps {
     /** Which chart: `score`, or one of the sizes, the spread or a doctrine number. */
     readonly metric: string;
     readonly onMetric: (metric: string) => void;
-    /** Each doctrine number's option, labelled with how far its mean has moved. */
+    /** Each doctrine number's option, `half.field` in: its label, and how far its mean has moved. */
     readonly doctrineLabel: (key: string) => string;
     readonly sizeKey: { digits: number; unit: string; rightDigits: number; rightUnit: string };
     readonly picked: number | undefined;
@@ -222,6 +226,9 @@ export function RunCharts({ score, showScore, size, metric, onMetric, doctrineLa
     const [hover, setHover] = useState<number | null>(null);
     const scored = showScore && metric === "score";
     const series = scored ? score : size;
+    const doctrine = scored
+        ? undefined
+        : DOCTRINE_SECTIONS.flatMap((section) => section.numbers).find((number) => `doctrine:${number.key}` === metric);
     return (
         <>
             <Metric>
@@ -230,19 +237,24 @@ export function RunCharts({ score, showScore, size, metric, onMetric, doctrineLa
                     id="chartMetric"
                     value={scored ? "score" : metric}
                     onChange={(event) => onMetric(event.target.value)}
-                    title="What the chart shows over the generations. The score: each generation's best and mean, and the mean of each part, as the table of combatants scores them. How far apart the scores are: the middle half and best to worst on the left, how many tied on the right. Narrow, or many tied, and selection can hardly tell the designs apart."
+                    title={
+                        "What the chart shows over the generations. The score: each generation's best and mean, and the mean of each part, as the table of combatants scores them. How far apart the scores are: the middle half and best to worst on the left, how many tied on the right. Narrow, or many tied, and selection can hardly tell the designs apart. A doctrine number, named as the doctrine panel names it, with how far its mean has moved over the run." +
+                        (doctrine === undefined ? "" : `\n\n${doctrine.label}: ${doctrine.hint}`)
+                    }
                 >
                     {showScore && <option value="score">score</option>}
                     <option value="mass">size: mass and ships</option>
                     <option value="fittings">size: weapons and engines</option>
                     <option value="spread">how far apart the scores are</option>
-                    <optgroup label="doctrine, and how far its mean has moved">
-                        {DOCTRINE_NUMBERS.map((key) => (
-                            <option key={key} value={`doctrine:${key}`}>
-                                {doctrineLabel(key)}
-                            </option>
-                        ))}
-                    </optgroup>
+                    {DOCTRINE_SECTIONS.map((section) => (
+                        <optgroup key={section.title} label={`doctrine: ${section.title.toLowerCase()}`}>
+                            {section.numbers.map((number) => (
+                                <option key={number.key} value={`doctrine:${number.key}`} title={number.hint}>
+                                    {doctrineLabel(number.key)}
+                                </option>
+                            ))}
+                        </optgroup>
+                    ))}
                 </select>
             </Metric>
             <Chart id="chart" series={series} height={170} hover={hover} picked={picked} onHover={setHover} onSeek={onSeek} tip={label} />

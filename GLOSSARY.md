@@ -58,7 +58,8 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 | **Arcs** | The view setting, in the editors and the Simulator (A, or Ctrl+A in a battle), that draws each ship's guns: **off**, **where guns point** or **where guns fire**, and in a battle **where enemy guns reach**; while on in an editor, a key beside its button names the colours | |
 | **where guns point** | Each gun's arc: a grey fan round it over every bearing its mount can turn it to (its **firing arc**), red-orange where it **may not fire** because its own ship is in the way | firing (as a setting), masked |
 | **where guns fire** | Where guns point, and with it a wedge from each gun, weapon engine and warhead out to its reach where it will fire (yellow when it **will fire**, grey **not yet**, red where it **would hit itself**), the orange band of ranges the ship's doctrine **closes to**, and dashed teal lines on the **bearings it fights on**, where it turns its target to | trigger, trigger arcs, attack bearings |
-| **armour** | A ship's structure, as what the skirmish says its enemy changed speaks of it: how much it carries, and whether it moved towards the bow or the stern | plating, hull |
+| **armour** | A ship's structure, as what the skirmish says its enemy changed, and the run's **changed** column, speak of it: how much it carries, and whether it moved towards the bow or the stern | plating, hull |
+| **changed**, in a run | What was done to a design's parent to make it, a short phrase a change: a module named by its kind and the shared part it is in ("an engine in Side moved", "a hull gun moved onto a tank"), a doctrine number by the doctrine panel's label and which way it went ("size wanted lowered"), in a fleet after its design's name. The full detail is its tooltip | edits, mutations, diff |
 
 ## How to write them
 

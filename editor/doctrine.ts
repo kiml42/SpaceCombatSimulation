@@ -1148,3 +1148,49 @@ export function mountDefault(kind: ModuleKind, field: string): number {
 export function shipDefault(half: "targeting" | "approach", field: string): number {
     return (DEFAULT_DOCTRINE[half] as unknown as Record<string, number>)[field]!;
 }
+
+/** One of a ship's doctrine numbers, `half.field`, as the panel names it. */
+export interface DoctrineNumber {
+    readonly key: string;
+    readonly label: string;
+    readonly hint: string;
+}
+
+/** Doctrine numbers under one of the panel's section titles. */
+export interface DoctrineNumberSection {
+    readonly title: string;
+    readonly numbers: readonly DoctrineNumber[];
+}
+
+/**
+ * Each `half.field` key under the panel's section it is set in, with the
+ * panel's label: a ship's sections first, then a gun's for the targeting a
+ * ship holds only for its guns to inherit. A key no section shows goes last,
+ * under its own name.
+ */
+export function doctrineNumberSections(keys: readonly string[]): DoctrineNumberSection[] {
+    const wanted = new Set(keys);
+    const placed = new Set<string>();
+    const out: DoctrineNumberSection[] = [];
+    for (const section of [...SHIP_SECTIONS, ...MOUNT_SECTIONS]) {
+        const numbers: DoctrineNumber[] = [];
+        for (const group of section.groups) {
+            for (const entry of group.entries) {
+                const key = `${entry.half === "mount" ? "targeting" : entry.half}.${entry.field}`;
+                if (!wanted.has(key) || placed.has(key)) continue;
+                placed.add(key);
+                numbers.push({ key, label: entry.label, hint: entry.hint });
+            }
+        }
+        if (numbers.length > 0) out.push({ title: section.title, numbers });
+    }
+    const rest = keys.filter((key) => !placed.has(key));
+    if (rest.length > 0) out.push({ title: "Other", numbers: rest.map((key) => ({ key, label: key, hint: "" })) });
+    return out;
+}
+
+/** A doctrine number's label, `half.field` in, as the panel has it; the key itself where it has none. */
+export function doctrineNumberLabel(key: string): string {
+    const field = key.slice(key.indexOf(".") + 1);
+    return ROW_OF.get(field)?.label ?? key;
+}
