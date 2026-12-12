@@ -1,0 +1,141 @@
+import { envelopes } from "../editor/stats.js";
+import {
+    fleetBill,
+    fleetHulls,
+    inReachDesign,
+    masksWholeArc,
+    math,
+    readsCraft,
+    type Budget,
+    type Fleet,
+    type ShipDesign,
+} from "../sim/index.js";
+
+/**
+ * Why a skirmish round was lost, as the one design fault most likely to have
+ * lost it, said in the player's words with one thing to try. Read from what the
+ * game already knows of both fleets and the round: the designs as compiled, the
+ * player's budget and the shots the player's side fired. Where nothing stands
+ * out it says nothing, and the debrief's finding speaks instead.
+ */
+
+export interface LossFacts {
+    readonly player: Fleet;
+    readonly enemy: Fleet;
+    /** The player's budget for the round, their cards counted. */
+    readonly budget: Budget;
+    /** Shots the player's side fired in the round. */
+    readonly shots: number;
+}
+
+export interface LossDiagnosis {
+    /** Which fault, for tests and styling. */
+    readonly kind: "noGuns" | "noEngines" | "cannotHold" | "gunsBlocked" | "underBudget";
+    readonly text: string;
+}
+
+/** Acceleration below which a ship holding its heading is going nowhere, m/s²: 50 m in 100 s. */
+const STUCK = 0.01;
+/** A share of the budget's metal spent below which the rest was worth spending. */
+const UNDERSPENT = 0.5;
+/** How many times heavier the enemy must be before saying so. */
+const HEAVIER = 1.5;
+
+/** The main design fault behind a lost round, or null where none stands out. */
+export function diagnoseLoss(facts: LossFacts): LossDiagnosis | null {
+    let hulls;
+    try {
+        hulls = fleetHulls(facts.player);
+    } catch {
+        return null;
+    }
+    // A fleet with nothing to shoot, nor anything to build what shoots, is out of the fight from the start.
+    const unarmed = ({ design }: { readonly design: ShipDesign }): boolean =>
+        design.turrets.length === 0 && design.weaponEngines.length === 0 && !design.modules.some((module) => readsCraft(module.spec.kind));
+    if (hulls.every(unarmed)) {
+        const one = hulls.length === 1;
+        return {
+            kind: "noGuns",
+            text: `Your ${one ? hulls[0]!.design.name : "fleet"} had nothing to shoot with, so it was out of the fight at once. Try adding a gun in the ship editor.`,
+        };
+    }
+    // Each design once, in fleet order; a fighter is its carrier's to fix.
+    const designs = new Map<string, ShipDesign>();
+    for (const hull of hulls) if (!hull.design.fighter && !designs.has(hull.design.name)) designs.set(hull.design.name, hull.design);
+    for (const design of designs.values()) {
+        const fault = movementFault(design);
+        if (fault !== null) return fault;
+    }
+    for (const design of designs.values()) {
+        const fault = gunFault(design, facts.shots);
+        if (fault !== null) return fault;
+    }
+    return budgetFault(facts, fleetBill(hulls));
+}
+
+function movementFault(design: ShipDesign): LossDiagnosis | null {
+    const reachable = inReachDesign(design);
+    if (!reachable.modules.some((module) => module.stats.thrust > 0)) {
+        return {
+            kind: "noEngines",
+            text:
+                design.engines.length > 0
+                    ? `Your ${design.name} could not move: none of its engines is in a core's reach. Try moving a core, or the engines, so they are.`
+                    : `Your ${design.name} could not move: it has no engines. Try adding one in the ship editor.`,
+        };
+    }
+    const { holding } = envelopes(reachable);
+    let best = 0;
+    for (let i = 0; i < holding.length; i++) best = math.max(best, holding[i]!);
+    if (best >= STUCK) return null;
+    return {
+        kind: "cannotHold",
+        text: `Your ${design.name} could not move: its engines can't push it while it holds its heading. Try engines in pairs either side of its middle, so their push does not turn it.`,
+    };
+}
+
+/** A design whose every gun can only point where its own ship is in the way. */
+function gunFault(design: ShipDesign, shots: number): LossDiagnosis | null {
+    if (design.turrets.length === 0) return null;
+    const blind = design.turrets.every((turret) => {
+        const { mask, leftArc, rightArc } = turret.mount;
+        return design.coveredBy?.[turret.module]?.length === 0 || masksWholeArc(mask ?? [], leftArc ?? math.PI, rightArc ?? math.PI);
+    });
+    if (!blind) return null;
+    const guns = design.turrets.length === 1 ? "gun" : "guns";
+    const what = shots === 0 ? "never fired" : "could never fire";
+    const one = design.turrets.length === 1;
+    return {
+        kind: "gunsBlocked",
+        text:
+            `Your ${design.name}'s ${guns} ${what}: your own ship is in the way of ${one ? "its" : "their"} whole firing arc${one ? "" : "s"}. ` +
+            `Try moving ${one ? "it" : "them"} clear: in the ship editor, Arcs on where guns point shows what is in the way in red-orange.`,
+    };
+}
+
+function budgetFault(facts: LossFacts, spent: Budget): LossDiagnosis | null {
+    const limit = facts.budget.metal;
+    if (!Number.isFinite(limit) || limit <= 0 || spent.metal >= limit * UNDERSPENT) return null;
+    let enemy;
+    try {
+        enemy = fleetBill(fleetHulls(facts.enemy));
+    } catch {
+        enemy = null;
+    }
+    const ours = spent.metal + spent.fuel;
+    const ratio = enemy === null || ours <= 0 ? 0 : (enemy.metal + enemy.fuel) / ours;
+    const heavier = ratio >= HEAVIER ? ` The enemy was about ${times(ratio)} heavier.` : "";
+    return {
+        kind: "underBudget",
+        text: `You spent ${tonnes(spent.metal)} of your ${tonnes(limit)} of metal.${heavier} Try a bigger ship or a second gun.`,
+    };
+}
+
+/** Mass as the budget shows it: tonnes from one up, else kilograms. */
+function tonnes(kg: number): string {
+    return kg >= 1000 ? `${math.round(kg / 1000)} t` : `${math.round(kg)} kg`;
+}
+
+function times(ratio: number): string {
+    return ratio < 3 ? `${(math.round(ratio * 10) / 10).toString()}×` : `${math.round(ratio)}×`;
+}

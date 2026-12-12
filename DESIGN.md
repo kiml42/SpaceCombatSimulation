@@ -1567,7 +1567,10 @@ inside any one file is not contiguous.
   time (`scenarios/decision.ts`, `standings`): what put each of the losing side's ships out of the fight —
   its core out, its guns wrecked, out of ammunition, fuel to reload or charge, and whether its engines were
   dry or wrecked — or how long each had gone without firing and how far off the nearest enemy was, and what
-  the winners still had;
+  the winners still had. A round lost also names the one design fault most likely to have lost it, with
+  something to try (`skirmish/lossDiagnosis.ts`): a fleet with nothing to shoot, a ship that could not move
+  holding its heading, a gun its own ship blocks, or a budget mostly unspent against a heavier enemy, from
+  the designs as compiled, the budget and the shots fired;
   and go
   to the fleet editor, which shows the budget, and back between tries. A ship of a fleet opens in the ship
   editor from the fleet editor's _Edit_ and goes back to the fleet, skirmish and all. A round won, the
