@@ -27,6 +27,10 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 | **everything else** | The part of what a selected ship's pilot asks for that is not drawn apart: where it means to fly, and any part the player has chosen not to show apart | pilot |
 | **design** | What the ship editor makes, and what a fleet places copies of | blueprint |
 | **ship** | One built from a design, in a fleet or a battle | |
+| **scenario** | A battle set up in advance, picked from the Simulator's list; some have **variants**, picked from the list beside it | scene, preset |
+| **custom battle** | One the player sets up in the Simulator, between fleets, with **Custom** | sandbox battle |
+| **timeline** | The bar beside a battle's speed that winds it back or on, with what happened marked along it | scrubber, scrub bar |
+| **clip** | A few seconds of a battle saved as a video | recording, replay |
 | **close-up** | A window over the battle showing the selected ship, or what it is fighting, bigger than the view does, where the view shows it off screen or too small to make out | inset, zoom window, frame |
 | **fleet** | Ships laid out together, each from a design | |
 | **forward** | The way a fleet faces the enemy; labels the fleet editor's arrow from the middle of the formation | front, ahead, up |
