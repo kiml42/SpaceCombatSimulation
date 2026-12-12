@@ -47,6 +47,7 @@ import { Activity, mostRelevant, standings, type Decision, type ShipStanding } f
 import { ableLine, outLine, quietLine } from "./standingText";
 import { Unarmed } from "~/sim/index";
 import { GunTally, type Debrief as DebriefReport } from "~/scenarios/debrief";
+import { diagnoseLoss, type LossDiagnosis } from "~/skirmish/lossDiagnosis";
 import { EMPTY_HISTORY, fleetOf, parseHistory, type History, type WrittenLog } from "~/scenarios/history";
 import {
     billOfFleet,
@@ -197,6 +198,14 @@ const Decided = styled.div`
         color: var(--colour-text);
         font-weight: 600;
     }
+`;
+
+/** Why the round was lost, in design terms, and what to try. */
+const Diagnosis = styled.p`
+    margin: 0.4rem 0 0;
+    padding-top: 0.35rem;
+    border-top: 1px solid var(--colour-control-border);
+    color: var(--colour-warning);
 `;
 
 /** What stands between the fleet and a fight, under the buttons that would fix it. */
@@ -479,6 +488,8 @@ export function SkirmishPage() {
     const decision = useRef<Decision | null>(null);
     const gunTally = useRef(new GunTally(0));
     const [debrief, setDebrief] = useState<DebriefReport | null>(null);
+    // The design fault most likely to have lost the round, or null.
+    const [diagnosis, setDiagnosis] = useState<LossDiagnosis | null>(null);
     const firstOut = useRef(new FirstOut(0));
     const mode = useRef<Mode>("round");
     /** Where Back to the round goes from a match watched again. */
@@ -588,6 +599,7 @@ export function SkirmishPage() {
         activity.current = new Activity(2, settingsOf(current).timeCap, settingsOf(current).quietTime);
         gunTally.current = new GunTally(0);
         setDebrief(null);
+        setDiagnosis(null);
         firstOut.current = new FirstOut(0);
         const fits = canFight(current);
         setFightable(fits);
@@ -686,6 +698,7 @@ export function SkirmishPage() {
         mode.current = "replay";
         setRoundOver(true);
         setDebrief(null);
+        setDiagnosis(null);
         undecided();
         activity.current = newActivity();
         const settings = skirmish === null ? DEFAULT_SKIRMISH_SETTINGS : settingsOf(skirmish);
@@ -769,7 +782,19 @@ export function SkirmishPage() {
         setStood(standings(steppedBattle, 2));
         setStoodSides(sidesOf(steppedBattle.liveries));
         if (mode.current === "round") {
-            setDebrief(gunTally.current.report(steppedBattle));
+            const report = gunTally.current.report(steppedBattle);
+            setDebrief(report);
+            const current = skirmishes.skirmish;
+            setDiagnosis(
+                result.winner === 0
+                    ? null
+                    : diagnoseLoss({
+                          player: current.player,
+                          enemy: current.enemy,
+                          budget: playerLimits(current).budget,
+                          shots: report.guns.reduce((sum, gun) => sum + gun.shots, 0),
+                      }),
+            );
             roundDecided(result);
         } else if (mode.current === "replay")
             setOutcome({
@@ -1238,6 +1263,11 @@ export function SkirmishPage() {
                                       : `${decided.winner === 0 ? "The enemy" : "Your fleet"} went ${(skirmish === null ? DEFAULT_SKIRMISH_SETTINGS : settingsOf(skirmish)).quietTime} s without firing.`}
                             </span>
                             <Standings decided={decided} stood={stood} sides={stoodSides} />
+                            {decided.winner !== 0 && diagnosis !== null && !replaying && (
+                                <Diagnosis id="lossDiagnosis" data-kind={diagnosis.kind}>
+                                    {diagnosis.text}
+                                </Diagnosis>
+                            )}
                             {hand !== undefined && decided.winner !== 0 && pickButton("pickFromDecided")}
                             {ways !== undefined && decided.winner === 0 && pickButton("pickWayFromDecided", "way")}
                             {hand === undefined && decided.winner !== 0 && !replaying && !answeringNow && (
