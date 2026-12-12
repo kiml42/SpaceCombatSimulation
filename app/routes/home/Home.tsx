@@ -1,12 +1,14 @@
 import { styled } from "@linaria/react";
 import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
+import { useHelp } from "~/features/help/Help";
 import { AbandonDialog } from "~/features/skirmish/AbandonDialog";
 import { downloadSkirmish, skirmishStatus, skirmishTitle } from "~/features/skirmish/skirmishFile";
 import { useSkirmish } from "~/features/skirmish/SkirmishProvider";
 import { useStorage } from "~/features/storage/StorageContext";
 import { keptSettings } from "../skirmish/SetupScreen";
 import { DemoBattle } from "./DemoBattle";
+import { WELCOME_HELP_KEY, WelcomeHelp } from "./WelcomeHelp";
 
 export interface PageLink {
     readonly href: string;
@@ -236,11 +238,14 @@ export function Home() {
     const navigate = useNavigate();
     const [asking, setAsking] = useState(false);
     const { skirmish } = skirmishes;
+    // Not over a skirmish already under way: whoever started it has played before.
+    const welcome = useHelp(WELCOME_HELP_KEY, { auto: skirmish === null });
     const current = skirmish === null ? null : { title: skirmishTitle(skirmish), status: skirmishStatus(skirmish, skirmishes.history) };
 
     return (
         <>
             <MainMenu current={current} onNewSkirmish={() => setAsking(true)} backdrop={<DemoBattle />} />
+            <WelcomeHelp open={welcome.open} onClose={welcome.close} />
             {current !== null && (
                 <AbandonDialog
                     open={asking}
