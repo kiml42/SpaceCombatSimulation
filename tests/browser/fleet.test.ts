@@ -226,10 +226,11 @@ describe("the fleet editor in a browser", () => {
         expect(await page.textContent("#problems")).not.toMatch(/differs/);
         await page.click("#undo");
         expect(await page.textContent("#problems")).toMatch(/differs/);
-        // Cleared, but for the ship editor's help, which the tests after this would find standing over it.
+        // Cleared, but for the help the tests after this would find standing over them.
         await page.evaluate(() => {
             localStorage.clear();
             localStorage.setItem("scs2d.help.ship", "seen");
+            localStorage.setItem("scs2d.help.welcome", "seen");
         });
     });
 
