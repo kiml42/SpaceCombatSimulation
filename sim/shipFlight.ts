@@ -1,5 +1,5 @@
 import { Bodies } from "./bodies.js";
-import type { ShipDesign } from "./blueprint.js";
+import { radiusOf, type ShipDesign } from "./blueprint.js";
 import { HULL_LAYER, moduleLayers, OWN_LAYERS, WEAPONS_LAYER } from "./hull.js";
 import { DamageEffect } from "./damage.js";
 import { leakRate, leakSpeed, noteFill } from "./fuel.js";
@@ -26,7 +26,7 @@ import { interceptTime } from "./turrets.js";
 import { edgeFade } from "./doctrine.js";
 import type { SpatialGrid } from "./index.js";
 import type { Rng } from "./rng.js";
-import { moduleOutline, moduleRadius, SLIPWAY_CLEAR_TIME } from "./modules.js";
+import { moduleOutline, SLIPWAY_CLEAR_TIME } from "./modules.js";
 import { distanceToOutline, shapeOf } from "./shape.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
@@ -2345,7 +2345,7 @@ function nearestRaised(ships: Ships, bodies: Bodies, of: number, ob: number, own
         const y = bodies.y[ob]! + oy;
         const vx = bodies.vx[ob]! - spin * oy;
         const vy = bodies.vy[ob]! + spin * ox;
-        const r = moduleRadius(module.spec);
+        const r = radiusOf(module);
         const dx = x - own.x;
         const dy = y - own.y;
         const rvx = vx - own.vx;
