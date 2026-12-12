@@ -1,5 +1,7 @@
 import { bodySpec, math, moduleCentre, moduleOutline, type ModuleSpec } from "../sim/index.js";
 import { describeStep, snapStep, type Camera } from "../render/camera.js";
+import { arrowLabel } from "../render/canvas2d.js";
+import { ICON_PX, LONG_ICON_SCALE } from "../render/icons.js";
 import { HANDLE_RADIUS_PX, ROTATE_ARM_PX } from "./handles.js";
 import { outline } from "./overlay.js";
 
@@ -28,6 +30,8 @@ const FORWARD_LINE_PX = 4;
 const CENTRE_PX = 7;
 /** Below this on screen a hull outline is lost, so a ring is drawn round it too. */
 const RING_PX = 10;
+/** The ring's radius: clear of the ship's icon, which the battle view draws over a ship this small. */
+const RING_DRAWN_PX = (ICON_PX * LONG_ICON_SCALE) / 2 + 3;
 
 export interface FleetOverlayView {
     hulls: readonly (readonly ModuleSpec[])[];
@@ -131,13 +135,13 @@ export function drawFleetOverlay(ctx: CanvasRenderingContext2D, view: FleetOverl
     ctx.fillStyle = LABEL;
     ctx.font = "11px ui-monospace, monospace";
     ctx.textAlign = "left";
-    ctx.fillText(`snaps to ${describeStep(snapStep(camera.scale))} · arrow is forward`, 16, heightPx - 16);
+    ctx.fillText(`snaps to ${describeStep(snapStep(camera.scale))}`, 16, heightPx - 16);
 }
 
 /**
  * The formation's centre, ringed, and an arrow from it along the fleet's own +x,
- * the way it will face the enemy. Its parts do not overlap, as a faint colour
- * drawn twice is darker there.
+ * the way it will face the enemy, labelled so it is not taken for a ship. Its
+ * parts do not overlap, as a faint colour drawn twice is darker there.
  */
 function drawForward(ctx: CanvasRenderingContext2D, px: number): void {
     const len = FORWARD_PX * px;
@@ -161,6 +165,7 @@ function drawForward(ctx: CanvasRenderingContext2D, px: number): void {
     ctx.lineTo(base, -len * 0.16);
     ctx.closePath();
     ctx.fill();
+    arrowLabel(ctx, "forward", len, 0, 1, 0, LABEL);
 }
 
 /** A ring round a ship too small on screen to see outlined, filled or stroked in the current style. */
@@ -172,7 +177,7 @@ function ring(
 ): void {
     if (circle == null || circle.radius * camera.scale >= RING_PX) return;
     ctx.beginPath();
-    ctx.arc(circle.x, circle.y, RING_PX / camera.scale, 0, TAU);
+    ctx.arc(circle.x, circle.y, RING_DRAWN_PX / camera.scale, 0, TAU);
     if (fill === null) ctx.stroke();
     else {
         ctx.fillStyle = fill;
