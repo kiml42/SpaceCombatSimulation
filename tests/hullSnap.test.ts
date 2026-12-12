@@ -1,0 +1,156 @@
+import { describe, expect, it } from "vitest";
+import { math, modulesOverlap, type ModuleSpec } from "../sim/index.js";
+import { hullSpot } from "../editor/hullSnap.js";
+
+const { PI } = math;
+
+/** A hull from -4 to 4 along x and -2.5 to 2.5 across. */
+const hull: ModuleSpec = { kind: "structure", x: 0, y: 0, length: 8, width: 5 };
+
+const close = (spot: { x: number; y: number; angle: number } | null, x: number, y: number, angle: number): void => {
+    expect(spot).not.toBeNull();
+    expect(spot!.x).toBeCloseTo(x, 6);
+    expect(spot!.y).toBeCloseTo(y, 6);
+    expect(math.normalizeAngle(spot!.angle - angle)).toBeCloseTo(0, 6);
+};
+
+describe("snapping onto the hull", () => {
+    it("puts an engine on by its mounting face, bell out", () => {
+        const engine: ModuleSpec = { kind: "engine", x: 0, y: 0, angle: 0, length: 1.5, width: 3 };
+        close(hullSpot([hull], engine, -7, 0.2, { reach: 10, within: 0.5 }), -4, 0, PI);
+    });
+
+    it("puts a gun on by its back, barrel out, whichever way it came", () => {
+        const gun: ModuleSpec = { kind: "hullGun", x: 0, y: 0, angle: PI, length: 4, width: 4, barrels: 1 };
+        // The block's middle is half its length off the face.
+        close(hullSpot([hull], gun, 0.1, 8, { reach: 10, within: 0.5 }), 0, 4.5, PI / 2);
+    });
+
+    it("turns anything else as little as it can to lie flat", () => {
+        const tank: ModuleSpec = { kind: "tank", x: 0, y: 0, angle: 0.3, length: 6, width: 4 };
+        close(hullSpot([hull], tank, 8, 0, { reach: 10, within: 0.5 }), 7, 0, 0);
+        const across: ModuleSpec = { ...tank, angle: 1.4 };
+        close(hullSpot([hull], across, 8, 0, { reach: 10, within: 0.5 }), 6, 0, PI / 2);
+    });
+
+    it("slides along the face, lining up with its ends", () => {
+        const box: ModuleSpec = { kind: "structure", x: 0, y: 0, length: 2, width: 2 };
+        // Free along the face where it is wanted...
+        close(hullSpot([hull], box, 1.3, 5, { reach: 10, within: 0.2 }), 1.3, 3.5, 0);
+        // ...flush with a corner within reach of one...
+        close(hullSpot([hull], box, 2.9, 5, { reach: 10, within: 0.2 }), 3, 3.5, 0);
+        // ...on the grid along it, where there is one...
+        close(hullSpot([hull], box, 1.3, 5, { reach: 10, within: 0.2, step: 0.5 }), 1.5, 3.5, 0);
+        // ...and never past half off the end.
+        close(hullSpot([hull], box, 5, 6, { reach: 10, within: 0.2 }), 4, 3.5, 0);
+    });
+
+    it("never overlaps what is there, taking the next face instead", () => {
+        const neighbour: ModuleSpec = { kind: "structure", x: 0, y: 4.5, length: 8, width: 4 };
+        const box: ModuleSpec = { kind: "structure", x: 0, y: 0, length: 2, width: 2 };
+        const spot = hullSpot([hull, neighbour], box, 0, 2.6, { reach: 10, within: 0.2 });
+        expect(spot).not.toBeNull();
+        const placed = { ...box, ...spot! };
+        expect(modulesOverlap(placed, hull)).toBe(false);
+        expect(modulesOverlap(placed, neighbour)).toBe(false);
+    });
+
+    it("lets go beyond its reach", () => {
+        const box: ModuleSpec = { kind: "structure", x: 0, y: 0, length: 2, width: 2 };
+        expect(hullSpot([hull], box, 0, 40, { reach: 5, within: 0.2 })).toBeNull();
+        expect(hullSpot([], box, 0, 0, { reach: 5, within: 0.2 })).toBeNull();
+    });
+});
+
+describe("keeping the way a module faces", () => {
+    it("keeps a forward gun pointing forward along the top of the hull", () => {
+        const gun: ModuleSpec = { kind: "hullGun", x: 0, y: 0, angle: 0, length: 2, width: 1 };
+        // Its side, not its back, against the top face: it stays as it was.
+        const spot = hullSpot([hull], gun, 0.3, 3.2, { reach: 10, within: 0.2, keepFacing: true });
+        expect(spot).not.toBeNull();
+        expect(spot!.angle).toBeCloseTo(0, 9);
+        expect(spot!.y).toBeCloseTo(3, 6);
+        expect(modulesOverlap({ ...gun, ...spot! }, hull)).toBe(false);
+    });
+
+    it("still turns to fit where no side of it lies flat on the face", () => {
+        const box: ModuleSpec = { kind: "structure", x: 0, y: 0, angle: PI / 4, length: 2, width: 1 };
+        const spot = hullSpot([hull], box, 0.2, 4, { reach: 10, within: 0.2, keepFacing: true });
+        expect(spot).not.toBeNull();
+        expect(math.normalizeAngle(spot!.angle - PI / 4)).not.toBeCloseTo(0, 3);
+        expect(modulesOverlap({ ...box, ...spot! }, hull)).toBe(false);
+    });
+});
+
+describe("snapping into a corner", () => {
+    it("comes to rest against both the face and a neighbour standing on it", () => {
+        // A block on the hull's top face, from x 1 to 3 and y 2.5 to 4.5.
+        const neighbour: ModuleSpec = { kind: "structure", x: 2, y: 3.5, length: 2, width: 2 };
+        const box: ModuleSpec = { kind: "structure", x: 0, y: 0, angle: 0, length: 1, width: 1 };
+        // Dropped a little short of the neighbour's side, it slides up against it.
+        close(hullSpot([hull, neighbour], box, 0.33, 3.1, { reach: 10, within: 0.2, step: 0.25 }), 0.5, 3, 0);
+        // As it would against the neighbour's side, sitting down onto the hull.
+        close(hullSpot([hull, neighbour], box, 0.4, 3.1, { reach: 10, within: 0.2, step: 0.25, keepFacing: true }), 0.5, 3, 0);
+    });
+});
+
+describe("what the hull offers", () => {
+    it("is never an engine's bell, which holds nothing on", () => {
+        // Mounted on the hull's top face, bell up: its block from 2.5 to 4, the bell beyond.
+        const engine: ModuleSpec = { kind: "engine", x: 0, y: 2.5, angle: PI / 2, length: 1.5, width: 3 };
+        const box: ModuleSpec = { kind: "structure", x: 0, y: 0, length: 1, width: 1 };
+        const spot = hullSpot([hull, engine], box, 2.1, 6.5, { reach: 10, within: 0.1 });
+        expect(spot).not.toBeNull();
+        // Beside the block, against the bell nowhere.
+        expect(spot!.y).toBeLessThan(4.6);
+    });
+});
+
+describe("a face partly blocked", () => {
+    it("slides along it to where the module fits, rather than giving up on it", () => {
+        // The stock Corvette, whose stern is all main engine: wanted behind it, a new engine
+        // fits only centred on the free stern face of a side block, not off its end.
+        const corvette = [
+            { kind: "tank", x: 4.25, y: 0, length: 4.5, width: 6, reinforcement: 1 },
+            { kind: "engine", x: -2, y: 0, length: 5, width: 6, angle: PI, nozzle: 0.8333, thick: true },
+            { kind: "structure", x: 4, y: 4.5, length: 4, width: 3, reinforcement: 1 },
+            { kind: "structure", x: -4, y: 4.5, length: 4, width: 3, reinforcement: 1 },
+            { kind: "engine", x: 4, y: 6, length: 1, width: 3, angle: PI / 2, nozzle: 0.3333 },
+            { kind: "engine", x: -4, y: 6, length: 1, width: 3, angle: PI / 2, nozzle: 0.3333 },
+            { kind: "engine", x: 6, y: 4.5, length: 1, width: 3, angle: 0, reinforcement: 1.5, nozzle: 0.3333 },
+            { kind: "structure", x: 4, y: -4.5, length: 4, width: 3, reinforcement: 1 },
+            { kind: "structure", x: -4, y: -4.5, length: 4, width: 3, reinforcement: 1 },
+            { kind: "engine", x: 4, y: -6, length: 1, width: 3, angle: -PI / 2, nozzle: 0.3333 },
+            { kind: "engine", x: -4, y: -6, length: 1, width: 3, angle: -PI / 2, nozzle: 0.3333 },
+            { kind: "engine", x: 6, y: -4.5, length: 1, width: 3, angle: 0, reinforcement: 1.5, nozzle: 0.3333 },
+            {
+                kind: "core",
+                x: 0,
+                y: 0,
+                length: 4,
+                width: 6,
+                notes: "Amidships, with a section of hull either side of it: the compartment the ship is flown from is the one thing worth putting the rest of the ship in front of.",
+            },
+            {
+                kind: "hullGun",
+                x: 8,
+                y: 0,
+                length: 3,
+                width: 4,
+                angle: 0,
+                reinforcement: 1.5,
+                barrels: 2,
+                barrelCalibres: 50,
+                traverse: 0.2617993877991494,
+                fuse: 0.04,
+                burstSpeed: 200,
+                targeting: { facingWeight: 100, sightWeight: 50, fireRange: 1.3 },
+            },
+        ] as ModuleSpec[];
+        const engine: ModuleSpec = { kind: "engine", x: 0, y: 0, angle: PI, length: 1, width: 3 };
+        const spot = hullSpot(corvette, engine, -12, 0, { reach: 47.5, within: 0.64, step: 1 });
+        expect(spot).not.toBeNull();
+        const placed = { ...engine, ...spot! };
+        for (const other of corvette) expect(modulesOverlap(placed, other)).toBe(false);
+    });
+});

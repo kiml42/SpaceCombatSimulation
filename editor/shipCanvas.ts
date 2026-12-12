@@ -1,6 +1,7 @@
 import {
     inReachDesign,
     isInstance,
+    blockCentre,
     math,
     placementAt,
     samePlacement,
@@ -13,6 +14,7 @@ import {
     type ShipDesign,
     isHullGun,
 } from "../sim/index.js";
+import { HULL_SNAP_PIXELS, hullSpot, movedTo } from "./hullSnap.js";
 import { ARCS_KEY, draw, nextArcs, type Arcs } from "../render/canvas2d.js";
 import { sidesOf, withSides } from "../render/teams.js";
 import { BUILDER_LIGHT } from "../render/light.js";
@@ -85,6 +87,9 @@ import { burnFigures, burnThrottles, burnTurn, envelopes, pointedThrust, type En
  */
 
 const { max } = math;
+
+/** How far a press on a module moves, pixels, before it is a drag onto the hull rather than a click. */
+const CLICK_SLOP_PX = 4;
 
 /** How much of the way a refit to another ship closes on its scale each frame. */
 const FIT_EASE = 0.15;
@@ -186,6 +191,11 @@ type Drag =
           /** The module pressed on, and whether releasing without a drag goes in a level. */
           hit: number;
           drill: boolean;
+          /**
+           * A single module dragged onto the hull, as it was drawn when taken
+           * hold of, with where its block's middle was; null for a drag on the grid.
+           */
+          hull: { spec: ModuleSpec; origin: ModuleOrigin; cx: number; cy: number } | null;
       }
     | {
           /** The knob on a selected assembly, dragged to turn it about its origin. */
@@ -888,6 +898,11 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             return;
         }
         const spec = doc.view.modules[doc.selectedLoose()[0] ?? -1];
+        if (grabbed >= 0 && spec !== undefined && handles[grabbed]!.kind === "move") {
+            hooks.gestureEnded();
+            drag = moduleDrag(world.x, world.y, doc.selectedLoose()[0]!, false, false);
+            return;
+        }
         if (grabbed >= 0 && spec !== undefined) {
             hooks.gestureEnded();
             const kind = handles[grabbed]!.kind;
@@ -924,17 +939,51 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         const drill = doc.covers(hit);
         if (!drill) doc.selectAt(hit, doc.resolveClick(hit));
         hooks.gestureEnded();
-        drag = {
+        drag = moduleDrag(world.x, world.y, hit, drill, true);
+        changed();
+    };
+
+    /**
+     * A drag of whatever is selected, from a press at `x, y` on drawn module
+     * `hit`. A single module goes onto the hull where `onHull` asks for it;
+     * anything else, and a module dragged by its square, goes on the grid.
+     */
+    const moduleDrag = (x: number, y: number, hit: number, drill: boolean, onHull: boolean): Drag => {
+        const loose = doc.selectedLoose();
+        const single = onHull && doc.selections.length === 1 && doc.selectedAssemblyPath() === null && loose.length > 0;
+        const grabbed = single ? (loose.includes(hit) ? hit : loose[0]!) : -1;
+        const spec = doc.view.modules[grabbed];
+        const origin = doc.view.origins[grabbed];
+        const mid = spec === undefined ? null : blockCentre(spec);
+        return {
             kind: "module",
             from: doc.blueprint,
-            startX: world.x,
-            startY: world.y,
+            startX: x,
+            startY: y,
             corners: cornersOf(doc.view.modules.filter((_, i) => doc.covers(i))),
             moved: false,
             hit,
             drill,
+            hull: spec === undefined || origin === undefined || mid === null ? null : { spec, origin, cx: mid.x, cy: mid.y },
         };
-        changed();
+    };
+
+    /**
+     * Where a module dragged onto the hull lands, as the edit that puts it
+     * there, or null where it is too far from the hull to snap and goes on the
+     * grid instead.
+     */
+    const ontoHull = (moving: Extract<Drag, { kind: "module" }>, world: { x: number; y: number }): Blueprint | null => {
+        const held = moving.hull;
+        if (held === null) return null;
+        const others = doc.view.modules.filter((_, i) => !doc.covers(i));
+        const spot = hullSpot(others, held.spec, held.cx + world.x - moving.startX, held.cy + world.y - moving.startY, {
+            reach: HULL_SNAP_PIXELS / camera.scale,
+            within: SNAP_WITHIN_PIXELS / camera.scale,
+            step: snapMetres(),
+            keepFacing: true,
+        });
+        return spot === null ? null : movedTo(moving.from, held.origin, held.spec, spot);
     };
 
     const pointerMove = (event: PointerEvent): void => {
@@ -984,9 +1033,22 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             return;
         }
         const moving = drag;
+        const world = worldAt(event);
+        // Alt is no snapping at all, onto the hull or the grid.
+        const hulled = event.altKey ? null : ontoHull(moving, world);
+        if (hulled !== null) {
+            // A click wobbles: it only becomes a drag once it has gone somewhere.
+            const px = (world.x - moving.startX) * camera.scale;
+            const py = (world.y - moving.startY) * camera.scale;
+            if (!moving.moved && px * px + py * py < CLICK_SLOP_PX * CLICK_SLOP_PX) return;
+            if (moving.moved) doc.amend(hulled);
+            else doc.apply(hulled);
+            drag = { ...moving, moved: true };
+            changed();
+            return;
+        }
         const handle = selectedPosition(doc);
         if (handle === null) return;
-        const world = worldAt(event);
         // The *displacement* snaps, not the position. A layout drawn on half-metre
         // offsets — which the authored ships are, since modules abut exactly —
         // would be dragged onto whole metres by an absolute grid and every abutting

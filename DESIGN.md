@@ -77,9 +77,16 @@ inside any one file is not contiguous.
   speed and arc. A module is added at the layout's origin while that is on screen and in the middle of
   the view when it is not, at its usual size unless the zoom would make that a speck or fill the view,
   when it arrives an eighth of the view across. Modules are
-  clicked to select, dragged to move on a snapping grid a tenth of the grid drawn on screen —
-  so the step follows the zoom, from tens of metres on a Star Destroyer down to centimetres on a
-  drone — sized by dragging a corner
+  clicked to select, dragged to move — a single module **onto the hull** (`editor/hullSnap.ts`), against the
+  nearest face of what can be welded to that takes it without an overlap, sliding along that face to where the
+  pointer holds it and lining up with either end, the middle, or a neighbour standing on the face, so it goes
+  into a corner against two sides; it keeps the way it faces wherever a side of it lies flat there and it fits,
+  and otherwise turns — anything with a facing (an engine, a gun or turret, a claw, a port, a slipway, a
+  warhead) to go on by its back, facing out, and anything else as little as it takes for one of its sides to
+  lie flat against the face; and on a snapping grid a tenth of the grid drawn
+  on screen — so the step follows the zoom, from tens of metres on a Star Destroyer down to centimetres on a
+  drone — for a selection of several, an assembly, a module out of reach of the hull, and a module dragged by
+  the square with arrows in its middle, drawn once it is big enough on screen to hold one — sized by dragging a corner
   or an edge with the opposite one held still, or with Shift held about its middle; a module whose middle
   is on the centre line, square to it, is sized about the line across it without Shift, so it stays on it, unless Ctrl holds the opposite side still — carrying whatever sits against the moving face along with it,
   unless Ctrl is held — and turned by dragging a knob beyond the bow, while two touching modules selected
