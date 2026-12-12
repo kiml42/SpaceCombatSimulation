@@ -291,7 +291,13 @@ export function choosePart(
     const design = ships.designs[target]!;
     partPoint(ships, bodies, tb, design, part);
     const range = length(ships.partAt.x - gunX, ships.partAt.y - gunY);
-    if (range <= reachFor(ships, i, mount, aimRadiusOf(design.modules[part]!))) return part;
+    const doctrine = aimDoctrine(ships, i, mount);
+    // A part in a tight group is as big a target as the group, across the line of fire, where misses count.
+    const size =
+        doctrine.clusterWeight > 0
+            ? clusterRadius(ships, bodies, layers, target, tb, part, gunX, gunY, doctrine)
+            : aimRadiusOf(design.modules[part]!);
+    if (range <= reachFor(ships, i, mount, size)) return part;
     if (meetsWhole(ships, shells ? layers | HULL_LAYER : layers, target)) return WHOLE_SHIP;
     let middle = part;
     let nearest = Infinity;
@@ -575,6 +581,53 @@ function neighbours(
         if (across < reach) total += weight * (1 - across / reach);
     }
     return total;
+}
+
+/** How far apart two parts' edges may be for them to count as one group, m. */
+const CLUSTER_GAP = 0.5;
+
+/**
+ * How wide a target part `k` of `target` is, with the parts touching it that
+ * the doctrine wants hit: half the group's width across the line of fire from
+ * (`fromX`, `fromY`), as far as it reaches either side of the part's middle.
+ */
+export function clusterRadius(
+    ships: Ships,
+    bodies: Bodies,
+    layers: number,
+    target: number,
+    tb: number,
+    k: number,
+    fromX: number,
+    fromY: number,
+    doctrine: Targeting,
+): number {
+    const design = ships.designs[target]!;
+    const anyPart = !picksParts(doctrine);
+    const c = cos(bodies.angle[tb]!);
+    const s = sin(bodies.angle[tb]!);
+    aimSpot(design, k, SPOT);
+    const mx = bodies.x[tb]! + SPOT.x * c - SPOT.y * s;
+    const my = bodies.y[tb]! + SPOT.x * s + SPOT.y * c;
+    const own = aimRadiusOf(design.modules[k]!);
+    const range = length(mx - fromX, my - fromY);
+    if (!(range > 0)) return own;
+    const dx = (mx - fromX) / range;
+    const dy = (my - fromY) / range;
+    let radius = own;
+    for (let m = 0; m < design.modules.length; m++) {
+        if (m === k || !reaches(ships, layers, design, tb, target, m)) continue;
+        const module = design.modules[m]!;
+        if (!((anyPart ? 1 : partWeight(doctrine, module.spec.kind)) > 0)) continue;
+        aimSpot(design, m, SPOT);
+        const ox = bodies.x[tb]! + SPOT.x * c - SPOT.y * s - mx;
+        const oy = bodies.y[tb]! + SPOT.x * s + SPOT.y * c - my;
+        const theirs = aimRadiusOf(module);
+        // Touching it, give or take: a part across the ship is not the same target.
+        if (length(ox, oy) > own + theirs + CLUSTER_GAP) continue;
+        radius = max(radius, abs(ox * dy - oy * dx) + theirs);
+    }
+    return radius;
 }
 
 /**
