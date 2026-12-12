@@ -12,7 +12,13 @@ const Note = styled.p`
 export function skirmishBlock(skirmish: Skirmish, flies: boolean): string | null {
     if (skirmish.hand !== undefined) return "Pick your upgrade card back in Skirmish to fight again.";
     if (!flies || fleetFault(skirmish.player) !== null) return "Fix the problems listed to fight.";
-    if (canFight(skirmish)) return null;
+    return skirmishLimit(skirmish);
+}
+
+/** What of the skirmish's own rules stops a fleet that flies from fighting, its limits or its budget, or null if nothing does. */
+export function skirmishLimit(skirmish: Skirmish): string | null {
+    const { hand: _, ...dealt } = skirmish;
+    if (canFight(dealt)) return null;
     const limit = overLimit(skirmish);
     return limit !== null ? `The fleet has ${limit}.` : "Over budget: cut it down to fight.";
 }

@@ -146,6 +146,8 @@ export class Demonstration {
     private aiming = false;
     /** Muzzle flashes, drawn as a battle's are. */
     readonly flashes = new Flashes();
+    /** The turrets that have fired a round since this was last emptied, for the sound of it. */
+    readonly fired: number[] = [];
     /**
      * The modules of warheads that have gone off at the rosette's bearing, not
      * drawn until it lets go. Never for one only selected, which would leave
@@ -176,6 +178,7 @@ export class Demonstration {
     /** Forget everything, for when a different ship is opened. */
     reset(): void {
         this.busy = false;
+        this.fired.length = 0;
         this.throttles = new Float64Array(0);
         this.cycles = new Float64Array(0);
         this.barrels = new Int32Array(0);
@@ -368,6 +371,9 @@ export class Demonstration {
         snapshot.beamPlasma = beams.plasma;
         snapshot.beamReach = beams.reach;
         snapshot.beamCount = beams.count;
+        // Every beam shown is the ship's own.
+        if (snapshot.beamTeam.length < beams.count) snapshot.beamTeam = new Int16Array(MAX_ROUNDS);
+        snapshot.beamTeam.fill(view?.team ?? -1, 0, beams.count);
     }
 
     /**
@@ -386,7 +392,8 @@ export class Demonstration {
         if (elapsed < burst) {
             load[t] = 1 - elapsed / burst;
         } else {
-            load[t] = gun.cycleTime > 0 ? (elapsed - burst) / gun.cycleTime : 1;
+            // Over the whole gap between shots, which a rail gun's charging can stretch past its cycle time.
+            load[t] = min(1, (elapsed - burst) / (cycle - burst));
             reloading[t] = true;
         }
     }
@@ -530,6 +537,7 @@ export class Demonstration {
             rounds.width[i] = gun.calibre;
             rounds.age[i] = 0;
             this.flashes.add(rounds.x[i]!, rounds.y[i]!, gun.muzzleEnergy, IMPACT_MUZZLE, -1, 0, 0, 0, 0, 0, dirX, dirY);
+            this.fired.push(t);
         } else {
             if (beams.count >= MAX_ROUNDS) return;
             const i = beams.count++;

@@ -7,6 +7,7 @@ import { StorageProvider } from "~/features/storage/StorageProvider";
 import { BLUEPRINTS, CORVETTE } from "~/scenarios/blueprints";
 import { newSkirmish, serialiseSkirmish, SKIRMISH_STORAGE_KEY } from "~/scenarios/skirmish";
 import { serialiseBlueprint, shipFleet } from "~/sim/index";
+import { EvolutionProvider } from "./routes/evolution/EvolutionProvider";
 import { ROUTES } from "./routes";
 
 /** The whole app at one path, with storage of its own. */
@@ -15,7 +16,9 @@ function App({ path, saved = {} }: { readonly path: string; readonly saved?: Rec
     return (
         <StorageProvider storage={new ObservedStorage(memoryStore(saved))}>
             <SkirmishProvider>
-                <RouterProvider router={router} />
+                <EvolutionProvider>
+                    <RouterProvider router={router} />
+                </EvolutionProvider>
             </SkirmishProvider>
         </StorageProvider>
     );
@@ -256,6 +259,13 @@ export const Evolution: Story = {
         await userEvent.click(canvas.getByRole("button", { name: "Start" }));
         await expect(canvas.getByRole("button", { name: "Run" })).toHaveAttribute("aria-pressed", "true");
         await waitFor(() => expect(canvas.getByText("running")).toBeVisible());
+        // Starting again would throw the run away, so it asks first.
+        await userEvent.click(canvas.getByRole("button", { name: "Start again" }));
+        const asking = await within(document.body).findByRole("dialog", { name: "Start again?" });
+        await userEvent.click(within(asking).getByRole("button", { name: "Cancel" }));
+        await expect(canvas.getByText("running")).toBeVisible();
         await userEvent.click(canvas.getByRole("button", { name: "Stop" }));
+        // Stopped, the run is kept on screen and Start no longer asks.
+        await expect(canvas.getByRole("button", { name: "Start" })).toBeVisible();
     },
 };

@@ -1541,6 +1541,8 @@ export class ImpactLog {
     y = new Float64Array(64);
     /** Body struck, or -1 for a hit on nothing in particular. */
     body = new Int32Array(64);
+    /** For hulls meeting, the other body, which is struck too; -1 otherwise. */
+    other = new Int32Array(64);
     /** The same point in that body's frame, so the flash rides it. */
     localX = new Float64Array(64);
     localY = new Float64Array(64);
@@ -1601,6 +1603,7 @@ export class ImpactLog {
         this.energy[i] = energy;
         this.kind[i] = kind;
         this.body[i] = body;
+        this.other[i] = -1;
         this.localX[i] = 0;
         this.localY[i] = 0;
         this.hullAngle[i] = 0;
@@ -1667,9 +1670,11 @@ export class ImpactLog {
         energy.set(this.energy);
         kind.set(this.kind);
         const body = new Int32Array(size);
+        const other = new Int32Array(size);
         const localX = new Float64Array(size);
         const localY = new Float64Array(size);
         body.set(this.body);
+        other.set(this.other);
         localX.set(this.localX);
         localY.set(this.localY);
         this.x = x;
@@ -1677,6 +1682,7 @@ export class ImpactLog {
         this.energy = energy;
         this.kind = kind;
         this.body = body;
+        this.other = other;
         this.localX = localX;
         this.localY = localY;
     }
@@ -1700,6 +1706,24 @@ export const IMPACT_BURST = 3;
 export const IMPACT_MUZZLE = 4;
 /** A round coming out of a hull, or down a step from thick to thin, with what the plate it left took. */
 export const IMPACT_EXIT = 5;
+/**
+ * An engine's plume burning another body, logged against the body burnt with
+ * what it took in the step: for what is heard on that hull, not drawn, since
+ * the flame already is.
+ */
+export const IMPACT_PLUME = 6;
+/**
+ * A module shattered: logged at its centre on the body it was blown out of,
+ * with the energy of the blow that did it. For what is heard on that hull, not
+ * drawn, since its debris already is.
+ */
+export const IMPACT_SHATTER = 7;
+/**
+ * A weld loaded hard by a blow that held, logged at the weld. Its `energy` is
+ * not joules but the share of what would have torn the weld, from
+ * `STRAIN_LEAST` to 1. Heard, not drawn.
+ */
+export const IMPACT_STRAIN = 8;
 
 /**
  * Resolving a step's impacts: what each hit does, and a log of them to draw.
@@ -2173,6 +2197,7 @@ export class Impacts {
             }
             // With how `b` slid across `a`, the normal between them and how fast they closed, for what breaks off.
             this.log.push(x, y, energy, IMPACT_COLLISION, bodies, a, 0, 0, 0, sx, sy, nx, ny, contacts.closing[k]!);
+            this.log.other[this.log.count - 1] = b;
         }
     }
 

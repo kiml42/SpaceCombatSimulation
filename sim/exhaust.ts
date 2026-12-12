@@ -1,6 +1,6 @@
 import type { Bodies } from "./bodies.js";
 import type { DesignModule, ShipDesign } from "./blueprint.js";
-import { SEAM_CUT_ENERGY_PER_AREA, type Credit, type Damage } from "./damage.js";
+import { IMPACT_PLUME, SEAM_CUT_ENERGY_PER_AREA, type Credit, type Damage, type ImpactLog } from "./damage.js";
 import { joints, jointsOf } from "./connectivity.js";
 import {
     BOTH_LAYERS,
@@ -223,10 +223,14 @@ export function layerCount(layers: number): number {
     return ((layers & HULL_LAYER) !== 0 ? 1 : 0) + ((layers & WEAPONS_LAYER) !== 0 ? 1 : 0);
 }
 
-/** Which nozzle a ray belongs to, and which of its three it is. */
-function rayNozzle(ray: number): { nozzle: number; across: number } {
-    const nozzle = (ray / PLUME_RAYS) | 0;
-    return { nozzle, across: RAY_OFFSET[ray - nozzle * PLUME_RAYS] ?? 0 };
+/** Which nozzle a ray belongs to. */
+function rayNozzle(ray: number): number {
+    return (ray / PLUME_RAYS) | 0;
+}
+
+/** Where a ray sits across its nozzle's exit, in exit widths from its middle. */
+function rayAcross(ray: number): number {
+    return RAY_OFFSET[ray - rayNozzle(ray) * PLUME_RAYS] ?? 0;
 }
 
 /** How far one flame reaches, given what the whole engine is producing. */
@@ -252,15 +256,14 @@ export function nozzleReach(geometry: EngineGeometry, force: number): number {
  * wedge-shaped flame should do and what a single ray could not express.
  */
 export function rayReach(ray: number, geometry: EngineGeometry, force: number): number {
-    const { across } = rayNozzle(ray);
+    const across = rayAcross(ray);
     const edge = 1 - 2 * (across < 0 ? -across : across);
     return edge > 0 ? nozzleReach(geometry, force) * edge : 0;
 }
 
 /** Where a ray leaves the engine, in metres across the exit face from its middle. */
 export function rayOffset(ray: number, geometry: EngineGeometry): number {
-    const { nozzle, across } = rayNozzle(ray);
-    return nozzleOffset(geometry, nozzle) + across * geometry.exitWidth;
+    return nozzleOffset(geometry, rayNozzle(ray)) + rayAcross(ray) * geometry.exitWidth;
 }
 
 /**
@@ -646,7 +649,7 @@ export class Plumes {
 
         const geometry = geometryOf(engine);
         const exitWidth = geometry.exitWidth;
-        const centre = nozzleOffset(geometry, rayNozzle(ray).nozzle);
+        const centre = nozzleOffset(geometry, rayNozzle(ray));
         const axisReach = nozzleReach(geometry, force);
         this.own = ownLanding(design, slot, ray, force);
         this.open = band.open / (exitWidth / 3);
@@ -726,6 +729,8 @@ export class Plumes {
         /** Where to say whose flame did what to another body, as a round or a beam says it, and the ship burning. */
         credit?: Credit,
         ship = -1,
+        /** Where to log the flame burning another body. */
+        log?: ImpactLog,
     ): void {
         if (!(dt > 0) || !(force > 0)) return;
         const spec = design.engines[slot];
@@ -765,6 +770,7 @@ export class Plumes {
                 // holes to the next one along, as it does a beam; what gets through
                 // the last of them goes on out and pushes nothing.
                 let through = 1;
+                let burnt = 0;
                 for (let k = 0; through > MIN_PLUME_SHARE; k++) {
                     if (k > 0 && k >= hulls.crossings) break;
                     if (k > 0) hulls.select(k);
@@ -772,6 +778,7 @@ export class Plumes {
                     const clear = module >= 0 ? hulls.transparency(this.body, module) : 0;
                     const joules = PLUME_POWER_PER_NEWTON * carried * through * (1 - clear) * dt;
                     damage.absorb(this.body, module, joules);
+                    burnt += joules;
                     if (this.body !== bodyIndex) credit?.push(bodyIndex, this.body, joules, module, -1, ship);
                     if (k === 0 && joules > 0)
                         damage.scarInWorld(bodies, this.body, module, SCAR_BURN, this.x, this.y, this.dirX, this.dirY, joules);
@@ -779,6 +786,7 @@ export class Plumes {
                     through *= clear;
                 }
                 if (this.body === bodyIndex) continue;
+                if (burnt > 0) log?.push(this.x, this.y, burnt, IMPACT_PLUME, bodies, this.body, 0, 0, 0, this.dirX, this.dirY);
                 const stopped = carried * (1 - through);
                 shove(bodies, this.body, this.dirX * stopped * dt, this.dirY * stopped * dt, this.x, this.y);
             }
@@ -805,9 +813,9 @@ export function ownLanding(design: ShipDesign, slot: number, ray: number, force:
     if (spec === undefined || engine === undefined || !(force > 0)) return 0;
     const geometry = geometryOf(engine);
     const exitWidth = geometry.exitWidth;
-    const { nozzle, across } = rayNozzle(ray);
+    const nozzle = rayNozzle(ray);
     const centre = nozzleOffset(geometry, nozzle);
-    const from = centre + (across - 1 / 6) * exitWidth;
+    const from = centre + (rayAcross(ray) - 1 / 6) * exitWidth;
     openBand(spec.slices ?? NO_SLICES, nozzle, from, from + exitWidth / 3, nozzleReach(geometry, force), centre, exitWidth);
     const centroidReach = rayReach(ray, geometry, force);
     return band.nearest < centroidReach ? 1 - band.nearest / centroidReach : 0;

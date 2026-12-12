@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { Allocation, compileBlueprint } from "../sim/index.js";
+import { Allocation, compileBlueprint, parseBlueprint } from "../sim/index.js";
 import { CORVETTE, RAIL_GUNSHIP } from "../scenarios/blueprints.js";
-import { burnFigures, burnThrottles, envelopes, holdingAt, holdingThrottles, inUnits, pointedThrust } from "../editor/stats.js";
+import {
+    burnFigures,
+    burnThrottles,
+    burnTurn,
+    envelopes,
+    holdingAt,
+    holdingThrottles,
+    inUnits,
+    pointedThrust,
+    pushingThrottles,
+} from "../editor/stats.js";
 import { envelopeBearingAt, overEnvelope } from "../editor/overlay.js";
 
 describe("the throttles behind a point on the envelope", () => {
@@ -37,8 +47,10 @@ describe("the throttles behind a point on the envelope", () => {
 
     it("burns the share of what holds the heading that the point is of the way out", () => {
         const curve = envelopes(corvette, 64);
-        const angle = Math.PI / 3;
+        // Abeam, where turning would give it no more.
+        const angle = Math.PI / 2;
         const holding = holdingAt(curve, angle);
+        expect(curve.pushing[16]).toBe(curve.holding[16]);
         // A quarter of the way out asks for a quarter of what that direction has,
         // however weak it is beside the rosette's peak.
         const gentle = pointedThrust(curve, angle, 0.25);
@@ -115,6 +127,78 @@ describe("the throttles behind a point on the envelope", () => {
         expect(overEnvelope(300, 260, 169, 151 + 74, true)).toBe(true);
         expect(overEnvelope(300, 260, 169 - 75 - 40 - 7, 151, true)).toBe(true);
         expect(overEnvelope(300, 260, 169 - 75 - 40 - 9, 151, true)).toBe(false);
+    });
+});
+
+describe("the push past what holds the heading", () => {
+    // A core with an engine on each side, both ahead of its centre of mass, and one each fore and aft:
+    // it holds its heading only going straight ahead or astern.
+    const engine = (id: number, x: number, y: number, angle: number) => ({ id, kind: "engine", x, y, angle, length: 0.6, width: 1.1 });
+    const lopsided = compileBlueprint(
+        parseBlueprint({
+            formatVersion: 2,
+            name: "Lopsided",
+            modules: [
+                { id: 1, kind: "core", x: 0, y: 0, length: 3, width: 3 },
+                engine(2, 0.9, 1.5, 90),
+                engine(3, 0.9, -1.5, -90),
+                engine(4, 1.5, 0, 0),
+                engine(5, -1.5, 0, 180),
+            ],
+        }),
+    );
+    const curve = envelopes(lopsided, 16);
+
+    it("is drawn where the battle pushes harder by letting the ship turn, with the turn it makes", () => {
+        // Ahead it holds its heading, and that is all there is.
+        expect(curve.holding[0]).toBeGreaterThan(0);
+        expect(curve.pushing[0]).toBe(curve.holding[0]);
+        expect(curve.turn[0]).toBe(0);
+        // Abeam it cannot hold its heading at all, but pushes with the engine that side, turning as hard as it can.
+        expect(curve.holding[4]).toBe(0);
+        expect(curve.pushing[4]).toBeCloseTo(curve.free[4]!, 6);
+        expect(curve.turn[4]).toBeCloseTo(1, 6);
+        expect(curve.turn[12]).toBeCloseTo(-1, 6);
+        // A balanced ship has nothing past its holding curve to speak of.
+        const corvette = envelopes(compileBlueprint(CORVETTE), 16);
+        expect(corvette.pushing[0]).toBe(corvette.holding[0]);
+        expect(corvette.turn[0]).toBe(0);
+    });
+
+    it("reaches all the ship can push each way, on course, whatever it turns", () => {
+        const throttles = new Float64Array(lopsided.engines.length);
+        for (let i = 0; i < 16; i++) {
+            const angle = (Math.PI * i) / 8;
+            const most = pushingThrottles(lopsided, angle, throttles);
+            expect(most).toBeCloseTo(curve.free[i]!, 9);
+            const fx = lopsided.engines.reduce((sum, e, t) => sum + e.dirX * e.maxThrust * throttles[t]!, 0) / lopsided.mass;
+            const fy = lopsided.engines.reduce((sum, e, t) => sum + e.dirY * e.maxThrust * throttles[t]!, 0) / lopsided.mass;
+            expect(fx * Math.cos(angle) + fy * Math.sin(angle)).toBeCloseTo(most, 9);
+            expect(fy * Math.cos(angle) - fx * Math.sin(angle)).toBeCloseTo(0, 9);
+            if (curve.turn[i] !== 0) expect(curve.pushing[i]).toBeCloseTo(curve.free[i]!, 9);
+        }
+        // Between the axes, where the allocator would push off course, it pushes on it.
+        expect(curve.turn[3]).not.toBe(0);
+    });
+
+    it("burns harder and turns harder the further out the pointer is", () => {
+        const abeam = Math.PI / 2;
+        const full = pointedThrust(curve, abeam, 1);
+        expect(full.holding).toBe(0);
+        expect(full.most).toBeCloseTo(curve.pushing[4]!, 6);
+        const push = (throttles: Float64Array): number =>
+            lopsided.engines.reduce((sum, e, t) => sum + e.dirY * e.maxThrust * throttles[t]!, 0) / lopsided.mass;
+        const flat = burnThrottles(lopsided, abeam, full.acceleration, full.holding);
+        expect(push(flat)).toBeCloseTo(full.most, 6);
+        expect(burnTurn(lopsided, flat)).toBeCloseTo(1, 6);
+        // Half way out, half the push and half the turn.
+        const half = pointedThrust(curve, abeam, 0.5);
+        const halfway = burnThrottles(lopsided, abeam, half.acceleration, half.holding);
+        expect(push(halfway)).toBeCloseTo(full.most / 2, 6);
+        expect(burnTurn(lopsided, halfway)).toBeCloseTo(0.5, 6);
+        // Straight ahead it turns not at all.
+        const ahead = pointedThrust(curve, 0, 1);
+        expect(burnTurn(lopsided, burnThrottles(lopsided, 0, ahead.acceleration, ahead.holding))).toBe(0);
     });
 });
 

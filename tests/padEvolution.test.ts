@@ -46,10 +46,25 @@ describe("a ship bred on its own", () => {
             const child = offspring(TORPEDO_BOAT, new Rng(seed), {});
             const blueprint = child.entrant as typeof TORPEDO_BOAT;
             bred = child.edits.some((edit) => edit.startsWith("KKV:"));
-            expect(Object.keys(blueprint.hangar ?? {})).toEqual(Object.keys(TORPEDO_BOAT.hangar!));
-            expect(blueprint.hangar!["KKV"]!.name).toBe("KKV");
+            expect(Object.keys(blueprint.hangar ?? {}).length).toBe(Object.keys(TORPEDO_BOAT.hangar!).length);
+            for (const [name, craft] of Object.entries(blueprint.hangar!)) expect(craft.name).toBe(name);
+            for (const craft of padFighterNames(blueprint)) expect(blueprint.hangar![craft]).toBeDefined();
         }
         expect(bred).toBe(true);
+    });
+
+    it("drifts its craft's name now and then, the pads renamed with it", () => {
+        let renamed = false;
+        for (let seed = 1; seed <= 50 && !renamed; seed++) {
+            const { blueprint, edits } = mutateHangar(TORPEDO_BOAT, new Rng(seed), { rename: 1 }, 1);
+            const to = edits.find((edit) => edit.startsWith("KKV renamed "))?.slice("KKV renamed ".length);
+            if (to === undefined) continue;
+            renamed = true;
+            expect(Object.keys(blueprint.hangar!)).toEqual([to]);
+            expect(padFighterNames(blueprint)).toContain(to);
+            expect(padFighterNames(blueprint)).not.toContain("KKV");
+        }
+        expect(renamed).toBe(true);
     });
 
     it("leaves its craft alone when told to, and a ship with none as it was", () => {
@@ -67,6 +82,21 @@ describe("a fleet bred with a carrier in it", () => {
             expect(fleetFits(child.fleet, LIMITS)).toBe(true);
         }
         expect(bred).toBe(true);
+    });
+
+    it("drifts a design's name now and then, every ship, pad and slipway following it", () => {
+        let renamed = 0;
+        for (let seed = 1; seed <= 50; seed++) {
+            const child = mutateFleet(factoryFleet(), new Rng(seed), { ...LIMITS, ...only("design"), ship: { rename: 1 } });
+            if (!child.edits.some((edit) => /^[^:]+ renamed /.test(edit))) continue;
+            renamed++;
+            const { designs, ships } = child.fleet;
+            for (const [name, design] of Object.entries(designs)) expect(design.name).toBe(name);
+            for (const entry of ships) if ("design" in entry) expect(designs[entry.design]).toBeDefined();
+            for (const design of Object.values(designs)) for (const craft of padFighterNames(design)) expect(designs[craft]).toBeDefined();
+            expect(fleetFits(child.fleet, LIMITS)).toBe(true);
+        }
+        expect(renamed).toBeGreaterThan(0);
     });
 
     it("points a pad at another fighter, a copy of its own, or a new bare core, each fit to fight", () => {

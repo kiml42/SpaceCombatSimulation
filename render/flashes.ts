@@ -21,7 +21,7 @@
  * happens. DOM-free arithmetic, so it is unit-tested like the camera.
  */
 
-import { IMPACT_BEAM, IMPACT_BURST, IMPACT_COLLISION, IMPACT_MUZZLE } from "../sim/index.js";
+import { IMPACT_BEAM, IMPACT_BURST, IMPACT_COLLISION, IMPACT_MUZZLE, IMPACT_PLUME, IMPACT_SHATTER, IMPACT_STRAIN } from "../sim/index.js";
 import { thrownFor } from "./particles.js";
 
 /** How long a round's flash lasts, in simulated seconds. */
@@ -299,6 +299,10 @@ export class Flashes {
         hullVx = 0,
         hullVy = 0,
     ): void {
+        // A plume is drawn as its flame, and a shattered module as its debris, not flashes.
+        if (kind === IMPACT_PLUME || kind === IMPACT_SHATTER) return;
+        // A weld straining is heard, not seen.
+        if (kind === IMPACT_STRAIN) return;
         const radius =
             kind === IMPACT_COLLISION
                 ? collisionFlashRadius(energy)

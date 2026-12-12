@@ -1,4 +1,4 @@
-import { parseBlueprint, parseFleet, serialiseBlueprint, serialiseFleet, type Rng } from "../sim/index.js";
+import { parseBlueprint, parseFleet, serialiseBlueprint, serialiseFleet, type Blueprint, type Rng } from "../sim/index.js";
 import { min } from "../sim/math.js";
 import { mutate, type MutationLimits } from "./mutate.js";
 import { awayFrom, mutateFleet, mutateHangar, type FleetMutationLimits } from "./fleetMutate.js";
@@ -223,6 +223,18 @@ export function offspring(
     return asWritten(parent, { ...child.blueprint, livery }, child.edits);
 }
 
+/** A changed design is one nobody has looked at, so the warnings its parent ignored are given again. */
+function unignored(entrant: Entrant): Entrant {
+    const design = (blueprint: Blueprint): Blueprint => {
+        const { ignoredWarnings: _, ...rest } = blueprint;
+        return rest.hangar === undefined
+            ? rest
+            : { ...rest, hangar: Object.fromEntries(Object.entries(rest.hangar).map(([name, craft]) => [name, design(craft)])) };
+    };
+    if (!isFleet(entrant)) return design(entrant);
+    return { ...entrant, designs: Object.fromEntries(Object.entries(entrant.designs).map(([name, b]) => [name, design(b)])) };
+}
+
 /**
  * A child as its file reads back, so what a run records is exactly what fought:
  * an angle written in degrees, or a length through a nozzle's share, can come
@@ -232,7 +244,8 @@ export function offspring(
 function asWritten(parent: Entrant, child: Entrant, edits: readonly string[]): { entrant: Entrant; edits: readonly string[] } {
     if (edits.length === 0) return { entrant: child, edits };
     try {
-        return { entrant: isFleet(child) ? parseFleet(serialiseFleet(child)) : parseBlueprint(serialiseBlueprint(child)), edits };
+        const read = isFleet(child) ? parseFleet(serialiseFleet(child)) : parseBlueprint(serialiseBlueprint(child));
+        return { entrant: unignored(read), edits };
     } catch {
         return { entrant: parent, edits: [] };
     }

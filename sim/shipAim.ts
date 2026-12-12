@@ -1,17 +1,24 @@
 import { Bodies } from "./bodies.js";
-import { aspectAlong, EVASION_ACCEL, lethalRadius, reachAgainst, type DesignTurret, type ShipDesign } from "./blueprint.js";
+import {
+    aimRadiusOf,
+    aspectAlong,
+    EVASION_ACCEL,
+    lethalRadius,
+    radiusOf,
+    reachAgainst,
+    type DesignTurret,
+    type ShipDesign,
+} from "./blueprint.js";
 import { BOTH_LAYERS, HULL_LAYER, moduleLayers, OWN_LAYERS, WEAPONS_LAYER } from "./hull.js";
 import { DamageEffect } from "./damage.js";
 import { lookFrom, score, visibility } from "./targeting.js";
 import {
     aimOffset,
-    aimRadius,
     BOTH_LAYERS_CALIBRE,
     DEFAULT_FUSE,
     isHullMount,
     mountGeometryOf,
     firesShells,
-    moduleRadius,
     slewTime,
     type ModuleSpec,
     GunType,
@@ -289,7 +296,7 @@ export function choosePart(
     const size =
         doctrine.clusterWeight > 0
             ? clusterRadius(ships, bodies, layers, target, tb, part, gunX, gunY, doctrine)
-            : aimRadius(design.modules[part]!.spec);
+            : aimRadiusOf(design.modules[part]!);
     if (range <= reachFor(ships, i, mount, size)) return part;
     if (meetsWhole(ships, shells ? layers | HULL_LAYER : layers, target)) return WHOLE_SHIP;
     let middle = part;
@@ -314,7 +321,7 @@ export function choosePart(
 export function reachOn(ships: Ships, i: number, mount: DesignTurret, target: number, part: number): number {
     const design = ships.designs[target]!;
     const selective = refusesAnything(aimDoctrine(ships, i, mount)) && part >= 0 && part < design.modules.length;
-    return reachFor(ships, i, mount, selective ? aimRadius(design.modules[part]!.spec) : sizeOf(ships, target));
+    return reachFor(ships, i, mount, selective ? aimRadiusOf(design.modules[part]!) : sizeOf(ships, target));
 }
 
 /** The least of its design's reach a ship holds by (`reachAt`): closer, and its band is against the hull. */
@@ -464,7 +471,7 @@ function measureParts(ships: Ships, layers: number, design: ShipDesign, tb: numb
     PARTS.left = Infinity;
     for (let k = 0; k < design.modules.length; k++) {
         if (!reaches(ships, layers, design, tb, target, k)) continue;
-        PARTS.size = max(PARTS.size, aimRadius(design.modules[k]!.spec));
+        PARTS.size = max(PARTS.size, aimRadiusOf(design.modules[k]!));
         const t = mounts[k]!;
         if (t >= 0) PARTS.reach = max(PARTS.reach, design.turrets[t]!.reach);
         const left = ships.damage.capacityLeft(tb, k);
@@ -493,7 +500,7 @@ function partTraits(
     const t = mountsOf(design)[k]!;
     let total = 0;
     if (doctrine.largePartWeight !== 0 && PARTS.size > 0) {
-        total += doctrine.largePartWeight * (aimRadius(design.modules[k]!.spec) / PARTS.size);
+        total += doctrine.largePartWeight * (aimRadiusOf(design.modules[k]!) / PARTS.size);
     }
     if (doctrine.longRangeWeight !== 0 && t >= 0 && PARTS.reach > 0) {
         total += doctrine.longRangeWeight * (design.turrets[t]!.reach / PARTS.reach);
@@ -559,7 +566,7 @@ function neighbours(
     const dx = (mx - fromX) / range;
     const dy = (my - fromY) / range;
     const flight = gun.type === GunType.Beam || !(gun.muzzleSpeed > 0) ? 0 : range / gun.muzzleSpeed;
-    const miss = aimRadius(design.modules[k]!.spec) + 0.5 * EVASION_ACCEL * flight * flight;
+    const miss = aimRadiusOf(design.modules[k]!) + 0.5 * EVASION_ACCEL * flight * flight;
     let total = 0;
     for (let m = 0; m < design.modules.length; m++) {
         if (m === k || !reaches(ships, layers, design, tb, target, m)) continue;
@@ -570,7 +577,7 @@ function neighbours(
         const ox = bodies.x[tb]! + SPOT.x * c - SPOT.y * s - mx;
         const oy = bodies.y[tb]! + SPOT.x * s + SPOT.y * c - my;
         const across = abs(ox * dy - oy * dx);
-        const reach = miss + aimRadius(module.spec);
+        const reach = miss + aimRadiusOf(module);
         if (across < reach) total += weight * (1 - across / reach);
     }
     return total;
@@ -602,7 +609,7 @@ export function clusterRadius(
     aimSpot(design, k, SPOT);
     const mx = bodies.x[tb]! + SPOT.x * c - SPOT.y * s;
     const my = bodies.y[tb]! + SPOT.x * s + SPOT.y * c;
-    const own = aimRadius(design.modules[k]!.spec);
+    const own = aimRadiusOf(design.modules[k]!);
     const range = length(mx - fromX, my - fromY);
     if (!(range > 0)) return own;
     const dx = (mx - fromX) / range;
@@ -615,7 +622,7 @@ export function clusterRadius(
         aimSpot(design, m, SPOT);
         const ox = bodies.x[tb]! + SPOT.x * c - SPOT.y * s - mx;
         const oy = bodies.y[tb]! + SPOT.x * s + SPOT.y * c - my;
-        const theirs = aimRadius(module.spec);
+        const theirs = aimRadiusOf(module);
         // Touching it, give or take: a part across the ship is not the same target.
         if (length(ox, oy) > own + theirs + CLUSTER_GAP) continue;
         radius = max(radius, abs(ox * dy - oy * dx) + theirs);
@@ -696,7 +703,7 @@ function crossesFriend(ships: Ships, bodies: Bodies, i: number, target: number, 
         const along = ox * dx + oy * dy;
         if (along < 0 || along > range) continue;
         const across = ox * dy - oy * dx;
-        const r = aimRadius(design.modules[k]!.spec);
+        const r = aimRadiusOf(design.modules[k]!);
         if (across * across < r * r) return true;
     }
     return false;
@@ -823,7 +830,7 @@ function tallBetween(
         // Nearest point of the line to it, and only short of the part aimed at.
         const along = ((mx - fromX) * dx + (my - fromY) * dy) / span;
         if (!(along > 0 && along < 1)) continue;
-        const reach = moduleRadius(module.spec) + own;
+        const reach = radiusOf(module) + own;
         const ox = fromX + dx * along - mx;
         const oy = fromY + dy * along - my;
         if (ox * ox + oy * oy < reach * reach) return true;
@@ -1518,7 +1525,7 @@ export function firingSlack(
 
     // Selective, or clinging to a friend, so the part it picked is the whole of what it will accept.
     if ((careful || refusesAnything(doctrine)) && part !== WHOLE_SHIP) {
-        return atan2(aimRadius(design.modules[part]!.spec), range);
+        return atan2(aimRadiusOf(design.modules[part]!), range);
     }
 
     // Otherwise the whole ship's cone, about its middle: where the aim is,

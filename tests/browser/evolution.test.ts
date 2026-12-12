@@ -188,6 +188,14 @@ describe("the evolution route in a browser", () => {
         // first match is over and must then put it on.
         await page.selectOption("#mode", "battle");
         await page.click("#start");
+        // Paused, Resume is the thing to press, and Start asks before throwing the run away.
+        await page.click("#pause");
+        expect(await page.getAttribute("#pause", "data-variant")).toBe("primary");
+        expect(await page.getAttribute("#start", "data-variant")).toBe("plain");
+        await page.click("#start");
+        await page.getByRole("dialog", { name: "Start again?" }).getByRole("button", { name: "Cancel" }).click();
+        expect(await page.textContent("#state")).toBe("paused");
+        await page.click("#pause");
         // The frame loop is what advances the run, so a page that blocked would
         // fail here rather than merely being slow: `waitForFunction` is polled
         // through the same event loop the run is being sliced into.
@@ -239,7 +247,7 @@ describe("the evolution route in a browser", () => {
         // And what was done to make it, which used to be a line in the sidebar.
         expect((await best.locator("td.done").textContent())?.length).toBeGreaterThan(0);
         expect(await rows(page, "matches")).toBeGreaterThan(0);
-        expect(await page.textContent("#championLine")).toMatch(/best of generation \d/);
+        expect(await page.textContent("#championLine")).toMatch(/best of generation \d.* t, one ship$/);
         // A finished generation owes nothing, so each count is of matches won rather than matches owed.
         const counts = await page.$$eval("#fleet td.score .count", (cells) => cells.map((cell) => cell.textContent));
         expect(counts.every((text) => /^won \d+\/\d+$/.test(text ?? ""))).toBe(true);
@@ -609,9 +617,26 @@ describe("the evolution route in a browser", () => {
 
     it("hands the best of it to the editor", async () => {
         await page.click("#saveChampion");
-        expect(await page.textContent("#championLine")).toMatch(/saved as/);
+        const said = /^Saved to the Library as a design, "(.+)"\.$/.exec((await page.textContent("#championLine")) ?? "");
+        expect(said).not.toBeNull();
+        // The link opens what was just saved, in the editor for it.
+        const href = await page.getAttribute("#results a.openSaved", "href");
+        expect(href).toMatch(/^#\/ship\?open=/);
+        expect(href).toContain(encodeURIComponent(said![1]!));
         const saved = await page.evaluate(() => Object.keys(window.localStorage).filter((key) => key.startsWith("scs2d.ship.")));
         expect(saved.length).toBeGreaterThan(0);
+    });
+
+    it("keeps the run, and what was on show of it, while the player looks elsewhere (SCS-277)", async () => {
+        const champion = await page.textContent("#championLine");
+        await page.evaluate(() => (window.location.hash = "#/library"));
+        await page.waitForSelector("#start", { state: "detached" });
+        await page.evaluate(() => (window.location.hash = "#/evolution"));
+        await page.waitForSelector("#start");
+        expect(await page.textContent("#state")).toBe("finished");
+        expect(await page.getAttribute("#toRun", "aria-pressed")).toBe("true");
+        expect(await page.textContent("#championLine")).toBe(champion);
+        expect(problems).toEqual([]);
     });
     it("draws every ship in a generation at one scale, so sizes compare", async () => {
         // A Dinky and a corvette in one generation: fitted each to its own tile
@@ -813,11 +838,17 @@ describe("the evolution route in a browser", () => {
         const shipAt = (() => {
             const lit = (i: number): boolean => data[i]! + data[i + 1]! + data[i + 2]! > 150;
             let left = Infinity;
-            for (let i = 0; i < data.length; i += 4) if (lit(i)) left = Math.min(left, (i / 4) % width);
+            let top = 0;
+            for (let i = 0; i < data.length; i += 4) {
+                if (!lit(i) || (i / 4) % width >= left) continue;
+                left = (i / 4) % width;
+                top = Math.floor(i / 4 / width);
+            }
+            // Near it every way, so a plume trailing from the ship does not draw the click off it.
             let x = 0;
             let y = 0;
             let n = 0;
-            for (let row = 0; row < height; row++) {
+            for (let row = Math.max(0, top - 15); row < top + 15 && row < height; row++) {
                 for (let col = left; col < left + 30 && col < width; col++) {
                     if (!lit((row * width + col) * 4)) continue;
                     x += col;

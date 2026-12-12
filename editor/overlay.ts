@@ -92,8 +92,15 @@ const HANDLE_EDGE_WIDTH_PX = 1;
 const CENTRE_OF_MASS_RADIUS_PX = 6;
 const ENVELOPE = "#5b8dd6";
 const ENVELOPE_FILL = "rgba(91, 141, 214, 0.22)";
-/** The outer curve is a reference rather than a capability, so it is drawn as one. */
+/** The attack rosette's rim, a reference rather than a capability, so drawn as one. */
 const ENVELOPE_FREE = "rgba(91, 141, 214, 0.55)";
+/** The holding curve's colour and a full turn's, which the push past it is shaded between by how hard it turns the ship. */
+const ENVELOPE_RGB = [91, 141, 214] as const;
+const TURN_RGB = [235, 72, 64] as const;
+/** How fast the arrows showing a turn spin, radians a second, whatever the turn. */
+const TURN_SPIN = 1.2;
+/** Radius of those arrows round the centre of mass, pixels. */
+const TURN_RADIUS_PX = 30;
 const ENVELOPE_LABEL = "#7f93aa";
 /** How well each push uses its fuel, on a scale of its own: the rim is every engine at its best exhaust. */
 const ENVELOPE_EFFICIENCY = "rgba(214, 178, 91, 0.85)";
@@ -192,8 +199,10 @@ export interface OverlayView {
     envelopeExpanded?: boolean;
     /** How far out the pointer is on the envelope, over its radius (`envelopeReachAt`). */
     envelopeReach?: number;
-    /** What the burn shown for the bearing pointed at costs (`burnFigures`), or null. */
-    envelopeBurn?: { isp: number; endurance: number } | null;
+    /** What the burn shown for the bearing pointed at costs (`burnFigures`), and how it turns the ship (`burnTurn`), or null. */
+    envelopeBurn?: { isp: number; endurance: number; turn: number } | null;
+    /** Seconds on any clock, turning the arrows that show a burn's turn. */
+    time?: number;
     /** The attack rosette, or null when there is no design. */
     attack?: AttackRosette | null;
     /** A bearing on the attack rosette being pointed at, radians from the bow, or null. */
@@ -203,6 +212,8 @@ export interface OverlayView {
     /** How many main guns, and how many secondaries, bear on `attackBearing`. */
     attackBearingGuns?: number;
     attackBearingSecondaries?: number;
+    /** Device pixels along the canvas's foot covered by something over it, which the rosettes and the grid caption sit above. */
+    bottomInsetPx?: number;
 }
 
 /** Room above a grown rosette for the value at the bearing pointed at, pixels. */
@@ -340,21 +351,28 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, view: OverlayView, ca
     // The rosette is a screen-space widget, so the world transform has to go
     // before it is drawn — and with it the y flip, which would otherwise draw
     // every label upside down.
+    ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    drawGridCaption(ctx, camera, heightPx);
+    // The rosettes and the caption are laid out in the canvas above what covers its foot.
+    const roomPx = heightPx - (view.bottomInsetPx ?? 0);
+    drawGridCaption(ctx, camera, roomPx);
     const thrust = (): void => {
         if (view.envelope !== null) {
-            drawEnvelope(ctx, view, view.envelope, widthPx, heightPx, view.envelopeBearing ?? null, view.envelopeExpanded === true);
+            drawEnvelope(ctx, view, view.envelope, widthPx, roomPx, view.envelopeBearing ?? null, view.envelopeExpanded === true);
         }
     };
     const attack = (): void => {
         if (view.attack != null && view.design !== null) {
-            drawAttack(ctx, view, view.design, view.attack, widthPx, heightPx);
+            drawAttack(ctx, view, view.design, view.attack, widthPx, roomPx);
         }
     };
     thrust();
     // The thrust rosette grows over this one, so it gives way while it does.
     if (view.envelopeExpanded !== true) attack();
+    ctx.restore();
+    // Over the rosette's window, which can cover the centre of mass.
+    if (view.design !== null && view.envelopeBurn != null) drawTurn(ctx, view.design, camera, view.envelopeBurn.turn, view.time ?? 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
 /** A bearing in whole degrees, positive to port, as the report gives them. */
@@ -831,6 +849,49 @@ function drawCentreOfMass(ctx: CanvasRenderingContext2D, design: ShipDesign, cam
     crosshair(ctx, design.centreOfMassX, design.centreOfMassY, CENTRE_OF_MASS_RADIUS_PX / camera.scale, SELECTION_WIDTH_PX / camera.scale);
 }
 
+/** The holding curve's colour shaded towards a full turn's by `turn`, 0 to 1, at `alpha`. */
+function turnColour(turn: number, alpha = 1): string {
+    const t = Math.min(1, Math.abs(turn));
+    const [r, g, b] = ENVELOPE_RGB.map((from, k) => Math.round(from + (TURN_RGB[k]! - from) * t));
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+/**
+ * Two curved arrows round the centre of mass, spinning the way a burn turns
+ * the ship, as opaque as the turn is hard: `turn` is its share of the most the
+ * ship turns with that way, positive to port.
+ */
+function drawTurn(ctx: CanvasRenderingContext2D, design: ShipDesign, camera: Camera, turn: number, time: number): void {
+    if (turn === 0) return;
+    const sense = turn > 0 ? 1 : -1;
+    const r = TURN_RADIUS_PX / camera.scale;
+    const head = r * 0.35;
+    const sweep = 1.9;
+    const { centreOfMassX: x, centreOfMassY: y } = design;
+    // Never quite invisible, so a slight turn still shows.
+    ctx.strokeStyle = ctx.fillStyle = turnColour(1, 0.25 + 0.75 * Math.min(1, Math.abs(turn)));
+    ctx.lineWidth = 2.5 / camera.scale;
+    for (let k = 0; k < 2; k++) {
+        // The world frame is y up, so a positive angle is anticlockwise: to port.
+        const from = sense * time * TURN_SPIN + k * math.PI;
+        const to = from + sense * sweep;
+        ctx.beginPath();
+        ctx.arc(x, y, r, from, to, sense < 0);
+        ctx.stroke();
+        // The head at the leading end, pointing along the arc.
+        const tipX = x + cos(to) * r;
+        const tipY = y + sin(to) * r;
+        const alongX = -sin(to) * sense;
+        const alongY = cos(to) * sense;
+        ctx.beginPath();
+        ctx.moveTo(tipX + alongX * head, tipY + alongY * head);
+        ctx.lineTo(tipX + cos(to) * head * 0.6, tipY + sin(to) * head * 0.6);
+        ctx.lineTo(tipX - cos(to) * head * 0.6, tipY - sin(to) * head * 0.6);
+        ctx.closePath();
+        ctx.fill();
+    }
+}
+
 /**
  * The acceleration available in every direction, as two closed curves.
  *
@@ -839,14 +900,12 @@ function drawCentreOfMass(ctx: CanvasRenderingContext2D, design: ShipDesign, cam
  * layout is merely weak abeam or has a direction it cannot push at all — the
  * dent that says an engine is missing.
  *
- * **The filled curve is what the ship can use; the dashed one is what it could
- * have if it did not mind spinning.** The gap between them is what KSP shows
- * as a centre of thrust offset from the centre of mass, in the units that
- * matter here. It has to be drawn as a gap rather than as a second marker,
- * because the misalignment never becomes a spin: allocation is asked for zero
- * torque and trims the imbalance away, so what a badly balanced layout loses
- * is acceleration. Two curves make that a dent, and a dent is something the
- * eye reads at a glance; two markers to mentally subtract is not.
+ * **The filled blue curve is what the ship can use holding its heading; past
+ * it is all it can push each way if it lets itself turn** (`Envelopes.pushing`),
+ * shaded from blue to red by how hard. The gap is what
+ * KSP shows as a centre of thrust offset from the centre of mass, in the units
+ * that matter here: a lopsided layout either gives up acceleration or turns,
+ * and two curves make that a shape the eye reads at a glance.
  *
  * Drawn at a fixed size in the corner rather than over the ship, because it is
  * an acceleration and not a distance, and overlaying it on metres would invite
@@ -877,7 +936,7 @@ function drawEnvelope(
     let peak = 0;
     let held = 0;
     for (let i = 0; i < envelope.samples; i++) {
-        peak = max(peak, envelope.free[i]!);
+        peak = max(peak, envelope.pushing[i]!);
         held = max(held, envelope.holding[i]!);
     }
     if (!(peak > 0)) return;
@@ -913,14 +972,33 @@ function drawEnvelope(
         ctx.closePath();
     };
 
-    // The unconstrained curve first and dashed, so the filled one sits inside it
-    // and reads as the real figure rather than as a shortfall from it.
-    trace(envelope.free);
-    ctx.strokeStyle = ENVELOPE_FREE;
-    ctx.lineWidth = 1;
-    ctx.setLineDash([3, 3]);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    // The push past the holding curve first, between the two, each stretch
+    // shaded by how hard it turns the ship.
+    const at = (values: Float64Array, i: number): { x: number; y: number } => {
+        const angle = (TAU * i) / envelope.samples;
+        const r = (values[i % envelope.samples]! / peak) * radius;
+        return { x: cx + cos(angle) * r, y: cy - sin(angle) * r };
+    };
+    for (let i = 0; i < envelope.samples; i++) {
+        const j = (i + 1) % envelope.samples;
+        if (!(envelope.pushing[i]! > envelope.holding[i]!) && !(envelope.pushing[j]! > envelope.holding[j]!)) continue;
+        const turn = (Math.abs(envelope.turn[i]!) + Math.abs(envelope.turn[j]!)) / 2;
+        const [a, b, c, d] = [at(envelope.holding, i), at(envelope.holding, j), at(envelope.pushing, j), at(envelope.pushing, i)];
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.lineTo(c.x, c.y);
+        ctx.lineTo(d.x, d.y);
+        ctx.closePath();
+        ctx.fillStyle = turnColour(turn, 0.22);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(d.x, d.y);
+        ctx.lineTo(c.x, c.y);
+        ctx.strokeStyle = turnColour(turn);
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+    }
 
     trace(envelope.holding);
     ctx.fillStyle = ENVELOPE_FILL;
@@ -960,7 +1038,9 @@ function drawEnvelope(
     }
     // And at the part thrust the pointer asks for, rounded so a twitch of the pointer does not work it out again.
     const share = pointed === null ? 1 : Math.round(pointed.share * 50) / 50;
-    const part = expanded && view.design !== null && share > 0 && share < 1;
+    // Past the holding curve even at full thrust, which the dotted curve is not.
+    const past = pointed !== null && pointed.most > pointed.holding;
+    const part = expanded && view.design !== null && share > 0 && (share < 1 || past);
     if (part) {
         trace(partEfficiency(view.design!, envelope, share), 1);
         ctx.strokeStyle = ENVELOPE_PART_EFFICIENCY;
@@ -978,27 +1058,37 @@ function drawEnvelope(
     if (bearing !== null && pointed !== null) {
         // Each as what is asked for over the most there is, or the most alone at full thrust.
         const full = !part;
-        const pair = (asked: string, most: string): string => (full ? most : `${asked} / ${most}`);
         const percent = (share: number): string => `${Math.round(share * 100)}%`;
         // The first slash only: the second is the unit's.
-        const thrustText = full
-            ? inUnits([pointed.holding], "m/s²")
-            : inUnits([pointed.acceleration, pointed.holding], "m/s²").replace("/", " / ");
+        const thrustText =
+            share >= 1 ? inUnits([pointed.most], "m/s²") : inUnits([pointed.acceleration, pointed.most], "m/s²").replace("/", " / ");
         // Efficiency as the specific impulse it amounts to, the part-thrust figure in its own curve's colour.
         const isp = (efficiency: number): string => `${Math.round(view.design === null ? 0 : efficiencyIsp(view.design, efficiency))}`;
         const best = isp(curveAt(envelope.efficiency, bearing));
         const efficiency: Run[] = full
             ? [{ text: `Efficiency: ${best} s`, colour: ENVELOPE_EFFICIENCY }]
-            : [
-                  { text: "Efficiency: ", colour: ENVELOPE_EFFICIENCY },
-                  { text: isp(curveAt(partEfficiency(view.design!, envelope, share), bearing)), colour: ENVELOPE_PART_EFFICIENCY },
-                  { text: ` / ${best} s`, colour: ENVELOPE_EFFICIENCY },
-              ];
+            : !(curveAt(envelope.efficiency, bearing) > 0)
+              ? [
+                    { text: "Efficiency: ", colour: ENVELOPE_EFFICIENCY },
+                    { text: `${isp(curveAt(partEfficiency(view.design!, envelope, share), bearing))} s`, colour: ENVELOPE_PART_EFFICIENCY },
+                ]
+              : [
+                    { text: "Efficiency: ", colour: ENVELOPE_EFFICIENCY },
+                    { text: isp(curveAt(partEfficiency(view.design!, envelope, share), bearing)), colour: ENVELOPE_PART_EFFICIENCY },
+                    { text: ` / ${best} s`, colour: ENVELOPE_EFFICIENCY },
+                ];
         const lines: (string | Run | readonly Run[])[] = [
-            `${degrees(bearing)}: ${pair(percent(share), "max")}`,
+            `${degrees(bearing)}: ${share >= 1 ? "max" : `${percent(share)} / max`}`,
             { text: `Available thrust: ${thrustText}`, colour: ENVELOPE },
             efficiency,
         ];
+        const turn = view.envelopeBurn?.turn ?? 0;
+        if (turn !== 0) {
+            lines.splice(2, 0, {
+                text: `Turns it to ${turn > 0 ? "port" : "starboard"}: ${percent(Math.abs(turn))}`,
+                colour: turnColour(turn),
+            });
+        }
         // How long the fuel lasts at the burn pointed at.
         const burn = view.envelopeBurn;
         if (burn != null && Number.isFinite(burn.endurance)) lines.push(`Burns for ${clock(burn.endurance)}`);
