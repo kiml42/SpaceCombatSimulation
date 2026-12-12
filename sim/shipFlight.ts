@@ -80,6 +80,8 @@ const BRAKE_FLOOR = 0.25;
  * pair of its engines at full — which is thrust the ship meant to brake with.
  */
 const HEADING_SETTLE_TIME = 0.25;
+/** How soon a turn already under way must bring a ship round for it to coast rather than be pushed faster, s. */
+const TURN_COAST_TIME = 1.5;
 
 /**
  * How near, as a share of its own radius, a hull will let its turn swing a
@@ -504,6 +506,11 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     const maxAlpha = inertia > 0 ? brakeTorque / inertia : 0;
     const turn = min(brakingRate(error, maxAlpha, dt), (error >= 0 ? error : -error) / HEADING_SETTLE_TIME);
     let wantRate = error >= 0 ? turn : -turn;
+    // Already turning its way fast enough to be there within `TURN_COAST_TIME`: left to coast round
+    // rather than pushed faster, so its engines go to its push. Not while it holds its guns on.
+    const rate = bodies.angularVel[b]!;
+    if (ships.intent !== FACE && rate * wantRate > 0 && abs(rate) < abs(wantRate) && abs(error) <= abs(rate) * TURN_COAST_TIME)
+        wantRate = rate;
     // Held on what it fights, also at the rate the line to it turns: on the error alone it would trail
     // a target going round it by that rate for `HEADING_SETTLE_TIME`, which at range is a miss.
     if (fighting >= 0 && ships.burning[i] === 0 && ships.intent === FACE) {
