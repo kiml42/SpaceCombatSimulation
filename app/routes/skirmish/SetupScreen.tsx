@@ -11,7 +11,7 @@ import { ALL_TECH, isTech, KIND_NAMES, STARTING_TECH, toggled } from "~/skirmish
 import { Button } from "~/ui/buttons/Button";
 import { clampOnBlur } from "~/ui/fields/clamp";
 import { Figures } from "../ship/ShipReport";
-import { readSettings, SETTINGS_KEY, SETUP_FIELDS, settingsTexts } from "./skirmishFields";
+import { readSettings, SETTINGS_KEY, SETUP_FIELDS, settingsTexts, STOCK_SHIPS } from "./skirmishFields";
 import { EMPTY, FleetChoices } from "./FleetChoices";
 import {
     BATTLEFIELD_PRESETS,
@@ -130,6 +130,14 @@ const Field = styled.label`
     align-items: center;
     margin-bottom: 0.25rem;
     color: var(--colour-muted);
+`;
+
+/** A box to tick, its label after it. */
+const Tick = styled.label`
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
+    margin-top: 0.6rem;
 `;
 
 /** What a choice above it means, under its box. */
@@ -499,6 +507,16 @@ export function SetupScreen({ onEnemy, enemyCost, read, onStart, onImport }: Set
                     values={texts}
                     onChange={(field, text) => keep({ ...texts, [field]: text })}
                 />
+                <Tick title="Offer the game's own ships beside yours when adding a ship to your fleet. Those you cannot field yet are shown locked, with why.">
+                    <input
+                        id="stockShips"
+                        type="checkbox"
+                        checked={texts[STOCK_SHIPS] === "on"}
+                        onChange={(event) => keep({ ...texts, [STOCK_SHIPS]: event.target.checked ? "on" : "" })}
+                    />
+                    Stock ships
+                </Tick>
+                <p>Without them, you build your fleet from ships of your own.</p>
             </Section>
             <Section id="evolutionSettings" data-key="evolution">
                 <summary>

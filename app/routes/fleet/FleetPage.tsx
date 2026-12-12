@@ -21,13 +21,14 @@ import { CommitText } from "~/ui/fields/CommitText";
 import { LiveryPanel } from "~/features/livery/LiveryPanel";
 import { withLivery } from "~/editor/livery";
 import { AddShipMenu } from "./AddShipMenu";
+import { offeredShips } from "./offeredShips";
 import { FLEET_HELP_KEY, FLEET_HELP_LABEL, FleetHelp } from "./FleetHelp";
 import { FleetCanvas } from "./FleetCanvas";
 import { designOf, fromLibrary } from "./fleetOptions";
 import { LibraryOptions } from "./LibraryOptions";
 import { DesignList, FleetProblems, FleetStats } from "./FleetReport";
 import { SelectionPanel } from "./SelectionPanel";
-import { backBlock, SkirmishBudget, SkirmishCards, SkirmishTitle } from "./SkirmishCard";
+import { backBlock, SkirmishBudget, SkirmishCards, skirmishLimit, SkirmishTitle } from "./SkirmishCard";
 import { Button } from "~/ui/buttons/Button";
 import { useHelp } from "~/features/help/Help";
 import { PauseMenu, type PauseMenuHandle } from "~/features/menu/PauseMenu";
@@ -286,6 +287,8 @@ export function FleetPage() {
     const now: Skirmish | null = skirmish === null ? null : { ...skirmish, player: doc.fleet };
     const view = doc.view;
     const flies = view.faults.length === 0;
+    // A fleet that flies may still break the skirmish's rules: listed with its problems, as they block the fight too.
+    const limit = now !== null && flies ? skirmishLimit(now) : null;
     // Launched with warnings its designs do not ignore only once asked: what is waiting on the answer, and what it asked about.
     const [launching, setLaunching] = useState<{ readonly to: "simulator" | "skirmish"; readonly asked: readonly string[] } | null>(null);
     const launchWarnings = () => fleetLaunchWarnings(view.ships, view.designs, doc.fleet.designs);
@@ -391,7 +394,8 @@ export function FleetPage() {
         });
     };
 
-    const library = ships.list();
+    // The skirmish as opened: what it unlocks and allows does not change while its fleet is edited.
+    const offers = useMemo(() => offeredShips(ships.list(), skirmish, (key) => ships.load(key)), [ships, skirmish]);
     const entries = fleets.list();
     const name = doc.fleet.name;
     // Read when called, so a name saved since this render, as by Save and leave, counts.
@@ -654,7 +658,8 @@ export function FleetPage() {
                             open={adding}
                             onOpen={setAdding}
                             roster={view.roster}
-                            library={library}
+                            library={offers}
+                            none={skirmish === null ? undefined : "No ships of your own yet: add a new ship to design one."}
                             onAdd={(value) => {
                                 const blueprint = designOf(doc.fleet, ships, value);
                                 if (blueprint !== null) place(blueprint);
@@ -677,7 +682,7 @@ export function FleetPage() {
                         doc={doc}
                         scale={engine?.camera.scale ?? 1}
                         ships={ships}
-                        library={library}
+                        library={offers}
                         designHref={toDesign}
                         onLeave={keep}
                         onChanged={edited}
@@ -698,6 +703,7 @@ export function FleetPage() {
                         <h2>Problems</h2>
                         <FleetProblems
                             view={view}
+                            blocks={limit === null ? [] : [limit]}
                             onUpdate={(design) => {
                                 const carried = doc.fleet.designs[design];
                                 const blueprint = carried === undefined ? null : libraryCopy(storage, carried);
