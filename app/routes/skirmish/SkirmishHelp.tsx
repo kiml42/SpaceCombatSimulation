@@ -14,6 +14,7 @@ export function SkirmishHelp({ open, onClose }: SkirmishHelpProps) {
     return (
         <HelpDialog id="skirmishHelp" title={SKIRMISH_HELP_LABEL} open={open} onClose={onClose}>
             <p>An arms race against an enemy that adapts: every time you beat it, it evolves to counter your fleet.</p>
+            <p>You design the ships and the fleet; they fight on their own, flying and shooting as you built them.</p>
             <ol>
                 <li>
                     <strong>Pick an enemy and a battlefield.</strong> What the enemy costs to build is your budget.

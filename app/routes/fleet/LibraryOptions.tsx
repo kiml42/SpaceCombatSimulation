@@ -2,12 +2,22 @@ import { byCategory, type LibraryEntry } from "~/editor/library";
 import { optionLabel, optionValue } from "./fleetOptions";
 
 /** A library's entries as a select's options, grouped by category; flat where none has one, as fleets do not. */
-export function LibraryOptions({ entries }: { readonly entries: readonly LibraryEntry[] }) {
-    const option = (entry: LibraryEntry) => (
-        <option key={optionValue(entry)} value={optionValue(entry)}>
-            {optionLabel(entry)}
-        </option>
-    );
+export function LibraryOptions({
+    entries,
+    lockedOf,
+}: {
+    readonly entries: readonly LibraryEntry[];
+    /** Why an entry cannot be picked, which greys it out, or null if it can. */
+    readonly lockedOf?: (entry: LibraryEntry) => string | null;
+}) {
+    const option = (entry: LibraryEntry) => {
+        const locked = lockedOf?.(entry) ?? null;
+        return (
+            <option key={optionValue(entry)} value={optionValue(entry)} disabled={locked !== null}>
+                {optionLabel(entry) + (locked === null ? "" : ` — locked: ${locked}`)}
+            </option>
+        );
+    };
     if (entries.every((entry) => entry.category === undefined)) return <>{entries.map(option)}</>;
     return (
         <>

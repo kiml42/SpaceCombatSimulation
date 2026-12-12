@@ -1,8 +1,9 @@
 import { styled } from "@linaria/react";
 import { Fragment, useEffect, useRef } from "react";
 import type { RosterLine } from "~/editor/fleetDocument";
-import { byCategory, type LibraryEntry } from "~/editor/library";
+import { byCategory } from "~/editor/library";
 import { CARRIED, optionLabel, optionValue } from "./fleetOptions";
+import type { Offer } from "./offeredShips";
 import { Button } from "~/ui/buttons/Button";
 
 const Adding = styled.div`
@@ -47,9 +48,25 @@ const Menu = styled.div`
         text-align: left;
     }
 
-    button:hover,
-    button:focus {
+    button:disabled {
+        color: var(--colour-muted);
+        cursor: default;
+    }
+
+    button:enabled:hover,
+    button:enabled:focus {
         background: var(--colour-surface-hover);
+    }
+
+    small {
+        display: block;
+        font-size: var(--font-size-small);
+    }
+
+    p {
+        margin: 0.3rem 0.6rem;
+        color: var(--colour-muted);
+        font-size: var(--font-size-small);
     }
 `;
 
@@ -58,20 +75,23 @@ export interface AddShipMenuProps {
     readonly onOpen: (open: boolean) => void;
     /** The fleet's own designs, flown or not. */
     readonly roster: readonly RosterLine[];
-    readonly library: readonly LibraryEntry[];
+    /** The library's ships offered, those the skirmish cannot field yet locked. */
+    readonly library: readonly Offer[];
+    /** What to say where the library offers none: in a skirmish without stock ships, there may be none of the player's yet. */
+    readonly none?: string | undefined;
     /** An option: a carried design (`fleet:` and its name) or a library entry. */
     readonly onAdd: (value: string) => void;
     readonly onAddFile: (file: File) => void;
 }
 
 /** Add a ship: one the fleet carries first, then the library's by category; or one from a file. */
-export function AddShipMenu({ open, onOpen, roster, library, onAdd, onAddFile }: AddShipMenuProps) {
+export function AddShipMenu({ open, onOpen, roster, library, none, onAdd, onAddFile }: AddShipMenuProps) {
     const menu = useRef<HTMLDivElement>(null);
     const file = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
         if (!open) return;
-        menu.current?.querySelector("button")?.focus();
+        menu.current?.querySelector<HTMLButtonElement>("button:enabled")?.focus();
         const away = (event: PointerEvent): void => {
             if (!(event.target as HTMLElement).closest("#adding")) onOpen(false);
         };
@@ -79,20 +99,28 @@ export function AddShipMenu({ open, onOpen, roster, library, onAdd, onAddFile }:
         return () => document.removeEventListener("pointerdown", away);
     }, [open, onOpen]);
 
-    const group = (title: string, items: readonly [string, string][]) =>
+    const group = (title: string, items: readonly (readonly [string, string, (string | null)?])[]) =>
         items.length === 0 ? null : (
             <>
                 <h3>{title}</h3>
-                {items.map(([value, label]) => (
+                {items.map(([value, label, locked]) => (
                     <Button
                         key={value}
                         role="menuitem"
+                        disabled={locked != null}
                         onClick={() => {
                             onOpen(false);
                             onAdd(value);
                         }}
                     >
-                        {label}
+                        {locked == null ? (
+                            label
+                        ) : (
+                            <>
+                                {label}
+                                <small>{`Locked: ${locked}`}</small>
+                            </>
+                        )}
                     </Button>
                 ))}
             </>
@@ -120,14 +148,15 @@ export function AddShipMenu({ open, onOpen, roster, library, onAdd, onAddFile }:
                         "In this fleet",
                         roster.map((line) => [CARRIED + line.name, line.name]),
                     )}
-                    {byCategory(library, (entry) => entry.category).map(([category, entries]) => (
+                    {byCategory(library, (offer) => offer.entry.category).map(([category, offers]) => (
                         <Fragment key={category}>
                             {group(
                                 category,
-                                entries.map((entry) => [optionValue(entry), optionLabel(entry)]),
+                                offers.map(({ entry, locked }) => [optionValue(entry), optionLabel(entry), locked]),
                             )}
                         </Fragment>
                     ))}
+                    {library.length === 0 && none !== undefined && <p id="noSavedShips">{none}</p>}
                 </Menu>
             )}
             <input

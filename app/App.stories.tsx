@@ -35,6 +35,10 @@ type Story = StoryObj<typeof meta>;
 export const Start: Story = {
     args: { path: "/" },
     play: async ({ canvas }) => {
+        // A first visit is welcomed, once.
+        const welcome = await canvas.findByRole("dialog", { name: "Welcome" });
+        await userEvent.click(within(welcome).getByRole("button", { name: "Got it" }));
+        await expect(canvas.queryByRole("dialog")).toBeNull();
         // The menu is the way out, with no bar over it.
         await expect(canvas.queryByRole("navigation", { name: "Main" })).toBeNull();
         await expect(canvas.getByRole("link", { name: "Library" })).toHaveAttribute("href", "#/library");
@@ -184,8 +188,8 @@ export const ShipTutorial: Story = {
     },
 };
 
-/** The setup screen and the fleet editor, their help already seen. */
-const SEEN_HELP = { "scs2d.help.skirmish": "seen", "scs2d.help.fleet": "seen", "scs2d.help.ship": "seen" };
+/** The main menu, the setup screen and the fleet editor, their help already seen. */
+const SEEN_HELP = { "scs2d.help.welcome": "seen", "scs2d.help.skirmish": "seen", "scs2d.help.fleet": "seen", "scs2d.help.ship": "seen" };
 
 export const Skirmish: Story = {
     args: { path: "/skirmish", saved: SEEN_HELP },

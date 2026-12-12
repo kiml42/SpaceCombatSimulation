@@ -48,6 +48,7 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 | **Evolve my doctrine** | In a skirmish, breeding your fleet's doctrine and load-out against the enemy until a version wins the round, offered to use or not; unlocked with a hand of cards | tune, auto-tune |
 | **load-out** | What a weapon is loaded with, which no ship need be rebuilt for: shells or solid shot, fuse, fragments, burst speed, a warhead's spread | loadout, ammunition settings |
 | **unlock**, **unlock card** | In a skirmish, a module kind a side may build with, and the card that gives it one; offered only once the side has the modules it needs | research, tech |
+| **Stock ships** | In a skirmish's setup, whether the fleet editor offers the game's own ships beside the player's; off unless ticked. One the player cannot field yet is **locked**, with why | ready-made ships, presets |
 | **starting modules** | The module kinds a skirmish's player can build with before any unlock | starting tech |
 | **cores a ship**, **most cores** | In a skirmish, the most cores any one ship may have: a limit like ships and spread, which _Distributed Computing_ raises | core limit |
 | **build time** | A side's limit on the time before the battle: its robots build its fleet in it, and its ships load and charge in what is left | build budget |
