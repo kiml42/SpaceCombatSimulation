@@ -3,7 +3,7 @@ import type { ShipDesign } from "./blueprint.js";
 import { DOCK_HOLD, JOINT_IMPULSE_PER_AREA, seamThickness, weldFactor } from "./connectivity.js";
 import { DAMAGE_ENERGY_PER_KG, DamageEffect, DISASSEMBLY_WASTE } from "./damage.js";
 
-import { cos, exp, length, max, min, sin, sqrt } from "./math.js";
+import { cos, exp, floor, length, max, min, PI, sin, sqrt } from "./math.js";
 import { RobotMode } from "./robots.js";
 import { pushBearing } from "./helm.js";
 import type { World } from "./world.js";
@@ -841,6 +841,8 @@ export function pickSource(
         if (asteroid && !(shipClaw.holdsOff(ships, bodies, i, b, claw, tb) > 1)) continue;
         // Nor one an enemy has hold of: it would be closing on the enemy as much as on the rock.
         if (asteroid && enemyMoored(ships, i, t)) continue;
+        // Nor one friends already have all the room on: two on a minor crash into each other.
+        if (t !== ships.salvaging[i] && claimedByFriends(ships, bodies, i, b, t, tb)) continue;
         // Nor anything down a well it could not climb back out of.
         if (!shipDecide.within(ships, bodies, lift, t, bodies.x[tb]!, bodies.y[tb]!, bodies.x[b]!, bodies.y[b]!, bodies.radius[tb]!))
             continue;
@@ -897,6 +899,25 @@ export function pickSource(
         }
     }
     return best;
+}
+
+/** How far apart, in their widths, friends working one source keep: what sets how many it has room for. */
+const CLAIM_SPACING = 4;
+
+/**
+ * Whether friends of ship `i` (on body `b`) going for or moored to source `t`
+ * (on body `tb`) already take all the room round it: as many as its
+ * circumference has room for at `CLAIM_SPACING` of this ship's widths apart,
+ * so a minor rock is one ship's and a major has room for several.
+ */
+export function claimedByFriends(ships: Ships, bodies: Bodies, i: number, b: number, t: number, tb: number): boolean {
+    const room = max(1, floor((2 * PI * bodies.radius[tb]!) / (CLAIM_SPACING * 2 * bodies.radius[b]!)));
+    let claims = 0;
+    for (let o = 0; o < ships.alive.length; o++) {
+        if (o === i || ships.alive[o] === 0 || ships.teamOf(o) !== ships.teamOf(i)) continue;
+        if (ships.salvaging[o] === t || ships.parkedOn[o] === t) claims++;
+    }
+    return claims >= room;
 }
 
 /** Whether a ship hostile to ship `i` is moored to asteroid `t`. */
