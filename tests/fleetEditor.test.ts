@@ -4,7 +4,7 @@ import { BEAM_CARRIER, BLUEPRINTS, DINKY, GUNSHIP } from "../scenarios/blueprint
 import { FLEETS, LINE_OF_BATTLE } from "../scenarios/fleets.js";
 import { FACTORY } from "../scenarios/carrier.js";
 import { History } from "../editor/history.js";
-import { FLEET_FILES, Library, type KeyValueStore } from "../editor/library.js";
+import { FLEET_FILES, Library, libraryCopy, SHIPS, type KeyValueStore } from "../editor/library.js";
 import {
     addShip,
     deleteEntries,
@@ -205,6 +205,37 @@ describe("FleetDocument", () => {
         doc.apply(refreshDesign(doc.fleet, newer));
         expect(doc.view.stale).toEqual([]);
         expect(doc.fleet.designs["Dinky"]!.notes).toBe("refitted");
+    });
+
+    describe("adding a stock ship from the library", () => {
+        const staleAdding = (ships: Library): string[] =>
+            ships
+                .list()
+                .filter((entry) => entry.stock)
+                .flatMap((entry) => {
+                    const fleet = addShip(emptyFleet("F"), ships.load(entry.key)!, 0, 0);
+                    return new FleetDocument(fleet, (design) => libraryCopy(ships, design)).view.stale.map(
+                        (name) => `${entry.key}: ${name}`,
+                    );
+                });
+
+        it("never says it differs from the library's copy", () => {
+            expect(staleAdding(new Library(fakeStore(), SHIPS))).toEqual([]);
+        });
+
+        it("nor when the player has saved a changed ship of its name", () => {
+            const ships = new Library(fakeStore(), SHIPS);
+            for (const entry of ships.list()) ships.save({ ...ships.load(entry.key)!, notes: "refitted" });
+            expect(staleAdding(ships)).toEqual([]);
+        });
+    });
+
+    it("compares a changed design with the library copy its category and name open", () => {
+        const ships = new Library(fakeStore(), SHIPS);
+        const mine = ships.save({ ...DINKY, notes: "mine" });
+        // An older stock Dinky, still under the game's category, is compared with the game's, not the player's.
+        expect(libraryCopy(ships, { ...DINKY, notes: "older" })).toBe(DINKY);
+        expect(libraryCopy(ships, { ...mine, notes: "older" })).toEqual(mine);
     });
 
     it("keeps the warnings the fleet's copy ignores when it is refreshed from the library", () => {

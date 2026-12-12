@@ -79,7 +79,7 @@ export interface FleetView {
     roster: readonly RosterLine[];
 }
 
-/** The library's copy of a design a fleet carries, or null. What an out-of-sync warning compares with. */
+/** The library's copy of a design a fleet carries, given as it flies there, or null. What an out-of-sync warning compares with. */
 export type LibraryLookup = (design: Blueprint) => Blueprint | null;
 
 function derive(fleet: Fleet, lookup: LibraryLookup): FleetView {
@@ -121,7 +121,7 @@ function derive(fleet: Fleet, lookup: LibraryLookup): FleetView {
             // Named by `blueprintProblem` above.
         }
         compiled.set(name, { design, modules });
-        const library = lookup(carried);
+        const library = lookup(blueprint);
         if (library !== null && differs(blueprint, withFleetFighters(library, fleet.designs))) stale.push(name);
     }
 

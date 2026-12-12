@@ -12,6 +12,7 @@ import { frame, type Camera } from "../../render/camera.js";
 import { FleetDocument } from "../../editor/fleetDocument.js";
 import { fleetSnapshot } from "../../editor/fleetPreview.js";
 import { LINE_OF_BATTLE } from "../../scenarios/fleets.js";
+import { fleetRoute as handedFleet } from "../../editor/handoff.js";
 
 /**
  * The fleet editor, driven in a real browser: the wiring between the app's
@@ -212,7 +213,7 @@ describe("the fleet editor in a browser", () => {
         expect(await shipCount(page)).toBe("ships5");
     });
 
-    it("offers to update a design that differs from the library copy", async () => {
+    it("does not say a stock design differs from a player's ship of its name", async () => {
         await page.evaluate(() => {
             localStorage.setItem(
                 "scs2d.ship.My ships/Dinky",
@@ -221,17 +222,7 @@ describe("the fleet editor in a browser", () => {
         });
         // Written behind the page's back, as another tab would, which the browser tells it of.
         await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "scs2d.ship.My ships/Dinky" })));
-        expect(await page.textContent("#problems")).toMatch(/Dinky differs from the library's Dinky/);
-        await page.click('button[data-refresh="Dinky"]');
         expect(await page.textContent("#problems")).not.toMatch(/differs/);
-        await page.click("#undo");
-        expect(await page.textContent("#problems")).toMatch(/differs/);
-        // Cleared, but for the help the tests after this would find standing over them.
-        await page.evaluate(() => {
-            localStorage.clear();
-            localStorage.setItem("scs2d.help.ship", "seen");
-            localStorage.setItem("scs2d.help.welcome", "seen");
-        });
     });
 
     it("saves a fleet to browser storage as a fleet file", async () => {
@@ -254,6 +245,20 @@ describe("the fleet editor in a browser", () => {
         // The address is tidied, so a reload is the custom battle and not the hand-over again.
         expect(new URL(page.url()).hash).toBe("#/simulator?scene=custom");
         expect(problems).toEqual([]);
+    });
+
+    it("offers to update a design that differs from the library copy", async () => {
+        // The fleet carries the player's Dinky, older than the one saved above.
+        const older = { ...LINE_OF_BATTLE.designs["Dinky"]!, category: "My ships", notes: "older" };
+        const fleet = { ...LINE_OF_BATTLE, designs: { ...LINE_OF_BATTLE.designs, Dinky: older } };
+        await page.goto(`${pathToFileURL(appPage).href}#${handedFleet(fleet)}`);
+        await page.waitForFunction(() => (document.getElementById("problems")?.textContent ?? "").includes("differs"));
+        expect(await page.textContent("#problems")).toMatch(/Dinky differs from the library's Dinky/);
+        await page.click('button[data-refresh="Dinky"]');
+        expect(await page.textContent("#problems")).not.toMatch(/differs/);
+        await page.click("#undo");
+        expect(await page.textContent("#problems")).toMatch(/differs/);
+        await page.evaluate(() => localStorage.removeItem("scs2d.ship.My ships/Dinky"));
     });
 
     it("opens a ship of the fleet in the ship editor and brings the design back", async () => {
