@@ -1,20 +1,14 @@
 import { styled } from "@linaria/react";
-import { useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useStorage } from "~/features/storage/StorageContext";
 import { useLibrary } from "~/features/storage/useLibrary";
 import { useSkirmish } from "~/features/skirmish/SkirmishProvider";
 import { EditorDocument } from "~/editor/document";
-import {
-    addModule,
-    addModuleTo,
-    arrivingModule,
-    instanceOf,
-    removeCopy,
-    removeInstance,
-    renameShip,
-    toPlacementAngle,
-} from "~/editor/edit";
+import { arrivingModule, removeCopy, removeInstance, renameShip } from "~/editor/edit";
+import { HULL_SNAP_PIXELS } from "~/editor/hullSnap";
+import { arrival, arriveAt, arriveOnHull, sizedLike, type Arrival } from "~/editor/placing";
+import { SNAP_WITHIN_PIXELS } from "~/editor/snapping";
 import { replacedName } from "~/editor/fleetEdit";
 import { backToFleet, wearingFleets, withLivery } from "~/editor/livery";
 import { LiveryPanel } from "~/features/livery/LiveryPanel";
@@ -42,7 +36,6 @@ import {
     joinHangars,
     parseBlueprint,
     placementAt,
-    samePlacement,
     withFleetFighters,
     type AssemblyInstance,
     type Blueprint,
@@ -192,19 +185,57 @@ const Panel = styled.aside`
     }
 `;
 
+/** How far a press in Add a module moves, pixels, before it carries the module rather than clicking it. */
+const CARRY_SLOP_PX = 4;
+
 /** Weapons a tutorial may suggest, the likeliest first. */
 const WEAPON_KINDS: readonly ShipModuleKind[] = ["turret", "hullGun", "beamTurret", "hullBeam", "railGun", "plasmaLance"];
 
-/** What is selected, on the other side of the view from the design as a whole. */
-const Inspector = styled(Panel)`
+/**
+ * The modules to add, above what is selected, on the other side of the view
+ * from the design as a whole. The list stays put whatever is selected, so what
+ * a module's settings take up never moves it.
+ */
+const Sidebar = styled.div`
+    display: flex;
+    flex-direction: column;
     width: 20rem;
+    max-width: 45vw;
+    min-height: 0;
     border-right: 1px solid var(--colour-border);
+
+    @media (width <= 800px) {
+        width: auto;
+        max-width: none;
+        border-right: none;
+        border-bottom: 1px solid var(--colour-border);
+    }
+`;
+
+const Palette = styled(Panel)`
+    flex: none;
+    width: auto;
+    max-width: none;
+    padding-bottom: 0.3rem;
+    overflow: visible;
+    border-bottom: 1px solid var(--colour-border);
     border-left: none;
 
     @media (width <= 800px) {
         border-top: none;
-        border-right: none;
-        border-bottom: 1px solid var(--colour-border);
+    }
+`;
+
+/** What is selected: scrolled on its own, below the list. */
+const Inspector = styled(Panel)`
+    flex: 1;
+    width: auto;
+    max-width: none;
+    min-height: 0;
+    border-left: none;
+
+    @media (width <= 800px) {
+        border-top: none;
     }
 `;
 
@@ -297,8 +328,6 @@ export function ShipPage() {
     const [doctrineOpen, setDoctrineOpen] = useState<DoctrineOpen>(() => new Set());
     const [folds, setFolds] = useState<ModuleFolds>({ settings: false, figures: false });
     const [liveryOpen, setLiveryOpen] = useState(false);
-    // Whether Add a module is open below a selected module, kept for the next one picked.
-    const [adding, setAdding] = useState(false);
     // Whether the next edit continues the last: a drag or a held arrow key is one undo step, not hundreds.
     const gesture = useRef(false);
     const menu = useRef<PauseMenuHandle>(null);
@@ -383,38 +412,92 @@ export function ShipPage() {
     });
     useEffect(() => named(), [key]);
 
-    const add = (kind: ShipModuleKind): void => {
+    /** A module of this kind as it arrives: as big as the last of its kind, or sized to suit the view. */
+    const arriving = (kind: ShipModuleKind): ModuleSpec => {
         const spec: ModuleSpec = { ...DEFAULTS[kind], x: 0, y: 0 };
-        const view = engine?.visible() ?? { x: 0, y: 0, width: 100, height: 100 };
-        const step = editing.snapMetres();
-        // With an assembly selected, the module goes into it, at its origin, facing the way it would on the ship.
-        const into = doc.selectedAssemblyPath();
-        if (into !== null) {
-            const sized = { ...arrivingModule(spec, view, step), x: 0, y: 0 };
-            const member = memberOf(doc, into);
-            const frame = member < 0 ? null : doc.view.origins[member]!;
-            const written = frame === null ? sized : { ...sized, angle: toPlacementAngle(frame, sized.angle ?? 0) };
-            const added = addModuleTo(doc.blueprint, into, written);
-            if (added === null) return;
-            doc.apply(added.blueprint);
-            // The copy that was selected, not whichever one the layout drew first.
-            const depth = into.length;
-            const same = (a: ModulePath, b: ModulePath) =>
-                a.slice(0, depth).every((s, k) => s.index === b[k]?.index && s.copy === b[k]?.copy);
-            const drawn = doc.view.origins.findIndex(
-                (origin) => samePlacement(origin.path, added.path) && (frame === null || same(origin.path, frame.path)),
-            );
-            if (drawn >= 0) doc.selectAt(drawn, added.path);
-            else doc.select(added.path);
-        } else {
-            // The first module of a new ship is where it starts, at the size it starts at: the view is still the last ship's.
-            const empty = (doc.blueprint.modules ?? []).length === 0;
-            const added = addModule(doc.blueprint, empty ? spec : arrivingModule(spec, view, step));
-            doc.apply(added.blueprint);
-            doc.select(added.path);
-        }
+        // The first module of a new ship is where it starts, at the size it starts at: the view is still the last ship's.
+        if ((doc.blueprint.modules ?? []).length === 0) return spec;
+        const placed = arrivingModule(spec, engine?.visible() ?? { x: 0, y: 0, width: 100, height: 100 }, editing.snapMetres());
+        return sizedLike(placed, doc.view.modules) ?? placed;
+    };
+
+    /** Clicked in the list: on the hull wherever its kind goes, or where it arrives on a ship with no hull yet. */
+    const add = (kind: ShipModuleKind): void => {
+        if (carried.current) return;
+        const arrived = arrival(doc, arriving(kind));
+        if (arrived === null) return;
+        doc.apply(arriveOnHull(arrived, SNAP_WITHIN_PIXELS / (engine?.camera.scale ?? 1), editing.snapMetres()) ?? arrived.blueprint);
+        doc.selectAt(arrived.drawn, arrived.path);
         gesture.current = false;
         refresh();
+    };
+
+    // Set while a module carried in from the list is let go of, so the click that follows adds no second one.
+    const carried = useRef(false);
+
+    /**
+     * Pressed in the list: a drag carries the module onto the drawing, snapping
+     * onto the hull as it goes, and a press that goes nowhere is a click. Off
+     * the drawing it is not on the ship, and let go of there it is not added.
+     */
+    const carry = (kind: ShipModuleKind, pressed: ReactPointerEvent<HTMLElement>): void => {
+        if (pressed.button !== 0 || engine === null) return;
+        const { clientX: x0, clientY: y0 } = pressed;
+        const before = doc.selections.slice();
+        const putBack = (): void => {
+            doc.withdraw();
+            doc.select(null);
+            for (const path of before) doc.togglePath(path);
+        };
+        let arrived: Arrival | null = null;
+        let started = false;
+        let shown = false;
+        const move = (event: PointerEvent): void => {
+            if (!started) {
+                if (Math.hypot(event.clientX - x0, event.clientY - y0) < CARRY_SLOP_PX) return;
+                started = true;
+                arrived = arrival(doc, arriving(kind));
+            }
+            if (arrived === null) return;
+            const at = engine.pointAt(event.clientX, event.clientY);
+            if (at === null) {
+                if (!shown) return;
+                putBack();
+                shown = false;
+            } else {
+                const scale = engine.camera.scale;
+                const next = arriveAt(
+                    arrived,
+                    at.x,
+                    at.y,
+                    HULL_SNAP_PIXELS / scale,
+                    SNAP_WITHIN_PIXELS / scale,
+                    editing.snapMetres(),
+                    event.altKey,
+                );
+                if (shown) doc.amend(next);
+                else doc.apply(next);
+                shown = true;
+                doc.selectAt(arrived.drawn, arrived.path);
+            }
+            refresh();
+        };
+        const end = (cancelled: boolean): void => {
+            window.removeEventListener("pointermove", move);
+            window.removeEventListener("pointerup", up);
+            window.removeEventListener("pointercancel", cancel);
+            if (!started) return;
+            if (cancelled && shown) putBack();
+            gesture.current = false;
+            carried.current = true;
+            window.setTimeout(() => (carried.current = false));
+            refresh();
+        };
+        const up = (): void => end(false);
+        const cancel = (): void => end(true);
+        window.addEventListener("pointermove", move);
+        window.addEventListener("pointerup", up);
+        window.addEventListener("pointercancel", cancel);
     };
 
     const entries = library.list();
@@ -545,7 +628,7 @@ export function ShipPage() {
     const tech = inFleet?.skirmish === undefined ? null : playerTech(inFleet.skirmish);
     const weapon: ShipModuleKind =
         tech === null || tech.includes("turret") ? "turret" : (WEAPON_KINDS.find((kind) => tech.includes(kind)) ?? "turret");
-    const tourSteps = tour === null ? null : shipTutorial(doc, inFleet !== null, weapon);
+    const tourSteps = tour === null ? null : shipTutorial(doc, inFleet !== null, weapon, inFleet?.skirmish !== undefined);
     const tourSuggests = tourSteps === null ? null : tutorialSuggests(tourSteps[tour!], weapon);
     const fleetNow = inFleet === null ? null : backToFleet(inFleet.fleet, inFleet.design, blueprint);
     const skirmishNow = inFleet?.skirmish === undefined || fleetNow === null ? null : { ...inFleet.skirmish, player: fleetNow };
@@ -771,48 +854,50 @@ export function ShipPage() {
                 )}
             </Bar>
             <Body>
-                {/* What is selected, apart from the design as a whole, so it is clear which a setting belongs to. */}
-                <Inspector id="selectionPanel" aria-label="Selected">
-                    {/* With several picked, only what can be done to a set: a panel editing one of them would edit whichever came first. */}
-                    {doc.selections.length >= 2 && <SeveralSelected editing={editing} />}
-                    {placement !== null && !isModuleSpec(placement) && (
-                        <AssemblyPanel
-                            key={panelKey}
-                            editing={editing}
-                            instance={placement as AssemblyInstance}
-                            onDelete={deleteSelected}
+                <Sidebar id="shipSidebar">
+                    {/* Into a selected assembly, where one is. */}
+                    <Palette id="partPalette" aria-label="Add a module">
+                        <AddModule
+                            into={target !== null && !isModuleSpec(target) ? (target as AssemblyInstance).use : null}
+                            fighter={asked}
+                            onAdd={add}
+                            onPress={carry}
+                            allowed={tech}
+                            suggest={tourSteps === null ? (doc.blueprint.modules.length === 0 ? "core" : null) : tourSuggests}
                         />
-                    )}
-                    {placement !== null && isModuleSpec(placement) && (
-                        <ModulePanel
-                            key={panelKey}
-                            editing={editing}
-                            spec={placement}
-                            library={library}
-                            inFleet={inFleet}
-                            envelope={engine?.envelope() ?? null}
-                            doctrineOpen={doctrineOpen}
-                            onDoctrineOpen={setDoctrineOpen}
-                            folds={folds}
-                            onFolds={setFolds}
-                            onDelete={deleteSelected}
-                            onEditCraft={editCraft}
-                        />
-                    )}
-                    {/* Into a selected assembly; beside a selected module, folded away until it is wanted. */}
-                    <AddModule
-                        into={target !== null && !isModuleSpec(target) ? (target as AssemblyInstance).use : null}
-                        fighter={asked}
-                        onAdd={add}
-                        allowed={tech}
-                        suggest={tourSteps === null ? (doc.blueprint.modules.length === 0 ? "core" : null) : tourSuggests}
-                        {...(doc.selections.length > 0 && (target === null || isModuleSpec(target))
-                            ? // Open while the tutorial asks for a module, so what it points at is there to click.
-                              { folded: { open: adding || tourSuggests !== null, onToggle: setAdding } }
-                            : {})}
-                    />
-                    {doc.selections.length === 0 && <Note id="nothingSelected">Or select a module to change it.</Note>}
-                </Inspector>
+                    </Palette>
+                    {/* What is selected, apart from the design as a whole, so it is clear which a setting belongs to. */}
+                    <Inspector id="selectionPanel" aria-label="Selected">
+                        {/* With several picked, only what can be done to a set: a panel editing one of them would edit whichever came first. */}
+                        {doc.selections.length >= 2 && <SeveralSelected editing={editing} />}
+                        {placement !== null && !isModuleSpec(placement) && (
+                            <AssemblyPanel
+                                key={panelKey}
+                                editing={editing}
+                                instance={placement as AssemblyInstance}
+                                onDelete={deleteSelected}
+                            />
+                        )}
+                        {placement !== null && isModuleSpec(placement) && (
+                            <ModulePanel
+                                key={panelKey}
+                                editing={editing}
+                                spec={placement}
+                                library={library}
+                                inFleet={inFleet}
+                                envelope={engine?.envelope() ?? null}
+                                doctrineOpen={doctrineOpen}
+                                onDoctrineOpen={setDoctrineOpen}
+                                folds={folds}
+                                onFolds={setFolds}
+                                onDelete={deleteSelected}
+                                onEditCraft={editCraft}
+                            />
+                        )}
+
+                        {doc.selections.length === 0 && <Note id="nothingSelected">Select a module on the drawing to change it.</Note>}
+                    </Inspector>
+                </Sidebar>
                 <ShipCanvas
                     doc={doc}
                     onEngine={setEngine}
@@ -1027,14 +1112,4 @@ export function ShipPage() {
             {tourSteps !== null && <Tour id="shipTour" steps={tourSteps} at={tour!} onAt={setTour} onEnd={() => setTour(null)} />}
         </Main>
     );
-}
-
-/** A module a member of the selected copy was written beside, whose frame is the assembly's on screen. */
-function memberOf(doc: EditorDocument, instance: ModulePath): number {
-    const own = (i: number) => {
-        const inner = instanceOf(doc.view.origins[i]!);
-        return inner !== null && samePlacement(inner, instance);
-    };
-    const grabbed = doc.highlightedModules().find(own);
-    return grabbed ?? doc.view.origins.findIndex((_, i) => own(i));
 }

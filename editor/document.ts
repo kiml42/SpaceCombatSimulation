@@ -249,6 +249,13 @@ export class EditorDocument {
         this.set(this.history.current);
     }
 
+    /** Take back the last change, leaving nothing to redo: a module carried in and then carried away again. */
+    withdraw(): boolean {
+        if (!this.history.withdraw()) return false;
+        this.set(this.history.current);
+        return true;
+    }
+
     undo(): boolean {
         if (!this.history.undo()) return false;
         this.set(this.history.current);

@@ -135,6 +135,8 @@ export interface ShipCanvas {
     envelope(): Envelopes | null;
     /** The part of the ship's frame in view, metres. */
     visible(): { x: number; y: number; width: number; height: number };
+    /** The point in the ship's frame under a point on the page, or null off the canvas. */
+    pointAt(clientX: number, clientY: number): { x: number; y: number } | null;
     /** The ship or the selection changed outside: draw it, and show what is selected working. */
     changed(): void;
     /** Frame the ship at once, at the next draw. */
@@ -1186,6 +1188,12 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         snapMetres,
         envelope,
         visible: () => ({ x: camera.x, y: camera.y, width: canvas.width / camera.scale, height: canvas.height / camera.scale }),
+        pointAt: (clientX: number, clientY: number) => {
+            const box = canvas.getBoundingClientRect();
+            if (clientX < box.left || clientX > box.right || clientY < box.top || clientY > box.bottom) return null;
+            const at = fromMiddle(canvas, clientX, clientY);
+            return worldUnder(canvas, camera, at.px, at.py);
+        },
         changed: redraw,
         fit: () => {
             fitPending = true;

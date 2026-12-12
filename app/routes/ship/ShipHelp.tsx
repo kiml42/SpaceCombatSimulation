@@ -28,8 +28,8 @@ export function ShipHelp({ open, onClose, onTutorial, skirmish = false }: ShipHe
         >
             <ol>
                 <li>
-                    <strong>A ship is built from modules.</strong> Add them from the left, and drag them into place on the drawing. Select
-                    one to change its settings.
+                    <strong>A ship is built from modules.</strong> Click one on the left to put it on the ship, or drag it where you want
+                    it. Select one on the drawing to change its settings.
                 </li>
                 <li>
                     <strong>The right shows the design as a whole:</strong> its overall stats, and any problems that stop it from working.
@@ -51,8 +51,11 @@ export function ShipHelp({ open, onClose, onTutorial, skirmish = false }: ShipHe
     );
 }
 
+/** Where the tutorial sits: below the modules to add, clear of the drawing and of what each step points at. */
+const BOX = "#selectionPanel";
+
 /** The tutorial's steps, each done when the design shows it: a first ship from a blank one. */
-export function shipTutorial(doc: EditorDocument, inFleet = false, weapon: ShipModuleKind = "turret"): TourStep[] {
+export function shipTutorial(doc: EditorDocument, inFleet = false, weapon: ShipModuleKind = "turret", skirmish = false): TourStep[] {
     const modules = doc.view.modules;
     const design = doc.view.design;
     const core = modules.find((spec) => spec.kind === "core");
@@ -65,28 +68,20 @@ export function shipTutorial(doc: EditorDocument, inFleet = false, weapon: ShipM
             title: "Add a core",
             body: <p>The core is the ship&apos;s brain: everything it controls has to be within its reach.</p>,
             targets: ['[data-add="core"]'],
-            beside: "#selectionPanel",
+            inside: BOX,
             goal: { label: "It has a core", done: core !== undefined },
         },
         {
             id: "engine",
-            title: "Add an engine",
-            body: <p>An engine pushes the ship the way its flame points away from.</p>,
-            targets: ['[data-add="engine"]', "#addFolded > summary"],
-            beside: "#selectionPanel",
-            goal: { label: "It has an engine", done: engines.length > 0 },
-        },
-        {
-            id: "aft",
-            title: "Drag the engine behind the core",
+            title: "Add an engine behind the core",
             body: (
                 <p>
-                    Drag it on the drawing until it sits behind the core, touching it. The thrust diagram in the corner shows which way the
-                    ship can push.
+                    Click Engine to put one on the back of the core, or drag it there. An engine pushes the ship the way its flame points
+                    away from; the thrust diagram in the corner shows which ways the ship can push.
                 </p>
             ),
-            // Out of the way of the drawing it is about.
-            beside: "#selectionPanel",
+            targets: ['[data-add="engine"]'],
+            inside: BOX,
             // Behind it, and fitting: overlapping or adrift is a problem.
             goal: {
                 label: "An engine is behind the core, and nothing is wrong",
@@ -98,11 +93,12 @@ export function shipTutorial(doc: EditorDocument, inFleet = false, weapon: ShipM
             title: "Make it able to fly",
             body: (
                 <p>
-                    A ship has to push every way and turn both ways. Add more engines, and turn them by their knobs, until Problems says
-                    nothing stops it.
+                    A ship has to push every way and turn both ways. Drag more engines onto its sides and bow, where they face out, until
+                    Problems says nothing stops it.
                 </p>
             ),
             targets: ["#problems"],
+            inside: BOX,
             goal: { label: "Nothing stops it flying", done: flies },
         },
         {
@@ -114,33 +110,47 @@ export function shipTutorial(doc: EditorDocument, inFleet = false, weapon: ShipM
                     shows where guns point and where guns fire.
                 </p>
             ),
-            targets: [`[data-add="${weapon}"]`, "#addFolded > summary"],
-            beside: "#selectionPanel",
+            targets: [`[data-add="${weapon}"]`],
+            inside: BOX,
             // Placed where it fits, too: a weapon dropped on the hull is a problem.
             goal: { label: "It has a weapon, and nothing is wrong", done: modules.some((spec) => isWeaponMount(spec.kind)) && clear },
         },
-        inFleet
+        skirmish
             ? {
                   id: "back",
-                  title: "Take it back to the fleet",
+                  title: "Take it back to the skirmish",
                   body: (
                       <p>
-                          <strong>Back to fleet</strong> puts it in your fleet, where you can place more ships of it.
+                          <strong>Back to Skirmish</strong> fights the round with it.
                       </p>
                   ),
-                  targets: ["#backToFleet"],
+                  targets: ["#backToSkirmish"],
+                  inside: BOX,
               }
-            : {
-                  id: "save",
-                  title: "Save it, or try it",
-                  body: (
-                      <p>
-                          <strong>Save</strong> keeps it in your library under My ships. <strong>Test in Simulator</strong> shows it
-                          fighting what it fought last time or, the first time, a stock ship of about its mass.
-                      </p>
-                  ),
-                  targets: ["#saveShip"],
-              },
+            : inFleet
+              ? {
+                    id: "back",
+                    title: "Take it back to the fleet",
+                    body: (
+                        <p>
+                            <strong>Back to fleet</strong> puts it in your fleet, where you can place more ships of it.
+                        </p>
+                    ),
+                    targets: ["#backToFleet"],
+                    inside: BOX,
+                }
+              : {
+                    id: "save",
+                    title: "Save it, or try it",
+                    body: (
+                        <p>
+                            <strong>Save</strong> keeps it in your library under My ships. <strong>Test in Simulator</strong> shows it
+                            fighting what it fought last time or, the first time, a stock ship of about its mass.
+                        </p>
+                    ),
+                    targets: ["#saveShip"],
+                    inside: BOX,
+                },
     ];
 }
 

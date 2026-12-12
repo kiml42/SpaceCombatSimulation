@@ -9,8 +9,12 @@ export interface TourStep {
     readonly body: ReactNode;
     /** What it is about, as selectors: the first one showing is outlined and the step sits beside it. */
     readonly targets?: readonly string[];
-    /** What the step sits beside instead, at the target's height, or at the foot of the view with no target. */
-    readonly beside?: string;
+    /**
+     * Where the step sits instead, at the foot of it: a part of the page that
+     * is neither what it is about nor what the player works on, so it covers
+     * neither, and does not move when what is about it changes.
+     */
+    readonly inside?: string;
     /** What having done it looks like, ticked off while it is true: the step waits for Next either way. */
     readonly goal?: { readonly label: string; readonly done: boolean };
 }
@@ -140,6 +144,12 @@ function placed(target: Box | null, height: number): { left: number; top: number
     return { left: clampLeft(target.left), top: clampTop(target.top - GAP - height) };
 }
 
+/** Where the callout goes inside a region: at its foot, across the middle of it. */
+function within(region: Box, height: number): { left: number; top: number } {
+    const bottom = Math.min(region.top + region.height, window.innerHeight) - MARGIN;
+    return { left: region.left + (region.width - WIDTH) / 2, top: Math.max(MARGIN, bottom - height) };
+}
+
 /**
  * A step-by-step tour that points at what each step is about, beside the page
  * rather than over it, so the player does each thing as it asks. Its goal is
@@ -151,7 +161,7 @@ export function Tour({ id, steps, at, onAt, onEnd }: TourProps) {
     const step = steps[at];
     const callout = useRef<HTMLElement>(null);
     const [target, setTarget] = useState<Box | null>(null);
-    const [side, setSide] = useState<Box | null>(null);
+    const [room, setRoom] = useState<Box | null>(null);
     const [height, setHeight] = useState(0);
     const done = step?.goal === undefined || step.goal.done;
 
@@ -160,17 +170,17 @@ export function Tour({ id, steps, at, onAt, onEnd }: TourProps) {
         if (step === undefined) return;
         let frame = 0;
         let last: Box | null | undefined;
-        let lastSide: Box | null | undefined;
+        let lastRoom: Box | null | undefined;
         const follow = (): void => {
             const now = showing(step.targets ?? []);
             if (last === undefined || !same(now, last)) {
                 last = now;
                 setTarget(now);
             }
-            const region = step.beside === undefined ? null : showing([step.beside]);
-            if (lastSide === undefined || !same(region, lastSide)) {
-                lastSide = region;
-                setSide(region);
+            const region = step.inside === undefined ? null : showing([step.inside]);
+            if (lastRoom === undefined || !same(region, lastRoom)) {
+                lastRoom = region;
+                setRoom(region);
             }
             const tall = callout.current?.offsetHeight ?? 0;
             setHeight((was) => (was === tall ? was : tall));
@@ -182,10 +192,7 @@ export function Tour({ id, steps, at, onAt, onEnd }: TourProps) {
 
     if (step === undefined) return null;
     const last = at === steps.length - 1;
-    const where =
-        target === null && side !== null
-            ? { left: side.left + side.width + GAP, top: window.innerHeight - height - 4 * MARGIN }
-            : placed(target === null || side === null ? target : { ...side, top: target.top, height: target.height }, height);
+    const where = room !== null && room.width >= WIDTH ? within(room, height) : placed(target, height);
     return (
         <>
             {target !== null && (

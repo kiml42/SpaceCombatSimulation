@@ -49,6 +49,14 @@ export class History<T> {
         this.value = next;
     }
 
+    /** Take back the last change as though it was never made: nothing to redo. */
+    withdraw(): boolean {
+        const previous = this.past.pop();
+        if (previous === undefined) return false;
+        this.value = previous;
+        return true;
+    }
+
     undo(): boolean {
         const previous = this.past.pop();
         if (previous === undefined) return false;

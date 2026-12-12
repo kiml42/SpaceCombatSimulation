@@ -160,8 +160,9 @@ export const Ship: Story = {
         await expect(canvas.getByRole("combobox", { name: "kind" })).toHaveDisplayValue("tank");
         await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
         await expect(canvas.queryByRole("heading", { name: "Selected module" })).toBeNull();
-        // With nothing selected, the selection's sidebar offers modules to add.
-        await expect(canvas.getByText("Or select a module to change it.")).toBeVisible();
+        // With nothing selected, the selection's panel says how to choose one; the modules to add stay above it.
+        await expect(canvas.getByText("Select a module on the drawing to change it.")).toBeVisible();
+        await expect(canvas.getByRole("button", { name: "Tank" })).toBeVisible();
     },
 };
 
@@ -172,15 +173,15 @@ export const ShipTutorial: Story = {
         const help = await canvas.findByRole("dialog", { name: "Designing a ship" });
         await userEvent.click(within(help).getByRole("button", { name: "Start the tutorial" }));
         const step = await canvas.findByRole("dialog", { name: "Add a core" });
-        await expect(step).toHaveTextContent("Step 1 of 6");
+        await expect(step).toHaveTextContent("Step 1 of 5");
         await expect(canvas.getByRole("combobox", { name: "Ship" })).toHaveDisplayValue(/^New ship/);
         await userEvent.click(canvas.getByRole("button", { name: "Core" }));
         // Ticked off, and waiting for Next rather than moving on.
         await expect(canvas.getByRole("checkbox", { name: "It has a core" })).toBeChecked();
         await userEvent.click(within(step).getByRole("button", { name: "Next" }));
-        await expect(await canvas.findByRole("dialog", { name: "Add an engine" })).toHaveTextContent("Step 2 of 6");
+        await expect(await canvas.findByRole("dialog", { name: "Add an engine behind the core" })).toHaveTextContent("Step 2 of 5");
         await userEvent.click(canvas.getByRole("button", { name: "End" }));
-        await expect(canvas.queryByRole("dialog", { name: "Add an engine" })).toBeNull();
+        await expect(canvas.queryByRole("dialog", { name: "Add an engine behind the core" })).toBeNull();
     },
 };
 
