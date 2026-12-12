@@ -1,11 +1,11 @@
 import { bodySpec, math, moduleCentre, moduleOutline, type ModuleSpec } from "../sim/index.js";
 import { describeStep, snapStep, type Camera } from "../render/camera.js";
-import { arrowLabel, headingMark } from "../render/canvas2d.js";
-import { iconAlpha, ICON_MAX_ALPHA } from "../render/icons.js";
+import { arrowLabel } from "../render/canvas2d.js";
+import { ICON_PX, LONG_ICON_SCALE } from "../render/icons.js";
 import { HANDLE_RADIUS_PX, ROTATE_ARM_PX } from "./handles.js";
 import { outline } from "./overlay.js";
 
-/** What the fleet editor draws over the fleet: small ships' tokens, selection, faults, the knob and which way is forward. */
+/** What the fleet editor draws over the fleet: selection, faults, the knob and which way is forward. */
 
 const { cos, sin, TAU } = math;
 
@@ -30,18 +30,13 @@ const FORWARD_LINE_PX = 4;
 const CENTRE_PX = 7;
 /** Below this on screen a hull outline is lost, so a ring is drawn round it too. */
 const RING_PX = 10;
-/** A small ship's token's radius: over the battle view's icon (`ICON_PX` long) beneath it. */
-const TOKEN_PX = 12;
-/** The ring's radius, clear of the token. */
-const RING_DRAWN_PX = TOKEN_PX + 3;
-const TOKEN_FILL_ALPHA = 0.45;
+/** The ring's radius: clear of the ship's icon, which the battle view draws over a ship this small. */
+const RING_DRAWN_PX = (ICON_PX * LONG_ICON_SCALE) / 2 + 3;
 
 export interface FleetOverlayView {
     hulls: readonly (readonly ModuleSpec[])[];
-    /** Each ship's centre, radius and heading, null where it will not compile. */
-    circles: readonly ({ x: number; y: number; radius: number; angle: number } | null)[];
-    /** The fleet's colours, which a ship too small to see is marked in. */
-    colours: { hull: string; trim: string };
+    /** Each ship's centre and radius, null where it will not compile. */
+    circles: readonly ({ x: number; y: number; radius: number } | null)[];
     faulty: readonly number[];
     /** How far from the fleet's origin its ships may reach, as a skirmish limits it; null for no limit. */
     spread: number | null;
@@ -69,7 +64,6 @@ export function drawFleetOverlay(ctx: CanvasRenderingContext2D, view: FleetOverl
     const px = 1 / camera.scale;
     // Under the rest, which marks what is being worked on.
     drawForward(ctx, px);
-    for (const circle of view.circles) token(ctx, circle, camera, view.colours);
 
     if (view.spread !== null) {
         ctx.save();
@@ -172,36 +166,6 @@ function drawForward(ctx: CanvasRenderingContext2D, px: number): void {
     ctx.closePath();
     ctx.fill();
     arrowLabel(ctx, "forward", len, 0, 1, 0, LABEL);
-}
-
-/**
- * A disc in the fleet's colour, with a mark for its heading, over a ship too
- * small to make out, so it reads as one of the fleet's ships rather than as a
- * marker. It fades in as the battle view's icon does (`iconAlpha`).
- */
-function token(
-    ctx: CanvasRenderingContext2D,
-    circle: FleetOverlayView["circles"][number] | undefined,
-    camera: Camera,
-    colours: { hull: string; trim: string },
-): void {
-    if (circle == null) return;
-    const shown = iconAlpha(circle.radius * 2 * camera.scale) / ICON_MAX_ALPHA;
-    if (shown <= 0) return;
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(circle.x, circle.y, TOKEN_PX / camera.scale, 0, TAU);
-    ctx.globalAlpha = shown * TOKEN_FILL_ALPHA;
-    ctx.fillStyle = colours.hull;
-    ctx.fill();
-    ctx.globalAlpha = shown;
-    ctx.strokeStyle = colours.trim;
-    ctx.lineWidth = LINE_PX / camera.scale;
-    ctx.stroke();
-    headingMark(ctx, circle.x, circle.y, circle.angle, TOKEN_PX / camera.scale, camera.scale);
-    ctx.fillStyle = colours.trim;
-    ctx.fill();
-    ctx.restore();
 }
 
 /** A ring round a ship too small on screen to see outlined, filled or stroked in the current style. */

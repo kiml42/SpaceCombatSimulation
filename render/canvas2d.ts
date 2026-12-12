@@ -130,7 +130,17 @@ import { bit, bitCount, seedOf, spark, sparkColour, sparkCount, sparkFade, spray
 import type { PixiCanvas } from "./pixiCanvas.js";
 import { coastPath, frameOf, PATH_POINTS, type Paths } from "./planning.js";
 import type { Solid3D } from "./solid3d.js";
-import { iconAlpha, ICON_OUTLINE, ICON_PX, iconShape, isWreckage, LONG_ICON_OUTLINE, LONG_ICON_SCALE, SQUARE_ICON_HALF } from "./icons.js";
+import {
+    iconAlpha,
+    ICON_MAX_ALPHA,
+    ICON_OUTLINE,
+    ICON_PX,
+    iconShape,
+    isWreckage,
+    LONG_ICON_OUTLINE,
+    LONG_ICON_SCALE,
+    SQUARE_ICON_HALF,
+} from "./icons.js";
 
 const { cos, floor, sin, length, max, min, PI, sqrt, TAU } = math;
 
@@ -2737,8 +2747,9 @@ function eachNozzle(
  */
 function drawIcon(ctx: CanvasRenderingContext2D, ship: ShipView, metresToPx: number): void {
     if (isWreckage(ship) || ship.riding === true) return;
-    const alpha = iconAlpha(ship.currentStructure.radius * 2 * metresToPx);
-    if (alpha <= 0) return;
+    const faint = iconAlpha(ship.currentStructure.radius * 2 * metresToPx);
+    if (faint <= 0) return;
+    const alpha = iconsSolid ? faint / ICON_MAX_ALPHA : faint;
     const palette = ship.currentStructure.fighter ? fighterColours : shipColours;
     const colours = markerOf(palette(ship.hasControl && !ship.isMissionKilled ? ship.team : -1));
     const shape = iconShape(ship.currentStructure);
@@ -2929,9 +2940,12 @@ export function draw(
     parts: MotionParts = ALL_PARTS,
     /** Where a selected ship's path is drawn (`drawPaths`), its speed is written where the path leaves its ring, in place of the velocity arrow. */
     paths: Paths = "off",
+    /** Ships' icons drawn solid, where there are no hulls of other sides or rounds for them to hide. */
+    solidIcons = false,
 ): void {
     motionParts = parts;
     motionPaths = alsoSelected.length === 0 ? paths : "off";
+    iconsSolid = solidIcons;
     drawnAt = snapshot.time;
     // Lit by the lights of this view's last frame: this one's are not all known
     // until it is drawn, and a frame on there is no telling them apart.
@@ -2964,6 +2978,7 @@ export function draw(
     );
     rounded = null;
     solid = false;
+    iconsSolid = false;
     fx = null;
     field.clear();
     const kept = last ?? { lights: new Lights(), camera: { x: 0, y: 0, scale: 1 }, widthPx, heightPx };
@@ -3937,6 +3952,8 @@ export const cleanPicture = { on: false };
 /** The parts the frame being drawn shows apart (`draw`). */
 let motionParts: MotionParts = ALL_PARTS;
 let motionPaths: Paths = "off";
+/** `draw`'s `solidIcons`, for `drawIcon`. */
+let iconsSolid = false;
 const motionPath = new Float64Array(PATH_POINTS);
 
 /** The parts of the acceleration a ship asks for, as they are chained: scratch. */
@@ -4141,10 +4158,10 @@ function drawMotion(
     // Where it points, filled, and where its pilot wants it to, outlined.
     ctx.fillStyle = colour;
     ctx.strokeStyle = colour;
-    headingMark(ctx, ship.x, ship.y, ship.heading ?? ship.angle, ring, metresToPx);
+    headingMark(ctx, ship, ship.heading ?? ship.angle, ring, metresToPx);
     ctx.fill();
     if (ship.helm !== undefined) {
-        headingMark(ctx, ship.x, ship.y, ship.helm, ring, metresToPx);
+        headingMark(ctx, ship, ship.helm, ring, metresToPx);
         ctx.stroke();
     }
     ctx.restore();
@@ -4241,14 +4258,14 @@ function arrow(ctx: CanvasRenderingContext2D, fromX: number, fromY: number, toX:
     ctx.stroke();
 }
 
-/** A triangle standing out from a ring round (`x`, `y`) at `angle`, its back along the ring: a path, for the caller to fill or stroke. */
-export function headingMark(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number, ring: number, metresToPx: number): void {
+/** A triangle standing out from the ring at `angle`, its back along the ring: a path, for the caller to fill or stroke. */
+function headingMark(ctx: CanvasRenderingContext2D, ship: ShipView, angle: number, ring: number, metresToPx: number): void {
     const ux = Math.cos(angle);
     const uy = Math.sin(angle);
     const half = HEADING_MARK_HALF_PX / metresToPx;
     const out = HEADING_MARK_PX / metresToPx;
-    const backX = x + ux * ring;
-    const backY = y + uy * ring;
+    const backX = ship.x + ux * ring;
+    const backY = ship.y + uy * ring;
     ctx.beginPath();
     ctx.moveTo(backX - uy * half, backY + ux * half);
     ctx.lineTo(backX + ux * out, backY + uy * out);
