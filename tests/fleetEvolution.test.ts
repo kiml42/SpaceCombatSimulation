@@ -353,7 +353,7 @@ describe("breeding a fleet", () => {
         const share = (fleet: Fleet): number => {
             const rng = new Rng(4);
             let changed = 0;
-            const tries = 200;
+            const tries = 1000;
             for (let i = 0; i < tries; i++) {
                 const child = mutateFleet(fleet, rng, { design: 0.5, move: 0, change: 0 });
                 if (JSON.stringify(child.fleet.designs.Dinky) !== JSON.stringify(fleet.designs.Dinky)) changed++;
@@ -373,7 +373,7 @@ describe("breeding a fleet", () => {
         const alone = share(pair());
         expect(alone).toBeGreaterThan(0.35);
         expect(alone).toBeLessThan(0.65);
-        expect(Math.abs(share(many) - alone)).toBeLessThan(0.15);
+        expect(Math.abs(share(many) - alone)).toBeLessThan(0.1);
     });
 
     it("moves every ship in every child", () => {

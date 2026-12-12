@@ -1279,6 +1279,7 @@ const STEP_SCALE: Readonly<Record<string, number>> = {
     acrossCost: 5,
     evasionHold: 1,
     usefulArm: 0.05,
+    arcWeight: 0.5,
 };
 
 /**

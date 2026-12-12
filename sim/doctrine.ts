@@ -337,6 +337,14 @@ export interface Approach {
      */
     readonly orbitWeight: number;
     /**
+     * How much it wants to keep out of what it is fighting's gun arcs, against
+     * doing what it was told: one is as much as that. Round the target, the
+     * shorter way, to the nearest bearing none of its working guns in reach can
+     * train on, so a fixed bow gun is never brought to bear on it. Zero pays
+     * them no mind.
+     */
+    readonly arcWeight: number;
+    /**
      * The shares of a full load of fuel, metal and charge it keeps for its own
      * engines and weapons: nothing else of its, robots or slipways or pads,
      * takes them below this, and it gives none of it to a friend. Zero keeps
@@ -701,6 +709,7 @@ export const DEFAULT_DOCTRINE: Doctrine = {
         avoidHorizon: 6,
         rockMargin: 10,
         orbitWeight: 1,
+        arcWeight: 0,
         fuelReserve: 0.25,
         metalReserve: 0,
         chargeReserve: 0.25,
@@ -998,6 +1007,7 @@ export const APPROACH_FIELDS: readonly (keyof Approach)[] = [
     "tripWeight",
     "rockMargin",
     "orbitWeight",
+    "arcWeight",
     "fuelReserve",
     "metalReserve",
     "chargeReserve",
@@ -1034,6 +1044,7 @@ export const NON_NEGATIVE_FIELDS: readonly string[] = [
     "metalReserve",
     "chargeReserve",
     "orbitWeight",
+    "arcWeight",
     "tangentialMin",
     "tangentialMax",
     "fuelPerMetal",
