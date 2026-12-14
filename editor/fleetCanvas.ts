@@ -10,7 +10,7 @@ import { deleteEntries, entryAt, moveEntries, samePath, updateEntry, type EntryP
 import { centreOf, toFrame, toFrameAngle, type EntryFrame, type FleetDocument } from "./fleetDocument.js";
 import { drawFleetOverlay, turnArrowFor, type FleetOverlayView } from "./fleetOverlay.js";
 import { fleetSnapshot } from "./fleetPreview.js";
-import { HANDLE_GRAB_PX } from "./handles.js";
+import { fromTurnArrow, HANDLE_GRAB_PX } from "./handles.js";
 
 /**
  * The fleet drawn, and the pointer and keys on it: select, move, turn, pan,
@@ -219,7 +219,10 @@ export function fleetCanvas(canvas: HTMLCanvasElement, doc: FleetDocument, hooks
         const arrow = currentTurnArrow();
         const arrowFrame = doc.selection.length === 1 ? doc.frameOf(doc.selection[0]!) : null;
         if (arrow !== null && arrowFrame !== null && event.button === 0) {
-            if (sqrt((world.x - arrow.x) ** 2 + (world.y - arrow.y) ** 2) <= HANDLE_GRAB_PX / camera.scale) {
+            if (
+                fromTurnArrow(arrow.x, arrow.y, arrow.fromX, arrow.fromY, world.x, world.y, camera.scale) <=
+                HANDLE_GRAB_PX / camera.scale
+            ) {
                 drag = { kind: "rotate", from: doc.fleet, moved: false, frame: arrowFrame };
                 return;
             }

@@ -2,7 +2,7 @@ import { blockCentre, bodySpec, math, moduleCentre, shapeOf, type ModuleSpec, ty
 import { describeStep, snapStep, type Camera } from "../render/camera.js";
 import { curveAt, efficiencyAtShare, efficiencyIsp, inUnits, pointedThrust, type Envelopes } from "./stats.js";
 import type { AssemblyOutline } from "./document.js";
-import { HANDLE_RADIUS_PX, type Handle } from "./handles.js";
+import { HANDLE_RADIUS_PX, turnArrowArc, type Handle } from "./handles.js";
 import { LEFT_OUT_RADIUS_PX, leftOut } from "./edit.js";
 
 const { cos, sin, max, min, TAU } = math;
@@ -713,19 +713,15 @@ export function outline(ctx: CanvasRenderingContext2D, spec: ModuleSpec): void {
     ctx.closePath();
 }
 
-/** How far out the turn arrow's arc runs from its own middle, pixels. */
-const TURN_ARROW_RADIUS_PX = 16;
-/** How far round the arc runs either side of the arm, radians. */
-const TURN_ARROW_SWEEP = 1;
 /** How long an arrowhead on it is, pixels. */
 const TURN_ARROW_HEAD_PX = 8;
 /** How thick its arc is, pixels. */
 const TURN_ARROW_LINE_PX = 3;
 
 /**
- * The turn arrow at `x, y`, on an arm from `fromX, fromY`: a short arc across
- * the arm with a head at each end, so it reads as turning what it is on either
- * way. `px` is a pixel in the units drawn in.
+ * The turn arrow at `x, y`, on an arm from `fromX, fromY`, the point what it
+ * is on turns about: a short arc of the circle about that point, through the
+ * point grabbed, with a head at each end. `px` is a pixel in the units drawn in.
  */
 export function drawTurnArrow(
     ctx: CanvasRenderingContext2D,
@@ -737,19 +733,14 @@ export function drawTurnArrow(
     fill: string,
     edge: string,
 ): void {
-    const dx = x - fromX;
-    const dy = y - fromY;
-    const along = dx === 0 && dy === 0 ? 0 : math.atan2(dy, dx);
-    const radius = TURN_ARROW_RADIUS_PX * px;
-    // The arc's middle stands back towards the arm, so the arc runs through the point grabbed.
-    const cx = x - radius * math.cos(along);
-    const cy = y - radius * math.sin(along);
-    const start = along - TURN_ARROW_SWEEP;
-    const end = along + TURN_ARROW_SWEEP;
+    const { radius, along, sweep } = turnArrowArc(x, y, fromX, fromY, 1 / px);
+    if (radius === 0) return;
+    const start = along - sweep;
+    const end = along + sweep;
     ctx.save();
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.arc(cx, cy, radius, start, end);
+    ctx.arc(fromX, fromY, radius, start, end);
     ctx.strokeStyle = edge;
     ctx.lineWidth = (TURN_ARROW_LINE_PX + 2) * px;
     ctx.stroke();
@@ -766,12 +757,12 @@ export function drawTurnArrow(
         // Along the arc, the way it turns at this end.
         const tx = -oy * way;
         const ty = ox * way;
-        const px0 = cx + radius * ox;
-        const py0 = cy + radius * oy;
+        const ex = fromX + radius * ox;
+        const ey = fromY + radius * oy;
         ctx.beginPath();
-        ctx.moveTo(px0 + tx * head, py0 + ty * head);
-        ctx.lineTo(px0 - tx * head * 0.4 + ox * head * 0.8, py0 - ty * head * 0.4 + oy * head * 0.8);
-        ctx.lineTo(px0 - tx * head * 0.4 - ox * head * 0.8, py0 - ty * head * 0.4 - oy * head * 0.8);
+        ctx.moveTo(ex + tx * head, ey + ty * head);
+        ctx.lineTo(ex - tx * head * 0.4 + ox * head * 0.8, ey - ty * head * 0.4 + oy * head * 0.8);
+        ctx.lineTo(ex - tx * head * 0.4 - ox * head * 0.8, ey - ty * head * 0.4 - oy * head * 0.8);
         ctx.closePath();
         ctx.fillStyle = fill;
         ctx.fill();
@@ -804,7 +795,8 @@ function drawHandles(ctx: CanvasRenderingContext2D, view: OverlayView, camera: C
                 ? { x: arrow.fromX, y: arrow.fromY }
                 : spec === undefined
                   ? null
-                  : blockCentre(spec);
+                  : // What a module turns about: an engine's mounting face, anything else's middle.
+                    { x: spec.x, y: spec.y };
         if (from === null) continue;
         ctx.save();
         ctx.strokeStyle = SELECTION;

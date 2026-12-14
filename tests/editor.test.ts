@@ -98,6 +98,7 @@ import {
     barrelCalibresTo,
     nozzleTo,
     tipHandle,
+    turnArrowArc,
     type Handle,
 } from "../editor/handles.js";
 import { doctrineBand, previewSnapshot } from "../editor/preview.js";
@@ -454,6 +455,21 @@ describe("the handles on a selected module", () => {
         // The reach is in pixels, so zooming out shrinks it in metres: the same
         // point in the world is no longer on the handle.
         expect(handleAt(handles, 4 + near, 2, scale * 4)).toBe(-1);
+    });
+
+    it("takes the turn arrow anywhere along its arc about what it turns, not only at its middle", () => {
+        const scale = 10;
+        const handles = handlesFor(box, scale);
+        const turn = handles.findIndex((handle) => handle.kind === "rotate");
+        const arrow = handles[turn]!;
+        // Centred on the module's own position, which is what it turns about.
+        expect([arrow.fromX, arrow.fromY]).toEqual([box.x, box.y]);
+        const { radius, along, sweep } = turnArrowArc(arrow.x, arrow.y, arrow.fromX!, arrow.fromY!, scale);
+        const end = along + sweep;
+        expect(handleAt(handles, radius * Math.cos(end), radius * Math.sin(end), scale)).toBe(turn);
+        // On round past its end, out of a grab of it, is not.
+        const past = end + (HANDLE_GRAB_PX + 2) / scale / radius;
+        expect(handleAt(handles, radius * Math.cos(past), radius * Math.sin(past), scale)).toBe(-1);
     });
 
     it("takes the nearest when two are in reach", () => {

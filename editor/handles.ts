@@ -66,7 +66,7 @@ export interface Handle {
     angle?: number;
     /** A turn arrow on a repeated row's second copy, which turns it and so the row's step. */
     turnsStep?: boolean;
-    /** Where a turn arrow's arm starts, when that is not the selected module's middle. */
+    /** Where a turn arrow's arm starts: the point what it is on turns about. */
     fromX?: number;
     fromY?: number;
 }
@@ -106,6 +106,42 @@ export const HANDLE_RADIUS_PX = 4.5;
  * missing it by two pixels starts a drag of the module instead of a resize.
  */
 export const HANDLE_GRAB_PX = 10;
+/** How far the turn arrow's arc runs either side of its arm, pixels along it. */
+export const TURN_ARROW_HALF_PX = 22;
+/** The most the turn arrow's arc runs round either side of its arm, radians, close in to what it turns. */
+const TURN_ARROW_SWEEP = 1;
+
+/**
+ * The turn arrow at `x, y` on an arm from `fromX, fromY`: the circle about that
+ * point through it, and how far round the arc runs either side of the arm.
+ */
+export function turnArrowArc(
+    x: number,
+    y: number,
+    fromX: number,
+    fromY: number,
+    scale: number,
+): { radius: number; along: number; sweep: number } {
+    const dx = x - fromX;
+    const dy = y - fromY;
+    const radius = sqrt(dx * dx + dy * dy);
+    const along = radius === 0 ? 0 : atan2(dy, dx);
+    const sweep = radius === 0 ? 0 : math.min(TURN_ARROW_SWEEP, TURN_ARROW_HALF_PX / scale / radius);
+    return { radius, along, sweep };
+}
+
+/** How far a point is from the turn arrow's arc, metres. */
+export function fromTurnArrow(x: number, y: number, fromX: number, fromY: number, px: number, py: number, scale: number): number {
+    const { radius, along, sweep } = turnArrowArc(x, y, fromX, fromY, scale);
+    const dx = px - fromX;
+    const dy = py - fromY;
+    const off = math.normalizeAngle(atan2(dy, dx) - along);
+    if (abs(off) <= sweep) return abs(sqrt(dx * dx + dy * dy) - radius);
+    const end = along + (off < 0 ? -sweep : sweep);
+    const ex = fromX + radius * cos(end) - px;
+    const ey = fromY + radius * sin(end) - py;
+    return sqrt(ex * ex + ey * ey);
+}
 /** How far the turn arrow stands off the module's bow face, pixels. */
 export const ROTATE_ARM_PX = 26;
 /**
@@ -155,7 +191,7 @@ export function handlesFor(spec: ModuleSpec, scale: number): Handle[] {
             });
         }
         const reach = moduleRadius(spec) + ROTATE_ARM_PX / scale;
-        corners.push({ kind: "rotate", x: mid.x + reach * c, y: mid.y + reach * s, along: 0, across: 0 });
+        corners.push({ kind: "rotate", x: mid.x + reach * c, y: mid.y + reach * s, along: 0, across: 0, fromX: spec.x, fromY: spec.y });
         return corners;
     }
     const size = (along: Handle["along"], across: Handle["across"]): Handle => ({
@@ -183,6 +219,9 @@ export function handlesFor(spec: ModuleSpec, scale: number): Handle[] {
             y: mid.y + arm * s,
             along: 0,
             across: 0,
+            // What it turns about: an engine's mounting face, anything else's middle.
+            fromX: spec.x,
+            fromY: spec.y,
         },
         ...tip,
     ];
@@ -251,7 +290,11 @@ export function handleAt(handles: readonly Handle[], x: number, y: number, scale
         const handle = handles[i]!;
         const dx = handle.x - x;
         const dy = handle.y - y;
-        const distance = sqrt(dx * dx + dy * dy);
+        // A turn arrow is taken anywhere along it, not only at its middle.
+        const distance =
+            handle.kind === "rotate" && handle.fromX !== undefined && handle.fromY !== undefined
+                ? fromTurnArrow(handle.x, handle.y, handle.fromX, handle.fromY, x, y, scale)
+                : sqrt(dx * dx + dy * dy);
         if (distance > nearest) continue;
         found = i;
         nearest = distance;
