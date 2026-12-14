@@ -362,17 +362,17 @@ export function roundScale(scale: number): number {
 }
 
 /**
- * `spec` sized for the ship it joins: as big as the last module of its kind
- * on it, so a second engine matches the first, and with none at its usual
- * size scaled to the whole ship (`shipScale`) by a round factor, so it is the
- * same size at any zoom and comes out a round number. A ship with nothing on
- * it, and a kind sized for the craft it takes, leave it as it is.
+ * `spec` sized for the ship it joins: as big as `picked`, the module of its
+ * kind last selected, or else the last of its kind on the ship, so a second
+ * engine matches the first; and with none at its usual size scaled to the
+ * whole ship (`shipScale`) by a round factor, so it is the same size at any
+ * zoom and comes out a round number. A ship with nothing on it, and a kind
+ * sized for the craft it takes, leave it as it is.
  */
-export function sizedToShip(spec: ModuleSpec, modules: readonly ModuleSpec[]): ModuleSpec {
-    for (let i = modules.length - 1; i >= 0; i--) {
-        const like = modules[i]!;
-        if (like.kind === spec.kind) return { ...spec, length: like.length, width: like.width };
-    }
+export function sizedToShip(spec: ModuleSpec, modules: readonly ModuleSpec[], picked: ModuleSpec | null = null): ModuleSpec {
+    let like = picked?.kind === spec.kind ? picked : undefined;
+    for (let i = modules.length - 1; i >= 0 && like === undefined; i--) if (modules[i]!.kind === spec.kind) like = modules[i];
+    if (like !== undefined) return { ...spec, length: like.length, width: like.width };
     if (modules.length === 0 || SIZED_FOR_CRAFT.has(spec.kind)) return spec;
     const k = roundScale(shipScale(modules));
     return k === 1 ? spec : { ...spec, length: tidy(spec.length * k), width: tidy(spec.width * k) };
@@ -393,8 +393,14 @@ function tidy(value: number): number {
  * module added while working at the far end of a long hull lands there. `step`
  * is the snapping grid's step, metres.
  */
-export function arrivingModule(spec: ModuleSpec, view: InView, step: number, modules: readonly ModuleSpec[]): ModuleSpec {
-    const sized = sizedToShip(spec, modules);
+export function arrivingModule(
+    spec: ModuleSpec,
+    view: InView,
+    step: number,
+    modules: readonly ModuleSpec[],
+    picked: ModuleSpec | null = null,
+): ModuleSpec {
+    const sized = sizedToShip(spec, modules, picked);
     const onScreen = Math.abs(view.x) <= view.width / 2 && Math.abs(view.y) <= view.height / 2;
     return { ...sized, x: onScreen ? 0 : snap(view.x, step), y: onScreen ? 0 : snap(view.y, step) };
 }

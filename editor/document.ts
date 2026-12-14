@@ -59,6 +59,9 @@ function enclosingAssembly(path: ModulePath): string | null {
 
 export { HISTORY_LIMIT } from "./history.js";
 
+/** How many picked modules `lastPicked` looks back through. */
+const PICKS_KEPT = 64;
+
 /** Everything read off the current layout, recomputed whenever it changes. */
 export interface Derived {
     /** The layout resolved to the modules a ship would be built from. */
@@ -171,6 +174,9 @@ export class EditorDocument {
      */
     private grabbed = 0;
 
+    /** Modules picked, the latest last, for `lastPicked`. */
+    private picked: ModulePath[] = [];
+
     // Every version kept has an id on each placement (`settleIds`), so what is
     // saved can be matched module by module to what it was edited from.
     /**
@@ -243,6 +249,7 @@ export class EditorDocument {
     /** Load a different ship. The history does not follow: it belonged to the old one. */
     replace(blueprint: Blueprint): void {
         this.selected = [];
+        this.picked = [];
         this.history.replace(settleIds(cloneBlueprint(blueprint)));
         this.refitFrom = this.history.current;
         this.refitFor = null;
@@ -283,6 +290,7 @@ export class EditorDocument {
         const path = this.derived.origins[index]?.path;
         this.selected = path === undefined ? [] : [path];
         this.grabbed = path === undefined ? 0 : index;
+        this.pick(path ?? null);
     }
 
     /**
@@ -304,6 +312,7 @@ export class EditorDocument {
         }
         this.selected.push(path);
         this.grabbed = index;
+        this.pick(path);
     }
 
     /**
@@ -317,6 +326,7 @@ export class EditorDocument {
     selectAt(index: number, path: ModulePath | null): void {
         this.selected = path === null ? [] : [path];
         this.grabbed = path === null ? 0 : index;
+        this.pick(path);
     }
 
     /** Add a placement to the selection, or take it out if it is already there. */
@@ -324,7 +334,10 @@ export class EditorDocument {
         if (path === null) return;
         const at = this.selected.findIndex((each) => samePlacement(each, path));
         if (at >= 0) this.selected.splice(at, 1);
-        else this.selected.push(path);
+        else {
+            this.selected.push(path);
+            this.pick(path);
+        }
     }
 
     /** The selected assembly, when exactly one thing is selected and it is an assembly. */
@@ -352,6 +365,27 @@ export class EditorDocument {
     select(path: ModulePath | null): void {
         this.selected = path === null ? [] : [path];
         this.grabbed = 0;
+        this.pick(path);
+    }
+
+    private pick(path: ModulePath | null): void {
+        if (path === null || this.isAssembly(path)) return;
+        this.picked = this.picked.filter((each) => !samePlacement(each, path));
+        this.picked.push(path);
+        if (this.picked.length > PICKS_KEPT) this.picked.shift();
+    }
+
+    /**
+     * The module of `kind` picked most recently that is still on the ship, as
+     * drawn, or null: what a module of that kind is added the size of.
+     */
+    lastPicked(kind: ModuleSpec["kind"]): ModuleSpec | null {
+        for (let i = this.picked.length - 1; i >= 0; i--) {
+            const drawn = this.drawnFor(this.picked[i]!)[0];
+            const module = drawn === undefined ? undefined : this.derived.modules[drawn];
+            if (module?.kind === kind) return module;
+        }
+        return null;
     }
 
     /**

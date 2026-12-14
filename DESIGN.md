@@ -80,8 +80,8 @@ inside any one file is not contiguous.
   turret on one side and anything else on the other, onto the nearest face there that takes it, the way a drag
   onto the hull puts it; the first module of a ship goes at its origin. **Dragged** from the list onto the
   drawing, it goes where it is let go of, onto the hull as a drag of a module already there does, and is not
-  added if let go of off the drawing. Either way it is sized for the ship (`sizedToShip`): as big as the last module of its kind on it, or
-  with none at its usual size scaled as though the ship were finished but for it — by the square root of the
+  added if let go of off the drawing. Either way it is sized for the ship (`sizedToShip`): as big as the module of its kind last selected, or
+  else the last of its kind on it, or with none at its usual size scaled as though the ship were finished but for it — by the square root of the
   ship's module area against 49 m², a usual core and structure's, rounded to 1, 1.5, 2, 3, 5 or 7.5 times a
   power of ten — so a turret on a bare core comes at half its usual length and width, and on a ship built out
   with structure and tanks bigger. It is the same size at any zoom and a round number; a pad, port or

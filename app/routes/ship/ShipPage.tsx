@@ -435,12 +435,18 @@ export function ShipPage() {
     });
     useEffect(() => named(), [key]);
 
-    /** A module of this kind as it arrives: as big as the last of its kind, or sized to suit the view. */
+    /** A module of this kind as it arrives, sized for the ship (`sizedToShip`). */
     const arriving = (kind: ShipModuleKind): ModuleSpec => {
         const spec: ModuleSpec = { ...DEFAULTS[kind], x: 0, y: 0 };
         // The first module of a new ship is where it starts, at the size it starts at: the view is still the last ship's.
         if ((doc.blueprint.modules ?? []).length === 0) return spec;
-        return arrivingModule(spec, engine?.visible() ?? { x: 0, y: 0, width: 100, height: 100 }, editing.snapMetres(), doc.view.modules);
+        return arrivingModule(
+            spec,
+            engine?.visible() ?? { x: 0, y: 0, width: 100, height: 100 },
+            editing.snapMetres(),
+            doc.view.modules,
+            doc.lastPicked(kind),
+        );
     };
 
     /** Clicked in the list: on the hull wherever its kind goes, or where it arrives on a ship with no hull yet. */
