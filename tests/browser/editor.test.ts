@@ -1361,30 +1361,32 @@ describe("the editor in a browser", () => {
         const y = await page.inputValue("#assemblyY");
         await page.keyboard.press("f");
 
-        // Found by colour, since the camera refits: the turn arrow is the far end of a
-        // gold arm drawn out from the assembly's origin.
+        // Found by colour, since the camera refits: a gold arm drawn out from the
+        // assembly's origin, the longest row of gold, which the turn arrow crosses at its far end.
         const view = page.locator("#view");
         const { data, width, height } = await shownPixels(view);
         const arm = await (async () => {
-            let far = { x: -1, y: -1 };
             // The arm is a thin line, smoothed across rows, so paler than the turn arrow: gold enough is enough.
             const gold: { x: number; y: number }[] = [];
+            const perRow = new Array<number>(height).fill(0);
             for (let py = 0; py < height; py++) {
                 for (let px = 0; px < width; px++) {
                     const k = (py * width + px) * 4;
                     const [r, g, b] = [data[k]!, data[k + 1]!, data[k + 2]!];
-                    if (r > 120 && g > 90 && r > b + 50 && g > b + 30) gold.push({ x: px, y: py });
-                    if (Math.abs(r - 233) + Math.abs(g - 192) + Math.abs(b - 95) > 30) continue;
-                    if (px > far.x) far = { x: px, y: py };
+                    if (!(r > 120 && g > 90 && r > b + 50 && g > b + 30)) continue;
+                    gold.push({ x: px, y: py });
+                    perRow[py]!++;
                 }
             }
-            const row = gold.filter((p) => Math.abs(p.y - far.y) <= 2);
-            const near = Math.min(...row.map((p) => p.x));
+            const armY = perRow.indexOf(Math.max(...perRow));
+            const row = gold.filter((p) => Math.abs(p.y - armY) <= 1).map((p) => p.x);
+            const near = Math.min(...row);
+            const far = Math.max(...row);
             const rect = (await view.boundingBox())!;
             const toCss = rect.width / width;
             return {
-                arrow: { x: rect.x + (far.x - 4) * toCss, y: rect.y + far.y * toCss },
-                pivot: { x: rect.x + near * toCss, y: rect.y + far.y * toCss },
+                arrow: { x: rect.x + (far - 2) * toCss, y: rect.y + armY * toCss },
+                pivot: { x: rect.x + near * toCss, y: rect.y + armY * toCss },
             };
         })();
         await page.mouse.move(arm.arrow.x, arm.arrow.y);
