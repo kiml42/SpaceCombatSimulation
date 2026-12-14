@@ -67,18 +67,23 @@ export const REACH_TIP: TourStep = {
 const TURN_BALANCE = 0.25;
 
 /**
- * The least share of a ship's mass its weapons should be for the tutorial to call it armed: small stock warships
- * carry 12–35%. Fixed, and above what a weapon arrives at on a tutorial ship most of the time, until an added module
- * is sized to the ship rather than the view (SCS-307).
+ * The least share of a ship's area its weapons should take for the tutorial to call it armed: small stock warships
+ * give them 8–24%, most about a fifth. By area, not mass, since one weapon is far heavier than another of the same
+ * size. A weapon arrives a little under it on a tutorial ship, a core and four engines, so the step that asks for
+ * this has the player make it bigger.
  */
 export const TUTORIAL_WEAPON_SHARE = 0.2;
 
-/** What share of its mass a ship's weapons make up. */
+/** What share of its area a ship's weapons take. */
 function weaponShare(doc: EditorDocument): number {
-    const design = doc.view.design;
-    let mass = 0;
-    for (const module of design?.modules ?? []) if (isWeaponMount(module.spec.kind)) mass += module.stats.mass;
-    return design === null || !(design.mass > 0) ? 0 : mass / design.mass;
+    let weapons = 0;
+    let area = 0;
+    for (const spec of doc.view.modules) {
+        const size = spec.length * spec.width;
+        area += size;
+        if (isWeaponMount(spec.kind)) weapons += size;
+    }
+    return area > 0 ? weapons / area : 0;
 }
 
 /** The least share of each part of a skirmish's budget the tutorial asks a fleet to use: fuel least, as carrying more is a choice. */
@@ -201,10 +206,10 @@ export function shipTutorial(
         {
             id: "bigGun",
             title: "Make its weapons big enough",
-            body: <p>Make its weapons bigger, at least {target} of its mass: small ones barely scratch an enemy.</p>,
+            body: <p>Make its weapons bigger, at least {target} of its area: small ones barely scratch an enemy.</p>,
             beside: "#selectionPanel",
             goal: {
-                label: `Its weapons are ${target} of its mass (now ${(share * 100).toFixed(0)}%)`,
+                label: `Its weapons are ${target} of its area (now ${(share * 100).toFixed(0)}%)`,
                 done: share >= TUTORIAL_WEAPON_SHARE && clear && !warned,
             },
         },

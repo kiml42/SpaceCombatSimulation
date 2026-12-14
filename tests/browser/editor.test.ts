@@ -1452,16 +1452,16 @@ describe("the editor in a browser", () => {
         await newShip(page);
         await addModule(page, "hullGun");
         expect(Number(await page.inputValue("#propBarrelCalibres"))).toBe(10);
-        expect(await page.textContent("#barrelCalibresFigures")).toMatch(/barrel\s*4 m/);
+        expect(await page.textContent("#barrelCalibresFigures")).toMatch(/barrel\s*3 m/);
         await page.keyboard.press("f");
         const { at } = await framing(page, {
             name: "New ship",
-            modules: [{ kind: "hullGun", x: 0, y: 0, angle: 0, length: 4, width: 4, barrels: 1 }],
+            modules: [{ kind: "hullGun", x: 0, y: 0, angle: 0, length: 4, width: 3, barrels: 1 }],
         });
-        // A 4 m block about the origin and 4 m of barrel out of its bow, so the
-        // muzzle is 6 m out; drawn a metre and a half in.
-        const muzzle = at(6, 0);
-        const dropped = at(4.5, 0.2);
+        // A 4 m block about the origin and 3 m of barrel out of its bow, so the
+        // muzzle is 5 m out; drawn a metre and a half in.
+        const muzzle = at(5, 0);
+        const dropped = at(3.5, 0.2);
         await page.mouse.move(muzzle.x, muzzle.y);
         await page.mouse.down();
         await page.mouse.move(dropped.x, dropped.y, { steps: 6 });
