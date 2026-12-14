@@ -34,20 +34,30 @@ const Palette = styled.section`
         flex-direction: column;
         gap: 0.15rem;
         align-items: center;
-        padding: 0.3rem 0.2rem;
+        padding: 0.3rem 0.1rem;
         touch-action: none;
         line-height: 1.15;
     }
 `;
 
+/** One line each, cut short rather than wrapped, so no tile grows taller than the rest and moves the list. */
 const Name = styled.span`
+    max-width: 100%;
+    overflow: hidden;
     font-size: var(--font-size-small);
     text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 `;
 
 const Size = styled.span`
+    max-width: 100%;
+    overflow: hidden;
     color: var(--colour-muted);
     font-size: var(--font-size-small);
+    letter-spacing: -0.04em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 
     [data-variant="primary"] & {
         color: inherit;
@@ -70,15 +80,16 @@ export interface AddModuleProps {
     readonly allowed?: readonly ShipModuleKind[] | null;
 }
 
-/** "2 × 1.5 m", without trailing zeroes. */
+/** "2×1.5 m", without trailing zeroes, short enough for a tile. */
 function sizeOf(spec: ModuleSpec): string {
-    const side = (metres: number): string => String(Number(metres.toFixed(2)));
-    return `${side(spec.length)} × ${side(spec.width)} m`;
+    // Three figures at most, so the line stays short.
+    const side = (metres: number): string => String(Number(metres.toFixed(metres >= 100 ? 0 : metres >= 10 ? 1 : 2)));
+    return `${side(spec.length)}×${side(spec.width)} m`;
 }
 
 /** The core first, alone and unheaded: a ship has to have one, so it is the first thing to know about. */
 const CORE_GROUP = {
-    title: "Control",
+    title: "",
     kinds: [{ kind: "core" as ShipModuleKind, label: "Core", title: "The ship's control compartment: every ship needs one" }],
 };
 
