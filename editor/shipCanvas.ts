@@ -46,6 +46,7 @@ import {
     envelopeReachAt,
     overAttack,
     overEnvelope,
+    envelopeBox,
     type AttackRosette,
 } from "./overlay.js";
 import {
@@ -161,6 +162,20 @@ export interface ShipCanvasHooks {
     zoomed?(): void;
     /** The arcs or the refit marks were changed by a key. */
     viewChanged?(): void;
+    /** The thrust diagram moved, CSS pixels from the canvas's top left, as drawn and grown; null with none drawn. */
+    diagramMoved?(boxes: DiagramBoxes | null): void;
+}
+
+export interface DiagramBox {
+    readonly left: number;
+    readonly top: number;
+    readonly width: number;
+    readonly height: number;
+}
+
+export interface DiagramBoxes {
+    readonly shown: DiagramBox;
+    readonly grown: DiagramBox;
 }
 
 type Pair = {
@@ -453,10 +468,25 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     // In its livery where it has one, and grey where not, being on nobody's side.
     /** Whether the burn pointed at turns the ship, whose arrows then want frames. */
     let turning = false;
+    let diagramAt = "";
+    /** Tells the page where the thrust diagram is, when that changes. */
+    const placeDiagram = (): void => {
+        const ratio = window.devicePixelRatio || 1;
+        const box = (expanded: boolean): DiagramBox => {
+            const b = envelopeBox(canvas.width, roomPx(), expanded);
+            return { left: b.left / ratio, top: b.top / ratio, width: (b.right - b.left) / ratio, height: (b.bottom - b.top) / ratio };
+        };
+        const boxes = envelope() === null ? null : { shown: box(thrustExpanded), grown: box(true) };
+        const at = JSON.stringify(boxes);
+        if (at === diagramAt) return;
+        diagramAt = at;
+        hooks.diagramMoved?.(boxes);
+    };
     const render = (): void => {
         turning = false;
         const livery = doc.blueprint.livery;
         withSides(sidesOf([livery]), () => paint(livery !== undefined));
+        placeDiagram();
         // A turn shown spins its arrows, whatever drew it.
         if (turning) requestFrame();
     };
