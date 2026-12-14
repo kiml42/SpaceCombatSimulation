@@ -37,6 +37,14 @@ describe("snapping onto the hull", () => {
         expect(spot!.y).toBeCloseTo(3.3, 6);
     });
 
+    it("does not put anything on a slipway's building face", () => {
+        // Facing +x from the hull's bow, its building face at x = 8.
+        const slipway: ModuleSpec = { kind: "slipway", x: 6, y: 0, angle: 0, length: 4, width: 5 };
+        const box: ModuleSpec = { kind: "structure", x: 0, y: 0, length: 2, width: 2 };
+        const spot = hullSpot([hull, slipway], box, 9.2, 0, { reach: 1.5, within: 0.5 });
+        if (spot !== null) expect(spot.x).toBeLessThan(8);
+    });
+
     it("turns anything else as little as it can to lie flat", () => {
         const tank: ModuleSpec = { kind: "tank", x: 0, y: 0, angle: 0.3, length: 6, width: 4 };
         close(hullSpot([hull], tank, 8, 0, { reach: 10, within: 0.5 }), 7, 0, 0);

@@ -80,7 +80,8 @@ describe("a fighter flag", () => {
             const carrying: Blueprint = {
                 ...HULK,
                 fighter: true,
-                modules: [...HULK.modules, { kind, x: -3.5, y: 0, length: 3, width: 3 }],
+                // Facing away from the hull, as a slipway attaches by its back.
+                modules: [...HULK.modules, { kind, x: -3.5, y: 0, angle: Math.PI, length: 3, width: 3 }],
             };
             expect(fighterProblem(compileBlueprint(carrying).modules.map((m) => m.spec))).toBe(fighterBarred(kind));
             expect(compileBlueprint(carrying).fighter).toBe(false);
