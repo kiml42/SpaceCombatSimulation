@@ -22,7 +22,7 @@ import { LiveryPanel } from "~/features/livery/LiveryPanel";
 import { withLivery } from "~/editor/livery";
 import { AddShipMenu } from "./AddShipMenu";
 import { offeredShips } from "./offeredShips";
-import { FLEET_HELP_KEY, FLEET_HELP_LABEL, FleetHelp } from "./FleetHelp";
+import { FLEET_HELP_KEY, FLEET_HELP_LABEL, FLEET_MORE_KEY, FleetHelp } from "./FleetHelp";
 import { FleetCanvas } from "./FleetCanvas";
 import { designOf, fromLibrary } from "./fleetOptions";
 import { LibraryOptions } from "./LibraryOptions";
@@ -280,6 +280,10 @@ export function FleetPage() {
     // By itself only in a skirmish, which is where a new player first builds a fleet.
     const help = useHelp(FLEET_HELP_KEY, { auto: skirmish !== null });
     const now: Skirmish | null = skirmish === null ? null : { ...skirmish, player: doc.fleet };
+    const shipCount = doc.fleet.ships.length;
+    const maxShips = now === null ? null : playerLimits(now).maxShips;
+    // The rest, by itself once: the first time a skirmish's fleet has one ship and room for another.
+    const more = useHelp(FLEET_MORE_KEY, { enabled: now !== null && shipCount === 1 && maxShips! > 1 && !help.open, key: false });
     const view = doc.view;
     const flies = view.faults.length === 0;
     // A fleet that flies may still break the skirmish's rules: listed with its problems, as they block the fight too.
@@ -578,7 +582,16 @@ export function FleetPage() {
                     </Back>
                 )}
             </Bar>
-            <FleetHelp open={help.open} onClose={help.close} skirmish={skirmish !== null} />
+            <FleetHelp
+                open={help.open || more.open}
+                onClose={() => {
+                    help.close();
+                    if (more.open) more.close();
+                }}
+                ships={shipCount}
+                maxShips={maxShips}
+                skirmish={skirmish !== null}
+            />
             <LaunchDialog
                 open={launching !== null}
                 what="this fleet"

@@ -24,6 +24,7 @@ export async function launchChromium(): Promise<Browser> {
 const SEEN_HELP = [
     "scs2d.help.welcome",
     "scs2d.help.ship",
+    "scs2d.help.fleetMore",
     "scs2d.help.shipReach",
     "scs2d.help.skirmishLoss",
     "scs2d.help.skirmishWin",

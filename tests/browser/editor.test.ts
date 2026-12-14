@@ -364,7 +364,10 @@ describe("the editor in a browser", () => {
 
     it("moves the selected module when it is dragged, and undoes it", async () => {
         const core = await corvetteCore(page);
+        // Zoomed in close on it, about the pointer, a drag moves it on the grid rather than snapping it back onto the hull it sits in.
         await page.mouse.move(core.x, core.y);
+        await page.mouse.wheel(0, -1500);
+        await page.waitForTimeout(300);
         await page.mouse.down();
         await page.mouse.move(core.x + 60, core.y, { steps: 6 });
         await page.mouse.up();
@@ -374,6 +377,7 @@ describe("the editor in a browser", () => {
 
         await page.click("#undo");
         expect(Number(await page.inputValue("#propX"))).toBe(0);
+        await page.keyboard.press("f");
     });
 
     it("shows the module that was clicked, not the one that was left behind", async () => {
