@@ -165,10 +165,10 @@ describe("a face partly blocked", () => {
 
 describe("which a drag snaps to", () => {
     const box: ModuleSpec = { kind: "structure", x: 0, y: 0, length: 4, width: 2 };
-    it("is the hull, until zoomed in so close the module fills a quarter of the view", () => {
+    it("is the hull, until zoomed in so close the module fills two fifths of the view", () => {
         // Two metres across its narrower side, in an 800 pixel view.
         expect(snapsToHull(box, 20, 800)).toBe(true);
-        expect(snapsToHull(box, 99, 800)).toBe(true);
-        expect(snapsToHull(box, 100, 800)).toBe(false);
+        expect(snapsToHull(box, 159, 800)).toBe(true);
+        expect(snapsToHull(box, 160, 800)).toBe(false);
     });
 });
