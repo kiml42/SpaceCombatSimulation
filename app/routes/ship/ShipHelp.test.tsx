@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EditorDocument } from "~/editor/document";
 import { envelopes } from "~/editor/stats";
 import { inReachDesign, math, parseBlueprint } from "~/sim/index";
-import { nextWeaponShare, outOfReach, shipTutorial } from "./ShipHelp";
+import { nextWeaponShare, outOfReach, shipTutorial, type ShipTutorialOptions } from "./ShipHelp";
 
 const engine = (x: number, y: number, angle: number) => ({ kind: "engine", x, y, angle: (angle * 180) / math.PI, length: 1.5, width: 1.5 });
 const CORE = { kind: "core", x: 0, y: 0, length: 3, width: 3 };
@@ -21,11 +21,11 @@ const PAIRS = [
 // One on each side, through the centre: cannot turn.
 const CENTRED = [engine(-1.5, 0, math.PI), engine(1.5, 0, 0), engine(0, 1.5, math.PI / 2), engine(0, -1.5, -math.PI / 2)];
 
-function goals(modules: readonly object[], weaponTarget?: number): Record<string, boolean | undefined> {
+function goals(modules: readonly object[], options: ShipTutorialOptions = {}): Record<string, boolean | undefined> {
     const doc = new EditorDocument(parseBlueprint({ formatVersion: 2, name: "Tutorial", modules }));
     const design = doc.view.design;
     const envelope = design === null ? null : envelopes(inReachDesign(design));
-    return Object.fromEntries(shipTutorial(doc, envelope, false, "turret", weaponTarget).map((step) => [step.id, step.goal?.done]));
+    return Object.fromEntries(shipTutorial(doc, envelope, options).map((step) => [step.id, step.goal?.done]));
 }
 
 describe("the ship tutorial", () => {
@@ -78,7 +78,7 @@ describe("the ship tutorial", () => {
         expect(small.weapon).toBe(true);
         expect(small.bigGun).toBe(false);
         expect(goals([CORE, ...PAIRS, turret(3)]).bigGun).toBe(true);
-        expect(goals([CORE, ...PAIRS, turret(3)], 0.95).bigGun).toBe(false);
+        expect(goals([CORE, ...PAIRS, turret(3)], { weaponTarget: 0.95 }).bigGun).toBe(false);
     });
 
     it("asks for the next 5% up from the weapons as they arrived, and at least a tenth", () => {
@@ -86,6 +86,26 @@ describe("the ship tutorial", () => {
         expect(nextWeaponShare(0.12)).toBeCloseTo(0.15);
         expect(nextWeaponShare(0.15)).toBeCloseTo(0.2);
         expect(nextWeaponShare(0.27)).toBeCloseTo(0.3);
+    });
+});
+
+describe("the tutorial in a skirmish", () => {
+    const ARMED = [CORE, ...PAIRS, { kind: "turret", x: 3, y: 3, angle: 0, length: 3, width: 3, barrels: 1 }];
+
+    it("adds the budget steps only in a skirmish", () => {
+        expect(goals(ARMED)).not.toHaveProperty("spend");
+        expect(Object.keys(goals(ARMED, { budget: { metal: 0, fuel: 0, build: 0 } }))).toEqual(
+            expect.arrayContaining(["metal", "fuel", "buildTime", "spend"]),
+        );
+    });
+
+    it("asks for enough of all three, and no more than the budget", () => {
+        const spend = (metal: number, fuel: number, build: number) => goals(ARMED, { budget: { metal, fuel, build } }).spend;
+        expect(spend(0.7, 0.5, 0.6)).toBe(true);
+        expect(spend(0.69, 0.5, 0.6)).toBe(false);
+        expect(spend(0.7, 0.49, 0.6)).toBe(false);
+        expect(spend(0.7, 0.5, 0.59)).toBe(false);
+        expect(spend(1.01, 0.5, 0.6)).toBe(false);
     });
 });
 

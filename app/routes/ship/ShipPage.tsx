@@ -73,6 +73,7 @@ import { LiveText } from "~/ui/fields/LiveText";
 import { fromLibrary } from "../fleet/fleetOptions";
 import { LibraryOptions } from "../fleet/LibraryOptions";
 import { backBlock, SidebarTitle, SkirmishBudget } from "../fleet/SkirmishCard";
+import { budgetUsed } from "~/features/skirmish/BudgetTable";
 import { AddModule } from "./AddModule";
 import { AssemblyPanel, SeveralSelected } from "./AssemblyPanels";
 import type { DoctrineOpen } from "./DoctrineDetails";
@@ -579,13 +580,18 @@ export function ShipPage() {
     const tech = inFleet?.skirmish === undefined ? null : playerTech(inFleet.skirmish);
     const weapon: ShipModuleKind =
         tech === null || tech.includes("turret") ? "turret" : (WEAPON_KINDS.find((kind) => tech.includes(kind)) ?? "turret");
+    const fleetNow = inFleet === null ? null : backToFleet(inFleet.fleet, inFleet.design, blueprint);
+    const skirmishNow = inFleet?.skirmish === undefined || fleetNow === null ? null : { ...inFleet.skirmish, player: fleetNow };
     const tourSteps =
         tour === null
             ? null
-            : shipTutorial(doc, engine?.envelope() ?? null, inFleet !== null, weapon, weaponTarget ?? TUTORIAL_WEAPON_SHARE);
+            : shipTutorial(doc, engine?.envelope() ?? null, {
+                  inFleet: inFleet !== null,
+                  weapon,
+                  weaponTarget: weaponTarget ?? TUTORIAL_WEAPON_SHARE,
+                  budget: skirmishNow === null ? null : budgetUsed(skirmishNow),
+              });
     const tourSuggests = tourSteps === null ? null : tutorialSuggests(tourSteps[tour!], weapon);
-    const fleetNow = inFleet === null ? null : backToFleet(inFleet.fleet, inFleet.design, blueprint);
-    const skirmishNow = inFleet?.skirmish === undefined || fleetNow === null ? null : { ...inFleet.skirmish, player: fleetNow };
     // Built each render, so a launch answered in the dialog takes what was ignored there with it.
     const launches: Record<LaunchTo, () => void> = {
         simulator: () => void navigate(battleRoute(shipFleet(doc.blueprint), true)),

@@ -86,6 +86,29 @@ export function nextWeaponShare(share: number): number {
     return Math.max(TUTORIAL_WEAPON_SHARE, steps * WEAPON_SHARE_STEP);
 }
 
+/** The least share of each part of a skirmish's budget the tutorial asks a fleet to use: fuel least, as carrying more is a choice. */
+export const TUTORIAL_BUDGET = { metal: 0.7, fuel: 0.5, build: 0.6 } as const;
+
+/** What share of each part of the budget the fleet uses, in a skirmish. */
+export interface BudgetUsed {
+    readonly metal: number;
+    readonly fuel: number;
+    readonly build: number;
+}
+
+export interface ShipTutorialOptions {
+    /** Editing a fleet's design, which ends by going back to the fleet rather than saving. */
+    readonly inFleet?: boolean;
+    /** The weapon to suggest: the first unlocked, in a skirmish. */
+    readonly weapon?: ShipModuleKind;
+    /** The share of its mass its weapons must reach: set as the weapon arrived, so it has to grow. */
+    readonly weaponTarget?: number;
+    /** In a skirmish, what the fleet uses of its budget, which adds steps on spending it. */
+    readonly budget?: BudgetUsed | null;
+}
+
+const percent = (share: number): string => `${Math.round(share * 100)}%`;
+
 /**
  * The tutorial's steps, each done when the design shows it: a first ship from a blank one, which ends able to
  * push every way while it holds its heading, turn both ways, and hit hard enough to matter.
@@ -93,10 +116,7 @@ export function nextWeaponShare(share: number): number {
 export function shipTutorial(
     doc: EditorDocument,
     envelope: Envelopes | null,
-    inFleet = false,
-    weapon: ShipModuleKind = "turret",
-    /** The share of its mass its weapons must reach: set as the weapon arrived, so it has to grow. */
-    weaponTarget = TUTORIAL_WEAPON_SHARE,
+    { inFleet = false, weapon = "turret", weaponTarget = TUTORIAL_WEAPON_SHARE, budget = null }: ShipTutorialOptions = {},
 ): TourStep[] {
     const modules = doc.view.modules;
     const design = doc.view.design;
@@ -195,6 +215,7 @@ export function shipTutorial(
                 done: share >= weaponTarget - 1e-9 && clear && !warned,
             },
         },
+        ...(budget === null ? [] : budgetSteps(budget, clear && !warned)),
         inFleet
             ? {
                   id: "back",
@@ -220,6 +241,58 @@ export function shipTutorial(
 }
 
 /** The module a tutorial step asks for, to be picked out in Add a module. */
+/** In a skirmish: what each part of the budget is, then one step to use enough of all three. */
+function budgetSteps(budget: BudgetUsed, sound: boolean): TourStep[] {
+    // The budget table's rows, in order: metal, fuel, build time.
+    const row = (n: number): string => `#skirmishBudget tbody tr:nth-child(${n})`;
+    const enough = (key: keyof BudgetUsed): boolean => budget[key] >= TUTORIAL_BUDGET[key] - 1e-9 && budget[key] <= 1 + 1e-9;
+    return [
+        {
+            id: "metal",
+            title: "Your metal budget",
+            body: (
+                <p>
+                    You are using {percent(budget.metal)} of your metal budget: the metal of every part of your ships, and the metal they
+                    carry for ammunition.
+                </p>
+            ),
+            targets: [row(1)],
+        },
+        {
+            id: "fuel",
+            title: "Your fuel budget",
+            body: <p>You are using {percent(budget.fuel)} of your fuel budget. Carry more to fly for longer.</p>,
+            targets: [row(2)],
+        },
+        {
+            id: "buildTime",
+            title: "Your build time",
+            body: (
+                <p>
+                    You are using {percent(budget.build)} of your build time: how long your fleet takes to build. More mass and more
+                    complicated ships take longer.
+                </p>
+            ),
+            targets: [row(3)],
+        },
+        {
+            id: "spend",
+            title: "Use your budget",
+            body: (
+                <p>
+                    A ship that uses a little of its budget loses to one that uses all of it. Make yours bigger, better armed or armoured
+                    until it uses enough of all three.
+                </p>
+            ),
+            targets: ["#skirmishBudget"],
+            goal: {
+                label: `Metal ${percent(TUTORIAL_BUDGET.metal)} (now ${percent(budget.metal)}), fuel ${percent(TUTORIAL_BUDGET.fuel)} (now ${percent(budget.fuel)}), build time ${percent(TUTORIAL_BUDGET.build)} (now ${percent(budget.build)})`,
+                done: sound && enough("metal") && enough("fuel") && enough("build"),
+            },
+        },
+    ];
+}
+
 export function tutorialSuggests(step: TourStep | undefined, weapon: ShipModuleKind = "turret"): ShipModuleKind | null {
     switch (step?.id) {
         case "core":
