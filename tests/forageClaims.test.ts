@@ -19,7 +19,7 @@ function twoOnOne(radius: number, first = compileBlueprint(SCAVENGER), apart = 2
 
 describe("friends' claims on a source", () => {
     it("leaves a rock with room for one to the friend going for it, and takes the other", () => {
-        const run = twoOnOne(10);
+        const run = twoOnOne(7);
         for (let t = 0; t < 5 * 60; t++) run.step();
         const targets = [run.ships.salvaging[run.a], run.ships.salvaging[run.b]];
         expect(targets).toContain(run.near);
@@ -36,8 +36,8 @@ describe("friends' claims on a source", () => {
     });
 
     it("leaves a rock a big friend takes all of, though a small ship alone would have room on it", () => {
-        // Room round it for four Scavengers, but not for a Scavenger beside a Replicator.
-        const run = twoOnOne(30, compileBlueprint(REPLICATOR), 350, compileBlueprint(SCAVENGER));
+        // Room round it for three Scavengers, but not for a Scavenger beside a Replicator.
+        const run = twoOnOne(16, compileBlueprint(REPLICATOR), 350, compileBlueprint(SCAVENGER));
         for (let t = 0; t < 5 * 60; t++) run.step();
         expect(run.ships.salvaging[run.a]).toBe(run.near);
         expect(run.ships.salvaging[run.b]).toBe(run.far);

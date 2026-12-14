@@ -824,6 +824,8 @@ export function pickSource(
     if (metalRoom > 0) for (const robot of ships.robots.on(b) ?? []) if (ships.pilotAt(b, robot.bay) === i) robots++;
     const stripRate = (robots * ROBOT_REPAIR_RATE) / DAMAGE_ENERGY_PER_KG;
     const lift = shipFlight.pushAbility(ships, bodies, i, b);
+    const spacing = approach.claimSpacing;
+    if (spacing > 0) claimsOf(ships, bodies, i, spacing);
     let best = NO_TARGET;
     let bestScore = 0;
     for (let t = 0; t < ships.alive.length; t++) {
@@ -842,7 +844,10 @@ export function pickSource(
         // Nor one an enemy has hold of: it would be closing on the enemy as much as on the rock.
         if (asteroid && enemyMoored(ships, i, t)) continue;
         // Nor one friends already have all the room on: two on a minor crash into each other.
-        if (t !== ships.salvaging[i] && claimedByFriends(ships, bodies, i, t, tb)) continue;
+        if (spacing > 0 && t !== ships.salvaging[i] && claims[t]! > 0) {
+            const mine = ships.designs[i]!.radius;
+            if (claims[t]! + (spacing * 2 * mine) / (bodies.radius[tb]! + mine) > 2 * PI) continue;
+        }
         // Nor anything down a well it could not climb back out of.
         if (!shipDecide.within(ships, bodies, lift, t, bodies.x[tb]!, bodies.y[tb]!, bodies.x[b]!, bodies.y[b]!, bodies.radius[tb]!))
             continue;
@@ -901,25 +906,29 @@ export function pickSource(
     return best;
 }
 
-/** How far apart, in their widths, friends working one source keep: what sets how many it has room for. */
-const CLAIM_SPACING = 4;
+/** Per source, the angle round it friends of the ship choosing have claimed (`claimsOf`). */
+let claims = new Float64Array(64);
 
 /**
- * Whether friends of ship `i` already take the room round source `t` (on body
- * `tb`) that `i` would need, moored to it or setting out for it: each takes
- * `CLAIM_SPACING` of its own widths of the circumference, so a small rock is
- * one big ship's, and a small ship is not let crowd a big friend off it. The
- * first claim always fits.
+ * Sets `claims` for ship `i`: each friend moored to a source by a claw, or
+ * setting out for one under its own control, takes `spacing` of its own
+ * widths of the ring its middle sits on round it, so a small rock is one big
+ * ship's, and a small ship is not let crowd a big friend off it.
  */
-export function claimedByFriends(ships: Ships, bodies: Bodies, i: number, t: number, tb: number): boolean {
-    let taken = 0;
+function claimsOf(ships: Ships, bodies: Bodies, i: number, spacing: number): void {
+    if (claims.length < ships.alive.length) claims = new Float64Array(ships.alive.length * 2);
+    claims.fill(0, 0, ships.alive.length);
     for (let o = 0; o < ships.alive.length; o++) {
         if (o === i || ships.alive[o] === 0 || ships.teamOf(o) !== ships.teamOf(i)) continue;
-        const moored = ships.parkedOn[o] === t && ships.mooredClaw[o]! >= 0;
+        let t = ships.mooredClaw[o]! >= 0 ? ships.parkedOn[o]! : NO_TARGET;
+        if (t < 0 && ships.salvaging[o]! >= 0 && ships.hasControl(o)) t = ships.salvaging[o]!;
+        if (t < 0 || ships.alive[t] === 0) continue;
+        const tb = bodies.indexOf(ships.bodyIds[t]!);
+        if (tb < 0) continue;
         // By its own design: moored, its body is the rock's.
-        if (moored || (ships.salvaging[o] === t && ships.hasControl(o))) taken += CLAIM_SPACING * 2 * ships.designs[o]!.radius;
+        const radius = ships.designs[o]!.radius;
+        claims[t]! += (spacing * 2 * radius) / (bodies.radius[tb]! + radius);
     }
-    return taken > 0 && taken + CLAIM_SPACING * 2 * ships.designs[i]!.radius > 2 * PI * bodies.radius[tb]!;
 }
 
 /** Whether a ship hostile to ship `i` is moored to asteroid `t`. */
