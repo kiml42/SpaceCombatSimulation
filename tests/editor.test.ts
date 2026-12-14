@@ -2355,6 +2355,26 @@ describe("mirroring an assembly", () => {
     });
 });
 
+describe("the module of a kind picked last", () => {
+    const engine = (y: number, length: number): ModuleSpec => ({ kind: "engine", x: -3, y, angle: 180, length, width: 2 * length });
+
+    it("is the one selected most recently, at its size now, while it is on the ship", () => {
+        const doc = new EditorDocument(ship({ modules: [hull, engine(-1, 0.5), engine(1, 2)] }));
+        expect(doc.lastPicked("engine")).toBeNull();
+        doc.selectModule(1);
+        doc.selectModule(2);
+        expect(doc.lastPicked("engine")).toMatchObject({ length: 2 });
+        doc.selectModule(1);
+        doc.apply(ship({ modules: [hull, engine(-1, 0.25), engine(1, 2)] }));
+        expect(doc.lastPicked("engine")).toMatchObject({ length: 0.25 });
+        // The hull, of another kind, does not count.
+        doc.selectModule(0);
+        expect(doc.lastPicked("engine")).toMatchObject({ length: 0.25 });
+        doc.apply(ship({ modules: [hull] }));
+        expect(doc.lastPicked("engine")).toBeNull();
+    });
+});
+
 describe("picking several modules", () => {
     const three = (): Blueprint =>
         ship({
@@ -3079,6 +3099,14 @@ describe("a module being added", () => {
         const ship = [core(3), { ...turret, length: 5, width: 2 }, { ...turret, length: 3, width: 1 }];
         const sized = sizedToShip(turret, ship);
         expect([sized.length, sized.width]).toEqual([3, 1]);
+    });
+
+    it("matches the module of its kind selected last, before the last on the ship", () => {
+        const ship = [core(3), { ...turret, length: 5, width: 2 }, { ...turret, length: 3, width: 1 }];
+        const sized = sizedToShip(turret, ship, ship[1]!);
+        expect([sized.length, sized.width]).toEqual([5, 2]);
+        // One of another kind is passed over.
+        expect(sizedToShip(turret, ship, ship[0]!)).toMatchObject({ length: 3, width: 1 });
     });
 
     it("keeps the usual size of what is sized for the craft it takes", () => {
