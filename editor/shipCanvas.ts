@@ -14,7 +14,7 @@ import {
     type ShipDesign,
     isHullGun,
 } from "../sim/index.js";
-import { HULL_SNAP_PIXELS, hullSpot, movedTo } from "./hullSnap.js";
+import { HULL_SNAP_PIXELS, hullSpot, movedTo, snapsToHull } from "./hullSnap.js";
 import { ARCS_KEY, draw, nextArcs, type Arcs } from "../render/canvas2d.js";
 import { sidesOf, withSides } from "../render/teams.js";
 import { BUILDER_LIGHT } from "../render/light.js";
@@ -138,6 +138,8 @@ export interface ShipCanvas {
     visible(): { x: number; y: number; width: number; height: number };
     /** The point in the ship's frame under a point on the page, or null off the canvas. */
     pointAt(clientX: number, clientY: number): { x: number; y: number } | null;
+    /** Whether a drag of `spec` snaps onto the hull at this zoom, rather than on the grid. */
+    snapsToHull(spec: ModuleSpec): boolean;
     /** The ship or the selection changed outside: draw it, and show what is selected working. */
     changed(): void;
     /** Frame the ship at once, at the next draw. */
@@ -585,6 +587,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
                     refitBuilt: showRefit ? (doc.refit?.built ?? []) : [],
                     refitDown: showRefit ? (doc.refit?.takenDown ?? []) : [],
                     handles: currentHandles(),
+                    hullSnap: hullHeld() !== null,
                     envelope: envelope(),
                     envelopeBearing: thrustBearing,
                     envelopeReach: thrustReach,
@@ -930,11 +933,6 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             return;
         }
         const spec = doc.view.modules[doc.selectedLoose()[0] ?? -1];
-        if (grabbed >= 0 && spec !== undefined && handles[grabbed]!.kind === "move") {
-            hooks.gestureEnded();
-            drag = moduleDrag(world.x, world.y, doc.selectedLoose()[0]!, false, false);
-            return;
-        }
         if (grabbed >= 0 && spec !== undefined) {
             hooks.gestureEnded();
             const kind = handles[grabbed]!.kind;
@@ -971,19 +969,28 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         const drill = doc.covers(hit);
         if (!drill) doc.selectAt(hit, doc.resolveClick(hit));
         hooks.gestureEnded();
-        drag = moduleDrag(world.x, world.y, hit, drill, true);
+        drag = moduleDrag(world.x, world.y, hit, drill);
         changed();
+    };
+
+    const hullAtZoom = (spec: ModuleSpec): boolean => snapsToHull(spec, camera.scale, Math.min(canvas.width, roomPx()));
+
+    /** The selected module a drag would snap onto the hull, or null where it would go on the grid. */
+    const hullHeld = (): number | null => {
+        const loose = doc.selectedLoose();
+        const spec = doc.view.modules[loose[0] ?? -1];
+        if (spec === undefined || doc.selections.length !== 1 || doc.selectedAssemblyPath() !== null) return null;
+        return hullAtZoom(spec) ? loose[0]! : null;
     };
 
     /**
      * A drag of whatever is selected, from a press at `x, y` on drawn module
-     * `hit`. A single module goes onto the hull where `onHull` asks for it;
-     * anything else, and a module dragged by its square, goes on the grid.
+     * `hit`. A single module goes onto the hull unless zoomed in close on it;
+     * anything else goes on the grid.
      */
-    const moduleDrag = (x: number, y: number, hit: number, drill: boolean, onHull: boolean): Drag => {
-        const loose = doc.selectedLoose();
-        const single = onHull && doc.selections.length === 1 && doc.selectedAssemblyPath() === null && loose.length > 0;
-        const grabbed = single ? (loose.includes(hit) ? hit : loose[0]!) : -1;
+    const moduleDrag = (x: number, y: number, hit: number, drill: boolean): Drag => {
+        const held = hullHeld();
+        const grabbed = held === null ? -1 : doc.selectedLoose().includes(hit) ? hit : held;
         const spec = doc.view.modules[grabbed];
         const origin = doc.view.origins[grabbed];
         const mid = spec === undefined ? null : blockCentre(spec);
@@ -1218,6 +1225,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         snapMetres,
         envelope,
         visible: () => ({ x: camera.x, y: camera.y, width: canvas.width / camera.scale, height: canvas.height / camera.scale }),
+        snapsToHull: hullAtZoom,
         pointAt: (clientX: number, clientY: number) => {
             const box = canvas.getBoundingClientRect();
             if (clientX < box.left || clientX > box.right || clientY < box.top || clientY > box.bottom) return null;

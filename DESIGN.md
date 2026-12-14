@@ -91,8 +91,8 @@ inside any one file is not contiguous.
   warhead) to go on by its back, facing out, and anything else as little as it takes for one of its sides to
   lie flat against the face; and on a snapping grid a tenth of the grid drawn
   on screen — so the step follows the zoom, from tens of metres on a Star Destroyer down to centimetres on a
-  drone — for a selection of several, an assembly, a module out of reach of the hull, and a module dragged by
-  the square with arrows in its middle, drawn once it is big enough on screen to hold one — sized by dragging a corner
+  drone — for a selection of several, an assembly, a module out of reach of the hull, and a module zoomed in on
+  until its narrower side fills a quarter of the view, the corner saying which a drag will do — sized by dragging a corner
   or an edge with the opposite one held still, or with Shift held about its middle; a module whose middle
   is on the centre line, square to it, is sized about the line across it without Shift, so it stays on it, unless Ctrl holds the opposite side still — carrying whatever sits against the moving face along with it,
   unless Ctrl is held — and turned by dragging a knob beyond the bow, while two touching modules selected

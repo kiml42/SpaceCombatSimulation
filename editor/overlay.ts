@@ -187,6 +187,8 @@ export interface OverlayView {
      * exactly what is drawn: one set of handles, used twice.
      */
     handles: readonly Handle[];
+    /** Whether dragging the selection snaps it onto the hull rather than on the grid. */
+    hullSnap?: boolean;
     /**
      * The manoeuvring envelopes, or null when there is no design to have any.
      *
@@ -373,7 +375,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, view: OverlayView, ca
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     // The rosettes and the caption are laid out in the canvas above what covers its foot.
     const roomPx = heightPx - (view.bottomInsetPx ?? 0);
-    drawGridCaption(ctx, camera, roomPx);
+    drawGridCaption(ctx, camera, roomPx, view.hullSnap === true);
     const thrust = (): void => {
         if (view.envelope !== null) {
             drawEnvelope(ctx, view, view.envelope, widthPx, roomPx, view.envelopeBearing ?? null, view.envelopeExpanded === true);
@@ -541,11 +543,15 @@ function drawAttack(
  * footer cannot hold it: text that changes length there rewraps and resizes
  * the canvas under the ship.
  */
-function drawGridCaption(ctx: CanvasRenderingContext2D, camera: Camera, heightPx: number): void {
+function drawGridCaption(ctx: CanvasRenderingContext2D, camera: Camera, heightPx: number, hull: boolean): void {
     ctx.fillStyle = ENVELOPE_LABEL;
     ctx.font = "11px ui-monospace, monospace";
     ctx.textAlign = "left";
-    ctx.fillText(`snaps to ${describeStep(snapStep(camera.scale))}`, ENVELOPE_MARGIN_PX, heightPx - ENVELOPE_MARGIN_PX);
+    ctx.fillText(
+        hull ? "snaps to the hull: zoom in to place by hand" : `snaps to ${describeStep(snapStep(camera.scale))}`,
+        ENVELOPE_MARGIN_PX,
+        heightPx - ENVELOPE_MARGIN_PX,
+    );
 }
 
 /** What a refit from the design as opened would build, tinted, and what it would take down, outlined. */
@@ -760,10 +766,6 @@ function drawHandles(ctx: CanvasRenderingContext2D, view: OverlayView, camera: C
             ctx.translate(handle.x, handle.y);
             ctx.rotate(handle.angle ?? 0);
             ctx.rect(-radius * 1.2, -radius * 1.2, radius * 2.4, radius * 2.4);
-        } else if (handle.kind === "move") {
-            drawMoveHandle(ctx, handle.x, handle.y, spec?.angle ?? 0, radius, lineWidth);
-            ctx.restore();
-            continue;
         } else if (handle.kind === "size" && (handle.along === 0 || handle.across === 0)) {
             const half = radius * 0.8;
             ctx.translate(handle.x, handle.y);
@@ -781,32 +783,6 @@ function drawHandles(ctx: CanvasRenderingContext2D, view: OverlayView, camera: C
         ctx.stroke();
         ctx.restore();
     }
-}
-
-/** A square with an arrow out of each side: drags the module on the grid. */
-function drawMoveHandle(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number, radius: number, lineWidth: number): void {
-    const half = radius * 1.6;
-    ctx.translate(x, y);
-    ctx.rotate(angle);
-    ctx.beginPath();
-    ctx.rect(-half, -half, half * 2, half * 2);
-    ctx.fillStyle = HANDLE_FILL;
-    ctx.fill();
-    ctx.strokeStyle = HANDLE_EDGE;
-    ctx.lineWidth = lineWidth;
-    ctx.stroke();
-    ctx.beginPath();
-    const tip = half * 0.8;
-    const base = half * 0.3;
-    for (let k = 0; k < 4; k++) {
-        ctx.moveTo(tip, 0);
-        ctx.lineTo(base, -base);
-        ctx.lineTo(base, base);
-        ctx.closePath();
-        ctx.rotate(TAU / 4);
-    }
-    ctx.fillStyle = HANDLE_EDGE;
-    ctx.fill();
 }
 
 /**

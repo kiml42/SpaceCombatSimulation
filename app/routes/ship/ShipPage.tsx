@@ -496,7 +496,7 @@ export function ShipPage() {
                     HULL_SNAP_PIXELS / scale,
                     SNAP_WITHIN_PIXELS / scale,
                     editing.snapMetres(),
-                    event.altKey,
+                    event.altKey || !engine.snapsToHull(arrived.spec),
                 );
                 if (shown) doc.amend(next);
                 else doc.apply(next);

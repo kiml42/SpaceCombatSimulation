@@ -46,6 +46,18 @@ const FACES_OUT: ReadonlySet<ModuleKind> = new Set<ModuleKind>([
     "slipway",
 ]);
 
+/**
+ * The share of the view's narrower side a module must fill across its own
+ * narrower side before a drag moves it on the grid rather than onto the hull:
+ * zoomed in that close, it is being laid out by hand.
+ */
+export const GRID_FROM_VIEW = 0.25;
+
+/** Whether a drag of `spec`, at `scale` pixels a metre in a view `viewPx` across its narrower side, snaps onto the hull. */
+export function snapsToHull(spec: ModuleSpec, scale: number, viewPx: number): boolean {
+    return Math.min(spec.length, spec.width) * scale < GRID_FROM_VIEW * viewPx;
+}
+
 /** Whether a kind goes onto the hull by its back, facing out. */
 export function facesOut(kind: ModuleKind): boolean {
     return FACES_OUT.has(kind);

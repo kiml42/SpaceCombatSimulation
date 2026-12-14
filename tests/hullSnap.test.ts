@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { math, modulesOverlap, type ModuleSpec } from "../sim/index.js";
-import { hullSpot } from "../editor/hullSnap.js";
+import { hullSpot, snapsToHull } from "../editor/hullSnap.js";
 
 const { PI } = math;
 
@@ -152,5 +152,15 @@ describe("a face partly blocked", () => {
         expect(spot).not.toBeNull();
         const placed = { ...engine, ...spot! };
         for (const other of corvette) expect(modulesOverlap(placed, other)).toBe(false);
+    });
+});
+
+describe("which a drag snaps to", () => {
+    const box: ModuleSpec = { kind: "structure", x: 0, y: 0, length: 4, width: 2 };
+    it("is the hull, until zoomed in so close the module fills a quarter of the view", () => {
+        // Two metres across its narrower side, in an 800 pixel view.
+        expect(snapsToHull(box, 20, 800)).toBe(true);
+        expect(snapsToHull(box, 99, 800)).toBe(true);
+        expect(snapsToHull(box, 100, 800)).toBe(false);
     });
 });
