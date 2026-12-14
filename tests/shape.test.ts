@@ -281,7 +281,7 @@ describe("the bounding box a triangle keeps filled in", () => {
 describe("shaping a module in the editor", () => {
     const shaped = shapeModule(plate({ x: 10, y: 0 }), wedge(4, 4))!;
 
-    it("offers a handle on each corner and the knob, and no faces to size by", () => {
+    it("offers a handle on each corner and the turn arrow, and no faces to size by", () => {
         const handles = handlesFor(shaped, 10);
         expect(handles.filter((h) => h.kind === "vertex")).toHaveLength(3);
         expect(handles.filter((h) => h.kind === "size")).toHaveLength(0);

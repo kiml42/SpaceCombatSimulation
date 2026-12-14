@@ -96,7 +96,7 @@ inside any one file is not contiguous.
   until its narrower side fills a quarter of the view, the corner saying which a drag will do — sized by dragging a corner
   or an edge with the opposite one held still, or with Shift held about its middle; a module whose middle
   is on the centre line, square to it, is sized about the line across it without Shift, so it stays on it, unless Ctrl holds the opposite side still — carrying whatever sits against the moving face along with it,
-  unless Ctrl is held — and turned by dragging a knob beyond the bow, while two touching modules selected
+  unless Ctrl is held — and turned by dragging the turn arrow (a curved arrow with a head at each end) beyond the bow, while two touching modules selected
   together get a bar on their shared face that grows one as it shrinks the other, and an engine or hull gun
   gets the same bar across the end of its bell or barrel, which sets how far that reaches without touching the
   block; a tick box turns a piece of
@@ -115,13 +115,13 @@ inside any one file is not contiguous.
   and deletion belonging to the copy and everything else to all of them; several modules or assemblies can be
   picked at once and made into an assembly, nesting any assemblies among them, or added to the last assembly
   picked — never into itself — a module added with an assembly selected going into it at
-  its origin, and one selected alone turned by a knob of its own about that origin, and an assembly is then
+  its origin, and one selected alone turned by a turn arrow of its own about that origin, and an assembly is then
   placed again and reflected
   to build a symmetrical ship out of one side and a mirror of it — in one step with Mirror, which places the
   reflection across the frame it sits in, and on a module makes it a shared part with a reflected copy — and clicked, dragged
   and added to as one thing, carries a name of its own, and is placed in a row or round
   an arc by a count and a step rather than by placing it again and again, the step set by a square and a
-  knob on the row's second copy, which move and turn it;
+  turn arrow on the row's second copy, which move and turn it;
   every problem with the layout is listed rather than enforced — including a module
   that is attached to nothing, which a ship is checked for by tracing every module back
   to the first one through what it touches — and each module a problem names is drawn
@@ -1581,7 +1581,10 @@ inside any one file is not contiguous.
   time (`scenarios/decision.ts`, `standings`): what put each of the losing side's ships out of the fight —
   its core out, its guns wrecked, out of ammunition, fuel to reload or charge, and whether its engines were
   dry or wrecked — or how long each had gone without firing and how far off the nearest enemy was, and what
-  the winners still had;
+  the winners still had. A round lost also names the one design fault most likely to have lost it, with
+  something to try (`skirmish/lossDiagnosis.ts`): a fleet with nothing to shoot, a ship that could not move
+  holding its heading, a gun its own ship blocks, or a budget mostly unspent against a heavier enemy, from
+  the designs as compiled, the budget and the shots fired;
   and go
   to the fleet editor, which shows the budget, and back between tries. A ship of a fleet opens in the ship
   editor from the fleet editor's _Edit_ and goes back to the fleet, skirmish and all. A round won, the
