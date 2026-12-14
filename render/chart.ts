@@ -20,7 +20,12 @@ export interface Series {
      * quantity sharing the chart. Its gridlines are the left scale's, relabelled.
      */
     readonly right?: boolean;
+    /** An amount drawn down from 0: its values are positive, as the legend reads them, and plotted below. */
+    readonly downwards?: boolean;
 }
+
+/** Where a series' value is plotted: below 0 for one drawn downwards. */
+const plotted = (line: Series, value: number): number => (line.downwards === true ? -value : value);
 
 const BACKGROUND = "#0d1219";
 const AXIS = "#243044";
@@ -117,8 +122,9 @@ export function drawChart(
     let rightHigh = -Infinity;
     for (const line of series) {
         count = Math.max(count, line.values.length);
-        for (const value of line.values) {
-            if (!Number.isFinite(value)) continue;
+        for (const raw of line.values) {
+            if (!Number.isFinite(raw)) continue;
+            const value = plotted(line, raw);
             if (line.right === true) {
                 rightLow = Math.min(rightLow, value);
                 rightHigh = Math.max(rightHigh, value);
@@ -226,8 +232,8 @@ export function drawChart(
                 down = true;
                 continue;
             }
-            if (down) ctx.moveTo(atX(i), atY(value));
-            else ctx.lineTo(atX(i), atY(value));
+            if (down) ctx.moveTo(atX(i), atY(plotted(line, value)));
+            else ctx.lineTo(atX(i), atY(plotted(line, value)));
             down = false;
         }
         ctx.stroke();
@@ -242,7 +248,7 @@ export function drawChart(
             if (value === undefined || !Number.isFinite(value)) continue;
             ctx.fillStyle = line.colour;
             ctx.beginPath();
-            ctx.arc(atX(marks.hover), (line.right === true ? atRight : atLeft)(value), 2.5, 0, Math.PI * 2);
+            ctx.arc(atX(marks.hover), (line.right === true ? atRight : atLeft)(plotted(line, value)), 2.5, 0, Math.PI * 2);
             ctx.fill();
         }
     }

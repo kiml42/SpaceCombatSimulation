@@ -436,7 +436,7 @@ describe("the evolution route in a browser", () => {
         // Well inside the plot, whose left edge is the y-axis labels' width in.
         await page.mouse.move(box.x + box.width * 0.85, box.y + box.height / 2);
         await page.waitForFunction(() => document.getElementById("chartTip")?.hidden === false);
-        expect(await page.textContent("#chartTip")).toMatch(/^generation \d+$/);
+        expect(await page.textContent("#chartTip")).toMatch(/^generation \d+, over a match where nothing happened$/);
         // The legend gains a reading per line while a generation is under it.
         expect(await page.$$eval("#legend b", (all) => all.length)).toBeGreaterThan(0);
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { indexAt, xOf, type ChartLayout } from "../render/chart.js";
+import { drawChart, indexAt, xOf, type ChartLayout, type Series } from "../render/chart.js";
 
 /**
  * Reading a pointer back off the chart.
@@ -52,5 +52,28 @@ describe("pointing at the chart", () => {
         const lone: ChartLayout = { ...PLOT, count: 1 };
         expect(xOf(lone, 0)).toEqual(246);
         expect(indexAt(lone, 100)).toEqual(0);
+    });
+});
+
+/** Where each series' dot on the hovered point lands, from a context that only records. */
+function dotHeights(series: readonly Series[]): number[] {
+    const heights: number[] = [];
+    const ctx = new Proxy({} as Record<string | symbol, unknown>, {
+        get: (_, name) => (name === "arc" ? (_x: number, y: number) => heights.push(y) : () => {}),
+        set: () => true,
+    }) as unknown as CanvasRenderingContext2D;
+    drawChart(ctx, series, 400, 200, 1, { hover: 0 });
+    return heights;
+}
+
+describe("a series drawn downwards", () => {
+    it("is plotted as far below 0 as the same amount is above it", () => {
+        const [up, zero, down] = dotHeights([
+            { name: "up", colour: "#fff", values: [0.5] },
+            { name: "zero", colour: "#fff", values: [0] },
+            { name: "down", colour: "#fff", values: [0.5], downwards: true },
+        ]);
+        expect(down! - zero!).toBeCloseTo(zero! - up!);
+        expect(down!).toBeGreaterThan(zero!);
     });
 });
