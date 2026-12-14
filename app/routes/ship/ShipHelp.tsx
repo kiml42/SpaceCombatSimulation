@@ -14,17 +14,27 @@ export interface ShipHelpProps {
     readonly open: boolean;
     readonly onClose: () => void;
     readonly onTutorial: () => void;
+    /** Offered with a ship already begun: the tutorial on it, from the first step it hasn't done. */
+    readonly onTutorialHere?: () => void;
 }
 
 /** The way into the tutorial, which shows the editor as it goes: it starts by itself on a first ship from nothing. */
-export function ShipHelp({ open, onClose, onTutorial }: ShipHelpProps) {
+export function ShipHelp({ open, onClose, onTutorial, onTutorialHere }: ShipHelpProps) {
     return (
         <HelpDialog
             id="shipHelp"
             title={SHIP_HELP_LABEL}
             open={open}
             onClose={onClose}
-            tutorial={{ label: "Start the tutorial", onStart: onTutorial }}
+            tutorial={
+                onTutorialHere === undefined
+                    ? { label: "Start the tutorial", onStart: onTutorial }
+                    : {
+                          label: "Start on a new ship",
+                          onStart: onTutorial,
+                          alternative: { label: "Carry on with this ship", onStart: onTutorialHere },
+                      }
+            }
         >
             <p>This is where you design ships. The tutorial builds a first one with you, one step at a time.</p>
         </HelpDialog>

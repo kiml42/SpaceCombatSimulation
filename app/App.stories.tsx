@@ -175,7 +175,7 @@ export const ShipTutorial: Story = {
     args: { path: "/ship" },
     play: async ({ canvas }) => {
         const help = await canvas.findByRole("dialog", { name: "Designing a ship" });
-        await userEvent.click(within(help).getByRole("button", { name: "Start the tutorial" }));
+        await userEvent.click(within(help).getByRole("button", { name: /^Start (the tutorial|on a new ship)$/ }));
         const step = await canvas.findByRole("dialog", { name: "Add a core" });
         await expect(step).toHaveTextContent("Step 1 of 9");
         await expect(canvas.getByRole("combobox", { name: "Ship" })).toHaveDisplayValue(/^New ship/);
