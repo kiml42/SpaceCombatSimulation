@@ -66,6 +66,7 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 | **where guns point** | Each gun's arc: a grey fan round it over every bearing its mount can turn it to (its **firing arc**), red-orange where it **may not fire** because its own ship is in the way | firing (as a setting), masked |
 | **where guns fire** | Where guns point, and with it a wedge from each gun, weapon engine and warhead out to its reach where it will fire (yellow when it **will fire**, grey **not yet**, red where it **would hit itself**), the orange band of ranges the ship's doctrine **closes to**, and dashed teal lines on the **bearings it fights on**, where it turns its target to | trigger, trigger arcs, attack bearings |
 | **armour** | A ship's structure, as what the skirmish says its enemy changed speaks of it: how much it carries, and whether it moved towards the bow or the stern | plating, hull |
+| **a match where nothing happened** | What the Evolution score chart measures from, 0 on every line: nobody hurt, nothing taken and no ground gained. **Hull lost** and **function lost** are hull and function kept counted from there, drawn below 0 | baseline, untouched score |
 
 ## How to write them
 

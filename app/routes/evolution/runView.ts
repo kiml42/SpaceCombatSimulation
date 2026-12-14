@@ -1,5 +1,5 @@
 import type { CoevolutionConfig } from "~/evolution/coevolution";
-import type { Entrant } from "~/evolution/match";
+import { DEFAULT_MATCH, type Entrant } from "~/evolution/match";
 import type { RecordedRun } from "~/evolution/recorded";
 import {
     entrantOf,
@@ -327,20 +327,28 @@ export function champions(run: AnyRun | null): { entrant: Entrant; id: number }[
     });
 }
 
+/** What the score chart and its tooltip say the score is measured from: 0 on every line. */
+export const SCORE_ZERO = "over a match where nothing happened";
+
 /**
- * What the score chart plots: the run's best and mean and the parts of the mean, and the yardstick over them,
- * each as the combatants' table scores it, so the chart and the table give the same number for the same thing.
+ * What the score chart plots: the run's best and mean and the parts of the mean, and the yardstick over them.
+ *
+ * On every line 0 is a match where nothing happened, so the totals are less what an untouched ship scores, and
+ * hull and function kept, 1 for an untouched ship, are drawn as what was lost, a positive amount drawn down from 0.
+ * The other parts are as the table gives them, since nothing happening scores 0 for them already.
  */
 export function scoreSeries(run: AnyRun | null, yardstick: readonly YardstickPoint[] | undefined): Series[] {
     const series: Series[] = [];
     const closed = run === null ? [] : run.generations;
+    const weights = { ...DEFAULT_MATCH.weights, ...run?.config.match.weights };
+    const untouched = weights.survival + weights.functional;
     if (closed.length > 0) {
         const of = (read: (g: GenerationRecord) => number): number[] => closed.map(read);
         series.push(
-            { name: "best", colour: "#e6edf5", values: of((g) => g.bestFitness) },
-            { name: "mean", colour: "#7fa8e0", values: of((g) => g.meanFitness) },
-            { name: "hull kept", colour: "#7fd6a0", values: of((g) => g.mean.survival), dashed: true },
-            { name: "function kept", colour: "#b48ee0", values: of((g) => g.mean.functional), dashed: true },
+            { name: "best", colour: "#e6edf5", values: of((g) => g.bestFitness - untouched) },
+            { name: "mean", colour: "#7fa8e0", values: of((g) => g.meanFitness - untouched) },
+            { name: "hull lost", colour: "#7fd6a0", values: of((g) => 1 - g.mean.survival), dashed: true, downwards: true },
+            { name: "function lost", colour: "#b48ee0", values: of((g) => 1 - g.mean.functional), dashed: true, downwards: true },
             { name: "damage done", colour: "#e0655f", values: of((g) => g.mean.damage), dashed: true },
             { name: "function taken", colour: "#e08ec0", values: of((g) => g.mean.disabling), dashed: true },
             { name: "ground gained", colour: "#e9c05f", values: of((g) => g.mean.race), dashed: true },
@@ -350,7 +358,7 @@ export function scoreSeries(run: AnyRun | null, yardstick: readonly YardstickPoi
     // means the same thing at both ends of the chart, and the others are not.
     if (yardstick !== undefined && yardstick.length > 0) {
         const scores: number[] = [];
-        for (const point of yardstick) scores[point.generation] = point.mean;
+        for (const point of yardstick) scores[point.generation] = point.mean - untouched;
         series.push({ name: "vs. yardstick", colour: "#5bd6d6", values: scores });
     }
     return series;

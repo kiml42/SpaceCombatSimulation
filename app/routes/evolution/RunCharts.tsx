@@ -2,6 +2,7 @@ import { styled } from "@linaria/react";
 import { useEffect, useRef, useState } from "react";
 import { drawChart, indexAt, xOf, type ChartLayout, type Series } from "~/render/chart";
 import { DOCTRINE_NUMBERS } from "~/evolution/run";
+import { SCORE_ZERO } from "./runView";
 
 const NO_LAYOUT: ChartLayout = { x: 0, y: 0, width: 0, height: 0, count: 0 };
 
@@ -189,8 +190,8 @@ function Legend({ id, series, hover, digits, unit, rightDigits = digits, rightUn
 const SCORE_KEY: readonly Series[] = [
     { name: "best", colour: "#e6edf5", values: [] },
     { name: "mean", colour: "#7fa8e0", values: [] },
-    { name: "hull kept", colour: "#7fd6a0", values: [] },
-    { name: "function kept", colour: "#b48ee0", values: [] },
+    { name: "hull lost", colour: "#7fd6a0", values: [] },
+    { name: "function lost", colour: "#b48ee0", values: [] },
     { name: "damage done", colour: "#e0655f", values: [] },
     { name: "function taken", colour: "#e08ec0", values: [] },
     { name: "ground gained", colour: "#e9c05f", values: [] },
@@ -230,7 +231,7 @@ export function RunCharts({ score, showScore, size, metric, onMetric, doctrineLa
                     id="chartMetric"
                     value={scored ? "score" : metric}
                     onChange={(event) => onMetric(event.target.value)}
-                    title="What the chart shows over the generations. The score: each generation's best and mean, and the mean of each part, as the table of combatants scores them. How far apart the scores are: the middle half and best to worst on the left, how many tied on the right. Narrow, or many tied, and selection can hardly tell the designs apart."
+                    title="What the chart shows over the generations. The score: each generation's best and mean and the mean of each part, 0 where nothing happened: nobody hurt, nothing taken and no ground gained. Hull and function lost are drawn down from 0. How far apart the scores are: the middle half and best to worst on the left, how many tied on the right. Narrow, or many tied, and selection can hardly tell the designs apart."
                 >
                     {showScore && <option value="score">score</option>}
                     <option value="mass">size: mass and ships</option>
@@ -244,8 +245,18 @@ export function RunCharts({ score, showScore, size, metric, onMetric, doctrineLa
                         ))}
                     </optgroup>
                 </select>
+                {scored && <span id="chartZero"> {SCORE_ZERO}</span>}
             </Metric>
-            <Chart id="chart" series={series} height={170} hover={hover} picked={picked} onHover={setHover} onSeek={onSeek} tip={label} />
+            <Chart
+                id="chart"
+                series={series}
+                height={170}
+                hover={hover}
+                picked={picked}
+                onHover={setHover}
+                onSeek={onSeek}
+                tip={scored ? (at) => `${label(at)}, ${SCORE_ZERO}` : label}
+            />
             {scored ? (
                 <Legend id="legend" series={score.length > 0 ? score : SCORE_KEY} hover={hover} digits={3} unit="" />
             ) : (
