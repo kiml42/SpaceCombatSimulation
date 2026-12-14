@@ -194,6 +194,9 @@ export const WHOLE = new Set(["cardAfter", "mutants", "seeds", "stretchAfter", "
 /** Every box of the setup screen: the skirmish's, the mutation odds and the map, each with its ±. */
 export const SETUP_FIELDS: readonly SettingField[] = [...SKIRMISH_FIELDS, ...MUTATION_FIELDS, ...rangedMapFields()];
 
+/** The stock ships box, among the boxes' texts: "on" where ticked. */
+export const STOCK_SHIPS = "stockShips";
+
 /** The boxes' text for some settings. */
 export function settingsTexts(settings: SkirmishSettings): Record<string, string> {
     const out: Record<string, string> = {};
@@ -203,6 +206,7 @@ export function settingsTexts(settings: SkirmishSettings): Record<string, string
         out[`map${key}`] = String(settings.map?.[key] ?? DEFAULT_MAP[key]);
         out[`mapRange${key}`] = String(settings.mapSpread[key] ?? 0);
     }
+    out[STOCK_SHIPS] = settings.stockShips ? "on" : "";
     return out;
 }
 
@@ -220,5 +224,12 @@ export function readSettings(texts: Readonly<Record<string, string>>): SkirmishS
         const spread = Number(texts[`mapRange${key}`] ?? 0);
         if (Number.isFinite(spread) && spread > 0) mapSpread[key] = spread;
     }
-    return { ...DEFAULT_SKIRMISH_SETTINGS, ...out, breeding, map: writeMap(map) ?? {}, mapSpread: mapSpread as MapSettings };
+    return {
+        ...DEFAULT_SKIRMISH_SETTINGS,
+        ...out,
+        breeding,
+        map: writeMap(map) ?? {},
+        mapSpread: mapSpread as MapSettings,
+        stockShips: texts[STOCK_SHIPS] === "on",
+    };
 }

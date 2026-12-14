@@ -77,9 +77,16 @@ inside any one file is not contiguous.
   speed and arc. A module is added at the layout's origin while that is on screen and in the middle of
   the view when it is not, at its usual size unless the zoom would make that a speck or fill the view,
   when it arrives an eighth of the view across. Modules are
-  clicked to select, dragged to move on a snapping grid a tenth of the grid drawn on screen —
-  so the step follows the zoom, from tens of metres on a Star Destroyer down to centimetres on a
-  drone — sized by dragging a corner
+  clicked to select, dragged to move — a single module **onto the hull** (`editor/hullSnap.ts`), against the
+  nearest face of what can be welded to that takes it without an overlap, sliding along that face to where the
+  pointer holds it and lining up with either end, the middle, or a neighbour standing on the face, so it goes
+  into a corner against two sides; it keeps the way it faces wherever a side of it lies flat there and it fits,
+  and otherwise turns — anything with a facing (an engine, a gun or turret, a claw, a port, a slipway, a
+  warhead) to go on by its back, facing out, and anything else as little as it takes for one of its sides to
+  lie flat against the face; and on a snapping grid a tenth of the grid drawn
+  on screen — so the step follows the zoom, from tens of metres on a Star Destroyer down to centimetres on a
+  drone — for a selection of several, an assembly, a module out of reach of the hull, and a module zoomed in on
+  until its narrower side fills a quarter of the view, the corner saying which a drag will do — sized by dragging a corner
   or an edge with the opposite one held still, or with Shift held about its middle; a module whose middle
   is on the centre line, square to it, is sized about the line across it without Shift, so it stays on it, unless Ctrl holds the opposite side still — carrying whatever sits against the moving face along with it,
   unless Ctrl is held — and turned by dragging a knob beyond the bow, while two touching modules selected
@@ -1629,7 +1636,11 @@ inside any one file is not contiguous.
   three simple cards and keeps the one for the limit its best fleet uses most of. **Earning a hand also unlocks _Evolve my doctrine_ for the rest of the round** (`evolution/tune.ts`, SCS-164): the player's fleet is bred against the enemy as it stands, its doctrine and load-out alone, in the answer's workers, until a version wins the round, or until _Stop_ offers the best so far; what it found is offered with each number it changed, to use or not, and with the round fought once with the fleet as it was and once with what it found, the player's fleet first as the round sets it: who won, when, and how much of each side was left, and so how much longer the player lasted, or how much more of the enemy they destroyed, where it still loses. Its changes are listed with the clearest trends first: each generation, every version bred is set against the one it was bred from, and a number whose moves one way went with doing better, past what chance would give, is listed first with that trend beside it. Then it measures which changes matter: the round is fought with them all undone, and each group that makes a difference split in two and fought again, down to single changes; those that matter are listed with how the round went without each, the rest folded away as making no difference. All of it but the button that starts it is in a dialog over the page, from the search starting till its offer is used or turned down, as nothing else there is to be touched meanwhile; while it runs, the dialog lists what the best version so far changes. **A skirmish has a tech
   tree** (`skirmish/techTree.ts`): the player starts with the module kinds chosen in its setup (Structure,
   Tank, Core, Engine and Hull gun unless changed), a hand can deal an unlock card for any kind whose prerequisites they
-  have, the ship editor offers only what is unlocked, and a fleet built of a locked kind cannot fight. The
+  have, the ship editor offers only what is unlocked, and a fleet built of a locked kind cannot fight. **The
+  fleet editor offers a skirmish only the player's own ships unless its setup ticks _Stock ships_** (SCS-241;
+  a skirmish saved before the setting has them); a ship it offers that the player cannot field yet, for a
+  module not unlocked or more cores than a ship may have, is listed greyed out as locked with why, rather
+  than added and the fight refused. Its cost is left to the budget, as a fleet can be cut to fit. The
   enemy has what its first fleet was built of and whatever the player unlocks, and is bred only with those;
   a skirmish saved before the tree locks nothing. A card is drawn by
   `host/cardFace.ts`, one face in ems at any size, bordered in the colour of the cost it adds to

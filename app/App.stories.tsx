@@ -6,7 +6,8 @@ import { SkirmishProvider } from "~/features/skirmish/SkirmishProvider";
 import { StorageProvider } from "~/features/storage/StorageProvider";
 import { BLUEPRINTS, CORVETTE } from "~/scenarios/blueprints";
 import { newSkirmish, serialiseSkirmish, SKIRMISH_STORAGE_KEY } from "~/scenarios/skirmish";
-import { serialiseBlueprint, shipFleet } from "~/sim/index";
+import { openShipRoute } from "~/editor/handoff";
+import { parseBlueprint, serialiseBlueprint, shipFleet } from "~/sim/index";
 import { EvolutionProvider } from "./routes/evolution/EvolutionProvider";
 import { ROUTES } from "./routes";
 
@@ -35,6 +36,10 @@ type Story = StoryObj<typeof meta>;
 export const Start: Story = {
     args: { path: "/" },
     play: async ({ canvas }) => {
+        // A first visit is welcomed, once.
+        const welcome = await canvas.findByRole("dialog", { name: "Welcome" });
+        await userEvent.click(within(welcome).getByRole("button", { name: "Got it" }));
+        await expect(canvas.queryByRole("dialog")).toBeNull();
         // The menu is the way out, with no bar over it.
         await expect(canvas.queryByRole("navigation", { name: "Main" })).toBeNull();
         await expect(canvas.getByRole("link", { name: "Library" })).toHaveAttribute("href", "#/library");
@@ -170,22 +175,64 @@ export const ShipTutorial: Story = {
     args: { path: "/ship" },
     play: async ({ canvas }) => {
         const help = await canvas.findByRole("dialog", { name: "Designing a ship" });
-        await userEvent.click(within(help).getByRole("button", { name: "Start the tutorial" }));
+        await userEvent.click(within(help).getByRole("button", { name: /^Start (the tutorial|on a new ship)$/ }));
         const step = await canvas.findByRole("dialog", { name: "Add a core" });
-        await expect(step).toHaveTextContent("Step 1 of 6");
+        await expect(step).toHaveTextContent("Step 1 of 9");
         await expect(canvas.getByRole("combobox", { name: "Ship" })).toHaveDisplayValue(/^New ship/);
         await userEvent.click(canvas.getByRole("button", { name: "Core" }));
         // Ticked off, and waiting for Next rather than moving on.
         await expect(canvas.getByRole("checkbox", { name: "It has a core" })).toBeChecked();
         await userEvent.click(within(step).getByRole("button", { name: "Next" }));
-        await expect(await canvas.findByRole("dialog", { name: "Add an engine" })).toHaveTextContent("Step 2 of 6");
+        await expect(await canvas.findByRole("dialog", { name: "Add an engine" })).toHaveTextContent("Step 2 of 9");
         await userEvent.click(canvas.getByRole("button", { name: "End" }));
         await expect(canvas.queryByRole("dialog", { name: "Add an engine" })).toBeNull();
     },
 };
 
-/** The setup screen and the fleet editor, their help already seen. */
-const SEEN_HELP = { "scs2d.help.skirmish": "seen", "scs2d.help.fleet": "seen", "scs2d.help.ship": "seen" };
+/** A first ship from nothing, from a skirmish's fleet: straight into the tutorial, with no help to read first. */
+export const FirstShipTutorial: Story = {
+    args: { path: "/skirmish", saved: { "scs2d.help.skirmish": "seen", "scs2d.help.fleet": "seen" } },
+    play: async ({ canvas }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Start: build your fleet" }));
+        await userEvent.click(await canvas.findByRole("button", { name: "Add new ship" }));
+        // A skirmish adds its budget steps to the nine.
+        await expect(await canvas.findByRole("dialog", { name: "Add a core" })).toHaveTextContent("Step 1 of 13");
+        await expect(canvas.queryByRole("dialog", { name: "Designing a ship" })).toBeNull();
+    },
+};
+
+/** An engine out on a boom, past the core's dashed circle: what reach is, once, the first time. */
+const FAR_ENGINE = parseBlueprint({
+    formatVersion: 2,
+    name: "Far engine",
+    modules: [
+        { kind: "core", x: 0, y: 0, length: 3, width: 3 },
+        { kind: "structure", x: -21.5, y: 0, length: 40, width: 2 },
+        { kind: "engine", x: -41.5, y: 0, angle: 180, length: 1.5, width: 2 },
+    ],
+});
+
+export const ReachTip: Story = {
+    args: {
+        path: openShipRoute("My ships/Far engine"),
+        saved: { "scs2d.help.ship": "seen", "scs2d.ship.My ships/Far engine": JSON.stringify(serialiseBlueprint(FAR_ENGINE)) },
+    },
+    play: async ({ canvas }) => {
+        const tip = await canvas.findByRole("dialog", { name: "Out of the core's reach" });
+        await expect(tip).not.toHaveTextContent(/Step \d/);
+        await userEvent.click(within(tip).getByRole("button", { name: "Got it" }));
+        await expect(canvas.queryByRole("dialog", { name: "Out of the core's reach" })).toBeNull();
+    },
+};
+
+/** The main menu, the setup screen and the fleet editor, their help already seen. */
+const SEEN_HELP = {
+    "scs2d.help.welcome": "seen",
+    "scs2d.help.skirmish": "seen",
+    "scs2d.help.fleet": "seen",
+    "scs2d.help.fleetMore": "seen",
+    "scs2d.help.ship": "seen",
+};
 
 export const Skirmish: Story = {
     args: { path: "/skirmish", saved: SEEN_HELP },
@@ -218,9 +265,7 @@ export const FleetHelp: Story = {
     play: async ({ canvas }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Start: build your fleet" }));
         const help = await canvas.findByRole("dialog", { name: "Building your fleet" });
-        await expect(help).toHaveTextContent("inside the dashed circle");
-        await expect(help).toHaveTextContent("Stay within budget");
-        await expect(help).toHaveTextContent("Click Add new ship, which takes you to the ship editor");
+        await expect(help).toHaveTextContent("For now, it needs a ship. Click Add new ship to design one.");
         await userEvent.click(within(help).getByRole("button", { name: "Got it" }));
         await expect(canvas.queryByRole("dialog")).toBeNull();
         await userEvent.click(canvas.getByRole("button", { name: "Building your fleet" }));

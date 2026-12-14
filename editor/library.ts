@@ -362,6 +362,21 @@ export function fleetFiled(fleet: Fleet, fallback: string): Fleet {
     return designs === null ? fleet : { ...fleet, designs };
 }
 
+/**
+ * The library's copy of a design a fleet carries, which an out-of-sync warning compares it with.
+ *
+ * A design still exactly as the game ships one of its name is that stock ship, whatever the player
+ * has saved under the name. One under a reserved category is the game's, so is compared with the
+ * game's copy. Otherwise it is the copy its category and name open, or its name alone with no category.
+ */
+export function libraryCopy(ships: Library, design: Blueprint): Blueprint | null {
+    const stock = BUILT_IN.find((each) => each.name === design.name && !differs(each, design));
+    if (stock !== undefined) return stock;
+    if (design.category === undefined) return ships.load(design.name);
+    if (ships.reserved().has(design.category)) return ships.loadStock(ships.keyOf(design));
+    return ships.load(ships.keyOf(design));
+}
+
 /** Whether the embedded copy differs from another, by what a file would say: but for livery, which a fleet's own overrides, category, and the warnings it ignores. */
 export function differs(a: Blueprint, b: Blueprint): boolean {
     const { livery: _a, unreadLivery: _ua, category: _c, ignoredWarnings: _i, ...left } = a;
