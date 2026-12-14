@@ -37,7 +37,7 @@ function goals(modules: readonly object[], options: ShipTutorialOptions = {}): R
 describe("the ship tutorial", () => {
     it("asks for a second engine behind, either side of the middle", () => {
         const one = goals([CORE, AFT[0]!]);
-        expect(one.aft).toBe(true);
+        expect(one.engine).toBe(true);
         expect(one.secondAft).toBe(false);
         const two = goals([CORE, ...AFT]);
         expect(two.secondAft).toBe(true);

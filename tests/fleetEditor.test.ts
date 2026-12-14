@@ -49,6 +49,15 @@ describe("History", () => {
         h.replace(9);
         expect(h.canUndo).toBe(false);
     });
+
+    it("withdraws a step as though it was never made, leaving nothing to redo", () => {
+        const h = new History(1);
+        h.apply(2);
+        expect(h.withdraw()).toBe(true);
+        expect(h.current).toBe(1);
+        expect(h.canRedo).toBe(false);
+        expect(h.withdraw()).toBe(false);
+    });
 });
 
 describe("the fleet library", () => {

@@ -11,7 +11,7 @@ import {
     type ModuleOrigin,
     type ModuleSpec,
 } from "../sim/index.js";
-import { movePlacement, toPlacementAngle, updatePlacement } from "./edit.js";
+import { GRID_FROM_VIEW, movePlacement, toPlacementAngle, updatePlacement } from "./edit.js";
 import { tidyMetres } from "./snapping.js";
 
 const { abs, atan2, cos, sin, sqrt, round, normalizeAngle, PI } = math;
@@ -45,13 +45,6 @@ const FACES_OUT: ReadonlySet<ModuleKind> = new Set<ModuleKind>([
     "port",
     "slipway",
 ]);
-
-/**
- * The share of the view's narrower side a module must fill across its own
- * narrower side before a drag moves it on the grid rather than onto the hull:
- * zoomed in that close, it is being laid out by hand.
- */
-export const GRID_FROM_VIEW = 0.25;
 
 /** Whether a drag of `spec`, at `scale` pixels a metre in a view `viewPx` across its narrower side, snaps onto the hull. */
 export function snapsToHull(spec: ModuleSpec, scale: number, viewPx: number): boolean {

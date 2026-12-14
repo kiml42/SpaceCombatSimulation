@@ -60,8 +60,11 @@ export const REACH_TIP: TourStep = {
             closer, give the core more computing, or add another core.
         </p>
     ),
-    beside: "#selectionPanel",
+    inside: "#selectionPanel",
 };
+
+/** Where the tutorial sits: below the modules to add, clear of the drawing and of what each step points at. */
+const BOX = "#selectionPanel";
 
 /** The least the weaker turn may be of the stronger for the tutorial to call a pair balanced: a centred engine and one off to the side make about a seventh. */
 const TURN_BALANCE = 0.25;
@@ -139,42 +142,36 @@ export function shipTutorial(
             title: "Add a core",
             body: <p>Every ship needs a core: it holds the computer that controls the ship.</p>,
             targets: ['[data-add="core"]'],
-            beside: "#selectionPanel",
+            inside: BOX,
             goal: { label: "It has a core", done: core !== undefined },
         },
         {
             id: "engine",
-            title: "Add an engine",
-            body: <p>An engine pushes the ship the way its flame points away from.</p>,
-            targets: ['[data-add="engine"]', "#addFolded > summary"],
-            beside: "#selectionPanel",
-            goal: { label: "It has an engine", done: engines.length > 0 },
-        },
-        {
-            id: "aft",
-            title: "Drag the engine behind the core",
-            body: <p>Drag it behind the core, touching it. Problems, on the right, says if anything is wrong.</p>,
-            // Out of the way of the drawing it is about.
-            beside: "#selectionPanel",
+            title: "Add an engine behind the core",
+            body: (
+                <p>
+                    Click Engine to put one on the back of the core, or drag it there. An engine pushes the ship the way its flame points
+                    away from. Problems, on the right, says if anything is wrong.
+                </p>
+            ),
+            targets: ['[data-add="engine"]'],
+            inside: BOX,
             // Behind it, and fitting: overlapping or adrift is a problem.
-            goal: {
-                label: "An engine is behind the core",
-                done: aft.length > 0 && clear,
-            },
+            goal: { label: "An engine is behind the core", done: aft.length > 0 && clear },
         },
         {
             id: "secondAft",
             title: "Add a second engine behind the core",
-            body: <p>Add another, and drag it behind the core beside the first.</p>,
-            targets: ['[data-add="engine"]', "#addFolded > summary"],
-            beside: "#selectionPanel",
+            body: <p>Add another, and drag it onto the back of the core beside the first.</p>,
+            targets: ['[data-add="engine"]'],
+            inside: BOX,
             goal: { label: "Two engines are behind the core", done: aft.length >= 2 && clear },
         },
         {
             id: "balanceAft",
             title: "Balance them",
             body: <p>Put the engines near the corners, so one turns it each way.</p>,
-            beside: "#selectionPanel",
+            inside: BOX,
             goal: {
                 label: "One turns it each way, and together they push it straight ahead",
                 done: clear && aft.length >= 2 && turnsBothWays && envelope !== null && holdingAt(envelope, 0) > 0,
@@ -189,17 +186,16 @@ export function shipTutorial(
                     its back on the enemy. The blue shape in the thrust diagram shows which ways it can push without turning.
                 </p>
             ),
-            // Beside the diagram grown, so pointing at it doesn't grow it under the step.
             targets: ["#thrustDiagram"],
-            beside: "#thrustDiagramGrown",
+            inside: BOX,
             goal: { label: "It pushes ahead and astern without turning, and turns both ways", done: manoeuvres },
         },
         {
             id: "weapon",
             title: "Add a weapon",
             body: <p>{weapon === "turret" ? "A turret" : `A ${KIND_NAMES[weapon].toLowerCase()}`} is a good start.</p>,
-            targets: [`[data-add="${weapon}"]`, "#addFolded > summary"],
-            beside: "#selectionPanel",
+            targets: [`[data-add="${weapon}"]`],
+            inside: BOX,
             // Placed where it fits, too: a weapon dropped on the hull is a problem.
             goal: { label: "It has a weapon", done: modules.some((spec) => isWeaponMount(spec.kind)) && clear },
         },
@@ -207,7 +203,7 @@ export function shipTutorial(
             id: "bigGun",
             title: "Make its weapons big enough",
             body: <p>Make its weapons bigger, at least {target} of its area: small ones barely scratch an enemy.</p>,
-            beside: "#selectionPanel",
+            inside: BOX,
             goal: {
                 label: `Its weapons are ${target} of its area (now ${(share * 100).toFixed(0)}%)`,
                 done: share >= TUTORIAL_WEAPON_SHARE && clear && !warned,

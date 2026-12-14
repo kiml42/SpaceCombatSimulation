@@ -113,7 +113,7 @@ export const MODULE_GROUPS: readonly { title: string; kinds: readonly { kind: Sh
 
 /** What a freshly added module of each kind starts as, metres. */
 export const DEFAULTS: Record<ShipModuleKind, Omit<ModuleSpec, "x" | "y">> = {
-    structure: { kind: "structure", length: 8, width: 5 },
+    structure: { kind: "structure", length: 6, width: 4 },
     tank: { kind: "tank", length: 6, width: 4 },
     hold: { kind: "hold", length: 4, width: 3 },
     battery: { kind: "battery", length: 4, width: 3 },
@@ -132,7 +132,7 @@ export const DEFAULTS: Record<ShipModuleKind, Omit<ModuleSpec, "x" | "y">> = {
     plasmaLance: { kind: "plasmaLance", angle: 0, length: 4, width: 3 },
     claw: { kind: "claw", angle: 0, length: 2, width: 2 },
     // A torpedo's nose, throwing its fragments ahead of it.
-    warhead: { kind: "warhead", angle: 0, length: 1, width: 0.5 },
+    warhead: { kind: "warhead", angle: 0, length: 1, width: 0.4 },
     // Room for a fighter to sit on, wholly inside it.
     pad: { kind: "pad", length: 12, width: 10 },
     // Facing out of the hull it is bolted to, its face the side that mates.
