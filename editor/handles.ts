@@ -26,7 +26,7 @@ const { abs, atan2, cos, sin, max, round, sqrt, HALF_PI } = math;
 
 /**
  * The grab points on a selected module: a corner or an edge to size it by, and
- * a knob to turn it.
+ * a turn arrow to turn it.
  *
  * Size and facing are properties a module *has a picture of* — a box this long
  * and this wide, pointing that way — so they are the two the panel's number
@@ -45,7 +45,7 @@ const { abs, atan2, cos, sin, max, round, sqrt, HALF_PI } = math;
 export interface Handle {
     /**
      * A corner or edge, which sizes the module; one of a shaped module's own
-     * corners, which moves that corner alone; the knob beyond the bow, which
+     * corners, which moves that corner alone; the turn arrow beyond the bow, which
      * turns it; the seam between two selected modules, which moves the face
      * they share; or the end of an engine's bell or a hull gun's barrel, which
      * sets how far it reaches; or the square on a repeated row's second copy,
@@ -64,19 +64,19 @@ export interface Handle {
     vertex?: number;
     /** Which way a seam runs, radians, so it can be drawn along it. */
     angle?: number;
-    /** A knob on a repeated row's second copy, which turns it and so the row's step. */
+    /** A turn arrow on a repeated row's second copy, which turns it and so the row's step. */
     turnsStep?: boolean;
-    /** Where a knob's arm starts, when that is not the selected module's middle. */
+    /** Where a turn arrow's arm starts: the point what it is on turns about. */
     fromX?: number;
     fromY?: number;
 }
 
 /**
- * The knob that turns a selected assembly: beyond everything it holds, along
+ * The turn arrow that turns a selected assembly: beyond everything it holds, along
  * the way its own +x points, on an arm from its origin — the point it turns
  * about, which is the module it was built around.
  */
-export function assemblyKnob(pose: { x: number; y: number; rotation: number }, modules: readonly ModuleSpec[], scale: number): Handle {
+export function assemblyTurnArrow(pose: { x: number; y: number; rotation: number }, modules: readonly ModuleSpec[], scale: number): Handle {
     let reach = 0;
     for (const spec of modules) {
         const mid = moduleCentre(spec);
@@ -106,7 +106,43 @@ export const HANDLE_RADIUS_PX = 4.5;
  * missing it by two pixels starts a drag of the module instead of a resize.
  */
 export const HANDLE_GRAB_PX = 10;
-/** How far the rotate knob stands off the module's bow face, pixels. */
+/** How far the turn arrow's arc runs either side of its arm, pixels along it. */
+export const TURN_ARROW_HALF_PX = 22;
+/** The most the turn arrow's arc runs round either side of its arm, radians, close in to what it turns. */
+const TURN_ARROW_SWEEP = 1;
+
+/**
+ * The turn arrow at `x, y` on an arm from `fromX, fromY`: the circle about that
+ * point through it, and how far round the arc runs either side of the arm.
+ */
+export function turnArrowArc(
+    x: number,
+    y: number,
+    fromX: number,
+    fromY: number,
+    scale: number,
+): { radius: number; along: number; sweep: number } {
+    const dx = x - fromX;
+    const dy = y - fromY;
+    const radius = sqrt(dx * dx + dy * dy);
+    const along = radius === 0 ? 0 : atan2(dy, dx);
+    const sweep = radius === 0 ? 0 : math.min(TURN_ARROW_SWEEP, TURN_ARROW_HALF_PX / scale / radius);
+    return { radius, along, sweep };
+}
+
+/** How far a point is from the turn arrow's arc, metres. */
+export function fromTurnArrow(x: number, y: number, fromX: number, fromY: number, px: number, py: number, scale: number): number {
+    const { radius, along, sweep } = turnArrowArc(x, y, fromX, fromY, scale);
+    const dx = px - fromX;
+    const dy = py - fromY;
+    const off = math.normalizeAngle(atan2(dy, dx) - along);
+    if (abs(off) <= sweep) return abs(sqrt(dx * dx + dy * dy) - radius);
+    const end = along + (off < 0 ? -sweep : sweep);
+    const ex = fromX + radius * cos(end) - px;
+    const ey = fromY + radius * sin(end) - py;
+    return sqrt(ex * ex + ey * ey);
+}
+/** How far the turn arrow stands off the module's bow face, pixels. */
 export const ROTATE_ARM_PX = 26;
 /**
  * The smallest a module can be dragged to, metres.
@@ -122,8 +158,8 @@ export const MIN_SIZE = 0.01;
  * The handles for a module, in the blueprint's frame.
  *
  * Corners in the order (+l,+w), (+l,-w), (-l,-w), (-l,+w), then the edges in
- * the order +l, -w, -l, +w, and the rotate knob last — beyond the bow, because
- * that is the face a module's facing points out of, so the knob says which way
+ * the order +l, -w, -l, +w, and the turn arrow last — beyond the bow, because
+ * that is the face a module's facing points out of, so the turn arrow says which way
  * the module is pointing before it is touched.
  *
  * `scale` is pixels per metre: the handles keep their size on screen rather
@@ -141,7 +177,7 @@ export function handlesFor(spec: ModuleSpec, scale: number): Handle[] {
     const triangle = shapeOf(spec);
     if (triangle !== null) {
         // A shaped module has no faces to size it by: each corner is grabbed on
-        // its own, and the other two stay exactly where they are. The knob is
+        // its own, and the other two stay exactly where they are. The turn arrow is
         // still beyond the bow, since a triangle faces a way like anything else.
         const corners: Handle[] = [];
         for (let i = 0; i < triangle.length; i += 2) {
@@ -155,7 +191,7 @@ export function handlesFor(spec: ModuleSpec, scale: number): Handle[] {
             });
         }
         const reach = moduleRadius(spec) + ROTATE_ARM_PX / scale;
-        corners.push({ kind: "rotate", x: mid.x + reach * c, y: mid.y + reach * s, along: 0, across: 0 });
+        corners.push({ kind: "rotate", x: mid.x + reach * c, y: mid.y + reach * s, along: 0, across: 0, fromX: spec.x, fromY: spec.y });
         return corners;
     }
     const size = (along: Handle["along"], across: Handle["across"]): Handle => ({
@@ -183,6 +219,9 @@ export function handlesFor(spec: ModuleSpec, scale: number): Handle[] {
             y: mid.y + arm * s,
             along: 0,
             across: 0,
+            // What it turns about: an engine's mounting face, anything else's middle.
+            fromX: spec.x,
+            fromY: spec.y,
         },
         ...tip,
     ];
@@ -251,7 +290,11 @@ export function handleAt(handles: readonly Handle[], x: number, y: number, scale
         const handle = handles[i]!;
         const dx = handle.x - x;
         const dy = handle.y - y;
-        const distance = sqrt(dx * dx + dy * dy);
+        // A turn arrow is taken anywhere along it, not only at its middle.
+        const distance =
+            handle.kind === "rotate" && handle.fromX !== undefined && handle.fromY !== undefined
+                ? fromTurnArrow(handle.x, handle.y, handle.fromX, handle.fromY, x, y, scale)
+                : sqrt(dx * dx + dy * dy);
         if (distance > nearest) continue;
         found = i;
         nearest = distance;
@@ -448,7 +491,7 @@ function tidy(value: number): number {
 }
 
 /**
- * The facing a module takes when its knob is dragged to a point: the direction
+ * The facing a module takes when its turn arrow is dragged to a point: the direction
  * from the module to the pointer, snapped to `stepDegrees` and returned in
  * radians.
  *

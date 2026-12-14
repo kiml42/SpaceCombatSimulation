@@ -77,7 +77,7 @@ you'll need to adapt and upgrade it.
 
 ## The fleet editor
 
-- **Add saved ship ▾** adds a design from the fleet or the ship library. Drag a ship to move it, and drag its knob
+- **Add saved ship ▾** adds a design from the fleet or the ship library. Drag a ship to move it, and drag its turn arrow
   to turn it.
 - Selecting a ship lets you set **copies** and a **step** to lay out a line or a wedge. **Make group** keeps
   a formation together.
@@ -90,7 +90,7 @@ you'll need to adapt and upgrade it.
 ## The ship editor
 
 A ship is a deck plan of modules, viewed from above. Click a button under **Add a module** to place one.
-Drag a module to move it, drag its edges to resize it, and drag its knob to turn it.
+Drag a module to move it, drag its edges to resize it, and drag its turn arrow to turn it.
 
 | Group | Modules | What they do |
 | --- | --- | --- |
