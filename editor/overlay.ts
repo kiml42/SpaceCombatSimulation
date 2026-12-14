@@ -180,7 +180,7 @@ export interface OverlayView {
     /** The modules of the design as opened a refit would take down, where they stood. */
     refitDown?: readonly ModuleSpec[];
     /**
-     * The grab points on the selected module — corners that size it and a knob
+     * The grab points on the selected module — corners that size it and a turn arrow
      * that turns it — or empty when the selection is not one module.
      *
      * Worked out by the caller rather than here, because the pointer has to hit
@@ -713,12 +713,81 @@ export function outline(ctx: CanvasRenderingContext2D, spec: ModuleSpec): void {
     ctx.closePath();
 }
 
+/** How far out the turn arrow's arc runs from its own middle, pixels. */
+const TURN_ARROW_RADIUS_PX = 16;
+/** How far round the arc runs either side of the arm, radians. */
+const TURN_ARROW_SWEEP = 1;
+/** How long an arrowhead on it is, pixels. */
+const TURN_ARROW_HEAD_PX = 8;
+/** How thick its arc is, pixels. */
+const TURN_ARROW_LINE_PX = 3;
+
+/**
+ * The turn arrow at `x, y`, on an arm from `fromX, fromY`: a short arc across
+ * the arm with a head at each end, so it reads as turning what it is on either
+ * way. `px` is a pixel in the units drawn in.
+ */
+export function drawTurnArrow(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    fromX: number,
+    fromY: number,
+    px: number,
+    fill: string,
+    edge: string,
+): void {
+    const dx = x - fromX;
+    const dy = y - fromY;
+    const along = dx === 0 && dy === 0 ? 0 : math.atan2(dy, dx);
+    const radius = TURN_ARROW_RADIUS_PX * px;
+    // The arc's middle stands back towards the arm, so the arc runs through the point grabbed.
+    const cx = x - radius * math.cos(along);
+    const cy = y - radius * math.sin(along);
+    const start = along - TURN_ARROW_SWEEP;
+    const end = along + TURN_ARROW_SWEEP;
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, start, end);
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = (TURN_ARROW_LINE_PX + 2) * px;
+    ctx.stroke();
+    ctx.strokeStyle = fill;
+    ctx.lineWidth = TURN_ARROW_LINE_PX * px;
+    ctx.stroke();
+    const head = TURN_ARROW_HEAD_PX * px;
+    for (const [angle, way] of [
+        [start, -1],
+        [end, 1],
+    ] as const) {
+        const ox = math.cos(angle);
+        const oy = math.sin(angle);
+        // Along the arc, the way it turns at this end.
+        const tx = -oy * way;
+        const ty = ox * way;
+        const px0 = cx + radius * ox;
+        const py0 = cy + radius * oy;
+        ctx.beginPath();
+        ctx.moveTo(px0 + tx * head, py0 + ty * head);
+        ctx.lineTo(px0 - tx * head * 0.4 + ox * head * 0.8, py0 - ty * head * 0.4 + oy * head * 0.8);
+        ctx.lineTo(px0 - tx * head * 0.4 - ox * head * 0.8, py0 - ty * head * 0.4 - oy * head * 0.8);
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.strokeStyle = edge;
+        ctx.lineWidth = px;
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
 /**
  * The handles on the selection: on one module a dot at each corner, a square
- * on each edge, and the knob that turns it on a short arm beyond the bow; on
- * two touching modules, a bar on the face they share.
+ * on each edge, and the turn arrow that turns it on a short arm beyond the bow;
+ * on two touching modules, a bar on the face they share.
  *
- * The arm is drawn, not implied. A knob floating off the module says nothing
+ * The arm is drawn, not implied. A turn arrow floating off the module says nothing
  * about which module it belongs to on a busy layout, and the line also shows
  * the facing it is about to change — it points the way the module points.
  */
@@ -728,11 +797,11 @@ function drawHandles(ctx: CanvasRenderingContext2D, view: OverlayView, camera: C
     const lineWidth = HANDLE_EDGE_WIDTH_PX / camera.scale;
     const spec = view.modules[view.selected[0] ?? -1];
 
-    for (const knob of view.handles) {
-        if (knob.kind !== "rotate") continue;
+    for (const arrow of view.handles) {
+        if (arrow.kind !== "rotate") continue;
         const from =
-            knob.fromX !== undefined && knob.fromY !== undefined
-                ? { x: knob.fromX, y: knob.fromY }
+            arrow.fromX !== undefined && arrow.fromY !== undefined
+                ? { x: arrow.fromX, y: arrow.fromY }
                 : spec === undefined
                   ? null
                   : blockCentre(spec);
@@ -742,12 +811,14 @@ function drawHandles(ctx: CanvasRenderingContext2D, view: OverlayView, camera: C
         ctx.lineWidth = lineWidth;
         ctx.beginPath();
         ctx.moveTo(from.x, from.y);
-        ctx.lineTo(knob.x, knob.y);
+        ctx.lineTo(arrow.x, arrow.y);
         ctx.stroke();
         ctx.restore();
+        drawTurnArrow(ctx, arrow.x, arrow.y, from.x, from.y, 1 / camera.scale, HANDLE_FILL, HANDLE_EDGE);
     }
 
     for (const handle of view.handles) {
+        if (handle.kind === "rotate") continue;
         ctx.save();
         ctx.beginPath();
         // A seam is a bar along the face it moves; an edge changes one dimension,

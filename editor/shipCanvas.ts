@@ -48,7 +48,7 @@ import {
     type AttackRosette,
 } from "./overlay.js";
 import {
-    assemblyKnob,
+    assemblyTurnArrow,
     barrelCalibresTo,
     centreLineAxes,
     facingTo,
@@ -98,8 +98,8 @@ const FIT_EASE = 0.15;
  */
 export const ANGLE_SNAP_DEGREES = 15;
 
-/** How far round from a row's second copy's +x its turning knob stands: off its side, clear of the next copy. */
-const STEP_KNOB_OFFSET = math.PI / 2;
+/** How far round from a row's second copy's +x its turn arrow stands: off its side, clear of the next copy. */
+const STEP_TURN_ARROW_OFFSET = math.PI / 2;
 
 /** Where the selected copy's position is written, and in what frame. */
 export function selectedPosition(doc: EditorDocument): ReturnType<typeof positionHandle> | null {
@@ -203,7 +203,7 @@ type Drag =
           drill: boolean;
       }
     | {
-          /** The knob on a selected assembly, dragged to turn it about its origin. */
+          /** The turn arrow on a selected assembly, dragged to turn it about its origin. */
           kind: "turn";
           from: Blueprint;
           path: ModulePath;
@@ -221,7 +221,7 @@ type Drag =
           moved: boolean;
       }
     | {
-          /** The knob on a repeated row's second copy, dragged to turn the step. */
+          /** The turn arrow on a repeated row's second copy, dragged to turn the step. */
           kind: "stepTurn";
           from: Blueprint;
           path: ModulePath;
@@ -239,7 +239,7 @@ type Drag =
     | {
           /**
            * A corner or edge is dragged to size the module, one of a shaped
-           * module's own corners to move that corner alone, the knob to turn it,
+           * module's own corners to move that corner alone, the turn arrow to turn it,
            * the split to share its length between block and bell or barrel.
            */
           kind: "size" | "vertex" | "rotate" | "tip";
@@ -382,25 +382,25 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     };
 
     /**
-     * A selected assembly's knob, on its first copy when it repeats; and on a
-     * repeated row's second copy, a square to move it and a knob to turn it,
+     * A selected assembly's turn arrow, on its first copy when it repeats; and on a
+     * repeated row's second copy, a square to move it and a turn arrow to turn it,
      * which set the row's step.
      */
     const assemblyHandles = (): Handle[] | null => {
         if (selectedRepeat() < 2) {
             const assembly = selectedAssemblyPose();
-            return assembly === null ? null : [assemblyKnob(assembly.pose, assembly.modules, camera.scale)];
+            return assembly === null ? null : [assemblyTurnArrow(assembly.pose, assembly.modules, camera.scale)];
         }
         const first = selectedAssemblyPose(0);
         const second = selectedAssemblyPose(1);
         if (first === null || second === null) return null;
         const row = Array.from({ length: selectedRepeat() }, (_, copy) => selectedAssemblyPose(copy)?.modules ?? []).flat();
-        // The row's knob reaches past every copy, and the second copy's stands off its side, so neither sits on a copy.
-        const side = { ...second.pose, rotation: second.pose.rotation + STEP_KNOB_OFFSET };
+        // The row's turn arrow reaches past every copy, and the second copy's stands off its side, so neither sits on a copy.
+        const side = { ...second.pose, rotation: second.pose.rotation + STEP_TURN_ARROW_OFFSET };
         return [
-            assemblyKnob(first.pose, row, camera.scale),
+            assemblyTurnArrow(first.pose, row, camera.scale),
             { kind: "step", x: second.pose.x, y: second.pose.y, along: 0, across: 0, angle: second.pose.rotation },
-            { ...assemblyKnob(side, second.modules, camera.scale), turnsStep: true },
+            { ...assemblyTurnArrow(side, second.modules, camera.scale), turnsStep: true },
         ];
     };
 
@@ -722,7 +722,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
                     event.altKey ? 0 : ANGLE_SNAP_DEGREES,
                     anglesNow(),
                 );
-                next = turnRepeatStep(drag.from, drag.path, drag.first, bearing - STEP_KNOB_OFFSET);
+                next = turnRepeatStep(drag.from, drag.path, drag.first, bearing - STEP_TURN_ARROW_OFFSET);
             }
             if (next === null) return;
             if (drag.moved) doc.amend(next);

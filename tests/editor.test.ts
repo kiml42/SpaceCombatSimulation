@@ -417,7 +417,7 @@ describe("the handles on a selected module", () => {
     // them.
     const box: ModuleSpec = { kind: "structure", x: 0, y: 0, length: 8, width: 4 };
 
-    it("puts one on each corner and edge, and the knob beyond the bow", () => {
+    it("puts one on each corner and edge, and the turn arrow beyond the bow", () => {
         const handles = handlesFor(box, 10);
         expect(handles.filter((handle) => handle.kind === "size")).toHaveLength(8);
         expect(handles.slice(0, 8).map((h) => [h.x, h.y])).toEqual([
@@ -816,7 +816,7 @@ describe("pushing through the corvette’s bow", () => {
     });
 });
 
-describe("turning a module by its knob", () => {
+describe("turning a module by its turn arrow", () => {
     const box: ModuleSpec = { kind: "structure", x: 2, y: 2, length: 8, width: 4 };
 
     it("points the module at the pointer, snapped", () => {
@@ -839,7 +839,7 @@ describe("turning a module by its knob", () => {
 
     it("is written in the frame the module was written in", () => {
         // A module in a mirrored assembly is drawn turned one way and written the
-        // other, so a knob dragged clockwise on screen writes an anticlockwise
+        // other, so a turn arrow dragged clockwise on screen writes an anticlockwise
         // facing.
         const origin = { path: [], rotation: 0, mirrored: true, instanceFrame: null };
         expect(toPlacementAngle(origin, math.HALF_PI)).toBeCloseTo(-math.HALF_PI, 12);

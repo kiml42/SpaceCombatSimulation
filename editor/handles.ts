@@ -26,7 +26,7 @@ const { abs, atan2, cos, sin, max, round, sqrt, HALF_PI } = math;
 
 /**
  * The grab points on a selected module: a corner or an edge to size it by, and
- * a knob to turn it.
+ * a turn arrow to turn it.
  *
  * Size and facing are properties a module *has a picture of* — a box this long
  * and this wide, pointing that way — so they are the two the panel's number
@@ -45,7 +45,7 @@ const { abs, atan2, cos, sin, max, round, sqrt, HALF_PI } = math;
 export interface Handle {
     /**
      * A corner or edge, which sizes the module; one of a shaped module's own
-     * corners, which moves that corner alone; the knob beyond the bow, which
+     * corners, which moves that corner alone; the turn arrow beyond the bow, which
      * turns it; the seam between two selected modules, which moves the face
      * they share; or the end of an engine's bell or a hull gun's barrel, which
      * sets how far it reaches; or the square on a repeated row's second copy,
@@ -64,19 +64,19 @@ export interface Handle {
     vertex?: number;
     /** Which way a seam runs, radians, so it can be drawn along it. */
     angle?: number;
-    /** A knob on a repeated row's second copy, which turns it and so the row's step. */
+    /** A turn arrow on a repeated row's second copy, which turns it and so the row's step. */
     turnsStep?: boolean;
-    /** Where a knob's arm starts, when that is not the selected module's middle. */
+    /** Where a turn arrow's arm starts, when that is not the selected module's middle. */
     fromX?: number;
     fromY?: number;
 }
 
 /**
- * The knob that turns a selected assembly: beyond everything it holds, along
+ * The turn arrow that turns a selected assembly: beyond everything it holds, along
  * the way its own +x points, on an arm from its origin — the point it turns
  * about, which is the module it was built around.
  */
-export function assemblyKnob(pose: { x: number; y: number; rotation: number }, modules: readonly ModuleSpec[], scale: number): Handle {
+export function assemblyTurnArrow(pose: { x: number; y: number; rotation: number }, modules: readonly ModuleSpec[], scale: number): Handle {
     let reach = 0;
     for (const spec of modules) {
         const mid = moduleCentre(spec);
@@ -106,7 +106,7 @@ export const HANDLE_RADIUS_PX = 4.5;
  * missing it by two pixels starts a drag of the module instead of a resize.
  */
 export const HANDLE_GRAB_PX = 10;
-/** How far the rotate knob stands off the module's bow face, pixels. */
+/** How far the turn arrow stands off the module's bow face, pixels. */
 export const ROTATE_ARM_PX = 26;
 /**
  * The smallest a module can be dragged to, metres.
@@ -122,8 +122,8 @@ export const MIN_SIZE = 0.01;
  * The handles for a module, in the blueprint's frame.
  *
  * Corners in the order (+l,+w), (+l,-w), (-l,-w), (-l,+w), then the edges in
- * the order +l, -w, -l, +w, and the rotate knob last — beyond the bow, because
- * that is the face a module's facing points out of, so the knob says which way
+ * the order +l, -w, -l, +w, and the turn arrow last — beyond the bow, because
+ * that is the face a module's facing points out of, so the turn arrow says which way
  * the module is pointing before it is touched.
  *
  * `scale` is pixels per metre: the handles keep their size on screen rather
@@ -141,7 +141,7 @@ export function handlesFor(spec: ModuleSpec, scale: number): Handle[] {
     const triangle = shapeOf(spec);
     if (triangle !== null) {
         // A shaped module has no faces to size it by: each corner is grabbed on
-        // its own, and the other two stay exactly where they are. The knob is
+        // its own, and the other two stay exactly where they are. The turn arrow is
         // still beyond the bow, since a triangle faces a way like anything else.
         const corners: Handle[] = [];
         for (let i = 0; i < triangle.length; i += 2) {
@@ -448,7 +448,7 @@ function tidy(value: number): number {
 }
 
 /**
- * The facing a module takes when its knob is dragged to a point: the direction
+ * The facing a module takes when its turn arrow is dragged to a point: the direction
  * from the module to the pointer, snapped to `stepDegrees` and returned in
  * radians.
  *

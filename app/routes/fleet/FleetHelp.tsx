@@ -21,8 +21,8 @@ export function FleetHelp({ open, onClose, skirmish }: FleetHelpProps) {
                     have, with Add saved ship or Add from file.
                 </li>
                 <li>
-                    <strong>Arrange them{skirmish ? " inside the dashed circle" : ""}.</strong> Drag a ship to move it, or drag its knob to
-                    turn it.
+                    <strong>Arrange them{skirmish ? " inside the dashed circle" : ""}.</strong> Drag a ship to move it, or drag its turn
+                    arrow to turn it.
                 </li>
                 {skirmish && (
                     <li>

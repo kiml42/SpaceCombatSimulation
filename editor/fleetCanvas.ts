@@ -8,7 +8,7 @@ import { fromMiddle, layerUnder, panBetween, worldAt as worldUnder } from "../re
 import { snap } from "./edit.js";
 import { deleteEntries, entryAt, moveEntries, samePath, updateEntry, type EntryPath } from "./fleetEdit.js";
 import { centreOf, toFrame, toFrameAngle, type EntryFrame, type FleetDocument } from "./fleetDocument.js";
-import { drawFleetOverlay, knobFor, type FleetOverlayView } from "./fleetOverlay.js";
+import { drawFleetOverlay, turnArrowFor, type FleetOverlayView } from "./fleetOverlay.js";
 import { fleetSnapshot } from "./fleetPreview.js";
 import { HANDLE_GRAB_PX } from "./handles.js";
 
@@ -100,12 +100,12 @@ export function fleetCanvas(canvas: HTMLCanvasElement, doc: FleetDocument, hooks
         }
     };
 
-    const currentKnob = (): { x: number; y: number; fromX: number; fromY: number } | null => {
+    const currentTurnArrow = (): { x: number; y: number; fromX: number; fromY: number } | null => {
         if (doc.selection.length !== 1) return null;
         const path = doc.selection[0]!;
         const at = doc.frameOf(path);
         if (at === null) return null;
-        return { ...knobFor(at.x, at.y, at.angle, doc.reachOf(path), camera.scale), fromX: at.x, fromY: at.y };
+        return { ...turnArrowFor(at.x, at.y, at.angle, doc.reachOf(path), camera.scale), fromX: at.x, fromY: at.y };
     };
 
     /** What the overlay outlines: selected ships, selected groups' boxes, and the group stepped into. */
@@ -192,7 +192,7 @@ export function fleetCanvas(canvas: HTMLCanvasElement, doc: FleetDocument, hooks
                     spread,
                     outside: spread === null ? [] : outsideOf(spread),
                     ...selectionMarks(),
-                    knob: currentKnob(),
+                    turnArrow: currentTurnArrow(),
                 },
                 camera,
                 canvas.height,
@@ -216,11 +216,11 @@ export function fleetCanvas(canvas: HTMLCanvasElement, doc: FleetDocument, hooks
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
         canvas.setPointerCapture(event.pointerId);
         const world = worldAt(event);
-        const knob = currentKnob();
-        const knobFrame = doc.selection.length === 1 ? doc.frameOf(doc.selection[0]!) : null;
-        if (knob !== null && knobFrame !== null && event.button === 0) {
-            if (sqrt((world.x - knob.x) ** 2 + (world.y - knob.y) ** 2) <= HANDLE_GRAB_PX / camera.scale) {
-                drag = { kind: "rotate", from: doc.fleet, moved: false, frame: knobFrame };
+        const arrow = currentTurnArrow();
+        const arrowFrame = doc.selection.length === 1 ? doc.frameOf(doc.selection[0]!) : null;
+        if (arrow !== null && arrowFrame !== null && event.button === 0) {
+            if (sqrt((world.x - arrow.x) ** 2 + (world.y - arrow.y) ** 2) <= HANDLE_GRAB_PX / camera.scale) {
+                drag = { kind: "rotate", from: doc.fleet, moved: false, frame: arrowFrame };
                 return;
             }
         }

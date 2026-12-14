@@ -37,7 +37,7 @@ const KEYS: readonly KeyRow[] = [
     { keys: "Click a ship", does: "Select it" },
     { keys: "Shift-click", does: "Select several" },
     { keys: "Drag a ship", does: "Move it" },
-    { keys: "Drag the knob", does: "Turn it" },
+    { keys: "Drag the turn arrow", does: "Turn it" },
     { keys: "Alt", does: `Hold to escape the snaps: moves to a tenth of the grid, facings to ${ANGLE_SNAP_DEGREES}°` },
     { keys: "Drag empty space", does: "Pan" },
     { keys: "Scroll", does: "Zoom" },

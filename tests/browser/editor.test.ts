@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import type { Browser, Page } from "playwright";
 import { launchChromium, launchThrough, shownPixels, withoutView, type Pixels } from "./launch.js";
-import { assemblyKnob, ROTATE_ARM_PX } from "../../editor/handles.js";
+import { assemblyTurnArrow, ROTATE_ARM_PX } from "../../editor/handles.js";
 import { EditorDocument } from "../../editor/document.js";
 import { previewSnapshot } from "../../editor/preview.js";
 import { frame, type Camera } from "../../render/camera.js";
@@ -1249,7 +1249,7 @@ describe("the editor in a browser", () => {
         expect(Number(await page.inputValue("#propWidth"))).toBe(width);
     });
 
-    it("sizes a module by a corner or an edge and turns it by its knob", async () => {
+    it("sizes a module by a corner or an edge and turns it by its turn arrow", async () => {
         // A ship of one module, so the camera's fit puts that module's centre at
         // the middle of the canvas and its handles can be worked out rather than
         // aimed at. Pixels per metre is measured here rather than assumed, since it
@@ -1314,8 +1314,8 @@ describe("the editor in a browser", () => {
         expect(await page.inputValue("#propY")).toBe("0");
         await page.click("#undo");
 
-        const knob = { x: centre.x + (length / 2) * scale + ROTATE_ARM_PX, y: centre.y };
-        await page.mouse.move(knob.x, knob.y);
+        const arrow = { x: centre.x + (length / 2) * scale + ROTATE_ARM_PX, y: centre.y };
+        await page.mouse.move(arrow.x, arrow.y);
         await page.mouse.down();
         await page.mouse.move(centre.x, centre.y - 6 * scale, { steps: 6 });
         await page.mouse.up();
@@ -1345,7 +1345,7 @@ describe("the editor in a browser", () => {
         expect(Number(await page.inputValue("#propX"))).not.toBe(0);
     });
 
-    it("turns a selected assembly by its knob, about its origin", async () => {
+    it("turns a selected assembly by its turn arrow, about its origin", async () => {
         await newShip(page);
         await addModule(page, "structure");
         const original = await page.inputValue("#propY");
@@ -1357,13 +1357,13 @@ describe("the editor in a browser", () => {
         const y = await page.inputValue("#assemblyY");
         await page.keyboard.press("f");
 
-        // Found by colour, since the camera refits: the knob is the far end of a
+        // Found by colour, since the camera refits: the turn arrow is the far end of a
         // gold arm drawn out from the assembly's origin.
         const view = page.locator("#view");
         const { data, width, height } = await shownPixels(view);
         const arm = await (async () => {
             let far = { x: -1, y: -1 };
-            // The arm is a thin line, smoothed across rows, so paler than the knob: gold enough is enough.
+            // The arm is a thin line, smoothed across rows, so paler than the turn arrow: gold enough is enough.
             const gold: { x: number; y: number }[] = [];
             for (let py = 0; py < height; py++) {
                 for (let px = 0; px < width; px++) {
@@ -1379,11 +1379,11 @@ describe("the editor in a browser", () => {
             const rect = (await view.boundingBox())!;
             const toCss = rect.width / width;
             return {
-                knob: { x: rect.x + (far.x - 4) * toCss, y: rect.y + far.y * toCss },
+                arrow: { x: rect.x + (far.x - 4) * toCss, y: rect.y + far.y * toCss },
                 pivot: { x: rect.x + near * toCss, y: rect.y + far.y * toCss },
             };
         })();
-        await page.mouse.move(arm.knob.x, arm.knob.y);
+        await page.mouse.move(arm.arrow.x, arm.arrow.y);
         await page.mouse.down();
         await page.mouse.move(arm.pivot.x, arm.pivot.y - 150, { steps: 8 });
         await page.mouse.up();
@@ -1431,11 +1431,11 @@ describe("the editor in a browser", () => {
         await page.click("#undo");
         expect(await page.inputValue("#assemblyStepY")).toBe("0");
 
-        // Its knob stands off its side, and turns it, and so the copies after it round an arc.
+        // Its turn arrow stands off its side, and turns it, and so the copies after it round an arc.
         const rib = { kind: "structure" as const, x: 8.5, y: 0, length: 3, width: 2 };
-        const knob = assemblyKnob({ x: 7, y: 0, rotation: Math.PI / 2 }, [rib], pxScale);
+        const arrow = assemblyTurnArrow({ x: 7, y: 0, rotation: Math.PI / 2 }, [rib], pxScale);
         const turned = (30 + 90) * (Math.PI / 180);
-        await drag(at(knob.x, knob.y), at(7 + 5 * Math.cos(turned), 5 * Math.sin(turned)));
+        await drag(at(arrow.x, arrow.y), at(7 + 5 * Math.cos(turned), 5 * Math.sin(turned)));
         expect(await page.inputValue("#assemblyStepAngle")).toBe("30");
         expect(await page.inputValue("#assemblyAngle")).toBe("0");
         await page.click("#undo");
@@ -1830,7 +1830,7 @@ describe("the editor in a browser", () => {
     it("turns a module onto an angle the design is already drawn at", async () => {
         await openWritten(page, "Snapping", SNAPPING_FILE);
         const { at, scale } = await framing(page, SNAPPING);
-        // The adrift plate, taken by its knob and swung towards 19° and then 23°:
+        // The adrift plate, taken by its turn arrow and swung towards 19° and then 23°:
         // both nearer the 20° the turned plate is drawn at than any multiple of 15.
         const middle = at(12, 0);
         await page.mouse.click(middle.x, middle.y);
