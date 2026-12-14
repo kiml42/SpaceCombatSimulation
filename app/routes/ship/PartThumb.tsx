@@ -2,7 +2,7 @@ import { styled } from "@linaria/react";
 import { useEffect, useRef } from "react";
 import { drawCentred } from "~/host/fleetPicture";
 import { previewSnapshot } from "~/editor/preview";
-import { compileDraft, Snapshot, type ModuleSpec } from "~/sim/index";
+import { compileDraft, moduleCentre, Snapshot, type ModuleSpec } from "~/sim/index";
 
 /** A thumbnail's side, CSS pixels. */
 export const THUMB_PX = 56;
@@ -57,14 +57,18 @@ export function PartThumb({ spec, scale }: { readonly spec: ModuleSpec; readonly
             return;
         }
         const radius = Math.max(part.length, part.width);
+        // The middle of its box, which for an engine is not where it is placed.
+        const middle = moduleCentre(part);
         drawCentred(
             into,
             // Its own snapshot, not the one handed over, which the fleet pictures fill with ships of another shape.
             () => {
                 const shot = previewSnapshot(design, thumbShot);
-                // Centred on the part, not its centre of mass.
-                shot.minX = shot.minY = -radius;
-                shot.maxX = shot.maxY = radius;
+                // Centred on the part's box, not its centre of mass.
+                shot.minX = middle.x - radius;
+                shot.maxX = middle.x + radius;
+                shot.minY = middle.y - radius;
+                shot.maxY = middle.y + radius;
                 return shot;
             },
             scale * ratio,
