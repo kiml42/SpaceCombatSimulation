@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import type { Browser } from "playwright";
-import { driverNote, launchChromium, shownPixels } from "./launch.js";
+import { driverNote, launchChromium, launchThrough, shownPixels } from "./launch.js";
 import { serialiseBlueprint } from "../../sim/index.js";
 import { DEFAULT_SETUP, serialiseBattleSetup } from "../../scenarios/customBattle.js";
 import { battleRoute, shipFleet } from "../../editor/handoff.js";
@@ -319,7 +319,7 @@ it("takes a side of a custom battle to its editor and back, keeping the rest of 
     await page.waitForSelector("#shipName");
     expect(await page.inputValue("#shipName")).toBe("Corvette");
     await page.fill("#shipName", "Corvette Mk II");
-    await page.click("#battleLink");
+    await launchThrough(page, "#battleLink");
     await expect.poll(() => side(2).inputValue()).toBe("ship:My ships/Corvette Mk II");
     expect(await side(1).inputValue()).toBe(first);
     expect(await panel.getByLabel("range m", { exact: true }).inputValue()).toBe("2500");
@@ -328,7 +328,7 @@ it("takes a side of a custom battle to its editor and back, keeping the rest of 
     await panel.getByRole("button", { name: "Edit side 1" }).click();
     await page.waitForSelector("#fleetName");
     expect(`fleet:${await page.inputValue("#fleetName")}`).toBe(first);
-    await page.click("#battleLink");
+    await launchThrough(page, "#battleLink");
     await expect.poll(() => side(1).inputValue()).toBe(first);
     expect(await side(2).inputValue()).toBe("ship:My ships/Corvette Mk II");
     expect(await panel.getByLabel("range m", { exact: true }).inputValue()).toBe("2500");
@@ -404,7 +404,7 @@ it("gives orders, tells doctrine and adds ships on the Battle route", async () =
     expect(await viewer((v) => v.orders.at(-1)!.command)).toMatchObject({ kind: "spawn", team: 1 });
 
     await page.keyboard.press("?");
-    await expect.poll(() => page.getByRole("dialog", { name: "Keys and mouse" }).isVisible()).toBe(true);
+    await expect.poll(() => page.getByRole("dialog", { name: "Using the Simulator" }).isVisible()).toBe(true);
     await page.keyboard.press("Escape");
     expect(problems).toEqual([]);
 }, 90_000);

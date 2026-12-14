@@ -10,6 +10,7 @@ import {
     serialiseSkirmish,
     settingsOf,
     SKIRMISH_STORAGE_KEY,
+    withLine,
     type Skirmish,
     type SkirmishSettings,
 } from "~/scenarios/skirmish";
@@ -116,21 +117,21 @@ export function useSkirmish(): SkirmishState {
  */
 export function SkirmishProvider({ children }: { readonly children: ReactNode }) {
     const storage = useStorage();
-    const [skirmish, setSkirmishState] = useState<Skirmish | null>(() => {
-        try {
-            const kept = storage.getItem(SKIRMISH_STORAGE_KEY);
-            return kept === null ? null : parseSkirmish(JSON.parse(kept));
-        } catch {
-            // Unreadable: start a new one.
-            return null;
-        }
-    });
     const [history, setHistoryState] = useState<History>(() => {
         try {
             const kept = storage.getItem(HISTORY_STORAGE_KEY);
             return kept === null ? EMPTY_HISTORY : parseHistory(JSON.parse(kept));
         } catch {
             return EMPTY_HISTORY;
+        }
+    });
+    const [skirmish, setSkirmishState] = useState<Skirmish | null>(() => {
+        try {
+            const kept = storage.getItem(SKIRMISH_STORAGE_KEY);
+            return kept === null ? null : withLine(parseSkirmish(JSON.parse(kept)), history);
+        } catch {
+            // Unreadable: start a new one.
+            return null;
         }
     });
     const [leading, setLeading] = useState<History | null>(null);
@@ -145,7 +146,9 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
     /** What the doctrine search's round is fought under, kept from when it started for measuring what it offers. */
     const evolvedRound = useRef<{ enemy: Fleet; seed: number; settings: SkirmishSettings; yards: readonly [Yard, Yard] } | null>(null);
 
-    const setSkirmish = (next: Skirmish | null): void => {
+    const setSkirmish = (given: Skirmish | null): void => {
+        // A skirmish begun before lines had names keeps the one first drawn for it, so it stays the same each round.
+        const next = given === null ? null : withLine(given, now.current.history);
         now.current.skirmish = next;
         setSkirmishState(next);
         try {

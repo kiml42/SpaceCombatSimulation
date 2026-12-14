@@ -28,7 +28,9 @@ import {
     EngineLayout,
     isPressureFed,
 } from "../sim/index.js";
-import { CORVETTE, GUNSHIP, RAIL_CORVETTE, SALVAGER, SCAVENGER, TORCH } from "../scenarios/blueprints.js";
+import { CORVETTE, DINKY, GUNSHIP, QUASAR, RAIL_CORVETTE, SALVAGER, SCAVENGER, TORCH } from "../scenarios/blueprints.js";
+import { DINKY_PAIR } from "../scenarios/fleets.js";
+import { FleetDocument } from "../editor/fleetDocument.js";
 import { EditorDocument } from "../editor/document.js";
 import {
     addModule,
@@ -67,11 +69,15 @@ import {
 import {
     byCategory,
     emptyBlueprint,
+    EVOLVED,
+    FLEET_FILES,
+    fleetFiled,
     Library,
     nextName,
     toFileText,
     UNCATEGORISED,
     MY_SHIPS,
+    shipFiled,
     unusedName,
     type KeyValueStore,
 } from "../editor/library.js";
@@ -95,7 +101,18 @@ import {
     type Handle,
 } from "../editor/handles.js";
 import { doctrineBand, previewSnapshot } from "../editor/preview.js";
-import { designStats, envelopes, assemblyMass, headingCost, moduleReadout, pushAlong, roundsAboard, turnTime } from "../editor/stats.js";
+import {
+    designStats,
+    envelopes,
+    assemblyMass,
+    headingCost,
+    moduleReadout,
+    pushAlong,
+    roundsAboard,
+    swingTime,
+    turnTime,
+} from "../editor/stats.js";
+import { designWarnings, fleetLaunchWarnings, ignoring, isIgnored, type DesignWarning } from "../editor/warnings.js";
 
 /**
  * The editor's half: what an edit does to a layout, and what the page reads
@@ -306,7 +323,8 @@ describe("EditorDocument", () => {
     it("has nothing to measure in an empty layout, and says why", () => {
         const doc = new EditorDocument(emptyBlueprint("Blank"));
         expect(doc.view.design).toBeNull();
-        expect(doc.view.underivable).toMatch(/at least one module/);
+        expect(doc.view.underivable).toBeNull();
+        expect(doc.view.problems).toEqual([expect.stringMatching(/no core/)]);
     });
 
     it("undoes and redoes", () => {
@@ -1083,6 +1101,109 @@ describe("the manoeuvring envelopes", () => {
     });
 });
 
+describe("the handling warnings", () => {
+    const core0 = { kind: "core", x: 0, y: 0, length: 2, width: 2 } as const;
+    const flagged = (blueprint: Blueprint): DesignWarning[] => {
+        const design = new EditorDocument(blueprint).view.design!;
+        return designWarnings(design, envelopes(design));
+    };
+    const warnings = (blueprint: Blueprint): string[] => flagged(blueprint).map((warning) => warning.text);
+    // One engine forward of the centre of mass pushing to port, so it turns the ship one way only.
+    const offset = { kind: "engine", x: 6, y: -4, angle: -math.HALF_PI, length: 2, width: 3 } as const;
+    // Flown from a core, so that engine works.
+    const lone = ship({ modules: [hull, { kind: "core", x: 6, y: 4, length: 2, width: 2 }, offset] });
+    // Two engines side by side at the stern, pushing it ahead and steering it by thrusting unevenly.
+    const stern = (y: number, size: number) =>
+        ({ kind: "engine", x: -10 - size / 2, y, angle: math.PI, length: size, width: size }) as const;
+    const pair = (y: number, size: number) =>
+        ship({ modules: [hull, { kind: "core", x: 12, y: 0, length: 4, width: 4 }, stern(y, size), stern(-y, size)] });
+
+    it("times a swing from rest", () => {
+        expect(swingTime(Math.PI, 0)).toBe(Infinity);
+        expect(swingTime(Math.PI, 2)).toBeCloseTo(Math.sqrt(Math.PI), 12);
+    });
+
+    it("says a ship with no engines has none, and nothing that follows from it", () => {
+        expect(warnings(ship({ modules: [core0] }))).toEqual(["it has no engines, so it cannot move or turn"]);
+        // Engines it cannot work are one warning, rather than one for each engine and for how it turns.
+        const spine = { kind: "structure", x: -16, y: 0, length: 30, width: 2 } as const;
+        const engine = (y: number) => ({ kind: "engine", x: -32, y, length: 2, width: 2 }) as const;
+        expect(warnings(ship({ modules: [core0, spine, engine(2), engine(-2)] }))).toEqual([
+            "none of its engines is in a core's reach, so it cannot move or turn",
+        ]);
+    });
+
+    it("counts a turn that pushes the ship as well, so steering by uneven thrust is enough", () => {
+        expect(warnings(pair(2, 2))).toEqual([]);
+        // Two small engines close together steer it, but slowly.
+        expect(warnings(pair(0.4, 0.6))).toEqual([expect.stringMatching(/^it turns either way slowly: 180° from rest takes \d+ s$/)]);
+        // One engine off the centre turns it one way only.
+        expect(warnings(lone)).toEqual([expect.stringMatching(/^it cannot turn to (port|starboard)$/)]);
+    });
+
+    it("says how much of its exhaust hits its own hull, all its engines together", () => {
+        // One of the pair turned round, so it fires into the hull.
+        const into = { ...stern(-2, 2), angle: 0 };
+        const fouled = ship({ modules: [hull, { kind: "core", x: 12, y: 0, length: 4, width: 4 }, stern(2, 2), into] });
+        const [said, ...rest] = flagged(fouled).filter((w) => "exhaustBlocked" in w.measures);
+        expect(rest).toEqual([]);
+        expect(said!.text).toMatch(/^\d+% of its exhaust hits its own hull$/);
+        // Half its engines' thrust, nearly all of that one blocked.
+        expect(said!.measures["exhaustBlocked"]).toBeGreaterThan(0.4);
+        expect(said!.measures["exhaustBlocked"]).toBeLessThanOrEqual(0.5);
+        expect(warnings(pair(2, 2))).toEqual([]);
+    });
+
+    it("leaves how a ship pushes to be seen in flight", () => {
+        for (const blueprint of [CORVETTE, GUNSHIP, SCAVENGER, DINKY, QUASAR, TORCH]) expect(warnings(blueprint)).toEqual([]);
+    });
+
+    it("lists a fleet's warnings once a design, named by it", () => {
+        // A pair of Dinkies whose design turns one way only.
+        const fleet = { ...DINKY_PAIR, designs: { ...DINKY_PAIR.designs, Dinky: { ...lone, name: "Dinky" } } };
+        const view = new FleetDocument(fleet, () => null).view;
+        const said = fleetLaunchWarnings(view.ships, view.designs, fleet.designs);
+        expect(said.map((w) => w.warning.text)).toEqual(warnings(lone));
+        expect(said.every((w) => w.design === "Dinky" && !w.ignored)).toBe(true);
+        // Ignored in the fleet's own copy of the design, they are said to be.
+        const designs = { ...fleet.designs, Dinky: ignoring(fleet.designs.Dinky, flagged(lone), true) };
+        expect(fleetLaunchWarnings(view.ships, view.designs, designs).every((w) => w.ignored)).toBe(true);
+    });
+
+    it("ignores a warning until it gets worse, and keeps that in the file", () => {
+        // A gun out of reach of the core: one warning, of one module.
+        const core = { kind: "core", x: 0, y: 0, length: 2, width: 2 } as const;
+        const spine = { kind: "structure", x: -16, y: 0, length: 30, width: 2 } as const;
+        const gun = (y: number) => ({ kind: "turret", x: -30, y, length: 2, width: 2 }) as const;
+        const one = ship({ modules: [core, spine, gun(2)] });
+        const unreached = (w: DesignWarning): boolean => Object.keys(w.measures).some((kind) => kind.startsWith("outOfReach:"));
+        const reach = flagged(one).filter(unreached);
+        expect(reach.length).toBe(1);
+        const ignored = ignoring(one, reach, true);
+        expect(ignored.ignoredWarnings).toEqual({ "outOfReach:2": 1 });
+        expect(isIgnored(reach[0]!, ignored.ignoredWarnings)).toBe(true);
+        // Written to the ship's file and read back.
+        expect(parseBlueprint(serialiseBlueprint(ignored)).ignoredWarnings).toEqual({ "outOfReach:2": 1 });
+        // A second gun out of reach is warned of by itself; the first stays ignored.
+        const two = { ...ignored, modules: [...ignored.modules, gun(-2)] };
+        const both = flagged(two).filter(unreached);
+        expect(both.map((w) => isIgnored(w, two.ignoredWarnings))).toEqual([true, false]);
+        // No longer ignored, the design carries nothing for it.
+        expect(ignoring(ignored, reach, false).ignoredWarnings).toBeUndefined();
+    });
+
+    it("measures a turn by how far short it falls, so a slower one comes back", () => {
+        const slow = flagged(pair(0.4, 0.6))[0]!;
+        expect(slow.measures["turnLeft"]).toBeGreaterThan(0);
+        expect(slow.measures["turnLeft"]).toBeLessThan(1);
+        const none = flagged(lone)[0]!;
+        expect(Object.values(none.measures)).toEqual([1]);
+        // Ignored at the slow turn, one that cannot turn that way at all is still warned of.
+        expect(isIgnored(none, { turnLeft: slow.measures["turnLeft"]!, turnRight: slow.measures["turnRight"]! })).toBe(false);
+        expect(isIgnored(slow, { turnLeft: 1, turnRight: 1 })).toBe(true);
+    });
+});
+
 /** A `localStorage` that is a plain object, so the library can be tested in Node. */
 function fakeStore(): KeyValueStore {
     const data = new Map<string, string>();
@@ -1167,6 +1288,26 @@ describe("Library", () => {
         ]);
         library.remove("My ships/Corvette");
         expect(library.load(CORVETTE.name)).toEqual(CORVETTE);
+    });
+
+    it("files an evolved design under Evolved unless it is in a category of the player's", () => {
+        expect(shipFiled({ ...CORVETTE, notes: "evolved" }, EVOLVED).category).toBe(EVOLVED);
+        expect(shipFiled<Blueprint>({ name: "Loose", modules: [] }, EVOLVED).category).toBe(EVOLVED);
+        expect(shipFiled({ ...CORVETTE, category: "Mine" }, EVOLVED).category).toBe("Mine");
+    });
+
+    it("files a saved fleet's changed stock designs under the player's, and keeps unchanged ones Stock", () => {
+        const fleet = {
+            name: "Pair",
+            designs: { Corvette: CORVETTE, Changed: { ...CORVETTE, name: "Changed", notes: "refitted" } },
+            ships: [],
+        };
+        const saved = new Library(fakeStore(), FLEET_FILES).save(fleet);
+        expect(saved.designs["Corvette"]!.category).toBe("Stock");
+        expect(saved.designs["Changed"]!.category).toBe(MY_SHIPS);
+        const refitted = { ...fleet, designs: { Corvette: { ...CORVETTE, notes: "refitted" } } };
+        expect(fleetFiled(refitted, EVOLVED).designs["Corvette"]!.category).toBe(EVOLVED);
+        expect(fleetFiled(fleet, EVOLVED).designs["Corvette"]).toBe(CORVETTE);
     });
 
     it("keeps Stock for the game's ships, and shares the rest", () => {
@@ -1802,6 +1943,40 @@ describe("Demonstration", () => {
         demo.writeInto(snapshot);
         expect(view.turretReloading![0]).toBe(true);
         expect(view.turretLoad![0]).toBeCloseTo(0.5, 1);
+    });
+
+    it("fills a rail gun's display over its whole charge, and never past full", () => {
+        const design = new EditorDocument(
+            ship({
+                modules: [
+                    { kind: "structure", x: 0, y: 0, length: 20, width: 6 },
+                    { kind: "railGun", x: 13, y: 0, length: 6, width: 1 },
+                    { kind: "engine", x: -11, y: 0, angle: Math.PI, length: 2, width: 6 },
+                ],
+            }),
+        ).view.design!;
+        const turret = design.turrets[0]!;
+        const period = firingPeriod(turret.gun);
+        // Charging, not the cycle, sets the pace: the case the display overran.
+        expect(period).toBeGreaterThan(turret.gun.cycleTime);
+        const demo = new Demonstration();
+        const snapshot = previewSnapshot(design);
+        const view = snapshot.ships[0]!;
+        const selected = [design.modules[turret.module]!.index];
+
+        demo.step(design, selected, 1 / 240);
+        let most = 0;
+        let t = 0;
+        for (; t < period / 2; t += 1 / 240) demo.step(design, selected, 1 / 240);
+        demo.writeInto(snapshot);
+        expect(view.turretLoad![0]).toBeCloseTo(0.5, 1);
+        for (; t < period - 1 / 120; t += 1 / 240) {
+            demo.step(design, selected, 1 / 240);
+            demo.writeInto(snapshot);
+            most = Math.max(most, view.turretLoad![0]!);
+        }
+        expect(most).toBeLessThanOrEqual(1);
+        expect(most).toBeGreaterThan(0.95);
     });
 
     /** A beam mount, to show the other branch of `fire`. */

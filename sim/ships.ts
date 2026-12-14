@@ -1,6 +1,6 @@
 import { Debris } from "./debris.js";
 import { Bodies, type BodyId } from "./bodies.js";
-import { aboardPose, padHolds, sameOrigin, slipwayHolds, type DesignTurret, type ShipDesign } from "./blueprint.js";
+import { aboardPose, padHolds, radiusOf, sameOrigin, slipwayHolds, type DesignTurret, type ShipDesign } from "./blueprint.js";
 import { FULLY_READY, readied, type Ready } from "./readying.js";
 import { billOf } from "./bill.js";
 import { components, joints } from "./connectivity.js";
@@ -14,7 +14,7 @@ import { SEAL_REACH, SEAL_SPEED, partPriority } from "./modules.js";
 import type { Rng } from "./rng.js";
 import { geometryOf, landedIndex, landedLength, plumeLayers, Plumes, weaponPlumeReach } from "./exhaust.js";
 import { Choice } from "./targeting.js";
-import { moduleRadius, shotCharge, shotFuel, shotMetal, volleyCharge, type ModuleSpec } from "./modules.js";
+import { shotCharge, shotFuel, shotMetal, volleyCharge, type ModuleSpec } from "./modules.js";
 import { atan2, clamp, cos, floor, length, max, min, round, sin } from "./math.js";
 import { Projectiles } from "./projectiles.js";
 import type { Store } from "./store.js";
@@ -546,15 +546,19 @@ export class Ships {
     readonly holedHulls = new Hulls(this, this.damage);
 
     /**
-     * Per-ship engine layouts, and the damage version each was built at.
+     * Per-ship engine layouts, the damage version each was last checked at, and
+     * the share of each engine's thrust (`left`) it was built from.
      *
      * A design's layout is shared by every ship built to it, so a damaged ship
-     * needs one of its own — rebuilt when its damage changes and not per step,
-     * which is what §4's "damage never changes topology" buys: the geometry of
-     * what can push is what changed, and mass properties are untouched.
+     * needs one of its own — rebuilt only when an engine's thrust changes, which
+     * is what §4's "damage never changes topology" buys: the geometry of what can
+     * push is what changed, and mass properties are untouched.
      */
     readonly layouts: (EngineLayout | null)[] = [];
     readonly layoutVersion: number[] = [];
+    readonly layoutLeft: Float64Array[] = [];
+    /** A damaged ship's own layout, kept through repair to be refitted if it is damaged again. */
+    readonly ownLayouts: (EngineLayout | null)[] = [];
     /** Persistent between steps, per §12: never shared scratch. */
     readonly throttles: Float64Array[] = [];
     /**
@@ -717,6 +721,13 @@ export class Ships {
     readonly blowX: number[] = [];
     readonly blowY: number[] = [];
     blows = 0;
+
+    /** Welds this step's blows loaded hard without tearing, each once, for `sever` to log. */
+    readonly strainBody: number[] = [];
+    readonly strainJoint: number[] = [];
+    readonly strainShare: number[] = [];
+    readonly strainDesign: ShipDesign[] = [];
+    strains = 0;
 
     /**
      * Each ship's orders, oldest first: `orders[ship][n]`.
@@ -1191,9 +1202,9 @@ export class Ships {
      * The engine layout to fly this ship by: the design's own while it is
      * undamaged, and one of its own once it is not.
      *
-     * Rebuilt only when the ship's damage has changed since the last time, which
-     * is a version comparison rather than a dirty flag — nothing has to remember
-     * to set it.
+     * Checked only when the ship's damage version has moved, and rebuilt only
+     * when that damage changed what an engine has `left`: hits and repairs
+     * elsewhere on the hull leave the layout as it was.
      */
     layoutOf(i: number): EngineLayout {
         const design = this.designs[i]!;
@@ -1204,18 +1215,36 @@ export class Ships {
         const version = this.damage.version(b);
         const built = this.layouts[i];
         if (built !== null && built !== undefined && this.layoutVersion[i] === version) return built;
-
-        let damaged = false;
-        const specs = design.engines.map((spec) => {
-            const left = this.left(i, b, spec.module ?? -1, DamageEffect.Thrust);
-            if (left < 1) damaged = true;
-            return left === 1 ? spec : { ...spec, maxThrust: spec.maxThrust * left };
-        });
-        // An undamaged ship keeps the design's shared layout, so the common case
-        // costs one comparison and no allocation.
-        const layout = damaged ? new EngineLayout(specs) : design.engineLayout;
-        this.layouts[i] = layout;
         this.layoutVersion[i] = version;
+
+        const engines = design.engines;
+        const last = this.layoutLeft[i]!;
+        let changed = built === null || built === undefined;
+        let damaged = false;
+        for (let k = 0; k < engines.length; k++) {
+            const left = this.left(i, b, engines[k]!.module ?? -1, DamageEffect.Thrust);
+            if (left < 1) damaged = true;
+            if (!Object.is(left, last[k])) {
+                last[k] = left;
+                changed = true;
+            }
+        }
+        if (!changed) return built!;
+
+        // An undamaged ship keeps the design's shared layout, so the common case
+        // costs one comparison and no allocation; a damaged one refits its own.
+        let layout = design.engineLayout;
+        if (damaged) {
+            const own = this.ownLayouts[i];
+            if (own === null || own === undefined) {
+                layout = new EngineLayout(engines, last);
+                this.ownLayouts[i] = layout;
+            } else {
+                own.refit(engines, last);
+                layout = own;
+            }
+        }
+        this.layouts[i] = layout;
         return layout;
     }
 
@@ -1671,6 +1700,7 @@ export class Ships {
         this.throttles.push(new Float64Array(design.engines.length));
         this.lit.push(new Uint8Array(design.engines.length));
         this.landed.push(new Float64Array(landedLength(design)));
+        this.layoutLeft.push(new Float64Array(design.engines.length));
         this.turretIndex.push(fixed(indices));
         const cooldown = new Float64Array(mounts.length);
         const states = new Uint8Array(mounts.length);
@@ -2010,7 +2040,7 @@ export class Ships {
         for (let k = 0; k < design.modules.length; k++) {
             if (pilots[k] !== t || this.damage.spent(tb, k)) continue;
             const m = design.modules[k]!;
-            radius = max(radius, length(m.x - cx, m.y - cy) + moduleRadius(m.spec));
+            radius = max(radius, length(m.x - cx, m.y - cy) + radiusOf(m));
         }
         const angle = bodies.angle[tb]!;
         const rx = cx * cos(angle) - cy * sin(angle);
@@ -2551,8 +2581,8 @@ export class Ships {
         return warheads.cookOff(this, world, projectiles, log);
     }
 
-    scorch(world: World, grid: SpatialGrid, dt: number, credit?: Credit): void {
-        shipFire.scorch(this, world, grid, dt, credit);
+    scorch(world: World, grid: SpatialGrid, dt: number, credit?: Credit, log?: ImpactLog): void {
+        shipFire.scorch(this, world, grid, dt, credit, log);
     }
 
     removeInvalidOrders(i: number): void {
@@ -2576,8 +2606,8 @@ export class Ships {
         shipBreakup.blow(this, bodyIndex, module, jx, jy, px, py);
     }
 
-    sever(world: World, contacts?: Contacts): number {
-        return shipBreakup.sever(this, world, contacts);
+    sever(world: World, contacts?: Contacts, log?: ImpactLog): number {
+        return shipBreakup.sever(this, world, contacts, log);
     }
 
     weld(world: World, contacts: Contacts): number {
@@ -2766,6 +2796,8 @@ export class Ships {
         this.landed[r] = new Float64Array(landedLength(design));
         this.layouts[r] = null;
         this.layoutVersion[r] = -1;
+        this.layoutLeft[r] = new Float64Array(design.engines.length);
+        this.ownLayouts[r] = null;
         this.cutSeen[r] = this.cutSeen[p]!;
     }
 

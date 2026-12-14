@@ -102,6 +102,11 @@ describe("simulation purity", () => {
         expect(offenders).toEqual([]);
     });
 
+    it("does not use the ** operator, which is as implementation-approximated as Math.pow", () => {
+        const offenders = files.filter((f) => /\*\*/.test(f.code)).map((f) => f.name);
+        expect(offenders).toEqual([]);
+    });
+
     it("does not reach for the host environment", () => {
         const banned: [RegExp, string][] = [
             [/\bwindow\b/, "window"],

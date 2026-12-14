@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
     DEFAULT_DOCTRINE,
+    IMPACT_PLUME,
+    ImpactLog,
     blueprintFileProblem,
     blueprintWarnings,
     Ships,
@@ -113,7 +115,7 @@ function usefulReach(): number {
  * and only for a second — long enough for damage to register and short enough
  * that neither ship's own doctrine has closed the gap the test set.
  */
-function standOff(options: { weapon: boolean; gap: number; team: number; seconds?: number }) {
+function standOff(options: { weapon: boolean; gap: number; team: number; seconds?: number; log?: ImpactLog }) {
     const design = compileBlueprint(tug(options.weapon));
     const target = compileBlueprint(TARGET);
     const world = new World({ dt: DT, seed: 4 });
@@ -139,7 +141,7 @@ function standOff(options: { weapon: boolean; gap: number; team: number; seconds
         ships.command(DT, world, grid);
         world.step();
         grid.rebuild(bodies);
-        ships.scorch(world, grid, DT);
+        ships.scorch(world, grid, DT, undefined, options.log);
     }
 
     return {
@@ -148,6 +150,7 @@ function standOff(options: { weapon: boolean; gap: number; team: number; seconds
         them,
         /** How much the target's only module has lost. */
         hurt: 1 - ships.damage.integrity(bodies.indexOf(ships.body(them)), 0),
+        target: bodies.indexOf(ships.body(them)),
         /** Which way the tug has been driven, +x being away from the target. */
         vx: bodies.vx[body]!,
     };
@@ -157,6 +160,21 @@ describe("an engine marked as a weapon", () => {
     it("burns an enemy that gets close behind it, with nowhere to be", () => {
         const fired = standOff({ weapon: true, gap: 1, team: 1 });
         expect(fired.hurt).toBeGreaterThan(0);
+    });
+
+    it("logs the flame burning the enemy against it, to be heard on its hull", () => {
+        const log = new ImpactLog();
+        const fired = standOff({ weapon: true, gap: 1, team: 1, log });
+        let burnt = 0;
+        for (let i = 0; i < log.count; i++) {
+            if (log.kind[i] !== IMPACT_PLUME) continue;
+            expect(log.body[i]).toBe(fired.target);
+            burnt += log.energy[i]!;
+        }
+        expect(burnt).toBeGreaterThan(0);
+        const held = new ImpactLog();
+        standOff({ weapon: false, gap: 1, team: 1, log: held });
+        expect(Array.from(held.kind.subarray(0, held.count)).filter((k) => k === IMPACT_PLUME)).toEqual([]);
     });
 
     it("leaves the same enemy alone when it is not marked", () => {

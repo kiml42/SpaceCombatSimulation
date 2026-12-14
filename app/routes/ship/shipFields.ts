@@ -17,7 +17,6 @@ import {
     warheadSpread,
     DEFAULT_FUSE,
     DEFAULT_NOZZLE_WIDTHS,
-    masksWholeArc,
     math,
     mountTraverse,
     radiansToDegrees,
@@ -208,23 +207,6 @@ export function controlReadout(design: ShipDesign): string {
     const out = design.coveredBy?.filter((cores) => cores !== null && cores.length === 0).length ?? 0;
     const cores = reaches.length === 1 ? `its core reaches ${reaches[0]}` : `its cores reach ${reaches.join(", ")}`;
     return out === 0 ? cores : `${cores}; ${out} module${out === 1 ? "" : "s"} out of reach will not work`;
-}
-
-/** What flies but does nothing: a module out of every core's reach, and a gun that can only point at its own ship. */
-export function reachWarnings(design: ShipDesign | null): string[] {
-    const out: string[] = [];
-    design?.coveredBy?.forEach((cores, m) => {
-        if (cores === null || cores.length > 0) return;
-        const module = design.modules[m]!;
-        out.push(`module ${module.index} (${module.spec.kind}) is out of every core's reach, so it will not work`);
-    });
-    for (const turret of design?.turrets ?? []) {
-        const mount = turret.mount;
-        if (!masksWholeArc(mount.mask ?? [], mount.leftArc ?? math.PI, mount.rightArc ?? math.PI)) continue;
-        const module = design!.modules[turret.module]!;
-        out.push(`module ${module.index} (${module.spec.kind}) can only point where its own ship is in the way, so it will never fire`);
-    }
-    return out;
 }
 
 /**

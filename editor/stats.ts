@@ -128,22 +128,22 @@ export interface TurretReadout {
 }
 
 /**
- * What a weapon draws, on average, firing as fast as it can on its own, W:
- * a beam's power for its share of the cycle, a rail gun's or lance's charge a
- * shot over its period. Nothing for a gun on fuel.
+ * What a weapon draws from its ship's charge, on average, firing as fast as it
+ * can on its own, W: the charge a shot takes over its period, as the battle
+ * draws it. A lance's pulse is hotter than that by the fuel it throws, which
+ * comes from the tanks. Nothing for a gun on fuel.
  */
 export function powerDraw(gun: GunStats): number {
     const period = firingPeriod(gun);
-    if (!(period > 0)) return 0;
-    if (gun.type === GunType.Beam) return (gun.beamPower * gun.beamOnTime) / period;
-    return gun.shotEnergy / period;
+    return period > 0 ? gun.shotEnergy / period : 0;
 }
 
 /**
  * The share of its own rate each powered weapon of `layout` can keep up on
  * what its generators make, every one firing as fast as it can: 1 where they
  * make enough. Batteries are left out, since they only put the shortfall off;
- * so are an engine's coils, which draw only while it burns.
+ * so are an engine's coils, which draw only while it burns. A layout is one
+ * piece of hull, so one supply.
  */
 export function sustainedShare(layout: readonly ModuleSpec[]): number {
     let generation = 0;
@@ -728,6 +728,7 @@ export function moduleReadout(
         });
     }
     const gun = stats.gun;
+    const rate = gun !== null && firingPeriod(gun) > 0 ? 60 / firingPeriod(gun) : 0;
     return {
         rows,
         gun:
@@ -743,10 +744,8 @@ export function moduleReadout(
                       beamPower: gun.beamPower,
                       jetThrust: gun.jetThrust,
                       muzzleSpeed: gun.muzzleSpeed,
-                      roundsPerMinute: firingPeriod(gun) > 0 ? 60 / firingPeriod(gun) : 0,
-                      ...(powerDraw(gun) > 0 && firingPeriod(gun) > 0
-                          ? { sustainedPerMinute: (60 / firingPeriod(gun)) * sustainedShare(layout) }
-                          : {}),
+                      roundsPerMinute: rate,
+                      ...(powerDraw(gun) > 0 && rate > 0 ? { sustainedPerMinute: rate * sustainedShare(layout) } : {}),
                       ...arcOf(layout, index, gun.barrelLength, barrelHalfWidth(gun)),
                       halfTurn: slewTime(math.PI, TRAVERSE_TOP_RATE, mountAccel(spec, stats)),
                       // Against what its doctrine goes after, which is sized from the
@@ -796,6 +795,13 @@ export interface Envelopes {
     /** What the ship can actually use while holding its heading, m/s². */
     readonly holding: Float64Array;
     /**
+     * The most each direction can be pushed, m/s²: `free` where getting it
+     * turns the ship (`pushingThrottles`), and `holding` where it would not.
+     */
+    readonly pushing: Float64Array;
+    /** The turn that push makes (`turnShare`): positive to port, −1 to 1, 0 where it holds the heading. */
+    readonly turn: Float64Array;
+    /**
      * How much of its propellant's worth that push gets, 0 to 1: its effective
      * exhaust velocity, net thrust over propellant burnt, over its best engine's.
      * Below 1 where engines push across or against each other to hold the
@@ -826,11 +832,19 @@ function trimmer(design: ShipDesign, throttles = new Float64Array(design.engines
             const accel = (ceiling * step) / MAGNITUDE_STEPS;
             const fx = accel * design.mass * dirX;
             const fy = accel * design.mass * dirY;
-            layout.allocate(fx, fy, 0, throttles, result, design.doctrine.approach.offAxisCost);
+            layout.allocate(fx, fy, 0, throttles, result, design.doctrine.approach.offAxisCost, design.doctrine.approach.acrossCost);
             if (shortfall(fx, fy, 0, result) < TOLERANCE) return accel;
         }
         return 0;
     };
+}
+
+/**
+ * Seconds to turn `angle` from rest at `acceleration`, rad/s², without stopping at the end:
+ * how slow a ship is to turn one way, whatever it has to stop the turn.
+ */
+export function swingTime(angle: number, acceleration: number): number {
+    return acceleration > 0 ? Math.sqrt((2 * angle) / acceleration) : Infinity;
 }
 
 /**
@@ -851,7 +865,7 @@ export function holdingThrottles(design: ShipDesign, angle: number): Float64Arra
         const accel = (ceiling * step) / MAGNITUDE_STEPS;
         const fx = accel * design.mass * dirX;
         const fy = accel * design.mass * dirY;
-        layout.allocate(fx, fy, 0, throttles, result, design.doctrine.approach.offAxisCost);
+        layout.allocate(fx, fy, 0, throttles, result, design.doctrine.approach.offAxisCost, design.doctrine.approach.acrossCost);
         if (shortfall(fx, fy, 0, result) < TOLERANCE) return throttles;
     }
     throttles.fill(0);
@@ -860,12 +874,23 @@ export function holdingThrottles(design: ShipDesign, angle: number): Float64Arra
 
 /**
  * The throttles the battle would burn to accelerate at `acceleration` along
- * `angle` without turning: its own allocation for that force, or, at the most
- * that holds the heading (`holding`) or beyond, `holdingThrottles`. Not those
+ * `angle`, asking for no turn: its own allocation for that force, or, at the
+ * most that holds the heading (`holding`), `holdingThrottles`. Not those
  * scaled down: below its limits the allocator spreads a smaller push across
- * the engines differently.
+ * the engines differently. Past `holding`, a blend of those and
+ * `pushingThrottles`, so the push and the turn it makes grow together.
  */
 export function burnThrottles(design: ShipDesign, angle: number, acceleration: number, holding: number): Float64Array {
+    if (acceleration > holding * (1 + PAST_HOLDING)) {
+        // Between the holding push and the hardest, which force and torque follow in step.
+        const throttles = holdingThrottles(design, angle);
+        const pushing = new Float64Array(throttles.length);
+        const most = pushingThrottles(design, angle, pushing);
+        if (!pastHolding(most, holding, burnTurn(design, pushing))) return throttles;
+        const t = min(1, (acceleration - holding) / (most - holding));
+        for (let e = 0; e < throttles.length; e++) throttles[e] = throttles[e]! + (pushing[e]! - throttles[e]!) * t;
+        return throttles;
+    }
     if (!(acceleration < holding)) return holdingThrottles(design, angle);
     const throttles = new Float64Array(design.engines.length);
     if (!(acceleration > 0)) return throttles;
@@ -877,6 +902,7 @@ export function burnThrottles(design: ShipDesign, angle: number, acceleration: n
         throttles,
         new Allocation(),
         design.doctrine.approach.offAxisCost,
+        design.doctrine.approach.acrossCost,
     );
     return throttles;
 }
@@ -901,7 +927,10 @@ export function envelopes(design: ShipDesign, samples: number = ENVELOPE_SAMPLES
     const free = new Float64Array(samples);
     const holding = new Float64Array(samples);
     const efficiency = new Float64Array(samples);
+    const pushing = new Float64Array(samples);
+    const turn = new Float64Array(samples);
     const best = bestExhaust(design);
+    const all = new Float64Array(design.engines.length);
     for (let i = 0; i < samples; i++) {
         const angle = (TAU * i) / samples;
         const dirX = cos(angle);
@@ -909,23 +938,143 @@ export function envelopes(design: ShipDesign, samples: number = ENVELOPE_SAMPLES
         free[i] = pushAlong(layout, dirX, dirY) / design.mass;
         holding[i] = trim(dirX, dirY);
         efficiency[i] = holding[i]! > 0 && best > 0 ? effectiveExhaust(design, throttles) / best : 0;
+        const along = pushingThrottles(design, angle, all);
+        const turning = burnTurn(design, all);
+        if (!pastHolding(along, holding[i]!, turning)) {
+            pushing[i] = holding[i]!;
+            continue;
+        }
+        pushing[i] = along;
+        turn[i] = turning;
     }
-    return { samples, free, holding, efficiency };
+    return { samples, free, holding, pushing, turn, efficiency };
+}
+
+/** How far past the holding curve a push must be to count as beyond it, as a share of it. */
+const PAST_HOLDING = 1e-6;
+/** The least turn, as a share of the most, that counts as one: below it the push gained is rounding. */
+const LEAST_TURN = 0.01;
+
+/** Whether the hardest push (`pushingThrottles`) is worth drawing past the holding curve. */
+function pastHolding(pushing: number, holding: number, turn: number): boolean {
+    return pushing > holding * (1 + PAST_HOLDING) && Math.abs(turn) >= LEAST_TURN;
 }
 
 /**
- * `Envelopes.efficiency` at `share` of the holding push in every direction
- * rather than all of it: the allocator spreads a smaller push across the
+ * The throttles that push hardest along `angle`, whatever they turn the ship:
+ * the point where that direction leaves the set of pushes the engines can
+ * make (`pushAlong`). Engines on the far side of the edge it leaves through
+ * burn full; those lying along it make up the rest, split between them to turn
+ * the ship as little as that push allows. Fills `throttles` and returns the
+ * acceleration, m/s².
+ */
+export function pushingThrottles(design: ShipDesign, angle: number, throttles = new Float64Array(design.engines.length)): number {
+    const layout = design.engineLayout;
+    const dirX = cos(angle);
+    const dirY = sin(angle);
+    throttles.fill(0);
+    // The edge the direction leaves through, by its outward normal.
+    let reach = layout.support(dirX, dirY, 0);
+    let nx = dirX;
+    let ny = dirY;
+    for (let i = 0; i < layout.count; i++) {
+        for (let sense = 1; sense >= -1; sense -= 2) {
+            const ex = -layout.wfy[i]! * sense;
+            const ey = layout.wfx[i]! * sense;
+            const across = ex * dirX + ey * dirY;
+            if (!(across > 1e-9 * Math.sqrt(ex * ex + ey * ey))) continue;
+            const r = layout.support(ex, ey, 0) / across;
+            if (r < reach) {
+                reach = r;
+                nx = ex;
+                ny = ey;
+            }
+        }
+    }
+    if (!(reach > 0)) return 0;
+
+    const normal = Math.sqrt(nx * nx + ny * ny);
+    const along: number[] = [];
+    let offAcross = 0;
+    let torque = 0;
+    for (let e = 0; e < layout.count; e++) {
+        const fx = layout.wfx[e]!;
+        const fy = layout.wfy[e]!;
+        const out = fx * nx + fy * ny;
+        if (Math.abs(out) <= 1e-9 * Math.sqrt(fx * fx + fy * fy) * normal) along.push(e);
+        else if (out > 0) {
+            throttles[e] = 1;
+            offAcross += dirX * fy - dirY * fx;
+            torque += layout.wt[e]!;
+        }
+    }
+    // Those along the edge that bring the push back onto the direction, and how much of them it needs.
+    const helps = along.filter((e) => (dirX * layout.wfy[e]! - dirY * layout.wfx[e]!) * offAcross < 0);
+    const share = (e: number): number => Math.abs(dirX * layout.wfy[e]! - dirY * layout.wfx[e]!);
+    const torquePer = (e: number): number => layout.wt[e]! / share(e);
+    const needed = Math.abs(offAcross);
+    if (helps.length > 0 && needed > 0) {
+        // Filled from the engines turning it one way most, then the other: any blend of the two meets the push.
+        const fill = (order: number[]): { throttles: Map<number, number>; torque: number } => {
+            const out = new Map<number, number>();
+            let left = needed;
+            let turned = 0;
+            for (const e of order) {
+                const throttle = min(1, left / share(e));
+                out.set(e, throttle);
+                turned += layout.wt[e]! * throttle;
+                left -= throttle * share(e);
+            }
+            return { throttles: out, torque: turned };
+        };
+        const ascending = [...helps].sort((a, b) => torquePer(a) - torquePer(b));
+        const low = fill(ascending);
+        const high = fill(ascending.reverse());
+        const span = high.torque - low.torque;
+        const blend = span > 0 ? min(1, max(0, (-torque - low.torque) / span)) : 0;
+        for (const e of helps) throttles[e] = low.throttles.get(e)! + (high.throttles.get(e)! - low.throttles.get(e)!) * blend;
+    }
+    return reach / design.mass;
+}
+
+/**
+ * A torque as a share of the most the ship turns with that way
+ * (`EngineLayout.maxTorque`): positive to port, −1 to 1.
+ */
+export function turnShare(design: ShipDesign, torque: number): number {
+    if (!(Math.abs(torque) > 0)) return 0;
+    const limit = design.engineLayout.maxTorque(torque, design.doctrine.approach.usefulArm);
+    return limit > 0 ? max(-1, min(1, torque / limit)) : torque > 0 ? 1 : -1;
+}
+
+/** The turn a burn at `throttles` makes (`turnShare`). */
+export function burnTurn(design: ShipDesign, throttles: ArrayLike<number>): number {
+    const layout = design.engineLayout;
+    let torque = 0;
+    let force = 0;
+    for (let t = 0; t < layout.count; t++) {
+        const throttle = throttles[t] ?? 0;
+        torque += layout.wt[t]! * throttle;
+        force += design.engines[t]!.maxThrust * throttle;
+    }
+    // What the allocator leaves of a balanced push is rounding, not a turn.
+    return Math.abs(torque) > TOLERANCE * force * design.radius ? turnShare(design, torque) : 0;
+}
+
+/**
+ * How much of its propellant's worth the push at `share` of `Envelopes.pushing`
+ * gets in every direction: the allocator spreads a smaller push across the
  * engines differently, so a ship can be thriftier, or less so, at part thrust.
+ * Past the holding curve, whatever that push does to the heading.
  */
 export function efficiencyAtShare(design: ShipDesign, envelope: Envelopes, share: number): Float64Array {
     const out = new Float64Array(envelope.samples);
     const best = bestExhaust(design);
     if (!(best > 0) || !(share > 0)) return out;
     for (let i = 0; i < envelope.samples; i++) {
-        const holding = envelope.holding[i]!;
-        if (!(holding > 0)) continue;
-        const throttles = burnThrottles(design, (TAU * i) / envelope.samples, share * holding, holding);
+        const pushing = envelope.pushing[i]!;
+        if (!(pushing > 0)) continue;
+        const throttles = burnThrottles(design, (TAU * i) / envelope.samples, share * pushing, envelope.holding[i]!);
         out[i] = effectiveExhaust(design, throttles) / best;
     }
     return out;
@@ -1020,18 +1169,20 @@ export function curveAt(values: Float64Array, bearing: number): number {
 /**
  * The acceleration a point on the thrust rosette asks for: `reach` is its
  * distance from the centre over the rosette's radius, and that share of the
- * most that holds the heading on `bearing`, up to all of it at the rim. A
- * share of what that direction has rather than of the rosette's scale, so a
- * weak direction is as finely controlled as a strong one.
+ * most it can push with on `bearing` (`Envelopes.pushing`), up to all of
+ * it at the rim. A share of what that direction has rather than of the
+ * rosette's scale, so a weak direction is as finely controlled as a strong
+ * one. `holding` is the most of it that holds the heading.
  */
 export function pointedThrust(
     envelope: Envelopes,
     bearing: number,
     reach: number,
-): { acceleration: number; holding: number; share: number } {
+): { acceleration: number; holding: number; most: number; share: number } {
     const holding = holdingAt(envelope, bearing);
-    const share = holding > 0 ? min(1, max(0, reach)) : 0;
-    return { acceleration: share * holding, holding, share };
+    const most = max(holding, curveAt(envelope.pushing, bearing));
+    const share = most > 0 ? min(1, max(0, reach)) : 0;
+    return { acceleration: share * most, holding, most, share };
 }
 
 /** The worst fraction of its thrust a layout gives up in order not to spin. */

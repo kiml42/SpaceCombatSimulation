@@ -383,7 +383,7 @@ describe("rejecting a file that arrived from somewhere else", () => {
 
         const empty = file({ modules: [] });
         expect(blueprintFileProblem(empty)).toBeNull();
-        expect(blueprintProblem(parseBlueprint(empty))).toMatch(/at least one module/);
+        expect(blueprintProblem(parseBlueprint(empty))).toMatch(/no core/);
     });
 
     it("refuses a malformed repeat or step", () => {

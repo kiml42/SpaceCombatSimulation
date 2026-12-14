@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { blueprintProblem, Rng, type Blueprint } from "../sim/index.js";
-import { blank, breed, Generation, fitness } from "../evolution/generation.js";
+import { blank, breed, Generation, fitness, offspring } from "../evolution/generation.js";
 import { planned, runMatch } from "../evolution/match.js";
 import { openingPlan } from "../host/opening.js";
 import { entrantOf, finalist, Run, runEvolution, seedPopulation, DEFAULT_RUN } from "../evolution/run.js";
@@ -45,6 +45,17 @@ function award(generation: Generation, competitors: readonly number[], totals: r
 }
 
 describe("a generation", () => {
+    it("gives again the warnings a changed child's parent ignored", () => {
+        const parent = { ...CORVETTE, ignoredWarnings: { headingCost: 0.5 } };
+        for (let seed = 1; seed < 20; seed++) {
+            const { entrant, edits } = offspring(parent, new Rng(seed), {});
+            if (edits.length === 0) continue;
+            expect((entrant as Blueprint).ignoredWarnings).toBeUndefined();
+            return;
+        }
+        throw new Error("no seed changed the child");
+    });
+
     it("gives every design the same number of matches", () => {
         const generation = population(7);
         const rng = new Rng(5);

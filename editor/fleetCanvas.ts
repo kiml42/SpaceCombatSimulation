@@ -1,5 +1,5 @@
 import { degreesToRadians, isGroupUse, math, radiansToDegrees, Snapshot, type Fleet } from "../sim/index.js";
-import { ARC_LABELS, ARCS_KEY, draw, nextArcs, type Arcs } from "../render/canvas2d.js";
+import { ARC_KEY, ARC_LABELS, ARC_TITLES, ARCS_KEY, draw, nextArcs, type Arcs } from "../render/canvas2d.js";
 import { sidesOf, withSides } from "../render/teams.js";
 import { frame, snapStep, type Camera } from "../render/camera.js";
 import { viewOptions } from "../host/viewOptions.js";
@@ -76,11 +76,13 @@ export function fleetCanvas(canvas: HTMLCanvasElement, doc: FleetDocument, hooks
         [
             {
                 label: () => ARC_LABELS[arcs],
-                title: "Cycle the firing arcs drawn: none, where each gun may point, and where each will fire (A)",
+                title: () => ARC_TITLES[arcs],
                 press: () => {
                     arcs = nextArcs(arcs);
                     render();
                 },
+                key: () => ARC_KEY[arcs],
+                keyName: "Arcs key",
             },
         ],
         "bottom-left",
@@ -159,7 +161,25 @@ export function fleetCanvas(canvas: HTMLCanvasElement, doc: FleetDocument, hooks
         if (pixi !== null) {
             // Pixi's context draws as a canvas does (render/pixiCanvas.ts).
             const into = pixi as unknown as CanvasRenderingContext2D;
-            draw(into, snapshot, camera, canvas.width, canvas.height, undefined, arcs, false, -1, [], null, true, BUILDER_LIGHT);
+            // Icons solid: a small ship has only its icon to show it.
+            draw(
+                into,
+                snapshot,
+                camera,
+                canvas.width,
+                canvas.height,
+                undefined,
+                arcs,
+                false,
+                -1,
+                [],
+                null,
+                true,
+                BUILDER_LIGHT,
+                undefined,
+                undefined,
+                true,
+            );
             drawFleetOverlay(
                 into,
                 {

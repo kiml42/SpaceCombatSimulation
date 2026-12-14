@@ -11,7 +11,6 @@ import {
     parseBattleSetup,
     serialiseBattleSetup,
     tally,
-    winner,
     type BattleSetup,
 } from "../scenarios/customBattle.js";
 
@@ -61,32 +60,6 @@ describe("a custom battle", () => {
             [1, 1, 1],
         ]);
         expect(tally(battle, 2)).toEqual(battle.start);
-        expect(winner(battle.start)).toBeNull();
-    });
-
-    it("is decided once only one side can still fight", () => {
-        const battle = customBattle({ ...setup, closingSpeed: 0, crossingSpeed: 0 });
-        let result: number | null = null;
-        for (let step = 0; step < 60 * 60 && result === null; step++) {
-            battle.step();
-            result = winner(tally(battle, 2));
-        }
-        expect(result).toBe(0);
-    });
-
-    it("calls it for nobody when no side can fight on", () => {
-        expect(
-            winner([
-                { team: 0, ships: 1, mass: 1, armed: 0, mobile: 1 },
-                { team: 1, ships: 2, mass: 1, armed: 0, mobile: 0 },
-            ]),
-        ).toBe(-1);
-        expect(
-            winner([
-                { team: 0, ships: 1, mass: 1, armed: 1, mobile: 1 },
-                { team: 1, ships: 2, mass: 1, armed: 1, mobile: 1 },
-            ]),
-        ).toBeNull();
     });
 });
 

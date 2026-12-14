@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { mapFields } from "~/host/mapFields";
 import { battleFragment } from "~/scenarios/battleLink";
 import type { Logged } from "~/scenarios/commands";
+import type { Decision } from "~/scenarios/decision";
 import { parseBattleSetup, serialiseBattleSetup, type BattleSetup, type CustomBattle } from "~/scenarios/customBattle";
 import type { MapKey } from "~/sim/index";
 import { NumberField } from "~/ui/fields/NumberField";
@@ -57,12 +58,14 @@ export interface CustomPanelProps {
     readonly onFight: () => void;
     /** The battle being fought from this setup, for the sides table, or null. */
     readonly current: () => CustomBattle | null;
+    /** Its decision, once there is one. */
+    readonly decided: () => Decision | null;
     /** The orders given in it so far, for a link to carry. */
     readonly orders: () => readonly Logged[];
 }
 
 /** A custom battle's setup — which fleets, how far apart, how fast, what among — and how each side is doing. */
-export function CustomPanel({ slots, fields, onChange, onEdit, onFight, current, orders }: CustomPanelProps) {
+export function CustomPanel({ slots, fields, onChange, onEdit, onFight, current, decided, orders }: CustomPanelProps) {
     const [problem, setProblem] = useState<string | null>(null);
     const [linked, setLinked] = useState(false);
     const battleFile = useRef<HTMLInputElement>(null);
@@ -220,7 +223,7 @@ export function CustomPanel({ slots, fields, onChange, onEdit, onFight, current,
             />
 
             <h2>Sides</h2>
-            <Sides current={current} />
+            <Sides current={current} decided={decided} />
         </Panel>
     );
 }

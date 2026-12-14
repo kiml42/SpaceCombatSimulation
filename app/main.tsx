@@ -6,6 +6,7 @@ import { SkirmishProvider } from "~/features/skirmish/SkirmishProvider";
 import { StorageProvider } from "~/features/storage/StorageProvider";
 import "~/ui/tokens/tokens.css";
 import { routeOfLegacyHash } from "./legacyLinks";
+import { EvolutionProvider } from "./routes/evolution/EvolutionProvider";
 import { ROUTES } from "./routes";
 
 const legacy = routeOfLegacyHash(window.location.hash);
@@ -16,7 +17,9 @@ createRoot(document.getElementById("root")!).render(
     <StrictMode>
         <StorageProvider storage={browserStorage()}>
             <SkirmishProvider>
-                <RouterProvider router={router} />
+                <EvolutionProvider>
+                    <RouterProvider router={router} />
+                </EvolutionProvider>
             </SkirmishProvider>
         </StorageProvider>
     </StrictMode>,

@@ -16,11 +16,11 @@ export const ORDER_KEYS: readonly KeyRow[] = [
     { keys: "Double-click a ship", does: "Pick every ship of its design on its side" },
     { keys: "A", does: "Pick the picked ship's whole side" },
     {
-        keys: "Right-click a ship",
+        keys: "Right-click a ship, or hold a finger on it",
         does: "Order the picked ships to attack it, if an enemy, or defend it, if a friend, at the hold and speed on the order bar; Ctrl to add to their orders",
     },
     {
-        keys: "Right-click an asteroid, wreck or marker",
+        keys: "Right-click an asteroid, wreck or marker, or hold a finger on it",
         does: "Order the picked ships with claws to mine or salvage it, and the rest to go close to it and stay there, at the hold and speed on the order bar; Ctrl to add to their orders, so waypoints one after another are a route, each passed on from within 100 m",
     },
     { keys: "K, D, R, H", does: "Attack, defend, ram or dock with the next ship clicked; Ctrl to add to their orders" },
@@ -41,13 +41,17 @@ export const BATTLE_KEYS: readonly KeyRow[] = [
     { keys: "F", does: "Frame everything again, or the picked ship and its target" },
     {
         keys: "Ctrl+A",
-        does: "Cycle the arcs drawn: none, where each gun can point, where it will fire (amber when on target), and the threat: where every enemy gun can reach what it is fighting",
+        does: "Cycle the arcs drawn: off, where guns point, where guns fire (yellow when on target), and where enemy guns reach: where every enemy gun can reach what it is fighting",
     },
     { keys: "C", does: "Colour rounds and beams by the side that fired them, or draw them as light" },
     { keys: "T", does: "Hide or show each side's ships down the edges" },
     {
         keys: "V",
         does: "Cycle the picked ships' paths, coasting under gravity: none, or against what each is fighting (else the nearest well), the nearest well (else the world), or the world; picked ships with different frames all against the world, and none while landed",
+    },
+    {
+        keys: "M",
+        does: "Turn sound on or off: what a microphone on the picked ship's hull picks up, its own engines and guns and whatever hits it. Space carries no sound, so nothing else is heard",
     },
     { keys: "Escape", does: "Let the picked ship go" },
     { keys: "Drag", does: "Pan" },

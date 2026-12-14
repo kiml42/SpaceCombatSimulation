@@ -48,7 +48,7 @@ describe("the tech tree", () => {
     });
 
     it("offers a new player what their start leads to", () => {
-        expect(unlockable(STARTING_TECH)).toEqual(["structure", "tank", "hold", "generator"]);
+        expect(unlockable(STARTING_TECH)).toEqual(["turret", "port", "hold", "generator", "warhead"]);
     });
 
     it("finds what a fleet is built of, and what of that is locked", () => {
@@ -75,8 +75,8 @@ describe("a skirmish with a tech tree", () => {
     });
 
     it("unlocks a kind with its card", () => {
-        const skirmish = { ...start(), cards: ["unlock-structure"] };
-        expect(playerTech(skirmish)).toEqual(["structure", "core", "engine", "hullGun"]);
+        const skirmish = { ...start(), cards: ["unlock-hold"] };
+        expect(playerTech(skirmish)).toEqual(["structure", "tank", "core", "engine", "hullGun", "hold"]);
     });
 
     it("gives the enemy what it started with and whatever the player has unlocked", () => {
@@ -88,11 +88,11 @@ describe("a skirmish with a tech tree", () => {
 
     it("offers only unlocks the player has the prerequisites for and lacks", () => {
         for (let seed = 0; seed < 40; seed++) {
-            const dealt = lost(lost(lost({ ...start(), seed, streak: 2, cards: ["unlock-structure"] })));
+            const dealt = lost(lost(lost({ ...start(), seed, streak: 2, cards: ["unlock-hold"] })));
             for (const id of dealt.hand ?? []) {
                 const unlocks = cardById(id)?.unlocks;
                 if (unlocks === undefined) continue;
-                expect(unlocks).not.toBe("structure");
+                expect(unlocks).not.toBe("hold");
                 expect(canUnlock(unlocks, playerTech(dealt)!)).toBe(true);
             }
         }

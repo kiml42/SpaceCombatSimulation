@@ -130,6 +130,17 @@ export class Allocation {
  */
 const RIDGE = 1e-9;
 
+/**
+ * How much more a push across the way asked for costs, in the allocation's
+ * least squares, than the same push short along it or the same error in
+ * torque. Only where the demand cannot all be met: then a ship pushes nearer
+ * the way it was asked, less hard or turning, rather than somewhere else. The
+ * default for doctrine's `approach.acrossCost`: higher misses the way less but
+ * holds the heading worse, which aiming relies on. 0, minding every error
+ * alike, since minding this one more won no more battles.
+ */
+export const ACROSS_COST = 0;
+
 /** How near zero a determinant must be, relative to the matrix scale, to count as singular. */
 const DET_EPSILON = 1e-12;
 
@@ -219,10 +230,20 @@ export class EngineLayout {
      */
     readonly wts: Float64Array;
     /** Reciprocal of that characteristic length. */
-    readonly torqueScale: number;
+    get torqueScale(): number {
+        return this.scale;
+    }
+    private scale = 1;
 
     /** Inverse normal equations over every engine, for the unsaturated case with no force asked for. */
     private readonly inv = new Float64Array(6);
+    /**
+     * This call's columns, as the solve sees them: force along the force asked
+     * for, force across it scaled by √(1 + `acrossCost`), and torque as `wts`. Scratch.
+     */
+    private readonly cx: Float64Array;
+    private readonly cy: Float64Array;
+    private readonly ct: Float64Array;
     /**
      * One over each engine's cost in this call's Σcᵢuᵢ²: 1 for one pushing along
      * the force asked for, less the further off it it points (`OFF_AXIS_COST`).
@@ -257,9 +278,10 @@ export class EngineLayout {
      * the pilot holds its demand under.
      */
     private readonly arm: Float64Array;
-    private readonly reach: number;
+    private reach = 0;
 
-    constructor(specs: readonly EngineSpec[]) {
+    /** `left`, when given, scales each engine's thrust: what damage has left of it. */
+    constructor(specs: readonly EngineSpec[], left?: ArrayLike<number>) {
         const n = specs.length;
         this.count = n;
         this.px = new Float64Array(n);
@@ -271,13 +293,24 @@ export class EngineLayout {
         this.wfy = new Float64Array(n);
         this.wt = new Float64Array(n);
         this.wts = new Float64Array(n);
+        this.cx = new Float64Array(n);
+        this.cy = new Float64Array(n);
+        this.ct = new Float64Array(n);
         this.pinned = new Uint8Array(n);
-        this.weight = new Float64Array(n).fill(1);
+        this.weight = new Float64Array(n);
         this.freeIdx = new Int32Array(n);
-        this.opposite = new Int32Array(n).fill(-1);
+        this.opposite = new Int32Array(n);
         this.size = new Float64Array(n);
         this.arm = new Float64Array(n);
+        this.refit(specs, left);
+    }
 
+    /**
+     * Fit this layout to `specs` afresh, in place: the same numbers a new layout
+     * of them would hold. `specs` must have the engines this was built with.
+     */
+    refit(specs: readonly EngineSpec[], left?: ArrayLike<number>): void {
+        const n = this.count;
         for (let i = 0; i < n; i++) {
             const s = specs[i]!;
             const len = sqrt(s.dirX * s.dirX + s.dirY * s.dirY);
@@ -289,7 +322,7 @@ export class EngineLayout {
             // thrust at all. Everything built on this layout — the allocator, the
             // manoeuvring envelope, what the editor claims a ship can do — therefore
             // reads the honest figure without knowing why.
-            const t = s.maxThrust * (s.escaping ?? 1);
+            const t = (left === undefined ? s.maxThrust : s.maxThrust * left[i]!) * (s.escaping ?? 1);
 
             this.px[i] = s.x;
             this.py[i] = s.y;
@@ -313,8 +346,8 @@ export class EngineLayout {
         }
         // A layout with no torque authority, or none at all, needs no scaling: its
         // torque column is zero, so any factor gives the same zeros.
-        this.torqueScale = forceSq > 0 && torqueSq > 0 ? sqrt(forceSq / torqueSq) : 1;
-        for (let i = 0; i < n; i++) this.wts[i] = this.wt[i] * this.torqueScale;
+        this.scale = forceSq > 0 && torqueSq > 0 ? sqrt(forceSq / torqueSq) : 1;
+        for (let i = 0; i < n; i++) this.wts[i] = this.wt[i] * this.scale;
 
         // Which engines are each other's opposites, which is what `trim` needs.
         // Judged on the preconditioned columns, so that "opposite" means the whole
@@ -325,6 +358,7 @@ export class EngineLayout {
             this.size[i] = sqrt(this.wfx[i]! * this.wfx[i]! + this.wfy[i]! * this.wfy[i]! + this.wts[i]! * this.wts[i]!);
         }
         for (let i = 0; i < n; i++) {
+            this.opposite[i] = -1;
             if (this.size[i]! <= 0) continue;
             let best = -1;
             let closest = -1 + OPPOSED_TOLERANCE;
@@ -355,6 +389,12 @@ export class EngineLayout {
             this.arm[i] = arm < 0 ? -arm : arm;
         }
 
+        for (let i = 0; i < n; i++) {
+            this.cx[i] = this.wfx[i]!;
+            this.cy[i] = this.wfy[i]!;
+            this.ct[i] = this.wts[i]!;
+            this.weight[i] = 1;
+        }
         this.buildInverse(this.inv, -1);
     }
 
@@ -372,9 +412,9 @@ export class EngineLayout {
         for (let i = 0; i < this.count; i++) {
             if (pass >= 0 && this.pinned[i] === 1) continue;
             const w = this.weight[i]!;
-            const x = this.wfx[i];
-            const y = this.wfy[i];
-            const t = this.wts[i];
+            const x = this.cx[i]!;
+            const y = this.cy[i]!;
+            const t = this.ct[i]!;
             a += w * x * x;
             b += w * x * y;
             c += w * x * t;
@@ -438,7 +478,7 @@ export class EngineLayout {
      * short of a demand that is strictly achievable. An engine pinned at a bound
      * is never released, so an early guess is never revisited. Measured across
      * randomised layouts with full authority: **mean shortfall 0.016%, worst
-     * 5.4%** of the demand. Randomised geometry is close to adversarial — real
+     * 5.4%** of the demand (at `acrossCost` 0; at 10, 0.056% and 13.6%). Randomised geometry is close to adversarial — real
      * layouts, where engines are placed on purpose, sit far better than that.
      *
      * Making it exact means bounded-variable least squares: releasing pinned
@@ -455,6 +495,7 @@ export class EngineLayout {
         throttles: Float64Array,
         out: Allocation,
         offAxisCost = OFF_AXIS_COST,
+        acrossCost = ACROSS_COST,
     ): void {
         const n = this.count;
         out.saturated = false;
@@ -470,12 +511,27 @@ export class EngineLayout {
             return;
         }
 
-        // Demand still to be met, after the contribution of anything pinned at 1.
-        // Torque is carried in preconditioned units throughout the solve.
-        let rx = demandFx;
-        let ry = demandFy;
-        let rt = demandTorque * this.torqueScale;
-        const uniform = this.weigh(rx, ry, rt, offAxisCost);
+        const uniform = this.weigh(demandFx, demandFy, demandTorque * this.scale, offAxisCost);
+        // The solve's frame: x along the force asked for, y across it and dearer.
+        // With no across cost the world's, which rounds the same as it always has.
+        const force = sqrt(demandFx * demandFx + demandFy * demandFy);
+        const turned = acrossCost !== 0 && force > 0;
+        const ux = turned ? demandFx / force : 1;
+        const uy = turned ? demandFy / force : 0;
+        const across = turned ? sqrt(1 + acrossCost) : 1;
+        const fx0 = turned ? force : demandFx;
+        const fy0 = turned ? 0 : demandFy;
+        for (let i = 0; i < n; i++) {
+            this.cx[i] = turned ? this.wfx[i]! * ux + this.wfy[i]! * uy : this.wfx[i]!;
+            this.cy[i] = turned ? (this.wfy[i]! * ux - this.wfx[i]! * uy) * across : this.wfy[i]!;
+            this.ct[i] = this.wts[i]!;
+        }
+
+        // Demand still to be met, after the contribution of anything pinned at 1,
+        // in that frame. Torque is carried in preconditioned units throughout the solve.
+        let rx = fx0;
+        let ry = fy0;
+        let rt = demandTorque * this.scale;
 
         const passLimit = n + 1 < MAX_PASSES ? n + 1 : MAX_PASSES;
         for (let pass = 0; pass < passLimit; pass++) {
@@ -502,14 +558,14 @@ export class EngineLayout {
                 if (violated) {
                     // Recompute the residual from scratch: solveOverdetermined pins as it
                     // goes, and anything pinned at full throttle has taken its share.
-                    rx = demandFx;
-                    ry = demandFy;
-                    rt = demandTorque * this.torqueScale;
+                    rx = fx0;
+                    ry = fy0;
+                    rt = demandTorque * this.scale;
                     for (let i = 0; i < n; i++) {
                         if (this.pinned[i] === 1 && throttles[i]! === 1) {
-                            rx -= this.wfx[i];
-                            ry -= this.wfy[i];
-                            rt -= this.wts[i];
+                            rx -= this.cx[i]!;
+                            ry -= this.cy[i]!;
+                            rt -= this.ct[i]!;
                         }
                     }
                     continue;
@@ -537,7 +593,7 @@ export class EngineLayout {
 
             for (let i = 0; i < n; i++) {
                 if (this.pinned[i] === 1) continue;
-                const u = this.weight[i]! * (this.wfx[i] * y0 + this.wfy[i] * y1 + this.wts[i] * y2);
+                const u = this.weight[i]! * (this.cx[i]! * y0 + this.cy[i]! * y1 + this.ct[i]! * y2);
                 throttles[i] = u;
                 if (u < 0) {
                     if (-u > worstAmount) {
@@ -561,9 +617,9 @@ export class EngineLayout {
                 this.pinned[worstIndex] = 1;
                 if (worstAtFull) {
                     throttles[worstIndex] = 1;
-                    rx -= this.wfx[worstIndex];
-                    ry -= this.wfy[worstIndex];
-                    rt -= this.wts[worstIndex];
+                    rx -= this.cx[worstIndex]!;
+                    ry -= this.cy[worstIndex]!;
+                    rt -= this.ct[worstIndex]!;
                 } else {
                     throttles[worstIndex] = 0;
                 }
@@ -684,9 +740,9 @@ export class EngineLayout {
      */
     private solveOverdetermined(k: number, rx: number, ry: number, rt: number, throttles: Float64Array): boolean {
         const i0 = this.freeIdx[0]!;
-        const a0x = this.wfx[i0];
-        const a0y = this.wfy[i0];
-        const a0t = this.wts[i0];
+        const a0x = this.cx[i0]!;
+        const a0y = this.cy[i0]!;
+        const a0t = this.ct[i0]!;
 
         if (k === 1) {
             const denominator = a0x * a0x + a0y * a0y + a0t * a0t;
@@ -695,9 +751,9 @@ export class EngineLayout {
         }
 
         const i1 = this.freeIdx[1]!;
-        const a1x = this.wfx[i1];
-        const a1y = this.wfy[i1];
-        const a1t = this.wts[i1];
+        const a1x = this.cx[i1]!;
+        const a1y = this.cy[i1]!;
+        const a1t = this.ct[i1]!;
 
         const g00 = a0x * a0x + a0y * a0y + a0t * a0t;
         const g01 = a0x * a1x + a0y * a1y + a0t * a1t;

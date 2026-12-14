@@ -156,6 +156,7 @@ const FILE_KEYS: readonly string[] = [
     "name",
     "category",
     "notes",
+    "ignoredWarnings",
     "fighter",
     "doctrine",
     "hangar",
@@ -493,6 +494,15 @@ export function blueprintFileProblem(value: unknown): string | null {
     const fighter = optionalBooleanProblem(value["fighter"], "fighter");
     if (fighter !== null) return fighter;
 
+    const ignored = value["ignoredWarnings"];
+    if (ignored !== undefined) {
+        if (!isObject(ignored)) return `ignoredWarnings must be an object, got ${JSON.stringify(ignored)}`;
+        for (const [kind, at] of Object.entries(ignored)) {
+            const problem = numberProblem(at, `ignoredWarnings: ${kind}`);
+            if (problem !== null) return problem;
+        }
+    }
+
     const doctrine = doctrineProblem(value["doctrine"]);
     if (doctrine !== null) return doctrine;
 
@@ -515,6 +525,8 @@ function toBlueprint(file: Record<string, unknown>): Blueprint {
     };
     if (typeof file["category"] === "string" && file["category"].trim() !== "") blueprint.category = file["category"].trim();
     if (file["notes"] !== undefined) blueprint.notes = file["notes"] as string;
+    if (isObject(file["ignoredWarnings"]) && Object.keys(file["ignoredWarnings"]).length > 0)
+        blueprint.ignoredWarnings = { ...(file["ignoredWarnings"] as Record<string, number>) };
     if (file["fighter"] !== undefined) blueprint.fighter = file["fighter"] as boolean;
     if (file["livery"] !== undefined) Object.assign(blueprint, readLivery(file["livery"]));
     if (file["doctrine"] !== undefined) {
@@ -674,6 +686,8 @@ export function serialiseBlueprint(blueprint: Blueprint): Record<string, unknown
     };
     if (blueprint.category !== undefined) file["category"] = blueprint.category;
     if (blueprint.notes !== undefined) file["notes"] = blueprint.notes;
+    if (blueprint.ignoredWarnings !== undefined && Object.keys(blueprint.ignoredWarnings).length > 0)
+        file["ignoredWarnings"] = { ...blueprint.ignoredWarnings };
     if (blueprint.fighter !== undefined) file["fighter"] = blueprint.fighter;
     const livery = writtenLivery(blueprint);
     if (livery !== undefined) file["livery"] = livery;

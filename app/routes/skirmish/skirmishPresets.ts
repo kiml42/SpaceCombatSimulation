@@ -79,7 +79,13 @@ export function withEnemyPreset(settings: SkirmishSettings, preset: EnemyPreset)
     return { ...settings, maxShips: preset.maxShips };
 }
 
-/** The battlefield's settings, every other at its default, but the enemy preset's kept. */
+/** The battlefield's settings, every other at its default, but the enemy preset's and the ships offered kept. */
 export function withBattlefield(settings: SkirmishSettings, preset: BattlefieldPreset): SkirmishSettings {
-    return { ...DEFAULT_SKIRMISH_SETTINGS, ...preset.changes, maxShips: settings.maxShips, radius: settings.radius };
+    return {
+        ...DEFAULT_SKIRMISH_SETTINGS,
+        ...preset.changes,
+        maxShips: settings.maxShips,
+        radius: settings.radius,
+        stockShips: settings.stockShips,
+    };
 }

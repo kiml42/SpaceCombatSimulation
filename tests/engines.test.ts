@@ -433,6 +433,23 @@ describe("doctrine's allocation settings", () => {
         expect(bow(10)).toBeGreaterThan(bow(1000));
     });
 
+    it("keeps a push on course, at the cost of turning, the higher its across cost", () => {
+        // Its only push across the axis is ahead of the centre, so it cannot push that way without turning.
+        const layout = new EngineLayout([
+            { x: -20, y: 0, dirX: 1, dirY: 0, maxThrust: 1000 },
+            { x: 20, y: 0, dirX: -1, dirY: 0, maxThrust: 1000 },
+            { x: 15, y: 0, dirX: 0, dirY: 1, maxThrust: 1000 },
+        ]);
+        const asked = (67.5 * Math.PI) / 180;
+        const heading = (cost: number): number => {
+            const out = new Allocation();
+            layout.allocate(500 * Math.cos(asked), 500 * Math.sin(asked), 0, new Float64Array(3), out, undefined, cost);
+            return Math.atan2(out.fy, out.fx);
+        };
+        expect(asked - heading(0)).toBeGreaterThan(0.5);
+        expect(asked - heading(10)).toBeLessThan(0.1);
+    });
+
     it("asks for turning from fewer engines the longer the lever it wants", () => {
         // Arms of 40 m and a twentieth of a metre, against a reach of 100 m.
         const layout = new EngineLayout([
