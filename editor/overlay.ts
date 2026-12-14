@@ -306,6 +306,22 @@ export function attackBearingAt(widthPx: number, heightPx: number, x: number, y:
     return bearingOn(attackDisc(widthPx, heightPx, expanded), expanded, x, y);
 }
 
+/** Where the thrust rosette is drawn, device pixels: at rest with its caption, or grown, its whole window. */
+export function envelopeBox(
+    widthPx: number,
+    heightPx: number,
+    expanded: boolean,
+): { left: number; top: number; right: number; bottom: number } {
+    const disc = envelopeDisc(widthPx, heightPx, expanded);
+    if (expanded) return windowOf(disc);
+    return {
+        left: disc.x - disc.radius,
+        top: disc.y - disc.radius,
+        right: disc.x + disc.radius,
+        bottom: disc.y + disc.radius + ENVELOPE_CAPTION_PX,
+    };
+}
+
 /** Whether a point is on the thrust rosette, as drawn at that size. */
 export function overEnvelope(widthPx: number, heightPx: number, x: number, y: number, expanded = false): boolean {
     return over(envelopeDisc(widthPx, heightPx, expanded), expanded, x, y);

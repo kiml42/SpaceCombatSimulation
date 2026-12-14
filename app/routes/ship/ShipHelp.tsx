@@ -143,7 +143,9 @@ export function shipTutorial(
                     back on the enemy. The blue shape in the thrust diagram shows which ways it can push without turning.
                 </p>
             ),
-            targets: ["#problems"],
+            // Beside the diagram grown, so pointing at it doesn't grow it under the step.
+            targets: ["#thrustDiagram"],
+            beside: "#thrustDiagramGrown",
             goal: { label: "It pushes ahead and astern without turning, and turns both ways", done: manoeuvres },
         },
         {
