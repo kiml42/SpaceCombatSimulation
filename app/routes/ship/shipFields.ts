@@ -142,6 +142,10 @@ export const DEFAULTS: Record<ShipModuleKind, Omit<ModuleSpec, "x" | "y">> = {
     slipway: { kind: "slipway", angle: 0, length: 4, width: 12 },
 };
 
+/** A kind's usual size, as `sizedToShip` scales it to a ship. */
+export const usualSize = (kind: ModuleSpec["kind"]): { length: number; width: number } | undefined =>
+    (DEFAULTS as Partial<Record<ModuleSpec["kind"], { length: number; width: number }>>)[kind];
+
 export type ModuleNumberField =
     | "angle"
     | "reinforcement"

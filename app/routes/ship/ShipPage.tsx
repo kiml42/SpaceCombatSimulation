@@ -77,7 +77,7 @@ import type { DoctrineOpen } from "./DoctrineDetails";
 import { ModulePanel, type ModuleFolds } from "./ModulePanel";
 import { ShipCanvas } from "./ShipCanvas";
 import type { ShipEditing } from "./shipEditing";
-import { DEFAULTS, isModuleSpec, sentence } from "./shipFields";
+import { DEFAULTS, isModuleSpec, sentence, usualSize } from "./shipFields";
 import { Field } from "./shipLayout";
 import { ShipProblems, ShipRefit, ShipStats } from "./ShipReport";
 
@@ -413,7 +413,7 @@ export function ShipPage() {
         // With an assembly selected, the module goes into it, at its origin, facing the way it would on the ship.
         const into = doc.selectedAssemblyPath();
         if (into !== null) {
-            const sized = { ...arrivingModule(spec, view, step), x: 0, y: 0 };
+            const sized = { ...arrivingModule(spec, view, step, doc.view.modules, usualSize), x: 0, y: 0 };
             const member = memberOf(doc, into);
             const frame = member < 0 ? null : doc.view.origins[member]!;
             const written = frame === null ? sized : { ...sized, angle: toPlacementAngle(frame, sized.angle ?? 0) };
@@ -432,7 +432,7 @@ export function ShipPage() {
         } else {
             // The first module of a new ship is where it starts, at the size it starts at: the view is still the last ship's.
             const empty = (doc.blueprint.modules ?? []).length === 0;
-            const added = addModule(doc.blueprint, empty ? spec : arrivingModule(spec, view, step));
+            const added = addModule(doc.blueprint, empty ? spec : arrivingModule(spec, view, step, doc.view.modules, usualSize));
             doc.apply(added.blueprint);
             doc.select(added.path);
         }
