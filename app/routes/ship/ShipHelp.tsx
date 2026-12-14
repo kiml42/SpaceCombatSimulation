@@ -68,8 +68,8 @@ const TURN_BALANCE = 0.25;
 
 /**
  * The least share of a ship's mass its weapons should be for the tutorial to call it armed: small stock warships
- * carry 12–35%. A weapon arrives at its usual size on a tutorial ship, which is built of modules at theirs: on a core
- * and four engines, a turret is about 22% of the mass and a beam turret 15%, and every engine added lowers that.
+ * carry 12–35%. On a tutorial ship, a core and four engines, a turret arrives at about 13% of the mass, so the step
+ * that asks for this has the player make it bigger.
  */
 export const TUTORIAL_WEAPON_SHARE = 0.2;
 

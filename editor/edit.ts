@@ -317,31 +317,28 @@ export interface InView {
     readonly height: number;
 }
 
-/** A kind's usual size, as a module of it is first added, or undefined for none. */
-export type UsualSize = (kind: ModuleSpec["kind"]) => { readonly length: number; readonly width: number } | undefined;
-
 /** The round factors a new module's usual size is scaled by to fit a ship, in each power of ten. */
 const SHIP_SCALES = [1, 1.5, 2, 3, 5, 7.5];
 
 /**
- * How big a ship is built, against the usual sizes of its modules: across its
- * modules, the middle one of how big each is over the usual size of its kind,
- * by area. 1 for a ship with nothing to measure.
- *
- * The middle one rather than an average, so a single huge hold or a row of
- * tiny warheads does not set the size of everything added after it.
+ * How much module a ship holds, m², for which every module's usual size is
+ * the right one: a usual core and a usual structure. What is added to a bare
+ * core comes at half its usual length and width.
  */
-export function shipScale(modules: readonly ModuleSpec[], usual: UsualSize): number {
-    const ratios: number[] = [];
-    for (const spec of modules) {
-        const size = usual(spec.kind);
-        if (size === undefined || !(spec.length > 0 && spec.width > 0)) continue;
-        ratios.push(Math.sqrt((spec.length * spec.width) / (size.length * size.width)));
-    }
-    if (ratios.length === 0) return 1;
-    ratios.sort((a, b) => a - b);
-    const mid = ratios.length >> 1;
-    return ratios.length % 2 === 1 ? ratios[mid]! : Math.sqrt(ratios[mid - 1]! * ratios[mid]!);
+const USUAL_SHIP_AREA = 49;
+
+/** Kinds sized for the craft they take, not the ship they are on. */
+const SIZED_FOR_CRAFT: ReadonlySet<ModuleSpec["kind"]> = new Set(["pad", "port", "slipway"]);
+
+/**
+ * How many times its usual length and width a module added to a ship of these
+ * modules should be: as though the ship were finished but for it, by the
+ * square root of its area against `USUAL_SHIP_AREA`.
+ */
+export function shipScale(modules: readonly ModuleSpec[]): number {
+    let area = 0;
+    for (const spec of modules) if (spec.length > 0 && spec.width > 0) area += spec.length * spec.width;
+    return area > 0 ? Math.sqrt(area / USUAL_SHIP_AREA) : 1;
 }
 
 /** The round factor nearest `scale`, by ratio: 1, 1.5, 2, 3, 5 or 7.5 times a power of ten. */
@@ -365,13 +362,19 @@ export function roundScale(scale: number): number {
 }
 
 /**
- * `spec` at its usual size scaled to the ship it joins, by a round factor, so
- * it is the same size at any zoom and comes out a round number. A ship with
- * nothing on it leaves it as it is.
+ * `spec` sized for the ship it joins: as big as the last module of its kind
+ * on it, so a second engine matches the first, and with none at its usual
+ * size scaled to the whole ship (`shipScale`) by a round factor, so it is the
+ * same size at any zoom and comes out a round number. A ship with nothing on
+ * it, and a kind sized for the craft it takes, leave it as it is.
  */
-export function sizedToShip(spec: ModuleSpec, modules: readonly ModuleSpec[], usual: UsualSize): ModuleSpec {
-    if (modules.length === 0) return spec;
-    const k = roundScale(shipScale(modules, usual));
+export function sizedToShip(spec: ModuleSpec, modules: readonly ModuleSpec[]): ModuleSpec {
+    for (let i = modules.length - 1; i >= 0; i--) {
+        const like = modules[i]!;
+        if (like.kind === spec.kind) return { ...spec, length: like.length, width: like.width };
+    }
+    if (modules.length === 0 || SIZED_FOR_CRAFT.has(spec.kind)) return spec;
+    const k = roundScale(shipScale(modules));
     return k === 1 ? spec : { ...spec, length: tidy(spec.length * k), width: tidy(spec.width * k) };
 }
 
@@ -390,8 +393,8 @@ function tidy(value: number): number {
  * module added while working at the far end of a long hull lands there. `step`
  * is the snapping grid's step, metres.
  */
-export function arrivingModule(spec: ModuleSpec, view: InView, step: number, modules: readonly ModuleSpec[], usual: UsualSize): ModuleSpec {
-    const sized = sizedToShip(spec, modules, usual);
+export function arrivingModule(spec: ModuleSpec, view: InView, step: number, modules: readonly ModuleSpec[]): ModuleSpec {
+    const sized = sizedToShip(spec, modules);
     const onScreen = Math.abs(view.x) <= view.width / 2 && Math.abs(view.y) <= view.height / 2;
     return { ...sized, x: onScreen ? 0 : snap(view.x, step), y: onScreen ? 0 : snap(view.y, step) };
 }

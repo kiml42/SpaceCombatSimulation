@@ -68,7 +68,6 @@ import {
     roundScale,
     shipScale,
     sizedToShip,
-    type UsualSize,
 } from "../editor/edit.js";
 import {
     byCategory,
@@ -3036,43 +3035,61 @@ describe("what an assembly weighs", () => {
 
 describe("a module being added", () => {
     const tank: ModuleSpec = { kind: "tank", x: 0, y: 0, length: 6, width: 4 };
-    const usual: UsualSize = (kind) => (kind === "tank" ? { length: 6, width: 4 } : kind === "core" ? { length: 3, width: 3 } : undefined);
     const core = (size: number): ModuleSpec => ({ kind: "core", x: 0, y: 0, length: size, width: size });
+    const turret: ModuleSpec = { kind: "turret", x: 0, y: 0, angle: 0, length: 4, width: 3, barrels: 1 };
 
-    it("arrives at the origin, at its usual size, while the origin is on screen", () => {
-        expect(arrivingModule(tank, { x: 10, y: -5, width: 100, height: 60 }, 0.5, [core(3)], usual)).toEqual(tank);
+    it("arrives at the origin while the origin is on screen", () => {
+        const added = arrivingModule(tank, { x: 10, y: -5, width: 100, height: 60 }, 0.5, [core(7)]);
+        expect([added.x, added.y]).toEqual([0, 0]);
     });
 
     it("arrives in the middle of the view, on the grid, when the origin is off it", () => {
-        const added = arrivingModule(tank, { x: 412.3, y: -87.6, width: 100, height: 60 }, 0.5, [core(3)], usual);
+        const added = arrivingModule(tank, { x: 412.3, y: -87.6, width: 100, height: 60 }, 0.5, [core(7)]);
         expect([added.x, added.y]).toEqual([412.5, -87.5]);
         expect([added.length, added.width]).toEqual([6, 4]);
     });
 
-    it("is the same size at any zoom, sized to the ship", () => {
-        const ship = [core(30), { ...tank, length: 60, width: 40 }];
-        const near = arrivingModule(tank, { x: 0, y: 0, width: 4, height: 3 }, 0.01, ship, usual);
-        const far = arrivingModule(tank, { x: 0, y: 0, width: 2000, height: 1200 }, 10, ship, usual);
-        expect([near.length, near.width]).toEqual([60, 40]);
-        expect([far.length, far.width]).toEqual([60, 40]);
+    it("is the same size at any zoom", () => {
+        const ship = [core(35)];
+        const near = arrivingModule(tank, { x: 0, y: 0, width: 4, height: 3 }, 0.01, ship);
+        const far = arrivingModule(tank, { x: 0, y: 0, width: 2000, height: 1200 }, 10, ship);
+        expect([near.length, near.width]).toEqual([30, 20]);
+        expect([far.length, far.width]).toEqual([30, 20]);
     });
 
     it("keeps its usual size on a blank ship", () => {
-        expect(sizedToShip(tank, [], usual)).toEqual(tank);
+        expect(sizedToShip(tank, [])).toEqual(tank);
     });
 
-    it("comes out a round number in proportion to the ship", () => {
-        // A core a little over twice its usual size: twice, not 2.3 times.
-        const sized = sizedToShip(tank, [core(7)], usual);
-        expect([sized.length, sized.width]).toEqual([12, 8]);
-        // On a drone a tenth of usual size and a bit, a tenth.
-        const small = sizedToShip(tank, [core(0.32)], usual);
-        expect([small.length, small.width]).toEqual([0.6, 0.4]);
+    it("comes smaller than a bare core, as though the ship were finished but for it", () => {
+        const sized = sizedToShip(turret, [core(3)]);
+        expect([sized.length, sized.width]).toEqual([2, 1.5]);
     });
 
-    it("measures the ship by its middle module, so one outsize module does not set it", () => {
-        expect(shipScale([core(3), core(3), core(300)], usual)).toBe(1);
-        expect(shipScale([], usual)).toBe(1);
+    it("comes bigger on a ship built out with structure and tanks", () => {
+        const sized = sizedToShip(turret, [
+            core(3),
+            { ...tank, length: 12, width: 8 },
+            { kind: "structure", x: 0, y: 0, length: 16, width: 10 },
+        ]);
+        expect([sized.length, sized.width]).toEqual([8, 6]);
+    });
+
+    it("matches the last module of its kind on the ship", () => {
+        const ship = [core(3), { ...turret, length: 5, width: 2 }, { ...turret, length: 3, width: 1 }];
+        const sized = sizedToShip(turret, ship);
+        expect([sized.length, sized.width]).toEqual([3, 1]);
+    });
+
+    it("keeps the usual size of what is sized for the craft it takes", () => {
+        const pad: ModuleSpec = { kind: "pad", x: 0, y: 0, length: 12, width: 10 };
+        expect(sizedToShip(pad, [core(3)])).toEqual(pad);
+    });
+
+    it("measures the ship by its modules' area", () => {
+        expect(shipScale([core(7)])).toBe(1);
+        expect(shipScale([core(3), { kind: "structure", x: 0, y: 0, length: 8, width: 5 }])).toBe(1);
+        expect(shipScale([])).toBe(1);
     });
 
     it("rounds to 1, 1.5, 2, 3, 5 or 7.5 times a power of ten", () => {

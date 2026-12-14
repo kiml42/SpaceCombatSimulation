@@ -75,9 +75,12 @@ inside any one file is not contiguous.
   mass as opaque as any turn that makes is hard, and a dotted third curve for how much of its fuel's worth
   each holding push gets — and each turret's calibre, rate of fire, muzzle
   speed and arc. A module is added at the layout's origin while that is on screen and in the middle of
-  the view when it is not, at its usual size scaled to the ship (`sizedToShip`): by how big the ship's
-  middle module is against its own kind's usual size, rounded to 1, 1.5, 2, 3, 5 or 7.5 times a power of
-  ten, so it is the same size at any zoom and a round number, and at its usual size on a blank ship. Modules are
+  the view when it is not, sized for the ship (`sizedToShip`): as big as the last module of its kind on it,
+  or with none at its usual size scaled as though the ship were finished but for it — by the square root
+  of the ship's module area against 49 m², a usual core and structure's, rounded to 1, 1.5, 2, 3, 5 or
+  7.5 times a power of ten — so a turret on a bare core comes at half its usual length and width, and on a
+  ship built out with structure and tanks bigger. It is the same size at any zoom and a round number; a pad,
+  port or slipway, sized for the craft it takes, and anything on a blank ship keep their usual size. Modules are
   clicked to select, dragged to move — a single module **onto the hull** (`editor/hullSnap.ts`), against the
   nearest face of what can be welded to that takes it without an overlap, sliding along that face to where the
   pointer holds it and lining up with either end, the middle, or a neighbour standing on the face, so it goes
