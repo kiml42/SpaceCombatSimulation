@@ -24,6 +24,7 @@ export async function launchChromium(): Promise<Browser> {
 const SEEN_HELP = [
     "scs2d.help.welcome",
     "scs2d.help.ship",
+    "scs2d.help.shipReach",
     "scs2d.help.skirmishLoss",
     "scs2d.help.skirmishWin",
     "scs2d.help.skirmishCard",
@@ -32,10 +33,10 @@ const SEEN_HELP = [
 
 /**
  * Every page the browser opens has the main menu's welcome and the ship
- * editor's help marked seen as it first loads, and is loaded again if either
- * had already opened. Marked once rather than by an init script on every load,
- * which left tests that reload the editor timing out; a test of the help takes
- * the key away itself.
+ * editor's help marked seen as it first loads, and is loaded again if either,
+ * or the ship tutorial, had already opened. Marked once rather than by an init
+ * script on every load, which left tests that reload the editor timing out; a
+ * test of the help takes the key away itself.
  */
 function quietHelp(browser: Browser): Browser {
     const newPage = browser.newPage.bind(browser);
@@ -53,7 +54,7 @@ function quietHelp(browser: Browser): Browser {
                 } catch {
                     // Storage refused: nothing to keep.
                 }
-                return document.querySelector("#welcomeHelp[open], #shipHelp[open]") !== null;
+                return document.querySelector("#welcomeHelp[open], #shipHelp[open], #shipTour") !== null;
             }, SEEN_HELP);
             return opened ? page.reload(gotoOptions) : response;
         };

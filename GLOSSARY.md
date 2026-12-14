@@ -52,6 +52,7 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 | **Stock ships** | In a skirmish's setup, whether the fleet editor offers the game's own ships beside the player's; off unless ticked. One the player cannot field yet is **locked**, with why | ready-made ships, presets |
 | **starting modules** | The module kinds a skirmish's player can build with before any unlock | starting tech |
 | **cores a ship**, **most cores** | In a skirmish, the most cores any one ship may have: a limit like ships and spread, which _Distributed Computing_ raises | core limit |
+| **reach**, of a core | How far a core controls, drawn round it as a dashed circle: an engine, gun or other working part outside every core's reach does nothing | range, control radius |
 | **build time** | A side's limit on the time before the battle: its robots build its fleet in it, and its ships load and charge in what is left | build budget |
 | **robots**, in a budget | How many build a side's fleet at once in its build time | builders, workers |
 | **not ready in time** | A ship the build time leaves short of loaded or charged when the battle starts | unready |
