@@ -227,7 +227,13 @@ export const ReachTip: Story = {
 };
 
 /** The main menu, the setup screen and the fleet editor, their help already seen. */
-const SEEN_HELP = { "scs2d.help.welcome": "seen", "scs2d.help.skirmish": "seen", "scs2d.help.fleet": "seen", "scs2d.help.ship": "seen" };
+const SEEN_HELP = {
+    "scs2d.help.welcome": "seen",
+    "scs2d.help.skirmish": "seen",
+    "scs2d.help.fleet": "seen",
+    "scs2d.help.fleetMore": "seen",
+    "scs2d.help.ship": "seen",
+};
 
 export const Skirmish: Story = {
     args: { path: "/skirmish", saved: SEEN_HELP },
@@ -260,9 +266,7 @@ export const FleetHelp: Story = {
     play: async ({ canvas }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Start: build your fleet" }));
         const help = await canvas.findByRole("dialog", { name: "Building your fleet" });
-        await expect(help).toHaveTextContent("inside the dashed circle");
-        await expect(help).toHaveTextContent("Stay within budget");
-        await expect(help).toHaveTextContent("Click Add new ship, which takes you to the ship editor");
+        await expect(help).toHaveTextContent("For now, it needs a ship. Click Add new ship to design one.");
         await userEvent.click(within(help).getByRole("button", { name: "Got it" }));
         await expect(canvas.queryByRole("dialog")).toBeNull();
         await userEvent.click(canvas.getByRole("button", { name: "Building your fleet" }));
