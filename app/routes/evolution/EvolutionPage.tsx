@@ -6,6 +6,7 @@ import { BackToMenu } from "~/features/menu/BackToMenu";
 import { useStorage } from "~/features/storage/StorageContext";
 import { useLibrary } from "~/features/storage/useLibrary";
 import { useViewSettings } from "~/features/storage/useViewSettings";
+import { doctrineNumberLabel } from "~/editor/doctrine";
 import { draftOf } from "~/editor/draft";
 import { openFleetRoute, openShipRoute } from "~/editor/handoff";
 import { EVOLVED, fleetFiled, nextName, shipFiled, toFileText, type Library } from "~/editor/library";
@@ -929,7 +930,8 @@ export function EvolutionPage() {
                                 onMetric={(next) => setMetric(next as SizeMetric | "score")}
                                 doctrineLabel={(key) => {
                                     const moved = doctrineMoved(run, key);
-                                    return Number.isFinite(moved) ? `${key} (${moved >= 0 ? "+" : ""}${moved.toPrecision(2)})` : key;
+                                    const label = doctrineNumberLabel(key);
+                                    return Number.isFinite(moved) ? `${label} (${moved >= 0 ? "+" : ""}${moved.toPrecision(2)})` : label;
                                 }}
                                 sizeKey={sizeDigits(sizeMetric)}
                                 picked={markedGeneration(run, shown)}
