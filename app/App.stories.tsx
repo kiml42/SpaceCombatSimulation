@@ -165,8 +165,8 @@ export const Ship: Story = {
         await expect(canvas.getByRole("combobox", { name: "kind" })).toHaveDisplayValue("tank");
         await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
         await expect(canvas.queryByRole("heading", { name: "Selected module" })).toBeNull();
-        // With nothing selected, the selection's panel says how to choose one; the modules to add stay put.
-        await expect(canvas.getByText("Select a module on the drawing to change it.")).toBeVisible();
+        // With nothing selected, the selection's panel is gone; the modules to add stay put.
+        await expect(canvas.queryByRole("complementary", { name: "Selected" })).toBeNull();
         await expect(canvas.getByRole("button", { name: /^Tank / })).toBeVisible();
     },
 };

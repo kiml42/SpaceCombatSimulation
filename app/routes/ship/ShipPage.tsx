@@ -670,9 +670,11 @@ export function ShipPage() {
                   budget: skirmishNow === null ? null : budgetUsed(skirmishNow),
               });
     const tourSuggests = tourSteps === null ? null : tutorialSuggests(tourSteps[tour!], weapon);
-    // Folded on what was selected when folded, so picking something else folds it out again; always open in the tutorial, which sits in it.
+    // Shown only with something selected, or in the tutorial, which sits in it, and open there.
+    const inspecting = doc.selections.length > 0 || tourSteps !== null;
+    // Folded on what was selected when folded, so picking something else folds it out again.
     const selected = JSON.stringify(doc.selections);
-    const folded = foldedOn !== null && (foldedOn === selected || selected === "[]") && tourSteps === null;
+    const folded = foldedOn === selected && tourSteps === null;
     // Built each render, so a launch answered in the dialog takes what was ignored there with it.
     const launches: Record<LaunchTo, () => void> = {
         simulator: () => void navigate(battleRoute(shipFleet(doc.blueprint), true)),
@@ -947,50 +949,52 @@ export function ShipPage() {
                     </Overlays>
                 </ShipCanvas>
                 {/* What is selected, apart from the design as a whole, so it is clear which a setting belongs to. */}
-                <Inspector id="selectionPanel" aria-label="Selected" data-folded={folded}>
-                    <FoldBar>
-                        <Button
-                            id="foldSelected"
-                            variant="icon"
-                            title={folded ? "Show what is selected" : "Fold away what is selected, to see more of the ship"}
-                            aria-expanded={!folded}
-                            aria-controls="selectionBody"
-                            onClick={() => setFoldedOn(folded ? null : selected)}
-                        >
-                            {folded ? "‹" : "›"}
-                        </Button>
-                    </FoldBar>
-                    <div id="selectionBody" hidden={folded}>
-                        {/* With several picked, only what can be done to a set: a panel editing one of them would edit whichever came first. */}
-                        {doc.selections.length >= 2 && <SeveralSelected editing={editing} />}
-                        {placement !== null && !isModuleSpec(placement) && (
-                            <AssemblyPanel
-                                key={panelKey}
-                                editing={editing}
-                                instance={placement as AssemblyInstance}
-                                onDelete={deleteSelected}
-                            />
-                        )}
-                        {placement !== null && isModuleSpec(placement) && (
-                            <ModulePanel
-                                key={panelKey}
-                                editing={editing}
-                                spec={placement}
-                                library={library}
-                                inFleet={inFleet}
-                                envelope={engine?.envelope() ?? null}
-                                doctrineOpen={doctrineOpen}
-                                onDoctrineOpen={setDoctrineOpen}
-                                folds={folds}
-                                onFolds={setFolds}
-                                onDelete={deleteSelected}
-                                onEditCraft={editCraft}
-                            />
-                        )}
+                {inspecting && (
+                    <Inspector id="selectionPanel" aria-label="Selected" data-folded={folded}>
+                        <FoldBar>
+                            <Button
+                                id="foldSelected"
+                                variant="icon"
+                                title={folded ? "Show what is selected" : "Fold away what is selected, to see more of the ship"}
+                                aria-expanded={!folded}
+                                aria-controls="selectionBody"
+                                onClick={() => setFoldedOn(folded ? null : selected)}
+                            >
+                                {folded ? "‹" : "›"}
+                            </Button>
+                        </FoldBar>
+                        <div id="selectionBody" hidden={folded}>
+                            {/* With several picked, only what can be done to a set: a panel editing one of them would edit whichever came first. */}
+                            {doc.selections.length >= 2 && <SeveralSelected editing={editing} />}
+                            {placement !== null && !isModuleSpec(placement) && (
+                                <AssemblyPanel
+                                    key={panelKey}
+                                    editing={editing}
+                                    instance={placement as AssemblyInstance}
+                                    onDelete={deleteSelected}
+                                />
+                            )}
+                            {placement !== null && isModuleSpec(placement) && (
+                                <ModulePanel
+                                    key={panelKey}
+                                    editing={editing}
+                                    spec={placement}
+                                    library={library}
+                                    inFleet={inFleet}
+                                    envelope={engine?.envelope() ?? null}
+                                    doctrineOpen={doctrineOpen}
+                                    onDoctrineOpen={setDoctrineOpen}
+                                    folds={folds}
+                                    onFolds={setFolds}
+                                    onDelete={deleteSelected}
+                                    onEditCraft={editCraft}
+                                />
+                            )}
 
-                        {doc.selections.length === 0 && <Note id="nothingSelected">Select a module on the drawing to change it.</Note>}
-                    </div>
-                </Inspector>
+                            {doc.selections.length === 0 && <Note id="nothingSelected">Select a module on the drawing to change it.</Note>}
+                        </div>
+                    </Inspector>
+                )}
                 <Panel>
                     {inFleet !== null && inFleet.alone !== true && (
                         <SidebarTitle id="inFleetTitle">

@@ -78,7 +78,9 @@ inside any one file is not contiguous.
   picture of the module at the size a click would add it (`thumbScale`: its longer side grows with the square
   root of its share of the largest shown, from a floor, so a bigger part looks bigger and a small one is still
   made out) and that size in metres. The selected module's settings are a column of their own on the right,
-  beside the design's, folding away to a strip for more room and out again when something else is selected. **Clicked**, a module goes on the hull
+  beside the design's, shown only while something is selected, and folding away to a strip for more room and out again
+  when something else is. The view holds its left edge still as the column comes and goes, so the ship does not
+  move under the pointer. **Clicked**, a module goes on the hull
   where its kind belongs (`editor/placing.ts`): an engine behind, a forward weapon, claw or warhead at the bow, a
   turret on one side and anything else on the other, onto the nearest face there that takes it, the way a drag
   onto the hull puts it; the first module of a ship goes at its origin. **Dragged** from the list onto the

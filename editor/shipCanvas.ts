@@ -337,6 +337,8 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         const rect = canvas.getBoundingClientRect();
         const width = max(1, Math.round(rect.width * ratio));
         const height = max(1, Math.round(rect.height * ratio));
+        // Its left edge held still, so a panel opening or closing beside it does not move the ship under the pointer.
+        if (width !== canvas.width) camera.x += (width - canvas.width) / 2 / camera.scale;
         // Setting either clears the canvas, even to the size it already is.
         for (const each of [canvas, stacked.canvas]) {
             if (each.width !== width) each.width = width;

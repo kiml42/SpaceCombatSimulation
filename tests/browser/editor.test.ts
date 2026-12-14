@@ -141,22 +141,35 @@ async function canvasCentre(p: Page): Promise<{ x: number; y: number }> {
 }
 
 /**
+ * The canvas's size, pixels, as it was when the page fitted its view: with no
+ * selection's column beside it, which takes its width from the canvas's right
+ * and leaves the view's left edge where it was; or as it is `now`, for a view
+ * fitted while the column was open.
+ */
+async function fittedSize(p: Page, now = false): Promise<{ width: number; height: number }> {
+    return p.evaluate((now) => {
+        const canvas = document.getElementById("view") as HTMLCanvasElement;
+        const column = document.getElementById("selectionPanel");
+        const ratio = canvas.width / canvas.getBoundingClientRect().width;
+        const beside = now ? 0 : (column?.getBoundingClientRect().width ?? 0);
+        return { width: canvas.width + Math.round(beside * ratio), height: canvas.height };
+    }, now);
+}
+
+/**
  * Where a point of the stock corvette's blueprint lands on screen once it is
  * framed, worked out the way the page fits its view. The fit centres on the
  * centre of mass, so the core is not at the middle of the canvas.
  */
 async function onCorvette(p: Page, x: number, y: number): Promise<{ x: number; y: number }> {
     const box = await p.locator("#view").boundingBox();
-    const size = await p.evaluate(() => {
-        const canvas = document.getElementById("view") as HTMLCanvasElement;
-        return { width: canvas.width, height: canvas.height };
-    });
+    const size = await fittedSize(p);
     if (box === null) throw new Error("the canvas has no box");
     const design = new EditorDocument(CORVETTE).view.design;
     if (design === null) throw new Error("the corvette does not compile");
     const camera: Camera = { x: 0, y: 0, scale: 1 };
     frame(camera, previewSnapshot(design), size.width, size.height, 1, EDITOR_FIT_MARGIN);
-    const cssPerPx = box.width / size.width;
+    const cssPerPx = 1 / (await p.evaluate(() => window.devicePixelRatio || 1));
     return {
         x: box.x + (size.width / 2 + (x - camera.x) * camera.scale) * cssPerPx,
         y: box.y + (size.height / 2 - (y - camera.y) * camera.scale) * cssPerPx,
@@ -200,18 +213,16 @@ const SNAPPING: Blueprint = parseBlueprint(SNAPPING_FILE);
 async function framing(
     p: Page,
     blueprint: Blueprint,
+    now = false,
 ): Promise<{ at: (x: number, y: number) => { x: number; y: number }; scale: number; pxScale: number }> {
     const box = await p.locator("#view").boundingBox();
-    const size = await p.evaluate(() => {
-        const canvas = document.getElementById("view") as HTMLCanvasElement;
-        return { width: canvas.width, height: canvas.height };
-    });
+    const size = await fittedSize(p, now);
     if (box === null) throw new Error("the canvas has no box");
     const design = new EditorDocument(blueprint).view.design;
     if (design === null) throw new Error(`${blueprint.name} does not compile`);
     const camera: Camera = { x: 0, y: 0, scale: 1 };
     frame(camera, previewSnapshot(design), size.width, size.height, 1, EDITOR_FIT_MARGIN);
-    const cssPerPx = box.width / size.width;
+    const cssPerPx = 1 / (await p.evaluate(() => window.devicePixelRatio || 1));
     return {
         at: (x, y) => ({
             x: box.x + (size.width / 2 + (x - camera.x) * camera.scale) * cssPerPx,
@@ -1450,10 +1461,12 @@ describe("the editor in a browser", () => {
         expect(Number(await page.inputValue("#propBarrelCalibres"))).toBe(10);
         expect(await page.textContent("#barrelCalibresFigures")).toMatch(/barrel\s*3 m/);
         await page.keyboard.press("f");
-        const { at } = await framing(page, {
-            name: "New ship",
-            modules: [{ kind: "hullGun", x: 0, y: 0, angle: 0, length: 4, width: 3, barrels: 1 }],
-        });
+        // Fitted with the gun selected, so with its column open.
+        const { at } = await framing(
+            page,
+            { name: "New ship", modules: [{ kind: "hullGun", x: 0, y: 0, angle: 0, length: 4, width: 3, barrels: 1 }] },
+            true,
+        );
         // A 4 m block about the origin and 3 m of barrel out of its bow, so the
         // muzzle is 5 m out; drawn a metre and a half in.
         const muzzle = at(5, 0);
@@ -1758,16 +1771,13 @@ describe("the editor in a browser", () => {
         // the page fits its view: the fit centres on the centre of mass, which a
         // core beside a plate is not in the middle of.
         const box = await page.locator("#view").boundingBox();
-        const size = await page.evaluate(() => {
-            const canvas = document.getElementById("view") as HTMLCanvasElement;
-            return { width: canvas.width, height: canvas.height };
-        });
+        const size = await fittedSize(page);
         if (box === null) throw new Error("the canvas has no box");
         const design = new EditorDocument(PLATE).view.design;
         if (design === null) throw new Error("the plate does not compile");
         const camera: Camera = { x: 0, y: 0, scale: 1 };
         frame(camera, previewSnapshot(design), size.width, size.height, 1, EDITOR_FIT_MARGIN);
-        const cssPerPx = box.width / size.width;
+        const cssPerPx = 1 / (await page.evaluate(() => window.devicePixelRatio || 1));
         const scale = camera.scale * cssPerPx;
         const at = (x: number, y: number) => ({
             x: box.x + (size.width / 2 + (x - camera.x) * camera.scale) * cssPerPx,
@@ -1831,11 +1841,15 @@ describe("the editor in a browser", () => {
 
     it("turns a module onto an angle the design is already drawn at", async () => {
         await openWritten(page, "Snapping", SNAPPING_FILE);
-        const { at, scale } = await framing(page, SNAPPING);
+        const framed = await framing(page, SNAPPING);
         // The adrift plate, taken by its turn arrow and swung towards 19° and then 23°:
         // both nearer the 20° the turned plate is drawn at than any multiple of 15.
+        // Fitted again once picked, as its column opening over the view's right side covers it.
+        const picked = framed.at(12, 0);
+        await page.mouse.click(picked.x, picked.y);
+        await page.keyboard.press("f");
+        const { at, scale } = await framing(page, SNAPPING, true);
         const middle = at(12, 0);
-        await page.mouse.click(middle.x, middle.y);
         const arm = 2 * scale + ROTATE_ARM_PX;
         const swing = async (degrees: number): Promise<number> => {
             const radians = (degrees * Math.PI) / 180;
