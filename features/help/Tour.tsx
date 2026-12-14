@@ -12,7 +12,19 @@ export interface TourStep {
     /** What the step sits beside instead, at the target's height, or at the foot of the view with no target. */
     readonly beside?: string;
     /** What having done it looks like, ticked off while it is true: the step waits for Next either way. */
-    readonly goal?: { readonly label: string; readonly done: boolean };
+    readonly goal?: TourGoal;
+    /** Several, in place of `goal`, each ticked off on its own: done once all are. */
+    readonly goals?: readonly TourGoal[];
+}
+
+export interface TourGoal {
+    readonly label: string;
+    readonly done: boolean;
+}
+
+/** A step's goals, however it gives them. */
+export function goalsOf(step: TourStep): readonly TourGoal[] {
+    return step.goals ?? (step.goal === undefined ? [] : [step.goal]);
 }
 
 export interface TourProps {
@@ -153,7 +165,8 @@ export function Tour({ id, steps, at, onAt, onEnd }: TourProps) {
     const [target, setTarget] = useState<Box | null>(null);
     const [side, setSide] = useState<Box | null>(null);
     const [height, setHeight] = useState(0);
-    const done = step?.goal === undefined || step.goal.done;
+    const goals = step === undefined ? [] : goalsOf(step);
+    const done = goals.every((goal) => goal.done);
 
     // Followed every frame: the target moves with the layout, folds and the canvas, and nothing says when.
     useLayoutEffect(() => {
@@ -207,12 +220,12 @@ export function Tour({ id, steps, at, onAt, onEnd }: TourProps) {
                 {!lone && <Count>{`Step ${at + 1} of ${steps.length}`}</Count>}
                 <h2 id={`${id}Title`}>{step.title}</h2>
                 {step.body}
-                {step.goal !== undefined && (
-                    <Goal data-done={step.goal.done}>
-                        <input id={`${id}Goal`} type="checkbox" checked={step.goal.done} readOnly tabIndex={-1} />
-                        {step.goal.label}
+                {goals.map((goal, i) => (
+                    <Goal key={goal.label} data-done={goal.done}>
+                        <input id={`${id}Goal${i === 0 ? "" : i + 1}`} type="checkbox" checked={goal.done} readOnly tabIndex={-1} />
+                        {goal.label}
                     </Goal>
-                )}
+                ))}
                 <Actions>
                     {!lone && (
                         <>

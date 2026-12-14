@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EditorDocument } from "~/editor/document";
 import { envelopes } from "~/editor/stats";
 import { inReachDesign, math, parseBlueprint } from "~/sim/index";
+import { goalsOf } from "~/features/help/Tour";
 import { nextWeaponShare, outOfReach, shipTutorial, type ShipTutorialOptions } from "./ShipHelp";
 
 const engine = (x: number, y: number, angle: number) => ({ kind: "engine", x, y, angle: (angle * 180) / math.PI, length: 1.5, width: 1.5 });
@@ -25,7 +26,12 @@ function goals(modules: readonly object[], options: ShipTutorialOptions = {}): R
     const doc = new EditorDocument(parseBlueprint({ formatVersion: 2, name: "Tutorial", modules }));
     const design = doc.view.design;
     const envelope = design === null ? null : envelopes(inReachDesign(design));
-    return Object.fromEntries(shipTutorial(doc, envelope, options).map((step) => [step.id, step.goal?.done]));
+    return Object.fromEntries(
+        shipTutorial(doc, envelope, options).map((step) => [
+            step.id,
+            step.goals === undefined ? step.goal?.done : goalsOf(step).every((goal) => goal.done),
+        ]),
+    );
 }
 
 describe("the ship tutorial", () => {
@@ -106,6 +112,12 @@ describe("the tutorial in a skirmish", () => {
         expect(spend(0.7, 0.49, 0.6)).toBe(false);
         expect(spend(0.7, 0.5, 0.59)).toBe(false);
         expect(spend(1.01, 0.5, 0.6)).toBe(false);
+    });
+
+    it("ticks each part of the budget on its own", () => {
+        const doc = new EditorDocument(parseBlueprint({ formatVersion: 2, name: "Tutorial", modules: ARMED }));
+        const step = shipTutorial(doc, null, { budget: { metal: 0.8, fuel: 0.1, build: 1.2 } }).find((each) => each.id === "spend")!;
+        expect(goalsOf(step).map((goal) => goal.done)).toEqual([true, false, false]);
     });
 });
 

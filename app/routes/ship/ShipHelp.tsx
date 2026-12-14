@@ -215,7 +215,7 @@ export function shipTutorial(
                 done: share >= weaponTarget - 1e-9 && clear && !warned,
             },
         },
-        ...(budget === null ? [] : budgetSteps(budget, clear && !warned)),
+        ...(budget === null ? [] : budgetSteps(budget)),
         inFleet
             ? {
                   id: "back",
@@ -242,7 +242,7 @@ export function shipTutorial(
 
 /** The module a tutorial step asks for, to be picked out in Add a module. */
 /** In a skirmish: what each part of the budget is, then one step to use enough of all three. */
-function budgetSteps(budget: BudgetUsed, sound: boolean): TourStep[] {
+function budgetSteps(budget: BudgetUsed): TourStep[] {
     // The budget table's rows, in order: metal, fuel, build time.
     const row = (n: number): string => `#skirmishBudget tbody tr:nth-child(${n})`;
     const enough = (key: keyof BudgetUsed): boolean => budget[key] >= TUTORIAL_BUDGET[key] - 1e-9 && budget[key] <= 1 + 1e-9;
@@ -285,10 +285,11 @@ function budgetSteps(budget: BudgetUsed, sound: boolean): TourStep[] {
                 </p>
             ),
             targets: ["#skirmishBudget"],
-            goal: {
-                label: `Metal ${percent(TUTORIAL_BUDGET.metal)} (now ${percent(budget.metal)}), fuel ${percent(TUTORIAL_BUDGET.fuel)} (now ${percent(budget.fuel)}), build time ${percent(TUTORIAL_BUDGET.build)} (now ${percent(budget.build)})`,
-                done: sound && enough("metal") && enough("fuel") && enough("build"),
-            },
+            // One each, so each part of the budget shows on its own whether it is there yet; going over unticks it.
+            goals: (["metal", "fuel", "build"] as const).map((key) => ({
+                label: `At least ${percent(TUTORIAL_BUDGET[key])} of its ${key === "build" ? "build time" : key} (now ${percent(budget[key])})`,
+                done: enough(key),
+            })),
         },
     ];
 }
