@@ -327,12 +327,15 @@ export function champions(run: AnyRun | null): { entrant: Entrant; id: number }[
     });
 }
 
+/** What the score chart and its tooltip say the score is measured from: 0 on every line. */
+export const SCORE_ZERO = "over a match where nothing happened";
+
 /**
  * What the score chart plots: the run's best and mean and the parts of the mean, and the yardstick over them.
  *
- * Hull and function kept score 1 for a ship nothing touched, so they are drawn as what was lost, from 0 down,
- * and the totals less what those two give an untouched ship: on every line 0 is a match where nothing happened.
- * Only the drawing is offset; scores are as recorded.
+ * On every line 0 is a match where nothing happened, so the totals are less what an untouched ship scores, and
+ * hull and function kept, 1 for an untouched ship, are drawn as what was lost, a positive amount drawn down from 0.
+ * The other parts are as the table gives them, since nothing happening scores 0 for them already.
  */
 export function scoreSeries(run: AnyRun | null, yardstick: readonly YardstickPoint[] | undefined): Series[] {
     const series: Series[] = [];
@@ -344,11 +347,11 @@ export function scoreSeries(run: AnyRun | null, yardstick: readonly YardstickPoi
         series.push(
             { name: "best", colour: "#e6edf5", values: of((g) => g.bestFitness - untouched) },
             { name: "mean", colour: "#7fa8e0", values: of((g) => g.meanFitness - untouched) },
-            { name: "hull lost", colour: "#7fd6a0", values: of((g) => g.mean.survival - 1), dashed: true },
-            { name: "function lost", colour: "#b48ee0", values: of((g) => g.mean.functional - 1), dashed: true },
-            { name: "damage", colour: "#e0655f", values: of((g) => g.mean.damage), dashed: true },
+            { name: "hull lost", colour: "#7fd6a0", values: of((g) => 1 - g.mean.survival), dashed: true, downwards: true },
+            { name: "function lost", colour: "#b48ee0", values: of((g) => 1 - g.mean.functional), dashed: true, downwards: true },
+            { name: "damage done", colour: "#e0655f", values: of((g) => g.mean.damage), dashed: true },
             { name: "function taken", colour: "#e08ec0", values: of((g) => g.mean.disabling), dashed: true },
-            { name: "ground", colour: "#e9c05f", values: of((g) => g.mean.race), dashed: true },
+            { name: "ground gained", colour: "#e9c05f", values: of((g) => g.mean.race), dashed: true },
         );
     }
     // The yardstick last, so it is drawn over the rest: it is the line that
