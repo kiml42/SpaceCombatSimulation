@@ -80,7 +80,9 @@ inside any one file is not contiguous.
   of the ship's module area against 49 m², a usual core and structure's, rounded to 1, 1.5, 2, 3, 5 or
   7.5 times a power of ten — so a turret on a bare core comes at half its usual length and width, and on a
   ship built out with structure and tanks bigger. It is the same size at any zoom and a round number; a pad,
-  port or slipway, sized for the craft it takes, and anything on a blank ship keep their usual size. Modules are
+  port or slipway, sized for the craft it takes, and anything on a blank ship keep their usual size. Every
+  weapon's usual size is 4×3, so none arrives bigger than another; the tutorial asks for weapons a fifth of
+  the ship's area, not its mass, since one weapon is far heavier than another of the same size. Modules are
   clicked to select, dragged to move — a single module **onto the hull** (`editor/hullSnap.ts`), against the
   nearest face of what can be welded to that takes it without an overlap, sliding along that face to where the
   pointer holds it and lining up with either end, the middle, or a neighbour standing on the face, so it goes
