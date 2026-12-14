@@ -63,7 +63,7 @@ export const REACH_TIP: TourStep = {
     inside: "#selectionPanel",
 };
 
-/** Where the tutorial sits: below the modules to add, clear of the drawing and of what each step points at. */
+/** Where the tutorial sits: beside the design, clear of the drawing and of what each step points at. */
 const BOX = "#selectionPanel";
 
 /** The least the weaker turn may be of the stronger for the tutorial to call a pair balanced: a centred engine and one off to the side make about a seventh. */

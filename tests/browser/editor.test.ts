@@ -343,10 +343,11 @@ describe("the editor in a browser", () => {
     });
 
     it("keeps the selection while panning, and clears it on a click in empty space", async () => {
-        const centre = await canvasCentre(page);
+        const box = (await page.locator("#view").boundingBox())!;
         const core = await corvetteCore(page);
         await page.mouse.click(core.x, core.y);
-        const empty = { x: centre.x - 400, y: centre.y - 250 };
+        // Near the view's corner, clear of the ship.
+        const empty = { x: box.x + 40, y: box.y + 60 };
         await page.mouse.move(empty.x, empty.y);
         await page.mouse.down();
         await page.mouse.move(empty.x + 60, empty.y + 40, { steps: 6 });

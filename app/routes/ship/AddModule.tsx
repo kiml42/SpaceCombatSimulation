@@ -1,31 +1,23 @@
 import { styled } from "@linaria/react";
 import type { PointerEvent } from "react";
-import { fighterBarred, type ShipModuleKind } from "~/sim/index";
+import { fighterBarred, type ModuleSpec, type ShipModuleKind } from "~/sim/index";
 import { Button } from "~/ui/buttons/Button";
+import { largestSide, PartThumb, thumbScale } from "./PartThumb";
 import { MODULE_GROUPS, sentence } from "./shipFields";
 
+/** Every part's tile the same size, as many to a row as fit. */
 const Group = styled.div`
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(4.6rem, 1fr));
     gap: 0.3rem;
-    align-items: center;
-    margin-bottom: 0.4rem;
+    margin-bottom: 0.5rem;
 
     h3 {
-        flex: 0 0 100%;
+        grid-column: 1 / -1;
         margin: 0.2rem 0 0;
         color: var(--colour-muted);
         font-size: var(--font-size-small);
         font-weight: 400;
-    }
-`;
-
-/** The core alone, across the panel: a ship has to have one, so it is the first thing to know about. */
-const Core = styled.div`
-    margin-bottom: 0.4rem;
-
-    > button {
-        width: 100%;
     }
 `;
 
@@ -38,7 +30,27 @@ const Hint = styled.p`
 /** Pressed to be dragged, so a touch drags the module rather than scrolling the page. */
 const Palette = styled.section`
     button {
+        display: flex;
+        flex-direction: column;
+        gap: 0.15rem;
+        align-items: center;
+        padding: 0.3rem 0.2rem;
         touch-action: none;
+        line-height: 1.15;
+    }
+`;
+
+const Name = styled.span`
+    font-size: var(--font-size-small);
+    text-align: center;
+`;
+
+const Size = styled.span`
+    color: var(--colour-muted);
+    font-size: var(--font-size-small);
+
+    [data-variant="primary"] & {
+        color: inherit;
     }
 `;
 
@@ -50,48 +62,63 @@ export interface AddModuleProps {
     readonly onAdd: (kind: ShipModuleKind) => void;
     /** Pressed, perhaps to be dragged onto the drawing. */
     readonly onPress?: (kind: ShipModuleKind, event: PointerEvent<HTMLElement>) => void;
+    /** What a click would add of a kind, at the size it would arrive, which its tile shows. */
+    readonly arriving: (kind: ShipModuleKind) => ModuleSpec;
     /** The kind to add next, shown as the thing to do: a blank ship's core. */
     readonly suggest?: ShipModuleKind | null;
     /** The kinds that may be added, the rest hidden: a skirmish's unlocked modules. Every kind where null. */
     readonly allowed?: readonly ShipModuleKind[] | null;
 }
 
-/** A button for each kind of module, by what it is for, clicked to add one or dragged to put one where it goes. */
-export function AddModule({ into, fighter, onAdd, onPress, suggest = null, allowed = null }: AddModuleProps) {
+/** "2 × 1.5 m", without trailing zeroes. */
+function sizeOf(spec: ModuleSpec): string {
+    const side = (metres: number): string => String(Number(metres.toFixed(2)));
+    return `${side(spec.length)} × ${side(spec.width)} m`;
+}
+
+/** The core first, alone and unheaded: a ship has to have one, so it is the first thing to know about. */
+const CORE_GROUP = {
+    title: "Control",
+    kinds: [{ kind: "core" as ShipModuleKind, label: "Core", title: "The ship's control compartment: every ship needs one" }],
+};
+
+/**
+ * A tile for each kind of module, by what it is for, clicked to add one or dragged to put one where it goes.
+ * Each shows the part at the size it would arrive, a bigger part drawn bigger (`thumbScale`).
+ */
+export function AddModule({ into, fighter, onAdd, onPress, arriving, suggest = null, allowed = null }: AddModuleProps) {
     const shown = (kind: ShipModuleKind): boolean => allowed === null || allowed.includes(kind);
+    const groups = [CORE_GROUP, ...MODULE_GROUPS]
+        .map((group) => ({ ...group, kinds: group.kinds.filter(({ kind }) => shown(kind)) }))
+        .filter((group) => group.kinds.length > 0);
+    const specs = new Map(groups.flatMap((group) => group.kinds.map(({ kind }) => [kind, arriving(kind)] as const)));
+    const largest = largestSide([...specs.values()]);
     return (
         <Palette>
             <h2 id="addHeading">{into === null ? "Add a module" : `Add a module to ${into}`}</h2>
             <Hint>Click one to put it on the ship, or drag it where you want it.</Hint>
-            <Core>
-                <Button
-                    data-add="core"
-                    title="The ship's control compartment: every ship needs one"
-                    variant={suggest === "core" ? "primary" : "plain"}
-                    onClick={() => onAdd("core")}
-                    onPointerDown={(event) => onPress?.("core", event)}
-                >
-                    Core
-                </Button>
-            </Core>
-            {MODULE_GROUPS.filter((group) => group.kinds.some(({ kind }) => shown(kind))).map((group) => (
-                <Group key={group.title}>
-                    <h3>{group.title}</h3>
-                    {group.kinds
-                        .filter(({ kind }) => shown(kind))
-                        .map(({ kind, label, title }) => (
+            {groups.map((group) => (
+                <Group key={group.title || "core"}>
+                    {group.title !== "" && <h3>{group.title}</h3>}
+                    {group.kinds.map(({ kind, label, title }) => {
+                        const spec = specs.get(kind)!;
+                        const barred = fighter ? fighterBarred(kind) : null;
+                        return (
                             <Button
                                 key={kind}
                                 data-add={kind}
-                                title={fighter && fighterBarred(kind) !== null ? `${sentence(fighterBarred(kind)!)}.` : title}
+                                title={barred !== null ? `${sentence(barred)}.` : title}
                                 variant={kind === suggest ? "primary" : "plain"}
-                                disabled={fighter && fighterBarred(kind) !== null}
+                                disabled={barred !== null}
                                 onClick={() => onAdd(kind)}
                                 onPointerDown={(event) => onPress?.(kind, event)}
                             >
-                                {label}
+                                <PartThumb spec={spec} scale={thumbScale(spec, largest)} />
+                                <Name>{label}</Name>
+                                <Size>{sizeOf(spec)}</Size>
                             </Button>
-                        ))}
+                        );
+                    })}
                 </Group>
             ))}
         </Palette>
