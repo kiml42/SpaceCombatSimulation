@@ -5,6 +5,7 @@ import { showBigger } from "~/host/pictureZoom";
 import { easeScale, fitScale } from "~/render/camera";
 import { teamColour } from "~/render/canvas2d";
 import { Snapshot } from "~/sim/index";
+import { changedSentence } from "./changed";
 import type { Row } from "./runView";
 
 /**
@@ -485,7 +486,9 @@ export function Combatants({ rows, empty, picture, picked, onPick, onExport, owe
                 ))}
                 <td className="mass">{(row.mass / 1000).toFixed(1)}</td>
                 <td className="done">
-                    <div tabIndex={0}>{row.edits.length > 0 ? row.edits.join("; ") : row.id < 0 ? "" : "—"}</div>
+                    <div tabIndex={0} title={row.edits.length > 0 ? row.edits.join("\n") : undefined}>
+                        {row.edits.length > 0 ? changedSentence(row.edits) : row.id < 0 ? "" : "—"}
+                    </div>
                 </td>
             </tr>
         );
@@ -527,7 +530,10 @@ export function Combatants({ rows, empty, picture, picked, onPick, onExport, owe
                                 <th className="mass" title="tonnes">
                                     t
                                 </th>
-                                <th className="done" title="what was done to its parent to make it">
+                                <th
+                                    className="done"
+                                    title="what was done to its parent to make it; the full detail is in each one's tooltip"
+                                >
                                     changed
                                 </th>
                             </tr>
