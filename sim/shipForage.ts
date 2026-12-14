@@ -3,7 +3,7 @@ import type { ShipDesign } from "./blueprint.js";
 import { DOCK_HOLD, JOINT_IMPULSE_PER_AREA, seamThickness, weldFactor } from "./connectivity.js";
 import { DAMAGE_ENERGY_PER_KG, DamageEffect, DISASSEMBLY_WASTE } from "./damage.js";
 
-import { cos, exp, floor, length, max, min, PI, sin, sqrt } from "./math.js";
+import { cos, exp, length, max, min, PI, sin, sqrt } from "./math.js";
 import { RobotMode } from "./robots.js";
 import { pushBearing } from "./helm.js";
 import type { World } from "./world.js";
@@ -842,7 +842,7 @@ export function pickSource(
         // Nor one an enemy has hold of: it would be closing on the enemy as much as on the rock.
         if (asteroid && enemyMoored(ships, i, t)) continue;
         // Nor one friends already have all the room on: two on a minor crash into each other.
-        if (t !== ships.salvaging[i] && claimedByFriends(ships, bodies, i, b, t, tb)) continue;
+        if (t !== ships.salvaging[i] && claimedByFriends(ships, bodies, i, t, tb)) continue;
         // Nor anything down a well it could not climb back out of.
         if (!shipDecide.within(ships, bodies, lift, t, bodies.x[tb]!, bodies.y[tb]!, bodies.x[b]!, bodies.y[b]!, bodies.radius[tb]!))
             continue;
@@ -905,20 +905,21 @@ export function pickSource(
 const CLAIM_SPACING = 4;
 
 /**
- * Whether friends of ship `i` (on body `b`) already take all the room round
- * source `t` (on body `tb`), moored to it or setting out for it: as many as
- * its circumference has room for at `CLAIM_SPACING` of this ship's widths
- * apart, so a minor rock is one ship's and a major has room for several.
+ * Whether friends of ship `i` already take the room round source `t` (on body
+ * `tb`) that `i` would need, moored to it or setting out for it: each takes
+ * `CLAIM_SPACING` of its own widths of the circumference, so a small rock is
+ * one big ship's, and a small ship is not let crowd a big friend off it. The
+ * first claim always fits.
  */
-export function claimedByFriends(ships: Ships, bodies: Bodies, i: number, b: number, t: number, tb: number): boolean {
-    const room = max(1, floor((2 * PI * bodies.radius[tb]!) / (CLAIM_SPACING * 2 * bodies.radius[b]!)));
-    let claims = 0;
+export function claimedByFriends(ships: Ships, bodies: Bodies, i: number, t: number, tb: number): boolean {
+    let taken = 0;
     for (let o = 0; o < ships.alive.length; o++) {
         if (o === i || ships.alive[o] === 0 || ships.teamOf(o) !== ships.teamOf(i)) continue;
         const moored = ships.parkedOn[o] === t && ships.mooredClaw[o]! >= 0;
-        if (moored || (ships.salvaging[o] === t && ships.hasControl(o))) claims++;
+        // By its own design: moored, its body is the rock's.
+        if (moored || (ships.salvaging[o] === t && ships.hasControl(o))) taken += CLAIM_SPACING * 2 * ships.designs[o]!.radius;
     }
-    return claims >= room;
+    return taken > 0 && taken + CLAIM_SPACING * 2 * ships.designs[i]!.radius > 2 * PI * bodies.radius[tb]!;
 }
 
 /** Whether a ship hostile to ship `i` is moored to asteroid `t`. */

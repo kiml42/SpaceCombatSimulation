@@ -1542,9 +1542,9 @@ inside any one file is not contiguous.
   scavenging goes for asteroids by what they hold (the Mining scene). An asteroid picked out in the
   viewer shows what is left in it, and while it is being taken how soon it will be mined out at that rate — as it does for the asteroid a ship picked out alone is mining — and a right-click on one sends the picked ships with claws to mine it, and the rest to it.
   A claw ship closes jaws first, round asteroids in its way, at doctrine's `clawSpeed`, and passes over an
-  asteroid an enemy has hold of, and a source friends already take all the room round, moored to it or on
-  their way: as many as its circumference has room for at four of the ship's widths apart
-  (`claimedByFriends`), so a small rock is one big ship's. **It comes in square to the surface** (`chooseGrip`, `squareUp`): it
+  asteroid an enemy has hold of, and a source friends already take the room round, moored to it or on
+  their way: each takes four of its own widths of the circumference (`claimedByFriends`), so a small rock
+  is one big ship's, and a small ship does not crowd a big friend off it. **It comes in square to the surface** (`chooseGrip`, `squareUp`): it
   picks a point on an outside face of its source facing it, preferring one wide enough for its jaws and
   with room out in front of it, four of its radii deep and its width across, so not the floor of a notch,
   and among those the nearest for how rich its rock is in ore and ice, so its robots start on the vein;
