@@ -64,6 +64,9 @@ import {
     SHIP_REACH_KEY,
     ShipHelp,
     shipTutorial,
+    nextWeaponShare,
+    weaponShare,
+    TUTORIAL_WEAPON_SHARE,
     tutorialSuggests,
 } from "./ShipHelp";
 import { LiveText } from "~/ui/fields/LiveText";
@@ -316,7 +319,16 @@ export function ShipPage() {
     const help = useHelp(SHIP_HELP_KEY, { auto: !startsBlank });
     const [toured] = useState(() => startsBlank && !help.seen);
     // The tutorial's step, while it runs.
-    const [tour, setTour] = useState<number | null>(toured ? 0 : null);
+    const [tour, setTourAt] = useState<number | null>(toured ? 0 : null);
+    // Fixed as the weapon step is reached, from the weapon as it arrived.
+    const [weaponTarget, setWeaponTarget] = useState<number | null>(null);
+    const setTour = (at: number | null): void => {
+        if (at === null || tour === null) setWeaponTarget(null);
+        else if (weaponTarget === null && at !== null && shipTutorial(doc, null)[at]?.id === "bigGun") {
+            setWeaponTarget(nextWeaponShare(weaponShare(doc)));
+        }
+        setTourAt(at);
+    };
     // Told what a core's reach is the first time something is out of it, and not while anything else is showing.
     const reachTip = useHelp(SHIP_REACH_KEY, { auto: false, key: false });
     useEffect(() => {
@@ -567,7 +579,10 @@ export function ShipPage() {
     const tech = inFleet?.skirmish === undefined ? null : playerTech(inFleet.skirmish);
     const weapon: ShipModuleKind =
         tech === null || tech.includes("turret") ? "turret" : (WEAPON_KINDS.find((kind) => tech.includes(kind)) ?? "turret");
-    const tourSteps = tour === null ? null : shipTutorial(doc, engine?.envelope() ?? null, inFleet !== null, weapon);
+    const tourSteps =
+        tour === null
+            ? null
+            : shipTutorial(doc, engine?.envelope() ?? null, inFleet !== null, weapon, weaponTarget ?? TUTORIAL_WEAPON_SHARE);
     const tourSuggests = tourSteps === null ? null : tutorialSuggests(tourSteps[tour!], weapon);
     const fleetNow = inFleet === null ? null : backToFleet(inFleet.fleet, inFleet.design, blueprint);
     const skirmishNow = inFleet?.skirmish === undefined || fleetNow === null ? null : { ...inFleet.skirmish, player: fleetNow };

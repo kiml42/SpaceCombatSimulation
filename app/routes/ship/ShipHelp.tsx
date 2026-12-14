@@ -69,6 +69,23 @@ const TURN_BALANCE = 0.25;
 /** The least share of a ship's mass its weapons should be for the tutorial to call it armed: small stock warships carry 12–35%. */
 export const TUTORIAL_WEAPON_SHARE = 0.1;
 
+/** The steps the weapon share is asked for in. */
+const WEAPON_SHARE_STEP = 0.05;
+
+/** What share of its mass a ship's weapons make up. */
+export function weaponShare(doc: EditorDocument): number {
+    const design = doc.view.design;
+    let mass = 0;
+    for (const module of design?.modules ?? []) if (isWeaponMount(module.spec.kind)) mass += module.stats.mass;
+    return design === null || !(design.mass > 0) ? 0 : mass / design.mass;
+}
+
+/** The share to ask for of weapons that make up `share`: the next 5% up, so they have to grow, and at least a tenth. */
+export function nextWeaponShare(share: number): number {
+    const steps = Math.floor(share / WEAPON_SHARE_STEP + 1e-9) + 1;
+    return Math.max(TUTORIAL_WEAPON_SHARE, steps * WEAPON_SHARE_STEP);
+}
+
 /**
  * The tutorial's steps, each done when the design shows it: a first ship from a blank one, which ends able to
  * push every way while it holds its heading, turn both ways, and hit hard enough to matter.
@@ -78,6 +95,8 @@ export function shipTutorial(
     envelope: Envelopes | null,
     inFleet = false,
     weapon: ShipModuleKind = "turret",
+    /** The share of its mass its weapons must reach: set as the weapon arrived, so it has to grow. */
+    weaponTarget = TUTORIAL_WEAPON_SHARE,
 ): TourStep[] {
     const modules = doc.view.modules;
     const design = doc.view.design;
@@ -94,9 +113,8 @@ export function shipTutorial(
     // Ignored or not: a tutorial ship has nothing wrong with it.
     const warned = designWarnings(design, envelope).length > 0;
     const manoeuvres = clear && !warned && foreAndAft;
-    let weaponMass = 0;
-    for (const module of design?.modules ?? []) if (isWeaponMount(module.spec.kind)) weaponMass += module.stats.mass;
-    const share = design === null || !(design.mass > 0) ? 0 : weaponMass / design.mass;
+    const share = weaponShare(doc);
+    const target = `${Math.round(weaponTarget * 100)}%`;
     return [
         {
             id: "core",
@@ -170,11 +188,11 @@ export function shipTutorial(
         {
             id: "bigGun",
             title: "Make its weapons big enough",
-            body: <p>Make its weapons at least a tenth of its mass: small ones barely scratch an enemy.</p>,
+            body: <p>Make its weapons bigger, at least {target} of its mass: small ones barely scratch an enemy.</p>,
             beside: "#selectionPanel",
             goal: {
-                label: `Its weapons are a tenth of its mass (now ${(share * 100).toFixed(0)}%)`,
-                done: share >= TUTORIAL_WEAPON_SHARE && clear && !warned,
+                label: `Its weapons are ${target} of its mass (now ${(share * 100).toFixed(0)}%)`,
+                done: share >= weaponTarget - 1e-9 && clear && !warned,
             },
         },
         inFleet
