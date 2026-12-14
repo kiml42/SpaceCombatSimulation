@@ -3091,6 +3091,9 @@ function acrossOf(spec: ModuleSpec): number {
     return spec.length < spec.width ? spec.length : spec.width;
 }
 
+/** How far a slipway's weld box stops short of its building face, metres: wider than a weld's tolerance. */
+export const SLIPWAY_FACE_GAP = 0.05;
+
 /**
  * The part of a module another module may be welded to.
  *
@@ -3098,7 +3101,9 @@ function acrossOf(spec: ModuleSpec): number {
  * mount and an engine: a barrel sticking out of a ship is not somewhere to
  * hang the rest of the ship from, and letting it weld would make a long gun
  * the cheapest spar in the game; a bell is sheet metal in the exhaust, and
- * anything hung from it sits in the flame. Both the layout rule and the
+ * anything hung from it sits in the flame. A slipway's building face is left
+ * out too, by a sliver (`SLIPWAY_FACE_GAP`): what it builds comes out of it,
+ * so nothing may be welded across it. Both the layout rule and the
  * connectivity graph ask `contactWidth`, and `contactWidth` asks this, so the
  * two cannot disagree about what is attached to what.
  *
@@ -3109,6 +3114,11 @@ function acrossOf(spec: ModuleSpec): number {
 export function weldBox(spec: ModuleSpec): ModuleSpec {
     spec = bodySpec(spec);
     if (spec.kind === "engine") return engineMachinery(spec);
+    if (spec.kind === "slipway") {
+        const angle = spec.angle ?? 0;
+        const gap = min(SLIPWAY_FACE_GAP, spec.length * 0.5);
+        return { ...spec, length: spec.length - gap, x: spec.x - cos(angle) * gap * 0.5, y: spec.y - sin(angle) * gap * 0.5 };
+    }
     if (!isHullMount(spec.kind)) return spec;
     const { blockLength, reach } = hullMountGeometry(spec);
     const angle = spec.angle ?? 0;

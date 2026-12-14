@@ -113,6 +113,14 @@ describe("deriving the joints", () => {
         expect(contactWidth(a, b)).toBe(0);
     });
 
+    it("finds no joint across a slipway's building face, which what it builds comes out of", () => {
+        // Facing +x, its building face at x = 2; its back at x = -2.
+        const slipway: ModuleSpec = { kind: "slipway", x: 0, y: 0, angle: 0, length: 4, width: 12 };
+        expect(contactWidth(slipway, structure(3, 0, 2, 2))).toBe(0);
+        expect(contactWidth(slipway, structure(-3, 0, 2, 2))).toBeCloseTo(2, 9);
+        expect(contactWidth(slipway, structure(0, 7, 2, 2))).toBeGreaterThan(1.9);
+    });
+
     it("holds every shipped hull together in one piece", () => {
         for (const blueprint of [CORVETTE, GUNSHIP, FRACTAL]) {
             const hull = compileBlueprint(blueprint);
