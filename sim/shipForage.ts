@@ -905,17 +905,18 @@ export function pickSource(
 const CLAIM_SPACING = 4;
 
 /**
- * Whether friends of ship `i` (on body `b`) going for or moored to source `t`
- * (on body `tb`) already take all the room round it: as many as its
- * circumference has room for at `CLAIM_SPACING` of this ship's widths apart,
- * so a minor rock is one ship's and a major has room for several.
+ * Whether friends of ship `i` (on body `b`) already take all the room round
+ * source `t` (on body `tb`), moored to it or setting out for it: as many as
+ * its circumference has room for at `CLAIM_SPACING` of this ship's widths
+ * apart, so a minor rock is one ship's and a major has room for several.
  */
 export function claimedByFriends(ships: Ships, bodies: Bodies, i: number, b: number, t: number, tb: number): boolean {
     const room = max(1, floor((2 * PI * bodies.radius[tb]!) / (CLAIM_SPACING * 2 * bodies.radius[b]!)));
     let claims = 0;
     for (let o = 0; o < ships.alive.length; o++) {
         if (o === i || ships.alive[o] === 0 || ships.teamOf(o) !== ships.teamOf(i)) continue;
-        if (ships.salvaging[o] === t || ships.parkedOn[o] === t) claims++;
+        const moored = ships.parkedOn[o] === t && ships.mooredClaw[o]! >= 0;
+        if (moored || (ships.salvaging[o] === t && ships.hasControl(o))) claims++;
     }
     return claims >= room;
 }
