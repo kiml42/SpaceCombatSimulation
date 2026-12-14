@@ -1,4 +1,5 @@
 import { envelopes } from "../editor/stats.js";
+import type { ShipStanding } from "../scenarios/decision.js";
 import {
     fleetBill,
     fleetHulls,
@@ -9,13 +10,15 @@ import {
     type Budget,
     type Fleet,
     type ShipDesign,
+    Unarmed,
 } from "../sim/index.js";
 
 /**
  * Why a skirmish round was lost, as the one design fault most likely to have
  * lost it, said in the player's words with one thing to try. Read from what the
  * game already knows of both fleets and the round: the designs as compiled, the
- * player's budget and the shots the player's side fired. Where nothing stands
+ * player's budget, the shots the player's side fired and what its ships ran
+ * out of. Where nothing stands
  * out it says nothing, and the debrief's finding speaks instead.
  */
 
@@ -26,6 +29,8 @@ export interface LossFacts {
     readonly budget: Budget;
     /** Shots the player's side fired in the round. */
     readonly shots: number;
+    /** The player's ships as they stood when the round was decided; those gone are not among them. */
+    readonly stood: readonly ShipStanding[];
 }
 
 export interface LossDiagnosis {
@@ -40,6 +45,10 @@ const STUCK = 0.01;
 const UNDERSPENT = 0.5;
 /** How many times heavier the enemy must be before saying so. */
 const HEAVIER = 1.5;
+/** A push, holding the heading, under this share of a ship's strongest is weak that way. */
+const WEAK_SHARE = 0.1;
+/** A ship whose strongest push holding its heading is under this is weak every way, m/s². */
+const WEAK_PUSH = 0.5;
 
 /** The main design fault behind a lost round, or null where none stands out. */
 export function diagnoseLoss(facts: LossFacts): LossDiagnosis | null {
@@ -49,9 +58,12 @@ export function diagnoseLoss(facts: LossFacts): LossDiagnosis | null {
     } catch {
         return null;
     }
-    // A fleet with nothing to shoot, nor anything to build what shoots, is out of the fight from the start.
+    // Out of the fight from the start, as the battle decides it: nothing to shoot, ram or build what does.
     const unarmed = ({ design }: { readonly design: ShipDesign }): boolean =>
-        design.turrets.length === 0 && design.weaponEngines.length === 0 && !design.modules.some((module) => readsCraft(module.spec.kind));
+        design.turrets.length === 0 &&
+        design.weaponEngines.length === 0 &&
+        !(design.doctrine.approach.ramRadii > 0 && inReachDesign(design).modules.some((module) => module.stats.thrust > 0)) &&
+        !design.modules.some((module) => readsCraft(module.spec.kind));
     if (hulls.every(unarmed)) {
         const one = hulls.length === 1;
         return {
@@ -70,7 +82,7 @@ export function diagnoseLoss(facts: LossFacts): LossDiagnosis | null {
         const fault = gunFault(design, facts.shots);
         if (fault !== null) return fault;
     }
-    return budgetFault(facts, fleetBill(hulls));
+    return budgetFault(facts, fleetBill(hulls), [...designs.values()]);
 }
 
 function movementFault(design: ShipDesign): LossDiagnosis | null {
@@ -113,7 +125,7 @@ function gunFault(design: ShipDesign, shots: number): LossDiagnosis | null {
     };
 }
 
-function budgetFault(facts: LossFacts, spent: Budget): LossDiagnosis | null {
+function budgetFault(facts: LossFacts, spent: Budget, designs: readonly ShipDesign[]): LossDiagnosis | null {
     const limit = facts.budget.metal;
     if (!Number.isFinite(limit) || limit <= 0 || spent.metal >= limit * UNDERSPENT) return null;
     let enemy;
@@ -127,8 +139,38 @@ function budgetFault(facts: LossFacts, spent: Budget): LossDiagnosis | null {
     const heavier = ratio >= HEAVIER ? ` The enemy was about ${times(ratio)} heavier.` : "";
     return {
         kind: "underBudget",
-        text: `You spent ${tonnes(spent.metal)} of your ${tonnes(limit)} of metal.${heavier} Try a bigger ship or a second gun.`,
+        text: `You spent ${tonnes(spent.metal)} of your ${tonnes(limit)} of metal.${heavier} ${spendOn(facts.stood, designs)}`,
     };
+}
+
+/** What the rest of the budget is best spent on: what a ship ran out of, else where it pushes weakly, else its weapons. */
+function spendOn(stood: readonly ShipStanding[], designs: readonly ShipDesign[]): string {
+    const ran = (why: Unarmed): ShipStanding | undefined => stood.find((ship) => ship.unarmed === why || ship.immobile === why);
+    const fuel = ran(Unarmed.NoFuel);
+    if (fuel !== undefined) return `Your ${fuel.design} ran out of fuel: try bigger or more tanks, or a bigger core.`;
+    const charge = ran(Unarmed.NoCharge);
+    if (charge !== undefined) return `Your ${charge.design} ran out of charge: try more or bigger batteries or generators.`;
+    const ammunition = ran(Unarmed.NoAmmunition);
+    if (ammunition !== undefined) return `Your ${ammunition.design} ran out of ammunition: try more or bigger holds, or a bigger core.`;
+    for (const design of designs) {
+        const weak = weakWay(design);
+        if (weak !== null) return `Your ${design.name} pushes weakly ${weak}: try bigger or more engines.`;
+    }
+    return "Try bigger weapons, or more of them.";
+}
+
+/** The way a design pushes weakly while holding its heading, or null where it pushes well every way. */
+function weakWay(design: ShipDesign): string | null {
+    const reachable = inReachDesign(design);
+    // Bow, port, stern and starboard, as the envelope samples them from the bow anticlockwise.
+    const ways = envelopes(reachable, 4).holding;
+    const words = ["ahead", "to port", "astern", "to starboard"];
+    let best = 0;
+    for (let i = 0; i < ways.length; i++) best = math.max(best, ways[i]!);
+    if (best < WEAK_PUSH) return "every way";
+    let weakest = 0;
+    for (let i = 1; i < ways.length; i++) if (ways[i]! < ways[weakest]!) weakest = i;
+    return ways[weakest]! < best * WEAK_SHARE ? words[weakest]! : null;
 }
 
 /** Mass as the budget shows it: tonnes from one up, else kilograms. */

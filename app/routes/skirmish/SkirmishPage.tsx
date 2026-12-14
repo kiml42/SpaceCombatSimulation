@@ -779,7 +779,8 @@ export function SkirmishPage() {
         if (result === null) return;
         decision.current = result;
         setDecided(result);
-        setStood(standings(steppedBattle, 2));
+        const stoodNow = standings(steppedBattle, 2);
+        setStood(stoodNow);
         setStoodSides(sidesOf(steppedBattle.liveries));
         if (mode.current === "round") {
             const report = gunTally.current.report(steppedBattle);
@@ -793,6 +794,7 @@ export function SkirmishPage() {
                           enemy: current.enemy,
                           budget: playerLimits(current).budget,
                           shots: report.guns.reduce((sum, gun) => sum + gun.shots, 0),
+                          stood: stoodNow.filter((standing) => standing.team === 0),
                       }),
             );
             roundDecided(result);

@@ -1,14 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { math, shipFleet, type Blueprint, type Budget } from "../sim/index.js";
-import { BARE_CORE, CORVETTE, GUNSHIP } from "../scenarios/blueprints.js";
+import { math, shipFleet, Unarmed, type Blueprint, type Budget } from "../sim/index.js";
+import type { ShipStanding } from "../scenarios/decision.js";
+import { BARE_CORE, CORVETTE, GUNSHIP, KKV, TORCH } from "../scenarios/blueprints.js";
 import { billOfFleet } from "../scenarios/skirmish.js";
 import { diagnoseLoss } from "../skirmish/lossDiagnosis.js";
 
 /** A Corvette's budget, which the Corvette fills. */
 const FITTED: Budget = billOfFleet(shipFleet(CORVETTE));
 
-const lost = (player: Blueprint, enemy: Blueprint = CORVETTE, budget: Budget = FITTED, shots = 0) =>
-    diagnoseLoss({ player: shipFleet(player), enemy: shipFleet(enemy), budget, shots });
+const lost = (player: Blueprint, enemy: Blueprint = CORVETTE, budget: Budget = FITTED, shots = 0, stood: readonly ShipStanding[] = []) =>
+    diagnoseLoss({ player: shipFleet(player), enemy: shipFleet(enemy), budget, shots, stood });
+
+/** A ship of the player's as it stood at the end, out of the fight for `unarmed`. */
+const standing = (design: string, unarmed: Unarmed, immobile = Unarmed.None): ShipStanding => ({
+    team: 0,
+    name: "1",
+    design,
+    unarmed,
+    immobile,
+    rounds: 0,
+    quietFor: null,
+    nearest: Infinity,
+});
 
 const hull = { kind: "structure", x: 0, y: 0, length: 20, width: 6 } as const;
 
@@ -82,24 +95,49 @@ describe("why a round was lost", () => {
         });
     });
 
-    it("says how little of the budget was spent, and how much heavier the enemy was", () => {
-        const budget = billOfFleet(shipFleet(GUNSHIP));
-        const found = lost(CORVETTE, GUNSHIP, budget, 12);
-        expect(found?.kind).toBe("underBudget");
-        const spent = math.round(FITTED.metal / 1000);
-        const of = math.round(budget.metal / 1000);
-        expect(found?.text).toMatch(
-            new RegExp(
-                `^You spent ${spent} t of your ${of} t of metal\\. The enemy was about \\d+× heavier\\. Try a bigger ship or a second gun\\.$`,
-            ),
-        );
+    describe("a budget mostly unspent", () => {
+        const QUADRUPLE = { ...FITTED, metal: FITTED.metal * 4 };
+        const spent = `You spent ${math.round(FITTED.metal / 1000)} t of your ${math.round(QUADRUPLE.metal / 1000)} t of metal.`;
+
+        it("says how much heavier the enemy was", () => {
+            const budget = billOfFleet(shipFleet(GUNSHIP));
+            const found = lost(CORVETTE, GUNSHIP, budget, 12);
+            expect(found?.kind).toBe("underBudget");
+            expect(found?.text).toMatch(
+                new RegExp(
+                    `^You spent ${math.round(FITTED.metal / 1000)} t of your ${math.round(budget.metal / 1000)} t of metal\\. The enemy was about \\d+× heavier\\. `,
+                ),
+            );
+        });
+
+        it("suggests weapons, where nothing more pressing stands out, and says nothing of an enemy no heavier", () => {
+            expect(lost(CORVETTE, CORVETTE, QUADRUPLE, 12)?.text).toBe(`${spent} Try bigger weapons, or more of them.`);
+        });
+
+        it("suggests what a ship ran out of, fuel before charge before ammunition", () => {
+            const ran = (...stood: ShipStanding[]) => lost(CORVETTE, CORVETTE, QUADRUPLE, 12, stood)?.text;
+            expect(ran(standing("Corvette", Unarmed.NoAmmunition), standing("Corvette", Unarmed.None, Unarmed.NoFuel))).toBe(
+                `${spent} Your Corvette ran out of fuel: try bigger or more tanks, or a bigger core.`,
+            );
+            expect(ran(standing("Corvette", Unarmed.NoAmmunition), standing("Corvette", Unarmed.NoCharge))).toBe(
+                `${spent} Your Corvette ran out of charge: try more or bigger batteries or generators.`,
+            );
+            expect(ran(standing("Corvette", Unarmed.NoAmmunition))).toBe(
+                `${spent} Your Corvette ran out of ammunition: try more or bigger holds, or a bigger core.`,
+            );
+            // Out of the fight for something else, it is the weapons again.
+            expect(ran(standing("Corvette", Unarmed.Wrecked))).toBe(`${spent} Try bigger weapons, or more of them.`);
+        });
+
+        it("suggests engines for a ship that pushes weakly one way", () => {
+            // The Torch has next to nothing pushing it astern.
+            const found = lost(TORCH, CORVETTE, { ...QUADRUPLE, metal: billOfFleet(shipFleet(TORCH)).metal * 4 }, 12);
+            expect(found?.text).toMatch(/ Your Torch pushes weakly astern: try bigger or more engines\.$/);
+        });
     });
 
-    it("does not count an enemy no heavier than you", () => {
-        const found = lost(CORVETTE, CORVETTE, { ...FITTED, metal: FITTED.metal * 4 }, 12);
-        expect(found?.text).toBe(
-            `You spent ${math.round(FITTED.metal / 1000)} t of your ${math.round((FITTED.metal * 4) / 1000)} t of metal. Try a bigger ship or a second gun.`,
-        );
+    it("counts ramming as something to fight with, as the battle does", () => {
+        expect(lost(KKV, CORVETTE, billOfFleet(shipFleet(KKV)))?.kind).not.toBe("noGuns");
     });
 
     it("says nothing of a budget with no limit", () => {
