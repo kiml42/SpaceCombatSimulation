@@ -185,7 +185,7 @@ export const ShipTutorial: Story = {
 };
 
 /** The setup screen and the fleet editor, their help already seen. */
-const SEEN_HELP = { "scs2d.help.skirmish": "seen", "scs2d.help.fleet": "seen", "scs2d.help.ship": "seen" };
+const SEEN_HELP = { "scs2d.help.skirmish": "seen", "scs2d.help.fleet": "seen", "scs2d.help.fleetMore": "seen", "scs2d.help.ship": "seen" };
 
 export const Skirmish: Story = {
     args: { path: "/skirmish", saved: SEEN_HELP },
