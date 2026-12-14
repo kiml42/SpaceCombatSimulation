@@ -493,7 +493,7 @@ export class Match {
     private readonly lost: Float64Array;
     /** Per ship: its design as last seen, which a hull coming apart replaces. */
     private readonly shapes: ShipDesign[];
-    /** Per ship this step: hull it lost while its shape changed, and joules hits put into it. */
+    /** Per ship this step: hull it lost coming apart, and joules other entrants' hits put into it. */
     private readonly parted: Float64Array;
     private readonly received: Float64Array;
     private readonly delivered: Float64Array;
@@ -853,7 +853,10 @@ export class Match {
     advance(): void {
         if (this.done) return;
         const { ships, world } = this.battle;
+        const severed = this.battle.totalSevered;
         this.battle.step();
+        // Pieces came off something: not a refit, weld or regrowth remaking a hull.
+        const broke = this.battle.totalSevered > severed;
 
         this.entrantOf.clear();
         this.slotOf.clear();
@@ -875,7 +878,7 @@ export class Match {
             // Never more than it started with: a wreck hooked on is carried, not owned.
             const hull = math.min(hullLeft(ships, ship, design, body), this.hullAtStart[k]!);
             // A piece cut off takes its hull with it: settled below, against what hit this ship.
-            if (design !== this.shapes[k]) this.parted[k] = math.max(0, this.hull[k]! - hull);
+            if (broke && design.modules.length < this.shapes[k]!.modules.length) this.parted[k] = math.max(0, this.hull[k]! - hull);
             else this.lost[i]! += math.max(0, this.hull[k]! - hull);
             this.shapes[k] = design;
             this.hull[k] = hull;
@@ -914,16 +917,16 @@ export class Match {
             // By ship rather than body, since two ships hooked together share one.
             const attacker = this.creditedTo(ships.attackerOf(credit, h));
             const hit = ships.pilotAt(credit.victim[h]!, credit.module[h]!);
-            const slot = this.slotOf.get(hit);
-            if (slot !== undefined) this.received[slot]! += credit.energy[h]!;
             const victim = this.entrantOf.get(hit);
             if (attacker === undefined || victim === undefined) continue;
+            if (attacker !== victim) this.received[this.slotOf.get(hit)!]! += credit.energy[h]!;
             this.delivered[attacker * count + victim]! += credit.energy[h]!;
             if (attacker !== victim) this.dealt[attacker]![victim]! += credit.energy[h]!;
         }
 
-        // A hull hits cut apart lost no more than they put in, so the piece cut off
-        // does not dilute their credit; one that came apart unhit lost it all to nobody.
+        // A hull other entrants' hits cut apart lost no more than they put in, so the
+        // piece cut off does not dilute their credit; one that came apart otherwise lost
+        // it all to nobody.
         for (let k = 0; k < this.parted.length; k++) {
             const parted = this.parted[k]!;
             if (parted > 0) this.lost[this.battle.owners[k]!]! += this.received[k]! > 0 ? math.min(parted, this.received[k]!) : parted;
