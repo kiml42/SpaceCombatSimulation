@@ -33,6 +33,7 @@ import {
     type ShipDesign,
     type Placement,
 } from "../sim/index.js";
+import { snapStep } from "../render/camera.js";
 
 const { cos, sin, round, ceil, min, max, normalizeAngle, PI } = math;
 
@@ -318,14 +319,47 @@ export interface InView {
 }
 
 /** The round factors a new module's usual size is scaled by to fit a ship, in each power of ten. */
-const SHIP_SCALES = [1, 1.5, 2, 3, 5, 7.5];
+const SHIP_SCALES = [1, 2, 5];
 
 /**
  * How much module a ship holds, m², for which every module's usual size is
- * the right one: a usual core and a usual structure. What is added to a bare
- * core comes at half its usual length and width.
+ * the right one: about five usual cores. What is added to a bare core comes at
+ * half its usual length and width.
  */
 const USUAL_SHIP_AREA = 49;
+
+/**
+ * The share of the view's narrower side a module must fill across its own
+ * narrower side before a drag moves it on the grid rather than onto the hull:
+ * zoomed in that close, it is being laid out by hand.
+ */
+export const GRID_FROM_VIEW = 0.4;
+
+/** An editor view's narrower side, pixels, as `neatSides` reckons the grid a module is laid out on. */
+const VIEW_PX = 800;
+
+/**
+ * The length that twice every grid step a module this narrow is laid out on
+ * divides into: the coarsest step, once it fills `GRID_FROM_VIEW` of the view,
+ * and every finer one. A side a multiple of it, centred on the grid, has both
+ * edges on the grid at any zoom close enough to place it by hand.
+ */
+function sideQuantum(narrow: number): number {
+    const coarsest = snapStep((GRID_FROM_VIEW * VIEW_PX) / narrow);
+    const power = 10 ** Math.floor(Math.log10(coarsest) + 1e-9);
+    const lead = Math.round(coarsest / power);
+    // Steps run 1, 2, 5 in each power of ten, so a 5 needs 2 × 10 and the 4 of the 2 below it.
+    return tidy((lead === 1 ? 2 : lead === 2 ? 4 : 20) * power);
+}
+
+/** `spec` with each side rounded to the quantum its grid divides (`sideQuantum`), so its edges land on the grid. */
+export function neatSides(spec: ModuleSpec): ModuleSpec {
+    const q = sideQuantum(Math.min(spec.length, spec.width));
+    const neat = (side: number): number => tidy(Math.max(1, Math.round(side / q)) * q);
+    const length = neat(spec.length);
+    const width = neat(spec.width);
+    return length === spec.length && width === spec.width ? spec : { ...spec, length, width };
+}
 
 /** Kinds sized for the craft they take, not the ship they are on. */
 const SIZED_FOR_CRAFT: ReadonlySet<ModuleSpec["kind"]> = new Set(["pad", "port", "slipway"]);
@@ -341,7 +375,7 @@ export function shipScale(modules: readonly ModuleSpec[]): number {
     return area > 0 ? Math.sqrt(area / USUAL_SHIP_AREA) : 1;
 }
 
-/** The round factor nearest `scale`, by ratio: 1, 1.5, 2, 3, 5 or 7.5 times a power of ten. */
+/** The round factor nearest `scale`, by ratio: 1, 2 or 5 times a power of ten. */
 export function roundScale(scale: number): number {
     if (!(scale > 0)) return 1;
     let best = 1;
@@ -367,15 +401,16 @@ export function roundScale(scale: number): number {
  * engine matches the first; and with none at its usual size scaled to the
  * whole ship (`shipScale`) by a round factor, so it is the same size at any
  * zoom and comes out a round number. A ship with nothing on it, and a kind
- * sized for the craft it takes, leave it as it is.
+ * sized for the craft it takes, keep the usual size. Either way its sides are
+ * then made to land on the grid (`neatSides`).
  */
 export function sizedToShip(spec: ModuleSpec, modules: readonly ModuleSpec[], picked: ModuleSpec | null = null): ModuleSpec {
     let like = picked?.kind === spec.kind ? picked : undefined;
     for (let i = modules.length - 1; i >= 0 && like === undefined; i--) if (modules[i]!.kind === spec.kind) like = modules[i];
     if (like !== undefined) return { ...spec, length: like.length, width: like.width };
-    if (modules.length === 0 || SIZED_FOR_CRAFT.has(spec.kind)) return spec;
+    if (modules.length === 0 || SIZED_FOR_CRAFT.has(spec.kind)) return neatSides(spec);
     const k = roundScale(shipScale(modules));
-    return k === 1 ? spec : { ...spec, length: tidy(spec.length * k), width: tidy(spec.width * k) };
+    return neatSides({ ...spec, length: tidy(spec.length * k), width: tidy(spec.width * k) });
 }
 
 /** Rid of the floating-point dust a product of round numbers picks up. */

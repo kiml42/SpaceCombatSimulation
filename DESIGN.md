@@ -82,10 +82,12 @@ inside any one file is not contiguous.
   drawing, it goes where it is let go of, onto the hull as a drag of a module already there does, and is not
   added if let go of off the drawing. Either way it is sized for the ship (`sizedToShip`): as big as the module of its kind last selected, or
   else the last of its kind on it, or with none at its usual size scaled as though the ship were finished but for it — by the square root of the
-  ship's module area against 49 m², a usual core and structure's, rounded to 1, 1.5, 2, 3, 5 or 7.5 times a
-  power of ten — so a turret on a bare core comes at half its usual length and width, and on a ship built out
-  with structure and tanks bigger. It is the same size at any zoom and a round number; a pad, port or
-  slipway, sized for the craft it takes, and anything on a blank ship keep their usual size. Every weapon's usual size is 4×3, so none arrives bigger than another; the tutorial asks for weapons a fifth of the ship's area, not its mass, since one weapon is far heavier than another of the same size. With an assembly selected it goes into that assembly, and so into every copy. Modules are
+  ship's module area against 49 m², about five usual cores', rounded to 1, 2 or 5 times a power of ten — so a
+  turret on a bare core comes at half its usual length and width, and on a ship built out with structure and
+  tanks bigger. It is the same size at any zoom; a pad, port or slipway, sized for the craft it takes, and
+  anything on a blank ship keep their usual size. Each side is then rounded (`neatSides`) to a multiple of
+  twice every grid step the module would be laid out on by hand, so both its edges land on the grid: a 1.5 m
+  side comes as 1.6 m, on 5 cm grids and finer. Every weapon's usual size is 4×3, so none arrives bigger than another; the tutorial asks for weapons a fifth of the ship's area, not its mass, since one weapon is far heavier than another of the same size. With an assembly selected it goes into that assembly, and so into every copy. Modules are
   clicked to select, dragged to move — a single module **onto the hull** (`editor/hullSnap.ts`), against the
   nearest face of what can be welded to that takes it without an overlap, sliding along that face to where the
   pointer holds it and lining up with either end, the middle, or a neighbour standing on the face, so it goes
@@ -95,7 +97,7 @@ inside any one file is not contiguous.
   lie flat against the face; and on a snapping grid a tenth of the grid drawn
   on screen — so the step follows the zoom, from tens of metres on a Star Destroyer down to centimetres on a
   drone — for a selection of several, an assembly, a module out of reach of the hull, and a module zoomed in on
-  until its narrower side fills a quarter of the view, the corner saying which a drag will do — sized by dragging a corner
+  until its narrower side fills two fifths of the view (`GRID_FROM_VIEW`), the corner saying which a drag will do — sized by dragging a corner
   or an edge with the opposite one held still, or with Shift held about its middle; a module whose middle
   is on the centre line, square to it, is sized about the line across it without Shift, so it stays on it, unless Ctrl holds the opposite side still — carrying whatever sits against the moving face along with it,
   unless Ctrl is held — and turned by dragging the turn arrow (a curved arrow with a head at each end) beyond the bow, while two touching modules selected

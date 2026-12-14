@@ -13,7 +13,7 @@ import { launchChromium, launchThrough, shownPixels, withoutView, type Pixels } 
 import { assemblyTurnArrow, ROTATE_ARM_PX } from "../../editor/handles.js";
 import { EditorDocument } from "../../editor/document.js";
 import { previewSnapshot } from "../../editor/preview.js";
-import { frame, type Camera } from "../../render/camera.js";
+import { EDITOR_FIT_MARGIN, frame, type Camera } from "../../render/camera.js";
 import { CORVETTE } from "../../scenarios/blueprints.js";
 import { MODULE_KINDS, parseBlueprint, type Blueprint } from "../../sim/index.js";
 
@@ -155,7 +155,7 @@ async function onCorvette(p: Page, x: number, y: number): Promise<{ x: number; y
     const design = new EditorDocument(CORVETTE).view.design;
     if (design === null) throw new Error("the corvette does not compile");
     const camera: Camera = { x: 0, y: 0, scale: 1 };
-    frame(camera, previewSnapshot(design), size.width, size.height, 1);
+    frame(camera, previewSnapshot(design), size.width, size.height, 1, EDITOR_FIT_MARGIN);
     const cssPerPx = box.width / size.width;
     return {
         x: box.x + (size.width / 2 + (x - camera.x) * camera.scale) * cssPerPx,
@@ -210,7 +210,7 @@ async function framing(
     const design = new EditorDocument(blueprint).view.design;
     if (design === null) throw new Error(`${blueprint.name} does not compile`);
     const camera: Camera = { x: 0, y: 0, scale: 1 };
-    frame(camera, previewSnapshot(design), size.width, size.height, 1);
+    frame(camera, previewSnapshot(design), size.width, size.height, 1, EDITOR_FIT_MARGIN);
     const cssPerPx = box.width / size.width;
     return {
         at: (x, y) => ({
@@ -412,8 +412,8 @@ describe("the editor in a browser", () => {
 
     it("duplicates a module into a shared part, selecting the copy's assembly to move or turn", async () => {
         await openShip(page, "Corvette");
-        const centre = await canvasCentre(page);
-        await page.mouse.click(centre.x + 168, centre.y);
+        const gun = await onCorvette(page, 8, 0);
+        await page.mouse.click(gun.x, gun.y);
         expect(await page.inputValue("#propKind")).toBe("hullGun");
 
         // The new copy is selected as its assembly, ready to be turned or put somewhere.
@@ -421,20 +421,17 @@ describe("the editor in a browser", () => {
         expect(await page.isVisible("#assemblyAngle")).toBe(true);
         expect(await page.isVisible("#properties")).toBe(false);
         const before = await page.inputValue("#assemblyY");
-        // The middle of the new copy rather than its edge. Where a module lands on
-        // screen depends on how the camera framed the ship, which depends on the
-        // canvas size, which depends on how many lines the hint below it wraps to —
-        // so an offset that only just lands on the module is one an unrelated
-        // change to the page can push off it.
-        await page.mouse.move(centre.x + 168, centre.y - 64);
+        // The middle of the new copy, at its assembly's origin, rather than its edge.
+        const copy = await onCorvette(page, Number(await page.inputValue("#assemblyX")), Number(before));
+        await page.mouse.move(copy.x, copy.y);
         await page.mouse.down();
-        await page.mouse.move(centre.x + 250, centre.y - 130, { steps: 6 });
+        await page.mouse.move(copy.x + 80, copy.y - 60, { steps: 6 });
         await page.mouse.up();
         expect(await page.inputValue("#assemblyY")).not.toBe(before);
 
         // Clicked into, the module is the shared part, written at its assembly's origin: moving it moves every copy.
-        await page.mouse.click(centre.x + 168, centre.y);
-        await page.mouse.click(centre.x + 168, centre.y);
+        await page.mouse.click(gun.x, gun.y);
+        await page.mouse.click(gun.x, gun.y);
         expect(await page.textContent("#linked")).toMatch(/drawn 2 times/);
         expect(await page.inputValue("#propX")).toBe("0");
         expect(await page.inputValue("#propY")).toBe("0");
@@ -1768,7 +1765,7 @@ describe("the editor in a browser", () => {
         const design = new EditorDocument(PLATE).view.design;
         if (design === null) throw new Error("the plate does not compile");
         const camera: Camera = { x: 0, y: 0, scale: 1 };
-        frame(camera, previewSnapshot(design), size.width, size.height, 1);
+        frame(camera, previewSnapshot(design), size.width, size.height, 1, EDITOR_FIT_MARGIN);
         const cssPerPx = box.width / size.width;
         const scale = camera.scale * cssPerPx;
         const at = (x: number, y: number) => ({

@@ -19,7 +19,7 @@ import { ARCS_KEY, draw, nextArcs, type Arcs } from "../render/canvas2d.js";
 import { sidesOf, withSides } from "../render/teams.js";
 import { BUILDER_LIGHT } from "../render/light.js";
 import { fromMiddle, layerUnder, panBetween, worldAt as worldUnder } from "../render/layerView.js";
-import { easeScale, fitScale, frame, snapStep, type Camera } from "../render/camera.js";
+import { easeScale, EDITOR_FIT_MARGIN, fitScale, frame, snapStep, type Camera } from "../render/camera.js";
 import type { EditorDocument } from "./document.js";
 import {
     instanceHandle,
@@ -504,11 +504,11 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
                 // Measured now, as the page round it may have changed its size since.
                 resize();
                 // Snap rather than ease: a layout being fitted has no motion to follow.
-                frame(camera, snapshot, canvas.width, canvas.height, 1);
+                frame(camera, snapshot, canvas.width, canvas.height, 1, EDITOR_FIT_MARGIN);
                 fitPending = false;
                 easeFit = false;
             } else if (easeFit) {
-                const want = fitScale(snapshot, canvas.width, canvas.height);
+                const want = fitScale(snapshot, canvas.width, canvas.height, EDITOR_FIT_MARGIN);
                 camera.x = (snapshot.minX + snapshot.maxX) / 2;
                 camera.y = (snapshot.minY + snapshot.maxY) / 2;
                 camera.scale = easeScale(camera.scale, want, FIT_EASE);
