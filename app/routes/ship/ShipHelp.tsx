@@ -14,7 +14,7 @@ export interface ShipHelpProps {
     readonly open: boolean;
     readonly onClose: () => void;
     readonly onTutorial: () => void;
-    /** Offered with a ship already begun: the tutorial on it, from the first step it hasn't done. */
+    /** Offered with a ship already begun: the tutorial on it as it stands, its goals met so far ticked. */
     readonly onTutorialHere?: () => void;
 }
 

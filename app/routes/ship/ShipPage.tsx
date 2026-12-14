@@ -563,12 +563,6 @@ export function ShipPage() {
             setTour(0);
         });
     };
-    // On the ship as it stands, from the first step it hasn't done.
-    const tutorialHere = (): void => {
-        const steps = shipTutorial(doc, engine?.envelope() ?? null, false, weapon);
-        const next = steps.findIndex((step) => step.goal !== undefined && !step.goal.done);
-        setTour(next < 0 ? 0 : next);
-    };
     // In a skirmish, the first weapon unlocked where a turret is not.
     const tech = inFleet?.skirmish === undefined ? null : playerTech(inFleet.skirmish);
     const weapon: ShipModuleKind =
@@ -1034,7 +1028,7 @@ export function ShipPage() {
                 open={help.open}
                 onClose={help.close}
                 onTutorial={startTutorial}
-                {...(inFleet === null && doc.view.modules.length > 0 ? { onTutorialHere: tutorialHere } : {})}
+                {...(inFleet === null && doc.view.modules.length > 0 ? { onTutorialHere: () => setTour(0) } : {})}
             />
             <LaunchDialog
                 open={launching !== null}
