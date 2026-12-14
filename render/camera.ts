@@ -74,8 +74,8 @@ export type Bounds = Pick<Snapshot, "minX" | "minY" | "maxX" | "maxY">;
  * wants. An impact flash is the opposite case and ages on the battle's clock,
  * because a flash *is* a thing in the world (`render/flashes.ts`).
  */
-export function frame(camera: Camera, snapshot: Bounds, widthPx: number, heightPx: number, ease = 0.08): void {
-    const wantScale = fitScale(snapshot, widthPx, heightPx);
+export function frame(camera: Camera, snapshot: Bounds, widthPx: number, heightPx: number, ease = 0.08, margin = FIT_MARGIN): void {
+    const wantScale = fitScale(snapshot, widthPx, heightPx, margin);
     const wantX = (snapshot.minX + snapshot.maxX) * 0.5;
     const wantY = (snapshot.minY + snapshot.maxY) * 0.5;
 
@@ -98,10 +98,13 @@ export function frame(camera: Camera, snapshot: Bounds, widthPx: number, heightP
  */
 const FIT_MARGIN = 1.25;
 
+/** The ship editor's breathing room round a fitted ship: more than a battle's, to leave space to add to it. */
+export const EDITOR_FIT_MARGIN = 1.8;
+
 /** Pixels per metre at which a snapshot's bounds fill a view, with a margin round them. */
-export function fitScale(snapshot: Bounds, widthPx: number, heightPx: number): number {
-    const spanX = max(snapshot.maxX - snapshot.minX, 1) * FIT_MARGIN;
-    const spanY = max(snapshot.maxY - snapshot.minY, 1) * FIT_MARGIN;
+export function fitScale(snapshot: Bounds, widthPx: number, heightPx: number, margin = FIT_MARGIN): number {
+    const spanX = max(snapshot.maxX - snapshot.minX, 1) * margin;
+    const spanY = max(snapshot.maxY - snapshot.minY, 1) * margin;
     return min(widthPx / spanX, heightPx / spanY);
 }
 

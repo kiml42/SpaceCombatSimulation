@@ -19,7 +19,7 @@ import { ARCS_KEY, draw, nextArcs, type Arcs } from "../render/canvas2d.js";
 import { sidesOf, withSides } from "../render/teams.js";
 import { BUILDER_LIGHT } from "../render/light.js";
 import { fromMiddle, layerUnder, panBetween, worldAt as worldUnder } from "../render/layerView.js";
-import { easeScale, fitScale, frame, snapStep, type Camera } from "../render/camera.js";
+import { easeScale, EDITOR_FIT_MARGIN, fitScale, frame, snapStep, type Camera } from "../render/camera.js";
 import type { EditorDocument } from "./document.js";
 import {
     instanceHandle,
@@ -136,6 +136,10 @@ export interface ShipCanvas {
     envelope(): Envelopes | null;
     /** The part of the ship's frame in view, metres. */
     visible(): { x: number; y: number; width: number; height: number };
+    /** The point in the ship's frame under a point on the page, or null off the canvas. */
+    pointAt(clientX: number, clientY: number): { x: number; y: number } | null;
+    /** Whether a drag of `spec` snaps onto the hull at this zoom, rather than on the grid. */
+    snapsToHull(spec: ModuleSpec): boolean;
     /** The ship or the selection changed outside: draw it, and show what is selected working. */
     changed(): void;
     /** Frame the ship at once, at the next draw. */
@@ -500,11 +504,11 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
                 // Measured now, as the page round it may have changed its size since.
                 resize();
                 // Snap rather than ease: a layout being fitted has no motion to follow.
-                frame(camera, snapshot, canvas.width, canvas.height, 1);
+                frame(camera, snapshot, canvas.width, canvas.height, 1, EDITOR_FIT_MARGIN);
                 fitPending = false;
                 easeFit = false;
             } else if (easeFit) {
-                const want = fitScale(snapshot, canvas.width, canvas.height);
+                const want = fitScale(snapshot, canvas.width, canvas.height, EDITOR_FIT_MARGIN);
                 camera.x = (snapshot.minX + snapshot.maxX) / 2;
                 camera.y = (snapshot.minY + snapshot.maxY) / 2;
                 camera.scale = easeScale(camera.scale, want, FIT_EASE);
@@ -969,12 +973,14 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         changed();
     };
 
+    const hullAtZoom = (spec: ModuleSpec): boolean => snapsToHull(spec, camera.scale, Math.min(canvas.width, roomPx()));
+
     /** The selected module a drag would snap onto the hull, or null where it would go on the grid. */
     const hullHeld = (): number | null => {
         const loose = doc.selectedLoose();
         const spec = doc.view.modules[loose[0] ?? -1];
         if (spec === undefined || doc.selections.length !== 1 || doc.selectedAssemblyPath() !== null) return null;
-        return snapsToHull(spec, camera.scale, Math.min(canvas.width, roomPx())) ? loose[0]! : null;
+        return hullAtZoom(spec) ? loose[0]! : null;
     };
 
     /**
@@ -1219,6 +1225,13 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         snapMetres,
         envelope,
         visible: () => ({ x: camera.x, y: camera.y, width: canvas.width / camera.scale, height: canvas.height / camera.scale }),
+        snapsToHull: hullAtZoom,
+        pointAt: (clientX: number, clientY: number) => {
+            const box = canvas.getBoundingClientRect();
+            if (clientX < box.left || clientX > box.right || clientY < box.top || clientY > box.bottom) return null;
+            const at = fromMiddle(canvas, clientX, clientY);
+            return worldUnder(canvas, camera, at.px, at.py);
+        },
         changed: redraw,
         fit: () => {
             fitPending = true;

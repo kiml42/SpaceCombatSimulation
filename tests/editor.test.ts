@@ -65,6 +65,7 @@ import {
     toPlacementFrame,
     updatePlacement,
     arrivingModule,
+    neatSides,
     roundScale,
     shipScale,
     sizedToShip,
@@ -3082,8 +3083,17 @@ describe("a module being added", () => {
     });
 
     it("comes smaller than a bare core, as though the ship were finished but for it", () => {
+        // Half of 4 × 3, its 1.5 m side made 1.6 so both edges land on the grid it is placed on.
         const sized = sizedToShip(turret, [core(3)]);
-        expect([sized.length, sized.width]).toEqual([2, 1.5]);
+        expect([sized.length, sized.width]).toEqual([2, 1.6]);
+    });
+
+    it("has sides that land on every grid it is placed on by hand", () => {
+        // 1.5 m across is laid out on 5 cm grids and finer, so its sides go in 20 cm.
+        expect(neatSides({ ...turret, length: 2, width: 1.5 })).toMatchObject({ length: 2, width: 1.6 });
+        // 6 m across is laid out on 20 cm grids and finer, so in 40 cm.
+        expect(neatSides({ ...turret, length: 9.1, width: 6 })).toMatchObject({ length: 9.2, width: 6 });
+        expect(neatSides(turret)).toBe(turret);
     });
 
     it("comes bigger on a ship built out with structure and tanks", () => {
@@ -3120,7 +3130,7 @@ describe("a module being added", () => {
         expect(shipScale([])).toBe(1);
     });
 
-    it("rounds to 1, 1.5, 2, 3, 5 or 7.5 times a power of ten", () => {
-        expect([0.9, 1.3, 1.8, 2.4, 4, 6, 9, 13, 0.11, 0.0042].map(roundScale)).toEqual([1, 1.5, 2, 2, 5, 5, 10, 15, 0.1, 0.005]);
+    it("rounds to 1, 2 or 5 times a power of ten", () => {
+        expect([0.9, 1.3, 1.8, 2.4, 4, 6, 9, 13, 0.11, 0.0042].map(roundScale)).toEqual([1, 1, 2, 2, 5, 5, 10, 10, 0.1, 0.005]);
     });
 });
