@@ -11,7 +11,7 @@ import { addShip, distinctDesign, emptyFleet, refreshDesign } from "~/editor/fle
 import { battleRoute, designRoute, handedToFleet } from "~/editor/handoff";
 import { fleetLaunchWarnings, ignoring, type FleetWarning } from "~/editor/warnings";
 import { LaunchDialog } from "~/ui/dialogs/LaunchDialog";
-import { emptyBlueprint, Library, nextName, SHIPS, unusedName, type KeyValueStore } from "~/editor/library";
+import { emptyBlueprint, Library, libraryCopy, nextName, SHIPS, unusedName, type KeyValueStore } from "~/editor/library";
 import { snap } from "~/editor/edit";
 import type { KeyRow } from "~/host/keyHelp";
 import { snapStep } from "~/render/camera";
@@ -21,13 +21,14 @@ import { CommitText } from "~/ui/fields/CommitText";
 import { LiveryPanel } from "~/features/livery/LiveryPanel";
 import { withLivery } from "~/editor/livery";
 import { AddShipMenu } from "./AddShipMenu";
+import { offeredShips } from "./offeredShips";
 import { FLEET_HELP_KEY, FLEET_HELP_LABEL, FLEET_MORE_KEY, FleetHelp } from "./FleetHelp";
 import { FleetCanvas } from "./FleetCanvas";
 import { designOf, fromLibrary } from "./fleetOptions";
 import { LibraryOptions } from "./LibraryOptions";
 import { DesignList, FleetProblems, FleetStats } from "./FleetReport";
 import { SelectionPanel } from "./SelectionPanel";
-import { backBlock, SkirmishBudget, SkirmishCards, SkirmishTitle } from "./SkirmishCard";
+import { backBlock, SkirmishBudget, SkirmishCards, skirmishLimit, SkirmishTitle } from "./SkirmishCard";
 import { Button } from "~/ui/buttons/Button";
 import { useHelp } from "~/features/help/Help";
 import { PauseMenu, type PauseMenuHandle } from "~/features/menu/PauseMenu";
@@ -190,15 +191,10 @@ function problemOf(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
 
-/**
- * The library's copy of a design: by its category and name where it has a category of the player's,
- * else by name, as the library opens a name: the player's own copy before the stock one.
- */
-function libraryCopy(storage: KeyValueStore, design: Blueprint): Blueprint | null {
-    const ships = new Library(storage, SHIPS);
+/** The library's copy of a design (`libraryCopy`), or null where it cannot be read. */
+function libraryCopyIn(storage: KeyValueStore, design: Blueprint): Blueprint | null {
     try {
-        const byName = design.category === undefined || ships.reserved().has(design.category);
-        return ships.load(byName ? design.name : ships.keyOf(design));
+        return libraryCopy(new Library(storage, SHIPS), design);
     } catch {
         return null;
     }
@@ -236,7 +232,7 @@ export function FleetPage() {
             opened = fromLibrary(fleets, first.key);
         }
         // Read when asked, so a design saved since is what it is compared with.
-        return new FleetDocument(opened ?? emptyFleet("New fleet"), (design) => libraryCopy(storage, design));
+        return new FleetDocument(opened ?? emptyFleet("New fleet"), (design) => libraryCopyIn(storage, design));
     });
     // The document is changed in place; this is what re-renders the panel when it is.
     const [, changed] = useReducer((n: number) => n + 1, 0);
@@ -290,6 +286,8 @@ export function FleetPage() {
     const more = useHelp(FLEET_MORE_KEY, { enabled: now !== null && shipCount === 1 && maxShips! > 1 && !help.open, key: false });
     const view = doc.view;
     const flies = view.faults.length === 0;
+    // A fleet that flies may still break the skirmish's rules: listed with its problems, as they block the fight too.
+    const limit = now !== null && flies ? skirmishLimit(now) : null;
     // Launched with warnings its designs do not ignore only once asked: what is waiting on the answer, and what it asked about.
     const [launching, setLaunching] = useState<{ readonly to: "simulator" | "skirmish"; readonly asked: readonly string[] } | null>(null);
     const launchWarnings = () => fleetLaunchWarnings(view.ships, view.designs, doc.fleet.designs);
@@ -395,7 +393,8 @@ export function FleetPage() {
         });
     };
 
-    const library = ships.list();
+    // The skirmish as opened: what it unlocks and allows does not change while its fleet is edited.
+    const offers = useMemo(() => offeredShips(ships.list(), skirmish, (key) => ships.load(key)), [ships, skirmish]);
     const entries = fleets.list();
     const name = doc.fleet.name;
     // Read when called, so a name saved since this render, as by Save and leave, counts.
@@ -667,7 +666,8 @@ export function FleetPage() {
                             open={adding}
                             onOpen={setAdding}
                             roster={view.roster}
-                            library={library}
+                            library={offers}
+                            none={skirmish === null ? undefined : "No ships of your own yet: add a new ship to design one."}
                             onAdd={(value) => {
                                 const blueprint = designOf(doc.fleet, ships, value);
                                 if (blueprint !== null) place(blueprint);
@@ -690,7 +690,7 @@ export function FleetPage() {
                         doc={doc}
                         scale={engine?.camera.scale ?? 1}
                         ships={ships}
-                        library={library}
+                        library={offers}
                         designHref={toDesign}
                         onLeave={keep}
                         onChanged={edited}
@@ -711,9 +711,10 @@ export function FleetPage() {
                         <h2>Problems</h2>
                         <FleetProblems
                             view={view}
+                            blocks={limit === null ? [] : [limit]}
                             onUpdate={(design) => {
                                 const carried = doc.fleet.designs[design];
-                                const blueprint = carried === undefined ? null : libraryCopy(storage, carried);
+                                const blueprint = carried === undefined ? null : libraryCopyIn(storage, carried);
                                 if (blueprint !== null) apply(refreshDesign(doc.fleet, blueprint));
                             }}
                         />
