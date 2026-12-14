@@ -89,7 +89,7 @@ const KEYS: readonly KeyRow[] = [
         keys: "Drag a corner or edge",
         does: "Size it, pushing its neighbours; with Ctrl, alone; with Shift, about its middle. One on the centre line stays on it, unless Ctrl holds its other side still",
     },
-    { keys: "Drag the knob", does: "Turn it" },
+    { keys: "Drag the turn arrow", does: "Turn it" },
     { keys: "Two touching selected", does: "Drag the face between them" },
     { keys: "Shift-click", does: "Pick several, for Create assembly, or Add to the last assembly picked" },
     { keys: "Assembly selected", does: "A new module goes into it" },
