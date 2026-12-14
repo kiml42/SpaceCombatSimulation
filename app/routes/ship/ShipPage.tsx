@@ -70,7 +70,7 @@ import type { DoctrineOpen } from "./DoctrineDetails";
 import { ModulePanel, type ModuleFolds } from "./ModulePanel";
 import { ShipCanvas } from "./ShipCanvas";
 import type { ShipEditing } from "./shipEditing";
-import { DEFAULTS, isModuleSpec, sentence } from "./shipFields";
+import { DEFAULTS, isModuleSpec, sentence, usualSize } from "./shipFields";
 import { Field } from "./shipLayout";
 import { ShipProblems, ShipRefit, ShipStats } from "./ShipReport";
 
@@ -440,7 +440,13 @@ export function ShipPage() {
         const spec: ModuleSpec = { ...DEFAULTS[kind], x: 0, y: 0 };
         // The first module of a new ship is where it starts, at the size it starts at: the view is still the last ship's.
         if ((doc.blueprint.modules ?? []).length === 0) return spec;
-        const placed = arrivingModule(spec, engine?.visible() ?? { x: 0, y: 0, width: 100, height: 100 }, editing.snapMetres());
+        const placed = arrivingModule(
+            spec,
+            engine?.visible() ?? { x: 0, y: 0, width: 100, height: 100 },
+            editing.snapMetres(),
+            doc.view.modules,
+            usualSize,
+        );
         return sizedLike(placed, doc.view.modules) ?? placed;
     };
 

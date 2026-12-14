@@ -317,38 +317,83 @@ export interface InView {
     readonly height: number;
 }
 
-/** Sizes a new module is left at: at least this share of the view across its longer side, and at most that one. */
-const ARRIVAL_SMALLEST = 1 / 32;
-const ARRIVAL_LARGEST = 1 / 4;
-/** What a module too small or too large to work with is sized to instead. */
-const ARRIVAL_SHARE = 1 / 8;
+/** A kind's usual size, as a module of it is first added, or undefined for none. */
+export type UsualSize = (kind: ModuleSpec["kind"]) => { readonly length: number; readonly width: number } | undefined;
+
+/** The round factors a new module's usual size is scaled by to fit a ship, in each power of ten. */
+const SHIP_SCALES = [1, 1.5, 2, 3, 5, 7.5];
+
+/**
+ * How big a ship is built, against the usual sizes of its modules: across its
+ * modules, the middle one of how big each is over the usual size of its kind,
+ * by area. 1 for a ship with nothing to measure.
+ *
+ * The middle one rather than an average, so a single huge hold or a row of
+ * tiny warheads does not set the size of everything added after it.
+ */
+export function shipScale(modules: readonly ModuleSpec[], usual: UsualSize): number {
+    const ratios: number[] = [];
+    for (const spec of modules) {
+        const size = usual(spec.kind);
+        if (size === undefined || !(spec.length > 0 && spec.width > 0)) continue;
+        ratios.push(Math.sqrt((spec.length * spec.width) / (size.length * size.width)));
+    }
+    if (ratios.length === 0) return 1;
+    ratios.sort((a, b) => a - b);
+    const mid = ratios.length >> 1;
+    return ratios.length % 2 === 1 ? ratios[mid]! : Math.sqrt(ratios[mid - 1]! * ratios[mid]!);
+}
+
+/** The round factor nearest `scale`, by ratio: 1, 1.5, 2, 3, 5 or 7.5 times a power of ten. */
+export function roundScale(scale: number): number {
+    if (!(scale > 0)) return 1;
+    let best = 1;
+    let off = Infinity;
+    // Ten to the power below and the one it is in, so 0.9 can round up to 1 and 9 up to 10.
+    const power = 10 ** (Math.floor(Math.log10(scale)) - 1);
+    for (const decade of [power, power * 10, power * 100]) {
+        for (const step of SHIP_SCALES) {
+            const candidate = step * decade;
+            const distance = Math.abs(Math.log(candidate / scale));
+            if (distance < off) {
+                off = distance;
+                best = candidate;
+            }
+        }
+    }
+    return tidy(best);
+}
+
+/**
+ * `spec` at its usual size scaled to the ship it joins, by a round factor, so
+ * it is the same size at any zoom and comes out a round number. A ship with
+ * nothing on it leaves it as it is.
+ */
+export function sizedToShip(spec: ModuleSpec, modules: readonly ModuleSpec[], usual: UsualSize): ModuleSpec {
+    if (modules.length === 0) return spec;
+    const k = roundScale(shipScale(modules, usual));
+    return k === 1 ? spec : { ...spec, length: tidy(spec.length * k), width: tidy(spec.width * k) };
+}
+
+/** Rid of the floating-point dust a product of round numbers picks up. */
+function tidy(value: number): number {
+    return Math.round(value * 1e9) / 1e9;
+}
 
 /**
  * Where a new module arrives, and how big: somewhere it can be seen and taken
- * hold of.
+ * hold of, sized to the ship it joins (`sizedToShip`).
  *
  * At the layout's origin while that is on screen, since a ship is drawn and
  * typed about its origin and the first module of a new one decides where the
  * rest go. Otherwise in the middle of the view, on the snapping grid, so a
- * module added while working at the far end of a long hull lands there.
- *
- * At its usual size, unless that would be a speck or fill the view: zoomed in
- * on a drone's centimetres or out over a Star Destroyer's kilometre, it is
- * scaled to an eighth of the view and squared to the grid. `step` is the
- * snapping grid's step, metres.
+ * module added while working at the far end of a long hull lands there. `step`
+ * is the snapping grid's step, metres.
  */
-export function arrivingModule(spec: ModuleSpec, view: InView, step: number): ModuleSpec {
-    const span = min(view.width, view.height);
-    const longer = max(spec.length, spec.width);
-    let { length, width } = spec;
-    if (span > 0 && longer > 0 && (longer < span * ARRIVAL_SMALLEST || longer > span * ARRIVAL_LARGEST)) {
-        const k = (span * ARRIVAL_SHARE) / longer;
-        const grid = (value: number): number => (step > 0 ? Math.max(step, snap(value, step)) : value);
-        length = grid(spec.length * k);
-        width = grid(spec.width * k);
-    }
+export function arrivingModule(spec: ModuleSpec, view: InView, step: number, modules: readonly ModuleSpec[], usual: UsualSize): ModuleSpec {
+    const sized = sizedToShip(spec, modules, usual);
     const onScreen = Math.abs(view.x) <= view.width / 2 && Math.abs(view.y) <= view.height / 2;
-    return { ...spec, length, width, x: onScreen ? 0 : snap(view.x, step), y: onScreen ? 0 : snap(view.y, step) };
+    return { ...sized, x: onScreen ? 0 : snap(view.x, step), y: onScreen ? 0 : snap(view.y, step) };
 }
 
 /**
