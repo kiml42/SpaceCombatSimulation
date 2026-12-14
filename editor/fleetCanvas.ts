@@ -161,7 +161,25 @@ export function fleetCanvas(canvas: HTMLCanvasElement, doc: FleetDocument, hooks
         if (pixi !== null) {
             // Pixi's context draws as a canvas does (render/pixiCanvas.ts).
             const into = pixi as unknown as CanvasRenderingContext2D;
-            draw(into, snapshot, camera, canvas.width, canvas.height, undefined, arcs, false, -1, [], null, true, BUILDER_LIGHT);
+            // Icons solid: a small ship has only its icon to show it.
+            draw(
+                into,
+                snapshot,
+                camera,
+                canvas.width,
+                canvas.height,
+                undefined,
+                arcs,
+                false,
+                -1,
+                [],
+                null,
+                true,
+                BUILDER_LIGHT,
+                undefined,
+                undefined,
+                true,
+            );
             drawFleetOverlay(
                 into,
                 {

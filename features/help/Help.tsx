@@ -54,6 +54,10 @@ const Dialog = styled.dialog`
         margin: 0;
         color: var(--colour-muted);
     }
+
+    p + p {
+        margin-top: 0.6rem;
+    }
 `;
 
 const Actions = styled.div`
@@ -70,7 +74,12 @@ export interface HelpDialogProps {
     readonly open: boolean;
     readonly onClose: () => void;
     /** A way into a tutorial, offered beside Got it; closing the dialog leaves the player to find their own way. */
-    readonly tutorial?: { readonly label: string; readonly onStart: () => void };
+    readonly tutorial?: {
+        readonly label: string;
+        readonly onStart: () => void;
+        /** Another way in, offered beside it: on what the player already has, say. */
+        readonly alternative?: { readonly label: string; readonly onStart: () => void };
+    };
     readonly children: ReactNode;
 }
 
@@ -122,6 +131,18 @@ export function HelpDialog({ id, title, open, onClose, tutorial, children }: Hel
                         }}
                     >
                         {tutorial.label}
+                    </Button>
+                )}
+                {tutorial?.alternative !== undefined && (
+                    <Button
+                        id={`${id}TutorialHere`}
+                        variant="plain"
+                        onClick={() => {
+                            onClose();
+                            tutorial.alternative!.onStart();
+                        }}
+                    >
+                        {tutorial.alternative.label}
                     </Button>
                 )}
                 <Button
@@ -189,5 +210,5 @@ export function useHelp(seenKey: string, { enabled = true, auto = true, key = tr
             // Not remembered: it opens again next time.
         }
     };
-    return { open, show: () => setAsked(true), close };
+    return { open, seen, show: () => setAsked(true), close };
 }

@@ -33,6 +33,7 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 | **clip** | A few seconds of a battle saved as a video | recording, replay |
 | **close-up** | A window over the battle showing the selected ship, or what it is fighting, bigger than the view does, where the view shows it off screen or too small to make out | inset, zoom window, frame |
 | **fleet** | Ships laid out together, each from a design | |
+| **forward** | The way a fleet faces the enemy; labels the fleet editor's arrow from the middle of the formation | front, ahead, up |
 | **launch** (a design or fleet) | Take it out of its editor to fly: into the Simulator, back to its fleet, or into the skirmish. Asked about first if it has warnings. A fighter leaving its pad is also launched | leave, export |
 | **problem** | Something wrong with a design or fleet that stops it launching until it is fixed | error, fault |
 | **warning**, **ignored** | Something about a design that lets it launch but flies badly or does nothing, asked about before it launches; ticked to ignore it, it is not given again until it gets worse | issue, alert, dismissed, muted |
@@ -51,6 +52,7 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 | **Stock ships** | In a skirmish's setup, whether the fleet editor offers the game's own ships beside the player's; off unless ticked. One the player cannot field yet is **locked**, with why | ready-made ships, presets |
 | **starting modules** | The module kinds a skirmish's player can build with before any unlock | starting tech |
 | **cores a ship**, **most cores** | In a skirmish, the most cores any one ship may have: a limit like ships and spread, which _Distributed Computing_ raises | core limit |
+| **reach**, of a core | How far a core controls, drawn round it as a dashed circle: an engine, gun or other working part outside every core's reach does nothing | range, control radius |
 | **build time** | A side's limit on the time before the battle: its robots build its fleet in it, and its ships load and charge in what is left | build budget |
 | **robots**, in a budget | How many build a side's fleet at once in its build time | builders, workers |
 | **not ready in time** | A ship the build time leaves short of loaded or charged when the battle starts | unready |

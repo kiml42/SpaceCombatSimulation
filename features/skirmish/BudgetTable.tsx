@@ -109,6 +109,18 @@ function usedBy(fleet: Fleet): Used | null {
     }
 }
 
+/** What share of the player's budget their fleet uses, of metal, fuel and build time; null for a fleet that cannot be priced. */
+export function budgetUsed(skirmish: Skirmish): { readonly metal: number; readonly fuel: number; readonly build: number } | null {
+    const used = usedBy(skirmish.player);
+    if (used === null) return null;
+    const limits = playerLimits(skirmish);
+    const share = (key: "metal" | "fuel" | "build"): number => {
+        const limit = limitOf(limits, key);
+        return limit > 0 ? used[key] / limit : 0;
+    };
+    return { metal: share("metal"), fuel: share("fuel"), build: share("build") };
+}
+
 type Show = (n: number) => string;
 
 /** Figures in `size`s of `unit`: whole ones, or to a tenth, or two places below one so a small figure is not shown as 0. */

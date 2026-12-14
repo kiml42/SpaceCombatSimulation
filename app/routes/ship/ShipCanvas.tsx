@@ -1,7 +1,7 @@
 import { styled } from "@linaria/react";
 import { useEffect, useEffectEvent, useRef, type ReactNode } from "react";
 import type { EditorDocument } from "~/editor/document";
-import { shipCanvas, type ShipCanvas as Engine, type ShipCanvasHooks } from "~/editor/shipCanvas";
+import { shipCanvas, type DiagramBox, type ShipCanvas as Engine, type ShipCanvasHooks } from "~/editor/shipCanvas";
 
 const Stage = styled.div`
     position: relative;
@@ -33,6 +33,20 @@ const Foot = styled.div`
     }
 `;
 
+/** Nothing to see: where the thrust diagram is drawn on the canvas, for the tutorial to point at. */
+const Anchor = styled.div`
+    position: absolute;
+    display: none;
+    pointer-events: none;
+`;
+
+const place = (anchor: HTMLDivElement | null, box: DiagramBox | undefined): void => {
+    if (anchor === null) return;
+    anchor.style.display = box === undefined ? "none" : "block";
+    if (box === undefined) return;
+    Object.assign(anchor.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+};
+
 export interface ShipCanvasProps extends ShipCanvasHooks {
     readonly doc: EditorDocument;
     /** The engine once it exists, and null once it is gone. */
@@ -45,6 +59,8 @@ export interface ShipCanvasProps extends ShipCanvasHooks {
 export function ShipCanvas({ doc, onEngine, changed, gestureEnded, deleteSelected, zoomed, viewChanged, children }: ShipCanvasProps) {
     const canvas = useRef<HTMLCanvasElement>(null);
     const foot = useRef<HTMLDivElement>(null);
+    const diagram = useRef<HTMLDivElement>(null);
+    const grown = useRef<HTMLDivElement>(null);
     const created = useEffectEvent((engine: Engine | null) => onEngine(engine));
     const onChanged = useEffectEvent(() => changed());
     const onGestureEnded = useEffectEvent(() => gestureEnded());
@@ -59,6 +75,10 @@ export function ShipCanvas({ doc, onEngine, changed, gestureEnded, deleteSelecte
             deleteSelected: onDelete,
             zoomed: onZoomed,
             viewChanged: onViewChanged,
+            diagramMoved: (boxes) => {
+                place(diagram.current, boxes?.shown);
+                place(grown.current, boxes?.grown);
+            },
         });
         created(engine);
         // From the canvas's bottom to the top of what is over its foot, kept as either resizes.
@@ -83,6 +103,8 @@ export function ShipCanvas({ doc, onEngine, changed, gestureEnded, deleteSelecte
     return (
         <Stage>
             <Canvas ref={canvas} id="view" aria-label="Ship" />
+            <Anchor ref={diagram} id="thrustDiagram" aria-hidden />
+            <Anchor ref={grown} id="thrustDiagramGrown" aria-hidden />
             <Foot ref={foot}>{children}</Foot>
         </Stage>
     );
