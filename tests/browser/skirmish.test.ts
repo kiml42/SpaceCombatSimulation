@@ -322,7 +322,7 @@ describe("the skirmish in a browser", () => {
             await page.waitForSelector("#fleetName");
             // How to build a fleet, by itself the first time; Escape closes it without opening the menu.
             expect(await page.isVisible("#fleetHelp")).toBe(true);
-            expect(await page.textContent("#fleetHelp")).toContain("inside the dashed circle");
+            expect(await page.textContent("#fleetHelp")).toContain("Add new ship");
             await page.keyboard.press("Escape");
             expect(await page.isVisible("#fleetHelp")).toBe(false);
             expect(await page.isVisible("#menuTitle")).toBe(false);
