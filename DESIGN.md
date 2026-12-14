@@ -89,7 +89,8 @@ inside any one file is not contiguous.
   twice every grid step the module would be laid out on by hand, so both its edges land on the grid: a 1.5 m
   side comes as 1.6 m, on 5 cm grids and finer. Every weapon's usual size is 4×3, so none arrives bigger than another; the tutorial asks for weapons a fifth of the ship's area, not its mass, since one weapon is far heavier than another of the same size. With an assembly selected it goes into that assembly, and so into every copy. Modules are
   clicked to select, dragged to move — a single module **onto the hull** (`editor/hullSnap.ts`), against the
-  nearest face of what can be welded to that takes it without an overlap, sliding along that face to where the
+  nearest face of what can be welded to that takes it without an overlap, by the part of it that welds (an
+  engine by its machinery, not its bell), sliding along that face to where the
   pointer holds it and lining up with either end, the middle, or a neighbour standing on the face, so it goes
   into a corner against two sides; it keeps the way it faces wherever a side of it lies flat there and it fits,
   and otherwise turns — anything with a facing (an engine, a gun or turret, a claw, a port, a slipway, a

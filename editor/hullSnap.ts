@@ -268,13 +268,16 @@ const STOP_MARGIN = 1e-6;
 /**
  * The faces a module can go on by, the middle of its block — what the pointer
  * holds it by, rather than half way along a barrel — and its size, measured
- * facing 0.
+ * facing 0. The faces are its weld box's (`weldBox`), so a side goes on by
+ * the part of it that welds, and slides out along a face until that part, not
+ * a bell or barrel beside it, is half off the end.
  */
 function facesOf(spec: ModuleSpec): { faces: Face[]; onto: Face[]; cx: number; cy: number; radius: number } {
     const outline: number[] = [];
     const unturned = { ...spec, x: 0, y: 0, angle: 0 };
-    const corners = moduleOutline(unturned, outline);
-    const centre = moduleCentre(unturned);
+    const welded = weldBox(unturned);
+    const corners = moduleOutline(welded, outline);
+    const centre = moduleCentre(welded);
     const block = blockCentre(unturned);
     const faces: Face[] = [];
     for (let k = 0; k < corners; k++) {

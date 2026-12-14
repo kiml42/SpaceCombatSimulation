@@ -26,6 +26,17 @@ describe("snapping onto the hull", () => {
         close(hullSpot([hull], gun, 0.1, 8, { reach: 10, within: 0.5 }), 0, 4.5, PI / 2);
     });
 
+    it("slides an engine along a face by its machinery, not its bell", () => {
+        // Lying along the hull's top face, bell towards -x; its machinery is at its +x end.
+        const engine: ModuleSpec = { kind: "engine", x: 0, y: 3.3, angle: PI, length: 2.4, width: 1.6 };
+        const spot = hullSpot([hull], engine, -4.4, 3.3, { reach: 1, within: 0.1, keepFacing: true });
+        expect(spot).not.toBeNull();
+        // Out until its machinery's middle is at the end, -4, its bell well past it;
+        // measured by its whole side, bell and all, it stopped at -2.
+        expect(spot!.x).toBeCloseTo(-2.8, 6);
+        expect(spot!.y).toBeCloseTo(3.3, 6);
+    });
+
     it("turns anything else as little as it can to lie flat", () => {
         const tank: ModuleSpec = { kind: "tank", x: 0, y: 0, angle: 0.3, length: 6, width: 4 };
         close(hullSpot([hull], tank, 8, 0, { reach: 10, within: 0.5 }), 7, 0, 0);
