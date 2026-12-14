@@ -1,14 +1,34 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useRef } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { expect, fn, userEvent, within } from "storybook/test";
-import { PauseMenu, type PauseMenuProps } from "./PauseMenu";
+import { PauseMenu, type PauseMenuHandle, type PauseMenuProps } from "./PauseMenu";
+
+interface PageProps extends PauseMenuProps {
+    /** Done by the page's own Open another, through the menu. */
+    readonly onward?: () => void;
+}
+
+function Page({ onward = () => {}, ...props }: PageProps) {
+    const menu = useRef<PauseMenuHandle>(null);
+    return (
+        <>
+            <PauseMenu
+                ref={menu}
+                {...props}
+                actions={[...(props.actions ?? []), { id: "newPage", label: "New page", onSelect: () => menu.current?.leave(onward) }]}
+            />
+            <button onClick={() => menu.current?.leave(onward)}>Open another</button>
+        </>
+    );
+}
 
 /** The menu on a page of its own, with a main menu to leave for. */
-function OnPage(props: PauseMenuProps) {
+function OnPage(props: PageProps) {
     const router = createMemoryRouter(
         [
             { path: "/", element: <h1>Main menu</h1> },
-            { path: "/page", element: <PauseMenu {...props} /> },
+            { path: "/page", element: <Page {...props} /> },
         ],
         { initialEntries: ["/page"] },
     );
@@ -71,6 +91,47 @@ export const AsksBeforeLeavingUnsaved: Story = {
         await userEvent.click(within(asking).getByRole("button", { name: "Save and leave" }));
         await expect(args.unsaved!.save).toHaveBeenCalledOnce();
         await expect(await canvas.findByRole("heading", { name: "Main menu" })).toBeVisible();
+    },
+};
+
+export const AsksBeforeOpeningAnother: Story = {
+    args: { title: "Fleet editor", unsaved: { what: "Line of Battle", save: fn() }, onward: fn() },
+    play: async ({ canvas, args }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Open another" }));
+        const asking = canvas.getByRole("dialog", { name: "Unsaved changes" });
+        await userEvent.click(within(asking).getByRole("button", { name: "Cancel" }));
+        // Cancelled, the menu closes rather than going back to its main list, and nothing is done.
+        await expect(canvas.queryByRole("dialog")).toBeNull();
+        await expect(args.onward).not.toHaveBeenCalled();
+
+        await userEvent.click(canvas.getByRole("button", { name: "Open another" }));
+        await userEvent.click(canvas.getByRole("button", { name: "Leave without saving" }));
+        await expect(args.onward).toHaveBeenCalledOnce();
+        await expect(args.unsaved!.save).not.toHaveBeenCalled();
+        // Still on the page: the question led on to what the page asked, not the main menu.
+        await expect(canvas.getByRole("button", { name: "Menu" })).toBeVisible();
+
+        // The same from one of the menu's own actions.
+        await userEvent.click(canvas.getByRole("button", { name: "Menu" }));
+        await userEvent.click(canvas.getByRole("button", { name: "New page" }));
+        await userEvent.click(within(canvas.getByRole("dialog", { name: "Unsaved changes" })).getByRole("button", { name: "Cancel" }));
+        await expect(canvas.queryByRole("dialog")).toBeNull();
+        await expect(args.onward).toHaveBeenCalledOnce();
+
+        // The main menu still leads to the main menu after it.
+        await userEvent.click(canvas.getByRole("button", { name: "Menu" }));
+        await userEvent.click(canvas.getByRole("button", { name: "Main menu" }));
+        await userEvent.click(canvas.getByRole("button", { name: "Leave without saving" }));
+        await expect(await canvas.findByRole("heading", { name: "Main menu" })).toBeVisible();
+    },
+};
+
+export const OpensAnotherWhenNothingIsUnsaved: Story = {
+    args: { title: "Fleet editor", onward: fn() },
+    play: async ({ canvas, args }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Open another" }));
+        await expect(args.onward).toHaveBeenCalledOnce();
+        await expect(canvas.queryByRole("dialog")).toBeNull();
     },
 };
 

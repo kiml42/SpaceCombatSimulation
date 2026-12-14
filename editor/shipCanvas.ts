@@ -1,6 +1,7 @@
 import {
     inReachDesign,
     isInstance,
+    blockCentre,
     math,
     placementAt,
     samePlacement,
@@ -13,6 +14,7 @@ import {
     type ShipDesign,
     isHullGun,
 } from "../sim/index.js";
+import { HULL_SNAP_PIXELS, hullSpot, movedTo, snapsToHull } from "./hullSnap.js";
 import { ARCS_KEY, draw, nextArcs, type Arcs } from "../render/canvas2d.js";
 import { sidesOf, withSides } from "../render/teams.js";
 import { BUILDER_LIGHT } from "../render/light.js";
@@ -36,6 +38,7 @@ import {
     type InstancePose,
 } from "./edit.js";
 import { Demonstration } from "./demonstrate.js";
+import { ShipSound, SOUND_KEY } from "../host/shipSound.js";
 import {
     attackBearingAt,
     drawOverlay,
@@ -43,6 +46,7 @@ import {
     envelopeReachAt,
     overAttack,
     overEnvelope,
+    envelopeBox,
     type AttackRosette,
 } from "./overlay.js";
 import {
@@ -74,7 +78,7 @@ import {
 } from "./snapping.js";
 import { attackRosette as measureAttack, gunsBearing, landOnSelf, lightSelfBurning, previewSnapshot } from "./preview.js";
 import type { Aim } from "./demonstrate.js";
-import { burnFigures, burnThrottles, envelopes, pointedThrust, type Envelopes } from "./stats.js";
+import { burnFigures, burnThrottles, burnTurn, envelopes, pointedThrust, type Envelopes } from "./stats.js";
 
 /**
  * The ship drawn, and the pointer and keys on it: select, move, size, shape
@@ -84,6 +88,9 @@ import { burnFigures, burnThrottles, envelopes, pointedThrust, type Envelopes } 
  */
 
 const { max } = math;
+
+/** How far a press on a module moves, pixels, before it is a drag onto the hull rather than a click. */
+const CLICK_SLOP_PX = 4;
 
 /** How much of the way a refit to another ship closes on its scale each frame. */
 const FIT_EASE = 0.15;
@@ -137,6 +144,8 @@ export interface ShipCanvas {
     easeToNext(): void;
     cycleArcs(): void;
     toggleRefit(): void;
+    /** CSS pixels along the canvas's foot that something drawn over it covers, which the rosettes keep clear of. */
+    setBottomInset(px: number): void;
     dispose(): void;
 }
 
@@ -151,6 +160,20 @@ export interface ShipCanvasHooks {
     zoomed?(): void;
     /** The arcs or the refit marks were changed by a key. */
     viewChanged?(): void;
+    /** The thrust diagram moved, CSS pixels from the canvas's top left, as drawn and grown; null with none drawn. */
+    diagramMoved?(boxes: DiagramBoxes | null): void;
+}
+
+export interface DiagramBox {
+    readonly left: number;
+    readonly top: number;
+    readonly width: number;
+    readonly height: number;
+}
+
+export interface DiagramBoxes {
+    readonly shown: DiagramBox;
+    readonly grown: DiagramBox;
 }
 
 type Pair = {
@@ -183,6 +206,11 @@ type Drag =
           /** The module pressed on, and whether releasing without a drag goes in a level. */
           hit: number;
           drill: boolean;
+          /**
+           * A single module dragged onto the hull, as it was drawn when taken
+           * hold of, with where its block's middle was; null for a drag on the grid.
+           */
+          hull: { spec: ModuleSpec; origin: ModuleOrigin; cx: number; cy: number } | null;
       }
     | {
           /** The knob on a selected assembly, dragged to turn it about its origin. */
@@ -264,6 +292,10 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     const anglesNow = (): number[] => drawnAngles(doc.view.modules, (i) => doc.covers(i));
     const snapshot = new Snapshot();
     const demonstration = new Demonstration();
+    // The selected engine or gun heard as a battle's picked ship would hear it, on the same setting (`M`).
+    const sound = new ShipSound();
+    let soundTime = 0;
+    let soundDesign: ShipDesign | null = null;
     let fitPending = true;
     let arcs: Arcs = "trigger";
     // Off until asked for: nothing opens the editor to refit a ship yet.
@@ -415,6 +447,14 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     let attackExpanded = false;
     /** The main guns turned to `attackBearing`, and the weapon engines that bear on it. */
     let attackAim: (Aim & { turrets: readonly boolean[]; engines: readonly boolean[] }) | null = null;
+    /** The rosette a press opened, which stays grown with its point pinned until a press off it. */
+    let opened: "thrust" | "attack" | null = null;
+    /** Whether a press on the opened rosette is being dragged, moving the pin with it. */
+    let pinning = false;
+    let bottomInsetCss = 0;
+    const insetPx = (): number => Math.round(bottomInsetCss * (window.devicePixelRatio || 1));
+    /** The canvas's height above what covers its foot, which the rosettes are laid out in. */
+    const roomPx = (): number => max(1, canvas.height - insetPx());
     let attackAimFor: ShipDesign | null = null;
     const pointAttack = (bearing: number | null): void => {
         attackBearing = bearing;
@@ -424,9 +464,29 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     };
 
     // In its livery where it has one, and grey where not, being on nobody's side.
+    /** Whether the burn pointed at turns the ship, whose arrows then want frames. */
+    let turning = false;
+    let diagramAt = "";
+    /** Tells the page where the thrust diagram is, when that changes. */
+    const placeDiagram = (): void => {
+        const ratio = window.devicePixelRatio || 1;
+        const box = (expanded: boolean): DiagramBox => {
+            const b = envelopeBox(canvas.width, roomPx(), expanded);
+            return { left: b.left / ratio, top: b.top / ratio, width: (b.right - b.left) / ratio, height: (b.bottom - b.top) / ratio };
+        };
+        const boxes = envelope() === null ? null : { shown: box(thrustExpanded), grown: box(true) };
+        const at = JSON.stringify(boxes);
+        if (at === diagramAt) return;
+        diagramAt = at;
+        hooks.diagramMoved?.(boxes);
+    };
     const render = (): void => {
+        turning = false;
         const livery = doc.blueprint.livery;
         withSides(sidesOf([livery]), () => paint(livery !== undefined));
+        placeDiagram();
+        // A turn shown spins its arrows, whatever drew it.
+        if (turning) requestFrame();
     };
     const paint = (dressed: boolean): void => {
         if (disposed) return;
@@ -457,9 +517,9 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         if (view.design !== null) demonstration.writeInto(snapshot);
         if (view.design !== null && snapshot.ships[0] !== undefined) lightSelfBurning(snapshot.ships[0]);
         // Pointing at the envelope burns the engines the way the ship would to
-        // push that way without turning, on top of whatever is selected.
+        // push that way, on top of whatever is selected.
         const shown = snapshot.ships[0];
-        let burn: { isp: number; endurance: number } | null = null;
+        let burn: { isp: number; endurance: number; turn: number } | null = null;
         if (thrustBearing !== null && view.design !== null && shown !== undefined) {
             const measured = envelope();
             if (
@@ -475,7 +535,8 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
                 burningFor = { design: view.design, bearing: thrustBearing, reach: thrustReach, throttles };
             }
             const burning = burningFor?.throttles ?? new Float64Array(0);
-            burn = burnFigures(view.design, burning);
+            burn = { ...burnFigures(view.design, burning), turn: burnTurn(view.design, burning) };
+            turning = burn.turn !== 0;
             for (let t = 0; t < shown.throttles.length; t++) {
                 shown.throttles[t] = Math.max(shown.throttles[t] ?? 0, burning[t] ?? 0);
             }
@@ -522,14 +583,17 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
                     refitBuilt: showRefit ? (doc.refit?.built ?? []) : [],
                     refitDown: showRefit ? (doc.refit?.takenDown ?? []) : [],
                     handles: currentHandles(),
+                    hullSnap: hullHeld() !== null,
                     envelope: envelope(),
                     envelopeBearing: thrustBearing,
                     envelopeReach: thrustReach,
                     envelopeBurn: burn,
+                    time: performance.now() / 1000,
                     envelopeExpanded: thrustExpanded,
                     attack: attackRosette(),
                     attackBearing,
                     attackExpanded,
+                    bottomInsetPx: insetPx(),
                     attackBearingGuns:
                         attackAim === null || view.design === null
                             ? 0
@@ -562,13 +626,25 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         const design = doc.view.design;
         if (design === null) {
             lastFrame = 0;
+            sound.hush();
             return;
         }
         const dt = lastFrame === 0 ? 0 : Math.min((now - lastFrame) / 1000, 0.1);
         lastFrame = now;
         demonstration.step(design, doc.selectedModules(), dt, attackAim);
         render();
-        if (demonstration.running) requestFrame();
+        if (design !== soundDesign) {
+            soundDesign = design;
+            sound.redesigned();
+        }
+        // Sound's clock moves on a frame with none elapsed too, so a round fired on it is heard.
+        soundTime += dt > 0 ? dt : 1 / 60;
+        for (const t of demonstration.fired) sound.hearShot(design, t, design.turrets[t]?.gun.muzzleEnergy ?? 0, soundTime);
+        demonstration.fired.length = 0;
+        // Pointing at the thrust envelope burns the engines without the demonstration running.
+        const sounding = demonstration.running || (sound.playing && thrustBearing !== null);
+        sound.frame(snapshot, snapshot.ships[0] ?? null, 1, sounding, soundTime);
+        if (sounding || turning) requestFrame();
         else lastFrame = 0;
     };
 
@@ -737,12 +813,77 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         changed();
     };
 
+    /** Where an event is on the canvas, device pixels from its top left. */
+    const canvasPoint = (event: PointerEvent): { x: number; y: number } => {
+        const rect = canvas.getBoundingClientRect();
+        const ratio = canvas.width / rect.width;
+        return { x: (event.clientX - rect.left) * ratio, y: (event.clientY - rect.top) * ratio };
+    };
+
+    /** Pin the opened rosette's bearing to a point on it; its centre, or off it, leaves the pin where it was. */
+    const pin = (x: number, y: number): void => {
+        if (opened === "thrust") {
+            const bearing = envelopeBearingAt(canvas.width, roomPx(), x, y, true);
+            if (bearing === null) return;
+            thrustBearing = bearing;
+            thrustReach = envelopeReachAt(canvas.width, roomPx(), x, y, true);
+            render();
+        } else if (opened === "attack") {
+            const bearing = attackBearingAt(canvas.width, roomPx(), x, y, true);
+            if (bearing === null) return;
+            pointAttack(bearing);
+            redraw();
+        }
+    };
+
+    const closeRosette = (): void => {
+        opened = null;
+        thrustBearing = null;
+        thrustExpanded = false;
+        attackExpanded = false;
+        pointAttack(null);
+        redraw();
+    };
+
+    /**
+     * A press on a rosette opens it and pins the point pressed, so the pointer
+     * is free to go elsewhere, and a touch screen, which has no hover, can use
+     * it. A press off it while it is open closes it, and does nothing more.
+     */
+    const rosettePressed = (event: PointerEvent): boolean => {
+        const { x, y } = canvasPoint(event);
+        const room = roomPx();
+        if (opened !== null) {
+            const on = opened === "thrust" ? overEnvelope(canvas.width, room, x, y, true) : overAttack(canvas.width, room, x, y, true);
+            if (!on) {
+                closeRosette();
+                return true;
+            }
+        } else if (event.button !== 0) {
+            return false;
+        } else if (envelope() !== null && overEnvelope(canvas.width, room, x, y, thrustExpanded)) {
+            opened = "thrust";
+            thrustExpanded = true;
+        } else if (!thrustExpanded && attackRosette() !== null && overAttack(canvas.width, room, x, y, attackExpanded)) {
+            opened = "attack";
+            attackExpanded = true;
+        } else {
+            return false;
+        }
+        canvas.setPointerCapture(event.pointerId);
+        pinning = true;
+        pin(x, y);
+        render();
+        return true;
+    };
+
     const pointerDown = (event: PointerEvent): void => {
         // A canvas is not focusable, so clicking it does not move focus off a
         // properties box on its own. Leaving focus there would keep that box out
         // of every refresh, and would swallow Delete, Escape and F, which are all
         // held back while something is being typed into.
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        if (rosettePressed(event)) return;
         const world = worldAt(event);
         canvas.setPointerCapture(event.pointerId);
         // The selection's own handles are tested before the layout under them: a
@@ -824,37 +965,84 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         const drill = doc.covers(hit);
         if (!drill) doc.selectAt(hit, doc.resolveClick(hit));
         hooks.gestureEnded();
-        drag = {
+        drag = moduleDrag(world.x, world.y, hit, drill);
+        changed();
+    };
+
+    /** The selected module a drag would snap onto the hull, or null where it would go on the grid. */
+    const hullHeld = (): number | null => {
+        const loose = doc.selectedLoose();
+        const spec = doc.view.modules[loose[0] ?? -1];
+        if (spec === undefined || doc.selections.length !== 1 || doc.selectedAssemblyPath() !== null) return null;
+        return snapsToHull(spec, camera.scale, Math.min(canvas.width, roomPx())) ? loose[0]! : null;
+    };
+
+    /**
+     * A drag of whatever is selected, from a press at `x, y` on drawn module
+     * `hit`. A single module goes onto the hull unless zoomed in close on it;
+     * anything else goes on the grid.
+     */
+    const moduleDrag = (x: number, y: number, hit: number, drill: boolean): Drag => {
+        const held = hullHeld();
+        const grabbed = held === null ? -1 : doc.selectedLoose().includes(hit) ? hit : held;
+        const spec = doc.view.modules[grabbed];
+        const origin = doc.view.origins[grabbed];
+        const mid = spec === undefined ? null : blockCentre(spec);
+        return {
             kind: "module",
             from: doc.blueprint,
-            startX: world.x,
-            startY: world.y,
+            startX: x,
+            startY: y,
             corners: cornersOf(doc.view.modules.filter((_, i) => doc.covers(i))),
             moved: false,
             hit,
             drill,
+            hull: spec === undefined || origin === undefined || mid === null ? null : { spec, origin, cx: mid.x, cy: mid.y },
         };
-        changed();
+    };
+
+    /**
+     * Where a module dragged onto the hull lands, as the edit that puts it
+     * there, or null where it is too far from the hull to snap and goes on the
+     * grid instead.
+     */
+    const ontoHull = (moving: Extract<Drag, { kind: "module" }>, world: { x: number; y: number }): Blueprint | null => {
+        const held = moving.hull;
+        if (held === null) return null;
+        const others = doc.view.modules.filter((_, i) => !doc.covers(i));
+        const spot = hullSpot(others, held.spec, held.cx + world.x - moving.startX, held.cy + world.y - moving.startY, {
+            reach: HULL_SNAP_PIXELS / camera.scale,
+            within: SNAP_WITHIN_PIXELS / camera.scale,
+            step: snapMetres(),
+            keepFacing: true,
+        });
+        return spot === null ? null : movedTo(moving.from, held.origin, held.spec, spot);
     };
 
     const pointerMove = (event: PointerEvent): void => {
         if (drag === null) {
-            const rect = canvas.getBoundingClientRect();
-            const ratio = canvas.width / rect.width;
-            const x = (event.clientX - rect.left) * ratio;
-            const y = (event.clientY - rect.top) * ratio;
+            const { x, y } = canvasPoint(event);
+            if (pinning) {
+                pin(x, y);
+                return;
+            }
+            // An opened rosette shows its pin, not what the pointer passes over.
+            if (opened !== null) return;
+            const room = roomPx();
             // Grown while pointed at, and so kept until the pointer leaves it at the larger size.
-            const expanded = envelope() !== null && overEnvelope(canvas.width, canvas.height, x, y, thrustExpanded);
-            const bearing = expanded ? envelopeBearingAt(canvas.width, canvas.height, x, y, true) : null;
-            const reach = expanded ? envelopeReachAt(canvas.width, canvas.height, x, y, true) : 1;
+            const expanded = envelope() !== null && overEnvelope(canvas.width, room, x, y, thrustExpanded);
+            const bearing = expanded ? envelopeBearingAt(canvas.width, room, x, y, true) : null;
+            const reach = expanded ? envelopeReachAt(canvas.width, room, x, y, true) : 1;
             if (bearing !== thrustBearing || expanded !== thrustExpanded || reach !== thrustReach) {
                 thrustBearing = bearing;
                 thrustReach = reach;
                 thrustExpanded = expanded;
                 render();
+                // Frames while it burns, for the sound of it.
+                requestFrame();
             }
-            const onAttack = !expanded && attackRosette() !== null && overAttack(canvas.width, canvas.height, x, y, attackExpanded);
-            const aimed = onAttack ? attackBearingAt(canvas.width, canvas.height, x, y, true) : null;
+            const onAttack = !expanded && attackRosette() !== null && overAttack(canvas.width, room, x, y, attackExpanded);
+            const aimed = onAttack ? attackBearingAt(canvas.width, room, x, y, true) : null;
             if (aimed !== attackBearing || onAttack !== attackExpanded) {
                 attackExpanded = onAttack;
                 pointAttack(aimed);
@@ -878,9 +1066,22 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             return;
         }
         const moving = drag;
+        const world = worldAt(event);
+        // Alt is no snapping at all, onto the hull or the grid.
+        const hulled = event.altKey ? null : ontoHull(moving, world);
+        if (hulled !== null) {
+            // A click wobbles: it only becomes a drag once it has gone somewhere.
+            const px = (world.x - moving.startX) * camera.scale;
+            const py = (world.y - moving.startY) * camera.scale;
+            if (!moving.moved && px * px + py * py < CLICK_SLOP_PX * CLICK_SLOP_PX) return;
+            if (moving.moved) doc.amend(hulled);
+            else doc.apply(hulled);
+            drag = { ...moving, moved: true };
+            changed();
+            return;
+        }
         const handle = selectedPosition(doc);
         if (handle === null) return;
-        const world = worldAt(event);
         // The *displacement* snaps, not the position. A layout drawn on half-metre
         // offsets — which the authored ships are, since modules abut exactly —
         // would be dragged onto whole metres by an absolute grid and every abutting
@@ -905,6 +1106,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     };
 
     const endDrag = (): void => {
+        pinning = false;
         // A press that never became a drag is a click, and a click on something
         // already selected goes in a level: assembly, then part of the assembly, then
         // nothing further.
@@ -921,12 +1123,14 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     };
 
     const pointerLeave = (): void => {
+        if (opened !== null) return;
         if (thrustBearing === null && !thrustExpanded && attackBearing === null && !attackExpanded) return;
         thrustBearing = null;
         thrustExpanded = false;
         attackExpanded = false;
         pointAttack(null);
         render();
+        requestFrame();
     };
 
     const wheel = (event: WheelEvent): void => {
@@ -966,11 +1170,19 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         } else if (event.key.toLowerCase() === ARCS_KEY && !event.ctrlKey && !event.metaKey) {
             cycleArcs();
             hooks.viewChanged?.();
+        } else if (event.key.toLowerCase() === SOUND_KEY && !event.ctrlKey && !event.metaKey) {
+            sound.setEnabled(!sound.enabled);
+            requestFrame();
         } else if (event.key === "Delete" || event.key === "Backspace") {
             if (doc.selection === null) return;
             event.preventDefault();
             hooks.deleteSelected();
         } else if (event.key === "Escape") {
+            if (opened !== null) {
+                event.preventDefault();
+                closeRosette();
+                return;
+            }
             // Taken only with something to let go, so the page's menu opens on the next.
             if (doc.selection === null) return;
             event.preventDefault();
@@ -1021,6 +1233,11 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             showRefit = !showRefit;
             render();
         },
+        setBottomInset: (px: number) => {
+            if (px === bottomInsetCss) return;
+            bottomInsetCss = px;
+            render();
+        },
         dispose: () => {
             disposed = true;
             canvas.removeEventListener("pointerdown", pointerDown);
@@ -1030,6 +1247,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             canvas.removeEventListener("pointerleave", pointerLeave);
             canvas.removeEventListener("wheel", wheel);
             window.removeEventListener("keydown", keyDown);
+            sound.dispose();
             resized.disconnect();
             stacked.remove();
         },

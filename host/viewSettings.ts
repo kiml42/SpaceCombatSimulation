@@ -1,4 +1,4 @@
-import { ALL_PARTS, type Arcs, type MotionParts } from "../render/canvas2d.js";
+import { ALL_PARTS, CLOSE_UP_SCALES, type Arcs, type MotionParts } from "../render/canvas2d.js";
 import { PATHS, type Paths } from "../render/planning.js";
 
 /**
@@ -25,6 +25,8 @@ export interface ViewSettings {
     auto?: boolean;
     /** Whether big blasts on the selected ship shake the view (`render/drama.ts`); true where left out. */
     drama?: boolean;
+    /** How big close-ups are, one of `CLOSE_UP_SCALES`; 1 where left out. */
+    closeUps?: number;
 }
 
 const ARCS: readonly Arcs[] = ["none", "firing", "trigger", "threat"];
@@ -56,6 +58,7 @@ export function parseView(raw: string | null, defaults: ViewSettings): ViewSetti
         speed: typeof kept.speed === "number" && kept.speed > 0 ? kept.speed : defaults.speed,
         auto: typeof kept.auto === "boolean" ? kept.auto : (defaults.auto ?? false),
         drama: typeof kept.drama === "boolean" ? kept.drama : (defaults.drama ?? true),
+        closeUps: (CLOSE_UP_SCALES as readonly unknown[]).includes(kept.closeUps) ? (kept.closeUps as number) : (defaults.closeUps ?? 1),
     };
 }
 

@@ -130,7 +130,17 @@ import { bit, bitCount, seedOf, spark, sparkColour, sparkCount, sparkFade, spray
 import type { PixiCanvas } from "./pixiCanvas.js";
 import { coastPath, frameOf, PATH_POINTS, type Paths } from "./planning.js";
 import type { Solid3D } from "./solid3d.js";
-import { iconAlpha, ICON_OUTLINE, ICON_PX, iconShape, isWreckage, LONG_ICON_OUTLINE, LONG_ICON_SCALE, SQUARE_ICON_HALF } from "./icons.js";
+import {
+    iconAlpha,
+    ICON_MAX_ALPHA,
+    ICON_OUTLINE,
+    ICON_PX,
+    iconShape,
+    isWreckage,
+    LONG_ICON_OUTLINE,
+    LONG_ICON_SCALE,
+    SQUARE_ICON_HALF,
+} from "./icons.js";
 
 const { cos, floor, sin, length, max, min, PI, sqrt, TAU } = math;
 
@@ -224,10 +234,31 @@ export function shipArcs(arcs: Arcs): Arcs {
 /** What a button cycling `Arcs` reads. */
 export const ARC_LABELS: Record<Arcs, string> = {
     none: "Arcs: off",
-    firing: "Arcs: firing",
-    trigger: "Arcs: trigger",
-    threat: "Arcs: threat",
+    firing: "Arcs: where guns point",
+    trigger: "Arcs: where guns fire",
+    threat: "Arcs: where enemy guns reach",
 };
+
+/** What that button's tooltip says each setting draws. */
+export const ARC_TITLES: Record<Arcs, string> = {
+    none: "No arcs drawn. Press for where guns point, then where guns fire (A)",
+    firing: "Where guns point: a grey fan round each gun, over every bearing it can turn to, red-orange where its own ship is in the way. Press for where guns fire (A)",
+    trigger:
+        "Where guns fire: where each gun can point, a wedge out to its reach where it will fire, the band of ranges the ship closes to and the bearings it fights on. Press to turn arcs off (A)",
+    threat: "Where enemy guns reach",
+};
+
+/**
+ * One colour of a key beside the view, and what it marks, as it is drawn: a
+ * translucent `colour` over the canvas with `edge` round it, or a dashed line
+ * in `edge`.
+ */
+export interface KeyEntry {
+    readonly label: string;
+    readonly colour: string;
+    readonly edge: string;
+    readonly line?: boolean;
+}
 
 /** The key that cycles `Arcs`: alone in the editors, with Ctrl or Cmd on a battle, where alone it picks a side. */
 export const ARCS_KEY = "a";
@@ -425,6 +456,33 @@ const SWEEP = "rgba(196, 210, 232, 0.2)";
 const SWEEP_EDGE = "rgba(196, 210, 232, 0)";
 /** The part of a sweep a mount may not fire into. */
 const MASKED = "rgba(226, 110, 84, 0.28)";
+
+/** A `#rrggbbaa` or `rgba()` colour without its alpha, for the edge of a key's swatch. */
+function opaque(colour: string): string {
+    if (colour.startsWith("#")) return colour.slice(0, 7);
+    const [r, g, b] = colour.slice(colour.indexOf("(") + 1).split(",");
+    return `rgb(${r!.trim()}, ${g!.trim()}, ${b!.trim()})`;
+}
+
+const keyed = (label: string, colour: string, edge = opaque(colour)): KeyEntry => ({ label, colour, edge });
+const CAN_POINT = keyed("can point", SWEEP);
+const MAY_NOT_FIRE = keyed("may not fire", MASKED);
+
+/** The colours each setting of `Arcs` draws in, for a key beside its button. */
+export const ARC_KEY: Record<Arcs, readonly KeyEntry[]> = {
+    none: [],
+    firing: [CAN_POINT, MAY_NOT_FIRE],
+    trigger: [
+        CAN_POINT,
+        MAY_NOT_FIRE,
+        keyed("will fire", TRIGGER_ON),
+        keyed("not yet", TRIGGER_OFF),
+        keyed("would hit itself", TRIGGER_FOULED),
+        keyed("range it closes to", ATTACK_BAND.fill, ATTACK_BAND.edge),
+        { label: "bearing it fights on", colour: ATTACK_LINE, edge: ATTACK_LINE, line: true },
+    ],
+    threat: [],
+};
 
 /** A pad's ways in: the arrows on it its fighters come in along. */
 const APPROACH_EDGE = "rgba(150, 214, 170, 0.8)";
@@ -2689,8 +2747,9 @@ function eachNozzle(
  */
 function drawIcon(ctx: CanvasRenderingContext2D, ship: ShipView, metresToPx: number): void {
     if (isWreckage(ship) || ship.riding === true) return;
-    const alpha = iconAlpha(ship.currentStructure.radius * 2 * metresToPx);
-    if (alpha <= 0) return;
+    const faint = iconAlpha(ship.currentStructure.radius * 2 * metresToPx);
+    if (faint <= 0) return;
+    const alpha = iconsSolid ? faint / ICON_MAX_ALPHA : faint;
     const palette = ship.currentStructure.fighter ? fighterColours : shipColours;
     const colours = markerOf(palette(ship.hasControl && !ship.isMissionKilled ? ship.team : -1));
     const shape = iconShape(ship.currentStructure);
@@ -2881,9 +2940,12 @@ export function draw(
     parts: MotionParts = ALL_PARTS,
     /** Where a selected ship's path is drawn (`drawPaths`), its speed is written where the path leaves its ring, in place of the velocity arrow. */
     paths: Paths = "off",
+    /** Ships' icons drawn solid, where there are no hulls of other sides or rounds for them to hide. */
+    solidIcons = false,
 ): void {
     motionParts = parts;
     motionPaths = alsoSelected.length === 0 ? paths : "off";
+    iconsSolid = solidIcons;
     drawnAt = snapshot.time;
     // Lit by the lights of this view's last frame: this one's are not all known
     // until it is drawn, and a frame on there is no telling them apart.
@@ -2916,6 +2978,7 @@ export function draw(
     );
     rounded = null;
     solid = false;
+    iconsSolid = false;
     fx = null;
     field.clear();
     const kept = last ?? { lights: new Lights(), camera: { x: 0, y: 0, scale: 1 }, widthPx, heightPx };
@@ -3224,8 +3287,14 @@ const CLOSE_UP_MIN_PX = 64;
 const CLOSE_UP_MAX_PX = 240;
 /** Gap kept from the view's edge and between close-ups, CSS pixels. */
 const CLOSE_UP_MARGIN_PX = 10;
+/** The most of the view's shorter side a close-up takes at full size; a smaller view shrinks them all to keep to it. */
+const CLOSE_UP_SHARE = 0.35;
 /** A ship drawn smaller across than this, CSS pixels, gets a close-up. */
 const CLOSE_UP_SMALLEST_PX = 16;
+/** How many times bigger a close-up must show a ship on screen than the view does, to be worth showing. */
+const CLOSE_UP_GAIN = 1.5;
+/** The sizes a close-up may be set to, as a share of the sizes above: a page's menu chooses. */
+export const CLOSE_UP_SCALES = [0.5, 0.75, 1, 1.25, 1.5] as const;
 /** The pointer on a close-up's frame towards a ship off screen, CSS pixels. */
 const CLOSE_UP_POINTER_PX = 9;
 
@@ -3233,7 +3302,7 @@ const CLOSE_UP_POINTER_PX = 9;
  * Where the selected ship and what it is fighting get close-ups: each where
  * the view shows it off screen or too small to read. With `also` picked out
  * too, none of them gets one, and what they are fighting only if it is the
- * same for all of them. `ratio` is canvas pixels per CSS pixel.
+ * same for all of them. `ratio` is canvas pixels per CSS pixel, and `scale` one of `CLOSE_UP_SCALES`.
  */
 export function closeUps(
     snapshot: Snapshot,
@@ -3244,6 +3313,7 @@ export function closeUps(
     ratio = 1,
     strips: Strips | null = null,
     also: readonly number[] = [],
+    scale = 1,
 ): Inset[] {
     const picked = [selected, ...also.filter((body) => body !== selected)]
         .map((body) => shipByBody(snapshot, body))
@@ -3255,17 +3325,20 @@ export function closeUps(
         .filter((s): s is ShipView => s !== null)
         .map((s) => ({ body: s.body, x: s.x, y: s.y, vx: s.vx, vy: s.vy, radius: s.currentStructure.radius }));
     const area: InsetArea = { left: strips?.left.width ?? 0, top: 0, right: widthPx - (strips?.right.width ?? 0), bottom: heightPx };
+    // Scaled together, so two close-ups stay to scale with each other: kept to the view, then sized as chosen.
+    const fit = scale * Math.min(1, (CLOSE_UP_SHARE * Math.min(area.right - area.left, heightPx)) / (CLOSE_UP_MAX_PX * ratio));
     return insetsFor(
         ships,
         camera,
         widthPx,
         heightPx,
         {
-            zoom: CLOSE_UP_ZOOM * ratio,
-            least: CLOSE_UP_MIN_PX * ratio,
-            most: CLOSE_UP_MAX_PX * ratio,
+            zoom: CLOSE_UP_ZOOM * ratio * fit,
+            least: CLOSE_UP_MIN_PX * ratio * fit,
+            most: CLOSE_UP_MAX_PX * ratio * fit,
             margin: CLOSE_UP_MARGIN_PX * ratio,
             smallest: CLOSE_UP_SMALLEST_PX * ratio,
+            gain: CLOSE_UP_GAIN,
         },
         area,
     );
@@ -3879,6 +3952,8 @@ export const cleanPicture = { on: false };
 /** The parts the frame being drawn shows apart (`draw`). */
 let motionParts: MotionParts = ALL_PARTS;
 let motionPaths: Paths = "off";
+/** `draw`'s `solidIcons`, for `drawIcon`. */
+let iconsSolid = false;
 const motionPath = new Float64Array(PATH_POINTS);
 
 /** The parts of the acceleration a ship asks for, as they are chained: scratch. */
@@ -4129,7 +4204,15 @@ const ARROW_LABEL_PAD_PX = 2;
  * (`ux`, `uy`, world frame), upright and a fixed size on screen, on the
  * background so it reads over whatever is behind it.
  */
-function arrowLabel(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, ux: number, uy: number, colour: string): void {
+export function arrowLabel(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    x: number,
+    y: number,
+    ux: number,
+    uy: number,
+    colour: string,
+): void {
     const view = ctx.getTransform();
     // The arrow's way on screen, where y may run the other way to the world's.
     let sx = view.a * ux + view.c * uy;

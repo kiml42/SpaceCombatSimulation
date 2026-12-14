@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
     blueprintProblem,
     expandFleet,
+    fleetBlueprint,
     fleetFileProblem,
     fleetWarnings,
     math,
     parseFleet,
+    sameBlueprint,
     serialiseBlueprint,
     serialiseFleet,
     type Fleet,
@@ -104,11 +106,13 @@ describe("the fleet file format", () => {
 
     it("carries only flyable stock designs, identical to the library copies", () => {
         for (const fleet of Object.values(FLEETS)) {
-            for (const [name, design] of Object.entries(fleet.designs)) {
+            for (const name of Object.keys(fleet.designs)) {
+                // As it flies in the fleet, its hangar's fighters the fleet's own.
+                const design = fleetBlueprint(fleet, name);
                 expect(blueprintProblem(design), `${fleet.name}: ${name}`).toBeNull();
                 const ship = library.get(name);
                 expect(ship, `${fleet.name}: ${name} not found in library`).toBeDefined();
-                expect(serialiseBlueprint(design), `${fleet.name}: ${name} out of sync`).toEqual(serialiseBlueprint(ship!));
+                expect(sameBlueprint(design, ship!), `${fleet.name}: ${name} out of sync`).toBe(true);
             }
         }
     });

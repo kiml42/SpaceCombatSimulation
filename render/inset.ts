@@ -59,6 +59,8 @@ export interface InsetSettings {
     readonly margin: number;
     /** A ship drawn smaller across than this, canvas pixels, is too small to read. */
     readonly smallest: number;
+    /** How many times bigger a window must show a ship on screen than the view does, to be worth showing. */
+    readonly gain: number;
 }
 
 /** How much of a window's half-width the ship's radius fills. */
@@ -85,12 +87,14 @@ export function insetFor(
     settings: InsetSettings,
     area: InsetArea = { left: 0, top: 0, right: widthPx, bottom: heightPx },
 ): Inset | null {
-    const { zoom, least, most, margin, smallest } = settings;
+    const { zoom, least, most, margin, smallest, gain } = settings;
     const at = onScreen(camera, widthPx, heightPx, ship.x, ship.y);
     const off = at.x < area.left || at.x > area.right || at.y < area.top || at.y > area.bottom;
-    if (!off && 2 * ship.radius * camera.scale >= smallest) return null;
+    const drawn = 2 * ship.radius * camera.scale;
+    if (!off && drawn >= smallest) return null;
     const radius = Math.max(ship.radius, 0.1);
     const size = clamp((2 * radius * zoom) / FILL, least, most);
+    if (!off && size * FILL < gain * drawn) return null;
     const half = size / 2;
     const cx = clamp(at.x, area.left + margin + half, area.right - margin - half);
     const cy = clamp(at.y, area.top + margin + half, area.bottom - margin - half);

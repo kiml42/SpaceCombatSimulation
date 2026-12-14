@@ -32,7 +32,8 @@ import { draftOf, keepDraft, sameShip } from "~/editor/draft";
 import { emptyBlueprint, MY_SHIPS, nextName, toFileText, unusedName } from "~/editor/library";
 import { ANGLE_SNAP_DEGREES, type ShipCanvas as Engine } from "~/editor/shipCanvas";
 import type { KeyRow } from "~/host/keyHelp";
-import { ARC_LABELS } from "~/render/canvas2d";
+import { ARC_KEY, ARC_LABELS, ARC_TITLES } from "~/render/canvas2d";
+import { ColourKey } from "~/ui/keys/ColourKey";
 import { inSkirmish, playerTech, roundRange, settingsOf } from "~/scenarios/skirmish";
 import {
     blueprintFaults,
@@ -50,14 +51,26 @@ import {
     type ShipModuleKind,
 } from "~/sim/index";
 import { Button, ToggleButton } from "~/ui/buttons/Button";
-import { PauseMenu, type MenuAction } from "~/features/menu/PauseMenu";
+import { LaunchDialog } from "~/ui/dialogs/LaunchDialog";
+import { designWarnings, ignoring, isIgnored } from "~/editor/warnings";
+import { PauseMenu, type MenuAction, type PauseMenuHandle } from "~/features/menu/PauseMenu";
 import { useHelp } from "~/features/help/Help";
 import { Tour } from "~/features/help/Tour";
-import { SHIP_HELP_KEY, SHIP_HELP_LABEL, ShipHelp, shipTutorial, tutorialSuggests } from "./ShipHelp";
+import {
+    outOfReach,
+    REACH_TIP,
+    SHIP_HELP_KEY,
+    SHIP_HELP_LABEL,
+    SHIP_REACH_KEY,
+    ShipHelp,
+    shipTutorial,
+    tutorialSuggests,
+} from "./ShipHelp";
 import { LiveText } from "~/ui/fields/LiveText";
 import { fromLibrary } from "../fleet/fleetOptions";
 import { LibraryOptions } from "../fleet/LibraryOptions";
 import { backBlock, SidebarTitle, SkirmishBudget } from "../fleet/SkirmishCard";
+import { budgetUsed } from "~/features/skirmish/BudgetTable";
 import { AddModule } from "./AddModule";
 import { AssemblyPanel, SeveralSelected } from "./AssemblyPanels";
 import type { DoctrineOpen } from "./DoctrineDetails";
@@ -78,15 +91,17 @@ const KEYS: readonly KeyRow[] = [
     },
     { keys: "Drag the knob", does: "Turn it" },
     { keys: "Two touching selected", does: "Drag the face between them" },
-    { keys: "Shift-click", does: "Pick several, to Create assembly or Add them to the last assembly picked" },
+    { keys: "Shift-click", does: "Pick several, for Create assembly, or Add to the last assembly picked" },
     { keys: "Assembly selected", does: "A new module goes into it" },
     { keys: "Alt", does: `Hold to escape the snaps: positions to a tenth of the grid on screen, facings to ${ANGLE_SNAP_DEGREES}°` },
     { keys: "Drag empty space", does: "Pan" },
     { keys: "Scroll", does: "Zoom" },
     { keys: "F", does: "Fit the ship in view" },
     { keys: "A", does: "Cycle the arcs drawn" },
+    { keys: "Click a diagram in the corner", does: "Open it and hold the bearing clicked; click off it to close" },
+    { keys: "M", does: "Turn sound on or off: what is selected or pointed at, as heard on the hull from its core" },
     { keys: "Delete or Backspace", does: "Remove what is selected" },
-    { keys: "Escape", does: "Select nothing" },
+    { keys: "Escape", does: "Close an open diagram, or select nothing" },
     { keys: "Ctrl+Z, Ctrl+Shift+Z", does: "Undo, redo" },
 ];
 
@@ -138,13 +153,11 @@ const Body = styled.div`
     }
 `;
 
-// In a corner, where the readouts drawn on the canvas leave room.
+// Along the canvas's foot, below the readouts drawn on it.
 const Overlays = styled.div`
-    position: absolute;
-    bottom: 0.6rem;
-    left: 0.6rem;
     display: flex;
     gap: 0.4rem;
+    align-items: center;
     padding: 0.35rem;
     border: 1px solid var(--colour-border);
     border-radius: 6px;
@@ -259,6 +272,9 @@ function selectOnOpen(state: unknown): ModulePath | null {
  * `compileDraft`, and the ship is drawn by the battle's own renderer, so the
  * picture and the numbers are what the battle would make of it.
  */
+/** Where the ship editor launches a design. */
+type LaunchTo = "simulator" | "skirmish" | "fleet";
+
 export function ShipPage() {
     const { ships: library } = useLibrary();
     const storage = useStorage();
@@ -295,9 +311,23 @@ export function ShipPage() {
     const [adding, setAdding] = useState(false);
     // Whether the next edit continues the last: a drag or a held arrow key is one undo step, not hundreds.
     const gesture = useRef(false);
-    const help = useHelp(SHIP_HELP_KEY);
+    const menu = useRef<PauseMenuHandle>(null);
+    // A first ship from nothing goes straight into the tutorial; anything else is offered it first.
+    const [startsBlank] = useState(() => doc.view.modules.length === 0);
+    const help = useHelp(SHIP_HELP_KEY, { auto: !startsBlank });
+    const [toured] = useState(() => startsBlank && !help.seen);
     // The tutorial's step, while it runs.
-    const [tour, setTour] = useState<number | null>(null);
+    const [tour, setTour] = useState<number | null>(toured ? 0 : null);
+    // Told what a core's reach is the first time something is out of it, and not while anything else is showing.
+    const reachTip = useHelp(SHIP_REACH_KEY, { auto: false, key: false });
+    useEffect(() => {
+        if (!toured) return;
+        try {
+            storage.setItem(SHIP_HELP_KEY, "seen");
+        } catch {
+            // Not remembered: it starts again next time.
+        }
+    }, [toured, storage]);
 
     const refresh = (): void => {
         changed();
@@ -349,7 +379,8 @@ export function ShipPage() {
     // Opened from a fleet, the address is kept up to date as the design is edited, so a reload picks up where this left off.
     const blueprint = doc.blueprint;
     const remember = useEffectEvent(() => {
-        if (inFleet === null) return;
+        // Not once it has left: the next page may not be drawn yet, and this would take its address.
+        if (inFleet === null || !window.location.hash.startsWith("#/ship")) return;
         const fleet = backToFleet(inFleet.fleet, inFleet.design, doc.blueprint);
         const design = replacedName(inFleet.fleet, inFleet.design, doc.blueprint);
         const route = designRoute({ ...inFleet, fleet, design });
@@ -411,7 +442,12 @@ export function ShipPage() {
 
     const entries = library.list();
     // Names are a category's own: a new ship or a copy goes under the player's.
-    const taken = (): string[] => entries.filter((entry) => entry.category === MY_SHIPS).map((entry) => entry.name);
+    // Read when called, so a name saved since this render, as by Save and leave, counts.
+    const taken = (): string[] =>
+        library
+            .list()
+            .filter((entry) => entry.category === MY_SHIPS)
+            .map((entry) => entry.name);
     const listed = entries.some((entry) => entry.key === key);
     const reserved = library.reserved();
     // What Revert goes back to: the saved copy, where the work differs from it.
@@ -430,6 +466,17 @@ export function ShipPage() {
         window.alert(`Fix the design first: ${broken}`);
         return true;
     };
+    const shipWarnings = () => designWarnings(doc.view.design, engine?.envelope() ?? null);
+    const ignoreWarnings = (texts: readonly string[], ignore: boolean): void =>
+        editing.change(
+            ignoring(
+                doc.blueprint,
+                shipWarnings().filter((warning) => texts.includes(warning.text)),
+                ignore,
+            ),
+        );
+    // Launched on with warnings it does not ignore only once asked: where it is going, and what it asked about.
+    const [launching, setLaunching] = useState<{ readonly to: LaunchTo; readonly asked: readonly string[] } | null>(null);
 
     const placement = doc.selections.length < 2 ? doc.selectedPlacement : null;
     const into = doc.selectedAssemblyPath();
@@ -463,7 +510,7 @@ export function ShipPage() {
         gesture.current = false;
         refresh();
     };
-    const newShip = (): void => reopen(emptyBlueprint(unusedName("New ship", taken())));
+    const newShip = (): void => menu.current?.leave(() => reopen(emptyBlueprint(unusedName("New ship", taken()))));
     // On the undo stack, so undo brings the ship back and Save puts it in the library again.
     const deleteShip = (): void => {
         if (!window.confirm(`Delete the saved copy of ${name}?`)) return;
@@ -511,17 +558,44 @@ export function ShipPage() {
               ];
     // On a blank ship of its own; a fleet's design is the fleet's, so on that as it stands, its goals met so far ticked.
     const startTutorial = (): void => {
-        if (inFleet === null) reopen(emptyBlueprint(unusedName("New ship", taken())));
-        setTour(0);
+        if (inFleet !== null) return setTour(0);
+        menu.current?.leave(() => {
+            reopen(emptyBlueprint(unusedName("New ship", taken())));
+            setTour(0);
+        });
     };
     // In a skirmish, the first weapon unlocked where a turret is not.
     const tech = inFleet?.skirmish === undefined ? null : playerTech(inFleet.skirmish);
     const weapon: ShipModuleKind =
         tech === null || tech.includes("turret") ? "turret" : (WEAPON_KINDS.find((kind) => tech.includes(kind)) ?? "turret");
-    const tourSteps = tour === null ? null : shipTutorial(doc, inFleet !== null, weapon);
-    const tourSuggests = tourSteps === null ? null : tutorialSuggests(tourSteps[tour!], weapon);
     const fleetNow = inFleet === null ? null : backToFleet(inFleet.fleet, inFleet.design, blueprint);
     const skirmishNow = inFleet?.skirmish === undefined || fleetNow === null ? null : { ...inFleet.skirmish, player: fleetNow };
+    const tourSteps =
+        tour === null
+            ? null
+            : shipTutorial(doc, engine?.envelope() ?? null, {
+                  inFleet: inFleet !== null,
+                  weapon,
+                  budget: skirmishNow === null ? null : budgetUsed(skirmishNow),
+              });
+    const tourSuggests = tourSteps === null ? null : tutorialSuggests(tourSteps[tour!], weapon);
+    // Built each render, so a launch answered in the dialog takes what was ignored there with it.
+    const launches: Record<LaunchTo, () => void> = {
+        simulator: () => void navigate(battleRoute(shipFleet(doc.blueprint), true)),
+        skirmish: () => {
+            if (skirmishNow === null) return;
+            skirmishes.setSkirmish(skirmishNow);
+            void navigate("/skirmish");
+        },
+        fleet: () => {
+            if (inFleet !== null) void navigate(fleetRoute(backToFleet(inFleet.fleet, inFleet.design, doc.blueprint), inFleet.skirmish));
+        },
+    };
+    const launch = (to: LaunchTo): void => {
+        const live = shipWarnings().filter((warning) => !isIgnored(warning, doc.blueprint.ignoredWarnings));
+        if (live.length > 0) setLaunching({ to, asked: live.map((warning) => warning.text) });
+        else launches[to]();
+    };
 
     // Down to what a pad or slipway builds, as a design of the fleet; a ship on its own is made a fleet of it and what it builds.
     const editCraft = (craft: string): void => {
@@ -577,6 +651,7 @@ export function ShipPage() {
         <Main>
             <Bar>
                 <PauseMenu
+                    ref={menu}
                     title="Ship editor"
                     actions={actions}
                     keys={KEYS}
@@ -592,7 +667,7 @@ export function ShipPage() {
                         value={key}
                         onChange={(event) => {
                             const opened = fromLibrary(library, event.target.value);
-                            if (opened !== null) reopen(opened);
+                            if (opened !== null) menu.current?.leave(() => reopen(opened));
                         }}
                     >
                         {!listed && <option value={key}>{`${name} (unsaved)`}</option>}
@@ -639,7 +714,8 @@ export function ShipPage() {
                                 if (answer === null) return;
                                 imported = { ...imported, name: answer.trim() || imported.name };
                             }
-                            reopen(imported);
+                            const read = imported;
+                            menu.current?.leave(() => reopen(read));
                         });
                     }}
                 />
@@ -675,7 +751,7 @@ export function ShipPage() {
                         aria-disabled={broken !== undefined}
                         onClick={(event) => {
                             event.preventDefault();
-                            if (!refuseBroken(event)) void navigate(battleRoute(shipFleet(doc.blueprint), true));
+                            if (!refuseBroken(event)) launch("simulator");
                         }}
                     >
                         Test in Simulator
@@ -703,8 +779,7 @@ export function ShipPage() {
                             if (refuseBroken(event)) return;
                             const block = backBlock(skirmishNow, true);
                             if (block !== null) return window.alert(block);
-                            skirmishes.setSkirmish(skirmishNow);
-                            void navigate("/skirmish");
+                            launch("skirmish");
                         }}
                     >
                         Back to Skirmish
@@ -718,8 +793,7 @@ export function ShipPage() {
                         aria-disabled={broken !== undefined}
                         onClick={(event) => {
                             event.preventDefault();
-                            if (!refuseBroken(event))
-                                void navigate(fleetRoute(backToFleet(inFleet.fleet, inFleet.design, doc.blueprint), inFleet.skirmish));
+                            if (!refuseBroken(event)) launch("fleet");
                         }}
                     >
                         Back to fleet
@@ -795,7 +869,7 @@ export function ShipPage() {
                         </ToggleButton>
                         <Button
                             id="cycleArcs"
-                            title="Cycle the firing arcs drawn: none, where each gun may point, and where each will fire (A)"
+                            title={ARC_TITLES[engine?.arcs ?? "trigger"]}
                             onClick={() => {
                                 engine?.cycleArcs();
                                 changed();
@@ -803,6 +877,7 @@ export function ShipPage() {
                         >
                             {ARC_LABELS[engine?.arcs ?? "trigger"]}
                         </Button>
+                        <ColourKey aria-label="Arcs key" entries={ARC_KEY[engine?.arcs ?? "trigger"]} />
                     </Overlays>
                 </ShipCanvas>
                 <Panel>
@@ -898,7 +973,7 @@ export function ShipPage() {
                     </Naming>
                     <section>
                         <h2>Problems</h2>
-                        <ShipProblems doc={doc} envelope={engine?.envelope() ?? null} />
+                        <ShipProblems doc={doc} envelope={engine?.envelope() ?? null} onIgnore={ignoreWarnings} />
                     </section>
                     {skirmishNow !== null && <SkirmishBudget skirmish={skirmishNow} flies={broken === undefined} enemy={false} />}
                     <section>
@@ -957,8 +1032,37 @@ export function ShipPage() {
                     </section>
                 </Panel>
             </Body>
-            <ShipHelp open={help.open} onClose={help.close} onTutorial={startTutorial} />
+            <ShipHelp
+                open={help.open}
+                onClose={help.close}
+                onTutorial={startTutorial}
+                {...(inFleet === null && doc.view.modules.length > 0 ? { onTutorialHere: () => setTour(0) } : {})}
+            />
+            <LaunchDialog
+                open={launching !== null}
+                what={doc.blueprint.name}
+                warnings={
+                    launching === null
+                        ? []
+                        : shipWarnings()
+                              .filter((warning) => launching.asked.includes(warning.text))
+                              .map((warning) => ({
+                                  key: warning.text,
+                                  text: warning.text,
+                                  ignored: isIgnored(warning, doc.blueprint.ignoredWarnings),
+                              }))
+                }
+                onIgnore={ignoreWarnings}
+                onKeepEditing={() => setLaunching(null)}
+                onLaunch={() => {
+                    setLaunching(null);
+                    if (launching !== null) launches[launching.to]();
+                }}
+            />
             {tourSteps !== null && <Tour id="shipTour" steps={tourSteps} at={tour!} onAt={setTour} onEnd={() => setTour(null)} />}
+            {!reachTip.seen && tourSteps === null && !help.open && outOfReach(doc) && (
+                <Tour id="shipReachTip" steps={[REACH_TIP]} at={0} onAt={reachTip.close} onEnd={reachTip.close} />
+            )}
         </Main>
     );
 }

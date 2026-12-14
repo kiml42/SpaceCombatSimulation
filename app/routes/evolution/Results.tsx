@@ -5,9 +5,14 @@ import { gridLabel, type ChampionGrid } from "~/evolution/yardstick";
 import { teamColour } from "~/render/canvas2d";
 import type { Blueprint, Fleet } from "~/sim/index";
 import { Button } from "~/ui/buttons/Button";
+import { EditLink } from "~/ui/buttons/EditButton";
 import { Fold } from "./Fold";
-import { competitorsText, endingText } from "./runView";
+import { competitorsText, endingText, type SavedChampion } from "./runView";
 import { Buttons, EntrantOptions, Note } from "./SetupScreen";
+
+const Opens = styled.p`
+    margin: 0.5rem 0 0;
+`;
 
 const Panel = styled.aside`
     flex: 0 0 auto;
@@ -121,6 +126,8 @@ export interface ResultsProps {
     readonly watched: MatchRecord | null;
     readonly onWatch: (record: MatchRecord) => void;
     readonly champion: string;
+    /** The champions just saved, each opened in its editor from a link under the line. */
+    readonly saved: readonly SavedChampion[];
     readonly hasChampion: boolean;
     readonly onSave: () => void;
     readonly onExport: () => void;
@@ -196,6 +203,13 @@ export function Results(props: ResultsProps) {
             </Fold>
             <Fold k="whatitarrivedat" title="What it arrived at">
                 <Note id="championLine">{props.champion}</Note>
+                {props.saved.map((each) => (
+                    <Opens key={each.route}>
+                        <EditLink className="openSaved" href={`#${each.route}`}>
+                            {`Open "${each.name}" in the ${each.fleet ? "fleet" : "ship"} editor`}
+                        </EditLink>
+                    </Opens>
+                ))}
                 <Buttons>
                     <Button id="saveChampion" disabled={!props.hasChampion} onClick={props.onSave}>
                         Save to editor

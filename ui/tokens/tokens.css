@@ -1,10 +1,7 @@
 :root {
     color-scheme: dark;
 
-    /**
-     * @tokens Colours
-     * @presenter Color
-     */
+    /* Colours */
     --colour-background: #0b0f16;
     --colour-surface: #1a2434;
     --colour-surface-hover: #223044;
@@ -22,16 +19,10 @@
     --colour-primary-hover: #3a70b6;
     --colour-primary-border: #4f7cc0;
 
-    /**
-     * @tokens Font
-     * @presenter FontFamily
-     */
+    /* Font */
     --font-mono: ui-monospace, sfmono-regular, menlo, consolas, monospace;
 
-    /**
-     * @tokens Font sizes
-     * @presenter FontSize
-     */
+    /* Font sizes */
     --font-size-body: 13px;
     --font-size-small: 11px;
 }

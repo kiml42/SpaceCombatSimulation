@@ -16,6 +16,10 @@ const Canvas = styled.canvas`
     width: 100%;
     height: 100%;
     touch-action: none;
+
+    /* So a held finger orders rather than offering to save the picture. */
+    -webkit-touch-callout: none;
+    user-select: none;
     cursor: grab;
 
     &:active {

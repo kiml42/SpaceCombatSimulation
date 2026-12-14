@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { Livery } from "../sim/index.js";
 import { LINE_OF_BATTLE } from "../scenarios/fleets.js";
 import { DINKY, GUNSHIP } from "../scenarios/blueprints.js";
-import { addShip, differs, emptyFleet } from "../editor/fleetEdit.js";
+import { addShip, emptyFleet } from "../editor/fleetEdit.js";
+import { differs } from "../editor/library.js";
 import { backToFleet, wearingFleets } from "../editor/livery.js";
 
 const GOLD: Livery = {

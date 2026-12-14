@@ -6,13 +6,16 @@ import {
     finalist,
     generationDoctrine,
     generationSize,
+    shipCount,
     spreadOf,
     type GenerationDoctrine,
     type GenerationRecord,
     type GenerationSize,
+    type IndividualRecord,
     type MatchRecord,
 } from "~/evolution/run";
 import type { YardstickPoint } from "~/evolution/yardstick";
+import { unusedName } from "~/editor/library";
 import { teamColour } from "~/render/canvas2d";
 import type { Series } from "~/render/chart";
 import { shipColours } from "~/render/teams";
@@ -277,6 +280,44 @@ export function finalists(run: AnyRun | null): Finalist[] {
     return out;
 }
 
+// A record is never changed once made, so its fleet is counted once rather than parsed at every sample.
+const counted = new WeakMap<IndividualRecord, number>();
+
+/** What an individual fields, as the champion line says it: "one ship" or "a fleet of 5 ships". */
+export function fieldsText(individual: IndividualRecord): string {
+    if (individual.fleet === undefined) return "one ship";
+    let ships = counted.get(individual);
+    if (ships === undefined) {
+        ships = shipCount(individual);
+        counted.set(individual, ships);
+    }
+    return `a fleet of ${ships === 1 ? "one ship" : `${ships} ships`}`;
+}
+
+/** A champion saved to the library, and the editor that opens it. */
+export interface SavedChampion {
+    readonly name: string;
+    readonly fleet: boolean;
+    /** The editor's route, opening it. */
+    readonly route: string;
+}
+
+/**
+ * A name for a champion that nothing in the library, or the ship editor's draft, goes by,
+ * so saving it never overwrites another and opening it opens this one: "Dinky g4", else
+ * "Dinky g4 2", and so on, so the generation in it stays true.
+ */
+export function championName(wanted: string, taken: readonly string[]): string {
+    return taken.includes(wanted) ? unusedName(`${wanted} 2`, taken) : wanted;
+}
+
+/** What the page says once the champions are saved: under what names, and whether each is a design or a fleet. */
+export function savedText(saved: readonly SavedChampion[]): string {
+    const as = ({ fleet }: SavedChampion): string => (fleet ? "a fleet" : "a design");
+    if (saved.length === 1) return `Saved to the Library as ${as(saved[0]!)}, "${saved[0]!.name}".`;
+    return `Saved to the Library: ${saved.map((each) => `"${each.name}", ${as(each)}`).join(", and ")}.`;
+}
+
 /** The run's best, a side each in a co-evolution run, renamed for the side and generation it came from. */
 export function champions(run: AnyRun | null): { entrant: Entrant; id: number }[] {
     return finalists(run).map((top) => {
@@ -286,12 +327,15 @@ export function champions(run: AnyRun | null): { entrant: Entrant; id: number }[
     });
 }
 
+/** What the score chart and its tooltip say the score is measured from: 0 on every line. */
+export const SCORE_ZERO = "over a match where nothing happened";
+
 /**
  * What the score chart plots: the run's best and mean and the parts of the mean, and the yardstick over them.
  *
- * Hull and function kept score 1 for a ship nothing touched, so they are drawn as what was lost, from 0 down,
- * and the totals less what those two give an untouched ship: on every line 0 is a match where nothing happened.
- * Only the drawing is offset; scores are as recorded.
+ * On every line 0 is a match where nothing happened, so the totals are less what an untouched ship scores, and
+ * hull and function kept, 1 for an untouched ship, are drawn as what was lost, a positive amount drawn down from 0.
+ * The other parts are as the table gives them, since nothing happening scores 0 for them already.
  */
 export function scoreSeries(run: AnyRun | null, yardstick: readonly YardstickPoint[] | undefined): Series[] {
     const series: Series[] = [];
@@ -303,11 +347,11 @@ export function scoreSeries(run: AnyRun | null, yardstick: readonly YardstickPoi
         series.push(
             { name: "best", colour: "#e6edf5", values: of((g) => g.bestFitness - untouched) },
             { name: "mean", colour: "#7fa8e0", values: of((g) => g.meanFitness - untouched) },
-            { name: "hull lost", colour: "#7fd6a0", values: of((g) => g.mean.survival - 1), dashed: true },
-            { name: "function lost", colour: "#b48ee0", values: of((g) => g.mean.functional - 1), dashed: true },
-            { name: "damage", colour: "#e0655f", values: of((g) => g.mean.damage), dashed: true },
+            { name: "hull lost", colour: "#7fd6a0", values: of((g) => 1 - g.mean.survival), dashed: true, downwards: true },
+            { name: "function lost", colour: "#b48ee0", values: of((g) => 1 - g.mean.functional), dashed: true, downwards: true },
+            { name: "damage done", colour: "#e0655f", values: of((g) => g.mean.damage), dashed: true },
             { name: "function taken", colour: "#e08ec0", values: of((g) => g.mean.disabling), dashed: true },
-            { name: "ground", colour: "#e9c05f", values: of((g) => g.mean.race), dashed: true },
+            { name: "ground gained", colour: "#e9c05f", values: of((g) => g.mean.race), dashed: true },
         );
     }
     // The yardstick last, so it is drawn over the rest: it is the line that

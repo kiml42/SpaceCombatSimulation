@@ -7,11 +7,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import type { Browser, Page } from "playwright";
-import { launchChromium } from "./launch.js";
+import { launchChromium, launchThrough } from "./launch.js";
 import { frame, type Camera } from "../../render/camera.js";
 import { FleetDocument } from "../../editor/fleetDocument.js";
 import { fleetSnapshot } from "../../editor/fleetPreview.js";
 import { LINE_OF_BATTLE } from "../../scenarios/fleets.js";
+import { fleetRoute as handedFleet } from "../../editor/handoff.js";
 
 /**
  * The fleet editor, driven in a real browser: the wiring between the app's
@@ -66,6 +67,8 @@ beforeAll(async () => {
 
     browser = await launchChromium();
     page = await browser.newPage({ viewport: { width: 1200, height: 700 } });
+    // Under the test's own timeout, so a step that hangs fails naming itself.
+    page.setDefaultTimeout(15_000);
     page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
     page.on("console", (message) => {
         if (message.type() === "error") problems.push(`console: ${message.text()}`);
@@ -77,6 +80,13 @@ beforeAll(async () => {
 afterAll(async () => {
     await browser?.close();
 });
+
+/** Start a new fleet from the menu, leaving any unsaved work behind when asked. */
+async function newFleet(): Promise<void> {
+    await page.click("#menuButton");
+    await page.click("#newFleet");
+    if ((await page.locator("#leaveUnsaved").count()) > 0) await page.click("#leaveUnsaved");
+}
 
 describe("the fleet editor in a browser", () => {
     it("opens the stock fleet without errors", async () => {
@@ -203,7 +213,7 @@ describe("the fleet editor in a browser", () => {
         expect(await shipCount(page)).toBe("ships5");
     });
 
-    it("offers to update a design that differs from the library copy", async () => {
+    it("does not say a stock design differs from a player's ship of its name", async () => {
         await page.evaluate(() => {
             localStorage.setItem(
                 "scs2d.ship.My ships/Dinky",
@@ -212,16 +222,7 @@ describe("the fleet editor in a browser", () => {
         });
         // Written behind the page's back, as another tab would, which the browser tells it of.
         await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "scs2d.ship.My ships/Dinky" })));
-        expect(await page.textContent("#problems")).toMatch(/Dinky differs from the library's Dinky/);
-        await page.click('button[data-refresh="Dinky"]');
         expect(await page.textContent("#problems")).not.toMatch(/differs/);
-        await page.click("#undo");
-        expect(await page.textContent("#problems")).toMatch(/differs/);
-        // Cleared, but for the ship editor's help, which the tests after this would find standing over it.
-        await page.evaluate(() => {
-            localStorage.clear();
-            localStorage.setItem("scs2d.help.ship", "seen");
-        });
     });
 
     it("saves a fleet to browser storage as a fleet file", async () => {
@@ -236,7 +237,7 @@ describe("the fleet editor in a browser", () => {
     });
 
     it("hands the fleet being edited to a custom battle as its first side", async () => {
-        await page.click("#battleLink");
+        await launchThrough(page, "#battleLink");
         await page.waitForFunction(() => document.getElementById("custom")?.hidden === false);
         expect(await page.locator("#fleetSlots select option:checked").first().textContent()).toBe("Saved Fleet (from the editor)");
         expect(await page.textContent("#play")).toBe("Play");
@@ -244,6 +245,20 @@ describe("the fleet editor in a browser", () => {
         // The address is tidied, so a reload is the custom battle and not the hand-over again.
         expect(new URL(page.url()).hash).toBe("#/simulator?scene=custom");
         expect(problems).toEqual([]);
+    });
+
+    it("offers to update a design that differs from the library copy", async () => {
+        // The fleet carries the player's Dinky, older than the one saved above.
+        const older = { ...LINE_OF_BATTLE.designs["Dinky"]!, category: "My ships", notes: "older" };
+        const fleet = { ...LINE_OF_BATTLE, designs: { ...LINE_OF_BATTLE.designs, Dinky: older } };
+        await page.goto(`${pathToFileURL(appPage).href}#${handedFleet(fleet)}`);
+        await page.waitForFunction(() => (document.getElementById("problems")?.textContent ?? "").includes("differs"));
+        expect(await page.textContent("#problems")).toMatch(/Dinky differs from the library's Dinky/);
+        await page.click('button[data-refresh="Dinky"]');
+        expect(await page.textContent("#problems")).not.toMatch(/differs/);
+        await page.click("#undo");
+        expect(await page.textContent("#problems")).toMatch(/differs/);
+        await page.evaluate(() => localStorage.removeItem("scs2d.ship.My ships/Dinky"));
     });
 
     it("opens a ship of the fleet in the ship editor and brings the design back", async () => {
@@ -263,7 +278,7 @@ describe("the fleet editor in a browser", () => {
         await page.click("#menuButton");
         expect(await page.locator("#duplicateShip").count()).toBe(0);
         await page.click("#resume");
-        await page.click("#backToFleet");
+        await launchThrough(page, "#backToFleet");
         await page.waitForURL(/index\.html#\/fleet\?fleet=/);
         expect(await page.inputValue("#fleetName")).toBe("Line of Battle");
         expect(problems).toEqual([]);
@@ -274,15 +289,14 @@ describe("the fleet editor in a browser", () => {
         await page.waitForURL(/#\/ship\?design=/);
         expect(await page.textContent("#inFleetTitle")).toBe("In Line of Battle");
         expect(await page.inputValue("#shipName")).toBe("Corvette");
-        await page.click("#backToFleet");
+        await launchThrough(page, "#backToFleet");
         await page.waitForURL(/index\.html#\/fleet\?fleet=/);
         expect(problems).toEqual([]);
     });
 
     it("starts a new design from New ship, highlighted while the fleet is empty, and places it", async () => {
         await page.goto(fleetRoute());
-        await page.click("#menuButton");
-        await page.click("#newFleet");
+        await newFleet();
         expect(await page.getAttribute("#newDesign", "data-variant")).toBe("primary");
         // Empty, it has no designs to list, and having no ships is a problem.
         expect(await page.locator("#designList").count()).toBe(0);
@@ -300,8 +314,10 @@ describe("the fleet editor in a browser", () => {
         expect(await core.getAttribute("data-variant")).toBe("primary");
         await core.click();
         expect(await core.getAttribute("data-variant")).toBe("plain");
-        await page.click("#backToFleet");
-        await page.waitForURL(/index\.html#\/fleet\?fleet=/);
+        await launchThrough(page, "#backToFleet");
+        await page.waitForURL(/index\.html#\/fleet\?fleet=/).catch(() => {
+            throw new Error(`Back to fleet went to ${page.url().slice(0, 300)}`);
+        });
         await page.locator('#designList a[data-design="Ship 1"]').waitFor();
         expect(await page.locator("#canvasHint").count()).toBe(0);
         // Another of a design, from its row, beside the first.
@@ -314,8 +330,7 @@ describe("the fleet editor in a browser", () => {
 
     it("places each ship added beside the others rather than on top of them", async () => {
         await page.goto(fleetRoute());
-        await page.click("#menuButton");
-        await page.click("#newFleet");
+        await newFleet();
         // The hint sits under the fleet's origin, and moves with it.
         const hint = async (): Promise<number> => (await page.locator("#canvasHint").boundingBox())!.x;
         const before = await hint();

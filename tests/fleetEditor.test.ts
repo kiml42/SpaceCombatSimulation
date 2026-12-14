@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { math, type Blueprint, type Fleet } from "../sim/index.js";
-import { BEAM_CARRIER, DINKY, GUNSHIP } from "../scenarios/blueprints.js";
-import { LINE_OF_BATTLE } from "../scenarios/fleets.js";
+import { blueprintWarnings, math, sameBlueprint, type Blueprint, type Fleet } from "../sim/index.js";
+import { BEAM_CARRIER, BLUEPRINTS, DINKY, GUNSHIP } from "../scenarios/blueprints.js";
+import { FLEETS, LINE_OF_BATTLE } from "../scenarios/fleets.js";
 import { FACTORY } from "../scenarios/carrier.js";
 import { History } from "../editor/history.js";
-import { FLEET_FILES, Library, type KeyValueStore } from "../editor/library.js";
+import { FLEET_FILES, Library, libraryCopy, SHIPS, type KeyValueStore } from "../editor/library.js";
 import {
     addShip,
     deleteEntries,
@@ -198,13 +198,51 @@ describe("FleetDocument", () => {
 
     it("warns when an embedded design differs from the library, until refreshed", () => {
         const newer = { ...DINKY, notes: "refitted" };
-        const lookup = (name: string) => (name === "Dinky" ? newer : null);
+        const lookup = (design: Blueprint) => (design.name === "Dinky" ? newer : null);
         const doc = new FleetDocument(addShip(emptyFleet("F"), DINKY, 0, 0), lookup);
         expect(doc.view.stale).toEqual(["Dinky"]);
         expect(doc.view.problems).toEqual(["Dinky differs from the library's Dinky"]);
         doc.apply(refreshDesign(doc.fleet, newer));
         expect(doc.view.stale).toEqual([]);
         expect(doc.fleet.designs["Dinky"]!.notes).toBe("refitted");
+    });
+
+    describe("adding a stock ship from the library", () => {
+        const staleAdding = (ships: Library): string[] =>
+            ships
+                .list()
+                .filter((entry) => entry.stock)
+                .flatMap((entry) => {
+                    const fleet = addShip(emptyFleet("F"), ships.load(entry.key)!, 0, 0);
+                    return new FleetDocument(fleet, (design) => libraryCopy(ships, design)).view.stale.map(
+                        (name) => `${entry.key}: ${name}`,
+                    );
+                });
+
+        it("never says it differs from the library's copy", () => {
+            expect(staleAdding(new Library(fakeStore(), SHIPS))).toEqual([]);
+        });
+
+        it("nor when the player has saved a changed ship of its name", () => {
+            const ships = new Library(fakeStore(), SHIPS);
+            for (const entry of ships.list()) ships.save({ ...ships.load(entry.key)!, notes: "refitted" });
+            expect(staleAdding(ships)).toEqual([]);
+        });
+    });
+
+    it("compares a changed design with the library copy its category and name open", () => {
+        const ships = new Library(fakeStore(), SHIPS);
+        const mine = ships.save({ ...DINKY, notes: "mine" });
+        // An older stock Dinky, still under the game's category, is compared with the game's, not the player's.
+        expect(libraryCopy(ships, { ...DINKY, notes: "older" })).toBe(DINKY);
+        expect(libraryCopy(ships, { ...mine, notes: "older" })).toEqual(mine);
+    });
+
+    it("keeps the warnings the fleet's copy ignores when it is refreshed from the library", () => {
+        const ignored = { ...DINKY, ignoredWarnings: { "push:astern": 1 } };
+        const refreshed = refreshDesign(addShip(emptyFleet("F"), ignored, 0, 0), { ...DINKY, notes: "refitted" });
+        expect(refreshed.designs["Dinky"]!.ignoredWarnings).toEqual({ "push:astern": 1 });
+        expect(refreshed.designs["Dinky"]!.notes).toBe("refitted");
     });
 
     it("picks a whole group first, and a member of it on the next click", () => {
@@ -304,5 +342,27 @@ describe("fleetSnapshot", () => {
         const padY = ship!.y + pad.x * s + pad.y * c;
         expect(Math.hypot(fighter!.x - padX, fighter!.y - padY)).toBeLessThan(Math.min(pad.spec.length, pad.spec.width) / 2);
         expect(fighter!.angle).toBeCloseTo(ship!.angle + pad.angle, 9);
+    });
+});
+
+describe("the stock ships and fleets", () => {
+    const stock = (name: string): Blueprint | null => Object.values(BLUEPRINTS).find((b) => b.name === name) ?? null;
+
+    it.each(Object.values(BLUEPRINTS).map((b) => [b.name, b] as const))("%s opens with nothing unread", (_, blueprint) => {
+        expect(blueprintWarnings(blueprint)).toEqual([]);
+    });
+
+    it("carries each stock fighter in a hangar as the stock blueprint has it", () => {
+        for (const carrier of Object.values(BLUEPRINTS)) {
+            for (const [name, copy] of Object.entries(carrier.hangar ?? {})) {
+                const theirs = stock(name);
+                if (theirs !== null) expect(sameBlueprint(copy, theirs), `${carrier.name}'s ${name}`).toBe(true);
+            }
+        }
+    });
+
+    it.each(Object.entries(FLEETS))("%s opens with no problems", (_, fleet) => {
+        const { problems, warnings } = new FleetDocument(fleet, (design) => stock(design.name)).view;
+        expect({ problems, warnings }).toEqual({ problems: [], warnings: [] });
     });
 });

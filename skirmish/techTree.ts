@@ -32,7 +32,7 @@ export const PREREQUISITES: Readonly<Record<ShipModuleKind, readonly (readonly S
 };
 
 /** What a new skirmish starts the player with, unless they choose otherwise. */
-export const STARTING_TECH: readonly ShipModuleKind[] = ["core", "engine", "hullGun"];
+export const STARTING_TECH: readonly ShipModuleKind[] = ["structure", "tank", "core", "engine", "hullGun"];
 
 /** Every kind there is: the tech of a skirmish from before the tree, which locked nothing. */
 export const ALL_TECH: readonly ShipModuleKind[] = MODULE_KINDS as readonly ShipModuleKind[];

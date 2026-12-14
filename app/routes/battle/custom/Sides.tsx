@@ -1,8 +1,9 @@
 import { styled } from "@linaria/react";
-import { useState } from "react";
 import { useSampled } from "~/features/battle/useSampled";
-import { sidesOf, teamColour, teamName } from "~/render/teams";
-import { tally, winner, type CustomBattle } from "~/scenarios/customBattle";
+import { sideName } from "~/features/battle/Verdict";
+import { sidesOf, teamColour } from "~/render/teams";
+import { tally, type CustomBattle } from "~/scenarios/customBattle";
+import type { Decision } from "~/scenarios/decision";
 
 const Side = styled.div`
     display: flex;
@@ -33,23 +34,20 @@ const None = styled.p`
     color: var(--colour-faint);
 `;
 
-/** How each side of a custom battle is doing, and who won, named once and then left while the battle goes on. */
-export function Sides({ current }: { readonly current: () => CustomBattle | null }) {
+/**
+ * How each side of a custom battle is doing, and who won, by the decision the
+ * Simulator shares with the skirmish (`decided`), while the battle goes on.
+ */
+export function Sides({ current, decided }: { readonly current: () => CustomBattle | null; readonly decided: () => Decision | null }) {
     // Read again a few times a second: the table is to read, not an animation.
     useSampled(() => current()?.world.tick ?? -1);
     const battle = current();
-    const [result, setResult] = useState<{ readonly of: CustomBattle; readonly text: string } | null>(null);
-
     const now = battle === null ? [] : tally(battle, battle.start.length);
     const sides = sidesOf(battle?.liveries);
-    const won = battle === null || battle.start.length < 2 ? null : winner(now);
-    if (battle !== null && won !== null && result?.of !== battle) {
-        const time = (battle.world.tick * battle.world.dt).toFixed(1);
-        // The sides' colours by name, as the footer calls them; grey beyond the fourth.
-        const colour = won < 4 ? teamName(won, sides).toLowerCase() : "grey";
-        const who = won < 0 ? "No side can fight on" : `${battle.setup.fleets[won]?.name ?? ""} (${colour}) wins`;
-        setResult({ of: battle, text: `${who} at ${time} s.` });
-    }
+    const decision = battle === null ? null : decided();
+    const who = (team: number): string => sideName(team, sides, battle?.setup.fleets[team]?.name);
+    const result =
+        decision === null ? null : `${decision.winner < 0 ? "A draw" : `${who(decision.winner)} wins`} at ${decision.time.toFixed(1)} s.`;
 
     if (battle === null || battle.start.length === 0) return <None id="sides">No fleets yet.</None>;
     return (
@@ -69,9 +67,9 @@ export function Sides({ current }: { readonly current: () => CustomBattle | null
                     </div>
                 );
             })}
-            {result?.of === battle && (
+            {result !== null && (
                 <Outcome id="outcome" role="status">
-                    {result.text}
+                    {result}
                 </Outcome>
             )}
         </section>

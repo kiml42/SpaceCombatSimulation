@@ -4,11 +4,19 @@
  * stands and changes it when pressed, beside the key that does the same.
  */
 
+import { BACKGROUND } from "../render/backdrop.js";
+import type { KeyEntry } from "../render/canvas2d.js";
+
 export interface ViewOption {
     /** What the button reads, as the setting stands. */
     label(): string;
-    title: string;
+    /** Its tooltip, as the setting stands. */
+    title(): string;
     press(): void;
+    /** The colours the setting draws in and what each marks, shown beside the button while there are any. */
+    key?(): readonly KeyEntry[];
+    /** What a screen reader calls that key. */
+    keyName?: string;
 }
 
 export interface ViewOptions {
@@ -20,6 +28,24 @@ export interface ViewOptions {
 /** Where the row sits: across the top, or in the bottom-left corner, out of the way of the view. */
 export type ViewOptionsPlace = "top" | "bottom-left";
 
+/** A key's swatch, as its colour is drawn on the view; as ui/keys/ColourKey draws it. */
+function swatch({ colour, edge, line }: KeyEntry): HTMLSpanElement {
+    const span = document.createElement("span");
+    span.setAttribute("aria-hidden", "true");
+    Object.assign(span.style, {
+        display: "inline-block",
+        boxSizing: "border-box",
+        width: "0.9em",
+        height: "0.9em",
+        marginRight: "0.3em",
+        verticalAlign: "middle",
+        ...(line === true
+            ? { height: "0", borderTop: `2px dashed ${edge}` }
+            : { background: `linear-gradient(${colour}, ${colour}), ${BACKGROUND}`, border: `1px solid ${edge}` }),
+    });
+    return span;
+}
+
 export function viewOptions(over: HTMLElement, options: readonly ViewOption[], place: ViewOptionsPlace = "top"): ViewOptions {
     const bar = document.createElement("div");
     bar.setAttribute("role", "toolbar");
@@ -28,6 +54,7 @@ export function viewOptions(over: HTMLElement, options: readonly ViewOption[], p
         position: "absolute",
         display: "flex",
         gap: "0.4rem",
+        alignItems: "center",
         padding: "0.35rem",
         background: "#0b0f16cc",
         border: "1px solid #1c2533",
@@ -39,7 +66,6 @@ export function viewOptions(over: HTMLElement, options: readonly ViewOption[], p
     });
     const buttons = options.map((option) => {
         const button = document.createElement("button");
-        button.title = option.title;
         // Never focused, so Space goes on pausing the battle rather than pressing it again.
         button.addEventListener("mousedown", (event) => event.preventDefault());
         button.addEventListener("click", () => {
@@ -47,11 +73,34 @@ export function viewOptions(over: HTMLElement, options: readonly ViewOption[], p
             refresh();
         });
         bar.append(button);
-        return button;
+        const key = document.createElement("ul");
+        if (option.keyName !== undefined) key.setAttribute("aria-label", option.keyName);
+        Object.assign(key.style, {
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: "0.2rem 0.6rem",
+            margin: "0",
+            padding: "0",
+            fontSize: "0.75rem",
+            listStyle: "none",
+        });
+        bar.append(key);
+        return { button, key };
     });
     const refresh = (): void => {
         options.forEach((option, k) => {
-            buttons[k]!.textContent = option.label();
+            const { button, key } = buttons[k]!;
+            button.textContent = option.label();
+            button.title = option.title();
+            const entries = option.key?.() ?? [];
+            key.style.display = entries.length === 0 ? "none" : "flex";
+            key.replaceChildren(
+                ...entries.map((entry) => {
+                    const item = document.createElement("li");
+                    item.append(swatch(entry), entry.label);
+                    return item;
+                }),
+            );
         });
     };
     refresh();
