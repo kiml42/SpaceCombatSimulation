@@ -608,11 +608,14 @@ describe("the viewer in a browser", () => {
         await page.keyboard.press("Escape");
         expect(await menu.isVisible()).toBe(false);
         expect(await page.textContent("#play")).toBe("Pause");
-        // ? opens it at the keys; Escape with nothing picked opens it too.
+        // ? opens the Simulator's help, not the keys; Escape with nothing picked opens the menu.
+        const simulatorHelp = page.getByRole("dialog", { name: "Using the Simulator" });
         await page.keyboard.press("?");
-        expect(await help.isVisible()).toBe(true);
+        expect(await simulatorHelp.isVisible()).toBe(true);
+        expect(await help.isVisible()).toBe(false);
         await page.keyboard.press("Escape");
-        await page.keyboard.press("Escape");
+        expect(await simulatorHelp.isVisible()).toBe(false);
+        expect(await menu.isVisible()).toBe(false);
         await page.keyboard.press("Space");
         await page.keyboard.press("Escape");
         await expect.poll(() => menu.isVisible()).toBe(true);

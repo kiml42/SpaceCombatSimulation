@@ -404,7 +404,7 @@ it("gives orders, tells doctrine and adds ships on the Battle route", async () =
     expect(await viewer((v) => v.orders.at(-1)!.command)).toMatchObject({ kind: "spawn", team: 1 });
 
     await page.keyboard.press("?");
-    await expect.poll(() => page.getByRole("dialog", { name: "Keys and mouse" }).isVisible()).toBe(true);
+    await expect.poll(() => page.getByRole("dialog", { name: "Using the Simulator" }).isVisible()).toBe(true);
     await page.keyboard.press("Escape");
     expect(problems).toEqual([]);
 }, 90_000);

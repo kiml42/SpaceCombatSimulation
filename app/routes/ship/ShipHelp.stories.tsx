@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, userEvent, within } from "storybook/test";
 import { ShipHelp } from "./ShipHelp";
 
 const meta = {
@@ -10,20 +10,23 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** The sandbox's editor, which can send a design to the Simulator. */
-export const Sandbox: Story = {
-    play: async ({ canvasElement }) => {
+/** What the editor is, in a line, and the way into the tutorial. */
+export const Default: Story = {
+    play: async ({ args, canvasElement }) => {
         const help = within(canvasElement.ownerDocument.body);
-        await expect(help.getByText("Save it, or Test in Simulator")).toBeVisible();
+        await userEvent.click(help.getByRole("button", { name: "Start the tutorial" }));
+        await expect(args.onTutorial).toHaveBeenCalled();
     },
 };
 
-/** A skirmish's editor, which has no Simulator: a design goes back to the skirmish to fight. */
-export const Skirmish: Story = {
-    args: { skirmish: true },
-    play: async ({ canvasElement }) => {
+/** With a ship begun, the tutorial can go on with it rather than start a new one. */
+export const ShipBegun: Story = {
+    args: { onTutorialHere: fn() },
+    play: async ({ args, canvasElement }) => {
         const help = within(canvasElement.ownerDocument.body);
-        await expect(help.getByText("Back to Skirmish")).toBeVisible();
-        await expect(help.queryByText(/Simulator/)).toBeNull();
+        await expect(help.getByRole("button", { name: "Start on a new ship" })).toBeVisible();
+        await userEvent.click(help.getByRole("button", { name: "Carry on with this ship" }));
+        await expect(args.onTutorialHere).toHaveBeenCalled();
+        await expect(args.onTutorial).not.toHaveBeenCalled();
     },
 };

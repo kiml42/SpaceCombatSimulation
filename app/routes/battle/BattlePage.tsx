@@ -41,6 +41,8 @@ import { teamColour } from "~/render/teams";
 import { Button } from "~/ui/buttons/Button";
 import { MoreMenu } from "~/ui/buttons/MoreMenu";
 import { useSmallScreen } from "~/features/layout/useSmallScreen";
+import { useHelp } from "~/features/help/Help";
+import { SIMULATOR_HELP_KEY, SIMULATOR_HELP_LABEL, SimulatorHelp } from "./SimulatorHelp";
 
 /** The old viewer's own, so a speed kept there is kept here. */
 const PAGE = "viewer";
@@ -151,6 +153,7 @@ export function BattlePage() {
     const orders = useOrderState(view, () => shown.current);
     const motionRows = useMotionRows(view, () => shown.current);
     const [doctrineOpen, setDoctrineOpen] = useState(false);
+    const help = useHelp(SIMULATOR_HELP_KEY, { auto: false });
 
     // P opens or closes the picked ships' doctrine, as the button does.
     useEffect(() => {
@@ -311,6 +314,7 @@ export function BattlePage() {
                     settings={view === null ? undefined : <LookFields view={view} />}
                     keys={[...BATTLE_KEYS, ...ORDER_KEYS]}
                     notes={NOTES}
+                    help={{ label: SIMULATOR_HELP_LABEL, show: help.show }}
                 />
                 <Button id="play" onClick={() => view?.setRunning(!running)}>
                     {running ? "Pause" : "Play"}
@@ -432,6 +436,7 @@ export function BattlePage() {
                     />
                 )}
             </Body>
+            <SimulatorHelp open={help.open} onClose={help.close} small={small} />
         </Main>
     );
 }

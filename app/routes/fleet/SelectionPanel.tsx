@@ -13,7 +13,7 @@ import {
     updateEntry,
     withCopies,
 } from "~/editor/fleetEdit";
-import { byName, type Library, type LibraryEntry } from "~/editor/library";
+import { byName, type Library } from "~/editor/library";
 import { snapStep } from "~/render/camera";
 import {
     degreesToRadians,
@@ -28,6 +28,7 @@ import { CommitText } from "~/ui/fields/CommitText";
 import { LiveNumber } from "~/ui/fields/LiveText";
 import { CARRIED, designOf } from "./fleetOptions";
 import { LibraryOptions } from "./LibraryOptions";
+import type { Offer } from "./offeredShips";
 import { Button } from "~/ui/buttons/Button";
 import { EditLink } from "~/ui/buttons/EditButton";
 
@@ -69,7 +70,8 @@ export interface SelectionPanelProps {
     /** The view's zoom, which sets how far a position box steps. */
     readonly scale: number;
     readonly ships: Library<Blueprint>;
-    readonly library: readonly LibraryEntry[];
+    /** The library's ships offered, those the skirmish cannot field yet locked. */
+    readonly library: readonly Offer[];
     /** The ship editor's address for one of the fleet's designs. */
     readonly designHref: (design: string) => string;
     /** Before following a link away. */
@@ -130,7 +132,8 @@ export function SelectionPanel({ doc, scale, ships, library, designHref, onLeave
     const defaultStep = (): number => Math.max(snapStep(scale), Math.ceil(doc.reachOf(path) * 2.5));
 
     const carried = Object.keys(doc.fleet.designs).sort(byName);
-    const others = library.filter((each) => !carried.includes(each.name));
+    const others = library.filter((each) => !carried.includes(each.entry.name));
+    const locks = new Map(others.map(({ entry, locked }) => [entry.key, locked]));
 
     return (
         <section id="selection">
@@ -157,7 +160,10 @@ export function SelectionPanel({ doc, scale, ships, library, designHref, onLeave
                                         </option>
                                     ))}
                                 </optgroup>
-                                <LibraryOptions entries={others} />
+                                <LibraryOptions
+                                    entries={others.map((each) => each.entry)}
+                                    lockedOf={(each) => locks.get(each.key) ?? null}
+                                />
                             </select>
                             <EditLink
                                 id="editDesign"
