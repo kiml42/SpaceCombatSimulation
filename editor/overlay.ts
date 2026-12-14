@@ -5,7 +5,7 @@ import type { AssemblyOutline } from "./document.js";
 import { HANDLE_RADIUS_PX, type Handle } from "./handles.js";
 import { LEFT_OUT_RADIUS_PX, leftOut } from "./edit.js";
 
-const { cos, sin, max, TAU } = math;
+const { cos, sin, max, min, TAU } = math;
 
 /**
  * What the editor draws that a battle does not: the selection, the centre of
@@ -92,6 +92,8 @@ const HANDLE_EDGE_WIDTH_PX = 1;
 const CENTRE_OF_MASS_RADIUS_PX = 6;
 const ENVELOPE = "#5b8dd6";
 const ENVELOPE_FILL = "rgba(91, 141, 214, 0.22)";
+/** The least the holding curve is drawn across, pixels, so a ship that pushes only one way still shows it. */
+const ENVELOPE_LEAST_WIDTH_PX = 5;
 /** The attack rosette's rim, a reference rather than a capability, so drawn as one. */
 const ENVELOPE_FREE = "rgba(91, 141, 214, 0.55)";
 /** The holding curve's colour and a full turn's, which the push past it is shaded between by how hard it turns the ship. */
@@ -923,6 +925,9 @@ function drawTurn(ctx: CanvasRenderingContext2D, design: ShipDesign, camera: Cam
  * burning at its best: a diagonal does worse than either axis it splits, since
  * thrust adds as vectors and propellant as numbers, and so does any direction
  * held by engines pushing against each other.
+ *
+ * **Small, only the filled blue curve**, scaled to fill the disc: the push past
+ * it and the efficiency are for the expanded view.
  */
 function drawEnvelope(
     ctx: CanvasRenderingContext2D,
@@ -940,6 +945,8 @@ function drawEnvelope(
         held = max(held, envelope.holding[i]!);
     }
     if (!(peak > 0)) return;
+    // The curves' scale: the most it can push at all, or small, the most it can push holding its heading.
+    const scale = expanded || !(held > 0) ? peak : held;
 
     const disc = envelopeDisc(widthPx, heightPx, expanded);
     const { x: cx, y: cy, radius } = disc;
@@ -955,15 +962,15 @@ function drawEnvelope(
 
     if (view.design !== null) silhouette(ctx, view, view.design, cx, cy, radius);
 
-    /** Trace one curve, scaled against the larger of the thrust curves so the gap is to scale, or against `scale`. */
-    const trace = (values: Float64Array, scale = peak): void => {
+    /** Trace one curve, scaled against `scale` so the gap is to scale, or against `against`. */
+    const trace = (values: Float64Array, against = scale): void => {
         ctx.beginPath();
         for (let i = 0; i < envelope.samples; i++) {
             // Samples run anticlockwise from the bow in the ship's frame. Screen y
             // grows downward where the world's grows up, so only y is negated —
             // which is the same flip `draw` applies to the deck plan.
             const angle = (TAU * i) / envelope.samples;
-            const r = (values[i]! / scale) * radius;
+            const r = (values[i]! / against) * radius;
             const x = cx + cos(angle) * r;
             const y = cy - sin(angle) * r;
             if (i === 0) ctx.moveTo(x, y);
@@ -976,10 +983,10 @@ function drawEnvelope(
     // shaded by how hard it turns the ship.
     const at = (values: Float64Array, i: number): { x: number; y: number } => {
         const angle = (TAU * i) / envelope.samples;
-        const r = (values[i % envelope.samples]! / peak) * radius;
+        const r = (values[i % envelope.samples]! / scale) * radius;
         return { x: cx + cos(angle) * r, y: cy - sin(angle) * r };
     };
-    for (let i = 0; i < envelope.samples; i++) {
+    for (let i = 0; expanded && i < envelope.samples; i++) {
         const j = (i + 1) % envelope.samples;
         if (!(envelope.pushing[i]! > envelope.holding[i]!) && !(envelope.pushing[j]! > envelope.holding[j]!)) continue;
         const turn = (Math.abs(envelope.turn[i]!) + Math.abs(envelope.turn[j]!)) / 2;
@@ -1003,16 +1010,24 @@ function drawEnvelope(
     trace(envelope.holding);
     ctx.fillStyle = ENVELOPE_FILL;
     ctx.fill();
+    // Wide and faint under the edge, so a curve that is all but a line still reads as one.
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = ENVELOPE_FILL;
+    ctx.lineWidth = ENVELOPE_LEAST_WIDTH_PX;
+    ctx.stroke();
     ctx.strokeStyle = ENVELOPE;
     ctx.lineWidth = 1.5;
     ctx.stroke();
+    ctx.lineJoin = "miter";
 
-    trace(envelope.efficiency, 1);
-    ctx.strokeStyle = ENVELOPE_EFFICIENCY;
-    ctx.lineWidth = 1;
-    ctx.setLineDash([1, 2]);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    if (expanded) {
+        trace(envelope.efficiency, 1);
+        ctx.strokeStyle = ENVELOPE_EFFICIENCY;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([1, 2]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+    }
 
     // The origin, marked as what it is: the ship's centre of mass, with every
     // radius an acceleration of it. Without it the curve has no zero, and a
@@ -1030,7 +1045,7 @@ function drawEnvelope(
         ctx.moveTo(cx, cy);
         ctx.lineTo(cx + cos(bearing) * radius, cy - sin(bearing) * radius);
         ctx.stroke();
-        const r = (pointed.acceleration / peak) * radius;
+        const r = min(radius, (pointed.acceleration / scale) * radius);
         ctx.fillStyle = ATTACK_POINTED;
         ctx.beginPath();
         ctx.arc(cx + cos(bearing) * r, cy - sin(bearing) * r, 3, 0, TAU);
@@ -1080,7 +1095,7 @@ function drawEnvelope(
         const lines: (string | Run | readonly Run[])[] = [
             `${degrees(bearing)}: ${share >= 1 ? "max" : `${percent(share)} / max`}`,
             { text: `Available thrust: ${thrustText}`, colour: ENVELOPE },
-            efficiency,
+            ...(expanded ? [efficiency] : []),
         ];
         const turn = view.envelopeBurn?.turn ?? 0;
         if (turn !== 0) {

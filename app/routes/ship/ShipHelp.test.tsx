@@ -8,11 +8,11 @@ const engine = (x: number, y: number, angle: number) => ({ kind: "engine", x, y,
 const CORE = { kind: "core", x: 0, y: 0, length: 3, width: 3 };
 // Placed by the face that mounts on the hull, flame outwards.
 const AFT = [engine(-1.5, 0.75, math.PI), engine(-1.5, -0.75, math.PI)];
+// A pair fore and a pair aft, flames outwards, at the core's corners.
+const FORE_AND_AFT = [...AFT, engine(1.5, 0.75, 0), engine(1.5, -0.75, 0)];
 // Each side's pair, flames outwards, either end of the core.
 const PAIRS = [
-    ...AFT,
-    engine(1.5, 0.75, 0),
-    engine(1.5, -0.75, 0),
+    ...FORE_AND_AFT,
     engine(0.75, 1.5, math.PI / 2),
     engine(-0.75, 1.5, math.PI / 2),
     engine(0.75, -1.5, -math.PI / 2),
@@ -36,7 +36,7 @@ describe("the ship tutorial", () => {
         const two = goals([CORE, ...AFT]);
         expect(two.secondAft).toBe(true);
         expect(two.balanceAft).toBe(true);
-        expect(two.everySide).toBe(false);
+        expect(two.fore).toBe(false);
     });
 
     it("places two behind before balancing them", () => {
@@ -56,11 +56,12 @@ describe("the ship tutorial", () => {
     });
 
     it("does not pass one engine on each side, which cannot turn", () => {
-        expect(goals([CORE, ...CENTRED]).everySide).toBe(false);
+        expect(goals([CORE, ...CENTRED]).fore).toBe(false);
     });
 
-    it("passes two engines on each side at the corners", () => {
-        expect(goals([CORE, ...PAIRS]).everySide).toBe(true);
+    it("passes pairs at the corners fore and aft, with or without any on the sides", () => {
+        expect(goals([CORE, ...FORE_AND_AFT]).fore).toBe(true);
+        expect(goals([CORE, ...PAIRS]).fore).toBe(true);
     });
 
     it("asks for weapons a tenth of the ship's mass", () => {

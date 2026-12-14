@@ -4,7 +4,7 @@ import { HelpDialog } from "~/features/help/Help";
 import type { TourStep } from "~/features/help/Tour";
 import { holdingAt, type Envelopes } from "~/editor/stats";
 import { designWarnings } from "~/editor/warnings";
-import { isWeaponMount, type ShipModuleKind } from "~/sim/index";
+import { isWeaponMount, math, type ShipModuleKind } from "~/sim/index";
 
 /** Where it is kept that the player has seen what the ship editor is, so it opens by itself only once. */
 export const SHIP_HELP_KEY = "scs2d.help.ship";
@@ -80,10 +80,10 @@ export function shipTutorial(
     const starboard = design?.engineLayout.maxTorque(-1) ?? 0;
     const turnsBothWays = port > 0 && Math.min(port, starboard) >= TURN_BALANCE * Math.max(port, starboard);
     // Holding its heading, as a ship has to while its guns are on the enemy.
-    const everyWay = envelope !== null && envelope.holding.every((accel) => accel > 0);
+    const foreAndAft = envelope !== null && holdingAt(envelope, 0) > 0 && holdingAt(envelope, math.PI) > 0;
     // Ignored or not: a tutorial ship has nothing wrong with it.
     const warned = designWarnings(design, envelope).length > 0;
-    const manoeuvres = clear && !warned && everyWay;
+    const manoeuvres = clear && !warned && foreAndAft;
     let weaponMass = 0;
     for (const module of design?.modules ?? []) if (isWeaponMount(module.spec.kind)) weaponMass += module.stats.mass;
     const share = design === null || !(design.mass > 0) ? 0 : weaponMass / design.mass;
@@ -135,16 +135,16 @@ export function shipTutorial(
             },
         },
         {
-            id: "everySide",
-            title: "Pair engines on every side",
+            id: "fore",
+            title: "Add engines facing forward",
             body: (
                 <p>
-                    Do the same on every side, turning each by its knob so its flame points out. Then it can stop or dodge without turning
-                    away.
+                    Add a pair at the front too, flames pointing forward: turn each by its knob. Then it can slow down without turning its
+                    back on the enemy. The blue shape in the thrust diagram shows which ways it can push without turning.
                 </p>
             ),
             targets: ["#problems"],
-            goal: { label: "It pushes every way without turning, and turns both ways", done: manoeuvres },
+            goal: { label: "It pushes ahead and astern without turning, and turns both ways", done: manoeuvres },
         },
         {
             id: "weapon",
@@ -196,7 +196,7 @@ export function tutorialSuggests(step: TourStep | undefined, weapon: ShipModuleK
             return "core";
         case "engine":
         case "secondAft":
-        case "everySide":
+        case "fore":
             return "engine";
         case "weapon":
             return weapon;
