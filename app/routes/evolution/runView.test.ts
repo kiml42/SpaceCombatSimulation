@@ -25,11 +25,12 @@ test("the totals are offset by the run's own weights", () => {
     for (const series of scoreSeries(run, [point(2.5)])) expect(series.values[0], series.name).toBe(0);
 });
 
-test("what was lost is drawn below 0", () => {
+test("what was lost reads as a positive amount, drawn down from 0", () => {
     const run = untouched();
     (run.generations[0] as unknown as { mean: { survival: number } }).mean.survival = 0.25;
     const hull = scoreSeries(run, undefined).find((series) => series.name === "hull lost")!;
-    expect(hull.values[0]).toBe(-0.75);
+    expect(hull.values[0]).toBe(0.75);
+    expect(hull.downwards).toBe(true);
 });
 
 test("saving says whether each champion comes back as a design or a fleet", () => {
