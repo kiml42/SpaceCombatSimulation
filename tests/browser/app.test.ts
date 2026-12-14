@@ -235,7 +235,7 @@ it.each(["ship", "fleet"])(
         const box = (await view.boundingBox())!;
         // Something picked, so its handles are drawn too.
         await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-        expect(await page.locator("canvas[aria-hidden]:not(#strips)").count()).toBe(1);
+        expect(await page.locator("canvas[aria-hidden]:not(#strips):not([data-thumb])").count()).toBe(1);
         const painted2D = (): Promise<number> =>
             view.evaluate((canvas: HTMLCanvasElement) => {
                 const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);

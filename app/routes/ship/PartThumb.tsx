@@ -66,5 +66,5 @@ export function PartThumb({ spec, scale }: { readonly spec: ModuleSpec; readonly
             scale * ratio,
         );
     }, [shown, scale]);
-    return <Canvas ref={canvas} aria-hidden="true" />;
+    return <Canvas ref={canvas} aria-hidden="true" data-thumb="" />;
 }

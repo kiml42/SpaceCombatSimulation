@@ -160,14 +160,14 @@ export const Ship: Story = {
     play: async ({ canvas }) => {
         await expect(canvas.getByRole("combobox", { name: "Ship" })).toHaveDisplayValue("Corvette");
         await waitFor(() => expect(canvas.getByRole("row", { name: /^Burn/ })).toBeVisible());
-        await userEvent.click(canvas.getByRole("button", { name: "Tank" }));
+        await userEvent.click(canvas.getByRole("button", { name: /^Tank / }));
         await expect(canvas.getByRole("heading", { name: "Selected module" })).toBeVisible();
         await expect(canvas.getByRole("combobox", { name: "kind" })).toHaveDisplayValue("tank");
         await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
         await expect(canvas.queryByRole("heading", { name: "Selected module" })).toBeNull();
-        // With nothing selected, the selection's panel says how to choose one; the modules to add stay above it.
+        // With nothing selected, the selection's panel says how to choose one; the modules to add stay put.
         await expect(canvas.getByText("Select a module on the drawing to change it.")).toBeVisible();
-        await expect(canvas.getByRole("button", { name: "Tank" })).toBeVisible();
+        await expect(canvas.getByRole("button", { name: /^Tank / })).toBeVisible();
     },
 };
 
@@ -180,7 +180,7 @@ export const ShipTutorial: Story = {
         const step = await canvas.findByRole("dialog", { name: "Add a core" });
         await expect(step).toHaveTextContent("Step 1 of 8");
         await expect(canvas.getByRole("combobox", { name: "Ship" })).toHaveDisplayValue(/^New ship/);
-        await userEvent.click(canvas.getByRole("button", { name: "Core" }));
+        await userEvent.click(canvas.getByRole("button", { name: /^Core / }));
         // Ticked off, and waiting for Next rather than moving on.
         await expect(canvas.getByRole("checkbox", { name: "It has a core" })).toBeChecked();
         await userEvent.click(within(step).getByRole("button", { name: "Next" }));
