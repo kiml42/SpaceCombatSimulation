@@ -7,7 +7,7 @@ import { useSkirmish } from "~/features/skirmish/SkirmishProvider";
 import { EditorDocument } from "~/editor/document";
 import { arrivingModule, removeCopy, removeInstance, renameShip } from "~/editor/edit";
 import { HULL_SNAP_PIXELS } from "~/editor/hullSnap";
-import { arrival, arriveAt, arriveOnHull, sizedLike, type Arrival } from "~/editor/placing";
+import { arrival, arriveAt, arriveOnHull, type Arrival } from "~/editor/placing";
 import { SNAP_WITHIN_PIXELS } from "~/editor/snapping";
 import { replacedName } from "~/editor/fleetEdit";
 import { backToFleet, wearingFleets, withLivery } from "~/editor/livery";
@@ -70,7 +70,7 @@ import type { DoctrineOpen } from "./DoctrineDetails";
 import { ModulePanel, type ModuleFolds } from "./ModulePanel";
 import { ShipCanvas } from "./ShipCanvas";
 import type { ShipEditing } from "./shipEditing";
-import { DEFAULTS, isModuleSpec, sentence, usualSize } from "./shipFields";
+import { DEFAULTS, isModuleSpec, sentence } from "./shipFields";
 import { Field } from "./shipLayout";
 import { ShipProblems, ShipRefit, ShipStats } from "./ShipReport";
 
@@ -440,14 +440,7 @@ export function ShipPage() {
         const spec: ModuleSpec = { ...DEFAULTS[kind], x: 0, y: 0 };
         // The first module of a new ship is where it starts, at the size it starts at: the view is still the last ship's.
         if ((doc.blueprint.modules ?? []).length === 0) return spec;
-        const placed = arrivingModule(
-            spec,
-            engine?.visible() ?? { x: 0, y: 0, width: 100, height: 100 },
-            editing.snapMetres(),
-            doc.view.modules,
-            usualSize,
-        );
-        return sizedLike(placed, doc.view.modules) ?? placed;
+        return arrivingModule(spec, engine?.visible() ?? { x: 0, y: 0, width: 100, height: 100 }, editing.snapMetres(), doc.view.modules);
     };
 
     /** Clicked in the list: on the hull wherever its kind goes, or where it arrives on a ship with no hull yet. */

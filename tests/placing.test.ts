@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { expandWithOrigins, math, type Blueprint, type ModuleSpec } from "../sim/index.js";
 import { EditorDocument } from "../editor/document.js";
-import { arrival, arriveAt, arriveOnHull, sizedLike } from "../editor/placing.js";
+import { arrival, arriveAt, arriveOnHull } from "../editor/placing.js";
 
 const { PI } = math;
 
@@ -37,12 +37,5 @@ describe("putting a new module on the ship", () => {
         // Alt leaves the hull out.
         const free = drawn(arriveAt(arrived, 0.2, 3, 2, 0.1, 0.5, true)).at(-1)!;
         expect([free.x, free.y]).toEqual([0, 3]);
-    });
-
-    it("takes its size from the last of its kind", () => {
-        const engine: ModuleSpec = { kind: "engine", x: -1.5, y: 0, angle: PI, length: 2.5, width: 4 };
-        const spec: ModuleSpec = { kind: "engine", x: 0, y: 0, angle: 0, length: 1.5, width: 3 };
-        expect(sizedLike(spec, [core, engine])).toMatchObject({ length: 2.5, width: 4 });
-        expect(sizedLike({ ...spec, kind: "tank" }, [core, engine])).toBeNull();
     });
 });

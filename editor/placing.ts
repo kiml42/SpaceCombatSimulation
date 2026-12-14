@@ -87,18 +87,6 @@ export function memberOf(doc: EditorDocument, instance: ModulePath): number {
 }
 
 /**
- * `spec` at the size of the last module of its kind on the ship, or null with
- * none: a ship grown bigger wants its next engine as big as its last.
- */
-export function sizedLike(spec: ModuleSpec, modules: readonly ModuleSpec[]): ModuleSpec | null {
-    for (let i = modules.length - 1; i >= 0; i--) {
-        const like = modules[i]!;
-        if (like.kind === spec.kind) return { ...spec, length: like.length, width: like.width };
-    }
-    return null;
-}
-
-/**
  * The module arrived with its block's middle at `x, y`: on the hull where that
  * is within `reach` metres of it, and otherwise just there, as it came.
  * `free` leaves the hull out, as Alt does.
