@@ -180,8 +180,8 @@ export function shipTutorial(
             title: "Add engines facing forward",
             body: (
                 <p>
-                    Add a pair at the front too, flames pointing forward: turn each by its knob. Then it can slow down without turning its
-                    back on the enemy. The blue shape in the thrust diagram shows which ways it can push without turning.
+                    Add a pair at the front too, flames pointing forward: turn each by its turn arrow. Then it can slow down without turning
+                    its back on the enemy. The blue shape in the thrust diagram shows which ways it can push without turning.
                 </p>
             ),
             // Beside the diagram grown, so pointing at it doesn't grow it under the step.

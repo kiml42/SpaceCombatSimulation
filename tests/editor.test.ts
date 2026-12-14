@@ -102,6 +102,7 @@ import {
     barrelCalibresTo,
     nozzleTo,
     tipHandle,
+    turnArrowArc,
     type Handle,
 } from "../editor/handles.js";
 import { doctrineBand, previewSnapshot } from "../editor/preview.js";
@@ -421,7 +422,7 @@ describe("the handles on a selected module", () => {
     // them.
     const box: ModuleSpec = { kind: "structure", x: 0, y: 0, length: 8, width: 4 };
 
-    it("puts one on each corner and edge, and the knob beyond the bow", () => {
+    it("puts one on each corner and edge, and the turn arrow beyond the bow", () => {
         const handles = handlesFor(box, 10);
         expect(handles.filter((handle) => handle.kind === "size")).toHaveLength(8);
         expect(handles.slice(0, 8).map((h) => [h.x, h.y])).toEqual([
@@ -458,6 +459,21 @@ describe("the handles on a selected module", () => {
         // The reach is in pixels, so zooming out shrinks it in metres: the same
         // point in the world is no longer on the handle.
         expect(handleAt(handles, 4 + near, 2, scale * 4)).toBe(-1);
+    });
+
+    it("takes the turn arrow anywhere along its arc about what it turns, not only at its middle", () => {
+        const scale = 10;
+        const handles = handlesFor(box, scale);
+        const turn = handles.findIndex((handle) => handle.kind === "rotate");
+        const arrow = handles[turn]!;
+        // Centred on the module's own position, which is what it turns about.
+        expect([arrow.fromX, arrow.fromY]).toEqual([box.x, box.y]);
+        const { radius, along, sweep } = turnArrowArc(arrow.x, arrow.y, arrow.fromX!, arrow.fromY!, scale);
+        const end = along + sweep;
+        expect(handleAt(handles, radius * Math.cos(end), radius * Math.sin(end), scale)).toBe(turn);
+        // On round past its end, out of a grab of it, is not.
+        const past = end + (HANDLE_GRAB_PX + 2) / scale / radius;
+        expect(handleAt(handles, radius * Math.cos(past), radius * Math.sin(past), scale)).toBe(-1);
     });
 
     it("takes the nearest when two are in reach", () => {
@@ -820,7 +836,7 @@ describe("pushing through the corvette’s bow", () => {
     });
 });
 
-describe("turning a module by its knob", () => {
+describe("turning a module by its turn arrow", () => {
     const box: ModuleSpec = { kind: "structure", x: 2, y: 2, length: 8, width: 4 };
 
     it("points the module at the pointer, snapped", () => {
@@ -843,7 +859,7 @@ describe("turning a module by its knob", () => {
 
     it("is written in the frame the module was written in", () => {
         // A module in a mirrored assembly is drawn turned one way and written the
-        // other, so a knob dragged clockwise on screen writes an anticlockwise
+        // other, so a turn arrow dragged clockwise on screen writes an anticlockwise
         // facing.
         const origin = { path: [], rotation: 0, mirrored: true, instanceFrame: null };
         expect(toPlacementAngle(origin, math.HALF_PI)).toBeCloseTo(-math.HALF_PI, 12);

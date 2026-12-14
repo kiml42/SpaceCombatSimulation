@@ -34,7 +34,7 @@ export function FleetHelp({ open, onClose, ships, maxShips, skirmish }: FleetHel
                         <strong>Add new ship</strong> designs another; <strong>Add saved ship</strong> brings in one you already have.
                     </p>
                     <p>
-                        Drag a ship to move it{skirmish ? ", inside the dashed circle" : ""}, or drag its knob to turn it.
+                        Drag a ship to move it{skirmish ? ", inside the dashed circle" : ""}, or drag its turn arrow to turn it.
                         {skirmish && " The Budget panel shows what they cost together, and turns red where it is over."}
                     </p>
                     <p>

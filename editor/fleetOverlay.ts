@@ -2,10 +2,10 @@ import { bodySpec, math, moduleCentre, moduleOutline, type ModuleSpec } from "..
 import { describeStep, snapStep, type Camera } from "../render/camera.js";
 import { arrowLabel } from "../render/canvas2d.js";
 import { ICON_PX, LONG_ICON_SCALE } from "../render/icons.js";
-import { HANDLE_RADIUS_PX, ROTATE_ARM_PX } from "./handles.js";
-import { outline } from "./overlay.js";
+import { ROTATE_ARM_PX } from "./handles.js";
+import { drawTurnArrow, outline } from "./overlay.js";
 
-/** What the fleet editor draws over the fleet: selection, faults, the knob and which way is forward. */
+/** What the fleet editor draws over the fleet: selection, faults, the turn arrow and which way is forward. */
 
 const { cos, sin, TAU } = math;
 
@@ -50,12 +50,12 @@ export interface FleetOverlayView {
      * has stepped into.
      */
     boxes: readonly { ships: readonly number[]; angle: number; style: "primary" | "linked" | "context" }[];
-    /** The knob and the origin its arm runs from, or null when there is none to show. */
-    knob: { x: number; y: number; fromX: number; fromY: number } | null;
+    /** The turn arrow and the origin its arm runs from, or null when there is none to show. */
+    turnArrow: { x: number; y: number; fromX: number; fromY: number } | null;
 }
 
-/** Where the knob sits for an entry: ahead of it, just beyond its reach. */
-export function knobFor(x: number, y: number, angle: number, reach: number, scale: number): { x: number; y: number } {
+/** Where the turn arrow sits for an entry: ahead of it, just beyond its reach. */
+export function turnArrowFor(x: number, y: number, angle: number, reach: number, scale: number): { x: number; y: number } {
     const arm = reach + ROTATE_ARM_PX / scale;
     return { x: x + arm * cos(angle), y: y + arm * sin(angle) };
 }
@@ -115,20 +115,15 @@ export function drawFleetOverlay(ctx: CanvasRenderingContext2D, view: FleetOverl
 
     for (const box of view.boxes) drawBox(ctx, view.hulls, box, line, GROUP_BOX_MARGIN_PX * px);
 
-    if (view.knob !== null) {
+    const arrow = view.turnArrow;
+    if (arrow !== null) {
         ctx.strokeStyle = SELECTION;
         ctx.lineWidth = line;
         ctx.beginPath();
-        ctx.moveTo(view.knob.fromX, view.knob.fromY);
-        ctx.lineTo(view.knob.x, view.knob.y);
+        ctx.moveTo(arrow.fromX, arrow.fromY);
+        ctx.lineTo(arrow.x, arrow.y);
         ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(view.knob.x, view.knob.y, HANDLE_RADIUS_PX * px, 0, TAU);
-        ctx.fillStyle = SELECTION;
-        ctx.fill();
-        ctx.strokeStyle = HANDLE_EDGE;
-        ctx.lineWidth = px;
-        ctx.stroke();
+        drawTurnArrow(ctx, arrow.x, arrow.y, arrow.fromX, arrow.fromY, px, SELECTION, HANDLE_EDGE);
     }
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
