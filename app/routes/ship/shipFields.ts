@@ -123,14 +123,13 @@ export const DEFAULTS: Record<ShipModuleKind, Omit<ModuleSpec, "x" | "y">> = {
     core: { kind: "core", length: 3, width: 3 },
     // Facing aft along its bell, so it pushes the ship forward.
     engine: { kind: "engine", angle: math.PI, length: 1.5, width: 3 },
+    // Every weapon starts the same size, so none arrives bigger than another.
     turret: { kind: "turret", angle: 0, length: 4, width: 3, barrels: 1 },
     beamTurret: { kind: "beamTurret", angle: 0, length: 4, width: 3, barrels: 1 },
-    hullGun: { kind: "hullGun", angle: 0, length: 4, width: 4, barrels: 1 },
-    // Its rails along a block long enough to load from, and a little way out past it.
-    railGun: { kind: "railGun", angle: 0, length: 6, width: 4, barrels: 1, barrelCalibres: 10 },
-    hullBeam: { kind: "hullBeam", angle: 0, length: 4, width: 4, barrels: 1 },
-    // Long enough for its field to reach a fight's width, and a deck wide.
-    plasmaLance: { kind: "plasmaLance", angle: 0, length: 6, width: 3 },
+    hullGun: { kind: "hullGun", angle: 0, length: 4, width: 3, barrels: 1 },
+    railGun: { kind: "railGun", angle: 0, length: 4, width: 3, barrels: 1, barrelCalibres: 10 },
+    hullBeam: { kind: "hullBeam", angle: 0, length: 4, width: 3, barrels: 1 },
+    plasmaLance: { kind: "plasmaLance", angle: 0, length: 4, width: 3 },
     claw: { kind: "claw", angle: 0, length: 2, width: 2 },
     // A torpedo's nose, throwing its fragments ahead of it.
     warhead: { kind: "warhead", angle: 0, length: 1, width: 0.5 },

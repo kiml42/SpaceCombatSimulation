@@ -70,7 +70,7 @@ describe("the ship tutorial", () => {
         expect(goals([CORE, ...PAIRS]).fore).toBe(true);
     });
 
-    it("asks for weapons a fifth of the ship's mass", () => {
+    it("asks for weapons a fifth of the ship's area", () => {
         const turret = (size: number) => ({
             kind: "turret",
             x: 1.5 + size / 2,
