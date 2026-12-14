@@ -1372,7 +1372,8 @@ inside any one file is not contiguous.
   first, so a ship broader than it is long comes out across a slipway as wide as it is long; a mirrored
   slipway turns it the other way (`berthOf`). It is a blueprint problem for the ship to be wider across the
   slipway, as it lies, than the slipway is, to stand in the weapons layer when the slipway does not (one turret makes it want
-  a thick slipway), or for anything of the builder to lie in the strip it builds into. A slipway's fittings
+  a thick slipway), or for anything of the builder to lie in the strip it builds into. Nothing welds to its building face (`weldBox`, `SLIPWAY_FACE_GAP`), so a module against
+  it is not attached by it and the ship editor does not snap one onto it. A slipway's fittings
   are `SLIPWAY_MASS_PER_AREA` of its floor, and it pumps `SLIPWAY_PUMP_PER_METRE` for every metre of its
   width. The editor sets the ship, offering the one being drawn among them, how many it keeps and which way
   it lies, and turns the slipway for a ship that fits only side first. Evolution adds one as rarely as a pad
