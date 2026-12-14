@@ -45,10 +45,8 @@ const STUCK = 0.01;
 const UNDERSPENT = 0.5;
 /** How many times heavier the enemy must be before saying so. */
 const HEAVIER = 1.5;
-/** A push, holding the heading, under this share of a ship's strongest is weak that way. */
-const WEAK_SHARE = 0.1;
-/** A ship whose strongest push holding its heading is under this is weak every way, m/s². */
-const WEAK_PUSH = 0.5;
+/** A push, holding the heading, under this is weak that way, m/s². */
+const WEAK_PUSH = 1;
 
 /** The main design fault behind a lost round, or null where none stands out. */
 export function diagnoseLoss(facts: LossFacts): LossDiagnosis | null {
@@ -71,9 +69,10 @@ export function diagnoseLoss(facts: LossFacts): LossDiagnosis | null {
             text: `Your ${one ? hulls[0]!.design.name : "fleet"} had nothing to shoot with, so it was out of the fight at once. Try adding a gun in the ship editor.`,
         };
     }
-    // Each design once, in fleet order; a fighter is its carrier's to fix.
+    // Each design once, in fleet order; a fighter is its carrier's to fix, unless the fleet is only fighters.
+    const flown = hulls.some((hull) => !hull.design.fighter) ? hulls.filter((hull) => !hull.design.fighter) : hulls;
     const designs = new Map<string, ShipDesign>();
-    for (const hull of hulls) if (!hull.design.fighter && !designs.has(hull.design.name)) designs.set(hull.design.name, hull.design);
+    for (const { design } of flown) if (!designs.has(design.name)) designs.set(design.name, design);
     for (const design of designs.values()) {
         const fault = movementFault(design);
         if (fault !== null) return fault;
@@ -143,7 +142,7 @@ function budgetFault(facts: LossFacts, spent: Budget, designs: readonly ShipDesi
     };
 }
 
-/** What the rest of the budget is best spent on: what a ship ran out of, else where it pushes weakly, else its weapons. */
+/** What the rest of the budget is best spent on: what a ship ran out of, else where it pushes weakly, else what it hits with. */
 function spendOn(stood: readonly ShipStanding[], designs: readonly ShipDesign[]): string {
     const ran = (why: Unarmed): ShipStanding | undefined => stood.find((ship) => ship.unarmed === why || ship.immobile === why);
     const fuel = ran(Unarmed.NoFuel);
@@ -156,21 +155,30 @@ function spendOn(stood: readonly ShipStanding[], designs: readonly ShipDesign[])
         const weak = weakWay(design);
         if (weak !== null) return `Your ${design.name} pushes weakly ${weak}: try bigger or more engines.`;
     }
-    return "Try bigger weapons, or more of them.";
+    return designs.length > 0 && designs.every(rams)
+        ? "Try a heavier ship with more engines, so it hits harder."
+        : "Try bigger weapons, or more of them.";
 }
 
-/** The way a design pushes weakly while holding its heading, or null where it pushes well every way. */
+/**
+ * The ways a design pushes weakly while holding its heading, or null where it pushes well every way.
+ * A ship built to ram never needs to slow down, so astern is not asked of it.
+ */
 function weakWay(design: ShipDesign): string | null {
     const reachable = inReachDesign(design);
     // Bow, port, stern and starboard, as the envelope samples them from the bow anticlockwise.
     const ways = envelopes(reachable, 4).holding;
     const words = ["ahead", "to port", "astern", "to starboard"];
-    let best = 0;
-    for (let i = 0; i < ways.length; i++) best = math.max(best, ways[i]!);
-    if (best < WEAK_PUSH) return "every way";
-    let weakest = 0;
-    for (let i = 1; i < ways.length; i++) if (ways[i]! < ways[weakest]!) weakest = i;
-    return ways[weakest]! < best * WEAK_SHARE ? words[weakest]! : null;
+    const weak = words.filter((_, i) => ways[i]! < WEAK_PUSH && !(i === 2 && rams(design)));
+    if (weak.length === 0) return null;
+    if (weak.length === words.length) return "every way";
+    return weak.length === 1 ? weak[0]! : `${weak.slice(0, -1).join(", ")} and ${weak[weak.length - 1]!}`;
+}
+
+/** Whether a design is built to ram: it carries a warhead, or its doctrine rams whenever it is close enough, guns or not. */
+function rams(design: ShipDesign): boolean {
+    const { ramRadii, ramArmed } = design.doctrine.approach;
+    return design.modules.some((module) => module.spec.kind === "warhead") || (ramRadii > 0 && ramArmed >= 1);
 }
 
 /** Mass as the budget shows it: tonnes from one up, else kilograms. */

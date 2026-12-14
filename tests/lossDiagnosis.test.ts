@@ -136,6 +136,17 @@ describe("why a round was lost", () => {
         });
     });
 
+    it("names every way a ship pushes weakly", () => {
+        const found = lost(GUNSHIP, CORVETTE, { ...FITTED, metal: billOfFleet(shipFleet(GUNSHIP)).metal * 4 }, 12);
+        expect(found?.text).toMatch(/ Your Gunship pushes weakly to port, astern and to starboard: try bigger or more engines\.$/);
+    });
+
+    it("does not ask a ship built to ram to push astern, and suggests it hit harder", () => {
+        // The KKV has no engine astern at all, and never needs one.
+        const found = lost(KKV, CORVETTE, { ...FITTED, metal: billOfFleet(shipFleet(KKV)).metal * 4 }, 12);
+        expect(found?.text).toMatch(/ Try a heavier ship with more engines, so it hits harder\.$/);
+    });
+
     it("counts ramming as something to fight with, as the battle does", () => {
         expect(lost(KKV, CORVETTE, billOfFleet(shipFleet(KKV)))?.kind).not.toBe("noGuns");
     });
