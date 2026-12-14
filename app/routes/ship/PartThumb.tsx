@@ -2,7 +2,7 @@ import { styled } from "@linaria/react";
 import { useEffect, useRef } from "react";
 import { drawCentred } from "~/host/fleetPicture";
 import { previewSnapshot } from "~/editor/preview";
-import { compileDraft, type ModuleSpec, type Snapshot } from "~/sim/index";
+import { compileDraft, Snapshot, type ModuleSpec } from "~/sim/index";
 
 /** A thumbnail's side, CSS pixels. */
 export const THUMB_PX = 56;
@@ -27,6 +27,9 @@ export function thumbScale(spec: ModuleSpec, largest: number): number {
     const side = Math.max(1e-6, spec.length, spec.width);
     return (FLOOR_PX + (FILL_PX - FLOOR_PX) * Math.sqrt(Math.min(1, side / largest))) / side;
 }
+
+/** What every part picture is drawn from, one at a time. */
+const thumbShot = new Snapshot();
 
 const Canvas = styled.canvas`
     display: block;
@@ -56,8 +59,9 @@ export function PartThumb({ spec, scale }: { readonly spec: ModuleSpec; readonly
         const radius = Math.max(part.length, part.width);
         drawCentred(
             into,
-            (shot: Snapshot) => {
-                previewSnapshot(design, shot);
+            // Its own snapshot, not the one handed over, which the fleet pictures fill with ships of another shape.
+            () => {
+                const shot = previewSnapshot(design, thumbShot);
                 // Centred on the part, not its centre of mass.
                 shot.minX = shot.minY = -radius;
                 shot.maxX = shot.maxY = radius;
