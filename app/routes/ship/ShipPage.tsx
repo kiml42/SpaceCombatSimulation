@@ -64,9 +64,6 @@ import {
     SHIP_REACH_KEY,
     ShipHelp,
     shipTutorial,
-    nextWeaponShare,
-    weaponShare,
-    TUTORIAL_WEAPON_SHARE,
     tutorialSuggests,
 } from "./ShipHelp";
 import { LiveText } from "~/ui/fields/LiveText";
@@ -320,16 +317,7 @@ export function ShipPage() {
     const help = useHelp(SHIP_HELP_KEY, { auto: !startsBlank });
     const [toured] = useState(() => startsBlank && !help.seen);
     // The tutorial's step, while it runs.
-    const [tour, setTourAt] = useState<number | null>(toured ? 0 : null);
-    // Fixed as the weapon step is reached, from the weapon as it arrived.
-    const [weaponTarget, setWeaponTarget] = useState<number | null>(null);
-    const setTour = (at: number | null): void => {
-        if (at === null || tour === null) setWeaponTarget(null);
-        else if (weaponTarget === null && at !== null && shipTutorial(doc, null)[at]?.id === "bigGun") {
-            setWeaponTarget(nextWeaponShare(weaponShare(doc)));
-        }
-        setTourAt(at);
-    };
+    const [tour, setTour] = useState<number | null>(toured ? 0 : null);
     // Told what a core's reach is the first time something is out of it, and not while anything else is showing.
     const reachTip = useHelp(SHIP_REACH_KEY, { auto: false, key: false });
     useEffect(() => {
@@ -588,7 +576,6 @@ export function ShipPage() {
             : shipTutorial(doc, engine?.envelope() ?? null, {
                   inFleet: inFleet !== null,
                   weapon,
-                  weaponTarget: weaponTarget ?? TUTORIAL_WEAPON_SHARE,
                   budget: skirmishNow === null ? null : budgetUsed(skirmishNow),
               });
     const tourSuggests = tourSteps === null ? null : tutorialSuggests(tourSteps[tour!], weapon);

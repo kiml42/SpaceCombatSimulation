@@ -3,7 +3,7 @@ import { EditorDocument } from "~/editor/document";
 import { envelopes } from "~/editor/stats";
 import { inReachDesign, math, parseBlueprint } from "~/sim/index";
 import { goalsOf } from "~/features/help/Tour";
-import { nextWeaponShare, outOfReach, shipTutorial, type ShipTutorialOptions } from "./ShipHelp";
+import { outOfReach, shipTutorial, type ShipTutorialOptions } from "./ShipHelp";
 
 const engine = (x: number, y: number, angle: number) => ({ kind: "engine", x, y, angle: (angle * 180) / math.PI, length: 1.5, width: 1.5 });
 const CORE = { kind: "core", x: 0, y: 0, length: 3, width: 3 };
@@ -70,7 +70,7 @@ describe("the ship tutorial", () => {
         expect(goals([CORE, ...PAIRS]).fore).toBe(true);
     });
 
-    it("asks for weapons a tenth of the ship's mass, or the target given", () => {
+    it("asks for weapons a fifth of the ship's mass", () => {
         const turret = (size: number) => ({
             kind: "turret",
             x: 1.5 + size / 2,
@@ -84,14 +84,6 @@ describe("the ship tutorial", () => {
         expect(small.weapon).toBe(true);
         expect(small.bigGun).toBe(false);
         expect(goals([CORE, ...PAIRS, turret(3)]).bigGun).toBe(true);
-        expect(goals([CORE, ...PAIRS, turret(3)], { weaponTarget: 0.95 }).bigGun).toBe(false);
-    });
-
-    it("asks for the next 5% up from the weapons as they arrived, and at least a tenth", () => {
-        expect(nextWeaponShare(0)).toBeCloseTo(0.1);
-        expect(nextWeaponShare(0.12)).toBeCloseTo(0.15);
-        expect(nextWeaponShare(0.15)).toBeCloseTo(0.2);
-        expect(nextWeaponShare(0.27)).toBeCloseTo(0.3);
     });
 });
 

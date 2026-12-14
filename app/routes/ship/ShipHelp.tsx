@@ -66,24 +66,19 @@ export const REACH_TIP: TourStep = {
 /** The least the weaker turn may be of the stronger for the tutorial to call a pair balanced: a centred engine and one off to the side make about a seventh. */
 const TURN_BALANCE = 0.25;
 
-/** The least share of a ship's mass its weapons should be for the tutorial to call it armed: small stock warships carry 12–35%. */
-export const TUTORIAL_WEAPON_SHARE = 0.1;
-
-/** The steps the weapon share is asked for in. */
-const WEAPON_SHARE_STEP = 0.05;
+/**
+ * The least share of a ship's mass its weapons should be for the tutorial to call it armed: small stock warships
+ * carry 12–35%. Fixed, and above what a weapon arrives at on a tutorial ship most of the time, until an added module
+ * is sized to the ship rather than the view (SCS-307).
+ */
+export const TUTORIAL_WEAPON_SHARE = 0.2;
 
 /** What share of its mass a ship's weapons make up. */
-export function weaponShare(doc: EditorDocument): number {
+function weaponShare(doc: EditorDocument): number {
     const design = doc.view.design;
     let mass = 0;
     for (const module of design?.modules ?? []) if (isWeaponMount(module.spec.kind)) mass += module.stats.mass;
     return design === null || !(design.mass > 0) ? 0 : mass / design.mass;
-}
-
-/** The share to ask for of weapons that make up `share`: the next 5% up, so they have to grow, and at least a tenth. */
-export function nextWeaponShare(share: number): number {
-    const steps = Math.floor(share / WEAPON_SHARE_STEP + 1e-9) + 1;
-    return Math.max(TUTORIAL_WEAPON_SHARE, steps * WEAPON_SHARE_STEP);
 }
 
 /** The least share of each part of a skirmish's budget the tutorial asks a fleet to use: fuel least, as carrying more is a choice. */
@@ -101,8 +96,6 @@ export interface ShipTutorialOptions {
     readonly inFleet?: boolean;
     /** The weapon to suggest: the first unlocked, in a skirmish. */
     readonly weapon?: ShipModuleKind;
-    /** The share of its mass its weapons must reach: set as the weapon arrived, so it has to grow. */
-    readonly weaponTarget?: number;
     /** In a skirmish, what the fleet uses of its budget, which adds steps on spending it. */
     readonly budget?: BudgetUsed | null;
 }
@@ -116,7 +109,7 @@ const percent = (share: number): string => `${Math.round(share * 100)}%`;
 export function shipTutorial(
     doc: EditorDocument,
     envelope: Envelopes | null,
-    { inFleet = false, weapon = "turret", weaponTarget = TUTORIAL_WEAPON_SHARE, budget = null }: ShipTutorialOptions = {},
+    { inFleet = false, weapon = "turret", budget = null }: ShipTutorialOptions = {},
 ): TourStep[] {
     const modules = doc.view.modules;
     const design = doc.view.design;
@@ -134,7 +127,7 @@ export function shipTutorial(
     const warned = designWarnings(design, envelope).length > 0;
     const manoeuvres = clear && !warned && foreAndAft;
     const share = weaponShare(doc);
-    const target = `${Math.round(weaponTarget * 100)}%`;
+    const target = percent(TUTORIAL_WEAPON_SHARE);
     return [
         {
             id: "core",
@@ -212,7 +205,7 @@ export function shipTutorial(
             beside: "#selectionPanel",
             goal: {
                 label: `Its weapons are ${target} of its mass (now ${(share * 100).toFixed(0)}%)`,
-                done: share >= weaponTarget - 1e-9 && clear && !warned,
+                done: share >= TUTORIAL_WEAPON_SHARE && clear && !warned,
             },
         },
         ...(budget === null ? [] : budgetSteps(budget)),
