@@ -513,6 +513,8 @@ describe("the skirmish in a browser", () => {
         expect(await page.isVisible("#decided.lost")).toBe(true);
         expect(await page.textContent("#decidedTitle")).toMatch(/^Defeat at \d+ s$/);
         expect(await page.textContent("#decidedReason")).toBe("Your fleet has nothing left to fight with.");
+        // And the design fault behind it, with something to try.
+        expect(await page.textContent("#lossDiagnosis")).toMatch(/^Your Bare Core had nothing to shoot with.* Try adding a gun/);
         // And how near the loss has brought an upgrade card, there and under the buttons.
         expect(await page.textContent("#decidedProgress")).toBe("1 of 3 different fleets lost towards an upgrade card");
         expect(await page.textContent("#cardProgress")).toBe("1 of 3 different fleets lost towards an upgrade card");
