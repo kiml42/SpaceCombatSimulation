@@ -195,7 +195,8 @@ export const FirstShipTutorial: Story = {
     play: async ({ canvas }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Start: build your fleet" }));
         await userEvent.click(await canvas.findByRole("button", { name: "Add new ship" }));
-        await expect(await canvas.findByRole("dialog", { name: "Add a core" })).toHaveTextContent("Step 1 of 9");
+        // A skirmish adds its budget steps to the nine.
+        await expect(await canvas.findByRole("dialog", { name: "Add a core" })).toHaveTextContent("Step 1 of 13");
         await expect(canvas.queryByRole("dialog", { name: "Designing a ship" })).toBeNull();
     },
 };
