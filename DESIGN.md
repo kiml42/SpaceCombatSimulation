@@ -1677,8 +1677,8 @@ inside any one file is not contiguous.
   line to that, not its nose, which turned away to burn says nothing of what it would rather fight. Evolution is built and runs both headlessly and on a page
   of its own; what it has left open is in ROADMAP.md §12, the arena radius being an absolute where a ratio
   belongs chief among them. ROADMAP.md §8 lists what is left of each partly built step, then the steps not started. The blueprint
-  editor, step 1, is built; test flight inside it is an open question (§12), since the Battle link already
-  takes the ship being edited into a custom battle.
+  editor, step 1, is built. It has no test flight of its own: testing a ship from it opens the Simulator, and
+  Edit there brings it back (DECISIONS.md 2026-12-15).
 - **Blocked on:** nothing.
 - **Owed:** nothing outstanding. The `duel` golden scenario discharges the coverage that was owed
   for engine allocation and turrets: it drives both through the same loop the game uses, so a
