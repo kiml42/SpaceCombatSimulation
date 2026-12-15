@@ -88,8 +88,12 @@ export function fleetCanvas(canvas: HTMLCanvasElement, doc: FleetDocument, hooks
         "bottom-left",
     );
 
+    const pixelRatio = (): number => window.devicePixelRatio || 1;
+    /** CSS pixels a metre: what sizes held on screen, such as a handle's reach, are measured against. */
+    const cssScale = (): number => camera.scale / pixelRatio();
+
     const resize = (): void => {
-        const ratio = window.devicePixelRatio || 1;
+        const ratio = pixelRatio();
         const rect = canvas.getBoundingClientRect();
         const width = max(1, Math.round(rect.width * ratio));
         const height = max(1, Math.round(rect.height * ratio));
@@ -105,7 +109,7 @@ export function fleetCanvas(canvas: HTMLCanvasElement, doc: FleetDocument, hooks
         const path = doc.selection[0]!;
         const at = doc.frameOf(path);
         if (at === null) return null;
-        return { ...turnArrowFor(at.x, at.y, at.angle, doc.reachOf(path), camera.scale), fromX: at.x, fromY: at.y };
+        return { ...turnArrowFor(at.x, at.y, at.angle, doc.reachOf(path), cssScale()), fromX: at.x, fromY: at.y };
     };
 
     /** What the overlay outlines: selected ships, selected groups' boxes, and the group stepped into. */
@@ -193,6 +197,7 @@ export function fleetCanvas(canvas: HTMLCanvasElement, doc: FleetDocument, hooks
                     outside: spread === null ? [] : outsideOf(spread),
                     ...selectionMarks(),
                     turnArrow: currentTurnArrow(),
+                    pixelRatio: pixelRatio(),
                 },
                 camera,
                 canvas.height,
@@ -219,15 +224,12 @@ export function fleetCanvas(canvas: HTMLCanvasElement, doc: FleetDocument, hooks
         const arrow = currentTurnArrow();
         const arrowFrame = doc.selection.length === 1 ? doc.frameOf(doc.selection[0]!) : null;
         if (arrow !== null && arrowFrame !== null && event.button === 0) {
-            if (
-                fromTurnArrow(arrow.x, arrow.y, arrow.fromX, arrow.fromY, world.x, world.y, camera.scale) <=
-                HANDLE_GRAB_PX / camera.scale
-            ) {
+            if (fromTurnArrow(arrow.x, arrow.y, arrow.fromX, arrow.fromY, world.x, world.y, cssScale()) <= HANDLE_GRAB_PX / cssScale()) {
                 drag = { kind: "rotate", from: doc.fleet, moved: false, frame: arrowFrame };
                 return;
             }
         }
-        const hit = event.button === 1 ? -1 : doc.shipAt(world.x, world.y, HANDLE_GRAB_PX / camera.scale);
+        const hit = event.button === 1 ? -1 : doc.shipAt(world.x, world.y, HANDLE_GRAB_PX / cssScale());
         if (hit >= 0 && event.shiftKey) {
             const path = doc.resolveClick(hit);
             if (path !== null) doc.toggle(path, hit);
@@ -273,7 +275,7 @@ export function fleetCanvas(canvas: HTMLCanvasElement, doc: FleetDocument, hooks
         let next: Fleet;
         if (drag.kind === "move") {
             // The displacement snaps, not the position, so a formation keeps its offsets.
-            const step = event.altKey ? 0 : snapStep(camera.scale);
+            const step = event.altKey ? 0 : snapStep(cssScale());
             const dx = snap(world.x - drag.startX, step);
             const dy = snap(world.y - drag.startY, step);
             if (dx === 0 && dy === 0 && !drag.moved) return;

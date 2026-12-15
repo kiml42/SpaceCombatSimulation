@@ -1490,6 +1490,29 @@ describe("the editor in a browser", () => {
         }
     });
 
+    it("draws the rosettes, and finds the pointer on them, the same size on a screen of twice the pixels", async () => {
+        const diagram = async (p: Page): Promise<{ width: number; height: number }> => {
+            await newShip(p);
+            await addModule(p, "core");
+            await addModule(p, "engine");
+            const box = await p.locator("#thrustDiagram").boundingBox();
+            return { width: box!.width, height: box!.height };
+        };
+        const sharp = await browser.newPage({ viewport: { width: 1900, height: 700 }, deviceScaleFactor: 2 });
+        try {
+            await sharp.goto(shipRoute());
+            await sharp.waitForFunction(() => (document.getElementById("stats")?.textContent ?? "").includes("Burn"));
+            const shown = await diagram(sharp);
+            expect(shown).toEqual(await diagram(page));
+            // Pointed at, it grows: the pointer is found on it where it is drawn.
+            const box = (await sharp.locator("#thrustDiagram").boundingBox())!;
+            await sharp.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+            await expect.poll(async () => (await sharp.locator("#thrustDiagram").boundingBox())!.width).toBeGreaterThan(shown.width);
+        } finally {
+            await sharp.close();
+        }
+    });
+
     it("sets a hull gun's barrel in calibres by dragging its muzzle", async () => {
         await newShip(page);
         await addModule(page, "hullGun");
