@@ -623,6 +623,8 @@ describe("the editor in a browser", () => {
                 // Reached by its hash, which does not run the script that marks the help seen.
                 await page.evaluate(() => localStorage.removeItem("scs2d.help.ship"));
                 await page.evaluate(() => (location.hash = "#/"));
+                // Gone before coming back, or both hash changes read #/ship and it never reopens.
+                await page.waitForSelector("#shipName", { state: "detached" });
                 await page.evaluate(() => (location.hash = "#/ship"));
                 await page.waitForSelector("#shipHelp[open]");
                 await page.click("#shipHelpTutorial");
