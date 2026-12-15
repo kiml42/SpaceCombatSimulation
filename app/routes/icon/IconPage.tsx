@@ -63,7 +63,9 @@ const DEFAULTS: KeptIcon = {
     entrant: "",
     facing: 0,
     side: "0",
-    throttle: 0,
+    pushAngle: 0,
+    push: 0,
+    turn: 0,
     light: "builder",
     detail: 256,
     grid: false,
@@ -284,7 +286,9 @@ export function IconPage() {
     const scene: IconScene = {
         facing: settings.facing,
         side: settings.side as IconSide,
-        throttle: settings.throttle,
+        pushAngle: settings.pushAngle,
+        push: settings.push,
+        turn: settings.turn,
         light,
         detail: settings.detail,
         grid: settings.grid,
@@ -372,14 +376,37 @@ export function IconPage() {
                 />
                 <Choice label="Colours" value={settings.side as IconSide} choices={SIDES} onChange={(value) => set("side", value)} />
                 <SliderField
-                    id="icon-throttle"
-                    label="Engines"
-                    title="How hard its engines burn"
-                    value={settings.throttle}
+                    id="icon-push-angle"
+                    label="Push towards"
+                    title="Which way its engines push it: 0° ahead, 90° to its right, 180° astern"
+                    value={settings.pushAngle}
+                    min={-180}
+                    max={180}
+                    step={1}
+                    unit="°"
+                    onChange={(value) => set("pushAngle", value)}
+                />
+                <SliderField
+                    id="icon-push"
+                    label="Push"
+                    title="How hard it pushes that way, as a share of the most its engines can"
+                    value={Math.round(settings.push * 100)}
                     min={0}
-                    max={1}
-                    step={0.05}
-                    onChange={(value) => set("throttle", value)}
+                    max={100}
+                    step={5}
+                    unit="%"
+                    onChange={(value) => set("push", value / 100)}
+                />
+                <SliderField
+                    id="icon-turn"
+                    label="Turn"
+                    title="How hard it turns, as a share of the most its engines can: clockwise above 0, anticlockwise below"
+                    value={Math.round(settings.turn * 100)}
+                    min={-100}
+                    max={100}
+                    step={5}
+                    unit="%"
+                    onChange={(value) => set("turn", value / 100)}
                 />
                 <Choice
                     label="Light"

@@ -9,7 +9,9 @@ export interface KeptIcon {
     readonly entrant: string;
     readonly facing: number;
     readonly side: string;
-    readonly throttle: number;
+    readonly pushAngle: number;
+    readonly push: number;
+    readonly turn: number;
     readonly light: string;
     readonly detail: number;
     readonly grid: boolean;

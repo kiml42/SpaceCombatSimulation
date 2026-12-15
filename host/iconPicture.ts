@@ -1,4 +1,4 @@
-import { Snapshot, type Blueprint, type Fleet } from "../sim/index.js";
+import { Allocation, Snapshot, type Blueprint, type Fleet, type ShipView } from "../sim/index.js";
 import { ALL_PARTS, draw, markers, type Arcs } from "../render/canvas2d.js";
 import { pixiView, type PixiView } from "../render/pixiView.js";
 import { STOCK, sidesOf, withSides } from "../render/teams.js";
@@ -25,8 +25,12 @@ export interface IconScene {
     /** Which way it points, degrees clockwise from straight up. */
     readonly facing: number;
     readonly side: IconSide;
-    /** How hard its engines burn, 0 to 1. */
-    readonly throttle: number;
+    /** Which way it is pushing, degrees clockwise from its nose. */
+    readonly pushAngle: number;
+    /** How hard it is pushing, as a share of the most it can push that way: 0 to 1. */
+    readonly push: number;
+    /** How hard it is turning, as a share of the most it can: clockwise above 0, anticlockwise below. */
+    readonly turn: number;
     readonly light: Light;
     /** Pixels across the square it is drawn in before it is cropped: smaller draws thicker lines and blockier parts. */
     readonly detail: number;
@@ -54,6 +58,9 @@ export interface IconFrame {
 /** Drawn below this opacity, a pixel is left out of the crop: the faint edge of a glow. */
 const CROP_ALPHA = 8;
 
+/** How opaque a flame must be drawn, beyond the hull, before it clears the outline under it. */
+const FLAME_FROM = 64;
+
 /** The renderer, started once and kept, drawing on a transparent canvas of its own. */
 let view: PixiView | null = null;
 
@@ -67,11 +74,20 @@ export function iconRendererStarted(): Promise<boolean> {
     return viewNow().started;
 }
 
+/** What an icon is made from, each cropped to the same box. */
+export interface IconDrawing {
+    readonly picture: HTMLCanvasElement;
+    /** It drawn with its engines cold: what the outline goes round, since a flame outlined looks like a solid thing. */
+    readonly hull: HTMLCanvasElement;
+    /** Where its flames and their glow are drawn outside its hull, as alpha: no outline is drawn there, so none crosses a nozzle's mouth. */
+    readonly flames: HTMLCanvasElement | null;
+}
+
 /**
  * `entrant` drawn as `scene` asks, cropped to what was drawn: null if the
  * renderer has not started, or nothing was drawn.
  */
-export function drawIconScene(entrant: Blueprint | Fleet, scene: IconScene): HTMLCanvasElement | null {
+export function drawIconScene(entrant: Blueprint | Fleet, scene: IconScene): IconDrawing | null {
     const pixi = viewNow();
     if (!pixi.ready) return null;
     const picture = pictureOf(entrant);
@@ -92,7 +108,6 @@ export function drawIconScene(entrant: Blueprint | Fleet, scene: IconScene): HTM
         const ship = shot.ships[i]!;
         ship.body = i + 1;
         ship.serial = i + 1;
-        ship.throttles.fill(scene.throttle);
         // Fighters riding a carrier are part of it, not ships to ring.
         if (!ship.currentStructure.fighter || shot.shipCount === 1) ringed.push(ship.body);
     }
@@ -102,7 +117,12 @@ export function drawIconScene(entrant: Blueprint | Fleet, scene: IconScene): HTM
     // Room round it for a ring, which sits a few pixels outside its hull.
     const eye = { x: (shot.minX + shot.maxX) / 2, y: (shot.minY + shot.maxY) / 2, scale: (size * 0.85) / across };
     const sides = scene.side === "own" ? sidesOf([picture.livery]) : STOCK;
-    const drawn = withSides(sides, () => {
+    const render = (burning: boolean): HTMLCanvasElement | null => {
+        for (let i = 0; i < shot.shipCount; i++) {
+            const ship = shot.ships[i]!;
+            if (burning) burn(ship, scene);
+            else ship.throttles.fill(0);
+        }
         markers.grid = scene.grid;
         markers.icons = scene.arrowhead !== "off";
         markers.names = scene.names;
@@ -137,12 +157,38 @@ export function drawIconScene(entrant: Blueprint | Fleet, scene: IconScene): HTM
             markers.icons = true;
             markers.names = true;
         }
+    };
+    return withSides(sides, () => {
+        const hull = render(false);
+        if (hull === null) return null;
+        if (scene.push <= 0 && scene.turn === 0) return cropped(hull, hull, false);
+        // Twice, as a frame is lit by the lights its view saw the frame before: its flames'.
+        render(true);
+        const picture = render(true);
+        return picture === null ? null : cropped(picture, hull, true);
     });
-    return drawn === null ? null : cropped(drawn);
+}
+
+const allocation = new Allocation();
+
+/** Set `ship`'s throttles as its engines would be allocated to push and turn as `scene` asks. */
+function burn(ship: ShipView, scene: IconScene): void {
+    const layout = ship.currentStructure.engineLayout;
+    const throttles = new Float64Array(layout.count);
+    // Body frame: x along the nose, y to its left, torque anticlockwise.
+    const a = (scene.pushAngle * Math.PI) / 180;
+    const dx = Math.cos(a);
+    const dy = -Math.sin(a);
+    const force = scene.push * layout.maxThrustAlong(dx, dy);
+    const sense = scene.turn > 0 ? -1 : 1;
+    const torque = sense * Math.abs(scene.turn) * layout.maxTorque(sense);
+    layout.allocate(force * dx, force * dy, torque, throttles, allocation);
+    ship.throttles.length = throttles.length;
+    for (let i = 0; i < throttles.length; i++) ship.throttles[i] = throttles[i]!;
 }
 
 /** `drawn` made into a `size` pixel square icon as `frame` asks. */
-export function iconOf(drawn: HTMLCanvasElement, size: number, frame: IconFrame): HTMLCanvasElement {
+export function iconOf(drawn: IconDrawing, size: number, frame: IconFrame): HTMLCanvasElement {
     const out = canvasOf(size, size);
     const ctx = out.getContext("2d")!;
     if (frame.background !== "none") {
@@ -155,32 +201,42 @@ export function iconOf(drawn: HTMLCanvasElement, size: number, frame: IconFrame)
     const outline = frame.outline > 0 ? Math.max(1, frame.outline * size) : 0;
     const room = size * (1 - 2 * frame.padding) - 2 * outline;
     if (room <= 0) return out;
-    const fit = Math.min(room / drawn.width, room / drawn.height);
-    const w = Math.max(1, Math.round(drawn.width * fit));
-    const h = Math.max(1, Math.round(drawn.height * fit));
+    const { picture } = drawn;
+    const fit = Math.min(room / picture.width, room / picture.height);
+    const w = Math.max(1, Math.round(picture.width * fit));
+    const h = Math.max(1, Math.round(picture.height * fit));
     const x = Math.round((size - w) / 2);
     const y = Math.round((size - h) / 2);
-
-    const ship = canvasOf(size, size);
-    const shipCtx = ship.getContext("2d")!;
-    shipCtx.filter = `saturate(${frame.saturation}) contrast(${frame.contrast})`;
-    shipCtx.drawImage(shrunk(drawn, w, h), x, y, w, h);
+    const placed = (image: HTMLCanvasElement, filter = "none"): HTMLCanvasElement => {
+        const at = canvasOf(size, size);
+        const atCtx = at.getContext("2d")!;
+        atCtx.filter = filter;
+        atCtx.drawImage(shrunk(image, w, h), x, y, w, h);
+        return at;
+    };
+    const ship = placed(picture, `saturate(${frame.saturation}) contrast(${frame.contrast})`);
 
     if (outline > 0) {
-        const silhouette = canvasOf(size, size);
+        const silhouette = placed(drawn.hull);
         const sctx = silhouette.getContext("2d")!;
-        sctx.drawImage(ship, 0, 0);
         sctx.globalCompositeOperation = "source-in";
         sctx.fillStyle = frame.outlineColour;
         sctx.fillRect(0, 0, size, size);
         // The silhouette stamped all round, filling a disc of the outline's radius.
+        const ring = canvasOf(size, size);
+        const rctx = ring.getContext("2d")!;
         const steps = Math.max(16, Math.ceil(outline * 8));
         for (let r = outline; r > 0; r -= 1) {
             for (let k = 0; k < steps; k++) {
                 const a = (k / steps) * Math.PI * 2;
-                ctx.drawImage(silhouette, Math.cos(a) * r, Math.sin(a) * r);
+                rctx.drawImage(silhouette, Math.cos(a) * r, Math.sin(a) * r);
             }
         }
+        if (drawn.flames !== null) {
+            rctx.globalCompositeOperation = "destination-out";
+            rctx.drawImage(placed(drawn.flames), 0, 0);
+        }
+        ctx.drawImage(ring, 0, 0);
     }
     ctx.drawImage(ship, 0, 0);
     return out;
@@ -221,10 +277,14 @@ function canvasOf(width: number, height: number): HTMLCanvasElement {
     return out;
 }
 
-/** `drawn` cut down to the box round everything drawn on it: null if nothing was. */
-function cropped(drawn: HTMLCanvasElement): HTMLCanvasElement | null {
-    const { width, height } = drawn;
-    const { data } = drawn.getContext("2d")!.getImageData(0, 0, width, height);
+/**
+ * `picture` and `hull` cut down to the box round everything drawn on
+ * `picture`, with where `picture` is drawn and `hull` is not where there are
+ * `flames`: null if nothing was drawn.
+ */
+function cropped(picture: HTMLCanvasElement, hull: HTMLCanvasElement, flames: boolean): IconDrawing | null {
+    const { width, height } = picture;
+    const { data } = picture.getContext("2d")!.getImageData(0, 0, width, height);
     let minX = width;
     let minY = height;
     let maxX = -1;
@@ -239,9 +299,22 @@ function cropped(drawn: HTMLCanvasElement): HTMLCanvasElement | null {
         }
     }
     if (maxX < 0) return null;
-    const out = canvasOf(maxX - minX + 1, maxY - minY + 1);
-    out.getContext("2d")!.drawImage(drawn, -minX, -minY);
-    return out;
+    const cut = (from: HTMLCanvasElement): HTMLCanvasElement => {
+        const out = canvasOf(maxX - minX + 1, maxY - minY + 1);
+        out.getContext("2d")!.drawImage(from, -minX, -minY);
+        return out;
+    };
+    const out = { picture: cut(picture), hull: cut(hull) };
+    if (!flames) return { ...out, flames: null };
+    const mask = canvasOf(out.picture.width, out.picture.height);
+    const lit = out.picture.getContext("2d")!.getImageData(0, 0, mask.width, mask.height).data;
+    const cold = out.hull.getContext("2d")!.getImageData(0, 0, mask.width, mask.height).data;
+    const ctx = mask.getContext("2d")!;
+    const alpha = ctx.createImageData(mask.width, mask.height);
+    // Only where a flame is strong: its faint glow beside the hull keeps the outline there.
+    for (let i = 3; i < lit.length; i += 4) alpha.data[i] = Math.min(255, Math.max(0, (lit[i]! - cold[i]! - FLAME_FROM) * 4));
+    ctx.putImageData(alpha, 0, 0);
+    return { ...out, flames: mask };
 }
 
 /** `image` halved until the next halving would pass `width` by `height`: drawn small in one go, a big picture loses its thin lines. */
