@@ -15,9 +15,9 @@ const close = (spot: { x: number; y: number; angle: number } | null, x: number, 
 };
 
 describe("snapping onto the hull", () => {
-    it("puts an engine on by its mounting face, bell out", () => {
-        const engine: ModuleSpec = { kind: "engine", x: 0, y: 0, angle: 0, length: 1.5, width: 3 };
-        close(hullSpot([hull], engine, -7, 0.2, { reach: 10, within: 0.5 }), -4, 0, PI);
+    it("puts an engine on with its mounting face against the hull, bell out", () => {
+        const engine: ModuleSpec = { kind: "engine", x: 0.75, y: 0, angle: 0, length: 1.5, width: 3 };
+        close(hullSpot([hull], engine, -7, 0.2, { reach: 10, within: 0.5 }), -4.75, 0, PI);
     });
 
     it("puts a gun on by its back, barrel out, whichever way it came", () => {
@@ -28,12 +28,13 @@ describe("snapping onto the hull", () => {
 
     it("slides an engine along a face by its machinery, not its bell", () => {
         // Lying along the hull's top face, bell towards -x; its machinery is at its +x end.
-        const engine: ModuleSpec = { kind: "engine", x: 0, y: 3.3, angle: PI, length: 2.4, width: 1.6 };
+        const engine: ModuleSpec = { kind: "engine", x: -1.2, y: 3.3, angle: PI, length: 2.4, width: 1.6 };
         const spot = hullSpot([hull], engine, -4.4, 3.3, { reach: 1, within: 0.1, keepFacing: true });
         expect(spot).not.toBeNull();
-        // Out until its machinery's middle is at the end, -4, its bell well past it;
-        // measured by its whole side, bell and all, it stopped at -2.
-        expect(spot!.x).toBeCloseTo(-2.8, 6);
+        // Out until its machinery's middle is at the end, -4, its block's middle 1.2 m
+        // further and its bell well past it; measured by its whole side, bell and all,
+        // its block's middle stopped at -3.2.
+        expect(spot!.x).toBeCloseTo(-4, 6);
         expect(spot!.y).toBeCloseTo(3.3, 6);
     });
 
@@ -135,7 +136,7 @@ describe("snapping into a pocket", () => {
 describe("what the hull offers", () => {
     it("is never an engine's bell, which holds nothing on", () => {
         // Mounted on the hull's top face, bell up: its block from 2.5 to 4, the bell beyond.
-        const engine: ModuleSpec = { kind: "engine", x: 0, y: 2.5, angle: PI / 2, length: 1.5, width: 3 };
+        const engine: ModuleSpec = { kind: "engine", x: 0, y: 3.25, angle: PI / 2, length: 1.5, width: 3 };
         const box: ModuleSpec = { kind: "structure", x: 0, y: 0, length: 1, width: 1 };
         const spot = hullSpot([hull, engine], box, 2.1, 6.5, { reach: 10, within: 0.1 });
         expect(spot).not.toBeNull();
@@ -150,17 +151,17 @@ describe("a face partly blocked", () => {
         // fits only centred on the free stern face of a side block, not off its end.
         const corvette = [
             { kind: "tank", x: 4.25, y: 0, length: 4.5, width: 6, reinforcement: 1 },
-            { kind: "engine", x: -2, y: 0, length: 5, width: 6, angle: PI, nozzle: 0.8333, thick: true },
+            { kind: "engine", x: -4.5, y: 0, length: 5, width: 6, angle: PI, nozzle: 0.8333, thick: true },
             { kind: "structure", x: 4, y: 4.5, length: 4, width: 3, reinforcement: 1 },
             { kind: "structure", x: -4, y: 4.5, length: 4, width: 3, reinforcement: 1 },
-            { kind: "engine", x: 4, y: 6, length: 1, width: 3, angle: PI / 2, nozzle: 0.3333 },
-            { kind: "engine", x: -4, y: 6, length: 1, width: 3, angle: PI / 2, nozzle: 0.3333 },
-            { kind: "engine", x: 6, y: 4.5, length: 1, width: 3, angle: 0, reinforcement: 1.5, nozzle: 0.3333 },
+            { kind: "engine", x: 4, y: 6.5, length: 1, width: 3, angle: PI / 2, nozzle: 0.3333 },
+            { kind: "engine", x: -4, y: 6.5, length: 1, width: 3, angle: PI / 2, nozzle: 0.3333 },
+            { kind: "engine", x: 6.5, y: 4.5, length: 1, width: 3, angle: 0, reinforcement: 1.5, nozzle: 0.3333 },
             { kind: "structure", x: 4, y: -4.5, length: 4, width: 3, reinforcement: 1 },
             { kind: "structure", x: -4, y: -4.5, length: 4, width: 3, reinforcement: 1 },
-            { kind: "engine", x: 4, y: -6, length: 1, width: 3, angle: -PI / 2, nozzle: 0.3333 },
-            { kind: "engine", x: -4, y: -6, length: 1, width: 3, angle: -PI / 2, nozzle: 0.3333 },
-            { kind: "engine", x: 6, y: -4.5, length: 1, width: 3, angle: 0, reinforcement: 1.5, nozzle: 0.3333 },
+            { kind: "engine", x: 4, y: -6.5, length: 1, width: 3, angle: -PI / 2, nozzle: 0.3333 },
+            { kind: "engine", x: -4, y: -6.5, length: 1, width: 3, angle: -PI / 2, nozzle: 0.3333 },
+            { kind: "engine", x: 6.5, y: -4.5, length: 1, width: 3, angle: 0, reinforcement: 1.5, nozzle: 0.3333 },
             {
                 kind: "core",
                 x: 0,
@@ -185,7 +186,7 @@ describe("a face partly blocked", () => {
                 targeting: { facingWeight: 100, sightWeight: 50, fireRange: 1.3 },
             },
         ] as ModuleSpec[];
-        const engine: ModuleSpec = { kind: "engine", x: 0, y: 0, angle: PI, length: 1, width: 3 };
+        const engine: ModuleSpec = { kind: "engine", x: -0.5, y: 0, angle: PI, length: 1, width: 3 };
         const spot = hullSpot(corvette, engine, -12, 0, { reach: 47.5, within: 0.64, step: 1 });
         expect(spot).not.toBeNull();
         const placed = { ...engine, ...spot! };

@@ -29,8 +29,8 @@ export const PROSPECTOR: Blueprint = {
         ...SALVAGER.modules!.filter((m) => !("kind" in m && m.kind === "engine" && m.angle === math.PI)).map((m) =>
             "kind" in m && m.kind === "hold" ? { ...m, fill: 0.05 } : m,
         ),
-        { kind: "engine", x: -8.5, y: 3.5, angle: math.PI, length: 1, width: 1, nozzle: 0.5 },
-        { kind: "engine", x: -8.5, y: -3.5, angle: math.PI, length: 1, width: 1, nozzle: 0.5 },
+        { kind: "engine", x: -9, y: 3.5, angle: math.PI, length: 1, width: 1, nozzle: 0.5 },
+        { kind: "engine", x: -9, y: -3.5, angle: math.PI, length: 1, width: 1, nozzle: 0.5 },
         { kind: "pad", x: -10.75, y: 0, length: 4.5, width: 4, craft: DINKY.name, keep: 2 },
     ],
     hangar: { [DINKY.name]: DINKY },

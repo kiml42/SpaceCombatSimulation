@@ -8,7 +8,7 @@ import { newSkirmish, parseSkirmish, serialiseSkirmish } from "../scenarios/skir
 const adrift: Blueprint = {
     ...GUNSHIP,
     name: "Adrift",
-    modules: [...GUNSHIP.modules, { kind: "engine", x: 0, y: 200, length: 3, width: 3 }],
+    modules: [...GUNSHIP.modules, { kind: "engine", x: 1.5, y: 200, length: 3, width: 3 }],
 };
 const lone = (design: Blueprint): Fleet => ({
     name: design.name,

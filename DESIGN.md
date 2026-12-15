@@ -2449,14 +2449,11 @@ Mass from wall volume, capacity from interior area, strength from thickness and 
   and wound anticlockwise, so its position goes on meaning the middle its mass acts at; `length` and
   `width` stay filled in as the box the corners fit inside, derived rather than authored, and nothing
   that asks where the matter is may read them.
-- **A module's position is where it is attached, which is its middle for every kind but an engine.**
-  An engine is the one module with a side that means something: it is held on by the face it pushes
-  from and exhausts out of the other, and a layout only cares where that mounting face is. So an
-  engine's position is the middle of that face and the engine runs out from it along its own
-  facing, bell last — which is what makes an engine scalable by one number, since a longer one grows into its
-  exhaust rather than half into the hull it is bolted to. Everything geometric goes through
-  `moduleCentre`; the mounting face and the box's middle lie on the same line of action, so which of
-  them thrust is applied at makes no difference to the force or the torque.
+- **A module's position is the middle of its block, for every kind.** An engine's bell, like a gun's
+  barrel, reaches out past its block along its facing, and what it makes as a body is measured from
+  there (`bodySpec`). Everything geometric goes through `moduleCentre`. Files written before format 3
+  placed an engine by the middle of its mounting face, and are moved to its block's middle as they are
+  read.
 - **A module's mass acts where it sits within the module, not at its middle** (`massCentre`). A hull
   mount's block and an engine's block are heavier per metre than the barrel or the bells beyond them, so
   each module's stats say how far along its box its centre of mass lies (`massAlong`), and a ship's centre

@@ -219,7 +219,7 @@ export function handlesFor(spec: ModuleSpec, scale: number): Handle[] {
             y: mid.y + arm * s,
             along: 0,
             across: 0,
-            // What it turns about: an engine's mounting face, anything else's middle.
+            // What it turns about: the middle of its block.
             fromX: spec.x,
             fromY: spec.y,
         },
@@ -353,8 +353,7 @@ export function resizedTo(
     const along = side(handle.along, spec.length / 2, px, spec.length, centred.along);
     const across = side(handle.across, spec.width / 2, py, spec.width, centred.across);
 
-    // Where the new box's middle is, then where the position must be to put it
-    // there — an engine's position is its mounting face rather than its middle.
+    // Where the new box's middle is, then where the position must be to put it there.
     const centreX = mid.x + along.middle * c - across.middle * s;
     const centreY = mid.y + along.middle * s + across.middle * c;
     const offset = blockCentre({

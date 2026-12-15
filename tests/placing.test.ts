@@ -12,9 +12,10 @@ const drawn = (bp: Blueprint) => expandWithOrigins(bp).modules;
 describe("putting a new module on the ship", () => {
     it("puts a clicked engine behind the core, flame aft", () => {
         const doc = new EditorDocument(ship([core]));
-        const arrived = arrival(doc, { kind: "engine", x: 0, y: 0, angle: 0, length: 1.5, width: 3 })!;
+        const arrived = arrival(doc, { kind: "engine", x: 0.75, y: 0, angle: 0, length: 1.5, width: 3 })!;
         const engine = drawn(arriveOnHull(arrived, 0.1, 0.5)!).find((m) => m.kind === "engine")!;
-        expect(engine.x).toBeCloseTo(-1.5, 9);
+        // Its mounting face against the core's back at -1.5, its block's middle 0.75 further aft.
+        expect(engine.x).toBeCloseTo(-2.25, 9);
         expect(engine.y).toBeCloseTo(0, 9);
         expect(math.normalizeAngle(engine.angle! - PI)).toBeCloseTo(0, 9);
     });

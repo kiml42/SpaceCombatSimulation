@@ -1,5 +1,5 @@
 {
-    "formatVersion": 2,
+    "formatVersion": 3,
     "name": "Shaped Torpedo",
     "category": "Stock",
     "notes": "The KKV's frame with its armoured nose swapped for a shaped charge: its whole casing thrown dead ahead as one slug, for armour a spray would not get through. It flies the KKV's ram, its bow on its target, which is what aims the slug.",
@@ -26,7 +26,7 @@
                     "id": 9,
                     "kind": "engine",
                     "x": -0.05,
-                    "y": 0,
+                    "y": 0.05,
                     "angle": 90,
                     "length": 0.1,
                     "width": 0.2,
@@ -102,7 +102,7 @@
         {
             "id": 8,
             "kind": "engine",
-            "x": -0.10000000000000009,
+            "x": -0.45,
             "y": 0,
             "angle": 180,
             "length": 0.7,

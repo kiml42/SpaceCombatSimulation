@@ -1,5 +1,5 @@
 {
-  "formatVersion": 2,
+  "formatVersion": 3,
   "name": "Rail Gunship",
   "category": "Stock",
   "notes": "The Gunship with its bow gun a rail gun, a generator aft that charges a shot in about fourteen seconds, and batteries in its outriggers that let it fire faster for the first few. A broadside turret on each beam takes anything that gets inside it. It fights from far out, where its fast shot counts most, holding its bow on its target.",
@@ -67,7 +67,7 @@
         {
           "id": 15,
           "kind": "engine",
-          "x": 4,
+          "x": 2,
           "y": -0.25,
           "angle": 180,
           "length": 4,
@@ -84,7 +84,7 @@
           "id": 16,
           "kind": "engine",
           "x": 0,
-          "y": -1,
+          "y": -0.5,
           "angle": 90,
           "length": 1,
           "width": 5,
@@ -100,7 +100,7 @@
         {
           "id": 17,
           "kind": "engine",
-          "x": -1.5,
+          "x": -0.75,
           "y": 0,
           "angle": 0,
           "length": 1.5,

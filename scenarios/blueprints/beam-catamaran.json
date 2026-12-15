@@ -1,5 +1,5 @@
 {
-  "formatVersion": 2,
+  "formatVersion": 3,
   "name": "Beam Catamaran",
   "category": "Stock",
   "notes": "Two hulls and a footbridge. Each hull is a whole ship — core, gun, engines — and what joins them is four sections of thin structure, so the pair is held together by welds a fraction of the width of the ones inside either hull. Built to be cut in half: what the two halves then do is what tells you whether a piece with a core of its own is a ship or wreckage. Each hull carries a robot bay, a hold and a generator, enough between them to rebuild the other half, so each half of a cut Catamaran can grow back into the whole ship.",
@@ -22,7 +22,7 @@
           "id": 4,
           "kind": "engine",
           "x": 0,
-          "y": -1,
+          "y": -0.5,
           "angle": 90,
           "length": 1,
           "width": 3,
@@ -35,7 +35,7 @@
         {
           "id": 5,
           "kind": "engine",
-          "x": -1,
+          "x": -0.5,
           "y": 0,
           "angle": 0,
           "length": 1,
@@ -90,7 +90,7 @@
         {
           "id": 10,
           "kind": "engine",
-          "x": -9,
+          "x": -10,
           "y": 0,
           "angle": 180,
           "length": 2,
@@ -193,8 +193,8 @@
         {
           "id": 22,
           "kind": "engine",
-          "x": 0.26481792100000057,
-          "y": -0.1598514619999989,
+          "x": 0.484011163,
+          "y": -0.494447222,
           "angle": -56.771244699,
           "length": 0.8,
           "width": 1.8,

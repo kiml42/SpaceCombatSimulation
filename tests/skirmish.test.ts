@@ -128,7 +128,7 @@ describe("pricing work in progress", () => {
         const adrift: Blueprint = {
             ...GUNSHIP,
             name: "Adrift",
-            modules: [...GUNSHIP.modules, { kind: "engine", x: 0, y: 200, length: 3, width: 3 }],
+            modules: [...GUNSHIP.modules, { kind: "engine", x: 1.5, y: 200, length: 3, width: 3 }],
         };
         const fleet: Fleet = {
             name: "Building",
@@ -340,7 +340,7 @@ describe("the skirmish", () => {
         const adrift: Blueprint = {
             ...GUNSHIP,
             name: "Adrift",
-            modules: [...GUNSHIP.modules, { kind: "engine", x: 0, y: 200, length: 3, width: 3 }],
+            modules: [...GUNSHIP.modules, { kind: "engine", x: 1.5, y: 200, length: 3, width: 3 }],
         };
         const broken = lone("Broken", adrift);
         expect(fleetFault(broken)).toMatch(/Adrift: .*touches nothing/);

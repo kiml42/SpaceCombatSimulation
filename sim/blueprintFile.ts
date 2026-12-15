@@ -10,6 +10,7 @@ import {
 } from "./blueprint.js";
 import {
     BARREL_OUTER_CALIBRES,
+    boxAngle,
     countsOutlets,
     hullMountGeometry,
     isHullMount,
@@ -85,7 +86,7 @@ import { readLivery, liveryWarnings, writtenLivery } from "./livery.js";
  * (ROADMAP.md §12). Different quantities: this one says how to read the file,
  * that one says which design the file describes.
  */
-export const BLUEPRINT_FORMAT_VERSION = 2;
+export const BLUEPRINT_FORMAT_VERSION = 3;
 
 /**
  * Format 1 measured an engine or hull weapon's `length` over its bell or barrel
@@ -93,6 +94,13 @@ export const BLUEPRINT_FORMAT_VERSION = 2;
  * read, and converted to the same body — see `blockFromWhole`.
  */
 const WHOLE_LENGTH_FORMAT = 1;
+
+/**
+ * Formats 1 and 2 put an engine at the middle of the face it is mounted by,
+ * rather than the middle of its block. Still read, and moved to its middle —
+ * see `middleFromFace`.
+ */
+const ENGINE_FACE_FORMAT = 2;
 
 /** What format 1 assumed of an engine that did not say. */
 const WHOLE_LENGTH_NOZZLE_SHARE = 0.5;
@@ -264,6 +272,21 @@ function blockFromWhole(spec: ModuleSpec): void {
     spec.length = tidy(spec.length - barrel);
     spec.x = tidy(spec.x - cos(angle) * barrel * 0.5);
     spec.y = tidy(spec.y - sin(angle) * barrel * 0.5);
+}
+
+/**
+ * An engine at the middle of its mounting face, as formats 1 and 2 had it,
+ * moved to the middle of its block, by the arithmetic those formats found the
+ * middle by. Rounded to a nanometre, which clears the last-bit noise of a
+ * sine without moving anything a weld could tell; plus 0, so a middle on the
+ * axis is 0 rather than -0.
+ */
+function middleFromFace(spec: ModuleSpec): void {
+    if (spec.kind !== "engine") return;
+    const angle = boxAngle(spec);
+    const back = spec.length / 2;
+    spec.x = round((spec.x - cos(angle) * back) * 1e9) / 1e9 + 0;
+    spec.y = round((spec.y - sin(angle) * back) * 1e9) / 1e9 + 0;
 }
 
 function moduleShapeProblem(value: Record<string, unknown>, where: string): string | null {
@@ -479,8 +502,8 @@ export function blueprintFileProblem(value: unknown): string | null {
     if (!isObject(value)) return `a blueprint file must be an object, got ${JSON.stringify(value)}`;
 
     const version = value["formatVersion"];
-    if (version !== BLUEPRINT_FORMAT_VERSION && version !== WHOLE_LENGTH_FORMAT) {
-        return `formatVersion must be ${WHOLE_LENGTH_FORMAT} or ${BLUEPRINT_FORMAT_VERSION}, got ${JSON.stringify(version)}`;
+    if (version !== BLUEPRINT_FORMAT_VERSION && version !== ENGINE_FACE_FORMAT && version !== WHOLE_LENGTH_FORMAT) {
+        return `formatVersion must be ${WHOLE_LENGTH_FORMAT} to ${BLUEPRINT_FORMAT_VERSION}, got ${JSON.stringify(version)}`;
     }
 
     const name = value["name"];
@@ -518,10 +541,10 @@ export function blueprintFileProblem(value: unknown): string | null {
 /** Assemble a blueprint from a file whose shape has already been checked. */
 function toBlueprint(file: Record<string, unknown>): Blueprint {
     // Each file says its own format, a hangar's fighters included.
-    const whole = file["formatVersion"] === WHOLE_LENGTH_FORMAT;
+    const version = file["formatVersion"] as number;
     const blueprint: Blueprint = {
         name: file["name"] as string,
-        modules: toPlacements(file["modules"] as unknown[], whole),
+        modules: toPlacements(file["modules"] as unknown[], version),
     };
     if (typeof file["category"] === "string" && file["category"].trim() !== "") blueprint.category = file["category"].trim();
     if (file["notes"] !== undefined) blueprint.notes = file["notes"] as string;
@@ -548,7 +571,7 @@ function toBlueprint(file: Record<string, unknown>): Blueprint {
     if (rawAssemblies !== undefined) {
         const assemblies: Record<string, Assembly> = {};
         for (const [name, raw] of Object.entries(rawAssemblies)) {
-            const assembly: Assembly = { modules: toPlacements(raw["modules"] as unknown[], whole) };
+            const assembly: Assembly = { modules: toPlacements(raw["modules"] as unknown[], version) };
             if (raw["notes"] !== undefined) assembly.notes = raw["notes"] as string;
             const unreadAssembly = unreadOf(raw, ASSEMBLY_KEYS);
             if (unreadAssembly !== undefined) assembly.unread = unreadAssembly;
@@ -561,7 +584,7 @@ function toBlueprint(file: Record<string, unknown>): Blueprint {
     return settleIds(blueprint);
 }
 
-function toPlacements(raws: unknown[], whole: boolean): Placement[] {
+function toPlacements(raws: unknown[], version: number): Placement[] {
     return raws.map((value) => {
         const raw = currentRail(value as Record<string, unknown>);
         // Assigned conditionally rather than written as `angle: raw.angle`,
@@ -645,7 +668,8 @@ function toPlacements(raws: unknown[], whole: boolean): Placement[] {
         if (raw["targeting"] !== undefined) spec.targeting = { ...(raw["targeting"] as Partial<Targeting>) };
         if (raw["notes"] !== undefined) spec.notes = raw["notes"] as string;
         const legacy = legacyBarrel(spec, raw);
-        if (whole) blockFromWhole(spec);
+        if (version === WHOLE_LENGTH_FORMAT) blockFromWhole(spec);
+        if (version <= ENGINE_FACE_FORMAT) middleFromFace(spec);
         const unread = unreadOf(raw, legacy ? [...reads, "nozzle"] : reads);
         if (unread !== undefined) spec.unread = unread;
         if (read("vertices")) {

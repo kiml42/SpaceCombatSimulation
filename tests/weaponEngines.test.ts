@@ -35,7 +35,7 @@ const DT = 1 / 60;
 function tug(weapon: boolean): Blueprint {
     const engine: ModuleSpec = {
         kind: "engine",
-        x: -5,
+        x: -6,
         y: 0,
         angle: Math.PI,
         length: 2,
@@ -55,7 +55,7 @@ function tug(weapon: boolean): Blueprint {
             { kind: "core", x: 0, y: 0, angle: 0, length: 10, width: 6 },
             // Something to push the other way with, so the hull is not obliged to
             // fire the weapon engine merely to hold station.
-            { kind: "engine", x: 5, y: 0, angle: 0, length: 2, width: 4 },
+            { kind: "engine", x: 6, y: 0, angle: 0, length: 2, width: 4 },
         ],
     };
 }
@@ -76,7 +76,7 @@ const TARGET: Blueprint = {
         // plume — an engine's position is the face it pushes from and its body
         // runs out from there, bell last, so this one lies beyond the core rather than in
         // front of it.
-        { kind: "engine", x: -3, y: 0, angle: Math.PI, length: 2, width: 4 },
+        { kind: "engine", x: -4, y: 0, angle: Math.PI, length: 2, width: 4 },
     ],
 };
 
@@ -243,7 +243,7 @@ describe("the flag itself", () => {
         // said so.
         const gun: ModuleSpec = { kind: "turret", x: 0, y: 0, length: 4, width: 3, weapon: true };
         expect(moduleProblem(gun)).toBeNull();
-        expect(moduleProblem({ kind: "engine", angle: Math.PI, x: 0, y: 0, length: 2, width: 2, weapon: true })).toBeNull();
+        expect(moduleProblem({ kind: "engine", angle: Math.PI, x: -1, y: 0, length: 2, width: 2, weapon: true })).toBeNull();
 
         const saved = serialiseBlueprint({ name: "Dormant", modules: [gun] });
         expect((saved["modules"] as Record<string, unknown>[])[0]!["weapon"]).toBeUndefined();

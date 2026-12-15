@@ -462,7 +462,7 @@ describe("mutation", () => {
             name: "Tug",
             modules: [
                 { kind: "core", x: 0, y: 0, angle: 0, length: 10, width: 4 },
-                { kind: "engine", x: -5, y: 0, angle: Math.PI, length: 4, width: 4, nozzle: 0.7 },
+                { kind: "engine", x: -7, y: 0, angle: Math.PI, length: 4, width: 4, nozzle: 0.7 },
             ],
         };
         let refits = 0;
@@ -691,7 +691,7 @@ describe("mutation", () => {
             name: "Seated",
             modules: [
                 { kind: "core", x: 0, y: 0, length: 4, width: 4 },
-                { kind: "engine", x: -2, y: 0, angle: Math.PI, length: 2, width: 1 },
+                { kind: "engine", x: -3, y: 0, angle: Math.PI, length: 2, width: 1 },
             ],
         };
         expect(blueprintProblem(fixture)).toBeNull();

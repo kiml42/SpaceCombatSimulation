@@ -1,5 +1,5 @@
 {
-  "formatVersion": 2,
+  "formatVersion": 3,
   "name": "Beam Carrier",
   "category": "Stock",
   "notes": "A carrier for beam fighters: eight pads, each with a battery to recharge what lands on it, and a tender docked port to port amidships that casts off to scavenge fuel with its claw.",
@@ -17,7 +17,7 @@
   },
   "hangar": {
     "Dinky Beam": {
-      "formatVersion": 2,
+      "formatVersion": 3,
       "name": "Dinky Beam",
       "notes": "A fighter. It cannot hope to destroy anything much larger than itself, so it puts engines above the guns everything else shoots at first: a capital it strands is a capital out of the battle, which is the most a craft this size can do to one.",
       "fighter": true,
@@ -50,8 +50,8 @@
             {
               "id": 8,
               "kind": "engine",
-              "x": 0.04999999999999999,
-              "y": -0.04999999999999998,
+              "x": 0.05,
+              "y": -0.15,
               "angle": -90,
               "length": 0.2,
               "width": 0.5,
@@ -60,8 +60,8 @@
             {
               "id": 9,
               "kind": "engine",
-              "x": -2.15,
-              "y": -0.05000000000000002,
+              "x": -2.35,
+              "y": -0.05,
               "angle": -180,
               "length": 0.4,
               "width": 0.2,
@@ -72,7 +72,7 @@
               "id": 10,
               "kind": "engine",
               "x": -2.35,
-              "y": -0.15,
+              "y": -0.2125,
               "angle": -90,
               "length": 0.125,
               "width": 0.4,
@@ -102,7 +102,7 @@
         {
           "id": 3,
           "kind": "engine",
-          "x": -0.4,
+          "x": -0.65,
           "y": 0,
           "angle": 180,
           "length": 0.5,
@@ -173,8 +173,8 @@
         {
           "id": 18,
           "kind": "engine",
-          "x": -0.9999999999999999,
-          "y": 1.5,
+          "x": -1,
+          "y": 2.25,
           "angle": 90,
           "length": 1.5,
           "width": 3,
@@ -212,7 +212,7 @@
           "id": 21,
           "kind": "engine",
           "x": 0,
-          "y": 0,
+          "y": 2,
           "angle": 90,
           "length": 4,
           "width": 3,
@@ -226,7 +226,7 @@
         {
           "id": 22,
           "kind": "engine",
-          "x": -1.5,
+          "x": -3.5,
           "y": 0,
           "angle": 180,
           "length": 4,
@@ -256,7 +256,7 @@
           "id": 25,
           "kind": "engine",
           "x": 0,
-          "y": 0,
+          "y": 0.25,
           "angle": 90,
           "length": 0.5,
           "width": 3,
@@ -290,7 +290,7 @@
         {
           "id": 29,
           "kind": "engine",
-          "x": -8.5,
+          "x": -9,
           "y": -2.75,
           "angle": -180,
           "length": 1,
@@ -300,7 +300,7 @@
         {
           "id": 30,
           "kind": "engine",
-          "x": 8,
+          "x": 8.75,
           "y": -2.75,
           "angle": 0,
           "length": 1.5,

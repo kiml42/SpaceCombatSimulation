@@ -1127,8 +1127,8 @@ describe("refitModule", () => {
     it("keeps the facing, so an engine made from a gun has its bell where the barrels were", () => {
         const engine = refitModule(turret, "engine");
         expect(engine.angle).toBe(0);
-        // Bolted on by the inboard face, since its position is that face.
-        expect(engine.x).toBe(4);
+        // At the middle of its block, as the gun was.
+        expect(engine.x).toBe(6);
         expect(refitModule(engine, "hullBeam")).toMatchObject({ x: 6, y: 2, angle: 0 });
     });
 

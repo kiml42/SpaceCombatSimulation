@@ -54,7 +54,7 @@ describe("placing an assembly", () => {
 
     it("reflects a mirrored copy across the instance frame’s own axis", () => {
         const bp = ship({
-            assemblies: { pod: { modules: [{ kind: "engine", x: 3, y: 4, angle: math.HALF_PI, length: 2, width: 2 }] } },
+            assemblies: { pod: { modules: [{ kind: "structure", x: 3, y: 4, angle: math.HALF_PI, length: 2, width: 2 }] } },
             modules: [hull, { use: "pod", x: 0, y: 0, mirror: true }],
         });
         const [, pod] = expandBlueprint(bp);
@@ -87,7 +87,7 @@ describe("mirroring, and the two ways floating point spoils it", () => {
         // -1.2e-16 where `sin(PI)` is +1.2e-16. Left alone, a reflected aft
         // engine would compile a hair differently from its unreflected twin.
         const bp = ship({
-            assemblies: { aft: { modules: [{ kind: "engine", x: 0, y: 0, angle: math.PI, length: 2, width: 2 }] } },
+            assemblies: { aft: { modules: [{ kind: "engine", x: -1, y: 0, angle: math.PI, length: 2, width: 2 }] } },
             modules: [hull, { use: "aft", x: 11, y: 2 }, { use: "aft", x: 11, y: -2, mirror: true }],
         });
         const [, port, starboard] = expandBlueprint(bp);
@@ -100,7 +100,7 @@ describe("mirroring, and the two ways floating point spoils it", () => {
         // checksum taken over raw doubles — so it would surface as a golden test
         // failing for no reason anybody could see in the ship.
         const bp = ship({
-            assemblies: { fwd: { modules: [{ kind: "engine", x: 0, y: 0, angle: 0, length: 2, width: 2 }] } },
+            assemblies: { fwd: { modules: [{ kind: "engine", x: 1, y: 0, angle: 0, length: 2, width: 2 }] } },
             modules: [hull, { use: "fwd", x: -11, y: 2 }, { use: "fwd", x: -11, y: -2, mirror: true }],
         });
         const [, , starboard] = expandBlueprint(bp);
@@ -134,7 +134,7 @@ describe("nesting", () => {
         // an inner assembly and the facings within that.
         const bp = ship({
             assemblies: {
-                boss: { modules: [{ kind: "engine", x: 0, y: 1, angle: math.HALF_PI, length: 2, width: 2 }] },
+                boss: { modules: [{ kind: "structure", x: 0, y: 1, angle: math.HALF_PI, length: 2, width: 2 }] },
                 wing: { modules: [{ use: "boss", x: 0, y: 4 }] },
             },
             modules: [hull, { use: "wing", x: 0, y: 0 }, { use: "wing", x: 0, y: 0, mirror: true }],
@@ -147,7 +147,7 @@ describe("nesting", () => {
     it("mirroring twice is not mirroring at all", () => {
         const bp = ship({
             assemblies: {
-                boss: { modules: [{ kind: "engine", x: 0, y: 1, angle: math.HALF_PI, length: 2, width: 2 }] },
+                boss: { modules: [{ kind: "structure", x: 0, y: 1, angle: math.HALF_PI, length: 2, width: 2 }] },
                 wing: { modules: [{ use: "boss", x: 0, y: 4, mirror: true }] },
             },
             modules: [hull, { use: "wing", x: 0, y: 0, mirror: true }],
