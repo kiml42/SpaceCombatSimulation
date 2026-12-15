@@ -88,7 +88,7 @@ export interface IconDrawing {
     readonly hull: HTMLCanvasElement;
     /** Where its flames and their glow are drawn outside its hull, as alpha: no outline is drawn there, so none crosses a nozzle's mouth. */
     readonly flames: HTMLCanvasElement | null;
-    /** The box round what is drawn of it with its engines cold, px on `picture`: what an icon is fitted and centred on, so a flame may run out of the frame. */
+    /** The box round what is drawn of it with its engines cold and no markers, px on `picture`: what an icon is fitted and centred on, so neither flames nor markers move it. */
     readonly framed: Box;
 }
 
@@ -127,15 +127,15 @@ export function drawIconScene(entrant: Blueprint | Fleet, scene: IconScene): Ico
     // Room round it for a ring, which sits a few pixels outside its hull.
     const eye = { x: (shot.minX + shot.maxX) / 2, y: (shot.minY + shot.maxY) / 2, scale: (size * 0.85) / across };
     const sides = scene.side === "own" ? sidesOf([picture.livery]) : STOCK;
-    const render = (burning: boolean, px: number): HTMLCanvasElement | null => {
+    const render = (burning: boolean, px: number, marked = true): HTMLCanvasElement | null => {
         for (let i = 0; i < shot.shipCount; i++) {
             const ship = shot.ships[i]!;
             if (burning) burn(ship, scene);
             else ship.throttles.fill(0);
         }
-        markers.grid = scene.grid;
-        markers.icons = scene.arrowhead !== "off";
-        markers.names = scene.names;
+        markers.grid = marked && scene.grid;
+        markers.icons = marked && scene.arrowhead !== "off";
+        markers.names = marked && scene.names;
         try {
             const ctx = pixi.begin(shot, eye, px, px, scene.light);
             if (ctx === null) return null;
@@ -146,16 +146,16 @@ export function drawIconScene(entrant: Blueprint | Fleet, scene: IconScene): Ico
                 px,
                 px,
                 undefined,
-                scene.arcs,
+                marked ? scene.arcs : "none",
                 false,
                 -1,
-                scene.ring ? ringed : [],
+                marked && scene.ring ? ringed : [],
                 null,
                 true,
                 scene.light,
                 ALL_PARTS,
                 "off",
-                scene.arrowhead === "solid",
+                marked && scene.arrowhead === "solid",
             );
             pixi.end();
             // Copied straight after rendering, while the drawing buffer still holds the frame.
@@ -169,13 +169,17 @@ export function drawIconScene(entrant: Blueprint | Fleet, scene: IconScene): Ico
         }
     };
     const burning = scene.push > 0 || scene.turn !== 0;
-    const once = (px: number): { picture: HTMLCanvasElement; hull: HTMLCanvasElement } | null => {
+    const marked = scene.grid || scene.arrowhead !== "off" || scene.names || scene.ring || scene.arcs !== "none";
+    const once = (px: number): { picture: HTMLCanvasElement; hull: HTMLCanvasElement; bare: HTMLCanvasElement } | null => {
+        // The ship alone, engines cold and no markers: what it is framed on.
+        const bare = marked ? render(false, px, false) : null;
         const hull = render(false, px);
-        if (hull === null || !burning) return hull === null ? null : { picture: hull, hull };
+        if (hull === null) return null;
+        if (!burning) return { picture: hull, hull, bare: bare ?? hull };
         // Twice, as a frame is lit by the lights its view saw the frame before: its flames'.
         render(true, px);
         const picture = render(true, px);
-        return picture === null ? null : { picture, hull };
+        return picture === null ? null : { picture, hull, bare: bare ?? hull };
     };
     return withSides(sides, () => {
         // On a canvas grown at the same scale until nothing reaches its edge, so a
@@ -186,7 +190,7 @@ export function drawIconScene(entrant: Blueprint | Fleet, scene: IconScene): Ico
             px *= 2;
             drawn = once(px);
         }
-        return drawn === null ? null : cropped(drawn.picture, drawn.hull, burning);
+        return drawn === null ? null : cropped(drawn, burning);
     });
 }
 
@@ -404,9 +408,12 @@ function canvasOf(width: number, height: number): HTMLCanvasElement {
 /**
  * `picture` and `hull` cut down to the box round everything drawn on
  * `picture`, with where `picture` is drawn and `hull` is not where there are
- * `flames`: null if nothing was drawn.
+ * `flames`, and the box round `bare` to frame it on: null if nothing was drawn.
  */
-function cropped(picture: HTMLCanvasElement, hull: HTMLCanvasElement, flames: boolean): IconDrawing | null {
+function cropped(
+    { picture, hull, bare }: { picture: HTMLCanvasElement; hull: HTMLCanvasElement; bare: HTMLCanvasElement },
+    flames: boolean,
+): IconDrawing | null {
     const all = boxOf(picture);
     if (all === null) return null;
     const cut = (from: HTMLCanvasElement): HTMLCanvasElement => {
@@ -415,7 +422,7 @@ function cropped(picture: HTMLCanvasElement, hull: HTMLCanvasElement, flames: bo
         return out;
     };
     const out = { picture: cut(picture), hull: cut(hull) };
-    const cold = boxOf(out.hull) ?? { x: 0, y: 0, w: all.w, h: all.h };
+    const cold = boxOf(bare === hull ? out.hull : cut(bare)) ?? { x: 0, y: 0, w: all.w, h: all.h };
     if (!flames) return { ...out, flames: null, framed: cold };
     const mask = canvasOf(all.w, all.h);
     const lit = out.picture.getContext("2d")!.getImageData(0, 0, mask.width, mask.height).data;
