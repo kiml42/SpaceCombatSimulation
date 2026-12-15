@@ -12,6 +12,8 @@ export interface KeptIcon {
     readonly pushAngle: number;
     readonly push: number;
     readonly turn: number;
+    readonly aimGuns: boolean;
+    readonly aimAngle: number;
     readonly light: string;
     readonly detail: number;
     readonly grid: boolean;

@@ -31,6 +31,8 @@ export interface IconScene {
     readonly push: number;
     /** How hard it is turning, as a share of the most it can: clockwise above 0, anticlockwise below. */
     readonly turn: number;
+    /** Which way its guns point, degrees clockwise from its nose, each as near as its arc lets it; at rest where null. */
+    readonly aim: number | null;
     readonly light: Light;
     /** Pixels across the square it is drawn in before it is cropped: smaller draws thicker lines and blockier parts. */
     readonly detail: number;
@@ -107,6 +109,7 @@ export function drawIconScene(entrant: Blueprint | Fleet, scene: IconScene): Ico
     for (let i = 0; i < shot.shipCount; i++) {
         const ship = shot.ships[i]!;
         ship.body = i + 1;
+        if (scene.aim !== null) aimGuns(ship, (-scene.aim * Math.PI) / 180);
         ship.serial = i + 1;
         // Fighters riding a carrier are part of it, not ships to ring.
         if (!ship.currentStructure.fighter || shot.shipCount === 1) ringed.push(ship.body);
@@ -167,6 +170,34 @@ export function drawIconScene(entrant: Blueprint | Fleet, scene: IconScene): Ico
         const picture = render(true);
         return picture === null ? null : cropped(picture, hull, true);
     });
+}
+
+/** Point each of `ship`'s turrets along `bearing`, body frame, or the end of its arc nearer it. */
+function aimGuns(ship: ShipView, bearing: number): void {
+    const turrets = ship.currentStructure.turrets;
+    const aim = ship.turretAim;
+    for (let t = 0; t < turrets.length; t++) {
+        const { restBearing = 0, leftArc = Math.PI, rightArc = Math.PI } = turrets[t]!.mount;
+        const world = ship.angle + withinArc(bearing, restBearing, leftArc, rightArc);
+        ship.turretBearings[t] = world;
+        if (aim !== undefined) aim[t] = world;
+    }
+}
+
+/** `bearing` held to the arc from `right` clockwise of `rest` to `left` anticlockwise of it, as the turrets hold their own. */
+function withinArc(bearing: number, rest: number, left: number, right: number): number {
+    if (left + right >= 2 * Math.PI) return bearing;
+    const offset = wrapped(bearing - rest);
+    // Either way round, as an arc may reach past half a circle on one side.
+    if ((offset >= -right && offset <= left) || offset - 2 * Math.PI >= -right || offset + 2 * Math.PI <= left) return bearing;
+    const toLeft = Math.abs(wrapped(bearing - (rest + left)));
+    const toRight = Math.abs(wrapped(bearing - (rest - right)));
+    return toLeft < toRight ? rest + left : rest - right;
+}
+
+/** `angle` brought into -π to π. */
+function wrapped(angle: number): number {
+    return angle - 2 * Math.PI * Math.round(angle / (2 * Math.PI));
 }
 
 const allocation = new Allocation();

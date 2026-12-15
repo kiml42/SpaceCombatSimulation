@@ -9,6 +9,8 @@ const DEFAULTS: KeptIcon = {
     pushAngle: 0,
     push: 0,
     turn: 0,
+    aimGuns: false,
+    aimAngle: 0,
     light: "builder",
     detail: 256,
     grid: false,

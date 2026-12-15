@@ -66,6 +66,8 @@ const DEFAULTS: KeptIcon = {
     pushAngle: 0,
     push: 0,
     turn: 0,
+    aimGuns: false,
+    aimAngle: 0,
     light: "builder",
     detail: 256,
     grid: false,
@@ -289,6 +291,7 @@ export function IconPage() {
         pushAngle: settings.pushAngle,
         push: settings.push,
         turn: settings.turn,
+        aim: settings.aimGuns ? settings.aimAngle : null,
         light,
         detail: settings.detail,
         grid: settings.grid,
@@ -408,6 +411,20 @@ export function IconPage() {
                     unit="%"
                     onChange={(value) => set("turn", value / 100)}
                 />
+                <Toggle label="Point guns" value={settings.aimGuns} onChange={(value) => set("aimGuns", value)} />
+                {settings.aimGuns && (
+                    <SliderField
+                        id="icon-aim"
+                        label="Guns towards"
+                        title="Which way every gun points: 0° ahead, 90° to its right, 180° astern; a gun that cannot turn that far stops at the end of its arc"
+                        value={settings.aimAngle}
+                        min={-180}
+                        max={180}
+                        step={1}
+                        unit="°"
+                        onChange={(value) => set("aimAngle", value)}
+                    />
+                )}
                 <Choice
                     label="Light"
                     value={settings.light}
