@@ -384,6 +384,12 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
         step: 0.25,
     },
     {
+        field: "claimSpacing",
+        label: "keeps from friends on a source",
+        hint: "How many of each one’s widths apart it keeps from friends working the same rock or wreck, which sets how many fit round it: it passes over one friends already fill. 0 minds no friend",
+        step: 1,
+    },
+    {
         field: "refuelBelow",
         label: "refuels below",
         hint: "The share of a full load of fuel at or below which it goes to a friend to be refuelled: a fighter to a pad it fits on, anything else with a port to a port, a ship with a claw too, which docks only this low and otherwise scavenges. 0 never goes",
@@ -873,6 +879,9 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                         shown: (v, ship) => (v.approach.scavengeFuelBelow > 0 || v.approach.scavengeMetalBelow > 0) && has(ship, clawed),
                     }),
                     entry("approach", "rockWeight", {
+                        shown: (v, ship) => (v.approach.scavengeFuelBelow > 0 || v.approach.scavengeMetalBelow > 0) && has(ship, clawed),
+                    }),
+                    entry("approach", "claimSpacing", {
                         shown: (v, ship) => (v.approach.scavengeFuelBelow > 0 || v.approach.scavengeMetalBelow > 0) && has(ship, clawed),
                     }),
                     entry("approach", "clawSpeed", {

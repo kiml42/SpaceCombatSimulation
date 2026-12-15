@@ -494,6 +494,12 @@ export interface Approach {
      */
     readonly rockWeight: number;
     /**
+     * How far apart, in each one's widths, friends working one source are to
+     * keep: what sets how many fit round it, on the ring their middles sit on.
+     * It passes over one friends already fill. Zero minds no friend's claim.
+     */
+    readonly claimSpacing: number;
+    /**
      * The fastest it closes on what it means to take hold of with a claw, m/s:
      * slower than it closes on an enemy, since it has to come in jaws first and
      * steer round rocks on the way with what thrust it has to spare.
@@ -727,6 +733,7 @@ export const DEFAULT_DOCTRINE: Doctrine = {
         fuelPerMetal: 1,
         scavengeDanger: 1,
         rockWeight: 1,
+        claimSpacing: 4,
         clawSpeed: 15,
         tripWeight: 10,
         refuelBelow: 0.25,
@@ -994,6 +1001,7 @@ export const APPROACH_FIELDS: readonly (keyof Approach)[] = [
     "tangentialMax",
     "evasionHold",
     "rockWeight",
+    "claimSpacing",
     "clawSpeed",
     "tripWeight",
     "rockMargin",
@@ -1038,6 +1046,7 @@ export const NON_NEGATIVE_FIELDS: readonly string[] = [
     "tangentialMax",
     "fuelPerMetal",
     "rockWeight",
+    "claimSpacing",
     "tripWeight",
     "ramMass",
     "sortieRange",

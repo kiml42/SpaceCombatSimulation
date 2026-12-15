@@ -45,7 +45,7 @@ const shown = (field: string, on: DoctrineContext | null): boolean => {
     return row.shown?.(values, on) ?? true;
 };
 
-const SCAVENGING = ["scavengeFuelBelow", "scavengeDanger", "rockWeight", "clawSpeed", "tripWeight"];
+const SCAVENGING = ["scavengeFuelBelow", "scavengeDanger", "rockWeight", "claimSpacing", "clawSpeed", "tripWeight"];
 const MINING = ["scavengeMetalBelow", "fuelPerMetal"];
 const LANDING = ["rearmBelow", "repairBelow", "rechargeBelow"];
 const RESERVES = ["fuelReserve", "metalReserve", "chargeReserve"];
