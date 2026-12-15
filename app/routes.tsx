@@ -7,6 +7,7 @@ import { FleetPage } from "./routes/fleet/FleetPage";
 import { ShipRoute } from "./routes/ship/ShipPage";
 import { SkirmishRoute } from "./routes/skirmish/SkirmishPage";
 import { Home } from "./routes/home/Home";
+import { IconPage } from "./routes/icon/IconPage";
 import { LibraryPage } from "./routes/library/LibraryPage";
 import { NotFound } from "./routes/NotFound";
 import { RouteError } from "./routes/RouteError";
@@ -37,6 +38,7 @@ export const ROUTES: RouteObject[] = [
             { path: "evolution", element: <EvolutionPage /> },
             { path: "library", element: <LibraryPage /> },
             { path: "effects", element: <EffectsPage /> },
+            { path: "icon", element: <IconPage /> },
             { path: "*", element: <NotFound /> },
         ],
     },

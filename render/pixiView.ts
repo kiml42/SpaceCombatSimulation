@@ -5,7 +5,7 @@ import type { Camera } from "./camera.js";
 import { HullLayer } from "./hullLayer.js";
 import type { Light } from "./light.js";
 import { PixiCanvas } from "./pixiCanvas.js";
-import { cleanPicture, seenLights, seenRounded } from "./canvas2d.js";
+import { cleanPicture, markers, seenLights, seenRounded } from "./canvas2d.js";
 import { LightBuffer, type LightsWanted } from "./lightBuffer.js";
 import { LitBevels } from "./litBevels.js";
 import { LitRounded } from "./litRounded.js";
@@ -35,7 +35,8 @@ export interface PixiView {
     dispose(): void;
 }
 
-export function pixiView(canvas: HTMLCanvasElement): PixiView {
+/** `clear` leaves what is not drawn on transparent rather than filling it with the battle's background. */
+export function pixiView(canvas: HTMLCanvasElement, clear = false): PixiView {
     let renderer: Renderer | null = null;
     let failed = false;
     let disposed = false;
@@ -66,6 +67,7 @@ export function pixiView(canvas: HTMLCanvasElement): PixiView {
         // Pixi's own Canvas2D where WebGL is missing, which does without filters and so lighting.
         preference: ["webgl", "canvas"],
         background: BACKGROUND,
+        backgroundAlpha: clear ? 0 : 1,
         antialias: !drawnInSoftware(),
         width: canvas.width,
         height: canvas.height,
@@ -139,7 +141,7 @@ export function pixiView(canvas: HTMLCanvasElement): PixiView {
             backdrop.clear();
             segments.clear();
             // Markers for the player, not the battle: left out of a picture of it alone.
-            if (!cleanPicture.on) {
+            if (!cleanPicture.on && markers.grid) {
                 gridSegments(segments, camera, widthPx, heightPx);
                 stroke(GRID);
                 segments.clear();

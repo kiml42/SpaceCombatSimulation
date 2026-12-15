@@ -1,0 +1,493 @@
+import { styled } from "@linaria/react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { Arcs } from "~/render/canvas2d";
+import type { Blueprint, Fleet } from "~/sim/index";
+import { BUILDER_LIGHT, DEFAULT_LIGHT, type Light } from "~/render/light";
+import { LIGHTS } from "~/scenarios/lights";
+import {
+    drawIconScene,
+    icoOf,
+    iconOf,
+    iconRendererStarted,
+    pngOf,
+    type IconArrowhead,
+    type IconBackground,
+    type IconFrame,
+    type IconScene,
+    type IconSide,
+} from "~/host/iconPicture";
+import { useLibrary } from "~/features/storage/useLibrary";
+import { useStorage } from "~/features/storage/StorageContext";
+import { Button } from "~/ui/buttons/Button";
+import { SliderField } from "~/ui/fields/SliderField";
+import { keepIcon, keptIcon, type KeptIcon } from "./keptIcon";
+
+const LIGHT_CHOICES: readonly (readonly [string, Light])[] = [
+    ["builder", BUILDER_LIGHT],
+    ["battle default", DEFAULT_LIGHT],
+    ...Object.entries(LIGHTS),
+];
+const SIDES: readonly (readonly [IconSide, string])[] = [
+    ["own", "Its own livery"],
+    ["0", "Blue"],
+    ["1", "Red"],
+    ["2", "Green"],
+    ["3", "Magenta"],
+    ["grey", "Grey"],
+];
+const ARROWHEADS: readonly (readonly [IconArrowhead, string])[] = [
+    ["off", "Off"],
+    ["faded", "As in battle"],
+    ["solid", "Solid"],
+];
+const ARCS: readonly (readonly [Arcs, string])[] = [
+    ["none", "Off"],
+    ["firing", "Firing"],
+    ["trigger", "Trigger"],
+];
+const BACKGROUNDS: readonly (readonly [IconBackground, string])[] = [
+    ["none", "None"],
+    ["square", "Square"],
+    ["rounded", "Rounded square"],
+    ["circle", "Circle"],
+];
+const DETAILS = [32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024];
+/** The sizes shown and offered, px: a browser tab's, a bookmark's, a phone's home screen's and an app's. */
+const SIZES = [16, 32, 48, 64, 128, 180, 192, 512];
+/** What a favicon.ico holds. */
+const ICO_SIZES = [16, 32, 48];
+/** How big the large preview is shown, CSS px. */
+const PREVIEW_PX = 256;
+
+const DEFAULTS: KeptIcon = {
+    entrant: "",
+    facing: 0,
+    side: "0",
+    throttle: 0,
+    light: "builder",
+    detail: 256,
+    grid: false,
+    arrowhead: "off",
+    names: false,
+    ring: false,
+    arcs: "none",
+    padding: 0.04,
+    outline: 0.03,
+    outlineColour: "#000000",
+    background: "none",
+    backgroundColour: "#0b0f16",
+    saturation: 1,
+    contrast: 1,
+};
+
+const Main = styled.main`
+    display: flex;
+    min-height: 0;
+`;
+
+const Settings = styled.form`
+    flex: 0 0 22rem;
+    overflow: auto;
+    padding: 0.6rem 0.9rem;
+    border-right: 1px solid var(--colour-border);
+
+    h2 {
+        margin: 1rem 0 0.2rem;
+        color: var(--colour-heading);
+        font-size: inherit;
+    }
+
+    h2:first-child {
+        margin-top: 0;
+    }
+`;
+
+const Row = styled.label`
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
+    margin-top: 0.3rem;
+    color: var(--colour-muted);
+
+    > span {
+        flex: 0 0 6.5rem;
+    }
+
+    > select {
+        flex: 1;
+        min-width: 0;
+    }
+`;
+
+const Previews = styled.div`
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+    padding: 1rem;
+    overflow: auto;
+`;
+
+/** Icons shown on a light and a dark strip, as tab bars come in both. */
+const Strip = styled.div`
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    align-items: flex-end;
+    padding: 0.8rem;
+    border-radius: 6px;
+
+    &[data-light="true"] {
+        background: #e8ebef;
+        color: #333;
+    }
+
+    &[data-light="false"] {
+        background: #202733;
+    }
+
+    figure {
+        display: flex;
+        flex-direction: column;
+        gap: 0.3rem;
+        align-items: center;
+        margin: 0;
+    }
+`;
+
+const Large = styled.canvas`
+    width: ${PREVIEW_PX}px;
+    height: ${PREVIEW_PX}px;
+    background: repeating-conic-gradient(#2a3140 0 25%, #1c222c 0 50%) 0 0 / 16px 16px;
+`;
+
+const Actions = styled.div`
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+`;
+
+/** `icon` copied onto a canvas of its own, shown `shownPx` across. */
+function Shown({
+    icon,
+    shownPx,
+    as: As = "canvas",
+    label,
+}: {
+    icon: HTMLCanvasElement | undefined;
+    shownPx: number;
+    as?: "canvas" | typeof Large;
+    label?: string;
+}) {
+    // Blown up, each pixel is shown as a square rather than smoothed.
+    const pixelated = icon !== undefined && shownPx > icon.width;
+    const canvas = useRef<HTMLCanvasElement>(null);
+    useEffect(() => {
+        const into = canvas.current;
+        if (into === null || icon === undefined) return;
+        into.width = icon.width;
+        into.height = icon.height;
+        const ctx = into.getContext("2d")!;
+        ctx.clearRect(0, 0, icon.width, icon.height);
+        ctx.drawImage(icon, 0, 0);
+    }, [icon]);
+    return (
+        <As ref={canvas} aria-label={label} style={{ width: shownPx, height: shownPx, imageRendering: pixelated ? "pixelated" : "auto" }} />
+    );
+}
+
+function Choice<T extends string>({
+    label,
+    value,
+    choices,
+    onChange,
+}: {
+    label: string;
+    value: T;
+    choices: readonly (readonly [T, string])[];
+    onChange(value: T): void;
+}) {
+    return (
+        <Row>
+            <span>{label}</span>
+            <select value={value} onChange={(event) => onChange(event.target.value as T)}>
+                {choices.map(([each, name]) => (
+                    <option key={each} value={each}>
+                        {name}
+                    </option>
+                ))}
+            </select>
+        </Row>
+    );
+}
+
+function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange(value: boolean): void }) {
+    return (
+        <Row>
+            <span>{label}</span>
+            <input type="checkbox" checked={value} onChange={(event) => onChange(event.target.checked)} />
+        </Row>
+    );
+}
+
+function Colour({ label, value, onChange }: { label: string; value: string; onChange(value: string): void }) {
+    return (
+        <Row>
+            <span>{label}</span>
+            <input type="color" value={value} onChange={(event) => onChange(event.target.value)} />
+        </Row>
+    );
+}
+
+function save(blob: Blob, name: string): void {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = name;
+    link.click();
+    URL.revokeObjectURL(url);
+}
+
+/**
+ * A design or fleet drawn by the battle's renderer, made into an icon to
+ * download: which one, which way it faces, what of the battle's markers is
+ * drawn over it, and an outline and background to make it read when small.
+ */
+export function IconPage() {
+    const storage = useStorage();
+    const { ships, fleets } = useLibrary();
+    const [settings, setSettings] = useState(() => keptIcon(storage, DEFAULTS));
+    const set = <K extends keyof KeptIcon>(key: K, value: KeptIcon[K]): void => setSettings((was) => ({ ...was, [key]: value }));
+    useEffect(() => keepIcon(storage, settings), [storage, settings]);
+
+    const shipList = useMemo(() => ships.list(), [ships]);
+    const fleetList = useMemo(() => fleets.list(), [fleets]);
+    // What was kept, if it can still be opened; the first design if not.
+    const [entrantKey, entrant] = useMemo(() => {
+        const open = (choice: string): Blueprint | Fleet | null => {
+            const [kind, ...rest] = choice.split(":");
+            const key = rest.join(":");
+            return kind === "fleet" ? fleets.load(key) : kind === "ship" ? ships.load(key) : null;
+        };
+        const kept = open(settings.entrant);
+        if (kept !== null) return [settings.entrant, kept] as const;
+        const first = `ship:${shipList[0]?.key ?? ""}`;
+        return [first, open(first)] as const;
+    }, [settings.entrant, ships, fleets, shipList]);
+
+    const [started, setStarted] = useState(false);
+    useEffect(() => void iconRendererStarted().then(setStarted), []);
+
+    const light = LIGHT_CHOICES.find(([name]) => name === settings.light)?.[1] ?? BUILDER_LIGHT;
+    const scene: IconScene = {
+        facing: settings.facing,
+        side: settings.side as IconSide,
+        throttle: settings.throttle,
+        light,
+        detail: settings.detail,
+        grid: settings.grid,
+        arrowhead: settings.arrowhead as IconArrowhead,
+        names: settings.names,
+        ring: settings.ring,
+        arcs: settings.arcs as Arcs,
+    };
+    const frame: IconFrame = {
+        padding: settings.padding,
+        outline: settings.outline,
+        outlineColour: settings.outlineColour,
+        background: settings.background as IconBackground,
+        backgroundColour: settings.backgroundColour,
+        saturation: settings.saturation,
+        contrast: settings.contrast,
+    };
+    const sceneKey = JSON.stringify(scene);
+    const frameKey = JSON.stringify(frame);
+    const drawn = useMemo(
+        () => (started && entrant !== null ? drawIconScene(entrant, scene) : null),
+        // The scene by value, as a new object is made every render.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [started, entrant, sceneKey],
+    );
+    const icons = useMemo(
+        () => new Map(drawn === null ? [] : SIZES.map((size) => [size, iconOf(drawn, size, frame)] as const)),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [drawn, frameKey],
+    );
+    const name = (entrant?.name ?? "icon").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
+    const strip = (light: boolean): ReactNode => (
+        <Strip data-light={light}>
+            {SIZES.filter((size) => size <= 64).map((size) => (
+                <figure key={size}>
+                    <Shown icon={icons.get(size)} shownPx={size} />
+                    <figcaption>{size}</figcaption>
+                </figure>
+            ))}
+            {/* The smallest two blown up, to see each pixel. */}
+            {[16, 32].map((size) => (
+                <figure key={`x${size}`}>
+                    <Shown icon={icons.get(size)} shownPx={128} />
+                    <figcaption>{size}, enlarged</figcaption>
+                </figure>
+            ))}
+        </Strip>
+    );
+
+    return (
+        <Main>
+            <Settings onSubmit={(event) => event.preventDefault()} aria-label="Icon settings">
+                <h2>What is drawn</h2>
+                <Row>
+                    <span>Design or fleet</span>
+                    <select value={entrantKey} onChange={(event) => set("entrant", event.target.value)}>
+                        <optgroup label="Designs">
+                            {shipList.map((each) => (
+                                <option key={each.key} value={`ship:${each.key}`}>
+                                    {each.name}
+                                    {each.saved && each.stock ? " (saved)" : ""}
+                                </option>
+                            ))}
+                        </optgroup>
+                        <optgroup label="Fleets">
+                            {fleetList.map((each) => (
+                                <option key={each.key} value={`fleet:${each.key}`}>
+                                    {each.name}
+                                </option>
+                            ))}
+                        </optgroup>
+                    </select>
+                </Row>
+                <SliderField
+                    id="icon-facing"
+                    label="Facing"
+                    title="Which way it points: 0° up, 90° right"
+                    value={settings.facing}
+                    min={-180}
+                    max={180}
+                    step={1}
+                    unit="°"
+                    onChange={(value) => set("facing", value)}
+                />
+                <Choice label="Colours" value={settings.side as IconSide} choices={SIDES} onChange={(value) => set("side", value)} />
+                <SliderField
+                    id="icon-throttle"
+                    label="Engines"
+                    title="How hard its engines burn"
+                    value={settings.throttle}
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    onChange={(value) => set("throttle", value)}
+                />
+                <Choice
+                    label="Light"
+                    value={settings.light}
+                    choices={LIGHT_CHOICES.map(([each]) => [each, each] as const)}
+                    onChange={(value) => set("light", value)}
+                />
+                <Choice
+                    label="Drawn at"
+                    value={String(settings.detail)}
+                    choices={DETAILS.map(
+                        (each) => [String(each), `${each} px: ${each <= 96 ? "bold" : each >= 512 ? "fine" : "as seen"}`] as const,
+                    )}
+                    onChange={(value) => set("detail", Number(value))}
+                />
+
+                <h2>Markers</h2>
+                <Toggle label="Grid" value={settings.grid} onChange={(value) => set("grid", value)} />
+                <Choice
+                    label="Arrowhead"
+                    value={settings.arrowhead as IconArrowhead}
+                    choices={ARROWHEADS}
+                    onChange={(value) => set("arrowhead", value)}
+                />
+                <Toggle label="Names" value={settings.names} onChange={(value) => set("names", value)} />
+                <Toggle label="Selection ring" value={settings.ring} onChange={(value) => set("ring", value)} />
+                <Choice label="Gun arcs" value={settings.arcs as Arcs} choices={ARCS} onChange={(value) => set("arcs", value)} />
+
+                <h2>Icon</h2>
+                <SliderField
+                    id="icon-padding"
+                    label="Padding"
+                    title="Room left at each edge"
+                    value={Math.round(settings.padding * 100)}
+                    min={0}
+                    max={25}
+                    step={1}
+                    unit="%"
+                    onChange={(value) => set("padding", value / 100)}
+                />
+                <SliderField
+                    id="icon-outline"
+                    label="Outline"
+                    title="How thick the outline round it is, as a share of the icon's size; never thinner than a pixel"
+                    value={Math.round(settings.outline * 1000) / 10}
+                    min={0}
+                    max={10}
+                    step={0.5}
+                    unit="%"
+                    onChange={(value) => set("outline", value / 100)}
+                />
+                <Colour label="Outline colour" value={settings.outlineColour} onChange={(value) => set("outlineColour", value)} />
+                <Choice
+                    label="Background"
+                    value={settings.background as IconBackground}
+                    choices={BACKGROUNDS}
+                    onChange={(value) => set("background", value)}
+                />
+                <Colour label="Background colour" value={settings.backgroundColour} onChange={(value) => set("backgroundColour", value)} />
+                <SliderField
+                    id="icon-saturation"
+                    label="Saturation"
+                    title="How strong its colours are"
+                    value={settings.saturation}
+                    min={0}
+                    max={3}
+                    step={0.05}
+                    unit="×"
+                    onChange={(value) => set("saturation", value)}
+                />
+                <SliderField
+                    id="icon-contrast"
+                    label="Contrast"
+                    title="How far its lights and darks are pushed apart"
+                    value={settings.contrast}
+                    min={0.5}
+                    max={3}
+                    step={0.05}
+                    unit="×"
+                    onChange={(value) => set("contrast", value)}
+                />
+                <p>
+                    <Button onClick={() => setSettings({ ...DEFAULTS, entrant: settings.entrant })}>Reset settings</Button>
+                </p>
+            </Settings>
+            <Previews>
+                {!started ? <p>Starting the renderer…</p> : drawn === null ? <p>Nothing to draw.</p> : null}
+                <Shown icon={icons.get(512)} shownPx={PREVIEW_PX} as={Large} label="The icon, 512 px" />
+                <Actions>
+                    <Button
+                        disabled={drawn === null}
+                        onClick={() => void icoOf(ICO_SIZES.map((size) => icons.get(size)!)).then((blob) => save(blob, `${name}.ico`))}
+                    >
+                        favicon.ico
+                    </Button>
+                    {SIZES.map((size) => (
+                        <Button
+                            key={size}
+                            disabled={drawn === null}
+                            onClick={() => void pngOf(icons.get(size)!).then((blob) => save(blob, `${name}-${size}.png`))}
+                        >
+                            {size} PNG
+                        </Button>
+                    ))}
+                </Actions>
+                {strip(false)}
+                {strip(true)}
+            </Previews>
+        </Main>
+    );
+}

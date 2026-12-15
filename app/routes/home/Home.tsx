@@ -27,6 +27,7 @@ export const MORE: readonly PageLink[] = [
     { href: "#/library", name: "Library", purpose: "The ships and fleets you have saved" },
     { href: "#/evolution", name: "Evolution", purpose: "Breed ships and fleets" },
     { href: "#/effects", name: "Effects", purpose: "See how hits, beams, flames and leaks are drawn" },
+    { href: "#/icon", name: "Icon maker", purpose: "Draw a design or fleet as an icon to download" },
 ];
 
 const Main = styled.main`
