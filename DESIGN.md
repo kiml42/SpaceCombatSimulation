@@ -74,8 +74,15 @@ inside any one file is not contiguous.
   engines as it would to push whichever way the pointer is over them, with curved arrows round its centre of
   mass as opaque as any turn that makes is hard, and a dotted third curve for how much of its fuel's worth
   each holding push gets — and each turret's calibre, rate of fire, muzzle
-  speed and arc. Modules to add are listed down the left (`AddModule`), above and apart from
-  the selected module's settings, so selecting one never moves the list. **Clicked**, a module goes on the hull
+  speed and arc. Modules to add are tiles down the left (`AddModule`), all one size, each with a
+  picture of the module at the size a click would add it (`thumbScale`: its longer side grows with the square
+  root of its share of the largest shown, from a floor, so a bigger part looks bigger and a small one is still
+  made out) and that size in metres. The selected module's settings are a panel of their own on the right,
+  next to the design's, shown only while something is selected, and folding away to a strip for more room and out
+  again when something else is. Where the view is tall enough it lies over the view's top right and ends above the
+  firing and thrust rosettes, so they stay where they are and the view keeps its size; on a shorter view it is a
+  column beside the view, which holds its left edge still as the column comes and goes, so the ship does not move
+  under the pointer. **Clicked**, a module goes on the hull
   where its kind belongs (`editor/placing.ts`): an engine behind, a forward weapon, claw or warhead at the bow, a
   turret on one side and anything else on the other, onto the nearest face there that takes it, the way a drag
   onto the hull puts it; the first module of a ship goes at its origin. **Dragged** from the list onto the
