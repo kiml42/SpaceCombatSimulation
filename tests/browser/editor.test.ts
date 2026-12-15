@@ -263,9 +263,9 @@ beforeAll(async () => {
     expect(existsSync(appPage)).toBe(true);
 
     browser = await launchChromium();
-    // Wide enough for both sidebars to leave the view the size the positions below were worked out at, and short
-    // enough that what is selected goes beside the view rather than over it, where it would cover what they drag.
-    page = await browser.newPage({ viewport: { width: 1440, height: 600 } });
+    // Wide enough for both sidebars, and what is selected laid over the view's right, to leave clear the part of
+    // the view the positions below were worked out in.
+    page = await browser.newPage({ viewport: { width: 1900, height: 700 } });
     // Read off its 2D canvas.
     page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
     page.on("console", (message) => {
@@ -1471,7 +1471,7 @@ describe("the editor in a browser", () => {
                     rosettes: document.getElementById("thrustDiagram")!.getBoundingClientRect().top,
                 };
             });
-        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.setViewportSize({ width: 1900, height: 900 });
         try {
             await newShip(page);
             // Nothing selected, so nothing beside it or over it.
@@ -1483,10 +1483,10 @@ describe("the editor in a browser", () => {
             // Clear of the rosettes, and taking nothing from the view's width.
             expect(tall.bottom).toBeLessThan(tall.rosettes);
             expect(tall.view).toBe(bare!.width);
-            await page.setViewportSize({ width: 1440, height: 600 });
+            await page.setViewportSize({ width: 1900, height: 560 });
             await expect.poll(async () => (await besideOrOver()).over).toBe(false);
         } finally {
-            await page.setViewportSize({ width: 1440, height: 600 });
+            await page.setViewportSize({ width: 1900, height: 700 });
         }
     });
 
