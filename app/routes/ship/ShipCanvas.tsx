@@ -34,12 +34,23 @@ const Over = styled.div`
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    border-radius: 6px;
+
+    /* Here rather than on what scrolls inside: an opaque scroller is composited
+       apart, and Chromium then paints what it clips black over the WebGL view. */
+    background: var(--colour-background);
+    transition: opacity 0.15s;
+
+    /* Out of the way of a rosette grown over it. */
+    &[data-faded] {
+        opacity: 0.2;
+        pointer-events: none;
+    }
 
     && > * {
         min-height: 0;
         border: 1px solid var(--colour-border);
         border-radius: 6px;
-        background: var(--colour-background);
     }
 `;
 
@@ -103,6 +114,9 @@ export function ShipCanvas({ doc, onEngine, changed, gestureEnded, deleteSelecte
     const foot = useRef<HTMLDivElement>(null);
     const diagram = useRef<HTMLDivElement>(null);
     const grown = useRef<HTMLDivElement>(null);
+    const overBox = useRef<HTMLDivElement>(null);
+    const engineRef = useRef<Engine | null>(null);
+    const [faded, setFaded] = useState(false);
     /** How tall the side panel may be over the view, CSS pixels: what is above the rosettes. */
     const [overRoom, setOverRoom] = useState(0);
     const [narrow, setNarrow] = useState(false);
@@ -124,15 +138,17 @@ export function ShipCanvas({ doc, onEngine, changed, gestureEnded, deleteSelecte
                 place(diagram.current, boxes?.shown);
                 place(grown.current, boxes?.grown);
             },
+            rosetteGrown: setFaded,
         });
+        engineRef.current = engine;
         created(engine);
         // From the canvas's bottom to the top of what is over its foot, kept as either resizes.
         const inset = (): void => {
             const box = foot.current;
-            if (box === null) return;
-            engine.setBottomInset(
-                box.childElementCount === 0 ? 0 : canvas.current!.getBoundingClientRect().bottom - box.getBoundingClientRect().top,
-            );
+            const view = canvas.current;
+            // Unmounted, but not yet disconnected.
+            if (box === null || view === null) return;
+            engine.setBottomInset(box.childElementCount === 0 ? 0 : view.getBoundingClientRect().bottom - box.getBoundingClientRect().top);
             setOverRoom(Math.floor(engine.rosettesTop()) - OVER_GAP_PX - OVER_INSET_PX);
             // A narrow window stacks everything, with no room beside the view to lay it over.
             setNarrow(window.matchMedia("(width <= 800px)").matches);
@@ -144,11 +160,33 @@ export function ShipCanvas({ doc, onEngine, changed, gestureEnded, deleteSelecte
         return () => {
             watched.disconnect();
             engine.dispose();
+            engineRef.current = null;
             created(null);
         };
     }, [doc]);
 
-    const over = overRoom >= LEAST_OVER_PX && !narrow;
+    const over = overRoom >= LEAST_OVER_PX && !narrow && side != null && side !== false;
+    // Where the panel covers the view, kept clear of a new selection.
+    useEffect(() => {
+        const engine = engineRef.current;
+        const box = overBox.current;
+        if (engine === null) return;
+        if (!over || box === null) {
+            engine.setCovered(null);
+            return;
+        }
+        const measure = (): void => {
+            const view = canvas.current?.getBoundingClientRect();
+            if (view === undefined) return;
+            const at = box.getBoundingClientRect();
+            engine.setCovered({ left: at.left - view.left, top: at.top - view.top, width: at.width, height: at.height });
+        };
+        const watched = new ResizeObserver(measure);
+        watched.observe(box);
+        measure();
+        return () => watched.disconnect();
+    }, [over, doc]);
+
     return (
         <Stage>
             <View>
@@ -156,7 +194,11 @@ export function ShipCanvas({ doc, onEngine, changed, gestureEnded, deleteSelecte
                 <Anchor ref={diagram} id="thrustDiagram" aria-hidden />
                 <Anchor ref={grown} id="thrustDiagramGrown" aria-hidden />
                 <Foot ref={foot}>{children}</Foot>
-                {over && <Over style={{ maxHeight: overRoom }}>{side}</Over>}
+                {over && (
+                    <Over ref={overBox} style={{ maxHeight: overRoom }} data-faded={faded ? "" : undefined}>
+                        {side}
+                    </Over>
+                )}
             </View>
             {!over && side}
         </Stage>

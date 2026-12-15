@@ -3,6 +3,7 @@ import {
     isInstance,
     blockCentre,
     math,
+    moduleOutline,
     placementAt,
     samePlacement,
     Snapshot,
@@ -92,6 +93,10 @@ const { max } = math;
 
 /** How far a press on a module moves, pixels, before it is a drag onto the hull rather than a click. */
 const CLICK_SLOP_PX = 4;
+/** Kept between a selection panned clear and what covers the view, CSS pixels. */
+const REVEAL_MARGIN_PX = 16;
+/** The share of the way to a selection shown that each frame pans. */
+const PAN_EASE = 0.3;
 
 /** How much of the way a refit to another ship closes on its scale each frame. */
 const FIT_EASE = 0.15;
@@ -125,6 +130,8 @@ export interface ShipCanvas {
     readonly camera: Camera;
     /** CSS pixels a metre, which sizes held on screen are measured in. */
     cssScale(): number;
+    /** What is laid over the view, CSS pixels from its top left, kept clear of a new selection where there is room; null for nothing. */
+    setCovered(box: DiagramBox | null): void;
     /** The firing arcs drawn. The editor is where a mount's arcs are decided, so it starts showing them all. */
     readonly arcs: Arcs;
     /** Whether a refit's built and taken-down modules are marked. Off until toggled. */
@@ -171,6 +178,8 @@ export interface ShipCanvasHooks {
     viewChanged?(): void;
     /** The thrust diagram moved, CSS pixels from the canvas's top left, as drawn and grown; null with none drawn. */
     diagramMoved?(boxes: DiagramBoxes | null): void;
+    /** A rosette grew, being pointed at, or went back to its size. */
+    rosetteGrown?(grown: boolean): void;
 }
 
 export interface DiagramBox {
@@ -313,6 +322,13 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     // Off until asked for: nothing opens the editor to refit a ship yet.
     let showRefit = false;
     let easeFit = false;
+    /** What is laid over the view, CSS pixels from its top left, which a new selection is panned out from under. */
+    let covered: DiagramBox | null = null;
+    /** The selection last panned clear of `covered`, so it is panned for once. */
+    let revealed = "";
+    /** The camera's x being eased to, to show a selection, or null. */
+    let panTo: number | null = null;
+    let grownShown = false;
     /** Wall time of the last animated frame, or 0 when nothing is animating. */
     let lastFrame = 0;
     let frameRequested = false;
@@ -501,6 +517,11 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         const livery = doc.blueprint.livery;
         withSides(sidesOf([livery]), () => paint(livery !== undefined));
         placeDiagram();
+        const grown = thrustExpanded || attackExpanded;
+        if (grown !== grownShown) {
+            grownShown = grown;
+            hooks.rosetteGrown?.(grown);
+        }
         // A turn shown spins its arrows, whatever drew it.
         if (turning) requestFrame();
     };
@@ -529,6 +550,14 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             }
         } else {
             snapshot.shipCount = 0;
+        }
+        if (drag === null && !easeFit) reveal();
+        if (panTo !== null) {
+            camera.x += (panTo - camera.x) * PAN_EASE;
+            if (Math.abs(panTo - camera.x) * cssScale() < 0.5) {
+                camera.x = panTo;
+                panTo = null;
+            } else requestFrame();
         }
         if (view.design !== null) demonstration.writeInto(snapshot);
         if (view.design !== null && snapshot.ships[0] !== undefined) lightSelfBurning(snapshot.ships[0]);
@@ -1046,6 +1075,42 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         if (canvas.style.cursor !== cursor) canvas.style.cursor = cursor;
     };
 
+    /** Pan a selection newly made out from under what is laid over the view, where there is room beside it. */
+    const reveal = (): void => {
+        const key = JSON.stringify(doc.selections);
+        if (key === revealed) return;
+        revealed = key;
+        const box = covered;
+        if (box === null) return;
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minY = Infinity;
+        let maxY = -Infinity;
+        const corners: number[] = [];
+        for (const i of doc.selectedModules()) {
+            const spec = doc.view.modules[i];
+            if (spec === undefined) continue;
+            const count = moduleOutline(spec, corners);
+            for (let k = 0; k < count; k++) {
+                minX = Math.min(minX, corners[k * 2]!);
+                maxX = Math.max(maxX, corners[k * 2]!);
+                minY = Math.min(minY, corners[k * 2 + 1]!);
+                maxY = Math.max(maxY, corners[k * 2 + 1]!);
+            }
+        }
+        if (minX > maxX) return;
+        const scale = cssScale();
+        const cx = panTo ?? camera.x;
+        const left = widthCss() / 2 + (minX - cx) * scale;
+        const right = widthCss() / 2 + (maxX - cx) * scale;
+        const top = canvas.height / pixelRatio() / 2 - (maxY - camera.y) * scale;
+        const bottom = canvas.height / pixelRatio() / 2 - (minY - camera.y) * scale;
+        if (right <= box.left - REVEAL_MARGIN_PX || bottom <= box.top || top >= box.top + box.height) return;
+        // Clear of it on its left, as far as the view's left edge allows.
+        const by = Math.min(right - (box.left - REVEAL_MARGIN_PX), left - REVEAL_MARGIN_PX);
+        if (by > 0) panTo = cx + by / scale;
+    };
+
     const pointerMove = (event: PointerEvent): void => {
         if (drag === null) {
             hoverCursor(event);
@@ -1087,6 +1152,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             panBetween(canvas, camera, from.px, from.py, to.px, to.py);
             drag = { kind: "pan", x: event.clientX, y: event.clientY, deselect: false };
             easeFit = false;
+            panTo = null;
             render();
             return;
         }
@@ -1165,6 +1231,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     const wheel = (event: WheelEvent): void => {
         event.preventDefault();
         easeFit = false;
+        panTo = null;
         const before = worldAt(event);
         camera.scale *= Math.exp(-event.deltaY * 0.0015);
         const after = worldAt(event);
@@ -1274,6 +1341,12 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             if (px === bottomInsetCss) return;
             bottomInsetCss = px;
             render();
+        },
+        setCovered: (box: DiagramBox | null) => {
+            // Newly laid over the view, it is laid over the selection that brought it.
+            if (covered === null) revealed = "";
+            covered = box;
+            redraw();
         },
         rosettesTop: () => {
             const rect = canvas.getBoundingClientRect();
