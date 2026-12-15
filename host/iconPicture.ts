@@ -45,7 +45,7 @@ export interface IconScene {
 
 /** How what was drawn is made into an icon: the picture's half. */
 export interface IconFrame {
-    /** Room left at each edge, as a share of the icon's size; below 0, zoomed in past them. */
+    /** Room left at each edge round the ship, not its flames, as a share of the icon's size; below 0, zoomed in past them. */
     readonly padding: number;
     /** How far it is moved from the middle, right and down, as shares of the icon's size. */
     readonly offsetX: number;
@@ -88,6 +88,8 @@ export interface IconDrawing {
     readonly hull: HTMLCanvasElement;
     /** Where its flames and their glow are drawn outside its hull, as alpha: no outline is drawn there, so none crosses a nozzle's mouth. */
     readonly flames: HTMLCanvasElement | null;
+    /** The box round what is drawn of it with its engines cold, px on `picture`: what an icon is fitted and centred on, so a flame may run out of the frame. */
+    readonly framed: Box;
 }
 
 /**
@@ -270,12 +272,13 @@ export function iconOf(drawn: IconDrawing, size: number, frame: IconFrame): HTML
     const outline = frame.outline > 0 ? Math.max(1, frame.outline * size) : 0;
     const room = size * (1 - 2 * frame.padding) - 2 * outline;
     if (room <= 0) return out;
-    const { picture } = drawn;
-    const fit = Math.min(room / picture.width, room / picture.height);
+    const { picture, framed } = drawn;
+    // Fitted and centred on the ship, its flames left to run out of the frame.
+    const fit = Math.min(room / framed.w, room / framed.h);
     const w = Math.max(1, Math.round(picture.width * fit));
     const h = Math.max(1, Math.round(picture.height * fit));
-    const x = Math.round((size - w) / 2 + frame.offsetX * size);
-    const y = Math.round((size - h) / 2 + frame.offsetY * size);
+    const x = Math.round(size / 2 + frame.offsetX * size - (framed.x + framed.w / 2) * fit);
+    const y = Math.round(size / 2 + frame.offsetY * size - (framed.y + framed.h / 2) * fit);
     const placed = (image: HTMLCanvasElement, filter = "none"): HTMLCanvasElement => {
         const at = canvasOf(size, size);
         const atCtx = at.getContext("2d")!;
@@ -404,8 +407,39 @@ function canvasOf(width: number, height: number): HTMLCanvasElement {
  * `flames`: null if nothing was drawn.
  */
 function cropped(picture: HTMLCanvasElement, hull: HTMLCanvasElement, flames: boolean): IconDrawing | null {
-    const { width, height } = picture;
-    const { data } = picture.getContext("2d")!.getImageData(0, 0, width, height);
+    const all = boxOf(picture);
+    if (all === null) return null;
+    const cut = (from: HTMLCanvasElement): HTMLCanvasElement => {
+        const out = canvasOf(all.w, all.h);
+        out.getContext("2d")!.drawImage(from, -all.x, -all.y);
+        return out;
+    };
+    const out = { picture: cut(picture), hull: cut(hull) };
+    const cold = boxOf(out.hull) ?? { x: 0, y: 0, w: all.w, h: all.h };
+    if (!flames) return { ...out, flames: null, framed: cold };
+    const mask = canvasOf(all.w, all.h);
+    const lit = out.picture.getContext("2d")!.getImageData(0, 0, mask.width, mask.height).data;
+    const unlit = out.hull.getContext("2d")!.getImageData(0, 0, mask.width, mask.height).data;
+    const ctx = mask.getContext("2d")!;
+    const alpha = ctx.createImageData(mask.width, mask.height);
+    // Only where a flame is strong: its faint glow beside the hull keeps the outline there.
+    for (let i = 3; i < lit.length; i += 4) alpha.data[i] = Math.min(255, Math.max(0, (lit[i]! - unlit[i]! - FLAME_FROM) * 4));
+    ctx.putImageData(alpha, 0, 0);
+    return { ...out, flames: mask, framed: cold };
+}
+
+/** A box on a canvas, px. */
+export interface Box {
+    readonly x: number;
+    readonly y: number;
+    readonly w: number;
+    readonly h: number;
+}
+
+/** The box round everything drawn on `drawn`: null if nothing is. */
+function boxOf(drawn: HTMLCanvasElement): Box | null {
+    const { width, height } = drawn;
+    const { data } = drawn.getContext("2d")!.getImageData(0, 0, width, height);
     let minX = width;
     let minY = height;
     let maxX = -1;
@@ -419,23 +453,7 @@ function cropped(picture: HTMLCanvasElement, hull: HTMLCanvasElement, flames: bo
             if (y > maxY) maxY = y;
         }
     }
-    if (maxX < 0) return null;
-    const cut = (from: HTMLCanvasElement): HTMLCanvasElement => {
-        const out = canvasOf(maxX - minX + 1, maxY - minY + 1);
-        out.getContext("2d")!.drawImage(from, -minX, -minY);
-        return out;
-    };
-    const out = { picture: cut(picture), hull: cut(hull) };
-    if (!flames) return { ...out, flames: null };
-    const mask = canvasOf(out.picture.width, out.picture.height);
-    const lit = out.picture.getContext("2d")!.getImageData(0, 0, mask.width, mask.height).data;
-    const cold = out.hull.getContext("2d")!.getImageData(0, 0, mask.width, mask.height).data;
-    const ctx = mask.getContext("2d")!;
-    const alpha = ctx.createImageData(mask.width, mask.height);
-    // Only where a flame is strong: its faint glow beside the hull keeps the outline there.
-    for (let i = 3; i < lit.length; i += 4) alpha.data[i] = Math.min(255, Math.max(0, (lit[i]! - cold[i]! - FLAME_FROM) * 4));
-    ctx.putImageData(alpha, 0, 0);
-    return { ...out, flames: mask };
+    return maxX < 0 ? null : { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
 }
 
 /** `image` halved until the next halving would pass `width` by `height`: drawn small in one go, a big picture loses its thin lines. */
