@@ -833,14 +833,24 @@ describe("the evolution route in a browser", () => {
         };
         const before = await settled();
 
-        // The leftmost thing drawn, and what is drawn within a few pixels of it, is one ship: not the scores over it.
+        // The leftmost thing drawn solid, and what is drawn within a few pixels of it, is one ship:
+        // not the scores over it, nor a plume, a line a pixel wide, trailing back from one.
         const { data, width, height } = await shownPixels(page.locator("#view"), true);
         const shipAt = (() => {
             const lit = (i: number): boolean => data[i]! + data[i + 1]! + data[i + 2]! > 150;
+            const solid = (i: number): boolean => {
+                const col = (i / 4) % width;
+                const row = Math.floor(i / 4 / width);
+                let n = 0;
+                for (let r = Math.max(0, row - 2); r <= row + 2 && r < height; r++) {
+                    for (let c = Math.max(0, col - 2); c <= col + 2 && c < width; c++) if (lit((r * width + c) * 4)) n++;
+                }
+                return n >= 10;
+            };
             let left = Infinity;
             let top = 0;
             for (let i = 0; i < data.length; i += 4) {
-                if (!lit(i) || (i / 4) % width >= left) continue;
+                if (!lit(i) || (i / 4) % width >= left || !solid(i)) continue;
                 left = (i / 4) % width;
                 top = Math.floor(i / 4 / width);
             }
