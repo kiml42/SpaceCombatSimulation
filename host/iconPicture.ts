@@ -6,6 +6,8 @@ import type { Light } from "../render/light.js";
 import { NO_TEAM } from "../editor/preview.js";
 import { fleetSnapshot } from "../editor/fleetPreview.js";
 import { pictureOf } from "./fleetPicture.js";
+import { drawFiring } from "./iconFiring.js";
+import { Flashes } from "../render/flashes.js";
 
 /**
  * A design or fleet drawn by the battle's own renderer and made into an icon:
@@ -33,6 +35,8 @@ export interface IconScene {
     readonly turn: number;
     /** Which way each gun points, in the design's turret order, degrees clockwise from its nose, as near as its arc lets it; at rest where null or left out. */
     readonly guns: readonly (number | null)[];
+    /** How long ago each gun started firing, seconds, in the same order; not firing where null, 0 or left out. */
+    readonly fired: readonly (number | null)[];
     readonly light: Light;
     /** Pixels across the square it is drawn in before it is cropped: smaller draws thicker lines and blockier parts. */
     readonly detail: number;
@@ -127,11 +131,18 @@ export function drawIconScene(entrant: Blueprint | Fleet, scene: IconScene): Ico
     // Room round it for a ring, which sits a few pixels outside its hull.
     const eye = { x: (shot.minX + shot.maxX) / 2, y: (shot.minY + shot.maxY) / 2, scale: (size * 0.85) / across };
     const sides = scene.side === "own" ? sidesOf([picture.livery]) : STOCK;
+    const flashes = new Flashes();
+    shot.time = FIRING_CLOCK;
     const render = (burning: boolean, px: number, marked = true): HTMLCanvasElement | null => {
+        shot.projectileCount = 0;
+        shot.beamCount = 0;
+        flashes.clear();
         for (let i = 0; i < shot.shipCount; i++) {
             const ship = shot.ships[i]!;
-            if (burning) burn(ship, scene);
-            else ship.throttles.fill(0);
+            if (burning) {
+                burn(ship, scene);
+                drawFiring(shot, flashes, ship, scene.fired);
+            } else ship.throttles.fill(0);
         }
         markers.grid = marked && scene.grid;
         markers.icons = marked && scene.arrowhead !== "off";
@@ -145,7 +156,7 @@ export function drawIconScene(entrant: Blueprint | Fleet, scene: IconScene): Ico
                 eye,
                 px,
                 px,
-                undefined,
+                flashes,
                 marked ? scene.arcs : "none",
                 false,
                 -1,
@@ -168,7 +179,8 @@ export function drawIconScene(entrant: Blueprint | Fleet, scene: IconScene): Ico
             markers.names = true;
         }
     };
-    const burning = scene.push > 0 || scene.turn !== 0;
+    // Engines burning or guns firing: what the cold drawings leave out, for the outline and the framing.
+    const burning = scene.push > 0 || scene.turn !== 0 || scene.fired.some((since) => since !== null && since > 0);
     const marked = scene.grid || scene.arrowhead !== "off" || scene.names || scene.ring || scene.arcs !== "none";
     const once = (px: number): { picture: HTMLCanvasElement; hull: HTMLCanvasElement; bare: HTMLCanvasElement } | null => {
         // The ship alone, engines cold and no markers: what it is framed on.
@@ -193,6 +205,9 @@ export function drawIconScene(entrant: Blueprint | Fleet, scene: IconScene): Ico
         return drawn === null ? null : cropped(drawn, burning);
     });
 }
+
+/** What a picture's clock reads, seconds: anything past every gun's longest firing, so no flash was born before 0. */
+const FIRING_CLOCK = 1000;
 
 /** The largest canvas a scene is grown to, px: past this, what reaches out further is cut off. */
 const MOST_PX = 4096;

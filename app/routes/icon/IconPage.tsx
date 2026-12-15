@@ -1,5 +1,5 @@
 import { styled } from "@linaria/react";
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Arcs } from "~/render/canvas2d";
 import { parseBlueprint, parseFleet, serialiseBlueprint, serialiseFleet, type Blueprint, type Fleet } from "~/sim/index";
 import { BUILDER_LIGHT, DEFAULT_LIGHT, type Light } from "~/render/light";
@@ -73,6 +73,7 @@ const FALLBACK: KeptIcon = {
     push: 0,
     turn: 0,
     guns: [],
+    fired: [],
     light: "builder",
     detail: 256,
     grid: false,
@@ -356,6 +357,7 @@ export function IconPage() {
         push: drawing.push,
         turn: drawing.turn,
         guns: drawing.guns,
+        fired: drawing.fired,
         light,
         detail: drawing.detail,
         grid: drawing.grid,
@@ -417,7 +419,7 @@ export function IconPage() {
                     <span>Design or fleet</span>
                     <select
                         value={entrantKey}
-                        onChange={(event) => setSettings((was) => ({ ...was, entrant: event.target.value, guns: [] }))}
+                        onChange={(event) => setSettings((was) => ({ ...was, entrant: event.target.value, guns: [], fired: [] }))}
                     >
                         <optgroup label="Designs">
                             {shipList.map((each) => (
@@ -490,34 +492,54 @@ export function IconPage() {
                     <Guns>
                         <summary>
                             Guns ({design.turrets.length}
-                            {settings.guns.some((gun) => gun !== null) ? ", pointed" : ", at rest"})
+                            {settings.guns.some((gun) => gun !== null) ? ", pointed" : ", at rest"}
+                            {settings.fired.some((since) => since !== null) ? ", firing" : ""})
                         </summary>
                         {design.turrets.map((turret, t) => {
                             const traverse = gunTraverse(design, t);
                             return (
-                                <SliderField
-                                    key={t}
-                                    id={`icon-gun-${t}`}
-                                    label={`${t + 1}: ${kindName(design.modules[turret.module]!.spec.kind)}`}
-                                    title="Which way this gun points, degrees clockwise from the nose, as far round as its arc lets it turn"
-                                    value={settings.guns[t] ?? traverse.rest}
-                                    min={traverse.min}
-                                    max={traverse.max}
-                                    step={1}
-                                    unit="°"
-                                    onChange={(value) =>
-                                        setSettings((was) => {
-                                            const guns = [...was.guns];
-                                            while (guns.length <= t) guns.push(null);
-                                            guns[t] = value;
-                                            return { ...was, guns };
-                                        })
-                                    }
-                                />
+                                <Fragment key={t}>
+                                    <SliderField
+                                        id={`icon-gun-${t}`}
+                                        label={`${t + 1}: ${kindName(design.modules[turret.module]!.spec.kind)}`}
+                                        title="Which way this gun points, degrees clockwise from the nose, as far round as its arc lets it turn"
+                                        value={settings.guns[t] ?? traverse.rest}
+                                        min={traverse.min}
+                                        max={traverse.max}
+                                        step={1}
+                                        unit="°"
+                                        onChange={(value) =>
+                                            setSettings((was) => {
+                                                const guns = [...was.guns];
+                                                while (guns.length <= t) guns.push(null);
+                                                guns[t] = value;
+                                                return { ...was, guns };
+                                            })
+                                        }
+                                    />
+                                    <SliderField
+                                        id={`icon-gun-${t}-fired`}
+                                        label={`${t + 1}: fired`}
+                                        title="How long ago this gun started firing, seconds, and has kept firing since: its flashes, rounds in flight or beam drawn as they would be by now. 0 for not firing"
+                                        value={settings.fired[t] ?? 0}
+                                        min={0}
+                                        max={2}
+                                        step={0.001}
+                                        unit="s"
+                                        onChange={(value) =>
+                                            setSettings((was) => {
+                                                const fired = [...was.fired];
+                                                while (fired.length <= t) fired.push(null);
+                                                fired[t] = value > 0 ? value : null;
+                                                return { ...was, fired };
+                                            })
+                                        }
+                                    />
+                                </Fragment>
                             );
                         })}
                         <p>
-                            <Button onClick={() => set("guns", [])}>All at rest</Button>
+                            <Button onClick={() => setSettings((was) => ({ ...was, guns: [], fired: [] }))}>All at rest, not firing</Button>
                         </p>
                     </Guns>
                 )}

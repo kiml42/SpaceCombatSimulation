@@ -11,6 +11,7 @@ const DEFAULTS: KeptIcon = {
     push: 0,
     turn: 0,
     guns: [],
+    fired: [],
     light: "builder",
     detail: 256,
     grid: false,

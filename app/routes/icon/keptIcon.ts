@@ -19,6 +19,8 @@ export interface KeptIcon {
     readonly turn: number;
     /** Which way each gun points, degrees clockwise from the nose, in the design's turret order; at rest where null. */
     readonly guns: readonly (number | null)[];
+    /** How long ago each gun started firing, seconds, in the same order; not firing where null or 0. */
+    readonly fired: readonly (number | null)[];
     readonly light: string;
     readonly detail: number;
     readonly grid: boolean;
