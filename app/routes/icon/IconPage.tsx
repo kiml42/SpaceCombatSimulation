@@ -1,7 +1,7 @@
 import { styled } from "@linaria/react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Arcs } from "~/render/canvas2d";
-import type { Blueprint, Fleet } from "~/sim/index";
+import { parseBlueprint, parseFleet, serialiseBlueprint, serialiseFleet, type Blueprint, type Fleet } from "~/sim/index";
 import { BUILDER_LIGHT, DEFAULT_LIGHT, type Light } from "~/render/light";
 import { LIGHTS } from "~/scenarios/lights";
 import {
@@ -20,7 +20,8 @@ import { useLibrary } from "~/features/storage/useLibrary";
 import { useStorage } from "~/features/storage/StorageContext";
 import { Button } from "~/ui/buttons/Button";
 import { SliderField } from "~/ui/fields/SliderField";
-import { keepIcon, keptIcon, type KeptIcon } from "./keptIcon";
+import { iconSettings, iconSettingsFile, keepIcon, keptIcon, parseIconSettings, type KeptIcon } from "./keptIcon";
+import defaultSettings from "./icon.json";
 
 const LIGHT_CHOICES: readonly (readonly [string, Light])[] = [
     ["builder", BUILDER_LIGHT],
@@ -59,8 +60,10 @@ const ICO_SIZES = [16, 32, 48];
 /** How big the large preview is shown, CSS px. */
 const PREVIEW_PX = 256;
 
-const DEFAULTS: KeptIcon = {
+/** What the page falls back on for any setting icon.json leaves out. */
+const FALLBACK: KeptIcon = {
     entrant: "",
+    embedded: "",
     facing: 0,
     side: "0",
     pushAngle: 0,
@@ -86,6 +89,9 @@ const DEFAULTS: KeptIcon = {
     saturation: 1,
     contrast: 1,
 };
+
+/** The settings the page starts from and resets to, as icon.json says: `pnpm icon` draws them. */
+const DEFAULTS: KeptIcon = iconSettings(defaultSettings, FALLBACK);
 
 const Main = styled.main`
     display: flex;
@@ -292,16 +298,36 @@ export function IconPage() {
         const open = (choice: string): Blueprint | Fleet | null => {
             const [kind, ...rest] = choice.split(":");
             const key = rest.join(":");
+            if (kind === "file") {
+                try {
+                    const value: unknown = JSON.parse(settings.embedded);
+                    return key === "fleet" ? parseFleet(value) : parseBlueprint(value);
+                } catch {
+                    return null;
+                }
+            }
             return kind === "fleet" ? fleets.load(key) : kind === "ship" ? ships.load(key) : null;
         };
         const kept = open(settings.entrant);
         if (kept !== null) return [settings.entrant, kept] as const;
         const first = `ship:${shipList[0]?.key ?? ""}`;
         return [first, open(first)] as const;
-    }, [settings.entrant, ships, fleets, shipList]);
+    }, [settings.entrant, settings.embedded, ships, fleets, shipList]);
+
+    /** What a settings file carries of what is drawn: nothing where it is stock, as its key names it. */
+    const whole = (): { design: unknown } | { fleet: unknown } | null => {
+        if (entrant === null) return null;
+        const [kind, ...rest] = entrantKey.split(":");
+        const key = rest.join(":");
+        const list = kind === "fleet" ? fleetList : shipList;
+        if (kind !== "file" && list.find((each) => each.key === key)?.stock === true) return null;
+        return "designs" in entrant ? { fleet: serialiseFleet(entrant) } : { design: serialiseBlueprint(entrant) };
+    };
 
     /** Where the pointer was last, while the ship is being dragged in the large picture. */
     const dragFrom = useRef<{ x: number; y: number } | null>(null);
+    const loadFrom = useRef<HTMLInputElement>(null);
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [started, setStarted] = useState(false);
     useEffect(() => void iconRendererStarted().then(setStarted), []);
 
@@ -383,6 +409,11 @@ export function IconPage() {
                                 </option>
                             ))}
                         </optgroup>
+                        {settings.entrant.startsWith("file:") && entrant !== null && (
+                            <optgroup label="From a settings file">
+                                <option value={settings.entrant}>{entrant.name}</option>
+                            </optgroup>
+                        )}
                         <optgroup label="Fleets">
                             {fleetList.map((each) => (
                                 <option key={each.key} value={`fleet:${each.key}`}>
@@ -565,13 +596,49 @@ export function IconPage() {
                     onChange={(value) => set("contrast", value)}
                 />
                 <p>
-                    <Button onClick={() => setSettings({ ...DEFAULTS, entrant: settings.entrant })}>Reset settings</Button>
+                    <Button onClick={() => setSettings(DEFAULTS)}>Reset to icon.json</Button>
                 </p>
+                <p>
+                    <Button
+                        onClick={() =>
+                            save(
+                                new Blob([iconSettingsFile({ ...settings, entrant: entrantKey }, whole())], { type: "application/json" }),
+                                "icon.json",
+                            )
+                        }
+                    >
+                        Save settings
+                    </Button>{" "}
+                    <Button onClick={() => loadFrom.current?.click()}>Load settings</Button>
+                    <input
+                        ref={loadFrom}
+                        type="file"
+                        accept=".json,application/json"
+                        hidden
+                        aria-label="Settings file"
+                        onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            event.target.value = "";
+                            if (file === undefined) return;
+                            void file.text().then((text) => {
+                                const loaded = parseIconSettings(text, DEFAULTS);
+                                if (loaded === null) setLoadError(`${file.name} is not a settings file`);
+                                else {
+                                    setLoadError(null);
+                                    setSettings(loaded);
+                                }
+                            });
+                        }}
+                    />
+                </p>
+                {loadError !== null && <p role="alert">{loadError}</p>}
             </Settings>
             <Previews>
                 {!started ? <p>Starting the renderer…</p> : drawn === null ? <p>Nothing to draw.</p> : null}
                 <Drag
                     title="Drag to move it in the frame"
+                    // For `pnpm icon`: whether the icon shown is drawn from the settings as they stand.
+                    data-ready={started && drawn !== null && drawing === settings}
                     onPointerDown={(event) => {
                         event.currentTarget.setPointerCapture(event.pointerId);
                         dragFrom.current = { x: event.clientX, y: event.clientY };

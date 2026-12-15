@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { memoryStore } from "~/features/storage/observedStorage";
-import { keepIcon, keptIcon, ICON_KEY, type KeptIcon } from "./keptIcon";
+import { iconSettingsFile, keepIcon, keptIcon, parseIconSettings, ICON_KEY, type KeptIcon } from "./keptIcon";
 
 const DEFAULTS: KeptIcon = {
     entrant: "ship:Corvette",
+    embedded: "",
     facing: 0,
     side: "0",
     pushAngle: 0,
@@ -45,5 +46,25 @@ describe("how the Icon maker was left", () => {
     it("starts from the defaults where what was kept is unreadable", () => {
         const kept = memoryStore({ [ICON_KEY]: "{" });
         expect(keptIcon(kept, DEFAULTS)).toEqual(DEFAULTS);
+    });
+});
+
+describe("an icon's settings file", () => {
+    it("names a stock design, and reads back as it was", () => {
+        const settings = { ...DEFAULTS, facing: 30, entrant: "ship:Stock/Corvette" };
+        const file = iconSettingsFile(settings, null);
+        expect(JSON.parse(file)).not.toHaveProperty("embedded");
+        expect(parseIconSettings(file, DEFAULTS)).toEqual(settings);
+    });
+
+    it("carries any other design whole", () => {
+        const design = { name: "Mine", modules: [] };
+        const file = iconSettingsFile({ ...DEFAULTS, entrant: "ship:My ships/Mine" }, { design });
+        expect(JSON.parse(file)).toMatchObject({ entrant: "file:design", design });
+        expect(parseIconSettings(file, DEFAULTS)).toMatchObject({ entrant: "file:design", embedded: JSON.stringify(design) });
+    });
+
+    it("is not read from what is not JSON", () => {
+        expect(parseIconSettings("{", DEFAULTS)).toBeNull();
     });
 });

@@ -125,7 +125,7 @@ export function drawIconScene(entrant: Blueprint | Fleet, scene: IconScene): Ico
     // Room round it for a ring, which sits a few pixels outside its hull.
     const eye = { x: (shot.minX + shot.maxX) / 2, y: (shot.minY + shot.maxY) / 2, scale: (size * 0.85) / across };
     const sides = scene.side === "own" ? sidesOf([picture.livery]) : STOCK;
-    const render = (burning: boolean): HTMLCanvasElement | null => {
+    const render = (burning: boolean, px: number): HTMLCanvasElement | null => {
         for (let i = 0; i < shot.shipCount; i++) {
             const ship = shot.ships[i]!;
             if (burning) burn(ship, scene);
@@ -135,14 +135,14 @@ export function drawIconScene(entrant: Blueprint | Fleet, scene: IconScene): Ico
         markers.icons = scene.arrowhead !== "off";
         markers.names = scene.names;
         try {
-            const ctx = pixi.begin(shot, eye, size, size, scene.light);
+            const ctx = pixi.begin(shot, eye, px, px, scene.light);
             if (ctx === null) return null;
             draw(
                 ctx as unknown as CanvasRenderingContext2D,
                 shot,
                 eye,
-                size,
-                size,
+                px,
+                px,
                 undefined,
                 scene.arcs,
                 false,
@@ -157,7 +157,7 @@ export function drawIconScene(entrant: Blueprint | Fleet, scene: IconScene): Ico
             );
             pixi.end();
             // Copied straight after rendering, while the drawing buffer still holds the frame.
-            const out = canvasOf(size, size);
+            const out = canvasOf(px, px);
             out.getContext("2d")!.drawImage(pixi.canvas, 0, 0);
             return out;
         } finally {
@@ -166,15 +166,46 @@ export function drawIconScene(entrant: Blueprint | Fleet, scene: IconScene): Ico
             markers.names = true;
         }
     };
-    return withSides(sides, () => {
-        const hull = render(false);
-        if (hull === null) return null;
-        if (scene.push <= 0 && scene.turn === 0) return cropped(hull, hull, false);
+    const burning = scene.push > 0 || scene.turn !== 0;
+    const once = (px: number): { picture: HTMLCanvasElement; hull: HTMLCanvasElement } | null => {
+        const hull = render(false, px);
+        if (hull === null || !burning) return hull === null ? null : { picture: hull, hull };
         // Twice, as a frame is lit by the lights its view saw the frame before: its flames'.
-        render(true);
-        const picture = render(true);
-        return picture === null ? null : cropped(picture, hull, true);
+        render(true, px);
+        const picture = render(true, px);
+        return picture === null ? null : { picture, hull };
+    };
+    return withSides(sides, () => {
+        // On a canvas grown at the same scale until nothing reaches its edge, so a
+        // long flame is drawn whole rather than cut off; the grid reaches every edge however big.
+        let px = size;
+        let drawn = once(px);
+        while (drawn !== null && !scene.grid && px * 2 <= MOST_PX && reachesEdge(drawn.picture)) {
+            px *= 2;
+            drawn = once(px);
+        }
+        return drawn === null ? null : cropped(drawn.picture, drawn.hull, burning);
     });
+}
+
+/** The largest canvas a scene is grown to, px: past this, what reaches out further is cut off. */
+const MOST_PX = 4096;
+
+/** Whether anything is drawn on `drawn`'s outermost pixels. */
+function reachesEdge(drawn: HTMLCanvasElement): boolean {
+    const { width, height } = drawn;
+    const ctx = drawn.getContext("2d")!;
+    // Read the four edges alone: the whole of a large canvas is slow to read back.
+    for (const [x, y, w, h] of [
+        [0, 0, width, 1],
+        [0, height - 1, width, 1],
+        [0, 0, 1, height],
+        [width - 1, 0, 1, height],
+    ] as const) {
+        const { data } = ctx.getImageData(x, y, w, h);
+        for (let i = 3; i < data.length; i += 4) if (data[i]! >= CROP_ALPHA) return true;
+    }
+    return false;
 }
 
 /** Point each of `ship`'s turrets along `bearing`, body frame, or the end of its arc nearer it. */
