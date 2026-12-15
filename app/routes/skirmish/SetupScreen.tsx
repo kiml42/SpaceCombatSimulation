@@ -192,7 +192,8 @@ export function keptSettings(storage: Pick<Storage, "getItem">): SkirmishSetting
 
 export interface SetupScreenProps {
     /** The enemy chosen and what it costs, or null where it would not fly; shown alone beside the setup. */
-    readonly onEnemy: (enemy: Fleet | null) => void;
+    /** The enemy chosen, and whether to picture it: not where it only sets the budget. */
+    readonly onEnemy: (enemy: Fleet | null, pictured: boolean) => void;
     /** What the enemy costs, exactly, behind boxes showing it rounded; null where it would not fly. */
     readonly enemyCost: Budget | null;
     readonly read: (value: string) => Fleet | null;
@@ -278,14 +279,16 @@ export function SetupScreen({ onEnemy, enemyCost, read, onStart, onImport }: Set
     const [two, setTwo] = useState(false);
     const [names, setNames] = useState<[string, string]>(["", ""]);
     const [bothBuild, setBothBuild] = useState(false);
+    // Both building their own, the fleet chosen only sets the budget, so it is not pictured as anyone's.
+    const pictured = !(two && bothBuild);
+    // The enemy first chosen, shown alone as the screen opens, and again whether it is pictured changes.
+    const shown = useEffectEvent(() => onEnemy(read(enemy), pictured));
+    useEffect(() => shown(), [pictured]);
     const players: [string, string] = [names[0].trim() || "Player 1", names[1].trim() || "Player 2"];
     // Each box's text, and what was put in it from the enemy's cost: a box still showing that follows the enemy.
     const [budget, setBudget] = useState<Record<keyof Budget, string>>({ metal: "", fuel: "", build: "" });
     const [followed, setFollowed] = useState<Record<keyof Budget, string>>({ metal: "", fuel: "", build: "" });
     const [costShown, setCostShown] = useState<Budget | null | undefined>(undefined);
-    // The enemy first chosen, shown alone as the screen opens.
-    const shown = useEffectEvent(() => onEnemy(read(enemy)));
-    useEffect(() => shown(), []);
 
     // The enemy's cost has changed: every box still following it, or blank, takes the new one.
     if (costShown !== enemyCost) {
@@ -367,8 +370,9 @@ export function SetupScreen({ onEnemy, enemyCost, read, onStart, onImport }: Set
         <Screen id="setupScreen">
             <h1>New skirmish</h1>
             <Intro>
-                Pick an enemy and a battlefield, then build a fleet within the budget that beats it. Win, and the enemy evolves to beat you
-                back.
+                {two
+                    ? "Pick a battlefield and a budget, then take turns: each player builds a fleet within the budget that beats the other's."
+                    : "Pick an enemy and a battlefield, then build a fleet within the budget that beats it. Win, and the enemy evolves to beat you back."}
             </Intro>
             <Field title="Play against the evolving enemy, or against another person, taking turns">
                 Players
@@ -420,7 +424,7 @@ export function SetupScreen({ onEnemy, enemyCost, read, onStart, onImport }: Set
                         const preset = ENEMY_PRESETS.find((p) => p.name === event.target.value);
                         if (preset === undefined) return;
                         setEnemy(preset.enemy);
-                        onEnemy(read(preset.enemy));
+                        onEnemy(read(preset.enemy), pictured);
                         keep(settingsTexts(withEnemyPreset(settings, preset)));
                         if (preset.tech !== undefined) keepTech([...preset.tech]);
                         // Blank boxes follow the enemy's cost as it comes in.
@@ -437,10 +441,12 @@ export function SetupScreen({ onEnemy, enemyCost, read, onStart, onImport }: Set
                 </select>
             </Field>
             <Hint id="enemyHint">
-                {enemyPreset?.hint ??
-                    (enemyShips > settings.maxShips
-                        ? `Against ${nameOf(enemy)}, which keeps its ${shipCount(enemyShips)}; you may field ${settings.maxShips}`
-                        : `Against ${nameOf(enemy)}, ${shipCount(settings.maxShips)} a side at most`)}
+                {two && bothBuild
+                    ? `What ${nameOf(enemy)} costs, ${shipCount(settings.maxShips)} a side at most`
+                    : (enemyPreset?.hint ??
+                      (enemyShips > settings.maxShips
+                          ? `Against ${nameOf(enemy)}, which keeps its ${shipCount(enemyShips)}; you may field ${settings.maxShips}`
+                          : `Against ${nameOf(enemy)}, ${shipCount(settings.maxShips)} a side at most`))}
             </Hint>
             <Field>
                 Battlefield
@@ -496,8 +502,8 @@ export function SetupScreen({ onEnemy, enemyCost, read, onStart, onImport }: Set
                         ? "."
                         : ` within a budget of ${kg(shownBudget.metal)} metal, ${kg(shownBudget.fuel)} fuel and ${buildTime(shownBudget.build)} of build time.`}{" "}
                     {two && bothBuild
-                        ? `${nameOf(enemy)}, which sets it, is shown on the right.`
-                        : `The enemy, ${nameOf(enemy)}, is shown on the right.`}
+                        ? ""
+                        : `${two ? `${players[1]}'s opening fleet` : "The enemy"}, ${nameOf(enemy)}, is shown on the right.`}
                 </p>
             </Start>
             <p>
@@ -524,7 +530,7 @@ export function SetupScreen({ onEnemy, enemyCost, read, onStart, onImport }: Set
                     value={enemy}
                     onChange={(value) => {
                         setEnemy(value);
-                        onEnemy(read(value));
+                        onEnemy(read(value), pictured);
                     }}
                 />
                 <Figures id="enemyBill">

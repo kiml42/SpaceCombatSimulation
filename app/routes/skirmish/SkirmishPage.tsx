@@ -445,6 +445,9 @@ const LATEST: ShownEnemy = { version: "latest" };
 
 /** The enemy where it will stand, in its colour, with nobody yet on the other side. */
 /** The things a skirmish's fleet is over budget on, as "metal and build time". */
+/** A fleet with no ships, to show an empty view. */
+const NO_FLEET: Fleet = { name: "", designs: {}, ships: [] };
+
 function overBudget(skirmish: Skirmish): string {
     const bill = billOfFleet(skirmish.player);
     const budget = workLimit(playerLimits(skirmish));
@@ -956,13 +959,15 @@ export function SkirmishPage() {
         if (player.ships.length === 0) void navigate(fleetRoute(begun.player, begun));
         else showRound(begun);
     };
-    const previewEnemy = (enemy: Fleet | null): void => {
+    const previewEnemy = (enemy: Fleet | null, pictured: boolean): void => {
         const flies = enemy !== null && fleetFault(enemy) === null;
-        previewed.current = flies ? enemy : null;
+        // Not pictured, the view is left empty rather than showing a fleet nobody flies.
+        const shownFleet = !flies ? null : pictured ? enemy : NO_FLEET;
+        previewed.current = shownFleet;
         setEnemyCost(flies ? startingBudget(enemy) : null);
         battle.current = null;
         undecided();
-        if (flies && view !== null) showOn(view, enemyAlone(enemy), false);
+        if (shownFleet !== null && view !== null) showOn(view, enemyAlone(shownFleet), false);
     };
     const abandon = (): void => {
         setAbandoning(false);
