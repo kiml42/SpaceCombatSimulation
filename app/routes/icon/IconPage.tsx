@@ -520,17 +520,17 @@ export function IconPage() {
                                     <SliderField
                                         id={`icon-gun-${t}-fired`}
                                         label={`${t + 1}: fired`}
-                                        title="How long ago this gun started firing, seconds, and has kept firing since: its flashes, rounds in flight or beam drawn as they would be by now. 0 for not firing"
-                                        value={settings.fired[t] ?? 0}
+                                        title="How long ago this gun started firing, in milliseconds, and has kept firing since: its flashes, rounds in flight or beam drawn as they would be by now. 0 for not firing"
+                                        value={Math.round((settings.fired[t] ?? 0) * 1000)}
                                         min={0}
-                                        max={2}
-                                        step={0.001}
-                                        unit="s"
+                                        max={200}
+                                        step={1}
+                                        unit="ms"
                                         onChange={(value) =>
                                             setSettings((was) => {
                                                 const fired = [...was.fired];
                                                 while (fired.length <= t) fired.push(null);
-                                                fired[t] = value > 0 ? value : null;
+                                                fired[t] = value > 0 ? value / 1000 : null;
                                                 return { ...was, fired };
                                             })
                                         }
