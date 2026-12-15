@@ -467,22 +467,61 @@ function opaque(colour: string): string {
 const keyed = (label: string, colour: string, edge = opaque(colour)): KeyEntry => ({ label, colour, edge });
 const CAN_POINT = keyed("can point", SWEEP);
 const MAY_NOT_FIRE = keyed("may not fire", MASKED);
+const WILL_FIRE = keyed("will fire", TRIGGER_ON);
+const NOT_YET = keyed("not yet", TRIGGER_OFF);
+const HITS_ITSELF = keyed("would hit itself", TRIGGER_FOULED);
+const CLOSES_TO = keyed("range it closes to", ATTACK_BAND.fill, ATTACK_BAND.edge);
+const FIGHTS_ON: KeyEntry = { label: "bearing it fights on", colour: ATTACK_LINE, edge: ATTACK_LINE, line: true };
 
 /** The colours each setting of `Arcs` draws in, for a key beside its button. */
 export const ARC_KEY: Record<Arcs, readonly KeyEntry[]> = {
     none: [],
     firing: [CAN_POINT, MAY_NOT_FIRE],
-    trigger: [
-        CAN_POINT,
-        MAY_NOT_FIRE,
-        keyed("will fire", TRIGGER_ON),
-        keyed("not yet", TRIGGER_OFF),
-        keyed("would hit itself", TRIGGER_FOULED),
-        keyed("range it closes to", ATTACK_BAND.fill, ATTACK_BAND.edge),
-        { label: "bearing it fights on", colour: ATTACK_LINE, edge: ATTACK_LINE, line: true },
-    ],
+    trigger: [CAN_POINT, MAY_NOT_FIRE, WILL_FIRE, NOT_YET, HITS_ITSELF, CLOSES_TO, FIGHTS_ON],
     threat: [],
 };
+
+/**
+ * `ARC_KEY[arcs]`, keeping only what the ships in `snapshot` can be drawn in.
+ * Judged on what each ship has rather than on this frame, so a demonstration's
+ * guns coming on and off target do not make the key flicker: any gun or weapon
+ * engine with a wedge may show either tint, and any gun whose own ship is in
+ * its way may be aimed into it.
+ */
+export function arcKeyOf(arcs: Arcs, snapshot: Snapshot): readonly KeyEntry[] {
+    const shown = new Set<KeyEntry>();
+    for (let i = 0; i < snapshot.shipCount; i++) {
+        const ship = snapshot.ships[i]!;
+        const design = ship.currentStructure;
+        for (let t = 0; t < design.turrets.length; t++) {
+            if (ship.drawn?.[design.turrets[t]!.module] === false || ship.turretDisabled?.[t] === true) continue;
+            const mask = design.turrets[t]!.mount.mask;
+            const masked = mask !== undefined && mask.length > 0;
+            shown.add(CAN_POINT);
+            if (masked) shown.add(MAY_NOT_FIRE);
+            if ((ship.turretTriggerReach?.[t] ?? 0) > 0) {
+                shown.add(WILL_FIRE).add(NOT_YET);
+                if (masked || ship.turretFouled?.[t] === true) shown.add(HITS_ITSELF);
+            }
+        }
+        for (let t = 0; t < design.engines.length; t++) {
+            const engine = design.engines[t]!;
+            if (!((ship.engineTriggerReach?.[t] ?? 0) > 0) || design.modules[engine.module ?? -1] === undefined) continue;
+            shown.add(WILL_FIRE).add(NOT_YET);
+            if ((engine.escaping ?? 1) <= 0) shown.add(HITS_ITSELF);
+        }
+        for (let w = 0; w < design.warheads.length; w++) {
+            const head = design.warheads[w]!;
+            if (!((ship.warheadCones?.[4 * w + 2] ?? head.reach) > 0)) continue;
+            shown.add((ship.integrity[head.module] ?? 1) <= DUD_INTEGRITY ? HITS_ITSELF : NOT_YET);
+        }
+        if ((ship.holdMax ?? 0) > 0) {
+            shown.add(CLOSES_TO);
+            if ((ship.attackBearings?.length ?? 0) > 0) shown.add(FIGHTS_ON);
+        }
+    }
+    return ARC_KEY[arcs].filter((entry) => shown.has(entry));
+}
 
 /** A pad's ways in: the arrows on it its fighters come in along. */
 const APPROACH_EDGE = "rgba(150, 214, 170, 0.8)";
