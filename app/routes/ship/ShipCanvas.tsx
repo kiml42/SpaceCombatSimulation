@@ -145,10 +145,10 @@ export function ShipCanvas({ doc, onEngine, changed, gestureEnded, deleteSelecte
         // From the canvas's bottom to the top of what is over its foot, kept as either resizes.
         const inset = (): void => {
             const box = foot.current;
-            if (box === null) return;
-            engine.setBottomInset(
-                box.childElementCount === 0 ? 0 : canvas.current!.getBoundingClientRect().bottom - box.getBoundingClientRect().top,
-            );
+            const view = canvas.current;
+            // Unmounted, but not yet disconnected.
+            if (box === null || view === null) return;
+            engine.setBottomInset(box.childElementCount === 0 ? 0 : view.getBoundingClientRect().bottom - box.getBoundingClientRect().top);
             setOverRoom(Math.floor(engine.rosettesTop()) - OVER_GAP_PX - OVER_INSET_PX);
             // A narrow window stacks everything, with no room beside the view to lay it over.
             setNarrow(window.matchMedia("(width <= 800px)").matches);
@@ -176,7 +176,8 @@ export function ShipCanvas({ doc, onEngine, changed, gestureEnded, deleteSelecte
             return;
         }
         const measure = (): void => {
-            const view = canvas.current!.getBoundingClientRect();
+            const view = canvas.current?.getBoundingClientRect();
+            if (view === undefined) return;
             const at = box.getBoundingClientRect();
             engine.setCovered({ left: at.left - view.left, top: at.top - view.top, width: at.width, height: at.height });
         };
