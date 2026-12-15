@@ -1553,7 +1553,8 @@ describe("the editor in a browser", () => {
             await page.mouse.move(to.x, to.y, { steps: 10 });
             await page.mouse.up({ button: "middle" });
             await page.mouse.click(to.x, to.y);
-            // Both sides of its outline in sight, clear of the panel: the columns gold for a stretch, two runs of them.
+            // Both sides of its outline in sight, clear of the panel: the columns gold for an unbroken stretch, two runs of them.
+            // Unbroken, as a column through a handle's arrow at the top and the bottom is gold for as long in two pieces.
             const outlineSides = async (): Promise<number> => {
                 const { data, width, height } = await shownPixels(page.locator("#view"));
                 const ratio = width / view.width;
@@ -1561,14 +1562,17 @@ describe("the editor in a browser", () => {
                 let last = -Infinity;
                 for (let x = 0; x < (panel.x - 8 - view.x) * ratio; x++) {
                     let gold = 0;
+                    let run = 0;
                     for (
                         let y = Math.round((panel.y - view.y) * ratio);
                         y < Math.min(height, (panel.y + panel.height - view.y) * ratio);
                         y++
                     ) {
                         const i = (y * width + x) * 4;
-                        if (Math.abs(data[i]! - 0xe9) < 25 && Math.abs(data[i + 1]! - 0xc0) < 25 && Math.abs(data[i + 2]! - 0x5f) < 25)
-                            gold++;
+                        const isGold =
+                            Math.abs(data[i]! - 0xe9) < 25 && Math.abs(data[i + 1]! - 0xc0) < 25 && Math.abs(data[i + 2]! - 0x5f) < 25;
+                        run = isGold ? run + 1 : 0;
+                        gold = Math.max(gold, run);
                     }
                     if (gold < 20 * ratio) continue;
                     if (x - last > 20 * ratio) sides++;
