@@ -523,7 +523,7 @@ export function IconPage() {
                                         title="How long ago this gun started firing, in milliseconds, and has kept firing since: its flashes, rounds in flight or beam drawn as they would be by now. 0 for not firing"
                                         value={Math.round((settings.fired[t] ?? 0) * 1000)}
                                         min={0}
-                                        max={200}
+                                        max={50}
                                         step={1}
                                         unit="ms"
                                         onChange={(value) =>
