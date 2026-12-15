@@ -1,4 +1,4 @@
-import { Allocation, Snapshot, type Blueprint, type Fleet, type ShipView } from "../sim/index.js";
+import { Allocation, Snapshot, type Blueprint, type Fleet, type ShipDesign, type ShipView } from "../sim/index.js";
 import { ALL_PARTS, draw, markers, type Arcs } from "../render/canvas2d.js";
 import { pixiView, type PixiView } from "../render/pixiView.js";
 import { STOCK, sidesOf, withSides } from "../render/teams.js";
@@ -31,8 +31,8 @@ export interface IconScene {
     readonly push: number;
     /** How hard it is turning, as a share of the most it can: clockwise above 0, anticlockwise below. */
     readonly turn: number;
-    /** Which way its guns point, degrees clockwise from its nose, each as near as its arc lets it; at rest where null. */
-    readonly aim: number | null;
+    /** Which way each gun points, in the design's turret order, degrees clockwise from its nose, as near as its arc lets it; at rest where null or left out. */
+    readonly guns: readonly (number | null)[];
     readonly light: Light;
     /** Pixels across the square it is drawn in before it is cropped: smaller draws thicker lines and blockier parts. */
     readonly detail: number;
@@ -116,7 +116,7 @@ export function drawIconScene(entrant: Blueprint | Fleet, scene: IconScene): Ico
     for (let i = 0; i < shot.shipCount; i++) {
         const ship = shot.ships[i]!;
         ship.body = i + 1;
-        if (scene.aim !== null) aimGuns(ship, (-scene.aim * Math.PI) / 180);
+        aimGuns(ship, scene.guns);
         ship.serial = i + 1;
         // Fighters riding a carrier are part of it, not ships to ring.
         if (!ship.currentStructure.fighter || shot.shipCount === 1) ringed.push(ship.body);
@@ -214,13 +214,15 @@ function reachesEdge(drawn: HTMLCanvasElement): boolean {
     return false;
 }
 
-/** Point each of `ship`'s turrets along `bearing`, body frame, or the end of its arc nearer it. */
-function aimGuns(ship: ShipView, bearing: number): void {
+/** Point each of `ship`'s turrets as `guns` says, or the end of its arc nearer it; at rest where it says nothing. */
+function aimGuns(ship: ShipView, guns: readonly (number | null)[]): void {
     const turrets = ship.currentStructure.turrets;
     const aim = ship.turretAim;
     for (let t = 0; t < turrets.length; t++) {
+        const said = guns[t];
+        if (said === null || said === undefined) continue;
         const { restBearing = 0, leftArc = Math.PI, rightArc = Math.PI } = turrets[t]!.mount;
-        const world = ship.angle + withinArc(bearing, restBearing, leftArc, rightArc);
+        const world = ship.angle + withinArc((-said * Math.PI) / 180, restBearing, leftArc, rightArc);
         ship.turretBearings[t] = world;
         if (aim !== undefined) aim[t] = world;
     }
@@ -433,6 +435,22 @@ function cropped(
     for (let i = 3; i < lit.length; i += 4) alpha.data[i] = Math.min(255, Math.max(0, (lit[i]! - unlit[i]! - FLAME_FROM) * 4));
     ctx.putImageData(alpha, 0, 0);
     return { ...out, flames: mask, framed: cold };
+}
+
+/** A gun's traverse as a slider shows it: degrees clockwise from the nose, from `min` to `max`, at rest at `rest`. */
+export interface GunTraverse {
+    readonly rest: number;
+    readonly min: number;
+    readonly max: number;
+}
+
+/** Turret `t` of `design`'s traverse, as `GunTraverse` gives it. */
+export function gunTraverse(design: ShipDesign, t: number): GunTraverse {
+    const { restBearing = 0, leftArc = Math.PI, rightArc = Math.PI } = design.turrets[t]!.mount;
+    // Bearings are anticlockwise, the sliders clockwise: the left arc is the lower end.
+    const rest = Math.round((-restBearing * 180) / Math.PI);
+    if (leftArc + rightArc >= 2 * Math.PI) return { rest, min: rest - 180, max: rest + 180 };
+    return { rest, min: Math.ceil(rest - (leftArc * 180) / Math.PI), max: Math.floor(rest + (rightArc * 180) / Math.PI) };
 }
 
 /** A box on a canvas, px. */

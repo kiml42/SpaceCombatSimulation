@@ -6,6 +6,7 @@ import { BUILDER_LIGHT, DEFAULT_LIGHT, type Light } from "~/render/light";
 import { LIGHTS } from "~/scenarios/lights";
 import {
     drawIconScene,
+    gunTraverse,
     icoOf,
     iconOf,
     iconRendererStarted,
@@ -17,6 +18,8 @@ import {
     type IconSide,
 } from "~/host/iconPicture";
 import { useLibrary } from "~/features/storage/useLibrary";
+import { kindName } from "~/editor/doctrine";
+import { compileBlueprint } from "~/sim/index";
 import { useStorage } from "~/features/storage/StorageContext";
 import { Button } from "~/ui/buttons/Button";
 import { SliderField } from "~/ui/fields/SliderField";
@@ -69,8 +72,7 @@ const FALLBACK: KeptIcon = {
     pushAngle: 0,
     push: 0,
     turn: 0,
-    aimGuns: false,
-    aimAngle: 0,
+    guns: [],
     light: "builder",
     detail: 256,
     grid: false,
@@ -190,6 +192,16 @@ const Drag = styled.div`
 function within(offset: number): number {
     return Math.min(0.5, Math.max(-0.5, offset));
 }
+
+/** The guns' sliders, folded away until asked for: a ship may have many. */
+const Guns = styled.details`
+    margin-top: 0.3rem;
+
+    summary {
+        color: var(--colour-muted);
+        cursor: pointer;
+    }
+`;
 
 const Actions = styled.div`
     display: flex;
@@ -314,6 +326,9 @@ export function IconPage() {
         return [first, open(first)] as const;
     }, [settings.entrant, settings.embedded, ships, fleets, shipList]);
 
+    /** The design whose guns are listed: a fleet's guns are left at rest, as their designs differ. */
+    const design = useMemo(() => (entrant === null || "designs" in entrant ? null : compileBlueprint(entrant)), [entrant]);
+
     /** What a settings file carries of what is drawn: nothing where it is stock, as its key names it. */
     const whole = (): { design: unknown } | { fleet: unknown } | null => {
         if (entrant === null) return null;
@@ -340,7 +355,7 @@ export function IconPage() {
         pushAngle: drawing.pushAngle,
         push: drawing.push,
         turn: drawing.turn,
-        aim: drawing.aimGuns ? drawing.aimAngle : null,
+        guns: drawing.guns,
         light,
         detail: drawing.detail,
         grid: drawing.grid,
@@ -400,7 +415,10 @@ export function IconPage() {
                 <h2>What is drawn</h2>
                 <Row>
                     <span>Design or fleet</span>
-                    <select value={entrantKey} onChange={(event) => set("entrant", event.target.value)}>
+                    <select
+                        value={entrantKey}
+                        onChange={(event) => setSettings((was) => ({ ...was, entrant: event.target.value, guns: [] }))}
+                    >
                         <optgroup label="Designs">
                             {shipList.map((each) => (
                                 <option key={each.key} value={`ship:${each.key}`}>
@@ -468,19 +486,40 @@ export function IconPage() {
                     unit="%"
                     onChange={(value) => set("turn", value / 100)}
                 />
-                <Toggle label="Point guns" value={settings.aimGuns} onChange={(value) => set("aimGuns", value)} />
-                {settings.aimGuns && (
-                    <SliderField
-                        id="icon-aim"
-                        label="Guns towards"
-                        title="Which way every gun points: 0° ahead, 90° to its right, 180° astern; a gun that cannot turn that far stops at the end of its arc"
-                        value={settings.aimAngle}
-                        min={-180}
-                        max={180}
-                        step={1}
-                        unit="°"
-                        onChange={(value) => set("aimAngle", value)}
-                    />
+                {design !== null && design.turrets.length > 0 && (
+                    <Guns>
+                        <summary>
+                            Guns ({design.turrets.length}
+                            {settings.guns.some((gun) => gun !== null) ? ", pointed" : ", at rest"})
+                        </summary>
+                        {design.turrets.map((turret, t) => {
+                            const traverse = gunTraverse(design, t);
+                            return (
+                                <SliderField
+                                    key={t}
+                                    id={`icon-gun-${t}`}
+                                    label={`${t + 1}: ${kindName(design.modules[turret.module]!.spec.kind)}`}
+                                    title="Which way this gun points, degrees clockwise from the nose, as far round as its arc lets it turn"
+                                    value={settings.guns[t] ?? traverse.rest}
+                                    min={traverse.min}
+                                    max={traverse.max}
+                                    step={1}
+                                    unit="°"
+                                    onChange={(value) =>
+                                        setSettings((was) => {
+                                            const guns = [...was.guns];
+                                            while (guns.length <= t) guns.push(null);
+                                            guns[t] = value;
+                                            return { ...was, guns };
+                                        })
+                                    }
+                                />
+                            );
+                        })}
+                        <p>
+                            <Button onClick={() => set("guns", [])}>All at rest</Button>
+                        </p>
+                    </Guns>
                 )}
                 <Choice
                     label="Light"

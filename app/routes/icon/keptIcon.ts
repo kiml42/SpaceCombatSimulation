@@ -17,8 +17,8 @@ export interface KeptIcon {
     readonly pushAngle: number;
     readonly push: number;
     readonly turn: number;
-    readonly aimGuns: boolean;
-    readonly aimAngle: number;
+    /** Which way each gun points, degrees clockwise from the nose, in the design's turret order; at rest where null. */
+    readonly guns: readonly (number | null)[];
     readonly light: string;
     readonly detail: number;
     readonly grid: boolean;
@@ -76,7 +76,10 @@ export function iconSettings(value: unknown, defaults: KeptIcon): KeptIcon {
     const out: Record<string, unknown> = { ...defaults };
     for (const key of Object.keys(defaults)) {
         const each = read[key];
-        if (typeof each === typeof defaults[key as keyof KeptIcon] && (typeof each !== "number" || Number.isFinite(each))) out[key] = each;
+        const fallback = defaults[key as keyof KeptIcon];
+        if (Array.isArray(fallback)) {
+            if (Array.isArray(each)) out[key] = each.map((gun) => (typeof gun === "number" && Number.isFinite(gun) ? gun : null));
+        } else if (typeof each === typeof fallback && (typeof each !== "number" || Number.isFinite(each))) out[key] = each;
     }
     for (const kind of ["design", "fleet"] as const) {
         if (typeof read[kind] !== "object" || read[kind] === null) continue;

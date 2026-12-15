@@ -10,8 +10,7 @@ const DEFAULTS: KeptIcon = {
     pushAngle: 0,
     push: 0,
     turn: 0,
-    aimGuns: false,
-    aimAngle: 0,
+    guns: [],
     light: "builder",
     detail: 256,
     grid: false,
@@ -34,13 +33,13 @@ const DEFAULTS: KeptIcon = {
 describe("how the Icon maker was left", () => {
     it("gives back what was kept", () => {
         const kept = memoryStore();
-        keepIcon(kept, { ...DEFAULTS, facing: 45, grid: true });
-        expect(keptIcon(kept, DEFAULTS)).toEqual({ ...DEFAULTS, facing: 45, grid: true });
+        keepIcon(kept, { ...DEFAULTS, facing: 45, grid: true, guns: [30, null, -90] });
+        expect(keptIcon(kept, DEFAULTS)).toEqual({ ...DEFAULTS, facing: 45, grid: true, guns: [30, null, -90] });
     });
 
     it("takes the defaults for what is missing or of the wrong type", () => {
-        const kept = memoryStore({ [ICON_KEY]: JSON.stringify({ facing: "north", outline: 0.1 }) });
-        expect(keptIcon(kept, DEFAULTS)).toEqual({ ...DEFAULTS, outline: 0.1 });
+        const kept = memoryStore({ [ICON_KEY]: JSON.stringify({ facing: "north", outline: 0.1, guns: [10, "up"] }) });
+        expect(keptIcon(kept, DEFAULTS)).toEqual({ ...DEFAULTS, outline: 0.1, guns: [10, null] });
     });
 
     it("starts from the defaults where what was kept is unreadable", () => {
