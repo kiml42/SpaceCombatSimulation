@@ -282,7 +282,7 @@ describe("shaping a module in the editor", () => {
     const shaped = shapeModule(plate({ x: 10, y: 0 }), wedge(4, 4))!;
 
     it("offers a handle on each corner and the turn arrow, and no faces to size by", () => {
-        const handles = handlesFor(shaped, 10);
+        const handles = handlesFor(shaped, 20);
         expect(handles.filter((h) => h.kind === "vertex")).toHaveLength(3);
         expect(handles.filter((h) => h.kind === "size")).toHaveLength(0);
         expect(handles.filter((h) => h.kind === "rotate")).toHaveLength(1);
