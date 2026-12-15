@@ -42,6 +42,7 @@ export function skirmishTitle(skirmish: Skirmish): string {
 export function skirmishStatus(skirmish: Skirmish, history: History): string {
     const round = `Round ${skirmish.round}`;
     if (skirmish.players !== undefined) {
+        if (skirmish.players.opening === true) return `${playerName(skirmish)} is building an opening fleet`;
         if (skirmish.players.waiting) return `${round} · ${playerName(skirmish)}'s turn, not yet taken up`;
         if (skirmish.ways !== undefined)
             return `${round} won by ${playerName(skirmish)} · pick where ${opponentName(skirmish)} fights next`;

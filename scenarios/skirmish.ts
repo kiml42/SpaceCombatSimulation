@@ -116,6 +116,12 @@ export interface Players {
     readonly turn: 0 | 1;
     /** Whether the turn has passed and its player has yet to take it up, so the page waits for them. */
     readonly waiting: boolean;
+    /**
+     * Whether the first player is building an opening fleet, with nothing yet
+     * to fight: both players started with empty fleets, and the second builds
+     * theirs to beat it.
+     */
+    readonly opening?: boolean;
 }
 
 /**
@@ -271,6 +277,8 @@ export function newSkirmish(
     tech?: readonly ShipModuleKind[],
     /** Two people's names, the first to play first, against the other flying `enemy`; one player against the evolving enemy where not given. */
     names?: readonly [string, string],
+    /** In a two-player skirmish, whether both build their fleets, the first player's first, rather than the second flying `enemy`. */
+    bothBuild = false,
 ): Skirmish {
     // An enemy unpainted is given a livery from the skirmish's seed, far from the player's colours.
     const away = [player.livery?.base ?? STOCK_BASES[0]];
@@ -289,7 +297,9 @@ export function newSkirmish(
         ...(tech === undefined
             ? {}
             : { tech: [...tech], enemyTech: names === undefined ? fleetKinds(enemy) : joined(tech, fleetKinds(enemy)) }),
-        ...(names === undefined ? {} : { players: { names: [names[0], names[1]], turn: 0, waiting: false } }),
+        ...(names === undefined
+            ? {}
+            : { players: { names: [names[0], names[1]], turn: 0, waiting: false, ...(bothBuild ? { opening: true } : {}) } }),
     };
 }
 
@@ -312,6 +322,22 @@ export function opponentName(skirmish: Skirmish): string | null {
 export function handOver(skirmish: Skirmish): Skirmish {
     const { players, won } = skirmish;
     if (players === undefined || won === undefined || skirmish.ways !== undefined) return skirmish;
+    return { ...swapped(skirmish, players), round: skirmish.round + 1, seed: won };
+}
+
+/**
+ * The first player's opening fleet handed to the second, once it could fight:
+ * the sides swap, and the second must build a fleet that beats it, on the
+ * first round. Unchanged unless the opening fleet is being built and is ready.
+ */
+export function openingBuilt(skirmish: Skirmish): Skirmish {
+    const { players } = skirmish;
+    if (players?.opening !== true || !fleetReady(skirmish)) return skirmish;
+    return swapped(skirmish, players);
+}
+
+/** The sides swapped and the turn passed, waiting on the other player: each keeps its own cards and module kinds. */
+function swapped(skirmish: Skirmish, players: Players): Skirmish {
     const {
         ways: _ways,
         headed: _headed,
@@ -335,9 +361,7 @@ export function handOver(skirmish: Skirmish): Skirmish {
         ...(cards === undefined ? {} : { enemyCards: cards }),
         ...(enemyTech === undefined ? {} : { tech: enemyTech }),
         ...(tech === undefined ? {} : { enemyTech: tech }),
-        round: skirmish.round + 1,
         tries: 0,
-        seed: won,
         players: { names: players.names, turn: players.turn === 0 ? 1 : 0, waiting: true },
     };
 }
@@ -535,6 +559,11 @@ function mostCoresOf(blueprint: Blueprint): number {
  * it is within budget and limits, with no card waiting to be picked.
  */
 export function canFight(skirmish: Skirmish): boolean {
+    return skirmish.players?.opening !== true && fleetReady(skirmish);
+}
+
+/** Whether the player's fleet could fight, were there anything to fight: every check `canFight` makes but the opening's. */
+export function fleetReady(skirmish: Skirmish): boolean {
     const player = skirmish.player;
     return (
         skirmish.hand === undefined &&
@@ -859,13 +888,19 @@ export function parseSkirmish(value: unknown): Skirmish {
     };
     function playersIn(raw: unknown): Players {
         if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return fail("players must be an object");
-        const { names, turn, waiting } = raw as Record<string, unknown>;
+        const { names, turn, waiting, opening } = raw as Record<string, unknown>;
         if (!Array.isArray(names) || names.length !== 2 || names.some((n) => typeof n !== "string" || n.trim() === ""))
             fail("players.names must be two names");
         if (turn !== 0 && turn !== 1) fail("players.turn must be 0 or 1");
         if (typeof waiting !== "boolean") fail("players.waiting must be true or false");
+        if (opening !== undefined && typeof opening !== "boolean") fail("players.opening must be true or false");
         const [first, second] = names as string[];
-        return { names: [first!.trim(), second!.trim()], turn: turn as 0 | 1, waiting: waiting as boolean };
+        return {
+            names: [first!.trim(), second!.trim()],
+            turn: turn as 0 | 1,
+            waiting: waiting as boolean,
+            ...(opening === true ? { opening } : {}),
+        };
     }
     function settingsIn(raw: unknown): SkirmishSettings {
         try {

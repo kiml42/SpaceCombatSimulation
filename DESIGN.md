@@ -1673,7 +1673,10 @@ inside any one file is not contiguous.
   tuning its numbers (ROADMAP.md §12).
   **A skirmish can be played by two people, taking turns** ([SCS-15](https://linear.app/space-combat-simulation/issue/SCS-15);
   _Players_ on the setup screen, `Skirmish.players`): in place of the evolving enemy, the second player flies the
-  enemy picked as their opening fleet, and the first builds to beat it. A round won, the winner picks where the next
+  enemy picked as their opening fleet, and the first builds to beat it; or, under _Opening fleets_, both build
+  their own, the fleet picked only setting the budget: the first player builds an opening fleet with nothing to fight
+  (`Players.opening`) and hands it on once it fits (`openingBuilt`), and the second, seeing it, builds a fleet to beat
+  it in round 1. A round won, the winner picks where the next
   is fought, and the turn passes (`handOver`): the sides swap, each keeping its own cards and module kinds, and the
   other player must beat the winning fleet on the round's new seed, held to the same limits, the opening fleet's extra
   ships included. The page covers the battle until the player whose turn it is starts it, so it can be played at one

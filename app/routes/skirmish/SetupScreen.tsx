@@ -206,6 +206,8 @@ export interface SetupScreenProps {
         tech: readonly ShipModuleKind[],
         /** Two players' names, the first to play first; absent for one against the evolving enemy. */
         players?: readonly [string, string],
+        /** With two players, whether both build their own fleets, the enemy only setting the budget. */
+        bothBuild?: boolean,
     ) => void;
     /** Ask for a skirmish file to load in place of this setup. */
     readonly onImport: () => void;
@@ -275,6 +277,7 @@ export function SetupScreen({ onEnemy, enemyCost, read, onStart, onImport }: Set
     // Two people taking turns, at one screen or by sending the file, in place of the evolving enemy.
     const [two, setTwo] = useState(false);
     const [names, setNames] = useState<[string, string]>(["", ""]);
+    const [bothBuild, setBothBuild] = useState(false);
     const players: [string, string] = [names[0].trim() || "Player 1", names[1].trim() || "Player 2"];
     // Each box's text, and what was put in it from the enemy's cost: a box still showing that follows the enemy.
     const [budget, setBudget] = useState<Record<keyof Budget, string>>({ metal: "", fuel: "", build: "" });
@@ -387,14 +390,28 @@ export function SetupScreen({ onEnemy, enemyCost, read, onStart, onImport }: Set
                             />
                         </Field>
                     ))}
+                    <Field title="Whether the second player opens with the fleet picked below, or both build their own">
+                        Opening fleets
+                        <select
+                            id="opening"
+                            value={bothBuild ? "both" : "enemy"}
+                            onChange={(event) => setBothBuild(event.target.value === "both")}
+                        >
+                            <option value="enemy">{`${players[1]} flies the fleet below`}</option>
+                            <option value="both">Both build their own</option>
+                        </select>
+                    </Field>
                     <Hint id="playersHint">
-                        {players[0]} builds a fleet to beat {players[1]}'s opening fleet, the enemy below. Win a round and the turn passes:
-                        the other must build a fleet that beats the winner's. Play at one screen, or export the skirmish and send the file.
+                        {bothBuild
+                            ? `${players[0]} builds an opening fleet, then ${players[1]} sees it and builds one to beat it; the fleet below only sets the budget.`
+                            : `${players[0]} builds a fleet to beat ${players[1]}'s opening fleet, the one below.`}{" "}
+                        Win a round and the turn passes: the other must build a fleet that beats the winner's. Play at one screen, or export
+                        the skirmish and send the file.
                     </Hint>
                 </>
             )}
             <Field>
-                {two ? `${players[1]}'s opening fleet` : "Enemy"}
+                {two ? (bothBuild ? "Budget of" : `${players[1]}'s opening fleet`) : "Enemy"}
                 <select
                     id="enemyPreset"
                     value={enemyPreset?.name ?? ""}
@@ -458,7 +475,16 @@ export function SetupScreen({ onEnemy, enemyCost, read, onStart, onImport }: Set
                     id="start"
                     variant="primary"
                     onClick={() =>
-                        onStart(enemy, EMPTY, settings, readBudget, name.trim() === "" ? suggested : name, tech, two ? players : undefined)
+                        onStart(
+                            enemy,
+                            EMPTY,
+                            settings,
+                            readBudget,
+                            name.trim() === "" ? suggested : name,
+                            tech,
+                            two ? players : undefined,
+                            two && bothBuild,
+                        )
                     }
                 >
                     {two ? `Start: ${players[0]} builds a fleet` : "Start: build your fleet"}
@@ -468,7 +494,9 @@ export function SetupScreen({ onEnemy, enemyCost, read, onStart, onImport }: Set
                     {shownBudget === null
                         ? "."
                         : ` within a budget of ${kg(shownBudget.metal)} metal, ${kg(shownBudget.fuel)} fuel and ${buildTime(shownBudget.build)} of build time.`}{" "}
-                    The enemy, {nameOf(enemy)}, is shown on the right.
+                    {two && bothBuild
+                        ? `${nameOf(enemy)}, which sets it, is shown on the right.`
+                        : `The enemy, ${nameOf(enemy)}, is shown on the right.`}
                 </p>
             </Start>
             <p>

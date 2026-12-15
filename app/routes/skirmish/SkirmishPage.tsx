@@ -61,6 +61,8 @@ import {
     lost,
     newSkirmish,
     nextRound,
+    openingBuilt,
+    fleetReady,
     opponentName,
     overLimit,
     parseSkirmish,
@@ -553,6 +555,7 @@ export function SkirmishPage() {
             skirmish !== null &&
             skirmish.won === undefined &&
             skirmish.players?.waiting !== true &&
+            skirmish.players?.opening !== true &&
             skirmish.hand === undefined &&
             !roundOver &&
             !replaying,
@@ -925,12 +928,16 @@ export function SkirmishPage() {
         name: string,
         tech: readonly ShipModuleKind[],
         players?: readonly [string, string],
+        bothBuild = false,
     ): void => {
-        const enemy = read(enemyValue);
-        if (enemy === null) return;
-        const enemyFault = fleetFault(enemy);
+        const picked = read(enemyValue);
+        if (picked === null) return;
+        const enemyFault = fleetFault(picked);
         if (enemyFault !== null) return window.alert(`That enemy would not fly: ${enemyFault}`);
-        const player = playerValue === EMPTY ? { name: "My fleet", designs: {}, ships: [] } : read(playerValue);
+        const emptyFleet = (name: string): Fleet => ({ name, designs: {}, ships: [] });
+        // Both building their own, the fleet picked only sets the budget.
+        const enemy = players !== undefined && bothBuild ? emptyFleet(`${players[1]}'s fleet`) : picked;
+        const player = playerValue === EMPTY ? emptyFleet(players === undefined ? "My fleet" : `${players[0]}'s fleet`) : read(playerValue);
         if (player === null) return;
         // The page's own randomness, not the battle's: it only picks which battle.
         const begun = newSkirmish(
@@ -938,10 +945,11 @@ export function SkirmishPage() {
             player,
             Math.floor(Math.random() * 2 ** 32),
             chosen,
-            budgetOf(startingBudget(enemy)),
+            budgetOf(startingBudget(picked)),
             name,
             tech,
             players,
+            bothBuild,
         );
         skirmishes.setSkirmish(begun);
         // Nothing to fight with yet: straight to the editor to build it.
@@ -1006,8 +1014,11 @@ export function SkirmishPage() {
     const soleShip = skirmish === null ? null : soleDesign(skirmish.player);
     const limit = skirmish === null || fault !== null ? null : overLimit(skirmish);
     // What to fix in your fleet, in a few words under the buttons.
+    // The first player building an opening fleet, with nothing to fight yet; and whether it could fight, to hand on.
+    const opening = skirmish?.players?.opening === true;
+    const openingReady = opening && fleetReady(skirmish);
     const fix =
-        skirmish === null || fits || skirmish.hand !== undefined
+        skirmish === null || fits || openingReady || skirmish.hand !== undefined
             ? null
             : skirmish.player.ships.length === 0
               ? "add some ships"
@@ -1019,7 +1030,7 @@ export function SkirmishPage() {
     // Why your fleet cannot fight the round, if it cannot.
     // A hand dealt is offered over the battle instead.
     const fleetProblem =
-        skirmish === null || fits || skirmish.hand !== undefined
+        skirmish === null || fits || openingReady || skirmish.hand !== undefined
             ? null
             : skirmish.player.ships.length === 0
               ? "Your fleet has no ships: edit it to add some."
@@ -1155,7 +1166,16 @@ export function SkirmishPage() {
             {kind === "card" ? "Pick your upgrade card" : "Pick where to fight next"}
         </Button>
     );
-    const next = answeringNow || hand !== undefined ? null : fits && !roundOver ? "fight" : "edit";
+    const next = answeringNow || hand !== undefined || openingReady ? null : fits && !roundOver ? "fight" : "edit";
+    /** The opening fleet handed to the other player, who builds a fleet to beat it. */
+    const handOpening = (): void => {
+        const current = skirmishes.skirmish;
+        if (current === null) return;
+        const going = openingBuilt(current);
+        if (going === current) return;
+        skirmishes.setSkirmish(going);
+        showRound(going);
+    };
     const fightLabel = running ? "Fighting…" : ticked > 0 ? "Resume" : "Fight";
     // Before the first step there is nothing to pause, wind back or restart: the panel's Fight starts it. Once it
     // has run it stays begun, wound back to its start or not, until the round is shown afresh.
@@ -1262,8 +1282,11 @@ export function SkirmishPage() {
                                     <div>
                                         <strong id="turnTitle">{`${playerName(skirmish)}'s turn`}</strong>
                                         <p id="turnText">
-                                            {opponentName(skirmish)} won round {skirmish.round - 1}. {playerName(skirmish)}, build a fleet
-                                            that beats theirs in round {skirmish.round}: {describeArena(settingsOf(skirmish))}.
+                                            {history.rows.length === 0
+                                                ? `${opponentName(skirmish)} has built an opening fleet.`
+                                                : `${opponentName(skirmish)} won round ${skirmish.round - 1}.`}{" "}
+                                            {playerName(skirmish)}, build a fleet that beats theirs in round {skirmish.round}:{" "}
+                                            {describeArena(settingsOf(skirmish))}.
                                         </p>
                                         <p id="turnHow">
                                             At one screen, hand it to {playerName(skirmish)}. Apart, export the skirmish and send them the
@@ -1352,7 +1375,14 @@ export function SkirmishPage() {
                             )}
                         </Decided>
                     )}
-                    {fleetProblem !== null && !answeringNow && !waiting && decided === null && !replaying && (
+                    {opening && skirmish !== null && !waiting && !replaying && (
+                        <NotReady id="openingNote">
+                            <strong>{`${playerName(skirmish)}'s opening fleet.`}</strong>{" "}
+                            {`Build it in the fleet editor, then hand it to ${opponentName(skirmish)}, who sees it and builds a fleet to beat it.`}
+                            {fleetProblem !== null && ` ${fleetProblem}`}
+                        </NotReady>
+                    )}
+                    {fleetProblem !== null && !opening && !answeringNow && !waiting && decided === null && !replaying && (
                         <NotReady id="notReady">
                             <strong>Not ready to fight.</strong> {fleetProblem}
                         </NotReady>
@@ -1438,7 +1468,18 @@ export function SkirmishPage() {
                             {hand !== undefined && <Buttons>{pickButton("pickCard")}</Buttons>}
                             {!answeringNow && !waiting && hand === undefined && (
                                 <Buttons>
-                                    {!roundOver && (
+                                    {opening && (
+                                        <Button
+                                            id="handOpening"
+                                            variant={openingReady ? "primary" : "plain"}
+                                            title={`Hand this fleet to ${opponentName(skirmish)}, to build one that beats it`}
+                                            disabled={!openingReady}
+                                            onClick={handOpening}
+                                        >
+                                            {`Done: hand to ${opponentName(skirmish)}`}
+                                        </Button>
+                                    )}
+                                    {!roundOver && !opening && (
                                         <Button
                                             id="fight"
                                             variant={next === "fight" ? "primary" : "plain"}

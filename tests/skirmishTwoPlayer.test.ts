@@ -9,6 +9,8 @@ import {
     inSkirmish,
     lost,
     newSkirmish,
+    openingBuilt,
+    canFight,
     opponentName,
     parseSkirmish,
     pick,
@@ -16,6 +18,7 @@ import {
     playerTech,
     serialiseSkirmish,
     skirmishFileName,
+    startingBudget,
     takeTurn,
     won,
     type Skirmish,
@@ -38,7 +41,35 @@ const passed = (skirmish: Skirmish): Skirmish => {
     return handOver(going.ways === undefined ? going : goTo(going, going.ways[0]!));
 };
 
+const emptyFleet = (name: string): Fleet => ({ name, designs: {}, ships: [] });
+
 describe("a two-player skirmish", () => {
+    it("can start with both fleets empty: the first player builds an opening fleet, then hands it on to be beaten", () => {
+        const start = newSkirmish(
+            emptyFleet("Bob's fleet"),
+            emptyFleet("Ann's fleet"),
+            7,
+            undefined,
+            startingBudget(gunship),
+            "Duel",
+            undefined,
+            ["Ann", "Bob"],
+            true,
+        );
+        expect(start.players?.opening).toBe(true);
+        // Nothing to hand on yet, and never anything to fight.
+        expect(openingBuilt(start)).toBe(start);
+        const built = { ...start, player: { ...gunship, name: "Ann's fleet" } };
+        expect(canFight(built)).toBe(false);
+        const handed = openingBuilt(built);
+        expect(handed.players).toEqual({ names: ["Ann", "Bob"], turn: 1, waiting: true });
+        expect(handed.enemy).toBe(built.player);
+        expect(handed.player.ships).toEqual([]);
+        // Bob's first round is the first round, on its seed.
+        expect([handed.round, handed.seed]).toEqual([1, start.seed]);
+        expect(canFight({ ...takeTurn(handed), player: core })).toBe(true);
+    });
+
     it("starts with the first player's turn against the second's opening fleet", () => {
         const skirmish = twoPlayer();
         expect(skirmish.players).toEqual({ names: ["Ann", "Bob"], turn: 0, waiting: false });
