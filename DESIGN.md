@@ -1638,7 +1638,7 @@ inside any one file is not contiguous.
   and put back by picking a preset. The screen leads with two presets, one for the enemy and the most ships a side, one for the
   battlefield (open space, an asteroid field, a small universe, a radiation field of fast mutation and wide draws), each showing
   the preset the settings match, its hint beneath, and _Custom_ only once they match none; a first visit starts on the first of
-  each. A skirmish left unnamed is named for them ("Small ships in an asteroid field"). _Start_ always goes on to the fleet
+  each. A skirmish left unnamed is named for them ("Small ships in an asteroid field"), or a two-player one for its players ("Ann vs Bob"). _Start_ always goes on to the fleet
   editor to build the player's fleet, within the budget it states. _Customise_ holds any enemy from the library, the budget and
   the limits; _Advanced settings_ holds the rest. _How a skirmish works_, just what it is and how to start one, opens over the screen the first
   time it is seen, and again from its ? button or the ? key; the first round shown, the first defeat, the first round won and the

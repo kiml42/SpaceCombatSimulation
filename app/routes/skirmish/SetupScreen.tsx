@@ -304,7 +304,8 @@ export function SetupScreen({ onEnemy, enemyCost, read, onStart, onImport }: Set
     const settings = readSettings(texts);
     const enemyPreset = enemyPresetOf(enemy, settings);
     const battlefield = battlefieldOf(settings);
-    const suggested = suggestedName(enemy, settings);
+    // Two players care most about who is playing whom.
+    const suggested = two ? `${players[0]} vs ${players[1]}` : suggestedName(enemy, settings);
     // The enemy keeps every ship it starts with, past the limit (`enemyLimits`); the player is held to it.
     const enemyFleet = read(enemy);
     const enemyShips = enemyFleet === null ? 0 : fleetHulls(enemyFleet).length;
