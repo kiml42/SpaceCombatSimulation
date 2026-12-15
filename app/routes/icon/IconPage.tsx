@@ -1,5 +1,5 @@
 import { styled } from "@linaria/react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Arcs } from "~/render/canvas2d";
 import type { Blueprint, Fleet } from "~/sim/index";
 import { BUILDER_LIGHT, DEFAULT_LIGHT, type Light } from "~/render/light";
@@ -284,30 +284,32 @@ export function IconPage() {
     const [started, setStarted] = useState(false);
     useEffect(() => void iconRendererStarted().then(setStarted), []);
 
-    const light = LIGHT_CHOICES.find(([name]) => name === settings.light)?.[1] ?? BUILDER_LIGHT;
+    // Drawn a step behind the controls, so a slider being dragged moves at once and the icon catches up.
+    const drawing = useDeferredValue(settings);
+    const light = LIGHT_CHOICES.find(([name]) => name === drawing.light)?.[1] ?? BUILDER_LIGHT;
     const scene: IconScene = {
-        facing: settings.facing,
-        side: settings.side as IconSide,
-        pushAngle: settings.pushAngle,
-        push: settings.push,
-        turn: settings.turn,
-        aim: settings.aimGuns ? settings.aimAngle : null,
+        facing: drawing.facing,
+        side: drawing.side as IconSide,
+        pushAngle: drawing.pushAngle,
+        push: drawing.push,
+        turn: drawing.turn,
+        aim: drawing.aimGuns ? drawing.aimAngle : null,
         light,
-        detail: settings.detail,
-        grid: settings.grid,
-        arrowhead: settings.arrowhead as IconArrowhead,
-        names: settings.names,
-        ring: settings.ring,
-        arcs: settings.arcs as Arcs,
+        detail: drawing.detail,
+        grid: drawing.grid,
+        arrowhead: drawing.arrowhead as IconArrowhead,
+        names: drawing.names,
+        ring: drawing.ring,
+        arcs: drawing.arcs as Arcs,
     };
     const frame: IconFrame = {
-        padding: settings.padding,
-        outline: settings.outline,
-        outlineColour: settings.outlineColour,
-        background: settings.background as IconBackground,
-        backgroundColour: settings.backgroundColour,
-        saturation: settings.saturation,
-        contrast: settings.contrast,
+        padding: drawing.padding,
+        outline: drawing.outline,
+        outlineColour: drawing.outlineColour,
+        background: drawing.background as IconBackground,
+        backgroundColour: drawing.backgroundColour,
+        saturation: drawing.saturation,
+        contrast: drawing.contrast,
     };
     const sceneKey = JSON.stringify(scene);
     const frameKey = JSON.stringify(frame);

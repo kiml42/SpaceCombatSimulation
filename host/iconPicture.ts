@@ -248,29 +248,81 @@ export function iconOf(drawn: IconDrawing, size: number, frame: IconFrame): HTML
     const ship = placed(picture, `saturate(${frame.saturation}) contrast(${frame.contrast})`);
 
     if (outline > 0) {
-        const silhouette = placed(drawn.hull);
-        const sctx = silhouette.getContext("2d")!;
-        sctx.globalCompositeOperation = "source-in";
-        sctx.fillStyle = frame.outlineColour;
-        sctx.fillRect(0, 0, size, size);
-        // The silhouette stamped all round, filling a disc of the outline's radius.
-        const ring = canvasOf(size, size);
-        const rctx = ring.getContext("2d")!;
-        const steps = Math.max(16, Math.ceil(outline * 8));
-        for (let r = outline; r > 0; r -= 1) {
-            for (let k = 0; k < steps; k++) {
-                const a = (k / steps) * Math.PI * 2;
-                rctx.drawImage(silhouette, Math.cos(a) * r, Math.sin(a) * r);
-            }
-        }
-        if (drawn.flames !== null) {
-            rctx.globalCompositeOperation = "destination-out";
-            rctx.drawImage(placed(drawn.flames), 0, 0);
-        }
-        ctx.drawImage(ring, 0, 0);
+        const hull = placed(drawn.hull).getContext("2d")!.getImageData(0, 0, size, size).data;
+        const flames = drawn.flames === null ? null : placed(drawn.flames).getContext("2d")!.getImageData(0, 0, size, size).data;
+        ctx.drawImage(ringOf(hull, flames, size, outline, frame.outlineColour), 0, 0);
     }
     ctx.drawImage(ship, 0, 0);
     return out;
+}
+
+/** Drawn this opaque at an icon's size, a pixel of the hull is one the outline goes round. */
+const OUTLINE_FROM = 64;
+
+/**
+ * An outline `width` pixels wide round the hull whose alpha is in `hull`'s
+ * every fourth byte, cleared where `flames` are: every pixel within `width`
+ * of the hull, found by one distance transform rather than by stamping the
+ * hull all round, which took seconds at the larger sizes.
+ */
+function ringOf(hull: Uint8ClampedArray, flames: Uint8ClampedArray | null, size: number, width: number, colour: string): HTMLCanvasElement {
+    const n = size * size;
+    const far = (size * 2) ** 2;
+    const d = new Float64Array(n);
+    for (let i = 0; i < n; i++) d[i] = hull[i * 4 + 3]! >= OUTLINE_FROM ? 0 : far;
+    squaredDistances(d, size);
+    const out = canvasOf(size, size);
+    const octx = out.getContext("2d")!;
+    octx.fillStyle = colour;
+    octx.fillRect(0, 0, 1, 1);
+    const [r, g, b] = octx.getImageData(0, 0, 1, 1).data;
+    const ring = octx.createImageData(size, size);
+    for (let i = 0; i < n; i++) {
+        // Anti-aliased at its edge: half a pixel of fade either side of `width`.
+        let a = Math.min(1, Math.max(0, width + 0.5 - Math.sqrt(d[i]!)));
+        if (flames !== null) a *= 1 - flames[i * 4 + 3]! / 255;
+        if (a <= 0) continue;
+        ring.data[i * 4] = r!;
+        ring.data[i * 4 + 1] = g!;
+        ring.data[i * 4 + 2] = b!;
+        ring.data[i * 4 + 3] = Math.round(a * 255);
+    }
+    octx.putImageData(ring, 0, 0);
+    return out;
+}
+
+/** Each of `d`'s `size` by `size` cells, 0 inside and large outside, made its squared distance to the nearest inside one: Felzenszwalb and Huttenlocher's transform, by columns then rows. */
+function squaredDistances(d: Float64Array, size: number): void {
+    const line = new Float64Array(size);
+    const result = new Float64Array(size);
+    const v = new Int32Array(size);
+    const z = new Float64Array(size + 1);
+    const pass = (start: number, stride: number): void => {
+        for (let k = 0; k < size; k++) line[k] = d[start + k * stride]!;
+        let top = 0;
+        v[0] = 0;
+        z[0] = -Infinity;
+        z[1] = Infinity;
+        for (let q = 1; q < size; q++) {
+            let cut = (line[q]! + q * q - (line[v[top]!]! + v[top]! * v[top]!)) / (2 * q - 2 * v[top]!);
+            while (cut <= z[top]!) {
+                top--;
+                cut = (line[q]! + q * q - (line[v[top]!]! + v[top]! * v[top]!)) / (2 * q - 2 * v[top]!);
+            }
+            top++;
+            v[top] = q;
+            z[top] = cut;
+            z[top + 1] = Infinity;
+        }
+        top = 0;
+        for (let q = 0; q < size; q++) {
+            while (z[top + 1]! < q) top++;
+            result[q] = (q - v[top]!) ** 2 + line[v[top]!]!;
+        }
+        for (let k = 0; k < size; k++) d[start + k * stride] = result[k]!;
+    };
+    for (let x = 0; x < size; x++) pass(x, size);
+    for (let y = 0; y < size; y++) pass(y * size, 1);
 }
 
 /** The icon files a page links to as `<link rel="icon">`, in one: PNGs at each size, as an .ico holds them. */
