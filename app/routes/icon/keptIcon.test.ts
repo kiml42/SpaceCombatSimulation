@@ -19,6 +19,8 @@ const DEFAULTS: KeptIcon = {
     ring: false,
     arcs: "none",
     padding: 0.05,
+    offsetX: 0,
+    offsetY: 0,
     outline: 0.03,
     outlineColour: "#000000",
     background: "none",

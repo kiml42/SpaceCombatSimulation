@@ -45,8 +45,11 @@ export interface IconScene {
 
 /** How what was drawn is made into an icon: the picture's half. */
 export interface IconFrame {
-    /** Room left at each edge, as a share of the icon's size. */
+    /** Room left at each edge, as a share of the icon's size; below 0, zoomed in past them. */
     readonly padding: number;
+    /** How far it is moved from the middle, right and down, as shares of the icon's size. */
+    readonly offsetX: number;
+    readonly offsetY: number;
     /** As a share of the icon's size; never thinner than a pixel where there is one at all. */
     readonly outline: number;
     readonly outlineColour: string;
@@ -240,8 +243,8 @@ export function iconOf(drawn: IconDrawing, size: number, frame: IconFrame): HTML
     const fit = Math.min(room / picture.width, room / picture.height);
     const w = Math.max(1, Math.round(picture.width * fit));
     const h = Math.max(1, Math.round(picture.height * fit));
-    const x = Math.round((size - w) / 2);
-    const y = Math.round((size - h) / 2);
+    const x = Math.round((size - w) / 2 + frame.offsetX * size);
+    const y = Math.round((size - h) / 2 + frame.offsetY * size);
     const placed = (image: HTMLCanvasElement, filter = "none"): HTMLCanvasElement => {
         const at = canvasOf(size, size);
         const atCtx = at.getContext("2d")!;

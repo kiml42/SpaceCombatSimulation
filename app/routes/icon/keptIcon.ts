@@ -22,6 +22,8 @@ export interface KeptIcon {
     readonly ring: boolean;
     readonly arcs: string;
     readonly padding: number;
+    readonly offsetX: number;
+    readonly offsetY: number;
     readonly outline: number;
     readonly outlineColour: string;
     readonly background: string;

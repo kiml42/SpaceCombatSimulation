@@ -76,6 +76,8 @@ const DEFAULTS: KeptIcon = {
     ring: false,
     arcs: "none",
     padding: 0.04,
+    offsetX: 0,
+    offsetY: 0,
     outline: 0.03,
     outlineColour: "#000000",
     background: "none",
@@ -166,6 +168,22 @@ const Large = styled.canvas`
     height: ${PREVIEW_PX}px;
     background: repeating-conic-gradient(#2a3140 0 25%, #1c222c 0 50%) 0 0 / 16px 16px;
 `;
+
+/** The large picture, which the ship is dragged about in. */
+const Drag = styled.div`
+    align-self: flex-start;
+    cursor: grab;
+    touch-action: none;
+
+    &:active {
+        cursor: grabbing;
+    }
+`;
+
+/** An offset held to the sliders' range. */
+function within(offset: number): number {
+    return Math.min(0.5, Math.max(-0.5, offset));
+}
 
 const Actions = styled.div`
     display: flex;
@@ -282,6 +300,8 @@ export function IconPage() {
         return [first, open(first)] as const;
     }, [settings.entrant, ships, fleets, shipList]);
 
+    /** Where the pointer was last, while the ship is being dragged in the large picture. */
+    const dragFrom = useRef<{ x: number; y: number } | null>(null);
     const [started, setStarted] = useState(false);
     useEffect(() => void iconRendererStarted().then(setStarted), []);
 
@@ -305,6 +325,8 @@ export function IconPage() {
     };
     const frame: IconFrame = {
         padding: drawing.padding,
+        offsetX: drawing.offsetX,
+        offsetY: drawing.offsetY,
         outline: drawing.outline,
         outlineColour: drawing.outlineColour,
         background: drawing.background as IconBackground,
@@ -460,13 +482,35 @@ export function IconPage() {
                 <SliderField
                     id="icon-padding"
                     label="Padding"
-                    title="Room left at each edge"
+                    title="Room left at each edge; below 0, zoomed in past them"
                     value={Math.round(settings.padding * 100)}
-                    min={0}
+                    min={-50}
                     max={25}
                     step={1}
                     unit="%"
                     onChange={(value) => set("padding", value / 100)}
+                />
+                <SliderField
+                    id="icon-offset-x"
+                    label="Across"
+                    title="How far it is moved right of the middle; drag it in the large picture to move it too"
+                    value={Math.round(settings.offsetX * 1000) / 10}
+                    min={-50}
+                    max={50}
+                    step={0.5}
+                    unit="%"
+                    onChange={(value) => set("offsetX", value / 100)}
+                />
+                <SliderField
+                    id="icon-offset-y"
+                    label="Down"
+                    title="How far it is moved below the middle; drag it in the large picture to move it too"
+                    value={Math.round(settings.offsetY * 1000) / 10}
+                    min={-50}
+                    max={50}
+                    step={0.5}
+                    unit="%"
+                    onChange={(value) => set("offsetY", value / 100)}
                 />
                 <SliderField
                     id="icon-outline"
@@ -526,7 +570,25 @@ export function IconPage() {
             </Settings>
             <Previews>
                 {!started ? <p>Starting the renderer…</p> : drawn === null ? <p>Nothing to draw.</p> : null}
-                <Shown icon={icons.get(512)} shownPx={PREVIEW_PX} as={Large} label="The icon, 512 px" />
+                <Drag
+                    title="Drag to move it in the frame"
+                    onPointerDown={(event) => {
+                        event.currentTarget.setPointerCapture(event.pointerId);
+                        dragFrom.current = { x: event.clientX, y: event.clientY };
+                    }}
+                    onPointerMove={(event) => {
+                        const from = dragFrom.current;
+                        if (from === null) return;
+                        const dx = (event.clientX - from.x) / PREVIEW_PX;
+                        const dy = (event.clientY - from.y) / PREVIEW_PX;
+                        dragFrom.current = { x: event.clientX, y: event.clientY };
+                        setSettings((was) => ({ ...was, offsetX: within(was.offsetX + dx), offsetY: within(was.offsetY + dy) }));
+                    }}
+                    onPointerUp={() => (dragFrom.current = null)}
+                    onPointerCancel={() => (dragFrom.current = null)}
+                >
+                    <Shown icon={icons.get(512)} shownPx={PREVIEW_PX} as={Large} label="The icon, 512 px" />
+                </Drag>
                 <Actions>
                     <Button
                         disabled={drawn === null}
