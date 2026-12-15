@@ -26,7 +26,8 @@ import { draftOf, keepDraft, sameShip } from "~/editor/draft";
 import { emptyBlueprint, MY_SHIPS, nextName, toFileText, unusedName } from "~/editor/library";
 import { ANGLE_SNAP_DEGREES, type ShipCanvas as Engine } from "~/editor/shipCanvas";
 import type { KeyRow } from "~/host/keyHelp";
-import { ARC_KEY, ARC_LABELS, ARC_TITLES } from "~/render/canvas2d";
+import { ARC_LABELS, ARC_TITLES, arcKeyOf } from "~/render/canvas2d";
+import { previewSnapshot } from "~/editor/preview";
 import { ColourKey } from "~/ui/keys/ColourKey";
 import { inSkirmish, playerTech, roundRange, settingsOf } from "~/scenarios/skirmish";
 import {
@@ -996,7 +997,10 @@ export function ShipPage() {
                         >
                             {ARC_LABELS[engine?.arcs ?? "trigger"]}
                         </Button>
-                        <ColourKey aria-label="Arcs key" entries={ARC_KEY[engine?.arcs ?? "trigger"]} />
+                        <ColourKey
+                            aria-label="Arcs key"
+                            entries={design === null ? [] : arcKeyOf(engine?.arcs ?? "trigger", previewSnapshot(design))}
+                        />
                     </Overlays>
                 </ShipCanvas>
                 <Panel>
