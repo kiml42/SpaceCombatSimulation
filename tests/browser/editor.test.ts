@@ -1513,6 +1513,72 @@ describe("the editor in a browser", () => {
         }
     });
 
+    it("fades what is selected while a rosette grown over it is pointed at", async () => {
+        await page.setViewportSize({ width: 1900, height: 900 });
+        try {
+            await newShip(page);
+            await addModule(page, "core");
+            await addModule(page, "engine");
+            const over = page.locator("#view ~ div:has(> #selectionPanel)");
+            await expect.poll(() => over.count()).toBe(1);
+            const box = (await page.locator("#thrustDiagram").boundingBox())!;
+            await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+            await expect.poll(() => over.getAttribute("data-faded")).toBe("");
+            const view = (await page.locator("#view").boundingBox())!;
+            await page.mouse.move(view.x + 5, view.y + 5);
+            await expect.poll(() => over.getAttribute("data-faded")).toBeNull();
+        } finally {
+            await page.setViewportSize({ width: 1900, height: 700 });
+        }
+    });
+
+    it("pans a module selected under what is laid over the view out from under it", async () => {
+        await page.setViewportSize({ width: 1900, height: 900 });
+        try {
+            await newShip(page);
+            await addModule(page, "core");
+            await addModule(page, "engine");
+            const panel = (await page.locator("#selectionPanel").boundingBox())!;
+            const view = (await page.locator("#view").boundingBox())!;
+            await page.keyboard.press("Escape");
+            await page.mouse.click(view.x + 5, view.y + 5);
+            await expect.poll(() => page.locator("#selectionPanel").count()).toBe(0);
+            // The ship dragged to under where the panel stands, and picked there.
+            const to = { x: panel.x + 20, y: panel.y + 100 };
+            await page.mouse.move(view.x + view.width / 2, view.y + view.height / 2);
+            await page.mouse.down({ button: "middle" });
+            await page.mouse.move(to.x, to.y, { steps: 10 });
+            await page.mouse.up({ button: "middle" });
+            await page.mouse.click(to.x, to.y);
+            // Both sides of its outline in sight, clear of the panel: the columns gold for a stretch, two runs of them.
+            const outlineSides = async (): Promise<number> => {
+                const { data, width, height } = await shownPixels(page.locator("#view"));
+                const ratio = width / view.width;
+                let sides = 0;
+                let last = -Infinity;
+                for (let x = 0; x < (panel.x - 8 - view.x) * ratio; x++) {
+                    let gold = 0;
+                    for (
+                        let y = Math.round((panel.y - view.y) * ratio);
+                        y < Math.min(height, (panel.y + panel.height - view.y) * ratio);
+                        y++
+                    ) {
+                        const i = (y * width + x) * 4;
+                        if (Math.abs(data[i]! - 0xe9) < 25 && Math.abs(data[i + 1]! - 0xc0) < 25 && Math.abs(data[i + 2]! - 0x5f) < 25)
+                            gold++;
+                    }
+                    if (gold < 20 * ratio) continue;
+                    if (x - last > 20 * ratio) sides++;
+                    last = x;
+                }
+                return sides;
+            };
+            await expect.poll(outlineSides, { timeout: 5000 }).toBe(2);
+        } finally {
+            await page.setViewportSize({ width: 1900, height: 700 });
+        }
+    });
+
     it("sets a hull gun's barrel in calibres by dragging its muzzle", async () => {
         await newShip(page);
         await addModule(page, "hullGun");
