@@ -52,6 +52,8 @@ export interface IconFrame {
     readonly outlineColour: string;
     readonly background: IconBackground;
     readonly backgroundColour: string;
+    /** How far across the icon the background reaches, centred: 1 to its edges. */
+    readonly backgroundSize: number;
     /** CSS filter amounts, 1 as drawn. */
     readonly saturation: number;
     readonly contrast: number;
@@ -225,8 +227,10 @@ export function iconOf(drawn: IconDrawing, size: number, frame: IconFrame): HTML
     if (frame.background !== "none") {
         ctx.fillStyle = frame.backgroundColour;
         ctx.beginPath();
-        if (frame.background === "circle") ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
-        else ctx.roundRect(0, 0, size, size, frame.background === "rounded" ? size * 0.2 : 0);
+        const across = size * frame.backgroundSize;
+        const edge = (size - across) / 2;
+        if (frame.background === "circle") ctx.arc(size / 2, size / 2, across / 2, 0, Math.PI * 2);
+        else ctx.roundRect(edge, edge, across, across, frame.background === "rounded" ? across * 0.2 : 0);
         ctx.fill();
     }
     const outline = frame.outline > 0 ? Math.max(1, frame.outline * size) : 0;

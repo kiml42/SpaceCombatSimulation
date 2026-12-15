@@ -26,6 +26,7 @@ export interface KeptIcon {
     readonly outlineColour: string;
     readonly background: string;
     readonly backgroundColour: string;
+    readonly backgroundSize: number;
     readonly saturation: number;
     readonly contrast: number;
 }

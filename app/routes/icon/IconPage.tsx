@@ -80,6 +80,7 @@ const DEFAULTS: KeptIcon = {
     outlineColour: "#000000",
     background: "none",
     backgroundColour: "#0b0f16",
+    backgroundSize: 1,
     saturation: 1,
     contrast: 1,
 };
@@ -308,6 +309,7 @@ export function IconPage() {
         outlineColour: drawing.outlineColour,
         background: drawing.background as IconBackground,
         backgroundColour: drawing.backgroundColour,
+        backgroundSize: drawing.backgroundSize,
         saturation: drawing.saturation,
         contrast: drawing.contrast,
     };
@@ -485,6 +487,17 @@ export function IconPage() {
                     onChange={(value) => set("background", value)}
                 />
                 <Colour label="Background colour" value={settings.backgroundColour} onChange={(value) => set("backgroundColour", value)} />
+                <SliderField
+                    id="icon-background-size"
+                    label="Background size"
+                    title="How far across the icon the background reaches, centred"
+                    value={Math.round(settings.backgroundSize * 100)}
+                    min={10}
+                    max={100}
+                    step={1}
+                    unit="%"
+                    onChange={(value) => set("backgroundSize", value / 100)}
+                />
                 <SliderField
                     id="icon-saturation"
                     label="Saturation"

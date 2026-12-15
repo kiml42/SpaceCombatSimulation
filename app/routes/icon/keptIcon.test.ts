@@ -23,6 +23,7 @@ const DEFAULTS: KeptIcon = {
     outlineColour: "#000000",
     background: "none",
     backgroundColour: "#0b0f16",
+    backgroundSize: 1,
     saturation: 1,
     contrast: 1,
 };
