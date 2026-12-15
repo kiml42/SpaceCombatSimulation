@@ -1511,7 +1511,8 @@ describe("the editor in a browser", () => {
         } finally {
             await sharp.close();
         }
-    });
+        // A page of its own, loaded from cold, as the shared one is before the suite.
+    }, 90_000);
 
     it("fades what is selected while a rosette grown over it is pointed at", async () => {
         await page.setViewportSize({ width: 1900, height: 900 });
