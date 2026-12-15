@@ -1,5 +1,5 @@
 import { degreesToRadians, isGroupUse, math, radiansToDegrees, Snapshot, type Fleet } from "../sim/index.js";
-import { ARC_KEY, ARC_LABELS, ARC_TITLES, ARCS_KEY, draw, nextArcs, type Arcs } from "../render/canvas2d.js";
+import { arcKeyOf, ARC_LABELS, ARC_TITLES, ARCS_KEY, draw, nextArcs, type Arcs } from "../render/canvas2d.js";
 import { sidesOf, withSides } from "../render/teams.js";
 import { frame, snapStep, type Camera } from "../render/camera.js";
 import { viewOptions } from "../host/viewOptions.js";
@@ -71,6 +71,7 @@ export function fleetCanvas(canvas: HTMLCanvasElement, doc: FleetDocument, hooks
     let fitPending = true;
     let arcs: Arcs = "none";
     let spread: number | null = null;
+    let shownKey = "";
     const viewBar = viewOptions(
         canvas.parentElement ?? document.body,
         [
@@ -81,7 +82,7 @@ export function fleetCanvas(canvas: HTMLCanvasElement, doc: FleetDocument, hooks
                     arcs = nextArcs(arcs);
                     render();
                 },
-                key: () => ARC_KEY[arcs],
+                key: () => arcKeyOf(arcs, snapshot),
                 keyName: "Arcs key",
             },
         ],
@@ -146,6 +147,14 @@ export function fleetCanvas(canvas: HTMLCanvasElement, doc: FleetDocument, hooks
     const paint = (): void => {
         // An empty skirmish fleet is framed by the area it is to be placed in.
         fleetSnapshot(doc.view, snapshot, undefined, spread ?? undefined);
+        // The key shows only what this fleet's ships can be drawn in.
+        const key = arcKeyOf(arcs, snapshot)
+            .map((entry) => entry.label)
+            .join();
+        if (key !== shownKey) {
+            shownKey = key;
+            viewBar.refresh();
+        }
         if (fitPending) {
             // Measured now, as the page round it may have changed its size since.
             resize();
