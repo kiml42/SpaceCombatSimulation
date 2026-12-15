@@ -2,7 +2,7 @@ import { blockCentre, bodySpec, math, moduleCentre, shapeOf, type ModuleSpec, ty
 import { describeStep, snapStep, type Camera } from "../render/camera.js";
 import { curveAt, efficiencyAtShare, efficiencyIsp, inUnits, pointedThrust, type Envelopes } from "./stats.js";
 import type { AssemblyOutline } from "./document.js";
-import { HANDLE_RADIUS_PX, turnArrowArc, type Handle } from "./handles.js";
+import { turnArrowArc, type Handle } from "./handles.js";
 import { LEFT_OUT_RADIUS_PX, leftOut } from "./edit.js";
 
 const { cos, sin, max, min, TAU } = math;
@@ -692,10 +692,12 @@ function drawControl(ctx: CanvasRenderingContext2D, design: ShipDesign, camera: 
 function drawSelection(ctx: CanvasRenderingContext2D, view: OverlayView, camera: Camera): void {
     const lineWidth = SELECTION_WIDTH_PX / camera.scale;
     for (let i = 0; i < view.selected.length; i++) {
-        const placed = view.modules[view.selected[i]!];
-        if (placed === undefined) continue;
-        const spec = bodySpec(placed);
-        const mid = moduleCentre(spec);
+        const spec = view.modules[view.selected[i]!];
+        if (spec === undefined) continue;
+        // The block alone, which is what its handles size: a bell or barrel
+        // outlined too would put the handle on the face it leaves from in the
+        // middle of the outline, where a press meant to move the module lands.
+        const mid = blockCentre(spec);
         ctx.save();
         ctx.translate(mid.x, mid.y);
         ctx.rotate(spec.angle ?? 0);
@@ -788,9 +790,10 @@ export function drawTurnArrow(
 }
 
 /**
- * The handles on the selection: on one module a dot at each corner, a square
- * on each edge, and the turn arrow that turns it on a short arm beyond the bow;
- * on two touching modules, a bar on the face they share.
+ * The handles on the selection, each drawn as what dragging it does: on one
+ * module a double arrow at each corner and edge, the way it sizes it, and the
+ * turn arrow that turns it on a short arm beyond the bow; on two touching
+ * modules, a bar on the face they share with an arrow across it.
  *
  * The arm is drawn, not implied. A turn arrow floating off the module says nothing
  * about which module it belongs to on a busy layout, and the line also shows
@@ -798,8 +801,8 @@ export function drawTurnArrow(
  */
 function drawHandles(ctx: CanvasRenderingContext2D, view: OverlayView, camera: Camera): void {
     if (view.handles.length === 0) return;
-    const radius = HANDLE_RADIUS_PX / camera.scale;
-    const lineWidth = HANDLE_EDGE_WIDTH_PX / camera.scale;
+    const px = 1 / camera.scale;
+    const lineWidth = HANDLE_EDGE_WIDTH_PX * px;
     const spec = view.modules[view.selected[0] ?? -1];
 
     for (const arrow of view.handles) {
@@ -823,37 +826,86 @@ function drawHandles(ctx: CanvasRenderingContext2D, view: OverlayView, camera: C
         drawTurnArrow(ctx, arrow.x, arrow.y, from.x, from.y, 1 / camera.scale, HANDLE_FILL, HANDLE_EDGE);
     }
 
-    for (const handle of view.handles) {
-        if (handle.kind === "rotate") continue;
-        ctx.save();
-        ctx.beginPath();
-        // A seam is a bar along the face it moves; an edge changes one dimension,
-        // so it is a square rather than a corner's dot.
-        if (handle.kind === "seam" || handle.kind === "tip") {
+    // Every symbol's edge first, then every fill, so where two overlap neither's edge cuts across the other.
+    for (const pass of [0, 1] as const) {
+        for (const handle of view.handles) {
+            if (handle.kind === "rotate") continue;
+            ctx.save();
             ctx.translate(handle.x, handle.y);
-            ctx.rotate(handle.angle ?? 0);
-            ctx.rect(-radius * 2, -radius * 0.7, radius * 4, radius * 1.4);
-        } else if (handle.kind === "step") {
-            ctx.translate(handle.x, handle.y);
-            ctx.rotate(handle.angle ?? 0);
-            ctx.rect(-radius * 1.2, -radius * 1.2, radius * 2.4, radius * 2.4);
-        } else if (handle.kind === "size" && (handle.along === 0 || handle.across === 0)) {
-            const half = radius * 0.8;
-            ctx.translate(handle.x, handle.y);
-            ctx.rotate(spec?.angle ?? 0);
-            ctx.rect(-half, -half, half * 2, half * 2);
-        } else {
-            ctx.arc(handle.x, handle.y, radius, 0, TAU);
+            ctx.beginPath();
+            symbol(ctx, handle, px);
+            if (pass === 0) {
+                ctx.lineJoin = "round";
+                ctx.strokeStyle = HANDLE_EDGE;
+                ctx.lineWidth = HANDLE_EDGE_WIDTH_PX * 2 * px;
+                ctx.stroke();
+            } else {
+                ctx.fillStyle = HANDLE_FILL;
+                ctx.fill();
+            }
+            ctx.restore();
         }
-        ctx.fillStyle = HANDLE_FILL;
-        ctx.fill();
-        // Outlined in the background's own colour so a handle stays visible over
-        // the hull it sits on, which is the same value as the selection outline.
-        ctx.strokeStyle = HANDLE_EDGE;
-        ctx.lineWidth = lineWidth;
-        ctx.stroke();
-        ctx.restore();
     }
+}
+
+/** Half the length of a handle's arrow, pixels. */
+const ARROW_HALF_PX = 8;
+/** How long and how wide an arrow's head is, pixels. */
+const ARROW_HEAD_PX = 4.5;
+/** Half the thickness of an arrow's shaft and of a seam's bar, pixels. */
+const ARROW_SHAFT_PX = 1.5;
+/** Half the length of a seam's or tip's bar, pixels. */
+const BAR_HALF_PX = 7;
+
+/**
+ * The path of a handle's symbol about the origin, `px` metres a pixel, saying
+ * what dragging it does: a double arrow the way a face or corner moves, a bar
+ * with an arrow across it for a seam or tip, a cross for a point moved freely.
+ */
+function symbol(ctx: CanvasRenderingContext2D, handle: Handle, px: number): void {
+    const angle = handle.angle ?? 0;
+    if (handle.kind === "vertex" || handle.kind === "step") {
+        const half = (ARROW_HALF_PX - 1) * px;
+        for (let i = 0; i < 4; i++) arrowPath(ctx, angle + (i * math.PI) / 2, 0, half, px);
+        return;
+    }
+    if (handle.kind === "seam" || handle.kind === "tip") {
+        bar(ctx, angle, BAR_HALF_PX * px, ARROW_SHAFT_PX * px);
+        const across = angle + math.HALF_PI;
+        const half = (ARROW_HALF_PX - 1) * px;
+        arrowPath(ctx, across, 0, half, px);
+        arrowPath(ctx, across + math.PI, 0, half, px);
+        return;
+    }
+    const half = ARROW_HALF_PX * px;
+    arrowPath(ctx, angle, 0, half, px);
+    arrowPath(ctx, angle + math.PI, 0, half, px);
+}
+
+/** A rectangle `half` long either side of the origin along `angle`, `thick` either side across it. */
+function bar(ctx: CanvasRenderingContext2D, angle: number, half: number, thick: number): void {
+    const c = cos(angle);
+    const s = sin(angle);
+    // Wound the way an arrow is, so where they overlap the fill covers both.
+    ctx.moveTo(-half * c - thick * s, -half * s + thick * c);
+    ctx.lineTo(half * c - thick * s, half * s + thick * c);
+    ctx.lineTo(half * c + thick * s, half * s - thick * c);
+    ctx.lineTo(-half * c + thick * s, -half * s - thick * c);
+    ctx.closePath();
+}
+
+/** One arm of an arrow along `angle`, from `from` to its point at `to` from the origin. */
+function arrowPath(ctx: CanvasRenderingContext2D, angle: number, from: number, to: number, px: number): void {
+    const c = cos(angle);
+    const s = sin(angle);
+    const shaft = ARROW_SHAFT_PX * px;
+    const head = ARROW_HEAD_PX * px;
+    const neck = to - head;
+    const at = (along: number, across: number) => [along * c - across * s, along * s + across * c] as const;
+    const points = [at(from, shaft), at(neck, shaft), at(neck, head), at(to, 0), at(neck, -head), at(neck, -shaft), at(from, -shaft)];
+    ctx.moveTo(...points[0]!);
+    for (let i = 1; i < points.length; i++) ctx.lineTo(...points[i]!);
+    ctx.closePath();
 }
 
 /**

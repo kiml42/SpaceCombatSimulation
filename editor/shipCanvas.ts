@@ -54,6 +54,7 @@ import {
     barrelCalibresTo,
     centreLineAxes,
     facingTo,
+    cursorFor,
     handleAt,
     handlesFor,
     nozzleTo,
@@ -1037,8 +1038,17 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         return spot === null ? null : movedTo(moving.from, held.origin, held.spec, spot);
     };
 
+    /** The pointer over a handle says what dragging it does. */
+    const hoverCursor = (event: PointerEvent): void => {
+        const world = worldAt(event);
+        const handles = currentHandles();
+        const cursor = cursorFor(handles[handleAt(handles, world.x, world.y, cssScale())]) ?? "";
+        if (canvas.style.cursor !== cursor) canvas.style.cursor = cursor;
+    };
+
     const pointerMove = (event: PointerEvent): void => {
         if (drag === null) {
+            hoverCursor(event);
             const { x, y } = canvasPoint(event);
             if (pinning) {
                 pin(x, y);

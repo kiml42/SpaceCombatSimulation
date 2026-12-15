@@ -22,7 +22,7 @@ import {
 import { snap } from "./edit.js";
 import { snapBearing } from "./snapping.js";
 
-const { abs, atan2, cos, sin, max, round, sqrt, HALF_PI } = math;
+const { abs, atan2, cos, sin, min, max, round, sqrt, HALF_PI, PI } = math;
 
 /**
  * The grab points on a selected module: a corner or an edge to size it by, and
@@ -62,7 +62,10 @@ export interface Handle {
     across: -1 | 0 | 1;
     /** Which corner a vertex handle moves, as an index into `ModuleSpec.vertices`. */
     vertex?: number;
-    /** Which way a seam runs, radians, so it can be drawn along it. */
+    /**
+     * Radians: the way a size handle's arrow points out of the module, the way a
+     * seam or tip runs (its arrow is across that), or how a step's cross is turned.
+     */
     angle?: number;
     /** A turn arrow on a repeated row's second copy, which turns it and so the row's step. */
     turnsStep?: boolean;
@@ -126,7 +129,7 @@ export function turnArrowArc(
     const dy = y - fromY;
     const radius = sqrt(dx * dx + dy * dy);
     const along = radius === 0 ? 0 : atan2(dy, dx);
-    const sweep = radius === 0 ? 0 : math.min(TURN_ARROW_SWEEP, TURN_ARROW_HALF_PX / scale / radius);
+    const sweep = radius === 0 ? 0 : min(TURN_ARROW_SWEEP, TURN_ARROW_HALF_PX / scale / radius);
     return { radius, along, sweep };
 }
 
@@ -153,6 +156,12 @@ export const ROTATE_ARM_PX = 26;
  * fine enough that the grid has stopped being the binding constraint.
  */
 export const MIN_SIZE = 0.01;
+/**
+ * The fewest pixels across a module must be on screen for it to be given handles
+ * on itself. Smaller, they would cover it, so a press meant to move it would
+ * resize it instead; its turn arrow, off the module, stays.
+ */
+export const HANDLES_HIDDEN_BELOW_PX = 48;
 
 /**
  * The handles for a module, in the blueprint's frame.
@@ -175,12 +184,13 @@ export function handlesFor(spec: ModuleSpec, scale: number): Handle[] {
     // The block, which is what the length and width measure.
     const mid = blockCentre(spec);
     const triangle = shapeOf(spec);
+    const shown = shorterSide(spec, triangle) * scale >= HANDLES_HIDDEN_BELOW_PX;
     if (triangle !== null) {
         // A shaped module has no faces to size it by: each corner is grabbed on
         // its own, and the other two stay exactly where they are. The turn arrow is
         // still beyond the bow, since a triangle faces a way like anything else.
         const corners: Handle[] = [];
-        for (let i = 0; i < triangle.length; i += 2) {
+        for (let i = 0; shown && i < triangle.length; i += 2) {
             corners.push({
                 kind: "vertex",
                 x: mid.x + triangle[i]! * c - triangle[i + 1]! * s,
@@ -200,19 +210,14 @@ export function handlesFor(spec: ModuleSpec, scale: number): Handle[] {
         y: mid.y + along * hl * s + across * hw * c,
         along,
         across,
+        angle: angle + atan2(across, along),
     });
     // Clear of the bell or barrel, which is on the side the module faces.
     const arm = hl + protrusion(spec) + ROTATE_ARM_PX / scale;
-    const tip = readsNozzle(spec.kind) || isHullGun(spec.kind) ? [tipHandle(spec)] : [];
+    const tip = shown && (readsNozzle(spec.kind) || isHullGun(spec.kind)) ? [tipHandle(spec)] : [];
+    const sizes = shown ? [size(1, 1), size(1, -1), size(-1, -1), size(-1, 1), size(1, 0), size(0, -1), size(-1, 0), size(0, 1)] : [];
     return [
-        size(1, 1),
-        size(1, -1),
-        size(-1, -1),
-        size(-1, 1),
-        size(1, 0),
-        size(0, -1),
-        size(-1, 0),
-        size(0, 1),
+        ...sizes,
         {
             kind: "rotate",
             x: mid.x + arm * c,
@@ -226,6 +231,43 @@ export function handlesFor(spec: ModuleSpec, scale: number): Handle[] {
         ...tip,
     ];
 }
+
+/** The shorter of a module's two sizes, metres: its box's, or across its corners. */
+function shorterSide(spec: ModuleSpec, corners: readonly number[] | null): number {
+    if (corners === null) return min(spec.length, spec.width);
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < corners.length; i += 2) {
+        minX = min(minX, corners[i]!);
+        maxX = max(maxX, corners[i]!);
+        minY = min(minY, corners[i + 1]!);
+        maxY = max(maxY, corners[i + 1]!);
+    }
+    return min(maxX - minX, maxY - minY);
+}
+
+/**
+ * The pointer to show over a handle: a resize along its arrow, a move, or a
+ * grab for a turn arrow. `null` for none, which leaves the canvas's own.
+ *
+ * Screen y runs down where the blueprint's runs up, so an arrow's angle is
+ * mirrored before it is matched to one of the four resize pointers.
+ */
+export function cursorFor(handle: Handle | undefined): string | null {
+    if (handle === undefined) return null;
+    if (handle.kind === "rotate") return "grab";
+    if (handle.kind === "vertex" || handle.kind === "step") return "move";
+    const arrow = (handle.angle ?? 0) + (handle.kind === "seam" || handle.kind === "tip" ? HALF_PI : 0);
+    // Which eighth of a half turn the arrow lies in, on screen.
+    const eighth = round((-arrow / PI) * 4);
+    const quarter = ((eighth % 4) + 4) % 4;
+    return RESIZE_CURSORS[quarter]!;
+}
+
+/** The resize pointers a quarter of a half turn apart, from along x. */
+const RESIZE_CURSORS = ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"] as const;
 
 /** How far an engine's bell or a hull weapon's barrel reaches past its block. */
 function protrusion(spec: ModuleSpec): number {

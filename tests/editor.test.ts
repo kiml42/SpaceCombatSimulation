@@ -91,6 +91,7 @@ import { firingPeriod, GunType } from "../sim/modules.js";
 import {
     facingTo,
     handleAt,
+    cursorFor,
     handlesFor,
     HANDLE_GRAB_PX,
     MIN_SIZE,
@@ -423,7 +424,7 @@ describe("the handles on a selected module", () => {
     const box: ModuleSpec = { kind: "structure", x: 0, y: 0, length: 8, width: 4 };
 
     it("puts one on each corner and edge, and the turn arrow beyond the bow", () => {
-        const handles = handlesFor(box, 10);
+        const handles = handlesFor(box, 20);
         expect(handles.filter((handle) => handle.kind === "size")).toHaveLength(8);
         expect(handles.slice(0, 8).map((h) => [h.x, h.y])).toEqual([
             [4, 2],
@@ -438,19 +439,19 @@ describe("the handles on a selected module", () => {
         // Beyond the +x face, which is the way the module points, and standing off
         // it by a fixed number of pixels rather than metres.
         expect(handles[8]).toMatchObject({ kind: "rotate", y: 0 });
-        expect(handles[8]!.x).toBeCloseTo(4 + ROTATE_ARM_PX / 10, 12);
+        expect(handles[8]!.x).toBeCloseTo(4 + ROTATE_ARM_PX / 20, 12);
     });
 
     it("turns with the module", () => {
-        const turned = handlesFor({ ...box, angle: math.HALF_PI }, 10);
+        const turned = handlesFor({ ...box, angle: math.HALF_PI }, 20);
         // A quarter turn anticlockwise: the bow corner goes to +y.
         expect(turned[0]!.x).toBeCloseTo(-2, 12);
         expect(turned[0]!.y).toBeCloseTo(4, 12);
-        expect(turned[8]!.y).toBeCloseTo(4 + ROTATE_ARM_PX / 10, 12);
+        expect(turned[8]!.y).toBeCloseTo(4 + ROTATE_ARM_PX / 20, 12);
     });
 
     it("is grabbed within a few pixels of it, whatever the zoom", () => {
-        const scale = 10;
+        const scale = 20;
         const handles = handlesFor(box, scale);
         const near = (HANDLE_GRAB_PX - 1) / scale;
         expect(handleAt(handles, 4, 2, scale)).toBe(0);
@@ -462,7 +463,7 @@ describe("the handles on a selected module", () => {
     });
 
     it("takes the turn arrow anywhere along its arc about what it turns, not only at its middle", () => {
-        const scale = 10;
+        const scale = 20;
         const handles = handlesFor(box, scale);
         const turn = handles.findIndex((handle) => handle.kind === "rotate");
         const arrow = handles[turn]!;
@@ -477,11 +478,47 @@ describe("the handles on a selected module", () => {
     });
 
     it("takes the nearest when two are in reach", () => {
-        // A module small enough that its corners are within a grab of each other.
-        const small: ModuleSpec = { kind: "structure", x: 0, y: 0, length: 1, width: 1 };
-        const handles = handlesFor(small, 4);
+        // Two handles within a grab of each other.
+        const handles: Handle[] = [
+            { kind: "size", x: 0.5, y: 0.5, along: 1, across: 1 },
+            { kind: "size", x: 0.5, y: -0.5, along: 1, across: -1 },
+        ];
         expect(handleAt(handles, 0.5, 0.4, 4)).toBe(0);
         expect(handleAt(handles, 0.5, -0.4, 4)).toBe(1);
+    });
+
+    it("leaves only the turn arrow on a module too small on screen to grab apart from its handles", () => {
+        // 4 m across: 48 px at 12 px a metre, 44 px at 11.
+        expect(handlesFor(box, 12)).toHaveLength(9);
+        expect(handlesFor(box, 11).map((handle) => handle.kind)).toEqual(["rotate"]);
+        const engine: ModuleSpec = { kind: "engine", x: 0, y: 0, angle: Math.PI, length: 3, width: 2, nozzle: 0.5 };
+        expect(handlesFor(engine, 23).map((handle) => handle.kind)).toEqual(["rotate"]);
+        const wedge: ModuleSpec = { kind: "structure", x: 0, y: 0, length: 4, width: 4, vertices: [2, 0, -1, 2, -1, -2] };
+        // 3 m from its back to its point.
+        expect(handlesFor(wedge, 16).filter((handle) => handle.kind === "vertex")).toHaveLength(3);
+        expect(handlesFor(wedge, 15).map((handle) => handle.kind)).toEqual(["rotate"]);
+    });
+
+    it("points each size handle's arrow out of the module, and gives it the pointer that drags that way", () => {
+        const handles = handlesFor(box, 20);
+        // The corners, then the edges, in handlesFor's order.
+        expect(handles.slice(0, 8).map(cursorFor)).toEqual([
+            "nesw-resize",
+            "nwse-resize",
+            "nesw-resize",
+            "nwse-resize",
+            "ew-resize",
+            "ns-resize",
+            "ew-resize",
+            "ns-resize",
+        ]);
+        expect(cursorFor(handles[8])).toBe("grab");
+        // Turned a quarter, a bow edge drags up and down the screen.
+        expect(cursorFor(handlesFor({ ...box, angle: math.HALF_PI }, 20)[4])).toBe("ns-resize");
+        // A tip or seam drags across its bar.
+        expect(cursorFor({ kind: "tip", x: 0, y: 0, along: 0, across: 0, angle: math.HALF_PI })).toBe("ew-resize");
+        expect(cursorFor({ kind: "step", x: 0, y: 0, along: 0, across: 0 })).toBe("move");
+        expect(cursorFor(undefined)).toBeNull();
     });
 });
 
@@ -502,8 +539,8 @@ describe("the tip of what sticks out of a block", () => {
     });
 
     it("is offered on an engine and a hull gun, and nothing else", () => {
-        expect(handlesFor(engine, 10).some((h) => h.kind === "tip")).toBe(true);
-        expect(handlesFor(gun, 10).some((h) => h.kind === "tip")).toBe(true);
+        expect(handlesFor(engine, 30).some((h) => h.kind === "tip")).toBe(true);
+        expect(handlesFor(gun, 30).some((h) => h.kind === "tip")).toBe(true);
         expect(handlesFor({ ...gun, kind: "turret" }, 10).some((h) => h.kind === "tip")).toBe(false);
     });
 
@@ -521,7 +558,7 @@ describe("the tip of what sticks out of a block", () => {
 
     it("leaves the block alone", () => {
         // The corner out along the facing is the block's, short of the bell.
-        const corner = handlesFor(engine, 10)[0]!;
+        const corner = handlesFor(engine, 30)[0]!;
         expect(corner.x).toBeCloseTo(-3, 12);
         expect(corner.y).toBeCloseTo(-1, 12);
     });
@@ -700,7 +737,7 @@ describe("sizing a drawn module through the frame it was written in", () => {
         const { length, width, dx, dy } = resizedTo(modules[drawn]!, handle, x, y, 0.5);
         return resizePlacement(bp, origins[drawn]!, length, width, dx, dy, push)!;
     }
-    const handlesOf = (bp: Blueprint, drawn: number) => handlesFor(expandWithOrigins(bp).modules[drawn]!, 10);
+    const handlesOf = (bp: Blueprint, drawn: number) => handlesFor(expandWithOrigins(bp).modules[drawn]!, 100);
 
     it("keeps the opposite corner still inside a turned, mirrored assembly", () => {
         const pod = {
