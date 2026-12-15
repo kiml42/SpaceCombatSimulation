@@ -16,6 +16,7 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 | **Library**      | The designs and fleets you have saved                                                                     |                                 |
 | **Evolution**    | Breeding designs and fleets in runs of generations                                                        |                                 |
 | **Effects**      | How hits, beams, flames and leaks are drawn                                                               |                                 |
+| **Icon maker**   | Where a design or fleet is drawn as an icon to download (`#/icon`)                                        | Thumbnail tool, favicon maker   |
 
 ## Things
 

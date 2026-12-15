@@ -224,6 +224,30 @@ it("draws fleet pictures with the shared WebGL renderer, once it has started", a
     await page.close();
 }, 60_000);
 
+it("draws a design as an icon on a transparent background, and hands over a favicon", async () => {
+    const page = await browser.newPage({ acceptDownloads: true });
+    const problems: string[] = [];
+    page.on("pageerror", (error) => problems.push(error.message));
+    await page.goto(`${pathToFileURL(appPage).href}#/icon`);
+    const icon = page.getByLabel("The icon, 512 px");
+    const pixels = (): Promise<{ clear: number; drawn: number }> =>
+        icon.evaluate((canvas: HTMLCanvasElement) => {
+            if (canvas.width === 0) return { clear: 0, drawn: 0 };
+            const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+            let clear = 0;
+            for (let i = 3; i < data.length; i += 4) if (data[i] === 0) clear++;
+            return { clear, drawn: data.length / 4 - clear };
+        });
+    // Slowly, where WebGL is drawn in software.
+    await expect.poll(async () => (await pixels()).drawn, { timeout: 20_000 }).toBeGreaterThan(1000);
+    // The corners are left clear: no battle background behind it.
+    expect((await pixels()).clear).toBeGreaterThan(1000);
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "favicon.ico" }).click()]);
+    expect(download.suggestedFilename()).toMatch(/\.ico$/);
+    expect(problems).toEqual([]);
+    await page.close();
+}, 60_000);
+
 it.each(["ship", "fleet"])(
     "draws the %s editor with WebGL, handles and all, leaving its 2D canvas clear",
     async (route) => {

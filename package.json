@@ -25,7 +25,8 @@
     "dev": "tsx scripts/dev.ts",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
-    "sync-fleets": "tsx scripts/syncFleets.ts"
+    "sync-fleets": "tsx scripts/syncFleets.ts",
+    "icon": "tsx scripts/icon.ts"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",

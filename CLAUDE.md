@@ -205,6 +205,9 @@ Keep these working — they are the cold-start re-entry path:
 - `pnpm dev` — Vite's dev server for the React app. Also runs `sync-fleets` on start
   and whenever a blueprint is saved
 - `pnpm storybook` — every component's stories, at `localhost:6006`; `pnpm build-storybook` builds it
+- `pnpm icon` — draw the game's icon with the Icon maker (`#/icon`) in Chromium, from the settings in
+  `app/routes/icon/icon.json` (or `--config <file>`, as the page's Save settings writes one), into `icon/` (or `--out <dir>`):
+  run it again after a change to how ships are drawn
 - `pnpm sync-fleets` — copy each stock blueprint into the stock fleets that embed a design of the same name,
   and into every carrier's hangar that carries one, `scenarios/blueprints/*.json` included
 - `pnpm test:platform` — the golden checksums and the tests that touch the host, which is all CI runs on Node 22,

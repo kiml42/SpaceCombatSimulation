@@ -3230,7 +3230,7 @@ function drawScene(
     const reachW = turn === 0 ? widthPx : Math.hypot(widthPx, heightPx);
     const reachH = turn === 0 ? heightPx : reachW;
 
-    if (!underneath && !cleanPicture.on) {
+    if (!underneath && !cleanPicture.on && markers.grid) {
         drawGrid(ctx, camera, reachW, reachH);
         drawWells(ctx, snapshot, camera);
     }
@@ -3281,8 +3281,8 @@ function drawScene(
     if (!cleanPicture.on) {
         for (let i = 0; i < snapshot.shipCount; i++) {
             if (!shown(snapshot.ships[i]!)) continue;
-            drawIcon(ctx, snapshot.ships[i]!, camera.scale);
-            drawName(ctx, snapshot.ships[i]!, camera.scale);
+            if (markers.icons) drawIcon(ctx, snapshot.ships[i]!, camera.scale);
+            if (markers.names) drawName(ctx, snapshot.ships[i]!, camera.scale);
         }
         for (const body of alsoSelected) if (body !== selected) drawRing(ctx, snapshot, body, camera.scale);
         if (selected >= 0) drawSelected(ctx, snapshot, selected, camera.scale);
@@ -3987,6 +3987,9 @@ export const NO_PARTS: MotionParts = { clear: false, hold: false, evade: false }
 
 /** Whether the battle is drawn alone, as for a clip: no icons, names, rings, orders or grid over it. */
 export const cleanPicture = { on: false };
+
+/** Which of the player's markers a picture draws, where `cleanPicture` does not leave them all out: the Icon page's. */
+export const markers = { grid: true, icons: true, names: true };
 
 /** The parts the frame being drawn shows apart (`draw`). */
 let motionParts: MotionParts = ALL_PARTS;
