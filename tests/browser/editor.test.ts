@@ -142,7 +142,8 @@ async function canvasCentre(p: Page): Promise<{ x: number; y: number }> {
 
 /**
  * The canvas's size, pixels, as it was when the page fitted its view: with no
- * selection's column beside it, which takes its width from the canvas's right
+ * selection's column beside it, which where there is no room to lay it over
+ * the view takes its width from the canvas's right
  * and leaves the view's left edge where it was; or as it is `now`, for a view
  * fitted while the column was open.
  */
@@ -151,7 +152,9 @@ async function fittedSize(p: Page, now = false): Promise<{ width: number; height
         const canvas = document.getElementById("view") as HTMLCanvasElement;
         const column = document.getElementById("selectionPanel");
         const ratio = canvas.width / canvas.getBoundingClientRect().width;
-        const beside = now ? 0 : (column?.getBoundingClientRect().width ?? 0);
+        // Laid over the view, it takes nothing from it.
+        const over = column !== null && canvas.parentElement!.contains(column);
+        const beside = now || over ? 0 : (column?.getBoundingClientRect().width ?? 0);
         return { width: canvas.width + Math.round(beside * ratio), height: canvas.height };
     }, now);
 }
@@ -260,8 +263,9 @@ beforeAll(async () => {
     expect(existsSync(appPage)).toBe(true);
 
     browser = await launchChromium();
-    // Wide enough for both sidebars to leave the view the size the positions below were worked out at.
-    page = await browser.newPage({ viewport: { width: 1440, height: 700 } });
+    // Wide enough for both sidebars to leave the view the size the positions below were worked out at, and short
+    // enough that what is selected goes beside the view rather than over it, where it would cover what they drag.
+    page = await browser.newPage({ viewport: { width: 1440, height: 600 } });
     // Read off its 2D canvas.
     page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
     page.on("console", (message) => {
@@ -1453,6 +1457,37 @@ describe("the editor in a browser", () => {
         expect(await page.inputValue("#assemblyAngle")).toBe("0");
         await page.click("#undo");
         expect(await page.inputValue("#assemblyStepAngle")).toBe("0");
+    });
+
+    it("lays what is selected over the view, above its rosettes, where it is tall enough, and beside it where not", async () => {
+        const besideOrOver = async (): Promise<{ over: boolean; view: number; bottom: number; rosettes: number }> =>
+            page.evaluate(() => {
+                const view = document.getElementById("view")!;
+                const column = document.getElementById("selectionPanel")!;
+                return {
+                    over: view.parentElement!.contains(column),
+                    view: view.getBoundingClientRect().width,
+                    bottom: column.getBoundingClientRect().bottom,
+                    rosettes: document.getElementById("thrustDiagram")!.getBoundingClientRect().top,
+                };
+            });
+        await page.setViewportSize({ width: 1440, height: 900 });
+        try {
+            await newShip(page);
+            // Nothing selected, so nothing beside it or over it.
+            const bare = await page.locator("#view").boundingBox();
+            await addModule(page, "core");
+            await addModule(page, "engine");
+            await expect.poll(async () => (await besideOrOver()).over).toBe(true);
+            const tall = await besideOrOver();
+            // Clear of the rosettes, and taking nothing from the view's width.
+            expect(tall.bottom).toBeLessThan(tall.rosettes);
+            expect(tall.view).toBe(bare!.width);
+            await page.setViewportSize({ width: 1440, height: 600 });
+            await expect.poll(async () => (await besideOrOver()).over).toBe(false);
+        } finally {
+            await page.setViewportSize({ width: 1440, height: 600 });
+        }
     });
 
     it("sets a hull gun's barrel in calibres by dragging its muzzle", async () => {

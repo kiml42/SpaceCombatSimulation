@@ -921,6 +921,57 @@ export function ShipPage() {
                     deleteSelected={deleteSelected}
                     zoomed={changed}
                     viewChanged={changed}
+                    // What is selected, apart from the design as a whole, so it is clear which a setting belongs to.
+                    side={
+                        inspecting && (
+                            <Inspector id="selectionPanel" aria-label="Selected" data-folded={folded}>
+                                <FoldBar>
+                                    <Button
+                                        id="foldSelected"
+                                        variant="icon"
+                                        title={folded ? "Show what is selected" : "Fold away what is selected, to see more of the ship"}
+                                        aria-expanded={!folded}
+                                        aria-controls="selectionBody"
+                                        onClick={() => setFoldedOn(folded ? null : selected)}
+                                    >
+                                        {folded ? "‹" : "›"}
+                                    </Button>
+                                </FoldBar>
+                                <div id="selectionBody" hidden={folded}>
+                                    {/* With several picked, only what can be done to a set: a panel editing one of them would edit whichever came first. */}
+                                    {doc.selections.length >= 2 && <SeveralSelected editing={editing} />}
+                                    {placement !== null && !isModuleSpec(placement) && (
+                                        <AssemblyPanel
+                                            key={panelKey}
+                                            editing={editing}
+                                            instance={placement as AssemblyInstance}
+                                            onDelete={deleteSelected}
+                                        />
+                                    )}
+                                    {placement !== null && isModuleSpec(placement) && (
+                                        <ModulePanel
+                                            key={panelKey}
+                                            editing={editing}
+                                            spec={placement}
+                                            library={library}
+                                            inFleet={inFleet}
+                                            envelope={engine?.envelope() ?? null}
+                                            doctrineOpen={doctrineOpen}
+                                            onDoctrineOpen={setDoctrineOpen}
+                                            folds={folds}
+                                            onFolds={setFolds}
+                                            onDelete={deleteSelected}
+                                            onEditCraft={editCraft}
+                                        />
+                                    )}
+
+                                    {doc.selections.length === 0 && (
+                                        <Note id="nothingSelected">Select a module on the drawing to change it.</Note>
+                                    )}
+                                </div>
+                            </Inspector>
+                        )
+                    }
                 >
                     <Overlays role="toolbar" aria-label="What the view shows">
                         <ToggleButton
@@ -948,53 +999,6 @@ export function ShipPage() {
                         <ColourKey aria-label="Arcs key" entries={ARC_KEY[engine?.arcs ?? "trigger"]} />
                     </Overlays>
                 </ShipCanvas>
-                {/* What is selected, apart from the design as a whole, so it is clear which a setting belongs to. */}
-                {inspecting && (
-                    <Inspector id="selectionPanel" aria-label="Selected" data-folded={folded}>
-                        <FoldBar>
-                            <Button
-                                id="foldSelected"
-                                variant="icon"
-                                title={folded ? "Show what is selected" : "Fold away what is selected, to see more of the ship"}
-                                aria-expanded={!folded}
-                                aria-controls="selectionBody"
-                                onClick={() => setFoldedOn(folded ? null : selected)}
-                            >
-                                {folded ? "‹" : "›"}
-                            </Button>
-                        </FoldBar>
-                        <div id="selectionBody" hidden={folded}>
-                            {/* With several picked, only what can be done to a set: a panel editing one of them would edit whichever came first. */}
-                            {doc.selections.length >= 2 && <SeveralSelected editing={editing} />}
-                            {placement !== null && !isModuleSpec(placement) && (
-                                <AssemblyPanel
-                                    key={panelKey}
-                                    editing={editing}
-                                    instance={placement as AssemblyInstance}
-                                    onDelete={deleteSelected}
-                                />
-                            )}
-                            {placement !== null && isModuleSpec(placement) && (
-                                <ModulePanel
-                                    key={panelKey}
-                                    editing={editing}
-                                    spec={placement}
-                                    library={library}
-                                    inFleet={inFleet}
-                                    envelope={engine?.envelope() ?? null}
-                                    doctrineOpen={doctrineOpen}
-                                    onDoctrineOpen={setDoctrineOpen}
-                                    folds={folds}
-                                    onFolds={setFolds}
-                                    onDelete={deleteSelected}
-                                    onEditCraft={editCraft}
-                                />
-                            )}
-
-                            {doc.selections.length === 0 && <Note id="nothingSelected">Select a module on the drawing to change it.</Note>}
-                        </div>
-                    </Inspector>
-                )}
                 <Panel>
                     {inFleet !== null && inFleet.alone !== true && (
                         <SidebarTitle id="inFleetTitle">

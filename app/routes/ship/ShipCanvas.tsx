@@ -1,15 +1,49 @@
 import { styled } from "@linaria/react";
-import { useEffect, useEffectEvent, useRef, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import type { EditorDocument } from "~/editor/document";
 import { shipCanvas, type DiagramBox, type ShipCanvas as Engine, type ShipCanvasHooks } from "~/editor/shipCanvas";
 
 const Stage = styled.div`
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+
+    @media (width <= 800px) {
+        flex-direction: column;
+    }
+`;
+
+/** The canvas and what is drawn over it. */
+const View = styled.div`
     position: relative;
     display: flex;
     flex: 1;
     min-width: 0;
     min-height: 0;
 `;
+
+/** The side panel over the view's top right, ending above the rosettes so they stay where they are. */
+const Over = styled.div`
+    position: absolute;
+    top: 0.6rem;
+    right: 0.6rem;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+
+    && > * {
+        min-height: 0;
+        border: 1px solid var(--colour-border);
+        border-radius: 6px;
+        background: var(--colour-background);
+    }
+`;
+
+/** The least height the side panel is laid over the view at, CSS pixels: shorter, and it goes beside the view instead. */
+const LEAST_OVER_PX = 360;
+/** Kept between the side panel and the rosettes below it, CSS pixels. */
+const OVER_GAP_PX = 8;
 
 const Canvas = styled.canvas`
     display: block;
@@ -53,14 +87,22 @@ export interface ShipCanvasProps extends ShipCanvasHooks {
     readonly onEngine: (engine: Engine | null) => void;
     /** Drawn over the ship along its foot, which the rosettes are kept above. */
     readonly children?: ReactNode;
+    /**
+     * A panel over the view's top right, above the rosettes, where there is room
+     * for it there; beside the view, its full height, where there is not.
+     */
+    readonly side?: ReactNode;
 }
 
 /** The ship drawn, and the pointer and keys on it: a canvas React mounts and leaves to `shipCanvas`. */
-export function ShipCanvas({ doc, onEngine, changed, gestureEnded, deleteSelected, zoomed, viewChanged, children }: ShipCanvasProps) {
+export function ShipCanvas({ doc, onEngine, changed, gestureEnded, deleteSelected, zoomed, viewChanged, children, side }: ShipCanvasProps) {
     const canvas = useRef<HTMLCanvasElement>(null);
     const foot = useRef<HTMLDivElement>(null);
     const diagram = useRef<HTMLDivElement>(null);
     const grown = useRef<HTMLDivElement>(null);
+    /** How tall the side panel may be over the view, CSS pixels: what is above the rosettes. */
+    const [overRoom, setOverRoom] = useState(0);
+    const [narrow, setNarrow] = useState(false);
     const created = useEffectEvent((engine: Engine | null) => onEngine(engine));
     const onChanged = useEffectEvent(() => changed());
     const onGestureEnded = useEffectEvent(() => gestureEnded());
@@ -88,6 +130,9 @@ export function ShipCanvas({ doc, onEngine, changed, gestureEnded, deleteSelecte
             engine.setBottomInset(
                 box.childElementCount === 0 ? 0 : canvas.current!.getBoundingClientRect().bottom - box.getBoundingClientRect().top,
             );
+            setOverRoom(Math.floor(engine.rosettesTop()) - OVER_GAP_PX);
+            // A narrow window stacks everything, with no room beside the view to lay it over.
+            setNarrow(window.matchMedia("(width <= 800px)").matches);
         };
         const watched = new ResizeObserver(inset);
         watched.observe(canvas.current!);
@@ -100,12 +145,17 @@ export function ShipCanvas({ doc, onEngine, changed, gestureEnded, deleteSelecte
         };
     }, [doc]);
 
+    const over = overRoom >= LEAST_OVER_PX && !narrow;
     return (
         <Stage>
-            <Canvas ref={canvas} id="view" aria-label="Ship" />
-            <Anchor ref={diagram} id="thrustDiagram" aria-hidden />
-            <Anchor ref={grown} id="thrustDiagramGrown" aria-hidden />
-            <Foot ref={foot}>{children}</Foot>
+            <View>
+                <Canvas ref={canvas} id="view" aria-label="Ship" />
+                <Anchor ref={diagram} id="thrustDiagram" aria-hidden />
+                <Anchor ref={grown} id="thrustDiagramGrown" aria-hidden />
+                <Foot ref={foot}>{children}</Foot>
+                {over && <Over style={{ maxHeight: overRoom }}>{side}</Over>}
+            </View>
+            {!over && side}
         </Stage>
     );
 }

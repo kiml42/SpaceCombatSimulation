@@ -150,6 +150,8 @@ export interface ShipCanvas {
     toggleRefit(): void;
     /** CSS pixels along the canvas's foot that something drawn over it covers, which the rosettes keep clear of. */
     setBottomInset(px: number): void;
+    /** How far down the canvas the rosettes' tops are, CSS pixels, as it is laid out now: what lies above them is clear of them. */
+    rosettesTop(): number;
     dispose(): void;
 }
 
@@ -1252,6 +1254,12 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             if (px === bottomInsetCss) return;
             bottomInsetCss = px;
             render();
+        },
+        rosettesTop: () => {
+            const ratio = window.devicePixelRatio || 1;
+            const rect = canvas.getBoundingClientRect();
+            const height = max(1, Math.round(rect.height * ratio) - insetPx());
+            return envelopeBox(Math.round(rect.width * ratio), height, false).top / ratio;
         },
         dispose: () => {
             disposed = true;
