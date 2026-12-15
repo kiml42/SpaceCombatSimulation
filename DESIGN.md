@@ -1671,6 +1671,15 @@ inside any one file is not contiguous.
   the skirmish page as one deck, the last taken on top and the count on it, which opens to show every card, copies stacked, and in the timeline beside the match it came before. Both sides' limits — metal, fuel, build time, ships, cores a ship where limited, and spread — are shown
   side by side with what each fleet uses of them, on the skirmish page and in the fleet editor (`BudgetTable`). Step 5 is built; what is left of it is
   tuning its numbers (ROADMAP.md §12).
+  **A skirmish can be played by two people, taking turns** ([SCS-15](https://linear.app/space-combat-simulation/issue/SCS-15);
+  _Players_ on the setup screen, `Skirmish.players`): in place of the evolving enemy, the second player flies the
+  enemy picked as their opening fleet, and the first builds to beat it. A round won, the winner picks where the next
+  is fought, and the turn passes (`handOver`): the sides swap, each keeping its own cards and module kinds, and the
+  other player must beat the winning fleet on the round's new seed, held to the same limits, the opening fleet's extra
+  ships included. The page covers the battle until the player whose turn it is starts it, so it can be played at one
+  screen, or by exporting the skirmish and sending the file, which is named for whose turn it is
+  (`Name-round-3-Bob.skirmish.json`), and importing it from the pause menu or the cover. Everything else — tries, cards
+  earned by losing, _Evolve my doctrine_, the history — works as against the enemy, each match labelled by who flew each side, and each player's ships are filed apart (`Duel · Bob`).
   See ROADMAP.md §8.
   §8 step 3 is done, withdrawal left open (ROADMAP.md §12), and step 7, two layers, is built. What a chooser is already facing (`facingWeight`) and whether anything is in the way
   (`sightWeight`) are weights, zero by default; a hull already fighting something judges facing along its

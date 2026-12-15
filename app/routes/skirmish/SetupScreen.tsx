@@ -204,6 +204,8 @@ export interface SetupScreenProps {
         name: string,
         /** The module kinds the player starts with unlocked. */
         tech: readonly ShipModuleKind[],
+        /** Two players' names, the first to play first; absent for one against the evolving enemy. */
+        players?: readonly [string, string],
     ) => void;
     /** Ask for a skirmish file to load in place of this setup. */
     readonly onImport: () => void;
@@ -270,6 +272,10 @@ export function SetupScreen({ onEnemy, enemyCost, read, onStart, onImport }: Set
     const [enemy, setEnemy] = useState(start.enemy);
     const [name, setName] = useState("");
     const [tech, setTech] = useState(() => keptTech(storage));
+    // Two people taking turns, at one screen or by sending the file, in place of the evolving enemy.
+    const [two, setTwo] = useState(false);
+    const [names, setNames] = useState<[string, string]>(["", ""]);
+    const players: [string, string] = [names[0].trim() || "Player 1", names[1].trim() || "Player 2"];
     // Each box's text, and what was put in it from the enemy's cost: a box still showing that follows the enemy.
     const [budget, setBudget] = useState<Record<keyof Budget, string>>({ metal: "", fuel: "", build: "" });
     const [followed, setFollowed] = useState<Record<keyof Budget, string>>({ metal: "", fuel: "", build: "" });
@@ -360,8 +366,35 @@ export function SetupScreen({ onEnemy, enemyCost, read, onStart, onImport }: Set
                 Pick an enemy and a battlefield, then build a fleet within the budget that beats it. Win, and the enemy evolves to beat you
                 back.
             </Intro>
+            <Field title="Play against the evolving enemy, or against another person, taking turns">
+                Players
+                <select id="players" value={two ? "two" : "one"} onChange={(event) => setTwo(event.target.value === "two")}>
+                    <option value="one">One, against the evolving enemy</option>
+                    <option value="two">Two, taking turns</option>
+                </select>
+            </Field>
+            {two && (
+                <>
+                    {([0, 1] as const).map((i) => (
+                        <Field key={i} title={i === 0 ? "Who builds a fleet first" : "Who flies the enemy's fleet first, and answers"}>
+                            {`Player ${i + 1}`}
+                            <input
+                                id={`playerName${i + 1}`}
+                                type="text"
+                                placeholder={`Player ${i + 1}`}
+                                value={names[i]}
+                                onChange={(event) => setNames(i === 0 ? [event.target.value, names[1]] : [names[0], event.target.value])}
+                            />
+                        </Field>
+                    ))}
+                    <Hint id="playersHint">
+                        {players[0]} builds a fleet to beat {players[1]}'s opening fleet, the enemy below. Win a round and the turn passes:
+                        the other must build a fleet that beats the winner's. Play at one screen, or export the skirmish and send the file.
+                    </Hint>
+                </>
+            )}
             <Field>
-                Enemy
+                {two ? `${players[1]}'s opening fleet` : "Enemy"}
                 <select
                     id="enemyPreset"
                     value={enemyPreset?.name ?? ""}
@@ -424,12 +457,14 @@ export function SetupScreen({ onEnemy, enemyCost, read, onStart, onImport }: Set
                 <Button
                     id="start"
                     variant="primary"
-                    onClick={() => onStart(enemy, EMPTY, settings, readBudget, name.trim() === "" ? suggested : name, tech)}
+                    onClick={() =>
+                        onStart(enemy, EMPTY, settings, readBudget, name.trim() === "" ? suggested : name, tech, two ? players : undefined)
+                    }
                 >
-                    Start: build your fleet
+                    {two ? `Start: ${players[0]} builds a fleet` : "Start: build your fleet"}
                 </Button>
                 <p id="startNote">
-                    Next, build your fleet in the fleet editor
+                    Next, {two ? `${players[0]} builds a fleet` : "build your fleet"} in the fleet editor
                     {shownBudget === null
                         ? "."
                         : ` within a budget of ${kg(shownBudget.metal)} metal, ${kg(shownBudget.fuel)} fuel and ${buildTime(shownBudget.build)} of build time.`}{" "}
