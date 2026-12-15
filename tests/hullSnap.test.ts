@@ -113,6 +113,25 @@ describe("snapping into a corner", () => {
     });
 });
 
+describe("snapping into a pocket", () => {
+    // On the hull's top face, a tall wall from x -3 to -1 and a short one from 1 to 3, a gap of 2 between.
+    const tall: ModuleSpec = { kind: "structure", x: -2, y: 5, length: 2, width: 5 };
+    const short: ModuleSpec = { kind: "structure", x: 2, y: 3.25, length: 2, width: 1.5 };
+
+    it("lands in it, on its floor between its walls, rather than on a wall's side past the pocket", () => {
+        const gun: ModuleSpec = { kind: "hullGun", x: 0, y: 0, angle: 0, length: 1.6, width: 2, barrels: 1 };
+        // Nearer the tall wall's side than the floor, whose side runs on past the short wall.
+        const spot = hullSpot([hull, tall, short], gun, -0.4, 3.4, { reach: 3, within: 0.2, step: 0.25 });
+        // Back on the floor, barrel up, filling the gap.
+        close(spot, 0, 3.3, PI / 2);
+    });
+
+    it("lands flush against a wall where it is narrower than the gap", () => {
+        const box: ModuleSpec = { kind: "structure", x: 0, y: 0, angle: 0, length: 1, width: 1 };
+        close(hullSpot([hull, tall, short], box, -0.4, 3.1, { reach: 3, within: 0.2, step: 0.25 }), -0.5, 3, 0);
+    });
+});
+
 describe("what the hull offers", () => {
     it("is never an engine's bell, which holds nothing on", () => {
         // Mounted on the hull's top face, bell up: its block from 2.5 to 4, the bell beyond.
