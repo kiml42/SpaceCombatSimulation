@@ -107,7 +107,9 @@ export interface HullSnapping {
  * Where `spec` goes on the hull made of `others`, wanting the middle of its
  * block (`blockCentre`) at `tx, ty`, or null where no face is within reach.
  *
- * The nearest face that takes it without an overlap wins. Along that face it
+ * Of the faces that take it without an overlap, the one whose spot is nearest
+ * the target wins, so a pocket's floor beats the side of a wall it is dragged
+ * past, which could take it only beyond the pocket. Along a face it
  * slides to wherever the target is, keeping at least half of its own side in
  * contact, and stops against an end of the face, its middle, or another face
  * across its way — into a corner — within reach of one. Elsewhere along it
@@ -123,6 +125,10 @@ export function hullSpot(others: readonly ModuleSpec[], spec: ModuleSpec, tx: nu
         return outline;
     });
     const current = spec.angle ?? 0;
+    // Each face's spot, and of those the nearest the target: the nearest face can offer only a spot
+    // slid well away along it, as a pocket's wall does past the pocket's mouth.
+    let best: HullSpot | null = null;
+    let bestApart = Infinity;
     for (const edge of edges) {
         const wanted = atan2(-edge.ny, -edge.nx);
         const turned = (face: Face): number => halfTurnPositive(normalizeAngle(wanted - face.normal));
@@ -135,14 +141,28 @@ export function hullSpot(others: readonly ModuleSpec[], spec: ModuleSpec, tx: nu
                 .map((face) => ({ face, angle: turned(face) }))
                 .sort((a, b) => abs(normalizeAngle(a.angle - current)) - abs(normalizeAngle(b.angle - current))),
         ];
-        for (const { face, angle } of options) {
-            for (const spot of onEdge(edge, face, spec, own.cx, own.cy, angle, tx, ty, outlines, snapping)) {
-                const placed: ModuleSpec = { ...spec, x: spot.x, y: spot.y, angle };
-                if (!overlapsAny(placed, others)) return spot;
-            }
+        const spot = clearOn(edge, options);
+        if (spot === null) continue;
+        const dx = spot.x + own.cx * cos(spot.angle) - own.cy * sin(spot.angle) - tx;
+        const dy = spot.y + own.cx * sin(spot.angle) + own.cy * cos(spot.angle) - ty;
+        const apart = sqrt(dx * dx + dy * dy);
+        // A face further off wins only by being nearer, not by a rounding error.
+        if (apart < bestApart - 1e-9) {
+            best = spot;
+            bestApart = apart;
         }
     }
-    return null;
+    return best;
+
+    /** The first spot on `edge` that overlaps nothing, by the first of `options` that has one. */
+    function clearOn(edge: Edge, options: readonly { face: Face; angle: number }[]): HullSpot | null {
+        for (const { face, angle } of options) {
+            for (const spot of onEdge(edge, face, spec, own.cx, own.cy, angle, tx, ty, outlines, snapping)) {
+                if (!overlapsAny({ ...spec, x: spot.x, y: spot.y, angle }, others)) return spot;
+            }
+        }
+        return null;
+    }
 }
 
 /** How far off square to a face, radians, a module may be and still be kept the way it faces. */
