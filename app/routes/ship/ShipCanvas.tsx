@@ -23,11 +23,14 @@ const View = styled.div`
     min-height: 0;
 `;
 
+/** How far the side panel sits in from the view's top and right edges, CSS pixels. */
+const OVER_INSET_PX = 10;
+
 /** The side panel over the view's top right, ending above the rosettes so they stay where they are. */
 const Over = styled.div`
     position: absolute;
-    top: 0.6rem;
-    right: 0.6rem;
+    top: ${OVER_INSET_PX}px;
+    right: ${OVER_INSET_PX}px;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -130,7 +133,7 @@ export function ShipCanvas({ doc, onEngine, changed, gestureEnded, deleteSelecte
             engine.setBottomInset(
                 box.childElementCount === 0 ? 0 : canvas.current!.getBoundingClientRect().bottom - box.getBoundingClientRect().top,
             );
-            setOverRoom(Math.floor(engine.rosettesTop()) - OVER_GAP_PX);
+            setOverRoom(Math.floor(engine.rosettesTop()) - OVER_GAP_PX - OVER_INSET_PX);
             // A narrow window stacks everything, with no room beside the view to lay it over.
             setNarrow(window.matchMedia("(width <= 800px)").matches);
         };
