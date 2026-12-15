@@ -26,6 +26,17 @@ describe("snapping onto the hull", () => {
         close(hullSpot([hull], gun, 0.1, 8, { reach: 10, within: 0.5 }), 0, 4.5, PI / 2);
     });
 
+    it("slides an engine along a face by its machinery, not its bell", () => {
+        // Lying along the hull's top face, bell towards -x; its machinery is at its +x end.
+        const engine: ModuleSpec = { kind: "engine", x: 0, y: 3.3, angle: PI, length: 2.4, width: 1.6 };
+        const spot = hullSpot([hull], engine, -4.4, 3.3, { reach: 1, within: 0.1, keepFacing: true });
+        expect(spot).not.toBeNull();
+        // Out until its machinery's middle is at the end, -4, its bell well past it;
+        // measured by its whole side, bell and all, it stopped at -2.
+        expect(spot!.x).toBeCloseTo(-2.8, 6);
+        expect(spot!.y).toBeCloseTo(3.3, 6);
+    });
+
     it("does not put anything on a slipway's building face", () => {
         // Facing +x from the hull's bow, its building face at x = 8.
         const slipway: ModuleSpec = { kind: "slipway", x: 6, y: 0, angle: 0, length: 4, width: 5 };
