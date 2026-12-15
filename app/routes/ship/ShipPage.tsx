@@ -201,15 +201,11 @@ const CARRY_SLOP_PX = 4;
 /** Weapons a tutorial may suggest, the likeliest first. */
 const WEAPON_KINDS: readonly ShipModuleKind[] = ["turret", "hullGun", "beamTurret", "hullBeam", "railGun", "plasmaLance"];
 
-/**
- * The modules to add, above what is selected, on the other side of the view
- * from the design as a whole. The list stays put whatever is selected, so what
- * a module's settings take up never moves it.
- */
+/** The modules to add, alone on the other side of the view from the ship and what is selected on it. */
 const Sidebar = styled.div`
     display: flex;
     flex-direction: column;
-    width: 20rem;
+    width: 17rem;
     max-width: 45vw;
     min-height: 0;
     border-right: 1px solid var(--colour-border);
@@ -223,21 +219,6 @@ const Sidebar = styled.div`
 `;
 
 const Palette = styled(Panel)`
-    flex: none;
-    width: auto;
-    max-width: none;
-    padding-bottom: 0.3rem;
-    overflow: visible;
-    border-bottom: 1px solid var(--colour-border);
-    border-left: none;
-
-    @media (width <= 800px) {
-        border-top: none;
-    }
-`;
-
-/** What is selected: scrolled on its own, below the list. */
-const Inspector = styled(Panel)`
     flex: 1;
     width: auto;
     max-width: none;
@@ -247,6 +228,27 @@ const Inspector = styled(Panel)`
     @media (width <= 800px) {
         border-top: none;
     }
+`;
+
+/** What is selected, beside the design as a whole, folding away to a strip to leave the view more room. */
+const Inspector = styled(Panel)`
+    &[data-folded="true"] {
+        width: 2.4rem;
+        padding-inline: 0.3rem;
+        overflow: hidden;
+    }
+
+    @media (width <= 800px) {
+        &[data-folded="true"] {
+            width: auto;
+        }
+    }
+`;
+
+/** Beside the selection's own heading, rather than a heading of its own. */
+const FoldBar = styled.div`
+    float: right;
+    margin-left: 0.4rem;
 `;
 
 const Warning = styled.p`
@@ -338,6 +340,7 @@ export function ShipPage() {
     const [doctrineOpen, setDoctrineOpen] = useState<DoctrineOpen>(() => new Set());
     const [folds, setFolds] = useState<ModuleFolds>({ settings: false, figures: false });
     const [liveryOpen, setLiveryOpen] = useState(false);
+    const [foldedOn, setFoldedOn] = useState<string | null>(null);
     // Whether the next edit continues the last: a drag or a held arrow key is one undo step, not hundreds.
     const gesture = useRef(false);
     const menu = useRef<PauseMenuHandle>(null);
@@ -667,6 +670,11 @@ export function ShipPage() {
                   budget: skirmishNow === null ? null : budgetUsed(skirmishNow),
               });
     const tourSuggests = tourSteps === null ? null : tutorialSuggests(tourSteps[tour!], weapon);
+    // Shown only with something selected, or in the tutorial, which sits in it, and open there.
+    const inspecting = doc.selections.length > 0 || tourSteps !== null;
+    // Folded on what was selected when folded, so picking something else folds it out again.
+    const selected = JSON.stringify(doc.selections);
+    const folded = foldedOn === selected && tourSteps === null;
     // Built each render, so a launch answered in the dialog takes what was ignored there with it.
     const launches: Record<LaunchTo, () => void> = {
         simulator: () => void navigate(battleRoute(shipFleet(doc.blueprint), true)),
@@ -897,41 +905,11 @@ export function ShipPage() {
                             fighter={asked}
                             onAdd={add}
                             onPress={carry}
+                            arriving={arriving}
                             allowed={tech}
                             suggest={tourSteps === null ? (doc.blueprint.modules.length === 0 ? "core" : null) : tourSuggests}
                         />
                     </Palette>
-                    {/* What is selected, apart from the design as a whole, so it is clear which a setting belongs to. */}
-                    <Inspector id="selectionPanel" aria-label="Selected">
-                        {/* With several picked, only what can be done to a set: a panel editing one of them would edit whichever came first. */}
-                        {doc.selections.length >= 2 && <SeveralSelected editing={editing} />}
-                        {placement !== null && !isModuleSpec(placement) && (
-                            <AssemblyPanel
-                                key={panelKey}
-                                editing={editing}
-                                instance={placement as AssemblyInstance}
-                                onDelete={deleteSelected}
-                            />
-                        )}
-                        {placement !== null && isModuleSpec(placement) && (
-                            <ModulePanel
-                                key={panelKey}
-                                editing={editing}
-                                spec={placement}
-                                library={library}
-                                inFleet={inFleet}
-                                envelope={engine?.envelope() ?? null}
-                                doctrineOpen={doctrineOpen}
-                                onDoctrineOpen={setDoctrineOpen}
-                                folds={folds}
-                                onFolds={setFolds}
-                                onDelete={deleteSelected}
-                                onEditCraft={editCraft}
-                            />
-                        )}
-
-                        {doc.selections.length === 0 && <Note id="nothingSelected">Select a module on the drawing to change it.</Note>}
-                    </Inspector>
                 </Sidebar>
                 <ShipCanvas
                     doc={doc}
@@ -943,6 +921,57 @@ export function ShipPage() {
                     deleteSelected={deleteSelected}
                     zoomed={changed}
                     viewChanged={changed}
+                    // What is selected, apart from the design as a whole, so it is clear which a setting belongs to.
+                    side={
+                        inspecting && (
+                            <Inspector id="selectionPanel" aria-label="Selected" data-folded={folded}>
+                                <FoldBar>
+                                    <Button
+                                        id="foldSelected"
+                                        variant="icon"
+                                        title={folded ? "Show what is selected" : "Fold away what is selected, to see more of the ship"}
+                                        aria-expanded={!folded}
+                                        aria-controls="selectionBody"
+                                        onClick={() => setFoldedOn(folded ? null : selected)}
+                                    >
+                                        {folded ? "‹" : "›"}
+                                    </Button>
+                                </FoldBar>
+                                <div id="selectionBody" hidden={folded}>
+                                    {/* With several picked, only what can be done to a set: a panel editing one of them would edit whichever came first. */}
+                                    {doc.selections.length >= 2 && <SeveralSelected editing={editing} />}
+                                    {placement !== null && !isModuleSpec(placement) && (
+                                        <AssemblyPanel
+                                            key={panelKey}
+                                            editing={editing}
+                                            instance={placement as AssemblyInstance}
+                                            onDelete={deleteSelected}
+                                        />
+                                    )}
+                                    {placement !== null && isModuleSpec(placement) && (
+                                        <ModulePanel
+                                            key={panelKey}
+                                            editing={editing}
+                                            spec={placement}
+                                            library={library}
+                                            inFleet={inFleet}
+                                            envelope={engine?.envelope() ?? null}
+                                            doctrineOpen={doctrineOpen}
+                                            onDoctrineOpen={setDoctrineOpen}
+                                            folds={folds}
+                                            onFolds={setFolds}
+                                            onDelete={deleteSelected}
+                                            onEditCraft={editCraft}
+                                        />
+                                    )}
+
+                                    {doc.selections.length === 0 && (
+                                        <Note id="nothingSelected">Select a module on the drawing to change it.</Note>
+                                    )}
+                                </div>
+                            </Inspector>
+                        )
+                    }
                 >
                     <Overlays role="toolbar" aria-label="What the view shows">
                         <ToggleButton
