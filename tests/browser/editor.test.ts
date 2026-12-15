@@ -1511,7 +1511,8 @@ describe("the editor in a browser", () => {
         } finally {
             await sharp.close();
         }
-    });
+        // A page of its own, loaded from cold, as the shared one is before the suite.
+    }, 90_000);
 
     it("sets a hull gun's barrel in calibres by dragging its muzzle", async () => {
         await newShip(page);
