@@ -59,8 +59,9 @@ const hull = (x: number, length: number): ModuleSpec => ({
  */
 const engine = (x: number, pushing: number): ModuleSpec => ({
     kind: "engine",
-    x,
-    y: 0,
+    // Its middle, half its length out from x along the way it faces.
+    x: x - 0.5 * Math.cos(pushing),
+    y: -0.5 * Math.sin(pushing) + 0,
     angle: pushing > 0 ? pushing - Math.PI : pushing + Math.PI,
     length: 1,
     width: 4,
@@ -158,7 +159,7 @@ describe("how far a plume reaches", () => {
         const reaches = [1, 2, 4, 8].map((scale) => {
             const d = compileBlueprint({
                 name: "Engine",
-                modules: [{ ...engine(-5, 0), length: scale, width: 2 * scale }, hull(0, 10)],
+                modules: [{ ...engine(-5, 0), x: -5 - scale / 2, length: scale, width: 2 * scale }, hull(0, 10)],
             });
             const t = d.engines[0]!;
             return nozzleReach(engineGeometry(d.modules[t.module!]!.spec), t.maxThrust);
@@ -187,7 +188,7 @@ describe("how far a plume reaches", () => {
         const built = (barrels: number, spec: Partial<ModuleSpec> = {}) => {
             const d = compileBlueprint({
                 name: "Engine",
-                modules: [{ ...engine(-5, 0), length: 12, width: 12, barrels, ...spec }, hull(0, 10)],
+                modules: [{ ...engine(-5, 0), x: -11, length: 12, width: 12, barrels, ...spec }, hull(0, 10)],
             });
             const t = d.engines[0]!;
             const geometry = engineGeometry(d.modules[t.module!]!.spec);
@@ -221,7 +222,7 @@ describe("how far a plume reaches", () => {
         const reach = (share: number): number => {
             const d = compileBlueprint({
                 name: "Engine",
-                modules: [{ ...engine(-5, 0), length: 2 * (1 - share), nozzle: (2 * share) / 4 }, hull(0, 10)],
+                modules: [{ ...engine(-5, 0), x: share - 6, length: 2 * (1 - share), nozzle: (2 * share) / 4 }, hull(0, 10)],
             });
             const t = d.engines[0]!;
             return nozzleReach(engineGeometry(d.modules[t.module!]!.spec), t.maxThrust);
@@ -663,7 +664,7 @@ describe("what the editor says about a buried engine", () => {
 /** An engine on a hull, with a block `gap` metres behind its nozzle. */
 function tug(gap: number): ModuleSpec[] {
     return [
-        { kind: "engine", x: -5, y: 0, angle: Math.PI, length: 1, width: 4, nozzle: 1 / 3 },
+        { kind: "engine", x: -5.5, y: 0, angle: Math.PI, length: 1, width: 4, nozzle: 1 / 3 },
         { kind: "core", x: 0, y: 0, angle: 0, length: 10, width: 6 },
         { kind: "structure", x: -9 - gap, y: 0, angle: 0, length: 4, width: 6 },
     ];

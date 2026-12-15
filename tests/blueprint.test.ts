@@ -178,8 +178,9 @@ describe("blueprint validation", () => {
         // Given the way it pushes; an engine faces the other way, along its bell.
         const engine = (pushing: number): ModuleSpec => ({
             kind: "engine",
-            x: -5,
-            y: 0,
+            // Its middle, half its length out from the hull's face at -5 along the way it faces.
+            x: -5 - 0.5 * Math.cos(pushing),
+            y: -0.5 * Math.sin(pushing) + 0,
             angle: pushing > 0 ? pushing - Math.PI : pushing + Math.PI,
             length: 1,
             width: 4,
@@ -192,7 +193,7 @@ describe("blueprint validation", () => {
 
         it("accepts one held on along its block, any way round", () => {
             // Beside the hull, pushing forward, welded by the side of its block.
-            const beside: ModuleSpec = { kind: "engine", x: 0, y: -4, angle: Math.PI, length: 1, width: 4, nozzle: 1 / 3 };
+            const beside: ModuleSpec = { kind: "engine", x: -0.5, y: -4, angle: Math.PI, length: 1, width: 4, nozzle: 1 / 3 };
             expect(blueprintProblem({ name: "Beside", modules: [hull, beside] })).toBeNull();
         });
 
@@ -200,7 +201,7 @@ describe("blueprint validation", () => {
             // A bell is sheet metal in the exhaust: anything hung from it sits in
             // the flame, so it is not somewhere to hang a ship from.
             expect(blueprintProblem({ name: "Backwards", modules: [hull, { ...engine(PI), x: -7 }] })).toMatch(/touches nothing/);
-            const bellFirst: ModuleSpec = { kind: "engine", x: -9, y: 0, angle: 0, length: 2, width: 4, nozzle: 2 / 3 };
+            const bellFirst: ModuleSpec = { kind: "engine", x: -8, y: 0, angle: 0, length: 2, width: 4, nozzle: 2 / 3 };
             expect(blueprintProblem({ name: "Bell", modules: [hull, bellFirst] })).toMatch(/touches nothing/);
         });
 
@@ -210,7 +211,7 @@ describe("blueprint validation", () => {
         });
 
         it("still rejects one floating free of the ship", () => {
-            const adrift: ModuleSpec = { kind: "engine", x: -20, y: 0, angle: Math.PI, length: 1, width: 4, nozzle: 1 / 3 };
+            const adrift: ModuleSpec = { kind: "engine", x: -20.5, y: 0, angle: Math.PI, length: 1, width: 4, nozzle: 1 / 3 };
             expect(blueprintProblem({ name: "Adrift", modules: [hull, adrift] })).toMatch(/touches nothing/);
         });
     });
@@ -238,17 +239,19 @@ describe("where a module sits", () => {
         expect(moduleCentre(structure(3, -2, 8, 4))).toEqual({ x: 3, y: -2 });
     });
 
-    it("hangs an engine back from its mounting face", () => {
-        const engine: ModuleSpec = { kind: "engine", x: -5, y: 0, angle: Math.PI, length: 2, width: 4, nozzle: 2 / 3 };
+    it("puts an engine's block about its position, its bell reaching on past it", () => {
+        // A 2 m block with a 2 m bell: the whole of it 4 m long, its middle a metre aft of the block's.
+        const engine: ModuleSpec = { kind: "engine", x: -6, y: 0, angle: Math.PI, length: 2, width: 4, nozzle: 2 / 3 };
         expect(moduleCentre(engine).x).toBeCloseTo(-7, 12);
-        // Turned, it runs out along its own facing, bell last, rather than along the world's.
-        expect(moduleCentre({ ...engine, angle: HALF_PI }).y).toBeCloseTo(2, 12);
+        // Turned, its bell reaches out along its own facing rather than along the world's.
+        expect(moduleCentre({ ...engine, angle: HALF_PI }).y).toBeCloseTo(1, 12);
+        expect(moduleCentre({ ...engine, angle: HALF_PI }).x).toBeCloseTo(-6, 12);
     });
 
     it("measures overlap and attachment from the box, not from the mounting", () => {
         // Bolted flush to the hull's -x face: the position is *on* the hull and
         // the engine is entirely clear of it.
-        const engine: ModuleSpec = { kind: "engine", x: -5, y: 0, angle: Math.PI, length: 2, width: 4, nozzle: 2 / 3 };
+        const engine: ModuleSpec = { kind: "engine", x: -6, y: 0, angle: Math.PI, length: 2, width: 4, nozzle: 2 / 3 };
         expect(blueprintProblem({ name: "Flush", modules: [hull, engine] })).toBeNull();
         expect(modulesOverlap(hull, engine)).toBe(false);
     });
@@ -259,19 +262,17 @@ describe("where a module sits", () => {
         // Growing an engine from its *mounting* would add the length astern, so
         // an engine would reach towards its own exhaust and a ship listed engine
         // first would look like two pieces.
-        const engine: ModuleSpec = { kind: "engine", x: -5, y: 0, angle: Math.PI, length: 2, width: 4, nozzle: 2 / 3 };
+        const engine: ModuleSpec = { kind: "engine", x: -6, y: 0, angle: Math.PI, length: 2, width: 4, nozzle: 2 / 3 };
         expect(blueprintProblem({ name: "Hull first", modules: [hull, engine] })).toBeNull();
         expect(blueprintProblem({ name: "Engine first", modules: [engine, hull] })).toBeNull();
     });
 
-    it("lengthens an engine into its exhaust, leaving the mounting where it was", () => {
-        // The point of measuring an engine from its mounting face: making it
-        // bigger is one number, and it stays bolted where it was rather than
-        // growing half into the hull.
-        const engine: ModuleSpec = { kind: "engine", x: -5, y: 0, angle: Math.PI, length: 2, width: 4, nozzle: 2 / 3 };
-        const longer: ModuleSpec = { ...engine, length: 7 };
-        expect(blueprintProblem({ name: "Longer", modules: [hull, longer] })).toBeNull();
-        expect(moduleCentre(longer).x).toBeCloseTo(-9.5, 12);
+    it("lengthens an engine about its middle, as any module is", () => {
+        const engine: ModuleSpec = { kind: "engine", x: -6, y: 0, angle: Math.PI, length: 2, width: 4, nozzle: 2 / 3 };
+        // Grown in place, half of what it gains goes into the hull.
+        expect(blueprintProblem({ name: "Longer", modules: [hull, { ...engine, length: 7 }] })).toMatch(/overlap/);
+        // Moved back by half of it, it stays bolted on where it was.
+        expect(blueprintProblem({ name: "Longer", modules: [hull, { ...engine, length: 7, x: -8.5 }] })).toBeNull();
     });
 });
 
@@ -397,7 +398,7 @@ describe("derived engines", () => {
     it("gives the layout each engine where it sits and facing where it pushes", () => {
         const design = compileBlueprint({
             name: "Pusher",
-            modules: [core(0, 0, 10, 4), { kind: "engine", x: -5, y: 0, angle: Math.PI, length: 2, width: 4, nozzle: 2 / 3 }],
+            modules: [core(0, 0, 10, 4), { kind: "engine", x: -6, y: 0, angle: Math.PI, length: 2, width: 4, nozzle: 2 / 3 }],
         });
 
         expect(design.engines).toHaveLength(1);

@@ -1436,17 +1436,10 @@ export interface ModuleSpec {
      */
     id?: number;
     /**
-     * Where the module is bolted to the ship, metres — which is its centre for
-     * every kind but an engine.
-     *
-     * An engine is the one module with a side that means something: it is held
-     * on by the face it pushes from and exhausts out of the other, so that face
-     * is the only part of it whose position the rest of the ship cares about.
-     * Its position is therefore the middle of *that* face, and the engine runs
-     * out from there along its own facing, bell last — so an engine made longer grows
-     * out into the exhaust rather than half into the hull it is mounted on, and
-     * lengthening one is one number rather than two. `moduleCentre` is where the
-     * box actually sits, and everything geometric goes through it.
+     * Where the middle of the module's block is, metres: for an engine or a hull
+     * weapon, of the block without the bell or barrel reaching out of it
+     * (`blockCentre`). `moduleCentre` is the middle of all of it, bell or barrel
+     * included, and everything geometric goes through it.
      */
     x: number;
     y: number;
@@ -2214,9 +2207,17 @@ function bellLength(spec: ModuleSpec): number {
 export function bodySpec(spec: ModuleSpec): ModuleSpec {
     if (spec.body === true || !protrudes(spec.kind)) return spec;
     if (spec.kind === "engine") {
-        // The bell goes on the end away from the face it is bolted on by, which is
-        // where the position already is.
-        return { ...spec, length: spec.length + bellLength(spec), body: true };
+        // The bell goes on the end it faces, against the way it pushes; laid out at
+        // `boxAngle`, so an aft engine moves along x alone.
+        const bell = bellLength(spec);
+        const angle = boxAngle(spec);
+        return {
+            ...spec,
+            length: spec.length + bell,
+            x: spec.x - cos(angle) * bell * 0.5,
+            y: spec.y - sin(angle) * bell * 0.5,
+            body: true,
+        };
     }
     const barrel = hullBarrelLength(spec);
     const angle = spec.angle ?? 0;
@@ -2236,29 +2237,22 @@ export function bodySpec(spec: ModuleSpec): ModuleSpec {
  */
 export function blockCentre(spec: ModuleSpec): { x: number; y: number } {
     const block = spec.body === true ? weldBox(spec) : spec;
-    if (block.kind !== "engine") return { x: block.x, y: block.y };
-    const angle = boxAngle(block);
-    const back = block.length / 2;
-    return { x: block.x - cos(angle) * back, y: block.y - sin(angle) * back };
+    return { x: block.x, y: block.y };
 }
 
 /**
- * Where a module's box sits, which is its position for every kind but an
- * engine — see `ModuleSpec.x`.
+ * Where a module's body sits: the middle of its block, and of the bell or
+ * barrel reaching out of it — see `ModuleSpec.x`.
  *
  * Everything that asks a geometric question about a module goes through this:
  * its corners, what it overlaps, what it blocks, where its mass acts, and
  * where it is drawn. A caller that reads `spec.x` directly for any of those is
- * asking where the module is *attached* and using the answer as though it were
- * the middle, which for an engine is half its length out.
+ * asking where its block is and using the answer for all of it, which for an
+ * engine or a hull weapon is off by half its bell or barrel.
  */
 export function moduleCentre(spec: ModuleSpec): { x: number; y: number } {
     spec = bodySpec(spec);
-    if (spec.kind !== "engine") return { x: spec.x, y: spec.y };
-    // The box runs from the mounting face against the way it pushes.
-    const angle = boxAngle(spec);
-    const back = spec.length / 2;
-    return { x: spec.x - cos(angle) * back, y: spec.y - sin(angle) * back };
+    return { x: spec.x, y: spec.y };
 }
 
 /** Where a module's mass acts: its centre (`moduleCentre`), moved `stats.massAlong` along its box. */
@@ -2313,13 +2307,6 @@ export function grownOutline(spec: ModuleSpec, margin: number, out: number[]): n
         length: spec.length + 2 * margin,
         width: spec.width + 2 * margin,
     };
-    // Grown about the middle it had. An engine's position is its mounting face
-    // and its middle is half its length from there, so lengthening one would
-    // otherwise walk it backwards into its own exhaust by the margin.
-    const was = moduleCentre(spec);
-    const now = moduleCentre(grown);
-    grown.x += was.x - now.x;
-    grown.y += was.y - now.y;
     return moduleOutline(grown, out);
 }
 
@@ -2432,8 +2419,8 @@ export function moduleOutline(spec: ModuleSpec, out: number[]): number {
 /**
  * The module as another kind, in the same box.
  *
- * The centre is what is kept, not the coordinates: an engine's position is its
- * mounting face, so changing the kind alone would slide it half its length.
+ * The block's centre is what is kept (`blockCentre`), which is its position
+ * for every kind.
  *
  * The facing is kept: every kind faces the way whatever sticks out of it
  * points, so what faced out of the ship still does. `turn` is any rotation
@@ -2646,14 +2633,14 @@ export function specificImpulse(exhaustVelocity: number): number {
 /**
  * The machinery block as a box in its own right, for the questions that are
  * about how the engine is *held on*: what it overlaps, what it is welded to.
- *
- * An engine's position is the middle of the face it pushes from, so the
- * block shares that position and is simply shorter — which is what makes this
- * a change of one field rather than a second geometry.
+ * Its body without the bell, at the end of it away from the way it faces.
  */
 export function engineMachinery(spec: ModuleSpec): ModuleSpec {
     spec = bodySpec(spec);
-    return { ...spec, length: engineGeometry(spec).machineryLength };
+    const length = engineGeometry(spec).machineryLength;
+    const angle = boxAngle(spec);
+    const bell = (spec.length - length) * 0.5;
+    return { ...spec, length, x: spec.x + cos(angle) * bell, y: spec.y + sin(angle) * bell };
 }
 
 /**

@@ -296,8 +296,8 @@ describe("rejecting a file that arrived from somewhere else", () => {
     });
 
     it("refuses a format version it does not understand", () => {
-        expect(blueprintFileProblem(file({ formatVersion: 3 }))).toMatch(/formatVersion must be 1 or 2/);
-        expect(blueprintFileProblem(file({ formatVersion: undefined }))).toMatch(/formatVersion must be 1 or 2/);
+        expect(blueprintFileProblem(file({ formatVersion: 4 }))).toMatch(/formatVersion must be 1 to 3/);
+        expect(blueprintFileProblem(file({ formatVersion: undefined }))).toMatch(/formatVersion must be 1 to 3/);
     });
 
     it("reads format 1, where a length ran over the bell or barrel, as the same body", () => {
@@ -312,13 +312,33 @@ describe("rejecting a file that arrived from somewhere else", () => {
             }),
         );
         const [engine, gun] = old.modules as ModuleSpec[];
-        expect(engine).toMatchObject({ x: -5, length: 2, nozzle: 0.6667 });
+        // Its block's middle, half the 2 m block aft of the face it was placed by.
+        expect(engine).toMatchObject({ x: -6, length: 2, nozzle: 0.6667 });
         expect(gun).toMatchObject({ x: 8, length: 3 });
         expect(bodySpec(gun!).length).toBeCloseTo(13, 9);
         expect(bodySpec(gun!).x).toBeCloseTo(13, 9);
         expect(bodySpec(engine!).length).toBeCloseTo(4, 3);
         // And it is written back in the current format.
-        expect(serialiseBlueprint(old)["formatVersion"]).toBe(2);
+        expect(serialiseBlueprint(old)["formatVersion"]).toBe(3);
+    });
+
+    it("reads format 2, where an engine was placed by its mounting face, as the same engine placed by its middle", () => {
+        const old = parseBlueprint(
+            file({
+                formatVersion: 2,
+                modules: [
+                    { kind: "engine", x: -5, y: 0, angle: 180, length: 2, width: 4 },
+                    { kind: "engine", x: 0, y: 2, angle: 90, length: 1, width: 3 },
+                    { kind: "hullGun", x: 6, y: 0, angle: 0, length: 3, width: 4 },
+                ],
+            }),
+        );
+        const [aft, side, gun] = old.modules as ModuleSpec[];
+        expect(aft).toMatchObject({ x: -6, y: 0 });
+        expect(side).toMatchObject({ x: 0, y: 2.5 });
+        // Nothing else moves.
+        expect(gun).toMatchObject({ x: 6, y: 0 });
+        expect(serialiseBlueprint(old)["formatVersion"]).toBe(3);
     });
 
     it("opens a file with a key it does not recognise, says so, and keeps it", () => {

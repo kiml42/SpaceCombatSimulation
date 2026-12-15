@@ -1,5 +1,5 @@
 {
-    "formatVersion": 2,
+    "formatVersion": 3,
     "name": "KKV",
     "category": "Stock",
     "notes": "A kinetic kill vehicle: a fighter with nothing to shoot, the Dinky's frame with its gun taken off for an armoured nose, and a doctrine that rams. It flies in the weapons layer, where turrets can reach it, and takes the hull layer as well only when it commits.",
@@ -26,7 +26,7 @@
                     "id": 9,
                     "kind": "engine",
                     "x": -0.05,
-                    "y": 0,
+                    "y": 0.05,
                     "angle": 90,
                     "length": 0.1,
                     "width": 0.2,
@@ -96,7 +96,7 @@
         {
             "id": 8,
             "kind": "engine",
-            "x": -0.10000000000000009,
+            "x": -0.45,
             "y": 0,
             "angle": 180,
             "length": 0.7,

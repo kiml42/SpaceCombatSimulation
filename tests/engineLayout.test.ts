@@ -12,7 +12,7 @@ const withEngine = (length: number, width: number, barrels = 1, ...more: Bluepri
         ...more,
         { kind: "core", x: 0, y: 0, length: 2, width: 2 },
         // Placed by its forward face, thrusting +x.
-        { kind: "engine", x: -1, y: 0, angle: Math.PI, length, width, barrels },
+        { kind: "engine", x: -1 - length / 2, y: 0, angle: Math.PI, length, width, barrels },
     ],
 });
 
@@ -129,8 +129,8 @@ describe("engine mounts", () => {
                 name: "Pair",
                 modules: [
                     { kind: "core", x: 0, y: 0, length: 2, width: 14 },
-                    { kind: "engine", x: -1, y: half, angle: Math.PI, length: 3, width: 0.8 },
-                    { kind: "engine", x: -1, y: -half, angle: Math.PI, length: 3, width: 0.8 },
+                    { kind: "engine", x: -2.5, y: half, angle: Math.PI, length: 3, width: 0.8 },
+                    { kind: "engine", x: -2.5, y: -half, angle: Math.PI, length: 3, width: 0.8 },
                 ],
             });
             const m = design.modules.findIndex((module) => module.spec.kind === "engine");

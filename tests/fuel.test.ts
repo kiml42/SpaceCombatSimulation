@@ -36,7 +36,7 @@ const TANKER: Blueprint = {
         { kind: "core", x: 0, y: 0, length: 4, width: 4 },
         { kind: "tank", x: 6, y: 0, length: 8, width: 4 },
         { kind: "tank", x: -4, y: 0, length: 4, width: 4 },
-        { kind: "engine", x: -6, y: 0, angle: Math.PI, length: 4, width: 4 },
+        { kind: "engine", x: -8, y: 0, angle: Math.PI, length: 4, width: 4 },
     ],
 };
 const BIG = 1;
@@ -330,7 +330,7 @@ describe("a ship burning fuel", () => {
             name: "Thirsty",
             modules: [
                 { kind: "core", x: 0, y: 0, length: 1.2, width: 1.2 },
-                { kind: "engine", x: -0.6, y: 0, angle: Math.PI, length: 4, width: 4 },
+                { kind: "engine", x: -2.6, y: 0, angle: Math.PI, length: 4, width: 4 },
             ],
         };
         expect(blueprintProblem(layout)).toBeNull();

@@ -13,7 +13,7 @@ function salvager(): ShipDesign {
         modules: [
             ...BREAKER.modules,
             { kind: "tank", x: -7.5, y: 0, length: 4, width: 4, fill: 0.1 },
-            { kind: "engine", x: -9.5, y: 0, angle: Math.PI, length: 3, width: 4 },
+            { kind: "engine", x: -11, y: 0, angle: Math.PI, length: 3, width: 4 },
         ],
     };
     const doctrine = compileBlueprint(blueprint).doctrine;

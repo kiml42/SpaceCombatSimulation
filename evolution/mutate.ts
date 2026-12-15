@@ -1453,9 +1453,7 @@ function reinforce(site: ModuleSite, jitter: Jitter): string | null {
  * position, the size, the facing, the armour — and changes only what it is
  * for.
  *
- * **An engine is the awkward one.** Its position is its mounting face rather
- * than the middle of its box, so `refitModule` keeps the centre rather than
- * the coordinates. Every kind faces the way what sticks out of it points, so
+ * **An engine is the awkward one.** Every kind faces the way what sticks out of it points, so
  * a weapon refitted as an engine keeps its facing and its bell goes where the
  * barrel was. Refitted from a structure or a core, which have no outward
  * face, which way a new engine points is a free choice, so a quarter turn is
@@ -1972,8 +1970,7 @@ function quarterTurn(site: ModuleSite, rng: Rng): string | null {
         turned.length = spec.width;
         turned.width = spec.length;
     }
-    // From the middle back to the position the kind is written by, which for
-    // an engine is the face it is bolted on by.
+    // From the middle back to the position the kind is written by.
     const offset = blockCentre(turned);
     spec.x = tidy(middle.x - offset.x, 6);
     spec.y = tidy(middle.y - offset.y, 6);
@@ -2030,18 +2027,9 @@ function moveFace(site: ModuleSite, draft: Draft, rng: Rng, bounds: MutationLimi
     // own operator, and this one stops a quantum short of nothing.
     if (now < scale.quantum) return null;
 
-    // Where the module's *position* has to go for the other face to stay put.
-    // An engine is held on by the face behind it, at -x, and its position is
-    // the middle of that face, so lengthening one from the bell end moves
-    // nothing at all — every other case moves the box's centre by half the change.
-    let localX = 0;
-    let localY = 0;
-    if (along) {
-        if (spec.kind === "engine") localX = side > 0 ? 0 : -delta;
-        else localX = (side * delta) / 2;
-    } else {
-        localY = (side * delta) / 2;
-    }
+    // Where the module's *position*, the middle of its box, has to go for the other face to stay put.
+    const localX = along ? (side * delta) / 2 : 0;
+    const localY = along ? 0 : (side * delta) / 2;
 
     const angle = spec.angle ?? 0;
     const c = cos(angle);
@@ -3017,13 +3005,14 @@ const FLAME_CLEARANCE_WIDTHS = 40;
 /** Whether `spec` sits in the path of `engine`'s flame, if it is an engine. */
 function inFlame(spec: ModuleSpec, engine: ModuleSpec): boolean {
     if (engine.kind !== "engine") return false;
-    // An engine's position is its exit, and its flame runs on along its angle from there.
+    // From the face it is mounted by, half its block behind its position, on along its angle.
     const angle = engine.angle ?? 0;
     const reach = FLAME_CLEARANCE_WIDTHS * engine.width;
+    const from = reach * 0.5 - engine.length * 0.5;
     const path: ModuleSpec = {
         kind: "structure",
-        x: engine.x + cos(angle) * reach * 0.5,
-        y: engine.y + sin(angle) * reach * 0.5,
+        x: engine.x + cos(angle) * from,
+        y: engine.y + sin(angle) * from,
         angle,
         length: reach,
         width: engine.width,
@@ -3230,32 +3219,23 @@ function against(
     // radians here and exact in degrees in the file, which is where legibility
     // was the concern in the first place.
     const added: ModuleSpec =
-        kind === "engine"
+        kind === "engine" || isHullMount(kind)
             ? {
                   kind,
-                  x: tidy(faceX, 6),
-                  y: tidy(faceY, 6),
+                  x: tidy(faceX + (nx * out) / 2, 6),
+                  y: tidy(faceY + (ny * out) / 2, 6),
                   angle: normalAngle,
                   length: out,
                   width: across,
               }
-            : isHullMount(kind)
-              ? {
-                    kind,
-                    x: tidy(faceX + (nx * out) / 2, 6),
-                    y: tidy(faceY + (ny * out) / 2, 6),
-                    angle: normalAngle,
-                    length: out,
-                    width: across,
-                }
-              : {
-                    kind,
-                    x: tidy(faceX + (nx * out) / 2, 6),
-                    y: tidy(faceY + (ny * out) / 2, 6),
-                    angle: endOn ? angle : angle + PI / 2,
-                    length: endOn ? out : across,
-                    width: endOn ? across : out,
-                };
+            : {
+                  kind,
+                  x: tidy(faceX + (nx * out) / 2, 6),
+                  y: tidy(faceY + (ny * out) / 2, 6),
+                  angle: endOn ? angle : angle + PI / 2,
+                  length: endOn ? out : across,
+                  width: endOn ? across : out,
+              };
     if (copy && anchor.reinforcement !== undefined) added.reinforcement = anchor.reinforcement;
     if (copy && anchor.barrels !== undefined) added.barrels = anchor.barrels;
 

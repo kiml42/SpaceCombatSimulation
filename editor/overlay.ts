@@ -801,7 +801,7 @@ function drawHandles(ctx: CanvasRenderingContext2D, view: OverlayView, camera: C
                 ? { x: arrow.fromX, y: arrow.fromY }
                 : spec === undefined
                   ? null
-                  : // What a module turns about: an engine's mounting face, anything else's middle.
+                  : // What a module turns about: the middle of its block.
                     { x: spec.x, y: spec.y };
         if (from === null) continue;
         ctx.save();

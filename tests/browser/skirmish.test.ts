@@ -389,7 +389,7 @@ describe("the skirmish in a browser", () => {
         const adrift: Blueprint = {
             ...GUNSHIP,
             name: "Adrift",
-            modules: [...GUNSHIP.modules, { kind: "engine", x: 0, y: 200, length: 3, width: 3 }],
+            modules: [...GUNSHIP.modules, { kind: "engine", x: 1.5, y: 200, length: 3, width: 3 }],
         };
         const route = designRoute({
             fleet: shipFleet(adrift),

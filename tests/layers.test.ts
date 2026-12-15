@@ -56,7 +56,7 @@ describe("which layer a module is in", () => {
         expect(moduleStats(narrow).mass).toBe(moduleStats({ ...narrow, thick: false }).mass);
 
         // Nothing but structure may be marked at that size at all.
-        const engine: ModuleSpec = { kind: "engine", x: 0, y: 0, length: 8, width: 3, thick: true };
+        const engine: ModuleSpec = { kind: "engine", x: 4, y: 0, length: 8, width: 3, thick: true };
         expect(isThick(engine)).toBe(false);
         expect(canThicken(engine)).toBe(false);
         expect(inWeaponsLayer(engine)).toBe(false);
@@ -100,7 +100,7 @@ describe("how thick a module is", () => {
     });
 
     it("is one nozzle wide for an engine, and the width for a hull weapon", () => {
-        const engine: ModuleSpec = { kind: "engine", x: 0, y: 0, length: 4, width: 12, barrels: 3 };
+        const engine: ModuleSpec = { kind: "engine", x: 2, y: 0, length: 4, width: 12, barrels: 3 };
         expect(moduleThickness(engine)).toBe(DECK_HEIGHT);
         expect(moduleThickness({ ...engine, thick: true })).toBe(4);
         expect(moduleThickness({ kind: "hullGun", x: 0, y: 0, length: 2, width: 8, thick: true })).toBe(8);
@@ -118,7 +118,7 @@ describe("how thick a module is", () => {
     });
 
     it("gives a thick engine a bigger nozzle", () => {
-        const thin: ModuleSpec = { kind: "engine", x: 0, y: 0, length: 8, width: 6 };
+        const thin: ModuleSpec = { kind: "engine", x: 4, y: 0, length: 8, width: 6 };
         const thick = moduleStats({ ...thin, thick: true });
         // A square bell the whole width across rather than a deck: four times
         // the exit.

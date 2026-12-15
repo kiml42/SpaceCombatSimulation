@@ -16,7 +16,7 @@
   },
   "designs": {
     "Gunship": {
-      "formatVersion": 2,
+      "formatVersion": 3,
       "name": "Gunship",
       "category": "Stock",
       "notes": "A heavy gunship: a bow gun firing a shell an order of magnitude heavier than the corvette's, and a broadside turret on each beam for anything that gets inside it. Twice the corvette's engines move four times its mass, so it is markedly more sluggish — which is the point of having two ships to compare.",
@@ -86,7 +86,7 @@
             {
               "id": 15,
               "kind": "engine",
-              "x": 4,
+              "x": 2,
               "y": -0.25,
               "angle": 180,
               "length": 4,
@@ -103,7 +103,7 @@
               "id": 16,
               "kind": "engine",
               "x": 0,
-              "y": -1,
+              "y": -0.5,
               "angle": 90,
               "length": 1,
               "width": 5,
@@ -119,7 +119,7 @@
             {
               "id": 17,
               "kind": "engine",
-              "x": -1.5,
+              "x": -0.75,
               "y": 0,
               "angle": 0,
               "length": 1.5,
@@ -266,7 +266,7 @@
       ]
     },
     "Corvette": {
-      "formatVersion": 2,
+      "formatVersion": 3,
       "name": "Corvette",
       "category": "Stock",
       "notes": "A light escort: one main engine, one gun, and enough manoeuvring thrust to turn faster than anything can track it. Drawn as a deck plan on round numbers, +x the bow and +y to port, with modules abutting exactly.",
@@ -307,7 +307,7 @@
               "id": 8,
               "kind": "engine",
               "x": 0,
-              "y": -1,
+              "y": -0.5,
               "angle": 90,
               "length": 1,
               "width": 3,
@@ -344,7 +344,7 @@
             {
               "id": 13,
               "kind": "engine",
-              "x": 2,
+              "x": 2.5,
               "y": -2.5,
               "angle": 0,
               "length": 1,
@@ -397,7 +397,7 @@
         {
           "id": 4,
           "kind": "engine",
-          "x": -2,
+          "x": -4.5,
           "y": 0,
           "angle": 180,
           "length": 5,
@@ -421,7 +421,7 @@
       ]
     },
     "Beam Corvette": {
-      "formatVersion": 2,
+      "formatVersion": 3,
       "name": "Beam Corvette",
       "category": "Stock",
       "notes": "A light escort: one main engine, one gun, and enough manoeuvring thrust to turn faster than anything can track it. Drawn as a deck plan on round numbers, +x the bow and +y to port, with modules abutting exactly.",
@@ -458,7 +458,7 @@
               "id": 8,
               "kind": "engine",
               "x": 0,
-              "y": -1,
+              "y": -0.5,
               "angle": 90,
               "length": 1,
               "width": 3,
@@ -523,7 +523,7 @@
             {
               "id": 16,
               "kind": "engine",
-              "x": 0,
+              "x": 0.75,
               "y": 0,
               "angle": 0,
               "length": 1.5,
@@ -548,7 +548,7 @@
         {
           "id": 2,
           "kind": "engine",
-          "x": -2,
+          "x": -4.5,
           "y": 0,
           "angle": 180,
           "length": 5,
@@ -611,7 +611,7 @@
       ]
     },
     "Dinky": {
-      "formatVersion": 2,
+      "formatVersion": 3,
       "name": "Dinky",
       "category": "Stock",
       "notes": "A fighter. It cannot hope to destroy anything much larger than itself, so it puts engines above the guns everything else shoots at first: a capital it strands is a capital out of the battle, which is the most a craft this size can do to one.",
@@ -642,7 +642,7 @@
               "id": 8,
               "kind": "engine",
               "x": -0.1,
-              "y": -0.05,
+              "y": -0.15,
               "angle": -90,
               "length": 0.2,
               "width": 0.2,
@@ -651,7 +651,7 @@
             {
               "id": 9,
               "kind": "engine",
-              "x": -2.05,
+              "x": -2.25,
               "y": -0.05,
               "angle": -180,
               "length": 0.4,
@@ -663,7 +663,7 @@
               "id": 10,
               "kind": "engine",
               "x": -2.25,
-              "y": -0.15,
+              "y": -0.2125,
               "angle": -90,
               "length": 0.125,
               "width": 0.4,
@@ -693,7 +693,7 @@
         {
           "id": 3,
           "kind": "engine",
-          "x": -0.1,
+          "x": -0.35,
           "y": 0,
           "angle": 180,
           "length": 0.5,

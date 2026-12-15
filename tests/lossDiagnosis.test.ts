@@ -55,7 +55,7 @@ describe("why a round was lost", () => {
             modules: [
                 hull,
                 { kind: "core", x: 6, y: 4, length: 2, width: 2 },
-                { kind: "engine", x: 6, y: -3, angle: -math.HALF_PI, length: 2, width: 3 },
+                { kind: "engine", x: 6, y: -4, angle: -math.HALF_PI, length: 2, width: 3 },
                 { kind: "hullGun", x: 11.5, y: 0, length: 3, width: 4 },
             ],
         };

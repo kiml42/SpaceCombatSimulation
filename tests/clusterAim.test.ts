@@ -12,7 +12,7 @@ function row(name: string, xs: readonly number[]): Blueprint {
             { kind: "core", x: 0, y: 0, length: 3, width: 3 },
             { kind: "structure", x: (1.5 + last + 5) / 2, y: 0, length: last + 3.5, width: 4 },
             ...xs.map((x) => ({ kind: "turret" as const, x, y: 4, length: 4, width: 4, barrels: 1 })),
-            { kind: "engine", x: last + 3.5, y: 3.5, length: 1.5, width: 3 },
+            { kind: "engine", x: last + 4.25, y: 3.5, length: 1.5, width: 3 },
         ],
     };
 }

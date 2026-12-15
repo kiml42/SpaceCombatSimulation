@@ -89,7 +89,7 @@ describe("main guns", () => {
     });
 
     it("count a weapon engine unless it is marked secondary", () => {
-        const engine: ModuleSpec = { kind: "engine", x: 0, y: -2, angle: -Math.PI / 2, length: 2, width: 2, weapon: true };
+        const engine: ModuleSpec = { kind: "engine", x: 0, y: -3, angle: -Math.PI / 2, length: 2, width: 2, weapon: true };
         const ship = (main: boolean): Blueprint => ({
             ...twoGuns(true, false),
             modules: [...twoGuns(true, false).modules, main ? engine : { ...engine, main: false }],
