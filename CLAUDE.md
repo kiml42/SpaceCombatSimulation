@@ -32,6 +32,11 @@ Linear is reached through its GraphQL API (`https://api.linear.app/graphql`) wit
 different workspace: don't file this project's issues through it. Issues are in team `SCS`. References
 written `#n` are GitHub issues from before the move.
 
+**Write a Linear issue ID as a link**, so the reader can open it with one click:
+[SCS-42](https://linear.app/space-combat-simulation/issue/SCS-42). This applies to replies in chat, PR
+descriptions, comments on GitHub and Linear, and the docs. A PR title's `[SCS-n]` prefix and a commit
+subject stay plain, since links don't work there.
+
 [Atomic Rockets](https://www.projectrho.com/public_html/rocket/) is a generally useful reference for the physics
 and tactics this game models: engines, armour, weapons and how space combat plays out. Its
 [space-war defence page](https://www.projectrho.com/public_html/rocket/spacewardefense.php) covers evasive
