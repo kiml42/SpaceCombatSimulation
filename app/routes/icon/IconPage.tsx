@@ -17,6 +17,7 @@ import {
     type IconScene,
     type IconSide,
 } from "~/host/iconPicture";
+import { BackToMenu } from "~/features/menu/BackToMenu";
 import { useLibrary } from "~/features/storage/useLibrary";
 import { kindName } from "~/editor/doctrine";
 import { compileBlueprint } from "~/sim/index";
@@ -414,6 +415,9 @@ export function IconPage() {
     return (
         <Main>
             <Settings onSubmit={(event) => event.preventDefault()} aria-label="Icon settings">
+                <div>
+                    <BackToMenu />
+                </div>
                 <h2>What is drawn</h2>
                 <Row>
                     <span>Design or fleet</span>
