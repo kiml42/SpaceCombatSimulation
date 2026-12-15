@@ -16,7 +16,7 @@
   },
   "designs": {
     "Ghost": {
-      "formatVersion": 2,
+      "formatVersion": 3,
       "name": "Ghost",
       "category": "Star Wars",
       "notes": "A light freighter that fights whatever is nearest, whatever size it is: it takes no view on how big a target should be, and a great deal of view on how close. Guns first, then engines — it has neither the weight of fire nor the time to chew through a hull.",
@@ -57,7 +57,7 @@
               "id": 13,
               "kind": "engine",
               "x": -3.5,
-              "y": 4,
+              "y": 4.5,
               "angle": 90,
               "length": 1,
               "width": 2,
@@ -66,7 +66,7 @@
             {
               "id": 14,
               "kind": "engine",
-              "x": 4.5,
+              "x": -2.9,
               "y": 1.05,
               "angle": 180,
               "length": 14.8,
@@ -94,7 +94,7 @@
               "id": 17,
               "kind": "engine",
               "x": 23,
-              "y": 1.5,
+              "y": 1.75,
               "angle": 90,
               "length": 0.5,
               "width": 1,
@@ -114,7 +114,7 @@
             {
               "id": 19,
               "kind": "engine",
-              "x": 17.5,
+              "x": 17.875,
               "y": 5.25,
               "angle": 0,
               "length": 0.75,
@@ -246,7 +246,7 @@
       ]
     },
     "X Wing": {
-      "formatVersion": 2,
+      "formatVersion": 3,
       "name": "X Wing",
       "category": "Star Wars",
       "notes": "A fighter. It goes after other fighters, and shoots at what makes one dangerous rather than at what holds it together: a laser this light does nothing useful to a capital's plating, but it can strip the guns and engines off anything its own size — and off a capital, once its own size has run out. It goes in fast and close, since a fighter that stands off from a capital is only a slower target.",
@@ -324,7 +324,7 @@
             {
               "id": 9,
               "kind": "engine",
-              "x": 1.65,
+              "x": -0.35,
               "y": 1.25,
               "angle": 180,
               "length": 4,
@@ -335,7 +335,7 @@
             {
               "id": 10,
               "kind": "engine",
-              "x": -0.55,
+              "x": -1.35,
               "y": 6.5,
               "angle": 180,
               "length": 1.6,
@@ -382,8 +382,8 @@
             {
               "id": 13,
               "kind": "engine",
-              "x": 0.9500000000000002,
-              "y": 6.000000000000001,
+              "x": 0.95,
+              "y": 6.5,
               "angle": 90,
               "length": 1,
               "width": 3,
@@ -440,7 +440,7 @@
             {
               "id": 17,
               "kind": "engine",
-              "x": 0,
+              "x": 0.5,
               "y": 0,
               "angle": 0,
               "length": 1,
@@ -534,7 +534,7 @@
       ]
     },
     "Y Wing": {
-      "formatVersion": 2,
+      "formatVersion": 3,
       "name": "Y Wing",
       "category": "Star Wars",
       "fighter": true,
@@ -592,7 +592,7 @@
             {
               "id": 8,
               "kind": "engine",
-              "x": -1,
+              "x": -3.745,
               "y": 1.3,
               "angle": 180,
               "length": 5.49,
@@ -614,8 +614,8 @@
             {
               "id": 10,
               "kind": "engine",
-              "x": -1,
-              "y": 1.2999999999999998,
+              "x": -0.625,
+              "y": 1.3,
               "angle": 0,
               "length": 0.75,
               "width": 1.6,
@@ -624,8 +624,8 @@
             {
               "id": 11,
               "kind": "engine",
-              "x": 4.150000000000001,
-              "y": -2.6,
+              "x": 4.15,
+              "y": -2.1,
               "angle": 90,
               "length": 1,
               "width": 2.1,
@@ -636,8 +636,8 @@
             {
               "id": 12,
               "kind": "engine",
-              "x": -5.3500000000000005,
-              "y": 2.4,
+              "x": -5.35,
+              "y": 2.6,
               "angle": 90,
               "length": 0.4,
               "width": 1.7,
@@ -754,7 +754,7 @@
       ]
     },
     "A Wing": {
-      "formatVersion": 2,
+      "formatVersion": 3,
       "name": "A Wing",
       "category": "Star Wars",
       "fighter": true,
@@ -822,8 +822,8 @@
             {
               "id": 8,
               "kind": "engine",
-              "x": -1.0000000000000002,
-              "y": -0.2999999999999998,
+              "x": -1.6,
+              "y": -0.3,
               "angle": 180,
               "length": 1.2,
               "width": 1.4,
@@ -867,7 +867,7 @@
             {
               "id": 10,
               "kind": "engine",
-              "x": 0,
+              "x": 0.3,
               "y": 0.1,
               "angle": 0,
               "length": 0.6,
@@ -879,8 +879,8 @@
             {
               "id": 11,
               "kind": "engine",
-              "x": -1.8999999999999997,
-              "y": 0.40000000000000013,
+              "x": -1.9,
+              "y": 0.525,
               "angle": 90,
               "length": 0.25,
               "width": 0.5,
@@ -916,8 +916,8 @@
             {
               "id": 14,
               "kind": "engine",
-              "x": 0.9000000000000005,
-              "y": 1.1,
+              "x": 0.9,
+              "y": 1.2,
               "angle": 90,
               "length": 0.2,
               "width": 0.8,
@@ -983,7 +983,7 @@
       ]
     },
     "Quasar Fire-class cruiser-carrier": {
-      "formatVersion": 2,
+      "formatVersion": 3,
       "name": "Quasar Fire-class cruiser-carrier",
       "category": "Star Wars",
       "doctrine": {
@@ -995,7 +995,7 @@
       },
       "hangar": {
         "X Wing": {
-          "formatVersion": 2,
+          "formatVersion": 3,
           "name": "X Wing",
           "category": "Star Wars",
           "notes": "A fighter. It goes after other fighters, and shoots at what makes one dangerous rather than at what holds it together: a laser this light does nothing useful to a capital's plating, but it can strip the guns and engines off anything its own size — and off a capital, once its own size has run out. It goes in fast and close, since a fighter that stands off from a capital is only a slower target.",
@@ -1073,7 +1073,7 @@
                 {
                   "id": 9,
                   "kind": "engine",
-                  "x": 1.65,
+                  "x": -0.35,
                   "y": 1.25,
                   "angle": 180,
                   "length": 4,
@@ -1084,7 +1084,7 @@
                 {
                   "id": 10,
                   "kind": "engine",
-                  "x": -0.55,
+                  "x": -1.35,
                   "y": 6.5,
                   "angle": 180,
                   "length": 1.6,
@@ -1131,8 +1131,8 @@
                 {
                   "id": 13,
                   "kind": "engine",
-                  "x": 0.9500000000000002,
-                  "y": 6.000000000000001,
+                  "x": 0.95,
+                  "y": 6.5,
                   "angle": 90,
                   "length": 1,
                   "width": 3,
@@ -1189,7 +1189,7 @@
                 {
                   "id": 17,
                   "kind": "engine",
-                  "x": 0,
+                  "x": 0.5,
                   "y": 0,
                   "angle": 0,
                   "length": 1,
@@ -1445,8 +1445,8 @@
             {
               "id": 24,
               "kind": "engine",
-              "x": -22.999999999,
-              "y": 165.050130878,
+              "x": -22.999829858,
+              "y": 171.550130876,
               "angle": 89.998500252,
               "length": 13,
               "width": 10,
@@ -1474,7 +1474,7 @@
             {
               "id": 27,
               "kind": "engine",
-              "x": 0,
+              "x": -8.75,
               "y": 0,
               "angle": 180,
               "length": 17.5,
@@ -1489,8 +1489,8 @@
             {
               "id": 28,
               "kind": "engine",
-              "x": -23.608065139,
-              "y": -14.103519433999999,
+              "x": -22.325927009,
+              "y": -16.249707174,
               "angle": -59.145795494000005,
               "length": 5,
               "width": 135,
@@ -1525,7 +1525,7 @@
         {
           "id": 3,
           "kind": "engine",
-          "x": -2,
+          "x": -14,
           "y": 0,
           "angle": 180,
           "length": 24,
@@ -1558,7 +1558,7 @@
         {
           "id": 7,
           "kind": "engine",
-          "x": 277,
+          "x": 284,
           "y": 0,
           "length": 14,
           "width": 44,

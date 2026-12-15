@@ -23,7 +23,7 @@ const PLAIN: Blueprint = {
     modules: [
         { kind: "core", x: 0, y: 0, length: 4, width: 4 },
         { kind: "tank", x: 4, y: 0, length: 4, width: 4 },
-        { kind: "engine", x: -4, y: 0, angle: Math.PI, length: 4, width: 4 },
+        { kind: "engine", x: -6, y: 0, angle: Math.PI, length: 4, width: 4 },
     ],
 };
 

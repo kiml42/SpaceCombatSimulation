@@ -458,7 +458,7 @@ export function ShipPage() {
         if (carried.current) return;
         const arrived = arrival(doc, arriving(kind));
         if (arrived === null) return;
-        doc.apply(arriveOnHull(arrived, SNAP_WITHIN_PIXELS / (engine?.camera.scale ?? 1), editing.snapMetres()) ?? arrived.blueprint);
+        doc.apply(arriveOnHull(arrived, SNAP_WITHIN_PIXELS / (engine?.cssScale() ?? 1), editing.snapMetres()) ?? arrived.blueprint);
         doc.selectAt(arrived.drawn, arrived.path);
         gesture.current = false;
         refresh();
@@ -497,7 +497,7 @@ export function ShipPage() {
                 putBack();
                 shown = false;
             } else {
-                const scale = engine.camera.scale;
+                const scale = engine.cssScale();
                 const next = arriveAt(
                     arrived,
                     at.x,

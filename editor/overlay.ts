@@ -22,7 +22,7 @@ const { cos, sin, max, min, TAU } = math;
  * the same statement on a three-metre drone as on a Star Destroyer. A width
  * held in metres says it differently at every zoom — a hairline nobody can see
  * on the big ship, a stripe wider than the module on the small one — so every
- * line width and standoff below is divided by `camera.scale` on the way out
+ * line width and standoff below is in CSS pixels, divided by `camera.scale` on the way out
  * and none of them has a floor in world units. The one thing that must stay in
  * metres is which module a mark is *on*, and that comes from the layout.
  */
@@ -218,6 +218,8 @@ export interface OverlayView {
     attackBearingSecondaries?: number;
     /** Device pixels along the canvas's foot covered by something over it, which the rosettes and the grid caption sit above. */
     bottomInsetPx?: number;
+    /** Device pixels to a CSS pixel; every size here is in CSS pixels, so the marks look the same on any screen. */
+    pixelRatio?: number;
 }
 
 /** Room above a grown rosette for the value at the bearing pointed at, pixels. */
@@ -359,7 +361,10 @@ function drawWindow(ctx: CanvasRenderingContext2D, disc: Disc): void {
  * Draw the editor's own marks. Call it straight after `draw`, which leaves the
  * world-to-screen transform in place.
  */
-export function drawOverlay(ctx: CanvasRenderingContext2D, view: OverlayView, camera: Camera, widthPx: number, heightPx: number): void {
+export function drawOverlay(ctx: CanvasRenderingContext2D, view: OverlayView, device: Camera, widthPx: number, heightPx: number): void {
+    const ratio = view.pixelRatio ?? 1;
+    // CSS pixels per metre, for the sizes of the marks.
+    const camera = ratio === 1 ? device : { ...device, scale: device.scale / ratio };
     drawRefit(ctx, view, camera);
     drawFaults(ctx, view);
     drawLeftOut(ctx, view, camera);
@@ -372,9 +377,10 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, view: OverlayView, ca
     // before it is drawn — and with it the y flip, which would otherwise draw
     // every label upside down.
     ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     // The rosettes and the caption are laid out in the canvas above what covers its foot.
-    const roomPx = heightPx - (view.bottomInsetPx ?? 0);
+    const roomPx = (heightPx - (view.bottomInsetPx ?? 0)) / ratio;
+    widthPx /= ratio;
     drawGridCaption(ctx, camera, roomPx, view.hullSnap === true);
     const thrust = (): void => {
         if (view.envelope !== null) {
@@ -439,7 +445,9 @@ function clock(seconds: number): string {
 function silhouette(ctx: CanvasRenderingContext2D, view: OverlayView, design: ShipDesign, cx: number, cy: number, radius: number): void {
     const scale = (radius * SILHOUETTE_SHARE) / Math.max(design.radius, 1e-6);
     ctx.save();
-    ctx.setTransform(scale, 0, 0, -scale, cx - scale * design.centreOfMassX, cy + scale * design.centreOfMassY);
+    ctx.translate(cx, cy);
+    ctx.scale(scale, -scale);
+    ctx.translate(-design.centreOfMassX, -design.centreOfMassY);
     ctx.fillStyle = SILHOUETTE;
     for (const placed of view.modules) {
         const spec = bodySpec(placed);
@@ -801,7 +809,7 @@ function drawHandles(ctx: CanvasRenderingContext2D, view: OverlayView, camera: C
                 ? { x: arrow.fromX, y: arrow.fromY }
                 : spec === undefined
                   ? null
-                  : // What a module turns about: an engine's mounting face, anything else's middle.
+                  : // What a module turns about: the middle of its block.
                     { x: spec.x, y: spec.y };
         if (from === null) continue;
         ctx.save();

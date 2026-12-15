@@ -488,7 +488,7 @@ describe("the handles on a selected module", () => {
 describe("the tip of what sticks out of a block", () => {
     // Facing aft: the block runs from the mounting face at x = 0 to -3, and a
     // bell half its 2 m exit long reaches on to -4.
-    const engine: ModuleSpec = { kind: "engine", x: 0, y: 0, angle: Math.PI, length: 3, width: 2, nozzle: 0.5 };
+    const engine: ModuleSpec = { kind: "engine", x: -1.5, y: 0, angle: Math.PI, length: 3, width: 2, nozzle: 0.5 };
     const gun: ModuleSpec = { kind: "hullGun", x: 0, y: 0, angle: 0, length: 4, width: 4 };
     const calibre = hullMountGeometry(gun).outletWidth / BARREL_OUTER_CALIBRES;
 
@@ -581,12 +581,11 @@ describe("sizing a module by a handle", () => {
         expect(resizedTo(keel, face(1, 1), 9, 3, 0.5, centreLineAxes(keel))).toEqual({ length: 10, width: 6, dx: 1, dy: 0 });
     });
 
-    it("keeps an engine’s middle from centre, moving its mounting face instead", () => {
-        // Facing aft, the block runs from the mounting face at x = 0 back to -4.
-        const engine: ModuleSpec = { kind: "engine", x: 0, y: 0, angle: Math.PI, length: 4, width: 2 };
+    it("sizes an engine from centre about its middle, as any module", () => {
+        const engine: ModuleSpec = { kind: "engine", x: -2, y: 0, angle: Math.PI, length: 4, width: 2 };
         const sized = resizedTo(engine, face(1, 0), -5, 0, 0.5, true);
-        expect(sized).toEqual({ length: 6, width: 2, dx: 1, dy: 0 });
-        expect(blockCentre({ ...engine, x: sized.dx, length: sized.length }).x).toBeCloseTo(-2, 12);
+        expect(sized).toEqual(resizedTo({ ...engine, kind: "structure" }, face(1, 0), -5, 0, 0.5, true));
+        expect(blockCentre({ ...engine, x: engine.x + sized.dx, length: sized.length }).x).toBeCloseTo(-2, 12);
     });
 
     it("pushes the neighbours on both sides when it sizes from centre", () => {
@@ -640,23 +639,17 @@ describe("sizing a module by a handle", () => {
         expect(resizedTo(box, face(1, 1), -5, -9, 10)).toMatchObject({ length: 10, width: 10 });
     });
 
-    it("keeps an engine bolted on when its nozzle end is dragged", () => {
-        // An engine's position is its mounting face, at -l, so dragging the +l end,
-        // the bell, does not move it — and dragging the mounting face moves it with
-        // the face. Facing aft, the bell is at -x.
-        const engine: ModuleSpec = { kind: "engine", x: 0, y: 0, angle: Math.PI, length: 4, width: 4 };
-        expect(resizedTo(engine, face(1, 0), -6, 0, 0.5)).toEqual({
-            length: 6,
-            width: 4,
-            dx: 0,
-            dy: 0,
-        });
-        expect(resizedTo(engine, face(-1, 0), 1, 0, 0.5)).toEqual({
-            length: 5,
-            width: 4,
-            dx: 1,
-            dy: 0,
-        });
+    it("keeps an engine's other end still when one end is dragged, as any module", () => {
+        // Facing aft, its block runs from x = 0 back to -4, its middle at -2.
+        const engine: ModuleSpec = { kind: "engine", x: -2, y: 0, angle: Math.PI, length: 4, width: 4 };
+        const structure: ModuleSpec = { ...engine, kind: "structure" };
+        for (const [end, x] of [
+            [1, -6],
+            [-1, 1],
+        ] as const) {
+            expect(resizedTo(engine, face(end, 0), x, 0, 0.5)).toEqual(resizedTo(structure, face(end, 0), x, 0, 0.5));
+        }
+        expect(resizedTo(engine, face(1, 0), -6, 0, 0.5)).toEqual({ length: 6, width: 4, dx: -1, dy: 0 });
     });
 });
 
@@ -1073,8 +1066,8 @@ describe("the manoeuvring envelopes", () => {
             ship({
                 modules: [
                     { kind: "structure", x: 0, y: 0, length: 20, width: 6 },
-                    { kind: "engine", x: 6, y: -4, angle: -math.HALF_PI, length: 2, width: 3 },
-                    { kind: "engine", x: -6, y: -4, angle: -math.HALF_PI, length: 2, width: 3 },
+                    { kind: "engine", x: 6, y: -5, angle: -math.HALF_PI, length: 2, width: 3 },
+                    { kind: "engine", x: -6, y: -5, angle: -math.HALF_PI, length: 2, width: 3 },
                 ],
             }),
         ).view.design!;
@@ -1110,7 +1103,7 @@ describe("the manoeuvring envelopes", () => {
             ship({
                 modules: [
                     { kind: "structure", x: 0, y: 0, length: 20, width: 6 },
-                    { kind: "engine", x: 6, y: -4, angle: -math.HALF_PI, length: 2, width: 3 },
+                    { kind: "engine", x: 6, y: -5, angle: -math.HALF_PI, length: 2, width: 3 },
                 ],
             }),
         ).view.design!;
@@ -1129,12 +1122,11 @@ describe("the handling warnings", () => {
     };
     const warnings = (blueprint: Blueprint): string[] => flagged(blueprint).map((warning) => warning.text);
     // One engine forward of the centre of mass pushing to port, so it turns the ship one way only.
-    const offset = { kind: "engine", x: 6, y: -4, angle: -math.HALF_PI, length: 2, width: 3 } as const;
+    const offset = { kind: "engine", x: 6, y: -5, angle: -math.HALF_PI, length: 2, width: 3 } as const;
     // Flown from a core, so that engine works.
     const lone = ship({ modules: [hull, { kind: "core", x: 6, y: 4, length: 2, width: 2 }, offset] });
     // Two engines side by side at the stern, pushing it ahead and steering it by thrusting unevenly.
-    const stern = (y: number, size: number) =>
-        ({ kind: "engine", x: -10 - size / 2, y, angle: math.PI, length: size, width: size }) as const;
+    const stern = (y: number, size: number) => ({ kind: "engine", x: -10 - size, y, angle: math.PI, length: size, width: size }) as const;
     const pair = (y: number, size: number) =>
         ship({ modules: [hull, { kind: "core", x: 12, y: 0, length: 4, width: 4 }, stern(y, size), stern(-y, size)] });
 
@@ -1147,7 +1139,7 @@ describe("the handling warnings", () => {
         expect(warnings(ship({ modules: [core0] }))).toEqual(["it has no engines, so it cannot move or turn"]);
         // Engines it cannot work are one warning, rather than one for each engine and for how it turns.
         const spine = { kind: "structure", x: -16, y: 0, length: 30, width: 2 } as const;
-        const engine = (y: number) => ({ kind: "engine", x: -32, y, length: 2, width: 2 }) as const;
+        const engine = (y: number) => ({ kind: "engine", x: -31, y, length: 2, width: 2 }) as const;
         expect(warnings(ship({ modules: [core0, spine, engine(2), engine(-2)] }))).toEqual([
             "none of its engines is in a core's reach, so it cannot move or turn",
         ]);
@@ -1427,7 +1419,7 @@ describe("Library", () => {
             name: "Adrift",
             modules: [
                 { kind: "core", x: 0, y: 0, length: 4, width: 4 },
-                { kind: "engine", x: -20, y: 0, angle: Math.PI, length: 3, width: 3 },
+                { kind: "engine", x: -21.5, y: 0, angle: Math.PI, length: 3, width: 3 },
             ],
         };
         library.save(adrift);
@@ -1670,12 +1662,12 @@ describe("taking a module out of its assembly", () => {
 
 describe("a module shrunk past measuring", () => {
     // Too thin for an engine's walls: `compileDraft` leaves it out of the ship.
-    const sliver: ModuleSpec = { kind: "engine", angle: Math.PI / 2, x: 0, y: 0, length: 0.01, width: 0.1 };
+    const sliver: ModuleSpec = { kind: "engine", angle: Math.PI / 2, x: 0, y: 0.005, length: 0.01, width: 0.1 };
     const layout: ModuleSpec[] = [
         { kind: "core", x: 0, y: 0, length: 2, width: 2 },
         { ...sliver, x: 5 },
         { kind: "turret", x: 0, y: 3, length: 2, width: 2 },
-        { kind: "engine", angle: Math.PI, x: -1, y: 0, length: 2, width: 2 },
+        { kind: "engine", angle: Math.PI, x: -2, y: 0, length: 2, width: 2 },
     ];
 
     it("has a readout with nothing in it, and does not spoil the others'", () => {
@@ -1707,7 +1699,7 @@ describe("moduleReadout", () => {
     });
 
     it("gives an engine a thrust row and a structure module none", () => {
-        const engine = moduleReadout({ kind: "engine", angle: Math.PI, x: 0, y: 0, length: 3, width: 3 });
+        const engine = moduleReadout({ kind: "engine", angle: Math.PI, x: -1.5, y: 0, length: 3, width: 3 });
         expect(engine.rows.some((row) => row.name === "Thrust")).toBe(true);
         expect(engine.gun).toBeNull();
         const structure = moduleReadout({ kind: "structure", x: 0, y: 0, length: 3, width: 3 });
@@ -1716,8 +1708,8 @@ describe("moduleReadout", () => {
 
     it("says under an engine's Isp whether it is pumped or pressure-fed, and why", () => {
         const feed = (spec: ModuleSpec) => moduleReadout(spec).rows.find((row) => row.name === "feed");
-        const big: ModuleSpec = { kind: "engine", angle: Math.PI, x: 0, y: 0, length: 3, width: 3 };
-        const small: ModuleSpec = { kind: "engine", angle: Math.PI, x: 0, y: 0, length: 0.6, width: 0.3 };
+        const big: ModuleSpec = { kind: "engine", angle: Math.PI, x: -1.5, y: 0, length: 3, width: 3 };
+        const small: ModuleSpec = { kind: "engine", angle: Math.PI, x: -0.3, y: 0, length: 0.6, width: 0.3 };
         expect(isPressureFed(engineGeometry(big))).toBe(false);
         expect(isPressureFed(engineGeometry(small))).toBe(true);
         expect(feed(big)).toMatchObject({ value: "pumped", sub: true });
@@ -1869,7 +1861,7 @@ describe("Demonstration", () => {
                 modules: [
                     { kind: "structure", x: 0, y: 0, length: 20, width: 6 },
                     { kind: "turret", x: 11, y: 0, length: 0.8, width: 0.8, barrels: 2 },
-                    { kind: "engine", x: -11, y: 0, angle: Math.PI, length: 2, width: 6 },
+                    { kind: "engine", x: -12, y: 0, angle: Math.PI, length: 2, width: 6 },
                 ],
             }),
         ).view.design!;
@@ -1971,7 +1963,7 @@ describe("Demonstration", () => {
                 modules: [
                     { kind: "structure", x: 0, y: 0, length: 20, width: 6 },
                     { kind: "railGun", x: 13, y: 0, length: 6, width: 1 },
-                    { kind: "engine", x: -11, y: 0, angle: Math.PI, length: 2, width: 6 },
+                    { kind: "engine", x: -12, y: 0, angle: Math.PI, length: 2, width: 6 },
                 ],
             }),
         ).view.design!;
@@ -2006,7 +1998,7 @@ describe("Demonstration", () => {
                 modules: [
                     { kind: "structure", x: 0, y: 0, length: 20, width: 6 },
                     { kind: "beamTurret", x: 11, y: 0, length: 4, width: 3 },
-                    { kind: "engine", x: -11, y: 0, angle: Math.PI, length: 2, width: 6 },
+                    { kind: "engine", x: -12, y: 0, angle: Math.PI, length: 2, width: 6 },
                 ],
             }),
         ).view.design!;
@@ -2148,7 +2140,7 @@ describe("assembling modules into an assembly", () => {
                 hull,
                 { kind: "structure", x: 0, y: 6, length: 4, width: 6 },
                 { kind: "turret", x: 4, y: 9, length: 4, width: 3, barrels: 1 },
-                { kind: "engine", x: -4, y: 9, angle: Math.PI, length: 3, width: 3 },
+                { kind: "engine", x: -5.5, y: 9, angle: Math.PI, length: 3, width: 3 },
             ],
         });
 
@@ -2595,7 +2587,7 @@ describe("adding modules to an assembly", () => {
                     { kind: "structure", x: 0, y: 6, length: 4, width: 6 },
                     { kind: "turret", x: 4, y: 9, length: 4, width: 3, barrels: 1 },
                     // The spare, written alongside and added later.
-                    { kind: "engine", x: -6, y: 6, angle: Math.PI, length: 3, width: 3 },
+                    { kind: "engine", x: -7.5, y: 6, angle: Math.PI, length: 3, width: 3 },
                 ],
             }),
         );
@@ -2726,7 +2718,7 @@ describe("nesting assemblies", () => {
             pod: {
                 modules: [
                     { ...bar, x: 1 },
-                    { kind: "engine", x: 2, y: 0.5, angle: math.HALF_PI, length: 1, width: 1 },
+                    { kind: "engine", x: 2, y: 1, angle: math.HALF_PI, length: 1, width: 1 },
                 ],
             },
             boom: {
@@ -2794,7 +2786,7 @@ describe("dissolving an assembly", () => {
             pod: {
                 modules: [
                     { ...bar, x: 1 },
-                    { kind: "engine", x: 2, y: 0.5, angle: math.HALF_PI, length: 1, width: 1 },
+                    { kind: "engine", x: 2, y: 1, angle: math.HALF_PI, length: 1, width: 1 },
                 ],
             },
             boom: { modules: [{ ...bar }, { use: "pod", x: 0, y: 2, angle: 0.5 }] },

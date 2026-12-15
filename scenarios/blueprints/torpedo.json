@@ -1,5 +1,5 @@
 {
-    "formatVersion": 2,
+    "formatVersion": 3,
     "name": "Torpedo",
     "category": "Stock",
     "notes": "The KKV's frame with its armoured nose swapped for a warhead: sixteen fragments thrown across a 60\u00b0 cone ahead, its fuze set by the size of ship it hunts. It still flies the KKV's ram, so one whose fuze is dead goes on to ram.",
@@ -26,7 +26,7 @@
                     "id": 9,
                     "kind": "engine",
                     "x": -0.05,
-                    "y": 0,
+                    "y": 0.05,
                     "angle": 90,
                     "length": 0.1,
                     "width": 0.2,
@@ -102,7 +102,7 @@
         {
             "id": 8,
             "kind": "engine",
-            "x": -0.10000000000000009,
+            "x": -0.45,
             "y": 0,
             "angle": 180,
             "length": 0.7,

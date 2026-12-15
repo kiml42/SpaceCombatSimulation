@@ -99,6 +99,12 @@ import { padApproaches, type PadApproach } from "./padApproach.js";
 const TOUCH_TOLERANCE = 0.005;
 
 /**
+ * A module welded at exactly `TOUCH_TOLERANCE` sits on the edge of it, where the
+ * last bit of a sine decides whether it is allowed. This much more keeps it in.
+ */
+const TOUCH_SLACK = 1e-9;
+
+/**
  * How close a module must be to another to count as bolted to it, metres.
  *
  * A centimetre, which is nothing at ship scale and forgiving enough that a
@@ -819,7 +825,7 @@ function outlinesOverlap(ca: readonly number[], countA: number, cb: readonly num
         const ay = axes[i + 1]!;
         projectOutline(ca, countA, ax, ay, spanA);
         projectOutline(cb, countB, ax, ay, spanB);
-        if (spanA.lo - spanB.hi >= -TOUCH_TOLERANCE || spanB.lo - spanA.hi >= -TOUCH_TOLERANCE) {
+        if (spanA.lo - spanB.hi >= -TOUCH_TOLERANCE - TOUCH_SLACK || spanB.lo - spanA.hi >= -TOUCH_TOLERANCE - TOUCH_SLACK) {
             return false;
         }
     }

@@ -1,5 +1,5 @@
 {
-  "formatVersion": 2,
+  "formatVersion": 3,
   "name": "Torch",
   "category": "Stock",
   "notes": "A small craft whose weapon is an engine. The big engine on the bow faces forwards, so the same burn that scorches a target brakes the approach and then shoves the ship back out: it closes fast to stop against the hull, braking on the bow engine, burns, is pushed away, and comes round again.",
@@ -52,8 +52,8 @@
         {
           "id": 13,
           "kind": "engine",
-          "x": -15.95,
-          "y": 0.7500000000000024,
+          "x": -16.75,
+          "y": 0.75,
           "angle": 180,
           "length": 1.6,
           "width": 1.5,
@@ -77,7 +77,7 @@
           "id": 10,
           "kind": "engine",
           "x": -1.5,
-          "y": 0,
+          "y": 0.75,
           "angle": 90,
           "length": 1.5,
           "width": 8,
@@ -103,8 +103,8 @@
     {
       "id": 7,
       "kind": "engine",
-      "x": -0.6999999999999957,
-      "y": -1.8675863686997134e-15,
+      "x": -3.7,
+      "y": 0,
       "angle": 180,
       "length": 6,
       "width": 8,

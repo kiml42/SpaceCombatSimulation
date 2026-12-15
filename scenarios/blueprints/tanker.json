@@ -1,5 +1,5 @@
 {
-  "formatVersion": 2,
+  "formatVersion": 3,
   "name": "Tanker",
   "category": "Stock",
   "notes": "Unarmed, a great tank behind its core and a docking port on either beam. A ship running low with a port of its own comes alongside, mates face to face and is filled from it; the Tanker keeps a quarter of a full load back for itself, and goes looking itself below that. Whichever of two docked ships is the smaller idles while the larger flies the pair.",
@@ -48,7 +48,7 @@
     {
       "id": 5,
       "kind": "engine",
-      "x": -15,
+      "x": -15.5,
       "y": 0,
       "angle": 180,
       "length": 1,
@@ -58,7 +58,7 @@
     {
       "id": 6,
       "kind": "engine",
-      "x": 3,
+      "x": 3.25,
       "y": 2,
       "angle": 0,
       "length": 0.5,
@@ -68,7 +68,7 @@
     {
       "id": 7,
       "kind": "engine",
-      "x": 3,
+      "x": 3.25,
       "y": -2,
       "angle": 0,
       "length": 0.5,
@@ -79,7 +79,7 @@
       "id": 8,
       "kind": "engine",
       "x": -9,
-      "y": 4,
+      "y": 4.25,
       "angle": 90,
       "length": 0.5,
       "width": 2,
@@ -89,7 +89,7 @@
       "id": 9,
       "kind": "engine",
       "x": -9,
-      "y": -4,
+      "y": -4.25,
       "angle": -90,
       "length": 0.5,
       "width": 2,

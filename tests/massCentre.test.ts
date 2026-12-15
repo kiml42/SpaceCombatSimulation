@@ -33,7 +33,7 @@ describe("where a module's mass acts", () => {
     });
 
     it("is off an engine's middle, between its block and its bells", () => {
-        const engine: ModuleSpec = { kind: "engine", x: -5, y: 0, angle: Math.PI, length: 4, width: 3 };
+        const engine: ModuleSpec = { kind: "engine", x: -7, y: 0, angle: Math.PI, length: 4, width: 3 };
         const { stats, centre, mass } = withHull(engine);
         expect(stats[1]!.massAlong).not.toBe(0);
         expect(Math.hypot(mass.x - centre.x, mass.y - centre.y)).toBeCloseTo(Math.abs(stats[1]!.massAlong), 9);

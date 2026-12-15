@@ -84,7 +84,7 @@ describe("a magnetic nozzle", () => {
     });
 
     it("weighs its bell's sheet, a pressure-fed one's lighter, so a ring's short bell pays for most of the ring", () => {
-        const long = { kind: "engine", x: 0, y: 0, angle: 0, length: 5.49, width: 2.2, nozzle: 3.05 } as ModuleSpec;
+        const long = { kind: "engine", x: 2.745, y: 0, angle: 0, length: 5.49, width: 2.2, nozzle: 3.05 } as ModuleSpec;
         const plain = moduleStats(long);
         const magnetic = moduleStats({ ...long, magnetic: true });
         const ring = MAGNETIC_MASS_PER_EXIT_AREA * 2.2 * 2.2;
@@ -95,7 +95,7 @@ describe("a magnetic nozzle", () => {
         // More bell, more sheet.
         expect(moduleStats({ ...long, nozzle: 2 }).mass).toBeLessThan(plain.mass);
         // A pressure-fed bell is bare sheet: a short block leaves no room for a pump.
-        const fed = { kind: "engine", x: 0, y: 0, angle: 0, length: 0.2, width: 1, nozzle: 0.5 } as ModuleSpec;
+        const fed = { kind: "engine", x: 0.1, y: 0, angle: 0, length: 0.2, width: 1, nozzle: 0.5 } as ModuleSpec;
         const g = engineGeometry(fed);
         const stats = moduleStats(fed);
         expect(isPressureFed(g)).toBe(true);

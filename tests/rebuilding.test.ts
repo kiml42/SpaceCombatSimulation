@@ -28,7 +28,7 @@ const BUILDER: Blueprint = {
         { kind: "hold", x: 13.5, y: 3.5, length: 4, width: 3 },
         { kind: "battery", x: 13.5, y: -3.5, length: 4, width: 3 },
         { kind: "structure", x: 13.5, y: 6.5, length: 4, width: 3 },
-        { kind: "engine", x: 15.5, y: 0, angle: 0, length: 2, width: 2 },
+        { kind: "engine", x: 16.5, y: 0, angle: 0, length: 2, width: 2 },
     ],
 };
 const builder = compileBlueprint(BUILDER);

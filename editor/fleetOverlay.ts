@@ -52,6 +52,8 @@ export interface FleetOverlayView {
     boxes: readonly { ships: readonly number[]; angle: number; style: "primary" | "linked" | "context" }[];
     /** The turn arrow and the origin its arm runs from, or null when there is none to show. */
     turnArrow: { x: number; y: number; fromX: number; fromY: number } | null;
+    /** Device pixels to a CSS pixel; every size here is in CSS pixels, so the marks look the same on any screen. */
+    pixelRatio?: number;
 }
 
 /** Where the turn arrow sits for an entry: ahead of it, just beyond its reach. */
@@ -60,7 +62,10 @@ export function turnArrowFor(x: number, y: number, angle: number, reach: number,
     return { x: x + arm * cos(angle), y: y + arm * sin(angle) };
 }
 
-export function drawFleetOverlay(ctx: CanvasRenderingContext2D, view: FleetOverlayView, camera: Camera, heightPx: number): void {
+export function drawFleetOverlay(ctx: CanvasRenderingContext2D, view: FleetOverlayView, device: Camera, heightPx: number): void {
+    const ratio = view.pixelRatio ?? 1;
+    // CSS pixels per metre, for the sizes of the marks.
+    const camera = ratio === 1 ? device : { ...device, scale: device.scale / ratio };
     const px = 1 / camera.scale;
     // Under the rest, which marks what is being worked on.
     drawForward(ctx, px);
@@ -126,11 +131,11 @@ export function drawFleetOverlay(ctx: CanvasRenderingContext2D, view: FleetOverl
         drawTurnArrow(ctx, arrow.x, arrow.y, arrow.fromX, arrow.fromY, px, SELECTION, HANDLE_EDGE);
     }
 
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.fillStyle = LABEL;
     ctx.font = "11px ui-monospace, monospace";
     ctx.textAlign = "left";
-    ctx.fillText(`snaps to ${describeStep(snapStep(camera.scale))}`, 16, heightPx - 16);
+    ctx.fillText(`snaps to ${describeStep(snapStep(camera.scale))}`, 16, heightPx / ratio - 16);
 }
 
 /**

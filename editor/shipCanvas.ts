@@ -122,6 +122,8 @@ export function selectedPosition(doc: EditorDocument): ReturnType<typeof positio
 
 export interface ShipCanvas {
     readonly camera: Camera;
+    /** CSS pixels a metre, which sizes held on screen are measured in. */
+    cssScale(): number;
     /** The firing arcs drawn. The editor is where a mount's arcs are decided, so it starts showing them all. */
     readonly arcs: Arcs;
     /** Whether a refit's built and taken-down modules are marked. Off until toggled. */
@@ -279,14 +281,17 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     // Drawn with Pixi underneath, as the battle is.
     const stacked = layerUnder(canvas, true);
     const camera: Camera = { x: 0, y: 0, scale: 8 };
-    const snapMetres = (): number => snapStep(camera.scale);
+    const pixelRatio = (): number => window.devicePixelRatio || 1;
+    /** CSS pixels a metre: what sizes held on screen, such as a snap's reach, are measured against. */
+    const cssScale = (): number => camera.scale / pixelRatio();
+    const snapMetres = (): number => snapStep(cssScale());
     /**
      * How far from a corner, an edge or a drawn angle a drag lands on it, in
      * metres: a fixed distance on screen, so it is a reach of the hand rather
      * than a distance on the ship, whatever the zoom. Alt passes 0, which is no
      * snapping at all.
      */
-    const snapWithin = (event: { altKey: boolean }): number => (event.altKey ? 0 : SNAP_WITHIN_PIXELS / camera.scale);
+    const snapWithin = (event: { altKey: boolean }): number => (event.altKey ? 0 : SNAP_WITHIN_PIXELS / cssScale());
     /**
      * What the drag may land on: everything the selection is not carrying.
      *
@@ -335,7 +340,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     };
 
     const resize = (): void => {
-        const ratio = window.devicePixelRatio || 1;
+        const ratio = pixelRatio();
         const rect = canvas.getBoundingClientRect();
         const width = max(1, Math.round(rect.width * ratio));
         const height = max(1, Math.round(rect.height * ratio));
@@ -407,7 +412,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     const assemblyHandles = (): Handle[] | null => {
         if (selectedRepeat() < 2) {
             const assembly = selectedAssemblyPose();
-            return assembly === null ? null : [assemblyTurnArrow(assembly.pose, assembly.modules, camera.scale)];
+            return assembly === null ? null : [assemblyTurnArrow(assembly.pose, assembly.modules, cssScale())];
         }
         const first = selectedAssemblyPose(0);
         const second = selectedAssemblyPose(1);
@@ -416,9 +421,9 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         // The row's turn arrow reaches past every copy, and the second copy's stands off its side, so neither sits on a copy.
         const side = { ...second.pose, rotation: second.pose.rotation + STEP_TURN_ARROW_OFFSET };
         return [
-            assemblyTurnArrow(first.pose, row, camera.scale),
+            assemblyTurnArrow(first.pose, row, cssScale()),
             { kind: "step", x: second.pose.x, y: second.pose.y, along: 0, across: 0, angle: second.pose.rotation },
-            { ...assemblyTurnArrow(side, second.modules, camera.scale), turnsStep: true },
+            { ...assemblyTurnArrow(side, second.modules, cssScale()), turnsStep: true },
         ];
     };
 
@@ -439,7 +444,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         const drawn = doc.selectedLoose()[0];
         if (drawn === undefined) return [];
         const spec = doc.view.modules[drawn];
-        return spec === undefined ? [] : handlesFor(spec, camera.scale);
+        return spec === undefined ? [] : handlesFor(spec, cssScale());
     };
 
     /** The bearing on the envelope the pointer is over, radians from the bow, or null. */
@@ -460,9 +465,12 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     /** Whether a press on the opened rosette is being dragged, moving the pin with it. */
     let pinning = false;
     let bottomInsetCss = 0;
-    const insetPx = (): number => Math.round(bottomInsetCss * (window.devicePixelRatio || 1));
-    /** The canvas's height above what covers its foot, which the rosettes are laid out in. */
+    const insetPx = (): number => Math.round(bottomInsetCss * pixelRatio());
+    /** The canvas's height above what covers its foot. */
     const roomPx = (): number => max(1, canvas.height - insetPx());
+    /** The canvas's width, and its height above its foot, in the CSS pixels the rosettes are laid out in. */
+    const widthCss = (): number => canvas.width / pixelRatio();
+    const roomCss = (): number => roomPx() / pixelRatio();
     let attackAimFor: ShipDesign | null = null;
     const pointAttack = (bearing: number | null): void => {
         attackBearing = bearing;
@@ -477,10 +485,9 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     let diagramAt = "";
     /** Tells the page where the thrust diagram is, when that changes. */
     const placeDiagram = (): void => {
-        const ratio = window.devicePixelRatio || 1;
         const box = (expanded: boolean): DiagramBox => {
-            const b = envelopeBox(canvas.width, roomPx(), expanded);
-            return { left: b.left / ratio, top: b.top / ratio, width: (b.right - b.left) / ratio, height: (b.bottom - b.top) / ratio };
+            const b = envelopeBox(widthCss(), roomCss(), expanded);
+            return { left: b.left, top: b.top, width: b.right - b.left, height: b.bottom - b.top };
         };
         const boxes = envelope() === null ? null : { shown: box(thrustExpanded), grown: box(true) };
         const at = JSON.stringify(boxes);
@@ -602,6 +609,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
                     attackBearing,
                     attackExpanded,
                     bottomInsetPx: insetPx(),
+                    pixelRatio: pixelRatio(),
                     attackBearingGuns:
                         attackAim === null || view.design === null
                             ? 0
@@ -821,23 +829,22 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         changed();
     };
 
-    /** Where an event is on the canvas, device pixels from its top left. */
+    /** Where an event is on the canvas, CSS pixels from its top left, as the rosettes are laid out. */
     const canvasPoint = (event: PointerEvent): { x: number; y: number } => {
         const rect = canvas.getBoundingClientRect();
-        const ratio = canvas.width / rect.width;
-        return { x: (event.clientX - rect.left) * ratio, y: (event.clientY - rect.top) * ratio };
+        return { x: event.clientX - rect.left, y: event.clientY - rect.top };
     };
 
     /** Pin the opened rosette's bearing to a point on it; its centre, or off it, leaves the pin where it was. */
     const pin = (x: number, y: number): void => {
         if (opened === "thrust") {
-            const bearing = envelopeBearingAt(canvas.width, roomPx(), x, y, true);
+            const bearing = envelopeBearingAt(widthCss(), roomCss(), x, y, true);
             if (bearing === null) return;
             thrustBearing = bearing;
-            thrustReach = envelopeReachAt(canvas.width, roomPx(), x, y, true);
+            thrustReach = envelopeReachAt(widthCss(), roomCss(), x, y, true);
             render();
         } else if (opened === "attack") {
-            const bearing = attackBearingAt(canvas.width, roomPx(), x, y, true);
+            const bearing = attackBearingAt(widthCss(), roomCss(), x, y, true);
             if (bearing === null) return;
             pointAttack(bearing);
             redraw();
@@ -860,19 +867,20 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
      */
     const rosettePressed = (event: PointerEvent): boolean => {
         const { x, y } = canvasPoint(event);
-        const room = roomPx();
+        const width = widthCss();
+        const room = roomCss();
         if (opened !== null) {
-            const on = opened === "thrust" ? overEnvelope(canvas.width, room, x, y, true) : overAttack(canvas.width, room, x, y, true);
+            const on = opened === "thrust" ? overEnvelope(width, room, x, y, true) : overAttack(width, room, x, y, true);
             if (!on) {
                 closeRosette();
                 return true;
             }
         } else if (event.button !== 0) {
             return false;
-        } else if (envelope() !== null && overEnvelope(canvas.width, room, x, y, thrustExpanded)) {
+        } else if (envelope() !== null && overEnvelope(width, room, x, y, thrustExpanded)) {
             opened = "thrust";
             thrustExpanded = true;
-        } else if (!thrustExpanded && attackRosette() !== null && overAttack(canvas.width, room, x, y, attackExpanded)) {
+        } else if (!thrustExpanded && attackRosette() !== null && overAttack(width, room, x, y, attackExpanded)) {
             opened = "attack";
             attackExpanded = true;
         } else {
@@ -899,7 +907,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         // it abuts, so whichever is on top would otherwise decide whether a
         // resize or a drag of something else began.
         const handles = currentHandles();
-        const grabbed = event.button === 1 ? -1 : handleAt(handles, world.x, world.y, camera.scale);
+        const grabbed = event.button === 1 ? -1 : handleAt(handles, world.x, world.y, cssScale());
         const pair = seamPair();
         if (grabbed >= 0 && pair !== null) {
             hooks.gestureEnded();
@@ -949,7 +957,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             };
             return;
         }
-        const hit = moduleAt(doc.view.modules, world.x, world.y, LEFT_OUT_RADIUS_PX / camera.scale);
+        const hit = moduleAt(doc.view.modules, world.x, world.y, LEFT_OUT_RADIUS_PX / cssScale());
         // Shift over a module adds it to the selection; shift over empty space
         // still pans, as does the middle button and a plain drag on empty space.
         // The one gesture this costs is panning by shift-dragging *from* a module,
@@ -1021,8 +1029,8 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         if (held === null) return null;
         const others = doc.view.modules.filter((_, i) => !doc.covers(i));
         const spot = hullSpot(others, held.spec, held.cx + world.x - moving.startX, held.cy + world.y - moving.startY, {
-            reach: HULL_SNAP_PIXELS / camera.scale,
-            within: SNAP_WITHIN_PIXELS / camera.scale,
+            reach: HULL_SNAP_PIXELS / cssScale(),
+            within: SNAP_WITHIN_PIXELS / cssScale(),
             step: snapMetres(),
             keepFacing: true,
         });
@@ -1038,11 +1046,12 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             }
             // An opened rosette shows its pin, not what the pointer passes over.
             if (opened !== null) return;
-            const room = roomPx();
+            const width = widthCss();
+            const room = roomCss();
             // Grown while pointed at, and so kept until the pointer leaves it at the larger size.
-            const expanded = envelope() !== null && overEnvelope(canvas.width, room, x, y, thrustExpanded);
-            const bearing = expanded ? envelopeBearingAt(canvas.width, room, x, y, true) : null;
-            const reach = expanded ? envelopeReachAt(canvas.width, room, x, y, true) : 1;
+            const expanded = envelope() !== null && overEnvelope(width, room, x, y, thrustExpanded);
+            const bearing = expanded ? envelopeBearingAt(width, room, x, y, true) : null;
+            const reach = expanded ? envelopeReachAt(width, room, x, y, true) : 1;
             if (bearing !== thrustBearing || expanded !== thrustExpanded || reach !== thrustReach) {
                 thrustBearing = bearing;
                 thrustReach = reach;
@@ -1051,8 +1060,8 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
                 // Frames while it burns, for the sound of it.
                 requestFrame();
             }
-            const onAttack = !expanded && attackRosette() !== null && overAttack(canvas.width, room, x, y, attackExpanded);
-            const aimed = onAttack ? attackBearingAt(canvas.width, room, x, y, true) : null;
+            const onAttack = !expanded && attackRosette() !== null && overAttack(width, room, x, y, attackExpanded);
+            const aimed = onAttack ? attackBearingAt(width, room, x, y, true) : null;
             if (aimed !== attackBearing || onAttack !== attackExpanded) {
                 attackExpanded = onAttack;
                 pointAttack(aimed);
@@ -1081,8 +1090,8 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         const hulled = event.altKey ? null : ontoHull(moving, world);
         if (hulled !== null) {
             // A click wobbles: it only becomes a drag once it has gone somewhere.
-            const px = (world.x - moving.startX) * camera.scale;
-            const py = (world.y - moving.startY) * camera.scale;
+            const px = (world.x - moving.startX) * cssScale();
+            const py = (world.y - moving.startY) * cssScale();
             if (!moving.moved && px * px + py * py < CLICK_SLOP_PX * CLICK_SLOP_PX) return;
             if (moving.moved) doc.amend(hulled);
             else doc.apply(hulled);
@@ -1220,6 +1229,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
 
     return {
         camera,
+        cssScale,
         get arcs() {
             return arcs;
         },
@@ -1256,10 +1266,8 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             render();
         },
         rosettesTop: () => {
-            const ratio = window.devicePixelRatio || 1;
             const rect = canvas.getBoundingClientRect();
-            const height = max(1, Math.round(rect.height * ratio) - insetPx());
-            return envelopeBox(Math.round(rect.width * ratio), height, false).top / ratio;
+            return envelopeBox(rect.width, max(1, rect.height - bottomInsetCss), false).top;
         },
         dispose: () => {
             disposed = true;
