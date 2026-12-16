@@ -558,7 +558,7 @@ export function ShipPage() {
         window.alert(`Fix the design first: ${broken}`);
         return true;
     };
-    const shipWarnings = () => designWarnings(doc.view.design, engine?.envelope() ?? null);
+    const shipWarnings = () => designWarnings(doc.view.design, engine?.envelope() ?? null, doc.view.faulty);
     const ignoreWarnings = (texts: readonly string[], ignore: boolean): void =>
         editing.change(
             ignoring(

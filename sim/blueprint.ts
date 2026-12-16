@@ -2789,14 +2789,15 @@ export function subDesign(design: ShipDesign, keep: readonly number[]): ShipDesi
  * The design as it flies: every module out of all its cores' reach
  * (`ShipDesign.coveredBy`) pushing nothing and carrying no gun, so the figures
  * worked out from it are the ones a battle would see. The same design when
- * everything is in reach.
+ * everything is in reach and nothing is `idle`.
+ *
+ * `idle` names more modules, by their place in `design.modules`, to treat the
+ * same way: the editor's, for modules a problem names.
  */
-export function inReachDesign(design: ShipDesign): ShipDesign {
-    const out = design.coveredBy?.some((cores) => cores !== null && cores.length === 0) === true;
-    if (!out) return design;
-    const modules = design.modules.map((module, m) =>
-        design.coveredBy![m]?.length === 0 ? { ...module, stats: { ...module.stats, thrust: 0, gun: null } } : module,
-    );
+export function inReachDesign(design: ShipDesign, idle?: ReadonlySet<number>): ShipDesign {
+    const off = (m: number): boolean => design.coveredBy?.[m]?.length === 0 || idle?.has(m) === true;
+    if (!design.modules.some((_, m) => off(m))) return design;
+    const modules = design.modules.map((module, m) => (off(m) ? { ...module, stats: { ...module.stats, thrust: 0, gun: null } } : module));
     const flying = subDesign(
         { ...design, modules },
         modules.map((_, m) => m),

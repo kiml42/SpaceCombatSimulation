@@ -13,7 +13,7 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 | **Simulator**    | The sandbox for scenarios and custom battles, and for testing designs and fleets (`#/simulator`)          | Battle, viewer, battle page     |
 | **Ship editor**  | Where designs are made (`#/ship`)                                                                         | Ship designer, blueprint editor |
 | **Fleet editor** | Where fleets are laid out (`#/fleet`)                                                                     | Fleet designer                  |
-| **Library**      | The designs and fleets you have saved                                                                     |                                 |
+| **Library**      | The ship designs and fleets you can open: the game's own and those you have saved (`#/library`)          |                                 |
 | **Evolution**    | Breeding designs and fleets in runs of generations                                                        |                                 |
 | **Effects**      | How hits, beams, flames and leaks are drawn                                                               |                                 |
 | **Icon maker**   | Where a design or fleet is drawn as an icon to download (`#/icon`)                                        | Thumbnail tool, favicon maker   |

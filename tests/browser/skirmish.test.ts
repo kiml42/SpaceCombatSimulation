@@ -632,7 +632,10 @@ describe("the skirmish in a browser", () => {
         const before = await history();
         await page.getByRole("button", { name: "Menu" }).click();
         await page.getByRole("button", { name: "Main menu" }).click();
-        await page.getByRole("navigation", { name: "More" }).getByRole("link", { name: "Library" }).click();
+        await page
+            .getByRole("region", { name: "Sandbox" })
+            .getByRole("link", { name: /^Library/ })
+            .click();
         await page.waitForSelector("section[aria-label='Ships']");
         await page.waitForFunction(([key, was]) => localStorage.getItem(key!) !== was, [HISTORY_STORAGE_KEY, before] as const, {
             timeout: 180_000,
