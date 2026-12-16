@@ -904,7 +904,10 @@ function drawShip(
         if (light !== undefined) {
             const placed = design.modules[module]!;
             const block = hidden ? blockBox(ship, placed.x, placed.y, placed.angle, spec.length, spec.width, hull.blockLength) : null;
-            shadeBarrels(ctx, ship, t, ctx.lineWidth, light, block);
+            // Nor under a pillbox's cap, which is drawn over the barrels' roots below.
+            const cap =
+                hidden && hull.cap > 0 ? { x: mx, y: my, ax: cos(rest), ay: sin(rest), along: hull.cap, across: spec.width / 2 } : null;
+            shadeBarrels(ctx, ship, t, ctx.lineWidth, light, block, cap);
         }
         if (gun.braceLength > 0) drawBracing(ctx, gun, physicalWidth, mx, my, dirX, dirY);
         if (hidden) ctx.restore();
@@ -2480,7 +2483,43 @@ function drawWarheadLines(ctx: CanvasRenderingContext2D, spec: ModuleSpec, angle
 }
 
 /** A turret's barrels shaded as tubes `width` wide, in the world, out of `block`. */
-function shadeBarrels(ctx: CanvasRenderingContext2D, ship: ShipView, t: number, width: number, light: Light, block: Box | null): void {
+/** A pillbox's cap in the world: a half ellipse `along` out of `(x, y)` along `(ax, ay)` and `across` either side. */
+interface CapShape {
+    x: number;
+    y: number;
+    ax: number;
+    ay: number;
+    along: number;
+    across: number;
+}
+
+/** How far along the line from `(x, y)` by `(dx, dy)`, as a share of it, it leaves `cap`; 0 where it never was inside. */
+function outOfCap(cap: CapShape, x: number, y: number, dx: number, dy: number): number {
+    // In the cap's own frame, scaled along its axis into a circle, where a line stays a line.
+    const scale = cap.across / cap.along;
+    const ox = x - cap.x;
+    const oy = y - cap.y;
+    const px = (ox * cap.ax + oy * cap.ay) * scale;
+    const py = -ox * cap.ay + oy * cap.ax;
+    const vx = (dx * cap.ax + dy * cap.ay) * scale;
+    const vy = -dx * cap.ay + dy * cap.ax;
+    const a = vx * vx + vy * vy;
+    const b = px * vx + py * vy;
+    const d = b * b - a * (px * px + py * py - cap.across * cap.across);
+    if (!(d > 0) || !(a > 0)) return 0;
+    const out = (-b + sqrt(d)) / a;
+    return out > 0 ? min(out, 1) : 0;
+}
+
+function shadeBarrels(
+    ctx: CanvasRenderingContext2D,
+    ship: ShipView,
+    t: number,
+    width: number,
+    light: Light,
+    block: Box | null,
+    cap: CapShape | null = null,
+): void {
     const { across, up } = lightSlope(light);
     barrelLines(ship, t, (x0, y0, x1, y1) => {
         const dx = x1 - x0;
@@ -2490,12 +2529,16 @@ function shadeBarrels(ctx: CanvasRenderingContext2D, ship: ShipView, t: number, 
         const angle = math.atan2(dy, dx);
         const image = cylinderShade(across * sin(light.from - angle), up);
         if (image === null) return;
-        // Only where it is out of its block: a picture is not clipped where Pixi draws it.
-        const [from, to] = block === null ? [1, 1] : throughBox(block, x0, y0, dx, dy);
+        // Only where it is out of its block and its cap: a picture is not clipped where Pixi draws it.
+        const [into, outOf] = block === null ? [1, 1] : throughBox(block, x0, y0, dx, dy);
+        const under = cap === null ? 0 : outOfCap(cap, x0, y0, dx, dy);
+        const lo = under;
+        const from = into;
+        const to = outOf > lo ? outOf : lo;
         ctx.save();
         ctx.translate(x0, y0);
         ctx.rotate(angle);
-        if (from > 0) ctx.drawImage(image, 0, -width / 2, span * from, width);
+        if (from > lo) ctx.drawImage(image, span * lo, -width / 2, span * (from - lo), width);
         if (to < 1) ctx.drawImage(image, span * to, -width / 2, span * (1 - to), width);
         // Drawn over everything, so taking all the light, at a turret's height, as it
         // adds to what is drawn over it rather than being hidden.
@@ -2504,7 +2547,7 @@ function shadeBarrels(ctx: CanvasRenderingContext2D, ship: ShipView, t: number, 
         const lit = (a: number, b: number): void => {
             if (b > a) rounded?.tube(m, span * a, 0, span * (b - a), width / 2, 1, BARREL_RGB, 0, level);
         };
-        if (from > 0) lit(0, from);
+        if (from > lo) lit(lo, from);
         if (to < 1) lit(to, 1);
         ctx.restore();
     });
