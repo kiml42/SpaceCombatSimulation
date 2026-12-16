@@ -464,6 +464,7 @@ export {
     bayHolds,
     bayDocked,
     bayDoorway,
+    stowWithin,
     berthOf,
     slipwayHolds,
     slipwayProblem,

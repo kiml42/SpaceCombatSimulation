@@ -36,6 +36,7 @@ import { canShape, isShaped, TRIANGLE_CORNERS, shapeOf, wedge } from "../sim/sha
 import { degreesToRadians, radiansToDegrees } from "../sim/blueprintFile.js";
 import {
     barrelCalibres,
+    DECK_HEIGHT,
     boreScale,
     DEFAULT_NOZZLE_WIDTHS,
     MAX_BARREL_CALIBRES,
@@ -1477,6 +1478,11 @@ function refit(site: ModuleSite, rng: Rng, bounds: MutationLimits): string | nul
     if (to === null) return null;
     const turn = to === "engine" && !isWeaponMount(was) ? rng.nextInt(4) * HALF_PI : 0;
     Object.assign(site.spec, refitModule(site.spec, to, turn));
+    // A fighter bay no more than a deck across is no bay: grown to just bigger, about its middle.
+    if (to === "fighterBay") {
+        site.spec.length = max(site.spec.length, BAY_ARRIVAL);
+        site.spec.width = max(site.spec.width, BAY_ARRIVAL);
+    }
     // **Fields the new kind does not read are kept, not cleared.** They are what
     // this module was, and a lineage that refits a tuned engine into a gun
     // mount and back should get its bell rather than the default: twenty
@@ -2870,8 +2876,12 @@ function splitModule(draft: Draft, rng: Rng, scale: Scale): string | null {
     return `${list.label}[${index}] ${spec.kind}: split in two`;
 }
 
+/** How big a fighter bay arrives across, metres: just over a deck, the least it may be. */
+const BAY_ARRIVAL = DECK_HEIGHT + 0.5;
+
 function splits(kind: ModuleKind): boolean {
-    return kind !== "core" && kind !== "kernel" && kind !== "rock" && kind !== "slipway" && kind !== "claw";
+    // A fighter bay's door and what it sets out with are the whole bay's: halved, neither fits.
+    return kind !== "core" && kind !== "kernel" && kind !== "rock" && kind !== "slipway" && kind !== "claw" && kind !== "fighterBay";
 }
 
 /**
@@ -3203,8 +3213,10 @@ function against(
     // on a capital would arrive weighing tonnes — but nor so small that it is a
     // dot on a big hull, cheap to carry and impossible for anything to hit, as
     // a fixed half metre was on the Gunship.
-    const across = copy ? (endOn ? anchor.width : anchor.length) : min(endOn ? anchor.width : anchor.length, scale.arrival);
-    const out = copy ? (endOn ? anchor.length : anchor.width) : scale.arrival;
+    // A fighter bay no more than a deck across is no bay, so a new one arrives just bigger than that.
+    const least = kind === "fighterBay" && !copy ? BAY_ARRIVAL : 0;
+    const across = copy ? (endOn ? anchor.width : anchor.length) : max(least, min(endOn ? anchor.width : anchor.length, scale.arrival));
+    const out = copy ? (endOn ? anchor.length : anchor.width) : max(least, scale.arrival);
 
     // **A copy of an engine or a hull weapon is the same thing again, beside
     // it**: the same way round, a width over, so two engines make a bank firing
@@ -3242,7 +3254,8 @@ function against(
     // radians here and exact in degrees in the file, which is where legibility
     // was the concern in the first place.
     const added: ModuleSpec =
-        kind === "engine" || isHullMount(kind)
+        // A fighter bay faces out too, its door the face away from the hull.
+        kind === "engine" || isHullMount(kind) || kind === "fighterBay"
             ? {
                   kind,
                   x: tidy(faceX + (nx * out) / 2, 6),

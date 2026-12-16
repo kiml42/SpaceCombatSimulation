@@ -19,6 +19,7 @@ import {
     padFighterNames,
     readsCraftAngle,
     readsDocked,
+    stowWithin,
     renamePadFighter,
     slipwayProblem,
     type Assembly,
@@ -175,7 +176,7 @@ export function dockFighter(blueprint: Blueprint, path: ModulePath, fighter: Blu
         if (isInstance(placement)) return placement;
         const { craft: was, docked, keep, craftAngle, buildAnchored, ...rest } = placement;
         if (fighter === null) return rest;
-        return {
+        const pointed = {
             ...rest,
             craft: fighter.name,
             ...(!readsDocked(rest.kind)
@@ -189,6 +190,9 @@ export function dockFighter(blueprint: Blueprint, path: ModulePath, fighter: Blu
             ...(craftAngle === undefined ? {} : { craftAngle }),
             ...(buildAnchored === undefined ? {} : { buildAnchored }),
         };
+        // No more set out stowed than the bay holds of what it now names.
+        stowWithin(pointed, fighter);
+        return pointed;
     });
     if (next === null) return null;
     const hangar: Record<string, Blueprint> = { ...next.hangar };

@@ -2245,7 +2245,8 @@ function slipwayCraft(crafts: Crafts, spec: ModuleSpec, layout: readonly ModuleS
     if (design === undefined) return `no ship named ${name} in the hangar`;
     if (typeof design === "string") return design;
     if (design.fighter) return `${name} is a fighter, which a pad builds`;
-    if ((design.aboard?.length ?? 0) > 0) return `${name} sets out with fighters docked, which a ship built in battle cannot`;
+    if ((design.aboard?.length ?? 0) > 0 || (design.bays ?? []).some((bay) => bay.docked > 0))
+        return `${name} sets out with fighters docked, which a ship built in battle cannot`;
     return slipwayProblem(design, spec, layout) ?? design;
 }
 
@@ -2266,6 +2267,19 @@ export function bayHolds(fighter: ShipDesign, bay: ModuleSpec): number {
     const wide = box.maxY - box.minY;
     if (!(long > 0) || !(wide > 0)) return 0;
     return floor(bay.width / wide + 1e-9) * floor(bay.length / long + 1e-9);
+}
+
+/**
+ * Bay `spec` holding no more set out stowed than it holds of `fighter`, after
+ * it is pointed at another: in place. Nothing for anything but a fighter bay,
+ * or a fighter that does not compile.
+ */
+export function stowWithin(spec: ModuleSpec, fighter: Blueprint): void {
+    if (spec.kind !== "fighterBay" || bayDocked(spec) === 0 || blueprintProblem(fighter) !== null) return;
+    const holds = bayHolds(compileBlueprint(fighter), spec);
+    if (bayDocked(spec) <= holds) return;
+    if (holds > 0) spec.docked = holds;
+    else delete spec.docked;
 }
 
 /** How many fighters bay `spec` sets out with stowed (`ModuleSpec.docked`): a count, `true` being one. */
@@ -2594,7 +2608,7 @@ function compileWith(blueprint: Blueprint, crafts: Crafts): ShipDesign {
         if (spec.kind === "pad") approaches.push(...padApproaches(design, m));
         const fighter = padFighter(crafts, spec);
         if (fighter === null || typeof fighter === "string") continue;
-        if (spec.docked === true) aboard.push({ pad: m, design: fighter });
+        if (spec.docked === true || (typeof spec.docked === "number" && spec.docked > 0)) aboard.push({ pad: m, design: fighter });
         const keep = floor(spec.keep ?? 0);
         if (keep > 0) builds.push({ pad: m, design: fighter, keep });
     }
