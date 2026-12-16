@@ -72,6 +72,7 @@ import {
 } from "../editor/edit.js";
 import {
     byCategory,
+    matchesFilter,
     emptyBlueprint,
     EVOLVED,
     FLEET_FILES,
@@ -1435,6 +1436,17 @@ describe("Library", () => {
             ["Stock", ["b", "d"]],
             [UNCATEGORISED, ["c"]],
         ]);
+    });
+
+    it("filters by every word, in the name or the category, ignoring case", () => {
+        const corvette = { name: "Corvette", category: "Stock" };
+        expect(matchesFilter(corvette, "")).toBe(true);
+        expect(matchesFilter(corvette, "  ")).toBe(true);
+        expect(matchesFilter(corvette, "corv")).toBe(true);
+        expect(matchesFilter(corvette, "STOCK")).toBe(true);
+        expect(matchesFilter(corvette, "stock corv")).toBe(true);
+        expect(matchesFilter(corvette, "stock gun")).toBe(false);
+        expect(matchesFilter({ name: "Probe" }, "stock")).toBe(false);
     });
 
     it("exports text a parser reads back unchanged", () => {
