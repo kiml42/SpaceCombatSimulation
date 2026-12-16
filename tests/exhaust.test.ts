@@ -305,8 +305,8 @@ describe("what an engine exhausts into", () => {
         expect(pinned.engines[0]!.escaping).toBeLessThan(1);
     });
 
-    it("is not where an evolved fleet can hang its turrets, which only a bell held on", () => {
-        // A cluster of half-metre beam turrets, a core and structure in front of
+    it("is not where an evolved fleet can hang a cluster that only a bell held on", () => {
+        // A cluster of half-metre blocks and a core in front of
         // four engines' bells, each edge exactly on a ray three rays once sampled.
         // A bell holds nothing, so the cluster is not part of the ship at all.
         const fleet = parseFleet(JSON.parse(readFileSync("tests/fixtures/plume-exploit-fleet.json", "utf8")));
