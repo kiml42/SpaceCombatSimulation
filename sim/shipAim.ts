@@ -648,12 +648,35 @@ function crossesFriend(ships: Ships, bodies: Bodies, i: number, target: number, 
         const ox = ships.partAt.x - x;
         const oy = ships.partAt.y - y;
         const along = ox * dx + oy * dy;
-        if (along < 0 || along > range) continue;
         const across = ox * dy - oy * dx;
         const r = aimRadiusOf(design.modules[k]!);
-        if (across * across < r * r) return true;
+        if (along >= 0 && along <= range && across * across < r * r) return true;
+        // What trains stands out past the block, a platform's turret and its barrels, and is as solid.
+        if (isHullMount(design.modules[k]!.spec.kind) && crossesHead(ships, bodies, tb, design, k, range)) return true;
     }
     return false;
+}
+
+/**
+ * Whether the line of fire, out to `range`, crosses what trains of hull mount
+ * `k` of body `tb`: a platform, and the barrels or lenses round where they
+ * train, whichever way they point.
+ */
+function crossesHead(ships: Ships, bodies: Bodies, tb: number, design: ShipDesign, k: number, range: number): boolean {
+    const module = design.modules[k]!;
+    const g = mountGeometryOf(module.spec);
+    const reach = g.barrelLength + g.barrelWidth * 0.5;
+    const r = g.platform > reach ? g.platform : reach;
+    if (!(r > 0)) return false;
+    const px = module.x + cos(module.angle) * g.trains;
+    const py = module.y + sin(module.angle) * g.trains;
+    const angle = bodies.angle[tb]!;
+    const ox = bodies.x[tb]! + px * cos(angle) - py * sin(angle) - ships.solution.x;
+    const oy = bodies.y[tb]! + px * sin(angle) + py * cos(angle) - ships.solution.y;
+    const along = ox * ships.solution.dirX + oy * ships.solution.dirY;
+    if (along < 0 || along > range) return false;
+    const across = ox * ships.solution.dirY - oy * ships.solution.dirX;
+    return across * across < r * r;
 }
 
 /** Where a shot meant for module `part` of a body is aimed, in the world, into `partAt` (`aimSpot`). */
@@ -1506,7 +1529,8 @@ export function aimPart(ships: Ships, bodies: Bodies, i: number, t: number, targ
         part === WHOLE_SHIP ||
         part === NOTHING_AIMABLE ||
         part >= ships.designs[target]!.modules.length ||
-        ships.damage.spent(targetBody, part)
+        ships.damage.spent(targetBody, part) ||
+        ships.pilotAt(targetBody, part) !== target
             ? -1
             : part;
     if (held >= 0) return held;

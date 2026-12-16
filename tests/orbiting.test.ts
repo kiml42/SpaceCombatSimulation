@@ -105,6 +105,8 @@ it(
             speed += roundShare(battle, gb) / steps;
             for (const e of battle.escorts) {
                 expect(ships.consort[e]).toBe(gunship);
+                // Hovering on station costs fuel, and one that has burned dry can only coast.
+                if (!(fuelOf(battle, e) > 0)) continue;
                 const eb = b.indexOf(ships.body(e));
                 const gap = Math.hypot(b.x[eb]! - b.x[gb]!, b.y[eb]! - b.y[gb]!);
                 expect(gap).toBeLessThan(escortBand(ships, e, ships.designs[e]!, gunship) * (1 + STRAY));

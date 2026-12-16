@@ -824,7 +824,7 @@ const MOUNT_TARGETING: Record<string, Targeting> = {
     warhead: { ...DEFAULT_DOCTRINE.targeting, fireRange: 0.1 },
 };
 
-/** What a hull mount that trains all the way round (`FULL_TRAVERSE`) goes after instead. */
+/** What a hull mount set to train all the way round (`FULL_TRAVERSE`) goes after instead. */
 const PLATFORM_TARGETING: Record<string, Targeting> = {
     /**
      * A gun on a platform trains all the way round and picks its own fight, so what it

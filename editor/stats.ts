@@ -29,6 +29,7 @@ import {
     radiansToDegrees,
     hullMountGeometry,
     hullMountStep,
+    askedTraverse,
     mountTraverse,
     type HullMountStep,
     isHullMount,
@@ -648,7 +649,7 @@ export function moduleReadout(
         }
         if (shipRadius > 0) {
             // As a gun's "Fires within": against the size its mount wants, as far as its doctrine goes off.
-            const targeting = resolveTargeting(spec.targeting, defaultTargeting(spec.kind, mountTraverse(spec)));
+            const targeting = resolveTargeting(spec.targeting, defaultTargeting(spec.kind, askedTraverse(spec)));
             const reach = warheadReach(spec, stats, shipRadius * Math.sqrt(targeting.preferredMass > 0 ? targeting.preferredMass : 1));
             add({ name: "Goes off within", value: `${n(reach * targeting.fireRange, 0)} m`, title: "Of what its doctrine wants" });
         }
@@ -792,7 +793,7 @@ export function moduleReadout(
 
 /** How far a mount will fire at the enemy its doctrine wants, as its design reach is. */
 function fireRangeOf(spec: ModuleSpec, gun: GunStats, shipRadius: number): number {
-    const targeting = resolveTargeting(spec.targeting, defaultTargeting(spec.kind, mountTraverse(spec)));
+    const targeting = resolveTargeting(spec.targeting, defaultTargeting(spec.kind, askedTraverse(spec)));
     return nominalReach(gun, shipRadius, targeting.preferredMass) * targeting.fireRange;
 }
 
