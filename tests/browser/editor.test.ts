@@ -612,8 +612,9 @@ describe("the editor in a browser", () => {
         await page.check("#shipFighter");
         expect(await page.textContent("#builtOn")).not.toMatch(/fighter:/);
         await page.click("#backToMothership");
+        // The carrier's page may not be drawn yet when the click returns.
+        await expect.poll(() => page.inputValue("#shipName")).toBe(carrier);
         await page.waitForSelector("#newShip");
-        expect(await page.inputValue("#shipName")).toBe(carrier);
         expect(await page.inputValue("#propDocked")).toBe(fighter);
     });
 
