@@ -326,7 +326,7 @@ export function escortInnerEdge(ships: Ships, i: number, design: ShipDesign, tar
  * Whether this ship's doctrine would ram its target now: close enough, by
  * `ramRadii` of the target's radius from its edge, and with no more of its
  * own guns working than `ramArmed` says. Guns that are only empty count as
- * working while a friend's pad could fill them.
+ * working while a friend's fighter bay could fill them.
  */
 export function rams(ships: Ships, i: number, target: number): boolean {
     const approach = ships.doctrines[i]!.approach;
@@ -420,7 +420,7 @@ export function armedShare(ships: Ships, i: number, b: number, stores: boolean):
         if (stores ? ships.canFire(i, b, t) : !ships.isTurretDisabled(i, t)) working++;
     }
     const trip = ships.orders[i]!.length === 0 && ships.salvaging[i] !== NO_TARGET;
-    const wanted = !trip ? "" : ships.delivering[i] === 1 ? "port" : ships.landingPad[i]! < 0 && ships.dockPort[i]! < 0 ? "claw" : "";
+    const wanted = !trip ? "" : ships.delivering[i] === 1 ? "port" : ships.landingBay[i]! < 0 && ships.dockPort[i]! < 0 ? "claw" : "";
     if (wanted !== "") {
         for (let m = 0; m < design.modules.length; m++) {
             if (design.modules[m]!.spec.kind !== wanted || !ships.ownsAt(i, b, m)) continue;
@@ -433,9 +433,9 @@ export function armedShare(ships: Ships, i: number, b: number, stores: boolean):
 }
 
 /**
- * Whether a friend has a pad this ship would land on for the metal or charge
- * it has room for, as `forage` would send it. Taken or not: a pad in use is
- * a wait, not a dead end.
+ * Whether a friend has a fighter bay this ship would come aboard for the metal
+ * or charge it has room for, as `forage` would send it. Full or not: a bay in
+ * use is a wait, not a dead end.
  */
 export function canRestock(ships: Ships, bodies: Bodies, i: number, b: number): boolean {
     const design = ships.designs[i]!;
@@ -453,11 +453,11 @@ export function canRestock(ships: Ships, bodies: Bodies, i: number, b: number): 
         const tb = bodies.indexOf(ships.bodyIds[t]!);
         if (tb < 0 || tb === b) continue;
         const modules = ships.designs[t]!.modules;
-        for (let pad = 0; pad < modules.length; pad++) {
-            if (!fitsDock(box, modules[pad]!.spec) || !(modules[pad]!.stats.pumpRate > 0)) continue;
-            if (!(ships.left(t, tb, pad, DamageEffect.Grip) > 0)) continue;
-            if (metalRoom > 0 && ships.metal.pieceHeld(tb, pad) > shipSupply.metalReserve(ships, tb, pad)) return true;
-            if (chargeRoom > 0 && ships.power.pieceHeld(tb, pad) > shipSupply.chargeReserve(ships, tb, pad)) return true;
+        for (let bay = 0; bay < modules.length; bay++) {
+            if (!fitsDock(box, modules[bay]!.spec) || !(modules[bay]!.stats.pumpRate > 0)) continue;
+            if (!(ships.left(t, tb, bay, DamageEffect.Grip) > 0)) continue;
+            if (metalRoom > 0 && ships.metal.pieceHeld(tb, bay) > shipSupply.metalReserve(ships, tb, bay)) return true;
+            if (chargeRoom > 0 && ships.power.pieceHeld(tb, bay) > shipSupply.chargeReserve(ships, tb, bay)) return true;
         }
     }
     return false;
@@ -471,17 +471,9 @@ export function bayHoldsBox(box: Footprint, bay: ModuleSpec): number {
     return floor(bay.width / wide + 1e-9) * floor(bay.length / long + 1e-9);
 }
 
-/** Whether a fighter of footprint `box` could come aboard module `spec`: a pad it fits on, or a fighter bay that holds one. */
+/** Whether a fighter of footprint `box` could come aboard module `spec`: a fighter bay that holds one. */
 export function fitsDock(box: Footprint, spec: ModuleSpec): boolean {
-    if (spec.kind === "pad") return fitsPad(box, spec);
     return spec.kind === "fighterBay" && bayHoldsBox(box, spec) > 0;
-}
-
-/** Whether a ship of footprint `box` fits on `pad`, either way round. */
-export function fitsPad(box: Footprint, pad: ModuleSpec): boolean {
-    const long = box.maxX - box.minX;
-    const wide = box.maxY - box.minY;
-    return (long <= pad.length && wide <= pad.width) || (long <= pad.width && wide <= pad.length);
 }
 
 /**
@@ -502,7 +494,7 @@ export function commitOne(ships: Ships, bodies: Bodies, i: number): void {
     const b = bodies.indexOf(ships.bodyIds[i]!);
     if (b < 0) return;
     const order = shipOrders.effectiveOrder(ships, i);
-    // Parked, it meets nothing of its carrier, so would look clear on the pad and drop into its hull when let go.
+    // Moored, it meets nothing of its rock, so would look clear and drop into it when let go.
     const ramming = order !== undefined && order.target !== NO_TARGET && (order.ram || order.grapple) && ships.parkedOn[i]! < 0;
     // A part standing up into the weapons layer is met there, so it stays up.
     const above = ramming && !order.grapple && shipAim.ramsFromAbove(ships, i, order.target);

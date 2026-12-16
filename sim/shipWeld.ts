@@ -125,8 +125,7 @@ export function weld(ships: Ships, world: World, contacts: Contacts): number {
         if (i < 0 || j < 0 || joined?.has(i) === true || joined?.has(j) === true) continue;
         if (ships.partedAt[i]! > settled || ships.partedAt[j]! > settled) continue;
         if (ships.damage.isProtected(a) || ships.damage.isProtected(b)) continue;
-        // Nothing joins a hull parked on a pad: it would lose its pad. One moored
-        // keeps its body and its grip, so may weld on what it salvages.
+        // Nothing joins a moored hull but what it salvages: it keeps its body and its grip.
         if (ships.isParkedBody(a) && !(a === salvager && ships.mooredClaw[i]! >= 0)) continue;
         if (ships.isParkedBody(b) && !(b === salvager && ships.mooredClaw[j]! >= 0)) continue;
         const ma = contacts.moduleA[k]!;

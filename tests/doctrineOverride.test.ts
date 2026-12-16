@@ -82,7 +82,7 @@ describe("a ship's doctrine, told over its blueprint's", () => {
     });
 });
 
-describe("a pad told how many to keep", () => {
+describe("a fighter bay told how many to keep", () => {
     const alive = (run: ReturnType<typeof factory>): number => {
         let n = 0;
         for (let i = 0; i < 16; i++) if (run.ships.isAlive(i)) n++;
@@ -92,8 +92,8 @@ describe("a pad told how many to keep", () => {
     it("builds no more than the count told, rather than its design says", () => {
         const run = factory();
         const ships = run.ships;
-        const order = ships.blueprint(0).builds![0]!;
-        const slot = slotKey(ships.blueprint(0), order.pad);
+        const order = ships.blueprint(0).bays![0]!;
+        const slot = slotKey(ships.blueprint(0), order.bay);
         give(run, { kind: "keep", ships: [0], slot, keep: 0 });
         expect(ships.keepsOf(0)).toEqual({ [slot]: 0 });
         const built = factory();

@@ -30,14 +30,14 @@ import {
     type Light,
 } from "./light.js";
 import { barrelLines, MIN_BARREL_PX } from "./barrels.js";
-import { fillAlpha, fillColour, isFighterModule, moduleFills, padMark, paintedSide, type Fill } from "./moduleFills.js";
+import { fillAlpha, fillColour, isFighterModule, moduleFills, paintedSide, type Fill } from "./moduleFills.js";
 import { legibleWidth } from "./strokes.js";
 import { pushLitBevel } from "./bevelLighting.js";
 import { MIN_SCAR_PX, scarShapes, scarWidth, type Bounds, type ScarShape } from "./scars.js";
 import { SCAR_VIEW_STRIDE } from "../sim/index.js";
 import { holeMarkWidth, leakHoleShapes, scratchShows } from "./leakHoles.js";
 import { SOOT, SOOT_ALPHA, wearLevel, wearSeed, wearShows, wearTile, wearTransform } from "./wear.js";
-import { shipColours, teamLivery, type Palette } from "./teams.js";
+import { shipColours, teamLivery } from "./teams.js";
 
 /**
  * The capital ships' module fills, drawn by Pixi under the Canvas2D view, lit
@@ -231,7 +231,7 @@ export class HullLayer {
                 const outline = outlineFor(m.spec, mounts);
                 if (isFighterModule(design, i)) {
                     // A fighter of its own is flying, unless parked on a pad; one that is part of its carrier is on one.
-                    const height = design.fighter ? fighterHeight(ship.riding, ship.lowered) : LANDED_SHADOW_M;
+                    const height = design.fighter ? fighterHeight(ship.riding) : LANDED_SHADOW_M;
                     place(this.fighterShadows.next(outline), x + awayX * height, y + awayY * height, angle);
                     continue;
                 }
@@ -312,7 +312,7 @@ export class HullLayer {
                 if (holes.thick !== null) place(this.thickHoles.next(holes.thick), dx, dy, ship.angle);
             }
             // A fighter's, hull mounts' as well, as high as the fighter, as the rest of its shadow is.
-            const height = design.fighter ? fighterHeight(ship.riding, ship.lowered) : LANDED_SHADOW_M;
+            const height = design.fighter ? fighterHeight(ship.riding) : LANDED_SHADOW_M;
             const fx = awayX * height - camera.x;
             const fy = awayY * height - camera.y;
             for (let t = 0; t < design.turrets.length; t++) {
@@ -626,16 +626,9 @@ function plainContext(spec: ModuleSpec, side: number, integrity: number, mounts:
         context = new GraphicsContext();
         moduleFills(spec, colour, colours, integrity, fills, mounts.polygons);
         for (const fill of fills) context.poly(fill.points).fill(fill.colour);
-        markPad(context, spec, colours);
         bySpec.set(key, context);
     }
     return context;
-}
-
-function markPad(context: GraphicsContext, spec: ModuleSpec, colours: Palette): void {
-    if (spec.kind !== "pad") return;
-    const mark = padMark(spec);
-    context.rect(mark.x, mark.y, mark.width, mark.height).stroke({ width: mark.line, color: colours.highlight ?? colours.trim });
 }
 
 /** By the design each module was built in, then its module there and what it is painted with. */
@@ -671,7 +664,6 @@ function patternedContext(design: ShipDesign, i: number, side: number, integrity
             const texture = over === null ? null : tileTexture(livery, over);
             if (texture !== null) context.poly(fill.points).fill({ texture, matrix, textureSpace: "global" });
         }
-        markPad(context, m.spec, colours);
         byDesign.set(key, context);
     }
     return context;
@@ -866,7 +858,6 @@ function wornContext(
             const texture = over === null ? null : tileTexture(pattern!, over);
             if (texture !== null) context.poly(fill.points).fill({ texture, matrix: matrix!, textureSpace: "global" });
         }
-        markPad(context, m.spec, colours);
         const w = wearTransform(design, i, seed);
         const wearMatrix = new Matrix(w.a, w.b, w.c, w.d, w.e, w.f);
         const wear = level > 0 ? wearTexture(level) : null;

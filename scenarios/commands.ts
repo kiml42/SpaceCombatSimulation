@@ -68,11 +68,11 @@ export type Command =
       }
     /** Take one part of each ship's doctrine, or with no part all of it, back to its design's. */
     | { readonly kind: "resetDoctrine"; readonly ships: readonly number[]; readonly part?: DoctrinePart }
-    /** Tell a pad or slipway of each ship, by `slotKey`, how many to keep, or with `null` go back to its design's. */
+    /** Tell a fighter bay or slipway of each ship, by `slotKey`, how many to keep, or with `null` go back to its design's. */
     | { readonly kind: "keep"; readonly ships: readonly number[]; readonly slot: string; readonly keep: number | null }
     /** Refit each ship to `blueprint` (`Ships.refit`), which it rebuilds itself to as it fights on. */
     | { readonly kind: "remodel"; readonly ships: readonly number[]; readonly blueprint: Blueprint }
-    /** Tell a pad or slipway of each ship, by `slotKey`, to build `blueprint`, or with `null` its design's craft. */
+    /** Tell a fighter bay or slipway of each ship, by `slotKey`, to build `blueprint`, or with `null` its design's craft. */
     | { readonly kind: "craft"; readonly ships: readonly number[]; readonly slot: string; readonly blueprint: Blueprint | null }
     /** Put a new ship built to `blueprint` into the battle for `team`, where and as fast as it says: for trying things out. */
     | {

@@ -9,7 +9,7 @@ import type { Blueprint, Placement } from "../sim/index.js";
 const ROCK_RADIUS = 800;
 
 /**
- * A Torpedo Boat behind a big rock, building torpedoes on its pad, against a
+ * A Torpedo Boat behind a big rock, building torpedoes in its fighter bay, against a
  * Gunship on the far side whose bow gun is made for capital ships. Its doctrine
  * would sooner fight the boat than the torpedoes on size, and counts the boat
  * being behind the rock against it by only its own small `sightWeight`.
@@ -34,7 +34,7 @@ export function torpedoBoat(seed = 20260905, craft?: Blueprint): Battle {
     });
 }
 
-/** `boat` with every pad building `craft` in place of what it built, which its hangar carries instead. */
+/** `boat` with every bay or slipway building `craft` in place of what it built, which its hangar carries instead. */
 export function building(boat: Blueprint, craft: Blueprint): Blueprint {
     const refit = (placements: readonly Placement[]): Placement[] =>
         placements.map((p) => ("kind" in p && p.craft !== undefined ? { ...p, craft: craft.name } : p));

@@ -26,7 +26,7 @@ import { BARE_TEAM, type Palette } from "./teams.js";
  * The solid shape of each module, as polygons in its own frame, and the
  * colour and strength it is filled with: what both renderers fill, so a hull
  * drawn by Canvas2D and by Pixi (render/hullLayer.ts) is the same hull. What is
- * drawn over the fill — gauges, berths, a pad's landing square — stays with
+ * drawn over the fill — gauges and berths — stays with
  * the renderer that draws it. DOM-free, so it is unit-tested.
  */
 
@@ -261,7 +261,7 @@ export function fillColour(spec: ModuleSpec, colours: Palette): string {
     if (spec.kind === "structure" || spec.kind === "tank" || spec.kind === "hold" || spec.kind === "battery" || spec.kind === "warhead")
         return colours.hull;
     if (spec.kind === "core") return colours.pivot;
-    // A deck, as a pad is, for its berth pads to stand out on.
+    // A deck, for its berth pads to stand out on.
     if (spec.kind === "robotBay") return colours.hull;
     return colours.trim;
 }
@@ -361,8 +361,6 @@ export function moduleFills(
         out.push({ colour, points: hullBlockPolygon(spec) });
         const platform = platformDisc(spec);
         if (platform !== null) out.push({ colour, points: discPolygon(platform.x, platform.y, platform.radius) });
-    } else if (spec.kind === "pad") {
-        box(-l, -w, l, w, deck);
     } else if (spec.kind === "port") {
         // A coupling block with a collar standing proud of its outward face.
         const collar = spec.length * PORT_COLLAR_SHARE;
@@ -451,21 +449,6 @@ export function ringThickness(engine: { nozzleLength: number; bellLength: number
 
 /** How much of an engine's pump a livery's band covers. */
 const ENGINE_BAND_SHARE = 0.25;
-
-/** How far in from a pad's edge its landing square is drawn, as a share of its smaller side. */
-const PAD_MARK_INSET = 0.1;
-
-/** A pad's landing square, in its own frame: the rectangle to stroke, and how wide. */
-export function padMark(spec: ModuleSpec): { x: number; y: number; width: number; height: number; line: number } {
-    const inset = Math.min(spec.length, spec.width) * PAD_MARK_INSET;
-    return {
-        x: -spec.length / 2 + inset,
-        y: -spec.width / 2 + inset,
-        width: spec.length - 2 * inset,
-        height: spec.width - 2 * inset,
-        line: inset * 0.5,
-    };
-}
 
 /** Whether module `m` is a fighter's, flying or aboard a carrier. */
 export function isFighterModule(design: ShipDesign, m: number): boolean {

@@ -290,15 +290,15 @@ export interface SetupScreenProps {
     readonly onReset: () => void;
 }
 
-/** The fleet's design chance, as a ship bred alone uses it: for the craft its pads and slipways build. */
+/** The fleet's design chance, as a ship bred alone uses it: for the craft its fighter bays and slipways build. */
 const CRAFT_FIELDS: readonly SettingField[] = MUTATION_FIELDS.filter((field) => field.name === "fleetDesign").map((field) => ({
     ...field,
     group: "craft",
     label: "craft mutated",
-    title: "Chance each design the ship's pads and slipways build is mutated each generation, the way the ship is.",
+    title: "Chance each design the ship's fighter bays and slipways build is mutated each generation, the way the ship is.",
 }));
 
-/** Whether a founder is a ship with a pad, fighter bay or slipway, which builds craft of its own. */
+/** Whether a founder is a ship with a fighter bay or slipway, which builds craft of its own. */
 function buildsCraft(value: string, ships: Library<Blueprint>): boolean {
     const { kind, name } = pickOf(value);
     if (kind !== "ship") return false;
@@ -315,7 +315,7 @@ export function SetupScreen({ hidden, form, onForm, ships, fleets, onExport, onI
     const file = useRef<HTMLInputElement>(null);
     const co = coRun(form);
     const fleet = fleetRun(form);
-    // A ship bred alone breeds what its pads and slipways build too, by the fleet's design chance.
+    // A ship bred alone breeds what its fighter bays and slipways build too, by the fleet's design chance.
     const crafts = !fleet && [...form.founders, ...form.versus].some((value) => buildsCraft(value, ships));
     const field = (props: Omit<FieldProps, "form" | "onForm">): ReactNode => (
         <Field key={props.id} {...props} form={form} onForm={onForm} />

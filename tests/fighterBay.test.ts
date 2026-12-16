@@ -6,14 +6,11 @@ import {
     expandBlueprint,
     fighterBarred,
     moduleProblem,
-    refitModule,
     stowWithin,
     DECK_HEIGHT,
     footprintOf,
     inWeaponsLayer,
-    moduleStats,
     parseBlueprint,
-    PAD_MASS_PER_AREA,
     serialiseBlueprint,
     weldBox,
     type Blueprint,
@@ -50,11 +47,6 @@ describe("a fighter bay", () => {
     it("must be more than a deck across both ways", () => {
         const problems = blueprintProblems(carrier({ width: 3 }));
         expect(problems.some((p) => p.includes("more than a deck"))).toBe(true);
-    });
-
-    it("weighs more than a pad of the same floor", () => {
-        const spec: ModuleSpec = { kind: "fighterBay", x: 0, y: 0, length: 20, width: 8 };
-        expect(moduleStats(spec).mass).toBeGreaterThan(moduleStats({ ...spec, kind: "pad" }).mass + PAD_MASS_PER_AREA * 20 * 8);
     });
 
     it("leaves its door out of what welds", () => {
@@ -115,12 +107,6 @@ describe("a fighter bay", () => {
         const bay: ModuleSpec = { kind: "fighterBay", x: 0, y: 0, length: 20, width: 8, craft: DINKY.name, docked: 40 };
         stowWithin(bay, DINKY);
         expect(bay.docked).toBe(bayHolds(compileBlueprint(DINKY), bay));
-    });
-
-    it("says whether a pad sets out with one, and a bay how many, refitted either way", () => {
-        const bay: ModuleSpec = { kind: "fighterBay", x: 0, y: 0, length: 20, width: 8, docked: 2 };
-        expect(refitModule(bay, "pad").docked).toBe(true);
-        expect(refitModule({ ...bay, kind: "pad", docked: true }, "fighterBay").docked).toBe(1);
     });
 
     it("cannot be built on a slipway while it sets out with fighters stowed", () => {

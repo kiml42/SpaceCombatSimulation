@@ -8,10 +8,10 @@ import { LINE_OF_BATTLE } from "../scenarios/fleets.js";
 
 function counted(name: keyof typeof LINE_OF_BATTLE.designs | string, blueprint = LINE_OF_BATTLE.designs[name]!): [number, number] {
     const tally = (design: ShipDesign): [number, number] =>
-        (design.aboard ?? []).reduce<[number, number]>(
-            ([w, e], fighter) => {
-                const [fw, fe] = tally(fighter.design);
-                return [w + fw, e + fe];
+        (design.bays ?? []).reduce<[number, number]>(
+            ([w, e], bay) => {
+                const [fw, fe] = tally(bay.design);
+                return [w + bay.docked * fw, e + bay.docked * fe];
             },
             [
                 design.modules.filter((m) => isWeaponMount(m.spec.kind)).length,
@@ -34,7 +34,7 @@ describe("what an individual fields", () => {
 
     it("counts the fighters a carrier sets out with", () => {
         const carrier = compileBlueprint(BEAM_CARRIER);
-        expect(carrier.aboard?.length ?? 0).toBeGreaterThan(0);
+        expect(carrier.bays?.some((bay) => bay.docked > 0)).toBe(true);
         const own = carrier.modules.filter((m) => isWeaponMount(m.spec.kind)).length;
         const fittings = fittingsOf(ship(1, BEAM_CARRIER));
         expect(fittings.weapons).toBeGreaterThan(own);

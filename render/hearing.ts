@@ -610,35 +610,6 @@ export function stepping(ship: ShipView, mic: Microphone, was: number[], walked:
     return out;
 }
 
-/** Every pad's field working on the fighter it holds, and the field of a pad holding it, heard as one hum. */
-export function padding(ship: ShipView, mic: Microphone, out: Heard): Heard {
-    out.gain = 0;
-    out.pan = 0;
-    out.cutoff = NEAR_CUTOFF;
-    let pan = 0;
-    // Felt through the whole hull it holds, so heard from its middle.
-    const held = ship.heldField ?? 0;
-    if (held > 0) {
-        hear(mic, 0, 0, held, heard);
-        out.gain += heard.gain;
-        pan += heard.gain * heard.pan;
-        out.cutoff = Math.min(out.cutoff, heard.cutoff);
-    }
-    const field = ship.padField ?? [];
-    const modules = ship.currentStructure.modules;
-    for (let m = 0; m < field.length; m++) {
-        const f = field[m]!;
-        const module = modules[m];
-        if (!(f > 0) || module === undefined) continue;
-        hear(mic, module.x, module.y, f, heard);
-        out.gain += heard.gain;
-        pan += heard.gain * heard.pan;
-        out.cutoff = Math.min(out.cutoff, heard.cutoff);
-    }
-    if (out.gain > 0) out.pan = pan / out.gain;
-    return out;
-}
-
 /** Kilograms a second of fuel venting heard at a loudness of 1: a 10 cm hole in a full tank. */
 export const UNIT_LEAK = 100;
 

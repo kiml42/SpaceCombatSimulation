@@ -1,6 +1,4 @@
 import {
-    approachesOf,
-    approachTurn,
     hullMountGeometry,
     BEAM_STALK_WIDTH,
     lensDiscRadius,
@@ -74,7 +72,6 @@ import {
     isFighterModule,
     isFitted,
     moduleFills,
-    padMark,
     paintedSide,
     PORT_COLLAR_SHARE,
     PORT_COLLAR_WIDTH,
@@ -522,11 +519,6 @@ export function arcKeyOf(arcs: Arcs, snapshot: Snapshot): readonly KeyEntry[] {
     }
     return ARC_KEY[arcs].filter((entry) => shown.has(entry));
 }
-
-/** A pad's ways in: the arrows on it its fighters come in along. */
-const APPROACH_EDGE = "rgba(150, 214, 170, 0.8)";
-/** A pad's one longest run, when nothing is clear all the way out. */
-const APPROACH_BLOCKED = "rgba(232, 176, 72, 0.9)";
 
 /**
  * How far the arc indicator reaches, as a multiple of the mount's own face.
@@ -1196,10 +1188,7 @@ function drawHull(
             shadePort(ctx, spec, ship.angle + m.angle, light, rgba(fillColour(spec, colours)), fighters);
             ctx.restore();
         }
-        if (spec.kind === "pad") {
-            // Its landing square is drawn with its fill (`fillModule`); its lights, lit by its field, here.
-            drawPadLights(ctx, spec, working ? (ship.padField?.[i] ?? 0) : 0);
-        } else if (spec.kind === "fighterBay") {
+        if (spec.kind === "fighterBay") {
             drawBayLights(ctx, spec, ship.bayHolds?.[i] ?? 0, ship.bayStowed?.[i] ?? 0);
         } else if (
             spec.kind !== "engine" &&
@@ -1434,8 +1423,6 @@ function drawHull(
         fx?.flat();
         ctx.restore();
     }
-    // Over the hull, since fighters come in over it.
-    if (whole && arcs !== "none") drawApproaches(ctx, ship, metresToPx);
     ctx.restore();
 }
 
@@ -2264,8 +2251,7 @@ function keptFill(ctx: CanvasRenderingContext2D, ship: ShipView, i: number): voi
 }
 
 /**
- * Module `i`'s fill, in its own frame: a pad's with its landing square marked
- * on it, so where Pixi fills it the square is shadowed too.
+ * Module `i`'s fill, in its own frame.
  */
 function fillModule(ctx: CanvasRenderingContext2D, ship: ShipView, i: number): void {
     const design = ship.currentStructure;
@@ -2293,12 +2279,6 @@ function fillModule(ctx: CanvasRenderingContext2D, ship: ShipView, i: number): v
             ctx.fillStyle = tiled;
             ctx.fill();
         }
-    }
-    if (spec.kind === "pad") {
-        const mark = padMark(spec);
-        ctx.strokeStyle = colours.highlight ?? colours.trim;
-        ctx.lineWidth = mark.line;
-        ctx.strokeRect(mark.x, mark.y, mark.width, mark.height);
     }
     if (!burnt && wear === null) return;
     for (const fill of fills) {
@@ -2729,14 +2709,14 @@ function eachNozzle(
  * `HULK_ICON_MASS`, so a field of dead fighters and torpedoes does not read
  * as a swarm. A bigger hulk keeps its icon in grey, being a solid thing in
  * the way that would otherwise vanish at this zoom. A ship riding another's
- * body, as a fighter on its pad, has none: the hull's own stands for it.
+ * body has none: the hull's own stands for it.
  *
  * Its shape is the design's (`iconShape`): an arrowhead for a fighter, a square
  * for a ship that pushes much alike every way, or a pointed hull, a little larger,
  * for any other ship.
  *
  * It points the way the ship does (`ShipView.heading`), which is not always
- * its body's angle: a fighter launched from a pad keeps the carrier's frame.
+ * its body's angle: a ship docked with another keeps the frame of the hull they shared.
  */
 function drawIcon(ctx: CanvasRenderingContext2D, ship: ShipView, metresToPx: number): void {
     if (isWreckage(ship) || ship.riding === true) return;
@@ -2800,43 +2780,8 @@ function drawCoreLight(ctx: CanvasRenderingContext2D, design: ShipDesign, i: num
     ctx.restore();
 }
 
-/** A pad's lights, across, as a share of its narrower side. */
-const PAD_LIGHT = 0.07;
-/** How bright a lit pad light is at the least, before how hard its field is working adds the rest. */
-const PAD_LIGHT_LEAST = 0.4;
-
-/**
- * A pad's four lights, one inside each corner of its landing square: dark,
- * or green while its field is holding a fighter, brighter the harder it is
- * working (`field`, 0 to 1), the green a gun's ready light and a core's are.
- */
-function drawPadLights(ctx: CanvasRenderingContext2D, spec: ModuleSpec, field: number): void {
-    const mark = padMark(spec);
-    const r = (min(spec.length, spec.width) * PAD_LIGHT) / 2;
-    const left = mark.x + mark.line / 2 + r * 1.5;
-    const right = mark.x + mark.width - mark.line / 2 - r * 1.5;
-    const top = mark.y + mark.line / 2 + r * 1.5;
-    const bottom = mark.y + mark.height - mark.line / 2 - r * 1.5;
-    ctx.save();
-    for (let k = 0; k < 4; k++) {
-        const x = k % 2 === 0 ? left : right;
-        const y = k < 2 ? top : bottom;
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = FUEL_TRACK;
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, TAU);
-        ctx.fill();
-        if (!(field > 0)) continue;
-        const bright = PAD_LIGHT_LEAST + (1 - PAD_LIGHT_LEAST) * min(1, field);
-        ctx.fillStyle = LOAD_READY;
-        ctx.globalAlpha = bright;
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, TAU);
-        ctx.fill();
-    }
-    ctx.restore();
-}
-
+/** A bay's lights, across, as a share of its narrower side. */
+const BAY_LIGHT = 0.07;
 /**
  * A fighter bay's berth lights: a row across its back wall, one for every
  * fighter of its own it holds, lit for each it has stowed, and lit for any
@@ -2847,7 +2792,7 @@ function drawBayLights(ctx: CanvasRenderingContext2D, spec: ModuleSpec, holds: n
     if (n <= 0) return;
     const side = min(spec.length, spec.width);
     const across = spec.width * 0.8;
-    const r = min(side * PAD_LIGHT * 0.5, across / n / 2.5);
+    const r = min(side * BAY_LIGHT * 0.5, across / n / 2.5);
     const x = -spec.length / 2 + side * 0.1 + r * 2;
     ctx.save();
     for (let k = 0; k < n; k++) {
@@ -3036,11 +2981,11 @@ function inLight(ctx: CanvasRenderingContext2D, light: Light): void {
 
 /**
  * How high above the deck a ship is, metres, as its shadow falls: a flying
- * fighter at its height, one parked on a pad lower, and anything else on the deck.
+ * fighter at its height, one moored lower, and anything else on the deck.
  */
 function heightOf(ship: ShipView): number {
     if (!ship.currentStructure.fighter) return 0;
-    return fighterHeight(ship.riding, ship.lowered);
+    return fighterHeight(ship.riding);
 }
 
 /**
@@ -3553,8 +3498,8 @@ export function fleetStrips(snapshot: Snapshot, widthPx: number, heightPx: numbe
         const ship = snapshot.ships[i]!;
         if (ship.team < 0 || !ship.hasControl || (losses !== undefined && ship.isMissionKilled)) continue;
         // Grouped by the name of what each is built to, so a ship knocked about
-        // stays with its kind, and fighters from each of a carrier's pads, each
-        // pad's copy of the design its own, all go together.
+        // stays with its kind, and fighters from each of a carrier's bays, each
+        // bay's copy of the design its own, all go together.
         const name = (ship.blueprint ?? ship.currentStructure).name;
         let design = designs.get(name);
         if (design === undefined) designs.set(name, (design = designs.size));
@@ -5165,47 +5110,6 @@ function drawStreak(
         base.b * e + base.d * f + base.f,
     );
     ctx.drawImage(image, 0, -0.5, 1, 1);
-}
-
-/**
- * The ways in to each of a ship's pads, on the pad: a small arrow pointing in
- * from the middle of each side, or each corner, a fighter can come in over,
- * along the way it comes. Amber for a pad's one longest run, when no way is
- * clear all the way out.
- */
-function drawApproaches(ctx: CanvasRenderingContext2D, ship: ShipView, metresToPx: number): void {
-    const design = ship.currentStructure;
-    for (let m = 0; m < design.modules.length; m++) {
-        const module = design.modules[m]!;
-        if (module.spec.kind !== "pad" || ship.drawn?.[m] === false) continue;
-        const turn = approachTurn(design, m);
-        const halfLength = module.spec.length / 2;
-        const halfWidth = module.spec.width / 2;
-        const size = 0.6 * min(halfLength, halfWidth);
-        ctx.save();
-        ctx.translate(module.x, module.y);
-        ctx.rotate(module.angle);
-        ctx.lineWidth = 2 / metresToPx;
-        for (const approach of approachesOf(design, m)) {
-            // In the pad's frame: the way out, and the side or corner it leaves by.
-            const way = approach.angle + turn - module.angle;
-            const ux = cos(way);
-            const uy = sin(way);
-            const x = Math.abs(ux) < 0.1 ? 0 : Math.sign(ux) * halfLength;
-            const y = Math.abs(uy) < 0.1 ? 0 : Math.sign(uy) * halfWidth;
-            const tipX = x - ux * size;
-            const tipY = y - uy * size;
-            ctx.strokeStyle = approach.through ? APPROACH_EDGE : APPROACH_BLOCKED;
-            ctx.beginPath();
-            ctx.moveTo(x, y);
-            ctx.lineTo(tipX, tipY);
-            ctx.moveTo(tipX + (ux - uy) * size * 0.4, tipY + (uy + ux) * size * 0.4);
-            ctx.lineTo(tipX, tipY);
-            ctx.lineTo(tipX + (ux + uy) * size * 0.4, tipY + (uy - ux) * size * 0.4);
-            ctx.stroke();
-        }
-        ctx.restore();
-    }
 }
 
 /** Module `m`'s colours: a fighter's, aboard a carrier or not, a shade darker than its side's ships. */

@@ -130,7 +130,7 @@ export enum DamageEffect {
     FireRate = 1,
     /** Whether a core can still fly the ship and lay its guns. */
     Control = 2,
-    /** Whether a claw, a pad or a port can still hold and pump. */
+    /** Whether a claw, a port, a slipway or a fighter bay can still hold and pump. */
     Grip = 3,
     /** What a generator makes. */
     Generation = 4,
@@ -219,8 +219,7 @@ export const DAMAGE_RESPONSES: Readonly<Record<ModuleSpec["kind"], readonly Dama
     plasmaLance: [{ effect: DamageEffect.FireRate, remaining: fadesOutAt(FIRE_RATE_CUTOUT) }],
     // Jaws and a pump are plumbing and machinery, and give out as an engine's do.
     claw: [{ effect: DamageEffect.Grip, remaining: fadesOutAt(THRUST_CUTOUT) }],
-    // A pad's clamps and fuel line, the same.
-    pad: [{ effect: DamageEffect.Grip, remaining: fadesOutAt(THRUST_CUTOUT) }],
+    // A port's collar and coupling, the same.
     port: [{ effect: DamageEffect.Grip, remaining: fadesOutAt(THRUST_CUTOUT) }],
     // A slipway's cradle and feed lines, the same.
     slipway: [{ effect: DamageEffect.Grip, remaining: fadesOutAt(THRUST_CUTOUT) }],

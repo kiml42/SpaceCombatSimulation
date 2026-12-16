@@ -98,7 +98,7 @@ Drag a module to move it, drag its edges to resize it, and drag its turn arrow t
 | Power | Generator, Battery, Robot bay | Generators charge batteries. Beams draw on the batteries. Robots crawl the hull mending damage. |
 | Propulsion | Engine | Thrust. Turning comes from engines too, so place them with that in mind. |
 | Weapons | Turret, Beam turret, Hull gun, Hull beam, Rail gun, Plasma lance, Warhead | Turrets traverse. Hull weapons point wherever the ship points. Press **A** to see the firing arcs. A warhead blows itself apart when an enemy comes close. |
-| Docking | Claw, Pad, Port, Slipway | Drain wrecks, refuel fighters, share fuel and build ships in battle. |
+| Docking | Claw, Fighter bay, Port, Slipway | Drain wrecks, carry and refuel fighters, share fuel and build ships in battle. |
 
 **What it works out to** shows mass, thrust, acceleration and firepower. **Problems** tells you what is wrong.
 Select a weapon to set **what it shoots at**. Select the core to set **what the ship does**, such as how

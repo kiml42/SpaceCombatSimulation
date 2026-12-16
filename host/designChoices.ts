@@ -1,7 +1,7 @@
 import { compileBlueprint, refitShare, type Blueprint, type ShipDesign, type ShipView } from "../sim/index.js";
 import { Library } from "../editor/library.js";
 
-/** The designs a battle can remodel a ship to, or have a pad or slipway build: the blueprint library. */
+/** The designs a battle can remodel a ship to, or have a fighter bay or slipway build: the blueprint library. */
 
 /** A design that can be chosen to remodel to or to build: the blueprint, compiled, and where it is from. */
 export interface Choice {

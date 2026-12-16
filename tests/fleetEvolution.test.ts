@@ -8,8 +8,8 @@ import {
     fleetMass,
     fleetReach,
     NO_BUDGET,
-    padFighterNames,
-    padReached,
+    craftNames,
+    craftReached,
     Rng,
     serialiseFleet,
     shipFleet,
@@ -33,14 +33,14 @@ const SHORT = { duration: 20 };
 
 /** Limits that make only the one change: a design, every ship's move, or one change to what the fleet is made of. */
 function only(change: FleetOperator | "design" | "move"): Partial<FleetMutationLimits> {
-    const operators = { add: 0, remove: 0, fork: 0, merge: 0, swap: 0, pad: 0, steal: 0, spread: 0, scale: 0, chimera: 0, graft: 0 };
+    const operators = { add: 0, remove: 0, fork: 0, merge: 0, swap: 0, craft: 0, steal: 0, spread: 0, scale: 0, chimera: 0, graft: 0 };
     if (change === "design") return { design: 1, move: 0, change: 0, operators };
     if (change === "move") return { design: 0, move: 1, change: 0, operators };
     operators[change] = 1;
     return { design: 0, move: 0, change: 1, operators };
 }
 
-/** A Factory, whose pad keeps a Dinky, and a Dinky beside it. */
+/** A Factory, whose bay keeps a Dinky, and a Dinky beside it. */
 function carrierFleet(): Fleet {
     return addShip(addShip(emptyFleet("Carrier"), FACTORY, 0, 0), DINKY, 60, 0);
 }
@@ -135,7 +135,7 @@ describe("breeding a fleet", () => {
             fork: pair(),
             merge: LINE_OF_BATTLE,
             swap: LINE_OF_BATTLE,
-            pad: carrierFleet(),
+            craft: carrierFleet(),
             steal: pair(),
             spread: LINE_OF_BATTLE,
             scale: LINE_OF_BATTLE,
@@ -156,7 +156,7 @@ describe("breeding a fleet", () => {
         expect(fleet.ships).toHaveLength(3);
         const added = fleet.ships[2]!;
         expect("design" in added && fleet.designs[added.design]).toBeTruthy();
-        // Its own Dinky is left alone; the copy's pad builds the copied one, renamed.
+        // Its own Dinky is left alone; the copy's bay builds the copied one, renamed.
         expect(JSON.stringify(fleet.designs["Dinky"])).toBe(JSON.stringify(DINKY));
         const crafts = (fleet.designs["Dinky 2"] === undefined ? [] : ["Dinky 2"]).concat(
             Object.values(fleet.designs).flatMap((design) =>
@@ -294,12 +294,12 @@ describe("breeding a fleet", () => {
         // The KKV is only in the Torpedo Boat's hangar, not among the rival's designs.
         const rival = shipFleet(TORPEDO_BOAT);
         expect(Object.keys(rival.designs)).toEqual(["Torpedo Boat"]);
-        expect([...padReached(rival, ["Torpedo Boat", "KKV"])]).toEqual(["Torpedo Boat"]);
+        expect([...craftReached(rival, ["Torpedo Boat", "KKV"])]).toEqual(["Torpedo Boat"]);
         for (const operator of ["graft", "steal"] as const) {
             let tookCraft = 0;
             for (let seed = 0; seed < 10; seed++) {
                 const child = mutateFleet(shipFleet(CORVETTE), new Rng(seed), { ...only(operator), move: 0, rivals: [rival] });
-                const crafts = Object.values(child.fleet.designs).flatMap((design) => padFighterNames(design));
+                const crafts = Object.values(child.fleet.designs).flatMap((design) => craftNames(design));
                 expect(crafts.every((name) => child.fleet.designs[name] !== undefined)).toBe(true);
                 if (child.edits.some((edit) => edit.includes("Torpedo Boat")) && child.fleet.designs["KKV"] !== undefined) tookCraft++;
             }
@@ -511,7 +511,7 @@ describe("designs a fleet carries but does not fly", () => {
         const rng = new Rng(9);
         for (let i = 0; i < 30; i++) {
             child = mutateFleet(child, rng, {
-                operators: { add: 0, remove: 0, fork: 1, merge: 1, swap: 1, pad: 0, steal: 0, spread: 0, scale: 0, chimera: 0, graft: 0 },
+                operators: { add: 0, remove: 0, fork: 1, merge: 1, swap: 1, craft: 0, steal: 0, spread: 0, scale: 0, chimera: 0, graft: 0 },
                 design: 1,
                 change: 1,
             }).fleet;

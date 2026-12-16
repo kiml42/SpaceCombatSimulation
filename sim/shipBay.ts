@@ -275,7 +275,7 @@ export function stow(ships: Ships, world: World): number {
     const settled = world.tick - WELD_SETTLE / world.dt;
     let stowed = 0;
     for (let i = 0; i < ships.alive.length; i++) {
-        const bay = ships.landingPad[i]!;
+        const bay = ships.landingBay[i]!;
         if (ships.alive[i] === 0 || bay < 0 || ships.committed[i] === 1 || !ships.designs[i]!.fighter) continue;
         const c = ships.salvaging[i]!;
         if (c === NO_TARGET || ships.alive[c] === 0 || ships.partedAt[i]! > settled) continue;
@@ -496,8 +496,11 @@ function work(ships: Ships, world: World, c: number, cb: number, m: number, l: n
     if (next === null) return;
     const spec = ships.designs[c]!.modules[m]!.spec;
     const working = ships.left(c, cb, m, DamageEffect.Grip);
-    if (next.work > 0)
+    if (next.work > 0) {
         mend(ships, bodies, cb, m, next, BAY_WORK_PER_VOLUME * ships.designs[c]!.modules[m]!.stats.interior * working * world.dt);
+        // Building or mending keeps a battle from being called quiet.
+        if (working > 0) ships.builtAt[c] = world.tick;
+    }
     // Filled once whole, or while there is nothing to mend it with.
     if (next.work <= 0 || next.stalled) fill(ships, bodies, cb, m, next, spec, working * world.dt);
 }
@@ -511,14 +514,14 @@ function nearer(a: Stowed, b: Stowed): boolean {
 /**
  * Put up to `joules` of the bay's work into `record`, module by module in
  * mending order: its damage undone, then its fittings put in, then a module
- * it lacks built. Paid for as a pad's mending is, from the bay's piece of
+ * it lacks built. Paid for from the bay's piece of
  * hull: `REPAIR_ENERGY_PER_JOULE` of charge for every joule of work, and the
  * metal it puts back with `REPAIR_WASTE` more, which is discarded.
  */
 function mend(ships: Ships, bodies: Bodies, cb: number, m: number, record: Stowed, joules: number): void {
     // A joule of work puts back no more than a kilogram's worth of damage (`DAMAGE_ENERGY_PER_KG`).
-    let metal = shipSupply.allowed(ships, Resource.Metal, cb, m, Claim.Pads, ((1 + REPAIR_WASTE) * joules) / DAMAGE_ENERGY_PER_KG);
-    let charge = shipSupply.allowed(ships, Resource.Charge, cb, m, Claim.Pads, joules * REPAIR_ENERGY_PER_JOULE);
+    let metal = shipSupply.allowed(ships, Resource.Metal, cb, m, Claim.Bays, ((1 + REPAIR_WASTE) * joules) / DAMAGE_ENERGY_PER_KG);
+    let charge = shipSupply.allowed(ships, Resource.Charge, cb, m, Claim.Bays, joules * REPAIR_ENERGY_PER_JOULE);
     metal = min(metal, ships.metal.pieceHeld(cb, m));
     charge = min(charge, ships.power.pieceHeld(cb, m));
     let left = min(joules, charge / REPAIR_ENERGY_PER_JOULE);
@@ -575,8 +578,8 @@ function mend(ships: Ships, bodies: Bodies, cb: number, m: number, record: Stowe
     if (record.stalled) return;
     const mass = bodies.mass[cb]!;
     const inertia = bodies.inertia[cb]!;
-    shipSupply.took(ships, Resource.Metal, cb, m, Claim.Pads, ships.metal.drain(cb, m, usedMetal));
-    shipSupply.took(ships, Resource.Charge, cb, m, Claim.Pads, ships.power.drain(cb, m, usedWork * REPAIR_ENERGY_PER_JOULE));
+    shipSupply.took(ships, Resource.Metal, cb, m, Claim.Bays, ships.metal.drain(cb, m, usedMetal));
+    shipSupply.took(ships, Resource.Charge, cb, m, Claim.Bays, ships.power.drain(cb, m, usedWork * REPAIR_ENERGY_PER_JOULE));
     record.work = owed(record);
     // What did not waste went into the fighter; the waste is discarded.
     shipBreakup.settleMass(ships, bodies, cb);
@@ -610,8 +613,8 @@ function pour(
     for (let k = 0; k < into.length; k++) if (there(record, k)) room += max(0, design.modules[k]!.stats[what] - into[k]!);
     const want = min(most, room);
     if (!(want > 0)) return 0;
-    const taken = store.drain(cb, m, min(want, shipSupply.allowed(ships, r, cb, m, Claim.Pads, want)));
-    shipSupply.took(ships, r, cb, m, Claim.Pads, taken);
+    const taken = store.drain(cb, m, min(want, shipSupply.allowed(ships, r, cb, m, Claim.Bays, want)));
+    shipSupply.took(ships, r, cb, m, Claim.Bays, taken);
     let left = taken;
     for (let k = 0; k < into.length && left > 0; k++) {
         if (!there(record, k)) continue;
@@ -749,7 +752,6 @@ function launch(ships: Ships, world: World, c: number, cb: number, m: number, re
     }
     ships.home[f] = c;
     ships.partedAt[f] = world.tick;
-    ships.landedReach[f] = shipSupply.fightReach(ships, f);
     ships.bayOrigin[f] = record.origin;
     ships.bayOriginBay[f] = record.originBay;
     if (record.was >= 0) {
@@ -871,8 +873,8 @@ function fresh(ships: Ships, c: number, l: number, design: ShipDesign, whole: bo
 
 /**
  * How many of the fighters bay `l` of carrier `c` set out with or built are
- * still in the fight: stowed anywhere, or flying under control and not
- * mission killed, or aboard a friend.
+ * still in the fight: stowed anywhere, or under control and either not
+ * mission killed or moored.
  */
 export function fielded(ships: Ships, c: number, l: number): number {
     let count = 0;

@@ -36,7 +36,7 @@ import { byContent } from "../sim/byContent.js";
 import { driftLivery, liveryRng, STOCK_BASES } from "../sim/liveryDrift.js";
 import { BARE_CORE } from "../scenarios/blueprints.js";
 import { DEFAULT_LIMITS, drift, mutate, scaledBlueprint, type MutationLimits } from "./mutate.js";
-import { fleetBlueprint, hangarClashes, joinHangars, padReached, renamePadFighter, withFleetFighters } from "../sim/fleetHangar.js";
+import { fleetBlueprint, hangarClashes, joinHangars, craftReached, renameCraft, withFleetFighters } from "../sim/fleetHangar.js";
 
 /**
  * An angle that a file, which holds degrees, reads back as exactly itself, so
@@ -66,8 +66,8 @@ export function settled(angle: number): number {
  * behind, and a ship added may be built to any design the fleet carries, or to
  * a bare core, so a fleet can grow by one small ship rather than only by a copy
  * of one it has. Those it does not fly are not mutated, since nothing selects
- * them — unless a pad of one it flies keeps them, when they are bred as a
- * ship it flies is. A pad can be pointed at another of the fleet's fighters,
+ * them — unless a bay of one it flies keeps them, when they are bred as a
+ * ship it flies is. A bay can be pointed at another of the fleet's fighters,
  * at a copy of its own to breed apart, or at a new bare core of a fighter,
  * and back. Where there is an opponent and `steal` is weighted, one of its designs can be stolen: what
  * the opponent fields is often the quickest answer to it, and the stolen design is
@@ -107,7 +107,7 @@ export interface FleetMutationLimits {
     readonly rivals: readonly Fleet[];
 }
 
-export type FleetOperator = "add" | "remove" | "fork" | "merge" | "swap" | "pad" | "steal" | "spread" | "scale" | "chimera" | "graft";
+export type FleetOperator = "add" | "remove" | "fork" | "merge" | "swap" | "craft" | "steal" | "spread" | "scale" | "chimera" | "graft";
 
 /** Every design and every ship each child; what the fleet is made of more often than not. */
 export const DEFAULT_FLEET_LIMITS: FleetMutationLimits = {
@@ -129,7 +129,7 @@ export const DEFAULT_FLEET_LIMITS: FleetMutationLimits = {
         fork: 0.5,
         merge: 0.5,
         swap: 0.5,
-        pad: 0.5,
+        craft: 0.5,
         steal: 0,
         spread: 0.5,
         scale: 0.5,
@@ -187,7 +187,7 @@ export function mutateFleet(parent: Fleet, rng: Rng, limits?: Partial<FleetMutat
     // An operator with nothing to work on draws as though there were no such operator.
     const operators = {
         ...bounds.operators,
-        ...(hasPad(draft) ? {} : { pad: 0 }),
+        ...(hasBuilder(draft) ? {} : { craft: 0 }),
         ...(bounds.rivals.some((rival) => rival.ships.length > 0) ? {} : { steal: 0, graft: 0 }),
     };
     if (rng.chance(bounds.change) && Object.values(operators).some((weight) => weight > 0)) {
@@ -256,8 +256,8 @@ function apply(operator: FleetOperator, fleet: Fleet, rng: Rng, bounds: FleetMut
             return merge(fleet, rng);
         case "swap":
             return swap(fleet, rng);
-        case "pad":
-            return repad(fleet, rng);
+        case "craft":
+            return repoint(fleet, rng);
         case "steal":
             return stealDesign(fleet, bounds.rivals, rng, new Layout());
         case "spread":
@@ -277,7 +277,7 @@ function apply(operator: FleetOperator, fleet: Fleet, rng: Rng, bounds: FleetMut
  * that name. Its edits, and the name it goes by now.
  */
 function mutateDesign(fleet: Fleet, name: string, rng: Rng, bounds: FleetMutationLimits): { edits: string[]; as: string } {
-    // Bred as it flies here, its pads' fighters the fleet's; given back without them.
+    // Bred as it flies here, what it builds the fleet's; given back without them.
     const child = mutate(fleetBlueprint(fleet, name), rng, { ...bounds.ship, budget: bounds.budget });
     if (child.edits.length === 0) return { edits: [], as: name };
     const { hangar: _, ...bred } = child.blueprint;
@@ -288,11 +288,11 @@ function mutateDesign(fleet: Fleet, name: string, rng: Rng, bounds: FleetMutatio
     return { edits: [...edits, `${name} renamed ${bred.name}`], as: bred.name };
 }
 
-/** Call design `from` `to`, in its place among the designs, and repoint every entry, pad and slipway that names it. */
+/** Call design `from` `to`, in its place among the designs, and repoint every entry, bay and slipway that names it. */
 function renameDesign(fleet: Fleet, from: string, to: string): void {
     fleet.designs = Object.fromEntries(
         Object.entries(fleet.designs).map(([key, design]) =>
-            key === from ? [to, renamePadFighter({ ...design, name: to }, from, to)] : [key, renamePadFighter(design, from, to)],
+            key === from ? [to, renameCraft({ ...design, name: to }, from, to)] : [key, renameCraft(design, from, to)],
         ),
     );
     const repoint = (entries: FleetEntry[]): void => {
@@ -303,9 +303,9 @@ function renameDesign(fleet: Fleet, from: string, to: string): void {
 }
 
 /**
- * Breed the craft a ship's pads and slipways build, as a fleet breeds the
- * fighters its ships' pads keep: each with chance `design`, by the ship's own
- * limits, keeping its name so the pads still find it. Without this a ship bred
+ * Breed the craft a ship's bays and slipways build, as a fleet breeds the
+ * fighters its ships' bays keep: each with chance `design`, by the ship's own
+ * limits, keeping its name so the bays still find it. Without this a ship bred
  * on its own builds its founder's craft for ever.
  */
 export function mutateHangar(
@@ -318,7 +318,7 @@ export function mutateHangar(
     const { hangar, ...bare } = ship;
     const fleet: Fleet = { name: ship.name, designs: { ...hangar, [ship.name]: bare }, ships: [] };
     const edits: string[] = [];
-    for (const name of padReached(fleet, [ship.name])) {
+    for (const name of craftReached(fleet, [ship.name])) {
         if (name !== ship.name && rng.chance(design))
             edits.push(
                 ...mutateDesign(fleet, name, rng, {
@@ -329,7 +329,7 @@ export function mutateHangar(
             );
     }
     if (edits.length === 0) return { blueprint: ship, edits };
-    // The ship as the fleet left it, its pads naming any craft renamed.
+    // The ship as the fleet left it, its bays naming any craft renamed.
     const { [ship.name]: own, ...bred } = fleet.designs;
     return { blueprint: { ...own!, hangar: bred }, edits };
 }
@@ -432,7 +432,7 @@ function entryMass(fleet: Fleet, entry: FleetEntry): number {
 
 /**
  * A ship built to one of a rival fleet's designs, beside one of the fleet's own
- * as `add` places one: the design, and every craft its pads and slipways
+ * as `add` places one: the design, and every craft its bays and slipways
  * build, copied in under names the fleet has free.
  */
 function stealDesign(fleet: Fleet, rivals: readonly Fleet[], rng: Rng, layout: Layout): string[] {
@@ -441,7 +441,7 @@ function stealDesign(fleet: Fleet, rivals: readonly Fleet[], rng: Rng, layout: L
     const rival = fielded[rng.nextInt(fielded.length)]!;
     const from = heaviest(rival, rng);
     if (from === null) return [];
-    const names = takeDesigns(fleet, rival, padReached(rival, [from]));
+    const names = takeDesigns(fleet, rival, craftReached(rival, [from]));
     const anchor = fleet.ships[rng.nextInt(fleet.ships.length)]!;
     const entry: FleetEntry = { design: names.get(from)!, x: 0, y: 0 };
     if (anchor.angle !== undefined) entry.angle = anchor.angle;
@@ -467,7 +467,7 @@ function heaviest(rival: Fleet, rng: Rng): string | null {
 
 /**
  * Some of a rival's designs copied into the fleet under names it has free, each
- * pad's and slipway's craft renamed to match, all at once; what each was renamed to.
+ * bay's and slipway's craft renamed to match, all at once; what each was renamed to.
  */
 function takeDesigns(fleet: Fleet, rival: Fleet, taking: Iterable<string>): Map<string, string> {
     const names = new Map<string, string>();
@@ -477,7 +477,7 @@ function takeDesigns(fleet: Fleet, rival: Fleet, taking: Iterable<string>): Map<
         for (let n = 2; taken(free); n++) free = `${name.replace(/ \d+$/, "")} ${n}`;
         names.set(name, free);
     }
-    // Without its hangar: what its pads build is among those taken, and a hangar's clash would come too.
+    // Without its hangar: what its bays build is among those taken, and a hangar's clash would come too.
     for (const [name, as] of names) {
         const { hangar: _, ...design } = recraft(rival.designs[name]!, names);
         fleet.designs[as] = { ...design, name: as };
@@ -485,7 +485,7 @@ function takeDesigns(fleet: Fleet, rival: Fleet, taking: Iterable<string>): Map<
     return names;
 }
 
-/** A copy of a design with each pad's and slipway's craft renamed by `names`, all at once. */
+/** A copy of a design with each bay's and slipway's craft renamed by `names`, all at once. */
 function recraft(blueprint: Blueprint, names: ReadonlyMap<string, string>): Blueprint {
     const copy = JSON.parse(JSON.stringify(blueprint)) as Blueprint;
     for (const list of [copy.modules, ...Object.values(copy.assemblies ?? {}).map((a) => a.modules)]) {
@@ -520,7 +520,7 @@ function fork(fleet: Fleet, rng: Rng): string[] {
 /** A copy of design `from` as design `to`: one that built itself builds the copy. */
 function copyDesign(fleet: Fleet, from: string, to: string): void {
     const copy = { ...(JSON.parse(JSON.stringify(fleet.designs[from])) as Blueprint), name: to };
-    fleet.designs[to] = renamePadFighter(copy, from, to);
+    fleet.designs[to] = renameCraft(copy, from, to);
 }
 
 /** Build every ship of one design to another instead. The inverse of `fork`. */
@@ -535,29 +535,29 @@ function merge(fleet: Fleet, rng: Rng): string[] {
     repoint(fleet.ships);
     for (const group of Object.values(fleet.groups ?? {})) repoint(group.ships);
     delete fleet.designs[gone];
-    for (const [name, design] of Object.entries(fleet.designs)) fleet.designs[name] = renamePadFighter(design, gone, into);
+    for (const [name, design] of Object.entries(fleet.designs)) fleet.designs[name] = renameCraft(design, gone, into);
     return [`${gone} merged into ${into}`];
 }
 
 /**
- * Point a pad or slipway of a design the fleet flies at another craft: one the
- * fleet carries — a fighter for a pad, any other ship for a slipway, the
+ * Point a fighter bay or slipway of a design the fleet flies at another craft: one the
+ * fleet carries — a fighter for a bay, any other ship for a slipway, the
  * design itself among them — a copy of its own to be bred apart from the
- * ships that share it, or a new bare core, sized to grow into one the pad
+ * ships that share it, or a new bare core, sized to grow into one the bay
  * holds or the slipway builds. Each is undone by another: a copy or a new one
  * pointed back.
  */
-function repad(fleet: Fleet, rng: Rng): string[] {
-    const pads: { carrier: string; pad: ModuleSpec }[] = [];
+function repoint(fleet: Fleet, rng: Rng): string[] {
+    const builders: { carrier: string; builder: ModuleSpec }[] = [];
     for (const carrier of usedDesigns(fleet)) {
         const blueprint = fleet.designs[carrier]!;
         const lists = [blueprint.modules, ...Object.values(blueprint.assemblies ?? {}).map((a) => a.modules)];
-        for (const list of lists) for (const p of list) if (!isInstance(p) && readsCraft(p.kind)) pads.push({ carrier, pad: p });
+        for (const list of lists) for (const p of list) if (!isInstance(p) && readsCraft(p.kind)) builders.push({ carrier, builder: p });
     }
-    if (pads.length === 0) return [];
-    const { carrier, pad } = pads[rng.nextInt(pads.length)]!;
-    const fighter = carriesFighters(pad.kind);
-    const was = pad.craft;
+    if (builders.length === 0) return [];
+    const { carrier, builder } = builders[rng.nextInt(builders.length)]!;
+    const fighter = carriesFighters(builder.kind);
+    const was = builder.craft;
     const others = Object.keys(fleet.designs).filter((name) => name !== was && (fleet.designs[name]!.fighter === true) === fighter);
     // Another of the fleet's, a copy of its own, or a new one, each as likely as the others.
     const ways = others.length + (was === undefined ? 0 : 1) + 1;
@@ -569,18 +569,18 @@ function repad(fleet: Fleet, rng: Rng): string[] {
         copyDesign(fleet, was, to);
     } else if (fighter) {
         to = freeName(fleet, "Fighter");
-        // A tenth of the pad across: room round it for a fighter the pad still holds.
-        const side = max(0.1, round(min(pad.length, pad.width)) / 10);
+        // A tenth of the bay across: room round it for a fighter the bay still holds.
+        const side = max(0.1, round(min(builder.length, builder.width)) / 10);
         fleet.designs[to] = { name: to, fighter: true, modules: [{ kind: "core", x: 0, y: 0, length: side, width: side }] };
     } else {
         to = freeName(fleet, "Ship");
         // Half the slipway across: room either side to grow into a beam it still builds.
-        const side = max(0.1, round(pad.width * 5) / 10);
+        const side = max(0.1, round(builder.width * 5) / 10);
         fleet.designs[to] = { name: to, modules: [{ kind: "core", x: 0, y: 0, length: side, width: side }] };
     }
-    pad.craft = to;
-    stowWithin(pad, fleet.designs[to]!);
-    return [`${carrier}: a ${pad.kind}'s ${was ?? "nothing"} → ${to}`];
+    builder.craft = to;
+    stowWithin(builder, fleet.designs[to]!);
+    return [`${carrier}: a ${builder.kind}'s ${was ?? "nothing"} → ${to}`];
 }
 
 /**
@@ -730,7 +730,7 @@ function chimera(fleet: Fleet, rng: Rng): string[] {
  * Half of one of the fleet's ships and half of one of a rival's designs, cut and
  * joined as a chimera's are, the rival's the heavier the likelier: the rival's
  * work put to use without fielding its ship, its half still recognisably its
- * own, and whatever its pads and slipways build copied in with it. One ship
+ * own, and whatever its bays and slipways build copied in with it. One ship
  * flying the fleet's design is rebuilt to it, under its doctrine.
  */
 function graft(fleet: Fleet, rivals: readonly Fleet[], rng: Rng): string[] {
@@ -746,7 +746,7 @@ function graft(fleet: Fleet, rivals: readonly Fleet[], rng: Rng): string[] {
     if (a === null || b === null) return [];
     // What the rival's half builds comes with it, under the fleet's names.
     const crafts = new Set(b.modules.flatMap((spec) => (spec.craft === undefined ? [] : [spec.craft])));
-    const builds = padReached(rival, [...crafts]);
+    const builds = craftReached(rival, [...crafts]);
     // A craft the rival lacks is refused, not left to build the fleet's own design of that name.
     if ([...crafts].some((craft) => !builds.has(craft))) return [];
     const names = takeDesigns(fleet, rival, builds);
@@ -881,16 +881,16 @@ function describe(entry: FleetEntry): string {
     return isGroupUse(entry) ? `group ${entry.group}` : `a ${entry.design}`;
 }
 
-function hasPad(fleet: Fleet): boolean {
+function hasBuilder(fleet: Fleet): boolean {
     return Object.values(fleet.designs).some((blueprint) => {
         const lists = [blueprint.modules, ...Object.values(blueprint.assemblies ?? {}).map((a) => a.modules)];
         return lists.some((list) => list.some((p) => !isInstance(p) && readsCraft(p.kind)));
     });
 }
 
-/** Designs some entry flies, and those a pad of one keeps, in the order the fleet lists them. */
+/** Designs some entry flies, and those a bay or slipway of one keeps, in the order the fleet lists them. */
 function bredDesigns(fleet: Fleet): string[] {
-    const kept = padReached(fleet, usedDesigns(fleet));
+    const kept = craftReached(fleet, usedDesigns(fleet));
     return Object.keys(fleet.designs).filter((name) => kept.has(name));
 }
 

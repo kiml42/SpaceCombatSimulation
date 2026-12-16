@@ -263,7 +263,7 @@ export function DoctrineDetails({
             ports: count("port"),
             claws: count("claw"),
             robots: count("robotBay"),
-            gives: count("robotBay") + count("slipway") + count("pad") + count("fighterBay") + count("port") > 0,
+            gives: count("robotBay") + count("slipway") + count("fighterBay") + count("port") > 0,
         };
     };
     /** An empty box takes the statement back out, rather than writing a zero. */

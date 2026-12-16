@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { beamCarrier } from "../scenarios/beamCarrier.js";
+import type { Stowed } from "../sim/shipBay.js";
 
-/** The Beam Carrier scenario: a tender that scavenges, and fighters that recharge on their pads. */
+/** The Beam Carrier scenario: a tender that scavenges, and fighters that recharge in its bays. */
 
 const CARRIER = 0;
 const TENDER = 1;
-const FIGHTERS = [2, 3, 4, 5, 6, 7, 8, 9];
+/** How many fighters it sets out with stowed. */
+const FIGHTERS = 8;
 
 describe("the Beam Carrier", () => {
     // Four raiders rather than eight, so its fighters keep them off the tender long
@@ -26,9 +28,9 @@ describe("the Beam Carrier", () => {
     };
     const body = (i: number): number => run.world.bodies.indexOf(ships.body(i));
 
-    it("sets out with its tender docked and every pad laden", () => {
+    it("sets out with its tender docked and every bay laden", () => {
         expect(ships.body(TENDER)).toBe(ships.body(CARRIER));
-        for (const f of FIGHTERS) expect(ships.parkedCarrier(f)).toBe(CARRIER);
+        expect(ships.stowed[CARRIER]?.length).toBe(FIGHTERS);
     });
 
     it("casts its tender off at once, the tender being above its refuelBelow, without taking the carrier's fuel", () => {
@@ -45,44 +47,24 @@ describe("the Beam Carrier", () => {
     });
 
     it("brings its fighters back to recharge, and fills every store aboard", { timeout: 60_000 }, () => {
-        const out = new Set(FIGHTERS.filter((f) => ships.parkedCarrier(f) !== CARRIER));
-        expect(out.size).toBe(FIGHTERS.length);
-        // One home with its battery still aboard: a fighter can come back with it shot off.
-        const charged = (f: number): boolean =>
-            ships.currentStructure(f).modules.some((m, k) => m.spec.kind === "battery" && ships.owns(f, k));
-        let landed = -1;
-        for (let s = 0; s < 300 * 60 && landed < 0; s++) {
+        const stowed = (): readonly Stowed[] => ships.stowed[CARRIER] ?? [];
+        // One that flew and came back in, with its battery still aboard: a fighter can come back with it shot off.
+        const battery = (record: Stowed): number => record.design.modules.findIndex((m) => m.spec.kind === "battery");
+        let back: Stowed | undefined;
+        for (let s = 0; s < 300 * 60 && back === undefined; s++) {
             step();
-            landed = FIGHTERS.find((f) => ships.isAlive(f) && ships.parkedCarrier(f) === CARRIER && charged(f)) ?? -1;
+            back = stowed().find((record) => record.was >= 0 && battery(record) >= 0 && record.built[battery(record)]! > 0);
         }
-        expect(landed).toBeGreaterThanOrEqual(0);
-        const design = ships.currentStructure(landed);
-        const own = (kind: string): number => design.modules.findIndex((m, k) => m.spec.kind === kind && ships.owns(landed, k));
-        const m = own("battery");
-        const docked = (): boolean => ships.parkedCarrier(landed) === CARRIER;
-        const fuelRoom = (): number => ships.fuel.pieceRoom(body(landed), own("core"));
-        // Filled before it next sorties, if the raid gives it cause to. It may sortie
-        // the step it fills, which the stores can no longer be read through the
-        // carrier to see: then the last reading aboard must be short of full by no
-        // more than that step's flow.
-        // A battery wrecked aboard has no room and holds nothing until its pad mends it, which is not full.
-        const full = (): boolean =>
-            ships.power.held(body(landed), m) > 0 &&
-            ships.power.pieceRoom(body(landed), m) < 0.05 * design.modules[m]!.stats.charge &&
-            fuelRoom() < 0.5;
-        let room = fuelRoom();
-        let flow = Infinity;
+        expect(back).toBeDefined();
+        const record = back!;
+        const m = battery(record);
+        const capacity = record.design.modules[m]!.stats.charge;
         let topped = false;
-        for (let s = 0; s < 30 * 60 && docked() && !full(); s++) {
+        for (let s = 0; s < 30 * 60 && stowed().includes(record) && !topped; s++) {
             step();
-            if (!docked()) break;
-            flow = room - fuelRoom();
-            room = fuelRoom();
-            topped =
-                ships.power.held(body(landed), m) > 0 && ships.power.pieceRoom(body(landed), m) < 0.05 * design.modules[m]!.stats.charge;
+            topped = record.charge[m]! > 0.95 * capacity;
         }
         expect(topped).toBe(true);
-        expect(docked() ? full() : room <= flow + 0.5).toBe(true);
     });
 
     it("has its tender drink from the wrecks instead", { timeout: 60_000 }, () => {

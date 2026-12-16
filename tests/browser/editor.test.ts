@@ -532,7 +532,7 @@ describe("the editor in a browser", () => {
             const kinds = [...MODULE_KINDS];
             const buttons = await page.$$eval("[data-add]", (found) => found.map((b) => (b as HTMLElement).dataset["add"]));
             expect([...buttons].sort()).toEqual([...kinds].sort());
-            for (const kind of ["claw", "pad", "port", "railGun", "plasmaLance"]) {
+            for (const kind of ["claw", "fighterBay", "port", "railGun", "plasmaLance"]) {
                 await addModule(page, kind);
                 expect(await page.inputValue("#propKind")).toBe(kind);
             }
@@ -564,9 +564,9 @@ describe("the editor in a browser", () => {
         expect(await page.getAttribute("#showRefit", "aria-pressed")).toBe("false");
     });
 
-    it("sets a pad out with a fighter, marking those too big for it", async () => {
+    it("sets a fighter bay out with fighters, marking those too big for it", async () => {
         await newShip(page);
-        await addModule(page, "pad");
+        await addModule(page, "fighterBay");
         expect(await page.isVisible("#dockedRow")).toBe(true);
         const label = async (name: string): Promise<string> => (await page.textContent(`#propDocked option[value="${name}"]`)) ?? "";
         expect(await label("Dinky")).toBe("Dinky");
@@ -574,29 +574,30 @@ describe("the editor in a browser", () => {
         await page.selectOption("#propDocked", "Dinky");
         expect(await page.inputValue("#propDocked")).toBe("Dinky");
         expect(await page.textContent("#problems")).not.toMatch(/too big/);
-        // Given a fighter, it sets out with it docked, and keeps none until told.
-        expect(await page.isChecked("#propPadDocked")).toBe(true);
+        // Given a fighter, it sets out with one stowed, and keeps none until told.
+        expect(await page.inputValue("#propBayDocked")).toBe("1");
         expect(await page.inputValue("#propKeep")).toBe("0");
         await page.fill("#propKeep", "3");
         await page.dispatchEvent("#propKeep", "change");
         expect(await page.inputValue("#propKeep")).toBe("3");
-        await page.uncheck("#propPadDocked");
-        expect(await page.isChecked("#propPadDocked")).toBe(false);
+        await page.fill("#propBayDocked", "0");
+        await page.dispatchEvent("#propBayDocked", "change");
+        expect(await page.inputValue("#propBayDocked")).toBe("0");
         // Shrunk under it, the fighter no longer fits and the layout says so.
-        await page.fill("#propLength", "2");
+        await page.fill("#propLength", "3.5");
         await page.dispatchEvent("#propLength", "change");
         expect(await label("Dinky")).toMatch(/✗ too big/);
-        expect(await page.textContent("#problems")).toMatch(/Dinky .* too big for this pad/);
+        expect(await page.textContent("#problems")).toMatch(/Dinky .* does not fit this bay/);
         await page.selectOption("#propDocked", "");
-        expect(await page.textContent("#problems")).not.toMatch(/too big/);
+        expect(await page.textContent("#problems")).not.toMatch(/does not fit/);
         await addModule(page, "tank");
         expect(await page.isVisible("#dockedRow")).toBe(false);
     });
 
-    it("makes a new fighter on a pad, edits it for that pad, and goes back up to the ship", async () => {
+    it("makes a new fighter in a fighter bay, edits it for that bay, and goes back up to the ship", async () => {
         await newShip(page);
         const carrier = await page.inputValue("#shipName");
-        await addModule(page, "pad");
+        await addModule(page, "fighterBay");
         await page.selectOption("#propDocked", { label: "new fighter…" });
         const fighter = await page.inputValue("#propDocked");
         expect(fighter).toMatch(/^New fighter/);
@@ -605,8 +606,8 @@ describe("the editor in a browser", () => {
         expect(await page.inputValue("#shipName")).toBe(fighter);
         expect(await page.isChecked("#shipFighter")).toBe(true);
         expect(await page.isVisible("#backToFleet")).toBe(false);
-        expect(await page.textContent("#builtOn")).toMatch(/12\.0 × 10\.0 m/);
-        // Warned of what the pad makes of it, but not kept from it.
+        expect(await page.textContent("#builtOn")).toMatch(/fighter bay is 20\.0 × 8\.0 m/);
+        // Warned of what the bay makes of it, but not kept from it.
         await page.uncheck("#shipFighter");
         expect(await page.textContent("#builtOn")).toMatch(/is not a fighter/);
         await page.check("#shipFighter");
@@ -1780,7 +1781,7 @@ describe("the editor in a browser", () => {
     it("warns of each module out of every core's reach, asks before launching the ship anyway, and can be told not to", async () => {
         // A gun 30 m down a spine from a core that reaches 15 m.
         await openWritten(page, "Far Gun", {
-            formatVersion: 5,
+            formatVersion: 6,
             name: "Far Gun",
             modules: [
                 { kind: "core", x: 0, y: 0, length: 2, width: 2 },

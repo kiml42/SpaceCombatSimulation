@@ -290,7 +290,7 @@ export function ShipRoute() {
     return <ShipPage key={mothershipKey(search)} />;
 }
 
-/** The pad or slipway to select on opening, handed over by a craft's editor going back up. */
+/** The fighter bay or slipway to select on opening, handed over by a craft's editor going back up. */
 function selectOnOpen(state: unknown): ModulePath | null {
     const at = (state as { select?: unknown } | null)?.select;
     return Array.isArray(at) ? (at as ModulePath) : null;
@@ -325,7 +325,7 @@ export function ShipPage() {
         // The work as it was left, before the saved copy of the same ship.
         const read = (): Blueprint | null =>
             draftOf(storage, named) ?? (named === null ? null : fromLibrary(library, named)) ?? fromLibrary(library, "Stock/Corvette");
-        // As it flies in its fleet, carrying the fleet's fighters for its pads.
+        // As it flies in its fleet, carrying the fleet's fighters for its bays.
         const opened =
             inFleet === null
                 ? null
@@ -583,7 +583,7 @@ export function ShipPage() {
             ? `${sentence(barred)}.`
             : notFighter !== null
               ? `Flies as an ordinary ship: ${notFighter}.`
-              : "A strike craft: no robot bay, claw, pad, port or slipway, and nothing thick. It flies in the weapons layer, and drops into the hull layer as well only when its doctrine commits it to ram.";
+              : "A strike craft: no robot bay, claw, fighter bay, port or slipway, and nothing thick. It flies in the weapons layer, and drops into the hull layer as well only when its doctrine commits it to ram.";
     const panelKey = JSON.stringify(doc.selection);
 
     const exportShip = (): void => {
@@ -693,7 +693,7 @@ export function ShipPage() {
         else launches[to]();
     };
 
-    // Down to what a pad or slipway builds, as a design of the fleet; a ship on its own is made a fleet of it and what it builds.
+    // Down to what a fighter bay or slipway builds, as a design of the fleet; a ship on its own is made a fleet of it and what it builds.
     const editCraft = (craft: string): void => {
         const at = doc.selection;
         if (at === null) return;
@@ -713,7 +713,7 @@ export function ShipPage() {
         void navigate(designRoute({ ...here, design: craft, mothership }));
     };
     const mothership = inFleet?.mothership ?? null;
-    // Back up to the ship that builds this one, its pad or slipway selected.
+    // Back up to the ship that builds this one, its fighter bay or slipway selected.
     const backToMothership = (event: { preventDefault(): void }): void => {
         event.preventDefault();
         if (inFleet === null || mothership === null || refuseBroken(event)) return;
@@ -730,23 +730,18 @@ export function ShipPage() {
         const up = { ...rest, fleet, design: mothership.design };
         void navigate(designRoute(mothership.mothership === undefined ? up : { ...up, mothership: mothership.mothership }), { state });
     };
-    // What the mothership's pad or slipway makes of this design as it now is, in the battle's own words.
+    // What the mothership's fighter bay or slipway makes of this design as it now is, in the battle's own words.
     const builtOn = useMemo(() => {
         if (inFleet === null || mothership === null) return [];
         const fleet = backToFleet(inFleet.fleet, inFleet.design, blueprint);
         const craft = replacedName(inFleet.fleet, inFleet.design, blueprint);
         const faults = blueprintFaults(fleetBlueprint(fleet, mothership.design))
-            .map((fault) => /— (?:pad|slipway|fighter bay): (.*)$/.exec(fault.message)?.[1])
+            .map((fault) => /— (?:slipway|fighter bay): (.*)$/.exec(fault.message)?.[1])
             .filter((message): message is string => message !== undefined && message.includes(craft));
         return [...new Set(faults)];
     }, [inFleet, mothership, blueprint]);
     const spot = mothership === null || inFleet === null ? null : placementAt(inFleet.fleet.designs[mothership.design]!, mothership.at);
-    const spotKind =
-        spot !== null && isModuleSpec(spot) && spot.kind === "slipway"
-            ? "slipway"
-            : spot !== null && isModuleSpec(spot) && spot.kind === "fighterBay"
-              ? "fighter bay"
-              : "pad";
+    const spotKind = spot !== null && isModuleSpec(spot) && spot.kind === "slipway" ? "slipway" : "fighter bay";
 
     return (
         <Main>

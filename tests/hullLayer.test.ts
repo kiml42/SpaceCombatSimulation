@@ -131,7 +131,7 @@ describe("the Pixi hull layer", () => {
         expect(count((fighter) => fighter)).toBeGreaterThan(0);
         expect(layer.fighterShadows.shown().length).toBe(count((fighter) => fighter));
         // Each fighter's shadow falls further from it, in the order the fighters' modules come: a
-        // flying fighter's further than a thick module's, one aboard its carrier's nearer.
+        // flying fighter's further than a thick module's, a moored one's nearer.
         expect(LANDED_SHADOW_M).toBeLessThan(THICK_SHADOW_M);
         expect(FIGHTER_SHADOW_M).toBeGreaterThan(THICK_SHADOW_M);
         const fighterShadows = layer.fighterShadows.shown();
@@ -160,7 +160,7 @@ describe("the Pixi hull layer", () => {
         expect(layer.thin.container.tint).toBe(0xffd0a0);
     });
 
-    it("brings a fighter's shadow in to the landed offset while it is parked on its carrier's pad", () => {
+    it("brings a fighter's shadow in to the landed offset while it is moored", () => {
         const fighter = ships.find((ship) => ship.currentStructure.fighter)!;
         const firstShadow = (): number => {
             const layer = drawn(layerOf());

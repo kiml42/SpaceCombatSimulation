@@ -53,7 +53,6 @@ import { distanceToOutline, isShaped, outlineAxes, projectOutline, shapeOf, sign
 import { HullPath, moduleLayers, OWN_LAYERS, WEAPONS_LAYER } from "./hull.js";
 import { exhaustObstruction, weaponPlumeReach, type PlumeSlice } from "./exhaust.js";
 import type { TurretSpec } from "./turrets.js";
-import { padApproaches, type PadApproach } from "./padApproach.js";
 
 /**
  * Blueprints: a layout of modules, and what a ship built to it turns out to be.
@@ -490,7 +489,7 @@ export interface Blueprint {
      */
     fighter?: boolean;
     /**
-     * What its pads and slipways build, by name: copies, so the file stands
+     * What its fighter bays and slipways build, by name: copies, so the file stands
      * alone, as a fleet carries its designs. Flat: what these build is found
      * here too, or is this ship, which is never one of them.
      */
@@ -550,7 +549,7 @@ export interface Shell {
     /**
      * The whole module, laid out in this design's frame: what the walls grow
      * into while nothing of its compiled design is whole to measure it from, as
-     * a fighter's core laid down on a pad.
+     * a ship's core laid down on a slipway.
      */
     readonly placed?: ModuleSpec;
 }
@@ -587,22 +586,6 @@ interface Mark {
 /** Where module `m` of a design was compiled. */
 export function originOf(design: ShipDesign, m: number): Compiled {
     return design.modules[m]!.origin ?? { design, module: m };
-}
-
-/**
- * The ways in to pad `m` of `design`, as its compiled design worked them out:
- * none for a module that is no pad. Their angles are in the compiled design's
- * frame: `approachTurn` turns them into this one's.
- */
-export function approachesOf(design: ShipDesign, m: number): PadApproach[] {
-    const origin = originOf(design, m);
-    return (origin.design.approaches ?? []).filter((a) => a.pad === origin.module);
-}
-
-/** How far module `m` of `design` is turned from where its compiled design has it. */
-export function approachTurn(design: ShipDesign, m: number): number {
-    const origin = originOf(design, m);
-    return design.modules[m]!.angle - origin.design.modules[origin.module]!.angle;
 }
 
 /** Whether module `a` of one design and module `b` of another are the same module of the same compiled design. */
@@ -745,15 +728,9 @@ export interface ShipDesign {
     readonly seams?: readonly Seam[];
     /**
      * The pieces that were fighters when they were welded on, so a fighter
-     * that lets go of a carrier's pad comes away a fighter.
+     * that comes away from what it was welded to comes away a fighter.
      */
     readonly fighterPieces?: readonly number[];
-    /** The fighters it sets out with docked on its pads. Absent for none. */
-    readonly aboard?: readonly Aboard[];
-    /** The ways in to each of its pads, worked out from the layout as compiled. Absent for none. */
-    readonly approaches?: readonly PadApproach[];
-    /** The fighters its pads build, and how many of each they keep. Absent for none. */
-    readonly builds?: readonly PadBuild[];
     /** The ships its slipways build, and how many of each they keep. Absent for none. */
     readonly yards?: readonly SlipwayBuild[];
     /** Its fighter bays that name a fighter they hold: how many, how many set out stowed and how many it keeps. Absent for none. */
@@ -766,8 +743,8 @@ export interface ShipDesign {
     readonly keys?: readonly string[];
 }
 
-/** The part a dock is made by: a claw gripping, a pad a fighter has landed on, two ports mated, or a slipway building. */
-export type DockKind = "claw" | "pad" | "port" | "slipway";
+/** The part a dock is made by: a claw gripping, two ports mated, or a slipway building. */
+export type DockKind = "claw" | "port" | "slipway";
 
 /** Which of two welded hulls, if either, holds the other, and by what. */
 export interface DockAt {
@@ -2025,18 +2002,6 @@ export function footprintOf(design: ShipDesign): Footprint {
     return found;
 }
 
-/** A fighter that sets out docked on a pad (`ModuleSpec.docked`). */
-export interface Aboard {
-    /** The pad, as an index into the carrier's modules. */
-    readonly pad: number;
-    readonly design: ShipDesign;
-}
-
-/** A fighter a pad builds, and how many of it the pad keeps in the fight (`ModuleSpec.keep`). */
-export interface PadBuild extends Aboard {
-    readonly keep: number;
-}
-
 /** A fighter bay's fighter: how many it holds, sets out with stowed and keeps in the fight. */
 export interface BayOrder {
     /** The bay, as an index into the carrier's modules. */
@@ -2154,7 +2119,7 @@ export function slipwayProblem(craft: ShipDesign, spec: ModuleSpec, layout: read
 }
 
 /**
- * The designs a ship's pads and slipways build, found by name and compiled
+ * The designs a ship's fighter bays and slipways build, found by name and compiled
  * once each. A name is the ship's own, so a ship can build itself, or one in
  * its hangar, which is flat: what a hangar's designs build is found in the
  * same hangar. So designs that build each other are one design each, however
@@ -2243,16 +2208,10 @@ function slipwayCraft(crafts: Crafts, spec: ModuleSpec, layout: readonly ModuleS
     const design = crafts.design(name);
     if (design === undefined) return `no ship named ${name} in the hangar`;
     if (typeof design === "string") return design;
-    if (design.fighter) return `${name} is a fighter, which a pad builds`;
-    if ((design.aboard?.length ?? 0) > 0 || (design.bays ?? []).some((bay) => bay.docked > 0))
+    if (design.fighter) return `${name} is a fighter, which a fighter bay builds`;
+    if ((design.bays ?? []).some((bay) => bay.docked > 0))
         return `${name} sets out with fighters docked, which a ship built in battle cannot`;
     return slipwayProblem(design, spec, layout) ?? design;
-}
-
-/** Whether a fighter's footprint fits inside a pad, lying along the pad's facing. */
-export function padHolds(fighter: ShipDesign, pad: ModuleSpec): boolean {
-    const box = footprintOf(fighter);
-    return box.maxX - box.minX <= pad.length && box.maxY - box.minY <= pad.width;
 }
 
 /**
@@ -2311,7 +2270,7 @@ function bayFighter(crafts: Crafts, spec: ModuleSpec, layout: readonly ModuleSpe
     if (design === undefined) return `no fighter named ${name} in the hangar`;
     if (typeof design === "string") return design;
     if (!design.fighter) return `${name} is not a fighter`;
-    if ((design.aboard?.length ?? 0) > 0) return `${name} carries fighters of its own, which a stowed fighter may not`;
+    if ((design.bays ?? []).some((bay) => bay.docked > 0)) return `${name} carries fighters of its own, which a stowed fighter may not`;
     const holds = bayHolds(design, spec);
     if (holds < 1) {
         const box = footprintOf(design);
@@ -2328,40 +2287,6 @@ function bayFighter(crafts: Crafts, spec: ModuleSpec, layout: readonly ModuleSpe
     return design;
 }
 
-/** The fighter a pad tends, compiled, or why it cannot. Null for a pad that names none. */
-function padFighter(crafts: Crafts, spec: ModuleSpec): ShipDesign | string | null {
-    if (spec.kind !== "pad" || spec.craft === undefined) return null;
-    const name = spec.craft;
-    const design = crafts.design(name);
-    if (design === undefined) return `no fighter named ${name} in the hangar`;
-    if (typeof design === "string") return design;
-    if (!design.fighter) return `${name} is not a fighter`;
-    if ((design.aboard?.length ?? 0) > 0) return `${name} carries fighters of its own, which a docked fighter may not`;
-    if (!padHolds(design, spec)) {
-        const box = footprintOf(design);
-        return (
-            `${name} (${(box.maxX - box.minX).toFixed(1)} × ${(box.maxY - box.minY).toFixed(1)} m) is too big ` +
-            `for this pad (${spec.length.toFixed(1)} × ${spec.width.toFixed(1)} m)`
-        );
-    }
-    return design;
-}
-
-/**
- * Where a fighter set out on a pad lies, in the carrier's body frame about its
- * centre of mass: its own centre of mass and heading, its footprint centred on
- * the pad and lying along the pad's facing.
- */
-export function aboardPose(carrier: ShipDesign, aboard: Aboard): { x: number; y: number; angle: number } {
-    const pad = carrier.modules[aboard.pad]!;
-    const box = footprintOf(aboard.design);
-    const bx = (box.minX + box.maxX) / 2;
-    const by = (box.minY + box.maxY) / 2;
-    const c = cos(pad.angle);
-    const s = sin(pad.angle);
-    return { x: pad.x - (bx * c - by * s), y: pad.y - (bx * s + by * c), angle: pad.angle };
-}
-
 /** Metal loaded into a design's guns as it sets out, kg: a round each, paid for by the budget rather than its holds. */
 export function firstRounds(turrets: readonly DesignTurret[]): number {
     let kg = 0;
@@ -2372,7 +2297,6 @@ export function firstRounds(turrets: readonly DesignTurret[]): number {
 /** What a design costs a budget, kg: its launch mass and every fighter it sets out with, docked or stowed. */
 export function budgetMass(design: ShipDesign): number {
     let mass = design.launchMass;
-    for (const aboard of design.aboard ?? []) mass += aboard.design.launchMass;
     for (const bay of design.bays ?? []) mass += bay.docked * bay.design.launchMass;
     return mass;
 }
@@ -2400,7 +2324,7 @@ export function blueprintFaults(blueprint: Blueprint): BlueprintFault[] {
     return faultsWith(blueprint, new Crafts(blueprint));
 }
 
-/** `blueprintFaults`, finding what its pads and slipways build in `crafts`. */
+/** `blueprintFaults`, finding what its fighter bays and slipways build in `crafts`. */
 function faultsWith(blueprint: Blueprint, crafts: Crafts): BlueprintFault[] {
     crafts.checking(blueprint.name);
     // Assemblies are resolved before anything else looks at the layout, so every
@@ -2464,10 +2388,6 @@ function faultsWith(blueprint: Blueprint, crafts: Crafts): BlueprintFault[] {
     }
 
     for (let i = 0; i < modules.length; i++) {
-        const fighter = padFighter(crafts, modules[i]!);
-        if (typeof fighter === "string") {
-            faults.push({ message: `${blueprint.name}, module ${i} — pad: ${fighter}`, modules: [i] });
-        }
         const craft = slipwayCraft(crafts, modules[i]!, modules);
         if (typeof craft === "string") {
             faults.push({ message: `${blueprint.name}, module ${i} — slipway: ${craft}`, modules: [i] });
@@ -2562,13 +2482,13 @@ export function compileDraft(blueprint: Blueprint): ShipDesign {
     return compileWith(blueprint, new Crafts(blueprint));
 }
 
-/** `compileDraft`, finding what its pads and slipways build in `crafts`. */
+/** `compileDraft`, finding what its fighter bays and slipways build in `crafts`. */
 function compileWith(blueprint: Blueprint, crafts: Crafts): ShipDesign {
     const own = crafts.holds(blueprint) ? crafts.known(blueprint.name) : undefined;
     if (own !== undefined) return own;
     const expanded = expandBlueprint(blueprint);
     if (expanded.length === 0) throw new Error(`${blueprint.name}: a ship needs at least one module`);
-    // Only a fighter lands on a pad, so only a fighter's core can do without landing gear.
+    // Only a fighter comes aboard through a bay's door, so only a fighter's core can do without landing gear.
     if (!(blueprint.fighter === true && fighterProblem(expanded) === null)) {
         for (const spec of expanded) if (spec.landingGear === false) delete (spec as { landingGear?: boolean }).landingGear;
     }
@@ -2595,26 +2515,9 @@ function compileWith(blueprint: Blueprint, crafts: Crafts): ShipDesign {
     );
     // Filled in as what it builds is found, so a design that builds itself, or
     // builds one that builds it, is handed this one rather than another copy.
-    // Its pads before its slipways: whether it sets out with fighters aboard is
-    // what a slipway building it asks.
     const out: { -readonly [K in keyof ShipDesign]: ShipDesign[K] } = { ...design, keys: moduleKeys(blueprint) };
     if (crafts.holds(blueprint)) crafts.begin(blueprint.name, out);
-    const aboard: Aboard[] = [];
-    const builds: PadBuild[] = [];
     const yards: SlipwayBuild[] = [];
-    const approaches: PadApproach[] = [];
-    for (let m = 0; m < specs.length; m++) {
-        const spec = specs[m]!;
-        if (spec.kind === "pad") approaches.push(...padApproaches(design, m));
-        const fighter = padFighter(crafts, spec);
-        if (fighter === null || typeof fighter === "string") continue;
-        if (spec.docked === true || (typeof spec.docked === "number" && spec.docked > 0)) aboard.push({ pad: m, design: fighter });
-        const keep = floor(spec.keep ?? 0);
-        if (keep > 0) builds.push({ pad: m, design: fighter, keep });
-    }
-    if (aboard.length > 0) out.aboard = aboard;
-    if (approaches.length > 0) out.approaches = approaches;
-    if (builds.length > 0) out.builds = builds;
     for (let m = 0; m < specs.length; m++) {
         const spec = specs[m]!;
         const keep = floor(spec.keep ?? 0);
@@ -2678,18 +2581,16 @@ function touchingDepth(specs: readonly ModuleSpec[], i: number, welds?: readonly
 
 /**
  * Why a fighter cannot carry a module of this kind, or null: a mothership's
- * work, which a fighter leaves to the pad it comes home to.
+ * work, which a fighter leaves to the bay it comes home to.
  */
 export function fighterBarred(kind: ModuleKind): string | null {
     switch (kind) {
         case "robotBay":
-            return "a fighter cannot carry a robot bay: fighters are mended on larger ships' pads";
+            return "a fighter cannot carry a robot bay: fighters are mended in larger ships' fighter bays";
         case "claw":
             return "a fighter cannot carry a claw: fighters do not mine or scavenge";
-        case "pad":
-            return "a fighter cannot carry a pad: fighters cannot dock other fighters";
         case "port":
-            return "a fighter cannot carry a port: fighters dock only on larger ships' pads";
+            return "a fighter cannot carry a port: fighters dock only in larger ships' fighter bays";
         case "slipway":
             return "a fighter cannot carry a slipway: fighters do not build ships";
         case "fighterBay":

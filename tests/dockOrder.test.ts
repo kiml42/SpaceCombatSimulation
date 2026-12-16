@@ -107,7 +107,7 @@ describe("a fighter told to dock", () => {
             modules: [
                 { kind: "core", x: 0, y: 0, length: 6, width: 6 },
                 { kind: "tank", x: -13, y: 0, length: 20, width: 10 },
-                { kind: "pad", x: 13, y: 0, length: 20, width: 20 },
+                { kind: "fighterBay", x: 13, y: 0, angle: 0, length: 20, width: 20 },
             ],
         };
         return compileBlueprint(blueprint);
@@ -121,7 +121,7 @@ describe("a fighter told to dock", () => {
         });
     };
 
-    it("lands on the friend's pad and lifts off topped up", () => {
+    it("comes aboard the friend's bay and leaves topped up", () => {
         const run = makeBattle({ seed: 3 }, (ships, world) => {
             const c = ships.spawn(world, { design: carrier(), x: 0, y: 0, angle: 0.3, team: 0 });
             const f = ships.spawn(world, { design: fighter(), x: -300, y: 200, angle: 0 });
@@ -132,14 +132,18 @@ describe("a fighter told to dock", () => {
             return { c, f };
         });
         give(run, { kind: "order", ships: [run.f], order: { kind: "dock", target: run.c }, append: false });
-        const aboard = (): boolean => run.ships.parkedCarrier(run.f) === run.c;
+        const aboard = (): boolean => (run.ships.stowed[run.c]?.length ?? 0) > 0;
         for (let s = 0; s < 60 * 60 && !aboard(); s++) run.step();
         expect(aboard()).toBe(true);
         for (let s = 0; s < 30 * 60 && aboard(); s++) run.step();
         run.step();
-        const b = run.world.bodies.indexOf(run.ships.body(run.f));
-        expect(run.ships.metal.pieceRoom(b, run.ships.currentStructure(run.f).cores[0]!)).toBeCloseTo(0, 3);
-        expect(run.ships.orderCount(run.f)).toBe(0);
+        // Let out again as a ship of its own.
+        const f = run.ships.highWater - 1;
+        expect(f).toBeGreaterThan(run.f);
+        expect(run.ships.serialOf(f)).toBe(run.ships.serialOf(run.f));
+        const b = run.world.bodies.indexOf(run.ships.body(f));
+        expect(run.ships.metal.pieceRoom(b, run.ships.currentStructure(f).cores[0]!)).toBeCloseTo(0, 3);
+        expect(run.ships.orderCount(f)).toBe(0);
     });
 });
 

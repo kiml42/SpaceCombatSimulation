@@ -339,7 +339,7 @@ export interface Approach {
     readonly orbitWeight: number;
     /**
      * The shares of a full load of fuel, metal and charge it keeps for its own
-     * engines and weapons: nothing else of its, robots or slipways or pads,
+     * engines and weapons: nothing else of its, robots or slipways or bays,
      * takes them below this, and it gives none of it to a friend. Zero keeps
      * nothing back.
      */
@@ -515,14 +515,14 @@ export interface Approach {
     readonly tripWeight: number;
     /**
      * The share of a full load of fuel at or below which it goes to a friend to
-     * be refuelled: a fighter to a pad it fits on, anything else with a port to
+     * be refuelled: a fighter to a fighter bay that holds it, anything else with a port to
      * a port — a ship with a claw too, which docks only this low and otherwise
      * scavenges by `scavengeFuelBelow`. Zero never goes.
      */
     readonly refuelBelow: number;
     /**
      * The same for charge: the share of its batteries at or below which a
-     * fighter goes to a friend's pad to recharge.
+     * fighter goes to a friend's fighter bay to recharge.
      */
     readonly rechargeBelow: number;
     /**
@@ -540,7 +540,7 @@ export interface Approach {
     readonly dockDanger: number;
     /**
      * How near the target a fighter has chosen must be, as a multiple of its
-     * reach, before it leaves a pad it has nothing more to take on from. With
+     * reach, before it leaves a bay it has nothing more to take on from. With
      * no target it stays aboard. An order sends it at once.
      */
     readonly sortieRange: number;
@@ -564,27 +564,27 @@ export interface Approach {
     readonly hideSize: number;
     /**
      * The share of a full load of metal at or below which a fighter breaks off to
-     * land on a friend's pad and rearm. Zero waits until it cannot load another
-     * round; below zero never does. This, `refuelBelow` or `rechargeBelow`
-     * sends it, and the pad fills it with everything it has room for.
+     * come aboard a friend's fighter bay and rearm. Zero waits until it cannot load
+     * another round; below zero never does. This, `refuelBelow` or `rechargeBelow`
+     * sends it, and the bay fills it with everything it has room for.
      */
     readonly rearmBelow: number;
     /**
-     * How whole a fighter is, at or below which it breaks off to land on a
-     * friend's pad and be mended: the lower of its weakest core's integrity and
-     * the share of the mass it set out with that is still sound. The pad lets
+     * How whole a fighter is, at or below which it breaks off to come aboard a
+     * friend's fighter bay and be mended: the lower of its weakest core's integrity and
+     * the share of the mass it set out with that is still sound. The bay lets
      * it go once it is mended and built back whole. Zero never goes.
      */
     readonly repairBelow: number;
     /**
      * The share of its main guns still working at or below which a fighter
-     * breaks off to land on a friend's pad and be mended, however whole it is
+     * breaks off to come aboard a friend's fighter bay and be mended, however whole it is
      * otherwise. Below zero never; one with no main guns never goes for this.
      */
     readonly repairArmed: number;
     /**
      * The share of a full load of fuel a fighter takes on before it leaves a
-     * pad, whatever sends it off but an order: danger or a target in reach. Met
+     * fighter bay, whatever sends it off but an order: danger or a target in reach. Met
      * as well once the carrier has no more to spare and is not anchored to get
      * more. A ship built on a slipway is let go by the same rule. 1 fills it.
      */

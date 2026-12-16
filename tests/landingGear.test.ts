@@ -41,12 +41,12 @@ describe("landing gear", () => {
         expect(coreComplexity(parseBlueprint(JSON.parse(file)))).toBe(coreComplexity(withoutGear(DINKY)));
     });
 
-    it("is off on the stock KKV, which never comes back to a pad", () => {
+    it("is off on the stock KKV, which never comes back aboard", () => {
         const design = compileBlueprint(KKV);
         expect(design.cores.every((core) => design.modules[core]!.spec.landingGear === false)).toBe(true);
     });
 
-    it("lets a fighter short of fuel land on a friend's pad, and without it, it never does", () => {
+    it("lets a fighter short of fuel come aboard a friend's bay, and without it, it never does", () => {
         const landsWithin = (fighter: Blueprint): boolean => {
             const base = compileBlueprint(fighter).doctrine;
             const thirsty = compileBlueprint({ ...fighter, doctrine: { ...base, approach: { ...base.approach, refuelBelow: 0.5 } } });
@@ -59,7 +59,7 @@ describe("landing gear", () => {
             });
             for (let t = 0; t < 90 * 60; t++) {
                 run.step();
-                if (run.ships.parkedOn[run.f]! >= 0) return true;
+                if (run.ships.alive[run.f] === 0) return true;
             }
             return false;
         };
@@ -67,7 +67,7 @@ describe("landing gear", () => {
         expect(landsWithin(withoutGear(DINKY))).toBe(false);
     });
 
-    it("hides the doctrine for coming back to a pad from a fighter that cannot", () => {
+    it("hides the doctrine for coming back aboard from a fighter that cannot", () => {
         const values = { targeting: DEFAULT_DOCTRINE.targeting, approach: { ...DEFAULT_DOCTRINE.approach, refuelBelow: 0.3 } };
         const ship = (lands: boolean): DoctrineContext => ({
             mass: 1000,
@@ -86,7 +86,7 @@ describe("landing gear", () => {
             expect(row.shown?.(values, ship(true)) ?? true).toBe(true);
             expect(row.shown?.(values, ship(false))).toBe(false);
         }
-        // What lets a craft leave the pad it was built on stays.
+        // What lets a craft leave the bay it was built in stays.
         const launch = sectionEntries(SHIP_SECTIONS).find((e) => e.field === "launchFuel")!;
         expect(launch.shown?.(values, ship(false)) ?? true).toBe(true);
     });

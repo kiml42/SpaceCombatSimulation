@@ -4,8 +4,8 @@ import { SCENE_SEED } from "../scenarios/scenes.js";
 import { landings } from "./landingRecord.js";
 
 /**
- * The Crippled Landing scene, every variant as the battle page shows it: when each of its fighters lands on
- * its own carrier's pad, from 0 (east of its carrier) round anticlockwise, or that it has not by `LIMIT`,
+ * The Crippled Landing scene, every variant as the battle page shows it: when each of its fighters comes aboard
+ * its own carrier's bay, from 0 (east of its carrier) round anticlockwise, or that it has not by `LIMIT`,
  * and how many bumps and crashes there were. Recorded in `__snapshots__` as the goldens are, describing what
  * happens rather than judging it, so a change either way shows. After a deliberate change, re-record with
  * `pnpm exec vitest run tests/crippledLanding.test.ts -u` and read the diff. Open the scene to see one go.
@@ -31,7 +31,7 @@ describe("Crippled Landing", () => {
         (name, crippling) => {
             const run = crippledLanding(SCENE_SEED, crippling);
 
-            // As crippled, before a pad mends it.
+            // As crippled, before a bay mends it.
             const turn = TURNS[name];
             const layout = (run.ships as unknown as { layoutOf(i: number): { maxTorque(sense: number): number } }).layoutOf(
                 run.fighters[0]!,
@@ -43,10 +43,7 @@ describe("Crippled Landing", () => {
                 expect(Math.min(...turns) / Math.max(...turns)).toBeLessThan(0.5);
             }
 
-            // On its pad, or stowed in its bay.
-            const home = (k: number): boolean =>
-                run.ships.parkedCarrier(run.fighters[k]!) === run.carriers[k] ||
-                run.ships.stowedAboard[run.fighters[k]!] === run.carriers[k];
+            const home = (k: number): boolean => run.ships.stowedAboard[run.fighters[k]!] === run.carriers[k];
             expect(landings(run, run.fighters, home, LIMIT)).toMatchSnapshot();
         },
         300_000,

@@ -25,9 +25,8 @@ export const PREREQUISITES: Readonly<Record<ShipModuleKind, readonly (readonly S
     warhead: [["tank"], ["structure"]],
     claw: [["structure"], ["port"]],
     port: [["structure"]],
-    pad: [["structure"], ["hold"], ["generator", "battery"]],
-    slipway: [["pad"], ["structure"]],
-    fighterBay: [["pad"], ["structure"]],
+    slipway: [["fighterBay"], ["structure"]],
+    fighterBay: [["structure"], ["hold"], ["generator", "battery"]],
 };
 
 /** What a new skirmish starts the player with, unless they choose otherwise. */
@@ -53,7 +52,6 @@ export const KIND_NAMES: Readonly<Record<ShipModuleKind, string>> = {
     warhead: "Warhead",
     claw: "Claw",
     port: "Port",
-    pad: "Pad",
     slipway: "Slipway",
     fighterBay: "Fighter bay",
 };

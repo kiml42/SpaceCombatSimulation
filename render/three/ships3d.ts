@@ -83,7 +83,7 @@ export interface DeckBox {
  * hull's middle below it, where thin modules and their guns are; the weapons
  * layer's above, where fighters fly and turrets fire; and between them, a thick
  * module's middle and its guns', which meet both. The plane is the thin hull's
- * top and the deck's, which a pad's top is.
+ * top and the deck's.
  */
 const THIN = DECK_HEIGHT;
 export const HULL_HEIGHT = -THIN / 2;
@@ -855,14 +855,13 @@ function halfDepthOf(design: ShipDesign): number {
 
 /**
  * How high a ship's middle is: a capital ship's at the plane between the
- * layers; a fighter's in the weapons layer flying, sitting on a pad's top when
- * landed, and lowered from one to the other.
+ * layers; a fighter's in the weapons layer, lower while it rides another body.
  */
 export function liftOf(ship: ShipView): number {
     const design = ship.currentStructure;
     if (!design.fighter) return 0;
     const landed = DECK_TOP + halfDepthOf(design);
-    const up = (fighterHeight(ship.riding, ship.lowered) - LANDED_SHADOW_M) / (FIGHTER_SHADOW_M - LANDED_SHADOW_M);
+    const up = (fighterHeight(ship.riding) - LANDED_SHADOW_M) / (FIGHTER_SHADOW_M - LANDED_SHADOW_M);
     return landed + Math.max(0, Math.min(1, up)) * (FIGHTER_HEIGHT - landed);
 }
 

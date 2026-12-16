@@ -26,7 +26,7 @@ import { hooked } from "../../scenarios/hooked.js";
 import { salvageRun } from "../../scenarios/salvage.js";
 import { catamaranRefits, mending, refitting } from "../../scenarios/mending.js";
 import { scavenge } from "../../scenarios/scavenge.js";
-import { factory, padRebuild } from "../../scenarios/carrier.js";
+import { factory, bayRebuild } from "../../scenarios/carrier.js";
 import { shipyard } from "../../scenarios/shipyard.js";
 import { rearm } from "../../scenarios/rearm.js";
 import { beamCarrier } from "../../scenarios/beamCarrier.js";
@@ -572,8 +572,8 @@ export function scavengeScenario(seed = 20261008): ScenarioRun {
     };
 }
 
-export function padRebuildScenario(seed = 20261013): ScenarioRun {
-    const run = padRebuild(seed);
+export function bayRebuildScenario(seed = 20261013): ScenarioRun {
+    const run = bayRebuild(seed);
     return {
         step: () => run.step(),
         checksum: () =>
@@ -720,7 +720,7 @@ export const SCENARIOS = {
     catamaranRefits: { steps: 30_000, build: () => catamaranRefitsScenario() },
     // Long enough for both scavengers to drink their fill, one from three wrecks.
     scavenge: { steps: 18_000, build: () => scavengeScenario() },
-    padRebuild: { steps: 4_800, build: () => padRebuildScenario() },
+    bayRebuild: { steps: 4_800, build: () => bayRebuildScenario() },
     // Long enough for the first fighter to be laid down, built, filled and let go.
     factory: { steps: 6_000, build: () => factoryScenario() },
     // Long enough for the Scavenger to be built, fitted out, filled and let go.

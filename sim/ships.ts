@@ -1,8 +1,7 @@
 import { Debris } from "./debris.js";
 import { Bodies, type BodyId } from "./bodies.js";
-import { aboardPose, padHolds, radiusOf, sameOrigin, slipwayHolds, type DesignTurret, type ShipDesign } from "./blueprint.js";
+import { bayHolds, radiusOf, sameOrigin, slipwayHolds, type DesignTurret, type ShipDesign } from "./blueprint.js";
 import { FULLY_READY, readied, type Ready } from "./readying.js";
-import { billOf } from "./bill.js";
 import { components, joints } from "./connectivity.js";
 import { BOTH_LAYERS, HULL_LAYER, Hulls, OWN_LAYERS, WEAPONS_LAYER } from "./hull.js";
 import { Damage, DamageEffect, SHATTER, type Credit, type ImpactLog } from "./damage.js";
@@ -50,7 +49,6 @@ import * as shipForage from "./shipForage.js";
 import * as shipDocking from "./shipDocking.js";
 import * as shipBay from "./shipBay.js";
 import type { Stowed } from "./shipBay.js";
-import { holdOnPads } from "./padField.js";
 import * as shipBuild from "./shipBuild.js";
 import * as shipFlight from "./shipFlight.js";
 import * as shipAim from "./shipAim.js";
@@ -168,15 +166,6 @@ export const CLAW_RETRY = 0.5;
 export const STEERING_THRUST = 0.5;
 
 /** Which turn a module takes to be mended: cores, then engines and weapons, then the rest. */
-/** The fighters a carrier's pads keep, by its launch design's `builds`. */
-interface Brood {
-    /** Each pad's fighters, set out or built, by ship index. */
-    readonly fighters: number[][];
-    /** Walls each pad has put into the next core it lays, kg. */
-    readonly work: Float64Array;
-    /** The tick each pad found something over it with its next core ready to lay, or -1 while nothing is (`padCovered`). */
-    readonly coveredSince: Float64Array;
-}
 
 /** What a builder's slipways are building (`ShipDesign.yards`). */
 interface Yard {
@@ -270,7 +259,7 @@ export interface Order {
      * to drink from it. Its doctrine's to give, never an order's.
      */
     grapple: boolean;
-    /** Settle onto a friend's pad, to be filled from it. Its doctrine's to give, never an order's. */
+    /** Fly in through a friend's fighter bay's door, to be stowed and filled. Its doctrine's to give, never an order's. */
     land: boolean;
     /** Bring its own port onto a friend's, face to face, to be filled through it. Doctrine's, never an order's. */
     dock: boolean;
@@ -296,7 +285,7 @@ export interface Order {
     linger?: number;
     /**
      * Something to fetch or give rather than a target to fight: `dock` takes on
-     * all a friend's pad or port can give it, `scavenge` fills its claw from
+     * all a friend's fighter bay or port can give it, `scavenge` fills its claw from
      * what it grips, and `deliver` gives a friend all it can spare through its
      * port. `target` is the ship, or `NO_TARGET` for its doctrine to choose, one
      * after another until it is full or has nothing left to give. Ends once a
@@ -386,7 +375,7 @@ export function movable(mass: number): number {
     return mass > 0 ? mass : Infinity;
 }
 
-/** A pad's or slipway's lasting name in `design`, for telling it what to keep: its module's key, or its place. */
+/** A fighter bay's or slipway's lasting name in `design`, for telling it what to keep: its module's key, or its place. */
 export function slotKey(design: ShipDesign, module: number): string {
     return design.keys?.[design.modules[module]?.index ?? -1] ?? `#${module}`;
 }
@@ -449,7 +438,7 @@ export class Ships {
     readonly launched: ShipDesign[] = [];
     /** Each ship's hull matched to its launch design (`rebuildFor`). */
     readonly rebuilds: (Rebuild | null)[] = [];
-    /** Shell steps finished this tick, as ship, launch module, the module built from, the one paying and its body if another's, else -1. */
+    /** Shell steps finished this tick, as ship, launch module and the module built from, which pays. */
     readonly grows: number[] = [];
     /**
      * What a module of wreckage being taken apart was whole, by the spec of the
@@ -751,8 +740,6 @@ export class Ships {
      * obeyed, and a ship that has run out of orders is not left idle.
      */
     readonly chosen: number[] = [];
-    /** A fighter's `fightReach` as it landed on a pad, or as the one a pad is building will be. */
-    readonly landedReach: number[] = [];
     /** The ship its doctrine has committed it to ramming, or `NO_TARGET`. Kept until that ship is out of the fight. */
     readonly ramming: number[] = [];
     /** The tick each ship last fired a gun or a beam, or -1. */
@@ -783,9 +770,9 @@ export class Ships {
     readonly overrides: (DoctrineOverride | undefined)[] = [];
     /** Each ship's mounts' doctrines with its override, by mount, for the design they were worked out for. */
     readonly mountDoctrines: ({ design: ShipDesign; byMount: Map<DesignTurret, Targeting> } | null)[] = [];
-    /** How many each pad and slipway is told to keep, by its module's lasting key, over its design's count. */
+    /** How many each fighter bay and slipway is told to keep, by its module's lasting key, over its design's count. */
     readonly keeps: (Readonly<Record<string, number>> | undefined)[] = [];
-    /** What each pad and slipway is told to build, by its module's lasting key, over its design's craft. */
+    /** What each fighter bay and slipway is told to build, by its module's lasting key, over its design's craft. */
     readonly crafts: (Readonly<Record<string, ShipDesign>> | undefined)[] = [];
     /** The carrier each fighter last set out from or landed on, or -1. */
     readonly home: number[] = [];
@@ -817,23 +804,13 @@ export class Ships {
     readonly gripClosing: number[] = [];
     /**
      * Where each ship is flying to this step, world frame, m, NaN for nowhere in particular: the point it
-     * makes for first (`viaX`, `viaY`), such as where a pad's way in starts, and the point it means to end
-     * up at (`destX`, `destY`), such as the pad. For the view only.
+     * makes for first (`viaX`, `viaY`), such as a point out in front of a bay's door, and the point it means
+     * to end up at (`destX`, `destY`), such as the doorway. For the view only.
      */
     readonly viaX: number[] = [];
     readonly viaY: number[] = [];
     readonly destX: number[] = [];
     readonly destY: number[] = [];
-    /** Whether each fighter is held by the field of the pad it is landing on this step (`padField`). */
-    readonly padHeld: number[] = [];
-    /** How far each fighter has been lowered towards a pad, 0 flying to 1 landed: for the view, whose shadow it draws in. */
-    readonly lowered: number[] = [];
-    /** How hard the field holding each fighter is pushing or turning it, as a share of the most its pad can, 0 to 1: for the view, whose pad's lights it brightens. */
-    readonly padPush: number[] = [];
-    /** How far through handing itself over to a pad's field each fighter is, 0 to 1 (`shipFlight.flyOne`). */
-    readonly handoff: number[] = [];
-    /** Scratch for `padField`: how far each fighter is from the middle of the pad it is over and landing on, or `Infinity`. */
-    readonly padReach: number[] = [];
     /** What each ship's heaviest dodge this step is from, or -1; and how far off it wants that, centre to centre, m. */
     readonly dodgingFrom: number[] = [];
     /** How hard each pushes across the line of an enemy gun aimed at it, m/s²; signed (`evade`). */
@@ -894,27 +871,21 @@ export class Ships {
     readonly gripObstacles: number[] = [];
     /** The points along a face looked at as a grip, metres from its first corner. */
     readonly gripAlongs: number[] = [];
-    /** The pad, by module of its ship's design, a fighter is making for to refuel; -1 for none. */
-    readonly landingPad: number[] = [];
+    /** The fighter bay, by module of its ship's design, a fighter is making for; -1 for none. */
+    readonly landingBay: number[] = [];
     /**
-     * The carrier each fighter is parked on, or -1. A parked fighter keeps its
-     * own body, which shots and beams hit, but is pinned to its pad, meets no
-     * other hull, and weighs on the carrier (`park`).
+     * The asteroid each ship is moored to by its claw, or -1. A moored ship
+     * keeps its own body, which shots and beams hit, but is pinned to its rock,
+     * and weighs on it (`shipForage.moor`).
      */
     readonly parkedOn: number[] = [];
-    /** The pad it is parked on, by module of its carrier's launch design. */
-    readonly parkedPad: number[] = [];
-    /** Where its blueprint's origin sits in the pad's frame, and which way it points in it. */
+    /** Where its blueprint's origin sits in its rock's blueprint frame, and which way it points in it. */
     readonly parkedX: number[] = [];
     readonly parkedY: number[] = [];
     readonly parkedAngle: number[] = [];
-    /** Its mass as its carrier last counted it. */
+    /** Its mass as its rock last counted it. */
     readonly parkedMass: number[] = [];
-    /**
-     * For a ship moored to an asteroid by its claw, rather than parked on a pad,
-     * the claw, by module of its own hull; -1 for any other. A moored ship is
-     * parked with no pad (`parkedPad` -1), posed in its rock's blueprint frame.
-     */
+    /** The claw a moored ship grips its rock with, by module of its own hull; -1 for any other. */
     readonly mooredClaw: number[] = [];
     /** Where its claw grips, in the rock's blueprint frame. */
     readonly mooredGripX: number[] = [];
@@ -930,7 +901,7 @@ export class Ships {
     readonly rebasingStranded: number[] = [];
     /** Scratch for two rocks becoming one: each moored ship, and where it grips, world frame, in threes. */
     readonly rebasing: number[] = [];
-    /** Every fighter parked. */
+    /** Every ship moored. */
     readonly parkedShips: number[] = [];
     /** Each ship's fighters stowed in its fighter bays (`shipBay`), or null for none yet. */
     readonly stowed: (Stowed[] | null)[] = [];
@@ -943,9 +914,7 @@ export class Ships {
     /** The carrier, and the bay of its launch design, whose fighter a ship is, or -1: what a bay counts towards what it keeps. */
     readonly bayOrigin: number[] = [];
     readonly bayOriginBay: number[] = [];
-    /** Each carrier's fighters by the pad that keeps them (`ShipDesign.builds`); null for a ship whose pads build none. */
-    readonly broods: (Brood | null)[] = [];
-    /** Whether each fighter is being built on its pad, from its core laid down until it is whole. */
+    /** Whether each ship is being built on its slipway, until it is whole. */
     readonly unfinished: number[] = [];
     /** Each builder's slipways and what they are building; null for a ship with none that builds. */
     readonly yards: (Yard | null)[] = [];
@@ -965,14 +934,6 @@ export class Ships {
     readonly dockPort: number[] = [];
     /** Which of its own ports it means to mate with it; -1 for none. */
     readonly ownPort: number[] = [];
-    /** The way in `wayIn` last chose, world radians, and where it leaves the carrier's circle, world metres. */
-    wayAngle = 0;
-    entryX = 0;
-    entryY = 0;
-    /** The way in to its pad each fighter is taking, in its carrier's frame, and the pad and body it is for; NaN for none. */
-    readonly landingWay: number[] = [];
-    readonly landingWayPad: number[] = [];
-    readonly landingWayBody: number[] = [];
     /**
      * What each ship is covering, which is never what it is fighting: a consort
      * is by definition something it will not shoot at. Chosen on the same
@@ -1272,7 +1233,7 @@ export class Ships {
         steering.fill(0, 0, bodies.count);
         ramming.fill(-1, 0, bodies.count);
         for (let i = 0; i < this.alive.length; i++) {
-            // Flown this step: under control, not inert, and not idling on a pad or a partner.
+            // Flown this step: under control, not inert, and not idling on a partner.
             if (this.alive[i] === 0 || Number.isNaN(this.pilotAx[i]!)) continue;
             const b = bodies.indexOf(this.bodyIds[i]!);
             if (b < 0) continue;
@@ -1601,8 +1562,8 @@ export class Ships {
 
     /**
      * The name painted on each of ship `i`'s cores, in its design's core order,
-     * into `out`; null for one another ship on its hull works, as a carrier's is
-     * to the fighter on its pad.
+     * into `out`; null for one another ship on its hull works, as a builder's is
+     * to the ship on its slipway.
      */
     coreNames(i: number, out: (string | null)[]): void {
         const design = this.designs[i]!;
@@ -1771,7 +1732,6 @@ export class Ships {
         this.clawTried.push(-Infinity);
         this.waitsOnWreck.push(0);
         this.chosen.push(NO_TARGET);
-        this.landedReach.push(0);
         this.ramming.push(NO_TARGET);
         this.firedAt.push(-1);
         this.salvaging.push(NO_TARGET);
@@ -1807,11 +1767,6 @@ export class Ships {
         this.viaY.push(NaN);
         this.destX.push(NaN);
         this.destY.push(NaN);
-        this.padHeld.push(0);
-        this.lowered.push(0);
-        this.padReach.push(Infinity);
-        this.padPush.push(0);
-        this.handoff.push(0);
         this.dodgingFrom.push(-1);
         this.evadePush.push(0);
         this.evadeUntil.push(0);
@@ -1842,7 +1797,7 @@ export class Ships {
         this.routeGoal.push(NO_TARGET);
         this.routeShown.push(0);
         this.gripAt.push(-Infinity);
-        this.landingPad.push(-1);
+        this.landingBay.push(-1);
         this.stowed.push(null);
         this.stowedAboard.push(-1);
         this.successor.push(-1);
@@ -1853,11 +1808,7 @@ export class Ships {
         this.dockSeenAt.push(-Infinity);
         this.dockAx.push(0);
         this.dockAy.push(0);
-        this.landingWay.push(NaN);
-        this.landingWayPad.push(-1);
-        this.landingWayBody.push(-1);
         this.parkedOn.push(-1);
-        this.parkedPad.push(-1);
         this.parkedX.push(0);
         this.parkedY.push(0);
         this.parkedAngle.push(0);
@@ -1867,16 +1818,6 @@ export class Ships {
         this.rockMetAt.push(-Infinity);
         this.mooredGripX.push(0);
         this.mooredGripY.push(0);
-        const builds = design.builds ?? [];
-        this.broods.push(
-            builds.length === 0
-                ? null
-                : {
-                      fighters: builds.map(() => []),
-                      work: new Float64Array(builds.length),
-                      coveredSince: new Float64Array(builds.length).fill(-1),
-                  },
-        );
         this.unfinished.push(0);
         this.yards.push(yardFor(design));
         this.printing.push(0);
@@ -1918,25 +1859,6 @@ export class Ships {
                 this.spawning++;
                 at = this.dockAtPorts(world, i);
                 this.spawning--;
-            }
-            const aboardList = design.aboard ?? [];
-            for (let a = 0; a < aboardList.length; a++) {
-                const aboard = aboardList[a]!;
-                if (at(aboard.pad) < 0) continue;
-                // One its pad did not finish before the battle leaves what it was to be made of
-                // in the carrier's stores, as far as they have room.
-                const spare = ready === null ? Infinity : ready.fighters[a]!;
-                if (spare < 0) {
-                    const bill = billOf(aboard.design);
-                    this.metal.add(bodyIdx, at(aboard.pad), bill.metal);
-                    this.fuel.add(bodyIdx, at(aboard.pad), bill.fuel);
-                    shipBreakup.settleMass(this, world.bodies, bodyIdx);
-                    continue;
-                }
-                const f = this.launchAboard(world, i, spec, at(aboard.pad), aboard.design, { spare, yard: spec.ready?.yard ?? 1 });
-                // The one it sets out with is one of those it keeps.
-                const k = builds.findIndex((build) => build.pad === aboard.pad);
-                if (k >= 0) this.broods[i]!.fighters[k]!.push(f);
             }
             // Only one set out at the start: anything made or let out in the battle brings nothing extra.
             if (spec.madeInBattle !== true) shipBay.setOut(this, world, i, design, at);
@@ -1984,40 +1906,6 @@ export class Ships {
             group.forEach((m, k) => (where[m] = offset + k));
         }
         return (m) => where[m]!;
-    }
-
-    /**
-     * Set a fighter out docked on pad `pad` of ship `i`: lying along the pad, in
-     * the middle of it and moving with it, then taken aboard as one that had
-     * landed there is.
-     */
-    private launchAboard(world: World, i: number, spec: ShipSpec, pad: number, fighter: ShipDesign, ready: Ready): number {
-        const bodies = world.bodies;
-        const b = bodies.indexOf(this.bodyIds[i]!);
-        const pose = aboardPose(this.designs[i]!, { pad, design: fighter });
-        const angle = bodies.angle[b]!;
-        const c = cos(angle);
-        const s = sin(angle);
-        const x = bodies.x[b]! + pose.x * c - pose.y * s;
-        const y = bodies.y[b]! + pose.x * s + pose.y * c;
-        const heading = angle + pose.angle;
-        const spin = bodies.angularVel[b]!;
-        const f = this.spawn(world, {
-            design: fighter,
-            x,
-            y,
-            angle: heading,
-            vx: bodies.vx[b]! - spin * (y - bodies.y[b]!),
-            vy: bodies.vy[b]! + spin * (x - bodies.x[b]!),
-            angularVel: spin,
-            team: spec.team ?? 0,
-            ...(spec.invulnerable === true ? { invulnerable: true } : {}),
-            ready,
-        });
-        this.landedReach[f] = shipSupply.fightReach(this, f);
-        shipDocking.park(this, bodies, i, f, pad);
-        this.home[f] = i;
-        return f;
     }
 
     /**
@@ -2156,7 +2044,7 @@ export class Ships {
         }
         const source = this.salvaging[i]!;
         if (given === undefined && source !== NO_TARGET && this.alive[source] === 1) {
-            const kind = this.delivering[i] === 1 ? "deliver" : this.landingPad[i]! >= 0 || this.dockPort[i]! >= 0 ? "dock" : "scavenge";
+            const kind = this.delivering[i] === 1 ? "deliver" : this.landingBay[i]! >= 0 || this.dockPort[i]! >= 0 ? "dock" : "scavenge";
             return { kind, target: source };
         }
         if (given === undefined && this.withdrawing[i] === 1) {
@@ -2232,7 +2120,7 @@ export class Ships {
     }
 
     /**
-     * Tell the pad or slipway of ship `i` with lasting key `slot` (`slotKey`) how
+     * Tell the fighter bay or slipway of ship `i` with lasting key `slot` (`slotKey`) how
      * many of what it builds to keep in the fight, or with `null` go back to its
      * design's count.
      */
@@ -2244,7 +2132,7 @@ export class Ships {
         this.keeps[i] = Object.keys(next).length === 0 ? undefined : next;
     }
 
-    /** How many ship `i`'s pad or slipway `module`, of the design it was launched as, keeps: told, or its design's `keep`. */
+    /** How many ship `i`'s fighter bay or slipway `module`, of the design it was launched as, keeps: told, or its design's `keep`. */
     keepFor(i: number, module: number, keep: number): number {
         const told = this.keeps[i];
         if (told === undefined) return keep;
@@ -2252,23 +2140,23 @@ export class Ships {
     }
 
     /**
-     * Tell the pad or slipway of ship `i` with lasting key `slot` to build
+     * Tell the fighter bay or slipway of ship `i` with lasting key `slot` to build
      * `craft` from now on, or with `null` its design's craft. False, and nothing
-     * changed, for no such slot or a craft it could not build: a pad builds a
-     * fighter that fits on it, a slipway a ship no wider than it is.
+     * changed, for no such slot or a craft it could not build: a bay builds a
+     * fighter it holds, a slipway a ship no wider than it is.
      */
     setCraft(i: number, slot: string, craft: ShipDesign | null): boolean {
         const launched = this.launched[i];
         if (this.alive[i] !== 1 || launched === undefined) return false;
-        const pad = launched.builds?.find((order) => slotKey(launched, order.pad) === slot);
+        const bay = launched.bays?.find((order) => slotKey(launched, order.bay) === slot);
         const yard = launched.yards?.find((order) => slotKey(launched, order.slipway) === slot);
-        if (pad === undefined && yard === undefined) return false;
+        if (bay === undefined && yard === undefined) return false;
         if (craft !== null) {
-            const at = launched.modules[pad?.pad ?? yard!.slipway]!.spec;
+            const at = launched.modules[bay?.bay ?? yard!.slipway]!.spec;
             const fits =
-                pad !== undefined
-                    ? craft.fighter && padHolds(craft, at)
-                    : !craft.fighter && (craft.aboard?.length ?? 0) === 0 && slipwayHolds(craft, at);
+                bay !== undefined
+                    ? craft.fighter && bayHolds(craft, at) > 0
+                    : !craft.fighter && !(craft.bays ?? []).some((b) => b.docked > 0) && slipwayHolds(craft, at);
             if (!fits) return false;
         }
         const next: Record<string, ShipDesign> = { ...this.crafts[i] };
@@ -2278,19 +2166,19 @@ export class Ships {
         return true;
     }
 
-    /** What ship `i`'s pad or slipway `module`, of the design it was launched as, builds: told, or its design's. */
+    /** What ship `i`'s fighter bay or slipway `module`, of the design it was launched as, builds: told, or its design's. */
     craftFor(i: number, module: number, craft: ShipDesign): ShipDesign {
         const told = this.crafts[i];
         if (told === undefined) return craft;
         return told[slotKey(this.launched[i]!, module)] ?? craft;
     }
 
-    /** What ship `i`'s pads and slipways have been told to build, by `slotKey`. */
+    /** What ship `i`'s fighter bays and slipways have been told to build, by `slotKey`. */
     craftsOf(i: number): Readonly<Record<string, ShipDesign>> | undefined {
         return this.crafts[i];
     }
 
-    /** What ship `i`'s pads and slipways have been told to keep, by `slotKey`. */
+    /** What ship `i`'s fighter bays and slipways have been told to keep, by `slotKey`. */
     keepsOf(i: number): Readonly<Record<string, number>> | undefined {
         return this.keeps[i];
     }
@@ -2436,12 +2324,8 @@ export class Ships {
             const design = b < 0 ? null : this.hullDesign[b];
             if (design !== null && design !== undefined) this.ride(bodies, b, design);
         }
-        // And the fighters on the carriers, the carriers wherever they are.
-        // Moored hulls first, since a fighter may be parked on one.
-        for (let k = 0; k < this.parkedShips.length; k++)
-            if (this.mooredClaw[this.parkedShips[k]!]! >= 0) shipDocking.pin(this, bodies, this.parkedShips[k]!);
-        for (let k = 0; k < this.parkedShips.length; k++)
-            if (this.mooredClaw[this.parkedShips[k]!]! < 0) shipDocking.pin(this, bodies, this.parkedShips[k]!);
+        // And the moored hulls on their rocks, the rocks wherever they are.
+        for (let k = 0; k < this.parkedShips.length; k++) shipDocking.pin(this, bodies, this.parkedShips[k]!);
         for (let i = 0; i < this.alive.length; i++) {
             if (this.alive[i] === 0) continue;
             bodies.applyLocalWrench(
@@ -2451,8 +2335,6 @@ export class Ships {
                 this.demandTorque[i]! + this.recoil[i]! + this.leakTorque[i]!,
             );
         }
-        // Pads' fields on the fighters landing on them, and back on their carriers.
-        holdOnPads(this, bodies, world.dt);
     }
 
     /**
@@ -2561,13 +2443,6 @@ export class Ships {
             shipForage.forage(this, world, bodies, i);
             shipAim.decideTurrets(this, world, bodies, i);
             shipFlight.flyOne(this, dt, bodies, i, grid, world.rng);
-            const easing = 1 - this.handoff[i]!;
-            if (easing < 1) {
-                for (let t = 0; t < this.throttles[i]!.length; t++) this.throttles[i]![t] = this.throttles[i]![t]! * easing;
-                this.demandFx[i] = this.demandFx[i]! * easing;
-                this.demandFy[i] = this.demandFy[i]! * easing;
-                this.demandTorque[i] = this.demandTorque[i]! * easing;
-            }
             shipDecide.commitOne(this, bodies, i);
             shipAim.trainOne(this, bodies, i);
             shipFire.reloadOne(this, dt, bodies, i);
@@ -2844,16 +2719,15 @@ export class Ships {
         shipBreakup.settleShedOf(this, b);
     }
 
-    /** Whether body `b` is a fighter parked on a pad. */
+    /** Whether body `b` is a ship moored to a rock. */
     isParkedBody(b: number): boolean {
         const ship = this.shipByBody[b];
         return ship !== undefined && ship >= 0 && this.parkedOn[ship]! >= 0;
     }
 
     /**
-     * The body that moves for body `b`, parked on a pad or moored to a rock:
-     * its carrier's, or what that is parked or moored on in turn. -1 for one
-     * not parked.
+     * The body that moves for body `b`, moored to a rock: the rock's, or what
+     * that is moored on in turn. -1 for one not moored.
      */
     carrierOf(b: number): number {
         if (this.bodyStore === null) return -1;
@@ -2867,36 +2741,27 @@ export class Ships {
         return root;
     }
 
-    /** Whether bodies `b` and `j` can meet: never a fighter parked on a pad and its carrier, nor two parked on one. */
+    /** Whether bodies `b` and `j` can meet: never a ship moored to a rock and the rock, nor two moored on one. */
     meets(b: number, j: number): boolean {
         const cb = this.carrierOf(b);
         const cj = this.carrierOf(j);
         return cb !== j && cj !== b && (cb < 0 || cb !== cj);
     }
 
-    /** Whether ship `i` is parked on a pad. */
+    /** Whether ship `i` is moored to a rock. */
     isParked(i: number): boolean {
         return this.parkedOn[i]! >= 0;
     }
 
-    /** The ship whose pad ship `i` is parked on, or -1. */
+    /** The rock ship `i` is moored to, or -1. */
     parkedCarrier(i: number): number {
         return this.parkedOn[i]!;
     }
 
-    /** The body of the carrier ship `f` is parked on, or -1. */
+    /** The body of the rock ship `f` is moored to, or -1. */
     carrierBodyOf(bodies: Bodies, f: number): number {
         const c = this.parkedOn[f]!;
         return c < 0 || this.alive[c] === 0 ? -1 : bodies.indexOf(this.bodyIds[c]!);
-    }
-
-    /** The pad ship `f` is parked on, by module of its carrier's hull: -1 for one not parked, or whose pad has gone. */
-    parkedPadOf(bodies: Bodies, f: number): number {
-        const cb = this.carrierBodyOf(bodies, f);
-        if (cb < 0) return -1;
-        const c = this.parkedOn[f]!;
-        const pad = shipRebuild.rebuildFor(this, c, this.designs[c]!).at[this.parkedPad[f]!]!;
-        return pad >= 0 && this.ownsAt(c, cb, pad) ? pad : -1;
     }
 
     isMoored(i: number): boolean {
@@ -2904,7 +2769,7 @@ export class Ships {
     }
 
     land(world: World): number {
-        return shipDocking.land(this, world) + shipBay.stow(this, world);
+        return shipBay.stow(this, world);
     }
 
     refit(world: World, i: number, to: ShipDesign): string | null {
@@ -2931,12 +2796,12 @@ export class Ships {
         return shipBuild.canBuildArmed(this, i) || (this.hasControl(i) && shipBay.holdsArmed(this, i)) || shipBay.canBuildArmed(this, i);
     }
 
-    /** The tick ship `i` last put work into a fighter it is building on a pad; -1 for never. */
+    /** The tick ship `i` last put work into a fighter or ship it is building; -1 for never. */
     lastBuilt(i: number): number {
         return this.builtAt[i] ?? -1;
     }
 
-    /** Whether ship `i` is a fighter still being built on its pad, or a ship on its slipway. */
+    /** Whether ship `i` is a ship still being built on its slipway. */
     isUnfinished(i: number): boolean {
         return this.unfinished[i] === 1;
     }
@@ -2978,8 +2843,8 @@ export class Ships {
         }
     }
 
-    /** Whether ship `i` is parked on a pad, or is held by a slipway of body `b` building it. */
-    onPad(i: number, b: number): boolean {
+    /** Whether ship `i` is moored to a rock, or is held by a slipway of body `b` building it. */
+    heldStill(i: number, b: number): boolean {
         return this.parkedOn[i]! >= 0 || this.onSlipway(i, b);
     }
 

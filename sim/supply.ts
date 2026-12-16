@@ -5,11 +5,11 @@ import type { Store } from "./store.js";
  * round (DESIGN.md §7, "What a ship spends on first").
  *
  * Every part has a priority (`partPriority`). What a part draws for its work —
- * an engine's fuel, a gun's rounds, a pad's fighter — and mending it are both
+ * an engine's fuel, a gun's rounds, a bay's fighter — and mending it are both
  * claimed at that priority. A higher priority is served in full before a lower
  * one gets any; claims of one priority split what is left in proportion to
  * what each still wants. What a claim asks for is what it wants in all — a
- * fighter on a pad the room it has, a robot bay the metal for the robots it is
+ * fighter in a bay the room it has, a robot bay the metal for the robots it is
  * short of — not just this step's draw, so a lower priority waits until a
  * higher one is done rather than merely slowed.
  *
@@ -21,7 +21,7 @@ import type { Store } from "./store.js";
 export const enum Claim {
     Thrust = 0,
     Fire = 1,
-    Pads = 2,
+    Bays = 2,
     Ports = 3,
     Robots = 4,
     Slipway = 5,

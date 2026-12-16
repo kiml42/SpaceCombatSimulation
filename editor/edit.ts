@@ -16,11 +16,11 @@ import {
     placementAt,
     pushNeighbours,
     radiansToDegrees,
-    padFighterNames,
+    craftNames,
     readsCraftAngle,
     readsDocked,
     stowWithin,
-    renamePadFighter,
+    renameCraft,
     slipwayProblem,
     type Assembly,
     type AssemblyInstance,
@@ -164,9 +164,9 @@ export function updatePlacement(blueprint: Blueprint, path: ModulePath, change: 
 }
 
 /**
- * Set the craft a pad or slipway builds, or clear it with null, which clears
- * whether it sets out docked, how many it keeps, whether it builds only
- * anchored and which way a slipway lays it out too. A pad or fighter bay given its first fighter sets out with one docked, and a
+ * Set the craft a fighter bay or slipway builds, or clear it with null, which clears
+ * how many set out stowed, how many it keeps, whether it builds only
+ * anchored and which way a slipway lays it out too. A fighter bay given its first fighter sets out with one stowed, and a
  * slipway is turned to lay its ship out a way it fits (`berthed`). The craft
  * is copied into the hangar unless it is the ship itself, what it builds with
  * it; the hangar is flat, and loses whatever nothing names any more.
@@ -179,13 +179,7 @@ export function dockFighter(blueprint: Blueprint, path: ModulePath, fighter: Blu
         const pointed = {
             ...rest,
             craft: fighter.name,
-            ...(!readsDocked(rest.kind)
-                ? {}
-                : was === undefined
-                  ? { docked: rest.kind === "fighterBay" ? 1 : true }
-                  : docked === undefined
-                    ? {}
-                    : { docked }),
+            ...(!readsDocked(rest.kind) ? {} : was === undefined ? { docked: 1 } : docked === undefined ? {} : { docked }),
             ...(keep === undefined ? {} : { keep }),
             ...(craftAngle === undefined ? {} : { craftAngle }),
             ...(buildAnchored === undefined ? {} : { buildAnchored }),
@@ -204,7 +198,7 @@ export function dockFighter(blueprint: Blueprint, path: ModulePath, fighter: Blu
     const named = new Set<string>();
     const queue: Blueprint[] = [next];
     while (queue.length > 0) {
-        for (const name of padFighterNames(queue.pop()!)) {
+        for (const name of craftNames(queue.pop()!)) {
             if (named.has(name)) continue;
             named.add(name);
             if (hangar[name] !== undefined) queue.push(hangar[name]);
@@ -256,11 +250,11 @@ export function renameShip(blueprint: Blueprint, name: string): Blueprint {
     const renamed = { ...blueprint, name };
     // A hangar's design of either name makes what the name meant ambiguous, so it is left as it was.
     if (name === was || blueprint.hangar?.[name] !== undefined || blueprint.hangar?.[was] !== undefined) return renamed;
-    const out = renamePadFighter(renamed, was, name);
+    const out = renameCraft(renamed, was, name);
     if (out.hangar === undefined) return out;
     return {
         ...out,
-        hangar: Object.fromEntries(Object.entries(out.hangar).map(([k, design]) => [k, renamePadFighter(design, was, name)])),
+        hangar: Object.fromEntries(Object.entries(out.hangar).map(([k, design]) => [k, renameCraft(design, was, name)])),
     };
 }
 
@@ -372,7 +366,7 @@ export function neatSides(spec: ModuleSpec): ModuleSpec {
 }
 
 /** Kinds sized for the craft they take, not the ship they are on. */
-const SIZED_FOR_CRAFT: ReadonlySet<ModuleSpec["kind"]> = new Set(["pad", "port", "slipway", "fighterBay"]);
+const SIZED_FOR_CRAFT: ReadonlySet<ModuleSpec["kind"]> = new Set(["port", "slipway", "fighterBay"]);
 
 /**
  * How many times its usual length and width a module added to a ship of these

@@ -914,7 +914,7 @@ export function findContacts(bodies: Bodies, hulls: HullDesigns, out: Contacts, 
         const layersA = solidLayers[a]!;
         const layersB = solidLayers[b]!;
         if ((reachOf(layersA) & reachOf(layersB)) === 0) continue;
-        // A fighter parked on a pad never meets its carrier, nor what else is parked on it.
+        // A ship moored to a rock never meets it, nor what else is moored on it.
         const carrierA = solidCarriers[a]!;
         const carrierB = solidCarriers[b]!;
         if (carrierA === j || carrierB === i || (carrierA >= 0 && carrierA === carrierB)) continue;
@@ -1204,7 +1204,7 @@ export function moduleOverlapsHull(
  */
 export function resolveContacts(bodies: Bodies, contacts: Contacts, hulls?: HullDesigns, dt = 0): void {
     for (let k = 0; k < contacts.count; k++) {
-        // A fighter parked on a pad cannot move, so its carrier moves for it.
+        // A ship moored to a rock cannot move, so the rock moves for it.
         const parkedA = hulls?.carrierOf?.(contacts.a[k]!) ?? -1;
         const parkedB = hulls?.carrierOf?.(contacts.b[k]!) ?? -1;
         const a = parkedA >= 0 ? parkedA : contacts.a[k]!;

@@ -1,5 +1,5 @@
 {
-  "formatVersion": 5,
+  "formatVersion": 6,
   "name": "Replicator",
   "category": "Stock",
   "notes": "A mining ship that builds copies of itself. Two claws on the bow take hold of rock, robots strip it into the holds, and the slipway astern lays a copy of the whole ship out side first, beam leading, since the ship is far broader than it is long.",
@@ -19,9 +19,9 @@
   },
   "hangar": {
     "Dinky Raider": {
-      "formatVersion": 5,
+      "formatVersion": 6,
       "name": "Dinky Raider",
-      "notes": "A Dinky that leaves its pad for an enemy ten times its reach away rather than four, and goes after it rather than staying by its carrier: a Replicator is moored to a rock and goes nowhere, so its fighters have to go to the fight. It never rams, and goes back to be mended once its gun is out: its carrier's pad is always there to mend it. With nothing better to do it stays by a Replicator, the only friend big enough for it to cover.",
+      "notes": "A Dinky that leaves its bay for an enemy ten times its reach away rather than four, and goes after it rather than staying by its carrier: a Replicator is moored to a rock and goes nowhere, so its fighters have to go to the fight. It never rams, and goes back to be mended once its gun is out: its carrier's bay is always there to mend it. With nothing better to do it stays by a Replicator, the only friend big enough for it to cover.",
       "fighter": true,
       "doctrine": {
         "targeting": {
@@ -195,15 +195,31 @@
         },
         {
           "id": 9,
-          "kind": "pad",
-          "x": -1.5373172259999999,
+          "kind": "fighterBay",
+          "x": -0.385,
           "y": 17,
-          "angle": -180,
-          "length": 8.674634452,
-          "width": 7,
+          "angle": 90,
+          "length": 7,
+          "width": 3.17,
           "craft": "Dinky Raider",
           "keep": 1,
           "priority": 2
+        },
+        {
+          "id": 28,
+          "kind": "hold",
+          "x": -3.922317226,
+          "y": 17,
+          "length": 3.904634452,
+          "width": 7
+        },
+        {
+          "id": 29,
+          "kind": "hold",
+          "x": 2,
+          "y": 17,
+          "length": 1.6,
+          "width": 7
         },
         {
           "id": 11,
@@ -264,13 +280,6 @@
           "use": "Landing Engine",
           "x": 2.500000001,
           "y": 11.696097096999999
-        },
-        {
-          "id": 23,
-          "use": "engine",
-          "x": -0.37463445200000045,
-          "y": 20.5,
-          "angle": -90
         },
         {
           "id": 24,

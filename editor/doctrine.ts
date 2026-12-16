@@ -326,25 +326,25 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "rearmBelow",
         label: "rearms below",
-        hint: "The share of a full load of metal at or below which a fighter breaks off to land on a friend’s pad and rearm, taking on fuel and charge as well. 0 waits until it cannot load another round; below 0 never does",
+        hint: "The share of a full load of metal at or below which a fighter breaks off to come aboard a friend’s fighter bay and rearm, taking on fuel and charge as well. 0 waits until it cannot load another round; below 0 never does",
         step: 0.05,
     },
     {
         field: "repairBelow",
         label: "repairs below",
-        hint: "How whole a fighter is at or below which it breaks off to land on a friend’s pad and be mended: the lower of its weakest core and the share of the mass it set out with still sound. The pad lets it go once it is whole. 0 never goes",
+        hint: "How whole a fighter is at or below which it breaks off to come aboard a friend’s fighter bay and be mended: the lower of its weakest core and the share of the mass it set out with still sound. The bay lets it go once it is whole. 0 never goes",
         step: 0.05,
     },
     {
         field: "repairArmed",
         label: "repairs disarmed",
-        hint: "The share of its main guns still working at or below which a fighter breaks off to land on a friend’s pad and be mended, however whole it is otherwise. 0 goes once none works; below 0 never",
+        hint: "The share of its main guns still working at or below which a fighter breaks off to come aboard a friend’s fighter bay and be mended, however whole it is otherwise. 0 goes once none works; below 0 never",
         step: 0.1,
     },
     {
         field: "launchFuel",
         label: "leaves with fuel",
-        hint: "The share of a full load of fuel a fighter takes on before it leaves a pad, for danger or a target, or as much as the carrier can spare. An order sends it at once. A ship built on a slipway is let go by the same rule. 1 fills it",
+        hint: "The share of a full load of fuel a fighter takes on before it leaves a fighter bay, for danger or a target, or as much as the carrier can spare. An order sends it at once. A ship built on a slipway is let go by the same rule. 1 fills it",
         step: 0.05,
     },
     {
@@ -392,31 +392,31 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "refuelBelow",
         label: "refuels below",
-        hint: "The share of a full load of fuel at or below which it goes to a friend to be refuelled: a fighter to a pad it fits on, anything else with a port to a port, a ship with a claw too, which docks only this low and otherwise scavenges. 0 never goes",
+        hint: "The share of a full load of fuel at or below which it goes to a friend to be refuelled: a fighter to a fighter bay that holds it, anything else with a port to a port, a ship with a claw too, which docks only this low and otherwise scavenges. 0 never goes",
         step: 0.05,
     },
     {
         field: "rechargeBelow",
         label: "recharges below",
-        hint: "The share of its batteries at or below which a fighter goes to a friend’s pad to recharge. 0 never goes",
+        hint: "The share of its batteries at or below which a fighter goes to a friend’s fighter bay to recharge. 0 never goes",
         step: 0.05,
     },
     {
         field: "fuelReserve",
         label: "keeps fuel",
-        hint: "The share of a full load of fuel it keeps for its own engines and weapons: its robots, slipways and pads take it no lower, and it gives none of it to a friend",
+        hint: "The share of a full load of fuel it keeps for its own engines and weapons: its robots, slipways and fighter bays take it no lower, and it gives none of it to a friend",
         step: 0.05,
     },
     {
         field: "metalReserve",
         label: "keeps metal",
-        hint: "The share of a full load of metal it keeps for its own guns: its robots, slipways and pads take it no lower, and it gives none of it to a friend",
+        hint: "The share of a full load of metal it keeps for its own guns: its robots, slipways and fighter bays take it no lower, and it gives none of it to a friend",
         step: 0.05,
     },
     {
         field: "chargeReserve",
         label: "keeps charge",
-        hint: "The share of its batteries it keeps for its own engines and weapons: its robots, slipways and pads take it no lower, and it gives none of it to a friend",
+        hint: "The share of its batteries it keeps for its own engines and weapons: its robots, slipways and fighter bays take it no lower, and it gives none of it to a friend",
         step: 0.05,
     },
     {
@@ -434,7 +434,7 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "sortieRange",
         label: "sorties within",
-        hint: "How near the target a fighter has chosen must be, as a multiple of its reach, before it leaves a pad it has nothing more to take on from. With no target it stays aboard. An order sends it at once",
+        hint: "How near the target a fighter has chosen must be, as a multiple of its reach, before it leaves a fighter bay it has nothing more to take on from. With no target it stays aboard. An order sends it at once",
         step: 0.5,
     },
     {
@@ -534,15 +534,15 @@ export interface DoctrineContext {
     readonly guns: number;
     /** A mount's: how far it fires at the enemy it wants, metres. */
     readonly fireRange?: number | null;
-    /** Whether it can land on a pad: false for a fighter none of whose cores has landing gear. */
+    /** Whether it can come aboard a fighter bay: false for a fighter none of whose cores has landing gear. */
     readonly lands?: boolean;
-    /** Whether it is a fighter, and so lands on pads rather than docking by port. */
+    /** Whether it is a fighter, and so comes aboard fighter bays rather than docking by port. */
     readonly fighter?: boolean;
     /** How many ports, claws and robot bays it has. */
     readonly ports?: number;
     readonly claws?: number;
     readonly robots?: number;
-    /** Whether anything of its takes from its own stores or gives them away: robots, a slipway, a pad or a port. */
+    /** Whether anything of its takes from its own stores or gives them away: robots, a slipway, a fighter bay or a port. */
     readonly gives?: boolean;
 }
 
@@ -579,9 +579,9 @@ const has = (ship: DoctrineContext | null | undefined, test: (ship: DoctrineCont
 const armed = (ship: DoctrineContext): boolean => ship.guns > 0;
 const clawed = (ship: DoctrineContext): boolean => ship.claws !== 0;
 const mines = (ship: DoctrineContext): boolean => ship.claws !== 0 && ship.robots !== 0;
-/** Lands on a pad, as a fighter with landing gear does. */
+/** Comes aboard a fighter bay, as a fighter with landing gear does. */
 const lands = (ship: DoctrineContext): boolean => ship.fighter !== false && ship.lands !== false;
-/** Can be filled by a friend: on a pad as a fighter, or through a port. */
+/** Can be filled by a friend: in a fighter bay as a fighter, or through a port. */
 const docks = (ship: DoctrineContext): boolean => (ship.fighter === true ? ship.lands !== false : ship.ports !== 0);
 
 const metres = (value: number): string => `${Math.round(value).toLocaleString("en-GB")} m`;
@@ -853,13 +853,15 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                             v.approach.rearmBelow < 0
                                 ? "never"
                                 : v.approach.rearmBelow > 0
-                                  ? `below ${Math.round(v.approach.rearmBelow * 100)}% full, on a pad`
-                                  : "once it cannot load a round, on a pad",
+                                  ? `below ${Math.round(v.approach.rearmBelow * 100)}% full, in a fighter bay`
+                                  : "once it cannot load a round, in a fighter bay",
                     }),
                     entry("approach", "repairBelow", {
                         shown: (_v, ship) => has(ship, lands),
                         absolute: (v) =>
-                            v.approach.repairBelow > 0 ? `below ${Math.round(v.approach.repairBelow * 100)}% whole, on a pad` : "never",
+                            v.approach.repairBelow > 0
+                                ? `below ${Math.round(v.approach.repairBelow * 100)}% whole, in a fighter bay`
+                                : "never",
                     }),
                     entry("approach", "repairArmed", {
                         shown: (_v, ship) => has(ship, (s) => lands(s) && armed(s)),
@@ -867,8 +869,8 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                             v.approach.repairArmed < 0
                                 ? "never"
                                 : v.approach.repairArmed > 0
-                                  ? `with ${Math.round(v.approach.repairArmed * 100)}% of its main guns working or fewer, on a pad`
-                                  : "once none of its main guns works, on a pad",
+                                  ? `with ${Math.round(v.approach.repairArmed * 100)}% of its main guns working or fewer, in a fighter bay`
+                                  : "once none of its main guns works, in a fighter bay",
                     }),
                     ...(["launchFuel", "launchMetal", "launchCharge"] as const).map((field) =>
                         entry("approach", field, {
@@ -894,14 +896,14 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                         shown: (_v, ship) => has(ship, docks),
                         absolute: (v) =>
                             v.approach.refuelBelow > 0
-                                ? `below ${Math.round(v.approach.refuelBelow * 100)}% full, at a friend’s pad or port`
+                                ? `below ${Math.round(v.approach.refuelBelow * 100)}% full, at a friend’s fighter bay or port`
                                 : "never",
                     }),
                     entry("approach", "rechargeBelow", {
                         shown: (_v, ship) => has(ship, lands),
                         absolute: (v) =>
                             v.approach.rechargeBelow > 0
-                                ? `below ${Math.round(v.approach.rechargeBelow * 100)}% charged, on a pad`
+                                ? `below ${Math.round(v.approach.rechargeBelow * 100)}% charged, in a fighter bay`
                                 : "never",
                     }),
                     entry("approach", "fuelReserve", { shown: (_v, ship) => has(ship, (s) => s.gives !== false) }),
@@ -926,7 +928,9 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                     entry("approach", "sortieRange", {
                         shown: (_v, ship) => has(ship, (s) => s.fighter !== false),
                         absolute: (v, ship) =>
-                            ship.reach > 0 ? `leaves a pad for a target within ${metres(v.approach.sortieRange * ship.reach)}` : null,
+                            ship.reach > 0
+                                ? `leaves a fighter bay for a target within ${metres(v.approach.sortieRange * ship.reach)}`
+                                : null,
                     }),
                 ],
             },

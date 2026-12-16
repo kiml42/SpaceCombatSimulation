@@ -48,17 +48,12 @@ export function rockHeight(radius: number): number {
 }
 /** How far a flying fighter's shadow falls on the hull below it, metres: further, as it is higher. */
 export const FIGHTER_SHADOW_M = 2;
-/**
- * How far the shadow falls of a fighter on its carrier's pad, being built,
- * mended or filled, metres: just off it, as it sits on the deck. A fighter
- * coming in is lowered to it by its pad's field (`fighterHeight`).
- */
+/** How far the shadow falls of a fighter moored to a rock, metres: just off it, as it sits on the surface. */
 export const LANDED_SHADOW_M = 0.3;
 
-/** How high a fighter's shadow is cast from: landed on a pad, flying, or lowered towards one by its field (`lowered`, 0 to 1). */
-export function fighterHeight(riding: boolean | undefined, lowered: number | undefined): number {
-    if (riding === true) return LANDED_SHADOW_M;
-    return FIGHTER_SHADOW_M + (LANDED_SHADOW_M - FIGHTER_SHADOW_M) * (lowered ?? 0);
+/** How high a fighter's shadow is cast from: moored, or flying. */
+export function fighterHeight(riding: boolean | undefined): number {
+    return riding === true ? LANDED_SHADOW_M : FIGHTER_SHADOW_M;
 }
 
 /**

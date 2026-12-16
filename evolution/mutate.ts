@@ -277,10 +277,8 @@ export const DEFAULT_KINDS: KindWeights = {
     // Worth anything only to a craft that gets close enough to set it off,
     // which a lineage has to find as well.
     warhead: 0.5,
-    // A pad serves other ships, so it pays only in a fleet that carries
-    // fighters, and a port only with another ship's to meet it: a small chance
-    // each, since selection throws out one that does not pay.
-    pad: 0.5,
+    // A port pays only with another ship's to meet it: a small chance, since
+    // selection throws out one that does not pay.
     port: 0.5,
     // Metal is what a gun is worth anything with, past what a core carries.
     hold: 2,
@@ -290,9 +288,9 @@ export const DEFAULT_KINDS: KindWeights = {
     // Mends a ship rather than fighting with it, which a long fight can pay for.
     robotBay: 0.5,
     // A slipway builds only once a fleet points it at a ship, and pays only if
-    // that ship earns its build time back in the battle: as rare as a pad.
+    // that ship earns its build time back in the battle: as rare as a port.
     slipway: 0.5,
-    // A fighter bay is the carrier's way to carry fighters, a pad the light one: as rare.
+    // A fighter bay serves other ships, so it pays only in a fleet that carries fighters: as rare.
     fighterBay: 0.5,
 };
 
@@ -967,7 +965,7 @@ function switches(draft: Draft): SwitchKnob[] {
         // A box with two free faces can lose the corner between them.
         if (canShape(spec.kind) && !isShaped(spec)) out.push({ at: "shape", site });
         if (canThicken(spec)) out.push({ at: "thick", site });
-        // Only a fighter lands on a pad, so only a fighter's core can do without landing gear.
+        // Only a fighter comes aboard a bay, so only a fighter's core can do without landing gear.
         if (readsComputing(spec.kind) && draft.blueprint.fighter === true) out.push({ at: "landingGear", site });
         if (readsMagnetic(spec.kind)) out.push({ at: "magnetic", site });
         if (readsReady(spec.kind)) out.push({ at: "ready", site });
@@ -985,7 +983,7 @@ function switches(draft: Draft): SwitchKnob[] {
         if (readsFuse(spec.kind)) out.push({ at: "solid", site });
         // Which way a slipway lays its ship out: nothing to lay out without one.
         if (readsCraftAngle(spec.kind) && spec.craft !== undefined) out.push({ at: "craftAngle", site });
-        // Whether a pad or slipway builds only while its ship's claw holds something.
+        // Whether a bay or slipway builds only while its ship's claw holds something.
         if (readsCraft(spec.kind) && spec.craft !== undefined) out.push({ at: "buildAnchored", site });
     }
     return out;
@@ -1082,7 +1080,7 @@ function numbers(draft: Draft): NumberKnob[] {
             out.push({ at: "stores", site });
         }
         if (readsRobotsPerBerth(spec.kind)) out.push({ at: "robotsPerBerth", site });
-        // How many of its craft a pad or slipway keeps: nothing to count without one.
+        // How many of its craft a bay or slipway keeps: nothing to count without one.
         if (readsCraft(spec.kind) && spec.craft !== undefined) out.push({ at: "keep", site });
         // How many a fighter bay sets out with stowed.
         if (spec.kind === "fighterBay" && spec.craft !== undefined) out.push({ at: "stowed", site });
@@ -1630,7 +1628,7 @@ function rerank(site: ModuleSite, rng: Rng): string {
     return `${site.where} ${site.spec.kind}: priority ${was} → ${now}`;
 }
 
-/** Have a pad or slipway build only while its ship is anchored, or anywhere. */
+/** Have a bay or slipway build only while its ship is anchored, or anywhere. */
 function anchor(site: ModuleSite): string {
     if (site.spec.buildAnchored === true) delete site.spec.buildAnchored;
     else site.spec.buildAnchored = true;
@@ -1716,7 +1714,7 @@ function rerobot(site: ModuleSite, jitter: Jitter): string | null {
 }
 
 /**
- * Change how many of its fighter a pad keeps: a nudge scaled by the count, of
+ * Change how many of its fighter a bay keeps: a nudge scaled by the count, of
  * at least one either way, and never below none, which is left unsaid.
  */
 function rekeep(site: ModuleSite, jitter: Jitter): string | null {
@@ -3293,7 +3291,7 @@ const REFIT_STEP_ODDS = [1, 1, 0.25, 0.05] as const;
  * Kind weights for a refit of a `was`, each scaled by how far that kind is
  * from it on the tech tree (`TECH_STEPS`): a kind and what it needs, or what
  * needs it, are near, so a gun becomes a turret or a beam far more often than
- * a pad. Further kinds are still reachable, only rarely.
+ * a slipway. Further kinds are still reachable, only rarely.
  */
 export function nearKinds(weights: KindWeights, was: ModuleKind): KindWeights {
     if (!isTech(was)) return weights;

@@ -1,6 +1,6 @@
 import { blueprintFaults, expandWithOrigins, type Blueprint } from "./blueprint.js";
 import type { Fleet, FleetEntry } from "./fleet.js";
-import { padFighterNames, withFleetFighters } from "./fleetHangar.js";
+import { craftNames, withFleetFighters } from "./fleetHangar.js";
 
 /*
  * Best-effort repair of designs the rules no longer accept: a ship saved, or
@@ -58,7 +58,7 @@ export function repairFleet(fleet: Fleet): RepairedFleet {
     const visit = (name: string): void => {
         if (seen.has(name) || designs[name] === undefined) return;
         seen.add(name);
-        for (const craft of padFighterNames(designs[name])) visit(craft);
+        for (const craft of craftNames(designs[name])) visit(craft);
         order.push(name);
     };
     Object.keys(designs).forEach(visit);
