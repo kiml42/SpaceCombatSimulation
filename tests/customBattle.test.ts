@@ -3,7 +3,7 @@ import { compileBlueprint, type Fleet } from "../sim/index.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { DINKY, TANKER } from "../scenarios/blueprints.js";
 import { PICKET } from "../scenarios/tanker.js";
-import { LINE_OF_BATTLE } from "../scenarios/fleets.js";
+import { LINE_OF_BATTLE, REBEL_FLEET } from "../scenarios/fleets.js";
 import {
     battleSetupProblem,
     customBattle,
@@ -60,6 +60,23 @@ describe("a custom battle", () => {
             [1, 1, 1],
         ]);
         expect(tally(battle, 2)).toEqual(battle.start);
+        expect(battle.start.map((side) => side.had)).toEqual([5, 1]);
+    });
+
+    it("counts a ship added as one more it has had, and one lost as one it had", () => {
+        const battle = customBattle(setup);
+        battle.ships.spawn(battle.world, { design: compileBlueprint(DINKY), x: 0, y: 3000, angle: 0, team: 1 });
+        expect(tally(battle, 2)[1]).toMatchObject({ ships: 2, had: 2 });
+        battle.ships.remove(battle.ships.highWater - 1);
+        expect(tally(battle, 2)[1]).toMatchObject({ ships: 1, had: 2 });
+    });
+
+    it("counts the fighters a carrier launches among the ships it has had", () => {
+        const battle = customBattle({ ...setup, fleets: [LINE_OF_BATTLE, REBEL_FLEET], range: 3000 });
+        for (let s = 0; s < 5 * 60; s++) battle.step();
+        const rebels = tally(battle, 2)[1]!;
+        expect(rebels.ships).toBeGreaterThan(battle.start[1]!.ships);
+        expect(rebels.had).toBeGreaterThanOrEqual(rebels.ships);
     });
 });
 
