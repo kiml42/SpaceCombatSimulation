@@ -326,8 +326,9 @@ describe("a hull crossing another in a step", () => {
     });
 
     it("is met where it first touched, and taken back there", () => {
-        // Its nose 3 m into the corvette's side at the step's end, having come 10 m in it.
-        const w = world({ design: corvette, x: 0, y: 0 }, { design: dinky, x: 0.5, y: -8, angle: Math.PI / 2, vy: 600 });
+        // Its nose 3 m into the corvette's side at the step's end, having come 10 m in it: square
+        // on to an engine's flank, clear of its corner, which the Dinky's rounded gun cap would meet first.
+        const w = world({ design: corvette, x: 0, y: 0 }, { design: dinky, x: 1, y: -8, angle: Math.PI / 2, vy: 600 });
         findContacts(w.bodies, w.hulls, w.contacts, DT);
         expect(w.contacts.count).toBe(1);
         // The normal runs from the corvette towards where the Dinky came from.
@@ -521,28 +522,34 @@ describe("a hull mount's barrels and lenses", () => {
         expect(meets(gun, mid, 0)).toBe(false);
     });
 
-    it("meets a pillbox's block rounded at the front, and not the corners it rounds off", () => {
+    it("meets a pillbox's cap out of its block's face, as block, and the block all there", () => {
         const pillbox = mount("hullGun", 1, 0.5);
         const g = hullMountGeometry(pillbox.modules[0]!.spec);
-        expect(g.nose).toBeGreaterThan(0);
-        expect(meets(pillbox, g.pivot - 0.1, 1.9)).toBe(false);
-        expect(meets(mount("hullGun", 1), g.pivot - 0.1, 1.9)).toBe(true);
-        // Its rounded front is block, not barrel.
-        const w = world({ design: pillbox, x: 0, y: 0 }, { design: plate, x: g.pivot - 0.2, y: 0.3 });
+        expect(g.cap).toBeGreaterThan(0);
+        // Beside the barrel, inside the cap: met, and as block rather than barrel.
+        const x = g.pivot + g.cap * 0.3;
+        const y = 1.6;
+        expect(y).toBeGreaterThan(g.outletWidth / 2 + 0.1);
+        const w = world({ design: pillbox, x: 0, y: 0 }, { design: plate, x, y });
         findContacts(w.bodies, w.hulls, w.contacts);
         expect(w.contacts.count).toBe(1);
         expect(w.contacts.outlet[0]).toBe(0);
+        // The same place beside a fixed gun's barrel is open.
+        expect(meets(mount("hullGun", 1), x, y)).toBe(false);
+        // Its block keeps its corners.
+        expect(meets(pillbox, g.pivot - 0.1, 1.9)).toBe(true);
     });
 
-    it("meets a platform's disc out of the block's face, beside its barrel", () => {
+    it("meets a platform out ahead of the block, beside its barrel", () => {
         const platform = mount("hullGun", 1, Math.PI);
         const g = hullMountGeometry(platform.modules[0]!.spec);
         expect(g.platform).toBeGreaterThan(0);
-        const x = g.pivot + g.platform * 0.2;
-        const y = g.platform * 0.9;
-        expect(y).toBeGreaterThan(g.outletWidth / 2);
-        expect(meets(platform, x, y, 0)).toBe(true);
-        expect(meets(mount("hullGun", 1, 0.5), x, y, 0)).toBe(false);
+        // At the platform's side, between the block and its turret.
+        const x = g.pivot + g.standoff * 0.5;
+        expect(meets(platform, x, 1.9, 0)).toBe(true);
+        expect(meets(platform, x, 2.3, 0)).toBe(false);
+        // And round its front, beside the barrel.
+        expect(meets(platform, g.trains + g.platform * 0.5, g.platform * 0.7, 0)).toBe(true);
     });
 
     it("meets a beam's lens on its disc and stalk, and not beside them", () => {

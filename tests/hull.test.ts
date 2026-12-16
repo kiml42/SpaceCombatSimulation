@@ -269,13 +269,12 @@ describe("a hull mount", () => {
         expect(met(twin, 0)).toBeCloseTo(g.pivot);
     });
 
-    it("is met on a pillbox's rounded front, behind where a box's corner would be", () => {
+    it("is met on a pillbox's cap, out ahead of the block's face", () => {
         const pillbox = gun(1, 0.5);
         const g = hullMountGeometry(pillbox.modules[0]!.spec);
-        const side = 2 - g.nose;
-        const y = 1.9;
-        const expected = g.pivot - g.nose + Math.sqrt(g.nose * g.nose - (y - side) * (y - side));
-        expect(met(pillbox, y)).toBeCloseTo(expected, 9);
+        // Beside the barrel, inside the cap, a half ellipse as wide as the block.
+        const y = 1.6;
+        expect(met(pillbox, y)).toBeCloseTo(g.pivot + g.cap * Math.sqrt(1 - (y / 2) ** 2), 9);
         expect(met(gun(1), y)).toBeCloseTo(g.pivot, 9);
     });
 

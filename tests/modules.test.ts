@@ -30,6 +30,9 @@ import {
     HULL_GEAR_PER_RADIAN,
     hullMountStep,
     legacyHullTraverse,
+    PILLBOX_CAP_LEAST,
+    PILLBOX_CAP_SHARE,
+    PLATFORM_TRAVERSE,
     PLATFORM_WALL_SHARE,
     hullMountGeometry,
     mountTraverse,
@@ -575,24 +578,82 @@ describe("the gear that trains a weapon", () => {
     it("is the arc it is set to, none when unsaid, up to all the way round", () => {
         expect(mountTraverse(hullGun())).toBe(0);
         expect(mountTraverse(hullGun({ traverse: 1.2 }))).toBe(1.2);
-        expect(mountTraverse(hullGun({ traverse: 4 * Math.PI }))).toBe(FULL_TRAVERSE);
         expect(mountTraverse(turret({ traverse: 4 * Math.PI }))).toBe(FULL_TRAVERSE);
         // A rail gun and a lance never train, whatever they say.
         expect(mountTraverse(hullGun({ kind: "railGun", traverse: 1 }))).toBe(0);
+        // A beam on its stalks goes all the way round.
+        expect(mountTraverse(hullGun({ kind: "hullBeam", traverse: 4 * Math.PI }))).toBe(FULL_TRAVERSE);
     });
 
     it("builds a hull weapon fixed, as a pillbox, on a platform or on stalks by its arc", () => {
         expect(hullMountStep(hullGun())).toBe("fixed");
         expect(hullMountStep(hullGun({ traverse: 0.1 }))).toBe("pillbox");
-        expect(hullMountStep(hullGun({ traverse: Math.PI - 0.01 }))).toBe("pillbox");
-        expect(hullMountStep(hullGun({ traverse: Math.PI }))).toBe("platform");
+        expect(hullMountStep(hullGun({ traverse: PLATFORM_TRAVERSE - 0.01 }))).toBe("pillbox");
+        expect(hullMountStep(hullGun({ traverse: PLATFORM_TRAVERSE }))).toBe("platform");
         // A beam's lenses are on stalks already, so it has no platform.
         expect(hullMountStep(hullGun({ kind: "hullBeam", traverse: Math.PI }))).toBe("stalk");
     });
 
+    it("stands a pillbox's cap out of its block's face as far as its arc shows, with its barrels' roots inside", () => {
+        const half = (traverse: number, over: Partial<ModuleSpec> = {}) =>
+            hullMountGeometry(hullGun({ traverse, barrelCalibres: 60, ...over }));
+        const a = 2; // half the width
+        // As the arc shows, `sin` of it: a half circle at a right angle either way, flat at a few degrees.
+        expect(half(0.5).cap).toBeCloseTo(a * Math.sin(0.5), 9);
+        expect(half(PLATFORM_TRAVERSE - 1e-6).cap).toBeCloseTo(a, 5);
+        // Never less than the least, so a pillbox is a step from fixed.
+        expect(half(0.05).cap).toBeCloseTo(a * PILLBOX_CAP_LEAST, 9);
+        // Squashed for a short barrel.
+        const stub = half(1.2, { barrelCalibres: 5 });
+        expect(stub.cap).toBeCloseTo(Math.max(stub.barrelLength * PILLBOX_CAP_SHARE, a * PILLBOX_CAP_LEAST), 9);
+        // A row's outer root, swung all the way, still inside it.
+        const row = half(0.5, { barrels: 3, barrelCalibres: 180 });
+        const r = row.barrelWidth / 2;
+        expect((r * Math.sin(0.5)) ** 2 / row.cap ** 2 + (r * Math.cos(0.5)) ** 2 / (a * a)).toBeLessThanOrEqual(1 + 1e-9);
+        // Collides as a half ellipse: corners on it, from one side of the face to the other.
+        const corners = row.capCorners;
+        expect(corners.slice(0, 2)).toEqual([expect.closeTo(0, 9), -a]);
+        for (let i = 0; i < corners.length; i += 2) expect((corners[i]! / row.cap) ** 2 + (corners[i + 1]! / a) ** 2).toBeCloseTo(1, 9);
+        const spec = hullGun({ traverse: 0.5 });
+        const mount = hullMountGeometry(spec);
+        // Its barrels still train from the block's face, which is where the cap is centred.
+        expect(mount.trains).toBe(mount.pivot);
+        expect(mount.reach).toBeCloseTo(mount.barrelLength, 9);
+    });
+
+    it("stands a platform's turret just ahead of its block, and lets it round only until its barrels meet the block", () => {
+        const spec = hullGun({ traverse: Math.PI });
+        const mount = hullMountGeometry(spec);
+        expect(mount.standoff).toBeCloseTo(spec.width / 2, 9);
+        expect(mount.trains).toBeCloseTo(mount.pivot + mount.standoff, 9);
+        expect(mount.reach).toBeCloseTo(mount.standoff + Math.max(mount.barrelLength, spec.width / 2), 9);
+        // Its front as wide as the block, however short its barrels.
+        expect(mount.platform).toBeCloseTo(spec.width / 2, 9);
+        expect(mount.dome).toBeLessThan(mount.platform + 1e-9);
+        // Its barrel reaches the block's front corner, 135° back, less what its width needs.
+        expect(mount.barrelLength).toBeGreaterThan(Math.hypot(mount.standoff, spec.width / 2));
+        const corner = Math.PI - Math.atan2(spec.width / 2, mount.standoff);
+        expect(mount.blockArc).toBeLessThan(corner);
+        expect(mount.blockArc).toBeGreaterThan(Math.PI / 2);
+        expect(mountTraverse(spec)).toBe(mount.blockArc);
+        // Asked for less, it trains less, and a wider row is stopped sooner.
+        expect(mountTraverse(hullGun({ traverse: 1.7 }))).toBe(1.7);
+        const one = hullMountGeometry(hullGun({ traverse: Math.PI, barrelCalibres: 20 }));
+        const row = hullMountGeometry(hullGun({ traverse: Math.PI, barrels: 3, barrelCalibres: 60 }));
+        expect(row.barrelLength).toBeCloseTo(one.barrelLength, 9);
+        expect(row.blockArc).toBeLessThan(one.blockArc);
+        // A barrel too short to reach back to the block goes all the way round.
+        const stub = hullMountGeometry(hullGun({ traverse: Math.PI, barrelCalibres: 3 }));
+        expect(stub.barrelLength).toBeLessThan(stub.standoff);
+        expect(stub.blockArc).toBe(FULL_TRAVERSE);
+        // And its platform is still as wide as the block, the module reaching out to take it in.
+        expect(stub.platform).toBeCloseTo(stub.standoff, 9);
+        expect(stub.reach).toBeCloseTo(stub.standoff * 2, 9);
+    });
+
     it("gives a platform thinner walls than a pillbox", () => {
-        const pillbox = moduleStats(hullGun({ traverse: Math.PI - 0.01 }));
-        const platform = moduleStats(hullGun({ traverse: Math.PI }));
+        const pillbox = moduleStats(hullGun({ traverse: PLATFORM_TRAVERSE - 0.01 }));
+        const platform = moduleStats(hullGun({ traverse: PLATFORM_TRAVERSE }));
         expect(platform.wallThickness).toBeCloseTo(pillbox.wallThickness * PLATFORM_WALL_SHARE, 12);
         expect(platform.hitPoints).toBeLessThan(pillbox.hitPoints);
     });

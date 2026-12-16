@@ -3,15 +3,22 @@ import {
     BufferGeometry,
     ColorManagement,
     Group,
+    HalfFloatType,
     LinearSRGBColorSpace,
     LineBasicMaterial,
     LineSegments,
     Matrix4,
+    Mesh,
+    NearestFilter,
     type Object3D,
     OrthographicCamera,
     PerspectiveCamera,
+    PlaneGeometry,
+    Scene,
+    ShaderMaterial,
     Vector3,
     WebGLRenderer,
+    WebGLRenderTarget,
     type Camera as ThreeCamera,
 } from "three";
 import type { Snapshot } from "../../sim/index.js";
@@ -21,6 +28,7 @@ import type { Light } from "../light.js";
 import { seenLights } from "../canvas2d.js";
 import type { LayerView, Projection } from "../layerView.js";
 import { Batch, BatchMeshes, EFFECT_STRIDE, pixelsToMetres, ThreeCanvas, type Box } from "./threeCanvas.js";
+import { TONE_MAP_GLSL } from "../toneMap.js";
 import { barrelLift, DECK_TOP, layerHeight, liftOf, moduleLift, moduleTop, Ships3D, type DeckBox } from "./ships3d.js";
 import type { ViewAngle } from "./viewAngle.js";
 
@@ -72,6 +80,8 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
     const rootMeshes = new BatchMeshes();
     const deckMeshes = new BatchMeshes();
     const segments = new Segments();
+    // Without float targets, straight to the screen, cut off channel by channel.
+    const toneMapped = renderer?.extensions.has("EXT_color_buffer_float") === true ? new ToneMapped() : null;
     const grid = lineLayer(GRID);
     const wells = lineLayer(WELL);
     let size = { width: 0, height: 0 };
@@ -161,7 +171,7 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
             // A scissor is a box on the screen, which is no longer the same box on a tilted deck.
             context.deckBatches.forEach((batch, k) => deckMeshes.add(batch, deck, k, noScissor));
             ships.shed(seenLights, size.width, size.height, scale);
-            renderer.setRenderTarget(null);
+            renderer.setRenderTarget(toneMapped?.frame(size.width, size.height) ?? null);
             renderer.clear(true, true, true);
             draw(grid.lines, eye);
             draw(wells.lines, eye);
@@ -169,6 +179,10 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
             renderer.render(ships.scene, eye);
             draw(root, eye);
             draw(screen);
+            if (toneMapped !== null) {
+                renderer.setRenderTarget(null);
+                toneMapped.draw(renderer);
+            }
         },
         projection(view: Camera, widthPx: number, heightPx: number) {
             if (ships === null) return null;
@@ -176,12 +190,70 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
         },
         dispose() {
             ships?.dispose();
+            toneMapped?.dispose();
             renderer?.dispose();
             // dispose() keeps the WebGL context until the canvas is collected; browsers cap how many stay live.
             renderer?.forceContextLoss();
             renderer = null;
         },
     };
+}
+
+/**
+ * The frame drawn into half floats, so light added over light can pass full,
+ * and put on the screen through `toneMap` (render/toneMap.ts).
+ */
+class ToneMapped {
+    private readonly target = new WebGLRenderTarget(1, 1, {
+        type: HalfFloatType,
+        samples: 4,
+        stencilBuffer: true,
+        minFilter: NearestFilter,
+        magFilter: NearestFilter,
+    });
+    private readonly material = new ShaderMaterial({
+        uniforms: { frame: { value: this.target.texture } },
+        vertexShader: `
+            varying vec2 vUv;
+            void main() {
+                vUv = uv;
+                gl_Position = vec4(position.xy, 0.0, 1.0);
+            }
+        `,
+        fragmentShader: `
+            varying vec2 vUv;
+            uniform sampler2D frame;
+            ${TONE_MAP_GLSL}
+            void main() {
+                vec4 colour = texture2D(frame, vUv);
+                gl_FragColor = vec4(toneMap(colour.rgb), min(colour.a, 1.0));
+            }
+        `,
+        depthTest: false,
+        depthWrite: false,
+    });
+    private readonly scene = new Scene();
+    private readonly camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+    constructor() {
+        this.scene.add(new Mesh(new PlaneGeometry(2, 2), this.material));
+    }
+
+    /** The target to draw a `width` by `height` frame into. */
+    frame(width: number, height: number): WebGLRenderTarget {
+        if (this.target.width !== width || this.target.height !== height) this.target.setSize(width, height);
+        return this.target;
+    }
+
+    draw(renderer: WebGLRenderer): void {
+        renderer.setScissorTest(false);
+        renderer.render(this.scene, this.camera);
+    }
+
+    dispose(): void {
+        this.target.dispose();
+        this.material.dispose();
+    }
 }
 
 /**
