@@ -381,31 +381,45 @@ function partsOf(design: ShipDesign, body: number, angle: number, hulls: HullDes
         const uy = block.uy;
         const mx = block.x + ux * mount.trains;
         const my = block.y + uy * mount.trains;
-        const nose = mount.nose;
-        const back = (mount.reach + nose) * 0.5;
+        const back = mount.reach * 0.5;
         const cx = block.x;
         const cy = block.y;
         block.x -= ux * back;
         block.y -= uy * back;
-        block.halfLength = (mount.blockLength - nose) * 0.5;
+        block.halfLength = mount.blockLength * 0.5;
         block.radius = sqrt(block.halfLength * block.halfLength + block.halfWidth * block.halfWidth);
-        // A pillbox's front, rounded at its two corners: a box between them and a disc in each.
-        if (nose > 0) {
-            const at = mount.pivot - nose;
-            const side = block.halfWidth - nose;
-            if (side > 1e-9) {
-                const middle = partAt(out, k++);
-                boxPart(middle, cx + ux * (at + nose * 0.5), cy + uy * (at + nose * 0.5), ux, uy, nose * 0.5, side);
-                middle.block = true;
+        // A pillbox's cap, a half ellipse out of the block's face, as its corners.
+        if (mount.cap > 0) {
+            const cap = partAt(out, k++);
+            const fx = cx + ux * mount.pivot;
+            const fy = cy + uy * mount.pivot;
+            const corners = mount.capCorners;
+            let furthest = 0;
+            for (let i = 0; i < corners.length; i += 2) {
+                const along = corners[i]!;
+                const across = corners[i + 1]!;
+                cap.corners[i] = fx + along * ux - across * uy;
+                cap.corners[i + 1] = fy + along * uy + across * ux;
+                furthest = max(furthest, sqrt(along * along + across * across));
             }
-            const discs = side > 1e-9 ? 2 : 1;
-            for (let d = 0; d < discs; d++) {
-                const across = discs === 1 ? 0 : d === 0 ? -side : side;
-                discPart(partAt(out, k++), cx + ux * at - uy * across, cy + uy * at + ux * across, nose);
-            }
+            cap.x = fx;
+            cap.y = fy;
+            cap.ux = ux;
+            cap.uy = uy;
+            cap.halfLength = 0;
+            cap.halfWidth = 0;
+            cap.count = corners.length / 2;
+            cap.radius = furthest;
+            cap.block = true;
         }
-        // A platform's disc, half out of the block's face, under where its barrels train.
-        if (mount.platform > 0) discPart(partAt(out, k++), cx + ux * mount.pivot, cy + uy * mount.pivot, mount.platform);
+        // A platform: as wide as the block out to its turret, and round in front of it.
+        if (mount.platform > 0) {
+            const half = mount.standoff * 0.5;
+            const deck = partAt(out, k++);
+            boxPart(deck, cx + ux * (mount.pivot + half), cy + uy * (mount.pivot + half), ux, uy, half, block.halfWidth);
+            deck.block = true;
+            discPart(partAt(out, k++), mx, my, mount.platform);
+        }
         const count = mount.outlets;
         const spacing = mount.outletSpacing;
         if (isHullBeam(spec.kind)) {

@@ -10,6 +10,8 @@ import {
     contactShare,
     compileDraft,
     expandBlueprint,
+    hullMountGeometry,
+    isHullMount,
     isWeaponMount,
     moduleProblem,
     moduleStats,
@@ -823,9 +825,22 @@ describe("doctrine step scales", () => {
 });
 
 describe("build weights", () => {
-    /** Every module's kind, place and size, which is what a ship looks like. */
+    /**
+     * Every module's kind, place and size, which is what a ship looks like: a
+     * hull mount's by its block, since its arc, which tuning moves, sets how far
+     * its barrels stand out.
+     */
     const looks = (blueprint: Blueprint): string =>
-        JSON.stringify(expandBlueprint(blueprint).map((m) => [m.kind, m.x, m.y, m.length, m.width, m.angle ?? 0, m.barrels ?? 1]));
+        JSON.stringify(
+            expandBlueprint(blueprint).map((m) => {
+                const out = isHullMount(m.kind) ? hullMountGeometry(m).reach : 0;
+                const angle = m.angle ?? 0;
+                const block = [m.x - (Math.cos(angle) * out) / 2, m.y - (Math.sin(angle) * out) / 2, m.length - out].map((v) =>
+                    v.toFixed(6),
+                );
+                return [m.kind, ...block, m.width, angle, m.barrels ?? 1];
+            }),
+        );
 
     it("keeps how a ship is built when only tuning and doctrine may change", () => {
         const rng = new Rng(5);

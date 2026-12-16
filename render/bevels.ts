@@ -1,6 +1,15 @@
-import { ATTACHMENT_TOLERANCE, insideOutline, isHullMount, originOf, shapeOf, type ModuleSpec, type ShipDesign } from "../sim/index.js";
+import {
+    hullMountGeometry,
+    ATTACHMENT_TOLERANCE,
+    insideOutline,
+    isHullMount,
+    originOf,
+    shapeOf,
+    type ModuleSpec,
+    type ShipDesign,
+} from "../sim/index.js";
 import { engineLayout } from "./engineLayout.js";
-import { hullBlockPolygon } from "./hullMountShape.js";
+import { capEdge, hullBlockPolygon, hullFrontPolygon, hullMountOutline } from "./hullMountShape.js";
 import { CLAW_JAW_SHARE } from "./moduleFills.js";
 
 /**
@@ -93,7 +102,9 @@ export function bevelOutline(spec: ModuleSpec): number[] {
         const aft = engineLayout(spec).pumpAft;
         return aft < l ? [aft, -w, l, -w, l, w, aft, w] : [];
     }
-    if (isHullMount(spec.kind)) return [...hullBlockPolygon(spec)];
+    // A pillbox's cap is part of what is bevelled; a platform is not, so the
+    // block's face stands up behind its turret as what stops it.
+    if (isHullMount(spec.kind)) return hullMountGeometry(spec).cap > 0 ? [...hullMountOutline(spec)] : [...hullBlockPolygon(spec)];
     if (spec.kind === "claw") {
         const jaw = spec.width * CLAW_JAW_SHARE;
         return [-l, -w, l, -w, l, -w + jaw, 0, -w + jaw, 0, w - jaw, l, w - jaw, l, w, -l, w];
@@ -104,6 +115,11 @@ export function bevelOutline(spec: ModuleSpec): number[] {
 
 /** `bevelOutline` as convex pieces, for asking what is inside it: a claw's pump and jaws apart. */
 function solidsOf(spec: ModuleSpec): number[][] {
+    if (isHullMount(spec.kind)) {
+        // Its block, and what stands out of its face, each convex.
+        const front = hullFrontPolygon(spec);
+        return front === null ? [hullBlockPolygon(spec)] : [hullBlockPolygon(spec), [...front]];
+    }
     if (spec.kind !== "claw") return [bevelOutline(spec)];
     const l = spec.length / 2;
     const w = spec.width / 2;
@@ -199,6 +215,8 @@ function bevelled(design: ShipDesign, m: number, shapes: readonly (readonly (rea
         if (!(span > 0)) continue;
         // A round pump has edges only at its ends.
         if (mountsOf(design, m).round && Math.abs(ex) > Math.abs(ey)) continue;
+        // Round a pillbox's cap, each short edge is as deep as the curve allows, not as it is long.
+        const cap = isHullMount(module.spec.kind) ? capEdge(module.spec, ax, ay, ax + ex, ay + ey) : null;
         // Anticlockwise, so out is to the right of the edge.
         const nx = ey / span;
         const ny = -ex / span;
@@ -216,7 +234,11 @@ function bevelled(design: ShipDesign, m: number, shapes: readonly (readonly (rea
             const from = open[r]!;
             const to = open[r + 1]!;
             // No deeper than a share of how far the module reaches in, nor than the face is long.
-            const most = Math.min(BEVEL_MOST * reach, (to - from) * span);
+            // Round a cap, no deeper than a share of the cap, which is what reaches in from it.
+            const most =
+                cap === "curve"
+                    ? BEVEL_MOST * Math.min(reach, hullMountGeometry(module.spec).cap)
+                    : Math.min(BEVEL_MOST * reach, (to - from) * span);
             out.push(ax + ex * from, ay + ey * from, ax + ex * to, ay + ey * to, nx, ny, most, 0, 0, 0, 0, 0, 0);
         }
     }
@@ -329,6 +351,9 @@ function engineMounts(design: ShipDesign, m: number, shapes: readonly (readonly 
     return polygons.length === 0 && round === layout.roundPump && !round ? NO_MOUNTS : { polygons, key, round };
 }
 
+/** How near two of one module's edge ends must be to meet, metres squared: rounding only. */
+const SAME_MODULE_MEET = 1e-12;
+
 /**
  * Joins each bevelled edge to the one carrying on from either end of it, on
  * its own module or another as high, so where they turn a corner the two are
@@ -367,6 +392,9 @@ function mitre(design: ShipDesign, all: number[][]): void {
         for (const f of ends) {
             if (f === e || f.h !== e.h || round(f.m)) continue;
             const d = ((back ? f.bx : f.ax) - x) ** 2 + ((back ? f.by : f.ay) - y) ** 2;
+            // A module's own edges meet where they meet: a gap between two of them is
+            // an edge left unbevelled, as a pillbox's face beside its cap, not a seam.
+            if (f.m === e.m && d > SAME_MODULE_MEET) continue;
             if (d < best) {
                 best = d;
                 found = f;
