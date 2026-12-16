@@ -261,6 +261,7 @@ export {
     type CoreLayout,
     readsCraft,
     readsDocked,
+    carriesFighters,
     readsCraftAngle,
     fillOf,
     liningOf,
@@ -285,6 +286,9 @@ export {
     PAD_MASS_PER_AREA,
     PAD_PUMP_PER_METRE,
     PAD_REPAIR_PER_AREA,
+    BAY_MASS_PER_VOLUME,
+    BAY_PUMP_PER_METRE,
+    BAY_WORK_PER_VOLUME,
     SLIPWAY_MASS_PER_AREA,
     SLIPWAY_PUMP_PER_METRE,
     SLIPWAY_BUILD_PER_METRE,
@@ -461,6 +465,10 @@ export {
     budgetMass,
     footprintOf,
     padHolds,
+    bayHolds,
+    bayDocked,
+    bayDoorway,
+    stowWithin,
     berthOf,
     slipwayHolds,
     slipwayProblem,
@@ -469,6 +477,7 @@ export {
     type PartOf,
     type Berth,
     type SlipwayBuild,
+    type BayOrder,
     aboardPose,
     approachesOf,
     approachTurn,
@@ -611,3 +620,4 @@ export {
 } from "./readying.js";
 export { printedCraft, printFrame, printLength, SLIPWAY_STEP, type Print } from "./slipway.js";
 export { repairBlueprint, repairFleet, type Repaired, type RepairedFleet } from "./repair.js";
+export { recordFights, stowedRecord, stowedMass, type Stowed } from "./shipBay.js";

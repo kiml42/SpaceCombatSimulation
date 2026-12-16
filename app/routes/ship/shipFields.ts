@@ -3,6 +3,7 @@ import type { Library } from "~/editor/library";
 import { KIND_NAMES } from "~/skirmish/techTree";
 import {
     barrelCalibres,
+    carriesFighters,
     blueprintProblem,
     compileDraft,
     CORE_COMPUTING_SHARE,
@@ -97,6 +98,10 @@ const GROUPS: readonly { title: string; kinds: readonly { kind: ShipModuleKind; 
             { kind: "claw", title: "Jaws and a pump on the bow, to drink from wrecks and disarmed enemies" },
             { kind: "pad", title: "A deck a friendly fighter lands on, to be filled from this ship's tanks" },
             {
+                kind: "fighterBay",
+                title: "A hangar in the hull that fighters fly into through the door on its face, to be stowed, mended, built and filled",
+            },
+            {
                 kind: "port",
                 title: "A coupling on the hull's side, to dock face to face with a friend's port and share fuel",
             },
@@ -139,6 +144,8 @@ export const DEFAULTS: Record<ShipModuleKind, Omit<ModuleSpec, "x" | "y">> = {
     port: { kind: "port", angle: 0, length: 1, width: 2 },
     // Facing out of the hull, the ship it builds coming out of its face.
     slipway: { kind: "slipway", angle: 0, length: 4, width: 12 },
+    // Facing out of the hull, its door the face it points along.
+    fighterBay: { kind: "fighterBay", angle: 0, length: 20, width: 8 },
 };
 
 export type ModuleNumberField =
@@ -240,11 +247,12 @@ function compiledCraft(blueprint: Blueprint): ShipDesign | null {
     return design;
 }
 
-/** What a module of `kind` could build of `blueprint`: a fighter for a pad, any other ship for a slipway. */
+/** What a module of `kind` could build of `blueprint`: a fighter for a pad or fighter bay, any other ship for a slipway. */
 export function asCraft(blueprint: Blueprint, kind: ModuleKind): ShipDesign | null {
-    if ((blueprint.fighter === true) !== (kind === "pad")) return null;
+    const fighter = carriesFighters(kind);
+    if ((blueprint.fighter === true) !== fighter) return null;
     const design = compiledCraft(blueprint);
-    return design !== null && design.fighter === (kind === "pad") ? design : null;
+    return design !== null && design.fighter === fighter ? design : null;
 }
 
 /** Everything a pad or slipway of `kind` could build: the ship itself, the fleet's, the library's, and any the hangar carries that none of those has. */

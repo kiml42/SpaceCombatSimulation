@@ -43,7 +43,10 @@ describe("Crippled Landing", () => {
                 expect(Math.min(...turns) / Math.max(...turns)).toBeLessThan(0.5);
             }
 
-            const home = (k: number): boolean => run.ships.parkedCarrier(run.fighters[k]!) === run.carriers[k];
+            // On its pad, or stowed in its bay.
+            const home = (k: number): boolean =>
+                run.ships.parkedCarrier(run.fighters[k]!) === run.carriers[k] ||
+                run.ships.stowedAboard[run.fighters[k]!] === run.carriers[k];
             expect(landings(run, run.fighters, home, LIMIT)).toMatchSnapshot();
         },
         300_000,

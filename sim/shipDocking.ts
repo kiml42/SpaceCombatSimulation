@@ -11,6 +11,7 @@ import * as shipRebuild from "./shipRebuild.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
 import * as shipForage from "./shipForage.js";
+import * as shipBay from "./shipBay.js";
 import { type Ships, NO_TARGET, movable, STEER, type Spot } from "./ships.js";
 
 /** The corner a fighter coming in to land makes for, when it has one. */
@@ -126,6 +127,13 @@ export function padFree(ships: Ships, bodies: Bodies, t: number, pad: number): b
     return true;
 }
 
+/** Whether module `m` of ship `t` could take fighter `i` aboard now: a pad free, or a fighter bay with room for it. */
+export function dockFree(ships: Ships, bodies: Bodies, i: number, t: number, m: number): boolean {
+    if (ships.designs[t]!.modules[m]?.spec.kind === "fighterBay")
+        return shipBay.bayRoom(ships, bodies, t, m, footprintOf(ships.blueprint(i))) > 0;
+    return padFree(ships, bodies, t, m);
+}
+
 /**
  * Whether ship `i`, on body `b`, can land on a pad: not a fighter, which lands
  * on none and docks by port instead, or a fighter with a working core that
@@ -191,7 +199,12 @@ export function pickPad(
         let danger = only !== NO_TARGET ? 0 : -1;
         for (let pad = 0; pad < design.modules.length; pad++) {
             const spec = design.modules[pad]!.spec;
-            if (spec.kind !== "pad" || !padFree(ships, bodies, t, pad) || !shipDecide.fitsPad(box, spec)) continue;
+            if (
+                spec.kind === "fighterBay"
+                    ? shipBay.bayRoom(ships, bodies, t, pad, box) <= 0
+                    : spec.kind !== "pad" || !padFree(ships, bodies, t, pad) || !shipDecide.fitsPad(box, spec)
+            )
+                continue;
             const spare = ships.fuel.pieceHeld(tb, pad) - shipSupply.fuelReserve(ships, tb, pad);
             const spareMetal = ships.metal.pieceHeld(tb, pad) - shipSupply.metalReserve(ships, tb, pad);
             const pump = design.modules[pad]!.stats.pumpRate;

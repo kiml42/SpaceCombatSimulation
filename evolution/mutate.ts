@@ -12,6 +12,7 @@ import {
     type AssemblyInstance,
     type Blueprint,
     type Placement,
+    bayDocked,
 } from "../sim/blueprint.js";
 import {
     APPROACH_FIELDS,
@@ -35,6 +36,7 @@ import { canShape, isShaped, TRIANGLE_CORNERS, shapeOf, wedge } from "../sim/sha
 import { degreesToRadians, radiansToDegrees } from "../sim/blueprintFile.js";
 import {
     barrelCalibres,
+    DECK_HEIGHT,
     boreScale,
     DEFAULT_NOZZLE_WIDTHS,
     MAX_BARREL_CALIBRES,
@@ -298,6 +300,8 @@ export const DEFAULT_KINDS: KindWeights = {
     // A slipway builds only once a fleet points it at a ship, and pays only if
     // that ship earns its build time back in the battle: as rare as a pad.
     slipway: 0.5,
+    // A fighter bay is the carrier's way to carry fighters, a pad the light one: as rare.
+    fighterBay: 0.5,
 };
 
 /**
@@ -808,7 +812,8 @@ type NumberKnob =
               | "computing"
               | "stores"
               | "robotsPerBerth"
-              | "keep";
+              | "keep"
+              | "stowed";
           readonly site: ModuleSite;
       };
 
@@ -1088,6 +1093,8 @@ function numbers(draft: Draft): NumberKnob[] {
         if (readsRobotsPerBerth(spec.kind)) out.push({ at: "robotsPerBerth", site });
         // How many of its craft a pad or slipway keeps: nothing to count without one.
         if (readsCraft(spec.kind) && spec.craft !== undefined) out.push({ at: "keep", site });
+        // How many a fighter bay sets out with stowed.
+        if (spec.kind === "fighterBay" && spec.craft !== undefined) out.push({ at: "stowed", site });
         if (isWeaponMount(spec.kind)) {
             // How much arc a weapon is built for, which on a hull mount is mass
             // as well as coverage — a fixed gun carries no training gear, and
@@ -1218,6 +1225,8 @@ function renumberModule(knob: Exclude<NumberKnob, { at: "doctrine" }>, jitter: J
             return rerobot(knob.site, jitter);
         case "keep":
             return rekeep(knob.site, jitter);
+        case "stowed":
+            return restow(knob.site, jitter);
     }
 }
 
@@ -1469,6 +1478,11 @@ function refit(site: ModuleSite, rng: Rng, bounds: MutationLimits): string | nul
     if (to === null) return null;
     const turn = to === "engine" && !isWeaponMount(was) ? rng.nextInt(4) * HALF_PI : 0;
     Object.assign(site.spec, refitModule(site.spec, to, turn));
+    // A fighter bay no more than a deck across is no bay: grown to just bigger, about its middle.
+    if (to === "fighterBay") {
+        site.spec.length = max(site.spec.length, BAY_ARRIVAL);
+        site.spec.width = max(site.spec.width, BAY_ARRIVAL);
+    }
     // **Fields the new kind does not read are kept, not cleared.** They are what
     // this module was, and a lineage that refits a tuned engine into a gun
     // mount and back should get its bell rather than the default: twenty
@@ -1741,6 +1755,21 @@ function rekeep(site: ModuleSite, jitter: Jitter): string | null {
     if (now > 0) site.spec.keep = now;
     else delete site.spec.keep;
     return `${site.where} ${site.spec.kind}: keeps ${was} ${site.spec.craft} → ${now}`;
+}
+
+/**
+ * Change how many of its fighter a fighter bay sets out with stowed, as `rekeep`
+ * changes how many it keeps. More than it holds is a problem, so a child that
+ * overfills its bay is thrown out as any broken child is.
+ */
+function restow(site: ModuleSite, jitter: Jitter): string | null {
+    const was = bayDocked(site.spec);
+    const step = jitter(max(was, 1));
+    const now = max(0, was + (step >= 0 ? max(1, round(step)) : min(-1, round(step))));
+    if (now === was) return null;
+    if (now > 0) site.spec.docked = now;
+    else delete site.spec.docked;
+    return `${site.where} fighter bay: sets out with ${was} ${site.spec.craft} → ${now}`;
 }
 
 /**
@@ -2858,8 +2887,12 @@ function splitModule(draft: Draft, rng: Rng, scale: Scale): string | null {
     return `${list.label}[${index}] ${spec.kind}: split in two`;
 }
 
+/** How big a fighter bay arrives across, metres: just over a deck, the least it may be. */
+const BAY_ARRIVAL = DECK_HEIGHT + 0.5;
+
 function splits(kind: ModuleKind): boolean {
-    return kind !== "core" && kind !== "kernel" && kind !== "rock" && kind !== "slipway" && kind !== "claw";
+    // A fighter bay's door and what it sets out with are the whole bay's: halved, neither fits.
+    return kind !== "core" && kind !== "kernel" && kind !== "rock" && kind !== "slipway" && kind !== "claw" && kind !== "fighterBay";
 }
 
 /**
@@ -3191,8 +3224,10 @@ function against(
     // on a capital would arrive weighing tonnes — but nor so small that it is a
     // dot on a big hull, cheap to carry and impossible for anything to hit, as
     // a fixed half metre was on the Gunship.
-    const across = copy ? (endOn ? anchor.width : anchor.length) : min(endOn ? anchor.width : anchor.length, scale.arrival);
-    const out = copy ? (endOn ? anchor.length : anchor.width) : scale.arrival;
+    // A fighter bay no more than a deck across is no bay, so a new one arrives just bigger than that.
+    const least = kind === "fighterBay" && !copy ? BAY_ARRIVAL : 0;
+    const across = copy ? (endOn ? anchor.width : anchor.length) : max(least, min(endOn ? anchor.width : anchor.length, scale.arrival));
+    const out = copy ? (endOn ? anchor.length : anchor.width) : max(least, scale.arrival);
 
     // **A copy of an engine or a hull weapon is the same thing again, beside
     // it**: the same way round, a width over, so two engines make a bank firing
@@ -3230,7 +3265,8 @@ function against(
     // radians here and exact in degrees in the file, which is where legibility
     // was the concern in the first place.
     const added: ModuleSpec =
-        kind === "engine" || isHullMount(kind)
+        // A fighter bay faces out too, its door the face away from the hull.
+        kind === "engine" || isHullMount(kind) || kind === "fighterBay"
             ? {
                   kind,
                   x: tidy(faceX + (nx * out) / 2, 6),

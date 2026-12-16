@@ -1,0 +1,171 @@
+import { describe, expect, it } from "vitest";
+import {
+    bayHolds,
+    blueprintProblems,
+    compileBlueprint,
+    expandBlueprint,
+    fighterBarred,
+    moduleProblem,
+    refitModule,
+    stowWithin,
+    DECK_HEIGHT,
+    footprintOf,
+    inWeaponsLayer,
+    moduleStats,
+    parseBlueprint,
+    PAD_MASS_PER_AREA,
+    serialiseBlueprint,
+    weldBox,
+    type Blueprint,
+    type ModuleSpec,
+} from "../sim/index.js";
+import { CORVETTE, DINKY } from "../scenarios/blueprints.js";
+import { DEFAULT_KINDS, mutate } from "../evolution/mutate.js";
+import { Rng } from "../sim/rng.js";
+
+/** Fighter bays: a hangar in the hull, entered through a door at its edge (SCS-330). */
+
+const BAY = 2;
+
+/** A core, a hold, and a fighter bay facing forward that holds Dinkies. */
+function carrier(bay: Partial<ModuleSpec> = {}, more: ModuleSpec[] = []): Blueprint {
+    return {
+        name: "Carrier",
+        modules: [
+            { kind: "core", x: 0, y: 0, length: 4, width: 4 },
+            { kind: "hold", x: -4, y: 0, length: 4, width: 6 },
+            { kind: "fighterBay", x: 12, y: 0, angle: 0, length: 20, width: 8, craft: DINKY.name, ...bay },
+            ...more,
+        ],
+        hangar: { [DINKY.name]: DINKY },
+    };
+}
+
+describe("a fighter bay", () => {
+    it("is always thick, standing in the weapons layer", () => {
+        const spec: ModuleSpec = { kind: "fighterBay", x: 0, y: 0, length: 20, width: 8 };
+        expect(inWeaponsLayer(spec)).toBe(true);
+    });
+
+    it("must be more than a deck across both ways", () => {
+        const problems = blueprintProblems(carrier({ width: 3 }));
+        expect(problems.some((p) => p.includes("more than a deck"))).toBe(true);
+    });
+
+    it("weighs more than a pad of the same floor", () => {
+        const spec: ModuleSpec = { kind: "fighterBay", x: 0, y: 0, length: 20, width: 8 };
+        expect(moduleStats(spec).mass).toBeGreaterThan(moduleStats({ ...spec, kind: "pad" }).mass + PAD_MASS_PER_AREA * 20 * 8);
+    });
+
+    it("leaves its door out of what welds", () => {
+        const spec: ModuleSpec = { kind: "fighterBay", x: 0, y: 0, angle: 0, length: 20, width: 8 };
+        const box = weldBox(spec);
+        expect(box.x + box.length / 2).toBeLessThan(10);
+        expect(box.x - box.length / 2).toBeCloseTo(-10, 9);
+    });
+
+    it("holds as many as fit in lanes across its door and rows down its depth", () => {
+        const dinky = compileBlueprint(DINKY);
+        const box = footprintOf(dinky);
+        const long = box.maxX - box.minX;
+        const wide = box.maxY - box.minY;
+        const spec: ModuleSpec = { kind: "fighterBay", x: 0, y: 0, length: long * 3.5, width: wide * 2.5 };
+        expect(bayHolds(dinky, spec)).toBe(6);
+        expect(bayHolds(dinky, { ...spec, width: wide * 0.9 })).toBe(0);
+    });
+
+    it("compiles with what it holds, sets out with and keeps", () => {
+        const design = compileBlueprint(carrier({ docked: 2, keep: 3 }));
+        const order = design.bays?.[0];
+        expect(order?.bay).toBe(BAY);
+        expect(order?.design.name).toBe(DINKY.name);
+        expect(order?.docked).toBe(2);
+        expect(order?.keep).toBe(3);
+        expect(order?.holds).toBe(bayHolds(order!.design, design.modules[BAY]!.spec));
+    });
+
+    it("is a problem when its fighter does not fit", () => {
+        const problems = blueprintProblems(carrier({ width: 4, length: 4 }));
+        expect(problems.some((p) => p.includes("does not fit"))).toBe(true);
+    });
+
+    it("is a problem setting out with more than it holds", () => {
+        const holds = compileBlueprint(carrier()).bays![0]!.holds;
+        expect(blueprintProblems(carrier({ docked: holds })).length).toBe(0);
+        expect(blueprintProblems(carrier({ docked: holds + 1 })).some((p) => p.includes("set out stowed"))).toBe(true);
+    });
+
+    it("is a problem with anything in its doorway", () => {
+        const blocked = carrier({}, [{ kind: "structure", x: 23, y: 0, length: 2, width: 2 }]);
+        expect(blueprintProblems(blocked).some((p) => p.includes("doorway"))).toBe(true);
+    });
+
+    it("is no part a fighter may carry", () => {
+        expect(fighterBarred("fighterBay")).toContain("cannot carry a fighter bay");
+    });
+
+    it("keeps how many set out stowed through a file", () => {
+        const back = parseBlueprint(serialiseBlueprint(carrier({ docked: 3 })));
+        const bay = back.modules[BAY] as ModuleSpec;
+        expect(bay.docked).toBe(3);
+        expect(bay.kind).toBe("fighterBay");
+    });
+
+    it("sets out no more stowed than it holds of a fighter it is pointed at", () => {
+        const bay: ModuleSpec = { kind: "fighterBay", x: 0, y: 0, length: 20, width: 8, craft: DINKY.name, docked: 40 };
+        stowWithin(bay, DINKY);
+        expect(bay.docked).toBe(bayHolds(compileBlueprint(DINKY), bay));
+    });
+
+    it("says whether a pad sets out with one, and a bay how many, refitted either way", () => {
+        const bay: ModuleSpec = { kind: "fighterBay", x: 0, y: 0, length: 20, width: 8, docked: 2 };
+        expect(refitModule(bay, "pad").docked).toBe(true);
+        expect(refitModule({ ...bay, kind: "pad", docked: true }, "fighterBay").docked).toBe(1);
+    });
+
+    it("cannot be built on a slipway while it sets out with fighters stowed", () => {
+        const yard: Blueprint = {
+            name: "Yard",
+            modules: [
+                { kind: "core", x: 0, y: 0, length: 4, width: 4 },
+                { kind: "slipway", x: 22, y: 0, angle: 0, length: 40, width: 30, craft: "Carrier" },
+            ],
+            hangar: { Carrier: carrier({ docked: 1 }), [DINKY.name]: DINKY },
+        };
+        expect(blueprintProblems(yard).some((p) => p.includes("sets out with fighters docked"))).toBe(true);
+    });
+
+    it("is added by evolution big enough to be a bay, its door facing away from the hull, and never split", () => {
+        const kinds = Object.fromEntries(Object.keys(DEFAULT_KINDS).map((k) => [k, k === "fighterBay" ? 1 : 0])) as typeof DEFAULT_KINDS;
+        const rng = new Rng(7);
+        let added = 0;
+        for (let i = 0; i < 300 && added < 5; i++) {
+            const child = mutate(CORVETTE, rng, { structural: 1, kinds });
+            // As it was added: not turned or moved by another edit of the same child.
+            if (!child.edits.some((edit) => /a fighterBay added/.test(edit))) continue;
+            if (child.edits.filter((edit) => /fighterBay/.test(edit)).length > 1) continue;
+            added++;
+            expect(child.edits.some((edit) => /fighterBay: split/.test(edit))).toBe(false);
+            const modules = expandBlueprint(child.blueprint);
+            for (const bay of modules.filter((m) => m.kind === "fighterBay")) {
+                expect(moduleProblem(bay)).toBeNull();
+                expect(Math.min(bay.length, bay.width)).toBeGreaterThan(DECK_HEIGHT);
+                // What it is bolted to is behind it, not in front of its door.
+                const a = bay.angle ?? 0;
+                const at = (d: number) => ({ x: bay.x + d * Math.cos(a), y: bay.y + d * Math.sin(a) });
+                const inside = (p: { x: number; y: number }) =>
+                    modules.some((m) => {
+                        if (m === bay) return false;
+                        const c = Math.cos(m.angle ?? 0);
+                        const sn = Math.sin(m.angle ?? 0);
+                        const dx = p.x - m.x;
+                        const dy = p.y - m.y;
+                        return Math.abs(dx * c + dy * sn) <= m.length / 2 && Math.abs(-dx * sn + dy * c) <= m.width / 2;
+                    });
+                expect(inside(at(-bay.length / 2 - 0.05))).toBe(true);
+                expect(inside(at(bay.length / 2 + 0.05))).toBe(false);
+            }
+        }
+        expect(added).toBeGreaterThan(0);
+    });
+});

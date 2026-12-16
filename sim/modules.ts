@@ -390,6 +390,7 @@ const DEFAULT_PRIORITY: Readonly<Record<ShipModuleKind, number>> = {
     pad: 1,
     port: 1,
     slipway: 0,
+    fighterBay: 1,
 };
 
 /** A part's priority (`ModuleSpec.priority`), or its kind's default. */
@@ -409,12 +410,17 @@ export function defaultPriority(kind: ModuleKind): number {
 
 /** Whether `craft` and `keep` mean anything on this kind: what builds ships. */
 export function readsCraft(kind: ModuleKind): boolean {
-    return kind === "pad" || kind === "slipway";
+    return kind === "pad" || kind === "slipway" || kind === "fighterBay";
 }
 
-/** Whether `docked` means anything on this kind: a pad, which holds what it sets out with. */
+/** Whether `docked` means anything on this kind: a pad or a fighter bay, which hold what they set out with. */
 export function readsDocked(kind: ModuleKind): boolean {
-    return kind === "pad";
+    return kind === "pad" || kind === "fighterBay";
+}
+
+/** Whether this kind carries fighters: a pad, or a fighter bay. */
+export function carriesFighters(kind: ModuleKind): boolean {
+    return kind === "pad" || kind === "fighterBay";
 }
 
 /** Whether `craftAngle` means anything on this kind: a slipway, which lays out what it builds. */
@@ -1157,8 +1163,13 @@ export const PAD_MASS_PER_AREA = 50;
 /** What a pad pumps per metre of its width, kg/s, into what has landed on it. */
 export const PAD_PUMP_PER_METRE = 50;
 
-/** Damage a pad undoes per square metre of its deck, J/s, on what has landed on it: what it builds at too. */
-export const PAD_REPAIR_PER_AREA = 4e3;
+/**
+ * Damage a pad undoes per square metre of its deck, J/s, on what has landed on
+ * it: what it builds at too. Slow, since all that does the work is out in space
+ * and has to be rugged: a pad is for refuelling and rearming, and a fighter bay
+ * (`BAY_WORK_PER_VOLUME`) for mending and building.
+ */
+export const PAD_REPAIR_PER_AREA = 400;
 
 /**
  * A slipway's fittings per square metre of its floor, kg/m²: a cradle that
@@ -1186,6 +1197,23 @@ export const SLIPWAY_PUSH = 2;
 
 /** The longest a ship off a slipway keeps its engines off for fear of burning its builder, s. */
 export const SLIPWAY_CLEAR_TIME = 30;
+
+/**
+ * A fighter bay's handling gear and machine shop per cubic metre of its
+ * interior, kg/m³: what moves its fighters about inside and mends and builds
+ * them. With its thick walls, a bay weighs well over a pad for the same fighter.
+ */
+export const BAY_MASS_PER_VOLUME = 30;
+
+/** What a fighter bay pumps per metre of its door, kg/s, into the fighter it is filling. */
+export const BAY_PUMP_PER_METRE = 50;
+
+/**
+ * Damage a fighter bay undoes per cubic metre of its interior, J/s, on the
+ * fighters stowed in it: what it builds at too. A bay a deck high works ten
+ * times as fast as a pad of the same floor (`PAD_REPAIR_PER_AREA`).
+ */
+export const BAY_WORK_PER_VOLUME = (10 * PAD_REPAIR_PER_AREA) / DECK_HEIGHT;
 
 /**
  * The square of a bay's deck a robot's berth takes, metres a side: a bay has
@@ -1403,6 +1431,7 @@ export type ModuleKind =
     | "generator"
     | "robotBay"
     | "slipway"
+    | "fighterBay"
     /**
      * An asteroid's heart: a solid convex polygon, indestructible and on no
      * side, that carries a well and rides its rail. Not something a ship is
@@ -1463,6 +1492,7 @@ export const MODULE_KINDS: readonly ShipModuleKind[] = [
     "robotBay",
     "slipway",
     "warhead",
+    "fighterBay",
 ];
 
 /**
@@ -1788,13 +1818,17 @@ export interface ModuleSpec {
     robotsPerBerth?: number;
 
     /**
-     * What this pad or slipway builds, by name: the ship's own, or one in the
-     * blueprint's `hangar`. For a pad the fighter it sets out with (`docked`)
-     * and builds (`keep`).
+     * What this pad, fighter bay or slipway builds, by name: the ship's own, or
+     * one in the blueprint's `hangar`. For a pad or bay the fighter it sets out
+     * with (`docked`) and builds (`keep`).
      */
     craft?: string;
-    /** Whether the pad sets out with its `fighter` docked on it. A pad only. */
-    docked?: boolean;
+    /**
+     * What sets out aboard: for a pad, whether its `craft` sets out docked on
+     * it; for a fighter bay, how many set out stowed in it, up to what it holds
+     * (`bayHolds`), `true` reading as one. A pad or fighter bay only.
+     */
+    docked?: boolean | number;
     /**
      * How many of its `fighter` the pad keeps in the fight, building one from a
      * core whenever it has fewer, counting the one it set out with. A pad only;
@@ -2043,6 +2077,9 @@ const CENTROID_TOLERANCE = 1e-6;
 export function moduleProblem(spec: ModuleSpec): string | null {
     if (!(spec.length > 0) || !(spec.width > 0)) {
         return `${spec.kind}: length and width must be positive, got ${spec.length}x${spec.width}`;
+    }
+    if (spec.kind === "fighterBay" && !(min(spec.length, spec.width) > DECK_HEIGHT)) {
+        return `fighterBay: must be more than a deck (${DECK_HEIGHT} m) across both ways, for fighters to fly into`;
     }
     if (spec.vertices !== undefined) {
         // Not dormant the way a bell is: a shape nothing reads is a module drawn
@@ -2471,6 +2508,9 @@ export function moduleOutline(spec: ModuleSpec, out: number[]): number {
 export function refitModule(spec: ModuleSpec, to: ModuleKind, turn = 0): ModuleSpec {
     const centre = blockCentre(spec);
     const next: ModuleSpec = { ...spec, kind: to };
+    // What sets out aboard: a pad says whether one does, a fighter bay how many.
+    if (to === "pad" && typeof next.docked === "number") next.docked = next.docked > 0;
+    if (to === "fighterBay" && next.docked === true) next.docked = 1;
     // Corners are the one field a refit cannot keep dormant: a kind with a bell
     // or a barrel coming out of a face has to have the face. The module becomes
     // the box its corners fitted inside, which is the same room on the hull.
@@ -3047,11 +3087,12 @@ export function readsMain(kind: ModuleKind): boolean {
 
 /**
  * Whether `thick` means anything on this kind: everything but a turret, which
- * is held to a deck, a pad, which is a deck a fighter above it lands on, and a
- * port, which mates in the hull layer with another.
+ * is held to a deck, a pad, which is a deck a fighter above it lands on, a
+ * port, which mates in the hull layer with another, and a fighter bay, which
+ * is always thick.
  */
 export function readsThick(kind: ModuleKind): boolean {
-    return kind !== "turret" && kind !== "beamTurret" && kind !== "pad" && kind !== "port";
+    return kind !== "turret" && kind !== "beamTurret" && kind !== "pad" && kind !== "port" && kind !== "fighterBay";
 }
 
 /**
@@ -3074,6 +3115,8 @@ export function isThick(spec: ModuleSpec): boolean {
     // is the thin rubble at its edge.
     if (spec.kind === "kernel") return true;
     if (spec.kind === "rock") return spec.thick === true;
+    // A hangar fighters fly into at their own height, over the deck.
+    if (spec.kind === "fighterBay") return true;
     return spec.thick === true && canThicken(spec);
 }
 
@@ -3144,7 +3187,8 @@ export const SLIPWAY_FACE_GAP = 0.05;
  * the cheapest spar in the game; a bell is sheet metal in the exhaust, and
  * anything hung from it sits in the flame. A slipway's building face is left
  * out too, by a sliver (`SLIPWAY_FACE_GAP`): what it builds comes out of it,
- * so nothing may be welded across it. Both the layout rule and the
+ * so nothing may be welded across it. A fighter bay's door is left out the same
+ * way, since its fighters fly in and out through it. Both the layout rule and the
  * connectivity graph ask `contactWidth`, and `contactWidth` asks this, so the
  * two cannot disagree about what is attached to what.
  *
@@ -3155,7 +3199,7 @@ export const SLIPWAY_FACE_GAP = 0.05;
 export function weldBox(spec: ModuleSpec): ModuleSpec {
     spec = bodySpec(spec);
     if (spec.kind === "engine") return engineMachinery(spec);
-    if (spec.kind === "slipway") {
+    if (spec.kind === "slipway" || spec.kind === "fighterBay") {
         const angle = spec.angle ?? 0;
         const gap = min(SLIPWAY_FACE_GAP, spec.length * 0.5);
         return { ...spec, length: spec.length - gap, x: spec.x - cos(angle) * gap * 0.5, y: spec.y - sin(angle) * gap * 0.5 };
@@ -3869,9 +3913,9 @@ function loaded(gun: GunStats, spec: ModuleSpec): GunStats {
  */
 /**
  * The work one unit of complexity takes to build in, J: what a module costs to
- * make or mend over and above its mass, whatever its size. Set so a pad puts a
- * Dinky's engine back in about five seconds rather than half of one, while a
- * big engine's rebuild is still mostly the moving of its mass.
+ * make or mend over and above its mass, whatever its size. Set so a small part,
+ * such as a Dinky's engine, takes ten times as long to put back as its mass
+ * alone would, while a big engine's rebuild is still mostly the moving of its mass.
  */
 export const COMPLEXITY_WORK = 4e5;
 
@@ -3885,6 +3929,7 @@ const KIND_COMPLEXITY: Record<ModuleKind, number> = {
     pad: 3,
     port: 3,
     slipway: 3,
+    fighterBay: 3,
     // Never mended or built, so never worked at all.
     kernel: 0,
     rock: 0,
@@ -4050,6 +4095,8 @@ export function moduleStats(spec: ModuleSpec, touching = 0): ModuleStats {
         fittingMass = PAD_MASS_PER_AREA * capacity;
     } else if (spec.kind === "slipway") {
         fittingMass = SLIPWAY_MASS_PER_AREA * capacity;
+    } else if (spec.kind === "fighterBay") {
+        fittingMass = BAY_MASS_PER_VOLUME * interior;
     } else if (spec.kind === "claw") {
         // Jaws on the bow face and a pump behind them, priced by the floor they fill.
         fittingMass = CLAW_MASS_PER_AREA * capacity;
@@ -4313,7 +4360,9 @@ export function moduleStats(spec: ModuleSpec, touching = 0): ModuleStats {
                     ? PORT_PUMP_PER_METRE * width
                     : spec.kind === "slipway"
                       ? SLIPWAY_PUMP_PER_METRE * width
-                      : 0,
+                      : spec.kind === "fighterBay"
+                        ? BAY_PUMP_PER_METRE * width
+                        : 0,
         charge,
         chargeRate,
         generation,

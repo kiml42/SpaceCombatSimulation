@@ -1215,6 +1215,8 @@ function drawHull(
         if (spec.kind === "pad") {
             // Its landing square is drawn with its fill (`fillModule`); its lights, lit by its field, here.
             drawPadLights(ctx, spec, working ? (ship.padField?.[i] ?? 0) : 0);
+        } else if (spec.kind === "fighterBay") {
+            drawBayLights(ctx, spec, ship.bayHolds?.[i] ?? 0, ship.bayStowed?.[i] ?? 0);
         } else if (
             spec.kind !== "engine" &&
             !isHullMount(spec.kind) &&
@@ -2886,6 +2888,29 @@ function drawPadLights(ctx: CanvasRenderingContext2D, spec: ModuleSpec, field: n
         const bright = PAD_LIGHT_LEAST + (1 - PAD_LIGHT_LEAST) * min(1, field);
         ctx.fillStyle = LOAD_READY;
         ctx.globalAlpha = bright;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, TAU);
+        ctx.fill();
+    }
+    ctx.restore();
+}
+
+/**
+ * A fighter bay's berth lights: a row across its back wall, one for every
+ * fighter of its own it holds, lit for each it has stowed, and lit for any
+ * more stowed than that. Nothing for a bay that names no fighter and holds none.
+ */
+function drawBayLights(ctx: CanvasRenderingContext2D, spec: ModuleSpec, holds: number, stowed: number): void {
+    const n = max(holds, stowed);
+    if (n <= 0) return;
+    const side = min(spec.length, spec.width);
+    const across = spec.width * 0.8;
+    const r = min(side * PAD_LIGHT * 0.5, across / n / 2.5);
+    const x = -spec.length / 2 + side * 0.1 + r * 2;
+    ctx.save();
+    for (let k = 0; k < n; k++) {
+        const y = -across / 2 + (across * (k + 0.5)) / n;
+        ctx.fillStyle = k < stowed ? LOAD_READY : FUEL_TRACK;
         ctx.beginPath();
         ctx.arc(x, y, r, 0, TAU);
         ctx.fill();
