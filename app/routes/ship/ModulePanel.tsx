@@ -1184,7 +1184,7 @@ function CraftRows({
                         id="propPadDocked"
                         type="checkbox"
                         title="The pad sets out with its fighter docked on it, its tanks topped up from this ship's before it lifts off."
-                        checked={spec.docked === true}
+                        checked={spec.docked === true || (typeof spec.docked === "number" && spec.docked > 0)}
                         onChange={(event) => flag("docked", event.target.checked)}
                     />
                 </Field>

@@ -464,6 +464,7 @@ export {
     bayHolds,
     bayDocked,
     bayDoorway,
+    stowWithin,
     berthOf,
     slipwayHolds,
     slipwayProblem,
@@ -615,4 +616,4 @@ export {
 } from "./readying.js";
 export { printedCraft, printFrame, printLength, SLIPWAY_STEP, type Print } from "./slipway.js";
 export { repairBlueprint, repairFleet, type Repaired, type RepairedFleet } from "./repair.js";
-export { stowedRecord, stowedMass, type Stowed } from "./shipBay.js";
+export { recordFights, stowedRecord, stowedMass, type Stowed } from "./shipBay.js";

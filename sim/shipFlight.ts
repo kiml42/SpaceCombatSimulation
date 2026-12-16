@@ -2101,7 +2101,9 @@ export function avoid(
         hitCircle(ships, bodies, i, b, t, OWN_CIRCLE);
         hitCircle(ships, bodies, t, ob, i, THEIR_CIRCLE);
         // Its deck's superstructure one piece at a time: the nearest miss of all of it.
-        if (deck && !nearestRaised(ships, bodies, t, ob, OWN_CIRCLE, THEIR_CIRCLE)) continue;
+        // Not the bay it is flying into, whose door it has to come up to, while it is out in front of the door.
+        const into = deck && inFrontOfDoor(ships, bodies, b, t, ob, ships.landingPad[i]!) ? ships.landingPad[i]! : -1;
+        if (deck && !nearestRaised(ships, bodies, t, ob, OWN_CIRCLE, THEIR_CIRCLE, into)) continue;
         if (!(OWN_CIRCLE.r > 0) || !(THEIR_CIRCLE.r > 0)) continue;
         const touching = OWN_CIRCLE.r + THEIR_CIRCLE.r;
         // Clear of a rock, or of what it rams, by its own size, not by theirs, which would keep it a rock's breadth off.
@@ -2335,7 +2337,31 @@ function seek(ships: Ships, bodies: Bodies, b: number, at: Spot, speed: number, 
  * The module of ship `of`, on body `ob`, standing up into the weapons layer
  * that circle `own` will pass closest to, as a circle into `out`; false for none.
  */
-function nearestRaised(ships: Ships, bodies: Bodies, of: number, ob: number, own: HitCircle, out: HitCircle): boolean {
+/**
+ * Whether body `b` is out in front of the door of fighter bay `bay` of ship
+ * `t` on body `ob`: past the door along the way it faces, within a wedge from
+ * the door's edges flaring out at 45°, so it may come up to the door without
+ * keeping clear of the bay. False for anything but a fighter bay.
+ */
+function inFrontOfDoor(ships: Ships, bodies: Bodies, b: number, t: number, ob: number, bay: number): boolean {
+    const module = ships.designs[t]!.modules[bay];
+    if (module?.spec.kind !== "fighterBay") return false;
+    const angle = bodies.angle[ob]!;
+    const c = cos(angle);
+    const s = sin(angle);
+    const facing = angle + (module.spec.angle ?? 0);
+    const nx = cos(facing);
+    const ny = sin(facing);
+    // The middle of the door.
+    const half = module.spec.length / 2;
+    const dx = bodies.x[b]! - (bodies.x[ob]! + module.x * c - module.y * s + nx * half);
+    const dy = bodies.y[b]! - (bodies.y[ob]! + module.x * s + module.y * c + ny * half);
+    const out = dx * nx + dy * ny;
+    // Flaring out at 45° past either edge of the door, so it has room to line up as it closes.
+    return out > 0 && abs(-dx * ny + dy * nx) <= module.spec.width / 2 + out;
+}
+
+function nearestRaised(ships: Ships, bodies: Bodies, of: number, ob: number, own: HitCircle, out: HitCircle, skip = -1): boolean {
     const design = ships.designs[of]!;
     const c = cos(bodies.angle[ob]!);
     const s = sin(bodies.angle[ob]!);
@@ -2343,7 +2369,7 @@ function nearestRaised(ships: Ships, bodies: Bodies, of: number, ob: number, own
     let best = Infinity;
     for (let m = 0; m < design.modules.length; m++) {
         const module = design.modules[m]!;
-        if (!module.weaponsLayer || ships.damage.spent(ob, m)) continue;
+        if (m === skip || !module.weaponsLayer || ships.damage.spent(ob, m)) continue;
         const ox = module.x * c - module.y * s;
         const oy = module.x * s + module.y * c;
         const x = bodies.x[ob]! + ox;

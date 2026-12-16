@@ -68,6 +68,8 @@ describe("a fighter bay", () => {
         const dinky = compileBlueprint(DINKY);
         expect(budgetMass(carrierOf(2, 0)) - budgetMass(carrierOf(0, 0))).toBeCloseTo(2 * dinky.launchMass, 6);
         expect(billOf(carrierOf(2, 0)).metal).toBeGreaterThan(billOf(carrierOf(0, 0)).metal);
+        // Nothing builds them before the battle, so their build time is the carrier's.
+        expect(billOf(carrierOf(2, 0)).build - billOf(carrierOf(0, 0)).build).toBeCloseTo(2 * billOf(compileBlueprint(DINKY)).build, 6);
     });
 
     it("builds the fighters it keeps, one at a time, from its carrier's metal", () => {
@@ -87,5 +89,10 @@ describe("a fighter bay", () => {
         const view = snapshot.ships.find((ship) => ship.ship === run.c)!;
         expect(view.bayStowed?.[BAY]).toBe(2);
         expect(view.bayHolds?.[BAY]).toBeGreaterThanOrEqual(2);
+    });
+
+    it("brings nothing stowed when it is made or let out in the battle", () => {
+        const run = makeBattle({ seed: 5 }, (ships, world) => ({ c: ships.spawn(world, { design: carrierOf(2, 0), madeInBattle: true }) }));
+        expect(run.ships.stowed[run.c]?.length ?? 0).toBe(0);
     });
 });
