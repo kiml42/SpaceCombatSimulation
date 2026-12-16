@@ -88,7 +88,8 @@ describe("a fighter low on fuel, with a bay to go to", () => {
         expect(run.ships.alive[run.f]).toBe(0);
         const record = run.ships.stowed[run.c]![0]!;
         expect(record.design.name).toBe(DINKY.name);
-        expect(run.world.bodies.mass[cb()]!).toBeCloseTo(both, 3);
+        // Less what it burned in the step it was taken in.
+        expect(run.world.bodies.mass[cb()]!).toBeCloseTo(both, 0);
         expect(stowedMass(record)).toBeGreaterThan(0);
         expect(run.totalContacts).toBe(0);
     });

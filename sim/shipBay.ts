@@ -30,17 +30,18 @@ import { WELD_SETTLE } from "./shipWeld.js";
  * again, spawned just outside the door.
  */
 
-/** The most a fighter may be moving against its bay's doorway and still be taken in, m/s. */
-export const BAY_SPEED = 1;
+/** The most a fighter may be moving against its bay's doorway and still be taken in by its field, m/s. */
+export const BAY_SPEED = 2;
 
-/** How near the middle of the doorway a fighter must be to be taken in, in its own radii. */
-const BAY_REACH_RADII = 1;
+/** How far out from the middle of the doorway, or in past it, a fighter in the door's width may be for the bay's field to take it in, in its own radii. */
+const BAY_REACH_RADII = 2;
 
 /** How fast a pilot closes the last stretch to a bay's doorway, m/s: slower than it may be taken in at. */
-const BAY_ARRIVAL_SPEED = 0.6;
+const BAY_ARRIVAL_SPEED = 1.5;
 
-/** How far out in front of the doorway a pilot lines up before closing in, in its own radii. */
+/** How far out in front of the doorway a pilot stops before closing in, in its own radii, and at least, metres. */
 const BAY_STANDOFF_RADII = 3;
+const BAY_STANDOFF = 10;
 
 /** How far past the door a fighter leaving lies, metres: clear of the bay it leaves. */
 const DOOR_GAP = 0.25;
@@ -138,9 +139,10 @@ const ROUTE: Spot = { x: 0, y: 0, vx: 0, vy: 0, radius: 0 };
 
 /**
  * Fly to bay `bay` of body `tb`'s doorway, as a ship docks at a port: round
- * the hull to a point out in front of the door, then in along the bay's axis
- * at `BAY_ARRIVAL_SPEED`, matching how the doorway is moving. Where it faces
- * is the helm's: the bay squares it up as it takes it in. Returns the heading.
+ * the hull to a point out in front of the door and stopped there, matching
+ * how the doorway is moving, then in along the bay's axis at
+ * `BAY_ARRIVAL_SPEED`. Where it faces is the helm's: the bay squares it up as
+ * it takes it in. Returns the heading.
  */
 export function enterBay(ships: Ships, dt: number, bodies: Bodies, i: number, b: number, tb: number, bay: number): number {
     const host = ships.designOf(tb);
@@ -158,41 +160,52 @@ export function enterBay(ships: Ships, dt: number, bodies: Bodies, i: number, b:
     const ahead = rx * nx + ry * ny;
     const lateral = abs(-rx * ny + ry * nx);
     const mine = bodies.radius[b]!;
-    // Out in front of the door, within a narrowing cone: straight in.
-    const lined = ahead > -mine && lateral <= max(mine, ahead * 0.5);
-    const standoff = BAY_STANDOFF_RADII * mine;
-    let tx = door.x;
-    let ty = door.y;
+    const standoff = max(BAY_STANDOFF_RADII * mine, BAY_STANDOFF);
+    // In front of the door, on its axis and no further out than it lines up: straight in.
+    const creeping =
+        ahead > -mine &&
+        ahead <= 1.5 * standoff &&
+        lateral <= host.modules[bay]!.spec.width / 2 + mine &&
+        length(bodies.vx[b]! - door.vx, bodies.vy[b]! - door.vy) <= 2 * BAY_ARRIVAL_SPEED + BAY_SPEED;
     ships.destX[i] = door.x;
     ships.destY[i] = door.y;
-    let left = length(rx, ry);
-    if (!lined) {
-        // Round the hull, and whatever else is in the way, to a point in front of the door.
+    let vx = door.vx;
+    let vy = door.vy;
+    if (creeping) {
+        // Along the axis, and back onto it.
+        const range = length(rx, ry);
+        if (range > 0) {
+            const radial = min(BAY_ARRIVAL_SPEED, range / approach.responseTime);
+            vx -= (rx / range) * radial;
+            vy -= (ry / range) * radial;
+        }
+    } else {
+        // Round the hull, and whatever else is in the way, to a point in front of the door, and stopped there.
         const offX = door.x + nx * standoff;
         const offY = door.y + ny * standoff;
-        tx = offX;
-        ty = offY;
+        let tx = offX;
+        let ty = offY;
         ships.viaX[i] = offX;
         ships.viaY[i] = offY;
         if (shipRoute.route(ships, bodies, i, b, offX, offY, ships.salvaging[i]!, shipRoute.GOAL_SOLID, ROUTE)) {
             tx = ROUTE.x;
             ty = ROUTE.y;
         }
-        left = length(tx - bodies.x[b]!, ty - bodies.y[b]!) + length(offX - tx, offY - ty) + standoff;
-    }
-    const dx = tx - bodies.x[b]!;
-    const dy = ty - bodies.y[b]!;
-    const range = length(dx, dy);
-    let vx = door.vx;
-    let vy = door.vy;
-    if (range > 0) {
-        const pull = shipFlight.pullOnWay(ships, bodies.x[b]!, bodies.y[b]!, dx / range, dy / range, left);
-        const spare = max(0, shipFlight.pushAbility(ships, bodies, i, b) - length(ax, ay) - pull);
-        let radial = min(approach.approachSpeed, stoppingSpeed(PLACING_BRAKE * approach.brake * spare, left, ships.pushDelay));
-        // The last stretch eased in, slow enough to be taken.
-        if (lined && ahead <= standoff) radial = min(radial, BAY_ARRIVAL_SPEED);
-        vx += (dx / range) * radial;
-        vy += (dy / range) * radial;
+        const left = length(tx - bodies.x[b]!, ty - bodies.y[b]!) + length(offX - tx, offY - ty);
+        const dx = tx - bodies.x[b]!;
+        const dy = ty - bodies.y[b]!;
+        const range = length(dx, dy);
+        if (range > 0) {
+            const pull = shipFlight.pullOnWay(ships, bodies.x[b]!, bodies.y[b]!, dx / range, dy / range, left);
+            const spare = max(0, shipFlight.pushAbility(ships, bodies, i, b) - length(ax, ay) - pull);
+            const radial = min(
+                approach.approachSpeed,
+                stoppingSpeed(PLACING_BRAKE * approach.brake * spare, left, ships.pushDelay),
+                left / approach.responseTime,
+            );
+            vx += (dx / range) * radial;
+            vy += (dy / range) * radial;
+        }
     }
     shipFlight.urge(ships, URGE_REFERENCE, vx, vy, ax, ay);
     ships.intent = STEER;
@@ -223,7 +236,12 @@ export function stow(ships: Ships, world: World): number {
         const box = footprintOf(ships.blueprint(i));
         if (bayRoom(ships, bodies, c, bay, box) <= 0) continue;
         const door = doorway(bodies, cb, host, bay, box);
-        if (length(bodies.x[b]! - door.x, bodies.y[b]! - door.y) > BAY_REACH_RADII * bodies.radius[b]!) continue;
+        // In the mouth of the doorway: its middle within the door's width, and not far out.
+        const rx = bodies.x[b]! - door.x;
+        const ry = bodies.y[b]! - door.y;
+        const ahead = rx * cos(door.angle) + ry * sin(door.angle);
+        const lateral = abs(-rx * sin(door.angle) + ry * cos(door.angle));
+        if (lateral > host.modules[bay]!.spec.width / 2 || abs(ahead) > BAY_REACH_RADII * bodies.radius[b]!) continue;
         if (length(bodies.vx[b]! - door.vx, bodies.vy[b]! - door.vy) > BAY_SPEED) continue;
         take(ships, world, c, cb, i, b, launchIndex(ships, c, bay));
         stowed++;
@@ -506,11 +524,12 @@ export function fielded(ships: Ships, c: number, l: number): number {
 
 /**
  * Set out ship `i` with the fighters its bays start with stowed
- * (`BayOrder.docked`), whole and full. `at` maps its layout's modules to its
- * own, -1 for one that another ship docked port to port took.
+ * (`BayOrder.docked`), whole and full: those of `layout`, the design it was
+ * spawned from, whose modules `at` maps to its own, -1 for one that another
+ * ship docked port to port took.
  */
-export function setOut(ships: Ships, world: World, i: number, at: (m: number) => number): void {
-    const orders = ships.designs[i]?.bays;
+export function setOut(ships: Ships, world: World, i: number, layout: ShipDesign, at: (m: number) => number): void {
+    const orders = layout.bays;
     if (orders === undefined) return;
     let any = false;
     for (const order of orders) {

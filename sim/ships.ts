@@ -1938,7 +1938,7 @@ export class Ships {
                 const k = builds.findIndex((build) => build.pad === aboard.pad);
                 if (k >= 0) this.broods[i]!.fighters[k]!.push(f);
             }
-            shipBay.setOut(this, world, i, at);
+            shipBay.setOut(this, world, i, design, at);
         }
         return i;
     }
