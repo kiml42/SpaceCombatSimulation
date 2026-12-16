@@ -124,12 +124,15 @@ describe("the attack bearing", () => {
         expect(choose(arcs([90, 30, -1]), deg(90), 0.5, 0, new AttackRegion()).speed).toBe(0);
     });
 
-    it("offers the Catamaran each bearing both its turrets cover, on either beam alike", () => {
+    it("offers the Catamaran the bearings both its bow guns cover, either beam alike", () => {
         const design = compileBlueprint(CATAMARAN);
         const best = bestAttackBearings(designArcs(design, new AttackArcs()), design.thrustBearing);
-        expect(best.length).toBeGreaterThan(2);
-        expect(best.every((b) => b.guns === 2)).toBe(true);
-        for (const b of best) expect(best.some((m) => Math.abs(m.bearing + b.bearing) < deg(1))).toBe(true);
+        // Each gun stands on its hull's bow and trains to either beam, so together they bear forward.
+        expect(best.length).toBe(1);
+        expect(best[0]!.guns).toBe(2);
+        expect(best[0]!.bearing).toBeCloseTo(0, 9);
+        expect(best[0]!.width).toBeGreaterThan(deg(90));
+        expect(best[0]!.from + best[0]!.width / 2).toBeCloseTo(0, 9);
     });
 
     it("leaves the gunship fighting bow on", () => {
