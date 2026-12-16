@@ -708,6 +708,9 @@ export const PLATFORM_WALL_SHARE = 0.5;
  */
 export const PILLBOX_CAP_SHARE = 0.6;
 
+/** How much wider than its row of barrels a pillbox's cap always is, as a multiple of the row's half width. */
+export const PILLBOX_CAP_COVER = 1.15;
+
 /**
  * A platform turret's dome, as a share of half the mount's width: a turret as
  * wide as the mount would fill the platform, so a little less, leaving its rim.
@@ -2914,7 +2917,9 @@ export function hullMountGeometry(spec: ModuleSpec): HullMountGeometry {
 
     const step = hullMountStep(spec);
     const halfWidth = spec.width * 0.5;
-    const cap = step === "pillbox" ? min(halfWidth, barrelLength * PILLBOX_CAP_SHARE) : 0;
+    // Never so small its barrels' roots show past it, whichever way they point.
+    const roots = barrelWidth * 0.5 * PILLBOX_CAP_COVER;
+    const cap = step === "pillbox" ? min(halfWidth, max(roots, barrelLength * PILLBOX_CAP_SHARE)) : 0;
     const standoff = step === "platform" ? halfWidth : 0;
     return {
         cap,

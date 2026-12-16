@@ -2026,7 +2026,8 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
   **How far is a setting, its arc, and what is built changes with it in steps** (`hullMountStep`):
   at **0° it is fixed**, with no turning mechanism, and the ship aims it by turning; **above 0° a gun
   is a pillbox**, a half disc of a cap standing out of its block's face (`PILLBOX_CAP_SHARE`), as wide as
-  the block where its barrel is long enough, with the barrels' roots inside it; and **from 90° either
+  the block where its barrel is long enough and never narrower than its row of barrels
+  (`PILLBOX_CAP_COVER`), with their roots inside it, drawn over them; and **from 90° either
   way (`PLATFORM_TRAVERSE`) a gun is a turret on a platform**: a curve-fronted platform as wide as the
   block, the turret standing on it half the block's width ahead of the face, drawn as a turret is. The
   block is still in its way, so it **swings round only until its barrels would meet the block**

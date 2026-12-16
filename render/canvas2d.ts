@@ -907,6 +907,15 @@ function drawShip(
         }
         if (gun.braceLength > 0) drawBracing(ctx, gun, physicalWidth, mx, my, dirX, dirY);
         if (hidden) ctx.restore();
+        if (hidden && hull.cap > 0) {
+            // A pillbox's cap over its barrels' roots and all that comes with them,
+            // which is what hides them wherever a clip is not honoured.
+            ctx.fillStyle = fillColour(spec, colours);
+            ctx.beginPath();
+            ctx.arc(mx, my, hull.cap, rest - PI / 2, rest + PI / 2);
+            ctx.closePath();
+            ctx.fill();
+        }
         if (light !== undefined) ctx.restore();
         drawLoad(ctx, ship, t, mx, my, bearing);
     }

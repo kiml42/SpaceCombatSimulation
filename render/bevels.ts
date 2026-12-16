@@ -9,7 +9,7 @@ import {
     type ShipDesign,
 } from "../sim/index.js";
 import { engineLayout } from "./engineLayout.js";
-import { hullBlockPolygon, hullFrontPolygon, hullMountOutline } from "./hullMountShape.js";
+import { hullBlockPolygon, hullFrontPolygon } from "./hullMountShape.js";
 import { CLAW_JAW_SHARE } from "./moduleFills.js";
 
 /**
@@ -102,7 +102,7 @@ export function bevelOutline(spec: ModuleSpec): number[] {
         const aft = engineLayout(spec).pumpAft;
         return aft < l ? [aft, -w, l, -w, l, w, aft, w] : [];
     }
-    if (isHullMount(spec.kind)) return [...hullMountOutline(spec)];
+    if (isHullMount(spec.kind)) return [...hullBlockPolygon(spec)];
     if (spec.kind === "claw") {
         const jaw = spec.width * CLAW_JAW_SHARE;
         return [-l, -w, l, -w, l, -w + jaw, 0, -w + jaw, 0, w - jaw, l, w - jaw, l, w, -l, w];
