@@ -90,10 +90,10 @@ function Entries({ title, entries, edit, fleet }: EntriesProps) {
                                     />
                                     <Button
                                         aria-label={`Test in Simulator: ${named}`}
-                                        title="Fight it in the Simulator, as the first side"
+                                        title="Fight it in the Simulator, against an opponent of its mass"
                                         onClick={() => {
                                             const opened = fleet(value);
-                                            if (opened !== null) void navigate(battleRoute(opened));
+                                            if (opened !== null) void navigate(battleRoute(opened, true));
                                         }}
                                     >
                                         Test in Simulator

@@ -1,5 +1,6 @@
 import { BUILT_IN, Library, SHIPS, type KeyValueStore } from "~/editor/library";
-import { compileBlueprint, parseFleet, serialiseFleet, shipFleet, type Blueprint, type Fleet } from "~/sim/index";
+import { FLEETS } from "~/scenarios/fleets";
+import { compileBlueprint, fleetHulls, fleetMass, parseFleet, serialiseFleet, shipFleet, type Blueprint, type Fleet } from "~/sim/index";
 import { DEFAULT_FIELDS, type SetupFields, type Slot } from "./customSetup";
 
 /** Each ship's last custom battle, by its library key, most recent first. */
@@ -87,23 +88,58 @@ function stockOpponents(): readonly { blueprint: Blueprint; mass: number }[] {
 
 /** The armed stock ship nearest this one's mass, by ratio, other than itself. */
 export function similarOpponent(ship: Blueprint, mass: number): Blueprint | null {
-    let best: Blueprint | null = null;
+    return nearest(
+        mass,
+        stockOpponents()
+            .filter((each) => each.blueprint.name !== ship.name)
+            .map((each) => ({ value: each.blueprint, mass: each.mass })),
+    );
+}
+
+/** Nearest by ratio, so ten tonnes against twenty is as near as a thousand against two thousand. */
+function nearest<T>(mass: number, candidates: readonly { value: T; mass: number }[]): T | null {
+    let best: T | null = null;
     let bestRatio = Infinity;
-    for (const each of stockOpponents()) {
-        if (each.blueprint.name === ship.name) continue;
+    for (const each of candidates) {
         const ratio = Math.max(each.mass, mass) / Math.min(each.mass, mass);
         if (ratio < bestRatio) {
-            best = each.blueprint;
+            best = each.value;
             bestRatio = ratio;
         }
     }
     return best;
 }
 
+/** A stock fleet, or an armed stock ship as a fleet of one, as a side's source names it. */
+type FleetOpponent = { fleet: Fleet; source: { kind: "fleet" | "ship"; name: string } };
+
+let fleetOpponents: readonly { value: FleetOpponent; mass: number }[] | null = null;
+
+/** What a fleet's opponent is picked from: the stock fleets, and the ships a ship's is, as fleets of one. */
+function stockFleetOpponents(): readonly { value: FleetOpponent; mass: number }[] {
+    fleetOpponents ??= [
+        ...Object.values(FLEETS).map((fleet) => ({ fleet, source: { kind: "fleet" as const, name: fleet.name } })),
+        ...stockOpponents().map(({ blueprint }) => ({
+            fleet: shipFleet(blueprint),
+            source: { kind: "ship" as const, name: blueprint.name },
+        })),
+    ].map((value) => ({ value, mass: fleetMass(fleetHulls(value.fleet)) }));
+    return fleetOpponents;
+}
+
+/** The stock fleet or armed stock ship nearest this fleet's mass, other than one of its name. */
+export function similarFleet(fleet: Fleet, mass: number): FleetOpponent | null {
+    return nearest(
+        mass,
+        stockFleetOpponents().filter((each) => each.value.fleet.name !== fleet.name),
+    );
+}
+
 /**
- * The setup a ship tested from its editor opens in: its last, if it has one,
- * else against the stock ship nearest its mass, with the boxes as last left.
- * `stockKey` gives a stock ship's library key, for its side's source.
+ * The setup a ship or fleet tested from its editor opens in: a ship's last,
+ * if it has one, else against the stock ship (or, for a fleet, the stock fleet
+ * or ship) nearest its mass, with the boxes as last left. `stockKey` gives a
+ * stock ship's library key, for its side's source.
  */
 export function testSetup(
     store: KeyValueStore,
@@ -114,14 +150,21 @@ export function testSetup(
     const recalled = recalledSetup(store, slot);
     if (recalled !== null) return recalled;
     const ship = loneShip(slot.fleet);
-    if (ship === null) return { slots: [slot], fields };
-    let opponent: Blueprint | null;
+    let opponent: Slot | null = null;
     try {
-        opponent = similarOpponent(ship, compileBlueprint(ship).mass);
+        if (ship !== null) {
+            const picked = similarOpponent(ship, compileBlueprint(ship).mass);
+            if (picked !== null) opponent = { fleet: shipFleet(picked), source: { kind: "ship", name: stockKey(picked.name) } };
+        } else {
+            const picked = similarFleet(slot.fleet, fleetMass(fleetHulls(slot.fleet)));
+            if (picked !== null) {
+                const { kind, name } = picked.source;
+                opponent = { fleet: picked.fleet, source: { kind, name: kind === "ship" ? stockKey(name) : name } };
+            }
+        }
     } catch {
-        // A design that does not compile has no mass to match.
+        // What does not compile has no mass to match.
         opponent = null;
     }
-    if (opponent === null) return { slots: [slot], fields };
-    return { slots: [slot, { fleet: shipFleet(opponent), source: { kind: "ship", name: stockKey(opponent.name) } }], fields };
+    return { slots: opponent === null ? [slot] : [slot, opponent], fields };
 }
