@@ -72,7 +72,7 @@ export const HULL_MOUNT_STEP_NAMES: Readonly<Record<HullMountStep, string>> = {
 };
 
 const HULL_MOUNT_STEP_TITLE =
-    "How its arc builds it: fixed at 0°, aimed by turning the ship; a gun's pillbox above that; a gun's platform at 180°, all the way round but less armoured; a beam's lenses on stalks at any arc";
+    "How its arc builds it: fixed at 0°, aimed by turning the ship; a gun's pillbox above that; a gun's turret on a platform from 90°, round until its barrels meet its block but less armoured; a beam's lenses on stalks at any arc";
 
 /** The least grade among a warhead's side fragments: the slowest of them, as a share of the fastest. */
 function leastSideGrade(fragments: number): number {

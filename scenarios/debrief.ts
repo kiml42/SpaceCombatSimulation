@@ -1,4 +1,5 @@
 import { math, NEUTRAL_TEAM, TurretState } from "../sim/index.js";
+import { sidesOf, teamName } from "../render/teams.js";
 import type { Battle } from "./types.js";
 
 /**
@@ -85,7 +86,9 @@ export class GunTally {
             const design = ships.designs[i] ?? null;
             const states = ships.turretStates[i];
             if (design === null || states === undefined) continue;
-            if (!this.names.has(i)) this.names.set(i, `${design.name} ${ships.nameOf(i)}`);
+            // As the round's result names it: its side and number, then its design.
+            if (!this.names.has(i))
+                this.names.set(i, `${teamName(this.team, sidesOf(battle.liveries))} ${ships.nameOf(i)} (${design.name})`);
             for (let t = 0; t < design.turrets.length; t++) {
                 const key = `${i}:${t}`;
                 const now = states[t] ?? TurretState.Idle;

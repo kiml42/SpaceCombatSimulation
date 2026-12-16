@@ -411,9 +411,12 @@ export function ShipPage() {
 
     // Opened from a fleet, the address is kept up to date as the design is edited, so a reload picks up where this left off.
     const blueprint = doc.blueprint;
+    const [ownKey] = useState(() => mothershipKey(search));
     const remember = useEffectEvent(() => {
-        // Not once it has left: the next page may not be drawn yet, and this would take its address.
-        if (inFleet === null || !window.location.hash.startsWith("#/ship")) return;
+        // Not once it has left, for another route or another craft's editor: the next page may not be drawn yet, and this would take its address.
+        const hash = window.location.hash;
+        const query = new URLSearchParams(hash.includes("?") ? hash.slice(hash.indexOf("?")) : "");
+        if (inFleet === null || !hash.startsWith("#/ship") || mothershipKey(query) !== ownKey) return;
         const fleet = backToFleet(inFleet.fleet, inFleet.design, doc.blueprint);
         const design = replacedName(inFleet.fleet, inFleet.design, doc.blueprint);
         const route = designRoute({ ...inFleet, fleet, design });
@@ -558,7 +561,7 @@ export function ShipPage() {
         window.alert(`Fix the design first: ${broken}`);
         return true;
     };
-    const shipWarnings = () => designWarnings(doc.view.design, engine?.envelope() ?? null);
+    const shipWarnings = () => designWarnings(doc.view.design, engine?.envelope() ?? null, doc.view.faulty);
     const ignoreWarnings = (texts: readonly string[], ignore: boolean): void =>
         editing.change(
             ignoring(

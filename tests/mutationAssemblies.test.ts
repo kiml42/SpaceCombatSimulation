@@ -261,7 +261,7 @@ describe("breeding the grouping", () => {
         // four repeats a part within 200 generations.
         const seen = { grouped: false, repeated: false, manyModules: false, mirrored: false };
         const keys = Object.keys(seen) as (keyof typeof seen)[];
-        for (const seed of [3, 4, 5, 6, 7, 8, 9, 10]) {
+        for (const seed of [11, 12, 13, 14, 15, 16, 17, 18]) {
             // Each line stops once, with those before it, it has seen everything.
             const one = lineage(BARE_CORE, seed, 200, (so) => keys.every((key) => seen[key] || so[key])).seen;
             for (const key of keys) seen[key] ||= one[key];

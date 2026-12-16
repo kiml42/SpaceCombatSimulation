@@ -102,8 +102,7 @@
                   "angle": 0,
                   "length": 1.3,
                   "width": 0.3,
-                  "reinforcement": 1.25,
-                  "weapon": true
+                  "reinforcement": 1.25
                 },
                 {
                   "id": 8,
@@ -154,7 +153,6 @@
                   "reinforcement": 1.43,
                   "barrels": 1,
                   "barrelCalibres": 42,
-                  "traverse": 3.741,
                   "fuse": 0.021,
                   "fragments": 10,
                   "burstSpeed": 798.5,
@@ -192,8 +190,7 @@
                   "length": 0.3,
                   "width": 1.3,
                   "reinforcement": 1.04,
-                  "nozzle": 0.154,
-                  "weapon": true
+                  "nozzle": 0.154
                 }
               ]
             },
@@ -1117,8 +1114,7 @@
               "angle": 0,
               "length": 1.3,
               "width": 0.3,
-              "reinforcement": 1.25,
-              "weapon": true
+              "reinforcement": 1.25
             },
             {
               "id": 8,
@@ -1169,7 +1165,6 @@
               "reinforcement": 1.43,
               "barrels": 1,
               "barrelCalibres": 42,
-              "traverse": 3.741,
               "fuse": 0.021,
               "fragments": 10,
               "burstSpeed": 798.5,
@@ -1207,8 +1202,7 @@
               "length": 0.3,
               "width": 1.3,
               "reinforcement": 1.04,
-              "nozzle": 0.154,
-              "weapon": true
+              "nozzle": 0.154
             }
           ]
         },

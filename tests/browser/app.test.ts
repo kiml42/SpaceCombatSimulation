@@ -89,7 +89,10 @@ it("routes by the hash from a file, and lists what browser storage holds", async
     const probe = JSON.stringify(serialiseBlueprint({ ...CORVETTE, name: "Probe" }));
     await page.evaluate((text) => localStorage.setItem("scs2d.ship.My ships/Probe", text), probe);
 
-    await page.getByRole("navigation", { name: "More" }).getByRole("link", { name: "Library" }).click();
+    await page
+        .getByRole("region", { name: "Sandbox" })
+        .getByRole("link", { name: /^Library/ })
+        .click();
     expect(new URL(page.url()).hash).toBe("#/library");
     const ships = page.getByRole("region", { name: "Ships" });
     await expect.poll(() => ships.textContent()).toContain("Probesaved");
@@ -152,7 +155,10 @@ it("runs a battle on its route, and lets go of it on leaving", async () => {
     // Through the menu, which pauses the battle, to the main menu and on.
     await page.getByRole("button", { name: "Menu" }).click();
     await page.getByRole("button", { name: "Main menu" }).click();
-    await page.getByRole("navigation", { name: "More" }).getByRole("link", { name: "Library" }).click();
+    await page
+        .getByRole("region", { name: "Sandbox" })
+        .getByRole("link", { name: /^Library/ })
+        .click();
     await page.getByRole("region", { name: "Ships" }).waitFor();
     const before = (await page.evaluate(() => Reflect.get(window, "framesAsked"))) as number;
     await page.waitForTimeout(400);

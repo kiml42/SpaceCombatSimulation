@@ -310,23 +310,15 @@ function hullMountAlong(
     mountExit = -Infinity;
     mountNx = 0;
     mountNy = 0;
-    // The block, less a pillbox's rounded front: a box between its two rounded corners and a disc in each.
-    const nose = mount.nose;
-    const back = (mount.reach + nose) * 0.5;
-    partAlong(m.x - c * back, m.y - s * back, c, s, (mount.blockLength - nose) * 0.5, m.spec.width * 0.5, x0, y0, ux, uy, length);
-    if (nose > 0) {
-        const at = mount.pivot - nose;
-        const side = m.spec.width * 0.5 - nose;
-        if (side > 1e-9) {
-            partAlong(m.x + c * (at + nose * 0.5), m.y + s * (at + nose * 0.5), c, s, nose * 0.5, side, x0, y0, ux, uy, length);
-            discAlong(m.x + c * at - s * side, m.y + s * at + c * side, nose, x0, y0, ux, uy, length);
-            discAlong(m.x + c * at + s * side, m.y + s * at - c * side, nose, x0, y0, ux, uy, length);
-        } else {
-            discAlong(m.x + c * at, m.y + s * at, nose, x0, y0, ux, uy, length);
-        }
+    const back = mount.reach * 0.5;
+    partAlong(m.x - c * back, m.y - s * back, c, s, mount.blockLength * 0.5, m.spec.width * 0.5, x0, y0, ux, uy, length);
+    // A pillbox's cap out of the block's face, and a platform out to its turret and round in front of it.
+    if (mount.cap > 0) capAlong(m.x + c * mount.pivot, m.y + s * mount.pivot, c, s, mount.cap, m.spec.width * 0.5, x0, y0, ux, uy, length);
+    if (mount.platform > 0) {
+        const half = mount.standoff * 0.5;
+        partAlong(m.x + c * (mount.pivot + half), m.y + s * (mount.pivot + half), c, s, half, m.spec.width * 0.5, x0, y0, ux, uy, length);
+        discAlong(m.x + c * mount.trains, m.y + s * mount.trains, mount.platform, x0, y0, ux, uy, length);
     }
-    // A platform's disc, half out of the block's face.
-    if (mount.platform > 0) discAlong(m.x + c * mount.pivot, m.y + s * mount.pivot, mount.platform, x0, y0, ux, uy, length);
     const mx = m.x + c * mount.trains;
     const my = m.y + s * mount.trains;
     const count = mount.outlets;
@@ -424,6 +416,57 @@ function partAlong(
     const ly = axis === 2 ? sign : 0;
     mountNx = near > 0 ? lx * ax - ly * ay : 0;
     mountNy = near > 0 ? lx * ay + ly * ax : 0;
+}
+
+/**
+ * `partAlong` for a pillbox's cap: the ellipse `along` out and `across` either
+ * side about `(cx, cy)`, along `(ax, ay)`, whose half behind the face is inside
+ * the block. Scaled along its axis into a circle, where a line stays a line.
+ */
+function capAlong(
+    cx: number,
+    cy: number,
+    ax: number,
+    ay: number,
+    along: number,
+    across: number,
+    x0: number,
+    y0: number,
+    ux: number,
+    uy: number,
+    length: number,
+): void {
+    const ox = x0 - cx;
+    const oy = y0 - cy;
+    const scale = across / along;
+    const px = (ox * ax + oy * ay) * scale;
+    const py = -ox * ay + oy * ax;
+    const vx = (ux * ax + uy * ay) * scale;
+    const vy = -ux * ay + uy * ax;
+    const a = vx * vx + vy * vy;
+    const b = px * vx + py * vy;
+    const d = b * b - a * (px * px + py * py - across * across);
+    if (!(d > 0) || !(a > 0)) return;
+    const root = sqrt(d);
+    const near = max((-b - root) / a, 0);
+    const far = min((-b + root) / a, length);
+    if (!(far > near)) return;
+    if (far > mountExit) mountExit = far;
+    if (!(near < mountEntry)) return;
+    mountEntry = near;
+    if (!(near > 0)) {
+        mountNx = 0;
+        mountNy = 0;
+        return;
+    }
+    // Out along the ellipse's normal where it was met: its gradient, back in the world.
+    const lx = (px + vx * near) / scale;
+    const ly = py + vy * near;
+    const gx = lx / (along * along);
+    const gy = ly / (across * across);
+    const g = sqrt(gx * gx + gy * gy);
+    mountNx = (gx * ax - gy * ay) / g;
+    mountNy = (gx * ay + gy * ax) / g;
 }
 
 /** `partAlong` for a disc of radius `r` about (cx, cy). */
