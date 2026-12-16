@@ -2987,8 +2987,12 @@ export function mountTraverse(spec: ModuleSpec): number {
     return asked;
 }
 
-/** The arc a mount is set to, up to all the way round, before its own block has its say. */
-function askedTraverse(spec: ModuleSpec): number {
+/**
+ * The arc a mount is set to, up to all the way round, before its own block has
+ * its say: what its archetype's targeting goes by (`defaultTargeting`), since a
+ * platform's block holds even one set all the way round short of it.
+ */
+export function askedTraverse(spec: ModuleSpec): number {
     if (spec.kind === "railGun" || spec.kind === "plasmaLance") return 0;
     const asked = spec.traverse;
     // A hull mount is built for the arc it is set to, and set to none unless it says.

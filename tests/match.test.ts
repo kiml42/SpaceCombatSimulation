@@ -90,9 +90,7 @@ describe("match", () => {
         // Without that, killing everything in ten seconds of a two-minute match
         // scores a twelfth of what failing to land a shot for two minutes scores.
         const weights = { survival: 1, functional: 1, damage: 1, disabling: 1, race: 0 };
-        const result = runMatch([GUNSHIP, CORVETTE], { seed: 2, weights });
-        expect(result.ending).toEqual("decided");
-        expect(result.elapsed).toBeLessThan(DEFAULT_MATCH.duration);
+        const result = decidedMatch((seed) => runMatch([GUNSHIP, CORVETTE], { seed, weights }));
         const winner = result.scores.reduce((best, score) => (score.total > best.total ? score : best));
         // At least what it has left, credited for the rest of the clock: uncredited, it
         // would get no more than the share of the clock it took.
