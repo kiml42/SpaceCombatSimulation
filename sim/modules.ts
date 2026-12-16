@@ -669,17 +669,21 @@ export function loadingShare(spec: ModuleSpec): number {
 export const FULL_TRAVERSE = PI;
 
 /**
- * A hull weapon's training gear for each radian it is built to train either
- * way, as a share of the rest of its machinery.
+ * A hull weapon's training gear for having any arc at all, as a share of the
+ * rest of its machinery: the trunnions, the drive, and a feed and recoil path
+ * that work at more than one angle.
  *
- * **A hull weapon's arc is a setting, and this is its price.** A fixed mount
- * carries none; a pillbox carries this for each radian of its arc, and a
- * platform, which goes all the way round, carries it for a half turn. A
- * quarter, so a typical old 24° mount carries about what it did, a right
- * angle either way nearly two fifths again and all the way round four fifths.
- * The constant to move if wide hull guns come out too cheap or too dear.
+ * **A hull weapon's arc is a setting, and this and `HULL_GEAR_PER_RADIAN` are
+ * its price.** A fixed mount carries neither, so going fixed is a real saving
+ * rather than the last few degrees of a slope. Together they put a row's old
+ * 6° near the tenth it carried, a single gun's old 24° a little over it, a
+ * right angle either way at about a quarter and all the way round two fifths.
+ * The constants to move if wide hull guns come out too cheap or too dear.
  */
-export const HULL_GEAR_PER_RADIAN = 0.25;
+export const HULL_GEAR_BASE = 0.08;
+
+/** A hull weapon's training gear for each radian it trains either way, on top of `HULL_GEAR_BASE`. */
+export const HULL_GEAR_PER_RADIAN = 0.1;
 
 /**
  * A platform mount's walls, as a share of what its reinforcement gives any
@@ -4153,9 +4157,11 @@ export function moduleStats(spec: ModuleSpec, touching = 0): ModuleStats {
         // move is the whole weapon: the trunnions and the drive, but also a feed
         // and a recoil path that work at every angle the gun is allowed. So the
         // gear is a share of the weapon's own machinery for each radian of its
-        // arc (`HULL_GEAR_PER_RADIAN`), and a fixed mount carries none of it.
+        // arc on top of a share for having one (`HULL_GEAR_BASE`, `HULL_GEAR_PER_RADIAN`),
+        // and a fixed mount carries none of it.
         // That is how a light hull affords a heavy bore.
-        traverseMass = fittingMass * HULL_GEAR_PER_RADIAN * mountTraverse(spec);
+        const arc = mountTraverse(spec);
+        traverseMass = arc > 0 ? fittingMass * (HULL_GEAR_BASE + HULL_GEAR_PER_RADIAN * arc) : 0;
         fittingMass += traverseMass;
         const middle = (protrudingMass * gun.barrelLength * gun.barrelLength) / 12;
         // A lens turns about its own centre, a barrel about its root.

@@ -324,7 +324,9 @@ export class EnemySearch {
             ...(maxCores === undefined ? {} : { maxCores }),
             ...this.bred.fleet,
             radius,
-            ship: this.bred.ship,
+            // The player's own fleet, tuned, keeps its designs' names: what it is told
+            // changed is matched by them (`tunedChanges`), and a name is no part of tuning.
+            ship: this.bredFirst ? { ...this.bred.ship, rename: 0 } : this.bred.ship,
             operators: this.bred.operators,
             rivals: [this.player],
         };

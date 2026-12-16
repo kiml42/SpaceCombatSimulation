@@ -26,6 +26,7 @@ import {
     DECK_HEIGHT,
     ENGINE_MASS_PER_NEWTON,
     HULL_BARREL_WIDTH_CAP,
+    HULL_GEAR_BASE,
     HULL_GEAR_PER_RADIAN,
     hullMountStep,
     legacyHullTraverse,
@@ -558,13 +559,15 @@ describe("the gear that trains a weapon", () => {
     });
 
     it("grows with the arc on a hull mount, from nothing at all when fixed", () => {
-        // The bed is built for the arc it sweeps, so a hull weapon pays for each
-        // radian of it, and a fixed gun is how a light hull carries a heavy bore.
+        // The bed is built for the arc it sweeps, so a hull weapon pays for having
+        // one and for each radian of it, and a fixed gun is how a light hull carries
+        // a heavy bore.
         const narrow = moduleStats(hullGun({ traverse: 0.2 }));
         const wide = moduleStats(hullGun({ traverse: 0.4 }));
         const fixed = moduleStats(hullGun());
-        expect(wide.traverseMass).toBeCloseTo(2 * narrow.traverseMass, 6);
-        expect(narrow.traverseMass).toBeCloseTo((narrow.fittingMass - narrow.traverseMass) * HULL_GEAR_PER_RADIAN * 0.2, 6);
+        const share = (stats: typeof narrow): number => stats.traverseMass / (stats.fittingMass - stats.traverseMass);
+        expect(share(narrow)).toBeCloseTo(HULL_GEAR_BASE + HULL_GEAR_PER_RADIAN * 0.2, 9);
+        expect(share(wide) - share(narrow)).toBeCloseTo(HULL_GEAR_PER_RADIAN * 0.2, 9);
         expect(fixed.traverseMass).toBe(0);
         expect(fixed.mass).toBeLessThan(narrow.mass);
     });

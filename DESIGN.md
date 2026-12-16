@@ -2037,7 +2037,8 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
   top. What it costs is where the two archetypes differ, by the machine rather than by a rule. **A
   turret's ring goes all the way round whatever it is told to do with it**, so limiting one is
   programming and weighs exactly the same. **A hull weapon's bed is built for the arc it sweeps**: its
-  gear is `HULL_GEAR_PER_RADIAN` (a quarter) of the rest of its machinery for each radian either way, so
+  gear is `HULL_GEAR_BASE` (8%) of the rest of its machinery for having an arc at all, and
+  `HULL_GEAR_PER_RADIAN` (10%) more for each radian either way, so
   a narrower one is a simpler machine and a lighter one, and a fixed one carries no training gear at all
   — which is how a very light hull affords a very large bore. Its arc is paid for rather than capped,
   so there is no ceiling on it short of all the way round.
