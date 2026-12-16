@@ -42,7 +42,7 @@ function hulls(fleet: Fleet): string {
 describe("tuning a fleet's doctrine", { timeout: 120_000 }, () => {
     it("shuts off every mutation but the doctrine's", () => {
         expect(DOCTRINE_AND_LOADOUT["structural"]).toBe(0);
-        expect(DOCTRINE_AND_LOADOUT["kindTurret"]).toBe(0);
+        expect(DOCTRINE_AND_LOADOUT["kindHullGun"]).toBe(0);
         expect(DOCTRINE_AND_LOADOUT["buildTuning"]).toBe(0);
         expect(DOCTRINE_AND_LOADOUT["magnitude"]).toBeUndefined();
         expect(DOCTRINE_AND_LOADOUT["buildLoadout"]).toBeUndefined();
