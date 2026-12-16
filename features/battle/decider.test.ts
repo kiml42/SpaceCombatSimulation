@@ -84,10 +84,11 @@ describe("a side joining part way", () => {
 
 describe("a side unable to fight", () => {
     it("does not keep the quiet rule from deciding the rest", { timeout: 60_000 }, () => {
-        const disarm = SCENES.find((scene) => scene.name === "Disarm")!;
-        const expected = run(new Decider(), disarm.create(0), 60 * 300);
+        // A scene that ends by the quiet rule, to see that a tanker far off does not stop it.
+        const scene = SCENES.find((each) => each.name === "Beam Carrier")!;
+        const expected = run(new Decider(), scene.create(0), 60 * 300);
         expect(expected?.reason).toBe("quiet");
-        const battle = disarm.create(0);
+        const battle = scene.create(0);
         add(battle, TANKER, 2, 100_000);
         expect(run(new Decider(), battle, 60 * 300)?.reason).toBe("quiet");
     });
