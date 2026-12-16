@@ -62,9 +62,26 @@ describe("the Beam Carrier", () => {
         }
         expect(back).toBeDefined();
         const record = back!;
-        // Let out again once filled, unless the bay could not afford to mend it.
-        for (let s = 0; s < 120 * 60 && ships.stowed[CARRIER]!.includes(record); s++) step();
-        expect(ships.stowed[CARRIER]!.includes(record)).toBe(false);
+        // Mended and filled: as it lies in its bay, or as it left, if there was a fight to go to by then.
+        const stowedFull = (): boolean => {
+            if (record.work > 0) return false;
+            let fuel = 0;
+            let tank = 0;
+            let charge = 0;
+            let bank = 0;
+            record.design.modules.forEach((m, l) => {
+                fuel += record.fuel[l]!;
+                tank += m.stats.fuel;
+                charge += record.charge[l]!;
+                bank += m.stats.charge;
+            });
+            return fuel > tank - 0.5 && charge > 0.95 * bank;
+        };
+        for (let s = 0; s < 120 * 60 && ships.stowed[CARRIER]!.includes(record) && !stowedFull(); s++) step();
+        if (ships.stowed[CARRIER]!.includes(record)) {
+            expect(stowedFull()).toBe(true);
+            return;
+        }
         const f = ships.successor[record.was]!;
         expect(f).toBeGreaterThanOrEqual(0);
         const b = body(f);
