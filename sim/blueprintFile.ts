@@ -337,7 +337,10 @@ function moduleShapeProblem(value: Record<string, unknown>, where: string): stri
         optionalStringProblem(value["craft"], `${where}: craft`) ??
         // The older forms: `fighter` for `craft`, and a string the fighter's name, set out docked.
         optionalStringProblem(value["fighter"], `${where}: fighter`) ??
-        (typeof value["docked"] === "string" ? null : optionalBooleanProblem(value["docked"], `${where}: docked`)) ??
+        // A count, for a fighter bay.
+        (typeof value["docked"] === "string" || typeof value["docked"] === "number"
+            ? null
+            : optionalBooleanProblem(value["docked"], `${where}: docked`)) ??
         optionalNumberProblem(value["keep"], `${where}: keep`) ??
         optionalNumberProblem(value["craftAngle"], `${where}: craftAngle`) ??
         optionalBooleanProblem(value["buildAnchored"], `${where}: buildAnchored`) ??
@@ -657,9 +660,9 @@ function toPlacements(raws: unknown[], version: number): Placement[] {
         if (read("fighter")) spec.craft = raw["fighter"] as string;
         if (read("craft")) spec.craft = raw["craft"] as string;
         if (read("docked")) {
-            const docked = raw["docked"] as string | boolean;
+            const docked = raw["docked"] as string | boolean | number;
             if (typeof docked === "string") spec.craft = docked;
-            spec.docked = docked !== false;
+            spec.docked = typeof docked === "number" ? docked : docked !== false;
         }
         if (read("keep")) spec.keep = raw["keep"] as number;
         if (read("buildAnchored")) spec.buildAnchored = raw["buildAnchored"] as boolean;

@@ -165,7 +165,7 @@ export function updatePlacement(blueprint: Blueprint, path: ModulePath, change: 
 /**
  * Set the craft a pad or slipway builds, or clear it with null, which clears
  * whether it sets out docked, how many it keeps, whether it builds only
- * anchored and which way a slipway lays it out too. A pad given its first fighter sets out with it docked, and a
+ * anchored and which way a slipway lays it out too. A pad or fighter bay given its first fighter sets out with one docked, and a
  * slipway is turned to lay its ship out a way it fits (`berthed`). The craft
  * is copied into the hangar unless it is the ship itself, what it builds with
  * it; the hangar is flat, and loses whatever nothing names any more.
@@ -178,7 +178,13 @@ export function dockFighter(blueprint: Blueprint, path: ModulePath, fighter: Blu
         return {
             ...rest,
             craft: fighter.name,
-            ...(!readsDocked(rest.kind) ? {} : was === undefined ? { docked: true } : docked === undefined ? {} : { docked }),
+            ...(!readsDocked(rest.kind)
+                ? {}
+                : was === undefined
+                  ? { docked: rest.kind === "fighterBay" ? 1 : true }
+                  : docked === undefined
+                    ? {}
+                    : { docked }),
             ...(keep === undefined ? {} : { keep }),
             ...(craftAngle === undefined ? {} : { craftAngle }),
             ...(buildAnchored === undefined ? {} : { buildAnchored }),
@@ -362,7 +368,7 @@ export function neatSides(spec: ModuleSpec): ModuleSpec {
 }
 
 /** Kinds sized for the craft they take, not the ship they are on. */
-const SIZED_FOR_CRAFT: ReadonlySet<ModuleSpec["kind"]> = new Set(["pad", "port", "slipway"]);
+const SIZED_FOR_CRAFT: ReadonlySet<ModuleSpec["kind"]> = new Set(["pad", "port", "slipway", "fighterBay"]);
 
 /**
  * How many times its usual length and width a module added to a ship of these

@@ -25,6 +25,7 @@ import {
     degreesToRadians,
     radiansToDegrees,
     readsCraft,
+    carriesFighters,
     moduleOutline,
     type ModuleKind,
     budgetMass,
@@ -554,7 +555,7 @@ function repad(fleet: Fleet, rng: Rng): string[] {
     }
     if (pads.length === 0) return [];
     const { carrier, pad } = pads[rng.nextInt(pads.length)]!;
-    const fighter = pad.kind === "pad";
+    const fighter = carriesFighters(pad.kind);
     const was = pad.craft;
     const others = Object.keys(fleet.designs).filter((name) => name !== was && (fleet.designs[name]!.fighter === true) === fighter);
     // Another of the fleet's, a copy of its own, or a new one, each as likely as the others.
