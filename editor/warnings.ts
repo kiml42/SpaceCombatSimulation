@@ -1,4 +1,4 @@
-import { inReachDesign, masksWholeArc, math, modulesOverlap, type Blueprint, type ShipDesign } from "../sim/index.js";
+import { inReachDesign, masksWholeArc, math, type Blueprint, type ShipDesign } from "../sim/index.js";
 import { designStats, envelopes, swingTime, type Envelopes } from "./stats.js";
 
 /**
@@ -28,15 +28,37 @@ const IGNORE_TOLERANCE = 1e-6;
  * Every warning a design earns, its handling's only where its envelopes are known. Each is the
  * most general that holds, and stands for those it makes inevitable: a ship with no engines is
  * told that, not that it cannot turn.
+ *
+ * A module a problem names (`faulty`, drawn-module indices) is left out of every warning, as though
+ * it did nothing: it has to be fixed anyway, and what it gets wrong now may not hold once it is.
+ * `envelope` is measured with them working; the handling is measured again without them.
  */
-export function designWarnings(design: ShipDesign | null, envelope: Envelopes | null): DesignWarning[] {
+export function designWarnings(design: ShipDesign | null, envelope: Envelopes | null, faulty: readonly number[] = []): DesignWarning[] {
     if (design === null) return [];
-    const reach = reachWarnings(design);
+    const idle = faultyPlaces(design, faulty);
+    const reach = reachWarnings(design, idle);
     const pushes = (d: ShipDesign): boolean => d.modules.some((module) => module.stats.thrust > 0);
-    if (pushes(inReachDesign(design))) return [...reach, ...exhaustWarnings(design), ...handlingWarnings(design, envelope)];
-    // None in reach is among the reach warnings already.
+    const flying = inReachDesign(design, idle);
+    if (pushes(flying)) {
+        const measured = idle.size === 0 || envelope === null ? envelope : envelopes(flying);
+        return [...reach, ...exhaustWarnings(design, idle), ...handlingWarnings(design, measured, idle)];
+    }
+    // None in reach is among the reach warnings already, and a faulty one among the problems.
     return pushes(design) ? reach : [...reach, { text: "it has no engines, so it cannot move or turn", measures: { noEngines: 1 } }];
 }
+
+/** Where in `design.modules` the drawn modules `faulty` are; a module a draft left out is nowhere. */
+function faultyPlaces(design: ShipDesign, faulty: readonly number[]): ReadonlySet<number> {
+    if (faulty.length === 0) return NONE;
+    const drawn = new Set(faulty);
+    const places = new Set<number>();
+    design.modules.forEach((module, m) => {
+        if (drawn.has(module.index)) places.add(m);
+    });
+    return places;
+}
+
+const NONE: ReadonlySet<number> = new Set();
 
 /** Whether a warning is no worse than it was when it was ignored. */
 export function isIgnored(warning: DesignWarning, ignored: Readonly<Record<string, number>> | undefined): boolean {
@@ -92,20 +114,25 @@ export function fleetLaunchWarnings(
  * its own ship. Every engine out of reach is one warning, that it cannot move, and a gun out of reach
  * is not also said never to fire.
  */
-export function reachWarnings(design: ShipDesign | null): DesignWarning[] {
+export function reachWarnings(design: ShipDesign | null, idle: ReadonlySet<number> = NONE): DesignWarning[] {
     if (design === null) return [];
     const out = (m: number): boolean => design.coveredBy?.[m]?.length === 0;
-    const engines = design.modules.flatMap((module, m) => (module.stats.thrust > 0 ? [m] : []));
+    const engines = design.modules.flatMap((module, m) => (module.stats.thrust > 0 && !idle.has(m) ? [m] : []));
     const stranded = engines.length > 0 && engines.every(out);
     const unreached: [number, string][] = [];
     design.modules.forEach((module, m) => {
-        if (!out(m) || (stranded && module.stats.thrust > 0)) return;
+        if (idle.has(m) || !out(m) || (stranded && module.stats.thrust > 0)) return;
         unreached.push([module.index, `module ${module.index} (${module.spec.kind}) is out of every core's reach, so it will not work`]);
     });
     const blind: [number, string][] = [];
     for (const turret of design.turrets) {
         const mount = turret.mount;
-        if (out(turret.module) || !masksWholeArc(mount.mask ?? [], mount.leftArc ?? math.PI, mount.rightArc ?? math.PI)) continue;
+        if (
+            idle.has(turret.module) ||
+            out(turret.module) ||
+            !masksWholeArc(mount.mask ?? [], mount.leftArc ?? math.PI, mount.rightArc ?? math.PI)
+        )
+            continue;
         const module = design.modules[turret.module]!;
         blind.push([
             module.index,
@@ -125,15 +152,13 @@ export function reachWarnings(design: ShipDesign | null): DesignWarning[] {
 /**
  * Exhaust that hits its own hull, by any amount: the hull should be clear of every plume. As a share of
  * all its working engines' exhaust with them all firing, so it is one figure however many are at fault.
- * An engine overlapping another module is left out: the overlap is the problem, and its plume is only
- * blocked because of it.
+ * An `idle` engine is left out: one overlapping another module has its plume blocked only by the overlap.
  */
-export function exhaustWarnings(design: ShipDesign): DesignWarning[] {
+export function exhaustWarnings(design: ShipDesign, idle: ReadonlySet<number> = NONE): DesignWarning[] {
     let thrust = 0;
     let blocked = 0;
     for (const engine of design.engines) {
-        if (design.coveredBy?.[engine.module ?? -1]?.length === 0) continue;
-        if (overlapsAnother(design, engine.module)) continue;
+        if (design.coveredBy?.[engine.module ?? -1]?.length === 0 || idle.has(engine.module ?? -1)) continue;
         thrust += engine.maxThrust;
         blocked += engine.maxThrust * (1 - (engine.escaping ?? 1));
     }
@@ -144,20 +169,13 @@ export function exhaustWarnings(design: ShipDesign): DesignWarning[] {
     return [{ text: `${shown}% of its exhaust hits its own hull`, measures: { exhaustBlocked: share } }];
 }
 
-/** Whether the design's module at `index` overlaps any other of its modules. */
-function overlapsAnother(design: ShipDesign, index: number | undefined): boolean {
-    const module = index === undefined ? undefined : design.modules[index];
-    if (module === undefined) return false;
-    return design.modules.some((other) => other !== module && modulesOverlap(module.spec, other.spec));
-}
-
 /**
  * What flies too badly to launch unasked: a turn one way too slow, or none. A turn counts whatever it
  * pushes the ship, as steering by uneven thrust does; how it flies otherwise is for the player to see.
  */
-export function handlingWarnings(design: ShipDesign | null, envelope: Envelopes | null): DesignWarning[] {
+export function handlingWarnings(design: ShipDesign | null, envelope: Envelopes | null, idle: ReadonlySet<number> = NONE): DesignWarning[] {
     if (design === null || envelope === null) return [];
-    const reachable = inReachDesign(design);
+    const reachable = inReachDesign(design, idle);
     const s = designStats(reachable, envelope);
     const limit = SWING_PER_ROOT_METRE * Math.sqrt(reachable.radius);
     // The least turn that swings 180° within the limit, rad/s², and how far short of it each way is, 0 to 1.

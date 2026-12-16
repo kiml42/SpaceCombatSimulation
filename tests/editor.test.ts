@@ -1153,9 +1153,15 @@ describe("the manoeuvring envelopes", () => {
 
 describe("the handling warnings", () => {
     const core0 = { kind: "core", x: 0, y: 0, length: 2, width: 2 } as const;
+    // Some layouts here leave engines touching nothing, which is beside the point of the handling
+    // figures, so they are measured whole; `checked` leaves out what the problems name, as the editor does.
     const flagged = (blueprint: Blueprint): DesignWarning[] => {
         const design = new EditorDocument(blueprint).view.design!;
         return designWarnings(design, envelopes(design));
+    };
+    const checked = (blueprint: Blueprint): DesignWarning[] => {
+        const { design, faulty } = new EditorDocument(blueprint).view;
+        return designWarnings(design!, envelopes(design!), faulty);
     };
     const warnings = (blueprint: Blueprint): string[] => flagged(blueprint).map((warning) => warning.text);
     // One engine forward of the centre of mass pushing to port, so it turns the ship one way only.
@@ -1211,7 +1217,16 @@ describe("the handling warnings", () => {
         const buried = { kind: "engine", x: 12, y: 0, angle: math.PI, length: 1, width: 1 } as const;
         const blueprint = ship({ modules: [hull, core, stern(2, 2), stern(-2, 2), buried] });
         expect(new EditorDocument(blueprint).view.problems.some((p) => /modules \d+ and \d+ overlap/.test(p))).toBe(true);
-        expect(flagged(blueprint).filter((w) => "exhaustBlocked" in w.measures)).toEqual([]);
+        expect(flagged(blueprint).filter((w) => "exhaustBlocked" in w.measures)).not.toEqual([]);
+        expect(checked(blueprint).filter((w) => "exhaustBlocked" in w.measures)).toEqual([]);
+    });
+
+    it("measures every warning as though a module a problem names did nothing", () => {
+        const design = new EditorDocument(lone).view.design!;
+        const engine = design.modules.find((module) => module.spec.kind === "engine")!.index;
+        expect(designWarnings(design, envelopes(design)).map((w) => w.text)).toEqual([expect.stringMatching(/^it cannot turn/)]);
+        // Its one engine faulty: nothing left to turn it, and nothing said that the problem doesn't.
+        expect(designWarnings(design, envelopes(design), [engine])).toEqual([]);
     });
 
     it("leaves how a ship pushes to be seen in flight", () => {
