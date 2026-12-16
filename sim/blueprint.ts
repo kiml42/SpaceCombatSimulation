@@ -529,7 +529,7 @@ export interface DesignModule {
      * it pushes.
      */
     readonly angle: number;
-    /** In the weapons layer (`inWeaponsLayer`): hit by turrets, and in their way. */
+    /** In the weapons layer (`inWeaponsLayer`): hit by what fires there, and in its way. */
     readonly weaponsLayer: boolean;
     /** The module this one is of the design it was compiled in; absent when that is this design. */
     readonly origin?: Compiled;
