@@ -1439,7 +1439,10 @@ inside any one file is not contiguous.
   spawned outside the door, facing out, and pushed off at `SLIPWAY_PUSH`, one at a time, never while a ship under
   control lies over the doorway (wreckage there does not stop it). A bay that can no longer grip loses what is
   stowed in it, as a robot bay destroyed loses its robots. For a battle's decision and a match's score, a stowed
-  fighter counts as the fighter it is.
+  fighter counts as the fighter it is: armed if its design is, surviving with the hull it went in with, able
+  to do all its design can, and the ship it comes out as takes over its place in the match. The view draws a
+  berth light across the bay's back wall for every one of its fighter it holds, lit for each stowed. What a
+  bay sets out with is counted in the budget as a pad's is, its build paid in the time before the battle.
   **A port** (`port`) is a coupling on a hull's side, never thick, with a pump of `PORT_PUMP_PER_METRE` for
   every metre of its face. Anything but a fighter with a working port that is down to its
   `refuelBelow` picks a
@@ -1708,9 +1711,9 @@ inside any one file is not contiguous.
   Edit there brings it back (DECISIONS.md 2026-12-15).
 - **In hand:** fighter bays ([SCS-330](https://linear.app/space-combat-simulation/issue/SCS-330), §4). The module,
   its door, what it holds and its figures, the editor and evolution exist, and a fighter flies in through the
-  door, is stowed, mended and filled, and let out again. Setting out stowed, building what it keeps and a stowed
-  fighter counting in a match's score, then the stock carriers moving to bays and the cut to a pad's rates, are
-  still to come.
+  door, is stowed, mended and filled, and let out again; a bay sets out with fighters stowed, builds those it
+  keeps, shows a berth light for each it holds, and a stowed fighter counts in a match's score. The stock
+  carriers moving to bays and the cut to a pad's rates are still to come.
 - **Blocked on:** nothing.
 - **Owed:** nothing outstanding. The `duel` golden scenario discharges the coverage that was owed
   for engine allocation and turrets: it drives both through the same loop the game uses, so a

@@ -40,6 +40,8 @@ export function billOf(design: ShipDesign): Bill {
     // A fighter it sets out with is its pad's to build, in the time before the battle (`readying.ts`).
     let bill = own;
     for (const aboard of design.aboard ?? []) bill = addBills(bill, { ...billOf(aboard.design), build: 0 });
+    // And one a bay sets out with stowed, built in the time before the battle as the bay builds.
+    for (const bay of design.bays ?? []) for (let n = 0; n < bay.docked; n++) bill = addBills(bill, { ...billOf(bay.design), build: 0 });
     return bill;
 }
 

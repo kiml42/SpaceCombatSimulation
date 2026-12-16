@@ -2356,10 +2356,11 @@ export function firstRounds(turrets: readonly DesignTurret[]): number {
     return kg;
 }
 
-/** What a design costs a budget, kg: its launch mass and every fighter it sets out with. */
+/** What a design costs a budget, kg: its launch mass and every fighter it sets out with, docked or stowed. */
 export function budgetMass(design: ShipDesign): number {
     let mass = design.launchMass;
     for (const aboard of design.aboard ?? []) mass += aboard.design.launchMass;
+    for (const bay of design.bays ?? []) mass += bay.docked * bay.design.launchMass;
     return mass;
 }
 
