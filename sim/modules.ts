@@ -2463,6 +2463,9 @@ export function moduleOutline(spec: ModuleSpec, out: number[]): number {
 export function refitModule(spec: ModuleSpec, to: ModuleKind, turn = 0): ModuleSpec {
     const centre = blockCentre(spec);
     const next: ModuleSpec = { ...spec, kind: to };
+    // What sets out aboard: a pad says whether one does, a fighter bay how many.
+    if (to === "pad" && typeof next.docked === "number") next.docked = next.docked > 0;
+    if (to === "fighterBay" && next.docked === true) next.docked = 1;
     // Corners are the one field a refit cannot keep dormant: a kind with a bell
     // or a barrel coming out of a face has to have the face. The module becomes
     // the box its corners fitted inside, which is the same room on the hull.

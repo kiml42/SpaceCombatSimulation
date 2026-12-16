@@ -662,7 +662,8 @@ function toPlacements(raws: unknown[], version: number): Placement[] {
         if (read("docked")) {
             const docked = raw["docked"] as string | boolean | number;
             if (typeof docked === "string") spec.craft = docked;
-            spec.docked = typeof docked === "number" ? docked : docked !== false;
+            // A count on a fighter bay; whether one sets out on a pad.
+            spec.docked = typeof docked !== "number" ? docked !== false : raw["kind"] === "pad" ? docked > 0 : docked;
         }
         if (read("keep")) spec.keep = raw["keep"] as number;
         if (read("buildAnchored")) spec.buildAnchored = raw["buildAnchored"] as boolean;
