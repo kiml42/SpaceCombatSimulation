@@ -16,7 +16,7 @@
   },
   "designs": {
     "Gunship": {
-      "formatVersion": 3,
+      "formatVersion": 4,
       "name": "Gunship",
       "category": "Stock",
       "notes": "A heavy gunship: a bow gun firing a shell an order of magnitude heavier than the corvette's, and a broadside turret on each beam for anything that gets inside it. Twice the corvette's engines move four times its mass, so it is markedly more sluggish — which is the point of having two ships to compare.",
@@ -207,7 +207,8 @@
             "sightWeight": 100,
             "coreWeight": 150,
             "fireRange": 1.6
-          }
+          },
+          "traverse": 6.54
         },
         {
           "id": 5,
@@ -266,7 +267,7 @@
       ]
     },
     "Corvette": {
-      "formatVersion": 3,
+      "formatVersion": 4,
       "name": "Corvette",
       "category": "Stock",
       "notes": "A light escort: one main engine, one gun, and enough manoeuvring thrust to turn faster than anything can track it. Drawn as a deck plan on round numbers, +x the bow and +y to port, with modules abutting exactly.",
@@ -385,7 +386,7 @@
           "reinforcement": 1.5,
           "barrels": 2,
           "barrelCalibres": 50,
-          "traverse": 15,
+          "traverse": 6.54,
           "fuse": 0.04,
           "burstSpeed": 200,
           "targeting": {
@@ -421,7 +422,7 @@
       ]
     },
     "Beam Corvette": {
-      "formatVersion": 3,
+      "formatVersion": 4,
       "name": "Beam Corvette",
       "category": "Stock",
       "notes": "A light escort: one main engine, one gun, and enough manoeuvring thrust to turn faster than anything can track it. Drawn as a deck plan on round numbers, +x the bow and +y to port, with modules abutting exactly.",
@@ -593,7 +594,8 @@
             "facingWeight": 200,
             "sightWeight": 150,
             "focusWeight": 300
-          }
+          },
+          "traverse": 30
         },
         {
           "id": 5,
@@ -611,7 +613,7 @@
       ]
     },
     "Dinky": {
-      "formatVersion": 3,
+      "formatVersion": 4,
       "name": "Dinky",
       "category": "Stock",
       "notes": "A fighter. It cannot hope to destroy anything much larger than itself, so it puts engines above the guns everything else shoots at first: a capital it strands is a capital out of the battle, which is the most a craft this size can do to one.",
@@ -721,7 +723,6 @@
           "reinforcement": 1.5,
           "barrels": 1,
           "barrelCalibres": 22,
-          "traverse": 6,
           "fragments": 4,
           "burstSpeed": 100,
           "targeting": {

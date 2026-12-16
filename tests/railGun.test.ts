@@ -148,8 +148,8 @@ describe("a rail gun", () => {
     });
 
     it("does not train, and carries no gear to", () => {
-        expect(mountTraverse(hullGun())).toBeGreaterThan(0);
-        expect(mountTraverse(railGun())).toBe(0);
+        expect(mountTraverse(hullGun({ traverse: 0.3 }))).toBeGreaterThan(0);
+        expect(mountTraverse(railGun({ traverse: 0.3 }))).toBe(0);
         expect(moduleStats(railGun()).traverseMass).toBe(0);
     });
 

@@ -30,7 +30,12 @@ describe("a skirmish try against the one before", () => {
             "Against the last try, this fleet lasted 38 s longer, knocked out 34% of the enemy rather than 12% and lost the same ship first.",
         );
         expect(compareTries(row({ lasted: 30, damage: 0.12, firstLost: "Gunship" }), before)).toBe(
-            "Against the last try, this fleet lasted 10 s less, knocked out as much of the enemy, 12% and lost its Gunship first, not its Corvette.",
+            "Against the last try, this fleet lasted 10 s less, knocked out the same 12% of the enemy and lost its Gunship first, not its Corvette.",
+        );
+        expect(
+            compareTries(row({ lasted: 45, damage: 0, firstLost: "Corvette" }), row({ lasted: 40, damage: 0, firstLost: "Corvette" })),
+        ).toBe(
+            "Against the last try, this fleet lasted 5 s longer, knocked out none of the enemy, as before and lost the same ship first.",
         );
         expect(compareTries(row({ lasted: 50, damage: 1 }, 0), before)).toMatch(/^Against the last try, this fleet won at 50 s and /);
     });

@@ -210,7 +210,7 @@ export function ShipProblems({
     readonly onIgnore: (texts: readonly string[], ignore: boolean) => void;
 }) {
     const { problems, warnings, design } = doc.view;
-    const flagged = designWarnings(design, envelope).map((warning) => ({
+    const flagged = designWarnings(design, envelope, doc.view.faulty).map((warning) => ({
         key: warning.text,
         text: warning.text,
         ignored: isIgnored(warning, doc.blueprint.ignoredWarnings),
