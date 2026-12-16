@@ -12,7 +12,8 @@ import { CRIPPLINGS, cripple, crippledDesign, editModules, emptyPads, type Cripp
  * Fighters coming home to carriers moored round one asteroid, under its pull:
  * Replicators anchored by their claws to different sides of the same rock,
  * as Rival Mines leaves them, and a Dinky Raider low on fuel for each pad,
- * damaged as the variant says.
+ * damaged as the variant says; or, in a variant into a bay, outposts that
+ * take them in through a door on each flank.
  */
 
 /** The rock's radius, metres, and its pull at the surface, m/s², as Rival Mines' majors. */
@@ -32,10 +33,33 @@ const OUTPOST: Blueprint = editModules(emptyPads(REPLICATOR), ({ robotsPerBerth:
     m.kind === "slipway" ? { ...m, keep: 0 } : m.kind === "robotBay" ? { ...m, kind: "structure" } : m,
 );
 
-/** The Raider cripplings, and one undamaged to compare them with: the fighter a Replicator builds. */
-export const ROCK_CRIPPLINGS: readonly Crippling[] = [
+/**
+ * An outpost that takes its fighters in through doors rather than onto pads:
+ * a core with a claw on its bow, and a fighter bay on each flank holding one
+ * Dinky Raider, its door facing out, as a Replicator has a pad each side.
+ * A tank, a hold and a generator to fill and mend them with.
+ */
+const BAY_OUTPOST: Blueprint = {
+    name: "Bay Outpost",
+    modules: [
+        { kind: "core", x: 0, y: 0, length: 6, width: 6 },
+        { kind: "claw", x: 4.25, y: 0, angle: 0, length: 2.5, width: 2 },
+        { kind: "tank", x: -8, y: 0, length: 10, width: 6 },
+        { kind: "fighterBay", x: 0, y: 7.5, angle: math.HALF_PI, length: 9, width: 7.5 },
+        { kind: "fighterBay", x: 0, y: -7.5, angle: -math.HALF_PI, length: 9, width: 7.5 },
+        { kind: "generator", x: -8, y: 5, length: 4, width: 4 },
+        { kind: "hold", x: -8, y: -5, length: 4, width: 4, fill: 1 },
+    ],
+};
+
+/** The Raider cripplings, and one undamaged to compare them with: the fighter a Replicator builds; each onto a pad and into a bay. */
+const PAD_ROCK_CRIPPLINGS: readonly Crippling[] = [
     { ...CRIPPLINGS[0]!, name: "Raider, undamaged", lost: [] },
-    ...CRIPPLINGS.filter((c) => c.fighter === CRIPPLINGS[0]!.fighter),
+    ...CRIPPLINGS.filter((c) => c.fighter === CRIPPLINGS[0]!.fighter && c.bay !== true),
+];
+export const ROCK_CRIPPLINGS: readonly Crippling[] = [
+    ...PAD_ROCK_CRIPPLINGS,
+    ...PAD_ROCK_CRIPPLINGS.map((c) => ({ ...c, name: `${c.name}, into a bay`, bay: true })),
 ];
 
 export type RockLanding = Battle & { readonly rock: number; readonly outposts: readonly number[]; readonly fighters: readonly number[] };
@@ -72,7 +96,7 @@ export function rockLanding(seed = 20260905, crippling: Crippling = ROCK_CRIPPLI
             return r;
         };
 
-        const outpost = compileBlueprint(OUTPOST);
+        const outpost = compileBlueprint(crippling.bay === true ? BAY_OUTPOST : OUTPOST);
         const claw = outpost.modules.findIndex((m) => m.spec.kind === "claw");
         // Its outline, every metre or so along each module's edges, in its own frame from the middle of its mass, bow along +x.
         const hull: number[] = [];
@@ -110,10 +134,10 @@ export function rockLanding(seed = 20260905, crippling: Crippling = ROCK_CRIPPLI
             outposts.push(o);
         }
 
-        // A fighter for every pad, each coming in from its own place round the rock.
+        // A fighter for every pad or bay, each coming in from its own place round the rock.
         const fighter = crippledDesign(crippling);
         const fighters: number[] = [];
-        const count = OUTPOSTS * outpost.modules.filter((m) => m.spec.kind === "pad").length;
+        const count = OUTPOSTS * outpost.modules.filter((m) => m.spec.kind === "pad" || m.spec.kind === "fighterBay").length;
         for (let k = 0; k < count; k++) {
             const bearing = ((k + 0.5) * 2 * math.PI) / count;
             const speed = circularSpeed(well.gm, START);
