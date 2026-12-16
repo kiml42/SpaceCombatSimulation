@@ -104,6 +104,21 @@ export const LibraryTest: Story = {
     play: async ({ canvas, canvasElement }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Test in Simulator: Probe" }));
         await waitFor(() => expect(canvasElement.querySelector("#fleetSlots option:checked")?.textContent).toMatch(/^Probe/));
+        // Set against an opponent, so Fight is a fight.
+        await waitFor(() => expect(canvas.getAllByRole("combobox", { name: /^Side \d+$/ })).toHaveLength(2));
+        await expect(canvas.queryByText(/One side has nothing to fight/)).toBeNull();
+    },
+};
+
+export const LibraryTestFleet: Story = {
+    args: Library.args,
+    play: async ({ canvas }) => {
+        await userEvent.click(canvas.getByRole("button", { name: "Test in Simulator: Line of Battle" }));
+        await waitFor(() => expect(canvas.getAllByRole("combobox", { name: /^Side \d+$/ })).toHaveLength(2));
+        await expect(canvas.getByRole("combobox", { name: "Side 1" })).toHaveDisplayValue(/^Line of Battle/);
+        // Alone, it is pointed at Add fleet.
+        await userEvent.click(canvas.getByRole("button", { name: "Take side 2 out" }));
+        await expect(canvas.getByRole("button", { name: "Fight" })).toHaveAccessibleDescription(/Add fleet, above, sets another/);
     },
 };
 
