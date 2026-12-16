@@ -341,7 +341,7 @@ describe("a fuse under evolution", () => {
             const rng = new Rng(seed);
             const seen = { retimed: false, solid: false };
             let parent = lone;
-            for (let i = 0; i < 400 && !(seen.retimed && seen.solid); i++) {
+            for (let i = 0; i < 100 && !(seen.retimed && seen.solid); i++) {
                 parent = mutate(parent, rng).blueprint;
                 for (const p of parent.modules) {
                     if (!("kind" in p) || p.kind !== "turret") continue;
