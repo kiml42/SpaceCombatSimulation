@@ -1,5 +1,6 @@
 import {
     engineGeometry,
+    hullMountGeometry,
     isHullMount,
     isMagnetic,
     LANCE_BASE_SHARE,
@@ -19,7 +20,7 @@ import {
     warheadSpread,
 } from "../sim/index.js";
 import { engineLayout } from "./engineLayout.js";
-import { hullBlockPolygon, hullFrontPolygon } from "./hullMountShape.js";
+import { hullBlockPolygon, hullFrontPolygon, hullMountOutline } from "./hullMountShape.js";
 import { BARE_TEAM, type Palette } from "./teams.js";
 
 /**
@@ -357,10 +358,15 @@ export function moduleFills(
             }
         }
     } else if (isHullMount(spec.kind)) {
-        // Its block, and a pillbox's cap or a platform out of its face.
-        out.push({ colour, points: hullBlockPolygon(spec) });
-        const front = hullFrontPolygon(spec);
-        if (front !== null) out.push({ colour, points: front });
+        // Its block and a pillbox's cap as one, which is bevelled as one; a
+        // platform out of its face apart, which is not.
+        if (hullMountGeometry(spec).cap > 0) {
+            out.push({ colour, points: hullMountOutline(spec) });
+        } else {
+            out.push({ colour, points: hullBlockPolygon(spec) });
+            const front = hullFrontPolygon(spec);
+            if (front !== null) out.push({ colour, points: front });
+        }
     } else if (spec.kind === "pad") {
         box(-l, -w, l, w, deck);
     } else if (spec.kind === "port") {

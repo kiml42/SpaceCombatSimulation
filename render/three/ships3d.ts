@@ -26,6 +26,9 @@ import {
     engineGeometry,
     HULL_LAYER,
     isDomed,
+    isHullMount,
+    hullMountGeometry,
+    mountTraverse,
     isMagnetic,
     originOf,
     WEAPONS_LAYER,
@@ -706,6 +709,7 @@ function build(ship: ShipView): { model: BufferGeometry; worn: Map<number, Buffe
                 else b.prism(fill.points, -half - k * STACK, half + k * STACK, shade(rgbOf(fill.colour)));
             });
             if (only < 0 && spec.kind === "warhead") warheadRods(b, m, half, shade(rgbOf(BARREL)));
+            if (only < 0 && isHullMount(spec.kind)) hullMountParts(b, spec, half, shade(rgbOf(colours.highlight ?? colours.pivot)));
             if (only < 0 && isDomed(spec.kind)) {
                 // Raised on a pedestal where it is too low to bring its barrels up to where they fire from.
                 const r = domeRadius(spec);
@@ -811,6 +815,47 @@ function wearUv(t: Affine): (x: number, y: number, z: number, nx: number, ny: nu
     };
 }
 
+/**
+ * What a hull mount has on it beyond its fills, its middle at the builder's
+ * height and `half` its depth: a pillbox's slot, a black band round its cap at
+ * its barrels' height over the arc they swing through; a platform's turret, a
+ * dome as a turret's is, in `rgb`.
+ */
+function hullMountParts(b: Builder, spec: ModuleSpec, half: number, rgb: readonly number[]): void {
+    const mount = hullMountGeometry(spec);
+    const face = -spec.length / 2 + mount.blockLength;
+    if (mount.dome > 0) {
+        b.dome(face + mount.standoff, 0, half, mount.dome, rgb);
+        return;
+    }
+    if (!(mount.cap > 0) || spec.kind === "railGun") return;
+    const a = spec.width / 2;
+    const d = mount.cap;
+    // The arc's bearings as the ellipse's own angle, widened by the row of barrels either side.
+    const arc = mountTraverse(spec);
+    const row = Math.asin(Math.min(1, mount.barrelWidth / 2 / a));
+    const most = Math.min(Math.PI / 2, Math.atan2(d * Math.sin(arc), a * Math.cos(arc)) + row);
+    const proud = Math.max(STACK, SLOT_PROUD * a);
+    const points: number[] = [];
+    for (let k = 0; k <= SLOT_STEPS; k++) {
+        const t = -most + (k / SLOT_STEPS) * 2 * most;
+        points.push(face + Math.cos(t) * (d + proud), Math.sin(t) * (a + proud));
+    }
+    for (let k = SLOT_STEPS; k >= 0; k--) {
+        const t = -most + (k / SLOT_STEPS) * 2 * most;
+        points.push(face + Math.cos(t) * (d - proud), Math.sin(t) * (a - proud));
+    }
+    const high = Math.min(mount.outletWidth * SLOT_HEIGHT, half * 0.9);
+    b.prism(points, -high, high, THROAT);
+}
+
+/** Straight edges a pillbox's slot is drawn with. */
+const SLOT_STEPS = 32;
+/** How far a pillbox's slot stands out of its cap, as a share of half the block's width. */
+const SLOT_PROUD = 0.01;
+/** How far a pillbox's slot reaches up and down from its barrels' middle, in barrel widths. */
+const SLOT_HEIGHT = 0.75;
+
 /** How far up a turret's dome its barrels are, in its radii. */
 const BARREL_ON_DOME = 0.55;
 /** How wide a turret's pedestal is, in its dome's radii. */
@@ -906,7 +951,11 @@ export function moduleTop(ship: ShipView, i: number): number {
 function firingHeight(design: ShipDesign, i: number): number {
     if (design.fighter) return 0;
     if (isFighterModule(design, i)) return moduleMiddle(design, i);
-    if (isDomed(design.modules[i]!.spec.kind)) return FIGHTER_HEIGHT;
+    const spec = design.modules[i]!.spec;
+    if (isDomed(spec.kind)) return FIGHTER_HEIGHT;
+    // A platform's turret is a turret: its barrels come out of its dome, which stands on the platform.
+    const dome = isHullMount(spec.kind) ? hullMountGeometry(spec).dome : 0;
+    if (dome > 0) return moduleMiddle(design, i) + moduleDepth(design, i) / 2 + dome * BARREL_ON_DOME;
     return moduleMiddle(design, i);
 }
 
