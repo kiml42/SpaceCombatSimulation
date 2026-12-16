@@ -147,9 +147,10 @@ export function fittingsOf(record: IndividualRecord): Fittings {
                 else if (module.spec.kind === "engine") engines++;
             }
             for (const fighter of design.aboard ?? []) add(fighter.design);
+            for (const bay of design.bays ?? []) for (let n = 0; n < bay.docked; n++) add(bay.design);
         };
         // Compiled, so a repeated assembly counts every copy, and the fighters it
-        // sets out with count too.
+        // sets out with, docked on its pads or stowed in its bays, count too.
         add(compileBlueprint(blueprint));
         return { weapons, engines };
     };

@@ -2268,7 +2268,10 @@ export class Ships {
             const fits =
                 pad !== undefined
                     ? craft.fighter && padHolds(craft, at)
-                    : !craft.fighter && (craft.aboard?.length ?? 0) === 0 && slipwayHolds(craft, at);
+                    : !craft.fighter &&
+                      (craft.aboard?.length ?? 0) === 0 &&
+                      (craft.bays ?? []).every((bay) => bay.docked === 0) &&
+                      slipwayHolds(craft, at);
             if (!fits) return false;
         }
         const next: Record<string, ShipDesign> = { ...this.crafts[i] };
