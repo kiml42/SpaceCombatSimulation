@@ -899,8 +899,17 @@ function pillboxBody(
             ? [-l, -a, face - back, -a, ...slot(deep), face - back, a, -l, a]
             : [-l, -a, ...curve(-Math.PI / 2, -round), ...slot(deep), ...curve(round, Math.PI / 2), -l, a];
     b.prism(cut, -high, high, rgb);
+    // Its floor and ceiling in shade, just inside them, so it reads as inside under a flat light.
+    const outside = back > 0 ? [face - back, -a, ...curve(-Math.PI / 2, Math.PI / 2), face - back, a] : curve(-round, round);
+    const inside = slot(deep);
+    const groove: number[] = [...outside];
+    for (let k = inside.length - 2; k >= 0; k -= 2) groove.push(inside[k]!, inside[k + 1]!);
+    const dark = rgb.map((v) => v * SLOT_SHADE);
+    const lining = Math.max(STACK, SLOT_PROUD * a);
+    b.prism(groove, high - lining, high, dark);
+    b.prism(groove, -high, -high + lining, dark);
     // Its back wall black, just proud of the cut.
-    const wall = Math.max(STACK, SLOT_PROUD * a);
+    const wall = lining;
     const front = slot(deep - wall);
     const behind = slot(deep + wall);
     const black: number[] = [...front];
@@ -914,6 +923,8 @@ const SLOT_STEPS = 32;
 const SLOT_PROUD = 0.01;
 /** How far a pillbox's slot reaches up and down from its barrels' middle, in barrel widths. */
 const SLOT_HEIGHT = 0.75;
+/** How much of the hull's colour a pillbox's slot's floor and ceiling keep, in its shade. */
+const SLOT_SHADE = 0.5;
 /** How deep a pillbox's slot is cut into its cap, as a share of how far the cap stands out. */
 const SLOT_DEPTH = 0.35;
 
