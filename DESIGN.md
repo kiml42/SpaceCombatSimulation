@@ -2025,9 +2025,13 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
   mount are: the block is welded into the ship and only the tube moves, so it trains briskly.
   **How far is a setting, its arc, and what is built changes with it in steps** (`hullMountStep`):
   at **0° it is fixed**, with no turning mechanism, and the ship aims it by turning; **above 0° a gun
-  is a pillbox**, a half disc of a cap standing out of its block's face (`PILLBOX_CAP_SHARE`), as wide as
-  the block where its barrel is long enough and never narrower than its row of barrels
-  (`PILLBOX_CAP_COVER`), with their roots inside it, drawn over them; and **from 90° either
+  is a pillbox**, with a cap out of its block's face that **shows its arc**: a half ellipse as wide as
+  the block, standing out `sin` of the arc times half the block's width, so a right angle either way is
+  a half circle and a few degrees a flat curve, never less than a quarter of half the width
+  (`PILLBOX_CAP_LEAST`) so the least arc is still a step from fixed, deep enough that its barrels'
+  roots stay under it swung all the way, and squashed to 0.6 of a short barrel's length
+  (`PILLBOX_CAP_SHARE`) so the barrel still shows ahead; it is drawn over the barrels' roots, and
+  collides as a polygon of `PILLBOX_CAP_CORNERS` (12) corners round it; and **from 90° either
   way (`PLATFORM_TRAVERSE`) a gun is a turret on a platform**: a curve-fronted platform as wide as the
   block, the turret standing on it half the block's width ahead of the face, drawn as a turret is. The
   block is still in its way, so it **swings round only until its barrels would meet the block**

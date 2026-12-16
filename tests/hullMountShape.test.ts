@@ -23,10 +23,12 @@ describe("a hull mount as drawn", () => {
         const { cap, blockLength } = hullMountGeometry(spec);
         const face = -spec.length / 2 + blockLength;
         const points = hullFrontPolygon(spec)!;
+        // A half ellipse as wide as the block.
         for (let i = 0; i < points.length; i += 2) {
             expect(points[i]!).toBeGreaterThanOrEqual(face - 1e-9);
-            expect(Math.hypot(points[i]! - face, points[i + 1]!)).toBeCloseTo(cap, 9);
+            expect(((points[i]! - face) / cap) ** 2 + (points[i + 1]! / 2) ** 2).toBeCloseTo(1, 9);
         }
+        expect(points.slice(0, 2)).toEqual([expect.closeTo(face, 9), -2]);
         expect(front(points)).toBeCloseTo(face + cap, 9);
         expect(front(hullMountOutline(spec))).toBeCloseTo(face + cap, 9);
     });
@@ -43,21 +45,19 @@ describe("a hull mount as drawn", () => {
     });
 
     it("is bevelled round a pillbox's cap and not across the face under it, and across the face when fixed or on a platform", () => {
-        const edges = (spec: ModuleSpec): ("face" | "curve" | null)[] => {
+        const edges = (spec: ModuleSpec): ("curve" | null)[] => {
             const outline = bevelOutline(spec);
-            const out: ("face" | "curve" | null)[] = [];
+            const out: ("curve" | null)[] = [];
             for (let i = 0; i < outline.length; i += 2) {
                 const j = (i + 2) % outline.length;
                 out.push(capEdge(spec, outline[i]!, outline[i + 1]!, outline[j]!, outline[j + 1]!));
             }
             return out;
         };
-        // A narrow cap, beside which some of the face shows.
-        const narrow = bodySpec({ kind: "hullGun", x: 0, y: 0, angle: 0, length: 8, width: 8, barrelCalibres: 5, traverse: 0.5 });
-        expect(hullMountGeometry(narrow).cap).toBeLessThan(4);
-        const pillbox = edges(narrow);
-        expect(pillbox.filter((e) => e === "face")).toHaveLength(2);
+        // Round the cap, the back and the sides, and nothing across the face under it.
+        const pillbox = edges(gun(0.5));
         expect(pillbox.filter((e) => e === "curve").length).toBeGreaterThan(8);
+        expect(pillbox.filter((e) => e === null)).toHaveLength(3);
         // Fixed, and on a platform, the block's own box, its face one of its four edges.
         for (const spec of [gun(), gun(Math.PI)]) {
             expect(bevelOutline(spec)).toEqual(hullBlockPolygon(spec));

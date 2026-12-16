@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { DINKY, GUNSHIP, TANKER } from "~/scenarios/blueprints";
+import { CORVETTE, DINKY, GUNSHIP, TANKER } from "~/scenarios/blueprints";
 import { customBattle } from "~/scenarios/customBattle";
 import { Activity } from "~/scenarios/decision";
 import { LINE_OF_BATTLE } from "~/scenarios/fleets";
 import { SCENES } from "~/scenarios/scenes";
 import type { Battle } from "~/scenarios/types";
-import { compileBlueprint, type Blueprint, type Fleet } from "~/sim/index";
+import { compileBlueprint, shipFleet, type Blueprint, type Fleet } from "~/sim/index";
 import { Decider } from "./decider";
 import { verdictLines } from "./Verdict";
 
@@ -84,11 +84,20 @@ describe("a side joining part way", () => {
 
 describe("a side unable to fight", () => {
     it("does not keep the quiet rule from deciding the rest", { timeout: 60_000 }, () => {
-        // A scene that ends by the quiet rule, to see that a tanker far off does not stop it.
-        const scene = SCENES.find((each) => each.name === "Beam Carrier")!;
-        const expected = run(new Decider(), scene.create(0), 60 * 300);
+        // A Gunship and a Corvette crossing fast: each fires on the pass, which is
+        // what quiet counts from, and then they part, so it ends by the quiet rule.
+        const crossing = () =>
+            customBattle({
+                fleets: [shipFleet(GUNSHIP), shipFleet(CORVETTE)],
+                range: 1500,
+                closingSpeed: 0,
+                crossingSpeed: 500,
+                rotation: 0,
+                seed: 7,
+            });
+        const expected = run(new Decider(), crossing(), 60 * 300);
         expect(expected?.reason).toBe("quiet");
-        const battle = scene.create(0);
+        const battle = crossing();
         add(battle, TANKER, 2, 100_000);
         expect(run(new Decider(), battle, 60 * 300)?.reason).toBe("quiet");
     });

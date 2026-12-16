@@ -217,10 +217,8 @@ function bevelled(design: ShipDesign, m: number, shapes: readonly (readonly (rea
         if (!(span > 0)) continue;
         // A round pump has edges only at its ends.
         if (mountsOf(design, m).round && Math.abs(ex) > Math.abs(ey)) continue;
-        // A pillbox's flat face beside its cap is under it, not an edge; round the
-        // cap, each short edge is as deep as the curve allows, not as it is long.
+        // Round a pillbox's cap, each short edge is as deep as the curve allows, not as it is long.
         const cap = isHullMount(module.spec.kind) ? capEdge(module.spec, ax, ay, ax + ex, ay + ey) : null;
-        if (cap === "face") continue;
         // Anticlockwise, so out is to the right of the edge.
         const nx = ey / span;
         const ny = -ex / span;

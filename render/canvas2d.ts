@@ -51,7 +51,7 @@ import {
 } from "../sim/index.js";
 import { BACKGROUND, GRID, WELL, WELL_ARM_PX, WELL_PULLS } from "./backdrop.js";
 import { barrelLines, MIN_BARREL_PX } from "./barrels.js";
-import { capEdge, hullBlockPolygon } from "./hullMountShape.js";
+import { capEdge, hullBlockPolygon, hullFrontPolygon } from "./hullMountShape.js";
 import { fighterHeight, shadowTint, THICK_SHADOW_M, type Light } from "./light.js";
 import { RoundedParts, type Level } from "./roundedLights.js";
 import {
@@ -911,22 +911,22 @@ function drawShip(
         if (hidden && hull.cap > 0) {
             // A pillbox's cap over its barrels' roots and all that comes with them,
             // which is what hides them wherever a clip is not honoured.
+            const placed = design.modules[module]!;
+            const c = cos(ship.angle);
+            const s = sin(ship.angle);
+            ctx.save();
+            ctx.translate(ship.x + placed.x * c - placed.y * s, ship.y + placed.x * s + placed.y * c);
+            ctx.rotate(ship.angle + placed.angle);
+            const front = hullFrontPolygon(spec)!;
             ctx.fillStyle = fillColour(spec, colours);
             ctx.beginPath();
-            ctx.arc(mx, my, hull.cap, rest - PI / 2, rest + PI / 2);
+            ctx.moveTo(front[0]!, front[1]!);
+            for (let k = 2; k < front.length; k += 2) ctx.lineTo(front[k]!, front[k + 1]!);
             ctx.closePath();
             ctx.fill();
             // And its bevel round the curve again, which that covered.
-            if (light !== undefined) {
-                const placed = design.modules[module]!;
-                const c = cos(ship.angle);
-                const s = sin(ship.angle);
-                ctx.save();
-                ctx.translate(ship.x + placed.x * c - placed.y * s, ship.y + placed.x * s + placed.y * c);
-                ctx.rotate(ship.angle + placed.angle);
-                bevel(ctx, design, module, ship.angle + placed.angle, metresToPx, light, true);
-                ctx.restore();
-            }
+            if (light !== undefined) bevel(ctx, design, module, ship.angle + placed.angle, metresToPx, light, true);
+            ctx.restore();
         }
         if (light !== undefined) ctx.restore();
         drawLoad(ctx, ship, t, mx, my, bearing);

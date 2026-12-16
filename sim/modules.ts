@@ -701,15 +701,22 @@ export const HULL_GEAR_PER_RADIAN = 0.1;
 export const PLATFORM_WALL_SHARE = 0.5;
 
 /**
- * A pillbox's rounded cap, as a share of its barrel's length: a half disc
- * standing out of the block's face, as wide as the mount where the barrel is
- * long enough, with the barrels' roots inside it. No more than this of the
- * barrel, so the rest of it is still seen to come out.
+ * A pillbox's cap is a half ellipse out of its block's face, as wide as the
+ * block, standing out as far as its arc shows: `sin` of the arc times half the
+ * block's width, so a right angle either way is a half circle and a few
+ * degrees a flat curve. Never less than this share of half the width, so the
+ * least arc is still a step from fixed.
+ */
+export const PILLBOX_CAP_LEAST = 0.25;
+
+/**
+ * And no further out than this share of the barrel's length, so a short
+ * barrel still shows past it when aimed straight ahead.
  */
 export const PILLBOX_CAP_SHARE = 0.6;
 
-/** How much wider than its row of barrels a pillbox's cap always is, as a multiple of the row's half width. */
-export const PILLBOX_CAP_COVER = 1.15;
+/** Corners of a pillbox's cap as it collides, face to face round the curve: a convex polygon `collision.ts` can meet. */
+export const PILLBOX_CAP_CORNERS = 12;
 
 /**
  * A platform turret's dome, as a share of half the mount's width: a turret as
@@ -2838,10 +2845,16 @@ export interface HullMountGeometry {
     /** From where it trains to where a shot leaves, metres. */
     muzzle: number;
     /**
-     * A pillbox's cap: the radius of the half disc standing out of the block's
-     * face, centred on it, metres (`PILLBOX_CAP_SHARE`). Zero on any other step.
+     * How far a pillbox's cap, a half ellipse as wide as the block, stands out
+     * of the block's face, metres (`PILLBOX_CAP_LEAST`). Zero on any other step.
      */
     cap: number;
+    /**
+     * The cap as it collides: `PILLBOX_CAP_CORNERS` corners, anticlockwise,
+     * `along, across` pairs from the middle of the block's face. Empty on any
+     * other step.
+     */
+    capCorners: readonly number[];
     /**
      * How far ahead of the block's face a platform's turret stands, metres:
      * half the mount's width, so the platform is as long as it is wide. Zero on
@@ -2917,12 +2930,11 @@ export function hullMountGeometry(spec: ModuleSpec): HullMountGeometry {
 
     const step = hullMountStep(spec);
     const halfWidth = spec.width * 0.5;
-    // Never so small its barrels' roots show past it, whichever way they point.
-    const roots = barrelWidth * 0.5 * PILLBOX_CAP_COVER;
-    const cap = step === "pillbox" ? min(halfWidth, max(roots, barrelLength * PILLBOX_CAP_SHARE)) : 0;
+    const cap = step === "pillbox" ? pillboxCap(askedTraverse(spec), halfWidth, barrelWidth * 0.5, barrelLength) : 0;
     const standoff = step === "platform" ? halfWidth : 0;
     return {
         cap,
+        capCorners: cap > 0 ? halfEllipse(cap, halfWidth, PILLBOX_CAP_CORNERS) : [],
         standoff,
         platform: step === "platform" ? min(halfWidth, barrelLength) : 0,
         dome: step === "platform" ? halfWidth * PLATFORM_DOME_SHARE : 0,
@@ -2945,6 +2957,34 @@ export function hullMountGeometry(spec: ModuleSpec): HullMountGeometry {
                   ? barrelLength * 0.5
                   : barrelLength,
     };
+}
+
+/**
+ * How far a pillbox's cap stands out for an arc of `arc` either way on a block
+ * `halfWidth` either side, its row of barrels `halfRow` either side of their
+ * line and `length` long: as the arc shows, deep enough that the row's roots
+ * stay under it swung all the way, and no deeper than the block is wide; then
+ * squashed for a short barrel, and never less than the least.
+ */
+function pillboxCap(arc: number, halfWidth: number, halfRow: number, length: number): number {
+    const shown = halfWidth * sin(arc);
+    // A root's outer corner, `halfRow` out and swung through `arc`, inside the ellipse.
+    const across = halfRow * cos(arc);
+    const room = 1 - (across * across) / (halfWidth * halfWidth);
+    const roots = room > 0 ? (halfRow * sin(arc)) / sqrt(room) : halfWidth;
+    const wanted = min(halfWidth, max(shown, roots), length * PILLBOX_CAP_SHARE);
+    const least = halfWidth * PILLBOX_CAP_LEAST;
+    return wanted > least ? wanted : least;
+}
+
+/** `corners` points round a half ellipse `along` out and `across` either side, from `(0, -across)` to `(0, across)`. */
+function halfEllipse(along: number, across: number, corners: number): number[] {
+    const out: number[] = [];
+    for (let k = 0; k < corners; k++) {
+        const a = -PI / 2 + (k / (corners - 1)) * PI;
+        out.push(cos(a) * along, sin(a) * across);
+    }
+    return out;
 }
 
 /**

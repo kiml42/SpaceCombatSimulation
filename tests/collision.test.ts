@@ -528,7 +528,7 @@ describe("a hull mount's barrels and lenses", () => {
         expect(g.cap).toBeGreaterThan(0);
         // Beside the barrel, inside the cap: met, and as block rather than barrel.
         const x = g.pivot + g.cap * 0.3;
-        const y = g.cap * 0.8;
+        const y = 1.6;
         expect(y).toBeGreaterThan(g.outletWidth / 2 + 0.1);
         const w = world({ design: pillbox, x: 0, y: 0 }, { design: plate, x, y });
         findContacts(w.bodies, w.hulls, w.contacts);

@@ -29,7 +29,7 @@ export function hullFrontPolygon(spec: ModuleSpec): number[] | null {
     const face = -spec.length / 2 + mount.blockLength;
     if (mount.cap > 0) {
         front = [];
-        halfDisc(front, face, mount.cap, mount.cap);
+        halfEllipse(front, face, w, mount.cap);
     } else if (mount.platform > 0) {
         front = [face, -w];
         halfDisc(front, face + mount.standoff, w, mount.platform);
@@ -50,12 +50,20 @@ export function hullMountOutline(spec: ModuleSpec): number[] {
     const w = spec.width / 2;
     const face = -l + mount.blockLength;
     outline = [-l, -w];
-    if (mount.cap > 0) halfDisc(outline, face, w, mount.cap);
+    if (mount.cap > 0) halfEllipse(outline, face, w, mount.cap);
     else if (mount.platform > 0) halfDisc(outline, face + mount.standoff, w, mount.platform);
     else outline.push(face, -w, face, w);
     outline.push(-l, w);
     outlines.set(spec, outline);
     return outline;
+}
+
+/** From `(x, -halfWidth)` round a half ellipse `depth` out to `(x, halfWidth)`, anticlockwise. */
+function halfEllipse(out: number[], x: number, halfWidth: number, depth: number): void {
+    for (let k = 0; k <= ARC_STEPS; k++) {
+        const a = -PI / 2 + (k / ARC_STEPS) * PI;
+        out.push(x + cos(a) * depth, sin(a) * halfWidth);
+    }
 }
 
 /**
@@ -73,21 +81,14 @@ function halfDisc(out: number[], x: number, halfWidth: number, r: number): void 
 }
 
 /**
- * Where an edge of `hullMountOutline` from `(ax, ay)` to `(bx, by)` lies on a
- * pillbox: on its block's flat face beside the cap (`face`), round the cap
- * (`curve`), or elsewhere (null). Null on any other step.
+ * Whether an edge of `hullMountOutline` from `(ax, ay)` to `(bx, by)` is round
+ * a pillbox's cap (`curve`), which reaches nowhere behind the block's face, or
+ * not (null). Null on any other step.
  */
-export function capEdge(spec: ModuleSpec, ax: number, ay: number, bx: number, by: number): "face" | "curve" | null {
+export function capEdge(spec: ModuleSpec, ax: number, _ay: number, bx: number, _by: number): "curve" | null {
     const mount = hullMountGeometry(spec);
     if (!(mount.cap > 0)) return null;
     const face = -spec.length / 2 + mount.blockLength;
     const slack = 1e-6 * spec.width;
-    if (Math.abs(ax - face) < slack && Math.abs(bx - face) < slack) return "face";
-    // On the curve, or on a chord of it, which is a little inside.
-    const sag = mount.cap * (1 - cos(PI / ARC_STEPS)) + slack;
-    const on = (x: number, y: number): boolean => {
-        const d = Math.hypot(x - face, y);
-        return d > mount.cap - sag && d < mount.cap + slack && x > face - slack;
-    };
-    return on(ax, ay) && on(bx, by) ? "curve" : null;
+    return ax > face - slack && bx > face - slack ? "curve" : null;
 }

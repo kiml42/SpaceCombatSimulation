@@ -30,6 +30,8 @@ import {
     HULL_GEAR_PER_RADIAN,
     hullMountStep,
     legacyHullTraverse,
+    PILLBOX_CAP_LEAST,
+    PILLBOX_CAP_SHARE,
     PLATFORM_TRAVERSE,
     PLATFORM_WALL_SHARE,
     hullMountGeometry,
@@ -592,12 +594,28 @@ describe("the gear that trains a weapon", () => {
         expect(hullMountStep(hullGun({ kind: "hullBeam", traverse: Math.PI }))).toBe("stalk");
     });
 
-    it("stands a pillbox's cap out of its block's face, with its barrels' roots inside", () => {
+    it("stands a pillbox's cap out of its block's face as far as its arc shows, with its barrels' roots inside", () => {
+        const half = (traverse: number, over: Partial<ModuleSpec> = {}) =>
+            hullMountGeometry(hullGun({ traverse, barrelCalibres: 60, ...over }));
+        const a = 2; // half the width
+        // As the arc shows, `sin` of it: a half circle at a right angle either way, flat at a few degrees.
+        expect(half(0.5).cap).toBeCloseTo(a * Math.sin(0.5), 9);
+        expect(half(PLATFORM_TRAVERSE - 1e-6).cap).toBeCloseTo(a, 5);
+        // Never less than the least, so a pillbox is a step from fixed.
+        expect(half(0.05).cap).toBeCloseTo(a * PILLBOX_CAP_LEAST, 9);
+        // Squashed for a short barrel.
+        const stub = half(1.2, { barrelCalibres: 5 });
+        expect(stub.cap).toBeCloseTo(Math.max(stub.barrelLength * PILLBOX_CAP_SHARE, a * PILLBOX_CAP_LEAST), 9);
+        // A row's outer root, swung all the way, still inside it.
+        const row = half(0.5, { barrels: 3, barrelCalibres: 180 });
+        const r = row.barrelWidth / 2;
+        expect((r * Math.sin(0.5)) ** 2 / row.cap ** 2 + (r * Math.cos(0.5)) ** 2 / (a * a)).toBeLessThanOrEqual(1 + 1e-9);
+        // Collides as a half ellipse: corners on it, from one side of the face to the other.
+        const corners = row.capCorners;
+        expect(corners.slice(0, 2)).toEqual([expect.closeTo(0, 9), -a]);
+        for (let i = 0; i < corners.length; i += 2) expect((corners[i]! / row.cap) ** 2 + (corners[i + 1]! / a) ** 2).toBeCloseTo(1, 9);
         const spec = hullGun({ traverse: 0.5 });
         const mount = hullMountGeometry(spec);
-        expect(mount.cap).toBeGreaterThan(mount.barrelWidth / 2);
-        expect(mount.cap).toBeLessThanOrEqual(spec.width / 2);
-        expect(mount.cap).toBeLessThan(mount.barrelLength);
         // Its barrels still train from the block's face, which is where the cap is centred.
         expect(mount.trains).toBe(mount.pivot);
         expect(mount.reach).toBeCloseTo(mount.barrelLength, 9);

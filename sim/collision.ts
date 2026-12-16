@@ -388,9 +388,30 @@ function partsOf(design: ShipDesign, body: number, angle: number, hulls: HullDes
         block.y -= uy * back;
         block.halfLength = mount.blockLength * 0.5;
         block.radius = sqrt(block.halfLength * block.halfLength + block.halfWidth * block.halfWidth);
-        // A pillbox's cap, a half disc out of the block's face: a whole one, whose
-        // other half is inside the block anyway.
-        if (mount.cap > 0) discPart(partAt(out, k++), cx + ux * mount.pivot, cy + uy * mount.pivot, mount.cap);
+        // A pillbox's cap, a half ellipse out of the block's face, as its corners.
+        if (mount.cap > 0) {
+            const cap = partAt(out, k++);
+            const fx = cx + ux * mount.pivot;
+            const fy = cy + uy * mount.pivot;
+            const corners = mount.capCorners;
+            let furthest = 0;
+            for (let i = 0; i < corners.length; i += 2) {
+                const along = corners[i]!;
+                const across = corners[i + 1]!;
+                cap.corners[i] = fx + along * ux - across * uy;
+                cap.corners[i + 1] = fy + along * uy + across * ux;
+                furthest = max(furthest, sqrt(along * along + across * across));
+            }
+            cap.x = fx;
+            cap.y = fy;
+            cap.ux = ux;
+            cap.uy = uy;
+            cap.halfLength = 0;
+            cap.halfWidth = 0;
+            cap.count = corners.length / 2;
+            cap.radius = furthest;
+            cap.block = true;
+        }
         // A platform: as wide as the block out to its turret, and round in front of it.
         if (mount.platform > 0) {
             const half = mount.standoff * 0.5;
