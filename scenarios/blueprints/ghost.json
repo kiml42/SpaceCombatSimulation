@@ -1,5 +1,5 @@
 {
-  "formatVersion": 3,
+  "formatVersion": 4,
   "name": "Ghost",
   "category": "Star Wars",
   "notes": "A light freighter that fights whatever is nearest, whatever size it is: it takes no view on how big a target should be, and a great deal of view on how close. Guns first, then engines — it has neither the weight of fire nor the time to chew through a hull.",
@@ -92,7 +92,8 @@
           "length": 3.85,
           "width": 4,
           "barrels": 1,
-          "barrelCalibres": 4.125
+          "barrelCalibres": 4.125,
+          "traverse": 30
         },
         {
           "id": 19,
@@ -122,7 +123,8 @@
           "length": 1.5,
           "width": 3,
           "barrels": 3,
-          "barrelCalibres": 15
+          "barrelCalibres": 15,
+          "traverse": 30
         }
       ]
     },

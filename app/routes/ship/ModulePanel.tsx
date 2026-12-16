@@ -28,6 +28,7 @@ import {
     isThick,
     isMagnetic,
     isWeaponMount,
+    isHullMount,
     math,
     MAX_BORE,
     MODULE_KINDS,
@@ -73,6 +74,7 @@ import {
 } from "~/sim/index";
 import { Button } from "~/ui/buttons/Button";
 import { LiveNumber, LiveText } from "~/ui/fields/LiveText";
+import { SliderField } from "~/ui/fields/SliderField";
 import { TakeOut } from "./AssemblyPanels";
 import { DoctrineDetails, type DoctrineOpen } from "./DoctrineDetails";
 import { Figures } from "./ShipReport";
@@ -566,7 +568,33 @@ export function ModulePanel({
                     {notes("barrelCalibres")}
                 </>
             )}
-            {isWeaponMount(spec.kind) && spec.kind !== "railGun" && spec.kind !== "plasmaLance" && (
+            {isHullMount(spec.kind) && spec.kind !== "railGun" && spec.kind !== "plasmaLance" && (
+                <>
+                    <SliderField
+                        id="propTraverse"
+                        label="arc"
+                        title={
+                            spec.kind === "hullBeam"
+                                ? "How far either way the beam is built to swing. At 0° it is fixed, its emitter straight on the block, and the ship aims it by turning; above that its lenses are on stalks, with training gear that weighs more the wider the arc. What the ship is in the way of still applies."
+                                : "How far either way the gun is built to swing. At 0° it is fixed, with no training gear, and the ship aims it by turning; above that it is a pillbox, its barrel swinging out of a rounded cap that stands out further the wider the arc, with gear that weighs more the wider the arc; from 90° it is a turret on a platform ahead of its block, less armoured, which swings round until its barrels would meet the block. What the ship is in the way of still applies."
+                        }
+                        value={moduleField(spec, "traverse")}
+                        min={0}
+                        max={180}
+                        step={5}
+                        unit="°"
+                        onChange={(degrees) =>
+                            update((placement) => {
+                                const { traverse: _, ...rest } = placement as ModuleSpec;
+                                return (degrees > 0 ? { ...rest, traverse: degreesToRadians(degrees) } : rest) as Placement;
+                            }, true)
+                        }
+                        onEnd={editing.endGesture}
+                    />
+                    {notes("traverse")}
+                </>
+            )}
+            {isWeaponMount(spec.kind) && !isHullMount(spec.kind) && (
                 <>
                     <Field id="traverseRow">
                         <label htmlFor="propTraverse">traverse °</label>

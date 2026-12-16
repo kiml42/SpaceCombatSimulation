@@ -1,4 +1,16 @@
-import { autoDetectRenderer, Container, Graphics, RendererType, type Renderer } from "pixi.js";
+import {
+    autoDetectRenderer,
+    Container,
+    GlProgram,
+    Graphics,
+    Mesh,
+    MeshGeometry,
+    RendererType,
+    RenderTexture,
+    Shader,
+    type Renderer,
+    type WebGLRenderer,
+} from "pixi.js";
 import type { Snapshot } from "../sim/index.js";
 import { BACKGROUND, GRID, gridSegments, Segments, WELL, wellSegments } from "./backdrop.js";
 import type { Camera } from "./camera.js";
@@ -10,6 +22,72 @@ import { LightBuffer, type LightsWanted } from "./lightBuffer.js";
 import { LitBevels } from "./litBevels.js";
 import { LitRounded } from "./litRounded.js";
 import { drawnInSoftware } from "./softwareGl.js";
+import { TONE_MAP_GLSL } from "./toneMap.js";
+
+const toScreenVertex = `
+in vec2 aPosition;
+in vec2 aUV;
+out vec2 vUV;
+
+uniform mat3 uProjectionMatrix;
+uniform mat3 uWorldTransformMatrix;
+uniform mat3 uTransformMatrix;
+
+void main(void)
+{
+    mat3 mvp = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix;
+    gl_Position = vec4((mvp * vec3(aPosition, 1.0)).xy, 0.0, 1.0);
+    vUV = aUV;
+}
+`;
+
+const toScreenFragment = `
+in vec2 vUV;
+out vec4 finalColor;
+
+uniform sampler2D uTexture;
+${TONE_MAP_GLSL}
+void main()
+{
+    vec4 colour = texture(uTexture, vUV);
+    finalColor = vec4(toneMap(colour.rgb), min(colour.a, 1.0));
+}
+`;
+
+/**
+ * The frame drawn into half floats, so light added over light can pass full,
+ * and put on the screen through `toneMap` (render/toneMap.ts).
+ */
+class ToneMapped {
+    readonly frame: RenderTexture;
+    readonly root = new Container();
+    private readonly quad: Mesh<MeshGeometry, Shader>;
+
+    constructor() {
+        this.frame = RenderTexture.create({
+            width: 1,
+            height: 1,
+            format: "rgba16float",
+            antialias: !drawnInSoftware(),
+            scaleMode: "nearest",
+        });
+        const unit = new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]);
+        const geometry = new MeshGeometry({ positions: unit, uvs: unit.slice(), indices: new Uint32Array([0, 1, 2, 0, 2, 3]) });
+        const shader = new Shader({
+            glProgram: GlProgram.from({ vertex: toScreenVertex, fragment: toScreenFragment, name: "tone-map" }),
+            resources: { uTexture: this.frame.source },
+        });
+        this.quad = new Mesh({ geometry, shader });
+        this.root.addChild(this.quad);
+    }
+
+    draw(renderer: Renderer, stage: Container, width: number, height: number): void {
+        if (this.frame.width !== width || this.frame.height !== height) this.frame.resize(width, height);
+        this.quad.scale.set(width, height);
+        renderer.render({ container: stage, target: this.frame, clear: true });
+        renderer.render({ container: this.root });
+    }
+}
 
 /**
  * The battle drawn with PixiJS, on a canvas under the Canvas2D one, which is
@@ -54,6 +132,7 @@ export function pixiView(canvas: HTMLCanvasElement, clear = false): PixiView {
     stage.addChild(world, context.root, roundedLayer);
     const segments = new Segments();
     let lightBuffer: LightBuffer | null = null;
+    let toneMapped: ToneMapped | null = null;
     /** The bevels lit from the side they face, the thin hull's and the thick modules', where there are dynamic lights at all. */
     let bevels: { thin: LitBevels; thick: LitBevels } | null = null;
     /** Rounded parts lit by which way each point of them faces, over everything the canvas draws, as its turrets are. */
@@ -80,6 +159,8 @@ export function pixiView(canvas: HTMLCanvasElement, clear = false): PixiView {
                 renderer = made;
                 // Pixi's Canvas2D renderer has no filters to light by.
                 if (made.type === RendererType.WEBGL) {
+                    // Without float targets, straight to the screen, cut off channel by channel.
+                    if ((made as WebGLRenderer).gl.getExtension("EXT_color_buffer_float") !== null) toneMapped = new ToneMapped();
                     lightBuffer = new LightBuffer();
                     hulls.litBy(lightBuffer.deckFilter, lightBuffer.thickFilter);
                     bevels = {
@@ -167,7 +248,8 @@ export function pixiView(canvas: HTMLCanvasElement, clear = false): PixiView {
                 rounded.middle.set(seenRounded.middle, size.width, size.height);
                 rounded.thick.set(seenRounded.thick, size.width, size.height);
             }
-            renderer.render(stage);
+            if (toneMapped !== null) toneMapped.draw(renderer, stage, size.width, size.height);
+            else renderer.render(stage);
         },
         dispose() {
             disposed = true;

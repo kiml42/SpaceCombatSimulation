@@ -105,10 +105,10 @@ describe("blueprint validation", () => {
             expect(blueprintProblem({ name: "Backwards", modules: [hull, gun({ angle: PI, x: 10 })] })).toMatch(/touches nothing/);
         });
 
-        it("trains about the root of its barrel, through the narrower of its two limits", () => {
+        it("trains about the root of its barrel, through the arc it is set to", () => {
             // A quarter of the length given to the barrel, so the root is well
             // forward of the middle and the two cannot be confused.
-            const stubby = gun({ barrelCalibres: 3.75 });
+            const stubby = gun({ barrelCalibres: 3.75, traverse: 0.3 });
             const design = compileBlueprint({ name: "Casemate", modules: [hull, stubby] });
             const mount = design.turrets[0]!.mount;
             const geometry = hullMountGeometry(stubby);
@@ -120,10 +120,9 @@ describe("blueprint validation", () => {
             expect(mount.x).toBeCloseTo(centre.x + geometry.pivot, 9);
             expect(mount.muzzleOffset).toBeCloseTo(geometry.barrelLength, 9);
 
-            // Nothing is beside this gun, so what limits it is its own opening.
-            expect(mount.leftArc).toBeCloseTo(geometry.traverse, 9);
-            expect(mount.rightArc).toBeCloseTo(geometry.traverse, 9);
-            expect(geometry.traverse).toBeLessThan(PI / 3);
+            // Nothing is beside this gun, so what limits it is its own arc.
+            expect(mount.leftArc).toBeCloseTo(0.3, 9);
+            expect(mount.rightArc).toBeCloseTo(0.3, 9);
         });
 
         it("trains a beam about the middle of its lenses, out past the block", () => {
@@ -136,27 +135,27 @@ describe("blueprint validation", () => {
             expect(mount.outletsFixed).toBe(true);
         });
 
-        it("trains no further than the layout says, and pays less for the bed", () => {
-            // A limit the layout asks for, narrower than the opening leaves: the
-            // mount trains that far and carries the simpler machine that does it.
+        it("trains as far as the layout says, and pays less for a narrower bed", () => {
+            // The mount trains that far and carries the simpler machine that does it.
             const held = gun({ traverse: 5 * (PI / 180) });
             const design = compileBlueprint({ name: "Held", modules: [hull, held] });
             const mount = design.turrets[0]!.mount;
             expect(mount.leftArc).toBeCloseTo(5 * (PI / 180), 9);
             expect(mount.rightArc).toBeCloseTo(5 * (PI / 180), 9);
             expect(design.modules[1]!.stats.mass).toBeLessThan(
-                compileBlueprint({ name: "Free", modules: [hull, gun()] }).modules[1]!.stats.mass,
+                compileBlueprint({ name: "Wider", modules: [hull, gun({ traverse: 0.5 })] }).modules[1]!.stats.mass,
             );
         });
 
-        it("loses what the ship is in the way of, on top of its own opening", () => {
+        it("loses what the ship is in the way of, on top of its own arc", () => {
             // A spur of hull running forward past the muzzle, down the port side.
-            // The opening would allow more than this; the ship does not, and the
+            // Its arc would allow more than this; the ship does not, and the
             // mount gets the smaller of the two — and only on the side it is on.
-            const clear = compileBlueprint({ name: "Clear", modules: [hull, gun()] }).turrets[0]!.mount;
+            const wide = gun({ traverse: 1 });
+            const clear = compileBlueprint({ name: "Clear", modules: [hull, wide] }).turrets[0]!.mount;
             const fouled = compileBlueprint({
                 name: "Fouled",
-                modules: [hull, gun(), structure(7.5, 3, 15, 2)],
+                modules: [hull, wide, structure(7.5, 3, 15, 2)],
             }).turrets[0]!.mount;
             expect(fouled.leftArc!).toBeLessThan(clear.leftArc!);
             expect(fouled.rightArc!).toBeCloseTo(clear.rightArc!, 9);

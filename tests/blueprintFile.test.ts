@@ -281,6 +281,27 @@ describe("rejecting a file that arrived from somewhere else", () => {
         ).toEqual([{ kind: "structure", x: 0, y: 0, length: 10, width: 4 }]);
     });
 
+    it("reads an older file's hull mount as built for the arc its opening left it", () => {
+        // Format 3 derived a hull mount's arc; format 4 sets it, and none unless it says.
+        const old = (traverse?: number): ModuleSpec =>
+            parseBlueprint(
+                file({
+                    formatVersion: 3,
+                    modules: [{ kind: "hullGun", x: 0, y: 0, length: 8, width: 4, ...(traverse === undefined ? {} : { traverse }) }],
+                }),
+            ).modules[0] as ModuleSpec;
+        const had = old();
+        expect(radiansToDegrees(had.traverse!)).toBeGreaterThan(10);
+        expect(radiansToDegrees(had.traverse!)).toBeLessThanOrEqual(30);
+        // Narrower if it said so, never wider.
+        expect(old(5).traverse).toBeCloseTo(degreesToRadians(5), 12);
+        expect(old(90).traverse).toBe(had.traverse);
+        expect(old(0).traverse).toBeUndefined();
+        // A current file's unsaid hull gun is fixed.
+        const now = parseBlueprint(file({ modules: [{ kind: "hullGun", x: 0, y: 0, length: 8, width: 4 }] })).modules[0] as ModuleSpec;
+        expect(now.traverse).toBeUndefined();
+    });
+
     it("carries a turret's turning gear out and back, and only a turret's", () => {
         const raw = file({
             modules: [
@@ -296,8 +317,8 @@ describe("rejecting a file that arrived from somewhere else", () => {
     });
 
     it("refuses a format version it does not understand", () => {
-        expect(blueprintFileProblem(file({ formatVersion: 4 }))).toMatch(/formatVersion must be 1 to 3/);
-        expect(blueprintFileProblem(file({ formatVersion: undefined }))).toMatch(/formatVersion must be 1 to 3/);
+        expect(blueprintFileProblem(file({ formatVersion: 5 }))).toMatch(/formatVersion must be 1 to 4/);
+        expect(blueprintFileProblem(file({ formatVersion: undefined }))).toMatch(/formatVersion must be 1 to 4/);
     });
 
     it("reads format 1, where a length ran over the bell or barrel, as the same body", () => {
@@ -319,7 +340,7 @@ describe("rejecting a file that arrived from somewhere else", () => {
         expect(bodySpec(gun!).x).toBeCloseTo(13, 9);
         expect(bodySpec(engine!).length).toBeCloseTo(4, 3);
         // And it is written back in the current format.
-        expect(serialiseBlueprint(old)["formatVersion"]).toBe(3);
+        expect(serialiseBlueprint(old)["formatVersion"]).toBe(BLUEPRINT_FORMAT_VERSION);
     });
 
     it("reads format 2, where an engine was placed by its mounting face, as the same engine placed by its middle", () => {
@@ -338,7 +359,7 @@ describe("rejecting a file that arrived from somewhere else", () => {
         expect(side).toMatchObject({ x: 0, y: 2.5 });
         // Nothing else moves.
         expect(gun).toMatchObject({ x: 6, y: 0 });
-        expect(serialiseBlueprint(old)["formatVersion"]).toBe(3);
+        expect(serialiseBlueprint(old)["formatVersion"]).toBe(BLUEPRINT_FORMAT_VERSION);
     });
 
     it("opens a file with a key it does not recognise, says so, and keeps it", () => {

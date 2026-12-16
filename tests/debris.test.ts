@@ -12,7 +12,11 @@ import { CORVETTE, DINKY } from "../scenarios/blueprints.js";
  * than quietly dropped.
  */
 
-const dinky: ShipDesign = compileBlueprint(DINKY);
+/** A Dinky whose gun is plated a little heavier, so it weighs over the scrap mass. */
+const dinky: ShipDesign = compileBlueprint({
+    ...DINKY,
+    modules: DINKY.modules.map((m) => ("kind" in m && m.kind === "hullGun" ? { ...m, reinforcement: 2 } : m)),
+});
 const corvette: ShipDesign = compileBlueprint(CORVETTE);
 
 /** The welds holding one module on, as indices into `joints`. */

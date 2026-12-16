@@ -40,7 +40,7 @@ export function FleetHelp({ open, onClose, ships, maxShips, skirmish }: FleetHel
                     <p>
                         {skirmish
                             ? "When it is ready, go Back to Skirmish to fight."
-                            : "When it is ready, Test in Simulator to see it fight."}
+                            : "When it is ready, Test in Simulator to see it fight a stock fleet or ship of its mass."}
                     </p>
                 </>
             )}

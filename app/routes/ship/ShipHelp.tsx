@@ -132,7 +132,7 @@ export function shipTutorial(
     // Holding its heading, as a ship has to while its guns are on the enemy.
     const foreAndAft = envelope !== null && holdingAt(envelope, 0) > 0 && holdingAt(envelope, math.PI) > 0;
     // Ignored or not: a tutorial ship has nothing wrong with it.
-    const warned = designWarnings(design, envelope).length > 0;
+    const warned = designWarnings(design, envelope, doc.view.faulty).length > 0;
     const manoeuvres = clear && !warned && foreAndAft;
     const share = weaponShare(doc);
     const target = percent(TUTORIAL_WEAPON_SHARE);
