@@ -1098,8 +1098,8 @@ describe("the editor in a browser", () => {
         withoutView(page, async () => {
             await newShip(page);
             await addModule(page, "hullGun");
-            // The traverse is worked out from the mount where the layout gives none, to a tenth of a degree.
-            expect(await page.inputValue("#propTraverse")).toMatch(/^\d+(\.\d)?$/);
+            // A new hull gun is fixed: its arc slider at 0.
+            expect(await page.inputValue("#propTraverseValue")).toBe("0");
             // 7% is kept as 0.07, which is 7.000000000000001 back in per cent.
             await addModule(page, "tank");
             await page.fill("#propFill", "7");

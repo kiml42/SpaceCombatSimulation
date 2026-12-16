@@ -26,7 +26,10 @@ import {
     DECK_HEIGHT,
     ENGINE_MASS_PER_NEWTON,
     HULL_BARREL_WIDTH_CAP,
-    HULL_MAX_TRAVERSE,
+    HULL_GEAR_PER_RADIAN,
+    hullMountStep,
+    legacyHullTraverse,
+    PLATFORM_WALL_SHARE,
     hullMountGeometry,
     mountTraverse,
     FULL_TRAVERSE,
@@ -364,7 +367,7 @@ describe("hull mount scaling", () => {
         expect(three.outletSpacing).toBeCloseTo(1, 9);
         expect(moduleStats(gun(8, 4, { barrels: 3 })).gun!.barrelSpacing).toBeCloseTo(1, 9);
         expect(three.barrelWidth).toBeCloseTo(2 * three.outletSpacing + three.outletWidth, 9);
-        expect(three.traverse).toBeLessThan(one.traverse);
+        expect(legacyHullTraverse(gun(8, 4, { barrels: 3, barrelCalibres: 30 }))).toBeLessThan(legacyHullTraverse(gun(8, 4)));
     });
 
     it("never lets neighbouring outlets touch, nor the row overhang the face", () => {
@@ -380,24 +383,24 @@ describe("hull mount scaling", () => {
         }
     });
 
-    it("works its traverse out from the barrel having to stay in its own opening", () => {
-        // Derived rather than authored, so the three things that should move it do:
-        // a longer barrel sweeps further for the same angle, a fatter one starts
-        // closer to the edge, and a wider mount is a wider opening.
-        const shortBarrel = hullMountGeometry(gun(8, 4, { barrelCalibres: 5 })).traverse;
-        const longBarrel = hullMountGeometry(gun(8, 4, { barrelCalibres: 15 })).traverse;
-        // A row of three as long in metres is a fatter thing to swing.
-        const row = hullMountGeometry(gun(8, 4, { barrels: 3, barrelCalibres: 30 })).traverse;
-        const wideMount = hullMountGeometry(gun(8, 8, { barrelCalibres: 5 })).traverse;
+    it("reads an older file's arc as what its barrel left it in its own opening", () => {
+        // Formats 1 to 3 derived the arc rather than setting it, and the three
+        // things that moved it still do: a longer barrel sweeps further for the
+        // same angle, a fatter one starts closer to the edge, and a wider mount is
+        // a wider opening.
+        const shortBarrel = legacyHullTraverse(gun(8, 4, { barrelCalibres: 5 }));
+        const longBarrel = legacyHullTraverse(gun(8, 4, { barrelCalibres: 15 }));
+        const row = legacyHullTraverse(gun(8, 4, { barrels: 3, barrelCalibres: 30 }));
+        const wideMount = legacyHullTraverse(gun(8, 8, { barrelCalibres: 5 }));
 
         expect(longBarrel).toBeLessThan(shortBarrel);
-        expect(row).toBeLessThan(hullMountGeometry(gun(8, 4)).traverse);
-        expect(wideMount).toBeGreaterThan(hullMountGeometry(gun(8, 4)).traverse);
+        expect(row).toBeLessThan(legacyHullTraverse(gun(8, 4)));
+        expect(wideMount).toBeGreaterThan(legacyHullTraverse(gun(8, 4)));
 
-        // The corner of the swung barrel lands exactly on the edge of the opening,
-        // which is the statement the formula is made of.
+        // The corner of the swung barrel lands exactly on the edge of the opening.
         const geometry = hullMountGeometry(gun(8, 4));
-        const reached = geometry.barrelLength * Math.sin(geometry.traverse) + geometry.barrelWidth * 0.5 * Math.cos(geometry.traverse);
+        const arc = legacyHullTraverse(gun(8, 4));
+        const reached = geometry.barrelLength * Math.sin(arc) + geometry.barrelWidth * 0.5 * Math.cos(arc);
         expect(reached).toBeCloseTo(2, 9);
     });
 
@@ -419,7 +422,7 @@ describe("hull mount scaling", () => {
     });
 
     it("stands each lens out on a stalk, and trains them about their middle", () => {
-        const spec: ModuleSpec = { kind: "hullBeam", x: 0, y: 0, length: 6, width: 4, barrels: 3 };
+        const spec: ModuleSpec = { kind: "hullBeam", x: 0, y: 0, length: 6, width: 4, barrels: 3, traverse: 0.5 };
         const mount = hullMountGeometry(spec);
         const stalk = mount.barrelLength * BEAM_STALK_SHARE;
         expect(mount.reach).toBeCloseTo(mount.barrelLength + stalk, 9);
@@ -431,6 +434,14 @@ describe("hull mount scaling", () => {
         const gun = hullMountGeometry({ kind: "hullGun", x: 0, y: 0, length: 4, width: 4 });
         expect(gun.trains).toBe(gun.pivot);
         expect(gun.reach).toBe(gun.barrelLength);
+    });
+
+    it("mounts a fixed beam's emitter straight onto its block, with no stalk", () => {
+        const spec: ModuleSpec = { kind: "hullBeam", x: 0, y: 0, length: 6, width: 4 };
+        const mount = hullMountGeometry(spec);
+        expect(hullMountStep(spec)).toBe("fixed");
+        expect(mount.reach).toBeCloseTo(mount.barrelLength, 9);
+        expect(mount.trains - mount.pivot).toBeCloseTo(mount.barrelLength / 2, 9);
     });
 
     it("gives a deeper beam a better duty cycle, not only a longer burst", () => {
@@ -481,20 +492,13 @@ describe("hull mount scaling", () => {
         expect(short.beamOnTime / short.cycleTime).toBeLessThan(long.beamOnTime / long.cycleTime);
     });
 
-    it("leaves a single-lens beam at the mounting's limit", () => {
-        // A lens is a fraction of the width a row of tubes is and its housing is
-        // shallow, so the opening barely constrains one: the mounting holds it.
-        expect(hullMountGeometry({ kind: "hullBeam", x: 0, y: 0, length: 6, width: 4 }).traverse).toBeCloseTo(HULL_MAX_TRAVERSE, 9);
-    });
-
-    it("holds any hull mount to the mounting's limit however small its barrel", () => {
-        // Without this the geometry hands a short thin barrel a quarter turn each
-        // way, which is a turret's field of fire for none of a turret's costs.
+    it("held an older file's mount to 30° however small its barrel", () => {
         for (const spec of [
             { kind: "hullGun", x: 0, y: 0, length: 8, width: 20 },
             { kind: "hullBeam", x: 0, y: 0, length: 2, width: 12 },
+            { kind: "hullBeam", x: 0, y: 0, length: 6, width: 4 },
         ] as ModuleSpec[]) {
-            expect(hullMountGeometry(spec).traverse).toBeCloseTo(HULL_MAX_TRAVERSE, 9);
+            expect(legacyHullTraverse(spec)).toBeCloseTo(Math.PI / 6, 9);
         }
     });
 
@@ -535,7 +539,7 @@ describe("the gear that trains a weapon", () => {
         // A mount used to weigh its barrels and the machinery that loads them, as
         // though it were pointed by hand.
         expect(moduleStats(turret()).traverseMass).toBeGreaterThan(0);
-        expect(moduleStats(hullGun()).traverseMass).toBeGreaterThan(0);
+        expect(moduleStats(hullGun({ traverse: 0.3 })).traverseMass).toBeGreaterThan(0);
         expect(moduleStats(box("structure", 6, 4)).traverseMass).toBe(0);
         expect(moduleStats(box("engine", 6, 4)).traverseMass).toBe(0);
     });
@@ -553,26 +557,41 @@ describe("the gear that trains a weapon", () => {
         expect(free.traverseMass).toBeCloseTo((free.mass - free.traverseMass) * TRAVERSE_GEAR_FRACTION, 6);
     });
 
-    it("falls away with the arc on a hull mount, to nothing at all when fixed", () => {
-        // The bed is built for the arc it sweeps, so this is the one place a
-        // weapon gets *lighter* for being told it may do less — and a fixed gun
-        // is how a light hull carries a heavy bore.
-        const free = moduleStats(hullGun());
-        const half = moduleStats(hullGun({ traverse: mountTraverse(hullGun()) / 2 }));
-        const fixed = moduleStats(hullGun({ traverse: 0 }));
-        expect(half.traverseMass).toBeCloseTo(free.traverseMass / 2, 6);
+    it("grows with the arc on a hull mount, from nothing at all when fixed", () => {
+        // The bed is built for the arc it sweeps, so a hull weapon pays for each
+        // radian of it, and a fixed gun is how a light hull carries a heavy bore.
+        const narrow = moduleStats(hullGun({ traverse: 0.2 }));
+        const wide = moduleStats(hullGun({ traverse: 0.4 }));
+        const fixed = moduleStats(hullGun());
+        expect(wide.traverseMass).toBeCloseTo(2 * narrow.traverseMass, 6);
+        expect(narrow.traverseMass).toBeCloseTo((narrow.fittingMass - narrow.traverseMass) * HULL_GEAR_PER_RADIAN * 0.2, 6);
         expect(fixed.traverseMass).toBe(0);
-        expect(fixed.mass).toBeLessThan(free.mass);
+        expect(fixed.mass).toBeLessThan(narrow.mass);
     });
 
-    it("is a limit and not a capability", () => {
-        // Asking for more than the mount can do changes nothing, so a layout
-        // cannot buy arc with a number.
-        const asked = hullGun({ traverse: Math.PI });
-        expect(mountTraverse(asked)).toBeCloseTo(hullMountGeometry(asked).traverse, 9);
-        expect(moduleStats(asked).mass).toBeCloseTo(moduleStats(hullGun()).mass, 9);
-        // And a turret cannot train further than all the way round.
+    it("is the arc it is set to, none when unsaid, up to all the way round", () => {
+        expect(mountTraverse(hullGun())).toBe(0);
+        expect(mountTraverse(hullGun({ traverse: 1.2 }))).toBe(1.2);
+        expect(mountTraverse(hullGun({ traverse: 4 * Math.PI }))).toBe(FULL_TRAVERSE);
         expect(mountTraverse(turret({ traverse: 4 * Math.PI }))).toBe(FULL_TRAVERSE);
+        // A rail gun and a lance never train, whatever they say.
+        expect(mountTraverse(hullGun({ kind: "railGun", traverse: 1 }))).toBe(0);
+    });
+
+    it("builds a hull weapon fixed, as a pillbox, on a platform or on stalks by its arc", () => {
+        expect(hullMountStep(hullGun())).toBe("fixed");
+        expect(hullMountStep(hullGun({ traverse: 0.1 }))).toBe("pillbox");
+        expect(hullMountStep(hullGun({ traverse: Math.PI - 0.01 }))).toBe("pillbox");
+        expect(hullMountStep(hullGun({ traverse: Math.PI }))).toBe("platform");
+        // A beam's lenses are on stalks already, so it has no platform.
+        expect(hullMountStep(hullGun({ kind: "hullBeam", traverse: Math.PI }))).toBe("stalk");
+    });
+
+    it("gives a platform thinner walls than a pillbox", () => {
+        const pillbox = moduleStats(hullGun({ traverse: Math.PI - 0.01 }));
+        const platform = moduleStats(hullGun({ traverse: Math.PI }));
+        expect(platform.wallThickness).toBeCloseTo(pillbox.wallThickness * PLATFORM_WALL_SHARE, 12);
+        expect(platform.hitPoints).toBeLessThan(pillbox.hitPoints);
     });
 
     it("refuses a traverse below zero, and lets one lie dormant on what does not train", () => {

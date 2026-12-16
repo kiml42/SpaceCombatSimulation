@@ -1,5 +1,5 @@
 {
-  "formatVersion": 3,
+  "formatVersion": 4,
   "name": "Y Wing",
   "category": "Star Wars",
   "fighter": true,
@@ -173,7 +173,7 @@
       "reinforcement": 1.02,
       "barrels": 2,
       "barrelCalibres": 37,
-      "traverse": 12.265,
+      "traverse": 8.891,
       "fuse": 0.105,
       "fragments": 7,
       "burstSpeed": 401.7,

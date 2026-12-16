@@ -14,6 +14,7 @@ import {
     countsOutlets,
     hullMountGeometry,
     isHullMount,
+    legacyHullTraverse,
     isWeaponMount,
     MODULE_KINDS,
     moduleThickness,
@@ -86,7 +87,7 @@ import { readLivery, liveryWarnings, writtenLivery } from "./livery.js";
  * (ROADMAP.md §12). Different quantities: this one says how to read the file,
  * that one says which design the file describes.
  */
-export const BLUEPRINT_FORMAT_VERSION = 3;
+export const BLUEPRINT_FORMAT_VERSION = 4;
 
 /**
  * Format 1 measured an engine or hull weapon's `length` over its bell or barrel
@@ -101,6 +102,14 @@ const WHOLE_LENGTH_FORMAT = 1;
  * see `middleFromFace`.
  */
 const ENGINE_FACE_FORMAT = 2;
+
+/**
+ * Formats 1 to 3 gave a hull gun or hull beam the arc its barrel left it in its
+ * opening, held to 30°, and `traverse` could only narrow that. Now its arc is
+ * what `traverse` says, and none when it says nothing, so an older file's is
+ * read as the arc it had — see `arcFromGeometry`.
+ */
+const GEOMETRY_ARC_FORMAT = 3;
 
 /** What format 1 assumed of an engine that did not say. */
 const WHOLE_LENGTH_NOZZLE_SHARE = 0.5;
@@ -272,6 +281,20 @@ function blockFromWhole(spec: ModuleSpec): void {
     spec.length = tidy(spec.length - barrel);
     spec.x = tidy(spec.x - cos(angle) * barrel * 0.5);
     spec.y = tidy(spec.y - sin(angle) * barrel * 0.5);
+}
+
+/**
+ * A format-3 hull gun or hull beam set to the arc it had then: what its opening
+ * left it, held to 30°, or what it said if that was narrower. Degrees to a
+ * thousandth, as evolution writes them. A rail gun and a lance never trained.
+ */
+function arcFromGeometry(spec: ModuleSpec): void {
+    if (spec.kind !== "hullGun" && spec.kind !== "hullBeam") return;
+    const had = legacyHullTraverse(spec);
+    const arc = spec.traverse !== undefined && spec.traverse < had ? spec.traverse : had;
+    const degrees = round(radiansToDegrees(arc) * 1000) / 1000;
+    if (degrees > 0) spec.traverse = degreesToRadians(degrees);
+    else delete spec.traverse;
 }
 
 /**
@@ -502,7 +525,12 @@ export function blueprintFileProblem(value: unknown): string | null {
     if (!isObject(value)) return `a blueprint file must be an object, got ${JSON.stringify(value)}`;
 
     const version = value["formatVersion"];
-    if (version !== BLUEPRINT_FORMAT_VERSION && version !== ENGINE_FACE_FORMAT && version !== WHOLE_LENGTH_FORMAT) {
+    if (!(
+        typeof version === "number" &&
+        Number.isInteger(version) &&
+        version >= WHOLE_LENGTH_FORMAT &&
+        version <= BLUEPRINT_FORMAT_VERSION
+    )) {
         return `formatVersion must be ${WHOLE_LENGTH_FORMAT} to ${BLUEPRINT_FORMAT_VERSION}, got ${JSON.stringify(version)}`;
     }
 
@@ -670,6 +698,7 @@ function toPlacements(raws: unknown[], version: number): Placement[] {
         const legacy = legacyBarrel(spec, raw);
         if (version === WHOLE_LENGTH_FORMAT) blockFromWhole(spec);
         if (version <= ENGINE_FACE_FORMAT) middleFromFace(spec);
+        if (version <= GEOMETRY_ARC_FORMAT) arcFromGeometry(spec);
         const unread = unreadOf(raw, legacy ? [...reads, "nozzle"] : reads);
         if (unread !== undefined) spec.unread = unread;
         if (read("vertices")) {
