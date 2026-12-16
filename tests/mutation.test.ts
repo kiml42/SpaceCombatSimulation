@@ -367,6 +367,7 @@ describe("mutation", () => {
                     robotBay: 0,
                     slipway: 0,
                     warhead: 0,
+                    fighterBay: 0,
                 },
             });
             held = child.blueprint;
@@ -408,6 +409,7 @@ describe("mutation", () => {
             robotBay: 0,
             slipway: 0,
             warhead: 0,
+            fighterBay: 0,
         };
         let seen = 0;
         for (let i = 0; i < 400 && seen < 3; i++) {
@@ -541,6 +543,7 @@ describe("mutation", () => {
                     robotBay: 0,
                     slipway: 0,
                     warhead: 0,
+                    fighterBay: 0,
                 },
             });
             held = child.blueprint;
@@ -756,6 +759,7 @@ describe("mutation", () => {
                     robotBay: 0,
                     slipway: 0,
                     warhead: 0,
+                    fighterBay: 0,
                 },
             });
             expect(child.edits.length, `child ${i}`).toBeGreaterThan(0);

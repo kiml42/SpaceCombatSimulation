@@ -210,7 +210,7 @@ export function BattlePage() {
                     };
                     openWith(next, withReturned({ ...kept, editing: kept.editing }, fleet, saved), kept.fields);
                 } else if (tested) {
-                    // A ship tested from its editor: its last battle, or one against a stock ship of its mass.
+                    // Tested from an editor or the library: a ship's last battle, or one against stock of its mass.
                     const stockKey = (name: string): string =>
                         ships.list().find((entry) => entry.stock && entry.name === name)?.key ?? name;
                     const slot: Slot = { fleet, source: { kind: "other", label: `${fleet.name} (from the editor)` } };
