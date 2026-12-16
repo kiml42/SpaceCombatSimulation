@@ -612,8 +612,9 @@ describe("the editor in a browser", () => {
         await page.check("#shipFighter");
         expect(await page.textContent("#builtOn")).not.toMatch(/fighter:/);
         await page.click("#backToMothership");
+        // The carrier's page may not be drawn yet when the click returns.
+        await expect.poll(() => page.inputValue("#shipName")).toBe(carrier);
         await page.waitForSelector("#newShip");
-        expect(await page.inputValue("#shipName")).toBe(carrier);
         expect(await page.inputValue("#propDocked")).toBe(fighter);
     });
 
@@ -1098,8 +1099,8 @@ describe("the editor in a browser", () => {
         withoutView(page, async () => {
             await newShip(page);
             await addModule(page, "hullGun");
-            // The traverse is worked out from the mount where the layout gives none, to a tenth of a degree.
-            expect(await page.inputValue("#propTraverse")).toMatch(/^\d+(\.\d)?$/);
+            // A new hull gun is fixed: its arc slider at 0.
+            expect(await page.inputValue("#propTraverseValue")).toBe("0");
             // 7% is kept as 0.07, which is 7.000000000000001 back in per cent.
             await addModule(page, "tank");
             await page.fill("#propFill", "7");
@@ -1674,7 +1675,11 @@ describe("the editor in a browser", () => {
         await openShip(page, "My ships/Corvette");
         expect(await page.inputValue("#shipNotes")).toBe("mine now");
 
-        await page.evaluate(() => window.localStorage.removeItem("scs2d.ship.My ships/Corvette"));
+        // The draft goes too: still the open ship, it would reopen it on reload once its 300ms save had run.
+        await page.evaluate(() => {
+            window.localStorage.removeItem("scs2d.ship.My ships/Corvette");
+            window.localStorage.removeItem("scs2d.shipDraft");
+        });
         await page.reload();
         expect(await page.locator('#ship option[value="My ships/Corvette"]').count()).toBe(0);
     });

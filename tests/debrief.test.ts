@@ -17,7 +17,8 @@ describe("a battle's debrief", () => {
         for (const gun of report.guns) {
             expect(gun.hits).toBeLessThanOrEqual(Math.max(gun.shots, gun.hits));
             expect(gun.damage).toBeGreaterThanOrEqual(0);
-            expect(gun.ship).toMatch(/\S+ \d/);
+            // As the round's result names it: its side and number, then its design.
+            expect(gun.ship).toMatch(/^Blue \d\S* \(.+\)$/);
         }
         expect(report.guns.some((gun) => gun.shots > 0)).toBe(true);
         // What one side's guns did the other took, along with what rams did, which no gun is credited.

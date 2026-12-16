@@ -411,9 +411,12 @@ export function ShipPage() {
 
     // Opened from a fleet, the address is kept up to date as the design is edited, so a reload picks up where this left off.
     const blueprint = doc.blueprint;
+    const [ownKey] = useState(() => mothershipKey(search));
     const remember = useEffectEvent(() => {
-        // Not once it has left: the next page may not be drawn yet, and this would take its address.
-        if (inFleet === null || !window.location.hash.startsWith("#/ship")) return;
+        // Not once it has left, for another route or another craft's editor: the next page may not be drawn yet, and this would take its address.
+        const hash = window.location.hash;
+        const query = new URLSearchParams(hash.includes("?") ? hash.slice(hash.indexOf("?")) : "");
+        if (inFleet === null || !hash.startsWith("#/ship") || mothershipKey(query) !== ownKey) return;
         const fleet = backToFleet(inFleet.fleet, inFleet.design, doc.blueprint);
         const design = replacedName(inFleet.fleet, inFleet.design, doc.blueprint);
         const route = designRoute({ ...inFleet, fleet, design });
@@ -737,12 +740,17 @@ export function ShipPage() {
         const fleet = backToFleet(inFleet.fleet, inFleet.design, blueprint);
         const craft = replacedName(inFleet.fleet, inFleet.design, blueprint);
         const faults = blueprintFaults(fleetBlueprint(fleet, mothership.design))
-            .map((fault) => /— (?:pad|slipway): (.*)$/.exec(fault.message)?.[1])
+            .map((fault) => /— (?:pad|slipway|fighter bay): (.*)$/.exec(fault.message)?.[1])
             .filter((message): message is string => message !== undefined && message.includes(craft));
         return [...new Set(faults)];
     }, [inFleet, mothership, blueprint]);
     const spot = mothership === null || inFleet === null ? null : placementAt(inFleet.fleet.designs[mothership.design]!, mothership.at);
-    const spotKind = spot !== null && isModuleSpec(spot) && spot.kind === "slipway" ? "slipway" : "pad";
+    const spotKind =
+        spot !== null && isModuleSpec(spot) && spot.kind === "slipway"
+            ? "slipway"
+            : spot !== null && isModuleSpec(spot) && spot.kind === "fighterBay"
+              ? "fighter bay"
+              : "pad";
 
     return (
         <Main>

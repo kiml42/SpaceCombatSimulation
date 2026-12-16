@@ -249,7 +249,11 @@ export function OrderBar({ view, state, shown, doctrineOpen, onDoctrine }: Order
                 </Button>
             )}
             {state.queue !== null && state.queue.orders.length > 0 && state.queue.held && (
-                <Warn id="held">⚠ Its core is out: these orders wait until it is mended.</Warn>
+                <Warn id="held">
+                    {state.queue.mendable
+                        ? "⚠ Its core is out: these orders wait until its robots mend it."
+                        : "⚠ Its core is out, and it has no robots to mend it: these orders will not be carried out."}
+                </Warn>
             )}
             {state.queue !== null && state.queue.orders.length > 0 && (
                 <Queue id="queue" aria-label="Its orders">

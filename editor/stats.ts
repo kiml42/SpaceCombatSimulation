@@ -28,6 +28,9 @@ import {
     statsInLayout,
     radiansToDegrees,
     hullMountGeometry,
+    hullMountStep,
+    mountTraverse,
+    type HullMountStep,
     isHullMount,
     isWeaponMount,
     nozzleReach,
@@ -50,6 +53,8 @@ import {
     resolveTargeting,
     billOf,
     PAD_REPAIR_PER_AREA,
+    BAY_WORK_PER_VOLUME,
+    bayHolds,
     ROBOT_REPAIR_RATE,
     type Bill,
     type EngineLayout,
@@ -58,6 +63,17 @@ import {
     type ShipDesign,
 } from "../sim/index.js";
 import { GunType, WARHEAD_SIDE_FRAGMENTS, warheadBurst, warheadReach, warheadSideGrade } from "../sim/modules.js";
+
+/** What the editor calls each way a hull weapon is built for its arc (GLOSSARY.md, "arc"). */
+export const HULL_MOUNT_STEP_NAMES: Readonly<Record<HullMountStep, string>> = {
+    fixed: "fixed",
+    pillbox: "pillbox",
+    platform: "platform",
+    stalk: "on stalks",
+};
+
+const HULL_MOUNT_STEP_TITLE =
+    "How its arc builds it: fixed at 0°, aimed by turning the ship; a gun's pillbox above that; a gun's turret on a platform from 90°, round until its barrels meet its block but less armoured; a beam's lenses on stalks at any arc";
 
 /** The least grade among a warhead's side fragments: the slowest of them, as a share of the fastest. */
 function leastSideGrade(fragments: number): number {
@@ -528,6 +544,14 @@ export function padBuildTime(pad: ModuleSpec, fighter: ShipDesign): number {
 }
 
 /**
+ * How long a fighter bay takes to build one of `fighter`, s: its whole build
+ * bill at the bay's rate, which goes by its interior, given the metal and charge.
+ */
+export function bayBuildTime(interior: number, fighter: ShipDesign): number {
+    return (billOf(fighter).build * ROBOT_REPAIR_RATE) / (BAY_WORK_PER_VOLUME * interior);
+}
+
+/**
  * The selected module's own figures.
  *
  * Read from `moduleStats`, which is the same derivation the ship totals are
@@ -640,10 +664,21 @@ export function moduleReadout(
         const across =
             spec.kind === "pad"
                 ? "Into a fighter landed on it"
-                : spec.kind === "port"
-                  ? "Either way across a dock"
-                  : "From what its bow grips";
+                : spec.kind === "fighterBay"
+                  ? "Into a fighter stowed in it"
+                  : spec.kind === "port"
+                    ? "Either way across a dock"
+                    : "From what its bow grips";
         add({ name: "Pump", value: `${n(stats.pumpRate, 0)} kg/s`, title: across });
+    }
+    if (spec.kind === "fighterBay" && builds !== null) {
+        add({ name: "Holds", value: `${bayHolds(builds, spec)}`, title: `Of ${builds.name}, nose to the door` });
+        add({
+            name: "Builds one in",
+            under: "keep",
+            value: buildTime(bayBuildTime(stats.interior, builds)),
+            title: "A whole fighter, given the metal and charge: a bigger bay builds faster",
+        });
     }
     if (spec.kind === "pad" && builds !== null) {
         add({
@@ -716,9 +751,9 @@ export function moduleReadout(
         add({ name: "Training gear", under: "traverse", value: gear > 0 ? tonnes(gear) : "none", more: true });
     }
     if (isHullMount(spec.kind)) {
-        // What the opening leaves it, and how much of it is already barrel.
+        // How its arc builds it, and how much of its face is already barrel.
         const mount = hullMountGeometry(spec);
-        add({ name: "Opening", under: "traverse", value: `${n(radiansToDegrees(mount.traverse), 1)}°`, title: "Either way", more: true });
+        add({ name: "Mounting", under: "traverse", value: HULL_MOUNT_STEP_NAMES[hullMountStep(spec)], title: HULL_MOUNT_STEP_TITLE });
         add({
             name: "face filled",
             under: "traverse",
@@ -772,11 +807,9 @@ function arcOf(layout: readonly ModuleSpec[], index: number, reach: number, widt
     const depths = hull ? [] : layoutStats(layout);
     const raised = (spec: ModuleSpec, i: number): boolean => inWeaponsLayer(spec, depths[i]!.thickness);
     const arc = firingArc(layout, index, reach, hull ? undefined : raised, hull ? 0 : width);
-    // A hull mount is held to its own opening as well as to what the ship
-    // leaves it, and the panel has to say the number the ship will actually
-    // train through rather than the more generous of the two.
-    const spec = layout[index]!;
-    const own = isHullMount(spec.kind) ? hullMountGeometry(spec).traverse : Infinity;
+    // Held to its own setting as well as to what the ship leaves it, so the
+    // panel says the number the ship will actually train through.
+    const own = mountTraverse(layout[index]!);
     return {
         arcLeft: radiansToDegrees(min(arc.left, own)),
         arcRight: radiansToDegrees(min(arc.right, own)),

@@ -13,7 +13,14 @@ export interface OrderState {
     readonly picked: readonly number[];
     readonly armed: Verb | null;
     /** What one ship picked out alone has been told, each order described, or null. */
-    readonly queue: { readonly ship: number; readonly orders: readonly string[]; readonly held: boolean } | null;
+    readonly queue: {
+        readonly ship: number;
+        readonly orders: readonly string[];
+        /** Its cores are out, so nothing carries the orders out. */
+        readonly held: boolean;
+        /** It has robots of its own that may mend them. */
+        readonly mendable: boolean;
+    } | null;
     /** What the picked ships are built to, and whether all have robots to rebuild themselves. */
     readonly designs: readonly string[];
     readonly hasRobots: boolean;
@@ -102,8 +109,8 @@ export function orderState(view: BattleView, shown: Snapshot): OrderState {
                 : {
                       ship: one.ship,
                       orders: (one.orders ?? []).map((order) => describe(order, shown, view.sides)),
-                      // Its cores are out, so nothing carries them out until they are mended.
                       held: !one.hasControl,
+                      mendable: (one.bayRobots ?? []).some((n) => n > 0),
                   },
         designs: ships.map((ship) => (ship.blueprint ?? ship.currentStructure).name),
         hasRobots: ships.length > 0 && ships.every((ship) => (ship.bayRobots ?? []).some((n) => n > 0)),

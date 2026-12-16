@@ -20,6 +20,7 @@ import {
     warheadSpread,
 } from "../sim/index.js";
 import { engineLayout } from "./engineLayout.js";
+import { hullBlockPolygon, hullFrontPolygon, hullMountOutline } from "./hullMountShape.js";
 import { BARE_TEAM, type Palette } from "./teams.js";
 
 /**
@@ -205,6 +206,10 @@ function norm(angle: number): number {
 const SLIPWAY_RAIL_SHARE = 0.12;
 const SLIPWAY_FEED_SHARE = 0.25;
 
+/** How thick a fighter bay's walls are drawn, as a share of its smaller side, and how big the arrow out of its door. */
+const BAY_WALL_SHARE = 0.1;
+const BAY_ARROW_SHARE = 0.25;
+
 /** How much of a port's length its collar is drawn as. */
 export const PORT_COLLAR_SHARE = 0.3;
 /** A port's collar's width as a share of its block's. */
@@ -353,7 +358,15 @@ export function moduleFills(
             }
         }
     } else if (isHullMount(spec.kind)) {
-        box(-l, -w, -l + hullMountGeometry(spec).blockLength, w);
+        // Its block and a pillbox's cap as one, which is bevelled as one; a
+        // platform out of its face apart, which is not.
+        if (hullMountGeometry(spec).cap > 0) {
+            out.push({ colour, points: hullMountOutline(spec) });
+        } else {
+            out.push({ colour, points: hullBlockPolygon(spec) });
+            const front = hullFrontPolygon(spec);
+            if (front !== null) out.push({ colour, points: front });
+        }
     } else if (spec.kind === "pad") {
         box(-l, -w, l, w, deck);
     } else if (spec.kind === "port") {
@@ -371,6 +384,23 @@ export function moduleFills(
         box(-l, -w, -l + feed, w, trim);
         box(-l, -w, l, -w + rail, trim);
         box(-l, w - rail, l, w, trim);
+    } else if (spec.kind === "fighterBay") {
+        // A deck walled in on three sides, open at the door it faces out of, with
+        // an arrow on the deck pointing out through it.
+        const wall = Math.min(spec.length, spec.width) * BAY_WALL_SHARE;
+        box(-l, -w, l, w, deck);
+        box(-l, -w, -l + wall, w);
+        box(-l, -w, l, -w + wall);
+        box(-l, w - wall, l, w);
+        const arrow = Math.min(spec.length, spec.width) * BAY_ARROW_SHARE;
+        const tip = l - wall;
+        const back = tip - arrow;
+        const half = arrow * 0.8;
+        const bar = arrow * 0.35;
+        out.push({
+            colour: integrity > 0 ? (colours.highlight ?? colours.trim) : colours.trim,
+            points: [tip, 0, back, half, back, half - bar * 1.2, tip - bar * 1.2, 0, back, -half + bar * 1.2, back, -half],
+        });
     } else if (spec.kind === "claw") {
         // The pump aft, and two jaws reaching out of the bow face it grips with.
         const jaw = spec.width * CLAW_JAW_SHARE;

@@ -756,6 +756,8 @@ export interface ShipDesign {
     readonly builds?: readonly PadBuild[];
     /** The ships its slipways build, and how many of each they keep. Absent for none. */
     readonly yards?: readonly SlipwayBuild[];
+    /** Its fighter bays that name a fighter they hold: how many, how many set out stowed and how many it keeps. Absent for none. */
+    readonly bays?: readonly BayOrder[];
     /**
      * Each module of the expanded layout's lasting name (`moduleKeys`), by
      * `DesignModule.index`: what a refit matches one version of a design to the
@@ -2036,6 +2038,19 @@ export interface PadBuild extends Aboard {
     readonly keep: number;
 }
 
+/** A fighter bay's fighter: how many it holds, sets out with stowed and keeps in the fight. */
+export interface BayOrder {
+    /** The bay, as an index into the carrier's modules. */
+    readonly bay: number;
+    readonly design: ShipDesign;
+    /** How many of it the bay holds (`bayHolds`). */
+    readonly holds: number;
+    /** How many set out stowed in it (`ModuleSpec.docked`). */
+    readonly docked: number;
+    /** How many of it the bay keeps in the fight (`ModuleSpec.keep`). */
+    readonly keep: number;
+}
+
 /** A ship a slipway builds, and how many of it the slipway keeps in the fight (`ModuleSpec.keep`). */
 export interface SlipwayBuild {
     /** The slipway, as an index into the builder's modules. */
@@ -2230,7 +2245,8 @@ function slipwayCraft(crafts: Crafts, spec: ModuleSpec, layout: readonly ModuleS
     if (design === undefined) return `no ship named ${name} in the hangar`;
     if (typeof design === "string") return design;
     if (design.fighter) return `${name} is a fighter, which a pad builds`;
-    if ((design.aboard?.length ?? 0) > 0) return `${name} sets out with fighters docked, which a ship built in battle cannot`;
+    if ((design.aboard?.length ?? 0) > 0 || (design.bays ?? []).some((bay) => bay.docked > 0))
+        return `${name} sets out with fighters docked, which a ship built in battle cannot`;
     return slipwayProblem(design, spec, layout) ?? design;
 }
 
@@ -2238,6 +2254,79 @@ function slipwayCraft(crafts: Crafts, spec: ModuleSpec, layout: readonly ModuleS
 export function padHolds(fighter: ShipDesign, pad: ModuleSpec): boolean {
     const box = footprintOf(fighter);
     return box.maxX - box.minX <= pad.length && box.maxY - box.minY <= pad.width;
+}
+
+/**
+ * How many of a fighter a fighter bay holds: lying along the bay, nose to its
+ * door, in as many lanes as fit across the door and rows as fit down its
+ * depth. None for one wider than the door or longer than the bay.
+ */
+export function bayHolds(fighter: ShipDesign, bay: ModuleSpec): number {
+    const box = footprintOf(fighter);
+    const long = box.maxX - box.minX;
+    const wide = box.maxY - box.minY;
+    if (!(long > 0) || !(wide > 0)) return 0;
+    return floor(bay.width / wide + 1e-9) * floor(bay.length / long + 1e-9);
+}
+
+/**
+ * Bay `spec` holding no more set out stowed than it holds of `fighter`, after
+ * it is pointed at another: in place. Nothing for anything but a fighter bay,
+ * or a fighter that does not compile.
+ */
+export function stowWithin(spec: ModuleSpec, fighter: Blueprint): void {
+    if (spec.kind !== "fighterBay" || bayDocked(spec) === 0 || blueprintProblem(fighter) !== null) return;
+    const holds = bayHolds(compileBlueprint(fighter), spec);
+    if (bayDocked(spec) <= holds) return;
+    if (holds > 0) spec.docked = holds;
+    else delete spec.docked;
+}
+
+/** How many fighters bay `spec` sets out with stowed (`ModuleSpec.docked`): a count, `true` being one. */
+export function bayDocked(spec: ModuleSpec): number {
+    const docked = spec.docked;
+    if (docked === true) return 1;
+    if (typeof docked !== "number" || !(docked > 0)) return 0;
+    return floor(docked);
+}
+
+/**
+ * The doorway in front of a fighter bay, in the frame its spec is laid out in:
+ * as wide as its door and as long as `fighter` is, out from the door along the
+ * bay's facing. What its fighters fly in and out through, so nothing of the
+ * ship may lie in it.
+ */
+export function bayDoorway(bay: ModuleSpec, fighter: ShipDesign): ModuleSpec {
+    const box = footprintOf(fighter);
+    const length = box.maxX - box.minX;
+    const angle = bay.angle ?? 0;
+    const out = bay.length / 2 + length / 2;
+    return { kind: "structure", x: bay.x + out * cos(angle), y: bay.y + out * sin(angle), angle, length, width: bay.width };
+}
+
+/** The fighter a fighter bay holds, compiled, or why it cannot. Null for a bay that names none. */
+function bayFighter(crafts: Crafts, spec: ModuleSpec, layout: readonly ModuleSpec[]): ShipDesign | string | null {
+    if (spec.kind !== "fighterBay" || spec.craft === undefined) return null;
+    const name = spec.craft;
+    const design = crafts.design(name);
+    if (design === undefined) return `no fighter named ${name} in the hangar`;
+    if (typeof design === "string") return design;
+    if (!design.fighter) return `${name} is not a fighter`;
+    if ((design.aboard?.length ?? 0) > 0) return `${name} carries fighters of its own, which a stowed fighter may not`;
+    const holds = bayHolds(design, spec);
+    if (holds < 1) {
+        const box = footprintOf(design);
+        return (
+            `${name} (${(box.maxX - box.minX).toFixed(1)} × ${(box.maxY - box.minY).toFixed(1)} m) does not fit ` +
+            `this bay (${spec.length.toFixed(1)} m deep, its door ${spec.width.toFixed(1)} m wide)`
+        );
+    }
+    if (bayDocked(spec) > holds) return `${bayDocked(spec)} set out stowed, but this bay holds ${holds} ${name}`;
+    const doorway = bayDoorway(spec, design);
+    if (layout.some((other) => other !== spec && modulesOverlap(other, doorway))) {
+        return `its doorway, ${doorway.length.toFixed(1)} m out from the door, is not clear of this ship's hull`;
+    }
+    return design;
 }
 
 /** The fighter a pad tends, compiled, or why it cannot. Null for a pad that names none. */
@@ -2383,6 +2472,10 @@ function faultsWith(blueprint: Blueprint, crafts: Crafts): BlueprintFault[] {
         if (typeof craft === "string") {
             faults.push({ message: `${blueprint.name}, module ${i} — slipway: ${craft}`, modules: [i] });
         }
+        const stowed = bayFighter(crafts, modules[i]!, modules);
+        if (typeof stowed === "string") {
+            faults.push({ message: `${blueprint.name}, module ${i} — fighter bay: ${stowed}`, modules: [i] });
+        }
     }
 
     // A ship is flown from a core, so a layout without one is a hull and not a
@@ -2515,7 +2608,7 @@ function compileWith(blueprint: Blueprint, crafts: Crafts): ShipDesign {
         if (spec.kind === "pad") approaches.push(...padApproaches(design, m));
         const fighter = padFighter(crafts, spec);
         if (fighter === null || typeof fighter === "string") continue;
-        if (spec.docked === true) aboard.push({ pad: m, design: fighter });
+        if (spec.docked === true || (typeof spec.docked === "number" && spec.docked > 0)) aboard.push({ pad: m, design: fighter });
         const keep = floor(spec.keep ?? 0);
         if (keep > 0) builds.push({ pad: m, design: fighter, keep });
     }
@@ -2529,6 +2622,14 @@ function compileWith(blueprint: Blueprint, crafts: Crafts): ShipDesign {
         if (craft !== null && typeof craft !== "string" && keep > 0) yards.push({ slipway: m, design: craft, keep });
     }
     if (yards.length > 0) out.yards = yards;
+    const bays: BayOrder[] = [];
+    for (let m = 0; m < specs.length; m++) {
+        const spec = specs[m]!;
+        const fighter = bayFighter(crafts, spec, specs);
+        if (fighter === null || typeof fighter === "string") continue;
+        bays.push({ bay: m, design: fighter, holds: bayHolds(fighter, spec), docked: bayDocked(spec), keep: floor(spec.keep ?? 0) });
+    }
+    if (bays.length > 0) out.bays = bays;
     return out;
 }
 
@@ -2595,6 +2696,8 @@ export function fighterBarred(kind: ModuleKind): string | null {
             return "a fighter cannot carry a port: fighters dock only on larger ships' pads";
         case "slipway":
             return "a fighter cannot carry a slipway: fighters do not build ships";
+        case "fighterBay":
+            return "a fighter cannot carry a fighter bay: fighters cannot dock other fighters";
         default:
             return null;
     }
@@ -3025,11 +3128,8 @@ function designFrom(
             const py = y + sin(angle) * mount.trains;
             radius = max(radius, sqrt(px * px + py * py) + gun.barrelLength);
 
-            // Three limits, and the narrowest wins. The barrel has to stay inside
-            // the opening it comes out of, which is the archetype's own bound and is
-            // usually single figures; the layout may ask for less than that, and
-            // pays less for the bed; and the ship may be in the way of even that,
-            // which is the question every mount is asked.
+            // Two limits, and the narrower wins: the arc it is built for, and what
+            // the ship is in the way of, which is the question every mount is asked.
             //
             // In the hull layer, so every module is in its way — the barrel's, and
             // the round's all the way downrange.

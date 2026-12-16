@@ -40,4 +40,10 @@ describe("a ship's orders", () => {
         expect(queue?.orders).toHaveLength(1);
         expect(queue?.held).toBe(true);
     });
+
+    it("say whether its own robots may mend it", () => {
+        const out = { ...told, hasControl: false };
+        expect(orderState(view([0]), shown([out, rock])).queue?.mendable).toBe(false);
+        expect(orderState(view([0]), shown([{ ...out, bayRobots: [0, 2] }, rock])).queue?.mendable).toBe(true);
+    });
 });
