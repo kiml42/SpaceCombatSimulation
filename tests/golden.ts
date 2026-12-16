@@ -64,8 +64,8 @@ export const GOLDEN: Record<ScenarioName, string> = {
     asteroidField: "77bb5a21",
     // ships=7 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=2 bumps=2 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=-27.0t · 30.6 µs/step
     mining: "74310668",
-    // ships=16 inFlight=0 p.fired=407 p.hits=963 b.fired=0 b.hits=0 contacts=1725 bumps=4 rams=0 crashes=1 crippledCrashes=1 severed=1 culled=0 scrap=-13.6t · 489.5 µs/step
-    rivalMines: "24446ea8",
+    // ships=16 inFlight=0 p.fired=471 p.hits=995 b.fired=0 b.hits=0 contacts=77 bumps=2 rams=0 crashes=0 crippledCrashes=1 severed=2 culled=2 scrap=-11.2t · 459.8 µs/step
+    rivalMines: "74a4f2b1",
     // ships=22 inFlight=42 p.fired=93 p.hits=50 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=1.0t · 383.4 µs/step
     swarm: "6b76b50a",
     // ships=304 inFlight=308 p.fired=740 p.hits=966 b.fired=0 b.hits=0 contacts=160 bumps=3 rams=0 crashes=7 crippledCrashes=0 severed=7 culled=5 scrap=20.4t · 17628.9 µs/step
@@ -126,8 +126,8 @@ export const GOLDEN: Record<ScenarioName, string> = {
     rearm: "f09a5547",
     // ships=3 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=8 bumps=2 rams=0 crashes=0 crippledCrashes=0 severed=2 culled=0 scrap=0.3t · 35.3 µs/step
     tanker: "b1e98203",
-    // ships=20 inFlight=0 p.fired=40 p.hits=102 b.fired=294 b.hits=8228 contacts=113 bumps=3 rams=2 crashes=2 crippledCrashes=0 severed=3 culled=1 scrap=12.8t · 394.4 µs/step
-    beamCarrier: "6d598728",
+    // ships=20 inFlight=0 p.fired=69 p.hits=159 b.fired=275 b.hits=7949 contacts=123 bumps=3 rams=1 crashes=3 crippledCrashes=0 severed=2 culled=0 scrap=10.4t · 371.5 µs/step
+    beamCarrier: "9cc84838",
     // ships=2 inFlight=4 p.fired=75 p.hits=164 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=14.3t · 20.2 µs/step
     passes: "57a95cfd",
     // ships=2 inFlight=2 p.fired=62 p.hits=111 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=14.3t · 17.0 µs/step

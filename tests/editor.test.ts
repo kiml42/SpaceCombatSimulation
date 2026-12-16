@@ -1129,6 +1129,23 @@ describe("the manoeuvring envelopes", () => {
         expect(pushAlong(layout, -1, 0)).toBe(0);
     });
 
+    it("holds a push ahead and astern from engines on its centre line", () => {
+        // One engine fore and one aft, both on the centre line: no torque either way (SCS-336).
+        const design = new EditorDocument(
+            ship({
+                modules: [
+                    { kind: "core", x: 0, y: 0, length: 3, width: 3 },
+                    { kind: "engine", x: 2, y: 0, angle: 0, length: 1, width: 1 },
+                    { kind: "engine", x: -2, y: 0, angle: math.PI, length: 1, width: 1 },
+                ],
+            }),
+        ).view.design!;
+        const envelope = envelopes(design, 4);
+        expect(envelope.free[0]!).toBeGreaterThan(0);
+        expect(envelope.holding[0]).toBeCloseTo(envelope.free[0]!, 6);
+        expect(envelope.holding[2]).toBeCloseTo(envelope.free[2]!, 6);
+    });
+
     it("costs a ship symmetrical about its keel little to hold its heading", () => {
         const envelope = envelopes(new EditorDocument(SCAVENGER).view.design!);
         expect(headingCost(envelope)).toBeLessThan(0.15);
