@@ -16,6 +16,7 @@ import {
     middleRock,
     type Yard,
     stowedRecord,
+    recordFights,
 } from "../sim/index.js";
 import { addCapability, EFFECTS, workingShare } from "./capability.js";
 import { makeBattle } from "../scenarios/battle.js";
@@ -886,8 +887,9 @@ export class Match {
             const i = this.battle.owners[k]!;
             if (!ships.isAlive(ship)) {
                 // Stowed in a bay, it is still in the fight: as it went in, and able to do all its design can.
+                // While its carrier could let it out, and it could fight.
                 const record = stowedRecord(ships, ship);
-                if (record === null) continue;
+                if (record === null || !ships.hasControl(ships.stowedAboard[ship]!) || !recordFights(record)) continue;
                 this.commandedSide[this.teams === null ? i : this.teams[i]!] = 1;
                 fightingNow[i] = 1;
                 this.survival[i]! += this.hull[k]! / this.capacities[i]!;
@@ -1059,7 +1061,8 @@ export class Match {
             for (let k = 0; k < this.battle.slots.length; k++) {
                 const ship = this.battle.slots[k]!;
                 const i = this.battle.owners[k]!;
-                if (!ships.isAlive(ship) && stowedRecord(ships, ship) !== null)
+                const record = ships.isAlive(ship) ? null : stowedRecord(ships, ship);
+                if (record !== null && ships.hasControl(ships.stowedAboard[ship]!))
                     survival[i]! += (this.hull[k]! / this.capacities[i]!) * left;
                 if (!ships.isAlive(ship) || !ships.hasControl(ship)) continue;
                 const body = world.bodies.indexOf(ships.body(ship));

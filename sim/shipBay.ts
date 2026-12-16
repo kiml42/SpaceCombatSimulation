@@ -1,11 +1,11 @@
 import type { Bodies } from "./bodies.js";
-import { footprintOf, type Footprint, type ShipDesign } from "./blueprint.js";
-import { DamageEffect, REPAIR_ENERGY_PER_JOULE, REPAIR_WASTE, repairWork } from "./damage.js";
+import { footprintOf, subDesign, type Footprint, type ShipDesign } from "./blueprint.js";
+import { DAMAGE_ENERGY_PER_KG, DamageEffect, REPAIR_ENERGY_PER_JOULE, REPAIR_WASTE, repairWork, shedShare } from "./damage.js";
 import { overriddenDoctrine, type DoctrineOverride } from "./doctrine.js";
 import { abs, cos, length, max, min, sin } from "./math.js";
 import { bayHoldsBox } from "./shipDecide.js";
-import { BAY_WORK_PER_VOLUME, DOCK_POWER_PER_METRE, fillOf, SLIPWAY_PUSH, type ModuleSpec } from "./modules.js";
-import { buildWork, fittingOf } from "./rebuild.js";
+import { BAY_WORK_PER_VOLUME, DOCK_POWER_PER_METRE, fillOf, partPriority, SLIPWAY_PUSH, type ModuleSpec } from "./modules.js";
+import { buildWork } from "./rebuild.js";
 import type { Store } from "./store.js";
 import { Claim, Resource } from "./supply.js";
 import type { World } from "./world.js";
@@ -25,9 +25,9 @@ import { WELD_SETTLE } from "./shipWeld.js";
  * bay mending and filling what it holds, and letting it out again.
  *
  * **A stowed fighter is not a body.** The bay keeps a record of it (`Stowed`):
- * what it is built to, who it is, what it holds and what it still needs to be
- * whole. Its weight rides in its carrier at the bay. Leaving, it is a ship
- * again, spawned just outside the door.
+ * what it is built to, who it is, what each of its modules holds, and how far
+ * each is from whole. Its weight rides in its carrier at the bay. Leaving, it
+ * is a ship again, spawned just outside the door, as whole as the bay made it.
  */
 
 /** The most a fighter may be moving against its bay's doorway and still be taken in by its field, m/s. */
@@ -53,7 +53,7 @@ const PLACING_BRAKE = 0.5;
 export interface Stowed {
     /** The bay, as an index into its carrier's launch design. */
     readonly bay: number;
-    /** What it is built to, and comes out as. */
+    /** What it is built to. */
     readonly design: ShipDesign;
     readonly serial: number;
     readonly name: string;
@@ -62,12 +62,18 @@ export interface Stowed {
     readonly fuel: Float64Array;
     readonly metal: Float64Array;
     readonly charge: Float64Array;
+    /** The round loaded in each module's gun, kg. */
+    readonly loaded: Float64Array;
+    /** How much of each module is built, kg: its whole walls and fittings once it is there (`wholeOf`). */
+    readonly built: Float64Array;
+    /** The damage each module there has taken, J. */
+    readonly hurt: Float64Array;
+    /** The fittings each module there still lacks, kg. */
+    readonly unbuilt: Float64Array;
     /** The work still owed to make it whole, J. */
     work: number;
-    /** The metal still owed to make it whole, kg, waste and all. */
-    owed: number;
-    /** What its hull and fittings weigh now, kg. */
-    dry: number;
+    /** Whether the bay could pay for none of that the last time it tried. */
+    stalled: boolean;
     /** The ship it was when it was taken in, or -1 for one set out or built stowed. */
     readonly was: number;
     /** The carrier, and the bay of its launch design, whose fighter it is (`Ships.bayOrigin`), or -1. */
@@ -77,11 +83,57 @@ export interface Stowed {
     building: boolean;
 }
 
-/** What a stowed fighter weighs, kg. */
+/** What module `l` of `design` weighs whole, kg: its walls and fittings, as damage counts them. */
+function wholeOf(design: ShipDesign, l: number): number {
+    const stats = design.modules[l]!.stats;
+    return stats.structureMass + stats.fittingMass;
+}
+
+/** What module `l` of a stowed fighter has shed to its damage, kg. */
+function shedOf(record: Stowed, l: number): number {
+    const stats = record.design.modules[l]!.stats;
+    return shedShare(record.hurt[l]!, stats.hitPoints * DAMAGE_ENERGY_PER_KG) * wholeOf(record.design, l);
+}
+
+/** Whether module `l` of a stowed fighter is there: built whole, if maybe hurt and unfitted. */
+function there(record: Stowed, l: number): boolean {
+    return record.built[l]! >= wholeOf(record.design, l);
+}
+
+/** The work owed on module `l` of a stowed fighter, J. */
+function workOn(record: Stowed, l: number): number {
+    const stats = record.design.modules[l]!.stats;
+    if (!there(record, l)) return (wholeOf(record.design, l) - record.built[l]!) * buildWork(stats);
+    return record.hurt[l]! * repairWork(stats) + record.unbuilt[l]! * buildWork(stats);
+}
+
+/** The work owed to make a stowed fighter whole, J. */
+function owed(record: Stowed): number {
+    let work = 0;
+    for (let l = 0; l < record.built.length; l++) work += workOn(record, l);
+    return work;
+}
+
+/** What a stowed fighter weighs, kg: what of it is built, less what it has shed and lacks, and what it holds. */
 export function stowedMass(record: Stowed): number {
-    let kg = record.dry;
-    for (let l = 0; l < record.fuel.length; l++) kg += record.fuel[l]! + record.metal[l]!;
+    let kg = 0;
+    for (let l = 0; l < record.built.length; l++) {
+        kg += record.fuel[l]! + record.metal[l]! + record.loaded[l]!;
+        kg += there(record, l) ? record.built[l]! - shedOf(record, l) - record.unbuilt[l]! : record.built[l]!;
+    }
     return kg;
+}
+
+/** The order a design's modules are mended and built in: cores first, then by priority, highest first. */
+const MEND_ORDER = new WeakMap<ShipDesign, Int32Array>();
+function mendOrder(design: ShipDesign): Int32Array {
+    let order = MEND_ORDER.get(design);
+    if (order !== undefined) return order;
+    const rank = (l: number): number => (design.cores.includes(l) ? -Infinity : -partPriority(design.modules[l]!.spec));
+    const sorted = design.modules.map((_, l) => l).sort((a, b) => rank(a) - rank(b) || a - b);
+    order = Int32Array.from(sorted);
+    MEND_ORDER.set(design, order);
+    return order;
 }
 
 /** The launch-design index of carrier `c`'s module `m`, or -1. */
@@ -231,7 +283,7 @@ export function stow(ships: Ships, world: World): number {
         if (host.modules[bay]?.spec.kind !== "fighterBay") continue;
         const b = bodies.indexOf(ships.bodyIds[i]!);
         const cb = bodies.indexOf(ships.bodyIds[c]!);
-        if (b < 0 || cb < 0 || b === cb || ships.isParked(i)) continue;
+        if (b < 0 || cb < 0 || b === cb || ships.isParked(i) || !alone(ships, i, b)) continue;
         if (ships.damage.isProtected(b) || ships.damage.isProtected(cb) || shipSupply.threatened(ships, bodies, i, cb, true)) continue;
         const box = footprintOf(ships.blueprint(i));
         if (bayRoom(ships, bodies, c, bay, box) <= 0) continue;
@@ -249,7 +301,23 @@ export function stow(ships: Ships, world: World): number {
     return stowed;
 }
 
-/** Stow fighter `i`, on body `b`, in bay `l` of carrier `c` on body `cb`. */
+/**
+ * Whether fighter `i` is alone on body `b`: every module of it its own, so
+ * nothing welded to it, gripped by it or riding with it is taken in with it.
+ */
+function alone(ships: Ships, i: number, b: number): boolean {
+    if (ships.mooredClaw[i]! >= 0) return false;
+    const hull = ships.hullDesign[b]!;
+    for (let m = 0; m < hull.modules.length; m++) if (!ships.ownsAt(i, b, m)) return false;
+    return true;
+}
+
+/**
+ * Stow fighter `i`, on body `b`, in bay `l` of carrier `c` on body `cb`. What
+ * of it is whole and in place is kept, hurt and unfitted as it is; a shell
+ * part built, or a module spent, is not, and goes as discarded, as does
+ * anything it held there.
+ */
 function take(ships: Ships, world: World, c: number, cb: number, i: number, b: number, l: number): void {
     const bodies = world.bodies;
     const design = ships.launched[i] ?? ships.designs[i]!;
@@ -257,71 +325,62 @@ function take(ships: Ships, world: World, c: number, cb: number, i: number, b: n
     const at = shipRebuild.rebuildFor(ships, i, ships.designs[i]!).at;
     shipBreakup.settleShed(ships, bodies);
     const n = design.modules.length;
-    const fuel = new Float64Array(n);
-    const metal = new Float64Array(n);
-    const charge = new Float64Array(n);
-    let work = 0;
-    let owed = 0;
-    let held = 0;
-    for (let k = 0; k < n; k++) {
-        const whole = design.modules[k]!.stats;
-        const kg = whole.structureMass + fittingOf(whole);
-        const m = at[k] ?? -1;
-        if (m < 0 || !ships.ownsAt(i, b, m)) {
-            work += kg * buildWork(whole);
-            owed += kg;
-            continue;
-        }
-        fuel[k] = ships.fuel.held(b, m);
-        metal[k] = ships.metal.held(b, m);
-        charge[k] = ships.power.held(b, m);
-        held += fuel[k]! + metal[k]!;
-        const now = hull.modules[m]!.stats;
-        // A shell still to finish, and fittings still to put in.
-        const missing = max(0, kg - (now.structureMass + fittingOf(now))) + ships.damage.unbuiltAt(b, m);
-        work += missing * buildWork(whole) + ships.damage.absorbedAt(b, m) * repairWork(now);
-        owed += missing + ships.damage.shedAt(b, m);
-    }
     const record: Stowed = {
         bay: l,
         design,
         serial: ships.serialOf(i),
         name: ships.names[i]!,
         override: ships.overrides[i],
-        fuel,
-        metal,
-        charge,
-        work,
-        owed: owed * (1 + REPAIR_WASTE),
-        dry: max(0, bodies.mass[b]! - held),
+        fuel: new Float64Array(n),
+        metal: new Float64Array(n),
+        charge: new Float64Array(n),
+        loaded: new Float64Array(n),
+        built: new Float64Array(n),
+        hurt: new Float64Array(n),
+        unbuilt: new Float64Array(n),
+        work: 0,
+        stalled: false,
         was: i,
         origin: ships.bayOrigin[i]!,
         originBay: ships.bayOriginBay[i]!,
         building: false,
     };
     ships.stowedAboard[i] = c;
+    for (let k = 0; k < n; k++) {
+        const m = at[k] ?? -1;
+        if (m < 0 || hull.modules[m]!.shell !== undefined || ships.damage.spent(b, m)) continue;
+        record.built[k] = wholeOf(design, k);
+        record.hurt[k] = ships.damage.absorbedAt(b, m);
+        record.unbuilt[k] = ships.damage.unbuiltAt(b, m);
+        record.fuel[k] = ships.fuel.held(b, m);
+        record.metal[k] = ships.metal.held(b, m);
+        record.charge[k] = ships.power.held(b, m);
+        record.loaded[k] = ships.metal.loadedAt(b, m);
+    }
+    record.work = owed(record);
 
-    // About the carrier's middle, which stays put: what each brought.
+    // About the carrier's middle, which stays put: what each brought, less what
+    // was not kept, which goes as discarded at the hull's speed.
     const mc = bodies.mass[cb]!;
     const mf = bodies.mass[b]!;
+    const rx = bodies.x[b]! - bodies.x[cb]!;
+    const ry = bodies.y[b]! - bodies.y[cb]!;
+    const together = bodies.inertia[cb]! + bodies.inertia[b]! + mf * (rx * rx + ry * ry);
+    const vx = (mc * bodies.vx[cb]! + mf * bodies.vx[b]!) / (mc + mf);
+    const vy = (mc * bodies.vy[cb]! + mf * bodies.vy[b]!) / (mc + mf);
+    const spin =
+        bodies.inertia[cb]! * bodies.angularVel[cb]! +
+        bodies.inertia[b]! * bodies.angularVel[b]! +
+        mf * (rx * (bodies.vy[b]! - vy) - ry * (bodies.vx[b]! - vx));
+    (ships.stowed[c] ??= []).push(record);
+    ships.anyStowed = true;
     if (mc > 0) {
-        const rx = bodies.x[b]! - bodies.x[cb]!;
-        const ry = bodies.y[b]! - bodies.y[cb]!;
-        const vx = (mc * bodies.vx[cb]! + mf * bodies.vx[b]!) / (mc + mf);
-        const vy = (mc * bodies.vy[cb]! + mf * bodies.vy[b]!) / (mc + mf);
-        const spin =
-            bodies.inertia[cb]! * bodies.angularVel[cb]! +
-            bodies.inertia[b]! * bodies.angularVel[b]! +
-            mf * (rx * (bodies.vy[b]! - vy) - ry * (bodies.vx[b]! - vx));
         bodies.vx[cb] = vx;
         bodies.vy[cb] = vy;
-        (ships.stowed[c] ??= []).push(record);
-        ships.anyStowed = true;
+        bodies.angularVel[cb] = spin / together;
         shipBreakup.settleMass(ships, bodies, cb);
+        shipBreakup.discardFrom(ships, bodies, cb, mc + mf, together);
         bodies.angularVel[cb] = spin / bodies.inertia[cb]!;
-    } else {
-        (ships.stowed[c] ??= []).push(record);
-        ships.anyStowed = true;
     }
 
     ships.damage.forget(b);
@@ -336,7 +395,8 @@ function take(ships: Ships, world: World, c: number, cb: number, i: number, b: n
 
 /**
  * What every fighter stowed on body `b` weighs, kg, and its moment of inertia
- * about the body's middle, kg·m², each at its bay: for `settleMass`.
+ * about the body's middle, kg·m², each at its bay: for `settleMass`. A carrier
+ * gone counts until its bays are next worked, which discards them.
  */
 export function stowedOn(ships: Ships, bodies: Bodies, b: number, out: { mass: number; inertia: number }): void {
     out.mass = 0;
@@ -346,12 +406,12 @@ export function stowedOn(ships: Ships, bodies: Bodies, b: number, out: { mass: n
     if (design === null || design === undefined) return;
     for (let c = 0; c < ships.stowed.length; c++) {
         const stowed = ships.stowed[c];
-        if (stowed === null || stowed === undefined || stowed.length === 0 || ships.alive[c] === 0) continue;
+        if (stowed === null || stowed === undefined || stowed.length === 0) continue;
         if (bodies.indexOf(ships.bodyIds[c]!) !== b) continue;
-        const at = shipRebuild.rebuildFor(ships, c, ships.designs[c]!).at;
+        const at = ships.alive[c] === 1 ? shipRebuild.rebuildFor(ships, c, ships.designs[c]!).at : null;
         for (const record of stowed) {
             const kg = stowedMass(record);
-            const m = at[record.bay] ?? -1;
+            const m = at === null ? -1 : (at[record.bay] ?? -1);
             const module = m >= 0 ? design.modules[m] : undefined;
             const r2 = module === undefined ? 0 : module.x * module.x + module.y * module.y;
             out.mass += kg;
@@ -361,41 +421,30 @@ export function stowedOn(ships: Ships, bodies: Bodies, b: number, out: { mass: n
 }
 
 /**
- * Work every ship's fighter bays, for this step: a bay no longer working
- * loses what it holds; one working mends and fills the one of its fighters
- * nearest ready, and lets out any that is ready and has a fight to go to,
- * one at a time, while nothing under control is in its doorway.
+ * Work every ship's fighter bays, for this step: a bay no longer working, or
+ * whose carrier is gone, loses what it holds; one working mends and fills the
+ * one of its fighters nearest ready, and lets out one that is ready and has a
+ * fight to go to, while nothing under control is in its doorway.
  */
 export function tendBays(ships: Ships, world: World): void {
     const bodies = world.bodies;
     for (let c = 0; c < ships.stowed.length; c++) {
         // A bay with nothing in it may still have one to build.
-        if ((ships.stowed[c] === null || ships.stowed[c]!.length === 0) && (ships.alive[c] === 0 || !keepsAny(ships, c))) continue;
+        const none = ships.stowed[c] === null || ships.stowed[c]!.length === 0;
+        if (none && (ships.alive[c] === 0 || !keepsAny(ships, c))) continue;
         const stowed = (ships.stowed[c] ??= []);
-        if (ships.alive[c] === 0) {
-            for (const record of stowed) forget(ships, record);
-            stowed.length = 0;
+        const cb = bodies.indexOf(ships.bodyIds[c]!);
+        if (ships.alive[c] === 0 || cb < 0) {
+            lose(ships, bodies, cb, stowed, null);
             continue;
         }
-        const cb = bodies.indexOf(ships.bodyIds[c]!);
-        if (cb < 0) continue;
         const design = ships.designs[c]!;
         const at = shipRebuild.rebuildFor(ships, c, design).at;
         // A bay gone, or one that can no longer hold them, loses what it holds.
-        const mass = bodies.mass[cb]!;
-        const inertia = bodies.inertia[cb]!;
-        let lost = false;
-        for (let k = stowed.length - 1; k >= 0; k--) {
-            const m = at[stowed[k]!.bay] ?? -1;
-            if (m >= 0 && ships.ownsAt(c, cb, m) && ships.left(c, cb, m, DamageEffect.Grip) > 0) continue;
-            forget(ships, stowed[k]!);
-            stowed.splice(k, 1);
-            lost = true;
-        }
-        if (lost) {
-            shipBreakup.settleMass(ships, bodies, cb);
-            shipBreakup.discardFrom(ships, bodies, cb, mass, inertia);
-        }
+        lose(ships, bodies, cb, stowed, (record) => {
+            const m = at[record.bay] ?? -1;
+            return m >= 0 && ships.ownsAt(c, cb, m) && ships.left(c, cb, m, DamageEffect.Grip) > 0;
+        });
         if (ships.damage.isProtected(cb) || !ships.hasControl(c)) continue;
         // Each bay works on one at a time, and lets one out at a time.
         for (let m = 0; m < design.modules.length; m++) {
@@ -407,7 +456,27 @@ export function tendBays(ships: Ships, world: World): void {
     }
 }
 
-/** Bay `m` of carrier `c`, launch index `l`: mend and fill the fighter in it nearest ready, and let out one that is ready. */
+/** Drop every record of `stowed` that `kept` does not keep, or all of them, discarding their mass from body `cb` if it is still there. */
+function lose(ships: Ships, bodies: Bodies, cb: number, stowed: Stowed[], kept: ((record: Stowed) => boolean) | null): void {
+    let lost = false;
+    for (let k = stowed.length - 1; k >= 0; k--) {
+        if (kept !== null && kept(stowed[k]!)) continue;
+        forget(ships, stowed[k]!);
+        stowed.splice(k, 1);
+        lost = true;
+    }
+    if (!lost || cb < 0) return;
+    const mass = bodies.mass[cb]!;
+    const inertia = bodies.inertia[cb]!;
+    shipBreakup.settleMass(ships, bodies, cb);
+    shipBreakup.discardFrom(ships, bodies, cb, mass, inertia);
+}
+
+/**
+ * Bay `m` of carrier `c`, launch index `l`: mend and fill the fighter in it
+ * nearest ready, and let out one that is ready: whole, or as whole as the
+ * carrier can pay to make it, and loaded.
+ */
 function work(ships: Ships, world: World, c: number, cb: number, m: number, l: number): void {
     const bodies = world.bodies;
     const stowed = ships.stowed[c]!;
@@ -415,9 +484,10 @@ function work(ships: Ships, world: World, c: number, cb: number, m: number, l: n
     let leaving: Stowed | null = null;
     for (const record of stowed) {
         if (record.bay !== l) continue;
-        const loaded = isLoaded(ships, c, cb, m, record);
         if (record.work <= 0) record.building = false;
-        if (record.work <= 0 && loaded && leaving === null && wantsOut(ships, bodies, c, cb, record)) leaving = record;
+        const loaded = isLoaded(ships, c, cb, m, record);
+        const mended = record.work <= 0 || record.stalled;
+        if (mended && loaded && leaving === null && wantsOut(ships, bodies, c, cb, record)) leaving = record;
         if (record.work <= 0 && loaded) continue;
         if (next === null || nearer(record, next)) next = record;
     }
@@ -428,7 +498,305 @@ function work(ships: Ships, world: World, c: number, cb: number, m: number, l: n
     const working = ships.left(c, cb, m, DamageEffect.Grip);
     if (next.work > 0)
         mend(ships, bodies, cb, m, next, BAY_WORK_PER_VOLUME * ships.designs[c]!.modules[m]!.stats.interior * working * world.dt);
-    else fill(ships, bodies, cb, m, next, spec, working * world.dt);
+    // Filled once whole, or while there is nothing to mend it with.
+    if (next.work <= 0 || next.stalled) fill(ships, bodies, cb, m, next, spec, working * world.dt);
+}
+
+/** Whether `a` is nearer ready than `b`: less work owed, then less to fill. */
+function nearer(a: Stowed, b: Stowed): boolean {
+    if (a.work !== b.work) return a.work < b.work;
+    return stowedMass(a) > stowedMass(b);
+}
+
+/**
+ * Put up to `joules` of the bay's work into `record`, module by module in
+ * mending order: its damage undone, then its fittings put in, then a module
+ * it lacks built. Paid for as a pad's mending is, from the bay's piece of
+ * hull: `REPAIR_ENERGY_PER_JOULE` of charge for every joule of work, and the
+ * metal it puts back with `REPAIR_WASTE` more, which is discarded.
+ */
+function mend(ships: Ships, bodies: Bodies, cb: number, m: number, record: Stowed, joules: number): void {
+    // A joule of work puts back no more than a kilogram's worth of damage (`DAMAGE_ENERGY_PER_KG`).
+    let metal = shipSupply.allowed(ships, Resource.Metal, cb, m, Claim.Pads, ((1 + REPAIR_WASTE) * joules) / DAMAGE_ENERGY_PER_KG);
+    let charge = shipSupply.allowed(ships, Resource.Charge, cb, m, Claim.Pads, joules * REPAIR_ENERGY_PER_JOULE);
+    metal = min(metal, ships.metal.pieceHeld(cb, m));
+    charge = min(charge, ships.power.pieceHeld(cb, m));
+    let left = min(joules, charge / REPAIR_ENERGY_PER_JOULE);
+    let usedMetal = 0;
+    let usedWork = 0;
+    const design = record.design;
+    const order = mendOrder(design);
+    for (let k = 0; k < order.length && left > 0; k++) {
+        const l = order[k]!;
+        const stats = design.modules[l]!.stats;
+        const whole = wholeOf(design, l);
+        if (!there(record, l)) {
+            // Built a kilogram at a time, as robots build.
+            const bw = buildWork(stats);
+            let kg = min(whole - record.built[l]!, left / bw);
+            kg = min(kg, (metal - usedMetal) / (1 + REPAIR_WASTE));
+            if (!(kg > 0)) break;
+            record.built[l] = whole - record.built[l]! - kg < 1e-9 ? whole : record.built[l]! + kg;
+            usedMetal += kg * (1 + REPAIR_WASTE);
+            usedWork += kg * bw;
+            left -= kg * bw;
+            continue;
+        }
+        if (record.hurt[l]! > 0) {
+            const rw = repairWork(stats);
+            const cap = stats.hitPoints * DAMAGE_ENERGY_PER_KG;
+            const a = record.hurt[l]!;
+            let x = min(a, left / rw);
+            let kg = (shedShare(a, cap) - shedShare(a - x, cap)) * whole;
+            const room = (metal - usedMetal) / (1 + REPAIR_WASTE);
+            if (kg > room) {
+                x *= room / kg;
+                kg = (shedShare(a, cap) - shedShare(a - x, cap)) * whole;
+            }
+            if (!(x > 0)) break;
+            record.hurt[l] = a - x < 1e-9 ? 0 : a - x;
+            usedMetal += kg * (1 + REPAIR_WASTE);
+            usedWork += x * rw;
+            left -= x * rw;
+            if (record.hurt[l]! > 0) break;
+        }
+        if (record.unbuilt[l]! > 0 && left > 0) {
+            const bw = buildWork(stats);
+            let kg = min(record.unbuilt[l]!, left / bw);
+            kg = min(kg, (metal - usedMetal) / (1 + REPAIR_WASTE));
+            if (!(kg > 0)) break;
+            record.unbuilt[l] = record.unbuilt[l]! - kg < 1e-9 ? 0 : record.unbuilt[l]! - kg;
+            usedMetal += kg * (1 + REPAIR_WASTE);
+            usedWork += kg * bw;
+            left -= kg * bw;
+        }
+    }
+    record.stalled = !(usedWork > 0);
+    if (record.stalled) return;
+    const mass = bodies.mass[cb]!;
+    const inertia = bodies.inertia[cb]!;
+    shipSupply.took(ships, Resource.Metal, cb, m, Claim.Pads, ships.metal.drain(cb, m, usedMetal));
+    shipSupply.took(ships, Resource.Charge, cb, m, Claim.Pads, ships.power.drain(cb, m, usedWork * REPAIR_ENERGY_PER_JOULE));
+    record.work = owed(record);
+    // What did not waste went into the fighter; the waste is discarded.
+    shipBreakup.settleMass(ships, bodies, cb);
+    shipBreakup.discardFrom(ships, bodies, cb, mass, inertia);
+}
+
+/** Fill `record` with fuel and metal at bay `spec`'s pump, and charge at its cabling, from what the carrier can spare, for `dt` of working. */
+function fill(ships: Ships, bodies: Bodies, cb: number, m: number, record: Stowed, spec: ModuleSpec, dt: number): void {
+    const pump = ships.hullDesign[cb]!.modules[m]!.stats.pumpRate * dt;
+    const moved =
+        pour(ships, Resource.Fuel, ships.fuel, cb, m, record, record.fuel, "fuel", pump) +
+        pour(ships, Resource.Metal, ships.metal, cb, m, record, record.metal, "metal", pump);
+    pour(ships, Resource.Charge, ships.power, cb, m, record, record.charge, "charge", DOCK_POWER_PER_METRE * spec.width * dt);
+    if (moved > 0) shipBreakup.settleMass(ships, bodies, cb);
+}
+
+/** Up to `most` of resource `r` from the bay's piece of hull into `into`, each module of `record` that is there to what it holds; how much. */
+function pour(
+    ships: Ships,
+    r: Resource,
+    store: Store,
+    cb: number,
+    m: number,
+    record: Stowed,
+    into: Float64Array,
+    what: "fuel" | "metal" | "charge",
+    most: number,
+): number {
+    const design = record.design;
+    let room = 0;
+    for (let k = 0; k < into.length; k++) if (there(record, k)) room += max(0, design.modules[k]!.stats[what] - into[k]!);
+    const want = min(most, room);
+    if (!(want > 0)) return 0;
+    const taken = store.drain(cb, m, min(want, shipSupply.allowed(ships, r, cb, m, Claim.Pads, want)));
+    shipSupply.took(ships, r, cb, m, Claim.Pads, taken);
+    let left = taken;
+    for (let k = 0; k < into.length && left > 0; k++) {
+        if (!there(record, k)) continue;
+        const put = min(left, max(0, design.modules[k]!.stats[what] - into[k]!));
+        into[k] = into[k]! + put;
+        left -= put;
+    }
+    return taken;
+}
+
+/**
+ * Whether `record` holds what its doctrine leaves with, in the modules it has,
+ * or all the carrier can spare of what it lacks and the carrier is not getting more.
+ */
+function isLoaded(ships: Ships, c: number, cb: number, m: number, record: Stowed): boolean {
+    const approach = overriddenDoctrine(record.design.doctrine, record.override).approach;
+    const coming = ships.isMoored(c);
+    const fuel =
+        lacks(record, record.fuel, "fuel", approach.launchFuel) &&
+        (coming || ships.fuel.pieceHeld(cb, m) > shipSupply.fuelReserve(ships, cb, m));
+    const metal =
+        lacks(record, record.metal, "metal", approach.launchMetal) &&
+        (coming || ships.metal.pieceHeld(cb, m) > shipSupply.metalReserve(ships, cb, m));
+    const charge =
+        lacks(record, record.charge, "charge", approach.launchCharge) &&
+        (coming || ships.power.pieceHeld(cb, m) > shipSupply.chargeReserve(ships, cb, m));
+    return !fuel && !metal && !charge;
+}
+
+/** Whether `record` holds less than `share` of what the modules it has hold of `what`. */
+function lacks(record: Stowed, held: Float64Array, what: "fuel" | "metal" | "charge", share: number): boolean {
+    let h = 0;
+    let full = 0;
+    for (let k = 0; k < held.length; k++) {
+        if (!there(record, k)) continue;
+        h += held[k]!;
+        full += record.design.modules[k]!.stats[what];
+    }
+    return full > h && h < share * full;
+}
+
+/** Whether `record` has a fight to go to: an enemy under control within its `sortieRange` of its reach of its carrier. A fighter that cannot fight never waits. */
+function wantsOut(ships: Ships, bodies: Bodies, c: number, cb: number, record: Stowed): boolean {
+    const approach = overriddenDoctrine(record.design.doctrine, record.override).approach;
+    const reach = shipSupply.reachOf(record.design.reach, approach);
+    if (!(reach > 0)) return true;
+    const range = approach.sortieRange * reach;
+    for (let e = 0; e < ships.alive.length; e++) {
+        if (ships.alive[e] === 0 || !ships.hostile(c, e) || ships.derelict[e] === 1 || !ships.hasControl(e)) continue;
+        const eb = bodies.indexOf(ships.bodyIds[e]!);
+        if (eb < 0) continue;
+        if (length(bodies.x[eb]! - bodies.x[cb]!, bodies.y[eb]! - bodies.y[cb]!) <= range) return true;
+    }
+    return false;
+}
+
+/**
+ * Let `record` out of bay `m` of carrier `c`: spawned just outside the door,
+ * facing out and pushed off at `SLIPWAY_PUSH`, as whole as it is, its damage
+ * and missing fittings carried, and holding what it held stowed. One lacking
+ * modules comes out without them, built towards its whole design. Not while a
+ * ship under control, with engines to move off with, is where it would be;
+ * wreckage there does not stop it. Says whether it went.
+ */
+function launch(ships: Ships, world: World, c: number, cb: number, m: number, record: Stowed): boolean {
+    const bodies = world.bodies;
+    const design = record.design;
+    const box = footprintOf(design);
+    const door = doorway(bodies, cb, ships.hullDesign[cb]!, m, box);
+    if (doorBlocked(ships, bodies, c, cb, door, box)) return false;
+    const kept: number[] = [];
+    for (let l = 0; l < design.modules.length; l++) if (there(record, l)) kept.push(l);
+    if (kept.length === 0) return false;
+    const out = kept.length === design.modules.length ? design : subDesign(design, kept);
+    // Its outline, not its centre of mass, centred in the doorway.
+    const bx = (box.minX + box.maxX) / 2;
+    const by = (box.minY + box.maxY) / 2;
+    const ux = cos(door.angle);
+    const uy = sin(door.angle);
+    // Placed by its whole design's origin, so a part one sits where it would in the whole.
+    const ox = out.centreOfMassX - design.centreOfMassX - bx;
+    const oy = out.centreOfMassY - design.centreOfMassY - by;
+    const x = door.x + (ox * ux - oy * uy);
+    const y = door.y + (ox * uy + oy * ux);
+    const stowed = ships.stowed[c]!;
+    stowed.splice(stowed.indexOf(record), 1);
+    const kg = stowedMass(record);
+    shipBreakup.settleMass(ships, bodies, cb);
+    const f = ships.spawn(world, {
+        design: out,
+        x,
+        y,
+        angle: door.angle,
+        vx: door.vx + ux * SLIPWAY_PUSH,
+        vy: door.vy + uy * SLIPWAY_PUSH,
+        angularVel: bodies.angularVel[cb]!,
+        team: ships.team[c]!,
+        serial: record.serial,
+        ...(record.name === "" ? {} : { name: record.name }),
+        madeInBattle: true,
+    });
+    const fb = bodies.indexOf(ships.bodyIds[f]!);
+    const hurt = kept.map((l) => record.hurt[l]!);
+    const unbuilt = kept.map((l) => record.unbuilt[l]!);
+    // As it went in, less what was mended and with what was filled.
+    ships.damage.register(fb, out, hurt, undefined, unbuilt);
+    ships.fuel.register(
+        fb,
+        out,
+        kept.map((l) => record.fuel[l]!),
+    );
+    ships.metal.register(
+        fb,
+        out,
+        kept.map((l) => record.metal[l]!),
+        kept.map((l) => record.loaded[l]!),
+    );
+    ships.power.register(
+        fb,
+        out,
+        kept.map((l) => record.charge[l]!),
+    );
+    shipBreakup.settleMass(ships, bodies, fb);
+    if (out !== design) {
+        ships.launched[f] = design;
+        shipBuild.buildsFor(ships, f, design);
+    }
+    // The push off, given back to the carrier.
+    const share = kg / movable(bodies.mass[cb]!);
+    bodies.vx[cb] = bodies.vx[cb]! - share * ux * SLIPWAY_PUSH;
+    bodies.vy[cb] = bodies.vy[cb]! - share * uy * SLIPWAY_PUSH;
+    if (record.override !== undefined) {
+        ships.overrides[f] = record.override;
+        ships.doctrines[f] = overriddenDoctrine(design.doctrine, record.override);
+    }
+    ships.home[f] = c;
+    ships.partedAt[f] = world.tick;
+    ships.landedReach[f] = shipSupply.fightReach(ships, f);
+    ships.bayOrigin[f] = record.origin;
+    ships.bayOriginBay[f] = record.originBay;
+    if (record.was >= 0) {
+        ships.successor[record.was] = f;
+        ships.stowedAboard[record.was] = -1;
+    }
+    return true;
+}
+
+/** Whether a ship under control, with engines, other than carrier `c` and what is parked on it, reaches into the doorway at `door`. */
+function doorBlocked(
+    ships: Ships,
+    bodies: Bodies,
+    c: number,
+    cb: number,
+    door: { x: number; y: number; angle: number },
+    box: Footprint,
+): boolean {
+    const halfX = (box.maxX - box.minX) / 2;
+    const halfY = (box.maxY - box.minY) / 2;
+    const ux = cos(door.angle);
+    const uy = sin(door.angle);
+    for (let o = 0; o < bodies.count; o++) {
+        if (o === cb) continue;
+        const ship = ships.shipByBody[o];
+        if (ship === undefined || ship < 0 || ship === c || ships.parkedOn[ship] === c) continue;
+        if (!ships.hasControl(ship) || ships.hasNoEngines(ship)) continue;
+        const dx = bodies.x[o]! - door.x;
+        const dy = bodies.y[o]! - door.y;
+        const along = max(0, abs(dx * ux + dy * uy) - halfX);
+        const across = max(0, abs(-dx * uy + dy * ux) - halfY);
+        const r = bodies.radius[o]!;
+        if (along * along + across * across < r * r) return true;
+    }
+    return false;
+}
+
+/** Whether a fighter of `design`, flown by `override`, can fight: a gun, an engine fired as a weapon, or engines and a doctrine that rams. */
+function fights(design: ShipDesign, override: DoctrineOverride | undefined): boolean {
+    if (design.turrets.length > 0 || design.weaponEngines.length > 0) return true;
+    return overriddenDoctrine(design.doctrine, override).approach.ramRadii > 0 && design.engines.length > 0;
+}
+
+/** Whether ship `i` has a stowed fighter that can fight, for a battle's decision. */
+export function holdsArmed(ships: Ships, i: number): boolean {
+    for (const record of ships.stowed[i] ?? []) if (!record.building && fights(record.design, record.override)) return true;
+    return false;
 }
 
 /** Whether ship `c` has a fighter bay that keeps any. */
@@ -444,13 +812,16 @@ function forget(ships: Ships, record: Stowed): void {
 
 /**
  * Start building a fighter in bay `m` of carrier `c`, launch index `l`, if it
- * keeps more than are in the fight and has room for one: a record owing its
- * whole build, which the bay works off as it mends, and fills once whole.
+ * keeps more than are in the fight and has room for one: a record with
+ * nothing of it built, which the bay builds as it mends, and fills once whole.
  * Only one at a time, only under control, and only anchored if it builds only
  * anchored.
  */
 function start(ships: Ships, c: number, cb: number, m: number, l: number): Stowed | null {
-    const order = ships.launched[c]?.bays?.find((o) => o.bay === l);
+    const orders = ships.launched[c]?.bays ?? [];
+    let k = 0;
+    while (k < orders.length && orders[k]!.bay !== l) k++;
+    const order = orders[k];
     if (order === undefined || !(order.keep > 0)) return null;
     for (const record of ships.stowed[c] ?? []) if (record.bay === l && record.building) return null;
     const design = ships.craftFor(c, l, order.design);
@@ -464,45 +835,38 @@ function start(ships: Ships, c: number, cb: number, m: number, l: number): Stowe
     return record;
 }
 
-/** A record of `design` in bay `l` of carrier `c`: whole and full, or owing its whole build and empty. */
+/** A record of `design` in bay `l` of carrier `c`, a new ship of its side: whole and full, or with nothing of it built yet. */
 function fresh(ships: Ships, c: number, l: number, design: ShipDesign, whole: boolean): Stowed {
     const n = design.modules.length;
-    const fuel = new Float64Array(n);
-    const metal = new Float64Array(n);
-    const charge = new Float64Array(n);
-    let work = 0;
-    let owed = 0;
-    let dry = 0;
-    for (let k = 0; k < n; k++) {
-        const module = design.modules[k]!;
-        const kg = module.stats.structureMass + fittingOf(module.stats);
-        if (whole) {
-            fuel[k] = module.stats.fuel * fillOf(module.spec);
-            metal[k] = module.stats.metal;
-            charge[k] = module.stats.charge;
-            dry += kg;
-        } else {
-            work += kg * buildWork(module.stats);
-            owed += kg;
-        }
-    }
-    return {
+    const record: Stowed = {
         bay: l,
         design,
         serial: ships.nextSerial(ships.team[c]!),
         name: "",
         override: undefined,
-        fuel,
-        metal,
-        charge,
-        work,
-        owed: owed * (1 + REPAIR_WASTE),
-        dry,
+        fuel: new Float64Array(n),
+        metal: new Float64Array(n),
+        charge: new Float64Array(n),
+        loaded: new Float64Array(n),
+        built: new Float64Array(n),
+        hurt: new Float64Array(n),
+        unbuilt: new Float64Array(n),
+        work: 0,
+        stalled: false,
         was: -1,
         origin: c,
         originBay: l,
         building: false,
     };
+    for (let k = 0; whole && k < n; k++) {
+        const module = design.modules[k]!;
+        record.built[k] = wholeOf(design, k);
+        record.fuel[k] = module.stats.fuel * fillOf(module.spec);
+        record.metal[k] = module.stats.metal;
+        record.charge[k] = module.stats.charge;
+    }
+    record.work = owed(record);
+    return record;
 }
 
 /**
@@ -558,226 +922,11 @@ export function canBuildArmed(ships: Ships, i: number): boolean {
     for (const order of orders) {
         if (!(order.keep > 0)) continue;
         const design = ships.craftFor(i, order.bay, order.design);
-        if (!fights(design)) continue;
+        if (!fights(design, undefined)) continue;
         const m = at[order.bay] ?? -1;
         if (m < 0 || !(ships.left(i, b, m, DamageEffect.Grip) > 0)) continue;
-        const core = design.modules[design.cores[0] ?? 0]!.stats;
-        if (ships.metal.pieceHeld(b, m) >= (core.structureMass + fittingOf(core)) * (1 + REPAIR_WASTE)) return true;
+        if (ships.metal.pieceHeld(b, m) >= wholeOf(design, design.cores[0] ?? 0) * (1 + REPAIR_WASTE)) return true;
     }
-    return false;
-}
-
-/** Whether a fighter of `design` can fight: a gun, an engine fired as a weapon, or engines and a doctrine that rams. */
-function fights(design: ShipDesign): boolean {
-    return (
-        design.turrets.length > 0 || design.weaponEngines.length > 0 || (design.doctrine.approach.ramRadii > 0 && design.engines.length > 0)
-    );
-}
-
-/** Whether `a` is nearer ready than `b`: less work owed, then less to fill. */
-function nearer(a: Stowed, b: Stowed): boolean {
-    if (a.work !== b.work) return a.work < b.work;
-    return stowedMass(a) > stowedMass(b);
-}
-
-/**
- * Put up to `joules` of the bay's work into what `record` is owed, paid for
- * in metal and charge from the bay's piece of hull as a pad's mending is.
- */
-function mend(ships: Ships, bodies: Bodies, cb: number, m: number, record: Stowed, joules: number): void {
-    const want = min(joules, record.work);
-    if (!(want > 0)) return;
-    const metalNeed = (record.owed * want) / record.work;
-    const chargeNeed = want * REPAIR_ENERGY_PER_JOULE;
-    const metal = metalNeed > 0 ? shipSupply.allowed(ships, Resource.Metal, cb, m, Claim.Pads, metalNeed) : 0;
-    const charge = shipSupply.allowed(ships, Resource.Charge, cb, m, Claim.Pads, chargeNeed);
-    const share = min(1, metalNeed > 0 ? metal / metalNeed : 1, charge / chargeNeed);
-    if (!(share > 0)) return;
-    const mass = bodies.mass[cb]!;
-    const inertia = bodies.inertia[cb]!;
-    const kg = ships.metal.drain(cb, m, metalNeed * share);
-    shipSupply.took(ships, Resource.Metal, cb, m, Claim.Pads, kg);
-    shipSupply.took(ships, Resource.Charge, cb, m, Claim.Pads, ships.power.drain(cb, m, chargeNeed * share));
-    record.work = record.work - want * share < 1e-6 ? 0 : record.work - want * share;
-    record.owed = record.work === 0 ? 0 : max(0, record.owed - kg);
-    // What did not waste goes into the fighter; the waste is discarded.
-    record.dry += kg / (1 + REPAIR_WASTE);
-    shipBreakup.settleMass(ships, bodies, cb);
-    shipBreakup.discardFrom(ships, bodies, cb, mass, inertia);
-}
-
-/** Fill `record` with fuel and metal at bay `spec`'s pump, and charge at its cabling, from what the carrier can spare, for `dt` of working. */
-function fill(ships: Ships, bodies: Bodies, cb: number, m: number, record: Stowed, spec: ModuleSpec, dt: number): void {
-    const pump = ships.hullDesign[cb]!.modules[m]!.stats.pumpRate * dt;
-    const moved =
-        pour(ships, Resource.Fuel, ships.fuel, cb, m, record.fuel, record.design, "fuel", pump) +
-        pour(ships, Resource.Metal, ships.metal, cb, m, record.metal, record.design, "metal", pump);
-    pour(ships, Resource.Charge, ships.power, cb, m, record.charge, record.design, "charge", DOCK_POWER_PER_METRE * spec.width * dt);
-    if (moved > 0) shipBreakup.settleMass(ships, bodies, cb);
-}
-
-/** Up to `most` of resource `r` from the bay's piece of hull into `into`, each module of `design` to what it holds; how much. */
-function pour(
-    ships: Ships,
-    r: Resource,
-    store: Store,
-    cb: number,
-    m: number,
-    into: Float64Array,
-    design: ShipDesign,
-    what: "fuel" | "metal" | "charge",
-    most: number,
-): number {
-    let room = 0;
-    for (let k = 0; k < into.length; k++) room += max(0, design.modules[k]!.stats[what] - into[k]!);
-    const want = min(most, room);
-    if (!(want > 0)) return 0;
-    const taken = store.drain(cb, m, min(want, shipSupply.allowed(ships, r, cb, m, Claim.Pads, want)));
-    shipSupply.took(ships, r, cb, m, Claim.Pads, taken);
-    let left = taken;
-    for (let k = 0; k < into.length && left > 0; k++) {
-        const put = min(left, max(0, design.modules[k]!.stats[what] - into[k]!));
-        into[k] = into[k]! + put;
-        left -= put;
-    }
-    return taken;
-}
-
-/** Whether `record` holds what its doctrine leaves with, or all the carrier can spare of what it lacks and the carrier is not getting more. */
-function isLoaded(ships: Ships, c: number, cb: number, m: number, record: Stowed): boolean {
-    const approach = overriddenDoctrine(record.design.doctrine, record.override).approach;
-    const coming = ships.isMoored(c);
-    const lacks = (held: Float64Array, what: "fuel" | "metal" | "charge", share: number): boolean => {
-        let h = 0;
-        let full = 0;
-        for (let k = 0; k < held.length; k++) {
-            h += held[k]!;
-            full += record.design.modules[k]!.stats[what];
-        }
-        return full > h && h < share * full;
-    };
-    const fuel =
-        lacks(record.fuel, "fuel", approach.launchFuel) && (coming || ships.fuel.pieceHeld(cb, m) > shipSupply.fuelReserve(ships, cb, m));
-    const metal =
-        lacks(record.metal, "metal", approach.launchMetal) &&
-        (coming || ships.metal.pieceHeld(cb, m) > shipSupply.metalReserve(ships, cb, m));
-    const charge =
-        lacks(record.charge, "charge", approach.launchCharge) &&
-        (coming || ships.power.pieceHeld(cb, m) > shipSupply.chargeReserve(ships, cb, m));
-    return !fuel && !metal && !charge;
-}
-
-/** Whether `record` has a fight to go to: an enemy under control within its `sortieRange` of its reach of its carrier. A fighter that cannot fight never waits. */
-function wantsOut(ships: Ships, bodies: Bodies, c: number, cb: number, record: Stowed): boolean {
-    const approach = overriddenDoctrine(record.design.doctrine, record.override).approach;
-    const reach = shipSupply.reachOf(record.design.reach, approach);
-    if (!(reach > 0)) return true;
-    const range = approach.sortieRange * reach;
-    for (let e = 0; e < ships.alive.length; e++) {
-        if (ships.alive[e] === 0 || !ships.hostile(c, e) || ships.derelict[e] === 1 || !ships.hasControl(e)) continue;
-        const eb = bodies.indexOf(ships.bodyIds[e]!);
-        if (eb < 0) continue;
-        if (length(bodies.x[eb]! - bodies.x[cb]!, bodies.y[eb]! - bodies.y[cb]!) <= range) return true;
-    }
-    return false;
-}
-
-/**
- * Let `record` out of bay `m` of carrier `c`: spawned just outside the door,
- * facing out and pushed off at `SLIPWAY_PUSH`, holding what it held stowed.
- * Not while a ship under control, with engines to move off with, is where it
- * would be; wreckage there does not stop it. Says whether it went.
- */
-function launch(ships: Ships, world: World, c: number, cb: number, m: number, record: Stowed): boolean {
-    const bodies = world.bodies;
-    const design = record.design;
-    const box = footprintOf(design);
-    const door = doorway(bodies, cb, ships.hullDesign[cb]!, m, box);
-    if (doorBlocked(ships, bodies, c, cb, door, box)) return false;
-    // Its outline, not its centre of mass, centred in the doorway.
-    const bx = (box.minX + box.maxX) / 2;
-    const by = (box.minY + box.maxY) / 2;
-    const ux = cos(door.angle);
-    const uy = sin(door.angle);
-    const x = door.x - (bx * ux - by * uy);
-    const y = door.y - (bx * uy + by * ux);
-    const stowed = ships.stowed[c]!;
-    stowed.splice(stowed.indexOf(record), 1);
-    const mc = bodies.mass[cb]!;
-    const kg = stowedMass(record);
-    shipBreakup.settleMass(ships, bodies, cb);
-    const f = ships.spawn(world, {
-        design,
-        x,
-        y,
-        angle: door.angle,
-        vx: door.vx + ux * SLIPWAY_PUSH,
-        vy: door.vy + uy * SLIPWAY_PUSH,
-        angularVel: bodies.angularVel[cb]!,
-        team: ships.team[c]!,
-        serial: record.serial,
-        ...(record.name === "" ? {} : { name: record.name }),
-    });
-    const fb = bodies.indexOf(ships.bodyIds[f]!);
-    for (let k = 0; k < design.modules.length; k++) {
-        if (design.modules[k]!.stats.fuel > 0) ships.fuel.setHeld(fb, k, record.fuel[k]!);
-        if (design.modules[k]!.stats.metal > 0 || record.metal[k]! > 0) ships.metal.setHeld(fb, k, record.metal[k]!);
-        if (design.modules[k]!.stats.charge > 0) ships.power.setHeld(fb, k, record.charge[k]!);
-    }
-    shipBreakup.settleMass(ships, bodies, fb);
-    // The push off, given back to the carrier.
-    if (mc > 0) {
-        const share = kg / movable(bodies.mass[cb]!);
-        bodies.vx[cb] = bodies.vx[cb]! - share * ux * SLIPWAY_PUSH;
-        bodies.vy[cb] = bodies.vy[cb]! - share * uy * SLIPWAY_PUSH;
-    }
-    if (record.override !== undefined) {
-        ships.overrides[f] = record.override;
-        ships.doctrines[f] = overriddenDoctrine(design.doctrine, record.override);
-    }
-    ships.home[f] = c;
-    ships.partedAt[f] = world.tick;
-    ships.landedReach[f] = shipSupply.fightReach(ships, f);
-    ships.bayOrigin[f] = record.origin;
-    ships.bayOriginBay[f] = record.originBay;
-    if (record.was >= 0) {
-        ships.successor[record.was] = f;
-        ships.stowedAboard[record.was] = -1;
-    }
-    return true;
-}
-
-/** Whether a ship under control, with engines, other than carrier `c` and what is parked on it, reaches into the doorway at `door`. */
-function doorBlocked(
-    ships: Ships,
-    bodies: Bodies,
-    c: number,
-    cb: number,
-    door: { x: number; y: number; angle: number },
-    box: Footprint,
-): boolean {
-    const halfX = (box.maxX - box.minX) / 2;
-    const halfY = (box.maxY - box.minY) / 2;
-    const ux = cos(door.angle);
-    const uy = sin(door.angle);
-    for (let o = 0; o < bodies.count; o++) {
-        if (o === cb) continue;
-        const ship = ships.shipByBody[o];
-        if (ship === undefined || ship < 0 || ship === c || ships.parkedOn[ship] === c) continue;
-        if (!ships.hasControl(ship) || ships.hasNoEngines(ship)) continue;
-        const dx = bodies.x[o]! - door.x;
-        const dy = bodies.y[o]! - door.y;
-        const along = max(0, abs(dx * ux + dy * uy) - halfX);
-        const across = max(0, abs(-dx * uy + dy * ux) - halfY);
-        const r = bodies.radius[o]!;
-        if (along * along + across * across < r * r) return true;
-    }
-    return false;
-}
-
-/** Whether ship `i` has a stowed fighter that can fight, for a battle's decision. */
-export function holdsArmed(ships: Ships, i: number): boolean {
-    for (const record of ships.stowed[i] ?? []) if (!record.building && fights(record.design)) return true;
     return false;
 }
 
@@ -787,4 +936,9 @@ export function stowedRecord(ships: Ships, i: number): Stowed | null {
     if (c < 0) return null;
     for (const record of ships.stowed[c] ?? []) if (record.was === i) return record;
     return null;
+}
+
+/** Whether a stowed record's fighter can fight: for a match, which counts it only while it could. */
+export function recordFights(record: Stowed): boolean {
+    return fights(record.design, record.override);
 }

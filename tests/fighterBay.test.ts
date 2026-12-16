@@ -3,7 +3,12 @@ import {
     bayHolds,
     blueprintProblems,
     compileBlueprint,
+    expandBlueprint,
     fighterBarred,
+    moduleProblem,
+    refitModule,
+    stowWithin,
+    DECK_HEIGHT,
     footprintOf,
     inWeaponsLayer,
     moduleStats,
@@ -14,7 +19,9 @@ import {
     type Blueprint,
     type ModuleSpec,
 } from "../sim/index.js";
-import { DINKY } from "../scenarios/blueprints.js";
+import { CORVETTE, DINKY } from "../scenarios/blueprints.js";
+import { DEFAULT_KINDS, mutate } from "../evolution/mutate.js";
+import { Rng } from "../sim/rng.js";
 
 /** Fighter bays: a hangar in the hull, entered through a door at its edge (SCS-330). */
 
@@ -102,5 +109,63 @@ describe("a fighter bay", () => {
         const bay = back.modules[BAY] as ModuleSpec;
         expect(bay.docked).toBe(3);
         expect(bay.kind).toBe("fighterBay");
+    });
+
+    it("sets out no more stowed than it holds of a fighter it is pointed at", () => {
+        const bay: ModuleSpec = { kind: "fighterBay", x: 0, y: 0, length: 20, width: 8, craft: DINKY.name, docked: 40 };
+        stowWithin(bay, DINKY);
+        expect(bay.docked).toBe(bayHolds(compileBlueprint(DINKY), bay));
+    });
+
+    it("says whether a pad sets out with one, and a bay how many, refitted either way", () => {
+        const bay: ModuleSpec = { kind: "fighterBay", x: 0, y: 0, length: 20, width: 8, docked: 2 };
+        expect(refitModule(bay, "pad").docked).toBe(true);
+        expect(refitModule({ ...bay, kind: "pad", docked: true }, "fighterBay").docked).toBe(1);
+    });
+
+    it("cannot be built on a slipway while it sets out with fighters stowed", () => {
+        const yard: Blueprint = {
+            name: "Yard",
+            modules: [
+                { kind: "core", x: 0, y: 0, length: 4, width: 4 },
+                { kind: "slipway", x: 22, y: 0, angle: 0, length: 40, width: 30, craft: "Carrier" },
+            ],
+            hangar: { Carrier: carrier({ docked: 1 }), [DINKY.name]: DINKY },
+        };
+        expect(blueprintProblems(yard).some((p) => p.includes("sets out with fighters docked"))).toBe(true);
+    });
+
+    it("is added by evolution big enough to be a bay, its door facing away from the hull, and never split", () => {
+        const kinds = Object.fromEntries(Object.keys(DEFAULT_KINDS).map((k) => [k, k === "fighterBay" ? 1 : 0])) as typeof DEFAULT_KINDS;
+        const rng = new Rng(7);
+        let added = 0;
+        for (let i = 0; i < 300 && added < 5; i++) {
+            const child = mutate(CORVETTE, rng, { structural: 1, kinds });
+            // As it was added: not turned or moved by another edit of the same child.
+            if (!child.edits.some((edit) => /a fighterBay added/.test(edit))) continue;
+            if (child.edits.filter((edit) => /fighterBay/.test(edit)).length > 1) continue;
+            added++;
+            expect(child.edits.some((edit) => /fighterBay: split/.test(edit))).toBe(false);
+            const modules = expandBlueprint(child.blueprint);
+            for (const bay of modules.filter((m) => m.kind === "fighterBay")) {
+                expect(moduleProblem(bay)).toBeNull();
+                expect(Math.min(bay.length, bay.width)).toBeGreaterThan(DECK_HEIGHT);
+                // What it is bolted to is behind it, not in front of its door.
+                const a = bay.angle ?? 0;
+                const at = (d: number) => ({ x: bay.x + d * Math.cos(a), y: bay.y + d * Math.sin(a) });
+                const inside = (p: { x: number; y: number }) =>
+                    modules.some((m) => {
+                        if (m === bay) return false;
+                        const c = Math.cos(m.angle ?? 0);
+                        const sn = Math.sin(m.angle ?? 0);
+                        const dx = p.x - m.x;
+                        const dy = p.y - m.y;
+                        return Math.abs(dx * c + dy * sn) <= m.length / 2 && Math.abs(-dx * sn + dy * c) <= m.width / 2;
+                    });
+                expect(inside(at(-bay.length / 2 - 0.05))).toBe(true);
+                expect(inside(at(bay.length / 2 + 0.05))).toBe(false);
+            }
+        }
+        expect(added).toBeGreaterThan(0);
     });
 });

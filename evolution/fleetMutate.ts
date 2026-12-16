@@ -29,6 +29,7 @@ import {
     moduleOutline,
     type ModuleKind,
     budgetMass,
+    stowWithin,
 } from "../sim/index.js";
 import { atan2, cos, max, min, PI, round, sin, sqrt } from "../sim/math.js";
 import { byContent } from "../sim/byContent.js";
@@ -578,6 +579,7 @@ function repad(fleet: Fleet, rng: Rng): string[] {
         fleet.designs[to] = { name: to, modules: [{ kind: "core", x: 0, y: 0, length: side, width: side }] };
     }
     pad.craft = to;
+    stowWithin(pad, fleet.designs[to]!);
     return [`${carrier}: a ${pad.kind}'s ${was ?? "nothing"} → ${to}`];
 }
 

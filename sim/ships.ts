@@ -1578,7 +1578,6 @@ export class Ships {
         return this.team[i]!;
     }
 
-    /** Which of its side's ships this is, from one; a piece broken off carries its ship's. */
     /** A new serial for side `team`, as a ship put in next would get. */
     nextSerial(team: number): number {
         const serial = (this.served.get(team) ?? 0) + 1;
@@ -1586,6 +1585,7 @@ export class Ships {
         return serial;
     }
 
+    /** Which of its side's ships this is, from one; a piece broken off carries its ship's. */
     serialOf(i: number): number {
         return this.serial[i]!;
     }
@@ -1938,7 +1938,8 @@ export class Ships {
                 const k = builds.findIndex((build) => build.pad === aboard.pad);
                 if (k >= 0) this.broods[i]!.fighters[k]!.push(f);
             }
-            shipBay.setOut(this, world, i, design, at);
+            // Only one set out at the start: anything made or let out in the battle brings nothing extra.
+            if (spec.madeInBattle !== true) shipBay.setOut(this, world, i, design, at);
         }
         return i;
     }
