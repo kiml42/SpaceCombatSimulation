@@ -1,5 +1,5 @@
 {
-  "formatVersion": 3,
+  "formatVersion": 4,
   "name": "A Wing",
   "category": "Star Wars",
   "fighter": true,
@@ -87,7 +87,7 @@
           "reinforcement": 1.77,
           "barrels": 1,
           "barrelCalibres": 50,
-          "traverse": 7.569999999999999,
+          "traverse": 4.592,
           "fuse": 0.017,
           "fragments": 7,
           "burstSpeed": 650.4,

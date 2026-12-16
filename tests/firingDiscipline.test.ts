@@ -134,11 +134,13 @@ describe("a gun with somebody in the way", () => {
         // A consort well clear of the line, broken in two, with the piece pushed
         // into the line — which is how wreckage gets in the way for real.
         const consort = ships.spawn(world, { design: dinky, x: 0, y: 2000, team: 0 });
-        // Its gun, cut free of everything it is welded to.
+        // Its gun cut free of the hull, with the engines that hang off it: heavy
+        // enough together to be a chunk rather than scrap, which a fixed gun alone is not.
         const welds = joints(dinky);
         const gun = dinky.modules.findIndex((m) => m.spec.kind === "hullGun");
+        const hold = dinky.modules.findIndex((m) => m.spec.kind === "hold");
         welds.forEach((j, w) => {
-            if (j.a !== gun && j.b !== gun) return;
+            if (!((j.a === gun && j.b === hold) || (j.a === hold && j.b === gun))) return;
             ships.damage.cutWeld(world.bodies.indexOf(ships.body(consort)), w, j.width);
         });
         expect(ships.sever(world)).toBe(1);

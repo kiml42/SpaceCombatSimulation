@@ -252,6 +252,8 @@ interface Box {
     round: boolean;
     /** Bit `i` set where edge `i`, corner `i` to the next, is shared with another module of the hull (`markSeams`). */
     seams: number;
+    /** A part of a hull mount's block (a pillbox's rounded front, a platform), rather than a barrel or lens. */
+    block: boolean;
 }
 
 /** Fill `out` with a module's outline in the world, given its body's pose. */
@@ -312,6 +314,7 @@ function boxesOf(design: ShipDesign, bx: number, by: number, angle: number, out:
                 count: 0,
                 round: false,
                 seams: 0,
+                block: false,
             });
         }
         boxOf(design, m, bx, by, angle, out[m]!);
@@ -334,6 +337,7 @@ function partAt(out: Parts, k: number): Box {
     box.count = 0;
     box.round = false;
     box.seams = 0;
+    box.block = false;
     return box;
 }
 
@@ -345,6 +349,17 @@ function boxPart(box: Box, x: number, y: number, ux: number, uy: number, halfLen
     box.halfLength = halfLength;
     box.halfWidth = halfWidth;
     box.radius = sqrt(halfLength * halfLength + halfWidth * halfWidth);
+}
+
+/** A disc of a hull mount's block, `radius` round `(x, y)`. */
+function discPart(disc: Box, x: number, y: number, radius: number): void {
+    disc.x = x;
+    disc.y = y;
+    disc.radius = radius;
+    disc.round = true;
+    disc.halfLength = 0;
+    disc.halfWidth = 0;
+    disc.block = true;
 }
 
 /**
@@ -367,10 +382,44 @@ function partsOf(design: ShipDesign, body: number, angle: number, hulls: HullDes
         const mx = block.x + ux * mount.trains;
         const my = block.y + uy * mount.trains;
         const back = mount.reach * 0.5;
+        const cx = block.x;
+        const cy = block.y;
         block.x -= ux * back;
         block.y -= uy * back;
         block.halfLength = mount.blockLength * 0.5;
         block.radius = sqrt(block.halfLength * block.halfLength + block.halfWidth * block.halfWidth);
+        // A pillbox's cap, a half ellipse out of the block's face, as its corners.
+        if (mount.cap > 0) {
+            const cap = partAt(out, k++);
+            const fx = cx + ux * mount.pivot;
+            const fy = cy + uy * mount.pivot;
+            const corners = mount.capCorners;
+            let furthest = 0;
+            for (let i = 0; i < corners.length; i += 2) {
+                const along = corners[i]!;
+                const across = corners[i + 1]!;
+                cap.corners[i] = fx + along * ux - across * uy;
+                cap.corners[i + 1] = fy + along * uy + across * ux;
+                furthest = max(furthest, sqrt(along * along + across * across));
+            }
+            cap.x = fx;
+            cap.y = fy;
+            cap.ux = ux;
+            cap.uy = uy;
+            cap.halfLength = 0;
+            cap.halfWidth = 0;
+            cap.count = corners.length / 2;
+            cap.radius = furthest;
+            cap.block = true;
+        }
+        // A platform: as wide as the block out to its turret, and round in front of it.
+        if (mount.platform > 0) {
+            const half = mount.standoff * 0.5;
+            const deck = partAt(out, k++);
+            boxPart(deck, cx + ux * (mount.pivot + half), cy + uy * (mount.pivot + half), ux, uy, half, block.halfWidth);
+            deck.block = true;
+            discPart(partAt(out, k++), mx, my, mount.platform);
+        }
         const count = mount.outlets;
         const spacing = mount.outletSpacing;
         if (isHullBeam(spec.kind)) {
@@ -580,6 +629,7 @@ const blankBox = (): Box => ({
     count: 0,
     round: false,
     seams: 0,
+    block: false,
 });
 const partsA: Parts = { boxes: [], first: new Int32Array(64) };
 const partsB: Parts = { boxes: [], first: new Int32Array(64) };
@@ -946,7 +996,7 @@ export function findContacts(bodies: Bodies, hulls: HullDesigns, out: Contacts, 
                         const corners = boxA.radius + boxB.radius;
                         if (!closestApproach(boxB.x - boxA.x, boxB.y - boxA.y, moveX, moveY, corners)) continue;
 
-                        const outlet = (pa < firstA ? 0 : OUTLET_A) | (pb < firstB ? 0 : OUTLET_B);
+                        const outlet = (pa < firstA || boxA.block ? 0 : OUTLET_A) | (pb < firstB || boxB.block ? 0 : OUTLET_B);
                         const half = 0.5 * min(thinOf(boxA), thinOf(boxB));
                         if (consider(found, overlap(boxA, boxB), boxA, boxB, ma, mb, outlet)) found.half = half;
                         // Slow enough that where they ended says which way they met; or one
@@ -1170,6 +1220,7 @@ export function moduleOverlapsHull(
             count: 0,
             round: false,
             seams: 0,
+            block: false,
         });
     }
     boxOf(design, m, bx, by, angle, lone[0]!);
