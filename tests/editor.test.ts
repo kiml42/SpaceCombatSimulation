@@ -1191,9 +1191,12 @@ describe("the handling warnings", () => {
     });
 
     it("says how much of its exhaust hits its own hull, all its engines together", () => {
-        // One of the pair turned round, so it fires into the hull.
-        const into = { ...stern(-2, 2), angle: 0 };
-        const fouled = ship({ modules: [hull, { kind: "core", x: 12, y: 0, length: 4, width: 4 }, stern(2, 2), into] });
+        // A pair against the hull's stern, and a plate held by a strut in the way of one's plume.
+        const astern = { ...stern(2, 2), x: -11 };
+        const into = { ...stern(-2, 2), x: -11 };
+        const strut = { kind: "structure", x: -12, y: -4, length: 8, width: 2 } as const;
+        const plate = { kind: "structure", x: -16, y: -2, length: 2, width: 2 } as const;
+        const fouled = ship({ modules: [hull, { kind: "core", x: 12, y: 0, length: 4, width: 4 }, astern, into, strut, plate] });
         const [said, ...rest] = flagged(fouled).filter((w) => "exhaustBlocked" in w.measures);
         expect(rest).toEqual([]);
         expect(said!.text).toMatch(/^\d+% of its exhaust hits its own hull$/);
@@ -1201,6 +1204,14 @@ describe("the handling warnings", () => {
         expect(said!.measures["exhaustBlocked"]).toBeGreaterThan(0.4);
         expect(said!.measures["exhaustBlocked"]).toBeLessThanOrEqual(0.5);
         expect(warnings(pair(2, 2))).toEqual([]);
+    });
+
+    it("leaves an engine buried in another module to the overlap problem", () => {
+        const core = { kind: "core", x: 12, y: 0, length: 4, width: 4 } as const;
+        const buried = { kind: "engine", x: 12, y: 0, angle: math.PI, length: 1, width: 1 } as const;
+        const blueprint = ship({ modules: [hull, core, stern(2, 2), stern(-2, 2), buried] });
+        expect(new EditorDocument(blueprint).view.problems.some((p) => /modules \d+ and \d+ overlap/.test(p))).toBe(true);
+        expect(flagged(blueprint).filter((w) => "exhaustBlocked" in w.measures)).toEqual([]);
     });
 
     it("leaves how a ship pushes to be seen in flight", () => {

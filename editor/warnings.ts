@@ -1,4 +1,4 @@
-import { inReachDesign, masksWholeArc, math, type Blueprint, type ShipDesign } from "../sim/index.js";
+import { inReachDesign, masksWholeArc, math, modulesOverlap, type Blueprint, type ShipDesign } from "../sim/index.js";
 import { designStats, envelopes, swingTime, type Envelopes } from "./stats.js";
 
 /**
@@ -125,12 +125,15 @@ export function reachWarnings(design: ShipDesign | null): DesignWarning[] {
 /**
  * Exhaust that hits its own hull, by any amount: the hull should be clear of every plume. As a share of
  * all its working engines' exhaust with them all firing, so it is one figure however many are at fault.
+ * An engine overlapping another module is left out: the overlap is the problem, and its plume is only
+ * blocked because of it.
  */
 export function exhaustWarnings(design: ShipDesign): DesignWarning[] {
     let thrust = 0;
     let blocked = 0;
     for (const engine of design.engines) {
         if (design.coveredBy?.[engine.module ?? -1]?.length === 0) continue;
+        if (overlapsAnother(design, engine.module)) continue;
         thrust += engine.maxThrust;
         blocked += engine.maxThrust * (1 - (engine.escaping ?? 1));
     }
@@ -139,6 +142,13 @@ export function exhaustWarnings(design: ShipDesign): DesignWarning[] {
     if (!(share > 1e-9)) return [];
     const shown = share < 0.005 ? "under 1" : (share * 100).toFixed(0);
     return [{ text: `${shown}% of its exhaust hits its own hull`, measures: { exhaustBlocked: share } }];
+}
+
+/** Whether the design's module at `index` overlaps any other of its modules. */
+function overlapsAnother(design: ShipDesign, index: number | undefined): boolean {
+    const module = index === undefined ? undefined : design.modules[index];
+    if (module === undefined) return false;
+    return design.modules.some((other) => other !== module && modulesOverlap(module.spec, other.spec));
 }
 
 /**
