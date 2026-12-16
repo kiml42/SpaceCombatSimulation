@@ -19,7 +19,7 @@ import {
     warheadSpread,
 } from "../sim/index.js";
 import { engineLayout } from "./engineLayout.js";
-import { discPolygon, hullBlockPolygon, platformDisc } from "./hullMountShape.js";
+import { hullBlockPolygon, hullFrontPolygon } from "./hullMountShape.js";
 import { BARE_TEAM, type Palette } from "./teams.js";
 
 /**
@@ -353,10 +353,10 @@ export function moduleFills(
             }
         }
     } else if (isHullMount(spec.kind)) {
-        // Its block, rounded at the front on a pillbox, and a platform's disc out of its face.
+        // Its block, and a pillbox's cap or a platform out of its face.
         out.push({ colour, points: hullBlockPolygon(spec) });
-        const platform = platformDisc(spec);
-        if (platform !== null) out.push({ colour, points: discPolygon(platform.x, platform.y, platform.radius) });
+        const front = hullFrontPolygon(spec);
+        if (front !== null) out.push({ colour, points: front });
     } else if (spec.kind === "pad") {
         box(-l, -w, l, w, deck);
     } else if (spec.kind === "port") {

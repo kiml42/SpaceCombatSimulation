@@ -2,58 +2,72 @@ import { hullMountGeometry, math, type ModuleSpec } from "../sim/index.js";
 
 const { cos, sin, PI } = math;
 
-/** Straight edges each rounded corner, or a platform's disc, is drawn with a quarter turn of. */
-const ARC_STEPS = 6;
+/** Straight edges each half disc is drawn with. */
+const ARC_STEPS = 12;
 
-const blocks = new WeakMap<ModuleSpec, number[]>();
+const outlines = new WeakMap<ModuleSpec, number[]>();
+const fronts = new WeakMap<ModuleSpec, number[] | null>();
+
+/** A hull mount's block, in its module's own frame from `-length / 2` aft, wound as a box's are. */
+export function hullBlockPolygon(spec: ModuleSpec): number[] {
+    const l = spec.length / 2;
+    const w = spec.width / 2;
+    const face = -l + hullMountGeometry(spec).blockLength;
+    return [-l, -w, face, -w, face, w, -l, w];
+}
 
 /**
- * A hull mount's block as a polygon in its module's own frame, `x, y` pairs
- * from `-length / 2` aft, wound as a box's are: a box, or a pillbox's box with
- * its two front corners rounded (`HullMountGeometry.nose`), as `collision.ts`
- * meets it.
+ * What stands out of a hull mount's block's face, as `collision.ts` meets it:
+ * a pillbox's cap, or a platform out to its turret and round in front of it;
+ * null on any other step. In the module's own frame, wound as a box's are.
  */
-export function hullBlockPolygon(spec: ModuleSpec): number[] {
-    let points = blocks.get(spec);
-    if (points !== undefined) return points;
+export function hullFrontPolygon(spec: ModuleSpec): number[] | null {
+    let front = fronts.get(spec);
+    if (front !== undefined) return front;
+    const mount = hullMountGeometry(spec);
+    const w = spec.width / 2;
+    const face = -spec.length / 2 + mount.blockLength;
+    if (mount.cap > 0) {
+        front = [];
+        halfDisc(front, face, mount.cap, mount.cap);
+    } else if (mount.platform > 0) {
+        front = [face, -w];
+        halfDisc(front, face + mount.standoff, w, mount.platform);
+        front.push(face, w);
+    } else {
+        front = null;
+    }
+    fronts.set(spec, front);
+    return front;
+}
+
+/** The block and what stands out of its face, as one outline: what hides a barrel's root, and what is bevelled. */
+export function hullMountOutline(spec: ModuleSpec): number[] {
+    let outline = outlines.get(spec);
+    if (outline !== undefined) return outline;
     const mount = hullMountGeometry(spec);
     const l = spec.length / 2;
     const w = spec.width / 2;
-    const front = -l + mount.blockLength;
-    const r = mount.nose;
-    if (!(r > 0)) {
-        points = [-l, -w, front, -w, front, w, -l, w];
-    } else {
-        points = [-l, -w];
-        corner(points, front - r, -w + r, r, -PI / 2);
-        corner(points, front - r, w - r, r, 0);
-        points.push(-l, w);
-    }
-    blocks.set(spec, points);
-    return points;
+    const face = -l + mount.blockLength;
+    outline = [-l, -w];
+    if (mount.cap > 0) halfDisc(outline, face, w, mount.cap);
+    else if (mount.platform > 0) halfDisc(outline, face + mount.standoff, w, mount.platform);
+    else outline.push(face, -w, face, w);
+    outline.push(-l, w);
+    outlines.set(spec, outline);
+    return outline;
 }
 
-/** A quarter turn of a circle of `r` round `(cx, cy)`, anticlockwise from `from` radians. */
-function corner(out: number[], cx: number, cy: number, r: number, from: number): void {
+/**
+ * From `(x, -halfWidth)` round a half disc of `r` centred on `(x, 0)` to
+ * `(x, halfWidth)`, anticlockwise, with a straight step in to it either side
+ * where it is narrower than `halfWidth`.
+ */
+function halfDisc(out: number[], x: number, halfWidth: number, r: number): void {
+    if (r < halfWidth) out.push(x, -halfWidth);
     for (let k = 0; k <= ARC_STEPS; k++) {
-        const a = from + (k / ARC_STEPS) * (PI / 2);
-        out.push(cx + cos(a) * r, cy + sin(a) * r);
+        const a = -PI / 2 + (k / ARC_STEPS) * PI;
+        out.push(x + cos(a) * r, sin(a) * r);
     }
-}
-
-/** A disc of `r` round `(cx, cy)` as a polygon, anticlockwise. */
-export function discPolygon(cx: number, cy: number, r: number): number[] {
-    const out: number[] = [];
-    for (let k = 0; k < ARC_STEPS * 4; k++) {
-        const a = (k / (ARC_STEPS * 4)) * 2 * PI;
-        out.push(cx + cos(a) * r, cy + sin(a) * r);
-    }
-    return out;
-}
-
-/** Where a platform's disc sits in its module's frame, and how big it is; null on any other step. */
-export function platformDisc(spec: ModuleSpec): { x: number; y: number; radius: number } | null {
-    const mount = hullMountGeometry(spec);
-    if (!(mount.platform > 0)) return null;
-    return { x: -spec.length / 2 + mount.blockLength, y: 0, radius: mount.platform };
+    if (r < halfWidth) out.push(x, halfWidth);
 }

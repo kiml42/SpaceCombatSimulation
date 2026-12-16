@@ -9,7 +9,7 @@ import {
     type ShipDesign,
 } from "../sim/index.js";
 import { engineLayout } from "./engineLayout.js";
-import { hullBlockPolygon } from "./hullMountShape.js";
+import { hullBlockPolygon, hullFrontPolygon, hullMountOutline } from "./hullMountShape.js";
 import { CLAW_JAW_SHARE } from "./moduleFills.js";
 
 /**
@@ -102,7 +102,7 @@ export function bevelOutline(spec: ModuleSpec): number[] {
         const aft = engineLayout(spec).pumpAft;
         return aft < l ? [aft, -w, l, -w, l, w, aft, w] : [];
     }
-    if (isHullMount(spec.kind)) return [...hullBlockPolygon(spec)];
+    if (isHullMount(spec.kind)) return [...hullMountOutline(spec)];
     if (spec.kind === "claw") {
         const jaw = spec.width * CLAW_JAW_SHARE;
         return [-l, -w, l, -w, l, -w + jaw, 0, -w + jaw, 0, w - jaw, l, w - jaw, l, w, -l, w];
@@ -113,6 +113,11 @@ export function bevelOutline(spec: ModuleSpec): number[] {
 
 /** `bevelOutline` as convex pieces, for asking what is inside it: a claw's pump and jaws apart. */
 function solidsOf(spec: ModuleSpec): number[][] {
+    if (isHullMount(spec.kind)) {
+        // Its block, and what stands out of its face, each convex.
+        const front = hullFrontPolygon(spec);
+        return front === null ? [hullBlockPolygon(spec)] : [hullBlockPolygon(spec), [...front]];
+    }
     if (spec.kind !== "claw") return [bevelOutline(spec)];
     const l = spec.length / 2;
     const w = spec.width / 2;

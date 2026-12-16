@@ -51,6 +51,7 @@ import {
 } from "../sim/index.js";
 import { BACKGROUND, GRID, WELL, WELL_ARM_PX, WELL_PULLS } from "./backdrop.js";
 import { barrelLines, MIN_BARREL_PX } from "./barrels.js";
+import { hullMountOutline } from "./hullMountShape.js";
 import { fighterHeight, shadowTint, THICK_SHADOW_M, type Light } from "./light.js";
 import { RoundedParts, type Level } from "./roundedLights.js";
 import {
@@ -850,33 +851,30 @@ function drawShip(
         // What it is made of is seen in the battle's light; what it says, its arcs and its load, is not.
         if (light !== undefined) inLight(ctx, light);
         // The rotating part itself. A turret's is a disc at the mount, sized to the
-        // module it sits in so a heavy mount looks heavy. Each of a hull beam's
-        // lenses has a mount of its own on a stalk out of the face. A hull gun's
-        // mantlet goes on after its barrels, below. A livery picks every one out in its highlight.
+        // module it sits in so a heavy mount looks heavy, and a hull gun's on a
+        // platform is a turret's, sized to its platform. Each of a hull beam's
+        // lenses has a mount of its own on a stalk out of the face. A livery picks
+        // every one out in its highlight.
         const mountColour = colours.highlight ?? colours.pivot;
         ctx.fillStyle = mountColour;
-        if (hull === null) {
+        if (hull === null || hull.dome > 0) {
+            const dome = hull === null ? face * 0.5 : hull.dome;
             // A disc looks the same however it is turned, and its light comes from the world: kept, and only moved.
             ctx.save();
             ctx.translate(mx, my);
-            keep(ctx, `turret ${mountColour} ${face} ${light === undefined ? "" : idOf(light)}`, () => {
+            keep(ctx, `turret ${mountColour} ${dome} ${light === undefined ? "" : idOf(light)}`, () => {
                 ctx.fillStyle = mountColour;
                 ctx.beginPath();
-                ctx.arc(0, 0, face * 0.5, 0, TAU);
+                ctx.arc(0, 0, dome, 0, TAU);
                 ctx.fill();
-                if (light !== undefined) shadeDome(ctx, 0, 0, face * 0.5, light);
+                if (light !== undefined) shadeDome(ctx, 0, 0, dome, light);
             });
             // Drawn over the hull's lit fill, so taking all its light: outside the picture, which is kept.
-            rounded?.dome(ctx.getTransform(), 0, 0, face * 0.5, rgba(mountColour), 0, turretLevel(ship));
-            if (wearShows(design.radius, metresToPx)) wearDome(ctx, ship, module, bearing, face * 0.5);
+            rounded?.dome(ctx.getTransform(), 0, 0, dome, rgba(mountColour), 0, turretLevel(ship));
+            if (wearShows(design.radius, metresToPx)) wearDome(ctx, ship, module, bearing, dome);
             ctx.restore();
         } else if (beamLenses) {
             lensMounts(ctx, hull, count, spacing, mx, my, rest);
-        } else if (hull.platform > 0) {
-            // A platform's turret: a dome its barrels sit on, on the platform's disc.
-            ctx.beginPath();
-            ctx.arc(mx, my, hull.platform * PLATFORM_DOME_SHARE, 0, TAU);
-            ctx.fill();
         }
 
         ctx.strokeStyle = BARREL;
@@ -888,13 +886,12 @@ function drawShip(
         // are opaque, so a bar drawn twice looks like a bar.
         // A rail gun's rails lie on top of its block, and a platform's barrels stand
         // over it on their turret, so nothing of them is hidden.
-        const hidden = hull !== null && !beamLenses && spec.kind !== "railGun" && hull.platform === 0;
-        // The mantlet drawn over the barrels' roots, below, and each barrel's collar out of it.
-        const pivot = hidden ? { x: mx, y: my, radius: min(spec.width * 0.5, ((count - 1) / 2) * spacing + hull.outletWidth) } : null;
+        const hidden = hull !== null && !beamLenses && spec.kind !== "railGun" && hull.dome === 0;
         if (hidden) {
-            // Behind the block, so a barrel trained hard over never shows its breech.
+            // Behind the block and a pillbox's cap, so a barrel trained hard over
+            // never shows its breech, and its roots are inside the cap.
             const placed = design.modules[module]!;
-            blockClip(ctx, ship, placed.x, placed.y, placed.angle, spec.length, spec.width, hull.blockLength, reach + spec.length);
+            blockClip(ctx, ship, placed.x, placed.y, placed.angle, hullMountOutline(spec), reach + spec.length);
         }
         ctx.beginPath();
         const physicalWidth = barrelLines(ship, t, (x0, y0, x1, y1) => {
@@ -906,19 +903,10 @@ function drawShip(
         if (light !== undefined) {
             const placed = design.modules[module]!;
             const block = hidden ? blockBox(ship, placed.x, placed.y, placed.angle, spec.length, spec.width, hull.blockLength) : null;
-            shadeBarrels(ctx, ship, t, ctx.lineWidth, light, block, pivot);
+            shadeBarrels(ctx, ship, t, ctx.lineWidth, light, block);
         }
-        if (pivot !== null) drawCollars(ctx, ship, t, ctx.lineWidth, pivot);
         if (gun.braceLength > 0) drawBracing(ctx, gun, physicalWidth, mx, my, dirX, dirY);
         if (hidden) ctx.restore();
-        if (hidden && hull.nose > 0) {
-            // A pillbox's, over the barrels' roots, standing out of the block's face, so
-            // a barrel trained hard over is seen to come out of it rather than the block.
-            // A fixed gun has none: its barrels come straight out of the face.
-            ctx.fillStyle = mountColour;
-            const row = ((count - 1) / 2) * spacing + hull.outletWidth;
-            mantlet(ctx, mx, my, min(spec.width * 0.5, row), rest);
-        }
         if (light !== undefined) ctx.restore();
         drawLoad(ctx, ship, t, mx, my, bearing);
     }
@@ -931,9 +919,6 @@ function drawShip(
     drawPlumes(ctx, ship, light);
     drawLeaks(ctx, ship, light);
 }
-
-/** A platform's turret dome, as a share of its platform's radius. */
-const PLATFORM_DOME_SHARE = 0.7;
 
 /**
  * Each of a hull beam's lenses on a disc of its own that it turns on, as wide
@@ -1459,8 +1444,8 @@ function drawHull(
 
 /** A ship's robots out on its hull: over every capital hull, under every fighter. */
 /**
- * Clip what follows to outside a hull mount's block, out to `reach` from its
- * middle; the caller restores. In world coordinates, from the module's place
+ * Clip what follows to outside a hull mount's `outline` (`hullMountOutline`),
+ * out to `reach` from its middle; the caller restores. In world coordinates, from the module's place
  * in its ship.
  */
 function blockClip(
@@ -1469,9 +1454,7 @@ function blockClip(
     x: number,
     y: number,
     angle: number,
-    length: number,
-    width: number,
-    block: number,
+    outline: readonly number[],
     reach: number,
 ): void {
     const c = cos(ship.angle);
@@ -1481,32 +1464,19 @@ function blockClip(
     const a = ship.angle + angle;
     const ax = cos(a);
     const ay = sin(a);
-    const back = -length / 2;
-    const half = width / 2;
     ctx.save();
     ctx.beginPath();
     ctx.rect(cx - reach, cy - reach, 2 * reach, 2 * reach);
-    for (const [along, across] of [
-        [back, -half],
-        [back + block, -half],
-        [back + block, half],
-        [back, half],
-    ] as const) {
+    for (let k = 0; k < outline.length; k += 2) {
+        const along = outline[k]!;
+        const across = outline[k + 1]!;
         const px = cx + ax * along - ay * across;
         const py = cy + ay * along + ax * across;
-        if (along === back && across === -half) ctx.moveTo(px, py);
+        if (k === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
     }
     ctx.closePath();
     ctx.clip("evenodd");
-}
-
-/** A half disc on a face, its round side out along `facing`. */
-function mantlet(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, facing: number): void {
-    ctx.beginPath();
-    ctx.arc(x, y, radius, facing - PI / 2, facing + PI / 2);
-    ctx.closePath();
-    ctx.fill();
 }
 
 /**
@@ -2409,75 +2379,6 @@ function bevel(ctx: CanvasRenderingContext2D, design: ShipDesign, m: number, ang
 }
 const quad: number[] = [0, 0, 0, 0, 0, 0, 0, 0];
 
-/** How much wider a barrel's collar is than the barrel, and how far it stands out of the mantlet, in barrel widths. */
-const COLLAR_WIDTH = 1.3;
-const COLLAR_OUT = 0.4;
-
-/**
- * How long a barrel `width` wide from `(x, y)` along the unit `(ux, uy)` has its
- * collar: to where all of it is out of `pivot`, and a little further.
- */
-function collarLength(
-    x: number,
-    y: number,
-    ux: number,
-    uy: number,
-    width: number,
-    pivot: { x: number; y: number; radius: number },
-): number {
-    const ox = x - pivot.x;
-    const oy = y - pivot.y;
-    const along = ox * ux + oy * uy;
-    // Its edge nearest the pivot's middle is the last of it out.
-    const side = max(0, Math.abs(ox * uy - oy * ux) - (COLLAR_WIDTH * width) / 2);
-    const inside = side < pivot.radius ? sqrt(pivot.radius * pivot.radius - side * side) - along : 0;
-    return max(0, inside) + COLLAR_OUT * width;
-}
-
-/**
- * How far along the same barrel its collar starts: as far out as it can while
- * its corners there are still inside `pivot`'s whole disc, under the mantlet or
- * in the block behind it, so they never stand out past either however it is trained.
- */
-function collarStart(x: number, y: number, ux: number, uy: number, width: number, pivot: { x: number; y: number; radius: number }): number {
-    const ox = x - pivot.x;
-    const oy = y - pivot.y;
-    const along = ox * ux + oy * uy;
-    const side = Math.abs(ox * uy - oy * ux) + (COLLAR_WIDTH * width) / 2;
-    if (side >= pivot.radius) return 0;
-    return max(0, sqrt(pivot.radius * pivot.radius - side * side) - along);
-}
-
-/**
- * A flat collar round each of a hull gun's barrels where it comes out of the
- * mantlet `pivot` over their roots, so a barrel meets it square rather than
- * along the mantlet's curve. Unlit by the dynamic lights, as the mantlet is:
- * their light is added over what is drawn on it.
- */
-function drawCollars(
-    ctx: CanvasRenderingContext2D,
-    ship: ShipView,
-    t: number,
-    width: number,
-    pivot: { x: number; y: number; radius: number },
-): void {
-    ctx.fillStyle = BARREL;
-    barrelLines(ship, t, (x0, y0, x1, y1) => {
-        const span = length(x1 - x0, y1 - y0);
-        if (!(span > 0)) return;
-        const ux = (x1 - x0) / span;
-        const uy = (y1 - y0) / span;
-        const collar = min(span, collarLength(x0, y0, ux, uy, width, pivot));
-        const start = min(collar, collarStart(x0, y0, ux, uy, width, pivot));
-        const half = (COLLAR_WIDTH * width) / 2;
-        ctx.save();
-        ctx.translate(x0, y0);
-        ctx.rotate(math.atan2(uy, ux));
-        ctx.fillRect(start, -half, collar - start, 2 * half);
-        ctx.restore();
-    });
-}
-
 /** Where a turret is lit by the dynamic lights: halfway up a capital ship's hull, as its flames are thick; a fighter's nearest its height. */
 function turretLevel(ship: ShipView): Level {
     return ship.currentStructure.fighter ? "thick" : "middle";
@@ -2544,16 +2445,8 @@ function drawWarheadLines(ctx: CanvasRenderingContext2D, spec: ModuleSpec, angle
     }
 }
 
-/** A turret's barrels shaded as tubes `width` wide, in the world, out of `block` and, for the dynamic lights, past their collars out of `pivot`. */
-function shadeBarrels(
-    ctx: CanvasRenderingContext2D,
-    ship: ShipView,
-    t: number,
-    width: number,
-    light: Light,
-    block: Box | null,
-    pivot: { x: number; y: number; radius: number } | null,
-): void {
+/** A turret's barrels shaded as tubes `width` wide, in the world, out of `block`. */
+function shadeBarrels(ctx: CanvasRenderingContext2D, ship: ShipView, t: number, width: number, light: Light, block: Box | null): void {
     const { across, up } = lightSlope(light);
     barrelLines(ship, t, (x0, y0, x1, y1) => {
         const dx = x1 - x0;
@@ -2570,14 +2463,12 @@ function shadeBarrels(
         ctx.rotate(angle);
         if (from > 0) ctx.drawImage(image, 0, -width / 2, span * from, width);
         if (to < 1) ctx.drawImage(image, span * to, -width / 2, span * (1 - to), width);
-        // Drawn over everything, so taking all the light, at a turret's height: past its
-        // collar, as it adds to what is drawn over it rather than being hidden.
+        // Drawn over everything, so taking all the light, at a turret's height, as it
+        // adds to what is drawn over it rather than being hidden.
         const m = ctx.getTransform();
         const level = turretLevel(ship);
-        const out = pivot === null ? 0 : collarLength(x0, y0, dx / span, dy / span, width, pivot) / span;
         const lit = (a: number, b: number): void => {
-            const start = max(a, out);
-            if (b > start) rounded?.tube(m, span * start, 0, span * (b - start), width / 2, 1, BARREL_RGB, 0, level);
+            if (b > a) rounded?.tube(m, span * a, 0, span * (b - a), width / 2, 1, BARREL_RGB, 0, level);
         };
         if (from > 0) lit(0, from);
         if (to < 1) lit(to, 1);

@@ -573,7 +573,7 @@ export function ModulePanel({
                         title={
                             spec.kind === "hullBeam"
                                 ? "How far either way the beam is built to swing. At 0° it is fixed, its emitter straight on the block, and the ship aims it by turning; above that its lenses are on stalks, with training gear that weighs more the wider the arc. What the ship is in the way of still applies."
-                                : "How far either way the gun is built to swing. At 0° it is fixed, with no training gear, and the ship aims it by turning; above that it is a pillbox, its barrel swinging out of a rounded end, with gear that weighs more the wider the arc; at 180° it is a turret on a platform, all the way round but less armoured. What the ship is in the way of still applies."
+                                : "How far either way the gun is built to swing. At 0° it is fixed, with no training gear, and the ship aims it by turning; above that it is a pillbox, its barrel swinging out of a rounded cap, with gear that weighs more the wider the arc; from 90° it is a turret on a platform ahead of its block, less armoured, which swings round until its barrels would meet the block. What the ship is in the way of still applies."
                         }
                         value={moduleField(spec, "traverse")}
                         min={0}
