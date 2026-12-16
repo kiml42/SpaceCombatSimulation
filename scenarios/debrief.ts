@@ -206,8 +206,6 @@ const KIND_WORDS: Readonly<Record<string, string>> = {
     hullBeam: "hull beam",
     railGun: "rail gun",
     plasmaLance: "plasma lance",
-    beamTurret: "beam turret",
-    turret: "turret",
 };
 
 /** The one finding most worth acting on: a lopsided hammering, else a gun that mostly missed. Armour stops little, so never armour. */

@@ -41,9 +41,6 @@ import {
     radiansToDegrees,
     readsBarrelCalibres,
     readsComputing,
-    readsTurning,
-    MAX_TURNING,
-    TRAVERSE_GEAR_FRACTION,
     readsRobotsPerBerth,
     readsCraft,
     readsCraftAngle,
@@ -232,12 +229,12 @@ function weaponRows(gun: ModuleReadout["gun"], rounds: number | null): ReadoutRo
     if (gun.triggerRange != null) {
         out.push({ name: "Fires within", value: `${numbers(gun.triggerRange, 0)} m`, title: "Of what its doctrine wants" });
     }
-    out.push({ name: "Half turn", value: `${numbers(gun.halfTurn)} s`, more: true, under: "turning" });
+    out.push({ name: "Half turn", value: `${numbers(gun.halfTurn)} s`, more: true, under: "traverse" });
     return out;
 }
 
 const THICK_TITLE =
-    "As deep as it is across, rather than a deck. Stands up into the weapons layer: cover for turrets and in their arcs, and in their reach. A bigger barrel or nozzle, and heavier walls. Structure of any width may be marked, and stands as high as the deepest module it is welded to.";
+    "As deep as it is across, rather than a deck. Stands up into the weapons layer, where fighters fly. A bigger barrel or nozzle, and heavier walls. Structure of any width may be marked, and stands as high as the deepest module it is welded to.";
 
 export interface ModuleFolds {
     readonly settings: boolean;
@@ -312,7 +309,7 @@ export function ModulePanel({
             return next;
         });
     /** A share, left unsaid when it is the default. */
-    const share = (key: "fill" | "computing" | "turning", value: number, fallback: number, least = 0, most = 100): void =>
+    const share = (key: "fill" | "computing", value: number, fallback: number, least = 0, most = 100): void =>
         update((placement) => {
             const { [key]: _, ...rest } = placement as ModuleSpec;
             const part = Math.min(Math.max(value, least), most) / 100;
@@ -492,7 +489,7 @@ export function ModulePanel({
                 <>
                     <Field id="barrelsRow">
                         <label htmlFor="propBarrels" id="barrelsLabel">
-                            {nozzles ? "nozzles" : spec.kind === "beamTurret" ? "emitters" : "barrels"}
+                            {nozzles ? "nozzles" : "barrels"}
                         </label>
                         {box("barrels", { step: 1, min: 1 }, (value) => patch({ barrels: value }))}
                     </Field>
@@ -603,7 +600,7 @@ export function ModulePanel({
                             {
                                 step: 5,
                                 min: 0,
-                                title: "How far the weapon may train either way from its resting bearing. A limit only: the mount's own arc and whatever the ship is in the way of still apply. A turret's ring goes all the way round whatever it is told, so limiting one weighs the same; a hull weapon's bed is built for the arc it sweeps, so a narrower one is lighter and a fixed one carries no training gear at all.",
+                                title: "How far the weapon may train either way from its resting bearing. A limit only: the mount's own arc and whatever the ship is in the way of still apply. Its bed is built for the arc it sweeps, so a narrower one is lighter and a fixed one carries no training gear at all.",
                             },
                             (degrees) => patch({ traverse: degreesToRadians(degrees) }),
                         )}
@@ -776,24 +773,6 @@ export function ModulePanel({
             {/* What tunes it rather than what it is: folded away, open or shut as it was left for the last module. */}
             <More id="settingsMore" open={folds.settings} onToggle={(event) => onFolds({ ...folds, settings: event.currentTarget.open })}>
                 <summary>More settings</summary>
-                {readsTurning(spec.kind) && (
-                    <>
-                        <Field id="turningRow">
-                            <label htmlFor="propTurning">turning gear %</label>
-                            {box(
-                                "turning",
-                                {
-                                    step: 5,
-                                    min: 1,
-                                    max: MAX_TURNING * 100,
-                                    title: `How much of the turret is turning gear, the ring and drive that swing it, per cent of the rest of it. More swings it faster and weighs what it is, and takes room from the loading gear, so a gun reloads slower and a beam holds on for less. ${TRAVERSE_GEAR_FRACTION * 100} by default.`,
-                                },
-                                (percent) => share("turning", percent, TRAVERSE_GEAR_FRACTION, 1, MAX_TURNING * 100),
-                            )}
-                        </Field>
-                        {notes("turning")}
-                    </>
-                )}
                 {readsFuse(spec.kind) && (
                     <Shell id="shellRow">
                         <legend>shell</legend>
@@ -805,7 +784,7 @@ export function ModulePanel({
                                     step: 1,
                                     min: 0,
                                     max: 64,
-                                    title: "How many fragments the round bursts into. Fragments meet every module, deck included, which is how a turret reaches a hull. One or fewer fires solid shot: all metal, never bursting.",
+                                    title: "How many fragments the round bursts into. Fragments meet every module, deck included, which is how a fighter's gun reaches a hull. One or fewer fires solid shot: all metal, never bursting.",
                                 },
                                 (fragments) => patch({ fragments }),
                             )}

@@ -16,16 +16,16 @@ import {
 } from "../sim/index.js";
 import { BEAM_GUNSHIP, DINKY } from "../scenarios/blueprints.js";
 import { makeBattle } from "../scenarios/battle.js";
-import { allMain, TURRET_CORVETTE, TURRET_GUNSHIP } from "./fixtures.js";
+import { allMain, WIDE_CORVETTE, WIDE_GUNSHIP } from "./fixtures.js";
 import { OrderCancelCondition } from "../sim/ships.js";
 import { DAMAGE_ENERGY_PER_KG } from "../sim/damage.js";
 
 const DT = 1 / 60;
 
-const corvette = compileBlueprint(TURRET_CORVETTE);
-const gunship = compileBlueprint(TURRET_GUNSHIP);
+const corvette = compileBlueprint(WIDE_CORVETTE);
+const gunship = compileBlueprint(WIDE_GUNSHIP);
 /** Every mount takes an order, so an ordered target draws a full salvo. */
-const salvoGunship = compileBlueprint(allMain(TURRET_GUNSHIP));
+const salvoGunship = compileBlueprint(allMain(WIDE_GUNSHIP));
 const beamGunship = compileBlueprint(BEAM_GUNSHIP);
 const dinky = compileBlueprint(DINKY);
 
@@ -122,7 +122,7 @@ describe("spawning", () => {
     it("gives each ship its own throttles, so two off one design do not share", () => {
         // Without the corvette's urge to escort, which would set the idle one off
         // after the other.
-        const loner = compileBlueprint({ ...TURRET_CORVETTE, doctrine: DEFAULT_DOCTRINE });
+        const loner = compileBlueprint({ ...WIDE_CORVETTE, doctrine: DEFAULT_DOCTRINE });
         const r = rig();
         const a = r.ships.spawn(r.world, { design: loner, x: -2000 });
         const b = r.ships.spawn(r.world, { design: loner, x: 2000 });
@@ -428,7 +428,7 @@ describe("gunnery", () => {
             name: "Twin",
             modules: [
                 { kind: "core", x: 0, y: 0, length: 10, width: 4 },
-                { kind: "turret", x: 8, y: 0, length: 6, width: 4, barrels: 2 },
+                { kind: "hullGun", x: 8, y: 0, length: 6, width: 4, barrels: 2, barrelCalibres: 50, traverse: Math.PI },
             ],
         });
         const r = rig();
@@ -549,7 +549,7 @@ describe("beam gunnery", () => {
             name: "Twin",
             modules: [
                 { kind: "core", x: 0, y: 0, length: 10, width: 4 },
-                { kind: "beamTurret", x: 8, y: 0, length: 6, width: 4, barrels: 2 },
+                { kind: "hullBeam", x: 8, y: 0, length: 6, width: 4, barrels: 2, traverse: Math.PI },
             ],
         });
         const r = rig();
@@ -617,7 +617,7 @@ describe("beam gunnery", () => {
             name: "Ship1",
             modules: [
                 { kind: "core", x: 0, y: 0, length: 10, width: 4 },
-                { kind: "beamTurret", x: 8, y: 0, length: 6, width: 4 },
+                { kind: "hullBeam", x: 8, y: 0, length: 6, width: 4, traverse: Math.PI },
             ],
         });
         const r = rig();

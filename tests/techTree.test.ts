@@ -30,6 +30,14 @@ import { withTech } from "../evolution/answer.js";
 
 const core = shipFleet(BARE_CORE);
 const gunship = shipFleet(GUNSHIP);
+/** A core and a hull beam, which a new player has not unlocked. */
+const beamer = shipFleet({
+    name: "Beamer",
+    modules: [
+        { kind: "core", x: 0, y: 0, length: 4, width: 4 },
+        { kind: "hullBeam", x: 4, y: 0, length: 4, width: 4 },
+    ],
+});
 
 describe("the tech tree", () => {
     it("names only kinds there are, and every one can be reached from a core", () => {
@@ -48,12 +56,13 @@ describe("the tech tree", () => {
     });
 
     it("offers a new player what their start leads to", () => {
-        expect(unlockable(STARTING_TECH)).toEqual(["turret", "port", "hold", "generator", "warhead"]);
+        expect(unlockable(STARTING_TECH)).toEqual(["port", "hold", "generator", "warhead"]);
     });
 
     it("finds what a fleet is built of, and what of that is locked", () => {
         expect(fleetKinds(core)).toEqual(["core"]);
-        expect(fleetKinds(gunship)).toContain("turret");
+        expect(fleetKinds(gunship)).toContain("hullGun");
+        expect(lockedIn(beamer, STARTING_TECH)).toEqual(["hullBeam"]);
         expect(lockedIn(gunship, STARTING_TECH)).not.toContain("engine");
         expect(lockedIn(core, STARTING_TECH)).toEqual([]);
     });
@@ -68,8 +77,8 @@ describe("a skirmish with a tech tree", () => {
     });
 
     it("refuses a fleet built of a kind the player has not unlocked", () => {
-        const skirmish = { ...start(), player: gunship };
-        expect(overLimit(skirmish)).toMatch(/not unlocked: .*Turret/);
+        const skirmish = { ...start(), player: beamer };
+        expect(overLimit(skirmish)).toMatch(/not unlocked: .*Hull beam/);
         expect(canFight(skirmish)).toBe(false);
         expect(overLimit(start())).toBeNull();
     });
@@ -119,13 +128,13 @@ describe("the enemy's breeding under a tech tree", () => {
             breeding(() => undefined),
             ["core", "engine", "hullGun"],
         );
-        expect(bred.ship.kinds.turret).toBe(0);
+        expect(bred.ship.kinds.hullBeam).toBe(0);
         expect(bred.ship.kinds.engine).toBeGreaterThan(0);
         expect(
             withTech(
                 breeding(() => undefined),
                 null,
-            ).ship.kinds.turret,
+            ).ship.kinds.hullBeam,
         ).toBeGreaterThan(0);
     });
 
@@ -139,8 +148,8 @@ describe("drawing unlock cards", () => {
 
     it("draws the common modules most, by how few groups of prerequisites they have", () => {
         const weight = (kind: ShipModuleKind): number => drawWeight(cardById(`unlock-${kind}`)!);
-        expect(weight("structure")).toBeGreaterThan(weight("turret"));
-        expect(weight("turret")).toBeGreaterThan(weight("railGun"));
+        expect(weight("structure")).toBeGreaterThan(weight("hullBeam"));
+        expect(weight("hullBeam")).toBeGreaterThan(weight("railGun"));
         expect(weight("railGun")).toBeGreaterThan(weight("plasmaLance"));
         expect(weight("plasmaLance")).toBeGreaterThanOrEqual(drawWeight(cardById("fuel")!));
     });
@@ -169,8 +178,8 @@ describe("choosing starting modules", () => {
 
 describe("refits along the tech tree", () => {
     it("counts a kind and what it needs, or what needs it, a step apart, either way", () => {
-        expect(TECH_STEPS.hullGun.turret).toBe(1);
-        expect(TECH_STEPS.turret.hullGun).toBe(1);
+        expect(TECH_STEPS.hullGun.hullBeam).toBe(1);
+        expect(TECH_STEPS.hullBeam.hullGun).toBe(1);
         expect(TECH_STEPS.hullGun.hullGun).toBe(0);
         for (const a of ALL_TECH) for (const b of ALL_TECH) expect(TECH_STEPS[a][b]).toBe(TECH_STEPS[b][a]);
         for (const a of ALL_TECH) for (const b of ALL_TECH) expect(Number.isFinite(TECH_STEPS[a][b])).toBe(true);
@@ -179,8 +188,8 @@ describe("refits along the tech tree", () => {
     it("makes a refit to a near kind likelier than to a far one", () => {
         const even = Object.fromEntries(ALL_TECH.map((kind) => [kind, 1])) as unknown as KindWeights;
         const near = nearKinds(even, "hullGun");
-        expect(near.turret).toBe(1);
-        expect(near.turret).toBeGreaterThan(near.slipway);
+        expect(near.hullBeam).toBe(1);
+        expect(near.hullBeam).toBeGreaterThan(near.slipway);
         expect(near.slipway).toBeGreaterThan(0);
     });
 });

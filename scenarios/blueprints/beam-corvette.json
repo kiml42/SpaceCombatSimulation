@@ -1,5 +1,5 @@
 {
-  "formatVersion": 4,
+  "formatVersion": 5,
   "name": "Beam Corvette",
   "category": "Stock",
   "notes": "A light escort: one main engine, one gun, and enough manoeuvring thrust to turn faster than anything can track it. Drawn as a deck plan on round numbers, +x the bow and +y to port, with modules abutting exactly.",
@@ -74,9 +74,9 @@
           "id": 13,
           "kind": "structure",
           "x": 0.5,
-          "y": -0.25,
+          "y": -0.9,
           "length": 3.5,
-          "width": 1.2
+          "width": 2.5
         },
         {
           "id": 14,
@@ -93,6 +93,28 @@
           "x": -9.25,
           "y": 2.3499999999999996,
           "angle": -180
+        },
+        {
+          "id": 3,
+          "kind": "hullBeam",
+          "x": -3.25,
+          "y": 2.6,
+          "angle": 90,
+          "length": 3.5,
+          "width": 1.84,
+          "reinforcement": 2,
+          "barrels": 1,
+          "traverse": 180,
+          "targeting": {
+            "preferredMass": 0.3,
+            "armedWeight": 100,
+            "mobileWeight": 60,
+            "facingWeight": 30,
+            "sightWeight": 50,
+            "coreWeight": 10,
+            "engineWeight": 60,
+            "proximityWeight": 200
+          }
         }
       ]
     },
@@ -133,27 +155,6 @@
       "width": 6,
       "barrels": 2,
       "nozzle": 0.831
-    },
-    {
-      "id": 3,
-      "kind": "beamTurret",
-      "x": 3.75,
-      "y": 0,
-      "angle": 0,
-      "length": 3.5,
-      "width": 2.6,
-      "reinforcement": 2,
-      "barrels": 1,
-      "targeting": {
-        "preferredMass": 0.3,
-        "armedWeight": 100,
-        "mobileWeight": 60,
-        "facingWeight": 30,
-        "sightWeight": 50,
-        "coreWeight": 10,
-        "engineWeight": 60,
-        "proximityWeight": 200
-      }
     },
     {
       "id": 4,

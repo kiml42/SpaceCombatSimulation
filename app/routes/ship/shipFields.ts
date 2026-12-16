@@ -7,7 +7,6 @@ import {
     blueprintProblem,
     compileDraft,
     CORE_COMPUTING_SHARE,
-    TRAVERSE_GEAR_FRACTION,
     CORE_SHARE_DEFAULTS,
     CORE_SHARE_KEYS,
     type CoreShareKey,
@@ -74,8 +73,6 @@ const GROUPS: readonly { title: string; kinds: readonly { kind: ShipModuleKind; 
     {
         title: "Weapons",
         kinds: [
-            { kind: "turret" },
-            { kind: "beamTurret" },
             { kind: "hullGun" },
             {
                 kind: "railGun",
@@ -129,8 +126,6 @@ export const DEFAULTS: Record<ShipModuleKind, Omit<ModuleSpec, "x" | "y">> = {
     // Facing aft along its bell, so it pushes the ship forward.
     engine: { kind: "engine", angle: math.PI, length: 1.5, width: 3 },
     // Every weapon starts the same size, so none arrives bigger than another.
-    turret: { kind: "turret", angle: 0, length: 4, width: 3, barrels: 1 },
-    beamTurret: { kind: "beamTurret", angle: 0, length: 4, width: 3, barrels: 1 },
     hullGun: { kind: "hullGun", angle: 0, length: 4, width: 3, barrels: 1 },
     railGun: { kind: "railGun", angle: 0, length: 4, width: 3, barrels: 1, barrelCalibres: 10 },
     hullBeam: { kind: "hullBeam", angle: 0, length: 4, width: 3, barrels: 1 },
@@ -156,7 +151,6 @@ export type ModuleNumberField =
     | "barrelCalibres"
     | "bore"
     | "traverse"
-    | "turning"
     | "fuse"
     | "fragments"
     | "burstSpeed"
@@ -183,9 +177,8 @@ export function moduleField(spec: ModuleSpec, key: ModuleNumberField): number {
     if (key === "barrelCalibres") return barrelCalibres(spec);
     if (key === "bore") return spec.bore ?? 1;
     // What the mount would do if the layout said nothing, so the box shows the
-    // arc it actually has rather than a blank: all round for a turret, none for a hull mount.
+    // arc it actually has rather than a blank: none.
     if (key === "traverse") return Math.round(radiansToDegrees(mountTraverse(spec)) * 10) / 10;
-    if (key === "turning") return tidy((spec.turning ?? TRAVERSE_GEAR_FRACTION) * 100);
     if (key === "fuse") return spec.fuse ?? DEFAULT_FUSE;
     if (key === "fragments") return spec.fragments ?? (spec.kind === "warhead" ? DEFAULT_WARHEAD_FRAGMENTS : DEFAULT_FRAGMENTS);
     // What it throws at, which a slug or a crowd of fragments may override.

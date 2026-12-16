@@ -104,13 +104,11 @@ function under(spec: ModuleSpec, x: number, y: number, step: number): HullSpot {
 
 /** Kinds that go at the bow: what fires or reaches forward. */
 const BOW: ReadonlySet<ModuleKind> = new Set<ModuleKind>(["hullGun", "railGun", "hullBeam", "plasmaLance", "claw", "warhead"]);
-/** Kinds that go on top: turrets, which see all round from there. */
-const TOP: ReadonlySet<ModuleKind> = new Set<ModuleKind>(["turret", "beamTurret"]);
 
 /**
  * The module arrived somewhere sensible on the hull for its kind, or null on a
  * ship with nothing to put it against: an engine behind, a forward weapon or
- * a claw ahead, a turret on one side, and anything else on the other.
+ * a claw ahead, and anything else on one side.
  */
 export function arriveOnHull(arrived: Arrival, within: number, step: number): Blueprint | null {
     const { others, spec } = arrived;
@@ -133,14 +131,7 @@ export function arriveOnHull(arrived: Arrival, within: number, step: number): Bl
     }
     const midX = (minX + maxX) / 2;
     const midY = (minY + maxY) / 2;
-    const target =
-        spec.kind === "engine"
-            ? { x: minX, y: midY }
-            : BOW.has(spec.kind)
-              ? { x: maxX, y: midY }
-              : TOP.has(spec.kind)
-                ? { x: midX, y: maxY }
-                : { x: midX, y: minY };
+    const target = spec.kind === "engine" ? { x: minX, y: midY } : BOW.has(spec.kind) ? { x: maxX, y: midY } : { x: midX, y: minY };
     // Anywhere on the ship will do, the nearest face to where its kind goes first.
     const reach = maxX - minX + maxY - minY;
     const spot = hullSpot(others, spec, target.x, target.y, { reach, within, step });

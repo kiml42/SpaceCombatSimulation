@@ -16,10 +16,10 @@
   },
   "designs": {
     "Gunship": {
-      "formatVersion": 4,
+      "formatVersion": 5,
       "name": "Gunship",
       "category": "Stock",
-      "notes": "A heavy gunship: a bow gun firing a shell an order of magnitude heavier than the corvette's, and a broadside turret on each beam for anything that gets inside it. Twice the corvette's engines move four times its mass, so it is markedly more sluggish — which is the point of having two ships to compare.",
+      "notes": "A heavy gunship: a bow gun firing a shell an order of magnitude heavier than the corvette's, and a broadside gun on each beam for anything that gets inside it. Twice the corvette's engines move four times its mass, so it is markedly more sluggish — which is the point of having two ships to compare.",
       "doctrine": {
         "targeting": {
           "loyaltyWeight": 60,
@@ -51,7 +51,7 @@
             },
             {
               "id": 14,
-              "kind": "turret",
+              "kind": "hullGun",
               "x": 0,
               "y": 5,
               "angle": 90,
@@ -59,6 +59,7 @@
               "width": 5,
               "barrels": 4,
               "barrelCalibres": 90,
+              "bore": 0.4,
               "traverse": 110.00000000000001,
               "fuse": 0.2,
               "fragments": 10,
@@ -196,6 +197,7 @@
           "width": 8,
           "barrels": 2,
           "barrelCalibres": 50,
+          "traverse": 6.54,
           "fuse": 0.08,
           "fragments": 4,
           "burstSpeed": 300,
@@ -207,8 +209,7 @@
             "sightWeight": 100,
             "coreWeight": 150,
             "fireRange": 1.6
-          },
-          "traverse": 6.54
+          }
         },
         {
           "id": 5,
@@ -267,7 +268,7 @@
       ]
     },
     "Corvette": {
-      "formatVersion": 4,
+      "formatVersion": 5,
       "name": "Corvette",
       "category": "Stock",
       "notes": "A light escort: one main engine, one gun, and enough manoeuvring thrust to turn faster than anything can track it. Drawn as a deck plan on round numbers, +x the bow and +y to port, with modules abutting exactly.",
@@ -422,7 +423,7 @@
       ]
     },
     "Beam Corvette": {
-      "formatVersion": 4,
+      "formatVersion": 5,
       "name": "Beam Corvette",
       "category": "Stock",
       "notes": "A light escort: one main engine, one gun, and enough manoeuvring thrust to turn faster than anything can track it. Drawn as a deck plan on round numbers, +x the bow and +y to port, with modules abutting exactly.",
@@ -497,9 +498,9 @@
               "id": 13,
               "kind": "structure",
               "x": 0.5,
-              "y": -0.25,
+              "y": -0.9,
               "length": 3.5,
-              "width": 1.2
+              "width": 2.5
             },
             {
               "id": 14,
@@ -516,6 +517,28 @@
               "x": -9.25,
               "y": 2.3499999999999996,
               "angle": -180
+            },
+            {
+              "id": 3,
+              "kind": "hullBeam",
+              "x": -3.25,
+              "y": 2.6,
+              "angle": 90,
+              "length": 3.5,
+              "width": 1.84,
+              "reinforcement": 2,
+              "barrels": 1,
+              "traverse": 180,
+              "targeting": {
+                "preferredMass": 0.3,
+                "armedWeight": 100,
+                "mobileWeight": 60,
+                "facingWeight": 30,
+                "sightWeight": 50,
+                "coreWeight": 10,
+                "engineWeight": 60,
+                "proximityWeight": 200
+              }
             }
           ]
         },
@@ -558,27 +581,6 @@
           "nozzle": 0.831
         },
         {
-          "id": 3,
-          "kind": "beamTurret",
-          "x": 3.75,
-          "y": 0,
-          "angle": 0,
-          "length": 3.5,
-          "width": 2.6,
-          "reinforcement": 2,
-          "barrels": 1,
-          "targeting": {
-            "preferredMass": 0.3,
-            "armedWeight": 100,
-            "mobileWeight": 60,
-            "facingWeight": 30,
-            "sightWeight": 50,
-            "coreWeight": 10,
-            "engineWeight": 60,
-            "proximityWeight": 200
-          }
-        },
-        {
           "id": 4,
           "kind": "hullBeam",
           "x": 7.875,
@@ -588,14 +590,14 @@
           "width": 5,
           "reinforcement": 2,
           "barrels": 1,
+          "traverse": 30,
           "targeting": {
             "proximityWeight": 50,
             "preferredMass": 1.8,
             "facingWeight": 200,
             "sightWeight": 150,
             "focusWeight": 300
-          },
-          "traverse": 30
+          }
         },
         {
           "id": 5,
@@ -613,7 +615,7 @@
       ]
     },
     "Dinky": {
-      "formatVersion": 4,
+      "formatVersion": 5,
       "name": "Dinky",
       "category": "Stock",
       "notes": "A fighter. It cannot hope to destroy anything much larger than itself, so it puts engines above the guns everything else shoots at first: a capital it strands is a capital out of the battle, which is the most a craft this size can do to one.",

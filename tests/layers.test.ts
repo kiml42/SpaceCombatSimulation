@@ -28,20 +28,19 @@ import {
     type ModuleSpec,
 } from "../sim/index.js";
 import { BOTH_LAYERS, WEAPONS_LAYER } from "../sim/hull.js";
+import { mountPoint } from "../sim/blueprint.js";
 
 /**
  * The two layers (DESIGN.md §3): the deck and below, and what stands up above
- * it. Turrets fire above the deck and meet only what is in the weapons layer; hull weapons
- * fire at deck height and meet everything.
+ * it. Hull weapons fire at deck height and meet everything; a round in the weapons
+ * layer passes over the deck and meets only what stands up into it.
  */
 
 const PI = Math.PI;
 
 describe("which layer a module is in", () => {
-    it("is the weapons layer for a turret and anything thick", () => {
+    it("is the weapons layer for anything thick", () => {
         const at = { x: 0, y: 0, length: 4, width: 4 };
-        expect(inWeaponsLayer({ kind: "turret", ...at })).toBe(true);
-        expect(inWeaponsLayer({ kind: "beamTurret", ...at })).toBe(true);
         for (const kind of ["engine", "core", "hullGun", "hullBeam", "structure"] as const) {
             expect(inWeaponsLayer({ kind, ...at })).toBe(false);
             expect(inWeaponsLayer({ kind, ...at, thick: true })).toBe(true);
@@ -62,7 +61,7 @@ describe("which layer a module is in", () => {
         expect(inWeaponsLayer(engine)).toBe(false);
     });
 
-    it("is saved where it may be chosen, and unread on a turret", () => {
+    it("is saved where it may be chosen, and unread on a pad", () => {
         const bp: Blueprint = {
             name: "Tower",
             modules: [
@@ -78,9 +77,9 @@ describe("which layer a module is in", () => {
         expect(compiled.modules[0]!.weaponsLayer).toBe(true);
         expect(compiled.modules[1]!.weaponsLayer).toBe(true);
 
-        const turret = { ...file, modules: [{ kind: "turret", x: 0, y: 0, length: 4, width: 4, thick: true }] };
-        expect(blueprintFileProblem(turret)).toBeNull();
-        const read = parseBlueprint(turret);
+        const pad = { ...file, modules: [{ kind: "pad", x: 0, y: 0, length: 4, width: 4, thick: true }] };
+        expect(blueprintFileProblem(pad)).toBeNull();
+        const read = parseBlueprint(pad);
         expect((read.modules[0] as ModuleSpec).thick).toBeUndefined();
         expect(blueprintWarnings(read).join("\n")).toMatch(/modules\[0\] has a key[^\n]*thick/);
     });
@@ -106,10 +105,6 @@ describe("how thick a module is", () => {
         expect(moduleThickness({ kind: "hullGun", x: 0, y: 0, length: 2, width: 8, thick: true })).toBe(8);
     });
 
-    it("holds a turret to a deck", () => {
-        expect(moduleThickness({ kind: "turret", x: 0, y: 0, length: 20, width: 20 })).toBe(DECK_HEIGHT);
-    });
-
     it("costs a thick module more wall, and encloses no more floor", () => {
         const low = box(12, 12);
         const high = moduleStats({ ...low, thick: true });
@@ -129,8 +124,6 @@ describe("how thick a module is", () => {
     });
 
     it("holds every barrel to the depth of the module it is in", () => {
-        const wide = moduleStats({ kind: "turret", x: 0, y: 0, length: 200, width: 200 }).gun!;
-        expect(2 * wide.calibre).toBeCloseTo(DECK_HEIGHT, 9);
         const hull: ModuleSpec = { kind: "hullGun", x: 0, y: 0, length: 120, width: 60 };
         expect(2 * moduleStats(hull).gun!.calibre).toBeCloseTo(DECK_HEIGHT, 9);
         // Thick, only the opening holds it.
@@ -196,58 +189,47 @@ describe("thick structure takes its depth from what it is welded to", () => {
     });
 });
 
-describe("a turret", () => {
-    /** A turret at the origin facing +x, with one block dead ahead of it. */
-    function ahead(thick: boolean, x: number): ModuleSpec[] {
-        return [
-            { kind: "turret", x: 0, y: 0, length: 2, width: 2 },
-            { kind: "structure", x, y: 0, length: 4, width: 4, thick },
-        ];
-    }
+describe("a mount's arc and trigger mask", () => {
+    /** A hull gun facing +x and training about the origin, which the bearings below are taken from. */
+    const gun = (barrels = 1): ModuleSpec => {
+        const at: ModuleSpec = { kind: "hullGun", x: 0, y: 0, length: 2, width: 2, barrels, traverse: PI };
+        return { ...at, x: -mountPoint(at).x };
+    };
 
-    it("trains over deck and fires over it", () => {
-        const layout = ahead(false, 3);
-        expect(firingArc(layout, 0, 5, inWeaponsLayer)).toEqual({ left: PI, right: PI });
-        expect(triggerMask(layout, 0, inWeaponsLayer)).toEqual([]);
-    });
-
-    it("may train past thick structure beyond its barrel, but not fire at it", () => {
-        const layout = ahead(true, 20);
-        expect(firingArc(layout, 0, 5, inWeaponsLayer)).toEqual({ left: PI, right: PI });
-        const mask = triggerMask(layout, 0, inWeaponsLayer);
+    it("may train past a block beyond its barrel, but not fire at it", () => {
+        const layout = [gun(), { kind: "structure", x: 20, y: 0, length: 4, width: 4 } as ModuleSpec];
+        expect(firingArc(layout, 0, 5)).toEqual({ left: PI, right: PI });
+        const mask = triggerMask(layout, 0, () => true);
         expect(mask).toHaveLength(2);
         expect(masked(mask, 0)).toBe(true);
         expect(masked(mask, 0.2)).toBe(false);
         expect(masked(mask, PI)).toBe(false);
     });
 
-    it("cannot train through thick structure within its barrel", () => {
-        const arc = firingArc(ahead(true, 3), 0, 5, inWeaponsLayer);
+    it("cannot train through a block within its barrel", () => {
+        const arc = firingArc([gun(), { kind: "structure", x: 3, y: 0, length: 4, width: 4 }], 0, 5);
         expect(arc.left + arc.right).toBe(0);
     });
 
     it("trains no nearer an obstruction than its outer barrel allows", () => {
         // A block off to port, clear of the barrel's centre line as it swings
         // round, but not of a row of barrels either side of it.
-        const layout: ModuleSpec[] = [
-            { kind: "turret", x: 0, y: 0, length: 2, width: 2 },
-            { kind: "structure", x: -4, y: 5, length: 4, width: 4, thick: true },
-        ];
-        const line = firingArc(layout, 0, 6, inWeaponsLayer);
-        const row = firingArc(layout, 0, 6, inWeaponsLayer, 1.5);
+        const layout: ModuleSpec[] = [gun(), { kind: "structure", x: -4, y: 5, length: 4, width: 4 }];
+        const line = firingArc(layout, 0, 6);
+        const row = firingArc(layout, 0, 6, undefined, 1.5);
         expect(row.left).toBeLessThan(line.left - 0.2);
         expect(row.right).toBeLessThan(line.right);
-        const gun = moduleStats({ kind: "turret", x: 0, y: 0, length: 6, width: 4, barrels: 4 }).gun!;
-        expect(barrelHalfWidth(gun)).toBeCloseTo(1.5 * gun.barrelSpacing + gun.calibre, 9);
+        const four = moduleStats(gun(4)).gun!;
+        expect(barrelHalfWidth(four)).toBeCloseTo(1.5 * four.barrelSpacing + four.calibre, 9);
     });
 
     it("keeps separate gaps between obstructions", () => {
         const layout: ModuleSpec[] = [
-            { kind: "turret", x: 0, y: 0, length: 2, width: 2 },
-            { kind: "structure", x: 0, y: 20, length: 4, width: 4, thick: true },
-            { kind: "structure", x: 0, y: -20, length: 4, width: 4, thick: true },
+            gun(),
+            { kind: "structure", x: 0, y: 20, length: 4, width: 4 },
+            { kind: "structure", x: 0, y: -20, length: 4, width: 4 },
         ];
-        const mask = triggerMask(layout, 0, inWeaponsLayer);
+        const mask = triggerMask(layout, 0, () => true);
         expect(mask).toHaveLength(4);
         expect(masked(mask, PI / 2)).toBe(true);
         expect(masked(mask, -PI / 2)).toBe(true);

@@ -248,7 +248,7 @@ function parse(argv: readonly string[]): Options {
                 match["map"] = map;
                 break;
             }
-            // A weight per module kind, as `engine=5,turret=0` — only the kinds
+            // A weight per module kind, as `engine=5,hullBeam=0` — only the kinds
             // named are changed, the rest keeping their defaults.
             case "--kinds":
                 for (const pair of value().split(",")) {

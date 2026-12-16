@@ -1056,7 +1056,6 @@ function isAimField(field: string): boolean {
 
 /** What to call an archetype where a person is reading it rather than a file. */
 export function kindName(kind: ModuleKind): string {
-    if (kind === "beamTurret") return "beam turret";
     if (kind === "hullGun") return "hull gun";
     if (kind === "railGun") return "rail gun";
     if (kind === "hullBeam") return "hull beam";
@@ -1065,9 +1064,9 @@ export function kindName(kind: ModuleKind): string {
 }
 
 /** How many of a mount's fields say something its archetype does not. */
-export function mountChanges(kind: ModuleKind, held: Partial<Targeting> | undefined): number {
+export function mountChanges(kind: ModuleKind, held: Partial<Targeting> | undefined, traverse?: number): number {
     if (held === undefined) return 0;
-    const base = defaultTargeting(kind) as unknown as Record<string, number>;
+    const base = defaultTargeting(kind, traverse) as unknown as Record<string, number>;
     return TARGETING_FIELDS.filter((field) => {
         const value = (held as Record<string, number | undefined>)[field];
         return value !== undefined && value !== base[field];
@@ -1100,8 +1099,8 @@ function counted(changes: number): string {
  * not — because that is what someone who has never opened the panel needs to
  * know, and it is the whole of what "safe to ignore" looks like from outside.
  */
-export function mountSummary(kind: ModuleKind, held: Partial<Targeting> | undefined): string {
-    const changes = mountChanges(kind, held);
+export function mountSummary(kind: ModuleKind, held: Partial<Targeting> | undefined, traverse?: number): string {
+    const changes = mountChanges(kind, held, traverse);
     return changes === 0 ? `${kindName(kind)} default` : `${kindName(kind)}, ${counted(changes)}`;
 }
 
@@ -1149,8 +1148,8 @@ export function withShipField(
 }
 
 /** What a mount's box shows when it is empty: what the archetype would do. */
-export function mountDefault(kind: ModuleKind, field: string): number {
-    return (defaultTargeting(kind) as unknown as Record<string, number>)[field]!;
+export function mountDefault(kind: ModuleKind, field: string, traverse?: number): number {
+    return (defaultTargeting(kind, traverse) as unknown as Record<string, number>)[field]!;
 }
 
 /** The same for a ship, where the fallback is the one default doctrine. */

@@ -5,7 +5,7 @@ import { makeBattle } from "../scenarios/battle.js";
 import { CORVETTE, GUNSHIP } from "../scenarios/blueprints.js";
 import { QUARRY } from "./fixtures/quarry.js";
 
-const WEAPONS = new Set(["turret", "beamTurret", "hullGun", "hullBeam"]);
+const WEAPONS = new Set(["hullGun", "hullBeam"]);
 /** The corvette, or `from`, with every weapon taken off, ramming within `radii` of its target. */
 function unarmed(radii: number, from: Blueprint = CORVETTE): Blueprint {
     const strip = (modules: readonly Placement[]): Placement[] => modules.filter((m) => !("kind" in m && WEAPONS.has(m.kind)));

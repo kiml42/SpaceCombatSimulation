@@ -1,8 +1,8 @@
 {
-  "formatVersion": 4,
+  "formatVersion": 5,
   "name": "Gunship",
   "category": "Stock",
-  "notes": "A heavy gunship: a bow gun firing a shell an order of magnitude heavier than the corvette's, and a broadside turret on each beam for anything that gets inside it. Twice the corvette's engines move four times its mass, so it is markedly more sluggish — which is the point of having two ships to compare.",
+  "notes": "A heavy gunship: a bow gun firing a shell an order of magnitude heavier than the corvette's, and a broadside gun on each beam for anything that gets inside it. Twice the corvette's engines move four times its mass, so it is markedly more sluggish — which is the point of having two ships to compare.",
   "doctrine": {
     "targeting": {
       "loyaltyWeight": 60,
@@ -34,7 +34,7 @@
         },
         {
           "id": 14,
-          "kind": "turret",
+          "kind": "hullGun",
           "x": 0,
           "y": 5,
           "angle": 90,
@@ -42,6 +42,7 @@
           "width": 5,
           "barrels": 4,
           "barrelCalibres": 90,
+          "bore": 0.4,
           "traverse": 110.00000000000001,
           "fuse": 0.2,
           "fragments": 10,

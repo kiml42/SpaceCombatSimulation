@@ -648,7 +648,7 @@ export function moduleReadout(
         }
         if (shipRadius > 0) {
             // As a gun's "Fires within": against the size its mount wants, as far as its doctrine goes off.
-            const targeting = resolveTargeting(spec.targeting, defaultTargeting(spec.kind));
+            const targeting = resolveTargeting(spec.targeting, defaultTargeting(spec.kind, mountTraverse(spec)));
             const reach = warheadReach(spec, stats, shipRadius * Math.sqrt(targeting.preferredMass > 0 ? targeting.preferredMass : 1));
             add({ name: "Goes off within", value: `${n(reach * targeting.fireRange, 0)} m`, title: "Of what its doctrine wants" });
         }
@@ -782,7 +782,7 @@ export function moduleReadout(
                       roundsPerMinute: rate,
                       ...(powerDraw(gun) > 0 && rate > 0 ? { sustainedPerMinute: rate * sustainedShare(layout) } : {}),
                       ...arcOf(layout, index, gun.barrelLength, barrelHalfWidth(gun)),
-                      halfTurn: slewTime(math.PI, TRAVERSE_TOP_RATE, mountAccel(spec, stats)),
+                      halfTurn: slewTime(math.PI, TRAVERSE_TOP_RATE, mountAccel(stats)),
                       // Against what its doctrine goes after, which is sized from the
                       // ship carrying it, so it needs the ship.
                       triggerRange: shipRadius > 0 ? fireRangeOf(spec, gun, shipRadius) : null,
@@ -792,7 +792,7 @@ export function moduleReadout(
 
 /** How far a mount will fire at the enemy its doctrine wants, as its design reach is. */
 function fireRangeOf(spec: ModuleSpec, gun: GunStats, shipRadius: number): number {
-    const targeting = resolveTargeting(spec.targeting, defaultTargeting(spec.kind));
+    const targeting = resolveTargeting(spec.targeting, defaultTargeting(spec.kind, mountTraverse(spec)));
     return nominalReach(gun, shipRadius, targeting.preferredMass) * targeting.fireRange;
 }
 

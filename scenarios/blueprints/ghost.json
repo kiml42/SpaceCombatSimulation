@@ -1,5 +1,5 @@
 {
-  "formatVersion": 4,
+  "formatVersion": 5,
   "name": "Ghost",
   "category": "Star Wars",
   "notes": "A light freighter that fights whatever is nearest, whatever size it is: it takes no view on how big a target should be, and a great deal of view on how close. Guns first, then engines — it has neither the weight of fire nor the time to chew through a hull.",
@@ -68,7 +68,7 @@
         {
           "id": 16,
           "kind": "structure",
-          "x": -10,
+          "x": -12,
           "y": -3.35,
           "length": 3,
           "width": 2.8
@@ -135,7 +135,7 @@
           "kind": "structure",
           "x": 0,
           "y": 0,
-          "length": 13,
+          "length": 15,
           "width": 9.2
         }
       ]
@@ -162,13 +162,14 @@
     },
     {
       "id": 3,
-      "kind": "beamTurret",
+      "kind": "hullBeam",
       "x": 20,
       "y": 0,
       "angle": 0,
       "length": 4,
       "width": 4,
       "barrels": 1,
+      "traverse": 180,
       "targeting": {
         "structureWeight": 0
       }
@@ -188,34 +189,37 @@
     },
     {
       "id": 6,
-      "kind": "beamTurret",
-      "x": -0.5,
-      "y": 0,
-      "angle": 0,
+      "kind": "hullBeam",
+      "x": -15,
+      "y": 13,
+      "angle": 90,
       "length": 5,
       "width": 5,
       "barrels": 1,
+      "traverse": 180,
       "targeting": {
         "structureWeight": 0
       },
-      "notes": "Aesthetic for now: sat in the middle of the hull, it is boxed in on every side and its firing arc comes out empty, so it never trains on anything. It earns its keep once a turret can be masked by what it can shoot *over* rather than by what is beside it (ROADMAP.md §12)."
+      "notes": "Where the Ghost's dorsal gun would be, in the middle of the hull, it is boxed in on every side; so it stands out on one flank aft, where it can see."
     },
     {
       "id": 7,
       "use": "structure",
-      "x": -9.5,
+      "x": -10.5,
       "y": 0
     },
     {
       "id": 8,
-      "kind": "turret",
-      "x": -18,
+      "kind": "hullGun",
+      "x": -20,
       "y": 0,
       "angle": 180,
       "length": 4,
       "width": 3,
       "barrels": 2,
       "barrelCalibres": 66.667,
+      "bore": 0.4,
+      "traverse": 180,
       "targeting": {
         "structureWeight": 0
       }

@@ -105,7 +105,7 @@ export const MUTATION_FIELDS: readonly MutationField[] = [
         label: "tuning",
         step: 0.5,
         value: DEFAULT_BUILD_WEIGHTS.tuning,
-        title: "How far its settings drift each generation — reinforcement, sealing, fill, computing, robots per berth, traverse, turning gear — and how often a drain priority, a part's priority, or an engine used as a weapon is switched.",
+        title: "How far its settings drift each generation — reinforcement, sealing, fill, computing, robots per berth, traverse — and how often a drain priority, a part's priority, or an engine used as a weapon is switched.",
     },
     {
         name: "buildLoadout",
@@ -154,22 +154,6 @@ export const MUTATION_FIELDS: readonly MutationField[] = [
         step: 1,
         value: DEFAULT_KINDS.tank,
         title: "Odds that a new or refitted module is a fuel tank: reaction mass for the engines, beyond the little each core carries.",
-    },
-    {
-        name: "kindTurret",
-        group: "kinds",
-        label: "turrets",
-        step: 1,
-        value: DEFAULT_KINDS.turret,
-        title: "Odds that a new or refitted module is a gun turret: turns to aim, firing shells.",
-    },
-    {
-        name: "kindBeamTurret",
-        group: "kinds",
-        label: "beam turrets",
-        step: 1,
-        value: DEFAULT_KINDS.beamTurret,
-        title: "Odds that a new or refitted module is a beam turret: turns to aim, burning through what it holds on.",
     },
     {
         name: "kindHullGun",

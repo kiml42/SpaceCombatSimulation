@@ -16,7 +16,7 @@ import {
 import { mountLayers } from "../sim/shipAim.js";
 import { GunType } from "../sim/modules.js";
 import { DINKY, GUNSHIP, RAIL_GUNSHIP } from "../scenarios/blueprints.js";
-import { TURRET_CORVETTE } from "./fixtures.js";
+import { WIDE_CORVETTE } from "./fixtures.js";
 
 /** A thick hull beam fires a beam in each layer, each with half its power. */
 
@@ -44,7 +44,7 @@ function firstShot(thick: boolean): { layers: number; power: number }[] {
     const hits = new BeamHits();
     const grid = new SpatialGrid(64);
     const me = ships.spawn(world, { design, x: 0, y: 0, team: 0 });
-    const foe = ships.spawn(world, { design: compileBlueprint(TURRET_CORVETTE), x: 850, y: 0, team: 1, invulnerable: true });
+    const foe = ships.spawn(world, { design: compileBlueprint(WIDE_CORVETTE), x: 850, y: 0, team: 1, invulnerable: true });
     ships.pushOrder(me, foe, 750, 950, 10);
     for (let s = 0; s < 30 / DT; s++) {
         ships.command(DT, world);

@@ -1,5 +1,5 @@
 {
-  "formatVersion": 4,
+  "formatVersion": 5,
   "name": "Fractal",
   "category": "Stock",
   "notes": "A long-winged ship built from one repeated segment, to exercise repetition. Each wing is the same segment placed several times, so lengthening a wing is a single number rather than a copy-and-paste — and because the segment carries its own braking engine, a longer ship brakes harder as well as weighing more.",
@@ -17,14 +17,16 @@
         },
         {
           "id": 7,
-          "kind": "turret",
+          "kind": "hullGun",
           "x": 4.5,
           "y": 0,
           "angle": 0,
           "length": 5,
           "width": 4,
           "barrels": 1,
-          "barrelCalibres": 50
+          "barrelCalibres": 50,
+          "bore": 0.4,
+          "traverse": 180
         },
         {
           "id": 8,

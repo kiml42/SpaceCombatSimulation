@@ -299,13 +299,13 @@ describe("the evolution route in a browser", () => {
                 // faithful copy of the form and that reading one puts the form back where
                 // it was — including the founders, which live in a list rather than a box.
                 await set(page, "seed", "4242");
-                await set(page, "kindTurret", "0");
+                await set(page, "kindHullBeam", "0");
                 const saving = page.waitForEvent("download");
                 await press(page, "#exportConfig");
                 const written = await (await saving).path();
                 const file = JSON.parse(await readFile(written, "utf8")) as Record<string, unknown>;
                 expect(file["seed"]).toEqual(4242);
-                expect((file["kinds"] as Record<string, number>)["turret"]).toEqual(0);
+                expect((file["kinds"] as Record<string, number>)["hullBeam"]).toEqual(0);
                 // Whole, so the file can be fought headlessly or on another browser.
                 expect((file["founders"] as { name: string; modules: unknown[] }[]).map((ship) => ship.name)).toEqual(["Dinky"]);
                 expect((file["founders"] as { modules: unknown[] }[])[0]!.modules.length).toBeGreaterThan(0);

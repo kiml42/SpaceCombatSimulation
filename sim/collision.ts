@@ -1,8 +1,8 @@
 import type { Bodies } from "./bodies.js";
 import type { ShipDesign } from "./blueprint.js";
-import { BOTH_LAYERS, HULL_LAYER, moduleLayers, OWN_LAYERS, type HullDesigns } from "./hull.js";
+import { BOTH_LAYERS, moduleLayers, OWN_LAYERS, type HullDesigns } from "./hull.js";
 import { abs, ceil, cos, max, min, sin, sqrt } from "./math.js";
-import { domeRadius, isDomed, MOST_CORNERS, shapeOf } from "./shape.js";
+import { MOST_CORNERS, shapeOf } from "./shape.js";
 import { BEAM_STALK_WIDTH, isHullBeam, isHullMount, lensDiscRadius, mountGeometryOf, type ModuleSpec } from "./modules.js";
 
 /**
@@ -620,8 +620,6 @@ const blankBox = (): Box => ({
 const partsA: Parts = { boxes: [], first: new Int32Array(64) };
 const partsB: Parts = { boxes: [], first: new Int32Array(64) };
 /** A turret's dome on either hull of a pair, where they meet above the deck alone. */
-const domeA = blankBox();
-const domeB = blankBox();
 /** The bodies that have hulls this step, and what they are built from. */
 const solid: number[] = [];
 const solidDesigns: ShipDesign[] = [];
@@ -728,18 +726,6 @@ function overlap(a: Box, b: Box): number {
     axes[0] = bestX;
     axes[1] = bestY;
     return best;
-}
-
-/** A module's dome, into `out`: a circle at the centre of the box it stands on. */
-function domeOf(block: Box, spec: ModuleSpec, out: Box): Box {
-    out.x = block.x;
-    out.y = block.y;
-    out.radius = domeRadius(spec);
-    out.round = true;
-    out.count = 0;
-    out.halfLength = 0;
-    out.halfWidth = 0;
-    return out;
 }
 
 /**
@@ -961,15 +947,8 @@ export function findContacts(bodies: Bodies, hulls: HullDesigns, out: Contacts, 
             for (let mb = 0; mb < designB.modules.length; mb++) {
                 const shared = inA & moduleLayers(designB.modules[mb]!, layersB);
                 if (shared === 0) continue;
-                let blockA = boxesA[ma]!;
-                let blockB = boxesB[mb]!;
-                // Met above the deck alone, a turret is its dome rather than its block.
-                if ((shared & HULL_LAYER) === 0) {
-                    const specA = designA.modules[ma]!.spec;
-                    const specB = designB.modules[mb]!.spec;
-                    if (isDomed(specA.kind)) blockA = domeOf(blockA, specA, domeA);
-                    if (isDomed(specB.kind)) blockB = domeOf(blockB, specB, domeB);
-                }
+                const blockA = boxesA[ma]!;
+                const blockB = boxesB[mb]!;
                 // The block, then each part standing out of it.
                 const firstA = partsA.first[ma]!;
                 const firstB = partsB.first[mb]!;

@@ -117,7 +117,7 @@ const percent = (share: number): string => `${Math.round(share * 100)}%`;
 export function shipTutorial(
     doc: EditorDocument,
     envelope: Envelopes | null,
-    { inFleet = false, weapon = "turret", budget = null }: ShipTutorialOptions = {},
+    { inFleet = false, weapon = "hullGun", budget = null }: ShipTutorialOptions = {},
 ): TourStep[] {
     const modules = doc.view.modules;
     const design = doc.view.design;
@@ -193,7 +193,7 @@ export function shipTutorial(
         {
             id: "weapon",
             title: "Add a weapon",
-            body: <p>{weapon === "turret" ? "A turret" : `A ${KIND_NAMES[weapon].toLowerCase()}`} is a good start.</p>,
+            body: <p>A {KIND_NAMES[weapon].toLowerCase()} is a good start.</p>,
             targets: [`[data-add="${weapon}"]`],
             inside: BOX,
             // Placed where it fits, too: a weapon dropped on the hull is a problem.
@@ -288,7 +288,7 @@ function budgetSteps(budget: BudgetUsed): TourStep[] {
     ];
 }
 
-export function tutorialSuggests(step: TourStep | undefined, weapon: ShipModuleKind = "turret"): ShipModuleKind | null {
+export function tutorialSuggests(step: TourStep | undefined, weapon: ShipModuleKind = "hullGun"): ShipModuleKind | null {
     switch (step?.id) {
         case "core":
             return "core";

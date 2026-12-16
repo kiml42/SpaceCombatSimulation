@@ -48,8 +48,8 @@ describe("a pad's ways in", () => {
     });
 
     it("leave out a way something in the fighters’ layer stands in", () => {
-        // A turret off the bow, held off on nothing, which a draft allows.
-        const design = compileDraft(carrier({ kind: "turret", x: 30, y: 0, length: 4, width: 4 }));
+        // A thick block off the bow, held off on nothing, which a draft allows.
+        const design = compileDraft(carrier({ kind: "structure", x: 30, y: 0, length: 4, width: 4, thick: true }));
         const ways = eighths(approachesOf(design, PAD));
         expect(ways).not.toContain(0);
         expect(ways).toContain(2);
@@ -57,12 +57,12 @@ describe("a pad's ways in", () => {
     });
 
     it("are the one longest run when none is clear", () => {
-        // Turrets all round.
+        // Thick blocks all round.
         const ring: ModuleSpec[] = [
-            { kind: "turret", x: 30, y: 0, length: 4, width: 4 },
-            { kind: "turret", x: -30, y: 0, length: 4, width: 40 },
-            { kind: "turret", x: 13, y: 20, length: 40, width: 4 },
-            { kind: "turret", x: 13, y: -20, length: 40, width: 4 },
+            { kind: "structure", x: 30, y: 0, length: 4, width: 4, thick: true },
+            { kind: "structure", x: -30, y: 0, length: 4, width: 40, thick: true },
+            { kind: "structure", x: 13, y: 20, length: 40, width: 4, thick: true },
+            { kind: "structure", x: 13, y: -20, length: 40, width: 4, thick: true },
         ];
         const design = compileDraft(carrier(...ring));
         const ways = approachesOf(design, PAD);

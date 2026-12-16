@@ -65,11 +65,11 @@ describe("placing an assembly", () => {
     it("carries the module’s own values into every copy", () => {
         const bp = ship({
             assemblies: {
-                gun: { modules: [{ kind: "turret", x: 0, y: 4, length: 8, width: 6, barrels: 4, notes: "why" }] },
+                gun: { modules: [{ kind: "hullGun", x: 0, y: 4, length: 8, width: 6, barrels: 4, notes: "why" }] },
             },
             modules: [hull, { use: "gun", x: 0, y: 3 }, { use: "gun", x: 0, y: -3, mirror: true }],
         });
-        const copies = expandBlueprint(bp).filter((m) => m.kind === "turret");
+        const copies = expandBlueprint(bp).filter((m) => m.kind === "hullGun");
         expect(copies).toHaveLength(2);
         for (const copy of copies) {
             expect(copy.barrels).toBe(4);

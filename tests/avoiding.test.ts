@@ -50,13 +50,13 @@ describe("what a ship is avoiding", () => {
     });
 
     it("rings a hull's raised parts by a circle of their own, off its middle where they are", () => {
-        // A long hull with one turret at its bow: the circle is round the turret, not the hull.
+        // A long hull with one thick block at its bow: the circle is round the block, not the hull.
         const design = compileBlueprint({
-            name: "Bow turret",
+            name: "Bow block",
             modules: [
                 { kind: "core", x: 0, y: 0, length: 6, width: 6 },
                 { kind: "structure", x: 30, y: 0, length: 54, width: 6 },
-                { kind: "turret", x: 59, y: 0, length: 4, width: 4 },
+                { kind: "structure", x: 59, y: 0, length: 4, width: 4, thick: true },
             ],
         });
         expect(design.raisedRadius).toBeGreaterThan(0);

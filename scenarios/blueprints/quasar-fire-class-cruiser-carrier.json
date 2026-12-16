@@ -1,5 +1,5 @@
 {
-  "formatVersion": 4,
+  "formatVersion": 5,
   "name": "Quasar Fire-class cruiser-carrier",
   "category": "Star Wars",
   "doctrine": {
@@ -11,7 +11,7 @@
   },
   "hangar": {
     "X Wing": {
-      "formatVersion": 4,
+      "formatVersion": 5,
       "name": "X Wing",
       "category": "Star Wars",
       "notes": "A fighter. It goes after other fighters, and shoots at what makes one dangerous rather than at what holds it together: a laser this light does nothing useful to a capital's plating, but it can strip the guns and engines off anything its own size — and off a capital, once its own size has run out. It goes in fast and close, since a fighter that stands off from a capital is only a slower target.",
@@ -445,13 +445,14 @@
         },
         {
           "id": 23,
-          "kind": "beamTurret",
-          "x": -13,
-          "y": 177.55,
-          "angle": 0,
+          "kind": "hullBeam",
+          "x": 9.5,
+          "y": 195.05,
+          "angle": 90,
           "length": 10,
           "width": 25,
           "barrels": 1,
+          "traverse": 180,
           "targeting": {
             "focusWeight": 0,
             "armedWeight": 150,
@@ -462,7 +463,7 @@
         {
           "id": 24,
           "kind": "engine",
-          "x": -22.999829858,
+          "x": -12.999829858,
           "y": 171.550130876,
           "angle": 89.998500252,
           "length": 13,

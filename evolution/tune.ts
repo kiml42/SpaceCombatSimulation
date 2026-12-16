@@ -2,6 +2,7 @@ import { isInstance, type Placement } from "../sim/blueprint.js";
 import { DEFAULT_DOCTRINE, defaultTargeting } from "../sim/doctrine.js";
 import { math, parseFleet, serialiseFleet, type Budget, type Fleet, type Yard } from "../sim/index.js";
 import {
+    mountTraverse,
     DEFAULT_BURST_SPEED,
     DEFAULT_FRAGMENTS,
     DEFAULT_FUSE,
@@ -253,7 +254,7 @@ function moduleTuning(spec: ModuleSpec): Record<string, number> {
     const out: Record<string, number> =
         isWeaponMount(spec.kind) || spec.kind === "warhead"
             ? {
-                  ...(defaultTargeting(spec.kind) as unknown as Record<string, number>),
+                  ...(defaultTargeting(spec.kind, mountTraverse(spec)) as unknown as Record<string, number>),
                   ...(spec.targeting as Record<string, number> | undefined),
               }
             : {};

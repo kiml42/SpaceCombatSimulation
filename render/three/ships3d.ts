@@ -22,10 +22,8 @@ import {
 import {
     SCAR_VIEW_STRIDE,
     DECK_HEIGHT,
-    domeRadius,
     engineGeometry,
     HULL_LAYER,
-    isDomed,
     isMagnetic,
     originOf,
     WEAPONS_LAYER,
@@ -65,8 +63,8 @@ import { triangulate } from "./threeCanvas.js";
  * Ships as solid models, made from their modules: each module's fills, as the
  * 2D view draws them, stood up into prisms as deep as the module is, so seen
  * from straight above a ship looks as it does in 2D. Engines' bells become
- * cones, tanks cylinders, and turrets' domes hemispheres with their barrels
- * as cylinders, turned each frame. Lit by the battle's light, with shadows,
+ * cones, tanks cylinders, and weapons' barrels as cylinders, turned each
+ * frame. Lit by the battle's light, with shadows,
  * and by the brightest of the dynamic lights.
  */
 
@@ -520,10 +518,9 @@ export function moduleDepth(design: ShipDesign, i: number): number {
     return Math.min(stats, THIN);
 }
 
-/** Whether module `i` stands through both layers. A turret's is hull, and a fighter's flies in the weapons layer alone. */
+/** Whether module `i` stands through both layers. A fighter's flies in the weapons layer alone. */
 function isThick(design: ShipDesign, i: number): boolean {
-    const m = design.modules[i]!;
-    return m.weaponsLayer && !isDomed(m.spec.kind) && !isFighterModule(design, i);
+    return design.modules[i]!.weaponsLayer && !isFighterModule(design, i);
 }
 
 /** How high module `i`'s middle is in its ship's frame: in its layer, or a fighter's piece parked aboard sitting on the deck. */
@@ -706,14 +703,6 @@ function build(ship: ShipView): { model: BufferGeometry; worn: Map<number, Buffe
                 else b.prism(fill.points, -half - k * STACK, half + k * STACK, shade(rgbOf(fill.colour)));
             });
             if (only < 0 && spec.kind === "warhead") warheadRods(b, m, half, shade(rgbOf(BARREL)));
-            if (only < 0 && isDomed(spec.kind)) {
-                // Raised on a pedestal where it is too low to bring its barrels up to where they fire from.
-                const r = domeRadius(spec);
-                const rgb = shade(rgbOf(colours.highlight ?? colours.pivot));
-                const base = Math.max(half, firingHeight(design, i) - moduleMiddle(design, i) - r * BARREL_ON_DOME);
-                if (base > half + 1e-6) b.prism(disc(r * PEDESTAL), half, base, rgb);
-                b.dome(0, 0, base, r, rgb);
-            }
         };
         emit(base);
         const level = spec.kind === "rock" || spec.kind === "kernel" ? 0 : wearLevel(integrity);
@@ -811,12 +800,6 @@ function wearUv(t: Affine): (x: number, y: number, z: number, nx: number, ny: nu
     };
 }
 
-/** How far up a turret's dome its barrels are, in its radii. */
-const BARREL_ON_DOME = 0.55;
-/** How wide a turret's pedestal is, in its dome's radii. */
-const PEDESTAL = 0.6;
-
-/** A circle `r` across round the module's middle, as corners. */
 /** How many bars carry each magnetic nozzle's ring, set round its jet in an X. */
 const RING_RODS = 4;
 
@@ -858,12 +841,6 @@ function magneticNozzles(
     }
 }
 
-function disc(r: number): number[] {
-    const out: number[] = [];
-    for (let k = 0; k < ROUND; k++) out.push(Math.cos((k / ROUND) * 2 * Math.PI) * r, Math.sin((k / ROUND) * 2 * Math.PI) * r);
-    return out;
-}
-
 const halfDepths = new WeakMap<ShipDesign, number>();
 /** Half the depth of the deepest module of a fighter: how far its middle stands above what it sits on. */
 function halfDepthOf(design: ShipDesign): number {
@@ -901,12 +878,11 @@ export function moduleTop(ship: ShipView, i: number): number {
 
 /**
  * How high a gun on module `i` fires from, in its ship's frame: in the layer
- * its rounds fly in; a fighter's, and a turret's, the weapons layer's.
+ * its rounds fly in; a fighter's, the weapons layer's.
  */
 function firingHeight(design: ShipDesign, i: number): number {
     if (design.fighter) return 0;
     if (isFighterModule(design, i)) return moduleMiddle(design, i);
-    if (isDomed(design.modules[i]!.spec.kind)) return FIGHTER_HEIGHT;
     return moduleMiddle(design, i);
 }
 
@@ -1124,7 +1100,7 @@ export class Ships3D {
                     kept.group.add(kept.marks);
                 }
             }
-            // Barrels, turned each frame: on top of a turret's dome, along a hull mount's middle.
+            // Barrels, turned each frame, along a hull mount's middle.
             for (let t = 0; t < design.turrets.length; t++) {
                 const module = design.turrets[t]!.module;
                 if (ship.drawn?.[module] === false) continue;

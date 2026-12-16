@@ -1,13 +1,4 @@
-import {
-    ATTACHMENT_TOLERANCE,
-    insideOutline,
-    isDomed,
-    isHullMount,
-    originOf,
-    shapeOf,
-    type ModuleSpec,
-    type ShipDesign,
-} from "../sim/index.js";
+import { ATTACHMENT_TOLERANCE, insideOutline, isHullMount, originOf, shapeOf, type ModuleSpec, type ShipDesign } from "../sim/index.js";
 import { engineLayout } from "./engineLayout.js";
 import { hullBlockPolygon } from "./hullMountShape.js";
 import { CLAW_JAW_SHARE } from "./moduleFills.js";
@@ -124,10 +115,9 @@ function solidsOf(spec: ModuleSpec): number[][] {
     ];
 }
 
-/** How high a module stands: the hull, or above it. A turret's block is hull. */
+/** How high a module stands: the hull, or above it. */
 function height(design: ShipDesign, m: number): number {
-    const module = design.modules[m]!;
-    return module.weaponsLayer && !isDomed(module.spec.kind) ? 1 : 0;
+    return design.modules[m]!.weaponsLayer ? 1 : 0;
 }
 
 /**

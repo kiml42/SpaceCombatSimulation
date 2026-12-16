@@ -14,7 +14,7 @@ const FORT = compileBlueprint({
     name: "Fort",
     modules: [
         { kind: "core", x: 0, y: 0, length: 6, width: 6 },
-        { kind: "turret", x: 5, y: 0, length: 4, width: 4, barrels: 1 },
+        { kind: "hullGun", x: 5, y: 0, length: 4, width: 4, barrels: 1, traverse: Math.PI },
     ],
 } satisfies Blueprint);
 /** Holding no sideways speed, so it runs straight rather than evading as it goes. */

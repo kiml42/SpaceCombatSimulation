@@ -19,10 +19,10 @@ import {
     type ShipDesign,
     Unarmed,
 } from "../sim/index.js";
-import { TURRET_CORVETTE } from "./fixtures.js";
+import { WIDE_CORVETTE } from "./fixtures.js";
 
 const DT = 1 / 60;
-const corvette = compileBlueprint(TURRET_CORVETTE);
+const corvette = compileBlueprint(WIDE_CORVETTE);
 
 /** Every core in a blueprint, wherever it is written, set out with nothing in it. */
 function emptied(blueprint: Blueprint): Blueprint {
@@ -140,7 +140,7 @@ describe("a ship out of metal", () => {
 
 describe("a gun firing", () => {
     it("fires only the rounds the budget loaded it with, with nothing in its holds", () => {
-        const empty = compileBlueprint(emptied(TURRET_CORVETTE));
+        const empty = compileBlueprint(emptied(WIDE_CORVETTE));
         const s = firing(empty, 20);
         expect(s.rounds).toBeGreaterThan(0);
         expect(s.rounds).toBeLessThanOrEqual(empty.turrets.length);
@@ -197,10 +197,10 @@ describe("a gun firing", () => {
             if (v === null || typeof v !== "object") return v;
             const out: Record<string, unknown> = {};
             for (const [k, x] of Object.entries(v)) out[k] = secondary(x);
-            if (out["kind"] === "turret" || out["kind"] === "hullGun") out["main"] = false;
+            if (out["kind"] === "hullGun") out["main"] = false;
             return out;
         };
-        const design = compileBlueprint(secondary(TURRET_CORVETTE) as Blueprint);
+        const design = compileBlueprint(secondary(WIDE_CORVETTE) as Blueprint);
         expect(design.turrets.some((t) => t.main)).toBe(false);
         const s = firing(design, 0);
         expect(s.ships.isDisarmed(s.mine)).toBe(true);
@@ -208,7 +208,8 @@ describe("a gun firing", () => {
     });
 
     it("claims a round's fuel as its reload begins, so it finishes the reload with the tanks then drained", () => {
-        const s = firing(corvette, 20);
+        // Early in a reload, past the round fired on the twentieth second.
+        const s = firing(corvette, 21);
         const t = corvette.turrets.findIndex((_, k) => s.ships.isReloading(s.mine, k) && s.ships.loadOf(s.mine, k) < 0.5);
         expect(t).toBeGreaterThanOrEqual(0);
         s.ships.fuel.drain(s.body, corvette.cores[0]!, s.ships.fuel.left(s.body));

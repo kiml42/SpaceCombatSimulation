@@ -52,7 +52,7 @@ interface Phrase {
 /** Up to this many drifted numbers of a design are each said; more are counted. */
 const NAMED_DRIFTS = 3;
 
-/** One number changed on a module: `barrels 2 → 3`, `30% turning gear → 40%`, `proximityWeight 1 → 2`. */
+/** One number changed on a module: `barrels 2 → 3`, `traverse 90 → 120`, `proximityWeight 1 → 2`. */
 function numberChange(owner: string, rest: string): Phrase | null {
     const arrow = rest.indexOf(" → ");
     if (arrow < 0) return null;

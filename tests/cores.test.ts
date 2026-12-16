@@ -107,7 +107,7 @@ describe("a ship with its core shot out", () => {
         modules: [
             core(0, 0, 4, 4),
             structure(4, 0, 4, 4),
-            { kind: "turret", x: 8, y: 0, length: 4, width: 4, barrels: 1 },
+            { kind: "hullGun", x: 8, y: 0, length: 4, width: 4, barrels: 1, traverse: Math.PI / 2 },
             { kind: "engine", x: -3, y: 0, angle: Math.PI, length: 2, width: 4 },
         ],
     });

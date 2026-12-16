@@ -177,9 +177,7 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
        metres across, shading ships' hulls beside it; thick rock twice as high, shading the thin; and a
        kernel a step higher again, shading its rock (on thin rock a little short, to spare a layer).
        Each shadow is as long as the caster stands above what it falls on. A pad's landing square is part of the
-       pad's fill, so shadows fall on it. A capital ship's turrets' barrels stand on their domes as high as a
-       thick module (a hull mount's are at the deck and cast nothing), their shadows (lines from `render/barrels.ts`, which the barrels are drawn from too) on the
-       thin hull with the thick modules'. Still to do: rock shading a fighter flying close by, which needs
+       pad's fill, so shadows fall on it. A capital ship's barrels are at the deck and cast nothing. Still to do: rock shading a fighter flying close by, which needs
        a shadow layer over the fighters, above everything the adapter draws.
        **Each scene sets its own light**, from a palette in `scenarios/lights.ts` spanning the directions,
        tints and ambients from black shadows to soft, and **each skirmish round draws one from its seed**
@@ -241,7 +239,7 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
           carrier carry about as many stripes as each other; they will not line up across docked or welded
           ships.
         - **Parts that take the highlight on their own**, by fixed rule: a band across each engine block
-          near the bell; turret domes, in place of today's trim; and pads' and ports' markings. Everything
+          near the bell; and pads' and ports' markings. Everything
           else, cores included, takes only the pattern on the base.
         - Drawn by a shader from each fragment's place in the design, so a module's geometry stays shared
           however the pattern falls on it.
@@ -287,7 +285,7 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
                per spec, where a side has a pattern); fighters, drawn through the adapter, take it by
                `createPattern`, which `render/pixiCanvas.ts` now has. A livery's
                highlight is a `Palette`'s `highlight`, which side colours lack: it bands each engine
-               block a band's width in from its bells, fills turret domes, hull guns' mantlets and beam
+               block a band's width in from its bells, fills hull guns' mantlets and beam
                lenses' discs in place of the pivot tone, and marks pads' landing squares and ports'
                collars. The pattern falls on every part in the hull's three tones, thick modules and
                cores included, in the highlight itself, untinted; engines and hull mounts take none, so
@@ -305,10 +303,10 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
                skirmish saved unpainted stays so, its answers drifting nothing. Distances here are
                "redmean" RGB, arithmetic and a square root, so a run's file is the same on every engine.
     4. **Part art, first pass:** bevels on the hull's outside edges, and on the thick parts' edges, lit by
-       the battle's light, and engine bells, barrels and turret domes shaded as rounded. Richer procedural
+       the battle's light, and engine bells and barrels shaded as rounded. Richer procedural
        parts come later.
        - **Rounded parts — built.** Engine bells and every mount's barrels are shaded as cylinders across
-         them, and a turret's dome as a flattened hemisphere on a short cylinder, each by one image laid over
+         them, each by one image laid over
          the part (`render/shading.ts`): black where it turns from the light, white where it turns to it,
          clear where it faces up as the deck does, so it shades whatever colour the part is. Made once per
          angle of the light across the part, rounded to a twelfth, and kept. Drawn in WebGL only, as the
@@ -317,8 +315,7 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
          retired, hull mounts' barrels, their shading and their mantlets belong in the hull layer under their
          module's fill, so the block covers a barrel's root however far it trains, and neither the clip nor
          `throughBox` in `render/canvas2d.ts` is needed.
-         Docking ports are shaded as rounded across, block and collar. The dome's shadow is still the cylinder's; a softer edge to it
-         waits on soft shadows.
+         Docking ports are shaded as rounded across, block and collar.
        - **Bevels — built** (`render/bevels.ts`, drawn by `render/hullLayer.ts`): a strip inside each
          bevelled edge, as wide on every module of a ship as `BEVEL_OF_RADIUS` (1.75%) of its radius as built
          (0.3 m on a Corvette) and at most a quarter of how far the module reaches in from that edge, so a thin plate's short ends
@@ -560,8 +557,8 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
                than it could take itself (`CRUSH_PASS`), and what it cannot pass on crumples it, as far
                as shattering it: the front gives way and spares what is behind. The Crash scene (a Star
                Destroyer into a major asteroid at 20 m/s) shows it: the first contact shatters the two
-               bow triangles and slows it, and it drives on through the engine and then the structure
-               and first turret behind, slower each time, until it comes to rest against the rock, the
+               bow triangles and slows it, and it drives on through the modules behind,
+               slower each time, until it comes to rest against the rock, the
                hull 450 m back untouched. The bow is very light beside the ship, so crumpling it hardly
                slows it: what stops it is the rock, layer by layer.
                DESIGN.md §4 is amended. The Rival Mines, Super Swarm, Torpedoes and Line Ahead goldens
@@ -573,7 +570,7 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
         1. **Leaks in shadow — built** (`render/blocks.ts`). Vapour hangs above the deck, so a thick
            module's shadow darkens it where it passes through, and the hull layer's shadows, drawn
            underneath, cannot reach it. Each puff asks whether anything its own ship has standing a thick
-           module's height (thick modules and turrets' domes, not fighters) lies between it and the light
+           module's height (thick modules, not fighters) lies between it and the light
            within a shadow's length, the same region the hull layer sweeps, tested against each module's box
            first; where it does, the puff is drawn at the light's ambient share, as the hull in shadow is. The
            vapour is taken to be at deck height, and a puff is in shadow or not, by its middle. Being at deck
@@ -618,7 +615,7 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
               in the world through that frame's camera, so a panning view does not move the light; a frame
               late, which a light lasting a few frames hides.
             - **Heights — built.** Each light stands above the deck: its layer's height (nothing on a
-              capital ship's hull, a turret's, `THICK_SHADOW_M`, for its guns, beams and a shell
+              capital ship's hull, a thick module's, `THICK_SHADOW_M`, for its guns, beams and a shell
               bursting in open space, a flying fighter's, `FIGHTER_SHADOW_M`, for what it gives off,
               and a parked one's lower), and then two-fifths of its glow's radius (`LIGHT_RISE`), the
               flame or flash inside the halo its glow is. What it lights faces up, so it lights a surface by
@@ -640,8 +637,8 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
         3. **What is left** — shadows from dynamic lights (#834) and decals placed in the editor
            (#835) — is in #659's sub-issues. Lights shading bevels and rounded parts (#833) are built
            (`render/litBevels.ts`, `render/litRounded.ts`): the light buffer is drawn a second time as
-           which way across the surface the light comes from, and a bevel, or a point on a bell, barrel
-           or dome, facing it gains, in its colour. Fighters are now tinted by the battle's light, as
+           which way across the surface the light comes from, and a bevel, or a point on a bell or barrel
+           facing it gains, in its colour. Fighters are now tinted by the battle's light, as
            the hull is, and their barrels cast shadows.
 
 ### Not started — in order

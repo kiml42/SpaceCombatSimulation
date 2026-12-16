@@ -1,12 +1,12 @@
-import { isDomed, insideOutline, domeRadius, type ModuleSpec, type ShipDesign, type ShipView } from "../sim/index.js";
+import { insideOutline, type ModuleSpec, type ShipDesign, type ShipView } from "../sim/index.js";
 import { drawnMounts, type Mounts } from "./bevels.js";
 import { THICK_SHADOW_M, type Light } from "./light.js";
 import { isFighterModule, moduleFills, type Fill } from "./moduleFills.js";
 import { shipColours } from "./teams.js";
 
 /**
- * What stands above a ship's deck, as shapes: the thick modules and turrets'
- * domes whose shadows fall on its thin hull, and on whatever hangs over it, as
+ * What stands above a ship's deck, as shapes: the thick modules whose shadows
+ * fall on its thin hull, and on whatever hangs over it, as
  * leaking vapour does. DOM-free, so it is unit-tested.
  */
 
@@ -29,26 +29,6 @@ export function footprintOf(spec: ModuleSpec, mounts: Mounts): readonly (readonl
     return mounts.polygons.length === 0 ? shapesOf(spec) : [...shapesOf(spec), ...mounts.polygons];
 }
 
-const domes = new Map<number, number[]>();
-/** Corners round a turret's dome, many enough that its shadow's edge reads as round. */
-const DOME_SHADOW_CORNERS = 24;
-
-/** A turret's dome as a polygon in its module's frame, for the shadow it casts. */
-export function domeOutline(spec: ModuleSpec): number[] {
-    const radius = domeRadius(spec);
-    let made = domes.get(radius);
-    if (made === undefined) {
-        const corners: number[] = [];
-        for (let k = 0; k < DOME_SHADOW_CORNERS; k++) {
-            const a = (k * 2 * Math.PI) / DOME_SHADOW_CORNERS;
-            corners.push(radius * Math.cos(a), radius * Math.sin(a));
-        }
-        made = corners;
-        domes.set(radius, made);
-    }
-    return made;
-}
-
 /** A module standing a thick module's height above the deck: its shapes in its ship's frame, and the box round them. */
 interface Standing {
     module: number;
@@ -61,7 +41,7 @@ interface Standing {
 
 const standing = new WeakMap<ShipDesign, Standing[]>();
 
-/** What of `design` stands a thick module's height, in its frame: its thick modules and its turrets' domes, not its fighters. */
+/** What of `design` stands a thick module's height, in its frame: its thick modules, not its fighters. */
 function standingOf(design: ShipDesign): Standing[] {
     let all = standing.get(design);
     if (all !== undefined) return all;
@@ -70,11 +50,10 @@ function standingOf(design: ShipDesign): Standing[] {
         const m = design.modules[i]!;
         const kind = m.spec.kind;
         if (kind === "rock" || kind === "kernel" || isFighterModule(design, i)) continue;
-        const domed = isDomed(kind);
-        if (!m.weaponsLayer && !domed) continue;
+        if (!m.weaponsLayer) continue;
         const c = Math.cos(m.angle);
         const s = Math.sin(m.angle);
-        const local = domed ? [domeOutline(m.spec)] : footprintOf(m.spec, drawnMounts(design, i));
+        const local = footprintOf(m.spec, drawnMounts(design, i));
         const block: Standing = { module: i, polygons: [], x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
         for (const corners of local) {
             const placed: number[] = [];

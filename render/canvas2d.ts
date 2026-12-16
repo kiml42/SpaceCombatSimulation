@@ -65,7 +65,7 @@ import {
     MIN_BEVEL_LIT,
     MIN_BEVEL_PX,
 } from "./bevels.js";
-import { cylinderShade, domeShade, lightSlope, sphereShade } from "./shading.js";
+import { cylinderShade, lightSlope, sphereShade } from "./shading.js";
 import { engineLayout } from "./engineLayout.js";
 import { gridStep, type Camera } from "./camera.js";
 import {
@@ -110,7 +110,7 @@ import {
 import { fighterColours, markerOf, NEUTRAL, shipColours, teamLivery, teamName } from "./teams.js";
 import { RESOURCE_COLOURS } from "./resources.js";
 import { patternColour, patternTile, patternTransform, tileKey } from "./livery.js";
-import { SOOT, SOOT_ALPHA, turretWearLie, turretWearTransform, wearLevel, wearSeed, wearShows, wearTile, wearTransform } from "./wear.js";
+import { SOOT, SOOT_ALPHA, wearLevel, wearSeed, wearTile, wearTransform } from "./wear.js";
 
 export { teamColour } from "./teams.js";
 import { beamAlpha, BEAM_GLOW_ALPHA, flooredFade, legibleWidth, plumeAlpha, tracerAlpha } from "./strokes.js";
@@ -819,12 +819,12 @@ function drawShip(
         const gun = design.turrets[t]!.gun;
         const count = gun.barrelCount;
         const spacing = gun.barrelSpacing;
-        const hull = isHullMount(spec.kind) ? hullMountGeometry(spec) : null;
+        const hull = hullMountGeometry(spec);
         const beamLenses = spec.kind === "hullBeam";
         // A solid model has its own turret and barrels: what is left is what it does not model.
         if (solid) {
             if (spec.kind === "plasmaLance") drawSparks(ctx, ship, t, design.modules[module]!);
-            if (beamLenses && hull !== null) {
+            if (beamLenses) {
                 fx?.on(fx.barrelLift(ship, t) - ON_TOP);
                 if (light !== undefined) inLight(ctx, light);
                 ctx.fillStyle = colours.highlight ?? colours.pivot;
@@ -845,28 +845,12 @@ function drawShip(
 
         // What it is made of is seen in the battle's light; what it says, its arcs and its load, is not.
         if (light !== undefined) inLight(ctx, light);
-        // The rotating part itself. A turret's is a disc at the mount, sized to the
-        // module it sits in so a heavy mount looks heavy. Each of a hull beam's
+        // The rotating part itself. Each of a hull beam's
         // lenses has a mount of its own on a stalk out of the face. A hull gun's
         // mantlet goes on after its barrels, below. A livery picks every one out in its highlight.
         const mountColour = colours.highlight ?? colours.pivot;
         ctx.fillStyle = mountColour;
-        if (hull === null) {
-            // A disc looks the same however it is turned, and its light comes from the world: kept, and only moved.
-            ctx.save();
-            ctx.translate(mx, my);
-            keep(ctx, `turret ${mountColour} ${face} ${light === undefined ? "" : idOf(light)}`, () => {
-                ctx.fillStyle = mountColour;
-                ctx.beginPath();
-                ctx.arc(0, 0, face * 0.5, 0, TAU);
-                ctx.fill();
-                if (light !== undefined) shadeDome(ctx, 0, 0, face * 0.5, light);
-            });
-            // Drawn over the hull's lit fill, so taking all its light: outside the picture, which is kept.
-            rounded?.dome(ctx.getTransform(), 0, 0, face * 0.5, rgba(mountColour), 0, turretLevel(ship));
-            if (wearShows(design.radius, metresToPx)) wearDome(ctx, ship, module, bearing, face * 0.5);
-            ctx.restore();
-        } else if (beamLenses) {
+        if (beamLenses) {
             lensMounts(ctx, hull, count, spacing, mx, my, rest);
         } else if (hull.platform > 0) {
             // A platform's turret: a dome its barrels sit on, on the platform's disc.
@@ -884,7 +868,7 @@ function drawShip(
         // are opaque, so a bar drawn twice looks like a bar.
         // A rail gun's rails lie on top of its block, and a platform's barrels stand
         // over it on their turret, so nothing of them is hidden.
-        const hidden = hull !== null && !beamLenses && spec.kind !== "railGun" && hull.platform === 0;
+        const hidden = !beamLenses && spec.kind !== "railGun" && hull.platform === 0;
         // The mantlet drawn over the barrels' roots, below, and each barrel's collar out of it.
         const pivot = hidden ? { x: mx, y: my, radius: min(spec.width * 0.5, ((count - 1) / 2) * spacing + hull.outletWidth) } : null;
         if (hidden) {
@@ -2338,36 +2322,6 @@ const SOOT_FILL = `${SOOT}${Math.round(SOOT_ALPHA * 255)
     .toString(16)
     .padStart(2, "0")}`;
 
-/**
- * A turret's dome worn as its module is, and sooted if it is destroyed: in
- * its own turned frame, at the pivot, so the wear turns with it.
- */
-function wearDome(ctx: CanvasRenderingContext2D, ship: ShipView, module: number, bearing: number, radius: number): void {
-    const design = ship.currentStructure;
-    const integrity = ship.integrity?.[module] ?? 1;
-    const level = wearLevel(integrity);
-    if (level === 0) return;
-    const tile = wearTile(level);
-    if (tile === null) return;
-    const burnt = integrity <= 0;
-    const built = originOf(design, module).design.radius;
-    const lie = turretWearLie(design, module, wearSeed(ship));
-    ctx.rotate(bearing);
-    keep(ctx, `dome wear ${radius} ${built} ${level} ${burnt} ${lie}`, () => {
-        ctx.beginPath();
-        ctx.arc(0, 0, radius, 0, TAU);
-        if (burnt) {
-            ctx.fillStyle = SOOT_FILL;
-            ctx.fill();
-        }
-        const pattern = ctx.createPattern(tile as HTMLCanvasElement, "repeat");
-        if (pattern === null) return;
-        pattern.setTransform(turretWearTransform(built, lie));
-        ctx.fillStyle = pattern;
-        ctx.fill();
-    });
-}
-
 /** Wear `level` laid on module `i` (`render/wear.ts`), or null for none. */
 function wearPattern(ctx: CanvasRenderingContext2D, design: ShipDesign, i: number, level: number, seed: number): CanvasPattern | null {
     const tile = level > 0 ? wearTile(level) : null;
@@ -2479,18 +2433,6 @@ function drawCollars(
 /** Where a turret is lit by the dynamic lights: halfway up a capital ship's hull, as its flames are thick; a fighter's nearest its height. */
 function turretLevel(ship: ShipView): Level {
     return ship.currentStructure.fighter ? "thick" : "middle";
-}
-
-/** A turret's dome shaded as rounded, at `x`, `y` in the world. */
-function shadeDome(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, light: Light): void {
-    const { across, up } = lightSlope(light);
-    const image = domeShade(across, up);
-    if (image === null) return;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(light.from);
-    ctx.drawImage(image, -radius, -radius, 2 * radius, 2 * radius);
-    ctx.restore();
 }
 
 /**

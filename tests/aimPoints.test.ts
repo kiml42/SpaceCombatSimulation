@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { compileBlueprint, DEFAULT_DOCTRINE, isWeaponMount, math, Ships, World, type ShipDesign, type Targeting } from "../sim/index.js";
 import { CORVETTE } from "../scenarios/blueprints.js";
 import { aspectAlong } from "../sim/blueprint.js";
-import { TURRET_GUNSHIP } from "./fixtures.js";
+import { WIDE_GUNSHIP } from "./fixtures.js";
 
 /**
  * Which part of a ship to shoot at.
@@ -16,7 +16,7 @@ import { TURRET_GUNSHIP } from "./fixtures.js";
  */
 
 const DT = 1 / 60;
-const gunship = compileBlueprint(TURRET_GUNSHIP);
+const gunship = compileBlueprint(WIDE_GUNSHIP);
 
 /**
  * The corvette with one opinion on its gun, since where a shot lands is the
@@ -101,7 +101,7 @@ function aim(design: ShipDesign, seconds = 20): Aim {
         let bearing = 0;
         for (const module of gunship.modules) {
             const kind = module.spec.kind;
-            const isGun = kind === "turret" || kind === "beamTurret";
+            const isGun = isWeaponMount(kind);
             const wantedHere = wanted === "engine" ? kind === "engine" : wanted === "core" ? kind === "core" : isGun;
             if (!wantedHere) continue;
             const x = bodies.x[b]! + module.x * Math.cos(angle) - module.y * Math.sin(angle);
@@ -124,9 +124,9 @@ function aim(design: ShipDesign, seconds = 20): Aim {
         toCentre: sight,
         toMiddle: bearingTo(bodies.x[b]! - Math.sin(sight) * across, bodies.y[b]! + Math.cos(sight) * across),
         toNearestEngine: nearestOf("engine").bearing,
-        toNearestGun: nearestOf("turret").bearing,
+        toNearestGun: nearestOf("gun").bearing,
         toCore: nearestOf("core").bearing,
-        rangeOf: (kind) => nearestOf(kind === "gun" ? "turret" : kind).range,
+        rangeOf: (kind) => nearestOf(kind).range,
         ships,
         world,
         mark,
@@ -142,7 +142,7 @@ describe("where a gun aims on a ship", () => {
         // cannot shoot has stopped being a threat: worth the same, because a core
         // is worth more only if you can reach it, and the tie-break — whatever is
         // nearest the gun — is what stops a ship drilling the length of a hull to
-        // reach a core when there is a turret on the skin in front of it. After
+        // reach a core when there is a gun on the skin in front of it. After
         // those, one that cannot move has stopped being a problem — and plating
         // is worth nothing at all, since cutting it stops a ship doing nothing.
         const parts = DEFAULT_DOCTRINE.targeting;
@@ -153,7 +153,8 @@ describe("where a gun aims on a ship", () => {
 
         // And it trains on whichever of the two is nearer to it, which on this
         // capital is a mount on the skin rather than the core well inside it.
-        const a = aim(armed());
+        // Neighbours left out, as they decide between parts of equal weight too.
+        const a = aim(armed({ clusterWeight: 0 }));
         expect(a.rangeOf("gun")).toBeLessThan(a.rangeOf("core"));
         expect(off(a.bearing, a.toNearestGun)).toBeLessThan(0.01);
     });

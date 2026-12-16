@@ -496,14 +496,14 @@ describe("enemies hooked together", () => {
     });
 
     it("shoot each other across the body they share", () => {
-        // A core with a turret ahead of it and a plate beside it, and two of them
-        // pressed plate to plate: each turret has a clear view of the other.
+        // A core with a gun ahead of it and a plate beside it, and two of them
+        // pressed plate to plate: each gun has a clear view of the other.
         const raft = compileBlueprint({
             name: "raft",
             modules: [
                 { kind: "core", x: 0, y: 0, length: 4, width: 4 },
                 { kind: "structure", x: 0, y: -4, length: 4, width: 4 },
-                { kind: "turret", x: 3.5, y: 0, length: 3, width: 3 },
+                { kind: "hullGun", x: 3.5, y: 0, length: 3, width: 3, traverse: Math.PI },
             ],
         });
         const plate = raft.modules.findIndex((m) => m.spec.kind === "structure");

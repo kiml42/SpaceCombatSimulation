@@ -1,5 +1,5 @@
 {
-  "formatVersion": 4,
+  "formatVersion": 5,
   "name": "Beam Carrier",
   "category": "Stock",
   "notes": "A carrier for beam fighters: two fighter bays opening off its flank, each setting out with four, along a row of batteries to recharge what comes aboard, and a tender docked port to port amidships that casts off to scavenge fuel with its claw.",
@@ -17,7 +17,7 @@
   },
   "hangar": {
     "Dinky Beam": {
-      "formatVersion": 4,
+      "formatVersion": 5,
       "name": "Dinky Beam",
       "notes": "A fighter. It cannot hope to destroy anything much larger than itself, so it puts engines above the guns everything else shoots at first: a capital it strands is a capital out of the battle, which is the most a craft this size can do to one.",
       "fighter": true,
@@ -157,17 +157,18 @@
     }
   },
   "assemblies": {
-    "turret": {
+    "mount": {
       "modules": [
         {
           "id": 17,
-          "kind": "beamTurret",
-          "x": -1,
+          "kind": "hullBeam",
+          "x": -2.5,
           "y": 6.123233995736766e-17,
-          "angle": 90,
+          "angle": 180,
           "length": 3,
           "width": 3,
           "barrels": 2,
+          "traverse": 180,
           "main": false
         },
         {
@@ -311,14 +312,14 @@
     },
     {
       "id": 3,
-      "use": "turret",
+      "use": "mount",
       "x": -36,
       "y": 12.5,
       "angle": -90
     },
     {
       "id": 4,
-      "use": "turret",
+      "use": "mount",
       "x": -51,
       "y": 12.5,
       "angle": -90,
@@ -557,13 +558,14 @@
     },
     {
       "id": 16,
-      "kind": "beamTurret",
-      "x": -31,
-      "y": -14.5,
-      "angle": 0,
+      "kind": "hullBeam",
+      "x": -16.5,
+      "y": -19,
+      "angle": -90,
       "length": 2,
       "width": 3,
       "barrels": 1,
+      "traverse": 180,
       "main": false
     },
     {
