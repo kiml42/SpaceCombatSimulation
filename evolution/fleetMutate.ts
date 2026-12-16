@@ -25,9 +25,11 @@ import {
     degreesToRadians,
     radiansToDegrees,
     readsCraft,
+    carriesFighters,
     moduleOutline,
     type ModuleKind,
     budgetMass,
+    stowWithin,
 } from "../sim/index.js";
 import { atan2, cos, max, min, PI, round, sin, sqrt } from "../sim/math.js";
 import { byContent } from "../sim/byContent.js";
@@ -554,7 +556,7 @@ function repad(fleet: Fleet, rng: Rng): string[] {
     }
     if (pads.length === 0) return [];
     const { carrier, pad } = pads[rng.nextInt(pads.length)]!;
-    const fighter = pad.kind === "pad";
+    const fighter = carriesFighters(pad.kind);
     const was = pad.craft;
     const others = Object.keys(fleet.designs).filter((name) => name !== was && (fleet.designs[name]!.fighter === true) === fighter);
     // Another of the fleet's, a copy of its own, or a new one, each as likely as the others.
@@ -577,6 +579,7 @@ function repad(fleet: Fleet, rng: Rng): string[] {
         fleet.designs[to] = { name: to, modules: [{ kind: "core", x: 0, y: 0, length: side, width: side }] };
     }
     pad.craft = to;
+    stowWithin(pad, fleet.designs[to]!);
     return [`${carrier}: a ${pad.kind}'s ${was ?? "nothing"} → ${to}`];
 }
 

@@ -226,6 +226,8 @@ export const DAMAGE_RESPONSES: Readonly<Record<ModuleSpec["kind"], readonly Dama
     port: [{ effect: DamageEffect.Grip, remaining: fadesOutAt(THRUST_CUTOUT) }],
     // A slipway's cradle and feed lines, the same.
     slipway: [{ effect: DamageEffect.Grip, remaining: fadesOutAt(THRUST_CUTOUT) }],
+    // A fighter bay's handling gear and fuel lines, the same.
+    fighterBay: [{ effect: DamageEffect.Grip, remaining: fadesOutAt(THRUST_CUTOUT) }],
     hold: [],
     // Its fuze is what goes first; the charge goes off however broken it is (`cookOff`).
     warhead: [{ effect: DamageEffect.Fuze, remaining: fadesOutAt(DUD_INTEGRITY) }],

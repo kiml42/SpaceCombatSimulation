@@ -1412,6 +1412,33 @@ inside any one file is not contiguous.
   anywhere and its own kind only anchored; evolution flips it. The
   `shipyard` scenario has a Shipyard build and fit out a Scavenger in a little over three minutes, fill it,
   and let it go at about four and a half.
+  **A fighter bay** (`fighterBay`) is a hangar in the hull, the proper way to build a carrier where a pad is the
+  light one ([SCS-330](https://linear.app/space-combat-simulation/issue/SCS-330)). It is always thick, so it must
+  be more than a deck across both ways, and its **door** is the face it points along, as a slipway's building
+  face is: nothing welds across it (`weldBox`), and it is a blueprint problem for anything of the ship to lie in
+  front of it, as wide as the door and as far out as its craft is long (`bayDoorway`). It names a fighter
+  (`craft`, from the `hangar` as a pad's is, the fleet's design of that name in a fleet) and holds as many of it
+  as fit lying along the bay, nose to the door, in lanes across the door and rows down its depth (`bayHolds`); a
+  fighter wider than the door, or longer than the bay, does not fit, and is a blueprint problem. Its fittings are
+  `BAY_MASS_PER_VOLUME` of its interior, so with its thick walls it weighs well over a pad for the same fighter.
+  **Its interior is its workshop**: it mends and builds at `BAY_WORK_PER_VOLUME` of its interior volume, set so a
+  bay a deck high works as a pad of the same floor once did, and pumps `BAY_PUMP_PER_METRE` for every metre of
+  its door. It sets out with up to as many as it holds stowed (`docked`, a count), and builds the fighters it
+  keeps (`keep`). The editor draws the door as a gap in its walls with an arrow out through it, and sets the
+  fighter, how many set out and how many it keeps. Evolution adds one as a pad (0.5), nudges both counts, and in
+  a fleet points it at a fighter as it does a pad.
+  **A fighter comes into a bay through its door, and stowed it is not a body**: it picks a bay with a place free
+  as it would a pad, flies to a point its own half length out in front of the door, round the hull to it as to a
+  port, and once there and moving with the carrier to within `BAY_SPEED`, the bay takes it in: its body leaves
+  the world and the bay keeps it as a record (`Stowed`) of its design, name, stores, and the work and metal still
+  owed to make it whole, which weighs on its carrier at the bay. Inside, the bay works on one fighter at a time,
+  the one nearest ready first: mends and builds it back at the bay's rate, paid as a pad's mending is, then fills
+  it from what the carrier can spare. A fighter the bay keeps but is short of it starts as a record owing its
+  whole build. One whole and loaded leaves when a pad would let it go, or at once when ordered once whole: it is
+  spawned outside the door, facing out, and pushed off at `SLIPWAY_PUSH`, one at a time, never while a ship under
+  control lies over the doorway (wreckage there does not stop it). A bay that can no longer grip loses what is
+  stowed in it, as a robot bay destroyed loses its robots. For a battle's decision and a match's score, a stowed
+  fighter counts as the fighter it is.
   **A port** (`port`) is a coupling on a hull's side, never thick, with a pump of `PORT_PUMP_PER_METRE` for
   every metre of its face. Anything but a fighter with a working port that is down to its
   `refuelBelow` picks a
@@ -1678,6 +1705,10 @@ inside any one file is not contiguous.
   belongs chief among them. ROADMAP.md §8 lists what is left of each partly built step, then the steps not started. The blueprint
   editor, step 1, is built. It has no test flight of its own: testing a ship from it opens the Simulator, and
   Edit there brings it back (DECISIONS.md 2026-12-15).
+- **In hand:** fighter bays ([SCS-330](https://linear.app/space-combat-simulation/issue/SCS-330), §4). The module,
+  its door, what it holds and its figures, the editor and evolution exist; stowing and launching, then building
+  and mending inside, then the stock carriers moving to bays and the cut to a pad's rates, are still to come, so
+  a bay carries nothing in a battle yet.
 - **Blocked on:** nothing.
 - **Owed:** nothing outstanding. The `duel` golden scenario discharges the coverage that was owed
   for engine allocation and turrets: it drives both through the same loop the game uses, so a

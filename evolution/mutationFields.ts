@@ -284,6 +284,14 @@ export const MUTATION_FIELDS: readonly MutationField[] = [
         title: "Odds that a new or refitted module is a slipway: a shipyard that builds the ship it names, bow first out of its face. It pays only in a fleet, which can point it at a ship to build.",
     },
     {
+        name: "kindFighterBay",
+        group: "kinds",
+        label: "fighter bays",
+        step: 0.5,
+        value: DEFAULT_KINDS.fighterBay,
+        title: "Odds that a new or refitted module is a fighter bay: a hangar in the hull that fighters fly into through its door, to be mended, built and filled. It pays only in a fleet with fighters.",
+    },
+    {
         name: "fleetDesign",
         group: "fleet",
         label: "design chance",
@@ -307,7 +315,7 @@ export const MUTATION_FIELDS: readonly MutationField[] = [
         step: 0.05,
         max: 1,
         value: DEFAULT_FLEET_LIMITS.change,
-        title: "Chance each generation of also changing what the fleet is made of: a ship added or removed, a design forked or merged, a ship swapped, or a pad's or slipway's craft changed, by the odds below.",
+        title: "Chance each generation of also changing what the fleet is made of: a ship added or removed, a design forked or merged, a ship swapped, or a pad's, bay's or slipway's craft changed, by the odds below.",
     },
     {
         name: "opAdd",
@@ -355,7 +363,7 @@ export const MUTATION_FIELDS: readonly MutationField[] = [
         label: "pad's or slipway's craft changed",
         step: 0.5,
         value: DEFAULT_FLEET_LIMITS.operators.pad,
-        title: "Odds of pointing a pad at another fighter, or a slipway at another ship: one the fleet already has, a copy of its own to change separately, or a new bare core. Only in a fleet with a pad or slipway.",
+        title: "Odds of pointing a pad or fighter bay at another fighter, or a slipway at another ship: one the fleet already has, a copy of its own to change separately, or a new bare core. Only in a fleet with a pad, bay or slipway.",
     },
     {
         name: "opSteal",
