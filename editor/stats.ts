@@ -50,6 +50,8 @@ import {
     resolveTargeting,
     billOf,
     PAD_REPAIR_PER_AREA,
+    BAY_WORK_PER_VOLUME,
+    bayHolds,
     ROBOT_REPAIR_RATE,
     type Bill,
     type EngineLayout,
@@ -528,6 +530,14 @@ export function padBuildTime(pad: ModuleSpec, fighter: ShipDesign): number {
 }
 
 /**
+ * How long a fighter bay takes to build one of `fighter`, s: its whole build
+ * bill at the bay's rate, which goes by its interior, given the metal and charge.
+ */
+export function bayBuildTime(interior: number, fighter: ShipDesign): number {
+    return (billOf(fighter).build * ROBOT_REPAIR_RATE) / (BAY_WORK_PER_VOLUME * interior);
+}
+
+/**
  * The selected module's own figures.
  *
  * Read from `moduleStats`, which is the same derivation the ship totals are
@@ -640,10 +650,21 @@ export function moduleReadout(
         const across =
             spec.kind === "pad"
                 ? "Into a fighter landed on it"
-                : spec.kind === "port"
-                  ? "Either way across a dock"
-                  : "From what its bow grips";
+                : spec.kind === "fighterBay"
+                  ? "Into a fighter stowed in it"
+                  : spec.kind === "port"
+                    ? "Either way across a dock"
+                    : "From what its bow grips";
         add({ name: "Pump", value: `${n(stats.pumpRate, 0)} kg/s`, title: across });
+    }
+    if (spec.kind === "fighterBay" && builds !== null) {
+        add({ name: "Holds", value: `${bayHolds(builds, spec)}`, title: `Of ${builds.name}, nose to the door` });
+        add({
+            name: "Builds one in",
+            under: "keep",
+            value: buildTime(bayBuildTime(stats.interior, builds)),
+            title: "A whole fighter, given the metal and charge: a bigger bay builds faster",
+        });
     }
     if (spec.kind === "pad" && builds !== null) {
         add({

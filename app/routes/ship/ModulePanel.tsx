@@ -33,6 +33,9 @@ import {
     MODULE_KINDS,
     moduleProblem,
     padHolds,
+    bayHolds,
+    bayDocked,
+    carriesFighters,
     placementAt,
     radiansToDegrees,
     readsBarrelCalibres,
@@ -390,7 +393,7 @@ export function ModulePanel({
     // What it builds, where the design it compiled to still lines up with the layout.
     const builds =
         design !== null && design.modules[index]?.spec.kind === spec.kind
-            ? (design.builds?.find((b) => b.pad === index)?.design ?? null)
+            ? (design.builds?.find((b) => b.pad === index)?.design ?? design.bays?.find((b) => b.bay === index)?.design ?? null)
             : null;
     const readout = moduleReadout(spec, doc.view.modules, index, design?.radius ?? 0, builds);
     const rows = [
@@ -1071,23 +1074,26 @@ function CraftRows({
             design !== null &&
             (spec.kind === "pad"
                 ? padHolds(design, spec)
-                : [spec.craftAngle ?? 0, 0, PI / 2].some((turn) => slipwayHolds(design, { ...spec, craftAngle: turn })));
+                : spec.kind === "fighterBay"
+                  ? bayHolds(design, spec) > 0
+                  : [spec.craftAngle ?? 0, 0, PI / 2].some((turn) => slipwayHolds(design, { ...spec, craftAngle: turn })));
         return {
             name,
             category: blueprint.category,
-            label: `${name}${own ? " (itself)" : ""}${fits ? "" : spec.kind === "pad" ? " ✗ too big" : " ✗ too wide"}`,
+            label: `${name}${own ? " (itself)" : ""}${fits ? "" : spec.kind === "slipway" ? " ✗ too wide" : " ✗ too big"}`,
+            holds: design === null || spec.kind !== "fighterBay" ? 0 : bayHolds(design, spec),
         };
     });
     if (spec.craft !== undefined && !choices.has(spec.craft)) {
-        options.push({ name: spec.craft, category: undefined, label: `${spec.craft} ✗ missing` });
+        options.push({ name: spec.craft, category: undefined, label: `${spec.craft} ✗ missing`, holds: 0 });
     }
     options.sort((a, b) => byName(a.name, b.name));
     const chosen = options.find((option) => option.name === spec.craft);
     const named = spec.craft !== undefined;
     const turn = spec.craftAngle ?? 0;
     const lies = CRAFT_ANGLES.find(({ degrees }) => abs(degreesToRadians(degrees) - turn) < 1e-9);
-    const pad = spec.kind === "pad";
-    // A bare core, for the editor to build on: a pad's a fighter, a slipway's not.
+    const pad = carriesFighters(spec.kind);
+    // A bare core, for the editor to build on: a pad's or bay's a fighter, a slipway's not.
     const newCraft = (): Blueprint => {
         const taken = [
             doc.blueprint.name,
@@ -1104,11 +1110,11 @@ function CraftRows({
         <>
             <Field id="dockedRow">
                 <WarnLabel htmlFor="propDocked" id="propDockedLabel" data-warn={chosen?.label.includes("✗") === true}>
-                    {spec.kind === "pad" ? "fighter" : "builds"}
+                    {pad ? "fighter" : "builds"}
                 </WarnLabel>
                 <select
                     id="propDocked"
-                    title="What this pad or slipway builds. A pad tends a fighter, the one it sets out with and the one it builds, marked ✗ when too big to lie inside it. A slipway builds any other ship, or this one, out of its face, marked ✗ when wider than it the way it lies."
+                    title="What this pad, fighter bay or slipway builds. A pad tends a fighter, the one it sets out with and the one it builds, marked ✗ when too big to lie inside it. A fighter bay holds as many of its fighter as fit in it, marked ✗ when one is wider than its door or longer than the bay. A slipway builds any other ship, or this one, out of its face, marked ✗ when wider than it the way it lies."
                     value={spec.craft ?? ""}
                     onChange={(event) => {
                         const path = doc.selection;
@@ -1150,14 +1156,35 @@ function CraftRows({
                 </Buttons>
             )}
             {/* Whether it sets out with one, how many it keeps and how it lies mean nothing until it names one. */}
-            {named && readsDocked(spec.kind) && (
+            {named && spec.kind === "fighterBay" && (
+                <Field id="bayDockedRow">
+                    <label htmlFor="propBayDocked">sets out stowed</label>
+                    <LiveNumber
+                        id="propBayDocked"
+                        step={1}
+                        min={0}
+                        title={`How many of its fighter set out stowed in the bay, up to the ${chosen?.holds ?? 0} it holds, each mended and filled from this ship's before it launches.`}
+                        value={bayDocked(spec)}
+                        onStart={editing.endGesture}
+                        onDone={editing.endGesture}
+                        onEdit={(value) => {
+                            const docked = Math.max(0, Math.floor(value));
+                            update((placement) => {
+                                const { docked: _, ...rest } = placement as ModuleSpec;
+                                return (docked > 0 ? { ...rest, docked } : rest) as Placement;
+                            }, true);
+                        }}
+                    />
+                </Field>
+            )}
+            {named && spec.kind === "pad" && readsDocked(spec.kind) && (
                 <Field id="padDockedRow">
                     <label htmlFor="propPadDocked">sets out docked</label>
                     <input
                         id="propPadDocked"
                         type="checkbox"
                         title="The pad sets out with its fighter docked on it, its tanks topped up from this ship's before it lifts off."
-                        checked={spec.docked === true}
+                        checked={spec.docked === true || (typeof spec.docked === "number" && spec.docked > 0)}
                         onChange={(event) => flag("docked", event.target.checked)}
                     />
                 </Field>

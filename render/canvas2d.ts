@@ -1214,6 +1214,7 @@ function drawHull(
             !isHullMount(spec.kind) &&
             spec.kind !== "port" &&
             spec.kind !== "slipway" &&
+            spec.kind !== "fighterBay" &&
             spec.kind !== "claw"
         ) {
             const triangle = shapeOf(spec);

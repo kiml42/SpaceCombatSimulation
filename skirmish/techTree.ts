@@ -29,6 +29,7 @@ export const PREREQUISITES: Readonly<Record<ShipModuleKind, readonly (readonly S
     port: [["structure"]],
     pad: [["structure"], ["hold"], ["generator", "battery"]],
     slipway: [["pad"], ["structure"]],
+    fighterBay: [["pad"], ["structure"]],
 };
 
 /** What a new skirmish starts the player with, unless they choose otherwise. */
@@ -58,6 +59,7 @@ export const KIND_NAMES: Readonly<Record<ShipModuleKind, string>> = {
     port: "Port",
     pad: "Pad",
     slipway: "Slipway",
+    fighterBay: "Fighter bay",
 };
 
 /** Whether `kind` is a module kind a ship can be built of. */

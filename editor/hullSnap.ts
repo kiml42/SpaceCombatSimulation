@@ -44,6 +44,7 @@ const FACES_OUT: ReadonlySet<ModuleKind> = new Set<ModuleKind>([
     "warhead",
     "port",
     "slipway",
+    "fighterBay",
 ]);
 
 /** Whether a drag of `spec`, at `scale` pixels a metre in a view `viewPx` across its narrower side, snaps onto the hull. */
