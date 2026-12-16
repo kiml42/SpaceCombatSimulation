@@ -439,15 +439,16 @@ type Mode = "round" | "watching" | "answer" | "replay";
 interface ShownEnemy {
     readonly version: "latest" | "next" | number;
     readonly note?: string;
+    /** In a two-player skirmish, whose turn the match shown was flown on, where that is not the turn now: a match watched again. */
+    readonly turn?: 0 | 1;
 }
 
 const LATEST: ShownEnemy = { version: "latest" };
 
-/** The enemy where it will stand, in its colour, with nobody yet on the other side. */
-/** The things a skirmish's fleet is over budget on, as "metal and build time". */
 /** A fleet with no ships, to show an empty view. */
 const NO_FLEET: Fleet = { name: "", designs: {}, ships: [] };
 
+/** The things a skirmish's fleet is over budget on, as "metal and build time". */
 function overBudget(skirmish: Skirmish): string {
     const bill = billOfFleet(skirmish.player);
     const budget = workLimit(playerLimits(skirmish));
@@ -457,8 +458,9 @@ function overBudget(skirmish: Skirmish): string {
     return over.length < 2 ? (over[0] ?? "budget") : `${over.slice(0, -1).join(", ")} and ${over.at(-1)}`;
 }
 
+/** The enemy where it will stand, in its colour, with nobody yet on the other side. */
 function enemyAlone(enemy: Fleet): CustomBattle {
-    return customBattle({ ...DEFAULT_SETUP, fleets: [{ name: "", designs: {}, ships: [] }, enemy] });
+    return customBattle({ ...DEFAULT_SETUP, fleets: [NO_FLEET, enemy] });
 }
 
 /** A round's battle, seen in the light its settings have wandered to, or else the one its seed draws, as bright as they say. */
@@ -534,8 +536,16 @@ export function SkirmishPage() {
     // What a round's end means, told once each; ? stays the pause menu's keys.
     const told = roundOver && !replaying && picking === null;
     // The enemy on the screen, named as the timeline names it, wherever it is named.
+    /** Who flies side `which` of the battle shown: in a two-player skirmish, by the turn it was flown on. */
+    const sideName = (which: 0 | 1): string | null => {
+        const names = skirmish?.players?.names;
+        const turn = shownEnemy.turn ?? skirmish?.players?.turn;
+        return names === undefined || turn === undefined ? null : names[which === 0 ? turn : 1 - turn]!;
+    };
     const enemyName = (() => {
         if (skirmish === null) return "Enemy";
+        const opponent = sideName(1);
+        if (opponent !== null) return opponent;
         const { version, note } = shownEnemy;
         const title = enemyTitleOf(
             skirmish,
@@ -696,7 +706,16 @@ export function SkirmishPage() {
     };
 
     /** Fight a match of the history again on the battle view, and come back to where things were. */
-    const replay = (round: number, seed: number, player: Fleet, enemy: Fleet, enemyVersion: number, written?: WrittenLog): void => {
+    const replay = (
+        round: number,
+        seed: number,
+        player: Fleet,
+        enemy: Fleet,
+        enemyVersion: number,
+        written?: WrittenLog,
+        /** In a two-player skirmish, whose turn it was flown on. */
+        turn?: 0 | 1,
+    ): void => {
         if (view === null) return;
         if (mode.current !== "replay") {
             const was = mode.current;
@@ -724,7 +743,7 @@ export function SkirmishPage() {
         setOutcome({ text: `Round ${round}, again.`, kind: "" });
         setFightable(true);
         setReplaying(true);
-        setShownEnemy({ version: enemyVersion });
+        setShownEnemy({ version: enemyVersion, ...(turn === undefined ? {} : { turn }) });
         // What the player told their fleet, as they told it; a log that cannot be read is played without.
         let given: readonly Logged[] = [];
         try {
@@ -821,9 +840,9 @@ export function SkirmishPage() {
             setOutcome({
                 text:
                     result.winner === 0
-                        ? `You won this one at ${result.time.toFixed(0)} s.`
+                        ? `${sideName(0) ?? "You"} won this one at ${result.time.toFixed(0)} s.`
                         : result.winner === 1
-                          ? `The enemy won this one at ${result.time.toFixed(0)} s.`
+                          ? `${sideName(1) ?? "The enemy"} won this one at ${result.time.toFixed(0)} s.`
                           : `A draw at ${result.time.toFixed(0)} s.`,
                 kind: "",
             });
@@ -916,7 +935,7 @@ export function SkirmishPage() {
         const counts = tally(now, 2);
         return JSON.stringify(
             now.start.map((start, i) => ({
-                name: i === 0 ? playerName(skirmish) : enemyName,
+                name: i === 0 ? (sideName(0) ?? "You") : enemyName,
                 colour: teamColour(i, sidesOf(now.liveries)),
                 ships: `${counts[i]!.ships}/${start.ships} ships · ${counts[i]!.armed} armed · ${Math.round(start.mass > 0 ? (1 - counts[i]!.mass / start.mass) * 100 : 0)}% of mass lost`,
             })),
@@ -1065,7 +1084,7 @@ export function SkirmishPage() {
             {...(skirmish?.players === undefined ? {} : { players: skirmish.players.names })}
             leading={leading}
             wide={wideHistory}
-            watch={(row, player, enemy) => replay(row.round, row.seed, player, enemy, row.enemyVersion, row.orders)}
+            watch={(row, player, enemy) => replay(row.round, row.seed, player, enemy, row.enemyVersion, row.orders, row.turn)}
             save={(fleet) => {
                 const name = unusedName(fleet.name, fleets.savedNames());
                 fleets.save({ ...fleet, name });
