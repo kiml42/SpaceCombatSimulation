@@ -1,4 +1,15 @@
-import { inReachDesign, masksWholeArc, math, type Blueprint, type ShipDesign } from "../sim/index.js";
+import {
+    inReachDesign,
+    masksWholeArc,
+    math,
+    shotCharge,
+    shotFuel,
+    shotMetal,
+    volleyCharge,
+    type Blueprint,
+    type DesignTurret,
+    type ShipDesign,
+} from "../sim/index.js";
 import { designStats, envelopes, swingTime, type Envelopes } from "./stats.js";
 
 /**
@@ -36,7 +47,7 @@ const IGNORE_TOLERANCE = 1e-6;
 export function designWarnings(design: ShipDesign | null, envelope: Envelopes | null, faulty: readonly number[] = []): DesignWarning[] {
     if (design === null) return [];
     const idle = faultyPlaces(design, faulty);
-    const reach = reachWarnings(design, idle);
+    const reach = [...reachWarnings(design, idle), ...supplyWarnings(design, idle)];
     const pushes = (d: ShipDesign): boolean => d.modules.some((module) => module.stats.thrust > 0);
     const flying = inReachDesign(design, idle);
     if (pushes(flying)) {
@@ -126,13 +137,7 @@ export function reachWarnings(design: ShipDesign | null, idle: ReadonlySet<numbe
     });
     const blind: [number, string][] = [];
     for (const turret of design.turrets) {
-        const mount = turret.mount;
-        if (
-            idle.has(turret.module) ||
-            out(turret.module) ||
-            !masksWholeArc(mount.mask ?? [], mount.leftArc ?? math.PI, mount.rightArc ?? math.PI)
-        )
-            continue;
+        if (idle.has(turret.module) || out(turret.module) || !isBlind(turret)) continue;
         const module = design.modules[turret.module]!;
         blind.push([
             module.index,
@@ -147,6 +152,55 @@ export function reachWarnings(design: ShipDesign | null, idle: ReadonlySet<numbe
         ...unreached.map(([index, text]) => ({ text, measures: { [`outOfReach:${index}`]: 1 } })),
         ...blind.map(([index, text]) => ({ text, measures: { [`neverFires:${index}`]: 1 } })),
     ];
+}
+
+/** Whether a mount can only point where its own ship is in the way. */
+function isBlind(turret: DesignTurret): boolean {
+    const mount = turret.mount;
+    return masksWholeArc(mount.mask ?? [], mount.leftArc ?? math.PI, mount.rightArc ?? math.PI);
+}
+
+/**
+ * A weapon that can never be loaded again once its first shot is spent, as the battle loads it
+ * (`Ships.canFire`): its piece of hull has no room for a round's metal, or for its fuel, or neither
+ * generates nor can store a shot's charge. Room, not what it sets out with, since what it lacks may be
+ * brought aboard. Each by its module and what it lacks. One out of reach or blind is warned of already.
+ */
+export function supplyWarnings(design: ShipDesign, idle: ReadonlySet<number> = NONE): DesignWarning[] {
+    const pieceOf = (m: number): number => design.pieces?.[m] ?? 0;
+    const short = (room: number, need: number): boolean => need > 0 && room < need * (1 - 1e-9);
+    const out: DesignWarning[] = [];
+    for (const turret of design.turrets) {
+        const m = turret.module;
+        if (idle.has(m) || design.coveredBy?.[m]?.length === 0 || isBlind(turret)) continue;
+        let metal = 0;
+        let fuel = 0;
+        let charge = 0;
+        let generation = 0;
+        design.modules.forEach((module, k) => {
+            if (idle.has(k) || pieceOf(k) !== pieceOf(m)) return;
+            metal += module.stats.metal;
+            fuel += module.stats.fuel;
+            charge += module.stats.charge;
+            generation += module.stats.generation;
+        });
+        const gun = turret.gun;
+        const lacks: [string, string, string][] = [];
+        if (short(metal, shotMetal(gun))) lacks.push(["noRounds", "no room for the metal to make its rounds", "a hold or a bigger core"]);
+        if (short(fuel, shotFuel(gun))) lacks.push(["noFuel", "no room for the fuel to fire its rounds", "a tank"]);
+        const shot = gun.bankEnergy > 0 ? volleyCharge(gun) : shotCharge(gun);
+        if (!(generation > 0) && short(charge, shot))
+            lacks.push(["noCharge", "no generator, nor batteries enough for a shot", "a generator"]);
+        if (lacks.length === 0) continue;
+        const module = design.modules[m]!;
+        const has = lacks.map(([, what]) => what).join(" and ");
+        const add = [...new Set(lacks.map(([, , fix]) => fix))].join(" and ");
+        out.push({
+            text: `module ${module.index} (${module.spec.kind}) has ${has}, so it fires the shot it sets out with and no more: add ${add}`,
+            measures: Object.fromEntries(lacks.map(([kind]) => [`${kind}:${module.index}`, 1])),
+        });
+    }
+    return out;
 }
 
 /**
