@@ -1,21 +1,71 @@
 import { styled } from "@linaria/react";
 import { useNavigate } from "react-router";
 import { battleRoute, openFleetRoute, openShipRoute } from "~/editor/handoff";
-import { byCategory, type Library, type LibraryEntry } from "~/editor/library";
-import { Fragment } from "react";
+import { byCategory, matchesFilter, type Library, type LibraryEntry } from "~/editor/library";
+import { Fragment, useState } from "react";
 import { useLibrary } from "~/features/storage/useLibrary";
 import { shipFleet, type Blueprint, type Fleet } from "~/sim/index";
 import { Button } from "~/ui/buttons/Button";
 import { EditButton } from "~/ui/buttons/EditButton";
 import { fromLibrary, optionValue } from "../fleet/fleetOptions";
 import { BackToMenu } from "~/features/menu/BackToMenu";
+import { useHelp } from "~/features/help/Help";
+import { LIBRARY_HELP_KEY, LIBRARY_HELP_LABEL, LibraryHelp } from "./LibraryHelp";
 
 const Main = styled.main`
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
     gap: 1.5rem;
+    align-content: start;
     max-width: 60rem;
     padding: 1.5rem;
+`;
+
+/** Across both columns. */
+const Wide = styled.div`
+    grid-column: 1 / -1;
+`;
+
+const Header = styled.header`
+    grid-column: 1 / -1;
+
+    h1 {
+        margin: 0;
+        color: var(--colour-heading);
+        font-size: 1.3rem;
+        font-weight: 600;
+    }
+
+    p {
+        margin: 0.4rem 0 0.8rem;
+        color: var(--colour-muted);
+    }
+
+    label {
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+    }
+
+    input {
+        flex: 1;
+        max-width: 22rem;
+    }
+`;
+
+/** Ways down to each list, where the two stand one above the other. */
+const Jump = styled.nav`
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    margin-top: 0.6rem;
+    color: var(--colour-muted);
+    font-size: var(--font-size-small);
+
+    /* Wide enough for the two lists side by side: 2 × 22rem, the gap and the padding. */
+    @media (width >= 48.5rem) {
+        display: none;
+    }
 `;
 
 const Heading = styled.h2`
@@ -50,13 +100,21 @@ const Item = styled.li`
     }
 `;
 
+const Nothing = styled.p`
+    margin: 0.4rem 0;
+    color: var(--colour-muted);
+`;
+
 const Kind = styled.span`
     margin-right: 0.4rem;
     color: var(--colour-muted);
 `;
 
 interface EntriesProps {
+    readonly id: string;
     readonly title: string;
+    /** What the filter has in it, to say so when nothing matches. */
+    readonly filter: string;
     readonly entries: readonly LibraryEntry[];
     /** Where Edit goes for an entry. */
     readonly edit: (entry: string) => string;
@@ -64,13 +122,18 @@ interface EntriesProps {
     readonly fleet: (entry: string) => Fleet | null;
 }
 
-function Entries({ title, entries, edit, fleet }: EntriesProps) {
+function Entries({ id, title, filter, entries, edit, fleet }: EntriesProps) {
     const navigate = useNavigate();
     const categorised = entries.some((entry) => entry.category !== undefined);
     const groups = categorised ? byCategory(entries, (entry) => entry.category) : [["", [...entries]] as const];
     return (
-        <section aria-label={title}>
+        <section id={id} aria-label={title}>
             <Heading>{title}</Heading>
+            {entries.length === 0 && filter.trim() !== "" && (
+                <Nothing>
+                    No {title.toLowerCase()} match &ldquo;{filter.trim()}&rdquo;.
+                </Nothing>
+            )}
             {groups.map(([category, group]) => (
                 <Fragment key={category}>
                     {categorised && <Category>{category}</Category>}
@@ -111,17 +174,56 @@ function Entries({ title, entries, edit, fleet }: EntriesProps) {
 /** The ships and fleets every page can open, each to edit or to try in a battle. */
 export function LibraryPage() {
     const { ships, fleets } = useLibrary();
+    const help = useHelp(LIBRARY_HELP_KEY, { auto: false });
+    const [filter, setFilter] = useState("");
+    const shown = (entries: readonly LibraryEntry[]) => entries.filter((entry) => matchesFilter(entry, filter));
     const shipAsFleet = (library: Library<Blueprint>) => (entry: string) => {
         const ship = fromLibrary(library, entry);
         return ship === null ? null : shipFleet(ship);
     };
+    const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ block: "start" });
     return (
         <Main>
-            <div style={{ gridColumn: "1 / -1" }}>
-                <BackToMenu />
-            </div>
-            <Entries title="Ships" entries={ships.list()} edit={openShipRoute} fleet={shipAsFleet(ships)} />
-            <Entries title="Fleets" entries={fleets.list()} edit={openFleetRoute} fleet={(entry) => fromLibrary(fleets, entry)} />
+            <Wide>
+                <BackToMenu help={{ label: LIBRARY_HELP_LABEL, show: help.show }} />
+            </Wide>
+            <Header>
+                <h1>Library</h1>
+                <p>Every ship design and fleet, the game&apos;s and yours. Edit one, or test it in the Simulator.</p>
+                <label>
+                    Filter
+                    <input
+                        id="libraryFilter"
+                        type="search"
+                        value={filter}
+                        placeholder="Name or category"
+                        title="Show only those with these words in their name or category"
+                        onChange={(event) => setFilter(event.target.value)}
+                    />
+                </label>
+                <Jump aria-label="Go to">
+                    Go to
+                    <Button onClick={() => jump("libraryShips")}>Ships</Button>
+                    <Button onClick={() => jump("libraryFleets")}>Fleets</Button>
+                </Jump>
+            </Header>
+            <Entries
+                id="libraryShips"
+                title="Ships"
+                filter={filter}
+                entries={shown(ships.list())}
+                edit={openShipRoute}
+                fleet={shipAsFleet(ships)}
+            />
+            <Entries
+                id="libraryFleets"
+                title="Fleets"
+                filter={filter}
+                entries={shown(fleets.list())}
+                edit={openFleetRoute}
+                fleet={(entry) => fromLibrary(fleets, entry)}
+            />
+            <LibraryHelp open={help.open} onClose={help.close} />
         </Main>
     );
 }

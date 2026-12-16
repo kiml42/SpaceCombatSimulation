@@ -42,7 +42,10 @@ export const Start: Story = {
         await expect(canvas.queryByRole("dialog")).toBeNull();
         // The menu is the way out, with no bar over it.
         await expect(canvas.queryByRole("navigation", { name: "Main" })).toBeNull();
-        await expect(canvas.getByRole("link", { name: "Library" })).toHaveAttribute("href", "#/library");
+        // The Library is a card, saying what it holds.
+        const library = within(canvas.getByRole("region", { name: "Sandbox" })).getByRole("link", { name: /^Library/ });
+        await expect(library).toHaveAttribute("href", "#/library");
+        await expect(library).toHaveTextContent(/ship design and fleet/);
     },
 };
 
@@ -88,6 +91,45 @@ export const Library: Story = {
         await expect(ships).toHaveTextContent(`${stock!.name}stock`);
         await expect(ships).toHaveTextContent("Probesaved");
         await expect(canvas.getByRole("region", { name: "Fleets" })).toBeVisible();
+        // It says what it is, and its ? says more.
+        await expect(canvas.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+        await expect(canvas.getByText(/^Every ship design and fleet, the game's and yours/)).toBeVisible();
+        await expect(canvas.queryByRole("dialog")).toBeNull();
+        await userEvent.click(canvas.getByRole("button", { name: "What the Library holds" }));
+        const help = await canvas.findByRole("dialog", { name: "What the Library holds" });
+        await expect(help).toHaveTextContent(/saving in the ship editor or the fleet editor puts it here/);
+        await userEvent.click(within(help).getByRole("button", { name: "Got it" }));
+        await expect(canvas.queryByRole("dialog")).toBeNull();
+    },
+};
+
+/** The filter narrows both lists, and says when it leaves one empty. */
+export const LibraryFilter: Story = {
+    args: Library.args,
+    play: async ({ canvas }) => {
+        const ships = canvas.getByRole("region", { name: "Ships" });
+        const fleets = canvas.getByRole("region", { name: "Fleets" });
+        const filter = canvas.getByRole("searchbox", { name: "Filter" });
+        await userEvent.type(filter, "probe");
+        await expect(within(ships).getAllByRole("listitem")).toHaveLength(1);
+        await expect(ships).toHaveTextContent("Probesaved");
+        await expect(within(fleets).queryAllByRole("listitem")).toHaveLength(0);
+        await expect(fleets).toHaveTextContent("No fleets match “probe”.");
+
+        // By category too.
+        await userEvent.clear(filter);
+        await userEvent.type(filter, "my ships");
+        await expect(within(ships).getAllByRole("listitem")).toHaveLength(1);
+        await expect(ships).toHaveTextContent("Probesaved");
+
+        await userEvent.clear(filter);
+        await userEvent.type(filter, "Line of Battle");
+        await expect(within(fleets).getByText("Line of Battle")).toBeVisible();
+        await expect(ships).toHaveTextContent("No ships match “Line of Battle”.");
+
+        await userEvent.clear(filter);
+        await expect(within(ships).getAllByRole("listitem").length).toBeGreaterThan(1);
+        await expect(within(fleets).getAllByRole("listitem").length).toBeGreaterThan(0);
     },
 };
 
