@@ -32,7 +32,7 @@ export function kernelModule(vertices: readonly number[], x = 0, y = 0): ModuleS
 
 /**
  * A wedge of rock with these corners, in the asteroid's frame, and its shares
- * of ore and ice: thick, standing in both layers, unless it is edge rubble.
+ * of ore and ice: thick, unless it is edge rubble.
  */
 export function rockModule(vertices: readonly number[], ore: number, ice: number, thick = true): ModuleSpec {
     return { ...shaped("rock", vertices, { x: 0, y: 0 }), ore, ice, ...(thick ? { thick: true } : {}) };

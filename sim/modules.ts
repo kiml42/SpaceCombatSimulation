@@ -59,15 +59,12 @@ import {
  */
 
 /**
- * How deep one layer is, metres, and so the deepest a module in only one of
- * them can be (`moduleThickness`). The plane is a deck plan viewed from above
+ * How deep a deck is, metres, and so the deepest a module not marked thick
+ * can be (`moduleThickness`). The plane is a deck plan viewed from above
  * (DESIGN.md §3), so a module's third dimension is never drawn — but it is
  * what makes wall volumes and therefore masses honest.
  */
 export const DECK_HEIGHT = 3;
-
-/** The narrowest bore a thick hull gun fires slugs in both layers from; anything smaller shoots along the deck. */
-export const BOTH_LAYERS_CALIBRE = 0.5;
 
 /** Structural material density, kg/m³. Steel. */
 export const HULL_DENSITY = 7800;
@@ -1373,7 +1370,7 @@ export type ModuleKind =
 /** The kinds a ship may be built of: none of an asteroid's. */
 export type ShipModuleKind = Exclude<ModuleKind, "kernel" | "rock">;
 
-/** How deep an asteroid's thick rock and kernel are, metres: past a deck, so they stand in both layers. */
+/** How deep an asteroid's thick rock and kernel are, metres: past a deck. */
 export const ASTEROID_DEPTH = 10;
 
 /** Density of an asteroid's rock, kg/m³. */
@@ -1632,12 +1629,9 @@ export interface ModuleSpec {
      * way (`canThicken`) — **except a kind that `inheritsDepth`**, which may
      * always be marked.
      *
-     * What is thick stands up through the weapons layer as well as the hull
-     * (`inWeaponsLayer`). Thick structure is cover: it stops weapons-layer fire at whatever
-     * is behind it. A thick hull weapon or engine gets a wider barrel or
-     * nozzle, and machinery that keeps growing with the square of the width. It
-     * pays in wall, in fighters' guns being able to reach it, and in the arcs
-     * of every thick weapon it stands in front of.
+     * What is thick stands taller than a deck (`standsTall`). A thick hull
+     * weapon or engine gets a wider barrel or nozzle, and machinery that keeps
+     * growing with the square of the width. It pays in wall.
      *
      * **Most modules take their depth from what they are welded to**
      * (`inheritsDepth`), up to a deck, and a thick one without that limit, which is
@@ -1881,8 +1875,7 @@ export interface ModuleStats {
     /**
      * How deep the module is, metres — `moduleThickness`, measured in the layout
      * it sits in, so a thick plate's borrowed depth is recorded here rather than
-     * worked out again. What is deeper than `DECK_HEIGHT` stands in the weapons
-     * layer, and a severed chunk keeps the depth it was built with.
+     * worked out again. A severed chunk keeps the depth it was built with.
      */
     thickness: number;
     /** Wall thickness after reinforcement, metres. Also the armour it presents. */
@@ -2995,7 +2988,7 @@ export function readsMain(kind: ModuleKind): boolean {
 }
 
 /**
- * Whether `thick` means anything on this kind: everything but a port, which mates in the hull layer with another, and a fighter bay, which
+ * Whether `thick` means anything on this kind: everything but a port, which mates at a deck's height with another, and a fighter bay, which
  * is always thick.
  */
 export function readsThick(kind: ModuleKind): boolean {
@@ -3003,25 +2996,21 @@ export function readsThick(kind: ModuleKind): boolean {
 }
 
 /**
- * Whether a module stands in the weapons layer (DESIGN.md §3), and so blocks
- * what fires there and can be hit by it. Every module is in the hull layer.
- *
- * Anything deeper than one layer is, which is what
- * being thick buys. `touching` is what a thick plate borrows, as
- * `moduleThickness` reads it: a plate is cover once it stands as high as the
- * module it is covering, and not before.
+ * Whether a module stands taller than a deck, which is what being thick buys.
+ * `touching` is what a thick plate borrows, as `moduleThickness` reads it: a
+ * plate stands as high as the module it is covering, and not before.
  */
-export function inWeaponsLayer(spec: ModuleSpec, touching = 0): boolean {
+export function standsTall(spec: ModuleSpec, touching = 0): boolean {
     return moduleThickness(spec, touching) > DECK_HEIGHT;
 }
 
 /** Whether a module is marked thick, on a kind and a size where that means anything. */
 export function isThick(spec: ModuleSpec): boolean {
-    // An asteroid's kernel always stands in both layers; its rock does unless it
-    // is the thin rubble at its edge.
+    // An asteroid's kernel is always thick; its rock is unless it is the thin
+    // rubble at its edge.
     if (spec.kind === "kernel") return true;
     if (spec.kind === "rock") return spec.thick === true;
-    // A hangar fighters fly into at their own height, over the deck.
+    // A hangar, deep enough for what it stows.
     if (spec.kind === "fighterBay") return true;
     return spec.thick === true && canThicken(spec);
 }
@@ -3029,8 +3018,8 @@ export function isThick(spec: ModuleSpec): boolean {
 /**
  * Whether marking a module thick would make it any deeper.
  *
- * False for one no more than a deck across, since its own width already leaves
- * it inside a single layer — **except structure**, whose depth comes from what
+ * False for one no more than a deck across, since its own width already holds
+ * it within a deck — **except structure**, whose depth comes from what
  * it is welded to rather than from its own width, so a plate of any size may
  * be marked. See `ModuleSpec.thick`.
  */

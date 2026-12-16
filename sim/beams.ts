@@ -2,7 +2,7 @@ import type { Bodies } from "./bodies.js";
 import { sqrt } from "./math.js";
 import { RayHit, type SpatialGrid, MAX_CELLS_PER_RAY } from "./spatialGrid.js";
 import { NO_OWNER } from "./projectiles.js";
-import { HULL_LAYER, WEAPONS_LAYER, type Hulls } from "./hull.js";
+import type { Hulls } from "./hull.js";
 import { BEAM_ABSORBED_SHARE } from "./damage.js";
 
 /**
@@ -107,10 +107,6 @@ export interface BeamSpec {
     owner?: number;
     /** The module of `owner` it was fired from, or -1. */
     fromModule?: number;
-    /** Fired in the weapons layer, so it meets only weapons-layer modules. */
-    weaponsLayer?: boolean;
-    /** The layers it is in, as a `HULL_LAYER` / `WEAPONS_LAYER` mask. Overrides `weaponsLayer`. */
-    layers?: number;
     /** Caller-defined classification (laser, particle beam, and so on). Uninterpreted here. */
     kind?: number;
 }
@@ -208,8 +204,6 @@ export class Beams {
     power!: Float64Array;
     owner!: Int32Array;
     fromModule!: Int32Array;
-    /** The layers it is in, as a `HULL_LAYER` / `WEAPONS_LAYER` mask. */
-    layers!: Uint8Array;
     kind!: Int32Array;
     /** How far it was fired, metres, before anything stopped it short: a pulse is drawn clipped to it. */
     reach!: Float64Array;
@@ -269,9 +263,6 @@ export class Beams {
         this.power = f64(this.power);
         this.owner = i32(this.owner);
         this.fromModule = i32(this.fromModule);
-        const layer = new Uint8Array(capacity);
-        if (this.layers) layer.set(this.layers);
-        this.layers = layer;
         this.kind = i32(this.kind);
         this.reach = f64(this.reach);
         const bounces = new Uint8Array(capacity);
@@ -309,9 +300,8 @@ export class Beams {
         hits: BeamHits,
         hulls?: Hulls,
         fromModule = -1,
-        layers = HULL_LAYER,
     ): number {
-        const i = this.allocate(startX, startY, endX, endY, width, power, owner, kind, fromModule, layers);
+        const i = this.allocate(startX, startY, endX, endY, width, power, owner, kind, fromModule);
         this.detectHits(i, bodies, grid, hits, hulls, -1, 0);
         // What it threw off, and what that threw off, each a beam of its own.
         for (let q = 0; q < this.queued; q++) {
@@ -328,7 +318,6 @@ export class Beams {
                 this.owner[parent]!,
                 this.kind[parent]!,
                 -1,
-                this.layers[parent]!,
             );
             this.bounces[child] = this.queueDepth[q]!;
             this.detectHits(child, bodies, grid, hits, hulls, this.queueBody[q]!, this.queueDepth[q]!);
@@ -347,7 +336,6 @@ export class Beams {
         owner: number,
         kind: number,
         fromModule: number,
-        layers: number,
     ): number {
         let i: number;
         const reused = this.free.pop();
@@ -366,7 +354,6 @@ export class Beams {
         this.power[i] = power;
         this.owner[i] = owner;
         this.fromModule[i] = fromModule;
-        this.layers[i] = layers;
         this.kind[i] = kind;
         this.reach[i] = sqrt((endX - startX) * (endX - startX) + (endY - startY) * (endY - startY));
         this.bounces[i] = 0;
@@ -425,7 +412,6 @@ export class Beams {
             hits,
             hulls,
             spec.fromModule ?? -1,
-            spec.layers ?? (spec.weaponsLayer === true ? WEAPONS_LAYER : HULL_LAYER),
         );
     }
 
@@ -499,7 +485,7 @@ export class Beams {
         let stopX = endX;
         let stopY = endY;
         while (share > MIN_BEAM_SHARE) {
-            hulls?.castFrom(this.layers[i]!, owner, from);
+            hulls?.castFrom(owner, from);
             if (!grid.raycast(bodies, x0, y0, endX, endY, hit, ignore, hulls, passed)) {
                 hulls?.reset();
                 break;
@@ -615,7 +601,6 @@ export class Beams {
         hits: BeamHits,
         hulls?: Hulls,
         fromModule = -1,
-        layers = HULL_LAYER,
         /** How far it reaches, for a plasma pulse; a beam goes on out to `MAX_BEAM_LENGTH`. */
         reach = MAX_BEAM_LENGTH,
     ): number {
@@ -633,7 +618,6 @@ export class Beams {
             hits,
             hulls,
             fromModule,
-            layers,
         );
     }
 }

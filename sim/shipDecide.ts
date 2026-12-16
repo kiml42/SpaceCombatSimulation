@@ -5,7 +5,6 @@ import { look, score, visibility } from "./targeting.js";
 import type { ModuleSpec } from "./modules.js";
 import { floor, length, max, min } from "./math.js";
 import type { World } from "./world.js";
-import { hullsOverlap } from "./collision.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipClaw from "./shipClaw.js";
 import * as shipDocking from "./shipDocking.js";
@@ -474,58 +473,6 @@ export function bayHoldsBox(box: Footprint, bay: ModuleSpec): number {
 /** Whether a fighter of footprint `box` could come aboard module `spec`: a fighter bay that holds one. */
 export function fitsDock(box: Footprint, spec: ModuleSpec): boolean {
     return spec.kind === "fighterBay" && bayHoldsBox(box, spec) > 0;
-}
-
-/**
- * Whether a fighter takes the hull layer as well: whenever it is grappling,
- * or ramming — by its doctrine's decision or by order — and due to strike
- * within `ramCommit` seconds. Until then it flies the ram in the weapons
- * layer, where the hulls it passes on the way are no obstacle.
- *
- * Only while clear of every hull, in either direction (DESIGN.md §3), so a
- * fighter cannot drop into a capital's structure or climb back out of one it
- * has struck. Clear of its modules rather than its bounding circle, so a
- * fighter alongside a long hull can still commit.
- */
-export function commitOne(ships: Ships, bodies: Bodies, i: number): void {
-    if (!ships.designs[i]!.fighter) return;
-    // Spent on the way in, it has given up its ram but is still armed: it coasts on into what it was aimed at.
-    if (ships.committed[i] === 1 && ships.isDisabled(i)) return;
-    const b = bodies.indexOf(ships.bodyIds[i]!);
-    if (b < 0) return;
-    const order = shipOrders.effectiveOrder(ships, i);
-    // Moored, it meets nothing of its rock, so would look clear and drop into it when let go.
-    const ramming = order !== undefined && order.target !== NO_TARGET && (order.ram || order.grapple) && ships.parkedOn[i]! < 0;
-    // A part standing up into the weapons layer is met there, so it stays up.
-    const above = ramming && !order.grapple && shipAim.ramsFromAbove(ships, i, order.target);
-    const want = ramming && !above && (order.grapple || strikesWithin(ships, bodies, i, b, order.target)) ? 1 : 0;
-    if (want === ships.committed[i] || !clearOfHulls(ships, bodies, b)) return;
-    ships.committed[i] = want;
-}
-
-/** Whether ship `i`, on body `b`, will reach `target`'s bounding circle within its doctrine's `ramCommit` seconds, or has. */
-export function strikesWithin(ships: Ships, bodies: Bodies, i: number, b: number, target: number): boolean {
-    const tb = bodies.indexOf(ships.bodyIds[target]!);
-    if (tb < 0) return false;
-    const dx = bodies.x[tb]! - bodies.x[b]!;
-    const dy = bodies.y[tb]! - bodies.y[b]!;
-    const range = length(dx, dy);
-    const gap = range - bodies.radius[tb]! - bodies.radius[b]!;
-    if (!(gap > 0)) return true;
-    const closing = ((bodies.vx[b]! - bodies.vx[tb]!) * dx + (bodies.vy[b]! - bodies.vy[tb]!) * dy) / range;
-    return gap <= closing * ships.doctrines[i]!.approach.ramCommit;
-}
-
-/** Whether no module of this body overlaps any other hull's. */
-export function clearOfHulls(ships: Ships, bodies: Bodies, b: number): boolean {
-    const own = ships.designOf(b);
-    if (own === null) return true;
-    for (let j = 0; j < bodies.highWater; j++) {
-        if (j === b || bodies.alive[j] === 0 || bodies.ghost[j] === 1 || !ships.meets(b, j)) continue;
-        const other = ships.designOf(j);
-        if (other !== null && hullsOverlap(bodies, b, own, j, other)) return false;
-    }
-    return true;
 }
 
 /** Ship `i`'s consort while it is one worth staying with: alive, not a hulk left to itself, and on a body of its own. */

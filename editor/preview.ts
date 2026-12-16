@@ -9,15 +9,11 @@ import {
     designArcs,
     engineGeometry,
     holdBand,
-    HULL_LAYER,
     landedIndex,
     landedLength,
     masked,
-    OWN_LAYERS,
     ownLanding,
-    plumeLayers,
     plumeRays,
-    WEAPONS_LAYER,
     math,
     Snapshot,
     weaponPlumeReach,
@@ -137,12 +133,8 @@ export function landOnSelf(view: ShipView): void {
         if (!(force > 0)) continue;
         const engine = design.modules[design.engines[t]!.module ?? -1];
         if (engine === undefined) continue;
-        const layers = plumeLayers(design, t, OWN_LAYERS);
         const rays = plumeRays(engineGeometry(engine.spec));
-        for (let layer = HULL_LAYER; layer <= WEAPONS_LAYER; layer <<= 1) {
-            if ((layers & layer) === 0) continue;
-            for (let ray = 0; ray < rays; ray++) view.landed[landedIndex(design, t, ray, layer)] = ownLanding(design, t, ray, force);
-        }
+        for (let ray = 0; ray < rays; ray++) view.landed[landedIndex(design, t, ray)] = ownLanding(design, t, ray, force);
     }
 }
 

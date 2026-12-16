@@ -61,8 +61,6 @@ export {
     ProjectileHits,
     FRAGMENT_FADE,
     FRAGMENT_LIFE_SPREAD,
-    FRAGMENT_STAYS,
-    fragmentLayer,
     roundFade,
     NO_OWNER,
     NOT_INSIDE,
@@ -87,7 +85,6 @@ export {
 } from "./beams.js";
 export { EngineLayout, Allocation, applyAllocation, shortfall, type EngineSpec } from "./engines.js";
 export {
-    BOTH_LAYERS_CALIBRE,
     DECK_HEIGHT,
     BASE_WALL_THICKNESS,
     DEFAULT_NOZZLE_WIDTHS,
@@ -211,7 +208,7 @@ export {
     GAS_RECOIL,
     firesShells,
     MAX_FRAGMENTS,
-    inWeaponsLayer,
+    standsTall,
     isThick,
     moduleThickness,
     canThicken,
@@ -324,17 +321,7 @@ export {
     type ModuleStats,
     type EngineGeometry,
 } from "./modules.js";
-export {
-    BOTH_LAYERS,
-    HULL_LAYER,
-    HullPath,
-    Hulls,
-    modulesAlong,
-    moduleLayers,
-    OWN_LAYERS,
-    WEAPONS_LAYER,
-    type HullDesigns,
-} from "./hull.js";
+export { HullPath, Hulls, modulesAlong, type HullDesigns } from "./hull.js";
 export {
     canShape,
     insetTriangle,
@@ -367,8 +354,6 @@ export {
     plumeRayStarts,
     landedIndex,
     landedLength,
-    plumeLayers,
-    layerCount,
     plumeReach,
     rayOffset,
     rayReach,

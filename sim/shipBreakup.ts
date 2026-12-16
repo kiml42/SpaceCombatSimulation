@@ -10,7 +10,6 @@ import { clamp, cos, length, max, min, round, sin, sqrt } from "./math.js";
 import type { Robot } from "./robots.js";
 import { overriddenDoctrine } from "./doctrine.js";
 import type { World } from "./world.js";
-import { BOTH_LAYERS, OWN_LAYERS } from "./hull.js";
 import { fixed } from "./fixed.js";
 import type { Contacts } from "./collision.js";
 import { type Ships, NO_TARGET, WHOLE_SHIP } from "./ships.js";
@@ -379,11 +378,6 @@ export function heldMass(ships: Ships, b: number, design: ShipDesign, m: number)
             (stats.metal - ships.metal.held(b, m) - ships.metal.loadedAt(b, m)) -
             ships.damage.shedAt(b, m),
     );
-}
-
-/** The layers a piece of a body in `layers` flies on in: every one, where each module had its own. */
-function reachOfLayers(layers: number): number {
-    return layers === OWN_LAYERS ? BOTH_LAYERS : layers;
 }
 
 /** The side of a square as big as a design's modules together, metres: how wide a piece meets a plate. */
@@ -979,7 +973,7 @@ export function detach(ships: Ships, world: World, i: number, design: ShipDesign
         if (mass > 0) for (const m of keep) breakUpModule(ships, bodies, i, b, design, m, true);
         ships.discardedPx += mass * vx;
         ships.discardedPy += mass * vy;
-        // And flies on, as shrapnel, in what it was flying in.
+        // And flies on, as shrapnel.
         if (mass > 0) {
             const s = ships.shrapnel;
             const k = s.count++;
@@ -991,7 +985,6 @@ export function detach(ships: Ships, world: World, i: number, design: ShipDesign
             s.size[k] = footprint(chunk);
             s.owner[k] = b;
             s.ship[k] = i;
-            s.layers[k] = reachOfLayers(ships.layersOf(b));
         }
         // Its inertia taken as its full design's, scaled to what it weighs.
         ships.discardedL +=
@@ -1013,9 +1006,6 @@ export function detach(ships: Ships, world: World, i: number, design: ShipDesign
     });
     ships.partedAt[j] = world.tick;
     ships.couldFight[j] = ships.couldFight[side]!;
-    // In the layers its hull was in: occupancy changes only clear of every hull (DESIGN.md §3),
-    // so a piece of a fighter that had dropped to the deck stays there.
-    ships.committed[j] = ships.committed[i]!;
     if (flies) {
         ships.orders[j] = ships.orders[side]!.map((order) => ({ ...order }));
         // And what it was told of how to fight.
@@ -1214,12 +1204,7 @@ export function adopt(
         const mask =
             sides === null
                 ? (mount.mount.mask ?? [])
-                : triggerMask(
-                      specs,
-                      mount.module,
-                      (_spec, k) => sides[k] === sides[mount.module] && (mount.hullLayer || design.modules[k]!.weaponsLayer),
-                      shotSpread(mount.gun),
-                  );
+                : triggerMask(specs, mount.module, (_spec, k) => sides[k] === sides[mount.module], shotSpread(mount.gun));
         const index = ships.turrets.add({ ...mount.mount, mask, owner: b });
         indices[t] = index;
         // Which mount this was, by the module it sits on.

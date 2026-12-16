@@ -117,7 +117,7 @@ function solidsOf(spec: ModuleSpec): number[][] {
 
 /** How high a module stands: the hull, or above it. */
 function height(design: ShipDesign, m: number): number {
-    return design.modules[m]!.weaponsLayer ? 1 : 0;
+    return design.modules[m]!.tall ? 1 : 0;
 }
 
 /**

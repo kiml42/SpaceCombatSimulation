@@ -103,10 +103,10 @@ describe("a ship built to a depth", () => {
             name: "Block",
             modules: [{ kind: "core", x: 0, y: 0, length: 6, width: 6, thick: true }],
         });
-        expect(craft.modules[0]!.weaponsLayer).toBe(true);
+        expect(craft.modules[0]!.tall).toBe(true);
         const shell = printedCraft(craft, BOW_FIRST, 1)!.design.modules[0]!;
         expect(shell.shell).toBeDefined();
-        expect(shell.weaponsLayer).toBe(true);
+        expect(shell.tall).toBe(true);
     });
 
     it("never reaches back past the cut: a module turned off the axis waits until it is whole", () => {

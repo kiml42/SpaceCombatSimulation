@@ -9,7 +9,7 @@ import {
     stowWithin,
     DECK_HEIGHT,
     footprintOf,
-    inWeaponsLayer,
+    standsTall,
     parseBlueprint,
     serialiseBlueprint,
     weldBox,
@@ -39,9 +39,9 @@ function carrier(bay: Partial<ModuleSpec> = {}, more: ModuleSpec[] = []): Bluepr
 }
 
 describe("a fighter bay", () => {
-    it("is always thick, standing in the weapons layer", () => {
+    it("is always thick, standing taller than a deck", () => {
         const spec: ModuleSpec = { kind: "fighterBay", x: 0, y: 0, length: 20, width: 8 };
-        expect(inWeaponsLayer(spec)).toBe(true);
+        expect(standsTall(spec)).toBe(true);
     });
 
     it("must be more than a deck across both ways", () => {

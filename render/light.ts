@@ -46,15 +46,8 @@ export const KERNEL_RISE = 3;
 export function rockHeight(radius: number): number {
     return Math.max(ROCK_SHADOW_M, radius * ROCK_RISE);
 }
-/** How far a flying fighter's shadow falls on the hull below it, metres: further, as it is higher. */
-export const FIGHTER_SHADOW_M = 2;
-/** How far the shadow falls of a fighter moored to a rock, metres: just off it, as it sits on the surface. */
-export const LANDED_SHADOW_M = 0.3;
-
-/** How high a fighter's shadow is cast from: moored, or flying. */
-export function fighterHeight(riding: boolean | undefined): number {
-    return riding === true ? LANDED_SHADOW_M : FIGHTER_SHADOW_M;
-}
+/** How far a fighter's shadow falls, metres: just off it, as it lies in the plane with everything else. */
+export const FIGHTER_SHADOW_M = 0.3;
 
 /**
  * What a lit surface is multiplied by where it is in shadow, each channel 0

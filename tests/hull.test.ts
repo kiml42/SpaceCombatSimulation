@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compileBlueprint, compileDraft, type Blueprint } from "../sim/blueprint.js";
-import { BOTH_LAYERS, HullPath, modulesAlong, type Boxes } from "../sim/hull.js";
+import { HullPath, modulesAlong, type Boxes } from "../sim/hull.js";
 import { HALF_PI, QUARTER_PI } from "../sim/math.js";
 import { CORVETTE } from "../scenarios/blueprints.js";
 import { hullMountGeometry } from "../sim/modules.js";
@@ -229,15 +229,15 @@ describe("a hull mount", () => {
                     y: 0,
                     angle: 0,
                     spec: { kind: "hullGun", length: 10, width: 4, barrels, body: true, ...(traverse === undefined ? {} : { traverse }) },
-                    weaponsLayer: false,
+                    tall: false,
                 },
             ],
             turrets: [{ module: 0 }],
         }) as unknown as Boxes;
     const path = new HullPath();
     /** Where a shot down x at height `y`, from well ahead of the mount, first meets it, or null. */
-    const met = (design: Boxes, y: number, hulls?: Parameters<typeof modulesAlong>[9]): number | null => {
-        modulesAlong(design, 20, y, -20, y, path, BOTH_LAYERS, -1, undefined, hulls, 0);
+    const met = (design: Boxes, y: number, hulls?: Parameters<typeof modulesAlong>[7]): number | null => {
+        modulesAlong(design, 20, y, -20, y, path, -1, hulls, 0);
         return path.count > 0 ? 20 - path.entry[0]! : null;
     };
 

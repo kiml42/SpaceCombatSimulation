@@ -1,7 +1,6 @@
 import type { Bodies } from "./bodies.js";
 import { OUTLET_A, OUTLET_B, type Contacts } from "./collision.js";
 import { SHATTER } from "./damage.js";
-import { moduleLayers } from "./hull.js";
 import { abs, cos, log, max, min, pow, sin, sqrt, TAU } from "./math.js";
 import { ROUND_SHRAPNEL, ROUND_WRECKAGE, SPARES_NONE, type Projectiles } from "./projectiles.js";
 import type { Rng } from "./rng.js";
@@ -151,7 +150,6 @@ export function throwWreckage(ships: Ships, bodies: Bodies, projectiles: Project
 
         const ux = relX / speed;
         const uy = relY / speed;
-        const layers = moduleLayers(placed, ships.layersOf(b));
         let px = 0;
         let py = 0;
         for (let f = 0; f < count; f++) {
@@ -174,7 +172,6 @@ export function throwWreckage(ships: Ships, bodies: Bodies, projectiles: Project
                 // Out of the module that broke, into whatever of its own ship is in the way.
                 fromModule: m,
                 ship: ships.shipByBody[b]!,
-                layers,
                 kind: ROUND_WRECKAGE,
             });
         }
@@ -226,7 +223,6 @@ export function throwShrapnel(ships: Ships, projectiles: Projectiles): number {
             // No part of the hull it came off any more, so into it as into anything.
             fromModule: SPARES_NONE,
             ship: s.ship[k]!,
-            layers: s.layers[k]!,
             kind: ROUND_SHRAPNEL,
         });
         ships.discarded -= mass;
@@ -307,8 +303,6 @@ export function spendHulls(ships: Ships, world: World, projectiles: Projectiles,
                     ttl: WRECKAGE_LIFE,
                     mass,
                     ship: i,
-                    // In what it was flying in: a fighter above the deck meets only what stands up out of it.
-                    layers: moduleLayers(placed, ships.layersOf(r)),
                     kind: ROUND_WRECKAGE,
                 });
             }

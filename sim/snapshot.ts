@@ -222,12 +222,9 @@ export interface ShipView {
     warheadCones?: number[];
     /**
      * How much of each flame ray landed on a hull last step, as that ray's
-     * share of its power — 0 where it met nothing. Every ray twice, once a
-     * layer, where `landedIndex` says.
+     * share of its power — 0 where it met nothing, where `landedIndex` says.
      */
     landed: number[];
-    /** The layers each engine's plume is in. Optional, as the triggers are. */
-    plumeLayers?: number[];
     /**
      * How much of each module is left, 1 untouched and 0 spent, in the design's
      * module order. A spent module is still there and still stops shells — it is
@@ -374,8 +371,6 @@ export class Snapshot {
     projectileTeam = new Int16Array(0);
     /** 1 for a piece of a shattered module or of shrapnel flying on (`ROUND_WRECKAGE`, `ROUND_SHRAPNEL`): cold, so drawn as wreckage rather than a tracer. */
     projectileWreckage = new Uint8Array(0);
-    /** The layers each flies in, as a `HULL_LAYER` / `WEAPONS_LAYER` mask. */
-    projectileLayers = new Uint8Array(0);
     /** How opaque each is drawn, 0 to 1: a fragment fades out at the end of its life (`roundFade`). */
     projectileFade = new Float64Array(0);
     /** What says how hot each is: `Projectiles.launch`, `rail` and `burstSpeed`. */
@@ -403,8 +398,6 @@ export class Snapshot {
     beamPlasma = new Uint8Array(0);
     /** How far each was fired, metres, before anything stopped it short. */
     beamReach = new Float64Array(0);
-    /** The layers each is in, as a `HULL_LAYER` / `WEAPONS_LAYER` mask. */
-    beamLayers = new Uint8Array(0);
     beamCount = 0;
 
     /** Each body's side while a picture is taken, so a shot can be told whose it is. */
@@ -503,7 +496,6 @@ function growProjectiles(snapshot: Snapshot, needed: number): void {
     snapshot.projectileInside = new Uint8Array(size);
     snapshot.projectileTeam = new Int16Array(size);
     snapshot.projectileWreckage = new Uint8Array(size);
-    snapshot.projectileLayers = new Uint8Array(size);
     snapshot.projectileFade = new Float64Array(size);
     snapshot.projectileLaunch = new Float64Array(size);
     snapshot.projectileRail = new Uint8Array(size);
@@ -522,7 +514,6 @@ function growBeams(snapshot: Snapshot, needed: number): void {
     snapshot.beamTeam = new Int16Array(size);
     snapshot.beamPlasma = new Uint8Array(size);
     snapshot.beamReach = new Float64Array(size);
-    snapshot.beamLayers = new Uint8Array(size);
 }
 
 function growImpacts(snapshot: Snapshot, needed: number): void {
@@ -572,7 +563,6 @@ function shipView(snapshot: Snapshot, i: number): ShipView {
         throttles: [],
         engineTriggerReach: [],
         engineFiring: [],
-        plumeLayers: [],
         landed: [],
         integrity: [],
         hasControl: true,
@@ -851,9 +841,6 @@ export function capture(
             cones[4 * w + 2] = CONE.reach;
             cones[4 * w + 3] = live ? 1 : 0;
         }
-        const plumeLayers = (view.plumeLayers ??= []);
-        plumeLayers.length = design.engines.length;
-        for (let t = 0; t < design.engines.length; t++) plumeLayers[t] = ships.plumeLayersOf(i, t);
 
         const rays = ships.landedRays(i);
         ships.robotViews(i, (view.robots ??= []));
@@ -985,7 +972,6 @@ export function capture(
         out.projectileInside[p] = projectiles.inside[i] === NOT_INSIDE ? 0 : 1;
         out.projectileTeam[p] = bodyTeam[projectiles.owner[i]!] ?? -1;
         out.projectileWreckage[p] = projectiles.kind[i] === ROUND_WRECKAGE || projectiles.kind[i] === ROUND_SHRAPNEL ? 1 : 0;
-        out.projectileLayers[p] = projectiles.layers[i]!;
         out.projectileFade[p] = roundFade(projectiles, i);
         out.projectileLaunch[p] = projectiles.launch[i]!;
         out.projectileRail[p] = projectiles.rail[i]!;
@@ -1004,7 +990,6 @@ export function capture(
         out.projectileInside[p] = 0;
         out.projectileTeam[p] = bodyTeam[projectiles.spentOwner[k]!] ?? -1;
         out.projectileWreckage[p] = projectiles.spentKind[k] === ROUND_WRECKAGE || projectiles.spentKind[k] === ROUND_SHRAPNEL ? 1 : 0;
-        out.projectileLayers[p] = projectiles.spentLayers[k]!;
         out.projectileFade[p] = projectiles.spentFade[k]!;
         out.projectileLaunch[p] = projectiles.spentLaunch[k]!;
         out.projectileRail[p] = projectiles.spentRail[k]!;
@@ -1025,7 +1010,6 @@ export function capture(
         out.beamTeam[b] = bodyTeam[beams.owner[i]!] ?? -1;
         out.beamPlasma[b] = beams.kind[i] === BEAM_PLASMA ? 1 : 0;
         out.beamReach[b] = beams.reach[i]!;
-        out.beamLayers[b] = beams.layers[i]!;
         b++;
     }
     out.beamCount = b;

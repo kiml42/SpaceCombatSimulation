@@ -14,13 +14,9 @@ import {
     landedLength,
     casingMass,
     nozzleReach,
-    OWN_LAYERS,
     parseBlueprint,
-    plumeLayers,
     Rng,
     Snapshot,
-    HULL_LAYER,
-    WEAPONS_LAYER,
     type ShipDesign,
     type ShipView,
 } from "../sim/index.js";
@@ -72,29 +68,29 @@ const torpedoDesign = (): ShipDesign => kept("torpedo", () => compileBlueprint(K
 const yWingDesign = (): ShipDesign => kept("y-wing", () => compileBlueprint(Y_WING));
 const dinkyDesign = (): ShipDesign => kept("dinky", () => compileBlueprint(DINKY));
 
-/** How long the Fighter over hull scene's deck is, metres, and how wide its thin hull and the thick block along its side. */
-const OVERFLOWN_LENGTH = 120;
-const OVERFLOWN_THIN = 40;
-const OVERFLOWN_THICK = 20;
-/** How far the fighter flies from the thick block's edge, over the thin hull, metres: its upper plume a couple of metres from it. */
-const OVERFLOWN_OFF = 7.5;
+/** How long the Fighter alongside scene's hull is, metres, and how wide its thin hull and the thick block along its far side. */
+const ALONGSIDE_LENGTH = 120;
+const ALONGSIDE_THIN = 40;
+const ALONGSIDE_THICK = 20;
+/** How far the fighter flies from the thin hull's edge, metres: its nearer plume a couple of metres from it. */
+const ALONGSIDE_OFF = 7.5;
 /** How far behind the Y-Wing its wingman flies, between its plumes, metres. */
-const OVERFLOWN_WINGMAN = 28;
+const ALONGSIDE_WINGMAN = 28;
 
-/** A wide thin deck with a thick block standing along one side of it, and a core under it to make it a ship. */
-const overflownDesign = (): ShipDesign =>
-    built("overflown deck", [
-        { id: 1, kind: "structure", x: 0, y: 0, length: OVERFLOWN_LENGTH, width: OVERFLOWN_THIN },
+/** A wide thin hull with a thick block standing along one side of it, and a core to make it a ship. */
+const alongsideDesign = (): ShipDesign =>
+    built("alongside hull", [
+        { id: 1, kind: "structure", x: 0, y: 0, length: ALONGSIDE_LENGTH, width: ALONGSIDE_THIN },
         {
             id: 2,
             kind: "structure",
             x: 0,
-            y: (OVERFLOWN_THIN + OVERFLOWN_THICK) / 2,
-            length: OVERFLOWN_LENGTH,
-            width: OVERFLOWN_THICK,
+            y: (ALONGSIDE_THIN + ALONGSIDE_THICK) / 2,
+            length: ALONGSIDE_LENGTH,
+            width: ALONGSIDE_THICK,
             thick: true,
         },
-        { id: 3, kind: "core", x: -OVERFLOWN_LENGTH / 2 - 1.5, y: 0, length: 3, width: 3 },
+        { id: 3, kind: "core", x: -ALONGSIDE_LENGTH / 2 - 1.5, y: 0, length: 3, width: 3 },
     ]);
 
 /** A blueprint of these modules, compiled and kept under `name`. */
@@ -103,9 +99,8 @@ function built(name: string, modules: Record<string, unknown>[]): ShipDesign {
 }
 
 /**
- * A slab of hull plate with a core under it to make it a ship: thin, in the
- * hull layer alone, or thick, standing up through the weapons layer too,
- * where a fighter flies.
+ * A slab of hull plate with a core under it to make it a ship: thin, or
+ * thick, standing taller than a deck.
  */
 const slabDesign = (length: number, thick = false): ShipDesign => {
     // Thick plate stands no deeper than it is across, so past a deck only if it is wider than one.
@@ -664,7 +659,7 @@ export const EFFECTS_SCENES: readonly EffectsScene[] = [
     },
     {
         name: "Collisions",
-        about: "Torpedoes flying nose first onto a thick slab of hull, standing up into the layer they fly in, at 10, 30, 100, 300 and 1000 m/s: each stopping where it meets the slab, its whole energy flashing there and breaking off bits of metal that fly out along the slab's face at up to six-tenths of how fast it hit.",
+        about: "Torpedoes flying nose first onto a thick slab of hull at 10, 30, 100, 300 and 1000 m/s: each stopping where it meets the slab, its whole energy flashing there and breaking off bits of metal that fly out along the slab's face at up to six-tenths of how fast it hit.",
         loop: 1,
         build(t, snapshot, flashes) {
             const torpedo = torpedoDesign();
@@ -785,26 +780,34 @@ export const EFFECTS_SCENES: readonly EffectsScene[] = [
         },
     },
     {
-        name: "Fighter over hull",
-        about: `A Y-Wing, its main engines cold, opened up over two seconds, held at full and cut at once, flying the length of a capital ship's thin hull beside a thick block standing along its side, its upper plume a couple of metres from the block. A Dinky flies in formation behind it, between its plumes, its own engines cold. The plumes are a fighter's height above the deck, so they shine down on the hull under them, and only graze the Dinky level with them; the block's top, nearer their height, they strike a little more glancingly. Best seen under the eclipse light, lit by nothing else.`,
+        name: "Fighter alongside",
+        about: `A Y-Wing, its main engines cold, opened up over two seconds, held at full and cut at once, flying the length of a capital ship's thin hull just off its edge, its nearer plume a couple of metres from it, with a thick block standing along the hull's far side. A Dinky flies in formation behind it, between its plumes, its own engines cold. The plumes light the hull beside them, and only graze the Dinky level with them. Best seen under the eclipse light, lit by nothing else.`,
         loop: 8,
         build(t, snapshot, flashes) {
-            const half = OVERFLOWN_LENGTH / 2;
-            begin(snapshot, flashes, t, -half - 3, -OVERFLOWN_THIN / 2 - 3, half + 3, OVERFLOWN_THIN / 2 + OVERFLOWN_THICK + 3);
+            const half = ALONGSIDE_LENGTH / 2;
+            begin(
+                snapshot,
+                flashes,
+                t,
+                -half - 3,
+                -ALONGSIDE_THIN / 2 - 2 * ALONGSIDE_OFF - 3,
+                half + 3,
+                ALONGSIDE_THIN / 2 + ALONGSIDE_THICK + 3,
+            );
             // Laid out from its blueprint's origin, which is not its centre of mass.
-            const deck = overflownDesign();
+            const deck = alongsideDesign();
             place(snapshot, deck, deck.centreOfMassX, deck.centreOfMassY, 0);
-            // From one end to the other, over the thin hull beside the block.
+            // From one end to the other, just off the thin hull's edge.
             const fighter = place(
                 snapshot,
                 yWingDesign(),
-                -half + 20 + ((OVERFLOWN_LENGTH - 20) * t) / 8,
-                OVERFLOWN_THIN / 2 - OVERFLOWN_OFF,
+                -half + 20 + ((ALONGSIDE_LENGTH - 20) * t) / 8,
+                -ALONGSIDE_THIN / 2 - ALONGSIDE_OFF,
                 0,
             );
             // And a Dinky in formation behind it, between its plumes, its own engines cold: level with them, so barely lit by them.
-            place(snapshot, dinkyDesign(), fighter.x - OVERFLOWN_WINGMAN, fighter.y, 0);
-            // Only those driving it along, so no plume reaches out over the block: cold, opened
+            place(snapshot, dinkyDesign(), fighter.x - ALONGSIDE_WINGMAN, fighter.y, 0);
+            // Only those driving it along: cold, opened
             // up over two seconds, held, and cut at once, to show what they light and what not.
             const throttle = t < 1 ? 0 : t < 3 ? (t - 1) / 2 : t < 6 ? 1 : 0;
             const yWing = fighter.currentStructure;
@@ -829,14 +832,8 @@ export const EFFECTS_SCENES: readonly EffectsScene[] = [
             begin(snapshot, flashes, t, tail - landsAt - 25, -30, module.x + module.spec.length / 2 + 5, 30);
             const ship = place(snapshot, design, 0, 0, 0);
             ship.throttles[engine] = 1;
-            const layers = plumeLayers(design, engine, OWN_LAYERS);
-            for (let layer = HULL_LAYER; layer <= WEAPONS_LAYER; layer <<= 1) {
-                if ((layers & layer) === 0) continue;
-                // A side ray reaches a third as far as the core.
-                for (let ray = 0; ray < 3; ray++) {
-                    ship.landed[landedIndex(design, engine, ray, layer)] = 1 - landsAt / (ray === 1 ? reach : reach / 3);
-                }
-            }
+            // A side ray reaches a third as far as the core.
+            for (let ray = 0; ray < 3; ray++) ship.landed[landedIndex(design, engine, ray)] = 1 - landsAt / (ray === 1 ? reach : reach / 3);
             place(snapshot, corvetteDesign(), tail - landsAt - 3, 0, Math.PI / 2);
         },
     },

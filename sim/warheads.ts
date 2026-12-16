@@ -1,7 +1,6 @@
 import type { Bodies } from "./bodies.js";
 import type { ShipDesign } from "./blueprint.js";
 import { DamageEffect, IMPACT_BURST, SHATTER, type ImpactLog } from "./damage.js";
-import { BOTH_LAYERS } from "./hull.js";
 import { abs, angleDelta, atan2, cos, max, min, PI, pow, sin, sqrt, TAU } from "./math.js";
 import {
     backblastBearing,
@@ -20,7 +19,7 @@ import {
     warheadFragments,
     warheadSpread,
 } from "./modules.js";
-import { fragmentLayer, fragmentLifeOf, type Projectiles } from "./projectiles.js";
+import { fragmentLifeOf, type Projectiles } from "./projectiles.js";
 import * as shipAim from "./shipAim.js";
 import * as shipDocking from "./shipDocking.js";
 import * as shipOrders from "./shipOrders.js";
@@ -260,7 +259,7 @@ function trippedOneWay(
     ships.solution.y = TRIGGER.y;
     ships.solution.dirX = cos(TRIGGER.facing);
     ships.solution.dirY = sin(TRIGGER.facing);
-    return !shipAim.friendAlong(ships, bodies, grid, i, b, TRIGGER.reach, TRIGGER.target, TRIGGER.layers);
+    return !shipAim.friendAlong(ships, bodies, grid, i, b, TRIGGER.reach, TRIGGER.target);
 }
 
 /** Where and how a warhead would go off at what it is going for (`warheadTrigger`). */
@@ -280,11 +279,9 @@ export interface WarheadTrigger {
     reach: number;
     /** How fast the two close, m/s. */
     closing: number;
-    /** The layers its fragments are in: what it can hit. */
-    layers: number;
 }
 
-const TRIGGER: WarheadTrigger = { target: -1, x: 0, y: 0, facing: 0, centre: 0, half: 0, range: 0, reach: 0, closing: 0, layers: 0 };
+const TRIGGER: WarheadTrigger = { target: -1, x: 0, y: 0, facing: 0, centre: 0, half: 0, range: 0, reach: 0, closing: 0 };
 const POINT: shipAim.AimPoint = { x: 0, y: 0, sweepVx: 0, sweepVy: 0, rx: 0, ry: 0, middleX: 0, middleY: 0, near: 0, far: 0, size: 0 };
 const LEAD: Lead = { x: 0, y: 0, t: 0, shooterVx: 0, shooterVy: 0 };
 
@@ -296,8 +293,7 @@ const LEAD: Lead = { x: 0, y: 0, t: 0, shooterVx: 0, shooterVy: 0 };
  * fire in (`aimPoint`, `fireCone`, `fireRangeTo`), widened by how far its
  * fragments spread across the target. Its reach is how far they are worth
  * throwing at the speed they close (`fragmentCone`). False with nothing to go
- * off at in the layers its fragments are in: one ramming a part on the deck
- * waits until it has dropped to it.
+ * off at.
  */
 export function warheadTrigger(ships: Ships, bodies: Bodies, i: number, b: number, w: number, out: WarheadTrigger, rear = false): boolean {
     const design = ships.designs[i]!;
@@ -324,10 +320,6 @@ export function warheadTrigger(ships: Ships, bodies: Bodies, i: number, b: numbe
     // The part it rams, while it is there.
     const rammed = order?.ram === true ? ships.ramPart[i]! : WHOLE_SHIP;
     const part = rammed >= 0 && rammed < theirs.modules.length && !ships.damage.spent(tb, rammed) ? rammed : WHOLE_SHIP;
-    // A lone slug is in its warhead's layer; a spray lands in either, as a shell's does.
-    const layers = fragments > 1 ? BOTH_LAYERS : shipAim.firedLayers(ships, i, b, design, head.module);
-    if (part >= 0 ? !shipAim.reaches(ships, layers, theirs, tb, target, part) : !shipAim.meetsWhole(ships, layers, target)) return false;
-    out.layers = layers;
     const speed = warheadBurstSpeed(
         spec,
         max(0, placed.stats.structureMass - ships.damage.shedAt(b, head.module)),
@@ -344,8 +336,7 @@ export function warheadTrigger(ships: Ships, bodies: Bodies, i: number, b: numbe
     const rvx = ships.gunPoint.vx - bodies.vx[tb]!;
     const rvy = ships.gunPoint.vy - bodies.vy[tb]!;
     fragmentCone(speed, warheadSpread(spec), fragments, toward, rvx, rvy, head.targetRadius, head.targeting.fireRange, CONE);
-    // Above the deck, the ship's middle is deck it passes over: only the part counts, as for a careful gun.
-    const careful = shipAim.clingsToFriend(ships, i, target, tb) || (part >= 0 && !shipAim.meetsWhole(ships, layers, target));
+    const careful = shipAim.clingsToFriend(ships, i, target, tb);
     const range = shipAim.fireRangeTo(ships, head.targeting, part, point, careful);
     const spreads = CONE.half === Infinity ? range : range * sin(min(CONE.half, 0.5 * PI));
     out.target = target;
@@ -480,16 +471,15 @@ export function detonate(
     BLAST.vy = bodies.vy[b]! + spin * ox;
     BLAST.px = 0;
     BLAST.py = 0;
-    BLAST.home = shipAim.firedLayers(ships, i, b, design, m);
     const facing = angle + placed.angle;
     const n = burst.fragments;
 
     if (n === 1) {
         // Its liner ahead, as a jet and the slug following it, and its back plate behind.
-        throwOne(projectiles, rng, i, b, m, facing, burst.speed, burst.each, true);
-        throwOne(projectiles, rng, i, b, m, facing, burst.slugSpeed, burst.slugEach, true);
+        throwOne(projectiles, rng, i, b, m, facing, burst.speed, burst.each);
+        throwOne(projectiles, rng, i, b, m, facing, burst.slugSpeed, burst.slugEach);
         for (let k = 0; k < WARHEAD_BACKBLAST_FRAGMENTS; k++) {
-            throwOne(projectiles, rng, i, b, m, facing + PI + backblastBearing(k, rng.nextFloat()), burst.backSpeed, burst.backEach, false);
+            throwOne(projectiles, rng, i, b, m, facing + PI + backblastBearing(k, rng.nextFloat()), burst.backSpeed, burst.backEach);
         }
     } else {
         // Across the spread ahead, each in its own slice of it, and its mirror behind: all round at a half turn.
@@ -497,8 +487,8 @@ export function detonate(
             const slice = (k + rng.nextFloat()) / n;
             const heading = facing + sprayBearing(slice, burst.spread);
             const f = spraySpeedShare(rng.nextFloat());
-            throwOne(projectiles, rng, i, b, m, heading, f * burst.speed, burst.each, false);
-            throwOne(projectiles, rng, i, b, m, heading + PI, f * burst.backSpeed, burst.backEach, false);
+            throwOne(projectiles, rng, i, b, m, heading, f * burst.speed, burst.each);
+            throwOne(projectiles, rng, i, b, m, heading + PI, f * burst.backSpeed, burst.backEach);
         }
     }
     // Outside the arcs, lighter and slower away from them: a spray's twinned across the hull, a slug's across its axis.
@@ -508,18 +498,8 @@ export function detonate(
             const g = warheadSideGrade(n, k);
             // A spray's pairs stray in speed together; a slug's sides are balanced against its slug, so do not.
             const f = n === 1 ? 1 : spraySpeedShare(rng.nextFloat());
-            throwOne(projectiles, rng, i, b, m, facing + bearing, f * g * burst.sideSpeed, g * burst.sideEach, false);
-            throwOne(
-                projectiles,
-                rng,
-                i,
-                b,
-                m,
-                facing + (n === 1 ? -bearing : bearing + PI),
-                f * g * burst.sideSpeed,
-                g * burst.sideEach,
-                false,
-            );
+            throwOne(projectiles, rng, i, b, m, facing + bearing, f * g * burst.sideSpeed, g * burst.sideEach);
+            throwOne(projectiles, rng, i, b, m, facing + (n === 1 ? -bearing : bearing + PI), f * g * burst.sideSpeed, g * burst.sideEach);
         }
     }
 
@@ -528,7 +508,7 @@ export function detonate(
         const way = facing + (burst.gas < 0 ? PI : 0);
         for (let k = 0; k < WARHEAD_GAS_PARCELS; k++) {
             const heading = way + gasBearing(k, rng.nextFloat());
-            throwOne(projectiles, rng, i, b, m, heading, burst.gasSpeed, burst.gasEach, true, placed.spec.width, WARHEAD_GAS_LIFE);
+            throwOne(projectiles, rng, i, b, m, heading, burst.gasSpeed, burst.gasEach, placed.spec.width, WARHEAD_GAS_LIFE);
         }
     }
     // What little their momentum does not cancel to, the gas carries off unseen.
@@ -548,13 +528,12 @@ export function detonate(
     log?.push(BLAST.x, BLAST.y, burst.energy, IMPACT_BURST, undefined, -1, BLAST.vx, BLAST.vy, burst.speed);
 }
 
-/** Where a warhead going off is, how it moves, what it has thrown, and the layer it throws from. */
-const BLAST = { x: 0, y: 0, vx: 0, vy: 0, px: 0, py: 0, home: 0 };
+/** Where a warhead going off is, how it moves, and what it has thrown. */
+const BLAST = { x: 0, y: 0, vx: 0, vy: 0, px: 0, py: 0 };
 
 /**
  * Throw one fragment of `each` kg from the warhead at `BLAST` along
- * `heading` at `speed`, into a layer as a shell's fragments land
- * (`fragmentLayer`): passing through nothing of ship `i` but warhead `m`.
+ * `heading` at `speed`, passing through nothing of ship `i` but warhead `m`.
  */
 function throwOne(
     projectiles: Projectiles,
@@ -565,7 +544,6 @@ function throwOne(
     heading: number,
     speed: number,
     each: number,
-    lone: boolean,
     width = pow(each / FRAGMENT_DENSITY, 1 / 3),
     life = WARHEAD_FRAGMENT_LIFE,
 ): void {
@@ -585,7 +563,6 @@ function throwOne(
         b,
         0,
         m,
-        fragmentLayer(BLAST.home, rng, lone),
     );
     projectiles.ship[round] = i;
     projectiles.asFragment(round, 0, 0, speed);

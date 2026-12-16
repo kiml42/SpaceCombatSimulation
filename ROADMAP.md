@@ -61,7 +61,7 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
 | 4       | Headless evolution and analysis            | Built        |
 | 5       | v1: skirmish                               | Built        |
 | 6       | Editor restructuring                       | Built        |
-| 7       | Two layers                                 | Built        |
+| 7       | Strike craft and firing arcs               | Built        |
 | 8       | Fuel                                       | Built        |
 | 9       | Docking, fuel transfer and fuel harvesting | Built        |
 | 10      | Raw material                               | Built        |
@@ -81,7 +81,7 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
     - **Performance.** Large fleets are slow to draw even when paused, because Canvas2D fills every module as
       its own path every frame.
     - **Better hulls.** Decals and colour patterns on designs.
-    - **Lighting**, mainly so the step up from the weapons layer to the fighter layer reads on a ship.
+    - **Lighting**, mainly so the step up from the thin hull to what is thick reads on a ship.
     - **Effects** (particles, glows), lower priority: Canvas2D's already look good.
 
     Pixi rather than raw WebGL, WebGPU or three.js — DECISIONS.md 2026-10-28 has why. The plan:
@@ -137,8 +137,8 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
       ambient level, so each level or scenario can feel like somewhere different. A default for battles
       that set none. The camera never turns, so a direction fixed in the world is fixed on screen too.
     - **Two depths.** The scaling laws treat modules as many thicknesses; lighting treats them as two —
-      thin (the hull layer) and thick (the weapons layer, the compiled `weaponsLayer` flag) — so the step is
-      easy to read and simple to draw. Fighters are a third, higher depth.
+      thin and thick (the compiled `tall` flag) — so the step is
+      easy to read and simple to draw. Fighters sit just off the deck.
     - **What is never lit:** gauges, icons, names, selection, orders and arcs are information, not surface,
       and a side's colours stay readable however deep the shadow. Emissive parts (engine bells, core
       lights) stay bright in it.
@@ -150,10 +150,9 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
       another shade it. The details canvas2d.ts draws over thin modules (gauges, berth pads) are drawn
       after, so stay unshadowed, which suits them being information.
       **Fighters cast shadows in the same pass**: the shadow layer takes their modules' shared geometry
-      too, offset further for their greater depth and masked to the thin hull alone, as the thick
-      modules' are: a fighter flies at a thick module's height, so never over one. A
+      too, offset just off them and masked to the thin hull alone, as the thick modules' are. A
       shadow needs only the outline, so the fighters themselves stay drawn where they are, over robots and
-      decks; the longer offset is what leaves the shadow apart from the fighter, so it reads as flying.
+      decks.
     - **Later passes**, in the order and form item 7 of stage (5) sets out below: leaks in shadow,
       dynamic lights, then lights shading bevels and rounded parts, and last and limited, shadows
       from dynamic lights.
@@ -165,13 +164,13 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
 
     1. **Lighting, pass 1**, with fighter shadows — **built**. `render/light.ts` holds a battle's `Light`
        (`Battle.light`, the default where a battle sets none) and the two shadow lengths, 1.5 m for a
-       thick module and 2 m for a fighter (2.5 m until the dynamic lights took heights from them), judged by eye on ships of tens of metres; on a ship a kilometre
+       thick module and 0.3 m for a fighter, judged by eye on ships of tens of metres; on a ship a kilometre
        across they barely show, the price of a fixed length. `render/hullLayer.ts` draws thin fills, thick
        modules' and fighters' shadows masked to thin hull, then thick fills, each
        shadow layer darkened through one filter so overlaps are no darker. A thick module is a block, so
        its shadow is each of its shapes swept away from the light (the hull round the shape and the shape
-       moved), joined to its foot and made afresh each frame; a fighter's is its outline moved, apart from
-       it, as it flies — 2 m, or just off the rock for one moored to it. Asteroids stand higher than any ship: thin rock twice a thick
+       moved), joined to its foot and made afresh each frame; a fighter's is its outline moved just off
+       it. Asteroids stand higher than any ship: thin rock twice a thick
        module's height, or 8% of the asteroid's radius on a large one, so the steps show on rock hundreds of
        metres across, shading ships' hulls beside it; thick rock twice as high, shading the thin; and a
        kernel a step higher again, shading its rock (on thin rock a little short, to spare a layer).
@@ -612,22 +611,20 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
               frame's lights are all known, so is lit by its view's lights in the frame before, put back
               in the world through that frame's camera, so a panning view does not move the light; a frame
               late, which a light lasting a few frames hides.
-            - **Heights — built.** Each light stands above the deck: its layer's height (nothing on a
+            - **Heights — built.** Each light stands above the deck: its source's height (nothing on a
               capital ship's hull, a thick module's, `THICK_SHADOW_M`, for its guns, beams and a shell
-              bursting in open space, a flying fighter's, `FIGHTER_SHADOW_M`, for what it gives off,
-              and a parked one's lower), and then two-fifths of its glow's radius (`LIGHT_RISE`), the
+              bursting in open space, a fighter's, `FIGHTER_SHADOW_M`, for what it gives off), and then two-fifths of its glow's radius (`LIGHT_RISE`), the
               flame or flash inside the halo its glow is. What it lights faces up, so it lights a surface by
               its distance in three dimensions and by how squarely it shines down there (`shine`,
-              `render/lightField.ts`). A fighter's plume lights the hull under it well and the fighters
-              level with it only glancingly; a thick module's top, nearer its height, is struck more
+              `render/lightField.ts`). A thick module's gun lights the thin hull below it well and another
+              thick top level with it only glancingly; a thick module's top, nearer its height, is struck more
               glancingly than the deck. The buffer is drawn by a shader rather than from the glows'
               sprites: a quad over all each light reaches, lit as `shine` has it, drawn twice, onto
               the deck for the thin hull and rock and onto a thick module's top for the thick modules,
               each through its own filter. Fighters, vapour and metal ask the field at their own
               height. `LIGHT_REACH` went from 6 to 9 and `LIGHT_GAIN` from 1 to 1.5, so the deck
-              beside a plume is lit about as before. The Effects page's "Fighter over hull" scene
-              shows it: a Y-Wing over a thin deck beside a thick block, a Dinky in formation between
-              its plumes.
+              beside a plume is lit about as before. The Effects page's "Fighter alongside" scene
+              shows it: a Y-Wing just off a thin hull, a Dinky in formation between its plumes.
             - **Seen best under `LIGHTS.eclipse`**, a dim, cold sun and no ambient at all, so a ship is a
               dark shape lit mostly by its own engines, guns and the hits on it: the Duel's Beams for beams, Torch
               Run for plumes and Broadside for guns are seen in it.
@@ -911,7 +908,7 @@ What is left of the step should follow the shape already there:
 
 ---
 
-#### Two layers (step 7)
+#### Strike craft and firing arcs (step 7)
 
 - **The trigger mask covers everything the traverse limit covers**, so the traverse limit never decides
   whether a mount may fire — anything the barrel fouls is also on the round's path. Its only job is which
@@ -926,10 +923,6 @@ What is left of the step should follow the shape already there:
 - **A shot skips only the module that fired it**, rather than its whole ship, so the mask is all that
   keeps a mount off its own hull. A lit beam is committed for its duty cycle and used to sweep across its
   own engines after its target, so a lit beam's drive stops at the edge of a masked sector.
-- **A ship's own hull should block its exhaust by layer too** — not built, and not wanted soon. A plume
-  meets other ships only in its engine's layers, but its own hull blocks it in both, so a thick engine's
-  flame is stopped by deck structure behind it when its weapons-layer half should pass over. Whoever builds
-  it: the own-hull slices are worked out once per design, so they will want working out once per layer.
 
 ## 12. Open questions
 

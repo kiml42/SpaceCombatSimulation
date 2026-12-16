@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Lights } from "../render/glows.js";
-import { FIGHTER_SHADOW_M, THICK_SHADOW_M } from "../render/light.js";
+import { THICK_SHADOW_M } from "../render/light.js";
 import { LIGHT_HEADROOM, LIGHT_REACH, LIGHT_RISE, LightField, lightReach, shine } from "../render/lightField.js";
 
 /** Lights recorded straight in canvas pixels. */
@@ -83,24 +83,26 @@ describe("the light at a point", () => {
 });
 
 describe("a light above the deck", () => {
-    /** A fighter's plume, a glow two metres round, flying a fighter's height over the deck at the origin. */
+    /** How high the lights below stand, metres: above a thick module's top. */
+    const HIGH = 2;
+    /** A glow two metres round, `HIGH` over the deck at the origin. */
     const plume = (): LightField => {
         const lights = new Lights();
-        lights.point(IDENTITY, 400, 300, 2, "#ffffff", 1, FIGHTER_SHADOW_M);
+        lights.point(IDENTITY, 400, 300, 2, "#ffffff", 1, HIGH);
         return fieldOf(lights);
     };
 
-    it("lights the hull below it more than a fighter flying level with it, which it only grazes", () => {
+    it("lights the hull below it more than a surface level with it, which it only grazes", () => {
         const field = plume();
         for (const off of [2, 4, 6]) {
             const deck = at(field, off, 0, 0)[0];
-            const fighter = at(field, off, 0, FIGHTER_SHADOW_M)[0];
+            const level = at(field, off, 0, HIGH)[0];
             expect(deck).toBeGreaterThan(0);
-            expect(fighter).toBeLessThan(deck);
+            expect(level).toBeLessThan(deck);
         }
     });
 
-    it("lights the thin hull it flies over more than a thick module's top beside it, which it strikes more glancingly", () => {
+    it("lights the thin hull below it more than a thick module's top beside it, which it strikes more glancingly", () => {
         const field = plume();
         const under = at(field, 0, 0, 0)[0];
         for (const off of [4, 6]) expect(at(field, off, 0, THICK_SHADOW_M)[0]).toBeLessThan(under);
@@ -129,17 +131,17 @@ describe("a light above the deck", () => {
 
     it("lights nothing above its top", () => {
         const lights = new Lights();
-        // On the deck, a metre round: 0.8 m thick, under a flying fighter's height.
+        // On the deck, a metre round: 0.8 m thick, under `HIGH`.
         lights.point(IDENTITY, 400, 300, 1, "#ffffff", 1);
-        expect(fieldOf(lights).at(0, 0, light, FIGHTER_SHADOW_M)).toBe(false);
+        expect(fieldOf(lights).at(0, 0, light, HIGH)).toBe(false);
         expect(fieldOf(lights).at(0, 0, light, 0)).toBe(true);
     });
 
-    it("takes the height of its layer through the transform it was recorded in, as its glow's size", () => {
+    it("takes its height through the transform it was recorded in, as its glow's size", () => {
         const lights = new Lights();
-        // Two pixels to the metre: a fighter's height is twice as many pixels.
-        lights.point({ a: 2, b: 0, c: 0, d: 2, e: 0, f: 0 }, 200, 150, 1, "#ffffff", 1, FIGHTER_SHADOW_M);
-        expect(lights.height[0]).toBe(2 * FIGHTER_SHADOW_M);
+        // Two pixels to the metre: its height is twice as many pixels.
+        lights.point({ a: 2, b: 0, c: 0, d: 2, e: 0, f: 0 }, 200, 150, 1, "#ffffff", 1, HIGH);
+        expect(lights.height[0]).toBe(2 * HIGH);
     });
 });
 

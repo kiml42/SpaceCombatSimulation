@@ -12,7 +12,7 @@ const STEP = compileBlueprint({
         { kind: "structure", x: 4, y: 0, length: 4, width: 4 },
     ],
 });
-const block = STEP.modules.findIndex((m) => m.weaponsLayer);
+const block = STEP.modules.findIndex((m) => m.tall);
 /** Where the block's face toward -x is, in the ship's frame. */
 const face = STEP.modules[block]!.x - 2;
 

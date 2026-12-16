@@ -426,14 +426,14 @@ describe("a hull mount's barrels and lenses", () => {
                     y: 0,
                     angle: 0,
                     spec: { kind, length: 10, width: 4, barrels, body: true, ...(traverse === undefined ? {} : { traverse }) },
-                    weaponsLayer: false,
+                    tall: false,
                 },
             ],
             turrets: [{ module: 0 }],
             radius: 6,
         }) as unknown as ShipDesign;
     const plate = {
-        modules: [{ x: 0, y: 0, angle: 0, spec: { kind: "structure", length: 0.1, width: 0.1 }, weaponsLayer: false }],
+        modules: [{ x: 0, y: 0, angle: 0, spec: { kind: "structure", length: 0.1, width: 0.1 }, tall: false }],
         turrets: [],
         radius: 0.1,
     } as unknown as ShipDesign;
@@ -524,7 +524,7 @@ describe("a hull mount's barrels and lenses", () => {
 describe("a hull deep in rock", () => {
     /** A rail 6 m long and 1 m across, pointing along x. */
     const rail = {
-        modules: [{ x: 0, y: 0, angle: 0, spec: { kind: "structure", length: 6, width: 1 }, weaponsLayer: false }],
+        modules: [{ x: 0, y: 0, angle: 0, spec: { kind: "structure", length: 6, width: 1 }, tall: false }],
         radius: Math.hypot(6, 1) / 2,
         mass: 1000,
         inertia: 1000,

@@ -23,10 +23,8 @@ import {
     SCAR_VIEW_STRIDE,
     DECK_HEIGHT,
     engineGeometry,
-    HULL_LAYER,
     isMagnetic,
     originOf,
-    WEAPONS_LAYER,
     type ModuleSpec,
     type ShipDesign,
     type ShipView,
@@ -37,7 +35,7 @@ import { barrelLines } from "../barrels.js";
 import type { Camera } from "../camera.js";
 import { engineLayout } from "../engineLayout.js";
 import type { Lights } from "../glows.js";
-import { DEFAULT_LIGHT, FIGHTER_SHADOW_M, fighterHeight, LANDED_SHADOW_M, type Light } from "../light.js";
+import { DEFAULT_LIGHT, type Light } from "../light.js";
 import {
     BARREL,
     fillColour,
@@ -68,8 +66,6 @@ import { triangulate } from "./threeCanvas.js";
  * and by the brightest of the dynamic lights.
  */
 
-/** How deep a module is drawn: by its layer, thin 3 m and thick 9 m, or by the depth its stats were worked out with. */
-
 /** A box on the deck, metres from the camera's point. */
 export interface DeckBox {
     readonly minX: number;
@@ -79,17 +75,13 @@ export interface DeckBox {
 }
 
 /**
- * The layers' heights (DESIGN.md §3), metres from the plane between them: the
- * hull's middle below it, where thin modules and their guns are; the weapons
- * layer's above, where fighters fly and turrets fire; and between them, a thick
- * module's middle and its guns', which meet both. The plane is the thin hull's
- * top and the deck's.
+ * Heights, metres from the deck's top: a thin module's middle below it, where
+ * shots fly; a thick module's middle at it, standing as far above as below.
  */
 const THIN = DECK_HEIGHT;
 export const HULL_HEIGHT = -THIN / 2;
-export const FIGHTER_HEIGHT = THIN / 2;
 export const DECK_TOP = 0;
-/** The least a thick module is deep: through both layers. */
+/** The least a thick module is deep. */
 const THICK_LEAST = 2 * THIN;
 /** How much higher each fill of a module stands than the one under it, so their tops do not fight. */
 const STACK = 0.02;
@@ -506,8 +498,8 @@ const SOOT_SHARE = 0.25;
 const fills: Fill[] = [];
 
 /**
- * How deep module `i` is drawn: as deep as its stats take it, within its
- * layer, and a thick one at least through both.
+ * How deep module `i` is drawn: as deep as its stats take it, no deeper than
+ * a deck if thin, and at least twice that if thick.
  */
 export function moduleDepth(design: ShipDesign, i: number): number {
     const m = design.modules[i]!;
@@ -518,24 +510,22 @@ export function moduleDepth(design: ShipDesign, i: number): number {
     return Math.min(stats, THIN);
 }
 
-/** Whether module `i` stands through both layers. A fighter's flies in the weapons layer alone. */
-function isThick(design: ShipDesign, i: number): boolean {
-    return design.modules[i]!.weaponsLayer && !isFighterModule(design, i);
+/** Whether module `i` is a fighter's, parked aboard another ship's deck. */
+function parked(design: ShipDesign, i: number): boolean {
+    return !design.fighter && isFighterModule(design, i);
 }
 
-/** How high module `i`'s middle is in its ship's frame: in its layer, or a fighter's piece parked aboard sitting on the deck. */
+/** Whether module `i` stands thick. A fighter parked aboard sits on the deck instead. */
+function isThick(design: ShipDesign, i: number): boolean {
+    return design.modules[i]!.tall && !parked(design, i);
+}
+
+/** How high module `i`'s middle is in its ship's frame: by its depth, or a fighter's piece parked aboard sitting on the deck. */
 function moduleMiddle(design: ShipDesign, i: number): number {
     const kind = design.modules[i]!.spec.kind;
-    if (kind === "rock" || kind === "kernel" || design.fighter) return 0;
-    if (isFighterModule(design, i)) return DECK_TOP + moduleDepth(design, i) / 2;
+    if (kind === "rock" || kind === "kernel") return 0;
+    if (parked(design, i)) return DECK_TOP + moduleDepth(design, i) / 2;
     return isThick(design, i) ? 0 : HULL_HEIGHT;
-}
-
-/** How high what flies in `layers` (a `HULL_LAYER` / `WEAPONS_LAYER` mask) is drawn: in its layer, or between them in both. */
-export function layerHeight(layers: number): number {
-    const hull = (layers & HULL_LAYER) !== 0;
-    const weapons = (layers & WEAPONS_LAYER) !== 0;
-    return hull && weapons ? 0 : weapons ? FIGHTER_HEIGHT : HULL_HEIGHT;
 }
 
 /** A livery's pattern over the fills it is laid on, in one colour, as a model. */
@@ -841,28 +831,26 @@ function magneticNozzles(
     }
 }
 
-const halfDepths = new WeakMap<ShipDesign, number>();
-/** Half the depth of the deepest module of a fighter: how far its middle stands above what it sits on. */
-function halfDepthOf(design: ShipDesign): number {
-    let half = halfDepths.get(design);
-    if (half === undefined) {
-        half = 0;
-        for (let i = 0; i < design.modules.length; i++) half = Math.max(half, moduleDepth(design, i) / 2);
-        halfDepths.set(design, half);
+const bottoms = new WeakMap<ShipDesign, number>();
+/** How far a fighter's lowest module reaches below its frame's deck. */
+function bottomOf(design: ShipDesign): number {
+    let bottom = bottoms.get(design);
+    if (bottom === undefined) {
+        bottom = 0;
+        for (let i = 0; i < design.modules.length; i++) bottom = Math.max(bottom, moduleDepth(design, i) / 2 - moduleMiddle(design, i));
+        bottoms.set(design, bottom);
     }
-    return half;
+    return bottom;
 }
 
 /**
- * How high a ship's middle is: a capital ship's at the plane between the
- * layers; a fighter's in the weapons layer, lower while it rides another body.
+ * How high a ship's frame is: every ship's at the deck, in the one plane, but
+ * a fighter riding another body sits on top of it.
  */
 export function liftOf(ship: ShipView): number {
     const design = ship.currentStructure;
-    if (!design.fighter) return 0;
-    const landed = DECK_TOP + halfDepthOf(design);
-    const up = (fighterHeight(ship.riding) - LANDED_SHADOW_M) / (FIGHTER_SHADOW_M - LANDED_SHADOW_M);
-    return landed + Math.max(0, Math.min(1, up)) * (FIGHTER_HEIGHT - landed);
+    if (!design.fighter || ship.riding !== true) return 0;
+    return DECK_TOP + bottomOf(design);
 }
 
 /** How high module `i`'s middle is. */
@@ -875,19 +863,9 @@ export function moduleTop(ship: ShipView, i: number): number {
     return moduleLift(ship, i) + moduleDepth(ship.currentStructure, i) / 2;
 }
 
-/**
- * How high a gun on module `i` fires from, in its ship's frame: in the layer
- * its rounds fly in; a fighter's, the weapons layer's.
- */
-function firingHeight(design: ShipDesign, i: number): number {
-    if (design.fighter) return 0;
-    if (isFighterModule(design, i)) return moduleMiddle(design, i);
-    return moduleMiddle(design, i);
-}
-
 /** How high turret `t`'s barrels are: where its rounds fly. */
 export function barrelLift(ship: ShipView, t: number): number {
-    return liftOf(ship) + firingHeight(ship.currentStructure, ship.currentStructure.turrets[t]!.module);
+    return liftOf(ship) + moduleMiddle(ship.currentStructure, ship.currentStructure.turrets[t]!.module);
 }
 
 interface Kept {

@@ -1,10 +1,9 @@
 import { Bodies } from "./bodies.js";
 import { radiusOf, type ShipDesign } from "./blueprint.js";
-import { HULL_LAYER, moduleLayers, OWN_LAYERS, WEAPONS_LAYER } from "./hull.js";
 import { DamageEffect } from "./damage.js";
 import { leakRate, leakSpeed, noteFill } from "./fuel.js";
 import { Claim, Resource } from "./supply.js";
-import { geometryOf, plumeLayers, plumeRays, WEAPON_PLUME_SHARE } from "./exhaust.js";
+import { geometryOf, plumeRays, WEAPON_PLUME_SHARE } from "./exhaust.js";
 import { cohesionUrge } from "./targeting.js";
 import { abs, atan2, angleDelta, PI, brakingRate, clamp, cos, distanceToSegment, length, max, min, sin, sqrt } from "./math.js";
 import { EngineLayout } from "./engines.js";
@@ -917,7 +916,6 @@ export function turnBlocked(
     const sweep = design.radius * chord + margin;
     let c = NaN;
     let sn = NaN;
-    const myLayers = shipAim.shipLayers(ships, i);
     // By body: a carrier holding something in its claw is one body with it, which either may ride first.
     const touched = touching === NO_TARGET || ships.alive[touching] === 0 ? -1 : bodies.indexOf(ships.bodyIds[touching]!);
     for (let t = 0; t < ships.alive.length; t++) {
@@ -938,10 +936,8 @@ export function turnBlocked(
         const os = sin(bodies.angle[ob]!);
         const mine = moduleSizes(design);
         const sizes = moduleSizes(theirs);
-        const theirLayers = ships.layersOf(ob);
         for (let k = 0; k < design.modules.length; k++) {
             const m = design.modules[k]!;
-            const layers = moduleLayers(m, myLayers);
             const rx = m.x * c - m.y * sn;
             const ry = m.x * sn + m.y * c;
             const room = length(rx, ry) * chord + margin;
@@ -950,8 +946,6 @@ export function turnBlocked(
             if (!(length(ox - x - rx, oy - y - ry) < size + theirs.radius + room)) continue;
             for (let q = 0; q < theirs.modules.length; q++) {
                 const n = theirs.modules[q]!;
-                // A fighter overflies thin hull.
-                if ((moduleLayers(n, theirLayers) & layers) === 0) continue;
                 const dx = ox + n.x * oc - n.y * os - x - rx;
                 const dy = oy + n.x * os + n.y * oc - y - ry;
                 // Clearly out of reach, without the square root.
@@ -1013,22 +1007,16 @@ export function aimEngines(ships: Ships, bodies: Bodies, grid: SpatialGrid | und
         // burning as one dead astern, and the rays exist precisely so that the
         // flame's width counts.
         let worth = false;
-        // A thick engine's flame is in each layer, so is worth firing for
-        // what either of them would burn.
         const engine = design.modules[design.engines[t]?.module ?? -1];
         const rays = engine === undefined ? 0 : plumeRays(geometryOf(engine));
-        const layers = plumeLayers(design, t, ships.layersOf(b));
-        for (let layer = HULL_LAYER; layer <= WEAPONS_LAYER && !worth; layer <<= 1) {
-            if ((layers & layer) === 0) continue;
-            for (let ray = 0; ray < rays && !worth; ray++) {
-                if (!ships.plumes.cast(design, t, ray, force, bodies, b, grid, ships.hulls, layer)) continue;
-                if (ships.plumes.share < WEAPON_PLUME_SHARE) continue;
-                if (ships.plumes.body === b) continue;
-                const other = ships.shipAt(bodies, ships.plumes.body);
-                if (other < 0 || ships.derelict[other] === 1) continue;
-                if (ships.team[other] === ships.team[i] || ships.isDisabled(other)) continue;
-                worth = true;
-            }
+        for (let ray = 0; ray < rays && !worth; ray++) {
+            if (!ships.plumes.cast(design, t, ray, force, bodies, b, grid, ships.hulls)) continue;
+            if (ships.plumes.share < WEAPON_PLUME_SHARE) continue;
+            if (ships.plumes.body === b) continue;
+            const other = ships.shipAt(bodies, ships.plumes.body);
+            if (other < 0 || ships.derelict[other] === 1) continue;
+            if (ships.team[other] === ships.team[i] || ships.isDisabled(other)) continue;
+            worth = true;
         }
         if (!worth) continue;
         forced[t] = 1;
@@ -1194,8 +1182,7 @@ export function charge(ships: Ships, bodies: Bodies, i: number, b: number, at: S
     const closing = rvx * ux + rvy * uy;
     const x = bodies.x[b]!;
     const y = bodies.y[b]!;
-    // A fighter overflies a friend's hull until it commits, which is not until it is about to strike (`commitOne`).
-    const friend = !ships.designs[i]!.fighter && shipAim.friendBetween(ships, bodies, i, b, at.x, at.y, tb);
+    const friend = shipAim.friendBetween(ships, bodies, i, b, at.x, at.y, tb);
     const blocked = friend || shipAim.blockingRock(ships, bodies, x, y, at.x, at.y, b, tb) >= 0;
     // Never kept faster than it was told to hit at.
     let want = blocked ? min(speed, max(0, closing)) : speed;
@@ -2086,13 +2073,12 @@ export function avoid(
             if (fx * cx + fy * cy >= CARRIER_SIDE * length(fx, fy) * length(cx, cy)) continue;
         }
 
-        // Only the part of each the other can hit: a fighter flies over a hull's deck.
-        hitCircle(ships, bodies, i, b, t, OWN_CIRCLE);
-        hitCircle(ships, bodies, t, ob, i, THEIR_CIRCLE);
-        // Its deck's superstructure one piece at a time: the nearest miss of all of it.
+        hitCircle(ships, bodies, i, b, OWN_CIRCLE);
+        hitCircle(ships, bodies, t, ob, THEIR_CIRCLE);
+        // The carrier it lands on one module at a time: the nearest miss of all of them.
         // Not the bay it is flying into, whose door it has to come up to, while it is out in front of the door.
         const into = deck && inFrontOfDoor(ships, bodies, b, t, ob, ships.landingBay[i]!) ? ships.landingBay[i]! : -1;
-        if (deck && !nearestRaised(ships, bodies, t, ob, OWN_CIRCLE, THEIR_CIRCLE, into)) continue;
+        if (deck && !nearestModule(ships, bodies, t, ob, OWN_CIRCLE, THEIR_CIRCLE, into)) continue;
         if (!(OWN_CIRCLE.r > 0) || !(THEIR_CIRCLE.r > 0)) continue;
         const touching = OWN_CIRCLE.r + THEIR_CIRCLE.r;
         // Clear of a rock, or of what it rams, by its own size, not by theirs, which would keep it a rock's breadth off.
@@ -2323,10 +2309,6 @@ function seek(ships: Ships, bodies: Bodies, b: number, at: Spot, speed: number, 
 }
 
 /**
- * The module of ship `of`, on body `ob`, standing up into the weapons layer
- * that circle `own` will pass closest to, as a circle into `out`; false for none.
- */
-/**
  * Whether body `b` is out in front of the door of fighter bay `bay` of ship
  * `t` on body `ob`: past the door along the way it faces, within a wedge from
  * the door's edges flaring out at 45°, so it may come up to the door without
@@ -2350,7 +2332,11 @@ function inFrontOfDoor(ships: Ships, bodies: Bodies, b: number, t: number, ob: n
     return out > 0 && abs(-dx * ny + dy * nx) <= module.spec.width / 2 + out;
 }
 
-function nearestRaised(ships: Ships, bodies: Bodies, of: number, ob: number, own: HitCircle, out: HitCircle, skip = -1): boolean {
+/**
+ * The module of ship `of`, on body `ob`, still standing, that circle `own`
+ * will pass closest to, as a circle into `out`; false for none.
+ */
+function nearestModule(ships: Ships, bodies: Bodies, of: number, ob: number, own: HitCircle, out: HitCircle, skip = -1): boolean {
     const design = ships.designs[of]!;
     const c = cos(bodies.angle[ob]!);
     const s = sin(bodies.angle[ob]!);
@@ -2358,7 +2344,7 @@ function nearestRaised(ships: Ships, bodies: Bodies, of: number, ob: number, own
     let best = Infinity;
     for (let m = 0; m < design.modules.length; m++) {
         const module = design.modules[m]!;
-        if (m === skip || !module.weaponsLayer || ships.damage.spent(ob, m)) continue;
+        if (m === skip || ships.damage.spent(ob, m)) continue;
         const ox = module.x * c - module.y * s;
         const oy = module.x * s + module.y * c;
         const x = bodies.x[ob]! + ox;
@@ -2385,29 +2371,13 @@ function nearestRaised(ships: Ships, bodies: Bodies, of: number, ob: number, own
     return best < Infinity;
 }
 
-/**
- * Where ship `of`, on body `ob`, can be hit by ship `by`, into `out`: round its
- * weapons layer alone against a fighter in that layer, as collisions meet them,
- * which is off its middle wherever that layer is, and swung round as it turns.
- */
-export function hitCircle(ships: Ships, bodies: Bodies, of: number, ob: number, by: number, out: HitCircle): void {
-    const design = ships.designs[of]!;
+/** Where ship `of`, on body `ob`, can be hit, into `out`: the circle round it, moving with it. */
+export function hitCircle(ships: Ships, bodies: Bodies, of: number, ob: number, out: HitCircle): void {
     out.x = bodies.x[ob]!;
     out.y = bodies.y[ob]!;
     out.vx = bodies.vx[ob]!;
     out.vy = bodies.vy[ob]!;
-    out.r = design.radius;
-    if (shipAim.shipLayers(ships, by) !== WEAPONS_LAYER || shipAim.shipLayers(ships, of) !== OWN_LAYERS) return;
-    const c = cos(bodies.angle[ob]!);
-    const s = sin(bodies.angle[ob]!);
-    const ox = design.raisedX * c - design.raisedY * s;
-    const oy = design.raisedX * s + design.raisedY * c;
-    const spin = bodies.angularVel[ob]!;
-    out.x += ox;
-    out.y += oy;
-    out.vx -= spin * oy;
-    out.vy += spin * ox;
-    out.r = design.raisedRadius;
+    out.r = ships.designs[of]!.radius;
 }
 
 /**

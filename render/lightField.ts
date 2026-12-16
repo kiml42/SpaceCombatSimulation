@@ -5,16 +5,16 @@ import { rgba } from "./sprites.js";
  * The dynamic lights asked of a point rather than drawn: how much light falls
  * on whatever is there, as the light buffer (`render/lightBuffer.ts`) holds it
  * for the hull, worked out from the list of sources itself. For what is not
- * in the hull layer and is lit a piece at a time: fighters, leaking vapour and
- * bits of metal. Kept in world metres, so it can be asked of a later frame
+ * drawn with the hull and is lit a piece at a time: fighters, leaking vapour
+ * and bits of metal. Kept in world metres, so it can be asked of a later frame
  * than the one whose lights it holds. DOM-free, so it is unit-tested.
  *
- * **A light stands above what it lights**, its layer's height and then
+ * **A light stands above what it lights**, its source's height and then
  * two-fifths of its glow's radius, and what it lights faces up. So it lights a surface by
  * how far it is from it, in three dimensions, and by how squarely it shines
- * down on it: a fighter's plume lights the hull under it well, and the other
- * fighters level with it hardly at all, its light only grazing their tops.
- * It is as thick as a flame, from its layer up to twice that: a surface
+ * down on it: a thick module's gun lights the thin hull below it well, and
+ * another thick top level with it hardly at all, its light only grazing it.
+ * It is as thick as a flame, from its source up to twice that: a surface
  * partway up it takes the share of it above, from the middle of that share.
  * The light buffer's shader works the same out on the GPU (`lightBuffer.ts`).
  */
@@ -152,18 +152,18 @@ export class LightField {
 }
 
 /**
- * How far above its layer a light stands, as a share of its glow's radius:
+ * How far above its source a light stands, as a share of its glow's radius:
  * the flame or flash inside it, its glow being the halo round it, far wider.
  * Low, so a light shines across what is level with it rather than down on it.
  */
 export const LIGHT_RISE = 0.4;
 
-/** How high a light stands above the deck: its layer's `height`, and then a share of its glow's `radius`. In whatever units both are in. */
+/** How high a light stands above the deck: its source's `height`, and then a share of its glow's `radius`. In whatever units both are in. */
 export function lightHeight(height: number, radius: number): number {
     return height + radius * LIGHT_RISE;
 }
 
-/** The top of a light, as thick as a flame: as far above where it stands as its layer is below. */
+/** The top of a light, as thick as a flame: as far above where it stands as its source is below. */
 export function lightTop(height: number, radius: number): number {
     return height + 2 * radius * LIGHT_RISE;
 }

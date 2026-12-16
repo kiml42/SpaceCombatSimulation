@@ -276,7 +276,7 @@ export function stow(ships: Ships, world: World): number {
     let stowed = 0;
     for (let i = 0; i < ships.alive.length; i++) {
         const bay = ships.landingBay[i]!;
-        if (ships.alive[i] === 0 || bay < 0 || ships.committed[i] === 1 || !ships.designs[i]!.fighter) continue;
+        if (ships.alive[i] === 0 || bay < 0 || !ships.designs[i]!.fighter) continue;
         const c = ships.salvaging[i]!;
         if (c === NO_TARGET || ships.alive[c] === 0 || ships.partedAt[i]! > settled) continue;
         const host = ships.designs[c]!;

@@ -3,7 +3,7 @@ import { Bodies, type BodyId } from "./bodies.js";
 import { bayHolds, radiusOf, sameOrigin, slipwayHolds, type DesignTurret, type ShipDesign } from "./blueprint.js";
 import { FULLY_READY, readied, type Ready } from "./readying.js";
 import { components, joints } from "./connectivity.js";
-import { BOTH_LAYERS, HULL_LAYER, Hulls, OWN_LAYERS, WEAPONS_LAYER } from "./hull.js";
+import { Hulls } from "./hull.js";
 import { Damage, DamageEffect, SHATTER, type Credit, type ImpactLog } from "./damage.js";
 import { Fuel, fillsFrom, LEAK_HOLE_CALIBRES, leakChance } from "./fuel.js";
 import { Charge } from "./charge.js";
@@ -11,7 +11,7 @@ import { Metal } from "./metal.js";
 import { Supply } from "./supply.js";
 import { SEAL_REACH, SEAL_SPEED, partPriority } from "./modules.js";
 import type { Rng } from "./rng.js";
-import { geometryOf, landedIndex, landedLength, plumeLayers, Plumes, weaponPlumeReach } from "./exhaust.js";
+import { geometryOf, landedIndex, landedLength, Plumes, weaponPlumeReach } from "./exhaust.js";
 import { Choice } from "./targeting.js";
 import { shotCharge, shotFuel, shotMetal, volleyCharge, type ModuleSpec } from "./modules.js";
 import { atan2, clamp, cos, floor, length, max, min, round, sin } from "./math.js";
@@ -249,10 +249,7 @@ export interface Order {
     approachSpeed: number;
     /** Under what condition should this order be cancelled */
     cancelOn: OrderCancelCondition;
-    /**
-     * Fly into the target rather than hold a band, which is ignored. A fighter
-     * drops into the hull layer to do it.
-     */
+    /** Fly into the target rather than hold a band, which is ignored. */
     ram: boolean;
     /**
      * Fly the claw into the target, arriving inside its band of closing speed,
@@ -513,7 +510,7 @@ export class Ships {
     /**
      * Pieces broken off this step too small to keep (`detach`), waiting to fly on
      * as shrapnel (`throwShrapnel`): where, how fast, what they weigh, how big,
-     * the body and ship they came off and the layers it was in. Empty between steps.
+     * and the body and ship they came off. Empty between steps.
      */
     readonly shrapnel = {
         x: [] as number[],
@@ -524,7 +521,6 @@ export class Ships {
         size: [] as number[],
         owner: [] as number[],
         ship: [] as number[],
-        layers: [] as number[],
         count: 0,
     };
 
@@ -631,8 +627,6 @@ export class Ships {
     readonly derelict: number[] = [];
     /** Whether each ship set out with a gun or an engine to lose; a piece takes its ship's. */
     readonly couldFight: number[] = [];
-    /** 1 for a fighter its doctrine has taken down into the hull layer as well. */
-    readonly committed: number[] = [];
     /** The module of its target a ramming ship goes for, or `WHOLE_SHIP` for the middle of it (`shipAim.ramPart`). */
     readonly ramPart: number[] = [];
     /** Whether each ship has turned its main engines along its want rather than its guns to its target. */
@@ -1064,31 +1058,6 @@ export class Ships {
         return this.alive[i] === 1;
     }
 
-    /**
-     * The hull a body is built from, or null for a body that has none — which is
-     * what the narrow phase asks, and what makes a round land on a ship's
-     * modules rather than on the circle drawn round them.
-     */
-    /** The layers every module of this body is in; `OWN_LAYERS` for anything but a fighter. */
-    layersOf(bodyIndex: number): number {
-        if (this.designOf(bodyIndex) === null) return OWN_LAYERS;
-        const ship = this.shipByBody[bodyIndex];
-        return ship === undefined ? OWN_LAYERS : shipAim.shipLayers(this, ship);
-    }
-
-    /**
-     * The layers module `m` of ship `i`'s body is in for what it does: the
-     * body's, or, on a hull shared with a carrier, a fighter's own on a piece
-     * that came aboard a fighter, so it flies over the deck it is sat on.
-     */
-    pieceLayers(i: number, b: number, design: ShipDesign, m: number): number {
-        const whole = this.layersOf(b);
-        if (whole !== OWN_LAYERS) return whole;
-        const piece = design.pieces?.[m];
-        if (piece === undefined || design.fighterPieces?.includes(piece) !== true) return OWN_LAYERS;
-        return this.committed[i] === 1 ? BOTH_LAYERS : WEAPONS_LAYER;
-    }
-
     /** Whether this ship is the first riding its body: the one a hull's own doings are told through. */
     ownsBody(i: number): boolean {
         const bodies = this.bodyStore;
@@ -1163,6 +1132,11 @@ export class Ships {
         return index === undefined ? NaN : this.turrets.bearing[index]!;
     }
 
+    /**
+     * The hull a body is built from, or null for a body that has none — which is
+     * what the narrow phase asks, and what makes a round land on a ship's
+     * modules rather than on the circle drawn round them.
+     */
     designOf(bodyIndex: number): ShipDesign | null {
         const design = this.hullDesign[bodyIndex];
         if (design === undefined || design === null) return null;
@@ -1721,7 +1695,6 @@ export class Ships {
         this.paint[bodyIdx] = design.modules.map((_, m) => this.painted(i, design, m));
         this.derelict.push(0);
         this.couldFight.push(design.turrets.some((t) => t.main) || design.engines.length > 0 ? 1 : 0);
-        this.committed.push(0);
         this.ramPart.push(WHOLE_SHIP);
         this.burning.push(0);
         this.running.push(0);
@@ -2003,11 +1976,6 @@ export class Ships {
             if (d < nearest) nearest = d;
         }
         return nearest;
-    }
-
-    /** Whether this fighter has dropped into the hull layer as well. */
-    isCommitted(i: number): boolean {
-        return this.committed[i] === 1;
     }
 
     /**
@@ -2443,7 +2411,6 @@ export class Ships {
             shipForage.forage(this, world, bodies, i);
             shipAim.decideTurrets(this, world, bodies, i);
             shipFlight.flyOne(this, dt, bodies, i, grid, world.rng);
-            shipDecide.commitOne(this, bodies, i);
             shipAim.trainOne(this, bodies, i);
             shipFire.reloadOne(this, dt, bodies, i);
         }
@@ -2962,15 +2929,8 @@ export class Ships {
      * How much of one flame ray landed on something last step, as its share of
      * the ray's power: 1 at the nozzle, 0 for a ray that met nothing.
      */
-    landedShare(i: number, engine: number, ray: number, layer = HULL_LAYER): number {
-        return this.landed[i]![landedIndex(this.designs[i]!, engine, ray, layer)] ?? 0;
-    }
-
-    /** The layers one of this ship's engines' plumes is in. */
-    plumeLayersOf(i: number, engine: number): number {
-        const bodies = this.bodyStore;
-        const b = bodies === null ? -1 : bodies.indexOf(this.bodyIds[i]!);
-        return plumeLayers(this.designs[i]!, engine, b < 0 ? OWN_LAYERS : this.layersOf(b));
+    landedShare(i: number, engine: number, ray: number): number {
+        return this.landed[i]![landedIndex(this.designs[i]!, engine, ray)] ?? 0;
     }
 
     /** Every ray's `landedShare` for one ship, flat. Read-only. */

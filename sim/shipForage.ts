@@ -219,7 +219,7 @@ export function forage(ships: Ships, world: World, bodies: Bodies, i: number): v
     } else if (viaPort) {
         shipDocking.pickPort(ships, bodies, i, b, port, room, ordered ? metalRoom : 0, ordered ? chargeRoom : 0, only);
     } else if (only !== NO_TARGET) {
-        if (!clawCanTake(ships, bodies, i, b, claw, only)) {
+        if (!clawCanTake(ships, bodies, i, b, only)) {
             finishErrand(ships, i);
             return;
         }
@@ -254,14 +254,14 @@ export function hasToSpare(ships: Ships, b: number, port: number): boolean {
 }
 
 /**
- * Whether ship `i`'s claw on body `b` could ever take anything from ship
+ * Whether ship `i`'s claws on body `b` could ever take anything from ship
  * `t`: what doctrine would drink from, or a friend still flying, which it
  * may when it is sent to.
  */
-export function clawCanTake(ships: Ships, bodies: Bodies, i: number, b: number, claw: number, t: number): boolean {
+export function clawCanTake(ships: Ships, bodies: Bodies, i: number, b: number, t: number): boolean {
     if (t === i || ships.alive[t] !== 1 || (ships.team[t] === NEUTRAL_TEAM && !ships.isAsteroid(t))) return false;
     const tb = bodies.indexOf(ships.bodyIds[t]!);
-    if (tb < 0 || tb === b || !shipClaw.clawReaches(ships, b, claw, tb)) return false;
+    if (tb < 0 || tb === b || !shipClaw.clawReaches(ships, tb)) return false;
     return drinkable(ships, i, t) || ships.team[t] === ships.team[i];
 }
 
@@ -832,7 +832,7 @@ export function pickSource(
         if (!drinkable(ships, i, t) || (ships.hasControl(t) && !ships.isDisarmed(t))) continue;
         const tb = bodies.indexOf(ships.bodyIds[t]!);
         // A body is offered once, by the ship it is, and only if the claw can touch it.
-        if (tb < 0 || tb === b || ships.shipByBody[tb] !== t || !shipClaw.clawReaches(ships, b, claw, tb)) continue;
+        if (tb < 0 || tb === b || ships.shipByBody[tb] !== t || !shipClaw.clawReaches(ships, tb)) continue;
         // An asteroid is worth what its rock holds: ore its robots smelt, and ice
         // they melt, or the claw alone does, slower.
         const asteroid = ships.isAsteroid(t);

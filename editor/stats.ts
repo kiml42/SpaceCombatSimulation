@@ -11,10 +11,9 @@ import {
     firingArc,
     firingPeriod,
     shotFuel,
-    barrelHalfWidth,
     braceMass,
     readsBarrelCalibres,
-    inWeaponsLayer,
+    standsTall,
     math,
     AttackArcs,
     bestAttackBearings,
@@ -483,7 +482,7 @@ function exhaustEscaping(layout: readonly ModuleSpec[], index: number, rating: n
             y: centre.y,
             angle: boxAngle(spec),
             index: 0,
-            weaponsLayer: inWeaponsLayer(spec, stats[i]!.thickness),
+            tall: standsTall(spec, stats[i]!.thickness),
         };
     });
     return exhaustObstruction({ modules }, index, rating, new HullPath(), []);
@@ -762,7 +761,7 @@ export function moduleReadout(
                       muzzleSpeed: gun.muzzleSpeed,
                       roundsPerMinute: rate,
                       ...(powerDraw(gun) > 0 && rate > 0 ? { sustainedPerMinute: rate * sustainedShare(layout) } : {}),
-                      ...arcOf(layout, index, gun.barrelLength, barrelHalfWidth(gun)),
+                      ...arcOf(layout, index, gun.barrelLength),
                       halfTurn: slewTime(math.PI, TRAVERSE_TOP_RATE, mountAccel(stats)),
                       // Against what its doctrine goes after, which is sized from the
                       // ship carrying it, so it needs the ship.
@@ -778,16 +777,10 @@ function fireRangeOf(spec: ModuleSpec, gun: GunStats, shipRadius: number): numbe
 }
 
 /** How far a mount may train either way, in degrees, given what is around it. */
-function arcOf(layout: readonly ModuleSpec[], index: number, reach: number, width: number): { arcLeft: number; arcRight: number } {
+function arcOf(layout: readonly ModuleSpec[], index: number, reach: number): { arcLeft: number; arcRight: number } {
     if (index < 0 || layout[index] === undefined) return { arcLeft: 0, arcRight: 0 };
-    // The compiler's rule: a hull mount's barrel is fouled by anything, a
-    // turret's only by what is in the weapons layer.
-    const hull = isHullMount(layout[index]!.kind);
-    // Measured in the layout, so a plate that is thick by borrowing the depth of
-    // the module it covers is in a turret's way here as it is in a battle.
-    const depths = hull ? [] : layoutStats(layout);
-    const raised = (spec: ModuleSpec, i: number): boolean => inWeaponsLayer(spec, depths[i]!.thickness);
-    const arc = firingArc(layout, index, reach, hull ? undefined : raised, hull ? 0 : width);
+    // The compiler's rule: a mount's barrel is fouled by anything.
+    const arc = firingArc(layout, index, reach);
     // Held to its own setting as well as to what the ship leaves it, so the
     // panel says the number the ship will actually train through.
     const own = mountTraverse(layout[index]!);

@@ -1,6 +1,6 @@
 import type { Bodies } from "./bodies.js";
 import type { ShipDesign } from "./blueprint.js";
-import { BOTH_LAYERS, moduleLayers, OWN_LAYERS, type HullDesigns } from "./hull.js";
+import type { HullDesigns } from "./hull.js";
 import { abs, ceil, cos, max, min, sin, sqrt } from "./math.js";
 import { MOST_CORNERS, shapeOf } from "./shape.js";
 import { BEAM_STALK_WIDTH, isHullBeam, isHullMount, lensDiscRadius, mountGeometryOf, type ModuleSpec } from "./modules.js";
@@ -619,18 +619,11 @@ const blankBox = (): Box => ({
 });
 const partsA: Parts = { boxes: [], first: new Int32Array(64) };
 const partsB: Parts = { boxes: [], first: new Int32Array(64) };
-/** A turret's dome on either hull of a pair, where they meet above the deck alone. */
 /** The bodies that have hulls this step, and what they are built from. */
 const solid: number[] = [];
 const solidDesigns: ShipDesign[] = [];
 /** The body each is parked on (`HullDesigns.carrierOf`), or -1. */
 const solidCarriers: number[] = [];
-/**
- * The layers each hull's modules are in: a fighter's all in whatever it
- * occupies, an ordinary ship's each its own (`OWN_LAYERS`). So a fighter
- * skimming a deck overflies thin hull and meets what stands above it.
- */
-const solidLayers: number[] = [];
 const point = { x: 0, y: 0 };
 
 /**
@@ -884,7 +877,6 @@ export function findContacts(bodies: Bodies, hulls: HullDesigns, out: Contacts, 
     solid.length = 0;
     solidCarriers.length = 0;
     solidDesigns.length = 0;
-    solidLayers.length = 0;
     for (let i = 0; i < bodies.highWater; i++) {
         if (bodies.alive[i] === 0 || bodies.ghost[i] === 1) continue;
         const design = hulls.designOf(i);
@@ -892,7 +884,6 @@ export function findContacts(bodies: Bodies, hulls: HullDesigns, out: Contacts, 
         solid.push(i);
         solidCarriers.push(hulls.carrierOf?.(i) ?? -1);
         solidDesigns.push(design);
-        solidLayers.push(hulls.layersOf?.(i) ?? OWN_LAYERS);
     }
 
     const pairs = sweep(bodies, dt);
@@ -911,9 +902,6 @@ export function findContacts(bodies: Bodies, hulls: HullDesigns, out: Contacts, 
         const designA = solidDesigns[a]!;
         const j = solid[b]!;
         const designB = solidDesigns[b]!;
-        const layersA = solidLayers[a]!;
-        const layersB = solidLayers[b]!;
-        if ((reachOf(layersA) & reachOf(layersB)) === 0) continue;
         // A ship moored to a rock never meets it, nor what else is moored on it.
         const carrierA = solidCarriers[a]!;
         const carrierB = solidCarriers[b]!;
@@ -943,10 +931,7 @@ export function findContacts(bodies: Bodies, hulls: HullDesigns, out: Contacts, 
         met.when = 1;
 
         for (let ma = 0; ma < designA.modules.length; ma++) {
-            const inA = moduleLayers(designA.modules[ma]!, layersA);
             for (let mb = 0; mb < designB.modules.length; mb++) {
-                const shared = inA & moduleLayers(designB.modules[mb]!, layersB);
-                if (shared === 0) continue;
                 const blockA = boxesA[ma]!;
                 const blockB = boxesB[mb]!;
                 // The block, then each part standing out of it.
@@ -1133,27 +1118,6 @@ function sweep(bodies: Bodies, dt: number): number {
 }
 
 const byLeft = (p: number, q: number): number => sweepLeft[p]! - sweepLeft[q]!;
-
-/** Every layer some module of a hull could be in: all of them, if each module has its own. */
-function reachOf(layers: number): number {
-    return layers === OWN_LAYERS ? BOTH_LAYERS : layers;
-}
-
-/** Whether any module of one hull overlaps any of another's, whatever layers they are in. */
-export function hullsOverlap(bodies: Bodies, i: number, designA: ShipDesign, j: number, designB: ShipDesign): boolean {
-    const dx = bodies.x[j]! - bodies.x[i]!;
-    const dy = bodies.y[j]! - bodies.y[i]!;
-    const reach = bodies.radius[i]! + bodies.radius[j]!;
-    if (dx * dx + dy * dy > reach * reach) return false;
-    boxesOf(designA, bodies.x[i]!, bodies.y[i]!, bodies.angle[i]!, boxesA);
-    boxesOf(designB, bodies.x[j]!, bodies.y[j]!, bodies.angle[j]!, boxesB);
-    for (let ma = 0; ma < designA.modules.length; ma++) {
-        for (let mb = 0; mb < designB.modules.length; mb++) {
-            if (overlap(boxesA[ma]!, boxesB[mb]!) > 0) return true;
-        }
-    }
-    return false;
-}
 
 const lone: Box[] = [];
 

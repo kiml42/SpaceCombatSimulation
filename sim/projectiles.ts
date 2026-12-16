@@ -4,7 +4,7 @@ import { wellPull } from "./gravity.js";
 import { cos, sin, sqrt, TAU } from "./math.js";
 import type { Rng } from "./rng.js";
 import { RayHit, type SpatialGrid } from "./spatialGrid.js";
-import { BOTH_LAYERS, HULL_LAYER, WEAPONS_LAYER, type Hulls } from "./hull.js";
+import type { Hulls } from "./hull.js";
 
 /**
  * Projectiles: shells, slugs and other ballistic rounds in flight.
@@ -100,20 +100,6 @@ function lifeLeft(life: number, left: number): number {
     return life < left ? life : left;
 }
 
-/** The chance a fragment lands in the layer its round was in, rather than the other. */
-export const FRAGMENT_STAYS = 0.75;
-
-/**
- * The one layer a fragment of a round in `home` flies in: its round's three
- * times in four, else the other. A round in both picks either evenly, and a
- * `lone` fragment, the whole of its round, stays in its round's layer.
- */
-export function fragmentLayer(home: number, rng: Rng, lone = false): number {
-    if (home === BOTH_LAYERS) return rng.nextFloat() < 0.5 ? HULL_LAYER : WEAPONS_LAYER;
-    if (lone || rng.nextFloat() < FRAGMENT_STAYS) return home;
-    return home ^ BOTH_LAYERS;
-}
-
 export interface ProjectileSpec {
     x: number;
     y: number;
@@ -134,13 +120,6 @@ export interface ProjectileSpec {
     owner?: number;
     /** The module of `owner` it was fired from, or -1. */
     fromModule?: number;
-    /**
-     * Fired in the weapons layer (DESIGN.md §3), so it meets only weapons-layer
-     * modules. Off by default: a round meets everything.
-     */
-    weaponsLayer?: boolean;
-    /** The layers it is in, as a `HULL_LAYER` / `WEAPONS_LAYER` mask. Overrides `weaponsLayer`. */
-    layers?: number;
     /** Caller-defined classification (AP, HE, and so on). Uninterpreted here. */
     kind?: number;
     /** The ship to credit what it does to, whatever becomes of `owner`'s body. */
@@ -261,8 +240,6 @@ export class Projectiles {
     penetration!: Float64Array;
     owner!: Int32Array;
     fromModule!: Int32Array;
-    /** The layers it is in, as a `HULL_LAYER` / `WEAPONS_LAYER` mask. */
-    layers!: Uint8Array;
     kind!: Int32Array;
     /** The ship it is credited to whatever becomes of `owner`'s body, or -1 to credit whoever flies that (`Credit.attackerShip`). */
     ship!: Int32Array;
@@ -374,9 +351,6 @@ export class Projectiles {
         this.penetration = f64(this.penetration);
         this.owner = i32(this.owner);
         this.fromModule = i32(this.fromModule);
-        const layer = new Uint8Array(capacity);
-        if (this.layers) layer.set(this.layers);
-        this.layers = layer;
         this.kind = i32(this.kind);
         this.ship = i32(this.ship);
         this.fuse = f64(this.fuse);
@@ -439,7 +413,6 @@ export class Projectiles {
         owner: number,
         kind: number,
         fromModule = -1,
-        layers = HULL_LAYER,
         fuse = Infinity,
         spread = 0,
         fragmentLife = 0,
@@ -470,7 +443,6 @@ export class Projectiles {
         this.penetration[i] = penetration;
         this.owner[i] = owner;
         this.fromModule[i] = fromModule;
-        this.layers[i] = layers;
         this.kind[i] = kind;
         this.ship[i] = -1;
         this.fuse[i] = fuse;
@@ -510,7 +482,6 @@ export class Projectiles {
             spec.owner ?? NO_OWNER,
             spec.kind ?? 0,
             spec.fromModule ?? -1,
-            spec.layers ?? (spec.weaponsLayer === true ? WEAPONS_LAYER : HULL_LAYER),
             spec.fuse ?? Infinity,
             spec.spread ?? 0,
             spec.fragmentLife ?? 0,
@@ -664,7 +635,6 @@ export class Projectiles {
     spentWidth: number[] = [];
     spentOwner: number[] = [];
     spentKind: number[] = [];
-    spentLayers: number[] = [];
     spentFade: number[] = [];
     spentLaunch: number[] = [];
     spentRail: number[] = [];
@@ -684,7 +654,6 @@ export class Projectiles {
         this.spentWidth[k] = this.width[i]!;
         this.spentOwner[k] = this.owner[i]!;
         this.spentKind[k] = this.kind[i]!;
-        this.spentLayers[k] = this.layers[i]!;
         this.spentFade[k] = fade;
         this.spentLaunch[k] = this.launch[i]!;
         this.spentRail[k] = this.rail[i]!;
@@ -716,8 +685,7 @@ export class Projectiles {
      * Each leaves with the round's velocity plus a kick in a random direction,
      * spread evenly over a disc, and its twin with the opposite kick, so the
      * casing carries on with its own momentum; an odd one out takes none. The
-     * charge is gone to gas. Each fragment lands in one layer (`fragmentLayer`),
-     * and does not burst again.
+     * charge is gone to gas. No fragment bursts again.
      */
     private burst(i: number, rng: Rng): void {
         const n = this.fragments[i]!;
@@ -742,8 +710,6 @@ export class Projectiles {
         const kind = this.kind[i]!;
         const from = this.fromModule[i]!;
         const spread = this.spread[i]!;
-        const home = this.layers[i]!;
-        const lone = n === 1;
         const launch = this.launch[i]!;
         const rail = this.rail[i]!;
         this.spend(i);
@@ -767,7 +733,6 @@ export class Projectiles {
                     owner,
                     kind,
                     from,
-                    fragmentLayer(home, rng, lone),
                 ),
                 launch,
                 rail,
@@ -787,7 +752,6 @@ export class Projectiles {
                     owner,
                     kind,
                     from,
-                    fragmentLayer(home, rng, lone),
                 ),
                 launch,
                 rail,
@@ -796,21 +760,7 @@ export class Projectiles {
         }
         if (n % 2 === 1) {
             this.asFragment(
-                this.spawnRaw(
-                    x,
-                    y,
-                    vx,
-                    vy,
-                    width,
-                    lifeLeft(fragmentLifeOf(life, rng), left),
-                    mass,
-                    damage,
-                    penetration,
-                    owner,
-                    kind,
-                    from,
-                    fragmentLayer(home, rng, lone),
-                ),
+                this.spawnRaw(x, y, vx, vy, width, lifeLeft(fragmentLifeOf(life, rng), left), mass, damage, penetration, owner, kind, from),
                 launch,
                 rail,
                 spread,
@@ -856,7 +806,7 @@ export class Projectiles {
         // own ship; one that does not passes through all of it.
         const from = this.fromModule[i]!;
         const owner = this.owner[i]!;
-        hulls?.castFrom(this.layers[i]!, owner, from);
+        hulls?.castFrom(owner, from);
         const found = grid.raycast(bodies, x0, y0, x0 + dx, y0 + dy, hit, from >= 0 ? -1 : owner, hulls, skip);
         if (!found) {
             hulls?.reset();
@@ -926,7 +876,6 @@ export class Projectiles {
         penetration: number,
         kind: number,
         fromModule = -1,
-        layers = HULL_LAYER,
         fuse = Infinity,
         spread = 0,
         fragmentLife = 0,
@@ -947,7 +896,6 @@ export class Projectiles {
             bodyIndex,
             kind,
             fromModule,
-            layers,
             fuse,
             spread,
             fragmentLife,

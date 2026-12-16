@@ -1830,8 +1830,8 @@ function promote(site: ModuleSite): string {
  * Make a module thick, or thin again.
  *
  * A flip, as `rearm` is. Thick is heavier wall and a bigger barrel or nozzle,
- * and it stands in the weapons layer: cover for turrets, in their way and in
- * reach of enemy ones. Whether that is worth it is the fitness's call.
+ * and machinery that grows faster with its width. Whether that is worth it is
+ * the fitness's call.
  */
 function thicken(site: ModuleSite): string {
     const was = site.spec.thick === true;

@@ -2,17 +2,7 @@ import type { Bodies } from "./bodies.js";
 import type { DesignModule, ShipDesign } from "./blueprint.js";
 import { IMPACT_PLUME, SEAM_CUT_ENERGY_PER_AREA, type Credit, type Damage, type ImpactLog } from "./damage.js";
 import { joints, jointsOf } from "./connectivity.js";
-import {
-    BOTH_LAYERS,
-    HULL_LAYER,
-    HullPath,
-    moduleLayers,
-    modulesAlong,
-    OWN_LAYERS,
-    WEAPONS_LAYER,
-    type Boxes,
-    type Hulls,
-} from "./hull.js";
+import { HullPath, modulesAlong, type Boxes, type Hulls } from "./hull.js";
 import { cos, sin, sqrt } from "./math.js";
 import { SCAR_BURN } from "./scars.js";
 import { shapeOf } from "./shape.js";
@@ -197,30 +187,14 @@ export function plumeRayStarts(design: ShipDesign): Int32Array {
     return starts;
 }
 
-/**
- * Where one ray's landing is kept in a ship's flat list of them. Every ray has
- * two slots, the hull layer's and then, past all of those, the weapons
- * layer's, because a thick engine casts each ray once in each layer.
- */
-export function landedIndex(design: ShipDesign, engine: number, ray: number, layer: number): number {
-    const starts = plumeRayStarts(design);
-    return starts[engine]! + ray + (layer === WEAPONS_LAYER ? starts[design.engines.length]! : 0);
+/** Where one ray's landing is kept in a ship's flat list of them. */
+export function landedIndex(design: ShipDesign, engine: number, ray: number): number {
+    return plumeRayStarts(design)[engine]! + ray;
 }
 
-/** How long a ship's list of ray landings is: two slots a ray. */
+/** How long a ship's list of ray landings is: one slot a ray. */
 export function landedLength(design: ShipDesign): number {
-    return 2 * plumeRayStarts(design)[design.engines.length]!;
-}
-
-/** The layers an engine's plume is in: its own, or the whole ship's for a fighter. */
-export function plumeLayers(design: ShipDesign, engine: number, bodyLayers: number): number {
-    const m = design.modules[design.engines[engine]?.module ?? -1];
-    return m === undefined ? 0 : moduleLayers(m, bodyLayers);
-}
-
-/** How many layers a plume is in, and so how many ways each ray is split. */
-export function layerCount(layers: number): number {
-    return ((layers & HULL_LAYER) !== 0 ? 1 : 0) + ((layers & WEAPONS_LAYER) !== 0 ? 1 : 0);
+    return plumeRayStarts(design)[design.engines.length]!;
 }
 
 /** Which nozzle a ray belongs to. */
@@ -346,7 +320,7 @@ export function exhaustObstruction(
     rating: number,
     path: HullPath,
     slices: PlumeSlice[],
-    /** Whether module `m` is in a layer the engine's exhaust is in; every module, unless told. */
+    /** Whether the exhaust meets module `m`; every module, unless told. */
     meets: (m: number) => boolean = () => true,
 ): number {
     slices.length = 0;
@@ -615,11 +589,6 @@ export class Plumes {
      * the next, as it does a beam (`Damage.transparency`), which `burn` follows
      * on through the hull. Held here is only the first thing it meets.
      *
-     * **A plume stays in its engine's layer**, as a beam does: a fighter's
-     * flame passes over the deck it is flying above, and a capital's deck-level
-     * engine passes under the fighters behind it. A thick engine stands in both
-     * and is cast in each separately, so `layers` is one layer for a burn.
-     *
      * Held rather than returned, so that a caller deciding whether to *fire* can
      * ask the same question a burn does and get the same answer.
      */
@@ -633,8 +602,6 @@ export class Plumes {
         bodyIndex: number,
         grid: SpatialGrid,
         hulls: Hulls,
-        /** The layers to cast in. */
-        layers = BOTH_LAYERS,
     ): boolean {
         this.body = -1;
         this.module = -1;
@@ -671,7 +638,6 @@ export class Plumes {
         const dx = ux * reach;
         const dy = uy * reach;
         const hit = this.hit;
-        hulls.castFrom(layers, -1, -1);
         if (!grid.raycast(bodies, x0, y0, x0 + dx, y0 + dy, hit, bodyIndex, hulls)) {
             hulls.reset();
             return false;
@@ -701,16 +667,12 @@ export class Plumes {
      * the flame takes the power of the stretch of nozzle it stands in, faded by
      * how far out it is, and is pushed by none of it — that momentum was taken
      * off the engine's thrust when the design was compiled, so paying it again
-     * here would be the ship pushing itself. All of it, whichever layers the
-     * flame is in, as the hull blocks it before it divides.
+     * here would be the ship pushing itself.
      *
      * **Then whatever the rest lands on.** The push is the exhaust's momentum
      * arriving, so it acts along the exhaust and at the point it lands — which
      * means a plume on a hull's flank spins it as well as pushing it, and a ship
      * can be shoved off a firing solution by an engine rather than shot off one.
-     *
-     * **A thick engine burns in each layer with half of every ray**, so what is
-     * in one layer takes its half and the other half goes on past it.
      */
     burn(
         design: ShipDesign,
@@ -724,8 +686,6 @@ export class Plumes {
         dt: number,
         /** Where to write each ray's `share` landing on anything (`landedIndex`), 0 where it met nothing. */
         landed?: Float64Array,
-        /** The body's layers (`Ships.layersOf`): `OWN_LAYERS` for each module its own. */
-        bodyLayers = OWN_LAYERS,
         /** Where to say whose flame did what to another body, as a round or a beam says it, and the ship burning. */
         credit?: Credit,
         ship = -1,
@@ -750,46 +710,41 @@ export class Plumes {
             heatSeams(damage, design, bodyIndex, slice.module, perWidth * width * dt);
         }
 
-        const layers = moduleLayers(engine, bodyLayers);
         // A ray is one equal slice of the engine: a third of one of its nozzles,
-        // so that share of the gas, the power and the momentum, split again
-        // between the layers it is in.
+        // so that share of the gas, the power and the momentum.
         const rays = plumeRays(geometry);
-        const perRay = force / rays / layerCount(layers);
-        for (let layer = HULL_LAYER; layer <= WEAPONS_LAYER; layer <<= 1) {
-            if ((layers & layer) === 0) continue;
-            for (let ray = 0; ray < rays; ray++) {
-                const hit = this.cast(design, slot, ray, force, bodies, bodyIndex, grid, hulls, layer);
-                if (landed !== undefined) {
-                    landed[landedIndex(design, slot, ray, layer)] = hit && this.share > this.own ? this.share : this.own;
-                }
-                if (!hit) continue;
-                const carried = perRay * this.open * this.share;
-                const victim = this.body === bodyIndex ? design : hulls.designOf(this.body);
-                // A module burnt past breaking lets some of the flame on through its
-                // holes to the next one along, as it does a beam; what gets through
-                // the last of them goes on out and pushes nothing.
-                let through = 1;
-                let burnt = 0;
-                for (let k = 0; through > MIN_PLUME_SHARE; k++) {
-                    if (k > 0 && k >= hulls.crossings) break;
-                    if (k > 0) hulls.select(k);
-                    const module = k === 0 ? this.module : hulls.module;
-                    const clear = module >= 0 ? hulls.transparency(this.body, module) : 0;
-                    const joules = PLUME_POWER_PER_NEWTON * carried * through * (1 - clear) * dt;
-                    damage.absorb(this.body, module, joules);
-                    burnt += joules;
-                    if (this.body !== bodyIndex) credit?.push(bodyIndex, this.body, joules, module, -1, ship);
-                    if (k === 0 && joules > 0)
-                        damage.scarInWorld(bodies, this.body, module, SCAR_BURN, this.x, this.y, this.dirX, this.dirY, joules);
-                    if (victim !== null) heatSeams(damage, victim, this.body, module, joules);
-                    through *= clear;
-                }
-                if (this.body === bodyIndex) continue;
-                if (burnt > 0) log?.push(this.x, this.y, burnt, IMPACT_PLUME, bodies, this.body, 0, 0, 0, this.dirX, this.dirY);
-                const stopped = carried * (1 - through);
-                shove(bodies, this.body, this.dirX * stopped * dt, this.dirY * stopped * dt, this.x, this.y);
+        const perRay = force / rays;
+        for (let ray = 0; ray < rays; ray++) {
+            const hit = this.cast(design, slot, ray, force, bodies, bodyIndex, grid, hulls);
+            if (landed !== undefined) {
+                landed[landedIndex(design, slot, ray)] = hit && this.share > this.own ? this.share : this.own;
             }
+            if (!hit) continue;
+            const carried = perRay * this.open * this.share;
+            const victim = this.body === bodyIndex ? design : hulls.designOf(this.body);
+            // A module burnt past breaking lets some of the flame on through its
+            // holes to the next one along, as it does a beam; what gets through
+            // the last of them goes on out and pushes nothing.
+            let through = 1;
+            let burnt = 0;
+            for (let k = 0; through > MIN_PLUME_SHARE; k++) {
+                if (k > 0 && k >= hulls.crossings) break;
+                if (k > 0) hulls.select(k);
+                const module = k === 0 ? this.module : hulls.module;
+                const clear = module >= 0 ? hulls.transparency(this.body, module) : 0;
+                const joules = PLUME_POWER_PER_NEWTON * carried * through * (1 - clear) * dt;
+                damage.absorb(this.body, module, joules);
+                burnt += joules;
+                if (this.body !== bodyIndex) credit?.push(bodyIndex, this.body, joules, module, -1, ship);
+                if (k === 0 && joules > 0)
+                    damage.scarInWorld(bodies, this.body, module, SCAR_BURN, this.x, this.y, this.dirX, this.dirY, joules);
+                if (victim !== null) heatSeams(damage, victim, this.body, module, joules);
+                through *= clear;
+            }
+            if (this.body === bodyIndex) continue;
+            if (burnt > 0) log?.push(this.x, this.y, burnt, IMPACT_PLUME, bodies, this.body, 0, 0, 0, this.dirX, this.dirY);
+            const stopped = carried * (1 - through);
+            shove(bodies, this.body, this.dirX * stopped * dt, this.dirY * stopped * dt, this.x, this.y);
         }
     }
 }

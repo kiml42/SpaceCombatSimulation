@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-    BOTH_LAYERS,
     compileBlueprint,
     DEFAULT_DOCTRINE,
     fighterBarred,
     fighterProblem,
-    HULL_LAYER,
     parseBlueprint,
     ProjectileHits,
     Projectiles,
@@ -14,7 +12,6 @@ import {
     Ships,
     SpatialGrid,
     World,
-    WEAPONS_LAYER,
     type Blueprint,
 } from "../sim/index.js";
 import { findContacts, Contacts } from "../sim/collision.js";
@@ -25,9 +22,8 @@ import { DINKY } from "../scenarios/blueprints.js";
 import { customBattle, DEFAULT_SETUP } from "../scenarios/customBattle.js";
 
 /**
- * Fighters (ROADMAP.md §8 step 7, DESIGN.md §3): strike craft that fly in the
- * weapons layer and drop into the hull layer as well when their doctrine
- * commits them.
+ * Fighters (ROADMAP.md §8 step 7, DESIGN.md §3): strike craft that live in a
+ * fighter bay, flying in the one plane everything else does.
  */
 
 const DT = 1 / 60;
@@ -53,19 +49,19 @@ const HULK: Blueprint = {
 };
 
 describe("a fighter flag", () => {
-    it("flies a ship with nothing thick as a fighter", () => {
+    it("flies a ship flagged as a fighter", () => {
         expect(compileBlueprint(fighter()).fighter).toBe(true);
         expect(compileBlueprint(UNFLAGGED).fighter).toBe(false);
     });
 
-    it("is ignored on a ship that carries anything thick", () => {
+    it("may carry something thick", () => {
         const thick: Blueprint = {
             ...HULK,
             fighter: true,
             modules: [HULK.modules[0]!, { kind: "structure", x: 6, y: 0, length: 8, width: 8, thick: true }],
         };
-        expect(compileBlueprint(thick).fighter).toBe(false);
-        expect(fighterProblem(compileBlueprint(thick).modules.map((m) => m.spec))).toBe("a fighter cannot have anything thick");
+        expect(compileBlueprint(thick).fighter).toBe(true);
+        expect(fighterProblem(compileBlueprint(thick).modules.map((m) => m.spec))).toBeNull();
     });
 
     it("is ignored on a ship that carries a mothership's module", () => {
@@ -115,66 +111,6 @@ describe("a fighter in battle", () => {
         return { world, ships, craft, hulk };
     }
 
-    function layersOf(s: ReturnType<typeof scene>, ship: number): number {
-        return s.ships.layersOf(s.world.bodies.indexOf(s.ships.body(ship)));
-    }
-
-    it("flies in the weapons layer while it is not ramming", () => {
-        const s = scene(false, 80);
-        s.ships.command(DT, s.world);
-        expect(s.ships.isCommitted(s.craft)).toBe(false);
-        expect(layersOf(s, s.craft)).toBe(WEAPONS_LAYER);
-    });
-
-    it("commits once it is ramming and due to strike within `ramCommit`, clear of every hull", () => {
-        const s = scene(true, 80);
-        s.ships.command(DT, s.world);
-        expect(s.ships.isCommitted(s.craft)).toBe(true);
-        expect(layersOf(s, s.craft)).toBe(BOTH_LAYERS);
-    });
-
-    it("rams in the weapons layer while the strike is further off than `ramCommit`", () => {
-        const s = scene(true, 80, fighter(), 20);
-        s.ships.command(DT, s.world);
-        expect(s.ships.isCommitted(s.craft)).toBe(false);
-    });
-
-    it("does not commit on an ordinary order to close to nothing", () => {
-        const s = scene(false, 80);
-        s.ships.clearOrder(s.craft);
-        s.ships.pushOrder(s.craft, s.hulk, 0, 0, 10, OrderCancelCondition.None);
-        s.ships.command(DT, s.world);
-        expect(s.ships.isCommitted(s.craft)).toBe(false);
-    });
-
-    it("commits alongside a long hull, inside its bounding circle but clear of its modules", () => {
-        const world = new World({ dt: DT, seed: 2 });
-        const ships = new Ships();
-        world.addForceProvider(ships.forceProvider());
-        const long: Blueprint = {
-            name: "Long",
-            modules: [
-                { kind: "core", x: 0, y: 0, length: 4, width: 4 },
-                { kind: "structure", x: 32, y: 0, length: 60, width: 4 },
-            ],
-        };
-        const hulk = ships.spawn(world, { design: compileBlueprint(long), x: 0, y: 0, team: 1 });
-        const craft = ships.spawn(world, { design: compileBlueprint(fighter()), x: 30, y: 14, team: 0 });
-        const bodies = world.bodies;
-        const [h, c] = [bodies.indexOf(ships.body(hulk)), bodies.indexOf(ships.body(craft))];
-        const apart = Math.hypot(bodies.x[h]! - bodies.x[c]!, bodies.y[h]! - bodies.y[c]!);
-        expect(apart).toBeLessThan(bodies.radius[h]! + bodies.radius[c]!);
-        ships.pushRam(craft, hulk, 10, OrderCancelCondition.None);
-        ships.command(DT, world);
-        expect(ships.isCommitted(craft)).toBe(true);
-    });
-
-    it("does not commit while it overlaps a hull", () => {
-        const s = scene(true, 4);
-        s.ships.command(DT, s.world);
-        expect(s.ships.isCommitted(s.craft)).toBe(false);
-    });
-
     it("rams by its own doctrine only close in and with its guns gone", () => {
         // No order: the doctrine picks the hulk, and decides whether to ram it.
         const decide = (radii: number, disarm: boolean): boolean => {
@@ -192,7 +128,7 @@ describe("a fighter in battle", () => {
                 ships.command(DT, world);
                 world.step();
             }
-            return ships.isCommitted(craft);
+            return effectiveOrder(ships, craft)?.ram === true;
         };
         expect(decide(20, true)).toBe(true);
         expect(decide(20, false)).toBe(false);
@@ -238,35 +174,29 @@ describe("a fighter in battle", () => {
         // `ramArmed` of one rams with every gun still working.
         const station = effectiveOrder(ships, craft)!;
         expect(station.ram).toBe(true);
-        expect(ships.isCommitted(craft)).toBe(false);
     });
 
-    /** Whether a round in `layers` flying at the fighter meets it. */
-    function struck(committed: boolean, layers: number): boolean {
-        const s = scene(committed, 80);
+    /** Whether a round flying at the fighter meets it. */
+    function struck(ram: boolean): boolean {
+        const s = scene(ram, 80);
         s.ships.command(DT, s.world);
         const grid = new SpatialGrid(64);
         grid.rebuild(s.world.bodies);
         const projectiles = new Projectiles(4);
         const hits = new ProjectileHits();
-        projectiles.spawn({ x: 80, y: -40, vx: 0, vy: 1200, width: 0.1, ttl: 1, layers });
+        projectiles.spawn({ x: 80, y: -40, vx: 0, vy: 1200, width: 0.1, ttl: 1 });
         for (let i = 0; i < 10 && hits.count === 0; i++) {
             projectiles.step(DT, s.world.bodies, grid, hits, undefined, s.ships.hulls);
         }
         return hits.count > 0;
     }
 
-    it("is hit by fire in the weapons layer, and hull fire only once committed", () => {
-        expect(struck(false, WEAPONS_LAYER)).toBe(true);
-        expect(struck(false, HULL_LAYER)).toBe(false);
-        expect(struck(false, BOTH_LAYERS)).toBe(true);
-        expect(struck(true, HULL_LAYER)).toBe(true);
+    it("is hit by any fire, ramming or not", () => {
+        expect(struck(false)).toBe(true);
+        expect(struck(true)).toBe(true);
     });
 
-    it("fights a ship flying in the other layer, with shells that burst into both", () => {
-        // A fighter's guns are in the weapons layer and a hull gun's in the hull
-        // layer, so neither could reach the other with a solid shot. Each fires
-        // shells, whose fragments fly in both, so each still takes the other on.
+    it("fights an ordinary ship, and is fought by it", () => {
         const fleet = (blueprint: Blueprint) => ({
             name: blueprint.name,
             designs: { Dinky: blueprint },
@@ -276,7 +206,7 @@ describe("a fighter in battle", () => {
         const firstShot = [-1, -1];
         for (let step = 0; step < 60 * 30 && firstShot.includes(-1); step++) {
             // Mended as they go, so neither is shot out of it before it fires: this is
-            // about whether each can reach the other's layer, not who wins.
+            // about whether each takes the other on, not who wins.
             for (let i = 0; i < 2; i++) {
                 const body = battle.world.bodies.indexOf(battle.ships.body(i));
                 for (let m = 0; m < battle.ships.currentStructure(i).modules.length; m++) battle.ships.damage.repair(body, m, 1e12);
@@ -294,30 +224,18 @@ describe("a fighter in battle", () => {
         expect(firstShot[1]).toBeGreaterThanOrEqual(0);
     });
 
-    it("overflies a hull until committed", () => {
+    it("meets a hull it flies into, ramming or not", () => {
         const touching = (ram: boolean): number => {
             const s = scene(ram, 80);
             s.ships.command(DT, s.world);
-            // Parked on the hulk's structure, after the decision was made clear of it.
+            // Put on the hulk's structure.
             const b = s.world.bodies.indexOf(s.ships.body(s.craft));
             s.world.bodies.x[b] = 6;
             const contacts = new Contacts();
             findContacts(s.world.bodies, s.ships, contacts);
             return contacts.count;
         };
-        expect(touching(false)).toBe(0);
+        expect(touching(false)).toBeGreaterThan(0);
         expect(touching(true)).toBeGreaterThan(0);
-    });
-
-    it("meets what stands above a deck, committed or not", () => {
-        const thick: Blueprint = { ...HULK, modules: [HULK.modules[0]!, { ...HULK.modules[1]!, thick: true }] };
-        const world = new World({ dt: DT, seed: 2 });
-        const ships = new Ships();
-        ships.spawn(world, { design: compileBlueprint(thick), x: 0, y: 0, team: 1 });
-        ships.spawn(world, { design: compileBlueprint(fighter()), x: 6, y: 0, team: 0 });
-        const contacts = new Contacts();
-        findContacts(world.bodies, ships, contacts);
-        expect(contacts.count).toBe(1);
-        expect(contacts.moduleA[0]).toBe(1);
     });
 });

@@ -1,5 +1,4 @@
 import { Bodies } from "./bodies.js";
-import { moduleLayers } from "./hull.js";
 import { DamageEffect } from "./damage.js";
 import { isHullMount, moduleOutline, weldBox, type ModuleSpec } from "./modules.js";
 import { abs, atan2, angleDelta, clamp, cos, length, max, min, sin, sqrt } from "./math.js";
@@ -95,18 +94,10 @@ export function surfacePull(ships: Ships, bodies: Bodies, tb: number): number {
     return (well.gm * r) / (r2 * sqrt(r2));
 }
 
-/**
- * Whether the claw at module `claw` of body `b` shares a layer with any
- * module of body `tb`: a thin claw cannot close on a fighter or a piece of
- * one, which flies above the deck.
- */
-export function clawReaches(ships: Ships, b: number, claw: number, tb: number): boolean {
-    const mine = moduleLayers(ships.hullDesign[b]!.modules[claw]!, ships.layersOf(b));
+/** Whether a claw can close on body `tb`: it has a hull to grip. */
+export function clawReaches(ships: Ships, tb: number): boolean {
     const design = ships.hullDesign[tb];
-    if (design === null || design === undefined) return false;
-    const theirs = ships.layersOf(tb);
-    for (const module of design.modules) if ((moduleLayers(module, theirs) & mine) !== 0) return true;
-    return false;
+    return design !== null && design !== undefined;
 }
 
 /** The first claw this ship works that can still close, or -1. */

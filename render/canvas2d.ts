@@ -14,13 +14,8 @@ import {
     math,
     nozzleOffset,
     nozzleReach,
-    HULL_LAYER,
     landedIndex,
-    layerCount,
-    OWN_LAYERS,
     plumeIntensity,
-    plumeLayers,
-    WEAPONS_LAYER,
     PLUME_POWER_PER_NEWTON,
     PLUME_RAYS,
     SHELL_CALIBRES,
@@ -49,7 +44,7 @@ import {
 } from "../sim/index.js";
 import { BACKGROUND, GRID, WELL, WELL_ARM_PX, WELL_PULLS } from "./backdrop.js";
 import { barrelLines, MIN_BARREL_PX } from "./barrels.js";
-import { fighterHeight, shadowTint, THICK_SHADOW_M, type Light } from "./light.js";
+import { FIGHTER_SHADOW_M, shadowTint, THICK_SHADOW_M, type Light } from "./light.js";
 import { RoundedParts, type Level } from "./roundedLights.js";
 import {
     BEVEL_DARK,
@@ -1951,7 +1946,7 @@ function drawPlumes(ctx: CanvasRenderingContext2D, ship: ShipView, light?: Light
     eachNozzle(
         ctx,
         ship,
-        (engine, force, reach, across, landed, split, module) => {
+        (engine, force, reach, across, landed, module) => {
             // One flame per nozzle, the same triangles the burn samples its rays
             // across. How hot it burns is its opacity, and it fades to nothing at its
             // tip the way its share of the power does, so the brightest part of the
@@ -1963,7 +1958,7 @@ function drawPlumes(ctx: CanvasRenderingContext2D, ship: ShipView, light?: Light
             const image = flameSprite(PLUME, PLUME_CORE);
             if (image === null) return;
             const outer = ctx.globalAlpha;
-            const brightness = layerAlpha(min(1, plumeAlpha(plumeIntensity(engine.geometry, force)) * PLUME_CORE_BOOST), split);
+            const brightness = min(1, plumeAlpha(plumeIntensity(engine.geometry, force)) * PLUME_CORE_BOOST);
             // The flame blurred: from the exit, past the bell's sides and back over its
             // mouth, out to where the flame ends or lands; light, so it brightens
             // whatever it is over. Fading in with the flame, so a short one has no
@@ -2560,15 +2555,6 @@ export function throughBox(box: Box, x: number, y: number, dx: number, dy: numbe
 }
 
 /**
- * The opacity of one of `split` flames laid over each other that together
- * look like one flame of `alpha`, so a thick engine's two flames are the
- * single one where neither is blocked, and dimmer where one is.
- */
-function layerAlpha(alpha: number, split: number): number {
-    return split > 1 ? 1 - sqrt(1 - alpha) : alpha;
-}
-
-/**
  * Where flames are burning something: a soft glow on the hull, as wide as
  * the flame is there and spread along the surface rather than round, and as
  * bright as the power landing on it per square metre — a little brighter
@@ -2579,10 +2565,10 @@ function layerAlpha(alpha: number, split: number): number {
  */
 function drawBurns(ctx: CanvasRenderingContext2D, snapshot: Snapshot): void {
     for (let i = 0; i < snapshot.shipCount; i++) {
-        eachNozzle(ctx, snapshot.ships[i]!, (engine, force, reach, across, landed, split) => {
+        eachNozzle(ctx, snapshot.ships[i]!, (engine, force, reach, across, landed) => {
             // What of this nozzle's power is landing, and roughly where: the core's
             // landing if it has one, otherwise wherever its edges met something.
-            const perRay = (PLUME_POWER_PER_NEWTON * force) / (engine.geometry.nozzles * PLUME_RAYS * split);
+            const perRay = (PLUME_POWER_PER_NEWTON * force) / (engine.geometry.nozzles * PLUME_RAYS);
             let power = 0;
             let at = 0;
             let off = 0;
@@ -2631,13 +2617,12 @@ interface Engine {
 /**
  * Every burning nozzle on a ship, in its own module's frame with the exhaust
  * running along -x: what the flame and burn passes both draw from, so they
- * cannot disagree about where a flame is. A thick engine's nozzle is visited
- * once a layer, each with its share `split` of the flame.
+ * cannot disagree about where a flame is.
  */
 function eachNozzle(
     ctx: CanvasRenderingContext2D,
     ship: ShipView,
-    visit: (engine: Engine, force: number, reach: number, across: number, landed: readonly number[], split: number, module: number) => void,
+    visit: (engine: Engine, force: number, reach: number, across: number, landed: readonly number[], module: number) => void,
     /** Only the nozzles whose plume, with its glow, reaches the box being drawn. */
     onlyShown = false,
 ): void {
@@ -2665,25 +2650,10 @@ function eachNozzle(
         ctx.save();
         ctx.translate(m.x, m.y);
         ctx.rotate(m.angle);
-        const layers = ship.plumeLayers?.[t] ?? plumeLayers(design, t, OWN_LAYERS);
-        const split = layerCount(layers);
-        for (let layer = HULL_LAYER; layer <= WEAPONS_LAYER; layer <<= 1) {
-            if ((layers & layer) === 0) continue;
-            for (let n = 0; n < geometry.nozzles; n++) {
-                if (onlyShown && !plumeNear(ship, sc, ss, m, spec.length, nozzleOffset(geometry, n), reach, geometry.exitWidth)) continue;
-                for (let k = 0; k < PLUME_RAYS; k++) {
-                    landed[k] = ship.landed[landedIndex(design, t, n * PLUME_RAYS + k, layer)] ?? 0;
-                }
-                visit(
-                    { geometry, length: spec.length, hull, angle: ship.angle + m.angle },
-                    force,
-                    reach,
-                    nozzleOffset(geometry, n),
-                    landed,
-                    split,
-                    i,
-                );
-            }
+        for (let n = 0; n < geometry.nozzles; n++) {
+            if (onlyShown && !plumeNear(ship, sc, ss, m, spec.length, nozzleOffset(geometry, n), reach, geometry.exitWidth)) continue;
+            for (let k = 0; k < PLUME_RAYS; k++) landed[k] = ship.landed[landedIndex(design, t, n * PLUME_RAYS + k)] ?? 0;
+            visit({ geometry, length: spec.length, hull, angle: ship.angle + m.angle }, force, reach, nozzleOffset(geometry, n), landed, i);
         }
         ctx.restore();
     }
@@ -2979,13 +2949,9 @@ function inLight(ctx: CanvasRenderingContext2D, light: Light): void {
     (ctx as Partial<Pick<PixiCanvas, "tinted">>).tinted?.(Number.parseInt(light.colour.slice(1, 7), 16));
 }
 
-/**
- * How high above the deck a ship is, metres, as its shadow falls: a flying
- * fighter at its height, one moored lower, and anything else on the deck.
- */
+/** How high above the deck a ship is, metres, as its shadow falls: a fighter just off it, anything else on it. */
 function heightOf(ship: ShipView): number {
-    if (!ship.currentStructure.fighter) return 0;
-    return fighterHeight(ship.riding);
+    return ship.currentStructure.fighter ? FIGHTER_SHADOW_M : 0;
 }
 
 /**
@@ -5216,7 +5182,7 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, snapshot: Snapshot, came
             if (fx !== null) {
                 // In the world's frame: the last streak left the context in its own.
                 ctx.setTransform(base);
-                fx.along(ends.x0, ends.y0, ends.x1, ends.y1, fx.layerHeight(snapshot.projectileLayers[i] ?? 0));
+                fx.along(ends.x0, ends.y0, ends.x1, ends.y1, fx.shotHeight);
             }
             drawStreak(ctx, base, image, ends.x0, ends.y0, ends.x1, ends.y1, width, vx, vy);
             fx?.flat();
@@ -5232,9 +5198,8 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, snapshot: Snapshot, came
 function beamLights(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Camera, teamShots: boolean): void {
     const team = (i: number): number => (teamShots ? snapshot.beamTeam[i]! : -1);
     const base = ctx.getTransform();
-    const layers = fx === null ? null : beamLayers(snapshot);
     for (let i = 0; i < snapshot.beamCount; i++) {
-        lights.standAt = fx === null ? NaN : fx.layerHeight(layers![i]!);
+        lights.standAt = fx === null ? NaN : fx.shotHeight;
         if (!nearShown(snapshot.beamStartX[i]!, snapshot.beamStartY[i]!, snapshot.beamEndX[i]!, snapshot.beamEndY[i]!)) continue;
         const halo = BEAM_GLOW_WIDTHS * snapshot.beamWidth[i]!;
         lights.line(
@@ -5257,29 +5222,6 @@ function beamLights(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: C
 }
 
 /**
- * Each beam's layers as drawn in 3D: a thick mount's pair, one a layer from
- * the same point (sim/shipFire.ts), as the both of them it was fired in.
- */
-function beamLayers(snapshot: Snapshot): Uint8Array {
-    const out = (drawnLayers = drawnLayers.length >= snapshot.beamCount ? drawnLayers : new Uint8Array(snapshot.beamCount * 2));
-    const hull = startsOf;
-    hull.clear();
-    for (let i = 0; i < snapshot.beamCount; i++) {
-        out[i] = snapshot.beamLayers[i]!;
-        if (out[i] === HULL_LAYER) hull.set(`${snapshot.beamStartX[i]},${snapshot.beamStartY[i]}`, i);
-    }
-    for (let i = 0; i < snapshot.beamCount; i++) {
-        if (out[i] !== WEAPONS_LAYER) continue;
-        const pair = hull.get(`${snapshot.beamStartX[i]},${snapshot.beamStartY[i]}`);
-        if (pair === undefined) continue;
-        out[i] = out[pair] = HULL_LAYER | WEAPONS_LAYER;
-    }
-    return out;
-}
-let drawnLayers = new Uint8Array(0);
-const startsOf = new Map<string, number>();
-
-/**
  * Beams' cores, each lit across as a rod is, and a small glow where it leaves
  * its emitter. Drawn after their glows, so that light does not wash out their
  * colour.
@@ -5288,7 +5230,6 @@ function drawBeams(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Ca
     ctx.lineCap = "butt";
     const team = (i: number): number => (teamShots ? snapshot.beamTeam[i]! : -1);
     const base = ctx.getTransform();
-    const layers = fx === null ? null : beamLayers(snapshot);
     // A pass per beam, because each carries its own width and its own opacity.
     // Cheap at the beam counts a battle reaches; if that ever stops being true,
     // bucket by width rather than reaching for a single average.
@@ -5308,7 +5249,7 @@ function drawBeams(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Ca
         const span = length(dx, dy);
         const flame = snapshot.beamPlasma[i] === 1 && span > 0 ? flameSprite(PULSE, PULSE_CORE) : null;
         const rod = flame === null && width * camera.scale >= MIN_ROD_PX && span > 0 ? sprite("rod", colour) : null;
-        if (fx !== null) fx.along(x0, y0, x0 + dx, y0 + dy, fx.layerHeight(layers![i]!));
+        if (fx !== null) fx.along(x0, y0, x0 + dx, y0 + dy, fx.shotHeight);
         if (flame !== null) {
             // Hot gas rather than light: brightest at the prongs, gone at its reach,
             // and cut off where it lands, as a flame is, rather than drawn whole into
@@ -5338,7 +5279,7 @@ function drawBeams(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Ca
         // A pulse of hot gas lights what is round it as a flame does, not as an emitter.
         if (flame !== null) continue;
         const halo = BEAM_GLOW_WIDTHS * calibre;
-        if (fx !== null) lights.standAt = fx.layerHeight(layers![i]!);
+        if (fx !== null) lights.standAt = fx.shotHeight;
         lights.point(
             base,
             x0,

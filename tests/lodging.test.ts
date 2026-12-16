@@ -3,7 +3,6 @@ import {
     asteroidBlueprint,
     compileBlueprint,
     DAMAGE_ENERGY_PER_KG,
-    inWeaponsLayer,
     moduleOutline,
     NEUTRAL_TEAM,
     originOf,
@@ -74,13 +73,10 @@ function corners(design: ShipDesign, x: number, y: number, angle: number): [numb
 /**
  * How high above the rock a ship turned by `angle` at x = 0 has to be to just
  * clear it: its lowest corners on the rock's top edge, and a centimetre over.
- * A fighter flies over rock no deeper than a deck, so only what stands in the
- * weapons layer holds it up.
  */
 function restingHeight(rock: ShipDesign, rx: number, ry: number, rockAngle: number, ship: ShipDesign, angle: number): number {
     const edges: [number, number, number, number][] = [];
     for (const module of rock.modules) {
-        if (ship.fighter && !inWeaponsLayer(module.spec)) continue;
         const outline: number[] = [];
         const n = moduleOutline(module.spec, outline);
         const ring = corners({ ...rock, modules: [module] }, rx, ry, rockAngle).slice(0, n);

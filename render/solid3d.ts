@@ -21,6 +21,6 @@ export interface Solid3D {
     shipLift(ship: ShipView): number;
     /** How high turret `t`'s barrels are. */
     barrelLift(ship: ShipView, t: number): number;
-    /** How high what flies in `layers` (a `HULL_LAYER` / `WEAPONS_LAYER` mask) is. */
-    layerHeight(layers: number): number;
+    /** How high shots and beams fly. */
+    readonly shotHeight: number;
 }
