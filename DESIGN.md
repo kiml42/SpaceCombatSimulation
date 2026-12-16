@@ -1707,9 +1707,10 @@ inside any one file is not contiguous.
   editor, step 1, is built. It has no test flight of its own: testing a ship from it opens the Simulator, and
   Edit there brings it back (DECISIONS.md 2026-12-15).
 - **In hand:** fighter bays ([SCS-330](https://linear.app/space-combat-simulation/issue/SCS-330), §4). The module,
-  its door, what it holds and its figures, the editor and evolution exist; stowing and launching, then building
-  and mending inside, then the stock carriers moving to bays and the cut to a pad's rates, are still to come, so
-  a bay carries nothing in a battle yet.
+  its door, what it holds and its figures, the editor and evolution exist, and a fighter flies in through the
+  door, is stowed, mended and filled, and let out again. Setting out stowed, building what it keeps and a stowed
+  fighter counting in a match's score, then the stock carriers moving to bays and the cut to a pad's rates, are
+  still to come.
 - **Blocked on:** nothing.
 - **Owed:** nothing outstanding. The `duel` golden scenario discharges the coverage that was owed
   for engine allocation and turrets: it drives both through the same loop the game uses, so a

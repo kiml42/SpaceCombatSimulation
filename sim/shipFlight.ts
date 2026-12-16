@@ -33,6 +33,7 @@ import * as shipBreakup from "./shipBreakup.js";
 import * as shipForage from "./shipForage.js";
 import * as shipClaw from "./shipClaw.js";
 import * as shipDocking from "./shipDocking.js";
+import * as shipBay from "./shipBay.js";
 import * as shipBuild from "./shipBuild.js";
 import { type Ships, FACE, NO_TARGET, STEER, CLAW_RETRY, movable, type Spot, type Order } from "./ships.js";
 import * as shipAim from "./shipAim.js";
@@ -258,7 +259,11 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
             // Docked and the larger, it flies the pair, wanting nothing but to hold still.
             if (tb >= 0 && tb !== b) wantAngle = shipDocking.dockOn(ships, dt, bodies, i, b, tb, ships.dockPort[i]!, ships.ownPort[i]!);
         } else if (order.land && tb >= 0) {
-            wantAngle = shipDocking.landOn(ships, dt, bodies, i, b, tb, ships.landingPad[i]!);
+            const dock = ships.landingPad[i]!;
+            wantAngle =
+                ships.designs[target]!.modules[dock]?.spec.kind === "fighterBay"
+                    ? shipBay.enterBay(ships, dt, bodies, i, b, tb, dock)
+                    : shipDocking.landOn(ships, dt, bodies, i, b, tb, dock);
         } else if (order.grapple && claw < 0) {
             ships.salvaging[i] = NO_TARGET;
         } else if (claw >= 0 && tb >= 0) {
