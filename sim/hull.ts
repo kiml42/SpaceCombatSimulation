@@ -642,8 +642,16 @@ export const BOTH_LAYERS = HULL_LAYER | WEAPONS_LAYER;
 /** Each module in the layers its own kind and depth put it in. */
 export const OWN_LAYERS = -1;
 
+/**
+ * A proof of concept for SCS-329, not a design: every module, ship, shot, beam
+ * and flame meets every other, so the two layers collapse into one plane.
+ * Remove the layers outright, or this switch, when that question is answered.
+ */
+export const FLAT_WORLD = true;
+
 /** Which layers a module is in: the whole ship's, where it has one, else its own. */
 export function moduleLayers(m: { readonly weaponsLayer: boolean }, bodyLayers: number): number {
+    if (FLAT_WORLD) return BOTH_LAYERS;
     if (bodyLayers !== OWN_LAYERS) return bodyLayers;
     return m.weaponsLayer ? BOTH_LAYERS : HULL_LAYER;
 }

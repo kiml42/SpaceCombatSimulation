@@ -4,6 +4,7 @@ import { IMPACT_PLUME, SEAM_CUT_ENERGY_PER_AREA, type Credit, type Damage, type 
 import { joints, jointsOf } from "./connectivity.js";
 import {
     BOTH_LAYERS,
+    FLAT_WORLD,
     HULL_LAYER,
     HullPath,
     moduleLayers,
@@ -215,6 +216,7 @@ export function landedLength(design: ShipDesign): number {
 /** The layers an engine's plume is in: its own, or the whole ship's for a fighter. */
 export function plumeLayers(design: ShipDesign, engine: number, bodyLayers: number): number {
     const m = design.modules[design.engines[engine]?.module ?? -1];
+    if (FLAT_WORLD) return m === undefined ? 0 : HULL_LAYER;
     return m === undefined ? 0 : moduleLayers(m, bodyLayers);
 }
 

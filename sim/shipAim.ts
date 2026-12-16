@@ -9,7 +9,7 @@ import {
     type DesignTurret,
     type ShipDesign,
 } from "./blueprint.js";
-import { BOTH_LAYERS, HULL_LAYER, moduleLayers, OWN_LAYERS, WEAPONS_LAYER } from "./hull.js";
+import { BOTH_LAYERS, FLAT_WORLD, HULL_LAYER, moduleLayers, OWN_LAYERS, WEAPONS_LAYER } from "./hull.js";
 import { DamageEffect } from "./damage.js";
 import { lookFrom, score, visibility } from "./targeting.js";
 import {
@@ -817,7 +817,7 @@ export function meetsWhole(ships: Ships, layers: number, target: number): boolea
 
 /** The layers every module of this ship is in, or `OWN_LAYERS`: a fighter's, by whether it has committed. */
 export function shipLayers(ships: Ships, i: number): number {
-    if (!ships.designs[i]!.fighter) return OWN_LAYERS;
+    if (FLAT_WORLD || !ships.designs[i]!.fighter) return OWN_LAYERS;
     return ships.committed[i] === 1 ? BOTH_LAYERS : WEAPONS_LAYER;
 }
 
@@ -826,6 +826,7 @@ export function shipLayers(ships: Ships, i: number): number {
  * in, or once committed in the hull layer, where it meets what it rams.
  */
 export function mountLayers(ships: Ships, i: number, mount: DesignTurret): number {
+    if (FLAT_WORLD) return HULL_LAYER;
     const whole = shipLayers(ships, i);
     if (whole !== OWN_LAYERS) return whole === BOTH_LAYERS ? HULL_LAYER : whole;
     if (!mount.hullLayer) return WEAPONS_LAYER;
@@ -839,6 +840,7 @@ export function mountLayers(ships: Ships, i: number, mount: DesignTurret): numbe
  * module's own, but a committed fighter's in the hull layer, as its shots are.
  */
 export function firedLayers(ships: Ships, i: number, b: number, design: ShipDesign, m: number): number {
+    if (FLAT_WORLD) return HULL_LAYER;
     const layers = moduleLayers(design.modules[m]!, ships.pieceLayers(i, b, design, m));
     return layers === BOTH_LAYERS && design.fighter && ships.committed[i] === 1 ? HULL_LAYER : layers;
 }

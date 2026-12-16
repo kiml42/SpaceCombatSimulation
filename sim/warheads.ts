@@ -1,7 +1,7 @@
 import type { Bodies } from "./bodies.js";
 import type { ShipDesign } from "./blueprint.js";
 import { DamageEffect, IMPACT_BURST, SHATTER, type ImpactLog } from "./damage.js";
-import { BOTH_LAYERS } from "./hull.js";
+import { BOTH_LAYERS, FLAT_WORLD } from "./hull.js";
 import { abs, angleDelta, atan2, cos, max, min, PI, pow, sin, sqrt, TAU } from "./math.js";
 import {
     backblastBearing,
@@ -325,7 +325,7 @@ export function warheadTrigger(ships: Ships, bodies: Bodies, i: number, b: numbe
     const rammed = order?.ram === true ? ships.ramPart[i]! : WHOLE_SHIP;
     const part = rammed >= 0 && rammed < theirs.modules.length && !ships.damage.spent(tb, rammed) ? rammed : WHOLE_SHIP;
     // A lone slug is in its warhead's layer; a spray lands in either, as a shell's does.
-    const layers = fragments > 1 ? BOTH_LAYERS : shipAim.firedLayers(ships, i, b, design, head.module);
+    const layers = fragments > 1 && !FLAT_WORLD ? BOTH_LAYERS : shipAim.firedLayers(ships, i, b, design, head.module);
     if (part >= 0 ? !shipAim.reaches(ships, layers, theirs, tb, target, part) : !shipAim.meetsWhole(ships, layers, target)) return false;
     out.layers = layers;
     const speed = warheadBurstSpeed(

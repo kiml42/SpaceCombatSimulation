@@ -50,7 +50,7 @@ import {
 } from "./doctrine.js";
 import { EngineLayout, type EngineSpec } from "./engines.js";
 import { distanceToOutline, isShaped, outlineAxes, projectOutline, shapeOf, signedArea2, TRIANGLE_CORNERS } from "./shape.js";
-import { HullPath, moduleLayers, OWN_LAYERS, WEAPONS_LAYER } from "./hull.js";
+import { FLAT_WORLD, HullPath, moduleLayers, OWN_LAYERS, WEAPONS_LAYER } from "./hull.js";
 import { exhaustObstruction, weaponPlumeReach, type PlumeSlice } from "./exhaust.js";
 import type { TurretSpec } from "./turrets.js";
 import { padApproaches, type PadApproach } from "./padApproach.js";
@@ -3170,7 +3170,7 @@ function designFrom(
     // a layer with its engine.
     const fighterPieces = joins?.fighterPieces;
     const layersAt = (m: number): number =>
-        fighterPieces?.includes(joins!.pieces[m]!) === true ? WEAPONS_LAYER : moduleLayers(modules[m]!, OWN_LAYERS);
+        !FLAT_WORLD && fighterPieces?.includes(joins!.pieces[m]!) === true ? WEAPONS_LAYER : moduleLayers(modules[m]!, OWN_LAYERS);
     for (const engine of engines) {
         const slices: PlumeSlice[] = [];
         const own = layersAt(engine.module!);

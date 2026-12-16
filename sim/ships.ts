@@ -4,7 +4,7 @@ import { aboardPose, padHolds, radiusOf, sameOrigin, slipwayHolds, type DesignTu
 import { FULLY_READY, readied, type Ready } from "./readying.js";
 import { billOf } from "./bill.js";
 import { components, joints } from "./connectivity.js";
-import { BOTH_LAYERS, HULL_LAYER, Hulls, OWN_LAYERS, WEAPONS_LAYER } from "./hull.js";
+import { BOTH_LAYERS, FLAT_WORLD, HULL_LAYER, Hulls, OWN_LAYERS, WEAPONS_LAYER } from "./hull.js";
 import { Damage, DamageEffect, SHATTER, type Credit, type ImpactLog } from "./damage.js";
 import { Fuel, fillsFrom, LEAK_HOLE_CALIBRES, leakChance } from "./fuel.js";
 import { Charge } from "./charge.js";
@@ -1109,7 +1109,7 @@ export class Ships {
      */
     pieceLayers(i: number, b: number, design: ShipDesign, m: number): number {
         const whole = this.layersOf(b);
-        if (whole !== OWN_LAYERS) return whole;
+        if (FLAT_WORLD || whole !== OWN_LAYERS) return whole;
         const piece = design.pieces?.[m];
         if (piece === undefined || design.fighterPieces?.includes(piece) !== true) return OWN_LAYERS;
         return this.committed[i] === 1 ? BOTH_LAYERS : WEAPONS_LAYER;

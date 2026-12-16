@@ -4,7 +4,7 @@ import { wellPull } from "./gravity.js";
 import { cos, sin, sqrt, TAU } from "./math.js";
 import type { Rng } from "./rng.js";
 import { RayHit, type SpatialGrid } from "./spatialGrid.js";
-import { BOTH_LAYERS, HULL_LAYER, WEAPONS_LAYER, type Hulls } from "./hull.js";
+import { BOTH_LAYERS, FLAT_WORLD, HULL_LAYER, WEAPONS_LAYER, type Hulls } from "./hull.js";
 
 /**
  * Projectiles: shells, slugs and other ballistic rounds in flight.
@@ -109,6 +109,7 @@ export const FRAGMENT_STAYS = 0.75;
  * `lone` fragment, the whole of its round, stays in its round's layer.
  */
 export function fragmentLayer(home: number, rng: Rng, lone = false): number {
+    if (FLAT_WORLD) return HULL_LAYER;
     if (home === BOTH_LAYERS) return rng.nextFloat() < 0.5 ? HULL_LAYER : WEAPONS_LAYER;
     if (lone || rng.nextFloat() < FRAGMENT_STAYS) return home;
     return home ^ BOTH_LAYERS;
