@@ -114,7 +114,6 @@
           "reinforcement": 1.5,
           "barrels": 1,
           "barrelCalibres": 22,
-          "traverse": 6,
           "fragments": 4,
           "burstSpeed": 100,
           "targeting": {

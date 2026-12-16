@@ -613,8 +613,9 @@ describe("the editor in a browser", () => {
         await page.check("#shipFighter");
         expect(await page.textContent("#builtOn")).not.toMatch(/fighter:/);
         await page.click("#backToMothership");
+        // The carrier's page may not be drawn yet when the click returns.
+        await expect.poll(() => page.inputValue("#shipName")).toBe(carrier);
         await page.waitForSelector("#newShip");
-        expect(await page.inputValue("#shipName")).toBe(carrier);
         expect(await page.inputValue("#propDocked")).toBe(fighter);
     });
 
@@ -1672,7 +1673,11 @@ describe("the editor in a browser", () => {
         await openShip(page, "My ships/Corvette");
         expect(await page.inputValue("#shipNotes")).toBe("mine now");
 
-        await page.evaluate(() => window.localStorage.removeItem("scs2d.ship.My ships/Corvette"));
+        // The draft goes too: still the open ship, it would reopen it on reload once its 300ms save had run.
+        await page.evaluate(() => {
+            window.localStorage.removeItem("scs2d.ship.My ships/Corvette");
+            window.localStorage.removeItem("scs2d.shipDraft");
+        });
         await page.reload();
         expect(await page.locator('#ship option[value="My ships/Corvette"]').count()).toBe(0);
     });

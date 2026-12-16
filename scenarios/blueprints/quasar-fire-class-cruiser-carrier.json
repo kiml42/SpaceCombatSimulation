@@ -106,8 +106,7 @@
               "length": 1.6,
               "width": 1,
               "reinforcement": 1.09,
-              "nozzle": 0.8,
-              "weapon": true
+              "nozzle": 0.8
             },
             {
               "id": 11,
@@ -125,7 +124,6 @@
               "width": 0.7,
               "reinforcement": 1.01,
               "barrels": 1,
-              "traverse": 0.942,
               "targeting": {
                 "structureWeight": 1.708,
                 "preferredMass": 1.862,

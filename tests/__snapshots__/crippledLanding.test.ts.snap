@@ -25,14 +25,14 @@ exports[`Crippled Landing > Dinky,  anticlockwise only [2, 7, 8] 1`] = `
   "crashes": 2,
   "crippledCrashes": 0,
   "landed": {
-    "0": "63.98 s",
-    "1": "60.75 s",
-    "2": "53.22 s",
-    "3": "52.47 s",
-    "4": "51.77 s",
-    "5": "52.50 s",
-    "6": "51.62 s",
-    "7": "51.67 s",
+    "0": "62.15 s",
+    "1": "49.18 s",
+    "2": "53.02 s",
+    "3": "52.23 s",
+    "4": "51.58 s",
+    "5": "52.30 s",
+    "6": "51.38 s",
+    "7": "51.43 s",
   },
   "rams": 0,
 }
@@ -44,14 +44,14 @@ exports[`Crippled Landing > Dinky,  clockwise only [1, 2, 9] 1`] = `
   "crashes": 1,
   "crippledCrashes": 0,
   "landed": {
-    "0": "not by 300 s",
-    "1": "51.83 s",
-    "2": "51.60 s",
-    "3": "53.70 s",
-    "4": "54.82 s",
-    "5": "53.52 s",
-    "6": "52.67 s",
-    "7": "44.38 s",
+    "0": "28.55 s",
+    "1": "51.55 s",
+    "2": "51.37 s",
+    "3": "53.47 s",
+    "4": "54.58 s",
+    "5": "53.30 s",
+    "6": "52.42 s",
+    "7": "44.10 s",
   },
   "rams": 0,
 }
@@ -116,7 +116,7 @@ exports[`Crippled Landing > Raider,  one way, spins [4, 7, 10] 1`] = `
 
 exports[`Crippled Landing > Raider, no main [2, 4] 1`] = `
 {
-  "bumps": 3,
+  "bumps": 2,
   "crashes": 0,
   "crippledCrashes": 8,
   "landed": {
@@ -137,13 +137,13 @@ exports[`Crippled Landing > Raider, no main [4] 1`] = `
 {
   "bumps": 1,
   "crashes": 0,
-  "crippledCrashes": 10,
+  "crippledCrashes": 11,
   "landed": {
     "0": "82.38 s",
     "1": "96.18 s",
     "2": "83.42 s",
     "3": "not by 300 s",
-    "4": "105.33 s",
+    "4": "103.08 s",
     "5": "66.97 s",
     "6": "65.38 s",
     "7": "52.52 s",

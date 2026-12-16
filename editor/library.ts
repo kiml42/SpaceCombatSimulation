@@ -127,6 +127,15 @@ export function byCategory<T>(items: readonly T[], categoryOf: (item: T) => stri
     return [...groups].sort(([a], [b]) => a.localeCompare(b));
 }
 
+/** Whether every word of a filter is in the entry's name or category, ignoring case; an empty filter lets all through. */
+export function matchesFilter(entry: Pick<LibraryEntry, "name" | "category">, filter: string): boolean {
+    const text = `${entry.name} ${entry.category ?? ""}`.toLowerCase();
+    return filter
+        .toLowerCase()
+        .split(/\s+/)
+        .every((word) => text.includes(word));
+}
+
 export class Library<T extends { name: string; category?: string } = Blueprint> {
     private readonly kind: LibraryKind<T>;
 

@@ -108,6 +108,34 @@ export function sphereShade(angle: number, across: number, up: number, from: num
     return made;
 }
 
+/** A dome, the light coming from +x and `up` from above, `across` along the deck. */
+export function domeShade(across: number, up: number): Image | null {
+    const a = Math.round(across * STEPS);
+    const u = Math.round(up * STEPS);
+    const key = `d ${a} ${u}`;
+    let made = cache.get(key);
+    if (made === undefined) {
+        made = paint(
+            ACROSS,
+            ACROSS,
+            (x, y) => {
+                const px = 2 * x - 1;
+                const r2 = px * px + y * y;
+                if (r2 >= 1) return null;
+                // The flattened hemisphere's normal: the gradient of x² + y² + (z / h)².
+                const z = DOME_HEIGHT * Math.sqrt(1 - r2);
+                const nz = z / (DOME_HEIGHT * DOME_HEIGHT);
+                const length = Math.sqrt(px * px + y * y + nz * nz);
+                const lit = (px * (a / STEPS) + nz * (u / STEPS)) / length;
+                return [lit, edge(1 - Math.sqrt(r2), ACROSS)];
+            },
+            u / STEPS,
+        );
+        cache.set(key, made);
+    }
+    return made;
+}
+
 /** How much of a pixel `inside` of an edge is covered, `scale` pixels to a unit. */
 function edge(inside: number, scale: number): number {
     return Math.min(1, Math.max(0, inside * scale * 0.5 + 0.5));

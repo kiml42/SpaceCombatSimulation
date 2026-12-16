@@ -298,7 +298,7 @@ export function FleetPage() {
     const keyOf = (flagged: FleetWarning): string => `${flagged.design}: ${flagged.warning.text}`;
     // Built each render, so a launch answered in the dialog takes what was ignored there with it.
     const launches = {
-        simulator: () => void navigate(battleRoute(doc.fleet)),
+        simulator: () => void navigate(battleRoute(doc.fleet, true)),
         skirmish: () => {
             if (now === null) return;
             skirmishes.setSkirmish(now);
@@ -550,7 +550,7 @@ export function FleetPage() {
                 {now === null ? (
                     <a
                         id="battleLink"
-                        href={`#${battleRoute(doc.fleet)}`}
+                        href={`#${battleRoute(doc.fleet, true)}`}
                         title="Try this fleet in the Simulator"
                         aria-disabled={!flies}
                         onClick={(event) => {

@@ -756,7 +756,7 @@ inside any one file is not contiguous.
   **Every gun and beam is let into the hull.** A hull gun and a hull beam are a
   block with a barrel or a lens out of the front, welded on by the block alone, training about the
   root of the barrel through the arc it is built for: fixed, a pillbox, or a turret on a platform
-  all the way round, each heavier than the last, and pay for every degree they can point it.
+  ahead of the block, each heavier than the last, and pay for every degree they can point it.
   **A rail gun** (`railGun`) is a module of its own, a hull gun on power: the same block, barrel and laws
   (`isHullGun`), with rails for powder. Its barrel is its whole run of rails: along its block from
   `RAIL_SETBACK_CALIBRES` (2) in from the back, and on out as far as its barrel extension reaches beyond the
@@ -949,8 +949,10 @@ inside any one file is not contiguous.
   that the seed draws from, so a battle file can stand for a family of battles — saved and loaded as a
   battle file, and carried
   whole in a link (Link copies one; opening it sets the battle up paused); one side alone is
-  allowed, for watching an escort. Both editors' Battle links open it with what is being edited as the
-  first side. It is set up paused at its first step, the
+  allowed, for watching an escort, and while it is the only one a line by Fight points at Add fleet. Both
+  editors' Test in Simulator links, and the Library's, open it with what is being edited as the first side
+  and an opponent set against it: a ship's last custom battle if it has one, else the armed stock ship nearest
+  its mass, or for a fleet the stock fleet or armed stock ship nearest its mass. It is set up paused at its first step, the
   picture following every change, and started with Fight. It says how each side stands — ships still
   under control, how many armed and how many mobile, and the share of its mass lost — and names the winner once the
   battle is decided, without stopping it. Every battle in the Simulator, a scene or a custom battle, is decided by
@@ -1741,8 +1743,8 @@ Rules:
 - **Every weapon is let into the hull.** A hull gun and a hull beam are a
   block with a barrel or a lens out of the front of it, and the block is the only part other modules
   may be welded to — a gun is not a girder. A hull mount trains about the root of its barrel through an
-  arc it is built for and pays for, from fixed, aimed by turning the ship, to a turret on a platform all
-  the way round. That platform is why there is no separate turret module: one was a ring set on the deck
+  arc it is built for and pays for, from fixed, aimed by turning the ship, to a turret on a platform ahead
+  of its block. That platform is why there is no separate turret module: one was a ring set on the deck
   with a bore held small to fit inside it, and duplicated what the platform already does ([SCS-329](https://linear.app/space-combat-simulation/issue/SCS-329)).
 - **A module is as deep as it is across, up to a deck.** Across is the smaller of length and width for a
   box, the width for a hull weapon, and one nozzle's width for an engine. A module marked **thick** drops
@@ -1910,24 +1912,32 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
   mount are: the block is welded into the ship and only the tube moves, so it trains briskly.
   **How far is a setting, its arc, and what is built changes with it in steps** (`hullMountStep`):
   at **0° it is fixed**, with no turning mechanism, and the ship aims it by turning; **above 0° a gun
-  is a pillbox**, its block ending in a rounded front that the barrel comes out of and swings round in;
-  and **at 180° either way a gun is a turret on a platform** out from the hull, which goes all the way
-  round and is otherwise worse than a pillbox — its walls are half as thick (`PLATFORM_WALL_SHARE`), so
-  it is lighter and half as hard to wreck, and its gear is the dearest. **A hull beam has no platform
-  step**: its lenses are already out on stalks, so above 0° it may train any arc up to all the way round
-  on them, and at 0° its emitter sits straight on the block with no stalk. A layout that says nothing
-  is fixed. **Each step is its own shape, met and drawn as it is**: a pillbox's block has its two front
-  corners rounded, to half its width or half its length (`PILLBOX_NOSE_SHARE`), and a platform has a disc
-  `PLATFORM_RADIUS_SHARE` (0.4) of its width across, centred on the block's face, that its turret stands
-  on and its barrels swing over the block from. Both are block rather than barrel, so they are hit and
-  rammed as the block is; welds are still measured on the block's box, and so is its mass. A fixed gun is
-  drawn with no mantlet, its barrels straight out of the face. On top of the arc sits the same question every mount is asked — what the ship itself is in
+  is a pillbox**, with a cap out of its block's face that **shows its arc**: a half ellipse as wide as
+  the block, standing out `sin` of the arc times half the block's width, so a right angle either way is
+  a half circle and a few degrees a flat curve, never less than a quarter of half the width
+  (`PILLBOX_CAP_LEAST`) so the least arc is still a step from fixed, deep enough that its barrels'
+  roots stay under it swung all the way, and squashed to 0.6 of a short barrel's length
+  (`PILLBOX_CAP_SHARE`) so the barrel still shows ahead; it is drawn over the barrels' roots, and
+  collides as a polygon of `PILLBOX_CAP_CORNERS` (12) corners round it; and **from 90° either
+  way (`PLATFORM_TRAVERSE`) a gun is a turret on a platform**: a curve-fronted platform as wide as the
+  block, the turret standing on it half the block's width ahead of the face, drawn as a turret is. The
+  block is still in its way, so it **swings round only until its barrels would meet the block**
+  (`HullMountGeometry.blockArc`): a barrel long enough to reach the block's front corner stops against
+  it, about 135° less what the row's width needs, and a shorter one at the face. It is otherwise worse
+  than a pillbox: its walls are half as thick (`PLATFORM_WALL_SHARE`), so it is lighter and half as
+  hard to wreck, and its gear is the dearest. **A hull beam has no platform step**: its lenses are
+  already out on stalks, so above 0° it may train any arc up to all the way round on them, and at 0° its
+  emitter sits straight on the block with no stalk. A layout that says nothing is fixed. **Each step is
+  its own shape, met and drawn as it is**: the block is always a whole box, and a pillbox's cap and a
+  platform stand out of its face, so the block is weldable all round as before. The cap and the
+  platform are block rather than barrel, so they are hit and rammed as the block is; nothing welds to
+  them, and the mass is still the block's box. A fixed gun's barrels come straight out of the face,
+  with no mantlet. On top of the arc sits the same question every mount is asked — what the ship itself is in
   the way of — and the narrower of the two wins. **A hull beam's
   lenses are the exception**: each stands out of the block's face on a stalk half its housing long and
   turns about its own centre, so the row stays side by side across the mount as it aims, every lens
   fires from where it stands, and the mount trains — its arc and its mask measured — about the middle
-  of the row. A hull gun's barrels all meet one mantlet at their root, drawn as a half disc out of the
-  block's face over them, and each lens sits on a disc of its own, a stalk running back to the block.
+  of the row. Each lens sits on a disc of its own, a stalk running back to the block.
 - **The block behind a hull gun's barrel is its loading gear, so how deep it is sets the rate of
   fire.** Depth is counted in calibres of the round the machinery has to move, so the same
   proportions mean the same rate whatever size the mount is drawn at, and a barrel that leaves the
