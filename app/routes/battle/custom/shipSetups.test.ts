@@ -1,9 +1,10 @@
 import { expect, test } from "vitest";
 import { memoryStore } from "~/features/storage/observedStorage";
 import { BLUEPRINTS } from "~/scenarios/blueprints";
-import { compileBlueprint, serialiseFleet, shipFleet, type Blueprint } from "~/sim/index";
+import { DINKY_PAIR, LINE_OF_BATTLE } from "~/scenarios/fleets";
+import { compileBlueprint, fleetHulls, fleetMass, serialiseFleet, shipFleet, type Blueprint } from "~/sim/index";
 import { DEFAULT_FIELDS, type Slot } from "./customSetup";
-import { KEPT_SHIPS, recalledSetup, rememberShipSetups, similarOpponent, testSetup } from "./shipSetups";
+import { KEPT_SHIPS, recalledSetup, rememberShipSetups, similarFleet, similarOpponent, testSetup } from "./shipSetups";
 
 const stock = (name: string): Blueprint => Object.values(BLUEPRINTS).find((blueprint) => blueprint.name === name)!;
 const side = (blueprint: Blueprint, label = "from the editor"): Slot => ({ fleet: shipFleet(blueprint), source: { kind: "other", label } });
@@ -56,4 +57,18 @@ test("a ship alone is not a battle, and only the most recent ships are kept", ()
     for (let i = 0; i <= KEPT_SHIPS; i++) rememberShipSetups(store, [side({ ...corvette, name: `Ship ${i}` }), opponent], DEFAULT_FIELDS);
     expect(recalledSetup(store, side({ ...corvette, name: "Ship 0" }))).toBeNull();
     expect(recalledSetup(store, side({ ...corvette, name: `Ship ${KEPT_SHIPS}` }))).not.toBeNull();
+});
+
+test("a fleet tested fights the stock fleet or armed stock ship nearest its mass, never one of its name", () => {
+    const fleet = { ...LINE_OF_BATTLE, name: "Mine" };
+    const setup = testSetup(memoryStore(), { fleet, source: { kind: "other", label: "from the editor" } }, DEFAULT_FIELDS, stockKey);
+    expect(setup.slots).toHaveLength(2);
+    const [mass, theirs] = [fleetMass(fleetHulls(fleet)), fleetMass(fleetHulls(setup.slots[1]!.fleet))];
+    expect(Math.max(mass, theirs) / Math.min(mass, theirs)).toBeLessThan(1.5);
+    const source = setup.slots[1]!.source;
+    expect(source.kind === "ship" ? source.name.startsWith("Stock/") : source.kind === "fleet").toBe(true);
+
+    // The Dinky Pair would be nearest its own mass, but is itself.
+    expect(similarFleet(DINKY_PAIR, fleetMass(fleetHulls(DINKY_PAIR)))?.fleet.name).not.toBe(DINKY_PAIR.name);
+    expect(similarFleet(LINE_OF_BATTLE, fleetMass(fleetHulls(DINKY_PAIR)) * 2)?.source).toEqual({ kind: "fleet", name: DINKY_PAIR.name });
 });
