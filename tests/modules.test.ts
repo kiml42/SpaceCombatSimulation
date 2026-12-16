@@ -626,7 +626,9 @@ describe("the gear that trains a weapon", () => {
         const mount = hullMountGeometry(spec);
         expect(mount.standoff).toBeCloseTo(spec.width / 2, 9);
         expect(mount.trains).toBeCloseTo(mount.pivot + mount.standoff, 9);
-        expect(mount.reach).toBeCloseTo(mount.barrelLength + mount.standoff, 9);
+        expect(mount.reach).toBeCloseTo(mount.standoff + Math.max(mount.barrelLength, spec.width / 2), 9);
+        // Its front as wide as the block, however short its barrels.
+        expect(mount.platform).toBeCloseTo(spec.width / 2, 9);
         expect(mount.dome).toBeLessThan(mount.platform + 1e-9);
         // Its barrel reaches the block's front corner, 135° back, less what its width needs.
         expect(mount.barrelLength).toBeGreaterThan(Math.hypot(mount.standoff, spec.width / 2));
@@ -644,6 +646,9 @@ describe("the gear that trains a weapon", () => {
         const stub = hullMountGeometry(hullGun({ traverse: Math.PI, barrelCalibres: 3 }));
         expect(stub.barrelLength).toBeLessThan(stub.standoff);
         expect(stub.blockArc).toBe(FULL_TRAVERSE);
+        // And its platform is still as wide as the block, the module reaching out to take it in.
+        expect(stub.platform).toBeCloseTo(stub.standoff, 9);
+        expect(stub.reach).toBeCloseTo(stub.standoff * 2, 9);
     });
 
     it("gives a platform thinner walls than a pillbox", () => {

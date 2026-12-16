@@ -2861,7 +2861,11 @@ export interface HullMountGeometry {
      * any other step.
      */
     standoff: number;
-    /** The radius of a platform's curved front, centred on its turret, metres. Zero on any other step. */
+    /**
+     * The radius of a platform's curved front, centred on its turret, metres:
+     * half the block's width, the module reaching out past a barrel shorter than
+     * that to take it in. Zero on any other step.
+     */
     platform: number;
     /** A platform turret's dome, metres (`PLATFORM_DOME_SHARE`). Zero on any other step. */
     dome: number;
@@ -2908,10 +2912,15 @@ function hullOutlets(spec: ModuleSpec): {
               ? outletWidth * BEAM_EMITTER_APERTURES
               : (barrelCalibres(spec) * outletWidth) / BARREL_OUTER_CALIBRES;
     // A fixed beam's emitter sits straight on its block, with no stalk; a
-    // platform's turret stands its platform's length out ahead of it.
+    // platform's turret stands half the block's width ahead of it, and the
+    // module reaches to its muzzle or the platform's front, whichever is further.
     const step = hullMountStep(spec);
     const reach =
-        step === "stalk" ? barrelLength * (1 + BEAM_STALK_SHARE) : step === "platform" ? barrelLength + spec.width * 0.5 : barrelLength;
+        step === "stalk"
+            ? barrelLength * (1 + BEAM_STALK_SHARE)
+            : step === "platform"
+              ? spec.width * 0.5 + max(barrelLength, spec.width * 0.5)
+              : barrelLength;
     return { outlets, outletWidth, outletSpacing, barrelWidth, barrelLength, reach };
 }
 
@@ -2936,7 +2945,7 @@ export function hullMountGeometry(spec: ModuleSpec): HullMountGeometry {
         cap,
         capCorners: cap > 0 ? halfEllipse(cap, halfWidth, PILLBOX_CAP_CORNERS) : [],
         standoff,
-        platform: step === "platform" ? min(halfWidth, barrelLength) : 0,
+        platform: step === "platform" ? halfWidth : 0,
         dome: step === "platform" ? halfWidth * PLATFORM_DOME_SHARE : 0,
         blockArc: step === "platform" ? blockArcOf(standoff, halfWidth, barrelLength, barrelWidth * 0.5) : FULL_TRAVERSE,
         outlets,
