@@ -51,7 +51,7 @@ import {
 } from "../sim/index.js";
 import { BACKGROUND, GRID, WELL, WELL_ARM_PX, WELL_PULLS } from "./backdrop.js";
 import { barrelLines, MIN_BARREL_PX } from "./barrels.js";
-import { hullMountOutline } from "./hullMountShape.js";
+import { capEdge, hullMountOutline } from "./hullMountShape.js";
 import { fighterHeight, shadowTint, THICK_SHADOW_M, type Light } from "./light.js";
 import { RoundedParts, type Level } from "./roundedLights.js";
 import {
@@ -915,6 +915,17 @@ function drawShip(
             ctx.arc(mx, my, hull.cap, rest - PI / 2, rest + PI / 2);
             ctx.closePath();
             ctx.fill();
+            // And its bevel round the curve again, which that covered.
+            if (light !== undefined) {
+                const placed = design.modules[module]!;
+                const c = cos(ship.angle);
+                const s = sin(ship.angle);
+                ctx.save();
+                ctx.translate(ship.x + placed.x * c - placed.y * s, ship.y + placed.x * s + placed.y * c);
+                ctx.rotate(ship.angle + placed.angle);
+                bevel(ctx, design, module, ship.angle + placed.angle, metresToPx, light, true);
+                ctx.restore();
+            }
         }
         if (light !== undefined) ctx.restore();
         drawLoad(ctx, ship, t, mx, my, bearing);
@@ -2362,9 +2373,19 @@ function wearPattern(ctx: CanvasRenderingContext2D, design: ShipDesign, i: numbe
 
 /**
  * Module `m`'s bevels, lit at `angle` in the world, in its own frame: those
- * HullLayer does not draw, as a fighter's (render/hullLayer.ts).
+ * HullLayer does not draw, as a fighter's (render/hullLayer.ts), and a
+ * pillbox's round its cap, which is drawn again over its barrels.
  */
-function bevel(ctx: CanvasRenderingContext2D, design: ShipDesign, m: number, angle: number, metresToPx: number, light: Light): void {
+function bevel(
+    ctx: CanvasRenderingContext2D,
+    design: ShipDesign,
+    m: number,
+    angle: number,
+    metresToPx: number,
+    light: Light,
+    /** Only round a pillbox's cap. */
+    capOnly = false,
+): void {
     const origin = originOf(design, m);
     const width = BEVEL_OF_RADIUS * origin.design.radius;
     if (width * metresToPx < MIN_BEVEL_PX) return;
@@ -2373,7 +2394,9 @@ function bevel(ctx: CanvasRenderingContext2D, design: ShipDesign, m: number, ang
     const towardX = cos(light.from - angle) * across;
     const towardY = sin(light.from - angle) * across;
     const alpha = ctx.globalAlpha;
+    const spec = origin.design.modules[origin.module]!.spec;
     for (let k = 0; k < edges.length; k += BEVEL_STRIDE) {
+        if (capOnly && capEdge(spec, edges[k]!, edges[k + 1]!, edges[k + 2]!, edges[k + 3]!) !== "curve") continue;
         const lit = edges[k + 4]! * towardX + edges[k + 5]! * towardY;
         if (Math.abs(lit) < MIN_BEVEL_LIT) continue;
         bevelQuad(edges, k, width, quad);

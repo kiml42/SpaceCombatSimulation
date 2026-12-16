@@ -1,4 +1,5 @@
 import {
+    hullMountGeometry,
     ATTACHMENT_TOLERANCE,
     insideOutline,
     isDomed,
@@ -9,7 +10,7 @@ import {
     type ShipDesign,
 } from "../sim/index.js";
 import { engineLayout } from "./engineLayout.js";
-import { hullBlockPolygon, hullFrontPolygon } from "./hullMountShape.js";
+import { capEdge, hullBlockPolygon, hullFrontPolygon, hullMountOutline } from "./hullMountShape.js";
 import { CLAW_JAW_SHARE } from "./moduleFills.js";
 
 /**
@@ -102,7 +103,9 @@ export function bevelOutline(spec: ModuleSpec): number[] {
         const aft = engineLayout(spec).pumpAft;
         return aft < l ? [aft, -w, l, -w, l, w, aft, w] : [];
     }
-    if (isHullMount(spec.kind)) return [...hullBlockPolygon(spec)];
+    // A pillbox's cap is part of what is bevelled; a platform is not, so the
+    // block's face stands up behind its turret as what stops it.
+    if (isHullMount(spec.kind)) return hullMountGeometry(spec).cap > 0 ? [...hullMountOutline(spec)] : [...hullBlockPolygon(spec)];
     if (spec.kind === "claw") {
         const jaw = spec.width * CLAW_JAW_SHARE;
         return [-l, -w, l, -w, l, -w + jaw, 0, -w + jaw, 0, w - jaw, l, w - jaw, l, w, -l, w];
@@ -214,6 +217,10 @@ function bevelled(design: ShipDesign, m: number, shapes: readonly (readonly (rea
         if (!(span > 0)) continue;
         // A round pump has edges only at its ends.
         if (mountsOf(design, m).round && Math.abs(ex) > Math.abs(ey)) continue;
+        // A pillbox's flat face beside its cap is under it, not an edge; round the
+        // cap, each short edge is as deep as the whole curve allows.
+        const cap = isHullMount(module.spec.kind) ? capEdge(module.spec, ax, ay, ax + ex, ay + ey) : null;
+        if (cap === "face") continue;
         // Anticlockwise, so out is to the right of the edge.
         const nx = ey / span;
         const ny = -ex / span;
@@ -231,7 +238,7 @@ function bevelled(design: ShipDesign, m: number, shapes: readonly (readonly (rea
             const from = open[r]!;
             const to = open[r + 1]!;
             // No deeper than a share of how far the module reaches in, nor than the face is long.
-            const most = Math.min(BEVEL_MOST * reach, (to - from) * span);
+            const most = Math.min(BEVEL_MOST * reach, cap === "curve" ? Infinity : (to - from) * span);
             out.push(ax + ex * from, ay + ey * from, ax + ex * to, ay + ey * to, nx, ny, most, 0, 0, 0, 0, 0, 0);
         }
     }

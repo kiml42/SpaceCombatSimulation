@@ -3,7 +3,7 @@ import { hullMountGeometry, math, type ModuleSpec } from "../sim/index.js";
 const { cos, sin, PI } = math;
 
 /** Straight edges each half disc is drawn with. */
-const ARC_STEPS = 12;
+const ARC_STEPS = 24;
 
 const outlines = new WeakMap<ModuleSpec, number[]>();
 const fronts = new WeakMap<ModuleSpec, number[] | null>();
@@ -70,4 +70,24 @@ function halfDisc(out: number[], x: number, halfWidth: number, r: number): void 
         out.push(x + cos(a) * r, sin(a) * r);
     }
     if (r < halfWidth) out.push(x, halfWidth);
+}
+
+/**
+ * Where an edge of `hullMountOutline` from `(ax, ay)` to `(bx, by)` lies on a
+ * pillbox: on its block's flat face beside the cap (`face`), round the cap
+ * (`curve`), or elsewhere (null). Null on any other step.
+ */
+export function capEdge(spec: ModuleSpec, ax: number, ay: number, bx: number, by: number): "face" | "curve" | null {
+    const mount = hullMountGeometry(spec);
+    if (!(mount.cap > 0)) return null;
+    const face = -spec.length / 2 + mount.blockLength;
+    const slack = 1e-6 * spec.width;
+    if (Math.abs(ax - face) < slack && Math.abs(bx - face) < slack) return "face";
+    // On the curve, or on a chord of it, which is a little inside.
+    const sag = mount.cap * (1 - cos(PI / ARC_STEPS)) + slack;
+    const on = (x: number, y: number): boolean => {
+        const d = Math.hypot(x - face, y);
+        return d > mount.cap - sag && d < mount.cap + slack && x > face - slack;
+    };
+    return on(ax, ay) && on(bx, by) ? "curve" : null;
 }
