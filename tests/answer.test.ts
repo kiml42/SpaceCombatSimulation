@@ -93,7 +93,8 @@ describe("the skirmish enemy's answer", () => {
         // A fixed amount of work rather than a whole search, so the test costs the same on any seed.
         const run = (): EnemySearch => {
             const going = new EnemySearch(gunship, corvette, WON, 3);
-            going.advance(80_000);
+            // Enough for a generation with room to spare, since how long its battles run moves with the designs.
+            going.advance(120_000);
             return going;
         };
         const a = run().progress;
