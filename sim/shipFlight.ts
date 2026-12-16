@@ -3,7 +3,7 @@ import { radiusOf, type ShipDesign } from "./blueprint.js";
 import { DamageEffect } from "./damage.js";
 import { leakRate, leakSpeed, noteFill } from "./fuel.js";
 import { Claim, Resource } from "./supply.js";
-import { geometryOf, plumeRays, WEAPON_PLUME_SHARE } from "./exhaust.js";
+import { geometryOf, nozzleReach, plumeRays, WEAPON_PLUME_SHARE } from "./exhaust.js";
 import { cohesionUrge } from "./targeting.js";
 import { abs, atan2, angleDelta, PI, brakingRate, clamp, cos, distanceToSegment, length, max, min, sin, sqrt } from "./math.js";
 import { EngineLayout } from "./engines.js";
@@ -514,6 +514,8 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     if (wantRate !== 0 && turnBlocked(ships, bodies, i, b, layout, wantRate > 0 ? 1 : -1, touching)) wantRate = 0;
     const localTorque = dt > 0 ? (inertia * (wantRate - bodies.angularVel[b]!)) / dt : 0;
 
+    // Engines whose flame would land on a friend, held whatever the allocator makes of them.
+    const held = holdFlames(ships, bodies, grid, i, layout, target);
     // Engines the designer meant as weapons, lit because something worth
     // burning is behind them. Decided before the allocation and taken off the
     // demand, so the rest of the layout spends its step cancelling the push
@@ -563,21 +565,22 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
         layout.allocate(demandFx, demandFy, demandTorque, throttles, ships.allocation, approach.offAxisCost, acrossCost);
     }
 
-    if (firing === 0) {
+    if (firing === 0 && held === 0) {
         ships.demandFx[i] = ships.allocation.fx;
         ships.demandFy[i] = ships.allocation.fy;
         ships.demandTorque[i] = ships.allocation.torque;
         return;
     }
 
-    // A weapon engine burns flat out whatever the allocator made of it, and
-    // the wrench is read back off the throttles rather than off the solve,
-    // which knew nothing about them.
+    // A weapon engine burns flat out whatever the allocator made of it, and one
+    // held not at all, and the wrench is read back off the throttles rather
+    // than off the solve, which knew nothing about them.
     let fx = 0;
     let fy = 0;
     let torque = 0;
     for (let t = 0; t < layout.count; t++) {
-        if (ships.forced[t] === 1) throttles[t] = 1;
+        if (firing > 0 && ships.forced[t] === 1) throttles[t] = 1;
+        if (held > 0 && ships.held[t] === 1) throttles[t] = 0;
         const u = throttles[t]!;
         fx += layout.wfx[t]! * u;
         fy += layout.wfy[t]! * u;
@@ -970,6 +973,80 @@ export function turnBlocked(
 }
 
 /**
+ * Mark every engine whose flame would land on a friend this step, in `held`,
+ * and say how many: a ship holds its burn for a friend as it holds its fire.
+ *
+ * Asked at full throttle, as `aimEngines` asks, and only of engines with a
+ * friend's hull within their flame's reach. Only for a friend lighter than
+ * itself, which its flame could burn away, and never for one it is meeting
+ * (`meeting`) or one coming aboard or alongside: a craft leaving its bay or
+ * braking at a door has to burn towards its carrier.
+ */
+export function holdFlames(
+    ships: Ships,
+    bodies: Bodies,
+    grid: SpatialGrid | undefined,
+    i: number,
+    layout: EngineLayout,
+    meeting: number,
+): number {
+    if (ships.held.length < layout.count) ships.held = new Uint8Array(layout.count);
+    const held = ships.held;
+    held.fill(0);
+    const b = bodies.indexOf(ships.bodyIds[i]!);
+    if (grid === undefined || b < 0) return 0;
+    const design = ships.designs[i]!;
+    const engines = design.engines;
+    let reach = 0;
+    for (let t = 0; t < engines.length; t++) {
+        const engine = design.modules[engines[t]!.module ?? -1];
+        const force = engine === undefined ? 0 : ships.exhaustOf(i, design, b, t);
+        if (force > 0) reach = max(reach, nozzleReach(geometryOf(engine!), force));
+    }
+    if (!(reach > 0) || !friendWithin(ships, bodies, i, b, reach + bodies.radius[b]!, meeting)) return 0;
+
+    let count = 0;
+    for (let t = 0; t < engines.length; t++) {
+        const engine = design.modules[engines[t]!.module ?? -1];
+        const force = engine === undefined ? 0 : ships.exhaustOf(i, design, b, t);
+        if (!(force > 0)) continue;
+        const rays = plumeRays(geometryOf(engine!));
+        for (let ray = 0; ray < rays; ray++) {
+            if (!ships.plumes.cast(design, t, ray, force, bodies, b, grid, ships.hulls)) continue;
+            if (ships.plumes.body === b) continue;
+            if (!shielded(ships, bodies, i, b, ships.shipAt(bodies, ships.plumes.body), meeting)) continue;
+            held[t] = 1;
+            count++;
+            break;
+        }
+    }
+    return count;
+}
+
+/** Whether ship `i`, on body `b`, holds its flame off ship `other` (`holdFlames`). */
+function shielded(ships: Ships, bodies: Bodies, i: number, b: number, other: number, meeting: number): boolean {
+    if (other < 0 || other === i || other === meeting || ships.alive[other] !== 1 || ships.derelict[other] === 1) return false;
+    if (ships.team[other] !== ships.team[i] || !ships.hasControl(other)) return false;
+    if (ships.landingBay[other]! >= 0 || ships.docking[other] === 1) return false;
+    const ob = bodies.indexOf(ships.bodyIds[other]!);
+    return ob >= 0 && ob !== b && bodies.mass[ob]! < bodies.mass[b]!;
+}
+
+/** Whether the hull of a ship `i` holds its flame off is within `range` of body `b`'s centre. */
+function friendWithin(ships: Ships, bodies: Bodies, i: number, b: number, range: number, meeting: number): boolean {
+    for (let o = 0; o < ships.alive.length; o++) {
+        if (ships.alive[o] !== 1 || ships.team[o] !== ships.team[i] || o === i) continue;
+        const ob = bodies.indexOf(ships.bodyIds[o]!);
+        if (ob < 0 || ob === b) continue;
+        const r = range + bodies.radius[ob]!;
+        const dx = bodies.x[ob]! - bodies.x[b]!;
+        const dy = bodies.y[ob]! - bodies.y[b]!;
+        if (dx * dx + dy * dy < r * r && shielded(ships, bodies, i, b, o, meeting)) return true;
+    }
+    return false;
+}
+
+/**
  * Mark every engine this ship should fire as a weapon this step, in
  * `forced`, and say how many.
  *
@@ -1002,7 +1079,7 @@ export function aimEngines(ships: Ships, bodies: Bodies, grid: SpatialGrid | und
         // whatever damage has taken off it, since an engine that cannot burn
         // cannot burn anybody.
         const force = ships.exhaustOf(i, design, b, t);
-        if (!(force > 0)) continue;
+        if (!(force > 0) || (ships.held.length > t && ships.held[t] === 1)) continue;
         // Any ray will do: a hull off to one side of a nozzle is as much worth
         // burning as one dead astern, and the rays exist precisely so that the
         // flame's width counts.

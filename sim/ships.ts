@@ -562,6 +562,8 @@ export class Ships {
      * ship however many engines each has.
      */
     forced = new Uint8Array(0);
+    /** Which engines of the ship being flown this step are held, their flame on a friend; scratch, as `forced` is. */
+    held = new Uint8Array(0);
     // Reused by `attackHeading` for every ship, every step.
     readonly attackArcs = new AttackArcs();
     readonly attackRegion = new AttackRegion();

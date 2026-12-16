@@ -223,7 +223,10 @@ inside any one file is not contiguous.
   real share of the flame, and the hull pays for it in the push, which the rest of the layout spends the
   step cancelling. An engine that fires part of its exhaust into its own ship gets no thrust for that
   part, so a buried nozzle is a weak engine rather than a free one, and the editor says so beside the
-  engine that is paying.
+  engine that is paying. **A ship holds a burn whose flame would land on a friend lighter than itself**,
+  as it holds fire, so a Gunship lighting up does not burn away the fighter escorting it from astern;
+  never one it is meeting or one coming aboard or alongside, since a craft leaving its bay or braking at a
+  door has to burn towards its carrier.
   A weapon engine counts as armament to doctrine: a ship with one is not a hulk, and its reach includes
   the inner half of the flame, where the burn is worth firing — so a craft whose only weapon is an engine
   closes to where it burns rather than parking against the hull or sitting out at the plume's tip. The
@@ -398,6 +401,9 @@ inside any one file is not contiguous.
   the way, whoever's side it is on, and neither is wreckage. Whether it matters is a question about
   formation: fleets meeting line abreast have their friends beside them, and the `column` scenario is the
   same fleets in line ahead, where the opening ten seconds go from twenty hits on one's own side to none.
+  At an enemy clinging to a friend, where a miss lands on the friend behind, it looks along the path the
+  round takes across that body, its speed relative to it, and past every module of the friend whole, its
+  barrels and bell included.
   **A doctrine also says which part of a ship to shoot at**, as a weight per kind of module. The default
   is the core first, then guns, then engines, and structure worth nothing at all: a ship whose core
   is out has stopped fighting altogether, one that cannot shoot has stopped being a threat, one that cannot
