@@ -51,7 +51,7 @@ import {
 } from "../sim/index.js";
 import { BACKGROUND, GRID, WELL, WELL_ARM_PX, WELL_PULLS } from "./backdrop.js";
 import { barrelLines, MIN_BARREL_PX } from "./barrels.js";
-import { capEdge, hullMountOutline } from "./hullMountShape.js";
+import { capEdge, hullBlockPolygon } from "./hullMountShape.js";
 import { fighterHeight, shadowTint, THICK_SHADOW_M, type Light } from "./light.js";
 import { RoundedParts, type Level } from "./roundedLights.js";
 import {
@@ -888,10 +888,11 @@ function drawShip(
         // over it on their turret, so nothing of them is hidden.
         const hidden = hull !== null && !beamLenses && spec.kind !== "railGun" && hull.dome === 0;
         if (hidden) {
-            // Behind the block and a pillbox's cap, so a barrel trained hard over
-            // never shows its breech, and its roots are inside the cap.
+            // Behind the block, so a barrel trained hard over never shows its
+            // breech. A pillbox's cap is drawn over its roots below: a clip
+            // round the cap as well is not convex, which Pixi cannot cut.
             const placed = design.modules[module]!;
-            blockClip(ctx, ship, placed.x, placed.y, placed.angle, hullMountOutline(spec), reach + spec.length);
+            blockClip(ctx, ship, placed.x, placed.y, placed.angle, hullBlockPolygon(spec), reach + spec.length);
         }
         ctx.beginPath();
         const physicalWidth = barrelLines(ship, t, (x0, y0, x1, y1) => {
@@ -1465,7 +1466,7 @@ function drawHull(
 
 /** A ship's robots out on its hull: over every capital hull, under every fighter. */
 /**
- * Clip what follows to outside a hull mount's `outline` (`hullMountOutline`),
+ * Clip what follows to outside a hull mount's block, `outline`, which is convex,
  * out to `reach` from its middle; the caller restores. In world coordinates, from the module's place
  * in its ship.
  */

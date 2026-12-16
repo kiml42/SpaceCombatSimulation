@@ -218,7 +218,7 @@ function bevelled(design: ShipDesign, m: number, shapes: readonly (readonly (rea
         // A round pump has edges only at its ends.
         if (mountsOf(design, m).round && Math.abs(ex) > Math.abs(ey)) continue;
         // A pillbox's flat face beside its cap is under it, not an edge; round the
-        // cap, each short edge is as deep as the whole curve allows.
+        // cap, each short edge is as deep as the curve allows, not as it is long.
         const cap = isHullMount(module.spec.kind) ? capEdge(module.spec, ax, ay, ax + ex, ay + ey) : null;
         if (cap === "face") continue;
         // Anticlockwise, so out is to the right of the edge.
@@ -238,7 +238,11 @@ function bevelled(design: ShipDesign, m: number, shapes: readonly (readonly (rea
             const from = open[r]!;
             const to = open[r + 1]!;
             // No deeper than a share of how far the module reaches in, nor than the face is long.
-            const most = Math.min(BEVEL_MOST * reach, cap === "curve" ? Infinity : (to - from) * span);
+            // Round a cap, no deeper than a share of the cap, which is what reaches in from it.
+            const most =
+                cap === "curve"
+                    ? BEVEL_MOST * Math.min(reach, hullMountGeometry(module.spec).cap)
+                    : Math.min(BEVEL_MOST * reach, (to - from) * span);
             out.push(ax + ex * from, ay + ey * from, ax + ex * to, ay + ey * to, nx, ny, most, 0, 0, 0, 0, 0, 0);
         }
     }
@@ -351,6 +355,9 @@ function engineMounts(design: ShipDesign, m: number, shapes: readonly (readonly 
     return polygons.length === 0 && round === layout.roundPump && !round ? NO_MOUNTS : { polygons, key, round };
 }
 
+/** How near two of one module's edge ends must be to meet, metres squared: rounding only. */
+const SAME_MODULE_MEET = 1e-12;
+
 /**
  * Joins each bevelled edge to the one carrying on from either end of it, on
  * its own module or another as high, so where they turn a corner the two are
@@ -389,6 +396,9 @@ function mitre(design: ShipDesign, all: number[][]): void {
         for (const f of ends) {
             if (f === e || f.h !== e.h || round(f.m)) continue;
             const d = ((back ? f.bx : f.ax) - x) ** 2 + ((back ? f.by : f.ay) - y) ** 2;
+            // A module's own edges meet where they meet: a gap between two of them is
+            // an edge left unbevelled, as a pillbox's face beside its cap, not a seam.
+            if (f.m === e.m && d > SAME_MODULE_MEET) continue;
             if (d < best) {
                 best = d;
                 found = f;

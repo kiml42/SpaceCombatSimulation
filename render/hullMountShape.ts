@@ -3,7 +3,7 @@ import { hullMountGeometry, math, type ModuleSpec } from "../sim/index.js";
 const { cos, sin, PI } = math;
 
 /** Straight edges each half disc is drawn with. */
-const ARC_STEPS = 24;
+const ARC_STEPS = 48;
 
 const outlines = new WeakMap<ModuleSpec, number[]>();
 const fronts = new WeakMap<ModuleSpec, number[] | null>();
