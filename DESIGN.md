@@ -1998,7 +1998,12 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
   it is lighter and half as hard to wreck, and its gear is the dearest. **A hull beam has no platform
   step**: its lenses are already out on stalks, so above 0° it may train any arc up to all the way round
   on them, and at 0° its emitter sits straight on the block with no stalk. A layout that says nothing
-  is fixed. On top of the arc sits the same question every mount is asked — what the ship itself is in
+  is fixed. **Each step is its own shape, met and drawn as it is**: a pillbox's block has its two front
+  corners rounded, to half its width or half its length (`PILLBOX_NOSE_SHARE`), and a platform has a disc
+  `PLATFORM_RADIUS_SHARE` (0.4) of its width across, centred on the block's face, that its turret stands
+  on and its barrels swing over the block from. Both are block rather than barrel, so they are hit and
+  rammed as the block is; welds are still measured on the block's box, and so is its mass. A fixed gun is
+  drawn with no mantlet, its barrels straight out of the face. On top of the arc sits the same question every mount is asked — what the ship itself is in
   the way of — and the narrower of the two wins. **A hull beam's
   lenses are the exception**: each stands out of the block's face on a stalk half its housing long and
   turns about its own centre, so the row stays side by side across the mount as it aims, every lens

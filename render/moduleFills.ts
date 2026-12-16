@@ -1,6 +1,5 @@
 import {
     engineGeometry,
-    hullMountGeometry,
     isHullMount,
     isMagnetic,
     LANCE_BASE_SHARE,
@@ -20,6 +19,7 @@ import {
     warheadSpread,
 } from "../sim/index.js";
 import { engineLayout } from "./engineLayout.js";
+import { discPolygon, hullBlockPolygon, platformDisc } from "./hullMountShape.js";
 import { BARE_TEAM, type Palette } from "./teams.js";
 
 /**
@@ -353,7 +353,10 @@ export function moduleFills(
             }
         }
     } else if (isHullMount(spec.kind)) {
-        box(-l, -w, -l + hullMountGeometry(spec).blockLength, w);
+        // Its block, rounded at the front on a pillbox, and a platform's disc out of its face.
+        out.push({ colour, points: hullBlockPolygon(spec) });
+        const platform = platformDisc(spec);
+        if (platform !== null) out.push({ colour, points: discPolygon(platform.x, platform.y, platform.radius) });
     } else if (spec.kind === "pad") {
         box(-l, -w, l, w, deck);
     } else if (spec.kind === "port") {

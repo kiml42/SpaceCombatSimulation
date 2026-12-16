@@ -1,6 +1,5 @@
 import {
     ATTACHMENT_TOLERANCE,
-    hullMountGeometry,
     insideOutline,
     isDomed,
     isHullMount,
@@ -10,6 +9,7 @@ import {
     type ShipDesign,
 } from "../sim/index.js";
 import { engineLayout } from "./engineLayout.js";
+import { hullBlockPolygon } from "./hullMountShape.js";
 import { CLAW_JAW_SHARE } from "./moduleFills.js";
 
 /**
@@ -102,10 +102,7 @@ export function bevelOutline(spec: ModuleSpec): number[] {
         const aft = engineLayout(spec).pumpAft;
         return aft < l ? [aft, -w, l, -w, l, w, aft, w] : [];
     }
-    if (isHullMount(spec.kind)) {
-        const block = -l + hullMountGeometry(spec).blockLength;
-        return [-l, -w, block, -w, block, w, -l, w];
-    }
+    if (isHullMount(spec.kind)) return [...hullBlockPolygon(spec)];
     if (spec.kind === "claw") {
         const jaw = spec.width * CLAW_JAW_SHARE;
         return [-l, -w, l, -w, l, -w + jaw, 0, -w + jaw, 0, w - jaw, l, w - jaw, l, w, -l, w];

@@ -242,9 +242,17 @@ describe("a turret's dome", () => {
 
 describe("a hull mount", () => {
     /** A hull gun alone at the origin, facing along x. */
-    const gun = (barrels: number): Boxes =>
+    const gun = (barrels: number, traverse?: number): Boxes =>
         ({
-            modules: [{ x: 0, y: 0, angle: 0, spec: { kind: "hullGun", length: 10, width: 4, barrels, body: true }, weaponsLayer: false }],
+            modules: [
+                {
+                    x: 0,
+                    y: 0,
+                    angle: 0,
+                    spec: { kind: "hullGun", length: 10, width: 4, barrels, body: true, ...(traverse === undefined ? {} : { traverse }) },
+                    weaponsLayer: false,
+                },
+            ],
             turrets: [{ module: 0 }],
         }) as unknown as Boxes;
     const path = new HullPath();
@@ -259,6 +267,16 @@ describe("a hull mount", () => {
         const g = hullMountGeometry(twin.modules[0]!.spec);
         expect(met(twin, g.outletSpacing / 2)).toBeCloseTo(g.pivot + g.barrelLength);
         expect(met(twin, 0)).toBeCloseTo(g.pivot);
+    });
+
+    it("is met on a pillbox's rounded front, behind where a box's corner would be", () => {
+        const pillbox = gun(1, 0.5);
+        const g = hullMountGeometry(pillbox.modules[0]!.spec);
+        const side = 2 - g.nose;
+        const y = 1.9;
+        const expected = g.pivot - g.nose + Math.sqrt(g.nose * g.nose - (y - side) * (y - side));
+        expect(met(pillbox, y)).toBeCloseTo(expected, 9);
+        expect(met(gun(1), y)).toBeCloseTo(g.pivot, 9);
     });
 
     it("is met where its barrel points now", () => {

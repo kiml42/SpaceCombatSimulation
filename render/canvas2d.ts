@@ -868,6 +868,11 @@ function drawShip(
             ctx.restore();
         } else if (beamLenses) {
             lensMounts(ctx, hull, count, spacing, mx, my, rest);
+        } else if (hull.platform > 0) {
+            // A platform's turret: a dome its barrels sit on, on the platform's disc.
+            ctx.beginPath();
+            ctx.arc(mx, my, hull.platform * PLATFORM_DOME_SHARE, 0, TAU);
+            ctx.fill();
         }
 
         ctx.strokeStyle = BARREL;
@@ -877,8 +882,9 @@ function drawShip(
         // is pointing, where holding each barrel inside its gap would shrink them
         // back below the floor and say nothing. Overlap is free: the barrel colours
         // are opaque, so a bar drawn twice looks like a bar.
-        // A rail gun's rails lie on top of its block, so nothing of them is hidden.
-        const hidden = hull !== null && !beamLenses && spec.kind !== "railGun";
+        // A rail gun's rails lie on top of its block, and a platform's barrels stand
+        // over it on their turret, so nothing of them is hidden.
+        const hidden = hull !== null && !beamLenses && spec.kind !== "railGun" && hull.platform === 0;
         // The mantlet drawn over the barrels' roots, below, and each barrel's collar out of it.
         const pivot = hidden ? { x: mx, y: my, radius: min(spec.width * 0.5, ((count - 1) / 2) * spacing + hull.outletWidth) } : null;
         if (hidden) {
@@ -901,9 +907,10 @@ function drawShip(
         if (pivot !== null) drawCollars(ctx, ship, t, ctx.lineWidth, pivot);
         if (gun.braceLength > 0) drawBracing(ctx, gun, physicalWidth, mx, my, dirX, dirY);
         if (hidden) ctx.restore();
-        if (hidden) {
-            // Over the barrels' roots, standing out of the block's face, so a barrel
-            // trained hard over is seen to come out of it rather than the block.
+        if (hidden && hull.nose > 0) {
+            // A pillbox's, over the barrels' roots, standing out of the block's face, so
+            // a barrel trained hard over is seen to come out of it rather than the block.
+            // A fixed gun has none: its barrels come straight out of the face.
             ctx.fillStyle = mountColour;
             const row = ((count - 1) / 2) * spacing + hull.outletWidth;
             mantlet(ctx, mx, my, min(spec.width * 0.5, row), rest);
@@ -920,6 +927,9 @@ function drawShip(
     drawPlumes(ctx, ship, light);
     drawLeaks(ctx, ship, light);
 }
+
+/** A platform's turret dome, as a share of its platform's radius. */
+const PLATFORM_DOME_SHARE = 0.7;
 
 /**
  * Each of a hull beam's lenses on a disc of its own that it turns on, as wide

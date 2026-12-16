@@ -451,9 +451,17 @@ describe("a turret's dome", () => {
 
 describe("a hull mount's barrels and lenses", () => {
     /** A hull weapon alone at the body's origin, facing along x, with one mount on it. */
-    const mount = (kind: "hullGun" | "hullBeam", barrels: number): ShipDesign =>
+    const mount = (kind: "hullGun" | "hullBeam", barrels: number, traverse?: number): ShipDesign =>
         ({
-            modules: [{ x: 0, y: 0, angle: 0, spec: { kind, length: 10, width: 4, barrels, body: true }, weaponsLayer: false }],
+            modules: [
+                {
+                    x: 0,
+                    y: 0,
+                    angle: 0,
+                    spec: { kind, length: 10, width: 4, barrels, body: true, ...(traverse === undefined ? {} : { traverse }) },
+                    weaponsLayer: false,
+                },
+            ],
             turrets: [{ module: 0 }],
             radius: 6,
         }) as unknown as ShipDesign;
@@ -511,6 +519,30 @@ describe("a hull mount's barrels and lenses", () => {
         expect(meets(gun, mid, g.outletSpacing / 2)).toBe(true);
         expect(meets(gun, mid, -g.outletSpacing / 2)).toBe(true);
         expect(meets(gun, mid, 0)).toBe(false);
+    });
+
+    it("meets a pillbox's block rounded at the front, and not the corners it rounds off", () => {
+        const pillbox = mount("hullGun", 1, 0.5);
+        const g = hullMountGeometry(pillbox.modules[0]!.spec);
+        expect(g.nose).toBeGreaterThan(0);
+        expect(meets(pillbox, g.pivot - 0.1, 1.9)).toBe(false);
+        expect(meets(mount("hullGun", 1), g.pivot - 0.1, 1.9)).toBe(true);
+        // Its rounded front is block, not barrel.
+        const w = world({ design: pillbox, x: 0, y: 0 }, { design: plate, x: g.pivot - 0.2, y: 0.3 });
+        findContacts(w.bodies, w.hulls, w.contacts);
+        expect(w.contacts.count).toBe(1);
+        expect(w.contacts.outlet[0]).toBe(0);
+    });
+
+    it("meets a platform's disc out of the block's face, beside its barrel", () => {
+        const platform = mount("hullGun", 1, Math.PI);
+        const g = hullMountGeometry(platform.modules[0]!.spec);
+        expect(g.platform).toBeGreaterThan(0);
+        const x = g.pivot + g.platform * 0.2;
+        const y = g.platform * 0.9;
+        expect(y).toBeGreaterThan(g.outletWidth / 2);
+        expect(meets(platform, x, y, 0)).toBe(true);
+        expect(meets(mount("hullGun", 1, 0.5), x, y, 0)).toBe(false);
     });
 
     it("meets a beam's lens on its disc and stalk, and not beside them", () => {

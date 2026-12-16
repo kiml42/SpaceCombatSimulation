@@ -691,6 +691,20 @@ export const HULL_GEAR_PER_RADIAN = 0.25;
 export const PLATFORM_WALL_SHARE = 0.5;
 
 /**
+ * The most of a pillbox's block, by length, its rounded front may take: half,
+ * so its sides keep at least half their length to be welded by. Otherwise the
+ * front is a half disc as wide as the mount.
+ */
+export const PILLBOX_NOSE_SHARE = 0.5;
+
+/**
+ * A platform's disc, as a share of the mount's width: big enough to stand a
+ * turret on, and held inside the mount's box. No wider than the barrel is
+ * long, so it never reaches past the muzzle.
+ */
+export const PLATFORM_RADIUS_SHARE = 0.4;
+
+/**
  * How a hull weapon is built, which its arc decides (`hullMountStep`).
  *
  * - **`fixed`**: no arc and no turning mechanism; the ship aims it by turning.
@@ -2771,6 +2785,16 @@ export interface HullMountGeometry {
     trains: number;
     /** From where it trains to where a shot leaves, metres. */
     muzzle: number;
+    /**
+     * A pillbox's rounded front: the radius its block's two front corners are
+     * rounded to, metres (`PILLBOX_NOSE_SHARE`). Zero on any other step.
+     */
+    nose: number;
+    /**
+     * A platform's disc, centred where its barrels train and half out of the
+     * block's face, metres (`PLATFORM_RADIUS_SHARE`). Zero on any other step.
+     */
+    platform: number;
 }
 
 /** A hull mount's outlets and barrel, which its length does not enter into. */
@@ -2826,7 +2850,13 @@ export function hullMountGeometry(spec: ModuleSpec): HullMountGeometry {
     const blockLength = spec.length - out;
     const pivot = spec.length * 0.5 - out;
 
+    const step = hullMountStep(spec);
+    const halfWidth = spec.width * 0.5;
+    const nose = step === "pillbox" ? min(halfWidth, blockLength * PILLBOX_NOSE_SHARE) : 0;
+    const platform = step === "platform" ? min(spec.width * PLATFORM_RADIUS_SHARE, out) : 0;
     return {
+        nose,
+        platform,
         outlets,
         share,
         blockLength,
