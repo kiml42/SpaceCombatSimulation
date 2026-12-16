@@ -1,5 +1,5 @@
 import { Bodies } from "./bodies.js";
-import { radiusOf, type ShipDesign } from "./blueprint.js";
+import type { ShipDesign } from "./blueprint.js";
 import { DamageEffect } from "./damage.js";
 import { leakRate, leakSpeed, noteFill } from "./fuel.js";
 import { Claim, Resource } from "./supply.js";
@@ -2015,6 +2015,8 @@ const AVOID = {
 };
 const ROCK = 1;
 const SOFT = 2;
+/** The carrier it is landing on, kept clear of by its nearest module but gone round by its middle. */
+const DECK = 4;
 
 /** A copy of `array` with room for `size`. */
 function grown<T extends Float64Array | Int32Array | Uint8Array>(array: T, size: number): T {
@@ -2153,7 +2155,8 @@ export function avoid(
         hitCircle(ships, bodies, i, b, OWN_CIRCLE);
         hitCircle(ships, bodies, t, ob, THEIR_CIRCLE);
         // The carrier it lands on one module at a time: the nearest miss of all of them.
-        // Not the bay it is flying into, whose door it has to come up to, while it is out in front of the door.
+        // Not the bay it is flying into, whose door it has to come up to, nor what lies behind that door, while
+        // it is out in front of the door.
         const into = deck && inFrontOfDoor(ships, bodies, b, t, ob, ships.landingBay[i]!) ? ships.landingBay[i]! : -1;
         if (deck && !nearestModule(ships, bodies, t, ob, OWN_CIRCLE, THEIR_CIRCLE, into)) continue;
         if (!(OWN_CIRCLE.r > 0) || !(THEIR_CIRCLE.r > 0)) continue;
@@ -2233,7 +2236,7 @@ export function avoid(
         AVOID.cvy[n] = THEIR_CIRCLE.vy;
         AVOID.touching[n] = touching;
         AVOID.room[n] = room;
-        AVOID.flags[n] = (rock ? ROCK : 0) | (soft ? SOFT : 0);
+        AVOID.flags[n] = (rock ? ROCK : 0) | (soft ? SOFT : 0) | (deck ? DECK : 0);
         // How much it is there to be kept clear of, from nothing at the edge of being looked at at all.
         const soon = when < approach.avoidHorizon ? (1 - miss / (touching + room)) * (1 - when / approach.avoidHorizon) : 0;
         AVOID.presence[n] = clamp(max(soon, clearance > 0 ? need / clearance : 0), 0, 1);
@@ -2281,9 +2284,15 @@ export function avoid(
         // keeps this deterministic.
         let awayX: number;
         let awayY: number;
-        if (miss > 0) {
-            awayX = -missX / miss;
-            awayY = -missY / miss;
+        // Round the carrier it lands on by the side its middle will pass, whichever module is nearest:
+        // its modules lie either side of the line in to it, and going by each in turn turns it back and forth.
+        const ob = (AVOID.flags[n]! & DECK) !== 0 ? bodies.indexOf(ships.bodyIds[t]!) : -1;
+        const sideX = ob < 0 ? missX : bodies.x[ob]! - AVOID.ox[n]! + (bodies.vx[ob]! - AVOID.ovx[n]!) * closest;
+        const sideY = ob < 0 ? missY : bodies.y[ob]! - AVOID.oy[n]! + (bodies.vy[ob]! - AVOID.ovy[n]!) * closest;
+        const side = length(sideX, sideY);
+        if (side > 0) {
+            awayX = -sideX / side;
+            awayY = -sideY / side;
         } else if (speedSq > 0) {
             const speed = sqrt(speedSq);
             awayX = -rvy / speed;
@@ -2411,24 +2420,50 @@ function inFrontOfDoor(ships: Ships, bodies: Bodies, b: number, t: number, ob: n
 
 /**
  * The module of ship `of`, on body `ob`, still standing, that circle `own`
- * will pass closest to, as a circle into `out`; false for none.
+ * will pass closest to, as a circle into `out`; false for none. With `door`,
+ * the bay it is out in front of: not that, nor anything wholly behind its
+ * door, which it stops short of.
+ *
+ * Each module as the capsule its box rounds to, and that as the circle on its
+ * spine nearest `own`: the circle round a long tank would keep a craft half
+ * the tank's length off its side.
  */
-function nearestModule(ships: Ships, bodies: Bodies, of: number, ob: number, own: HitCircle, out: HitCircle, skip = -1): boolean {
+function nearestModule(ships: Ships, bodies: Bodies, of: number, ob: number, own: HitCircle, out: HitCircle, door = -1): boolean {
     const design = ships.designs[of]!;
     const c = cos(bodies.angle[ob]!);
     const s = sin(bodies.angle[ob]!);
     const spin = bodies.angularVel[ob]!;
+    const bay = design.modules[door];
+    // The door's line, in the design's frame: its middle and the way it faces.
+    const nx = bay === undefined ? 0 : cos(bay.angle);
+    const ny = bay === undefined ? 0 : sin(bay.angle);
+    const doorX = bay === undefined ? 0 : bay.x + (nx * bay.spec.length) / 2;
+    const doorY = bay === undefined ? 0 : bay.y + (ny * bay.spec.length) / 2;
+    // Where `own` is, in the design's frame.
+    const px = own.x - bodies.x[ob]!;
+    const py = own.y - bodies.y[ob]!;
+    const lx = px * c + py * s;
+    const ly = -px * s + py * c;
     let best = Infinity;
     for (let m = 0; m < design.modules.length; m++) {
         const module = design.modules[m]!;
-        if (m === skip || ships.damage.spent(ob, m)) continue;
-        const ox = module.x * c - module.y * s;
-        const oy = module.x * s + module.y * c;
+        if (m === door || ships.damage.spent(ob, m)) continue;
+        // Its spine, half of it either side of its middle, and the radius round that.
+        const long = module.spec.length >= module.spec.width;
+        const r = (long ? module.spec.width : module.spec.length) / 2;
+        const half = abs(module.spec.length - module.spec.width) / 2;
+        const ax = long ? cos(module.angle) : -sin(module.angle);
+        const ay = long ? sin(module.angle) : cos(module.angle);
+        if (bay !== undefined && (module.x - doorX) * nx + (module.y - doorY) * ny + half * abs(ax * nx + ay * ny) + r < 0) continue;
+        const along = clamp((lx - module.x) * ax + (ly - module.y) * ay, -half, half);
+        const mx = module.x + ax * along;
+        const my = module.y + ay * along;
+        const ox = mx * c - my * s;
+        const oy = mx * s + my * c;
         const x = bodies.x[ob]! + ox;
         const y = bodies.y[ob]! + oy;
         const vx = bodies.vx[ob]! - spin * oy;
         const vy = bodies.vy[ob]! + spin * ox;
-        const r = radiusOf(module);
         const dx = x - own.x;
         const dy = y - own.y;
         const rvx = vx - own.vx;
