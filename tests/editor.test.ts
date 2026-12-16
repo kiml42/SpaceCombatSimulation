@@ -28,7 +28,7 @@ import {
     EngineLayout,
     isPressureFed,
 } from "../sim/index.js";
-import { CORVETTE, DINKY, GUNSHIP, QUASAR, RAIL_CORVETTE, SALVAGER, SCAVENGER, TORCH } from "../scenarios/blueprints.js";
+import { BLUEPRINTS, CORVETTE, DINKY, GUNSHIP, QUASAR, RAIL_CORVETTE, SALVAGER, SCAVENGER, TORCH } from "../scenarios/blueprints.js";
 import { DINKY_PAIR } from "../scenarios/fleets.js";
 import { FleetDocument } from "../editor/fleetDocument.js";
 import { EditorDocument } from "../editor/document.js";
@@ -1231,6 +1231,69 @@ describe("the handling warnings", () => {
 
     it("leaves how a ship pushes to be seen in flight", () => {
         for (const blueprint of [CORVETTE, GUNSHIP, SCAVENGER, DINKY, QUASAR, TORCH]) expect(warnings(blueprint)).toEqual([]);
+    });
+
+    it("gives none of the stock ships a weapon it can never load again", () => {
+        const starved = (w: DesignWarning): boolean => Object.keys(w.measures).some((kind) => /^no(Rounds|Fuel|Charge):/.test(kind));
+        for (const [name, blueprint] of Object.entries(BLUEPRINTS)) {
+            expect([name, flagged(blueprint).filter(starved)]).toEqual([name, []]);
+        }
+    });
+
+    describe("a weapon it can never load again", () => {
+        const engine = { kind: "engine", x: -12, y: 0, angle: math.PI, length: 4, width: 4 } as const;
+        const armed = (core: number, ...more: ModuleSpec[]) =>
+            ship({
+                modules: [
+                    hull,
+                    { kind: "core", x: 10 + core / 2, y: 0, length: core, width: core },
+                    engine,
+                    { kind: "hullGun", x: 0, y: 4, length: 2, width: 2 },
+                    ...more,
+                ],
+            });
+        const starved = (blueprint: Blueprint): DesignWarning[] =>
+            checked(blueprint).filter((w) => Object.keys(w.measures).some((kind) => /^no(Rounds|Fuel|Charge):/.test(kind)));
+
+        it("says a gun with no room for a round's metal cannot reload, and how to fix it", () => {
+            const said = starved(armed(1.3));
+            expect(said.map((w) => w.text)).toEqual([
+                "module 3 (hullGun) has no room for the metal to make its rounds, so it fires the shot it sets out with and no more: add a hold or a bigger core",
+            ]);
+            expect(said[0]!.measures).toEqual({ "noRounds:3": 1 });
+            // A bigger core carries the metal, and so does a hold.
+            expect(starved(armed(1.4))).toEqual([]);
+            expect(starved(armed(1.3, { kind: "hold", x: 0, y: -4, length: 2, width: 2 }))).toEqual([]);
+        });
+
+        it("counts room, not what it sets out with, since metal can be brought aboard", () => {
+            expect(starved(armed(1.3, { kind: "hold", x: 0, y: -4, length: 2, width: 2, fill: 0 }))).toEqual([]);
+        });
+
+        it("says a beam with nothing to charge it cannot fire again", () => {
+            // A core this small makes no charge and stores none.
+            const beam = {
+                ...armed(1.3),
+                modules: [...armed(1.3).modules.slice(0, 3), { kind: "hullBeam", x: 0, y: 4, length: 2, width: 2 } as const],
+            };
+            const said = starved(beam);
+            expect(said.map((w) => Object.keys(w.measures))).toEqual([["noCharge:3"]]);
+            expect(said[0]!.text).toMatch(/add a generator$/);
+            const powered = { ...beam, modules: [...beam.modules, { kind: "generator", x: 0, y: -4, length: 2, width: 2 } as const] };
+            expect(starved(powered)).toEqual([]);
+        });
+
+        it("leaves a gun out of reach, or one a problem names, to what says so", () => {
+            const core = { kind: "core", x: 0, y: 0, length: 1.3, width: 1.3 } as const;
+            const spine = { kind: "structure", x: -15.65, y: 0, length: 30, width: 1.3 } as const;
+            const near = ship({ modules: [core, spine, { kind: "hullGun", x: -2, y: 1.65, length: 2, width: 2 }] });
+            expect(starved(near).length).toBe(1);
+            const away = ship({ modules: [core, spine, { kind: "hullGun", x: -29, y: 1.65, length: 2, width: 2 }] });
+            expect(checked(away).some((w) => "outOfReach:2" in w.measures)).toBe(true);
+            expect(starved(away)).toEqual([]);
+            const design = new EditorDocument(armed(1.3)).view.design!;
+            expect(designWarnings(design, envelopes(design), [3]).filter((w) => "noRounds:3" in w.measures)).toEqual([]);
+        });
     });
 
     it("lists a fleet's warnings once a design, named by it", () => {
