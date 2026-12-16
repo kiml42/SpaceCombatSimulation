@@ -413,7 +413,8 @@ export function BattlePage() {
                     {view !== null && doctrineOpen && orders.side !== null && (
                         <DoctrinePanel view={view} state={orders} shown={() => shown.current} />
                     )}
-                    {view !== null && (
+                    {/* Once decided, nothing is left to fight for: no more orders offered. */}
+                    {view !== null && shownVerdict === null && (
                         <OrderBar
                             view={view}
                             state={orders}
