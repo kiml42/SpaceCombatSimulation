@@ -9,8 +9,8 @@ import { Rng } from "../sim/rng.js";
  *
  * A torpedo is a fighter with no weapons and a doctrine that rams from any
  * range, so nothing here is ordered: each picks the gunship and commits to
- * hitting it. The beam gunship's turrets reach the weapons layer the torpedoes
- * fly in, and across seeds shoot down about half the salvo before it arrives.
+ * hitting it. Across seeds the beam gunship shoots down about a quarter of
+ * the salvo before it arrives.
  */
 /** How far off the gunship the salvo is launched, metres. */
 const LAUNCH_RANGE = 1500;

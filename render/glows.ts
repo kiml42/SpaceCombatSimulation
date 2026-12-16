@@ -42,7 +42,7 @@ export class Lights {
     lightless = new Uint8Array(64);
     /**
      * How high above the deck its layer is, canvas pixels: nothing for what is
-     * on a capital ship's hull, a turret's height for its guns and beams, a
+     * on a capital ship's hull, a thick module's height for its guns and beams, a
      * fighter's for what a flying fighter gives off. The light itself stands a
      * little above that (`lightHeight`).
      */

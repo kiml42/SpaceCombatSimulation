@@ -1633,11 +1633,11 @@ export interface ModuleSpec {
      * always be marked.
      *
      * What is thick stands up through the weapons layer as well as the hull
-     * (`inWeaponsLayer`). Thick structure is cover: it stops turret fire at whatever
+     * (`inWeaponsLayer`). Thick structure is cover: it stops weapons-layer fire at whatever
      * is behind it. A thick hull weapon or engine gets a wider barrel or
      * nozzle, and machinery that keeps growing with the square of the width. It
-     * pays in wall, in turrets being able to reach it, and in the arcs of every
-     * turret it stands in front of.
+     * pays in wall, in fighters' guns being able to reach it, and in the arcs
+     * of every thick weapon it stands in front of.
      *
      * **Most modules take their depth from what they are welded to**
      * (`inheritsDepth`), up to a deck, and a thick one without that limit, which is
@@ -3004,9 +3004,9 @@ export function readsThick(kind: ModuleKind): boolean {
 
 /**
  * Whether a module stands in the weapons layer (DESIGN.md §3), and so blocks
- * turrets and can be hit by them. Every module is in the hull layer.
+ * what fires there and can be hit by it. Every module is in the hull layer.
  *
- * Turrets always are, and so is anything deeper than one layer — which is what
+ * Anything deeper than one layer is, which is what
  * being thick buys. `touching` is what a thick plate borrows, as
  * `moduleThickness` reads it: a plate is cover once it stands as high as the
  * module it is covering, and not before.

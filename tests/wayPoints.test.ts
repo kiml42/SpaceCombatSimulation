@@ -7,7 +7,7 @@ import { tanker } from "../scenarios/tanker.js";
 import { duel } from "../scenarios/duel.js";
 import { torpedoes } from "../scenarios/torpedoes.js";
 import { beamCarrier } from "../scenarios/beamCarrier.js";
-import { starWars } from "../scenarios/starWars.js";
+import { torpedoBoat } from "../scenarios/torpedoBoat.js";
 
 /** Every ship as the picture sees it at each step, until `seen` says enough. */
 function watch(battle: Battle, steps: number, seen: (ship: ShipView, view: Snapshot) => boolean): boolean {
@@ -58,12 +58,10 @@ describe("where a ship is flying to", () => {
     });
 
     it("shows a corner round what is in the way only while it makes for it", () => {
-        // Ships going round what stands between them and what they are after,
-        // among fighters parked on their carriers.
-        const battle = starWars();
+        // A Gunship coming round the rock a Torpedo Boat hides behind, and torpedoes
+        // going round it to ram, while others sit parked on the boat's pad.
+        const battle = torpedoBoat();
         let cornered = false;
-        // Twenty-five seconds: the first corner is at about eleven, and longer is
-        // more than a slow runner's two minutes allow.
         const parkedWithCorner = watch(battle, 60 * 25, (ship) => {
             cornered ||= ship.routeX !== undefined;
             // With what it goes round, the corner outside it.
@@ -75,5 +73,5 @@ describe("where a ship is flying to", () => {
         });
         expect(cornered).toBe(true);
         expect(parkedWithCorner).toBe(false);
-    }, 120_000);
+    });
 });

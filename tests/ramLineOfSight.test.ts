@@ -94,10 +94,21 @@ function torpedoWith(weights: readonly [number, number, number, number], fill = 
     };
 }
 
-/** A KKV built to `torpedo` 1500 m off a Gunship, closing on it. */
-function rammingGunship(torpedo: Blueprint) {
+/** The Gunship with its broadside guns built thick, standing up out of the deck as its bow gun does. */
+const STANDING_GUNS: Blueprint = {
+    ...GUNSHIP,
+    assemblies: Object.fromEntries(
+        Object.entries(GUNSHIP.assemblies ?? {}).map(([name, a]) => [
+            name,
+            { ...a, modules: a.modules.map((m) => ("kind" in m && m.kind === "hullGun" ? { ...m, thick: true } : m)) },
+        ]),
+    ),
+};
+
+/** A KKV built to `torpedo` 1500 m off `target`, a Gunship unless said, closing on it. */
+function rammingGunship(torpedo: Blueprint, gunship: Blueprint = GUNSHIP) {
     return makeBattle({ seed: 1 }, (ships, world) => {
-        const target = ships.spawn(world, { design: compileBlueprint(GUNSHIP), x: 1500, y: 0, team: 1 });
+        const target = ships.spawn(world, { design: compileBlueprint(gunship), x: 1500, y: 0, team: 1 });
         return { target, torpedo: ships.spawn(world, { design: compileBlueprint(torpedo), x: -1500, y: 0, angle: 0, team: 0 }) };
     });
 }
@@ -127,7 +138,7 @@ it("rams the middle in the weapons layer, dropping to the hull layer only just b
 });
 
 it("rams a gun standing up out of the deck from the weapons layer, never dropping to the deck", () => {
-    const run = rammingGunship(torpedoWith([0, 0, 100, 0]));
+    const run = rammingGunship(torpedoWith([0, 0, 100, 0]), STANDING_GUNS);
     let aimed = false;
     for (let t = 0; t < 60 * 60 && run.ships.isAlive(run.torpedo); t++) {
         run.step();
