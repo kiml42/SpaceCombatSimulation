@@ -313,12 +313,12 @@ describe("the evolution route in a browser", () => {
                 // Changed underneath, then read back: the import has to put every one of
                 // these back rather than only the boxes somebody remembered to wire up.
                 await set(page, "seed", "1");
-                await set(page, "kindTurret", "9");
+                await set(page, "kindHullBeam", "9");
                 await choose(page, "#founders", ["Corvette"]);
                 await page.setInputFiles("#importConfigFile", written);
                 await page.waitForFunction(() => document.getElementById("readout")?.textContent?.includes("read from a file") === true);
                 expect(await page.inputValue("#seed")).toEqual("4242");
-                expect(await page.inputValue("#kindTurret")).toEqual("0");
+                expect(await page.inputValue("#kindHullBeam")).toEqual("0");
                 expect(
                     await page.evaluate(() =>
                         [...(document.getElementById("founders") as HTMLSelectElement).selectedOptions].map((o) => o.value),

@@ -489,7 +489,7 @@ export function ModulePanel({
                 <>
                     <Field id="barrelsRow">
                         <label htmlFor="propBarrels" id="barrelsLabel">
-                            {nozzles ? "nozzles" : "barrels"}
+                            {nozzles ? "nozzles" : spec.kind === "hullBeam" ? "emitters" : "barrels"}
                         </label>
                         {box("barrels", { step: 1, min: 1 }, (value) => patch({ barrels: value }))}
                     </Field>
