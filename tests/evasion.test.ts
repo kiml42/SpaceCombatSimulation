@@ -64,11 +64,13 @@ describe("evasive manoeuvres", () => {
 
     it("pushes sideways either way, holding each push a while", () => {
         // A band narrow enough for a Gunship's push to cross its middle often, which it leans towards.
-        const run = scene(2, 2000, 1);
+        // A seed whose Gunship is not disabled inside the minute, which in one plane can happen early and freezes its push.
+        const run = scene(2, 2000, 4);
         const ships = run.ships as unknown as Evading;
         const sides: number[] = [];
         for (let s = 0; s < 60 * 60; s++) {
             run.step();
+            if (run.ships.isDisabled(run.c)) break;
             if (ships.evadePush[run.c] === 0) continue;
             const side = ships.evadeSide[run.c]!;
             expect(Math.sign(ships.evadePush[run.c]!)).toBe(side);

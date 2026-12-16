@@ -1378,7 +1378,8 @@ export function aimPart(ships: Ships, bodies: Bodies, i: number, t: number, targ
         part === WHOLE_SHIP ||
         part === NOTHING_AIMABLE ||
         part >= ships.designs[target]!.modules.length ||
-        ships.damage.spent(targetBody, part)
+        ships.damage.spent(targetBody, part) ||
+        ships.pilotAt(targetBody, part) !== target
             ? -1
             : part;
     if (held >= 0) return held;

@@ -214,6 +214,7 @@ export {
     canThicken,
     inheritsDepth,
     isWeaponMount,
+    askedTraverse,
     mountTraverse,
     FULL_TRAVERSE,
     nozzleOffset,

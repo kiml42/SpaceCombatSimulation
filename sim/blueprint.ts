@@ -19,6 +19,7 @@ import {
     isHullMount,
     standsTall,
     inheritsDepth,
+    askedTraverse,
     mountTraverse,
     warheadBurst,
     warheadReach,
@@ -2977,7 +2978,7 @@ function designFrom(
                 // Filled once the hull's radius is final, as a mount's reach is.
                 reach: 0,
                 targetRadius: 0,
-                targeting: resolveTargeting(spec.targeting, defaultTargeting(spec.kind, mountTraverse(spec))),
+                targeting: resolveTargeting(spec.targeting, defaultTargeting(spec.kind, askedTraverse(spec))),
                 main: spec.main !== false,
             });
         } else if (spec.kind === "engine") {
@@ -3030,7 +3031,7 @@ function designFrom(
                 // growing: a mount's reach is measured against a target the size the
                 // *ship* expects, and the ship is not finished being measured yet.
                 reach: 0,
-                targeting: resolveTargeting(spec.targeting, defaultTargeting(spec.kind, mountTraverse(spec))),
+                targeting: resolveTargeting(spec.targeting, defaultTargeting(spec.kind, askedTraverse(spec))),
                 main: spec.main !== false,
             });
         }
