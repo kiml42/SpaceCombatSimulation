@@ -1037,7 +1037,7 @@ export function SkirmishPage() {
         const is = fleetOf(history, last.player);
         const enemy = fleetOf(history, last.enemy);
         if (was !== null && is !== null && enemy !== null && before.player !== last.player)
-            said.push(...fleetChanges(was, is, meanRadius(enemy), "Since then, your fleet"));
+            said.push(...fleetChanges(was, is, meanRadius(enemy), "Since the last try, your fleet"));
         return said.filter((sentence) => sentence !== null).join(" ") || null;
     })();
     const latest = answering.latest;

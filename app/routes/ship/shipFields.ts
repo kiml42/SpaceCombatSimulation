@@ -183,8 +183,7 @@ export function moduleField(spec: ModuleSpec, key: ModuleNumberField): number {
     if (key === "barrelCalibres") return barrelCalibres(spec);
     if (key === "bore") return spec.bore ?? 1;
     // What the mount would do if the layout said nothing, so the box shows the
-    // arc it actually has rather than a blank.
-    // Worked out from the mount's shape where the layout gives none, so to a tenth of a degree.
+    // arc it actually has rather than a blank: all round for a turret, none for a hull mount.
     if (key === "traverse") return Math.round(radiansToDegrees(mountTraverse(spec)) * 10) / 10;
     if (key === "turning") return tidy((spec.turning ?? TRAVERSE_GEAR_FRACTION) * 100);
     if (key === "fuse") return spec.fuse ?? DEFAULT_FUSE;

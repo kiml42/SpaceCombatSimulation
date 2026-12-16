@@ -191,7 +191,7 @@ export interface BattleView {
      * only that side's ships take them; with false, none do.
      */
     allowOrders(side?: number | false): void;
-    /** The side of the ships picked out, if one side and one that may be given orders; else null. */
+    /** The side of the ships picked out, if one side and one that may be given orders, and orders are taken; else null. */
     orderSide(shown: Snapshot): number | null;
     /** Have `watcher` follow every battle shown from now, through rewinds; null for nothing. */
     watch(watcher: Watcher | null): void;
@@ -309,6 +309,7 @@ export function battleView(
     /** The one side that takes orders, or null for any. */
     let ownSide: number | null = null;
     const orderSide = (shown: Snapshot): number | null => {
+        if (!ordersAllowed) return null;
         const side = sideOf(shown, picked);
         return side !== null && (ownSide === null || side === ownSide) ? side : null;
     };

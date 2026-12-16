@@ -598,9 +598,8 @@ export const MAX_TURRET_CALIBRE = DECK_HEIGHT / BARREL_OUTER_CALIBRES;
  * The most of its room a hull mount's barrel or lens may fill: of the face,
  * for one; of the gap between neighbours, for several.
  *
- * A rail rather than a price. For one outlet, what it protects is the traverse
- * rule: the barrel has to stay inside the opening it comes out of as it swings,
- * and one as wide as its own mount cannot move at all. For several, it keeps
+ * A rail rather than a price. For one outlet, it keeps a barrel narrower than
+ * the face it comes out of. For several, it keeps
  * them apart: they spread across the face the way a turret's barrels do, one
  * gap outboard of each end, and a barrel that filled its gap would touch the
  * next one.
@@ -676,18 +675,85 @@ export function loadingShare(spec: ModuleSpec): number {
 export const FULL_TRAVERSE = PI;
 
 /**
- * The most a hull mount may train either way whatever its proportions,
- * radians.
+ * A hull weapon's training gear for having any arc at all, as a share of the
+ * rest of its machinery: the trunnions, the drive, and a feed and recoil path
+ * that work at more than one angle.
  *
- * The opening is the rule that does the work and this is the rule that stops
- * it being gamed. A barrel short and thin enough for its own mount clears the
- * edges at any angle, and the geometry alone would then hand it a quarter turn
- * each way — a turret's field of fire with none of a turret's costs, which is
- * the cheapest thing in the game and exactly what a search would find. What is
- * really stopping it is the mounting: a weapon on trunnions in a hull recess
- * takes its recoil through a bed that faces one way.
+ * **A hull weapon's arc is a setting, and this and `HULL_GEAR_PER_RADIAN` are
+ * its price.** A fixed mount carries neither, so going fixed is a real saving
+ * rather than the last few degrees of a slope. Together they put a row's old
+ * 6° near the tenth it carried, a single gun's old 24° a little over it, a
+ * right angle either way at about a quarter and all the way round two fifths.
+ * The constants to move if wide hull guns come out too cheap or too dear.
  */
-export const HULL_MAX_TRAVERSE = 30 * (PI / 180);
+export const HULL_GEAR_BASE = 0.08;
+
+/** A hull weapon's training gear for each radian it trains either way, on top of `HULL_GEAR_BASE`. */
+export const HULL_GEAR_PER_RADIAN = 0.1;
+
+/**
+ * A platform mount's walls, as a share of what its reinforcement gives any
+ * other module's. A turret on a platform stands out of the hull rather than
+ * being let into it, and has less around it: half, so it carries half the
+ * steel and takes half the damage to wreck. The constant to move if platforms
+ * come out too fragile or too sturdy.
+ */
+export const PLATFORM_WALL_SHARE = 0.5;
+
+/**
+ * A pillbox's cap is a half ellipse out of its block's face, as wide as the
+ * block, standing out as far as its arc shows: `sin` of the arc times half the
+ * block's width, so a right angle either way is a half circle and a few
+ * degrees a flat curve. Never less than this share of half the width, so the
+ * least arc is still a step from fixed.
+ */
+export const PILLBOX_CAP_LEAST = 0.25;
+
+/**
+ * And no further out than this share of the barrel's length, so a short
+ * barrel still shows past it when aimed straight ahead.
+ */
+export const PILLBOX_CAP_SHARE = 0.6;
+
+/** Corners of a pillbox's cap as it collides, face to face round the curve: a convex polygon `collision.ts` can meet. */
+export const PILLBOX_CAP_CORNERS = 12;
+
+/**
+ * A platform turret's dome, as a share of half the mount's width: a turret as
+ * wide as the mount would fill the platform, so a little less, leaving its rim.
+ */
+export const PLATFORM_DOME_SHARE = 0.8;
+
+/**
+ * The arc either way, radians, from which a hull gun is a turret on a platform
+ * rather than a pillbox: a right angle, past which a barrel would have to
+ * swing back across its own block's face.
+ */
+export const PLATFORM_TRAVERSE = PI / 2;
+
+/**
+ * How a hull weapon is built, which its arc decides (`hullMountStep`).
+ *
+ * - **`fixed`**: no arc and no turning mechanism; the ship aims it by turning.
+ *   A beam's emitter sits straight on its block, with no stalk.
+ * - **`pillbox`**: a gun whose block has a rounded cap out of its face, which
+ *   its barrels come out of and swing round in.
+ * - **`platform`**: a gun from `PLATFORM_TRAVERSE` up, a turret on a
+ *   curve-fronted platform just ahead of its block, which goes round until its
+ *   barrels would meet the block (`HullMountGeometry.blockArc`); less armoured
+ *   than a pillbox (`PLATFORM_WALL_SHARE`).
+ * - **`stalk`**: a beam whose lenses are out on stalks, which already stand
+ *   them clear of the hull, so any arc up to all the way round.
+ */
+export type HullMountStep = "fixed" | "pillbox" | "platform" | "stalk";
+
+/** How a hull weapon is built for the arc it is set to. */
+export function hullMountStep(spec: ModuleSpec): HullMountStep {
+    const asked = askedTraverse(spec);
+    if (!(asked > 0)) return "fixed";
+    if (isHullBeam(spec.kind)) return "stalk";
+    return asked >= PLATFORM_TRAVERSE ? "platform" : "pillbox";
+}
 
 /**
  * The block depth, in calibres of the round it loads, that a hull gun reloads
@@ -1570,13 +1636,11 @@ export interface ModuleSpec {
     bore?: number;
 
     /**
-     * How far a weapon may train either way from where it rests, radians. The
-     * archetype's own limit when unsaid: all the way round for a turret, and
-     * whatever its opening leaves for a hull mount.
-     *
-     * **It is a limit and not a capability** — asking for more than the mount
-     * can do changes nothing, and what the ship itself is in the way of still
-     * applies on top. Weapons only.
+     * How far a weapon may train either way from where it rests, radians, up
+     * to all the way round. When unsaid, all the way round for a turret and
+     * none for a hull mount, which is then fixed. What the ship itself is in
+     * the way of still applies on top. Weapons only; a hull mount is built
+     * for it (`hullMountStep`), and a rail gun and a lance never train.
      *
      * What it costs is where the two archetypes differ, and the difference is
      * the machine rather than the rule. A turret's ring goes all the way round
@@ -2165,12 +2229,8 @@ export function moduleProblem(spec: ModuleSpec): string | null {
         return `${spec.kind}: a ${(liningOf(spec) * 1000).toFixed(0)} mm sealing lining leaves no room inside`;
     }
     if (isHullMount(spec.kind)) {
-        const { traverse, outletWidth } = hullMountGeometry(spec);
-        // A mount whose barrel cannot move at all is a gun welded pointing one
-        // way, which is a fixed gun rather than a broken module — but one whose
-        // outlets have no bore left is nothing at all.
-        if (!(outletWidth > 0)) return `${spec.kind}: ${spec.barrels ?? 1} outlets leave no bore`;
-        if (!(traverse >= 0)) return `${spec.kind}: barrel does not fit its own opening`;
+        // Outlets with no bore left are nothing at all.
+        if (!(hullMountGeometry(spec).outletWidth > 0)) return `${spec.kind}: ${spec.barrels ?? 1} outlets leave no bore`;
     }
     if (spec.kind === "engine") {
         // Its widest throat, which a short enough bell has: a long one only narrows it to what its skin leaves.
@@ -2740,7 +2800,7 @@ function engineMoment(geometry: EngineGeometry, blockMass: number, skinMass: num
 }
 
 /**
- * A hull mount's two halves, and the traverse its own barrel leaves it.
+ * A hull mount's two halves, and where its barrel trains from.
  *
  * A hull weapon is a **block with a barrel out of the front of it**, which is
  * the same shape an engine is and the opposite way round: the block holds the
@@ -2750,16 +2810,9 @@ function engineMoment(geometry: EngineGeometry, blockMass: number, skinMass: num
  *
  * **It trains about the point where the two meet**, not about the middle of
  * the module, because that is where the trunnions of such a mount are: the
- * block does not move and only the tube swings. So a hull gun trains quickly —
- * there is very little to swing — through almost no angle at all.
- *
- * **How little is geometry rather than a number.** The barrel has to stay
- * inside the opening it comes out of, so the far corner of a tube
- * `barrelLength` long and `barrelWidth` across, pivoted at its root, must not
- * pass the mount's own edge: `L·sin t + (w/2)·cos t <= W/2`. That is one
- * `asin` away from the limit, and it says the useful things by itself — a
- * longer barrel trains less, a fatter one trains less, a wider mount trains
- * more, and a barrel too fat for its opening does not train at all.
+ * block does not move and only the tube swings. So a hull gun trains quickly,
+ * there being very little to swing, through whatever arc it is built for
+ * (`traverse`, and `hullMountStep` for what that builds).
  */
 export interface HullMountGeometry {
     /** Barrels or lenses across the face, at least one. */
@@ -2791,8 +2844,36 @@ export interface HullMountGeometry {
     trains: number;
     /** From where it trains to where a shot leaves, metres. */
     muzzle: number;
-    /** Half-width of the traverse the opening leaves, radians. */
-    traverse: number;
+    /**
+     * How far a pillbox's cap, a half ellipse as wide as the block, stands out
+     * of the block's face, metres (`PILLBOX_CAP_LEAST`). Zero on any other step.
+     */
+    cap: number;
+    /**
+     * The cap as it collides: `PILLBOX_CAP_CORNERS` corners, anticlockwise,
+     * `along, across` pairs from the middle of the block's face. Empty on any
+     * other step.
+     */
+    capCorners: readonly number[];
+    /**
+     * How far ahead of the block's face a platform's turret stands, metres:
+     * half the mount's width, so the platform is as long as it is wide. Zero on
+     * any other step.
+     */
+    standoff: number;
+    /**
+     * The radius of a platform's curved front, centred on its turret, metres:
+     * half the block's width, the module reaching out past a barrel shorter than
+     * that to take it in. Zero on any other step.
+     */
+    platform: number;
+    /** A platform turret's dome, metres (`PLATFORM_DOME_SHARE`). Zero on any other step. */
+    dome: number;
+    /**
+     * How far either way a platform's turret may train before its barrels meet
+     * its own block, radians; all the way round on any other step.
+     */
+    blockArc: number;
 }
 
 /** A hull mount's outlets and barrel, which its length does not enter into. */
@@ -2830,7 +2911,16 @@ function hullOutlets(spec: ModuleSpec): {
             : isHullBeam(spec.kind)
               ? outletWidth * BEAM_EMITTER_APERTURES
               : (barrelCalibres(spec) * outletWidth) / BARREL_OUTER_CALIBRES;
-    const reach = isHullBeam(spec.kind) ? barrelLength * (1 + BEAM_STALK_SHARE) : barrelLength;
+    // A fixed beam's emitter sits straight on its block, with no stalk; a
+    // platform's turret stands half the block's width ahead of it, and the
+    // module reaches to its muzzle or the platform's front, whichever is further.
+    const step = hullMountStep(spec);
+    const reach =
+        step === "stalk"
+            ? barrelLength * (1 + BEAM_STALK_SHARE)
+            : step === "platform"
+              ? spec.width * 0.5 + max(barrelLength, spec.width * 0.5)
+              : barrelLength;
     return { outlets, outletWidth, outletSpacing, barrelWidth, barrelLength, reach };
 }
 
@@ -2839,7 +2929,7 @@ function hullBarrelLength(spec: ModuleSpec): number {
     return hullOutlets(spec).reach;
 }
 
-/** A hull mount's halves, its outlets and the arc its own barrel leaves it. */
+/** A hull mount's halves and its outlets. */
 export function hullMountGeometry(spec: ModuleSpec): HullMountGeometry {
     spec = bodySpec(spec);
     const { outlets, outletWidth, outletSpacing, barrelWidth, barrelLength, reach: out } = hullOutlets(spec);
@@ -2847,16 +2937,17 @@ export function hullMountGeometry(spec: ModuleSpec): HullMountGeometry {
     const blockLength = spec.length - out;
     const pivot = spec.length * 0.5 - out;
 
-    // The corner of the swung barrel against the edge of the opening.
-    const half = barrelWidth * 0.5;
-    const radius = sqrt(barrelLength * barrelLength + half * half);
-    const corner = atan2(half, barrelLength);
-    const reach = spec.width * 0.5;
-    // A barrel already as wide as its opening has nowhere to go; one small
-    // enough to clear the edges at any angle is held by its mounting instead.
-    const limit = radius > reach ? asin(reach / radius) - corner : HULL_MAX_TRAVERSE;
-
+    const step = hullMountStep(spec);
+    const halfWidth = spec.width * 0.5;
+    const cap = step === "pillbox" ? pillboxCap(askedTraverse(spec), halfWidth, barrelWidth * 0.5, barrelLength) : 0;
+    const standoff = step === "platform" ? halfWidth : 0;
     return {
+        cap,
+        capCorners: cap > 0 ? halfEllipse(cap, halfWidth, PILLBOX_CAP_CORNERS) : [],
+        standoff,
+        platform: step === "platform" ? halfWidth : 0,
+        dome: step === "platform" ? halfWidth * PLATFORM_DOME_SHARE : 0,
+        blockArc: step === "platform" ? blockArcOf(standoff, halfWidth, barrelLength, barrelWidth * 0.5) : FULL_TRAVERSE,
         outlets,
         share,
         blockLength,
@@ -2866,7 +2957,7 @@ export function hullMountGeometry(spec: ModuleSpec): HullMountGeometry {
         outletSpacing,
         barrelWidth,
         pivot,
-        trains: isHullBeam(spec.kind) ? pivot + out - barrelLength * 0.5 : pivot,
+        trains: isHullBeam(spec.kind) ? pivot + out - barrelLength * 0.5 : pivot + standoff,
         // A lance's pulse starts at the back of the gap between its prongs.
         muzzle:
             spec.kind === "plasmaLance"
@@ -2874,8 +2965,75 @@ export function hullMountGeometry(spec: ModuleSpec): HullMountGeometry {
                 : isHullBeam(spec.kind)
                   ? barrelLength * 0.5
                   : barrelLength,
-        traverse: limit > 0 ? (limit < HULL_MAX_TRAVERSE ? limit : HULL_MAX_TRAVERSE) : 0,
     };
+}
+
+/**
+ * How far a pillbox's cap stands out for an arc of `arc` either way on a block
+ * `halfWidth` either side, its row of barrels `halfRow` either side of their
+ * line and `length` long: as the arc shows, deep enough that the row's roots
+ * stay under it swung all the way, and no deeper than the block is wide; then
+ * squashed for a short barrel, and never less than the least.
+ */
+function pillboxCap(arc: number, halfWidth: number, halfRow: number, length: number): number {
+    const shown = halfWidth * sin(arc);
+    // A root's outer corner, `halfRow` out and swung through `arc`, inside the ellipse.
+    const across = halfRow * cos(arc);
+    const room = 1 - (across * across) / (halfWidth * halfWidth);
+    const roots = room > 0 ? (halfRow * sin(arc)) / sqrt(room) : halfWidth;
+    const wanted = min(halfWidth, max(shown, roots), length * PILLBOX_CAP_SHARE);
+    const least = halfWidth * PILLBOX_CAP_LEAST;
+    return wanted > least ? wanted : least;
+}
+
+/** `corners` points round a half ellipse `along` out and `across` either side, from `(0, -across)` to `(0, across)`. */
+function halfEllipse(along: number, across: number, corners: number): number[] {
+    const out: number[] = [];
+    for (let k = 0; k < corners; k++) {
+        const a = -PI / 2 + (k / (corners - 1)) * PI;
+        out.push(cos(a) * along, sin(a) * across);
+    }
+    return out;
+}
+
+/**
+ * How far either way a turret `standoff` ahead of a block `halfWidth` either
+ * side of its axis may train before a row of barrels `length` long and
+ * `halfRow` either side of its line meets the block, radians.
+ *
+ * A barrel long enough to reach the block's front corner stops with its side
+ * against it; a shorter one swings on past the corner until its muzzle meets
+ * the face; one too short to reach even the face goes all the way round.
+ */
+function blockArcOf(standoff: number, halfWidth: number, length: number, halfRow: number): number {
+    const corner = sqrt(standoff * standoff + halfWidth * halfWidth);
+    const clear = (gap: number, at: number): number => {
+        const share = at > 0 ? gap / at : 1;
+        return asin(share < 1 ? share : 1);
+    };
+    const arc =
+        length >= corner
+            ? PI - atan2(halfWidth, standoff) - clear(halfRow, corner)
+            : length > standoff
+              ? PI - atan2(sqrt(length * length - standoff * standoff), standoff) - clear(halfRow, length)
+              : FULL_TRAVERSE;
+    return arc > 0 ? arc : 0;
+}
+
+/**
+ * The arc either way a hull mount had in files before its arc was a setting
+ * (`blueprintFile.ts`, format 3 and earlier), radians: as far as its barrel
+ * could swing before its corner met the edge of its opening, held to 30°.
+ */
+export function legacyHullTraverse(spec: ModuleSpec): number {
+    const { barrelWidth, barrelLength } = hullMountGeometry(spec);
+    const cap = 30 * (PI / 180);
+    const half = barrelWidth * 0.5;
+    const radius = sqrt(barrelLength * barrelLength + half * half);
+    const corner = atan2(half, barrelLength);
+    const reach = spec.width * 0.5;
+    const limit = radius > reach ? asin(reach / radius) - corner : cap;
+    return limit > 0 ? (limit < cap ? limit : cap) : 0;
 }
 
 /**
@@ -2906,11 +3064,22 @@ export function isWeaponMount(kind: ModuleKind): boolean {
  * asks it, and this stays a property of the mount alone.
  */
 export function mountTraverse(spec: ModuleSpec): number {
+    const asked = askedTraverse(spec);
+    // A platform's turret goes round only until its barrels meet its block.
+    if (isHullMount(spec.kind) && hullMountStep(spec) === "platform") {
+        const most = mountGeometryOf(spec).blockArc;
+        return asked < most ? asked : most;
+    }
+    return asked;
+}
+
+/** The arc a mount is set to, up to all the way round, before its own block has its say. */
+function askedTraverse(spec: ModuleSpec): number {
     if (spec.kind === "railGun" || spec.kind === "plasmaLance") return 0;
-    const archetype = isHullMount(spec.kind) ? hullMountGeometry(spec).traverse : FULL_TRAVERSE;
     const asked = spec.traverse;
-    if (asked === undefined) return archetype;
-    return asked < archetype ? asked : archetype;
+    // A hull mount is built for the arc it is set to, and set to none unless it says.
+    if (asked === undefined) return isHullMount(spec.kind) ? 0 : FULL_TRAVERSE;
+    return asked < FULL_TRAVERSE ? asked : FULL_TRAVERSE;
 }
 
 /** Whether this kind is a weapon let into the hull rather than a turret on it. */
@@ -3158,8 +3327,8 @@ export function weldBox(spec: ModuleSpec): ModuleSpec {
 }
 
 /**
- * A gun let into a hull: as big a bore as the opening allows, and nowhere to
- * point it.
+ * A gun let into a hull: as big a bore as the opening allows, and only the arc
+ * it pays for to point it in.
  *
  * The derivations are the turret's — a bore, a barrel so many calibres long
  * to accelerate a shell down, a shell that is so many calibres long — and only
@@ -3931,7 +4100,8 @@ export function moduleStats(spec: ModuleSpec, touching = 0): ModuleStats {
     // An asteroid is solid: its walls are as thick as it is, so nothing hollows
     // it and no round gets through it.
     const solid = spec.kind === "kernel" || spec.kind === "rock";
-    const wallThickness = solid ? acrossOf(spec) : BASE_WALL_THICKNESS * reinforcement;
+    const platform = isHullMount(spec.kind) && hullMountStep(spec) === "platform" ? PLATFORM_WALL_SHARE : 1;
+    const wallThickness = solid ? acrossOf(spec) : BASE_WALL_THICKNESS * reinforcement * platform;
 
     // An engine is a box with a bell on the back of it rather than one box, and
     // only the box part is walled. Every other archetype is the box it declares.
@@ -4143,15 +4313,12 @@ export function moduleStats(spec: ModuleSpec, touching = 0): ModuleStats {
         // **The bed is built for the arc it sweeps**, and what has to be built to
         // move is the whole weapon: the trunnions and the drive, but also a feed
         // and a recoil path that work at every angle the gun is allowed. So the
-        // gear is a share of the weapon's own machinery, times how much of its
-        // own archetype's arc it asks for — and a mount told to train nothing is
-        // a gun welded to the ship, carrying none of it. That is how a light hull
-        // affords a heavy bore.
-        // A mount whose barrel does not fit its own opening trains nothing and is
-        // refused elsewhere; here it simply carries no gear rather than dividing
-        // by its own zero.
-        const sweep = mount.traverse > 0 ? mountTraverse(spec) / mount.traverse : 0;
-        traverseMass = fittingMass * TRAVERSE_GEAR_FRACTION * sweep;
+        // gear is a share of the weapon's own machinery for each radian of its
+        // arc on top of a share for having one (`HULL_GEAR_BASE`, `HULL_GEAR_PER_RADIAN`),
+        // and a fixed mount carries none of it.
+        // That is how a light hull affords a heavy bore.
+        const arc = mountTraverse(spec);
+        traverseMass = arc > 0 ? fittingMass * (HULL_GEAR_BASE + HULL_GEAR_PER_RADIAN * arc) : 0;
         fittingMass += traverseMass;
         const middle = (protrudingMass * gun.barrelLength * gun.barrelLength) / 12;
         // A lens turns about its own centre, a barrel about its root.
@@ -4159,8 +4326,8 @@ export function moduleStats(spec: ModuleSpec, touching = 0): ModuleStats {
         const spin = lens ? middle : (protrudingMass * gun.barrelLength * gun.barrelLength) / 3;
         const braceSpin = braceInertia(gun, braced);
         const braceMiddle = (braced * gun.braceLength * gun.braceLength) / 12;
-        const ahead = lens ? mount.trains : mount.pivot + gun.barrelLength * 0.5;
-        const braceAhead = mount.pivot + gun.braceLength * 0.5;
+        const ahead = lens ? mount.trains : mount.trains + gun.barrelLength * 0.5;
+        const braceAhead = mount.trains + gun.braceLength * 0.5;
         const each = protrudingMass + braced;
         for (let barrel = 0; barrel < gun.barrelCount; barrel++) {
             const offset = (barrel - (gun.barrelCount - 1) * 0.5) * gun.barrelSpacing;

@@ -45,6 +45,11 @@ const Problem = styled.p`
     white-space: pre-line;
 `;
 
+const Hint = styled.p`
+    margin: 0.4rem 0 0;
+    color: var(--colour-muted);
+`;
+
 const DRAWN = "How far either side each battle drawn from this setup may be, by its seed. Zero holds it.";
 
 const MAP_ROWS = mapFields("");
@@ -187,6 +192,7 @@ export function CustomPanel({ slots, fields, onChange, onEdit, onFight, current,
                     variant="primary"
                     disabled={slots.length < 1}
                     title={slots.length < 1 ? "Choose a fleet first" : "Start the battle"}
+                    {...(slots.length === 1 ? { "aria-describedby": "fightAlone" } : {})}
                     onClick={onFight}
                 >
                     Fight
@@ -201,6 +207,11 @@ export function CustomPanel({ slots, fields, onChange, onEdit, onFight, current,
                     {linked ? "Copied" : "Link"}
                 </Button>
             </Buttons>
+            {slots.length === 1 && (
+                <Hint id="fightAlone">
+                    One side has nothing to fight: <strong>Add fleet</strong>, above, sets another against it.
+                </Hint>
+            )}
             <input
                 ref={battleFile}
                 id="battleFile"
