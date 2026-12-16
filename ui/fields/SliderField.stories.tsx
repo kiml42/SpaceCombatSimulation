@@ -4,11 +4,11 @@ import { expect, fireEvent, userEvent } from "storybook/test";
 import { SliderField } from "./SliderField";
 
 /** Holds its value, and counts what was typed apart from what was dragged. */
-function Held() {
+function Held({ width }: { readonly width: string }) {
     const [value, setValue] = useState(45);
     const [typed, setTyped] = useState(0);
     return (
-        <div style={{ width: "22rem" }}>
+        <div style={{ width }}>
             <SliderField
                 id="bend"
                 label="chevron"
@@ -31,6 +31,7 @@ function Held() {
 const meta = {
     component: Held,
     tags: ["autodocs"],
+    args: { width: "22rem" },
 } satisfies Meta<typeof Held>;
 
 export default meta;
@@ -41,6 +42,12 @@ export const DraggedAndTyped: Story = {
         const slider = canvas.getByRole("slider", { name: "chevron" });
         const box = canvas.getByRole("textbox", { name: "chevron, typed" });
         await expect(box).toHaveValue("45");
+
+        // Room enough: the slider sits beside the box, on the same line.
+        const sliderBox = slider.getBoundingClientRect();
+        const boxBox = box.getBoundingClientRect();
+        await expect(sliderBox.right).toBeLessThanOrEqual(boxBox.left);
+        await expect(sliderBox.bottom).toBeGreaterThan(boxBox.top);
 
         // Dragged, the box follows.
         fireEvent.change(slider, { target: { value: "30" } });
@@ -70,5 +77,27 @@ export const DraggedAndTyped: Story = {
         await userEvent.type(box, "steep{Enter}");
         await expect(box).toHaveValue("75");
         await expect(canvas.getByText("75 after 2 typed")).toBeInTheDocument();
+    },
+};
+
+/** Where the row is narrower than that, the slider gets a line of its own under the label and box. */
+export const Narrow: Story = {
+    args: { width: "15rem" },
+    play: async ({ canvas }) => {
+        const slider = canvas.getByRole("slider", { name: "chevron" });
+        const box = canvas.getByRole("textbox", { name: "chevron, typed" });
+        const sliderBox = slider.getBoundingClientRect();
+        const boxBox = box.getBoundingClientRect();
+        await expect(sliderBox.top).toBeGreaterThanOrEqual(boxBox.bottom);
+        // As wide as the row, give or take its margins, so still worth dragging.
+        const row = slider.parentElement!.getBoundingClientRect();
+        await expect(sliderBox.width).toBeGreaterThan(row.width - 8);
+
+        // It works as it does side by side.
+        fireEvent.change(slider, { target: { value: "30" } });
+        await expect(box).toHaveValue("30");
+        await userEvent.clear(box);
+        await userEvent.type(box, "12{Enter}");
+        await expect(slider).toHaveValue("12");
     },
 };
