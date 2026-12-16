@@ -1,5 +1,14 @@
 import { Bodies } from "./bodies.js";
-import { aimRadiusOf, aspectAlong, EVASION_ACCEL, lethalRadius, reachAgainst, type DesignTurret, type ShipDesign } from "./blueprint.js";
+import {
+    aimRadiusOf,
+    aspectAlong,
+    EVASION_ACCEL,
+    lethalRadius,
+    radiusOf,
+    reachAgainst,
+    type DesignTurret,
+    type ShipDesign,
+} from "./blueprint.js";
 import { DamageEffect } from "./damage.js";
 import { lookFrom, score, visibility } from "./targeting.js";
 import {
@@ -575,26 +584,49 @@ export function clingsToFriend(ships: Ships, i: number, t: number, tb: number): 
 
 /**
  * Whether the line of fire, out to `range`, passes over a module of body `tb`
- * that a friend of ship `i`'s works, other than `target`.
+ * that a friend of ship `i`'s works, other than `target`. A round leaving at
+ * `speed` crosses that body along its speed relative to it, which the gun's
+ * own and the body's drift turn off the barrel's line.
  */
-function crossesFriend(ships: Ships, bodies: Bodies, i: number, target: number, tb: number, range: number): boolean {
+function crossesFriend(
+    ships: Ships,
+    bodies: Bodies,
+    i: number,
+    b: number,
+    target: number,
+    tb: number,
+    range: number,
+    speed: number,
+): boolean {
     const pilots = ships.pilots[tb]!;
     const design = ships.designs[target]!;
     const x = ships.solution.x;
     const y = ships.solution.y;
-    const dx = ships.solution.dirX;
-    const dy = ships.solution.dirY;
+    let dx = ships.solution.dirX;
+    let dy = ships.solution.dirY;
+    if (speed < Infinity) {
+        const rx = dx * speed + bodies.vx[b]! + ships.solution.vx - bodies.vx[tb]!;
+        const ry = dy * speed + bodies.vy[b]! + ships.solution.vy - bodies.vy[tb]!;
+        const rl = length(rx, ry);
+        if (rl > 0) {
+            dx = rx / rl;
+            dy = ry / rl;
+        }
+    }
+    const c = cos(bodies.angle[tb]!);
+    const sn = sin(bodies.angle[tb]!);
     for (let k = 0; k < design.modules.length && k < pilots.length; k++) {
         const p = pilots[k]!;
         if (p < 0 || p === target || p === i || ships.team[p] === NEUTRAL_TEAM || ships.hostile(i, p)) continue;
         if (ships.damage.spent(tb, k)) continue;
-        partPoint(ships, bodies, tb, design, k);
-        const ox = ships.partAt.x - x;
-        const oy = ships.partAt.y - y;
+        // The whole of it, barrels and bell too, which a miss meets as surely as the block.
+        const module = design.modules[k]!;
+        const ox = bodies.x[tb]! + module.x * c - module.y * sn - x;
+        const oy = bodies.y[tb]! + module.x * sn + module.y * c - y;
         const along = ox * dx + oy * dy;
         if (along < 0 || along > range) continue;
         const across = ox * dy - oy * dx;
-        const r = aimRadiusOf(design.modules[k]!);
+        const r = radiusOf(module);
         if (across * across < r * r) return true;
     }
     return false;
@@ -823,13 +855,14 @@ export function friendlyInTheWay(
     const tb = target === NO_TARGET ? -1 : bodies.indexOf(ships.bodyIds[target]!);
     const shared = tb >= 0 && sharesBody(ships, target, tb);
     const lookahead = gun.type === GunType.Beam ? MAX_BEAM_LENGTH : shared ? reach : gun.muzzleSpeed * FRIENDLY_LOOKAHEAD;
-    return friendAlong(ships, bodies, grid, i, bodyIdx, lookahead < reach ? lookahead : reach, target);
+    const speed = gun.type === GunType.Beam ? Infinity : gun.muzzleSpeed;
+    return friendAlong(ships, bodies, grid, i, bodyIdx, lookahead < reach ? lookahead : reach, target, speed);
 }
 
 /**
  * Whether a friend's module is across the line `ships.solution` gives, out to
  * `range`: `friendlyInTheWay`'s test once it knows how far a shot
- * goes, and a warhead's.
+ * goes, and a warhead's. A round leaving at `speed`, rather than at once.
  */
 export function friendAlong(
     ships: Ships,
@@ -839,12 +872,13 @@ export function friendAlong(
     bodyIdx: number,
     range: number,
     target: number,
+    speed = Infinity,
 ): boolean {
     const tb = target === NO_TARGET ? -1 : bodies.indexOf(ships.bodyIds[target]!);
     const shared = tb >= 0 && sharesBody(ships, target, tb);
     if (!(range > 0)) return false;
     // Clinging to a friend, a miss or a shell's spray lands on what lies behind: the friend must not.
-    if (shared && clingsToFriend(ships, i, target, tb) && crossesFriend(ships, bodies, i, target, tb, range)) return true;
+    if (shared && clingsToFriend(ships, i, target, tb) && crossesFriend(ships, bodies, i, bodyIdx, target, tb, range, speed)) return true;
     const hit = ships.lineOfFire;
     const dx = ships.solution.dirX * range;
     const dy = ships.solution.dirY * range;
