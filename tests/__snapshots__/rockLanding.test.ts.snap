@@ -154,19 +154,19 @@ exports[`Rock Landing > Raider, pushes turn it [4, 8, 10] 1`] = `
 
 exports[`Rock Landing > Raider, undamaged 1`] = `
 {
-  "bumps": 4,
+  "bumps": 7,
   "crashes": 4,
-  "crippledCrashes": 6,
+  "crippledCrashes": 7,
   "landed": {
-    "0": "26.15 s",
+    "0": "26.17 s",
     "1": "not by 150 s",
-    "2": "26.00 s",
+    "2": "26.02 s",
     "3": "not by 150 s",
-    "4": "28.92 s",
-    "5": "stopped at 81.50 s",
-    "6": "26.28 s",
-    "7": "stopped at 59.48 s",
+    "4": "26.15 s",
+    "5": "stopped at 82.03 s",
+    "6": "26.30 s",
+    "7": "stopped at 58.52 s",
   },
-  "rams": 0,
+  "rams": 1,
 }
 `;
