@@ -963,8 +963,10 @@ inside any one file is not contiguous.
   that the seed draws from, so a battle file can stand for a family of battles — saved and loaded as a
   battle file, and carried
   whole in a link (Link copies one; opening it sets the battle up paused); one side alone is
-  allowed, for watching an escort. Both editors' Battle links open it with what is being edited as the
-  first side. It is set up paused at its first step, the
+  allowed, for watching an escort, and while it is the only one a line by Fight points at Add fleet. Both
+  editors' Test in Simulator links, and the Library's, open it with what is being edited as the first side
+  and an opponent set against it: a ship's last custom battle if it has one, else the armed stock ship nearest
+  its mass, or for a fleet the stock fleet or armed stock ship nearest its mass. It is set up paused at its first step, the
   picture following every change, and started with Fight. It says how each side stands — ships still
   under control, how many armed and how many mobile, and the share of its mass lost — and names the winner once the
   battle is decided, without stopping it. Every battle in the Simulator, a scene or a custom battle, is decided by
