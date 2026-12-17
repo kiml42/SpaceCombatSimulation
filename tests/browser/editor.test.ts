@@ -583,7 +583,10 @@ describe("the editor in a browser", () => {
         await page.fill("#propBayDocked", "0");
         await page.dispatchEvent("#propBayDocked", "change");
         expect(await page.inputValue("#propBayDocked")).toBe("0");
-        // Shrunk under it, the fighter no longer fits and the layout says so.
+        // Shrunk under it either way round, the fighter no longer fits and the layout says so.
+        await page.fill("#propWidth", "4");
+        await page.dispatchEvent("#propWidth", "change");
+        expect(await label("Dinky")).toBe("Dinky");
         await page.fill("#propLength", "3.5");
         await page.dispatchEvent("#propLength", "change");
         expect(await label("Dinky")).toMatch(/✗ too big/);

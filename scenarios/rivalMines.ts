@@ -31,7 +31,7 @@ export const PROSPECTOR: Blueprint = {
         ),
         { kind: "engine", x: -9, y: 3.5, angle: math.PI, length: 1, width: 1, nozzle: 0.5 },
         { kind: "engine", x: -9, y: -3.5, angle: math.PI, length: 1, width: 1, nozzle: 0.5 },
-        { kind: "fighterBay", x: -10.75, y: 0, angle: math.PI, length: 4.5, width: 4, craft: DINKY.name, keep: 2 },
+        { kind: "fighterBay", x: -11.25, y: 0, angle: math.PI, length: 5.5, width: 4, craft: DINKY.name, keep: 2 },
     ],
     hangar: { [DINKY.name]: DINKY },
 };
