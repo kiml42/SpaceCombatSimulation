@@ -5,7 +5,7 @@ import type { AssemblyOutline } from "./document.js";
 import { turnArrowArc, type Handle } from "./handles.js";
 import { LEFT_OUT_RADIUS_PX, leftOut } from "./edit.js";
 
-const { cos, sin, max, min, TAU } = math;
+const { abs, cos, sin, max, min, PI, TAU } = math;
 
 /**
  * What the editor draws that a battle does not: the selection, the centre of
@@ -337,6 +337,49 @@ export function overEnvelope(widthPx: number, heightPx: number, x: number, y: nu
  */
 export function envelopeBearingAt(widthPx: number, heightPx: number, x: number, y: number, expanded = false): number | null {
     return bearingOn(envelopeDisc(widthPx, heightPx, expanded), expanded, x, y);
+}
+
+/** How far, in pixels across the line to it, a pointer snaps to a direction the ship can push holding its heading. */
+const ENVELOPE_SNAP_PX = 16;
+/** And at most this far round, so a pointer by the centre does not snap a quarter turn. */
+const ENVELOPE_SNAP_MOST = PI / 6;
+/** How many times as hard as the pointer's own bearing a direction must push to be snapped to. */
+const ENVELOPE_SNAP_GAIN = 1.5;
+
+/**
+ * The bearing on the grown thrust rosette a point stands for, or null off it:
+ * the one under it, or where that gives little, the nearest sampled direction
+ * within a few pixels that gives more holding its heading. A layout that
+ * pushes only fore and aft draws its holding curve as a line no wider than
+ * the pointer; this makes it as easy to point at as a wide one.
+ */
+export function envelopeSnapAt(envelope: Envelopes, widthPx: number, heightPx: number, x: number, y: number): number | null {
+    const disc = envelopeDisc(widthPx, heightPx, true);
+    const bearing = bearingOn(disc, true, x, y);
+    if (bearing === null) return null;
+    return snapBearing(envelope, bearing, Math.sqrt((x - disc.x) ** 2 + (disc.y - y) ** 2));
+}
+
+/**
+ * `bearing`, or the nearest of the envelope's samples that pushes at least
+ * `ENVELOPE_SNAP_GAIN` times as hard holding its heading as `bearing` can at
+ * all, whose line passes within `ENVELOPE_SNAP_PX` of a point `distancePx`
+ * out along `bearing`. Radians from the bow, −π to π.
+ */
+export function snapBearing(envelope: Envelopes, bearing: number, distancePx: number): number {
+    const own = pointedThrust(envelope, bearing, 1).most;
+    let snapped = bearing;
+    let nearest = Infinity;
+    for (let i = 0; i < envelope.samples; i++) {
+        const holding = envelope.holding[i]!;
+        if (!(holding > 0) || holding < ENVELOPE_SNAP_GAIN * own) continue;
+        const angle = (TAU * i) / envelope.samples;
+        const off = abs(((((bearing - angle) % TAU) + TAU + PI) % TAU) - PI);
+        if (off > ENVELOPE_SNAP_MOST || distancePx * sin(off) > ENVELOPE_SNAP_PX || off >= nearest) continue;
+        nearest = off;
+        snapped = angle > PI ? angle - TAU : angle;
+    }
+    return snapped;
 }
 
 /** How far from the thrust rosette's centre a point is, over its radius: 1 at its rim, more past it. */

@@ -153,6 +153,21 @@ describe("allocation", () => {
         expect(shortfall(1000, 0, 0, out)).toBeGreaterThan(0.5);
     });
 
+    it("meets a push ahead or astern from engines on the centre line, whose arms are rounding", () => {
+        // Arms of 1e-16 m, as a compiled design's centre of mass and a sine of π leave
+        // them: not leverage, so not scaled up into a torque the push must cancel (SCS-336).
+        const layout = new EngineLayout([
+            { x: 2.5, y: -6e-17, dirX: -1, dirY: -1.2246467991473532e-16, maxThrust: 1000 },
+            { x: -2.5, y: 8e-19, dirX: 1, dirY: 0, maxThrust: 1000 },
+        ]);
+        const throttles = new Float64Array(2);
+        const out = new Allocation();
+        for (const fx of [500, -500]) {
+            layout.allocate(fx, 0, 0, throttles, out);
+            expect(shortfall(fx, 0, 0, out)).toBeLessThan(1e-12);
+        }
+    });
+
     it("never leaves a throttle outside its bounds, for any layout or demand", () => {
         const rng = new Rng(20260903);
         const out = new Allocation();
