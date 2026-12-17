@@ -185,7 +185,7 @@ export function forage(ships: Ships, world: World, bodies: Bodies, i: number): v
         // Gone, dry, taken, or no longer what it is after: look again now rather
         // than at the next rethink.
         const lost = lands
-            ? hb < 0 || ships.landingPad[i]! < 0 || !shipDocking.padFree(ships, bodies, held, ships.landingPad[i]!)
+            ? hb < 0 || ships.landingPad[i]! < 0 || !shipDocking.dockFree(ships, bodies, i, held, ships.landingPad[i]!)
             : viaPort
               ? hb < 0 ||
                 ships.dockPort[i]! < 0 ||

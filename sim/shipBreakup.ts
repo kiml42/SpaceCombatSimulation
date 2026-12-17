@@ -16,6 +16,7 @@ import type { Contacts } from "./collision.js";
 import { type Ships, NO_TARGET, WHOLE_SHIP } from "./ships.js";
 import * as shipForage from "./shipForage.js";
 import * as shipDocking from "./shipDocking.js";
+import * as shipBay from "./shipBay.js";
 
 /**
  * Hulls coming apart: blows and the shock they carry, welds cut and modules
@@ -1332,9 +1333,12 @@ export function leaksInto(ships: Ships, n: number, from: (module: number) => { b
     return out;
 }
 
+const STOWED = { mass: 0, inertia: 0 };
+
 /**
  * A body's mass and inertia: its design's, less the fuel and metal spent
- * from it and what damage has shed, and with every fighter parked on it.
+ * from it and what damage has shed, and with every fighter parked on it or
+ * stowed in its bays.
  * Its centre of mass stays put.
  */
 export function settleMass(ships: Ships, bodies: Bodies, b: number): void {
@@ -1354,6 +1358,9 @@ export function settleMass(ships: Ships, bodies: Bodies, b: number): void {
         parkedMass += bodies.mass[fb]!;
         parkedInertia += bodies.inertia[fb]! + bodies.mass[fb]! * (dx * dx + dy * dy);
     }
+    shipBay.stowedOn(ships, bodies, b, STOWED);
+    parkedMass += STOWED.mass;
+    parkedInertia += STOWED.inertia;
     bodies.setMass(
         id,
         parkedMass +

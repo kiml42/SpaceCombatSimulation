@@ -48,6 +48,8 @@ import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
 import * as shipForage from "./shipForage.js";
 import * as shipDocking from "./shipDocking.js";
+import * as shipBay from "./shipBay.js";
+import type { Stowed } from "./shipBay.js";
 import { holdOnPads } from "./padField.js";
 import * as shipBuild from "./shipBuild.js";
 import * as shipFlight from "./shipFlight.js";
@@ -930,6 +932,10 @@ export class Ships {
     readonly rebasing: number[] = [];
     /** Every fighter parked. */
     readonly parkedShips: number[] = [];
+    /** Each ship's fighters stowed in its fighter bays (`shipBay`), or null for none yet. */
+    readonly stowed: (Stowed[] | null)[] = [];
+    /** Whether any fighter has ever been stowed, so a battle without bays never looks for them. */
+    anyStowed = false;
     /** Each carrier's fighters by the pad that keeps them (`ShipDesign.builds`); null for a ship whose pads build none. */
     readonly broods: (Brood | null)[] = [];
     /** Whether each fighter is being built on its pad, from its core laid down until it is whole. */
@@ -1823,6 +1829,7 @@ export class Ships {
         this.routeShown.push(0);
         this.gripAt.push(-Infinity);
         this.landingPad.push(-1);
+        this.stowed.push(null);
         this.dockSeenVx.push(0);
         this.dockSeenVy.push(0);
         this.dockSeenAt.push(-Infinity);
@@ -2877,7 +2884,7 @@ export class Ships {
     }
 
     land(world: World): number {
-        return shipDocking.land(this, world);
+        return shipDocking.land(this, world) + shipBay.stow(this, world);
     }
 
     refit(world: World, i: number, to: ShipDesign): string | null {
@@ -2897,10 +2904,11 @@ export class Ships {
 
     build(world: World): void {
         shipBuild.build(this, world);
+        shipBay.tendBays(this, world);
     }
 
     canBuildArmed(i: number): boolean {
-        return shipBuild.canBuildArmed(this, i);
+        return shipBuild.canBuildArmed(this, i) || (this.hasControl(i) && shipBay.holdsArmed(this, i));
     }
 
     /** The tick ship `i` last put work into a fighter it is building on a pad; -1 for never. */

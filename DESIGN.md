@@ -1428,16 +1428,21 @@ inside any one file is not contiguous.
   fighter, how many set out and how many it keeps. Evolution adds one as a pad (0.5), nudges both counts, and in
   a fleet points it at a fighter as it does a pad.
   **A fighter comes into a bay through its door, and stowed it is not a body**: it picks a bay with a place free
-  as it would a pad, flies to a point its own half length out in front of the door, round the hull to it as to a
-  port, and once there and moving with the carrier to within `BAY_SPEED`, the bay takes it in: its body leaves
-  the world and the bay keeps it as a record (`Stowed`) of its design, name, stores, and the work and metal still
-  owed to make it whole, which weighs on its carrier at the bay. Inside, the bay works on one fighter at a time,
+  as it would a pad, flies round the hull to a point out in front of the door and stops there, then creeps in
+  along the bay's axis. Out in front of the door, in a wedge flaring at 45° from its edges, it does not keep
+  clear of the bay it is entering, as it would of anything else raised on the hull; from any other side it
+  does. Once its middle is in the door's width, within `BAY_REACH_RADII` of the doorway and moving with the
+  carrier to within `BAY_SPEED`, the bay's field takes it in, if it is alone on its body: its body leaves
+  the world and the bay keeps it as a record (`Stowed`) of its design, name, and of each module what it holds,
+  how much of it is built and the damage and missing fittings it has, which weighs on its carrier at the bay; a
+  shell part built or a module spent is not kept, and goes as discarded. Inside, the bay works on one fighter at a time,
   the one nearest ready first: mends and builds it back at the bay's rate, paid as a pad's mending is, then fills
   it from what the carrier can spare. A fighter the bay keeps but is short of it starts as a record owing its
-  whole build. One whole and loaded leaves when a pad would let it go, or at once when ordered once whole: it is
-  spawned outside the door, facing out, and pushed off at `SLIPWAY_PUSH`, one at a time, never while a ship under
+  whole build. One whole, or as whole as the carrier can pay to make it, and loaded, leaves when a pad would let it go: it is
+  spawned outside the door, facing out, carrying the damage it still has and without any module it still lacks,
+  and pushed off at `SLIPWAY_PUSH`, one at a time, never while a ship under
   control lies over the doorway (wreckage there does not stop it). A bay that can no longer grip loses what is
-  stowed in it, as a robot bay destroyed loses its robots. For a battle's decision and a match's score, a stowed
+  stowed in it, as a robot bay destroyed loses its robots, and so does a carrier gone; what is lost is discarded. For a battle's decision and a match's score, a stowed
   fighter counts as the fighter it is.
   **A port** (`port`) is a coupling on a hull's side, never thick, with a pump of `PORT_PUMP_PER_METRE` for
   every metre of its face. Anything but a fighter with a working port that is down to its
@@ -1706,9 +1711,10 @@ inside any one file is not contiguous.
   editor, step 1, is built. It has no test flight of its own: testing a ship from it opens the Simulator, and
   Edit there brings it back (DECISIONS.md 2026-12-15).
 - **In hand:** fighter bays ([SCS-330](https://linear.app/space-combat-simulation/issue/SCS-330), §4). The module,
-  its door, what it holds and its figures, the editor and evolution exist; stowing and launching, then building
-  and mending inside, then the stock carriers moving to bays and the cut to a pad's rates, are still to come, so
-  a bay carries nothing in a battle yet.
+  its door, what it holds and its figures, the editor and evolution exist, and a fighter flies in through the
+  door, is stowed, mended and filled, and let out again. Setting out stowed, building what it keeps and a stowed
+  fighter counting in a match's score, then the stock carriers moving to bays and the cut to a pad's rates, are
+  still to come.
 - **Blocked on:** nothing.
 - **Owed:** nothing outstanding. The `duel` golden scenario discharges the coverage that was owed
   for engine allocation and turrets: it drives both through the same loop the game uses, so a
