@@ -912,6 +912,10 @@ export class Ships {
     readonly bayOriginBay: number[] = [];
     /** The bay of its carrier (`home`) carrying a ship out through its door, or -1 once it is clear of it. */
     readonly leavingBay: number[] = [];
+    /** How fast its bay's catapult launches a ship it is carrying out (`leavingBay`), relative to the bay, m/s. */
+    readonly leavingSpeed: number[] = [];
+    /** How hard its bay's catapult speeds it, m/s²: the catapult's force over its mass. */
+    readonly leavingPush: number[] = [];
     /** Whether each ship is being built on its slipway, until it is whole. */
     readonly unfinished: number[] = [];
     /** Each builder's slipways and what they are building; null for a ship with none that builds. */
@@ -1781,6 +1785,8 @@ export class Ships {
         this.bayOrigin.push(-1);
         this.bayOriginBay.push(-1);
         this.leavingBay.push(-1);
+        this.leavingSpeed.push(0);
+        this.leavingPush.push(0);
         this.dockSeenVx.push(0);
         this.dockSeenVy.push(0);
         this.dockSeenAt.push(-Infinity);

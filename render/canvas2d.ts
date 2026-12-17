@@ -7,6 +7,7 @@ import {
     IMPACT_EXIT,
     IMPACT_MUZZLE,
     IMPACT_ROUND,
+    DECK_HEIGHT,
     isHullMount,
     LANCE_BASE_SHARE,
     LANCE_PRONG_SHARE,
@@ -1114,6 +1115,8 @@ function drawHull(
     whole: boolean,
     filled: boolean,
     light: Light | undefined,
+    /** Only the modules this says to draw, where given: drawn again over what has been drawn since. */
+    only: ((i: number) => boolean) | null = null,
 ): void {
     const design = ship.currentStructure;
     ctx.save();
@@ -1147,7 +1150,7 @@ function drawHull(
         inLight(ctx, light);
         for (const bevelled of [false, true]) {
             for (let i = 0; i < design.modules.length; i++) {
-                if (ship.drawn?.[i] === false || isFighterModule(design, i) !== fighters) continue;
+                if (ship.drawn?.[i] === false || isFighterModule(design, i) !== fighters || (only !== null && !only(i))) continue;
                 const m = design.modules[i]!;
                 if (bevelled && !isBevelled(m.spec)) continue;
                 ctx.save();
@@ -1166,7 +1169,7 @@ function drawHull(
 
     // Module boxes, in the body frame the design already put them in.
     for (let i = 0; i < design.modules.length; i++) {
-        if (ship.drawn?.[i] === false || isFighterModule(design, i) !== fighters) continue;
+        if (ship.drawn?.[i] === false || isFighterModule(design, i) !== fighters || (only !== null && !only(i))) continue;
         const m = design.modules[i]!;
         // A piece hooked on from another ship keeps that ship's colours; one being fitted is bare metal.
         const colours = moduleColours(design, i, paintedSide(ship, i));
@@ -2755,42 +2758,22 @@ const BAY_LIGHT = 0.07;
  * fighter of its own it holds, lit for each it has stowed, and lit for any
  * more stowed than that. Nothing for a bay that names no fighter and holds none.
  */
-/** Whether any fighter of `snapshot` is under a fighter bay's roof. */
-function fighterInBay(snapshot: Snapshot): boolean {
-    for (let i = 0; i < snapshot.shipCount; i++) if (snapshot.ships[i]!.inBay === true) return true;
-    return false;
+/** Whether module `m` of `design` stands taller than a deck, higher than a fighter. */
+function raised(design: ShipDesign, m: number): boolean {
+    return design.modules[m]!.stats.thickness > DECK_HEIGHT && !isFighterModule(design, m);
 }
 
-/** Each of `ship`'s fighter bays drawn again, fill, bevel and lights, over what has been drawn since its hull. */
-function drawBayRoofs(ctx: CanvasRenderingContext2D, ship: ShipView, metresToPx: number, light: Light | undefined): void {
-    const design = ship.currentStructure;
-    ctx.save();
-    ctx.translate(ship.x, ship.y);
-    ctx.rotate(ship.angle);
-    if (light !== undefined) inLight(ctx, light);
-    for (let i = 0; i < design.modules.length; i++) {
-        const m = design.modules[i]!;
-        if (m.spec.kind !== "fighterBay" || ship.drawn?.[i] === false) continue;
-        ctx.save();
-        ctx.translate(m.x, m.y);
-        ctx.rotate(m.angle);
-        ctx.globalAlpha = fillAlpha(ship, i);
-        keptFill(ctx, ship, i);
-        if (light !== undefined && isBevelled(m.spec)) bevel(ctx, design, i, ship.angle + m.angle, metresToPx, light);
-        ctx.restore();
+/** Whether a flying fighter of `snapshot` reaches over hull `ship`. */
+function fighterNear(snapshot: Snapshot, ship: ShipView): boolean {
+    for (let i = 0; i < snapshot.shipCount; i++) {
+        const other = snapshot.ships[i]!;
+        if (!other.currentStructure.fighter || other.riding === true) continue;
+        const reach = other.currentStructure.radius + ship.currentStructure.radius;
+        const dx = other.x - ship.x;
+        const dy = other.y - ship.y;
+        if (dx * dx + dy * dy < reach * reach) return true;
     }
-    if (light !== undefined) ctx.restore();
-    // Its lights, untinted, as the hull's own are drawn.
-    for (let i = 0; i < design.modules.length; i++) {
-        const m = design.modules[i]!;
-        if (m.spec.kind !== "fighterBay" || ship.drawn?.[i] === false) continue;
-        ctx.save();
-        ctx.translate(m.x, m.y);
-        ctx.rotate(m.angle);
-        drawBayLights(ctx, m.spec, ship.bayHolds?.[i] ?? 0, ship.bayStowed?.[i] ?? 0);
-        ctx.restore();
-    }
-    ctx.restore();
+    return false;
 }
 
 function drawBayLights(ctx: CanvasRenderingContext2D, spec: ModuleSpec, holds: number, stowed: number): void {
@@ -3195,12 +3178,15 @@ function drawScene(
         if (shown(ship)) drawShip(ctx, ship, camera.scale, arcsFor(ship.body, selected, arcs), true, false, light);
         else if (ship.currentStructure.fighter && plumeShown(ship)) drawPlumes(ctx, ship, light);
     }
-    // A fighter in a fighter bay is under its roof: the bays drawn again over it, so only what stands out of the door shows.
+    // What stands taller than a deck is higher than the fighters, so a fighter is drawn under it: one in a fighter bay shows
+    // only what stands out of the door. Drawn again over them, on a hull a fighter is near.
     // A solid model hides it already.
-    if (!solid && fighterInBay(snapshot)) {
+    if (!solid) {
         for (let i = 0; i < snapshot.shipCount; i++) {
             const ship = snapshot.ships[i]!;
-            if (shown(ship) && !ship.currentStructure.fighter) drawBayRoofs(ctx, ship, camera.scale, light);
+            if (!shown(ship) || ship.currentStructure.fighter || !fighterNear(snapshot, ship)) continue;
+            const design = ship.currentStructure;
+            drawHull(ctx, ship, camera.scale, "none", false, true, false, light, (m) => raised(design, m));
         }
     }
 

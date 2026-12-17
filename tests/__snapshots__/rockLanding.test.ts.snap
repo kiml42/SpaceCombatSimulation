@@ -40,15 +40,15 @@ exports[`Rock Landing > Raider,  one way, spins [4, 7, 10] 1`] = `
 
 exports[`Rock Landing > Raider, no main [2, 4] 1`] = `
 {
-  "bumps": 8,
+  "bumps": 13,
   "crashes": 0,
-  "crippledCrashes": 15,
+  "crippledCrashes": 16,
   "landed": {
     "0": "stopped at 51.65 s",
     "1": "not by 150 s",
     "2": "not by 150 s",
     "3": "not by 150 s",
-    "4": "stopped at 60.15 s",
+    "4": "stopped at 73.57 s",
     "5": "not by 150 s",
     "6": "stopped at 51.42 s",
     "7": "not by 150 s",
@@ -78,18 +78,18 @@ exports[`Rock Landing > Raider, no main [4] 1`] = `
 
 exports[`Rock Landing > Raider, one turn far weaker [1, 8] 1`] = `
 {
-  "bumps": 4,
-  "crashes": 12,
+  "bumps": 8,
+  "crashes": 11,
   "crippledCrashes": 15,
   "landed": {
-    "0": "stopped at 87.60 s",
+    "0": "stopped at 106.00 s",
     "1": "not by 150 s",
     "2": "not by 150 s",
-    "3": "stopped at 67.13 s",
-    "4": "stopped at 95.18 s",
-    "5": "stopped at 83.60 s",
-    "6": "stopped at 85.27 s",
-    "7": "stopped at 67.95 s",
+    "3": "stopped at 68.83 s",
+    "4": "stopped at 88.13 s",
+    "5": "stopped at 83.03 s",
+    "6": "78.88 s",
+    "7": "stopped at 69.22 s",
   },
   "rams": 0,
 }
@@ -97,18 +97,18 @@ exports[`Rock Landing > Raider, one turn far weaker [1, 8] 1`] = `
 
 exports[`Rock Landing > Raider, one turn far weaker [3, 7] 1`] = `
 {
-  "bumps": 5,
-  "crashes": 13,
-  "crippledCrashes": 5,
+  "bumps": 10,
+  "crashes": 6,
+  "crippledCrashes": 13,
   "landed": {
-    "0": "stopped at 89.72 s",
-    "1": "36.22 s",
-    "2": "not by 150 s",
-    "3": "56.67 s",
-    "4": "70.75 s",
-    "5": "102.43 s",
-    "6": "stopped at 84.45 s",
-    "7": "not by 150 s",
+    "0": "not by 150 s",
+    "1": "36.50 s",
+    "2": "stopped at 44.63 s",
+    "3": "56.52 s",
+    "4": "78.48 s",
+    "5": "56.92 s",
+    "6": "stopped at 86.62 s",
+    "7": "60.87 s",
   },
   "rams": 0,
 }
@@ -158,14 +158,14 @@ exports[`Rock Landing > Raider, undamaged 1`] = `
   "crashes": 0,
   "crippledCrashes": 0,
   "landed": {
-    "0": "43.72 s",
+    "0": "43.73 s",
     "1": "46.15 s",
-    "2": "43.78 s",
-    "3": "46.68 s",
-    "4": "47.35 s",
-    "5": "46.90 s",
+    "2": "43.77 s",
+    "3": "46.87 s",
+    "4": "43.50 s",
+    "5": "47.33 s",
     "6": "43.48 s",
-    "7": "47.23 s",
+    "7": "47.03 s",
   },
   "rams": 0,
 }
