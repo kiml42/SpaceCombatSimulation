@@ -1619,7 +1619,7 @@ inside any one file is not contiguous.
   home and torn off. One that cannot turn both ways closes on the middle as before. A miss alongside
   its source no longer counts against that source the speed the bounce left it at, so it comes round
   again rather than going off after another. The Rival Mines scene has a Replicator on each of two
-  majors, which mine them and build copies of themselves anchored. Their pads build Dinky Raiders, which
+  majors, which mine them and build copies of themselves anchored. Their fighter bays build Dinky Raiders, which
   set out at ten times their reach and do not escort, so the two sides fight within the golden's run.
   Mining is built; what is left of it is in ROADMAP.md §12, for later.
   Alongside it, §8 step 5's skirmish: an endless loop against an enemy fleet that evolves to beat the
@@ -1720,7 +1720,7 @@ inside any one file is not contiguous.
   its door, what it holds and its figures, the editor and evolution exist, and a fighter flies in through the
   door, is stowed, mended and filled, and let out again; a bay sets out with fighters stowed, builds those it
   keeps, shows a berth light for each it holds, and a stowed fighter counts in a match's score. The Torpedo
-  Boat builds its KKVs in one. The cut to a pad's rates is still to come.
+  Boat and the Replicator build their fighters in them. The cut to a pad's rates is still to come.
 - **Blocked on:** nothing.
 - **Owed:** nothing outstanding. The `duel` golden scenario discharges the coverage that was owed
   for engine allocation and turrets: it drives both through the same loop the game uses, so a

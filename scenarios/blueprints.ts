@@ -22,6 +22,7 @@ import shapedTorpedoFile from "./blueprints/shaped-torpedo.json" with { type: "j
 import torpedoBoatFile from "./blueprints/torpedo-boat.json" with { type: "json" };
 import scavengerFile from "./blueprints/scavenger.json" with { type: "json" };
 import salvagerFile from "./blueprints/salvager.json" with { type: "json" };
+import padReplicatorFile from "./padReplicator.json" with { type: "json" };
 import replicatorFile from "./blueprints/replicator.json" with { type: "json" };
 import tankerFile from "./blueprints/tanker.json" with { type: "json" };
 import beamCarrierFile from "./blueprints/beam-carrier.json" with { type: "json" };
@@ -83,6 +84,8 @@ export const BROADSIDE: Blueprint = parseBlueprint(broadsideFile);
 export const SCAVENGER: Blueprint = parseBlueprint(scavengerFile);
 export const SALVAGER: Blueprint = parseBlueprint(salvagerFile);
 export const REPLICATOR: Blueprint = parseBlueprint(replicatorFile);
+/** The Replicator with two pads, as it was before it moved to fighter bays: not in the library, only for landing on pads. */
+export const PAD_REPLICATOR: Blueprint = parseBlueprint(padReplicatorFile);
 export const TANKER: Blueprint = parseBlueprint(tankerFile);
 export const BEAM_CARRIER: Blueprint = parseBlueprint(beamCarrierFile);
 
