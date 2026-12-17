@@ -11,8 +11,9 @@ import {
     inUnits,
     pointedThrust,
     pushingThrottles,
+    type Envelopes,
 } from "../editor/stats.js";
-import { envelopeBearingAt, overEnvelope } from "../editor/overlay.js";
+import { envelopeBearingAt, envelopeSnapAt, overEnvelope, snapBearing } from "../editor/overlay.js";
 
 describe("the throttles behind a point on the envelope", () => {
     const corvette = compileBlueprint(CORVETTE);
@@ -218,5 +219,60 @@ describe("an acceleration as it is read out", () => {
         expect(astern).toBeGreaterThan(0);
         expect(astern).toBeLessThan(1);
         expect(inUnits([astern], "m/s²")).toMatch(new RegExp("^[1-9][0-9.]* (m|µ)m/s²$"));
+    });
+});
+
+describe("pointing at a direction the ship can push", () => {
+    const SAMPLES = 48;
+    const degrees = Math.PI / 180;
+    /** An envelope whose holding and pushing curves are `holding(i)` at each sample. */
+    function curve(holding: (i: number) => number, pushing = holding): Envelopes {
+        const of = (f: (i: number) => number) => Float64Array.from({ length: SAMPLES }, (_, i) => f(i));
+        const zero = of(() => 0);
+        return { samples: SAMPLES, free: of(pushing), holding: of(holding), pushing: of(pushing), turn: zero, efficiency: zero };
+    }
+    // Only fore and aft, as hard ahead and a hundredth of that astern: a thin line on the rosette.
+    const spikes = curve((i) => (i === 0 ? 1 : i === SAMPLES / 2 ? 0.01 : 0));
+    // The grown rosette on a 1000 × 600 canvas, and on one too small for it to grow far.
+    const large = { width: 1000, height: 600, x: 1000 - 160 - 16 - 40, y: 600 - 160 - 16 - 18, radius: 160 };
+    const small = { width: 300, height: 260, x: 169, y: 151, radius: 75 };
+    const at = (disc: typeof large, bearing: number, out: number) =>
+        envelopeSnapAt(spikes, disc.width, disc.height, disc.x + Math.cos(bearing) * out, disc.y - Math.sin(bearing) * out);
+
+    it("snaps beside a thin spike to the spike, ahead and astern, on either size", () => {
+        for (const disc of [large, small]) {
+            const out = disc.radius * 0.9;
+            expect(at(disc, 5 * degrees, out)).toBeCloseTo(0, 9);
+            expect(at(disc, -4 * degrees, out)).toBeCloseTo(0, 9);
+            expect(at(disc, 176 * degrees, out)).toBeCloseTo(Math.PI, 9);
+            expect(at(disc, -177 * degrees, out)).toBeCloseTo(Math.PI, 9);
+        }
+        // And the snapped bearing is one with thrust to show.
+        expect(pointedThrust(spikes, at(large, 5 * degrees, 144)!, 1).acceleration).toBe(1);
+    });
+
+    it("snaps within a distance on screen, so further round on the smaller rosette", () => {
+        expect(at(small, 9 * degrees, 70)).toBeCloseTo(0, 9);
+        expect(at(large, 9 * degrees, 144)).toBeCloseTo(9 * degrees, 9);
+        expect(at(large, 20 * degrees, 144)).toBeCloseTo(20 * degrees, 9);
+        // Near the centre, never more than a twelfth of a turn round.
+        expect(at(large, 40 * degrees, 10)).toBeCloseTo(40 * degrees, 9);
+        expect(at(large, 5 * degrees, 400)).toBeNull();
+    });
+
+    it("snaps off the end of a wide shape to its edge, and not within it", () => {
+        // Holding its heading anywhere within 45° of the bow.
+        const wide = curve((i) => (i <= 6 || i >= SAMPLES - 6 ? 1 : 0));
+        expect(snapBearing(wide, 50 * degrees, 144)).toBeCloseTo(45 * degrees, 9);
+        expect(snapBearing(wide, -50 * degrees, 144)).toBeCloseTo(-45 * degrees, 9);
+        expect(snapBearing(wide, 30 * degrees, 144)).toBeCloseTo(30 * degrees, 9);
+    });
+
+    it("leaves a bearing that pushes as hard by turning the ship where it is", () => {
+        const turning = curve(
+            (i) => (i === 0 ? 1 : 0),
+            () => 1,
+        );
+        expect(snapBearing(turning, 5 * degrees, 144)).toBeCloseTo(5 * degrees, 9);
     });
 });

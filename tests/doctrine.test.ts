@@ -490,9 +490,10 @@ describe("a ship deciding for itself", () => {
             }
             return Math.abs(world.bodies.angle[world.bodies.indexOf(ships.body(mine))]!);
         };
-        // Spawned facing the further one, at +x.
+        // Spawned facing the further one, at +x: round to the one astern, or kept
+        // ahead, within the few degrees it trims by to bring its bow gun to bear.
         expect(heading(0)).toBeGreaterThan(2);
-        expect(heading(200)).toBeLessThan(0.1);
+        expect(heading(200)).toBeLessThan(0.3);
     });
 
     it("goes round a friend for the enemy behind it, only if it prefers a clear line", () => {

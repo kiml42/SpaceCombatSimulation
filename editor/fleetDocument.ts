@@ -50,7 +50,7 @@ export interface RosterLine {
     name: string;
     /** Ships of it at the start: placed, or docked aboard one that is. */
     start: number;
-    /** How many of it the placed ships' pads and slipways build: their keep, less a fighter docked there at the start. */
+    /** How many of it the placed ships' pads, bays and slipways build: their keep, less what is docked or stowed there at the start. */
     builds: number;
 }
 
@@ -195,6 +195,12 @@ function roster(fleet: Fleet, ships: readonly PlacedShip[], designs: readonly (S
             const built = lines.get(order.design.name);
             const docked = "pad" in order && design.aboard?.some((a) => a.pad === order.pad) ? 1 : 0;
             if (built !== undefined) built.builds += max(0, order.keep - docked);
+        }
+        for (const bay of design.bays ?? []) {
+            const fighter = lines.get(bay.design.name);
+            if (fighter === undefined) continue;
+            fighter.start += bay.docked;
+            fighter.builds += max(0, bay.keep - bay.docked);
         }
     });
     return [...lines.values()];

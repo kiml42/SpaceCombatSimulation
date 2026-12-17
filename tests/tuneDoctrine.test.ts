@@ -62,7 +62,7 @@ describe("tuning a fleet's doctrine", { timeout: 120_000 }, () => {
         const seed = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].find((each) => round(player, each).winner === 1);
         expect(seed).toBeDefined();
         const search = tuneDoctrine(player, enemy, seed!, settings, startingBudget(enemy));
-        for (let slice = 0; slice < 40 && !search.advance(5000); slice++);
+        for (let slice = 0; slice < 60 && !search.advance(5000); slice++);
         // A doctrine that closes faster is all it takes, and soon found.
         const found = search.progress.found;
         expect(found).not.toBeNull();

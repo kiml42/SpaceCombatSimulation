@@ -127,7 +127,10 @@ export function compareTries(now: MatchRow, before: MatchRow): string | null {
     else parts.push("lasted as long");
     const more = a.damage - b.damage;
     if (Math.abs(more) >= 0.01) parts.push(`knocked out ${percent(a.damage)} of the enemy rather than ${percent(b.damage)}`);
-    else parts.push(`knocked out as much of the enemy, ${percent(a.damage)}`);
+    else
+        parts.push(
+            a.damage < 0.005 ? "knocked out none of the enemy, as before" : `knocked out the same ${percent(a.damage)} of the enemy`,
+        );
     if (a.firstLost !== undefined && b.firstLost !== undefined) {
         parts.push(a.firstLost === b.firstLost ? "lost the same ship first" : `lost its ${a.firstLost} first, not its ${b.firstLost}`);
     }

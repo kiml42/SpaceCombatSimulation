@@ -1202,7 +1202,7 @@ function renumberModule(knob: Exclude<NumberKnob, { at: "doctrine" }>, jitter: J
         case "bore":
             return rebore(knob.site, jitter);
         case "traverse":
-            return retrain(knob.site, jitter);
+            return retrain(knob.site, jitter, rng);
         case "turning":
             return regear(knob.site, jitter);
         case "fuse":
@@ -1567,16 +1567,27 @@ const MIN_BORE = 0.25;
  * degrees and a lineage that lands on 17.3° of traverse is describing a mount
  * nobody would draw. Held at zero from below, which is a real answer — a gun
  * welded to the ship, carrying no training gear — and unbounded above, where
- * the mount's own archetype quietly takes over.
+ * all the way round quietly takes over.
+ *
+ * **A hull mount sometimes jumps straight back to fixed** (`REFIX_CHANCE`).
+ * Fixed is a different mount, with no gear at all, and every ordinary step
+ * from it moves away from it, so a lineage that has drifted to a few degrees
+ * would otherwise almost never find its way back.
  */
-function retrain(site: ModuleSite, jitter: Jitter): string | null {
+function retrain(site: ModuleSite, jitter: Jitter, rng: Rng): string | null {
     const was = mountTraverse(site.spec);
-    const now = max(0, tidy(radiansToDegrees(was + jitter(max(was, HALF_PI))), 3));
     const asDegrees = tidy(radiansToDegrees(was), 3);
+    const hull = isHullMount(site.spec.kind);
+    const now = hull && was > 0 && rng.chance(REFIX_CHANCE) ? 0 : max(0, tidy(radiansToDegrees(was + jitter(max(was, HALF_PI))), 3));
     if (now === asDegrees) return null;
-    site.spec.traverse = degreesToRadians(now);
+    // A hull mount's unsaid arc is none, so a fixed one says nothing.
+    if (hull && now === 0) delete site.spec.traverse;
+    else site.spec.traverse = degreesToRadians(now);
     return `${site.where} ${site.spec.kind}: traverse ${asDegrees}° → ${now}°`;
 }
+
+/** How often a hull mount's arc, when nudged, jumps straight back to fixed. */
+const REFIX_CHANCE = 0.1;
 
 /**
  * Give a turret more traverse gear, swinging faster and loading slower, or

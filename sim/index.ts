@@ -101,7 +101,10 @@ export {
     HULL_BARREL_WIDTH_CAP,
     HULL_CALIBRE_FRACTION,
     CALIBRE_FRACTION,
-    HULL_MAX_TRAVERSE,
+    HULL_GEAR_BASE,
+    HULL_GEAR_PER_RADIAN,
+    PLATFORM_WALL_SHARE,
+    hullMountStep,
     NOZZLE_SKIN_FRACTION,
     NOZZLE_THROAT_FRACTION,
     gunStats,
@@ -327,6 +330,7 @@ export {
     type ShipModuleKind,
     type ModuleSpec,
     type HullMountGeometry,
+    type HullMountStep,
     type ModuleStats,
     type EngineGeometry,
 } from "./modules.js";
@@ -616,3 +620,4 @@ export {
 } from "./readying.js";
 export { printedCraft, printFrame, printLength, SLIPWAY_STEP, type Print } from "./slipway.js";
 export { repairBlueprint, repairFleet, type Repaired, type RepairedFleet } from "./repair.js";
+export { recordFights, stowedRecord, stowedMass, type Stowed } from "./shipBay.js";

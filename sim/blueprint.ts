@@ -2370,10 +2370,11 @@ export function firstRounds(turrets: readonly DesignTurret[]): number {
     return kg;
 }
 
-/** What a design costs a budget, kg: its launch mass and every fighter it sets out with. */
+/** What a design costs a budget, kg: its launch mass and every fighter it sets out with, docked or stowed. */
 export function budgetMass(design: ShipDesign): number {
     let mass = design.launchMass;
     for (const aboard of design.aboard ?? []) mass += aboard.design.launchMass;
+    for (const bay of design.bays ?? []) mass += bay.docked * bay.design.launchMass;
     return mass;
 }
 
@@ -3128,11 +3129,8 @@ function designFrom(
             const py = y + sin(angle) * mount.trains;
             radius = max(radius, sqrt(px * px + py * py) + gun.barrelLength);
 
-            // Three limits, and the narrowest wins. The barrel has to stay inside
-            // the opening it comes out of, which is the archetype's own bound and is
-            // usually single figures; the layout may ask for less than that, and
-            // pays less for the bed; and the ship may be in the way of even that,
-            // which is the question every mount is asked.
+            // Two limits, and the narrower wins: the arc it is built for, and what
+            // the ship is in the way of, which is the question every mount is asked.
             //
             // In the hull layer, so every module is in its way — the barrel's, and
             // the round's all the way downrange.

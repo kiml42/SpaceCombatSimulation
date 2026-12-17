@@ -753,12 +753,9 @@ inside any one file is not contiguous.
   starts, never a battery.
   **A weapon can be let into a hull rather than sat on top of it.** A hull gun and a hull beam are a
   block with a barrel or a lens out of the front, welded on by the block alone, training about the
-  root of the barrel through whatever angle the opening leaves them — which is single figures for a
-  row of guns and twenty-odd degrees for one. They carry two and a half times a turret's bore on the
-  same width and five times its muzzle energy, and they can point it almost nowhere. Measured on a
-  beam, the opening turns out barely to constrain one at all: a lens is a fraction of the width a row
-  of tubes is, so what holds a hull beam is the mounting limit until its housing runs most of the
-  length of the module.
+  root of the barrel through the arc it is built for: fixed, a pillbox, or a turret on a platform
+  ahead of the block, each heavier than the last. They carry two and a half times a turret's bore on the
+  same width and five times its muzzle energy, and pay for every degree they can point it.
   **A rail gun** (`railGun`) is a module of its own, a hull gun on power: the same block, barrel and laws
   (`isHullGun`), with rails for powder. Its barrel is its whole run of rails: along its block from
   `RAIL_SETBACK_CALIBRES` (2) in from the back, and on out as far as its barrel extension reaches beyond the
@@ -1431,17 +1428,30 @@ inside any one file is not contiguous.
   fighter, how many set out and how many it keeps. Evolution adds one as a pad (0.5), nudges both counts, and in
   a fleet points it at a fighter as it does a pad.
   **A fighter comes into a bay through its door, and stowed it is not a body**: it picks a bay with a place free
-  as it would a pad, flies to a point its own half length out in front of the door, round the hull to it as to a
-  port, and once there and moving with the carrier to within `BAY_SPEED`, the bay takes it in: its body leaves
-  the world and the bay keeps it as a record (`Stowed`) of its design, name, stores, and the work and metal still
-  owed to make it whole, which weighs on its carrier at the bay. Inside, the bay works on one fighter at a time,
+  as it would a pad, flies round the hull to a point out in front of the door and stops there, then creeps in
+  along the bay's axis. Out in front of the door, in a wedge flaring at 45° from its edges, it does not keep
+  clear of the bay it is entering, as it would of anything else raised on the hull; from any other side it
+  does. Once its middle is in the door's width, within `BAY_REACH_RADII` of the doorway and moving with the
+  carrier to within `BAY_SPEED`, the bay's field takes it in, if it is alone on its body: its body leaves
+  the world and the bay keeps it as a record (`Stowed`) of its design, name, and of each module what it holds,
+  how much of it is built and the damage and missing fittings it has, which weighs on its carrier at the bay; a
+  shell part built or a module spent is not kept, and goes as discarded. Inside, the bay works on one fighter at a time,
   the one nearest ready first: mends and builds it back at the bay's rate, paid as a pad's mending is, then fills
   it from what the carrier can spare. A fighter the bay keeps but is short of it starts as a record owing its
-  whole build. One whole and loaded leaves when a pad would let it go, or at once when ordered once whole: it is
-  spawned outside the door, facing out, and pushed off at `SLIPWAY_PUSH`, one at a time, never while a ship under
-  control lies over the doorway (wreckage there does not stop it). A bay that can no longer grip loses what is
-  stowed in it, as a robot bay destroyed loses its robots. For a battle's decision and a match's score, a stowed
-  fighter counts as the fighter it is.
+  whole build. One whole, or as whole as the carrier can pay to make it, and loaded, leaves when a pad would let it go, but
+  not one still being built, nor one without a core and an engine to fly with: it is
+  spawned outside the door, facing out, carrying the damage it still has and without any module it still lacks,
+  and pushed off at `SLIPWAY_PUSH`, one at a time, never while a ship under
+  control lies over the doorway (wreckage there does not stop it). Like a ship off a slipway, it drifts clear
+  with its engines off while they would burn its carrier, unless it falls back against it, as a well can
+  pull it, and the bay lets the next out only once it has, or a
+  fighter burning out of the door would play its exhaust on the one behind it. A bay that can no longer grip loses what is
+  stowed in it, as a robot bay destroyed loses its robots, and so does a carrier gone; what is lost is discarded.
+  For a battle's decision and a match's score, a stowed fighter counts as the fighter it is while its carrier is
+  under control: armed if it can fight, surviving with the hull it went in with, able to do all its design can,
+  and the ship it comes out as takes over its place in the match. The view draws a berth light across the bay's
+  back wall for every one of its fighter it holds, lit for each stowed. What a bay sets out with is counted in the
+  budget whole, its build time included, since nothing builds it in the time before the battle as a pad does.
   **A port** (`port`) is a coupling on a hull's side, never thick, with a pump of `PORT_PUMP_PER_METRE` for
   every metre of its face. Anything but a fighter with a working port that is down to its
   `refuelBelow` picks a
@@ -1611,7 +1621,7 @@ inside any one file is not contiguous.
   home and torn off. One that cannot turn both ways closes on the middle as before. A miss alongside
   its source no longer counts against that source the speed the bounce left it at, so it comes round
   again rather than going off after another. The Rival Mines scene has a Replicator on each of two
-  majors, which mine them and build copies of themselves anchored. Their pads build Dinky Raiders, which
+  majors, which mine them and build copies of themselves anchored. Their fighter bays build Dinky Raiders, which
   set out at ten times their reach and do not escort, so the two sides fight within the golden's run.
   Mining is built; what is left of it is in ROADMAP.md §12, for later.
   Alongside it, §8 step 5's skirmish: an endless loop against an enemy fleet that evolves to beat the
@@ -1721,9 +1731,10 @@ inside any one file is not contiguous.
   editor, step 1, is built. It has no test flight of its own: testing a ship from it opens the Simulator, and
   Edit there brings it back (DECISIONS.md 2026-12-15).
 - **In hand:** fighter bays ([SCS-330](https://linear.app/space-combat-simulation/issue/SCS-330), §4). The module,
-  its door, what it holds and its figures, the editor and evolution exist; stowing and launching, then building
-  and mending inside, then the stock carriers moving to bays and the cut to a pad's rates, are still to come, so
-  a bay carries nothing in a battle yet.
+  its door, what it holds and its figures, the editor and evolution exist, and a fighter flies in through the
+  door, is stowed, mended and filled, and let out again; a bay sets out with fighters stowed, builds those it
+  keeps, shows a berth light for each it holds, and a stowed fighter counts in a match's score. The Torpedo
+  Boat and the Replicator build their fighters in them. The cut to a pad's rates is still to come.
 - **Blocked on:** nothing.
 - **Owed:** nothing outstanding. The `duel` golden scenario discharges the coverage that was owed
   for engine allocation and turrets: it drives both through the same loop the game uses, so a
@@ -1817,8 +1828,8 @@ Rules:
   block with a barrel or a lens out of the front of it, and the block is the only part other modules
   may be welded to — a gun is not a girder. They carry a far bigger bore than a turret of the same
   width, because a turret's is small in order to fit inside a ring and then be swung, and they pay for
-  it in having almost nowhere to point: a hull mount trains about the root of its barrel, and the
-  barrel has to stay inside the opening it comes out of.
+  it in the arc: a hull mount trains about the root of its barrel through an arc it is built for and
+  pays for, from fixed, aimed by turning the ship, to a turret on a platform ahead of its block.
 - **A module is as deep as it is across, up to a deck.** Across is the smaller of length and width for a
   box, the width for a hull weapon, and one nozzle's width for an engine. A module marked **thick** drops
   the deck cap, so a 60 m wide structure is 60 m deep. Marking one no more than a deck across changes
@@ -2037,18 +2048,35 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
   therefore buys velocity at a falling rate and a rising price, rather than for free.
   A laser has no such setting: its housing has one best depth, a turret's, and a hull beam is held to it.
 - **A hull weapon trains about the root of its barrel**, because that is where the trunnions of such a
-  mount are: the block is welded into the ship and only the tube moves, so it trains briskly through
-  very little. **How little is geometry rather than a number** — the barrel has to stay inside the
-  opening it comes out of, so the far corner of the swung tube must not pass the mount's own edge.
-  A longer barrel trains less, a fatter one trains less, a wider mount trains more, and a mounting
-  limit holds the whole archetype well short of a turret's field of fire however small its barrel,
-  since a bed that takes recoil faces one way. On top of that sits the same question every mount is
-  asked — what the ship itself is in the way of — and the narrower of the two wins. **A hull beam's
+  mount are: the block is welded into the ship and only the tube moves, so it trains briskly.
+  **How far is a setting, its arc, and what is built changes with it in steps** (`hullMountStep`):
+  at **0° it is fixed**, with no turning mechanism, and the ship aims it by turning; **above 0° a gun
+  is a pillbox**, with a cap out of its block's face that **shows its arc**: a half ellipse as wide as
+  the block, standing out `sin` of the arc times half the block's width, so a right angle either way is
+  a half circle and a few degrees a flat curve, never less than a quarter of half the width
+  (`PILLBOX_CAP_LEAST`) so the least arc is still a step from fixed, deep enough that its barrels'
+  roots stay under it swung all the way, and squashed to 0.6 of a short barrel's length
+  (`PILLBOX_CAP_SHARE`) so the barrel still shows ahead; it is drawn over the barrels' roots, and
+  collides as a polygon of `PILLBOX_CAP_CORNERS` (12) corners round it; and **from 90° either
+  way (`PLATFORM_TRAVERSE`) a gun is a turret on a platform**: a curve-fronted platform as wide as the
+  block, the turret standing on it half the block's width ahead of the face, drawn as a turret is. The
+  block is still in its way, so it **swings round only until its barrels would meet the block**
+  (`HullMountGeometry.blockArc`): a barrel long enough to reach the block's front corner stops against
+  it, about 135° less what the row's width needs, and a shorter one at the face. It is otherwise worse
+  than a pillbox: its walls are half as thick (`PLATFORM_WALL_SHARE`), so it is lighter and half as
+  hard to wreck, and its gear is the dearest. **A hull beam has no platform step**: its lenses are
+  already out on stalks, so above 0° it may train any arc up to all the way round on them, and at 0° its
+  emitter sits straight on the block with no stalk. A layout that says nothing is fixed. **Each step is
+  its own shape, met and drawn as it is**: the block is always a whole box, and a pillbox's cap and a
+  platform stand out of its face, so the block is weldable all round as before. The cap and the
+  platform are block rather than barrel, so they are hit and rammed as the block is; nothing welds to
+  them, and the mass is still the block's box. A fixed gun's barrels come straight out of the face,
+  with no mantlet. On top of the arc sits the same question every mount is asked — what the ship itself is in
+  the way of — and the narrower of the two wins. **A hull beam's
   lenses are the exception**: each stands out of the block's face on a stalk half its housing long and
   turns about its own centre, so the row stays side by side across the mount as it aims, every lens
   fires from where it stands, and the mount trains — its arc and its mask measured — about the middle
-  of the row. A hull gun's barrels all meet one mantlet at their root, drawn as a half disc out of the
-  block's face over them, and each lens sits on a disc of its own, a stalk running back to the block.
+  of the row. Each lens sits on a disc of its own, a stalk running back to the block.
 - **The block behind a hull gun's barrel is its loading gear, so how deep it is sets the rate of
   fire.** Depth is counted in calibres of the round the machinery has to move, so the same
   proportions mean the same rate whatever size the mount is drawn at, and a barrel that leaves the
@@ -2072,13 +2100,15 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
   it has less room to shed.
 - **A weapon carries the gear that trains it, and a layout may say how much arc to build for.** Until
   this a mount weighed its barrels and the machinery that loads them, as though it were pointed by hand.
-  The `traverse` a layout asks for is a _limit_ — the archetype's own arc and whatever the ship is in the
-  way of still apply on top — and what it costs is where the two archetypes differ, by the machine rather
-  than by a rule. **A turret's ring goes all the way round whatever it is told to do with it**, so
-  limiting one is programming and weighs exactly the same. **A hull weapon's bed is built for the arc it
-  sweeps**, so a narrower one is a simpler machine and a lighter one, and a mount told to train nothing at
-  all is a gun welded to the ship carrying no training gear — which is how a very light hull affords a
-  very large bore.
+  The `traverse` a layout gives is the arc either way, and what the ship is in the way of still applies on
+  top. What it costs is where the two archetypes differ, by the machine rather than by a rule. **A
+  turret's ring goes all the way round whatever it is told to do with it**, so limiting one is
+  programming and weighs exactly the same. **A hull weapon's bed is built for the arc it sweeps**: its
+  gear is `HULL_GEAR_BASE` (8%) of the rest of its machinery for having an arc at all, and
+  `HULL_GEAR_PER_RADIAN` (10%) more for each radian either way, so
+  a narrower one is a simpler machine and a lighter one, and a fixed one carries no training gear at all
+  — which is how a very light hull affords a very large bore. Its arc is paid for rather than capped,
+  so there is no ceiling on it short of all the way round.
 - **A hull mount's outlets share one weapon, as a turret's barrels do.** Tubes divide the bore, so
   more of them trade weight of shell for rate of fire and muzzle speed; lenses divide the optic's
   area, so total power is unchanged and each lens is `1/√n` as wide. A capped fraction of the mount's

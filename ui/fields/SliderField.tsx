@@ -1,24 +1,38 @@
 import { styled } from "@linaria/react";
 import { useState } from "react";
 
-const Row = styled.div`
-    display: flex;
-    gap: 0.4rem;
-    align-items: center;
+/** Holds the row, so the row can lay itself out by the field's width rather than the window's. */
+const Field = styled.div`
+    container-type: inline-size;
     margin-top: 0.3rem;
+`;
+
+const Row = styled.div`
+    display: grid;
+    grid-template-areas: "label slider box unit";
+    grid-template-columns: 6.5rem minmax(0, 1fr) 3.2rem 0.8rem;
+    gap: 0.2rem 0.4rem;
+    align-items: center;
+
+    /* Beside the label and box, the slider would be too short to drag. */
+    @container (width < 18rem) {
+        grid-template-areas:
+            "label . box unit"
+            "slider slider slider slider";
+    }
 
     > label {
-        flex: 0 0 6.5rem;
+        grid-area: label;
         color: var(--colour-muted);
     }
 
     > input[type="range"] {
-        flex: 1;
+        grid-area: slider;
         min-width: 0;
     }
 
     > input[type="text"] {
-        flex: 0 0 3.2rem;
+        grid-area: box;
         min-width: 0;
         padding: 0.1rem 0.25rem;
         border: 1px solid var(--colour-control-border);
@@ -29,7 +43,7 @@ const Row = styled.div`
     }
 
     > span {
-        flex: 0 0 0.8rem;
+        grid-area: unit;
         color: var(--colour-faint);
     }
 `;
@@ -63,7 +77,8 @@ function places(step: number): number {
  * A setting as a slider and the number it is at, one value shown both ways.
  * The number can be typed, taking effect on Enter or on leaving the box, and
  * held to the slider's range; Escape, or something that is not a number, puts
- * back what it was.
+ * back what it was. Where it is too narrow for the slider to be any use beside
+ * the box, the slider takes a line of its own under them.
  */
 export function SliderField({ id, label, title, value, min, max, step, unit, onChange, onEnd }: SliderFieldProps) {
     // What is in the box while it is being typed in; the value itself otherwise.
@@ -78,35 +93,37 @@ export function SliderField({ id, label, title, value, min, max, step, unit, onC
         if (held !== value) onChange(held, false);
     };
     return (
-        <Row title={title}>
-            <label htmlFor={id}>{label}</label>
-            <input
-                id={id}
-                type="range"
-                min={min}
-                max={max}
-                step={step}
-                value={value}
-                onChange={(event) => onChange(Number(event.currentTarget.value), true)}
-                onPointerUp={onEnd}
-                onKeyUp={onEnd}
-                onBlur={onEnd}
-            />
-            <input
-                id={`${id}Value`}
-                type="text"
-                inputMode="decimal"
-                aria-label={`${label}, typed`}
-                value={typed ?? shown}
-                onFocus={(event) => event.currentTarget.select()}
-                onChange={(event) => setTyped(event.currentTarget.value)}
-                onBlur={commit}
-                onKeyDown={(event) => {
-                    if (event.key === "Enter") commit();
-                    else if (event.key === "Escape") setTyped(null);
-                }}
-            />
-            <span aria-hidden="true">{unit}</span>
-        </Row>
+        <Field title={title}>
+            <Row>
+                <label htmlFor={id}>{label}</label>
+                <input
+                    id={id}
+                    type="range"
+                    min={min}
+                    max={max}
+                    step={step}
+                    value={value}
+                    onChange={(event) => onChange(Number(event.currentTarget.value), true)}
+                    onPointerUp={onEnd}
+                    onKeyUp={onEnd}
+                    onBlur={onEnd}
+                />
+                <input
+                    id={`${id}Value`}
+                    type="text"
+                    inputMode="decimal"
+                    aria-label={`${label}, typed`}
+                    value={typed ?? shown}
+                    onFocus={(event) => event.currentTarget.select()}
+                    onChange={(event) => setTyped(event.currentTarget.value)}
+                    onBlur={commit}
+                    onKeyDown={(event) => {
+                        if (event.key === "Enter") commit();
+                        else if (event.key === "Escape") setTyped(null);
+                    }}
+                />
+                <span aria-hidden="true">{unit}</span>
+            </Row>
+        </Field>
     );
 }
