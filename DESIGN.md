@@ -1428,7 +1428,11 @@ inside any one file is not contiguous.
   its back (as wide as the fighter's narrower side and as long as it lies), so a longer catapult launches faster,
   as the square root of its length, and a lighter fighter faster than a heavy one: about 10 m/s for a Raider off
   one the whole bay long, and 16 m/s for a KKV. Each launch draws its fighter's launch energy over
-  `CATAPULT_EFFICIENCY` in charge from the bay's piece of hull, and a fighter waits until there is enough. More
+  `CATAPULT_EFFICIENCY` in charge from the bay's piece of hull, and a fighter waits until there is enough. After a launch the bay waits
+  before the next: for its catapult to charge up again, the launch's charge over `CATAPULT_POWER_PER_VOLUME` of
+  its rail, and for the next fighter to be brought onto it from a magazine by the runway, `BAY_HANDLING_TIME`
+  by the share of the bay's floor its fighter covers (`bayHandling`), whichever is longer: about 5 s for the
+  Torpedo Boat and 8 s for the Replicator. More
   slots than fit beside the runway is a blueprint problem. A smaller fighter takes a whole slot, and a bigger one
   that fits the bay takes as many as it covers. Its three walls are each a tenth of its smaller side thick
   (`BAY_WALL_SHARE`), drawn and met alike: a hull meets only the walls, so a fighter can fly in between them. Its slots and

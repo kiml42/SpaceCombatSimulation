@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { billOf, budgetMass, compileBlueprint, type Blueprint, type ShipDesign } from "../sim/index.js";
+import {
+    bayHandling,
+    billOf,
+    budgetMass,
+    catapultCharge,
+    catapultRecharge,
+    catapultSpeed,
+    compileBlueprint,
+    footprintOf,
+    type Blueprint,
+    type ShipDesign,
+} from "../sim/index.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { DINKY } from "../scenarios/blueprints.js";
 import { fielded } from "../sim/shipBay.js";
@@ -106,6 +117,26 @@ describe("a fighter bay", () => {
             }
         }
         expect(carried).toBeGreaterThan(10);
+    });
+
+    it("lets the next out no sooner than its catapult charges up again and the next is brought onto it", () => {
+        const run = scene(2, 0);
+        const launchedAt: number[] = [];
+        for (let s = 0; s < 60 * 60 && launchedAt.length < 2; s++) {
+            const before = flying(run);
+            run.step();
+            if (flying(run) > before) launchedAt.push(run.world.tick);
+        }
+        expect(launchedAt.length).toBe(2);
+        const order = carrierOf(2, 0).bays![0]!;
+        const spec = carrierOf(2, 0).modules[BAY]!.spec;
+        const speed = catapultSpeed(order.layout.force, order.layout.stroke, order.design.launchMass);
+        const wait = Math.max(
+            bayHandling(footprintOf(order.design), spec),
+            catapultRecharge(order.layout, catapultCharge(order.design.launchMass, speed)),
+        );
+        expect(wait).toBeGreaterThan(1);
+        expect((launchedAt[1]! - launchedAt[0]!) * run.world.dt).toBeGreaterThanOrEqual(wait - 2 * run.world.dt);
     });
 
     it("is counted in the budget with what it sets out with", () => {
