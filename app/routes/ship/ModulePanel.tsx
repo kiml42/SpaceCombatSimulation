@@ -35,7 +35,6 @@ import {
     moduleProblem,
     padHolds,
     bayHolds,
-    baySlots,
     bayDocked,
     carriesFighters,
     placementAt,
@@ -1221,8 +1220,8 @@ function CraftRows({
                             id="propBaySlots"
                             step={1}
                             min={1}
-                            title="How many of its fighter the bay has room for, each in a slot its size. A smaller fighter takes a whole slot, and a bigger one as many as it covers. What its slots and its catapult leave of its inside is workshop, which mends and builds: more slots hold more, and build slower. As many as it keeps or sets out with by default."
-                            value={baySlots(spec)}
+                            title="How many of its fighter the bay has room for, each in a slot its size. A smaller fighter takes a whole slot, and a bigger one as many as it covers. What its slots and its catapult leave of its inside is workshop, which mends and builds: more slots hold more, and build slower. As many as fit by default."
+                            value={spec.slots ?? chosen?.holds ?? 1}
                             onStart={editing.endGesture}
                             onDone={editing.endGesture}
                             onEdit={(value) => {

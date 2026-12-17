@@ -476,7 +476,6 @@ export {
     bayHoldsBox,
     bayLayout,
     baySlotsFor,
-    baySlots,
     bayLayoutFor,
     shipHeight,
     CATAPULT_ACCELERATION,

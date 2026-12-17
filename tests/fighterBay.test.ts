@@ -127,11 +127,11 @@ describe("a fighter bay", () => {
         expect(blueprintProblems(carrier({ slots: 2, docked: 3 })).some((p) => p.includes("set out stowed"))).toBe(true);
     });
 
-    it("has as many slots as it keeps or sets out with, unless it says", () => {
-        expect(compileBlueprint(carrier()).bays![0]!.holds).toBe(1);
-        expect(compileBlueprint(carrier({ keep: 3 })).bays![0]!.holds).toBe(3);
-        expect(compileBlueprint(carrier({ docked: 2, keep: 1 })).bays![0]!.holds).toBe(2);
-        expect(compileBlueprint(carrier({ slots: 4, keep: 1 })).bays![0]!.holds).toBe(4);
+    it("has as many slots as fit, unless it says, whatever it sets out with or keeps", () => {
+        const most = compileBlueprint(carrier()).bays![0]!.layout.most;
+        expect(compileBlueprint(carrier()).bays![0]!.holds).toBe(most);
+        expect(compileBlueprint(carrier({ docked: 1, keep: 1 })).bays![0]!.holds).toBe(most);
+        expect(compileBlueprint(carrier({ slots: 4, docked: 2, keep: 1 })).bays![0]!.holds).toBe(4);
     });
 
     it("is a problem with more slots than fit beside its catapult", () => {

@@ -1419,8 +1419,8 @@ inside any one file is not contiguous.
   face is: nothing welds across it (`weldBox`), and it is a blueprint problem for anything of the ship to lie in
   front of it, as wide as the door and as far out as its craft is long (`bayDoorway`). It names a fighter
   (`craft`, from the `hangar` as a pad's is, the fleet's design of that name in a fleet), and is laid out round it
-  (`bayLayout`): **a slot** the fighter's size for each it holds (`slots`, as many as it keeps or sets out with
-  by default), in lanes across the door and rows down its depth, lying nose to the door if it fits that way and
+  (`bayLayout`): **a slot** the fighter's size for each it holds (`slots`, as many as fit by default, set apart
+  from how many it sets out with), in lanes across the door and rows down its depth, lying nose to the door if it fits that way and
   across it if not, with `BAY_CLEARANCE` to spare so one that fits can be flown in; one that fits neither way is
   a blueprint problem. **Its catapult** takes the lane it launches from, from the door in (`catapult`, a share
   of the way from one fighter's length to the whole depth): its first slot lies at the runway's back, and the

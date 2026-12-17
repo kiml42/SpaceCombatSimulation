@@ -1887,8 +1887,8 @@ export interface ModuleSpec {
     /**
      * How many fighters a fighter bay has room for, each in a slot the size of
      * its `craft`; what is left of its inside past them and its catapult is
-     * workshop, which mends and builds them (`bayLayout`). As many as it keeps
-     * or sets out with, at least one, by default.
+     * workshop, which mends and builds them (`bayLayout`). As many as fit
+     * beside its catapult by default. How many it sets out with is `docked`.
      */
     slots?: number;
     /**

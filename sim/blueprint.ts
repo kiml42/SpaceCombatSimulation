@@ -2340,11 +2340,6 @@ export interface BayLayout {
     readonly launchSpeed: number;
 }
 
-/** How many slots fighter bay `bay` has, before it is held to what fits: as many as it keeps or sets out with, at least one, unless it says. */
-export function baySlots(bay: ModuleSpec): number {
-    return bay.slots ?? max(1, bayDocked(bay), floor(bay.keep ?? 0));
-}
-
 /** How tall a ship is, metres: its thickest module. */
 export function shipHeight(design: ShipDesign): number {
     let height = 0;
@@ -2375,7 +2370,8 @@ export function bayLayout(box: Footprint, bay: ModuleSpec, height = 0): BayLayou
     // Slots behind the runway, in its lane, besides the one at its back.
     const behind = floor((room - runway) / long + 1e-9);
     const most = (lanes - 1) * rows + 1 + behind;
-    const slots = min(most, max(1, floor(baySlots(bay))));
+    // As many as fit, unless it says.
+    const slots = min(most, max(1, floor(bay.slots ?? most)));
     const narrow = min(x, y);
     return {
         noseOut,
@@ -2473,8 +2469,8 @@ function bayFighter(crafts: Crafts, spec: ModuleSpec, layout: readonly ModuleSpe
             `this bay (${inside.depth.toFixed(1)} m deep and ${inside.across.toFixed(1)} m wide inside its walls)`
         );
     }
-    if (floor(baySlots(spec)) > fit.most) {
-        return `${floor(baySlots(spec))} slots set, but only ${fit.most} ${name} fit beside a catapult ${fit.runway.toFixed(1)} m long`;
+    if (spec.slots !== undefined && floor(spec.slots) > fit.most) {
+        return `${floor(spec.slots)} slots set, but only ${fit.most} ${name} fit beside a catapult ${fit.runway.toFixed(1)} m long`;
     }
     if (bayDocked(spec) > holds) return `${bayDocked(spec)} set out stowed, but this bay holds ${holds} ${name}`;
     const doorway = bayDoorway(spec, design);

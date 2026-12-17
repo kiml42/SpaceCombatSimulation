@@ -13,7 +13,6 @@ import {
     type Blueprint,
     type Placement,
     bayDocked,
-    baySlots,
 } from "../sim/blueprint.js";
 import {
     APPROACH_FIELDS,
@@ -1791,7 +1790,8 @@ function restow(site: ModuleSite, jitter: Jitter): string | null {
  * overfills its bay is thrown out as any broken child is.
  */
 function reslot(site: ModuleSite, jitter: Jitter): string | null {
-    const was = baySlots(site.spec);
+    // Unsaid, it has as many as fit, which only its fighter can say: nudged from what it sets out with.
+    const was = site.spec.slots ?? max(1, bayDocked(site.spec));
     const step = jitter(was);
     const now = max(1, was + (step >= 0 ? max(1, round(step)) : min(-1, round(step))));
     if (now === was) return null;
