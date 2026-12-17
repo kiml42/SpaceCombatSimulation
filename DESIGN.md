@@ -1192,9 +1192,8 @@ inside any one file is not contiguous.
   their own carrier's. The two move off together with
   the momentum they had between them, and it lifts off moving as the pad was. Nothing it has is made part
   of the carrier's hull, so filling, mending and building it remake only the fighter. It idles while the pad fills it from what the
-  carrier can spare above the carrier's own reserves, and **mends it**, slowly: `PAD_REPAIR_PER_AREA`
-  (400 J/s) of damage a second for every square metre of the pad's deck, a tenth of a fighter bay's rate for
-  its floor, since all that does the work is out in space, whatever its proportions, cores first, then engines and weapons, then the rest,
+  carrier can spare above the carrier's own reserves, and **mends it**: `PAD_REPAIR_PER_AREA` of
+  damage a second for every square metre of the pad's deck, whatever its proportions, cores first, then engines and weapons, then the rest,
   each joule taking `REPAIR_ENERGY_PER_JOULE` of the carrier's charge and the metal the module had shed and
   `REPAIR_WASTE` more, the waste counted as discarded — reserves and all, since repairing and rebuilding
   draw on what a ship keeps back for itself, where refuelling, rearming and recharging a friend do not. Once
@@ -1206,7 +1205,7 @@ inside any one file is not contiguous.
   fighter has nothing to fight, or its target is further off than its `sortieRange` times its reach (4 by
   default), when it stays aboard. A fighter that cannot fight never waits. The `padRebuild`
   scenario has two Dinkies, each short of an outrigger engine, land on a Workshop, a Tender with a hold, and
-  lift off whole; the engine's complexity makes that the work of about forty seconds. A fighter goes in
+  lift off whole; the engine's complexity makes that the work of about four seconds. A fighter goes in
   to be mended at its `repairBelow` (below), and is mended while it is down for anything else. A pad lets
   go of a fighter it is not building once that fighter has no control, and of anything on it once it can no
   longer grip or is no longer its carrier's. The `rearm` scenario has three Dinkies take
@@ -1366,8 +1365,8 @@ inside any one file is not contiguous.
   `editor/handoff.ts`). That editor warns, in the battle's own words, when the pad or slipway it is built on
   could not build it, rather than refusing it, since the fix may be the pad; _Up to_ takes it back to the
   ship, the pad selected, and a skirmish's limits come down with it. The `factory` scenario has a Factory, a
-  Workshop whose bow pad keeps three Dinkies and sets out with none, build them one at a time, about ten
-  minutes each: a pad builds as a stop-gap, and a fighter bay is what builds fighters in earnest.
+  Workshop whose bow pad keeps three Dinkies and sets out with none, build them one at a time, about a
+  minute each.
   **A slipway** (`slipway`) is a shipyard in the hull: it names a ship that is not a fighter (`craft`, from
   the `hangar` as a pad's fighter is, and the fleet's design of that name in a fleet) and how many of it to
   keep (`keep`), and never sets out with one, since it is a place ships are built rather than one they are
@@ -1716,6 +1715,11 @@ inside any one file is not contiguous.
   belongs chief among them. ROADMAP.md §8 lists what is left of each partly built step, then the steps not started. The blueprint
   editor, step 1, is built. It has no test flight of its own: testing a ship from it opens the Simulator, and
   Edit there brings it back (DECISIONS.md 2026-12-15).
+- **In hand:** fighter bays ([SCS-330](https://linear.app/space-combat-simulation/issue/SCS-330), §4). The module,
+  its door, what it holds and its figures, the editor and evolution exist, and a fighter flies in through the
+  door, is stowed, mended and filled, and let out again; a bay sets out with fighters stowed, builds those it
+  keeps, shows a berth light for each it holds, and a stowed fighter counts in a match's score. The Beam
+  Carrier flies them. The cut to a pad's rates is still to come.
 - **Blocked on:** nothing.
 - **Owed:** nothing outstanding. The `duel` golden scenario discharges the coverage that was owed
   for engine allocation and turrets: it drives both through the same loop the game uses, so a
