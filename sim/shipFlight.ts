@@ -34,6 +34,7 @@ import * as shipForage from "./shipForage.js";
 import * as shipClaw from "./shipClaw.js";
 import * as shipDocking from "./shipDocking.js";
 import * as shipBay from "./shipBay.js";
+import { hullsOverlap } from "./collision.js";
 import * as shipBuild from "./shipBuild.js";
 import { type Ships, FACE, NO_TARGET, STEER, CLAW_RETRY, movable, type Spot, type Order } from "./ships.js";
 import * as shipAim from "./shipAim.js";
@@ -217,18 +218,20 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
         return;
     }
 
-    // Just off a slipway, drifting clear: its engines stay off while they would
-    // burn its builder, unless it is drifting back into it, as a well under an
-    // anchored builder pulls it.
+    // Just off a slipway or out of a bay, drifting clear: its engines stay off
+    // while they would burn its builder, unless it is drifting back into it, as
+    // a well under an anchored builder pulls it, or, out of a bay, has fallen
+    // against it already, where drifting would leave it there.
     const builder = ships.clearing[i]!;
     if (builder >= 0) {
         const bb = ships.alive[builder] === 1 ? bodies.indexOf(ships.bodyIds[builder]!) : -1;
         const waited = (ships.now - ships.clearingSince[i]!) * dt;
         const back =
             bb >= 0 &&
-            (bodies.x[b]! - bodies.x[bb]!) * (bodies.vx[b]! - bodies.vx[bb]!) +
+            ((bodies.x[b]! - bodies.x[bb]!) * (bodies.vx[b]! - bodies.vx[bb]!) +
                 (bodies.y[b]! - bodies.y[bb]!) * (bodies.vy[b]! - bodies.vy[bb]!) <
-                0;
+                0 ||
+                (ships.home[i] === builder && hullsOverlap(bodies, b, ships.hullDesign[b]!, bb, ships.hullDesign[bb]!)));
         if (bb >= 0 && grid !== undefined && waited < SLIPWAY_CLEAR_TIME && !back && shipBuild.wouldBurn(ships, bodies, grid, i, bb)) {
             ships.idle(i);
             return;

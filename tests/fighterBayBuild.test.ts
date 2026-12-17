@@ -98,6 +98,22 @@ describe("a fighter bay", () => {
         expect(run.ships.stowed[run.c]!.every((r) => r.work === 0)).toBe(true);
     });
 
+    it("keeps one it is building that runs out of metal until it is built, however much there is to fight", () => {
+        const run = scene(0, 1);
+        run.step();
+        // Half built, then no more metal.
+        const owed = run.ships.stowed[run.c]![0]!.work;
+        runUntil(run, () => run.ships.stowed[run.c]![0]!.work < owed / 2, 600);
+        const cb = run.world.bodies.indexOf(run.ships.body(run.c));
+        const carrier = run.ships.currentStructure(run.c);
+        for (let m = 0; m < carrier.modules.length; m++) run.ships.metal.setHeld(cb, m, 0);
+        runUntil(run, () => run.ships.stowed[run.c]![0]?.stalled === true, 30);
+        expect(run.ships.stowed[run.c]![0]!.stalled).toBe(true);
+        runUntil(run, () => flying(run) > 0, 30);
+        expect(flying(run)).toBe(0);
+        expect(stowed(run)).toBe(1);
+    });
+
     it("shows how many it holds and has stowed", () => {
         const run = scene(2, 0, true);
         const snapshot = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams);

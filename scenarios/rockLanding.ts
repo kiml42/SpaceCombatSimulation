@@ -5,7 +5,7 @@ import { insideOutline } from "../sim/shape.js";
 import { Rng } from "../sim/rng.js";
 import type { Battle } from "./types.js";
 import { makeBattle } from "./battle.js";
-import { REPLICATOR } from "./blueprints.js";
+import { PAD_REPLICATOR } from "./blueprints.js";
 import { CRIPPLINGS, cripple, crippledDesign, editModules, emptyPads, type Crippling } from "./crippledLanding.js";
 
 /**
@@ -24,12 +24,12 @@ const OUTPOSTS = 4;
 /** How far out each fighter starts, on a circular orbit, metres. */
 const START = 700;
 /**
- * A Replicator doing nothing but take fighters in: its pads empty and building
+ * A Replicator with pads for its bays (`PAD_REPLICATOR`), doing nothing but take fighters in: its pads empty and building
  * nothing, its slipway building nothing, and its robot bays plain structure of
  * the same size, so no robots mine the rock or tend the hull. All three cost
  * time every step and change the scene as it goes, and none bears on landing.
  */
-const OUTPOST: Blueprint = editModules(emptyPads(REPLICATOR), ({ robotsPerBerth: _, ...m }) =>
+const OUTPOST: Blueprint = editModules(emptyPads(PAD_REPLICATOR), ({ robotsPerBerth: _, ...m }) =>
     m.kind === "slipway" ? { ...m, keep: 0 } : m.kind === "robotBay" ? { ...m, kind: "structure" } : m,
 );
 
