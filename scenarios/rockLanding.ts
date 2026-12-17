@@ -5,7 +5,7 @@ import { insideOutline } from "../sim/shape.js";
 import { Rng } from "../sim/rng.js";
 import type { Battle } from "./types.js";
 import { makeBattle } from "./battle.js";
-import { PAD_REPLICATOR } from "./blueprints.js";
+import { PAD_REPLICATOR, REPLICATOR } from "./blueprints.js";
 import { CRIPPLINGS, cripple, crippledDesign, editModules, emptyPads, type Crippling } from "./crippledLanding.js";
 
 /**
@@ -23,34 +23,17 @@ const SURFACE_GRAVITY = 0.5;
 const OUTPOSTS = 4;
 /** How far out each fighter starts, on a circular orbit, metres. */
 const START = 700;
-/**
- * A Replicator with pads for its bays (`PAD_REPLICATOR`), doing nothing but take fighters in: its pads empty and building
- * nothing, its slipway building nothing, and its robot bays plain structure of
- * the same size, so no robots mine the rock or tend the hull. All three cost
- * time every step and change the scene as it goes, and none bears on landing.
- */
-const OUTPOST: Blueprint = editModules(emptyPads(PAD_REPLICATOR), ({ robotsPerBerth: _, ...m }) =>
-    m.kind === "slipway" ? { ...m, keep: 0 } : m.kind === "robotBay" ? { ...m, kind: "structure" } : m,
-);
-
-/**
- * An outpost that takes its fighters in through doors rather than onto pads:
- * a core with a claw on its bow, and a fighter bay on each flank holding one
- * Dinky Raider, its door facing out, as a Replicator has a pad each side.
- * A tank, a hold and a generator to fill and mend them with.
- */
-const BAY_OUTPOST: Blueprint = {
-    name: "Bay Outpost",
-    modules: [
-        { kind: "core", x: 0, y: 0, length: 6, width: 6 },
-        { kind: "claw", x: 4.25, y: 0, angle: 0, length: 2.5, width: 2 },
-        { kind: "tank", x: -8, y: 0, length: 10, width: 6 },
-        { kind: "fighterBay", x: 0, y: 7.5, angle: math.HALF_PI, length: 9, width: 7.5 },
-        { kind: "fighterBay", x: 0, y: -7.5, angle: -math.HALF_PI, length: 9, width: 7.5 },
-        { kind: "generator", x: -8, y: 5, length: 4, width: 4 },
-        { kind: "hold", x: -8, y: -5, length: 4, width: 4, fill: 1 },
-    ],
-};
+/** A Replicator doing nothing but take fighters in, with pads for its bays (`PAD_REPLICATOR`) or with its bays. */
+function outpost(replicator: Blueprint): Blueprint {
+    // Its pads or bays empty and building nothing, its slipway building nothing, and its robot bays plain
+    // structure of the same size, so no robots mine the rock or tend the hull. All three cost time every
+    // step and change the scene as it goes, and none bears on landing.
+    return editModules(emptyPads(replicator), ({ robotsPerBerth: _, ...m }) =>
+        m.kind === "slipway" ? { ...m, keep: 0 } : m.kind === "robotBay" ? { ...m, kind: "structure" } : m,
+    );
+}
+const OUTPOST = outpost(PAD_REPLICATOR);
+const BAY_OUTPOST = outpost(REPLICATOR);
 
 /** The Raider cripplings, and one undamaged to compare them with: the fighter a Replicator builds; each onto a pad and into a bay. */
 const PAD_ROCK_CRIPPLINGS: readonly Crippling[] = [
