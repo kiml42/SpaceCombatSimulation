@@ -41,7 +41,10 @@ describe("Rock Landing", () => {
         "%s",
         (_, crippling) => {
             const run = rockLanding(SCENE_SEED, crippling);
-            const home = (k: number): boolean => run.outposts.includes(run.ships.parkedCarrier(run.fighters[k]!));
+            // On a pad, or stowed in a bay.
+            const home = (k: number): boolean =>
+                run.outposts.includes(run.ships.parkedCarrier(run.fighters[k]!)) ||
+                run.outposts.includes(run.ships.stowedAboard[run.fighters[k]!]!);
             expect(landings(run, run.fighters, home, LIMIT, { frame: run.rock, seconds: STOPPED })).toMatchSnapshot();
         },
         600_000,
