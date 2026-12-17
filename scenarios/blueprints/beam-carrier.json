@@ -1,5 +1,5 @@
 {
-  "formatVersion": 3,
+  "formatVersion": 4,
   "name": "Beam Carrier",
   "category": "Stock",
   "notes": "A carrier for beam fighters: eight pads, each with a battery to recharge what lands on it, and a tender docked port to port amidships that casts off to scavenge fuel with its claw.",
@@ -17,7 +17,7 @@
   },
   "hangar": {
     "Dinky Beam": {
-      "formatVersion": 3,
+      "formatVersion": 4,
       "name": "Dinky Beam",
       "notes": "A fighter. It cannot hope to destroy anything much larger than itself, so it puts engines above the guns everything else shoots at first: a capital it strands is a capital out of the battle, which is the most a craft this size can do to one.",
       "fighter": true,

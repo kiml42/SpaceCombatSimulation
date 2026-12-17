@@ -15,6 +15,8 @@ import {
     schedule,
     middleRock,
     type Yard,
+    stowedRecord,
+    recordFights,
 } from "../sim/index.js";
 import { addCapability, EFFECTS, workingShare } from "./capability.js";
 import { makeBattle } from "../scenarios/battle.js";
@@ -850,6 +852,19 @@ export class Match {
         return undefined;
     }
 
+    /**
+     * Slot `k`'s ship as it is now: a fighter let out of a bay is a new ship,
+     * which takes over the slot of the one that went in.
+     */
+    private follow(k: number): number {
+        const ships = this.battle.ships;
+        let ship = this.battle.slots[k]!;
+        for (let depth = 0; depth < 64 && !ships.isAlive(ship) && (ships.successor[ship] ?? -1) >= 0; depth++)
+            ship = ships.successor[ship]!;
+        this.battle.slots[k] = ship;
+        return ship;
+    }
+
     advance(): void {
         if (this.done) return;
         const { ships, world } = this.battle;
@@ -868,9 +883,20 @@ export class Match {
         this.parted.fill(0);
         this.received.fill(0);
         for (let k = 0; k < this.battle.slots.length; k++) {
-            const ship = this.battle.slots[k]!;
+            const ship = this.follow(k);
             const i = this.battle.owners[k]!;
-            if (!ships.isAlive(ship)) continue;
+            if (!ships.isAlive(ship)) {
+                // Stowed in a bay, it is still in the fight: as it went in, and able to do all its design can.
+                // While its carrier could let it out, and it could fight.
+                const record = stowedRecord(ships, ship);
+                if (record === null || !ships.hasControl(ships.stowedAboard[ship]!) || !recordFights(record)) continue;
+                this.commandedSide[this.teams === null ? i : this.teams[i]!] = 1;
+                fightingNow[i] = 1;
+                this.survival[i]! += this.hull[k]! / this.capacities[i]!;
+                addCapability(this.capability, i * EFFECTS, record.design, null, -1);
+                this.lifetime[i]! = this.step + 1;
+                continue;
+            }
             const body = world.bodies.indexOf(ships.body(ship));
             this.entrantOf.set(ship, i);
             this.slotOf.set(ship, k);
@@ -1035,6 +1061,9 @@ export class Match {
             for (let k = 0; k < this.battle.slots.length; k++) {
                 const ship = this.battle.slots[k]!;
                 const i = this.battle.owners[k]!;
+                const record = ships.isAlive(ship) ? null : stowedRecord(ships, ship);
+                if (record !== null && ships.hasControl(ships.stowedAboard[ship]!))
+                    survival[i]! += (this.hull[k]! / this.capacities[i]!) * left;
                 if (!ships.isAlive(ship) || !ships.hasControl(ship)) continue;
                 const body = world.bodies.indexOf(ships.body(ship));
                 survival[i]! +=

@@ -28,7 +28,7 @@ import {
     EngineLayout,
     isPressureFed,
 } from "../sim/index.js";
-import { CORVETTE, DINKY, GUNSHIP, QUASAR, RAIL_CORVETTE, SALVAGER, SCAVENGER, TORCH } from "../scenarios/blueprints.js";
+import { BLUEPRINTS, CORVETTE, DINKY, GUNSHIP, QUASAR, RAIL_CORVETTE, SALVAGER, SCAVENGER, TORCH } from "../scenarios/blueprints.js";
 import { DINKY_PAIR } from "../scenarios/fleets.js";
 import { FleetDocument } from "../editor/fleetDocument.js";
 import { EditorDocument } from "../editor/document.js";
@@ -1129,6 +1129,23 @@ describe("the manoeuvring envelopes", () => {
         expect(pushAlong(layout, -1, 0)).toBe(0);
     });
 
+    it("holds a push ahead and astern from engines on its centre line", () => {
+        // One engine fore and one aft, both on the centre line: no torque either way (SCS-336).
+        const design = new EditorDocument(
+            ship({
+                modules: [
+                    { kind: "core", x: 0, y: 0, length: 3, width: 3 },
+                    { kind: "engine", x: 2, y: 0, angle: 0, length: 1, width: 1 },
+                    { kind: "engine", x: -2, y: 0, angle: math.PI, length: 1, width: 1 },
+                ],
+            }),
+        ).view.design!;
+        const envelope = envelopes(design, 4);
+        expect(envelope.free[0]!).toBeGreaterThan(0);
+        expect(envelope.holding[0]).toBeCloseTo(envelope.free[0]!, 6);
+        expect(envelope.holding[2]).toBeCloseTo(envelope.free[2]!, 6);
+    });
+
     it("costs a ship symmetrical about its keel little to hold its heading", () => {
         const envelope = envelopes(new EditorDocument(SCAVENGER).view.design!);
         expect(headingCost(envelope)).toBeLessThan(0.15);
@@ -1154,9 +1171,15 @@ describe("the manoeuvring envelopes", () => {
 
 describe("the handling warnings", () => {
     const core0 = { kind: "core", x: 0, y: 0, length: 2, width: 2 } as const;
+    // Some layouts here leave engines touching nothing, which is beside the point of the handling
+    // figures, so they are measured whole; `checked` leaves out what the problems name, as the editor does.
     const flagged = (blueprint: Blueprint): DesignWarning[] => {
         const design = new EditorDocument(blueprint).view.design!;
         return designWarnings(design, envelopes(design));
+    };
+    const checked = (blueprint: Blueprint): DesignWarning[] => {
+        const { design, faulty } = new EditorDocument(blueprint).view;
+        return designWarnings(design!, envelopes(design!), faulty);
     };
     const warnings = (blueprint: Blueprint): string[] => flagged(blueprint).map((warning) => warning.text);
     // One engine forward of the centre of mass pushing to port, so it turns the ship one way only.
@@ -1192,9 +1215,12 @@ describe("the handling warnings", () => {
     });
 
     it("says how much of its exhaust hits its own hull, all its engines together", () => {
-        // One of the pair turned round, so it fires into the hull.
-        const into = { ...stern(-2, 2), angle: 0 };
-        const fouled = ship({ modules: [hull, { kind: "core", x: 12, y: 0, length: 4, width: 4 }, stern(2, 2), into] });
+        // A pair against the hull's stern, and a plate held by a strut in the way of one's plume.
+        const astern = { ...stern(2, 2), x: -11 };
+        const into = { ...stern(-2, 2), x: -11 };
+        const strut = { kind: "structure", x: -12, y: -4, length: 8, width: 2 } as const;
+        const plate = { kind: "structure", x: -16, y: -2, length: 2, width: 2 } as const;
+        const fouled = ship({ modules: [hull, { kind: "core", x: 12, y: 0, length: 4, width: 4 }, astern, into, strut, plate] });
         const [said, ...rest] = flagged(fouled).filter((w) => "exhaustBlocked" in w.measures);
         expect(rest).toEqual([]);
         expect(said!.text).toMatch(/^\d+% of its exhaust hits its own hull$/);
@@ -1204,8 +1230,88 @@ describe("the handling warnings", () => {
         expect(warnings(pair(2, 2))).toEqual([]);
     });
 
+    it("leaves an engine buried in another module to the overlap problem", () => {
+        const core = { kind: "core", x: 12, y: 0, length: 4, width: 4 } as const;
+        const buried = { kind: "engine", x: 12, y: 0, angle: math.PI, length: 1, width: 1 } as const;
+        const blueprint = ship({ modules: [hull, core, stern(2, 2), stern(-2, 2), buried] });
+        expect(new EditorDocument(blueprint).view.problems.some((p) => /modules \d+ and \d+ overlap/.test(p))).toBe(true);
+        expect(flagged(blueprint).filter((w) => "exhaustBlocked" in w.measures)).not.toEqual([]);
+        expect(checked(blueprint).filter((w) => "exhaustBlocked" in w.measures)).toEqual([]);
+    });
+
+    it("measures every warning as though a module a problem names did nothing", () => {
+        const design = new EditorDocument(lone).view.design!;
+        const engine = design.modules.find((module) => module.spec.kind === "engine")!.index;
+        expect(designWarnings(design, envelopes(design)).map((w) => w.text)).toEqual([expect.stringMatching(/^it cannot turn/)]);
+        // Its one engine faulty: nothing left to turn it, and nothing said that the problem doesn't.
+        expect(designWarnings(design, envelopes(design), [engine])).toEqual([]);
+    });
+
     it("leaves how a ship pushes to be seen in flight", () => {
         for (const blueprint of [CORVETTE, GUNSHIP, SCAVENGER, DINKY, QUASAR, TORCH]) expect(warnings(blueprint)).toEqual([]);
+    });
+
+    it("gives none of the stock ships a weapon it can never load again", () => {
+        const starved = (w: DesignWarning): boolean => Object.keys(w.measures).some((kind) => /^no(Rounds|Fuel|Charge):/.test(kind));
+        for (const [name, blueprint] of Object.entries(BLUEPRINTS)) {
+            expect([name, flagged(blueprint).filter(starved)]).toEqual([name, []]);
+        }
+    });
+
+    describe("a weapon it can never load again", () => {
+        const engine = { kind: "engine", x: -12, y: 0, angle: math.PI, length: 4, width: 4 } as const;
+        const armed = (core: number, ...more: ModuleSpec[]) =>
+            ship({
+                modules: [
+                    hull,
+                    { kind: "core", x: 10 + core / 2, y: 0, length: core, width: core },
+                    engine,
+                    { kind: "hullGun", x: 0, y: 4, length: 2, width: 2 },
+                    ...more,
+                ],
+            });
+        const starved = (blueprint: Blueprint): DesignWarning[] =>
+            checked(blueprint).filter((w) => Object.keys(w.measures).some((kind) => /^no(Rounds|Fuel|Charge):/.test(kind)));
+
+        it("says a gun with no room for a round's metal cannot reload, and how to fix it", () => {
+            const said = starved(armed(1.3));
+            expect(said.map((w) => w.text)).toEqual([
+                "module 3 (hullGun) has no room for the metal to make its rounds, so it fires the shot it sets out with and no more: add a hold or a bigger core",
+            ]);
+            expect(said[0]!.measures).toEqual({ "noRounds:3": 1 });
+            // A bigger core carries the metal, and so does a hold.
+            expect(starved(armed(1.4))).toEqual([]);
+            expect(starved(armed(1.3, { kind: "hold", x: 0, y: -4, length: 2, width: 2 }))).toEqual([]);
+        });
+
+        it("counts room, not what it sets out with, since metal can be brought aboard", () => {
+            expect(starved(armed(1.3, { kind: "hold", x: 0, y: -4, length: 2, width: 2, fill: 0 }))).toEqual([]);
+        });
+
+        it("says a beam with nothing to charge it cannot fire again", () => {
+            // A core this small makes no charge and stores none.
+            const beam = {
+                ...armed(1.3),
+                modules: [...armed(1.3).modules.slice(0, 3), { kind: "hullBeam", x: 0, y: 4, length: 2, width: 2 } as const],
+            };
+            const said = starved(beam);
+            expect(said.map((w) => Object.keys(w.measures))).toEqual([["noCharge:3"]]);
+            expect(said[0]!.text).toMatch(/add a generator$/);
+            const powered = { ...beam, modules: [...beam.modules, { kind: "generator", x: 0, y: -4, length: 2, width: 2 } as const] };
+            expect(starved(powered)).toEqual([]);
+        });
+
+        it("leaves a gun out of reach, or one a problem names, to what says so", () => {
+            const core = { kind: "core", x: 0, y: 0, length: 1.3, width: 1.3 } as const;
+            const spine = { kind: "structure", x: -15.65, y: 0, length: 30, width: 1.3 } as const;
+            const near = ship({ modules: [core, spine, { kind: "hullGun", x: -2, y: 1.65, length: 2, width: 2 }] });
+            expect(starved(near).length).toBe(1);
+            const away = ship({ modules: [core, spine, { kind: "hullGun", x: -29, y: 1.65, length: 2, width: 2 }] });
+            expect(checked(away).some((w) => "outOfReach:2" in w.measures)).toBe(true);
+            expect(starved(away)).toEqual([]);
+            const design = new EditorDocument(armed(1.3)).view.design!;
+            expect(designWarnings(design, envelopes(design), [3]).filter((w) => "noRounds:3" in w.measures)).toEqual([]);
+        });
     });
 
     it("lists a fleet's warnings once a design, named by it", () => {

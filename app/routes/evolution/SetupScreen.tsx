@@ -3,7 +3,7 @@ import { useRef, type ReactNode } from "react";
 import { byCategory, type Library, type LibraryEntry } from "~/editor/library";
 import { MUTATION_FIELDS } from "~/evolution/mutationFields";
 import type { SettingField } from "~/host/settingsFields";
-import { expandBlueprint, type Blueprint, type Fleet } from "~/sim/index";
+import { expandBlueprint, readsCraft, type Blueprint, type Fleet } from "~/sim/index";
 import { Button } from "~/ui/buttons/Button";
 import { clampOnBlur } from "~/ui/fields/clamp";
 import { coRun, fleetRun, MAP_FIELDS, pickOf, RIVAL, rivalTexts, valueOf, type Goal, type SetupForm } from "./evolutionSetup";
@@ -298,13 +298,13 @@ const CRAFT_FIELDS: readonly SettingField[] = MUTATION_FIELDS.filter((field) => 
     title: "Chance each design the ship's pads and slipways build is mutated each generation, the way the ship is.",
 }));
 
-/** Whether a founder is a ship with a pad or slipway, which builds craft of its own. */
+/** Whether a founder is a ship with a pad, fighter bay or slipway, which builds craft of its own. */
 function buildsCraft(value: string, ships: Library<Blueprint>): boolean {
     const { kind, name } = pickOf(value);
     if (kind !== "ship") return false;
     try {
         const blueprint = ships.load(name);
-        return blueprint !== null && expandBlueprint(blueprint).some((module) => module.kind === "pad" || module.kind === "slipway");
+        return blueprint !== null && expandBlueprint(blueprint).some((module) => readsCraft(module.kind));
     } catch {
         return false;
     }

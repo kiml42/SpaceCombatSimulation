@@ -3,7 +3,7 @@ import { footprintOf, type Footprint, type ShipDesign } from "./blueprint.js";
 import { DamageEffect } from "./damage.js";
 import { look, score, visibility } from "./targeting.js";
 import type { ModuleSpec } from "./modules.js";
-import { length, max, min } from "./math.js";
+import { floor, length, max, min } from "./math.js";
 import type { World } from "./world.js";
 import { hullsOverlap } from "./collision.js";
 import * as shipSupply from "./shipSupply.js";
@@ -454,13 +454,27 @@ export function canRestock(ships: Ships, bodies: Bodies, i: number, b: number): 
         if (tb < 0 || tb === b) continue;
         const modules = ships.designs[t]!.modules;
         for (let pad = 0; pad < modules.length; pad++) {
-            if (modules[pad]!.spec.kind !== "pad" || !(modules[pad]!.stats.pumpRate > 0)) continue;
-            if (!fitsPad(box, modules[pad]!.spec) || !(ships.left(t, tb, pad, DamageEffect.Grip) > 0)) continue;
+            if (!fitsDock(box, modules[pad]!.spec) || !(modules[pad]!.stats.pumpRate > 0)) continue;
+            if (!(ships.left(t, tb, pad, DamageEffect.Grip) > 0)) continue;
             if (metalRoom > 0 && ships.metal.pieceHeld(tb, pad) > shipSupply.metalReserve(ships, tb, pad)) return true;
             if (chargeRoom > 0 && ships.power.pieceHeld(tb, pad) > shipSupply.chargeReserve(ships, tb, pad)) return true;
         }
     }
     return false;
+}
+
+/** How many ships of footprint `box` fighter bay `bay` holds: lying along it, nose to its door, in lanes and rows. */
+export function bayHoldsBox(box: Footprint, bay: ModuleSpec): number {
+    const long = box.maxX - box.minX;
+    const wide = box.maxY - box.minY;
+    if (!(long > 0) || !(wide > 0)) return 0;
+    return floor(bay.width / wide + 1e-9) * floor(bay.length / long + 1e-9);
+}
+
+/** Whether a fighter of footprint `box` could come aboard module `spec`: a pad it fits on, or a fighter bay that holds one. */
+export function fitsDock(box: Footprint, spec: ModuleSpec): boolean {
+    if (spec.kind === "pad") return fitsPad(box, spec);
+    return spec.kind === "fighterBay" && bayHoldsBox(box, spec) > 0;
 }
 
 /** Whether a ship of footprint `box` fits on `pad`, either way round. */

@@ -141,6 +141,16 @@ const RIDGE = 1e-9;
  */
 export const ACROSS_COST = 0;
 
+/**
+ * The root-mean-square lever arm, as a fraction of the layout's reach, below
+ * which its engines' torques are rounding rather than leverage: engines drawn on
+ * the centre line come out with arms of 1e-16 m from the centre of mass's sums
+ * and a sine of π. Preconditioning would scale those up to match the force,
+ * and the push asked for would fall short (by half, from a lone engine) to
+ * cancel a torque that is not there (SCS-336).
+ */
+const NO_ARM = 1e-9;
+
 /** How near zero a determinant must be, relative to the matrix scale, to count as singular. */
 const DET_EPSILON = 1e-12;
 
@@ -336,6 +346,13 @@ export class EngineLayout {
             this.wt[i] = t * (s.x * uy - s.y * ux);
         }
 
+        let reach = 0;
+        for (let i = 0; i < n; i++) {
+            const r = sqrt(this.px[i]! * this.px[i]! + this.py[i]! * this.py[i]!);
+            if (r > reach) reach = r;
+        }
+        this.reach = reach;
+
         // Characteristic length: the value of L for which Σ(wt/L)² equals
         // Σ(wfx² + wfy²), so neither block dominates the other.
         let forceSq = 0;
@@ -345,9 +362,12 @@ export class EngineLayout {
             torqueSq += this.wt[i] * this.wt[i];
         }
         // A layout with no torque authority, or none at all, needs no scaling: its
-        // torque column is zero, so any factor gives the same zeros.
-        this.scale = forceSq > 0 && torqueSq > 0 ? sqrt(forceSq / torqueSq) : 1;
-        for (let i = 0; i < n; i++) this.wts[i] = this.wt[i] * this.scale;
+        // torque column is zero, so any factor gives the same zeros. One whose arms
+        // are all rounding (`NO_ARM`) is the same layout, and its columns are zeroed
+        // so the scaling cannot blow that rounding up into a lever as long as a push.
+        const levered = forceSq > 0 && torqueSq > NO_ARM * NO_ARM * reach * reach * forceSq;
+        this.scale = levered ? sqrt(forceSq / torqueSq) : 1;
+        for (let i = 0; i < n; i++) this.wts[i] = levered ? this.wt[i] * this.scale : 0;
 
         // Which engines are each other's opposites, which is what `trim` needs.
         // Judged on the preconditioned columns, so that "opposite" means the whole
@@ -378,12 +398,6 @@ export class EngineLayout {
         // Which engines are worth asking for torque. Taken from the geometry
         // alone, so damage — which only ever takes thrust off a mount, never moves
         // one — cannot change the answer mid-battle.
-        let reach = 0;
-        for (let i = 0; i < n; i++) {
-            const r = sqrt(this.px[i]! * this.px[i]! + this.py[i]! * this.py[i]!);
-            if (r > reach) reach = r;
-        }
-        this.reach = reach;
         for (let i = 0; i < n; i++) {
             const arm = this.px[i]! * this.dirY[i]! - this.py[i]! * this.dirX[i]!;
             this.arm[i] = arm < 0 ? -arm : arm;
