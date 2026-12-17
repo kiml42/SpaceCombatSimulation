@@ -97,18 +97,18 @@ exports[`Rock Landing > Raider, no main [2, 4] 1`] = `
 
 exports[`Rock Landing > Raider, no main [2, 4], into a bay 1`] = `
 {
-  "bumps": 17,
+  "bumps": 16,
   "crashes": 0,
   "crippledCrashes": 16,
   "landed": {
     "0": "stopped at 60.43 s",
-    "1": "stopped at 50.95 s",
+    "1": "stopped at 48.80 s",
     "2": "stopped at 56.92 s",
-    "3": "stopped at 55.97 s",
-    "4": "stopped at 63.53 s",
+    "3": "stopped at 57.90 s",
+    "4": "stopped at 64.12 s",
     "5": "stopped at 56.32 s",
-    "6": "stopped at 68.13 s",
-    "7": "stopped at 69.58 s",
+    "6": "stopped at 68.03 s",
+    "7": "stopped at 71.45 s",
   },
   "rams": 0,
 }
@@ -140,9 +140,9 @@ exports[`Rock Landing > Raider, no main [4], into a bay 1`] = `
   "crippledCrashes": 3,
   "landed": {
     "0": "78.40 s",
-    "1": "123.58 s",
+    "1": "123.67 s",
     "2": "76.98 s",
-    "3": "116.42 s",
+    "3": "116.40 s",
     "4": "78.35 s",
     "5": "100.85 s",
     "6": "78.77 s",
@@ -173,17 +173,17 @@ exports[`Rock Landing > Raider, one turn far weaker [1, 8] 1`] = `
 
 exports[`Rock Landing > Raider, one turn far weaker [1, 8], into a bay 1`] = `
 {
-  "bumps": 9,
-  "crashes": 11,
-  "crippledCrashes": 10,
+  "bumps": 5,
+  "crashes": 12,
+  "crippledCrashes": 19,
   "landed": {
-    "0": "stopped at 76.98 s",
+    "0": "stopped at 94.63 s",
     "1": "not by 150 s",
-    "2": "stopped at 123.33 s",
+    "2": "stopped at 119.50 s",
     "3": "not by 150 s",
-    "4": "stopped at 107.60 s",
+    "4": "not by 150 s",
     "5": "not by 150 s",
-    "6": "not by 150 s",
+    "6": "stopped at 92.52 s",
     "7": "68.57 s",
   },
   "rams": 1,
@@ -215,11 +215,11 @@ exports[`Rock Landing > Raider, one turn far weaker [3, 7], into a bay 1`] = `
   "crashes": 7,
   "crippledCrashes": 6,
   "landed": {
-    "0": "63.82 s",
-    "1": "56.88 s",
+    "0": "64.00 s",
+    "1": "56.87 s",
     "2": "63.25 s",
-    "3": "stopped at 77.73 s",
-    "4": "63.87 s",
+    "3": "stopped at 77.77 s",
+    "4": "63.77 s",
     "5": "not by 150 s",
     "6": "not by 150 s",
     "7": "53.30 s",
@@ -325,18 +325,18 @@ exports[`Rock Landing > Raider, undamaged 1`] = `
 
 exports[`Rock Landing > Raider, undamaged, into a bay 1`] = `
 {
-  "bumps": 8,
+  "bumps": 14,
   "crashes": 10,
-  "crippledCrashes": 11,
+  "crippledCrashes": 9,
   "landed": {
     "0": "34.58 s",
-    "1": "58.42 s",
+    "1": "stopped at 93.70 s",
     "2": "37.38 s",
-    "3": "stopped at 86.25 s",
-    "4": "36.52 s",
-    "5": "stopped at 63.20 s",
+    "3": "stopped at 76.03 s",
+    "4": "36.50 s",
+    "5": "stopped at 56.40 s",
     "6": "35.07 s",
-    "7": "stopped at 60.08 s",
+    "7": "stopped at 60.12 s",
   },
   "rams": 2,
 }
