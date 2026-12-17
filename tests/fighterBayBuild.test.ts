@@ -79,6 +79,35 @@ describe("a fighter bay", () => {
         expect(flying(run)).toBe(2);
     });
 
+    it("keeps a fighter's engines off while its catapult carries it out across its carrier's middle", () => {
+        // A bay beside the core, its door aft and its catapult the whole bay, so a fighter starts ahead of the middle.
+        const doctrine = compileBlueprint(DINKY).doctrine;
+        const dinky: Blueprint = { ...DINKY, doctrine: { ...doctrine, approach: { ...doctrine.approach, sortieRange: ANY_RANGE } } };
+        const design = compileBlueprint({
+            name: "Carrier",
+            modules: [
+                { kind: "core", x: 0, y: 0, length: 6, width: 6 },
+                { kind: "fighterBay", x: 0, y: 6, angle: Math.PI, length: 14, width: 6, craft: DINKY.name, docked: 1, catapult: 1 },
+            ],
+            hangar: { [DINKY.name]: dinky },
+        });
+        const run = makeBattle({ seed: 5 }, (ships, world) => {
+            const c = ships.spawn(world, { design, x: 0, y: 0 });
+            ships.spawn(world, { design: QUARRY, x: 0, y: 5000, team: 1 });
+            return { c };
+        });
+        let carried = 0;
+        for (let s = 0; s < 30 * 60 && !(carried > 0 && flying(run) > 0 && run.ships.leavingBay[run.c + 2]! < 0); s++) {
+            run.step();
+            for (let f = run.c + 1; f < run.ships.alive.length; f++) {
+                if (run.ships.alive[f] !== 1 || run.ships.leavingBay[f]! < 0) continue;
+                carried++;
+                expect(run.ships.clearing[f]).toBe(run.c);
+            }
+        }
+        expect(carried).toBeGreaterThan(10);
+    });
+
     it("is counted in the budget with what it sets out with", () => {
         const dinky = compileBlueprint(DINKY);
         expect(budgetMass(carrierOf(2, 0)) - budgetMass(carrierOf(0, 0))).toBeCloseTo(2 * dinky.launchMass, 6);
