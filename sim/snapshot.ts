@@ -8,6 +8,7 @@ import { BEAM_PLASMA, type Beams } from "./beams.js";
 import { MOST_CLOUDS, type Debris } from "./debris.js";
 import type { ImpactLog } from "./damage.js";
 import type { Ships } from "./ships.js";
+import * as shipBay from "./shipBay.js";
 import * as shipRebuild from "./shipRebuild.js";
 import type { Turrets } from "./turrets.js";
 import type { World } from "./world.js";
@@ -165,6 +166,8 @@ export interface ShipView {
     riding?: boolean;
     /** How far a fighter has been lowered towards a pad by its field, 0 to 1 (`Ships.lowered`); absent for none. */
     lowered?: number;
+    /** A fighter any of which is under a fighter bay's roof (`shipBay.inBay`); absent for none. */
+    inBay?: boolean;
     vx: number;
     vy: number;
     /** World bearing of each turret, in the design's turret order. */
@@ -807,7 +810,12 @@ export function capture(
             view.heading = view.angle;
         }
         view.riding = !ships.ownsBody(i) || ships.isParked(i);
-        if (ships.lowered[i]! > 0) view.lowered = ships.lowered[i]!;
+        // Lowered to a pad by its field, or under a fighter bay's roof.
+        const inBay = shipBay.inBay(ships, bodies, i, b);
+        if (inBay) view.inBay = true;
+        else delete view.inBay;
+        const lowered = inBay ? 1 : ships.lowered[i]!;
+        if (lowered > 0) view.lowered = lowered;
         else delete view.lowered;
         view.vx = bodies.vx[b]!;
         view.vy = bodies.vy[b]!;
