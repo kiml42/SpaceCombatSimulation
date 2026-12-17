@@ -1482,13 +1482,12 @@ inside any one file is not contiguous.
   **A layout may set out as ships docked port to port.** Where the only thing joining two parts of a layout
   is a pair of ports face to face, and every part has a core of its own, it is spawned as one ship per part,
   docked at those ports, rather than welded: each flies its own part and can let go. The fighters on its pads
-  launch onto whichever part carries them. The stock **Beam Carrier** is built this way: two fighter bays
-  opening off its flank among a row of batteries, each setting out with four Dinky Beams stowed, and a tender
-  with a claw docked amidships. It is
+  launch onto whichever part carries them. The stock **Beam Carrier** is built this way: eight pads, each
+  with a battery beside it, a Dinky Beam on every pad, and a tender with a claw docked amidships. It is
   reinforced and armed only with two light turrets, so its fighters do the fighting. In the
   `beamCarrier` scenario its tender, above the carrier's fuel reserve of a tenth, casts off at once to scavenge
   from two wrecks, and once full brings what it holds over three fifths back to the carrier; its fighters fight
-  a wave of eight Dinkies on their batteries and come back through the bays' doors, leaving with every store full.
+  a wave of eight Dinkies on their batteries and come back to the pads, leaving with every store full.
   **Metal.** A `hold` archetype whose interior is metal (`METAL_DENSITY`, steel racked about half solid), and
   by default a twentieth of a core's interior past its computing (`CORE_METAL_SHARE`), the rest of it still fuel, so
   a bare core with one gun can fire a few rounds. A gun loads each round whole from the holds and cores on its
@@ -1718,8 +1717,8 @@ inside any one file is not contiguous.
 - **In hand:** fighter bays ([SCS-330](https://linear.app/space-combat-simulation/issue/SCS-330), §4). The module,
   its door, what it holds and its figures, the editor and evolution exist, and a fighter flies in through the
   door, is stowed, mended and filled, and let out again; a bay sets out with fighters stowed, builds those it
-  keeps, shows a berth light for each it holds, and a stowed fighter counts in a match's score. The Beam
-  Carrier flies them. The cut to a pad's rates is still to come.
+  keeps, shows a berth light for each it holds, and a stowed fighter counts in a match's score. The Torpedo
+  Boat builds its KKVs in one. The cut to a pad's rates is still to come.
 - **Blocked on:** nothing.
 - **Owed:** nothing outstanding. The `duel` golden scenario discharges the coverage that was owed
   for engine allocation and turrets: it drives both through the same loop the game uses, so a
