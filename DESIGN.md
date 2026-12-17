@@ -1192,9 +1192,8 @@ inside any one file is not contiguous.
   their own carrier's. The two move off together with
   the momentum they had between them, and it lifts off moving as the pad was. Nothing it has is made part
   of the carrier's hull, so filling, mending and building it remake only the fighter. It idles while the pad fills it from what the
-  carrier can spare above the carrier's own reserves, and **mends it**, slowly: `PAD_REPAIR_PER_AREA`
-  (400 J/s) of damage a second for every square metre of the pad's deck, a tenth of a fighter bay's rate for
-  its floor, since all that does the work is out in space, whatever its proportions, cores first, then engines and weapons, then the rest,
+  carrier can spare above the carrier's own reserves, and **mends it**: `PAD_REPAIR_PER_AREA` of
+  damage a second for every square metre of the pad's deck, whatever its proportions, cores first, then engines and weapons, then the rest,
   each joule taking `REPAIR_ENERGY_PER_JOULE` of the carrier's charge and the metal the module had shed and
   `REPAIR_WASTE` more, the waste counted as discarded — reserves and all, since repairing and rebuilding
   draw on what a ship keeps back for itself, where refuelling, rearming and recharging a friend do not. Once
@@ -1206,7 +1205,7 @@ inside any one file is not contiguous.
   fighter has nothing to fight, or its target is further off than its `sortieRange` times its reach (4 by
   default), when it stays aboard. A fighter that cannot fight never waits. The `padRebuild`
   scenario has two Dinkies, each short of an outrigger engine, land on a Workshop, a Tender with a hold, and
-  lift off whole; the engine's complexity makes that the work of about forty seconds. A fighter goes in
+  lift off whole; the engine's complexity makes that the work of about four seconds. A fighter goes in
   to be mended at its `repairBelow` (below), and is mended while it is down for anything else. A pad lets
   go of a fighter it is not building once that fighter has no control, and of anything on it once it can no
   longer grip or is no longer its carrier's. The `rearm` scenario has three Dinkies take
@@ -1366,8 +1365,8 @@ inside any one file is not contiguous.
   `editor/handoff.ts`). That editor warns, in the battle's own words, when the pad or slipway it is built on
   could not build it, rather than refusing it, since the fix may be the pad; _Up to_ takes it back to the
   ship, the pad selected, and a skirmish's limits come down with it. The `factory` scenario has a Factory, a
-  Workshop whose bow pad keeps three Dinkies and sets out with none, build them one at a time, about ten
-  minutes each: a pad builds as a stop-gap, and a fighter bay is what builds fighters in earnest.
+  Workshop whose bow pad keeps three Dinkies and sets out with none, build them one at a time, about a
+  minute each.
   **A slipway** (`slipway`) is a shipyard in the hull: it names a ship that is not a fighter (`craft`, from
   the `hangar` as a pad's fighter is, and the fleet's design of that name in a fleet) and how many of it to
   keep (`keep`), and never sets out with one, since it is a place ships are built rather than one they are
@@ -1439,10 +1438,14 @@ inside any one file is not contiguous.
   shell part built or a module spent is not kept, and goes as discarded. Inside, the bay works on one fighter at a time,
   the one nearest ready first: mends and builds it back at the bay's rate, paid as a pad's mending is, then fills
   it from what the carrier can spare. A fighter the bay keeps but is short of it starts as a record owing its
-  whole build. One whole, or as whole as the carrier can pay to make it, and loaded, leaves when a pad would let it go: it is
+  whole build. One whole, or as whole as the carrier can pay to make it, and loaded, leaves when a pad would let it go, but
+  not one still being built, nor one without a core and an engine to fly with: it is
   spawned outside the door, facing out, carrying the damage it still has and without any module it still lacks,
   and pushed off at `SLIPWAY_PUSH`, one at a time, never while a ship under
-  control lies over the doorway (wreckage there does not stop it). A bay that can no longer grip loses what is
+  control lies over the doorway (wreckage there does not stop it). Like a ship off a slipway, it drifts clear
+  with its engines off while they would burn its carrier, unless it falls back against it, as a well can
+  pull it, and the bay lets the next out only once it has, or a
+  fighter burning out of the door would play its exhaust on the one behind it. A bay that can no longer grip loses what is
   stowed in it, as a robot bay destroyed loses its robots, and so does a carrier gone; what is lost is discarded.
   For a battle's decision and a match's score, a stowed fighter counts as the fighter it is while its carrier is
   under control: armed if it can fight, surviving with the hull it went in with, able to do all its design can,
@@ -1483,13 +1486,12 @@ inside any one file is not contiguous.
   **A layout may set out as ships docked port to port.** Where the only thing joining two parts of a layout
   is a pair of ports face to face, and every part has a core of its own, it is spawned as one ship per part,
   docked at those ports, rather than welded: each flies its own part and can let go. The fighters on its pads
-  launch onto whichever part carries them. The stock **Beam Carrier** is built this way: two fighter bays
-  opening off its flank among a row of batteries, each setting out with four Dinky Beams stowed, and a tender
-  with a claw docked amidships. It is
+  launch onto whichever part carries them. The stock **Beam Carrier** is built this way: eight pads, each
+  with a battery beside it, a Dinky Beam on every pad, and a tender with a claw docked amidships. It is
   reinforced and armed only with two light turrets, so its fighters do the fighting. In the
   `beamCarrier` scenario its tender, above the carrier's fuel reserve of a tenth, casts off at once to scavenge
   from two wrecks, and once full brings what it holds over three fifths back to the carrier; its fighters fight
-  a wave of eight Dinkies on their batteries and come back through the bays' doors, leaving with every store full.
+  a wave of eight Dinkies on their batteries and come back to the pads, leaving with every store full.
   **Metal.** A `hold` archetype whose interior is metal (`METAL_DENSITY`, steel racked about half solid), and
   by default a twentieth of a core's interior past its computing (`CORE_METAL_SHARE`), the rest of it still fuel, so
   a bare core with one gun can fire a few rounds. A gun loads each round whole from the holds and cores on its
@@ -1619,7 +1621,7 @@ inside any one file is not contiguous.
   home and torn off. One that cannot turn both ways closes on the middle as before. A miss alongside
   its source no longer counts against that source the speed the bounce left it at, so it comes round
   again rather than going off after another. The Rival Mines scene has a Replicator on each of two
-  majors, which mine them and build copies of themselves anchored. Their pads build Dinky Raiders, which
+  majors, which mine them and build copies of themselves anchored. Their fighter bays build Dinky Raiders, which
   set out at ten times their reach and do not escort, so the two sides fight within the golden's run.
   Mining is built; what is left of it is in ROADMAP.md §12, for later.
   Alongside it, §8 step 5's skirmish: an endless loop against an enemy fleet that evolves to beat the
@@ -1716,6 +1718,11 @@ inside any one file is not contiguous.
   belongs chief among them. ROADMAP.md §8 lists what is left of each partly built step, then the steps not started. The blueprint
   editor, step 1, is built. It has no test flight of its own: testing a ship from it opens the Simulator, and
   Edit there brings it back (DECISIONS.md 2026-12-15).
+- **In hand:** fighter bays ([SCS-330](https://linear.app/space-combat-simulation/issue/SCS-330), §4). The module,
+  its door, what it holds and its figures, the editor and evolution exist, and a fighter flies in through the
+  door, is stowed, mended and filled, and let out again; a bay sets out with fighters stowed, builds those it
+  keeps, shows a berth light for each it holds, and a stowed fighter counts in a match's score. The Torpedo
+  Boat and the Replicator build their fighters in them. The cut to a pad's rates is still to come.
 - **Blocked on:** nothing.
 - **Owed:** nothing outstanding. The `duel` golden scenario discharges the coverage that was owed
   for engine allocation and turrets: it drives both through the same loop the game uses, so a

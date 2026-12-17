@@ -9,11 +9,11 @@ const RAIDERS = 8;
 /**
  * A Beam Carrier, short of fuel, against a wave of Dinkies, with two wrecks behind it.
  *
- * It sets out with its tender docked port to port and four Dinky Beams stowed
- * in each of its two fighter bays. The carrier is below its own `refuelBelow`, so it has no fuel
+ * It sets out with its tender docked port to port and a Dinky Beam on each of
+ * its eight pads. The carrier is below its own `refuelBelow`, so it has no fuel
  * to spare its tender, and the tender casts off to drink from the wrecks with
  * its claw. The fighters launch charged, fight the Dinkies on their batteries,
- * and come back in through the bays' doors to recharge once they are down to half.
+ * and come back to the pads to recharge once they are down to half.
  */
 export function beamCarrier(seed = 20261011, raiders = RAIDERS): Battle {
     return makeBattle({ seed, projectiles: 1024, beams: 256 }, (ships, world) => {
