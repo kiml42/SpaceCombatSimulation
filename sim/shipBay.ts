@@ -339,35 +339,54 @@ export function enterBay(ships: Ships, dt: number, bodies: Bodies, i: number, b:
 }
 
 /**
- * Take in every fighter wholly inside the bay it is making for, slow enough,
- * with a place free: its body leaves the world and its
- * carrier keeps it as a record (`Stowed`), the two moving off together with
- * the momentum they had between them. Says how many were taken in.
+ * Take in every fighter wholly inside the bay it is making for, or any of its
+ * own carrier's it has come to lie in without one, slow enough, with a place
+ * free: its body leaves the world and its carrier keeps it as a record
+ * (`Stowed`), the two moving off together with the momentum they had between
+ * them. Says how many were taken in.
  */
 export function stow(ships: Ships, world: World): number {
-    const bodies = world.bodies;
     const settled = world.tick - WELD_SETTLE / world.dt;
     let stowed = 0;
     for (let i = 0; i < ships.alive.length; i++) {
+        if (ships.alive[i] === 0 || ships.committed[i] === 1 || !ships.designs[i]!.fighter || ships.partedAt[i]! > settled) continue;
+        if (ships.leavingBay[i]! >= 0) continue;
         const bay = ships.landingPad[i]!;
-        if (ships.alive[i] === 0 || bay < 0 || ships.committed[i] === 1 || !ships.designs[i]!.fighter) continue;
-        const c = ships.salvaging[i]!;
-        if (c === NO_TARGET || ships.alive[c] === 0 || ships.partedAt[i]! > settled) continue;
+        // The bay it is making for, or, making for none, any of its own carrier's it has come to lie in.
+        if (bay >= 0) {
+            if (takenIn(ships, world, i, ships.salvaging[i]!, bay)) stowed++;
+            continue;
+        }
+        const c = ships.home[i]!;
+        if (c < 0 || ships.alive[c] === 0) continue;
         const host = ships.designs[c]!;
-        if (host.modules[bay]?.spec.kind !== "fighterBay") continue;
-        const b = bodies.indexOf(ships.bodyIds[i]!);
-        const cb = bodies.indexOf(ships.bodyIds[c]!);
-        if (b < 0 || cb < 0 || b === cb || ships.isParked(i) || !alone(ships, i, b)) continue;
-        if (ships.damage.isProtected(b) || ships.damage.isProtected(cb) || shipSupply.threatened(ships, bodies, i, cb, true)) continue;
-        if (bayRoom(ships, bodies, c, bay, footprintOf(ships.blueprint(i))) <= 0) continue;
-        // The whole of it inside the bay's walls.
-        const inside = insideOf(bodies, cb, host, bay);
-        if (!concealed(bodies, b, footprintOf(ships.hullDesign[b]!), inside)) continue;
-        if (length(bodies.vx[b]! - inside.vx, bodies.vy[b]! - inside.vy) > BAY_SPEED) continue;
-        take(ships, world, c, cb, i, b, launchIndex(ships, c, bay));
-        stowed++;
+        for (let m = 0; m < host.modules.length; m++) {
+            if (host.modules[m]!.spec.kind === "fighterBay" && takenIn(ships, world, i, c, m)) {
+                stowed++;
+                break;
+            }
+        }
     }
     return stowed;
+}
+
+/** Take fighter `i` into bay `bay` of ship `c`, if the whole of it is inside, slow enough, with a place free. Says whether it went. */
+function takenIn(ships: Ships, world: World, i: number, c: number, bay: number): boolean {
+    const bodies = world.bodies;
+    if (c === NO_TARGET || ships.alive[c] === 0) return false;
+    const host = ships.designs[c]!;
+    if (host.modules[bay]?.spec.kind !== "fighterBay") return false;
+    const b = bodies.indexOf(ships.bodyIds[i]!);
+    const cb = bodies.indexOf(ships.bodyIds[c]!);
+    if (b < 0 || cb < 0 || b === cb || ships.isParked(i) || !alone(ships, i, b)) return false;
+    if (ships.damage.isProtected(b) || ships.damage.isProtected(cb) || shipSupply.threatened(ships, bodies, i, cb, true)) return false;
+    if (bayRoom(ships, bodies, c, bay, footprintOf(ships.blueprint(i))) <= 0) return false;
+    // The whole of it inside the bay's walls.
+    const inside = insideOf(bodies, cb, host, bay);
+    if (!concealed(bodies, b, footprintOf(ships.hullDesign[b]!), inside)) return false;
+    if (length(bodies.vx[b]! - inside.vx, bodies.vy[b]! - inside.vy) > BAY_SPEED) return false;
+    take(ships, world, c, cb, i, b, launchIndex(ships, c, bay));
+    return true;
 }
 
 /**

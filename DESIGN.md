@@ -1439,7 +1439,8 @@ inside any one file is not contiguous.
   edges, it does not keep clear of the bay it is entering, as it would of anything else raised on the hull;
   from any other side it does, and once through the door it keeps clear of nothing of that ship, whose walls
   are all round it. Once the whole of it is inside the bay's walls, moving with the carrier to within
-  `BAY_SPEED`, it is taken in, if it is alone on its body: its body leaves
+  `BAY_SPEED`, it is taken in, if it is alone on its body; so is one of the carrier's own fighters that has
+  come to lie in one of its bays without making for it, as one that gave up landing partway through the door: its body leaves
   the world and the bay keeps it as a record (`Stowed`) of its design, name, and of each module what it holds,
   how much of it is built and the damage and missing fittings it has, which weighs on its carrier at the bay; a
   shell part built or a module spent is not kept, and goes as discarded. Inside, the bay works on one fighter at a time,
