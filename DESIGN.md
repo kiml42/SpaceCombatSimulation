@@ -1439,11 +1439,13 @@ inside any one file is not contiguous.
   shell part built or a module spent is not kept, and goes as discarded. Inside, the bay works on one fighter at a time,
   the one nearest ready first: mends and builds it back at the bay's rate, paid as a pad's mending is, then fills
   it from what the carrier can spare. A fighter the bay keeps but is short of it starts as a record owing its
-  whole build. One whole, or as whole as the carrier can pay to make it, and loaded, leaves when a pad would let it go: it is
+  whole build. One whole, or as whole as the carrier can pay to make it, and loaded, leaves when a pad would let it go, but
+  not one still being built, nor one without a core and an engine to fly with: it is
   spawned outside the door, facing out, carrying the damage it still has and without any module it still lacks,
   and pushed off at `SLIPWAY_PUSH`, one at a time, never while a ship under
   control lies over the doorway (wreckage there does not stop it). Like a ship off a slipway, it drifts clear
-  with its engines off while they would burn its carrier, and the bay lets the next out only once it has, or a
+  with its engines off while they would burn its carrier, unless it falls back against it, as a well can
+  pull it, and the bay lets the next out only once it has, or a
   fighter burning out of the door would play its exhaust on the one behind it. A bay that can no longer grip loses what is
   stowed in it, as a robot bay destroyed loses its robots, and so does a carrier gone; what is lost is discarded.
   For a battle's decision and a match's score, a stowed fighter counts as the fighter it is while its carrier is
@@ -1620,7 +1622,7 @@ inside any one file is not contiguous.
   home and torn off. One that cannot turn both ways closes on the middle as before. A miss alongside
   its source no longer counts against that source the speed the bounce left it at, so it comes round
   again rather than going off after another. The Rival Mines scene has a Replicator on each of two
-  majors, which mine them and build copies of themselves anchored. Their pads build Dinky Raiders, which
+  majors, which mine them and build copies of themselves anchored. Their fighter bays build Dinky Raiders, which
   set out at ten times their reach and do not escort, so the two sides fight within the golden's run.
   Mining is built; what is left of it is in ROADMAP.md §12, for later.
   Alongside it, §8 step 5's skirmish: an endless loop against an enemy fleet that evolves to beat the
