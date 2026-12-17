@@ -1447,7 +1447,9 @@ inside any one file is not contiguous.
   it from what the carrier can spare. A fighter the bay keeps but is short of it starts as a record owing its
   whole build. One whole, or as whole as the carrier can pay to make it, and loaded, leaves when a pad would let it go: it is
   spawned inside the bay, nose to the door if it fits that way and across it if not, carrying the damage it
-  still has and without any module it still lacks, and pushed out at `SLIPWAY_PUSH`, one at a time, never while
+  still has and without any module it still lacks, and carried out at `SLIPWAY_PUSH`, moving and turning as the
+  bay does until the whole of it is past the door, so the carrier manoeuvring does not knock it about the
+  bay's walls; one at a time, never while
   a ship under control lies in the bay or over the doorway (wreckage there does not stop it). Like a ship off a slipway, it drifts clear with its engines off while they
   would burn its carrier, and the bay lets the next out only once it has, or a fighter burning out of the door
   would play its exhaust on the one behind it. A bay that can no longer grip loses what is

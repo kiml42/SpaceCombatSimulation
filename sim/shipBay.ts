@@ -491,6 +491,7 @@ export function stowedOn(ships: Ships, bodies: Bodies, b: number, out: { mass: n
  */
 export function tendBays(ships: Ships, world: World): void {
     const bodies = world.bodies;
+    carryOut(ships, bodies);
     for (let c = 0; c < ships.stowed.length; c++) {
         // A bay with nothing in it may still have one to build.
         const none = ships.stowed[c] === null || ships.stowed[c]!.length === 0;
@@ -516,6 +517,51 @@ export function tendBays(ships: Ships, world: World): void {
             if (l < 0) continue;
             work(ships, world, c, cb, m, l);
         }
+    }
+}
+
+/**
+ * Carry each fighter a bay is letting out through its door: moving as the bay
+ * does where it is, pushed out at `SLIPWAY_PUSH`, and turning as the carrier
+ * turns, until the whole of it is past the door. Its engines are off while it
+ * drifts clear, so without this a carrier accelerating or turning would knock
+ * it about its bay's walls.
+ */
+function carryOut(ships: Ships, bodies: Bodies): void {
+    for (let f = 0; f < ships.leavingBay.length; f++) {
+        const m = ships.leavingBay[f]!;
+        if (m < 0) continue;
+        const c = ships.home[f]!;
+        const b = ships.alive[f] === 1 ? bodies.indexOf(ships.bodyIds[f]!) : -1;
+        const cb = c >= 0 && ships.alive[c] === 1 ? bodies.indexOf(ships.bodyIds[c]!) : -1;
+        const hull = cb >= 0 ? ships.hullDesign[cb] : null;
+        if (b < 0 || cb < 0 || b === cb || hull?.modules[m]?.spec.kind !== "fighterBay") {
+            ships.leavingBay[f] = -1;
+            continue;
+        }
+        const inside = insideOf(bodies, cb, hull, m);
+        const ux = cos(inside.angle);
+        const uy = sin(inside.angle);
+        // How far in its furthest-in corner is, from the middle of the bay along the way out.
+        const box = footprintOf(ships.hullDesign[b]!);
+        const c0 = cos(bodies.angle[b]!);
+        const s0 = sin(bodies.angle[b]!);
+        let back = Infinity;
+        for (let k = 0; k < 4; k++) {
+            const x = k < 2 ? box.minX : box.maxX;
+            const y = k % 2 === 0 ? box.minY : box.maxY;
+            back = min(back, (bodies.x[b]! + x * c0 - y * s0 - inside.x) * ux + (bodies.y[b]! + x * s0 + y * c0 - inside.y) * uy);
+        }
+        if (back >= inside.halfDepth) {
+            ships.leavingBay[f] = -1;
+            continue;
+        }
+        const rx = bodies.x[b]! - bodies.x[cb]!;
+        const ry = bodies.y[b]! - bodies.y[cb]!;
+        const spin = bodies.angularVel[cb]!;
+        bodies.vx[b] = bodies.vx[cb]! - spin * ry + ux * SLIPWAY_PUSH;
+        bodies.vy[b] = bodies.vy[cb]! + spin * rx + uy * SLIPWAY_PUSH;
+        bodies.angularVel[b] = spin;
     }
 }
 
@@ -819,6 +865,7 @@ function launch(ships: Ships, world: World, c: number, cb: number, m: number, re
     // Drifting out, its engines off while they would burn the carrier, as off a slipway.
     ships.clearing[f] = c;
     ships.clearingSince[f] = world.tick;
+    ships.leavingBay[f] = m;
     ships.landedReach[f] = shipSupply.fightReach(ships, f);
     ships.bayOrigin[f] = record.origin;
     ships.bayOriginBay[f] = record.originBay;

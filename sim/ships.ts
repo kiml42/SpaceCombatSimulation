@@ -943,6 +943,8 @@ export class Ships {
     /** The carrier, and the bay of its launch design, whose fighter a ship is, or -1: what a bay counts towards what it keeps. */
     readonly bayOrigin: number[] = [];
     readonly bayOriginBay: number[] = [];
+    /** The bay of its carrier (`home`) carrying a ship out through its door, or -1 once it is clear of it. */
+    readonly leavingBay: number[] = [];
     /** Each carrier's fighters by the pad that keeps them (`ShipDesign.builds`); null for a ship whose pads build none. */
     readonly broods: (Brood | null)[] = [];
     /** Whether each fighter is being built on its pad, from its core laid down until it is whole. */
@@ -1848,6 +1850,7 @@ export class Ships {
         this.successor.push(-1);
         this.bayOrigin.push(-1);
         this.bayOriginBay.push(-1);
+        this.leavingBay.push(-1);
         this.dockSeenVx.push(0);
         this.dockSeenVy.push(0);
         this.dockSeenAt.push(-Infinity);
