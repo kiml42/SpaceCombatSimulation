@@ -149,18 +149,21 @@ describe("a ship stuck on rock", () => {
             const design = run.ships.currentStructure(run.w);
             return design.modules.flatMap((_, m) => (originOf(design, m).design === run.dinky ? [m] : []));
         };
-        // Its rounds topped up and its hurts mended, so the Replicator's guns cannot put
-        // it out of the fight: only robots taking it apart can.
+        // Its rounds topped up and its hurts mended, and once stuck its fuel too, so the
+        // Replicator's guns cannot put it out of the fight: only robots taking it apart can.
+        let stuck = false;
         const step = (): void => {
             const b = run.world.bodies.indexOf(run.ships.body(run.w));
             for (const m of own()) {
                 run.ships.metal.add(b, m, 1e9);
                 run.ships.damage.repair(b, m, 1e12);
+                if (stuck) run.ships.fuel.add(b, m, 1e9);
             }
             run.step();
         };
         for (let t = 0; t < 120 * 60 && run.ships.body(run.w) !== run.ships.body(run.a); t++) step();
         expect(run.ships.body(run.w)).toBe(run.ships.body(run.a));
+        stuck = true;
         const lodged = own().length;
         // Started on once its robots have taken anything from it, the core first as like as not,
         // which leaves it out of the fight well before a whole module is gone.
