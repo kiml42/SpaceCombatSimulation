@@ -107,7 +107,6 @@ const PAD_CRIPPLINGS: readonly Crippling[] = [
         carrier: emptyPads(BEAM_CARRIER),
         lost: [],
         blownOff: [2, 3, 6, 8, 9, 10],
-        bay: true,
     },
 ];
 
@@ -117,7 +116,7 @@ const PAD_CRIPPLINGS: readonly Crippling[] = [
  */
 export const CRIPPLINGS: readonly Crippling[] = [
     ...PAD_CRIPPLINGS,
-    ...PAD_CRIPPLINGS.filter((c) => c.bay !== true).map((c) => ({
+    ...PAD_CRIPPLINGS.filter((c) => c.carrier === RAIDER_PAD || c.carrier === DINKY_PAD).map((c) => ({
         ...c,
         name: `${c.name}, into a bay`,
         carrier: c.carrier === RAIDER_PAD ? RAIDER_BAY : DINKY_BAY,

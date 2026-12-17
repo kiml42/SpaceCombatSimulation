@@ -44,7 +44,7 @@ describe("what an individual fields", () => {
 
     it("counts the fighters a carrier sets out with", () => {
         const carrier = compileBlueprint(BEAM_CARRIER);
-        expect((carrier.bays ?? []).reduce((n, bay) => n + bay.docked, 0)).toBeGreaterThan(0);
+        expect(carrier.aboard?.length ?? 0).toBeGreaterThan(0);
         const own = carrier.modules.filter((m) => isWeaponMount(m.spec.kind)).length;
         const fittings = fittingsOf(ship(1, BEAM_CARRIER));
         expect(fittings.weapons).toBeGreaterThan(own);

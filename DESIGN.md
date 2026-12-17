@@ -1448,7 +1448,9 @@ inside any one file is not contiguous.
   whole build. One whole, or as whole as the carrier can pay to make it, and loaded, leaves when a pad would let it go: it is
   spawned inside the bay, nose to the door if it fits that way and across it if not, carrying the damage it
   still has and without any module it still lacks, and pushed out at `SLIPWAY_PUSH`, one at a time, never while
-  a ship under control lies in the bay or over the doorway (wreckage there does not stop it). A bay that can no longer grip loses what is
+  a ship under control lies in the bay or over the doorway (wreckage there does not stop it). Like a ship off a slipway, it drifts clear with its engines off while they
+  would burn its carrier, and the bay lets the next out only once it has, or a fighter burning out of the door
+  would play its exhaust on the one behind it. A bay that can no longer grip loses what is
   stowed in it, as a robot bay destroyed loses its robots, and so does a carrier gone; what is lost is discarded.
   For a battle's decision and a match's score, a stowed fighter counts as the fighter it is while its carrier is
   under control: armed if it can fight, surviving with the hull it went in with, able to do all its design can,
@@ -1489,13 +1491,12 @@ inside any one file is not contiguous.
   **A layout may set out as ships docked port to port.** Where the only thing joining two parts of a layout
   is a pair of ports face to face, and every part has a core of its own, it is spawned as one ship per part,
   docked at those ports, rather than welded: each flies its own part and can let go. The fighters on its pads
-  launch onto whichever part carries them. The stock **Beam Carrier** is built this way: two fighter bays
-  opening off its flank among a row of batteries, each holding five Dinky Beams and setting out with four, and a tender
-  with a claw docked amidships. It is
+  launch onto whichever part carries them. The stock **Beam Carrier** is built this way: eight pads, each
+  with a battery beside it, a Dinky Beam on every pad, and a tender with a claw docked amidships. It is
   reinforced and armed only with two light turrets, so its fighters do the fighting. In the
   `beamCarrier` scenario its tender, above the carrier's fuel reserve of a tenth, casts off at once to scavenge
   from two wrecks, and once full brings what it holds over three fifths back to the carrier; its fighters fight
-  a wave of eight Dinkies on their batteries and come back through the bays' doors, leaving with every store full.
+  a wave of eight Dinkies on their batteries and come back to the pads, leaving with every store full.
   **Metal.** A `hold` archetype whose interior is metal (`METAL_DENSITY`, steel racked about half solid), and
   by default a twentieth of a core's interior past its computing (`CORE_METAL_SHARE`), the rest of it still fuel, so
   a bare core with one gun can fire a few rounds. A gun loads each round whole from the holds and cores on its
