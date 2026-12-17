@@ -8,6 +8,7 @@ import { BEAM_PLASMA, type Beams } from "./beams.js";
 import { MOST_CLOUDS, type Debris } from "./debris.js";
 import type { ImpactLog } from "./damage.js";
 import type { Ships } from "./ships.js";
+import * as shipRebuild from "./shipRebuild.js";
 import type { Turrets } from "./turrets.js";
 import type { World } from "./world.js";
 import { cos, sin } from "./math.js";
@@ -279,6 +280,12 @@ export interface ShipView {
     padField?: number[];
     /** How hard the field of the pad holding it is working on it, 0 to 1 of the most it can; 0 when no pad holds it. */
     heldField?: number;
+    /**
+     * How many fighters each fighter bay has stowed, and how many of its own
+     * fighter it holds, and 0 for any other module; absent on a ship with no bays.
+     */
+    bayStowed?: number[];
+    bayHolds?: number[];
     /**
      * Holes in what holds fuel, body frame: where each is, the way the fuel
      * leaves, how wide the hole is, and how fast it is going out, kg/s. Kept
@@ -900,6 +907,7 @@ export function capture(
             field.fill(0);
         } else delete view.padField;
         view.heldField = 0;
+        bayView(ships, i, b, design, view);
         const charge = (view.charge ??= []);
         charge.length = design.modules.length;
         for (let m = 0; m < design.modules.length; m++) {
@@ -1130,4 +1138,30 @@ export function copyDebris(debris: Debris, out: Snapshot): void {
     out.cloudSize.set(debris.cloudSize.subarray(0, clouds));
     out.cloudSeed.set(debris.cloudSeed.subarray(0, clouds));
     out.cloudCount = clouds;
+}
+
+/** Ship `i`'s fighter bays on body `b`: how many each has stowed, and holds of its own fighter. */
+function bayView(ships: Ships, i: number, b: number, design: ShipDesign, view: ShipView): void {
+    const orders = ships.launched[i]?.bays;
+    if (orders === undefined) {
+        delete view.bayStowed;
+        delete view.bayHolds;
+        return;
+    }
+    const stowed = (view.bayStowed ??= []);
+    const holds = (view.bayHolds ??= []);
+    stowed.length = design.modules.length;
+    holds.length = design.modules.length;
+    stowed.fill(0);
+    holds.fill(0);
+    const at = shipRebuild.rebuildFor(ships, i, ships.designs[i]!).at;
+    for (const order of orders) {
+        const m = at[order.bay] ?? -1;
+        if (m < 0 || !ships.ownsAt(i, b, m)) continue;
+        holds[m] = order.holds;
+    }
+    for (const record of ships.stowed[i] ?? []) {
+        const m = at[record.bay] ?? -1;
+        if (m >= 0) stowed[m] = stowed[m]! + 1;
+    }
 }

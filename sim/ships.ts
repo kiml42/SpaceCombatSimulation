@@ -936,6 +936,13 @@ export class Ships {
     readonly stowed: (Stowed[] | null)[] = [];
     /** Whether any fighter has ever been stowed, so a battle without bays never looks for them. */
     anyStowed = false;
+    /** The carrier a ship is stowed aboard, while it is, else -1: a stowed ship is not alive, but not gone. */
+    readonly stowedAboard: number[] = [];
+    /** The ship a stowed one came out as, once it did, else -1. */
+    readonly successor: number[] = [];
+    /** The carrier, and the bay of its launch design, whose fighter a ship is, or -1: what a bay counts towards what it keeps. */
+    readonly bayOrigin: number[] = [];
+    readonly bayOriginBay: number[] = [];
     /** Each carrier's fighters by the pad that keeps them (`ShipDesign.builds`); null for a ship whose pads build none. */
     readonly broods: (Brood | null)[] = [];
     /** Whether each fighter is being built on its pad, from its core laid down until it is whole. */
@@ -1571,6 +1578,13 @@ export class Ships {
         return this.team[i]!;
     }
 
+    /** A new serial for side `team`, as a ship put in next would get. */
+    nextSerial(team: number): number {
+        const serial = (this.served.get(team) ?? 0) + 1;
+        this.served.set(team, serial);
+        return serial;
+    }
+
     /** Which of its side's ships this is, from one; a piece broken off carries its ship's. */
     serialOf(i: number): number {
         return this.serial[i]!;
@@ -1830,6 +1844,10 @@ export class Ships {
         this.gripAt.push(-Infinity);
         this.landingPad.push(-1);
         this.stowed.push(null);
+        this.stowedAboard.push(-1);
+        this.successor.push(-1);
+        this.bayOrigin.push(-1);
+        this.bayOriginBay.push(-1);
         this.dockSeenVx.push(0);
         this.dockSeenVy.push(0);
         this.dockSeenAt.push(-Infinity);
@@ -1920,6 +1938,8 @@ export class Ships {
                 const k = builds.findIndex((build) => build.pad === aboard.pad);
                 if (k >= 0) this.broods[i]!.fighters[k]!.push(f);
             }
+            // Only one set out at the start: anything made or let out in the battle brings nothing extra.
+            if (spec.madeInBattle !== true) shipBay.setOut(this, world, i, design, at);
         }
         return i;
     }
@@ -2248,7 +2268,10 @@ export class Ships {
             const fits =
                 pad !== undefined
                     ? craft.fighter && padHolds(craft, at)
-                    : !craft.fighter && (craft.aboard?.length ?? 0) === 0 && slipwayHolds(craft, at);
+                    : !craft.fighter &&
+                      (craft.aboard?.length ?? 0) === 0 &&
+                      (craft.bays ?? []).every((bay) => bay.docked === 0) &&
+                      slipwayHolds(craft, at);
             if (!fits) return false;
         }
         const next: Record<string, ShipDesign> = { ...this.crafts[i] };
@@ -2908,7 +2931,7 @@ export class Ships {
     }
 
     canBuildArmed(i: number): boolean {
-        return shipBuild.canBuildArmed(this, i) || (this.hasControl(i) && shipBay.holdsArmed(this, i));
+        return shipBuild.canBuildArmed(this, i) || (this.hasControl(i) && shipBay.holdsArmed(this, i)) || shipBay.canBuildArmed(this, i);
     }
 
     /** The tick ship `i` last put work into a fighter it is building on a pad; -1 for never. */
