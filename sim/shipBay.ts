@@ -282,7 +282,8 @@ const ROUTE: Spot = { x: 0, y: 0, vx: 0, vy: 0, radius: 0 };
  * front of its door, stopped there and turned to lie the way it fits the bay
  * (`lineUp`), then in through the door at `BAY_ARRIVAL_SPEED` to the middle of
  * the bay, matching how the bay is moving all the while. Returns the heading:
- * the helm's until it is near enough to be lining up.
+ * the helm's until it is near enough to be lining up, and throughout for one
+ * that fits either way round but cannot hold a heading while it moves.
  */
 export function enterBay(ships: Ships, dt: number, bodies: Bodies, i: number, b: number, tb: number, bay: number): number {
     const host = ships.designOf(tb);
@@ -369,7 +370,13 @@ export function enterBay(ships: Ships, dt: number, bodies: Bodies, i: number, b:
     }
     shipFlight.urge(ships, URGE_REFERENCE, vx, vy, ax, ay);
     ships.intent = STEER;
-    return length(rx, ry) <= 2 * standoff ? heading : bodies.angle[b]!;
+    if (length(rx, ry) > 2 * standoff) return bodies.angle[b]!;
+    // Lost its retros or a side's thrusters, it could not creep in held on a heading; fitting either way round, it need not.
+    if (round && !ships.layoutOf(i).hasFullAuthority()) {
+        ships.steerSlack = BAY_ARRIVAL_SPEED;
+        return bodies.angle[b]!;
+    }
+    return heading;
 }
 
 /**
