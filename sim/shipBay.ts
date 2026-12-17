@@ -749,6 +749,9 @@ function launch(ships: Ships, world: World, c: number, cb: number, m: number, re
     }
     ships.home[f] = c;
     ships.partedAt[f] = world.tick;
+    // Drifting out, its engines off while they would burn the carrier, as off a slipway.
+    ships.clearing[f] = c;
+    ships.clearingSince[f] = world.tick;
     ships.landedReach[f] = shipSupply.fightReach(ships, f);
     ships.bayOrigin[f] = record.origin;
     ships.bayOriginBay[f] = record.originBay;
@@ -776,6 +779,8 @@ function doorBlocked(
         if (o === cb) continue;
         const ship = ships.shipByBody[o];
         if (ship === undefined || ship < 0 || ship === c || ships.parkedOn[ship] === c) continue;
+        // One it let out still drifting clear, whose engines would light on the next as it came out.
+        if (ships.clearing[ship] === c) return true;
         if (!ships.hasControl(ship) || ships.hasNoEngines(ship)) continue;
         const dx = bodies.x[o]! - door.x;
         const dy = bodies.y[o]! - door.y;
