@@ -1442,7 +1442,8 @@ inside any one file is not contiguous.
   spawned outside the door, facing out, carrying the damage it still has and without any module it still lacks,
   and pushed off at `SLIPWAY_PUSH`, one at a time, never while a ship under
   control lies over the doorway (wreckage there does not stop it). Like a ship off a slipway, it drifts clear
-  with its engines off while they would burn its carrier, and the bay lets the next out only once it has, or a
+  with its engines off while they would burn its carrier, unless it falls back against it, as a well can
+  pull it, and the bay lets the next out only once it has, or a
   fighter burning out of the door would play its exhaust on the one behind it. A bay that can no longer grip loses what is
   stowed in it, as a robot bay destroyed loses its robots, and so does a carrier gone; what is lost is discarded.
   For a battle's decision and a match's score, a stowed fighter counts as the fighter it is while its carrier is
