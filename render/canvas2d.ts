@@ -556,9 +556,10 @@ const LOAD_READY = "#4cf24c";
 /**
  * Flame colours, as the RGB a gradient fades to transparent from. Orange
  * enough to stay orange once the flame and its glow have added up past full
- * and been tone-mapped (render/toneMap.ts).
+ * and been tone-mapped (render/toneMap.ts), but no deeper: the flame fades by
+ * opacity, so a deep orange edge fades to a dim brown over a dark background.
  */
-const PLUME = "255, 160, 72";
+const PLUME = "255, 200, 120";
 const PLUME_CORE = "255, 240, 222";
 /** A plasma lance's pulse: blue-white at its core, purple at its edge, and the purple it lights round it. */
 const PULSE = "150, 90, 255";
@@ -567,7 +568,7 @@ const PULSE_GLOW = "#9a5cff";
 /** How much brighter a plume's hot core is than its edge. */
 const PLUME_CORE_BOOST = 1.8;
 /** The glow round a burning nozzle's exit, spilling past its bell: its colour, reach as a multiple of the exit's half-width, and brightness beside the flame's. */
-const NOZZLE_GLOW = "#ff9a48";
+const NOZZLE_GLOW = "#ffc078";
 const NOZZLE_GLOW_REACH = 1.8;
 const NOZZLE_GLOW_SHARE = 0.35;
 /** How long a flame is, in exit widths, when its glow is at full strength. */

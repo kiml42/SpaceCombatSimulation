@@ -68,8 +68,8 @@ export const GOLDEN: Record<ScenarioName, string> = {
     rivalMines: "9d7ab06a",
     // ships=22 inFlight=20 p.fired=117 p.hits=116 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=1.9t · 476.9 µs/step
     swarm: "2314a6f6",
-    // ships=305 inFlight=196 p.fired=721 p.hits=1207 b.fired=0 b.hits=0 contacts=44 bumps=0 rams=0 crashes=5 crippledCrashes=0 severed=4 culled=1 scrap=17.6t · 17577.0 µs/step
-    superSwarm: "a63df7aa",
+    // ships=306 inFlight=142 p.fired=653 p.hits=953 b.fired=0 b.hits=0 contacts=155 bumps=1 rams=0 crashes=5 crippledCrashes=0 severed=5 culled=1 scrap=16.1t · 19768.3 µs/step
+    superSwarm: "959b8c34",
     // ships=8 inFlight=0 p.fired=0 p.hits=65 b.fired=8 b.hits=403 contacts=253 bumps=1 rams=1 crashes=3 crippledCrashes=0 severed=3 culled=0 scrap=38.3t · 67.8 µs/step
     torpedoes: "777fdeab",
     // ships=10 inFlight=0 p.fired=0 p.hits=266 b.fired=6 b.hits=34 contacts=195 bumps=1 rams=0 crashes=1 crippledCrashes=0 severed=2 culled=0 scrap=31.1t · 100.9 µs/step
