@@ -3,6 +3,7 @@ import { capture, Snapshot } from "../sim/snapshot.js";
 import { asteroidField } from "../scenarios/asteroidField.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { BEAM_CARRIER, DINKY } from "../scenarios/blueprints.js";
+import { emptyPads } from "../scenarios/crippledLanding.js";
 import { compileBlueprint } from "../sim/index.js";
 
 /** What a ship is keeping clear of, carried to the picture for a selected ship's red ring. */
@@ -27,7 +28,8 @@ describe("what a ship is avoiding", () => {
 
     it("is only as big as the part of it a fighter can hit", () => {
         // A fighter flies over a carrier's deck, so keeps clear of what stands up from it, not of its whole hull.
-        const carrier = compileBlueprint(BEAM_CARRIER);
+        // Its own fighters left behind, so the one nearest the fighter is the carrier.
+        const carrier = compileBlueprint(emptyPads(BEAM_CARRIER));
         const dinky = compileBlueprint(DINKY);
         expect(carrier.raisedRadius).toBeLessThan(carrier.radius);
         const battle = makeBattle({ seed: 1 }, (ships, world) => {
