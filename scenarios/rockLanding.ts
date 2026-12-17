@@ -23,7 +23,7 @@ const OUTPOSTS = 4;
 /** How far out each fighter starts, on a circular orbit, metres. */
 const START = 700;
 /**
- * A Replicator, as it was with pads, doing nothing but take fighters in: its pads empty and building
+ * A Replicator with pads for its bays (`PAD_REPLICATOR`), doing nothing but take fighters in: its pads empty and building
  * nothing, its slipway building nothing, and its robot bays plain structure of
  * the same size, so no robots mine the rock or tend the hull. All three cost
  * time every step and change the scene as it goes, and none bears on landing.

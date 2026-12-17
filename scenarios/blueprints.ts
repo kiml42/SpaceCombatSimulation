@@ -1,4 +1,4 @@
-import { parseBlueprint, type Blueprint } from "../sim/index.js";
+import { parseBlueprint, type Blueprint, type Placement } from "../sim/index.js";
 import corvetteFile from "./blueprints/corvette.json" with { type: "json" };
 import beamCorvetteFile from "./blueprints/beam-corvette.json" with { type: "json" };
 import railCorvetteFile from "./blueprints/rail-corvette.json" with { type: "json" };
@@ -22,7 +22,6 @@ import shapedTorpedoFile from "./blueprints/shaped-torpedo.json" with { type: "j
 import torpedoBoatFile from "./blueprints/torpedo-boat.json" with { type: "json" };
 import scavengerFile from "./blueprints/scavenger.json" with { type: "json" };
 import salvagerFile from "./blueprints/salvager.json" with { type: "json" };
-import padReplicatorFile from "./padReplicator.json" with { type: "json" };
 import replicatorFile from "./blueprints/replicator.json" with { type: "json" };
 import tankerFile from "./blueprints/tanker.json" with { type: "json" };
 import beamCarrierFile from "./blueprints/beam-carrier.json" with { type: "json" };
@@ -84,8 +83,8 @@ export const BROADSIDE: Blueprint = parseBlueprint(broadsideFile);
 export const SCAVENGER: Blueprint = parseBlueprint(scavengerFile);
 export const SALVAGER: Blueprint = parseBlueprint(salvagerFile);
 export const REPLICATOR: Blueprint = parseBlueprint(replicatorFile);
-/** The Replicator with two pads, as it was before it moved to fighter bays: not in the library, only for landing on pads. */
-export const PAD_REPLICATOR: Blueprint = parseBlueprint(padReplicatorFile);
+/** The Replicator with a pad where each of its fighter bays is, the same size: not in the library, for landing on pads. */
+export const PAD_REPLICATOR: Blueprint = baysToPads(REPLICATOR);
 export const TANKER: Blueprint = parseBlueprint(tankerFile);
 export const BEAM_CARRIER: Blueprint = parseBlueprint(beamCarrierFile);
 
@@ -135,3 +134,20 @@ export const BLUEPRINTS = {
 } as const;
 
 export type BlueprintName = keyof typeof BLUEPRINTS;
+
+/** `blueprint` with a pad in place of each fighter bay, the same size and building the same fighters. */
+export function baysToPads(blueprint: Blueprint): Blueprint {
+    const swap = (placements: readonly Placement[]): Placement[] =>
+        placements.map((p) => ("kind" in p && p.kind === "fighterBay" ? { ...p, kind: "pad", docked: (p.docked ?? 0) !== 0 } : p));
+    return {
+        ...blueprint,
+        modules: swap(blueprint.modules),
+        ...(blueprint.assemblies === undefined
+            ? {}
+            : {
+                  assemblies: Object.fromEntries(
+                      Object.entries(blueprint.assemblies).map(([k, a]) => [k, { ...a, modules: swap(a.modules) }]),
+                  ),
+              }),
+    };
+}
