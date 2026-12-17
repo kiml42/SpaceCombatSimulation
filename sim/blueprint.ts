@@ -1,6 +1,6 @@
 import type { UnreadKeys } from "./unread.js";
 import type { Livery, UnreadLivery } from "./livery.js";
-import { abs, angleDelta, asin, atan2, cos, floor, max, min, normalizeAngle, PI, sin, sqrt, TAU } from "./math.js";
+import { abs, angleDelta, asin, atan2, ceil, cos, floor, max, min, normalizeAngle, PI, sin, sqrt, TAU } from "./math.js";
 import {
     GunType,
     isHullBeam,
@@ -40,6 +40,9 @@ import {
     CORE_SHARE_KEYS,
     shotMetal,
     bayWall,
+    bayWorkshop,
+    CATAPULT_RAIL_DEPTH,
+    type BayVolumes,
 } from "./modules.js";
 import {
     DEFAULT_DOCTRINE,
@@ -1433,6 +1436,8 @@ function place(
         if (placement.craft !== undefined) spec.craft = placement.craft;
         if (placement.docked !== undefined) spec.docked = placement.docked;
         if (placement.keep !== undefined) spec.keep = placement.keep;
+        if (placement.slots !== undefined) spec.slots = placement.slots;
+        if (placement.catapult !== undefined) spec.catapult = placement.catapult;
         if (placement.buildAnchored !== undefined) spec.buildAnchored = placement.buildAnchored;
         // Mirrored, a slipway lays its ship the other way round.
         if (placement.craftAngle !== undefined) spec.craftAngle = mirrored ? -placement.craftAngle : placement.craftAngle;
@@ -2015,6 +2020,10 @@ export interface BayOrder {
     readonly docked: number;
     /** How many of it the bay keeps in the fight (`ModuleSpec.keep`). */
     readonly keep: number;
+    /** How the bay is laid out round it. */
+    readonly layout: BayLayout;
+    /** What its slots and catapult leave of its interior for its workshop, m³ (`bayWorkshop`). */
+    readonly workshop: number;
 }
 
 /** A ship a slipway builds, and how many of it the slipway keeps in the fight (`ModuleSpec.keep`). */
@@ -2241,9 +2250,9 @@ export function bayNoseOut(box: Footprint, bay: ModuleSpec): boolean {
 }
 
 /**
- * How many ships of footprint `box` fighter bay `bay` holds, inside its walls:
- * in lanes across the door and rows down its depth, lying nose to the door or
- * across it, whichever holds more.
+ * Whether a ship of footprint `box` fits inside fighter bay `bay` at all:
+ * how many would, in lanes across the door and rows down its depth, lying
+ * nose to the door or across it, whichever holds more.
  */
 export function bayHoldsBox(box: Footprint, bay: ModuleSpec): number {
     const long = box.maxX - box.minX;
@@ -2252,19 +2261,144 @@ export function bayHoldsBox(box: Footprint, bay: ModuleSpec): number {
     return max(bayRows(long, wide, inside.depth, inside.across), bayRows(wide, long, inside.depth, inside.across));
 }
 
-/** How many of a fighter a fighter bay holds (`bayHoldsBox`). */
-export function bayHolds(fighter: ShipDesign, bay: ModuleSpec): number {
-    return bayHoldsBox(footprintOf(fighter), bay);
+/**
+ * How hard a fighter bay's catapult pushes, per square metre of it under a
+ * fighter, N/m²: the slot at the runway's back, as wide as the fighter's
+ * narrower side and as long as it lies. A light fighter leaves faster than a
+ * heavy one off the same catapult.
+ */
+export const CATAPULT_PRESSURE = 8000;
+
+/** What share of the charge a catapult draws ends up in the fighter it launches. */
+export const CATAPULT_EFFICIENCY = 0.5;
+
+/** How fast a catapult pushing with `force`, N, over `stroke`, m, launches a ship of `mass`, kg, m/s. */
+export function catapultSpeed(force: number, stroke: number, mass: number): number {
+    return mass > 0 ? sqrt((2 * force * max(0, stroke)) / mass) : 0;
+}
+
+/** The charge a catapult draws to launch a ship of `mass`, kg, at `speed`, m/s, J. */
+export function catapultCharge(mass: number, speed: number): number {
+    return (0.5 * mass * speed * speed) / CATAPULT_EFFICIENCY;
 }
 
 /**
- * Bay `spec` holding no more set out stowed than it holds of `fighter`, after
- * it is pointed at another: in place. Nothing for anything but a fighter bay,
- * or a fighter that does not compile.
+ * How a fighter bay is laid out for the fighter it was built round: a slot
+ * the size of the fighter for each it holds, a runway in from the door for
+ * its catapult, and what is left the workshop that mends and builds them.
+ */
+export interface BayLayout {
+    /** Whether its fighters lie nose to the door; else across it. */
+    readonly noseOut: boolean;
+    /** A slot's depth into the bay and its width across, metres: the fighter's. */
+    readonly long: number;
+    readonly wide: number;
+    /** How many lanes of slots fit across it, and rows down its depth. */
+    readonly lanes: number;
+    readonly rows: number;
+    /** How far the runway reaches in from the door, metres: the first slot lies at its back. */
+    readonly runway: number;
+    /** The most slots it could have beside a runway that long. */
+    readonly most: number;
+    /** How many slots it has (`ModuleSpec.slots`), no more than `most`. */
+    readonly slots: number;
+    /**
+     * What of its interior its slots, runway and rail take (`BayVolumes`): a
+     * fighter's box for each slot, the one at the runway's back among them,
+     * and past that the runway as wide as the fighter's narrower side, each
+     * as high as the fighter; the rail along the whole runway.
+     */
+    readonly volumes: BayVolumes;
+    /** How hard its catapult pushes, N (`CATAPULT_PRESSURE`). */
+    readonly force: number;
+    /** How far it pushes its fighter, m: from the runway's back until the fighter's middle is at the door. */
+    readonly stroke: number;
+}
+
+/** How tall a ship is, metres: its thickest module. */
+export function shipHeight(design: ShipDesign): number {
+    let height = 0;
+    for (const module of design.modules) height = max(height, module.stats.thickness);
+    return height;
+}
+
+/**
+ * Fighter bay `bay` laid out for a fighter of footprint `box`, `height` tall
+ * (`BayLayout`), or null if one does not fit inside it. Its slots lie nose to
+ * the door if the fighter fits that way, else across it, in lanes across the
+ * door; the runway takes the lane it launches from, from the door in.
+ */
+export function bayLayout(box: Footprint, bay: ModuleSpec, height = 0): BayLayout | null {
+    const x = box.maxX - box.minX;
+    const y = box.maxY - box.minY;
+    const inside = bayInside(bay);
+    if (!(x > 0) || !(y > 0) || !(inside.depth > 0) || !(inside.across > 0)) return null;
+    const noseOut = bayRows(x, y, inside.depth, inside.across) > 0;
+    const long = noseOut ? x : y;
+    const wide = noseOut ? y : x;
+    const room = inside.depth - BAY_CLEARANCE;
+    const lanes = floor((inside.across - BAY_CLEARANCE) / wide + 1e-9);
+    const rows = floor(room / long + 1e-9);
+    if (lanes < 1 || rows < 1) return null;
+    const catapult = min(1, max(0, bay.catapult ?? 0));
+    const runway = long + catapult * (room - long);
+    // Slots behind the runway, in its lane, besides the one at its back.
+    const behind = floor((room - runway) / long + 1e-9);
+    const most = (lanes - 1) * rows + 1 + behind;
+    // As many as fit, unless it says.
+    const slots = min(most, max(1, floor(bay.slots ?? most)));
+    const narrow = min(x, y);
+    return {
+        noseOut,
+        long,
+        wide,
+        lanes,
+        rows,
+        runway,
+        most,
+        slots,
+        volumes: {
+            empty: (slots * long * wide + narrow * (runway - long)) * height,
+            rail: narrow * CATAPULT_RAIL_DEPTH * runway,
+        },
+        force: CATAPULT_PRESSURE * narrow * long,
+        stroke: runway - long / 2,
+    };
+}
+
+/** Fighter bay `bay` laid out for `fighter` (`bayLayout`). */
+export function bayLayoutFor(fighter: ShipDesign, bay: ModuleSpec): BayLayout | null {
+    return bayLayout(footprintOf(fighter), bay, shipHeight(fighter));
+}
+
+/**
+ * How many of `layout`'s slots a ship of footprint `box` takes in fighter bay
+ * `bay`: one if it fits a slot either way round, else as many as it covers,
+ * or none if it does not fit in the bay at all.
+ */
+export function baySlotsFor(box: Footprint, layout: BayLayout, bay: ModuleSpec): number {
+    if (bayHoldsBox(box, bay) < 1) return 0;
+    const x = box.maxX - box.minX - 1e-9;
+    const y = box.maxY - box.minY - 1e-9;
+    return min(ceil(x / layout.long) * ceil(y / layout.wide), ceil(y / layout.long) * ceil(x / layout.wide));
+}
+
+/** How many of a fighter a fighter bay holds: its slots (`bayLayout`), or none if it does not fit. */
+export function bayHolds(fighter: ShipDesign, bay: ModuleSpec): number {
+    return bayLayout(footprintOf(fighter), bay)?.slots ?? 0;
+}
+
+/**
+ * Bay `spec` with no more slots than fit `fighter`, and no more set out stowed
+ * than it holds of it, after it is pointed at another: in place. Nothing for
+ * anything but a fighter bay, or a fighter that does not compile.
  */
 export function stowWithin(spec: ModuleSpec, fighter: Blueprint): void {
-    if (spec.kind !== "fighterBay" || bayDocked(spec) === 0 || blueprintProblem(fighter) !== null) return;
-    const holds = bayHolds(compileBlueprint(fighter), spec);
+    if (spec.kind !== "fighterBay" || blueprintProblem(fighter) !== null) return;
+    const layout = bayLayoutFor(compileBlueprint(fighter), spec);
+    if (layout !== null && spec.slots !== undefined && spec.slots > layout.most) spec.slots = layout.most;
+    if (bayDocked(spec) === 0) return;
+    const holds = layout?.slots ?? 0;
     if (bayDocked(spec) <= holds) return;
     if (holds > 0) spec.docked = holds;
     else delete spec.docked;
@@ -2301,14 +2435,18 @@ function bayFighter(crafts: Crafts, spec: ModuleSpec, layout: readonly ModuleSpe
     if (typeof design === "string") return design;
     if (!design.fighter) return `${name} is not a fighter`;
     if ((design.bays ?? []).some((bay) => bay.docked > 0)) return `${name} carries fighters of its own, which a stowed fighter may not`;
-    const holds = bayHolds(design, spec);
-    if (holds < 1) {
+    const fit = bayLayout(footprintOf(design), spec);
+    const holds = fit?.slots ?? 0;
+    if (fit === null) {
         const box = footprintOf(design);
         const inside = bayInside(spec);
         return (
             `${name} (${(box.maxX - box.minX).toFixed(1)} × ${(box.maxY - box.minY).toFixed(1)} m) does not fit ` +
             `this bay (${inside.depth.toFixed(1)} m deep and ${inside.across.toFixed(1)} m wide inside its walls)`
         );
+    }
+    if (spec.slots !== undefined && floor(spec.slots) > fit.most) {
+        return `${floor(spec.slots)} slots set, but only ${fit.most} ${name} fit beside a catapult ${fit.runway.toFixed(1)} m long`;
     }
     if (bayDocked(spec) > holds) return `${bayDocked(spec)} set out stowed, but this bay holds ${holds} ${name}`;
     const doorway = bayDoorway(spec, design);
@@ -2535,10 +2673,15 @@ function compileWith(blueprint: Blueprint, crafts: Crafts): ShipDesign {
         if (moduleProblem(expanded[i]!) === null) layoutIndex.push(i);
     }
 
+    // A bay weighs what its fighter's layout leaves it of workshop and rail.
+    const volumes = specs.map((spec) => {
+        const fighter = bayFighter(crafts, spec, specs);
+        return fighter === null || typeof fighter === "string" ? undefined : bayLayoutFor(fighter, spec)?.volumes;
+    });
     const design = designFrom(
         blueprint.name,
         specs,
-        layoutStats(specs),
+        layoutStats(specs, volumes),
         layoutIndex,
         blueprint.doctrine ?? DEFAULT_DOCTRINE,
         undefined,
@@ -2561,7 +2704,9 @@ function compileWith(blueprint: Blueprint, crafts: Crafts): ShipDesign {
         const spec = specs[m]!;
         const fighter = bayFighter(crafts, spec, specs);
         if (fighter === null || typeof fighter === "string") continue;
-        bays.push({ bay: m, design: fighter, holds: bayHolds(fighter, spec), docked: bayDocked(spec), keep: floor(spec.keep ?? 0) });
+        const layout = bayLayoutFor(fighter, spec)!;
+        const workshop = bayWorkshop(design.modules[m]!.stats.interior, layout.volumes);
+        bays.push({ bay: m, design: fighter, holds: layout.slots, docked: bayDocked(spec), keep: floor(spec.keep ?? 0), layout, workshop });
     }
     if (bays.length > 0) out.bays = bays;
     return out;
@@ -2573,17 +2718,17 @@ function compileWith(blueprint: Blueprint, crafts: Crafts): ShipDesign {
  * Most modules take their depth from what they are welded to (`inheritsDepth`),
  * so this pays for the contact test the connectivity graph also runs.
  */
-export function layoutStats(specs: readonly ModuleSpec[]): ModuleStats[] {
+export function layoutStats(specs: readonly ModuleSpec[], bays: readonly (BayVolumes | undefined)[] = []): ModuleStats[] {
     const stats: ModuleStats[] = [];
     const welds = specs.map((spec) => weldBox(spec));
     const thickness = specs.map((spec) => moduleThickness(spec));
-    for (let i = 0; i < specs.length; i++) stats.push(moduleStats(specs[i]!, touchingDepth(specs, i, welds, thickness)));
+    for (let i = 0; i < specs.length; i++) stats.push(moduleStats(specs[i]!, touchingDepth(specs, i, welds, thickness), bays[i]));
     return stats;
 }
 
 /** One module's figures, measured in the layout it sits in. */
-export function statsInLayout(specs: readonly ModuleSpec[], i: number): ModuleStats {
-    return moduleStats(specs[i]!, touchingDepth(specs, i));
+export function statsInLayout(specs: readonly ModuleSpec[], i: number, bay?: BayVolumes): ModuleStats {
+    return moduleStats(specs[i]!, touchingDepth(specs, i), bay);
 }
 
 /**

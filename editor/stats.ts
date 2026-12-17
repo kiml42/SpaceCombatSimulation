@@ -54,7 +54,10 @@ import {
     resolveTargeting,
     billOf,
     BAY_WORK_PER_VOLUME,
-    bayHolds,
+    bayLayoutFor,
+    bayWorkshop,
+    catapultCharge,
+    catapultSpeed,
     ROBOT_REPAIR_RATE,
     type Bill,
     type EngineLayout,
@@ -537,10 +540,10 @@ function feedRow(spec: ModuleSpec): ReadoutRow {
 
 /**
  * How long a fighter bay takes to build one of `fighter`, s: its whole build
- * bill at the bay's rate, which goes by its interior, given the metal and charge.
+ * bill at the bay's rate, which goes by its workshop's volume, given the metal and charge.
  */
-export function bayBuildTime(interior: number, fighter: ShipDesign): number {
-    return (billOf(fighter).build * ROBOT_REPAIR_RATE) / (BAY_WORK_PER_VOLUME * interior);
+export function bayBuildTime(workshop: number, fighter: ShipDesign): number {
+    return (billOf(fighter).build * ROBOT_REPAIR_RATE) / (BAY_WORK_PER_VOLUME * workshop);
 }
 
 /**
@@ -572,7 +575,9 @@ export function moduleReadout(
     index = kept.indices[0]!;
     // In the layout where there is one, since a thick plate's depth is its
     // neighbours' business; on its own otherwise.
-    const stats = layout[index] === spec ? statsInLayout(layout, index) : moduleStats(spec);
+    // A bay weighs what its fighter's layout leaves it of workshop and rail.
+    const bay = spec.kind === "fighterBay" && builds !== null ? bayLayoutFor(builds, spec) : null;
+    const stats = layout[index] === spec ? statsInLayout(layout, index, bay?.volumes) : moduleStats(spec, 0, bay?.volumes);
     const n = (value: number, places: number): string => value.toLocaleString("en-GB", { maximumFractionDigits: places });
     const tonnes = (kg: number): string => `${n(kg / 1000, 2)} t`;
     const fill = fillOf(spec);
@@ -661,13 +666,33 @@ export function moduleReadout(
                   : "From what its bow grips";
         add({ name: "Pump", value: `${n(stats.pumpRate, 0)} kg/s`, title: across });
     }
-    if (spec.kind === "fighterBay" && builds !== null) {
-        add({ name: "Holds", value: `${bayHolds(builds, spec)}`, title: `Of ${builds.name}, inside its walls` });
+    const workshop = bay === null ? 0 : bayWorkshop(stats.interior, bay.volumes);
+    if (bay !== null && builds !== null) {
+        add({ name: "Holds", under: "slots", value: `${bay.slots} of ${bay.most}`, title: `Of ${builds.name}, beside its catapult` });
+        const speed = catapultSpeed(bay.force, bay.stroke, builds.launchMass);
+        add({
+            name: "Launches at",
+            under: "catapult",
+            value: `${n(speed, 1)} m/s`,
+            title: `Its catapult reaches ${n(bay.runway, 1)} m in from the door, and pushes with ${n(bay.force / 1000, 1)} kN`,
+        });
+        add({
+            name: "Charge a launch",
+            under: "catapult",
+            value: `${n(catapultCharge(builds.launchMass, speed) / 1e6, 2)} MJ`,
+            title: "Drawn from this ship's charge as each fighter leaves; short of it, the fighter waits",
+        });
+        add({
+            name: "Workshop",
+            under: "slots",
+            value: `${n(workshop, 0)} m³`,
+            title: `${Math.round((workshop / stats.interior) * 100)}% of its inside, past its slots and its catapult: what mends and builds`,
+        });
         add({
             name: "Builds one in",
             under: "keep",
-            value: buildTime(bayBuildTime(stats.interior, builds)),
-            title: "A whole fighter, given the metal and charge: a bigger bay builds faster",
+            value: buildTime(bayBuildTime(workshop, builds)),
+            title: "A whole fighter, given the metal and charge: a bigger workshop builds faster",
         });
     }
 

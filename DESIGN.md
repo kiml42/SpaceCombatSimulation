@@ -1362,17 +1362,32 @@ inside any one file is not contiguous.
   be more than a deck across both ways, and its **door** is the face it points along, as a slipway's building
   face is: nothing welds across it (`weldBox`), and it is a blueprint problem for anything of the ship to lie in
   front of it, as wide as the door and as far out as its craft is long (`bayDoorway`). It names a fighter
-  (`craft`, from the `hangar`, the fleet's design of that name in a fleet) and holds as many of it
-  as fit inside its walls, in lanes across the door and rows down its depth, lying nose to the door or across it,
-  whichever holds more, with `BAY_CLEARANCE` to spare each way so one that fits can be flown in (`bayHolds`); one
-  that fits neither way is a blueprint problem. Its three walls are each a tenth of its smaller side thick
-  (`BAY_WALL_SHARE`), drawn and met alike: a hull meets only the walls, so a fighter can fly in between them. Its fittings are
-  `BAY_MASS_PER_VOLUME` of its interior.
-  **Its interior is its workshop**: it mends and builds at `BAY_WORK_PER_VOLUME` of its interior volume, and pumps `BAY_PUMP_PER_METRE` for every metre of
+  (`craft`, from the `hangar`, the fleet's design of that name in a fleet), and is laid out round it
+  (`bayLayout`): **a slot** the fighter's size for each it holds (`slots`, as many as fit by default, set apart
+  from how many it sets out with), in lanes across the door and rows down its depth, lying nose to the door if it fits that way and
+  across it if not, with `BAY_CLEARANCE` to spare so one that fits can be flown in; one that fits neither way is
+  a blueprint problem. **Its catapult** takes the lane it launches from, from the door in (`catapult`, a share
+  of the way from one fighter's length to the whole depth): its first slot lies at the runway's back, and the
+  catapult pushes a fighter until its middle is at the door, with a force of `CATAPULT_PRESSURE` over the slot at
+  its back (as wide as the fighter's narrower side and as long as it lies), so a longer catapult launches faster,
+  as the square root of its length, and a lighter fighter faster than a heavy one: about 10 m/s for a Raider off
+  one the whole bay long, and 16 m/s for a KKV. Each launch draws its fighter's launch energy over
+  `CATAPULT_EFFICIENCY` in charge from the bay's piece of hull, and a fighter waits until there is enough. More
+  slots than fit beside the runway is a blueprint problem. A smaller fighter takes a whole slot, and a bigger one
+  that fits the bay takes as many as it covers. Its three walls are each a tenth of its smaller side thick
+  (`BAY_WALL_SHARE`), drawn and met alike: a hull meets only the walls, so a fighter can fly in between them. Its slots and
+  runway are empty room, a fighter's box for each slot and past the first the runway as wide as the fighter's
+  narrower side, each as high as the fighter, and weigh nothing; its catapult's rail runs the whole runway, as
+  wide as that and `CATAPULT_RAIL_DEPTH` deep in the floor, at `CATAPULT_DENSITY`; the rest is workshop, at
+  `BAY_WORKSHOP_MASS_PER_VOLUME` (`BayVolumes`).
+  **What its slots, runway and rail leave of its interior is its workshop**: it mends and builds at `BAY_WORK_PER_VOLUME`
+  of the workshop's volume, so a bay trades holding many against building fast, and pumps `BAY_PUMP_PER_METRE` for every metre of
   its door. It sets out with up to as many as it holds stowed (`docked`, a count), and builds the fighters it
   keeps (`keep`). The editor draws the door as a gap in its walls with an arrow out through it, and sets the
-  fighter, how many set out and how many it keeps. Evolution adds one at 0.5, since it pays only in a fleet with fighters,
-  nudges both counts, and in a fleet points it at another fighter, a copy of its own or a new bare core.
+  fighter, how many set out, how many it keeps, its slots and its catapult, and shows how many slots fit, how
+  fast it launches and its workshop's share. Evolution adds one at 0.5, since it pays only in a fleet with
+  fighters, nudges the counts and the catapult, and in a fleet points it at another fighter, a copy of its own or a
+  new bare core.
   **A fighter comes into a bay through its door, and stowed it is not a body**: it picks a bay with a place free
   (above), flies round the hull to a point out in front of the door and stops there, turned to lie the
   way it fits the bay: nose or tail to the door where it fits that way, else across it. One small enough to fit
@@ -1392,9 +1407,9 @@ inside any one file is not contiguous.
   whole build. One whole, or as whole as the carrier can pay to make it, and loaded, leaves once an enemy under control is
   within its `sortieRange` times its reach (4 by default), or at once if it cannot fight, but not one still
   being built, nor one without a core and an engine to fly with: it is
-  spawned inside the bay, nose to the door if it fits that way and across it if not, carrying the damage it
-  still has and without any module it still lacks, and carried out at `SLIPWAY_PUSH`, moving and turning as the
-  bay does until the whole of it is past the door, so the carrier manoeuvring does not knock it about the
+  spawned at the back of the catapult's runway, nose to the door if it fits that way and across it if not,
+  carrying the damage it still has and without any module it still lacks, and carried out by the catapult,
+  the push given back to the carrier, moving and turning as the bay does until the whole of it is past the door, so the carrier manoeuvring does not knock it about the
   bay's walls; one at a time, never while
   a ship under control lies in the bay or over the doorway (wreckage there does not stop it). Like a ship off a slipway, it drifts clear with its engines off while they
   would burn its carrier, unless it falls back against it once out, as a well can pull it, and the bay lets the
