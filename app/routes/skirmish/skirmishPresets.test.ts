@@ -60,7 +60,7 @@ test("a preset's starting modules build its enemy, each with what it needs", () 
     }
 });
 
-test("the torpedo boat preset starts with its modules, and a generator for the pad, and nothing else", () => {
+test("the torpedo boat preset starts with its modules, and a pad and generator for the bay, and nothing else", () => {
     const preset = ENEMY_PRESETS.find((p) => p.name === "Torpedo boat")!;
-    expect([...preset.tech!].sort()).toEqual(["core", "engine", "generator", "hold", "pad", "structure", "tank"]);
+    expect([...preset.tech!].sort()).toEqual(["core", "engine", "fighterBay", "generator", "hold", "pad", "structure", "tank"]);
 });
