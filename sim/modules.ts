@@ -1162,6 +1162,14 @@ export const SLIPWAY_CLEAR_TIME = 30;
  */
 export const BAY_MASS_PER_VOLUME = 30;
 
+/** How thick each of a fighter bay's three walls is, as a share of its smaller side: as drawn, and as met. */
+export const BAY_WALL_SHARE = 0.1;
+
+/** How thick each of fighter bay `spec`'s walls is, metres (`BAY_WALL_SHARE`). */
+export function bayWall(spec: ModuleSpec): number {
+    return min(spec.length, spec.width) * BAY_WALL_SHARE;
+}
+
 /** What a fighter bay pumps per metre of its door, kg/s, into the fighter it is filling. */
 export const BAY_PUMP_PER_METRE = 50;
 

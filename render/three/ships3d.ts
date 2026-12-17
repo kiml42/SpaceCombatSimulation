@@ -980,7 +980,7 @@ export function liftOf(ship: ShipView): number {
     const design = ship.currentStructure;
     if (!design.fighter) return 0;
     const landed = DECK_TOP + halfDepthOf(design);
-    const up = (fighterHeight(ship.riding) - LANDED_SHADOW_M) / (FIGHTER_SHADOW_M - LANDED_SHADOW_M);
+    const up = (fighterHeight(ship.riding, ship.inBay) - LANDED_SHADOW_M) / (FIGHTER_SHADOW_M - LANDED_SHADOW_M);
     return landed + Math.max(0, Math.min(1, up)) * (FIGHTER_HEIGHT - landed);
 }
 

@@ -51,9 +51,9 @@ export const FIGHTER_SHADOW_M = 2;
 /** How far the shadow falls of a fighter moored to a rock, metres: just off it, as it sits on the surface. */
 export const LANDED_SHADOW_M = 0.3;
 
-/** How high a fighter's shadow is cast from: moored, or flying. */
-export function fighterHeight(riding: boolean | undefined): number {
-    return riding === true ? LANDED_SHADOW_M : FIGHTER_SHADOW_M;
+/** How high a fighter's shadow is cast from: moored or under a fighter bay's roof (`inBay`), or flying. */
+export function fighterHeight(riding: boolean | undefined, inBay?: boolean): number {
+    return riding === true || inBay === true ? LANDED_SHADOW_M : FIGHTER_SHADOW_M;
 }
 
 /**

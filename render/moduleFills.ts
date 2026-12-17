@@ -1,4 +1,5 @@
 import {
+    bayWall,
     engineGeometry,
     hullMountGeometry,
     isHullMount,
@@ -206,8 +207,7 @@ function norm(angle: number): number {
 const SLIPWAY_RAIL_SHARE = 0.12;
 const SLIPWAY_FEED_SHARE = 0.25;
 
-/** How thick a fighter bay's walls are drawn, as a share of its smaller side, and how big the arrow out of its door. */
-const BAY_WALL_SHARE = 0.1;
+/** How big the arrow out of a fighter bay's door is, as a share of its smaller side. */
 const BAY_ARROW_SHARE = 0.25;
 
 /** How much of a port's length its collar is drawn as. */
@@ -385,7 +385,7 @@ export function moduleFills(
     } else if (spec.kind === "fighterBay") {
         // A deck walled in on three sides, open at the door it faces out of, with
         // an arrow on the deck pointing out through it.
-        const wall = Math.min(spec.length, spec.width) * BAY_WALL_SHARE;
+        const wall = bayWall(spec);
         box(-l, -w, l, w, deck);
         box(-l, -w, -l + wall, w);
         box(-l, -w, l, -w + wall);

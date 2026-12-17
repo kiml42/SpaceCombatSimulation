@@ -662,7 +662,7 @@ export function moduleReadout(
         add({ name: "Pump", value: `${n(stats.pumpRate, 0)} kg/s`, title: across });
     }
     if (spec.kind === "fighterBay" && builds !== null) {
-        add({ name: "Holds", value: `${bayHolds(builds, spec)}`, title: `Of ${builds.name}, nose to the door` });
+        add({ name: "Holds", value: `${bayHolds(builds, spec)}`, title: `Of ${builds.name}, inside its walls` });
         add({
             name: "Builds one in",
             under: "keep",

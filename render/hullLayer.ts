@@ -231,7 +231,7 @@ export class HullLayer {
                 const outline = outlineFor(m.spec, mounts);
                 if (isFighterModule(design, i)) {
                     // A fighter of its own is flying, unless parked on a pad; one that is part of its carrier is on one.
-                    const height = design.fighter ? fighterHeight(ship.riding) : LANDED_SHADOW_M;
+                    const height = design.fighter ? fighterHeight(ship.riding, ship.inBay) : LANDED_SHADOW_M;
                     place(this.fighterShadows.next(outline), x + awayX * height, y + awayY * height, angle);
                     continue;
                 }
@@ -312,7 +312,7 @@ export class HullLayer {
                 if (holes.thick !== null) place(this.thickHoles.next(holes.thick), dx, dy, ship.angle);
             }
             // A fighter's, hull mounts' as well, as high as the fighter, as the rest of its shadow is.
-            const height = design.fighter ? fighterHeight(ship.riding) : LANDED_SHADOW_M;
+            const height = design.fighter ? fighterHeight(ship.riding, ship.inBay) : LANDED_SHADOW_M;
             const fx = awayX * height - camera.x;
             const fy = awayY * height - camera.y;
             for (let t = 0; t < design.turrets.length; t++) {
