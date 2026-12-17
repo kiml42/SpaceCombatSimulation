@@ -2303,11 +2303,25 @@ export function bayHoldsBox(box: Footprint, bay: ModuleSpec): number {
 }
 
 /**
- * How hard a fighter bay's catapult pushes a fighter out, m/s²: over half a
- * fighter's length, the shortest it reaches, that is about the 2 m/s a
- * slipway lets a ship go at (`SLIPWAY_PUSH`).
+ * How hard a fighter bay's catapult pushes, per square metre of it under a
+ * fighter, N/m²: the slot at the runway's back, as wide as the fighter's
+ * narrower side and as long as it lies. A light fighter leaves faster than a
+ * heavy one off the same catapult.
  */
-export const CATAPULT_ACCELERATION = 2 / 3;
+export const CATAPULT_PRESSURE = 8000;
+
+/** What share of the charge a catapult draws ends up in the fighter it launches. */
+export const CATAPULT_EFFICIENCY = 0.5;
+
+/** How fast a catapult pushing with `force`, N, over `stroke`, m, launches a ship of `mass`, kg, m/s. */
+export function catapultSpeed(force: number, stroke: number, mass: number): number {
+    return mass > 0 ? sqrt((2 * force * max(0, stroke)) / mass) : 0;
+}
+
+/** The charge a catapult draws to launch a ship of `mass`, kg, at `speed`, m/s, J. */
+export function catapultCharge(mass: number, speed: number): number {
+    return (0.5 * mass * speed * speed) / CATAPULT_EFFICIENCY;
+}
 
 /**
  * How a fighter bay is laid out for the fighter it was built round: a slot
@@ -2336,8 +2350,10 @@ export interface BayLayout {
      * as high as the fighter; the rail along the whole runway.
      */
     readonly volumes: BayVolumes;
-    /** How fast its catapult launches, relative to it, m/s: pushed from the runway's back until the fighter's middle is at the door. */
-    readonly launchSpeed: number;
+    /** How hard its catapult pushes, N (`CATAPULT_PRESSURE`). */
+    readonly force: number;
+    /** How far it pushes its fighter, m: from the runway's back until the fighter's middle is at the door. */
+    readonly stroke: number;
 }
 
 /** How tall a ship is, metres: its thickest module. */
@@ -2386,7 +2402,8 @@ export function bayLayout(box: Footprint, bay: ModuleSpec, height = 0): BayLayou
             empty: (slots * long * wide + narrow * (runway - long)) * height,
             rail: narrow * CATAPULT_RAIL_DEPTH * runway,
         },
-        launchSpeed: sqrt(2 * CATAPULT_ACCELERATION * (runway - long / 2)),
+        force: CATAPULT_PRESSURE * narrow * long,
+        stroke: runway - long / 2,
     };
 }
 

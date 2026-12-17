@@ -5,7 +5,9 @@ import {
     bayLayout,
     bayNoseOut,
     baySlotsFor,
-    CATAPULT_ACCELERATION,
+    CATAPULT_PRESSURE,
+    catapultCharge,
+    catapultSpeed,
     footprintOf,
     subDesign,
     type BayLayout,
@@ -611,7 +613,7 @@ export function tendBays(ships: Ships, world: World): void {
 
 /**
  * Carry each fighter a bay is letting out through its door: moving as the bay
- * does where it is, its catapult speeding it out at `CATAPULT_ACCELERATION` to
+ * does where it is, its catapult speeding it out (`ships.leavingPush`) to
  * its launch speed (`ships.leavingSpeed`), the push given back to the carrier,
  * and turning as the carrier turns, until the whole of it is past the door.
  * Its engines are off while it drifts clear, so without this a carrier
@@ -652,7 +654,7 @@ function carryOut(ships: Ships, bodies: Bodies, dt: number): void {
         const vx = bodies.vx[cb]! - spin * ry;
         const vy = bodies.vy[cb]! + spin * rx;
         const was = max(0, (bodies.vx[b]! - vx) * ux + (bodies.vy[b]! - vy) * uy);
-        const now = min(ships.leavingSpeed[f]!, was + CATAPULT_ACCELERATION * dt);
+        const now = min(ships.leavingSpeed[f]!, was + ships.leavingPush[f]! * dt);
         bodies.vx[b] = vx + ux * now;
         bodies.vy[b] = vy + uy * now;
         bodies.angularVel[b] = spin;
@@ -878,7 +880,8 @@ function wantsOut(ships: Ships, bodies: Bodies, c: number, cb: number, record: S
 /**
  * Let `record` out of bay `m` of carrier `c`, launch index `l`: spawned at the
  * back of its catapult's runway, nose to the door if it fits that way, and
- * carried out (`carryOut`), as whole as it is, its damage
+ * carried out (`carryOut`), as whole as it is, once the bay's piece of hull
+ * can pay its catapult's charge (`catapultCharge`), its damage
  * and missing fittings carried, and holding what it held stowed. One lacking
  * modules comes out without them, built towards its whole design. Not while a
  * ship under control, with engines to move off with, is where it would be;
@@ -903,6 +906,12 @@ function launch(ships: Ships, world: World, c: number, cb: number, m: number, l:
     const long = noseOut ? box.maxX - box.minX : box.maxY - box.minY;
     const runway = min(inside.halfDepth * 2 - BAY_CLEARANCE, max(long, layout?.runway ?? long));
     const along = max(-inside.halfDepth + long / 2, inside.halfDepth - runway + long / 2);
+    // Pushed from the runway's back until its middle is at the door, paid for from the bay's piece of hull.
+    const kg = stowedMass(record);
+    const force = layout?.force ?? CATAPULT_PRESSURE * long * (noseOut ? box.maxY - box.minY : box.maxX - box.minX);
+    const speed = catapultSpeed(force, runway - long / 2, kg);
+    const charge = catapultCharge(kg, speed);
+    if (min(shipSupply.allowed(ships, Resource.Charge, cb, m, Claim.Pads, charge), ships.power.pieceHeld(cb, m)) < charge) return false;
     const bx = (box.minX + box.maxX) / 2;
     const by = (box.minY + box.maxY) / 2;
     const c0 = cos(angle);
@@ -914,6 +923,7 @@ function launch(ships: Ships, world: World, c: number, cb: number, m: number, l:
     const oy = out.centreOfMassY - design.centreOfMassY - by;
     const x = inside.x + ux * along + (ox * c0 - oy * s0);
     const y = inside.y + uy * along + (ox * s0 + oy * c0);
+    shipSupply.took(ships, Resource.Charge, cb, m, Claim.Pads, ships.power.drain(cb, m, charge));
     const stowed = ships.stowed[c]!;
     stowed.splice(stowed.indexOf(record), 1);
     shipBreakup.settleMass(ships, bodies, cb);
@@ -966,8 +976,8 @@ function launch(ships: Ships, world: World, c: number, cb: number, m: number, l:
     ships.clearing[f] = c;
     ships.clearingSince[f] = world.tick;
     ships.leavingBay[f] = m;
-    // Pushed from the runway's back until its middle is at the door.
-    ships.leavingSpeed[f] = sqrt(2 * CATAPULT_ACCELERATION * max(0, runway - long / 2));
+    ships.leavingSpeed[f] = speed;
+    ships.leavingPush[f] = kg > 0 ? force / kg : 0;
     ships.landedReach[f] = shipSupply.fightReach(ships, f);
     ships.bayOrigin[f] = record.origin;
     ships.bayOriginBay[f] = record.originBay;

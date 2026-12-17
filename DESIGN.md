@@ -1424,8 +1424,11 @@ inside any one file is not contiguous.
   across it if not, with `BAY_CLEARANCE` to spare so one that fits can be flown in; one that fits neither way is
   a blueprint problem. **Its catapult** takes the lane it launches from, from the door in (`catapult`, a share
   of the way from one fighter's length to the whole depth): its first slot lies at the runway's back, and the
-  catapult pushes a fighter at `CATAPULT_ACCELERATION` until its middle is at the door, so the shortest gives
-  about the 2 m/s push a slipway does and a longer one launches faster, as the square root of its length. More
+  catapult pushes a fighter until its middle is at the door, with a force of `CATAPULT_PRESSURE` over the slot at
+  its back (as wide as the fighter's narrower side and as long as it lies), so a longer catapult launches faster,
+  as the square root of its length, and a lighter fighter faster than a heavy one: about 10 m/s for a Raider off
+  one the whole bay long, and 16 m/s for a KKV. Each launch draws its fighter's launch energy over
+  `CATAPULT_EFFICIENCY` in charge from the bay's piece of hull, and a fighter waits until there is enough. More
   slots than fit beside the runway is a blueprint problem. A smaller fighter takes a whole slot, and a bigger one
   that fits the bay takes as many as it covers. Its three walls are each a tenth of its smaller side thick
   (`BAY_WALL_SHARE`), drawn and met alike: a hull meets only the walls, so a fighter can fly in between them. Its slots and

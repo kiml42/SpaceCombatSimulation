@@ -947,6 +947,8 @@ export class Ships {
     readonly leavingBay: number[] = [];
     /** How fast its bay's catapult launches a ship it is carrying out (`leavingBay`), relative to the bay, m/s. */
     readonly leavingSpeed: number[] = [];
+    /** How hard its bay's catapult speeds it, m/s²: the catapult's force over its mass. */
+    readonly leavingPush: number[] = [];
     /** Each carrier's fighters by the pad that keeps them (`ShipDesign.builds`); null for a ship whose pads build none. */
     readonly broods: (Brood | null)[] = [];
     /** Whether each fighter is being built on its pad, from its core laid down until it is whole. */
@@ -1854,6 +1856,7 @@ export class Ships {
         this.bayOriginBay.push(-1);
         this.leavingBay.push(-1);
         this.leavingSpeed.push(0);
+        this.leavingPush.push(0);
         this.dockSeenVx.push(0);
         this.dockSeenVy.push(0);
         this.dockSeenAt.push(-Infinity);

@@ -56,6 +56,8 @@ import {
     BAY_WORK_PER_VOLUME,
     bayLayoutFor,
     bayWorkshop,
+    catapultCharge,
+    catapultSpeed,
     ROBOT_REPAIR_RATE,
     type Bill,
     type EngineLayout,
@@ -677,11 +679,18 @@ export function moduleReadout(
     const workshop = bay === null ? 0 : bayWorkshop(stats.interior, bay.volumes);
     if (bay !== null && builds !== null) {
         add({ name: "Holds", under: "slots", value: `${bay.slots} of ${bay.most}`, title: `Of ${builds.name}, beside its catapult` });
+        const speed = catapultSpeed(bay.force, bay.stroke, builds.launchMass);
         add({
             name: "Launches at",
             under: "catapult",
-            value: `${n(bay.launchSpeed, 1)} m/s`,
-            title: `Its catapult reaches ${n(bay.runway, 1)} m in from the door`,
+            value: `${n(speed, 1)} m/s`,
+            title: `Its catapult reaches ${n(bay.runway, 1)} m in from the door, and pushes with ${n(bay.force / 1000, 1)} kN`,
+        });
+        add({
+            name: "Charge a launch",
+            under: "catapult",
+            value: `${n(catapultCharge(builds.launchMass, speed) / 1e6, 2)} MJ`,
+            title: "Drawn from this ship's charge as each fighter leaves; short of it, the fighter waits",
         });
         add({
             name: "Workshop",

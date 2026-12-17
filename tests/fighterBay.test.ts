@@ -7,7 +7,10 @@ import {
     bayHolds,
     bayLayout,
     baySlotsFor,
-    CATAPULT_ACCELERATION,
+    CATAPULT_PRESSURE,
+    catapultSpeed,
+    catapultCharge,
+    CATAPULT_EFFICIENCY,
     CATAPULT_DENSITY,
     CATAPULT_RAIL_DEPTH,
     BAY_WORKSHOP_MASS_PER_VOLUME,
@@ -166,10 +169,21 @@ describe("a fighter bay", () => {
         const long = compileBlueprint(carrier({ catapult: 1 })).bays![0]!.layout;
         // The shortest pushes over half a fighter's length.
         expect(short.runway).toBeCloseTo(short.long, 9);
-        expect(short.launchSpeed).toBeCloseTo(Math.sqrt(CATAPULT_ACCELERATION * short.long), 9);
+        expect(short.stroke).toBeCloseTo(short.long / 2, 9);
         expect(long.runway).toBeCloseTo(bayInside(compileBlueprint(carrier()).modules[BAY]!.spec).depth - BAY_CLEARANCE, 9);
-        expect(long.launchSpeed).toBeGreaterThan(short.launchSpeed);
+        expect(long.stroke).toBeGreaterThan(short.stroke);
         expect(long.most).toBeLessThan(short.most);
+    });
+
+    it("pushes with a force by the catapult's area, so a lighter fighter leaves faster, for the charge it is given", () => {
+        const layout = compileBlueprint(carrier({ catapult: 1 })).bays![0]!.layout;
+        expect(layout.force).toBeCloseTo(CATAPULT_PRESSURE * layout.long * Math.min(layout.long, layout.wide), 6);
+        const heavy = catapultSpeed(layout.force, layout.stroke, 4000);
+        const light = catapultSpeed(layout.force, layout.stroke, 1000);
+        expect(light).toBeCloseTo(2 * heavy, 9);
+        expect(catapultCharge(4000, heavy)).toBeCloseTo((0.5 * 4000 * heavy * heavy) / CATAPULT_EFFICIENCY, 6);
+        // The same work either way: force by stroke, over the efficiency.
+        expect(catapultCharge(1000, light)).toBeCloseTo(catapultCharge(4000, heavy), 6);
     });
 
     it("takes a slot for a smaller fighter, and as many as a bigger one covers", () => {
