@@ -97,18 +97,18 @@ exports[`Rock Landing > Raider, no main [2, 4] 1`] = `
 
 exports[`Rock Landing > Raider, no main [2, 4], into a bay 1`] = `
 {
-  "bumps": 18,
+  "bumps": 19,
   "crashes": 0,
-  "crippledCrashes": 17,
+  "crippledCrashes": 16,
   "landed": {
     "0": "stopped at 60.43 s",
-    "1": "stopped at 54.80 s",
+    "1": "stopped at 48.80 s",
     "2": "stopped at 56.92 s",
-    "3": "stopped at 59.02 s",
-    "4": "stopped at 65.07 s",
+    "3": "stopped at 58.08 s",
+    "4": "stopped at 64.63 s",
     "5": "stopped at 56.32 s",
-    "6": "stopped at 68.22 s",
-    "7": "stopped at 81.38 s",
+    "6": "stopped at 68.50 s",
+    "7": "stopped at 89.57 s",
   },
   "rams": 0,
 }
@@ -140,9 +140,9 @@ exports[`Rock Landing > Raider, no main [4], into a bay 1`] = `
   "crippledCrashes": 3,
   "landed": {
     "0": "78.40 s",
-    "1": "123.77 s",
+    "1": "123.63 s",
     "2": "76.98 s",
-    "3": "116.42 s",
+    "3": "116.40 s",
     "4": "78.35 s",
     "5": "100.85 s",
     "6": "78.77 s",
@@ -173,15 +173,15 @@ exports[`Rock Landing > Raider, one turn far weaker [1, 8] 1`] = `
 
 exports[`Rock Landing > Raider, one turn far weaker [1, 8], into a bay 1`] = `
 {
-  "bumps": 12,
-  "crashes": 6,
-  "crippledCrashes": 16,
+  "bumps": 13,
+  "crashes": 7,
+  "crippledCrashes": 13,
   "landed": {
     "0": "not by 150 s",
     "1": "not by 150 s",
-    "2": "not by 150 s",
+    "2": "stopped at 118.35 s",
     "3": "not by 150 s",
-    "4": "stopped at 94.40 s",
+    "4": "stopped at 92.83 s",
     "5": "not by 150 s",
     "6": "not by 150 s",
     "7": "not by 150 s",
@@ -218,7 +218,7 @@ exports[`Rock Landing > Raider, one turn far weaker [3, 7], into a bay 1`] = `
     "0": "63.82 s",
     "1": "56.98 s",
     "2": "63.25 s",
-    "3": "stopped at 78.10 s",
+    "3": "stopped at 78.18 s",
     "4": "63.87 s",
     "5": "not by 150 s",
     "6": "68.38 s",
@@ -330,7 +330,7 @@ exports[`Rock Landing > Raider, undamaged, into a bay 1`] = `
   "crippledCrashes": 8,
   "landed": {
     "0": "48.98 s",
-    "1": "stopped at 89.85 s",
+    "1": "stopped at 96.63 s",
     "2": "36.07 s",
     "3": "not by 150 s",
     "4": "55.67 s",

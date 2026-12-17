@@ -1,4 +1,14 @@
-import { compileBlueprint, math, SHATTER, type Blueprint, type ShipDesign, type Ships, type World } from "../sim/index.js";
+import {
+    baySlots,
+    compileBlueprint,
+    math,
+    SHATTER,
+    type Blueprint,
+    type ModuleSpec,
+    type ShipDesign,
+    type Ships,
+    type World,
+} from "../sim/index.js";
 import { type Battle } from "./types.js";
 import { makeBattle } from "./battle.js";
 import { BEAM_CARRIER, DINKY, REPLICATOR } from "./blueprints.js";
@@ -34,10 +44,15 @@ const RAIDER = REPLICATOR.hangar!["Dinky Raider"]!;
 const RAIDER_PAD = padCarrier(8.674634452, 7);
 const DINKY_BEAM = BEAM_CARRIER.hangar!["Dinky Beam"]!;
 
-/** `carrier` setting out with nothing on its pads or in its bays and building nothing for them, so every one is free to land on. */
+/** `carrier` setting out with nothing on its pads or in its bays and building nothing for them, so every one is free to land on, its bays keeping their slots. */
 export function emptyPads(carrier: Blueprint): Blueprint {
     return editModules(carrier, (m) =>
-        m.kind === "pad" ? { ...m, docked: false, keep: 0 } : m.kind === "fighterBay" ? { ...m, docked: 0, keep: 0 } : m,
+        m.kind === "pad"
+            ? { ...m, docked: false, keep: 0 }
+            : // Its slots kept, which would otherwise shrink to fit what it keeps.
+              m.kind === "fighterBay"
+              ? { ...m, docked: 0, keep: 0, slots: baySlots(m as unknown as ModuleSpec) }
+              : m,
     );
 }
 
