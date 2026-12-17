@@ -44,6 +44,7 @@ import {
     attackBearingAt,
     drawOverlay,
     envelopeBearingAt,
+    envelopeSnapAt,
     envelopeReachAt,
     overAttack,
     overEnvelope,
@@ -868,7 +869,9 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     /** Pin the opened rosette's bearing to a point on it; its centre, or off it, leaves the pin where it was. */
     const pin = (x: number, y: number): void => {
         if (opened === "thrust") {
-            const bearing = envelopeBearingAt(widthCss(), roomCss(), x, y, true);
+            const curve = envelope();
+            const bearing =
+                curve === null ? envelopeBearingAt(widthCss(), roomCss(), x, y, true) : envelopeSnapAt(curve, widthCss(), roomCss(), x, y);
             if (bearing === null) return;
             thrustBearing = bearing;
             thrustReach = envelopeReachAt(widthCss(), roomCss(), x, y, true);
@@ -1124,8 +1127,10 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             const width = widthCss();
             const room = roomCss();
             // Grown while pointed at, and so kept until the pointer leaves it at the larger size.
-            const expanded = envelope() !== null && overEnvelope(width, room, x, y, thrustExpanded);
-            const bearing = expanded ? envelopeBearingAt(width, room, x, y, true) : null;
+            const curve = envelope();
+            const expanded = curve !== null && overEnvelope(width, room, x, y, thrustExpanded);
+            // Snapped to a thin spike of the holding curve the pointer is beside.
+            const bearing = expanded ? envelopeSnapAt(curve, width, room, x, y) : null;
             const reach = expanded ? envelopeReachAt(width, room, x, y, true) : 1;
             if (bearing !== thrustBearing || expanded !== thrustExpanded || reach !== thrustReach) {
                 thrustBearing = bearing;
