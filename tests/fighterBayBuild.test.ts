@@ -64,6 +64,21 @@ describe("a fighter bay", () => {
         expect(stowed(run)).toBe(0);
     });
 
+    it("lets each drift clear with its engines off while they would burn the carrier, and the next out only after", () => {
+        const run = scene(2, 0);
+        runUntil(run, () => flying(run) === 1, 30);
+        let first = run.c + 1;
+        while (run.ships.alive[first] !== 1 || run.ships.home[first] !== run.c) first++;
+        expect(run.ships.clearing[first]).toBe(run.c);
+        // The next waits while the first is still drifting clear.
+        while (run.ships.clearing[first] === run.c) {
+            expect(flying(run)).toBe(1);
+            run.step();
+        }
+        runUntil(run, () => flying(run) === 2, 30);
+        expect(flying(run)).toBe(2);
+    });
+
     it("is counted in the budget with what it sets out with", () => {
         const dinky = compileBlueprint(DINKY);
         expect(budgetMass(carrierOf(2, 0)) - budgetMass(carrierOf(0, 0))).toBeCloseTo(2 * dinky.launchMass, 6);
@@ -81,6 +96,22 @@ describe("a fighter bay", () => {
         expect(fielded(run.ships, run.c, BAY)).toBe(2);
         expect(stowed(run)).toBe(2);
         expect(run.ships.stowed[run.c]!.every((r) => r.work === 0)).toBe(true);
+    });
+
+    it("keeps one it is building that runs out of metal until it is built, however much there is to fight", () => {
+        const run = scene(0, 1);
+        run.step();
+        // Half built, then no more metal.
+        const owed = run.ships.stowed[run.c]![0]!.work;
+        runUntil(run, () => run.ships.stowed[run.c]![0]!.work < owed / 2, 600);
+        const cb = run.world.bodies.indexOf(run.ships.body(run.c));
+        const carrier = run.ships.currentStructure(run.c);
+        for (let m = 0; m < carrier.modules.length; m++) run.ships.metal.setHeld(cb, m, 0);
+        runUntil(run, () => run.ships.stowed[run.c]![0]?.stalled === true, 30);
+        expect(run.ships.stowed[run.c]![0]!.stalled).toBe(true);
+        runUntil(run, () => flying(run) > 0, 30);
+        expect(flying(run)).toBe(0);
+        expect(stowed(run)).toBe(1);
     });
 
     it("shows how many it holds and has stowed", () => {
