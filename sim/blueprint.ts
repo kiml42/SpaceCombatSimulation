@@ -39,6 +39,7 @@ import {
     type ModuleStats,
     CORE_SHARE_KEYS,
     shotMetal,
+    bayWall,
 } from "./modules.js";
 import {
     DEFAULT_DOCTRINE,
@@ -2257,16 +2258,44 @@ export function padHolds(fighter: ShipDesign, pad: ModuleSpec): boolean {
 }
 
 /**
- * How many of a fighter a fighter bay holds: lying along the bay, nose to its
- * door, in as many lanes as fit across the door and rows as fit down its
- * depth. None for one wider than the door or longer than the bay.
+ * Room a fighter bay leaves round what it holds, along each way, metres: so a
+ * fighter that fits by its numbers can also be flown in.
  */
-export function bayHolds(fighter: ShipDesign, bay: ModuleSpec): number {
-    const box = footprintOf(fighter);
+export const BAY_CLEARANCE = 0.25;
+
+/** How deep a fighter bay is inside its back wall, and how wide inside its side walls. */
+export function bayInside(bay: ModuleSpec): { depth: number; across: number } {
+    const wall = bayWall(bay);
+    return { depth: bay.length - wall, across: bay.width - 2 * wall };
+}
+
+/** How many of a fighter `long` by `wide` fit in rows `depth` deep and lanes `across` wide, with `BAY_CLEARANCE` to spare. */
+function bayRows(long: number, wide: number, depth: number, across: number): number {
+    if (!(long > 0) || !(wide > 0)) return 0;
+    return max(0, floor((across - BAY_CLEARANCE) / wide + 1e-9)) * max(0, floor((depth - BAY_CLEARANCE) / long + 1e-9));
+}
+
+/** Whether a ship of footprint `box` lies in fighter bay `bay` nose to its door: it fits that way. Otherwise it lies across it. */
+export function bayNoseOut(box: Footprint, bay: ModuleSpec): boolean {
+    const inside = bayInside(bay);
+    return bayRows(box.maxX - box.minX, box.maxY - box.minY, inside.depth, inside.across) > 0;
+}
+
+/**
+ * How many ships of footprint `box` fighter bay `bay` holds, inside its walls:
+ * in lanes across the door and rows down its depth, lying nose to the door or
+ * across it, whichever holds more.
+ */
+export function bayHoldsBox(box: Footprint, bay: ModuleSpec): number {
     const long = box.maxX - box.minX;
     const wide = box.maxY - box.minY;
-    if (!(long > 0) || !(wide > 0)) return 0;
-    return floor(bay.width / wide + 1e-9) * floor(bay.length / long + 1e-9);
+    const inside = bayInside(bay);
+    return max(bayRows(long, wide, inside.depth, inside.across), bayRows(wide, long, inside.depth, inside.across));
+}
+
+/** How many of a fighter a fighter bay holds (`bayHoldsBox`). */
+export function bayHolds(fighter: ShipDesign, bay: ModuleSpec): number {
+    return bayHoldsBox(footprintOf(fighter), bay);
 }
 
 /**
@@ -2316,9 +2345,10 @@ function bayFighter(crafts: Crafts, spec: ModuleSpec, layout: readonly ModuleSpe
     const holds = bayHolds(design, spec);
     if (holds < 1) {
         const box = footprintOf(design);
+        const inside = bayInside(spec);
         return (
             `${name} (${(box.maxX - box.minX).toFixed(1)} × ${(box.maxY - box.minY).toFixed(1)} m) does not fit ` +
-            `this bay (${spec.length.toFixed(1)} m deep, its door ${spec.width.toFixed(1)} m wide)`
+            `this bay (${inside.depth.toFixed(1)} m deep and ${inside.across.toFixed(1)} m wide inside its walls)`
         );
     }
     if (bayDocked(spec) > holds) return `${bayDocked(spec)} set out stowed, but this bay holds ${holds} ${name}`;

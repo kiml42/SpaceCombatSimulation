@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+    BAY_CLEARANCE,
+    BAY_WALL_SHARE,
+    bayInside,
+    bayNoseOut,
     bayHolds,
     blueprintProblems,
     compileBlueprint,
@@ -64,14 +68,36 @@ describe("a fighter bay", () => {
         expect(box.x - box.length / 2).toBeCloseTo(-10, 9);
     });
 
-    it("holds as many as fit in lanes across its door and rows down its depth", () => {
+    /** A bay whose inside is `depth` deep and `across` wide. */
+    function bayInsideOf(depth: number, across: number): ModuleSpec {
+        let wall = 0;
+        for (let k = 0; k < 50; k++) wall = Math.min(depth + wall, across + 2 * wall) * BAY_WALL_SHARE;
+        return { kind: "fighterBay", x: 0, y: 0, angle: 0, length: depth + wall, width: across + 2 * wall };
+    }
+
+    it("holds as many as fit inside its walls in lanes across its door and rows down its depth", () => {
         const dinky = compileBlueprint(DINKY);
         const box = footprintOf(dinky);
         const long = box.maxX - box.minX;
         const wide = box.maxY - box.minY;
-        const spec: ModuleSpec = { kind: "fighterBay", x: 0, y: 0, length: long * 3.5, width: wide * 2.5 };
+        const spec = bayInsideOf(long * 3 + 2 * BAY_CLEARANCE, wide * 2 + 2 * BAY_CLEARANCE);
+        expect(bayInside(spec).depth).toBeCloseTo(long * 3 + 2 * BAY_CLEARANCE, 9);
         expect(bayHolds(dinky, spec)).toBe(6);
-        expect(bayHolds(dinky, { ...spec, width: wide * 0.9 })).toBe(0);
+        expect(bayNoseOut(box, spec)).toBe(true);
+        // Nothing left to spare: too tight to fly in.
+        expect(bayHolds(dinky, bayInsideOf(long * 3 + 2 * BAY_CLEARANCE, wide * 2))).toBe(3);
+    });
+
+    it("holds them across it where it is too shallow for them nose to the door", () => {
+        const dinky = compileBlueprint(DINKY);
+        const box = footprintOf(dinky);
+        const long = box.maxX - box.minX;
+        const wide = box.maxY - box.minY;
+        const spec = bayInsideOf(wide * 2 + 2 * BAY_CLEARANCE, long + 2 * BAY_CLEARANCE);
+        expect(long).toBeGreaterThan(bayInside(spec).depth);
+        expect(bayHolds(dinky, spec)).toBe(2);
+        expect(bayNoseOut(box, spec)).toBe(false);
+        expect(bayHolds(dinky, bayInsideOf(wide * 0.9, wide * 0.9))).toBe(0);
     });
 
     it("compiles with what it holds, sets out with and keeps", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compileBlueprint, type Blueprint, type ShipDesign } from "../sim/index.js";
+import { bayInside, compileBlueprint, footprintOf, type Blueprint, type ShipDesign } from "../sim/index.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { DINKY } from "../scenarios/blueprints.js";
 import { stowedMass, tendBays } from "../sim/shipBay.js";
@@ -10,15 +10,15 @@ import { ANY_RANGE, QUARRY } from "./fixtures/quarry.js";
 const BAY = 3;
 const TANK = 1;
 
-/** A core, a big tank and hold, and a bay facing forward on its bow with room for Dinkies. */
-function carrierOf(): ShipDesign {
+/** A core, a big tank and hold, and a bay facing forward on its bow with room for Dinkies, `bay` deep and `door` wide. */
+function carrierOf(bay = 14, door = 6): ShipDesign {
     const blueprint: Blueprint = {
         name: "Carrier",
         modules: [
             { kind: "core", x: 0, y: 0, length: 6, width: 6 },
             { kind: "tank", x: -13, y: 0, length: 20, width: 10 },
             { kind: "hold", x: -13, y: 8, length: 20, width: 6 },
-            { kind: "fighterBay", x: 3 + 7, y: 0, angle: 0, length: 14, width: 6 },
+            { kind: "fighterBay", x: 3 + bay / 2, y: 0, angle: 0, length: bay, width: door },
         ],
     };
     const design = compileBlueprint(blueprint);
@@ -41,11 +41,14 @@ interface Setup {
     hurt?: number;
     /** Leave out the far-off quarry, so there is nothing to fight. */
     alone?: boolean;
+    /** The bay's depth and door, where not the default's. */
+    bay?: number;
+    door?: number;
 }
 
 function scene(setup: Setup = {}) {
     return makeBattle({ seed: 3 }, (ships, world) => {
-        const c = ships.spawn(world, { design: carrierOf(), x: 0, y: 0, angle: 0.3 });
+        const c = ships.spawn(world, { design: carrierOf(setup.bay, setup.door), x: 0, y: 0, angle: 0.3 });
         const f = ships.spawn(world, { design: fighterOf(), x: 250, y: -150, angle: 0 });
         const b = world.bodies.indexOf(ships.body(f));
         const design = ships.currentStructure(f);
@@ -63,6 +66,48 @@ const stowed = (run: Run): number => run.ships.stowed[run.c]?.length ?? 0;
 function runUntil(run: Run, done: () => boolean, seconds: number): void {
     for (let s = 0; s < seconds * 60 && !done(); s++) run.step();
 }
+/**
+ * How fighter `f` lies in its carrier's bay: whether the whole of it is inside the
+ * bay's walls, and its heading against the way out of the door.
+ */
+function inBay(run: Run, f: number): { inside: boolean; turned: number } {
+    const bodies = run.world.bodies;
+    const cb = bodies.indexOf(run.ships.body(run.c));
+    const b = bodies.indexOf(run.ships.body(f));
+    const module = run.ships.designs[run.c]!.modules[BAY]!;
+    const room = bayInside(module.spec);
+    const angle = bodies.angle[cb]!;
+    const out = angle + (module.spec.angle ?? 0);
+    const forward = (module.spec.length - room.depth) / 2;
+    const x = bodies.x[cb]! + module.x * Math.cos(angle) - module.y * Math.sin(angle) + Math.cos(out) * forward;
+    const y = bodies.y[cb]! + module.x * Math.sin(angle) + module.y * Math.cos(angle) + Math.sin(out) * forward;
+    const box = footprintOf(run.ships.hullDesign[b]!);
+    let inside = true;
+    for (const [px, py] of [
+        [box.minX, box.minY],
+        [box.minX, box.maxY],
+        [box.maxX, box.minY],
+        [box.maxX, box.maxY],
+    ] as const) {
+        const rx = bodies.x[b]! + px * Math.cos(bodies.angle[b]!) - py * Math.sin(bodies.angle[b]!) - x;
+        const ry = bodies.y[b]! + px * Math.sin(bodies.angle[b]!) + py * Math.cos(bodies.angle[b]!) - y;
+        const along = rx * Math.cos(out) + ry * Math.sin(out);
+        const across = -rx * Math.sin(out) + ry * Math.cos(out);
+        if (Math.abs(along) > room.depth / 2 + 0.05 || Math.abs(across) > room.across / 2 + 0.05) inside = false;
+    }
+    return { inside, turned: Math.atan2(Math.sin(bodies.angle[b]! - out), Math.cos(bodies.angle[b]! - out)) };
+}
+
+/** Run until the fighter is stowed, saying whether it lay wholly inside the bay the step before. */
+function stowing(run: Run, seconds: number): boolean {
+    let inside = false;
+    for (let s = 0; s < seconds * 60 && stowed(run) === 0; s++) {
+        inside = inBay(run, run.f).inside;
+        run.step();
+    }
+    return inside;
+}
+
 /** The fighter of the carrier's that is flying, after the one it set out as. */
 function relaunched(run: Run): number {
     for (let i = run.f + 1; i < run.ships.alive.length; i++) if (run.ships.alive[i] === 1 && run.ships.home[i] === run.c) return i;
@@ -189,5 +234,52 @@ describe("a fighter low on fuel, with a bay to go to", () => {
         tendBays(run.ships, run.world);
         expect(stowed(run)).toBe(0);
         expect(run.ships.discarded - before).toBeGreaterThanOrEqual(kg * 0.999);
+    });
+
+    it("is taken in only once the whole of it is inside the bay's walls", () => {
+        const run = scene({ alone: true });
+        expect(stowing(run, 90)).toBe(true);
+        expect(stowed(run)).toBe(1);
+    });
+
+    it("turns nose or tail to the door to go in where it fits no other way", () => {
+        const box = footprintOf(compileBlueprint(DINKY));
+        // Room across the door for it nose first, not for it turned.
+        const run = scene({ alone: true, door: (box.maxY - box.minY) * 2.5 });
+        let turned = NaN;
+        for (let s = 0; s < 90 * 60 && stowed(run) === 0; s++) {
+            const lies = inBay(run, run.f);
+            if (lies.inside) turned = lies.turned;
+            run.step();
+        }
+        expect(stowed(run)).toBe(1);
+        // Square to the door, one way round or the other.
+        expect(Math.abs(Math.sin(turned))).toBeLessThan(0.05);
+    });
+
+    it("leaves from inside the bay, nose first out of the door", () => {
+        const run = scene();
+        runUntil(run, () => stowed(run) > 0, 90);
+        runUntil(run, () => relaunched(run) >= 0, 60);
+        const f = relaunched(run);
+        expect(f).toBeGreaterThan(-1);
+        const lies = inBay(run, f);
+        expect(lies.inside).toBe(true);
+        expect(lies.turned).toBeCloseTo(0, 6);
+    });
+
+    it("goes in and out across a bay too shallow for it nose first", () => {
+        const box = footprintOf(compileBlueprint(DINKY));
+        // Deep enough for it across, not nose first.
+        const depth = box.maxX - box.minX - 0.2;
+        const run = scene({ bay: depth, door: (box.maxX - box.minX) * 1.6 });
+        expect(stowing(run, 90)).toBe(true);
+        expect(stowed(run)).toBe(1);
+        runUntil(run, () => relaunched(run) >= 0, 60);
+        const f = relaunched(run);
+        expect(f).toBeGreaterThan(-1);
+        const lies = inBay(run, f);
+        expect(lies.inside).toBe(true);
+        expect(Math.abs(lies.turned)).toBeCloseTo(Math.PI / 2, 6);
     });
 });

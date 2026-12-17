@@ -1,9 +1,8 @@
 import type { Bodies } from "./bodies.js";
-import { footprintOf, subDesign, type Footprint, type ShipDesign } from "./blueprint.js";
+import { BAY_CLEARANCE, bayHoldsBox, bayInside, bayNoseOut, footprintOf, subDesign, type Footprint, type ShipDesign } from "./blueprint.js";
 import { DAMAGE_ENERGY_PER_KG, DamageEffect, REPAIR_ENERGY_PER_JOULE, REPAIR_WASTE, repairWork, shedShare } from "./damage.js";
 import { overriddenDoctrine, type DoctrineOverride } from "./doctrine.js";
-import { abs, cos, length, max, min, sin } from "./math.js";
-import { bayHoldsBox } from "./shipDecide.js";
+import { abs, clamp, cos, HALF_PI, length, max, min, normalizeAngle, PI, sin, sqrt } from "./math.js";
 import { BAY_WORK_PER_VOLUME, DOCK_POWER_PER_METRE, fillOf, partPriority, SLIPWAY_PUSH, type ModuleSpec } from "./modules.js";
 import { buildWork } from "./rebuild.js";
 import type { Store } from "./store.js";
@@ -26,25 +25,29 @@ import { WELD_SETTLE } from "./shipWeld.js";
  *
  * **A stowed fighter is not a body.** The bay keeps a record of it (`Stowed`):
  * what it is built to, who it is, what each of its modules holds, and how far
- * each is from whole. Its weight rides in its carrier at the bay. Leaving, it
- * is a ship again, spawned just outside the door, as whole as the bay made it.
+ * each is from whole. Its weight rides in its carrier at the bay. It is taken
+ * in once the whole of it is inside the bay's walls, and leaves from there: a
+ * ship again, as whole as the bay made it.
  */
 
-/** The most a fighter may be moving against its bay's doorway and still be taken in by its field, m/s. */
+/** The most a fighter inside a bay may be moving against it and still be taken in, m/s. */
 export const BAY_SPEED = 2;
 
-/** How far out from the middle of the doorway, or in past it, a fighter in the door's width may be for the bay's field to take it in, in its own radii. */
-const BAY_REACH_RADII = 2;
-
-/** How fast a pilot closes the last stretch to a bay's doorway, m/s: slower than it may be taken in at. */
+/** How fast a pilot flies in through a bay's door, m/s: slower than it may be taken in at. */
 const BAY_ARRIVAL_SPEED = 1.5;
 
-/** How far out in front of the doorway a pilot stops before closing in, in its own radii, and at least, metres. */
+/** How far out in front of the door a pilot stops to line up before flying in, in its own radii, and at least, metres. */
 const BAY_STANDOFF_RADII = 3;
 const BAY_STANDOFF = 10;
 
-/** How far past the door a fighter leaving lies, metres: clear of the bay it leaves. */
-const DOOR_GAP = 0.25;
+/** How near square to the way it lies in the bay a pilot must be to fly in through the door, radians. */
+const BAY_ALIGN = 0.05;
+
+/** The share of the room either side of it a pilot must be within, across a bay's door, to fly in through it. */
+const BAY_ENTRY = 0.75;
+
+/** How far a fighter may stand into a bay's walls, pressed against them, and still be inside it, metres. */
+const BAY_SLOP = 0.02;
 
 /** The share of its doctrine's braking a pilot coming in to a bay plans on: the hull is just past the doorway. */
 const PLACING_BRAKE = 0.5;
@@ -171,76 +174,175 @@ export function bayRoom(ships: Ships, bodies: Bodies, t: number, m: number, box:
     return max(0, bayHoldsBox(box, spec) - stowedIn(ships, t, l));
 }
 
-/** Where the middle of a fighter of footprint `box` lies in bay `m` of body `tb`'s doorway, world frame, and the way out. */
-function doorway(
-    bodies: Bodies,
-    tb: number,
-    design: ShipDesign,
-    m: number,
-    box: Footprint,
-): { x: number; y: number; vx: number; vy: number; angle: number } {
+/** The inside of a fighter bay, in the world: its middle, how that moves, the way out through its door, and half its depth and width. */
+interface Inside {
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    angle: number;
+    halfDepth: number;
+    halfAcross: number;
+}
+
+const INSIDE: Inside = { x: 0, y: 0, vx: 0, vy: 0, angle: 0, halfDepth: 0, halfAcross: 0 };
+
+/** The inside of bay `m` of body `tb`, of hull `design`, into `out`. */
+function insideOf(bodies: Bodies, tb: number, design: ShipDesign, m: number, out: Inside = INSIDE): Inside {
     const place = modulePlace(bodies, tb, design, m);
-    const out = design.modules[m]!.spec.length / 2 + (box.maxX - box.minX) / 2 + DOOR_GAP;
-    const ux = cos(place.angle);
-    const uy = sin(place.angle);
+    const spec = design.modules[m]!.spec;
+    const inside = bayInside(spec);
+    // In front of the back wall.
+    const forward = (spec.length - inside.depth) / 2;
+    const rx = place.x - bodies.x[tb]! + cos(place.angle) * forward;
+    const ry = place.y - bodies.y[tb]! + sin(place.angle) * forward;
     const spin = bodies.angularVel[tb]!;
-    return {
-        x: place.x + ux * out,
-        y: place.y + uy * out,
-        vx: place.vx - spin * uy * out,
-        vy: place.vy + spin * ux * out,
-        angle: place.angle,
-    };
+    out.x = bodies.x[tb]! + rx;
+    out.y = bodies.y[tb]! + ry;
+    out.vx = bodies.vx[tb]! - spin * ry;
+    out.vy = bodies.vy[tb]! + spin * rx;
+    out.angle = place.angle;
+    out.halfDepth = inside.depth / 2;
+    out.halfAcross = inside.across / 2;
+    return out;
+}
+
+/**
+ * Which way a fighter of footprint `box` lies in fighter bay `spec`, whose door
+ * faces `out`: nose to the door where it fits that way, else across it, either
+ * way round, whichever is nearer `now`.
+ */
+function lineUp(box: Footprint, spec: ModuleSpec, out: number, now: number): number {
+    const way = bayNoseOut(box, spec) ? out : out + HALF_PI;
+    return abs(normalizeAngle(way - now)) <= HALF_PI ? way : way + PI;
+}
+
+/** How far the furthest corner of footprint `box` lies from its centre of mass. */
+function cornerReach(box: Footprint): number {
+    const x = max(-box.minX, box.maxX);
+    const y = max(-box.minY, box.maxY);
+    return sqrt(x * x + y * y);
+}
+
+/**
+ * Whether any of fighter `i`, on body `b`, lies inside a fighter bay of its own
+ * carrier or of the ship it is making for: under the bay's roof, as the view
+ * draws it.
+ */
+export function inBay(ships: Ships, bodies: Bodies, i: number, b: number): boolean {
+    if (!ships.designs[i]!.fighter) return false;
+    const box = footprintOf(ships.hullDesign[b]!);
+    const c0 = cos(bodies.angle[b]!);
+    const s0 = sin(bodies.angle[b]!);
+    for (let k = 0; k < 2; k++) {
+        const c = k === 0 ? ships.home[i]! : ships.salvaging[i]!;
+        if (c < 0 || ships.alive[c] === 0) continue;
+        const cb = bodies.indexOf(ships.bodyIds[c]!);
+        if (cb < 0 || cb === b) continue;
+        const design = ships.designs[c]!;
+        for (let m = 0; m < design.modules.length; m++) {
+            if (design.modules[m]!.spec.kind !== "fighterBay") continue;
+            const inside = insideOf(bodies, cb, design, m);
+            const ux = cos(inside.angle);
+            const uy = sin(inside.angle);
+            // Some corner of it, or its middle, inside the bay's walls.
+            for (let n = 0; n < 5; n++) {
+                const x = n === 4 ? 0 : n < 2 ? box.minX : box.maxX;
+                const y = n === 4 ? 0 : n % 2 === 0 ? box.minY : box.maxY;
+                const rx = bodies.x[b]! + x * c0 - y * s0 - inside.x;
+                const ry = bodies.y[b]! + x * s0 + y * c0 - inside.y;
+                if (abs(rx * ux + ry * uy) <= inside.halfDepth && abs(-rx * uy + ry * ux) <= inside.halfAcross) return true;
+            }
+        }
+    }
+    return false;
+}
+
+/** Whether the whole of a hull of footprint `box`, as body `b` lies, is inside `inside`. */
+function concealed(bodies: Bodies, b: number, box: Footprint, inside: Inside): boolean {
+    const c = cos(bodies.angle[b]!);
+    const s = sin(bodies.angle[b]!);
+    const ux = cos(inside.angle);
+    const uy = sin(inside.angle);
+    for (let k = 0; k < 4; k++) {
+        const x = k < 2 ? box.minX : box.maxX;
+        const y = k % 2 === 0 ? box.minY : box.maxY;
+        const rx = bodies.x[b]! + x * c - y * s - inside.x;
+        const ry = bodies.y[b]! + x * s + y * c - inside.y;
+        if (abs(rx * ux + ry * uy) > inside.halfDepth + BAY_SLOP) return false;
+        if (abs(-rx * uy + ry * ux) > inside.halfAcross + BAY_SLOP) return false;
+    }
+    return true;
 }
 
 const ROUTE: Spot = { x: 0, y: 0, vx: 0, vy: 0, radius: 0 };
 
 /**
- * Fly to bay `bay` of body `tb`'s doorway, as a ship docks at a port: round
- * the hull to a point out in front of the door and stopped there, matching
- * how the doorway is moving, then in along the bay's axis at
- * `BAY_ARRIVAL_SPEED`. Where it faces is the helm's: the bay squares it up as
- * it takes it in. Returns the heading.
+ * Fly into fighter bay `bay` of body `tb`: round the hull to a point out in
+ * front of its door, stopped there and turned to lie the way it fits the bay
+ * (`lineUp`), then in through the door at `BAY_ARRIVAL_SPEED` to the middle of
+ * the bay, matching how the bay is moving all the while. Returns the heading:
+ * the helm's until it is near enough to be lining up.
  */
 export function enterBay(ships: Ships, dt: number, bodies: Bodies, i: number, b: number, tb: number, bay: number): number {
     const host = ships.designOf(tb);
     if (host === null || host.modules[bay] === undefined) return bodies.angle[b]!;
     const approach = ships.doctrines[i]!.approach;
-    // Outline-centred, not by its centre of mass, which is near enough at a doorway.
-    const door = doorway(bodies, tb, host, bay, footprintOf(ships.blueprint(i)));
-    shipFlight.dockingAccel(ships, i, door.vx, door.vy, dt);
+    const box = footprintOf(ships.hullDesign[b]!);
+    const inside = insideOf(bodies, tb, host, bay);
+    shipFlight.dockingAccel(ships, i, inside.vx, inside.vy, dt);
     const ax = ships.dockAx[i]!;
     const ay = ships.dockAy[i]!;
-    const nx = cos(door.angle);
-    const ny = sin(door.angle);
-    const rx = bodies.x[b]! - door.x;
-    const ry = bodies.y[b]! - door.y;
+    const nx = cos(inside.angle);
+    const ny = sin(inside.angle);
+    const heading = lineUp(box, host.modules[bay]!.spec, inside.angle, bodies.angle[b]!);
+    // Small enough to fit whichever way it is turned, as one that cannot stop turning must be.
+    const reach = cornerReach(box);
+    const round = reach + BAY_CLEARANCE / 2 <= min(inside.halfDepth, inside.halfAcross);
+    // Where its middle goes: its outline in the middle of the bay, or its centre of mass, if it fits either way.
+    const hc = cos(heading);
+    const hs = sin(heading);
+    const mx = round ? 0 : (box.minX + box.maxX) / 2;
+    const my = round ? 0 : (box.minY + box.maxY) / 2;
+    const goalX = inside.x - (mx * hc - my * hs);
+    const goalY = inside.y - (mx * hs + my * hc);
+    // From the middle of the door.
+    const rx = bodies.x[b]! - (inside.x + nx * inside.halfDepth);
+    const ry = bodies.y[b]! - (inside.y + ny * inside.halfDepth);
     const ahead = rx * nx + ry * ny;
     const lateral = abs(-rx * ny + ry * nx);
     const mine = bodies.radius[b]!;
     const standoff = max(BAY_STANDOFF_RADII * mine, BAY_STANDOFF);
-    // In front of the door, on its axis and no further out than it lines up: straight in.
+    const lined = round || abs(normalizeAngle(bodies.angle[b]! - heading)) <= BAY_ALIGN;
+    const slow = length(bodies.vx[b]! - inside.vx, bodies.vy[b]! - inside.vy) <= 2 * BAY_ARRIVAL_SPEED + BAY_SPEED;
+    // Through the door already, or out in front of it, lined up and no further out than it stops: straight in.
     const creeping =
-        ahead > -mine &&
-        ahead <= 1.5 * standoff &&
-        lateral <= host.modules[bay]!.spec.width / 2 + mine &&
-        length(bodies.vx[b]! - door.vx, bodies.vy[b]! - door.vy) <= 2 * BAY_ARRIVAL_SPEED + BAY_SPEED;
-    ships.destX[i] = door.x;
-    ships.destY[i] = door.y;
-    let vx = door.vx;
-    let vy = door.vy;
+        (ahead <= 0 && lateral <= inside.halfAcross) ||
+        (ahead > 0 && ahead <= 1.5 * standoff && lateral <= inside.halfAcross + mine && lined && slow);
+    ships.destX[i] = goalX;
+    ships.destY[i] = goalY;
+    let vx = inside.vx;
+    let vy = inside.vy;
     if (creeping) {
-        // Along the axis, and back onto it.
-        const range = length(rx, ry);
-        if (range > 0) {
-            const radial = min(BAY_ARRIVAL_SPEED, range / approach.responseTime);
-            vx -= (rx / range) * radial;
-            vy -= (ry / range) * radial;
-        }
+        // Where its outline's middle is from the middle of the bay, along the way out and across it.
+        const dx = bodies.x[b]! - goalX;
+        const dy = bodies.y[b]! - goalY;
+        const along = dx * nx + dy * ny;
+        const across = -dx * ny + dy * nx;
+        // How far it may stray across and still clear the door's edges, and how far it reaches ahead of its middle.
+        const nose = bayNoseOut(box, host.modules[bay]!.spec);
+        const room = inside.halfAcross - (round ? reach : (nose ? box.maxY - box.minY : box.maxX - box.minX) / 2);
+        const front = round ? reach : (nose ? box.maxX - box.minX : box.maxY - box.minY) / 2;
+        // Onto the bay's axis, and in along it once it would clear the door's edges, or is through them.
+        const side = clamp(-across / approach.responseTime, -BAY_ARRIVAL_SPEED, BAY_ARRIVAL_SPEED);
+        let inward = clamp(-along / approach.responseTime, -BAY_ARRIVAL_SPEED, BAY_ARRIVAL_SPEED);
+        if (along - front > inside.halfDepth && abs(across) > BAY_ENTRY * room) inward = max(inward, 0);
+        vx += nx * inward - ny * side;
+        vy += ny * inward + nx * side;
     } else {
         // Round the hull, and whatever else is in the way, to a point in front of the door, and stopped there.
-        const offX = door.x + nx * standoff;
-        const offY = door.y + ny * standoff;
+        const offX = inside.x + nx * (inside.halfDepth + standoff);
+        const offY = inside.y + ny * (inside.halfDepth + standoff);
         let tx = offX;
         let ty = offY;
         ships.viaX[i] = offX;
@@ -267,44 +369,58 @@ export function enterBay(ships: Ships, dt: number, bodies: Bodies, i: number, b:
     }
     shipFlight.urge(ships, URGE_REFERENCE, vx, vy, ax, ay);
     ships.intent = STEER;
-    return bodies.angle[b]!;
+    return length(rx, ry) <= 2 * standoff ? heading : bodies.angle[b]!;
 }
 
 /**
- * Take in every fighter that has reached the doorway of the bay it is making
- * for, slow enough, with a place free: its body leaves the world and its
- * carrier keeps it as a record (`Stowed`), the two moving off together with
- * the momentum they had between them. Says how many were taken in.
+ * Take in every fighter wholly inside the bay it is making for, or any of its
+ * own carrier's it has come to lie in without one, slow enough, with a place
+ * free: its body leaves the world and its carrier keeps it as a record
+ * (`Stowed`), the two moving off together with the momentum they had between
+ * them. Says how many were taken in.
  */
 export function stow(ships: Ships, world: World): number {
-    const bodies = world.bodies;
     const settled = world.tick - WELD_SETTLE / world.dt;
     let stowed = 0;
     for (let i = 0; i < ships.alive.length; i++) {
+        if (ships.alive[i] === 0 || ships.committed[i] === 1 || !ships.designs[i]!.fighter || ships.partedAt[i]! > settled) continue;
+        if (ships.leavingBay[i]! >= 0) continue;
         const bay = ships.landingPad[i]!;
-        if (ships.alive[i] === 0 || bay < 0 || ships.committed[i] === 1 || !ships.designs[i]!.fighter) continue;
-        const c = ships.salvaging[i]!;
-        if (c === NO_TARGET || ships.alive[c] === 0 || ships.partedAt[i]! > settled) continue;
+        // The bay it is making for, or, making for none, any of its own carrier's it has come to lie in.
+        if (bay >= 0) {
+            if (takenIn(ships, world, i, ships.salvaging[i]!, bay)) stowed++;
+            continue;
+        }
+        const c = ships.home[i]!;
+        if (c < 0 || ships.alive[c] === 0) continue;
         const host = ships.designs[c]!;
-        if (host.modules[bay]?.spec.kind !== "fighterBay") continue;
-        const b = bodies.indexOf(ships.bodyIds[i]!);
-        const cb = bodies.indexOf(ships.bodyIds[c]!);
-        if (b < 0 || cb < 0 || b === cb || ships.isParked(i) || !alone(ships, i, b)) continue;
-        if (ships.damage.isProtected(b) || ships.damage.isProtected(cb) || shipSupply.threatened(ships, bodies, i, cb, true)) continue;
-        const box = footprintOf(ships.blueprint(i));
-        if (bayRoom(ships, bodies, c, bay, box) <= 0) continue;
-        const door = doorway(bodies, cb, host, bay, box);
-        // In the mouth of the doorway: its middle within the door's width, and not far out.
-        const rx = bodies.x[b]! - door.x;
-        const ry = bodies.y[b]! - door.y;
-        const ahead = rx * cos(door.angle) + ry * sin(door.angle);
-        const lateral = abs(-rx * sin(door.angle) + ry * cos(door.angle));
-        if (lateral > host.modules[bay]!.spec.width / 2 || abs(ahead) > BAY_REACH_RADII * bodies.radius[b]!) continue;
-        if (length(bodies.vx[b]! - door.vx, bodies.vy[b]! - door.vy) > BAY_SPEED) continue;
-        take(ships, world, c, cb, i, b, launchIndex(ships, c, bay));
-        stowed++;
+        for (let m = 0; m < host.modules.length; m++) {
+            if (host.modules[m]!.spec.kind === "fighterBay" && takenIn(ships, world, i, c, m)) {
+                stowed++;
+                break;
+            }
+        }
     }
     return stowed;
+}
+
+/** Take fighter `i` into bay `bay` of ship `c`, if the whole of it is inside, slow enough, with a place free. Says whether it went. */
+function takenIn(ships: Ships, world: World, i: number, c: number, bay: number): boolean {
+    const bodies = world.bodies;
+    if (c === NO_TARGET || ships.alive[c] === 0) return false;
+    const host = ships.designs[c]!;
+    if (host.modules[bay]?.spec.kind !== "fighterBay") return false;
+    const b = bodies.indexOf(ships.bodyIds[i]!);
+    const cb = bodies.indexOf(ships.bodyIds[c]!);
+    if (b < 0 || cb < 0 || b === cb || ships.isParked(i) || !alone(ships, i, b)) return false;
+    if (ships.damage.isProtected(b) || ships.damage.isProtected(cb) || shipSupply.threatened(ships, bodies, i, cb, true)) return false;
+    if (bayRoom(ships, bodies, c, bay, footprintOf(ships.blueprint(i))) <= 0) return false;
+    // The whole of it inside the bay's walls.
+    const inside = insideOf(bodies, cb, host, bay);
+    if (!concealed(bodies, b, footprintOf(ships.hullDesign[b]!), inside)) return false;
+    if (length(bodies.vx[b]! - inside.vx, bodies.vy[b]! - inside.vy) > BAY_SPEED) return false;
+    take(ships, world, c, cb, i, b, launchIndex(ships, c, bay));
+    return true;
 }
 
 /**
@@ -434,6 +550,7 @@ export function stowedOn(ships: Ships, bodies: Bodies, b: number, out: { mass: n
  */
 export function tendBays(ships: Ships, world: World): void {
     const bodies = world.bodies;
+    carryOut(ships, bodies);
     for (let c = 0; c < ships.stowed.length; c++) {
         // A bay with nothing in it may still have one to build.
         const none = ships.stowed[c] === null || ships.stowed[c]!.length === 0;
@@ -459,6 +576,51 @@ export function tendBays(ships: Ships, world: World): void {
             if (l < 0) continue;
             work(ships, world, c, cb, m, l);
         }
+    }
+}
+
+/**
+ * Carry each fighter a bay is letting out through its door: moving as the bay
+ * does where it is, pushed out at `SLIPWAY_PUSH`, and turning as the carrier
+ * turns, until the whole of it is past the door. Its engines are off while it
+ * drifts clear, so without this a carrier accelerating or turning would knock
+ * it about its bay's walls.
+ */
+function carryOut(ships: Ships, bodies: Bodies): void {
+    for (let f = 0; f < ships.leavingBay.length; f++) {
+        const m = ships.leavingBay[f]!;
+        if (m < 0) continue;
+        const c = ships.home[f]!;
+        const b = ships.alive[f] === 1 ? bodies.indexOf(ships.bodyIds[f]!) : -1;
+        const cb = c >= 0 && ships.alive[c] === 1 ? bodies.indexOf(ships.bodyIds[c]!) : -1;
+        const hull = cb >= 0 ? ships.hullDesign[cb] : null;
+        if (b < 0 || cb < 0 || b === cb || hull?.modules[m]?.spec.kind !== "fighterBay") {
+            ships.leavingBay[f] = -1;
+            continue;
+        }
+        const inside = insideOf(bodies, cb, hull, m);
+        const ux = cos(inside.angle);
+        const uy = sin(inside.angle);
+        // How far in its furthest-in corner is, from the middle of the bay along the way out.
+        const box = footprintOf(ships.hullDesign[b]!);
+        const c0 = cos(bodies.angle[b]!);
+        const s0 = sin(bodies.angle[b]!);
+        let back = Infinity;
+        for (let k = 0; k < 4; k++) {
+            const x = k < 2 ? box.minX : box.maxX;
+            const y = k % 2 === 0 ? box.minY : box.maxY;
+            back = min(back, (bodies.x[b]! + x * c0 - y * s0 - inside.x) * ux + (bodies.y[b]! + x * s0 + y * c0 - inside.y) * uy);
+        }
+        if (back >= inside.halfDepth) {
+            ships.leavingBay[f] = -1;
+            continue;
+        }
+        const rx = bodies.x[b]! - bodies.x[cb]!;
+        const ry = bodies.y[b]! - bodies.y[cb]!;
+        const spin = bodies.angularVel[cb]!;
+        bodies.vx[b] = bodies.vx[cb]! - spin * ry + ux * SLIPWAY_PUSH;
+        bodies.vy[b] = bodies.vy[cb]! + spin * rx + uy * SLIPWAY_PUSH;
+        bodies.angularVel[b] = spin;
     }
 }
 
@@ -676,8 +838,8 @@ function wantsOut(ships: Ships, bodies: Bodies, c: number, cb: number, record: S
 }
 
 /**
- * Let `record` out of bay `m` of carrier `c`: spawned just outside the door,
- * facing out and pushed off at `SLIPWAY_PUSH`, as whole as it is, its damage
+ * Let `record` out of bay `m` of carrier `c`: spawned inside it, nose to the
+ * door if it fits that way, and pushed out at `SLIPWAY_PUSH`, as whole as it is, its damage
  * and missing fittings carried, and holding what it held stowed. One lacking
  * modules comes out without them, built towards its whole design. Not while a
  * ship under control, with engines to move off with, is where it would be;
@@ -687,22 +849,26 @@ function launch(ships: Ships, world: World, c: number, cb: number, m: number, re
     const bodies = world.bodies;
     const design = record.design;
     const box = footprintOf(design);
-    const door = doorway(bodies, cb, ships.hullDesign[cb]!, m, box);
-    if (doorBlocked(ships, bodies, c, cb, door, box)) return false;
+    const hull = ships.hullDesign[cb]!;
+    const inside = insideOf(bodies, cb, hull, m);
+    if (doorBlocked(ships, bodies, c, cb, inside, box)) return false;
     const kept: number[] = [];
     for (let l = 0; l < design.modules.length; l++) if (there(record, l)) kept.push(l);
     if (kept.length === 0) return false;
     const out = kept.length === design.modules.length ? design : subDesign(design, kept);
-    // Its outline, not its centre of mass, centred in the doorway.
+    // Nose first out of the door where it fits that way, else across it; its outline, not its centre of mass, centred in the bay.
+    const angle = bayNoseOut(box, hull.modules[m]!.spec) ? inside.angle : inside.angle + HALF_PI;
     const bx = (box.minX + box.maxX) / 2;
     const by = (box.minY + box.maxY) / 2;
-    const ux = cos(door.angle);
-    const uy = sin(door.angle);
+    const c0 = cos(angle);
+    const s0 = sin(angle);
+    const ux = cos(inside.angle);
+    const uy = sin(inside.angle);
     // Placed by its whole design's origin, so a part one sits where it would in the whole.
     const ox = out.centreOfMassX - design.centreOfMassX - bx;
     const oy = out.centreOfMassY - design.centreOfMassY - by;
-    const x = door.x + (ox * ux - oy * uy);
-    const y = door.y + (ox * uy + oy * ux);
+    const x = inside.x + (ox * c0 - oy * s0);
+    const y = inside.y + (ox * s0 + oy * c0);
     const stowed = ships.stowed[c]!;
     stowed.splice(stowed.indexOf(record), 1);
     const kg = stowedMass(record);
@@ -711,9 +877,9 @@ function launch(ships: Ships, world: World, c: number, cb: number, m: number, re
         design: out,
         x,
         y,
-        angle: door.angle,
-        vx: door.vx + ux * SLIPWAY_PUSH,
-        vy: door.vy + uy * SLIPWAY_PUSH,
+        angle,
+        vx: inside.vx + ux * SLIPWAY_PUSH,
+        vy: inside.vy + uy * SLIPWAY_PUSH,
         angularVel: bodies.angularVel[cb]!,
         team: ships.team[c]!,
         serial: record.serial,
@@ -759,6 +925,7 @@ function launch(ships: Ships, world: World, c: number, cb: number, m: number, re
     // Drifting out, its engines off while they would burn the carrier, as off a slipway.
     ships.clearing[f] = c;
     ships.clearingSince[f] = world.tick;
+    ships.leavingBay[f] = m;
     ships.landedReach[f] = shipSupply.fightReach(ships, f);
     ships.bayOrigin[f] = record.origin;
     ships.bayOriginBay[f] = record.originBay;
@@ -769,19 +936,19 @@ function launch(ships: Ships, world: World, c: number, cb: number, m: number, re
     return true;
 }
 
-/** Whether a ship under control, with engines, other than carrier `c` and what is parked on it, reaches into the doorway at `door`. */
-function doorBlocked(
-    ships: Ships,
-    bodies: Bodies,
-    c: number,
-    cb: number,
-    door: { x: number; y: number; angle: number },
-    box: Footprint,
-): boolean {
-    const halfX = (box.maxX - box.minX) / 2;
-    const halfY = (box.maxY - box.minY) / 2;
-    const ux = cos(door.angle);
-    const uy = sin(door.angle);
+/**
+ * Whether a ship under control, with engines, other than carrier `c` and what
+ * is parked on it, reaches into bay `inside` or the way out of it for a
+ * fighter of footprint `box`.
+ */
+function doorBlocked(ships: Ships, bodies: Bodies, c: number, cb: number, inside: Inside, box: Footprint): boolean {
+    const out = max(box.maxX - box.minX, box.maxY - box.minY);
+    // From the back wall to as far past the door as it is long.
+    const halfAlong = inside.halfDepth + out / 2;
+    const ux = cos(inside.angle);
+    const uy = sin(inside.angle);
+    const cx = inside.x + ux * (out / 2);
+    const cy = inside.y + uy * (out / 2);
     for (let o = 0; o < bodies.count; o++) {
         if (o === cb) continue;
         const ship = ships.shipByBody[o];
@@ -789,10 +956,10 @@ function doorBlocked(
         // One it let out still drifting clear, whose engines would light on the next as it came out.
         if (ships.clearing[ship] === c) return true;
         if (!ships.hasControl(ship) || ships.hasNoEngines(ship)) continue;
-        const dx = bodies.x[o]! - door.x;
-        const dy = bodies.y[o]! - door.y;
-        const along = max(0, abs(dx * ux + dy * uy) - halfX);
-        const across = max(0, abs(-dx * uy + dy * ux) - halfY);
+        const dx = bodies.x[o]! - cx;
+        const dy = bodies.y[o]! - cy;
+        const along = max(0, abs(dx * ux + dy * uy) - halfAlong);
+        const across = max(0, abs(-dx * uy + dy * ux) - inside.halfAcross);
         const r = bodies.radius[o]!;
         if (along * along + across * across < r * r) return true;
     }
