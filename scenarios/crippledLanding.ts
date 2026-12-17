@@ -28,9 +28,11 @@ const RAIDER = REPLICATOR.hangar!["Dinky Raider"]!;
 const RAIDER_PAD = padCarrier(8.674634452, 7);
 const DINKY_BEAM = BEAM_CARRIER.hangar!["Dinky Beam"]!;
 
-/** `carrier` setting out with nothing on its pads and building nothing for them, so every pad is free to land on. */
+/** `carrier` setting out with nothing on its pads or in its bays and building nothing for them, so every one is free to land on. */
 export function emptyPads(carrier: Blueprint): Blueprint {
-    return editModules(carrier, (m) => (m.kind === "pad" ? { ...m, docked: false, keep: 0 } : m));
+    return editModules(carrier, (m) =>
+        m.kind === "pad" ? { ...m, docked: false, keep: 0 } : m.kind === "fighterBay" ? { ...m, docked: 0, keep: 0 } : m,
+    );
 }
 
 /** `blueprint` with `edit` applied to each module it lays down, its assemblies' included; a placement of an assembly is left alone. */
