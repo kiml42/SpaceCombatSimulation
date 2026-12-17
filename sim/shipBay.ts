@@ -225,12 +225,15 @@ function cornerReach(box: Footprint): number {
 }
 
 /**
- * Whether the middle of fighter `i`, on body `b`, lies inside a fighter bay of
- * its own carrier or of the ship it is making for: under the bay's roof, as
- * the view draws it.
+ * Whether any of fighter `i`, on body `b`, lies inside a fighter bay of its own
+ * carrier or of the ship it is making for: under the bay's roof, as the view
+ * draws it.
  */
 export function inBay(ships: Ships, bodies: Bodies, i: number, b: number): boolean {
     if (!ships.designs[i]!.fighter) return false;
+    const box = footprintOf(ships.hullDesign[b]!);
+    const c0 = cos(bodies.angle[b]!);
+    const s0 = sin(bodies.angle[b]!);
     for (let k = 0; k < 2; k++) {
         const c = k === 0 ? ships.home[i]! : ships.salvaging[i]!;
         if (c < 0 || ships.alive[c] === 0) continue;
@@ -240,11 +243,16 @@ export function inBay(ships: Ships, bodies: Bodies, i: number, b: number): boole
         for (let m = 0; m < design.modules.length; m++) {
             if (design.modules[m]!.spec.kind !== "fighterBay") continue;
             const inside = insideOf(bodies, cb, design, m);
-            const rx = bodies.x[b]! - inside.x;
-            const ry = bodies.y[b]! - inside.y;
             const ux = cos(inside.angle);
             const uy = sin(inside.angle);
-            if (abs(rx * ux + ry * uy) <= inside.halfDepth && abs(-rx * uy + ry * ux) <= inside.halfAcross) return true;
+            // Some corner of it, or its middle, inside the bay's walls.
+            for (let n = 0; n < 5; n++) {
+                const x = n === 4 ? 0 : n < 2 ? box.minX : box.maxX;
+                const y = n === 4 ? 0 : n % 2 === 0 ? box.minY : box.maxY;
+                const rx = bodies.x[b]! + x * c0 - y * s0 - inside.x;
+                const ry = bodies.y[b]! + x * s0 + y * c0 - inside.y;
+                if (abs(rx * ux + ry * uy) <= inside.halfDepth && abs(-rx * uy + ry * ux) <= inside.halfAcross) return true;
+            }
         }
     }
     return false;

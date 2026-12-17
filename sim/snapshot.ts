@@ -166,7 +166,7 @@ export interface ShipView {
     riding?: boolean;
     /** How far a fighter has been lowered towards a pad by its field, 0 to 1 (`Ships.lowered`); absent for none. */
     lowered?: number;
-    /** A fighter whose middle is under a fighter bay's roof (`shipBay.inBay`); absent for none. */
+    /** A fighter any of which is under a fighter bay's roof (`shipBay.inBay`); absent for none. */
     inBay?: boolean;
     vx: number;
     vy: number;
