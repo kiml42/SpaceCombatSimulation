@@ -433,6 +433,11 @@ export function readsFill(kind: ModuleKind): boolean {
     return readsSealing(kind) || kind === "hold" || kind === "battery" || kind === "warhead";
 }
 
+/** Whether `slots` and `catapult` mean anything on this kind. */
+export function readsBayLayout(kind: ModuleKind): boolean {
+    return kind === "fighterBay";
+}
+
 /** Whether `robotsPerBerth` means anything on this kind. */
 export function readsRobotsPerBerth(kind: ModuleKind): boolean {
     return kind === "robotBay";
@@ -1219,11 +1224,33 @@ export const SLIPWAY_PUSH = 2;
 export const SLIPWAY_CLEAR_TIME = 30;
 
 /**
- * A fighter bay's handling gear and machine shop per cubic metre of its
- * interior, kg/m³: what moves its fighters about inside and mends and builds
- * them. With its thick walls, a bay weighs well over a pad for the same fighter.
+ * A fighter bay's workshop per cubic metre, kg/m³: the machinery that mends and
+ * builds its fighters, in what its slots and catapult leave of its interior
+ * (`BayVolumes`). Its slots and runway are empty room and weigh nothing. As a
+ * bay weighed when the whole of it counted as workshop.
  */
-export const BAY_MASS_PER_VOLUME = 30;
+export const BAY_WORKSHOP_MASS_PER_VOLUME = 30;
+
+/** How deep a fighter bay's catapult rail is sunk in its floor, metres: as wide as its fighter, and as long as its runway. */
+export const CATAPULT_RAIL_DEPTH = 0.1;
+
+/** A catapult rail's density, kg/m³: steel track, the shuttle and what drives it, packed into the floor. */
+export const CATAPULT_DENSITY = 2000;
+
+/**
+ * What of a fighter bay's interior its fighter layout takes, m³: `empty`
+ * room for its slots and its catapult's runway, which weighs nothing, and its
+ * catapult's `rail`. What is left is workshop.
+ */
+export interface BayVolumes {
+    readonly empty: number;
+    readonly rail: number;
+}
+
+/** What is left of a fighter bay's `interior` for its workshop, m³, past `volumes`: all of it for a bay laid out for no fighter. */
+export function bayWorkshop(interior: number, volumes: BayVolumes | undefined): number {
+    return volumes === undefined ? interior : max(0, interior - volumes.empty - volumes.rail);
+}
 
 /** How thick each of a fighter bay's three walls is, as a share of its smaller side: as drawn, and as met. */
 export const BAY_WALL_SHARE = 0.1;
@@ -1858,6 +1885,20 @@ export interface ModuleSpec {
      */
     docked?: boolean | number;
     /**
+     * How many fighters a fighter bay has room for, each in a slot the size of
+     * its `craft`; what is left of its inside past them and its catapult is
+     * workshop, which mends and builds them (`bayLayout`). As many as fit
+     * beside its catapult by default. How many it sets out with is `docked`.
+     */
+    slots?: number;
+    /**
+     * How far a fighter bay's catapult reaches in from its door, as a share of
+     * the way from one fighter's length to the whole bay: longer launches
+     * faster, at the cost of room for slots and workshop (`bayLayout`). None,
+     * the default, is just enough to give a fighter a push out.
+     */
+    catapult?: number;
+    /**
      * How many of its `fighter` the pad keeps in the fight, building one from a
      * core whenever it has fewer, counting the one it set out with. A pad only;
      * none for 0, the default.
@@ -2209,6 +2250,12 @@ export function moduleProblem(spec: ModuleSpec): string | null {
     }
     if (spec.robotsPerBerth !== undefined && !(spec.robotsPerBerth >= 1 && Number.isFinite(spec.robotsPerBerth))) {
         return `${spec.kind}: robots per berth must be at least 1, got ${spec.robotsPerBerth}`;
+    }
+    if (spec.slots !== undefined && !(Number.isInteger(spec.slots) && spec.slots >= 1)) {
+        return `${spec.kind}: slots must be a whole number of at least 1, got ${spec.slots}`;
+    }
+    if (spec.catapult !== undefined && !(spec.catapult >= 0 && spec.catapult <= 1)) {
+        return `${spec.kind}: catapult must be from 0 to 1, got ${spec.catapult}`;
     }
     if (spec.priority !== undefined && !Number.isInteger(spec.priority)) {
         return `${spec.kind}: priority must be a whole number, got ${spec.priority}`;
@@ -4104,7 +4151,7 @@ export function complexityOf(spec: ModuleSpec, layout?: CoreLayout): number {
     return units;
 }
 
-export function moduleStats(spec: ModuleSpec, touching = 0): ModuleStats {
+export function moduleStats(spec: ModuleSpec, touching = 0, bay?: BayVolumes): ModuleStats {
     spec = bodySpec(spec);
     const problem = moduleProblem(spec);
     if (problem !== null) throw new Error(`Invalid module — ${problem}`);
@@ -4219,7 +4266,7 @@ export function moduleStats(spec: ModuleSpec, touching = 0): ModuleStats {
     } else if (spec.kind === "slipway") {
         fittingMass = SLIPWAY_MASS_PER_AREA * capacity;
     } else if (spec.kind === "fighterBay") {
-        fittingMass = BAY_MASS_PER_VOLUME * interior;
+        fittingMass = BAY_WORKSHOP_MASS_PER_VOLUME * bayWorkshop(interior, bay) + CATAPULT_DENSITY * (bay?.rail ?? 0);
     } else if (spec.kind === "claw") {
         // Jaws on the bow face and a pump behind them, priced by the floor they fill.
         fittingMass = CLAW_MASS_PER_AREA * capacity;

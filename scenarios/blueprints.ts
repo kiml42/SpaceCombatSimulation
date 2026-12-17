@@ -138,7 +138,12 @@ export type BlueprintName = keyof typeof BLUEPRINTS;
 /** `blueprint` with a pad in place of each fighter bay, the same size and building the same fighters. */
 export function baysToPads(blueprint: Blueprint): Blueprint {
     const swap = (placements: readonly Placement[]): Placement[] =>
-        placements.map((p) => ("kind" in p && p.kind === "fighterBay" ? { ...p, kind: "pad", docked: (p.docked ?? 0) !== 0 } : p));
+        placements.map((p) => {
+            if (!("kind" in p) || p.kind !== "fighterBay") return p;
+            // A pad has no slots or catapult.
+            const { slots: _, catapult: __, ...pad } = p;
+            return { ...pad, kind: "pad", docked: (p.docked ?? 0) !== 0 };
+        });
     return {
         ...blueprint,
         modules: swap(blueprint.modules),
