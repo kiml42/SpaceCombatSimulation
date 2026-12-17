@@ -15,7 +15,9 @@ const CARRIER: Blueprint = {
 };
 
 /**
- * A Dinky full of fuel with its gun shot away, by a carrier, with nothing to fight: whether it comes aboard, and is mended there.
+ * A Dinky full of fuel with its gun out, by a carrier, with nothing to fight: whether it comes aboard, and is mended there.
+ * Out but not shot away: shot away, it would leave the Dinky's bow held on by nothing, to come off at the
+ * first touch of the bay's walls, taking with it the gun its design would want mended.
  * Its gun is half its mass, so `repairBelow` would send it too, and is off; so
  * is `refuelBelow`, since it burns its fuel down loitering for want of a target.
  */
@@ -30,7 +32,8 @@ function disarmed(repairArmed: number): { landed: boolean; mended: boolean } {
         const c = ships.spawn(world, { design: compileBlueprint(CARRIER), x: 0, y: 0, angle: 0.3, team: 0 });
         const f = ships.spawn(world, { design: fighter, x: -300, y: 200, angle: 0, team: 0 });
         const b = world.bodies.indexOf(ships.body(f));
-        ships.damage.absorb(b, gun, ships.damage.capacityLeft(b, gun));
+        // Past where it stops firing (`FIRE_RATE_CUTOUT`).
+        ships.damage.absorb(b, gun, 0.9 * ships.damage.capacityLeft(b, gun));
         return { c, f };
     });
     // Stowed, and with nothing to fight, kept aboard once whole.
