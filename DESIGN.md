@@ -1419,8 +1419,10 @@ inside any one file is not contiguous.
   face is: nothing welds across it (`weldBox`), and it is a blueprint problem for anything of the ship to lie in
   front of it, as wide as the door and as far out as its craft is long (`bayDoorway`). It names a fighter
   (`craft`, from the `hangar` as a pad's is, the fleet's design of that name in a fleet) and holds as many of it
-  as fit lying along the bay, nose to the door, in lanes across the door and rows down its depth (`bayHolds`); a
-  fighter wider than the door, or longer than the bay, does not fit, and is a blueprint problem. Its fittings are
+  as fit inside its walls, in lanes across the door and rows down its depth, lying nose to the door or across it,
+  whichever holds more, with `BAY_CLEARANCE` to spare each way so one that fits can be flown in (`bayHolds`); one
+  that fits neither way is a blueprint problem. Its three walls are each a tenth of its smaller side thick
+  (`BAY_WALL_SHARE`), drawn and met alike: a hull meets only the walls, so a fighter can fly in between them. Its fittings are
   `BAY_MASS_PER_VOLUME` of its interior, so with its thick walls it weighs well over a pad for the same fighter.
   **Its interior is its workshop**: it mends and builds at `BAY_WORK_PER_VOLUME` of its interior volume, set so a
   bay a deck high works as a pad of the same floor once did, and pumps `BAY_PUMP_PER_METRE` for every metre of
@@ -1429,20 +1431,24 @@ inside any one file is not contiguous.
   fighter, how many set out and how many it keeps. Evolution adds one as a pad (0.5), nudges both counts, and in
   a fleet points it at a fighter as it does a pad.
   **A fighter comes into a bay through its door, and stowed it is not a body**: it picks a bay with a place free
-  as it would a pad, flies round the hull to a point out in front of the door and stops there, then creeps in
-  along the bay's axis. Out in front of the door, in a wedge flaring at 45° from its edges, it does not keep
-  clear of the bay it is entering, as it would of anything else raised on the hull; from any other side it
-  does. Once its middle is in the door's width, within `BAY_REACH_RADII` of the doorway and moving with the
-  carrier to within `BAY_SPEED`, the bay's field takes it in, if it is alone on its body: its body leaves
+  as it would a pad, flies round the hull to a point out in front of the door and stops there, turned to lie the
+  way it fits the bay: nose or tail to the door where it fits that way, else across it. One small enough to fit
+  whichever way it is turned, its furthest corner from its centre of mass inside the bay's walls, need not turn,
+  so one that cannot stop spinning still gets in. Then it centres on the door and creeps in to the middle of the
+  bay. Out in front of the door, in a wedge flaring at 45° from its
+  edges, it does not keep clear of the bay it is entering, as it would of anything else raised on the hull;
+  from any other side it does, and once through the door it keeps clear of nothing of that ship, whose walls
+  are all round it. Once the whole of it is inside the bay's walls, moving with the carrier to within
+  `BAY_SPEED`, it is taken in, if it is alone on its body: its body leaves
   the world and the bay keeps it as a record (`Stowed`) of its design, name, and of each module what it holds,
   how much of it is built and the damage and missing fittings it has, which weighs on its carrier at the bay; a
   shell part built or a module spent is not kept, and goes as discarded. Inside, the bay works on one fighter at a time,
   the one nearest ready first: mends and builds it back at the bay's rate, paid as a pad's mending is, then fills
   it from what the carrier can spare. A fighter the bay keeps but is short of it starts as a record owing its
   whole build. One whole, or as whole as the carrier can pay to make it, and loaded, leaves when a pad would let it go: it is
-  spawned outside the door, facing out, carrying the damage it still has and without any module it still lacks,
-  and pushed off at `SLIPWAY_PUSH`, one at a time, never while a ship under
-  control lies over the doorway (wreckage there does not stop it). A bay that can no longer grip loses what is
+  spawned inside the bay, nose to the door if it fits that way and across it if not, carrying the damage it
+  still has and without any module it still lacks, and pushed out at `SLIPWAY_PUSH`, one at a time, never while
+  a ship under control lies in the bay or over the doorway (wreckage there does not stop it). A bay that can no longer grip loses what is
   stowed in it, as a robot bay destroyed loses its robots, and so does a carrier gone; what is lost is discarded.
   For a battle's decision and a match's score, a stowed fighter counts as the fighter it is while its carrier is
   under control: armed if it can fight, surviving with the hull it went in with, able to do all its design can,
@@ -1484,7 +1490,7 @@ inside any one file is not contiguous.
   is a pair of ports face to face, and every part has a core of its own, it is spawned as one ship per part,
   docked at those ports, rather than welded: each flies its own part and can let go. The fighters on its pads
   launch onto whichever part carries them. The stock **Beam Carrier** is built this way: two fighter bays
-  opening off its flank among a row of batteries, each setting out with four Dinky Beams stowed, and a tender
+  opening off its flank among a row of batteries, each holding five Dinky Beams and setting out with four, and a tender
   with a claw docked amidships. It is
   reinforced and armed only with two light turrets, so its fighters do the fighting. In the
   `beamCarrier` scenario its tender, above the carrier's fuel reserve of a tenth, casts off at once to scavenge

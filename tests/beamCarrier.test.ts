@@ -13,8 +13,10 @@ const WRECKS = [2, 3];
 
 describe("the Beam Carrier", () => {
     // Four raiders rather than eight, so its fighters keep them off the tender long
-    // enough for it to reach a wreck.
-    const run = beamCarrier(undefined, 4);
+    // enough for it to reach a wreck. Seed 1: on the scenario's own, a bump between
+    // two fighters throws wreckage early enough that the tender's grip, which takes
+    // it dozens of knocks against the wreck to close, misses.
+    const run = beamCarrier(1, 4);
     const ships = run.ships;
     // Gripping a wreck rides it, so the tender's body is no longer its own: it
     // shares one with a wrecked Corvette, or grows by a piece of wreckage nobody

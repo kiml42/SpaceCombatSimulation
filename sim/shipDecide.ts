@@ -1,9 +1,9 @@
 import { Bodies } from "./bodies.js";
-import { footprintOf, type Footprint, type ShipDesign } from "./blueprint.js";
+import { bayHoldsBox, footprintOf, type Footprint, type ShipDesign } from "./blueprint.js";
 import { DamageEffect } from "./damage.js";
 import { look, score, visibility } from "./targeting.js";
 import type { ModuleSpec } from "./modules.js";
-import { floor, length, max, min } from "./math.js";
+import { length, max, min } from "./math.js";
 import type { World } from "./world.js";
 import { hullsOverlap } from "./collision.js";
 import * as shipSupply from "./shipSupply.js";
@@ -461,14 +461,6 @@ export function canRestock(ships: Ships, bodies: Bodies, i: number, b: number): 
         }
     }
     return false;
-}
-
-/** How many ships of footprint `box` fighter bay `bay` holds: lying along it, nose to its door, in lanes and rows. */
-export function bayHoldsBox(box: Footprint, bay: ModuleSpec): number {
-    const long = box.maxX - box.minX;
-    const wide = box.maxY - box.minY;
-    if (!(long > 0) || !(wide > 0)) return 0;
-    return floor(bay.width / wide + 1e-9) * floor(bay.length / long + 1e-9);
 }
 
 /** Whether a fighter of footprint `box` could come aboard module `spec`: a pad it fits on, or a fighter bay that holds one. */
