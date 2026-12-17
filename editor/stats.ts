@@ -55,8 +55,11 @@ import {
     BAY_WORK_PER_VOLUME,
     bayLayoutFor,
     bayWorkshop,
+    bayHandling,
     catapultCharge,
+    catapultRecharge,
     catapultSpeed,
+    footprintOf,
     ROBOT_REPAIR_RATE,
     type Bill,
     type EngineLayout,
@@ -680,6 +683,14 @@ export function moduleReadout(
             under: "catapult",
             value: `${n(catapultCharge(builds.launchMass, speed) / 1e6, 2)} MJ`,
             title: "Drawn from this ship's charge as each fighter leaves; short of it, the fighter waits",
+        });
+        const handling = bayHandling(footprintOf(builds), spec);
+        const recharge = catapultRecharge(bay, catapultCharge(builds.launchMass, speed));
+        add({
+            name: "Launches every",
+            under: "catapult",
+            value: `${n(Math.max(handling, recharge), 1)} s`,
+            title: `The longer of bringing the next onto its catapult (${n(handling, 1)} s: faster in a bigger bay, slower for a bigger fighter) and charging its catapult up again (${n(recharge, 1)} s: faster with a longer one), once the last is clear`,
         });
         add({
             name: "Workshop",
