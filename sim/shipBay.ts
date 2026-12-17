@@ -114,6 +114,12 @@ function owed(record: Stowed): number {
     return work;
 }
 
+/** Whether a stowed fighter could fly if let out as it is: a core and an engine of it there. */
+function flies(record: Stowed): boolean {
+    const design = record.design;
+    return design.cores.some((l) => there(record, l)) && design.engines.some((e) => e.module !== undefined && there(record, e.module));
+}
+
 /** What a stowed fighter weighs, kg: what of it is built, less what it has shed and lacks, and what it holds. */
 export function stowedMass(record: Stowed): number {
     let kg = 0;
@@ -486,7 +492,8 @@ function work(ships: Ships, world: World, c: number, cb: number, m: number, l: n
         if (record.bay !== l) continue;
         if (record.work <= 0) record.building = false;
         const loaded = isLoaded(ships, c, cb, m, record);
-        const mended = record.work <= 0 || record.stalled;
+        // Left part mended for want of metal only once it can fly: built, with a core and an engine there.
+        const mended = record.work <= 0 || (record.stalled && !record.building && flies(record));
         if (mended && loaded && leaving === null && wantsOut(ships, bodies, c, cb, record)) leaving = record;
         if (record.work <= 0 && loaded) continue;
         if (next === null || nearer(record, next)) next = record;
@@ -752,6 +759,9 @@ function launch(ships: Ships, world: World, c: number, cb: number, m: number, re
     }
     ships.home[f] = c;
     ships.partedAt[f] = world.tick;
+    // Drifting out, its engines off while they would burn the carrier, as off a slipway.
+    ships.clearing[f] = c;
+    ships.clearingSince[f] = world.tick;
     ships.bayOrigin[f] = record.origin;
     ships.bayOriginBay[f] = record.originBay;
     if (record.was >= 0) {
@@ -778,6 +788,8 @@ function doorBlocked(
         if (o === cb) continue;
         const ship = ships.shipByBody[o];
         if (ship === undefined || ship < 0 || ship === c || ships.parkedOn[ship] === c) continue;
+        // One it let out still drifting clear, whose engines would light on the next as it came out.
+        if (ships.clearing[ship] === c) return true;
         if (!ships.hasControl(ship) || ships.hasNoEngines(ship)) continue;
         const dx = bodies.x[o]! - door.x;
         const dy = bodies.y[o]! - door.y;

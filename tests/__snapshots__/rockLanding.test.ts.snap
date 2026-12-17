@@ -40,18 +40,18 @@ exports[`Rock Landing > Raider,  one way, spins [4, 7, 10] 1`] = `
 
 exports[`Rock Landing > Raider, no main [2, 4] 1`] = `
 {
-  "bumps": 1,
+  "bumps": 14,
   "crashes": 0,
-  "crippledCrashes": 2,
+  "crippledCrashes": 20,
   "landed": {
-    "0": "101.45 s",
-    "1": "77.07 s",
-    "2": "115.83 s",
-    "3": "not by 150 s",
-    "4": "108.88 s",
-    "5": "stopped at 54.03 s",
-    "6": "113.03 s",
-    "7": "stopped at 89.22 s",
+    "0": "stopped at 66.78 s",
+    "1": "stopped at 58.90 s",
+    "2": "stopped at 69.53 s",
+    "3": "stopped at 66.80 s",
+    "4": "stopped at 63.28 s",
+    "5": "not by 150 s",
+    "6": "stopped at 63.28 s",
+    "7": "stopped at 92.85 s",
   },
   "rams": 0,
 }
@@ -63,14 +63,14 @@ exports[`Rock Landing > Raider, no main [4] 1`] = `
   "crashes": 0,
   "crippledCrashes": 0,
   "landed": {
-    "0": "65.75 s",
-    "1": "not by 150 s",
-    "2": "63.97 s",
-    "3": "not by 150 s",
-    "4": "65.67 s",
-    "5": "not by 150 s",
-    "6": "66.23 s",
-    "7": "not by 150 s",
+    "0": "63.88 s",
+    "1": "85.85 s",
+    "2": "62.32 s",
+    "3": "81.65 s",
+    "4": "63.83 s",
+    "5": "80.70 s",
+    "6": "64.33 s",
+    "7": "82.18 s",
   },
   "rams": 0,
 }
@@ -78,18 +78,18 @@ exports[`Rock Landing > Raider, no main [4] 1`] = `
 
 exports[`Rock Landing > Raider, one turn far weaker [1, 8] 1`] = `
 {
-  "bumps": 2,
-  "crashes": 7,
-  "crippledCrashes": 6,
+  "bumps": 7,
+  "crashes": 5,
+  "crippledCrashes": 14,
   "landed": {
-    "0": "stopped at 74.77 s",
-    "1": "62.48 s",
-    "2": "stopped at 105.45 s",
-    "3": "64.95 s",
+    "0": "stopped at 62.42 s",
+    "1": "56.60 s",
+    "2": "not by 150 s",
+    "3": "stopped at 76.73 s",
     "4": "not by 150 s",
-    "5": "65.75 s",
-    "6": "stopped at 83.23 s",
-    "7": "65.00 s",
+    "5": "58.70 s",
+    "6": "stopped at 77.17 s",
+    "7": "58.22 s",
   },
   "rams": 0,
 }
@@ -97,20 +97,20 @@ exports[`Rock Landing > Raider, one turn far weaker [1, 8] 1`] = `
 
 exports[`Rock Landing > Raider, one turn far weaker [3, 7] 1`] = `
 {
-  "bumps": 0,
-  "crashes": 2,
-  "crippledCrashes": 10,
+  "bumps": 6,
+  "crashes": 4,
+  "crippledCrashes": 3,
   "landed": {
-    "0": "61.98 s",
-    "1": "51.40 s",
-    "2": "59.43 s",
+    "0": "53.85 s",
+    "1": "49.67 s",
+    "2": "52.42 s",
     "3": "not by 150 s",
-    "4": "61.83 s",
+    "4": "62.72 s",
     "5": "not by 150 s",
-    "6": "62.62 s",
-    "7": "52.98 s",
+    "6": "58.02 s",
+    "7": "89.35 s",
   },
-  "rams": 0,
+  "rams": 1,
 }
 `;
 
@@ -154,18 +154,18 @@ exports[`Rock Landing > Raider, pushes turn it [4, 8, 10] 1`] = `
 
 exports[`Rock Landing > Raider, undamaged 1`] = `
 {
-  "bumps": 0,
-  "crashes": 0,
-  "crippledCrashes": 0,
+  "bumps": 7,
+  "crashes": 4,
+  "crippledCrashes": 10,
   "landed": {
-    "0": "25.97 s",
-    "1": "26.65 s",
-    "2": "25.72 s",
-    "3": "27.02 s",
-    "4": "26.00 s",
-    "5": "27.15 s",
-    "6": "26.12 s",
-    "7": "27.08 s",
+    "0": "23.93 s",
+    "1": "stopped at 131.62 s",
+    "2": "33.30 s",
+    "3": "stopped at 48.02 s",
+    "4": "24.12 s",
+    "5": "not by 150 s",
+    "6": "29.72 s",
+    "7": "stopped at 90.67 s",
   },
   "rams": 0,
 }

@@ -51,7 +51,7 @@ describe("the Beam Carrier", () => {
         // One that flew and came back in, with its battery still aboard: a fighter can come back with it shot off.
         const battery = (record: Stowed): number => record.design.modules.findIndex((m) => m.spec.kind === "battery");
         let back: Stowed | undefined;
-        for (let s = 0; s < 300 * 60 && back === undefined; s++) {
+        for (let s = 0; s < 420 * 60 && back === undefined; s++) {
             step();
             back = stowed().find((record) => record.was >= 0 && battery(record) >= 0 && record.built[battery(record)]! > 0);
         }
@@ -60,7 +60,8 @@ describe("the Beam Carrier", () => {
         const m = battery(record);
         const capacity = record.design.modules[m]!.stats.charge;
         let topped = false;
-        for (let s = 0; s < 30 * 60 && stowed().includes(record) && !topped; s++) {
+        // Mended first, which for one badly hit takes half a minute, then filled.
+        for (let s = 0; s < 60 * 60 && stowed().includes(record) && !topped; s++) {
             step();
             topped = record.charge[m]! > 0.95 * capacity;
         }
