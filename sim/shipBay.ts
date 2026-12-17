@@ -6,7 +6,9 @@ import {
     bayNoseOut,
     baySlotsFor,
     CATAPULT_PRESSURE,
+    bayHandling,
     catapultCharge,
+    catapultRecharge,
     catapultSpeed,
     footprintOf,
     subDesign,
@@ -171,6 +173,12 @@ function launchIndex(ships: Ships, c: number, m: number): number {
 function layoutAt(ships: Ships, c: number, l: number, spec: ModuleSpec, box: Footprint): BayLayout | null {
     for (const order of ships.launched[c]?.bays ?? []) if (order.bay === l) return order.layout;
     return bayLayout(box, spec);
+}
+
+/** The fighter ship `c`'s bay at launch index `l` was built round, or null if it names none. */
+function builtFor(ships: Ships, c: number, l: number): ShipDesign | null {
+    for (const order of ships.launched[c]?.bays ?? []) if (order.bay === l) return order.design;
+    return null;
 }
 
 /** How big ship `c`'s bay `m`, launch index `l`, has its workshop, m³: what its slots and catapult leave, or the whole of it laid out for no fighter. */
@@ -922,7 +930,13 @@ function launch(ships: Ships, world: World, c: number, cb: number, m: number, l:
     const force = layout?.force ?? CATAPULT_PRESSURE * long * (noseOut ? box.maxY - box.minY : box.maxX - box.minX);
     const speed = catapultSpeed(force, runway - long / 2, kg);
     const charge = catapultCharge(kg, speed);
+    if (world.tick < (ships.bayReadyAt[c]?.[l] ?? -Infinity)) return false;
     if (min(shipSupply.allowed(ships, Resource.Charge, cb, m, Claim.Bays, charge), ships.power.pieceHeld(cb, m)) < charge) return false;
+    // The next waits for the catapult to charge up again, and to be brought onto it at the pace of the fighter the bay was built round.
+    const built = builtFor(ships, c, l);
+    const rail = layout ?? bayLayout(box, spec);
+    const wait = max(bayHandling(built === null ? box : footprintOf(built), spec), rail === null ? 0 : catapultRecharge(rail, charge));
+    (ships.bayReadyAt[c] ??= [])[l] = world.tick + wait / world.dt;
     const bx = (box.minX + box.maxX) / 2;
     const by = (box.minY + box.maxY) / 2;
     const c0 = cos(angle);

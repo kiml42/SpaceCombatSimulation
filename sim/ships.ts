@@ -905,6 +905,8 @@ export class Ships {
     readonly parkedShips: number[] = [];
     /** Each ship's fighters stowed in its fighter bays (`shipBay`), or null for none yet. */
     readonly stowed: (Stowed[] | null)[] = [];
+    /** The step from which each of a carrier's fighter bays, by launch index, may launch again: its catapult charged and its next fighter on it. */
+    readonly bayReadyAt: (number[] | null)[] = [];
     /** Whether any fighter has ever been stowed, so a battle without bays never looks for them. */
     anyStowed = false;
     /** The carrier a ship is stowed aboard, while it is, else -1: a stowed ship is not alive, but not gone. */
@@ -1805,6 +1807,7 @@ export class Ships {
         this.gripAt.push(-Infinity);
         this.landingBay.push(-1);
         this.stowed.push(null);
+        this.bayReadyAt.push(null);
         this.stowedAboard.push(-1);
         this.successor.push(-1);
         this.bayOrigin.push(-1);
