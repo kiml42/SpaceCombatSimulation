@@ -224,6 +224,32 @@ function cornerReach(box: Footprint): number {
     return sqrt(x * x + y * y);
 }
 
+/**
+ * Whether the middle of fighter `i`, on body `b`, lies inside a fighter bay of
+ * its own carrier or of the ship it is making for: under the bay's roof, as
+ * the view draws it.
+ */
+export function inBay(ships: Ships, bodies: Bodies, i: number, b: number): boolean {
+    if (!ships.designs[i]!.fighter) return false;
+    for (let k = 0; k < 2; k++) {
+        const c = k === 0 ? ships.home[i]! : ships.salvaging[i]!;
+        if (c < 0 || ships.alive[c] === 0) continue;
+        const cb = bodies.indexOf(ships.bodyIds[c]!);
+        if (cb < 0 || cb === b) continue;
+        const design = ships.designs[c]!;
+        for (let m = 0; m < design.modules.length; m++) {
+            if (design.modules[m]!.spec.kind !== "fighterBay") continue;
+            const inside = insideOf(bodies, cb, design, m);
+            const rx = bodies.x[b]! - inside.x;
+            const ry = bodies.y[b]! - inside.y;
+            const ux = cos(inside.angle);
+            const uy = sin(inside.angle);
+            if (abs(rx * ux + ry * uy) <= inside.halfDepth && abs(-rx * uy + ry * ux) <= inside.halfAcross) return true;
+        }
+    }
+    return false;
+}
+
 /** Whether the whole of a hull of footprint `box`, as body `b` lies, is inside `inside`. */
 function concealed(bodies: Bodies, b: number, box: Footprint, inside: Inside): boolean {
     const c = cos(bodies.angle[b]!);
