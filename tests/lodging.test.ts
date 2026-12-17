@@ -14,19 +14,21 @@ import type { World } from "../sim/world.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { RIVAL_WELLS } from "../scenarios/rivalMines.js";
 import { DINKY, REPLICATOR } from "../scenarios/blueprints.js";
+import { emptyBays } from "../scenarios/crippledLanding.js";
 
 /** Wreckage come to rest on rock lodges there, for whoever mines the rock to take apart. */
 
 /**
  * A major, a Dinky set down at rest on top of it (`setDown`), unless `later`,
- * and, with `miner`, a Replicator of side 0 to anchor there.
+ * and, with `miner`, a Replicator of side 0, building no fighters, to anchor there.
  */
 function scene(miner: boolean, flown = false, team = 1, unarmed = false, angle = 0, later = false) {
     return makeBattle({ seed: 1, wells: [RIVAL_WELLS[0]!] }, (ships, world, wells) => {
         const rock = asteroidBlueprint("A", { radius: 250, kernel: true, ore: 0.35, ice: 0.25 }, new Rng(5));
         const a = ships.spawn(world, { design: compileBlueprint(rock), rides: wells[0]!, team: NEUTRAL_TEAM });
         const { w, dinky } = later ? { w: -1, dinky: null } : setDown(ships, world, a, flown, team, unarmed, angle);
-        const m = miner ? ships.spawn(world, { design: compileBlueprint(REPLICATOR), x: -340, y: 0, angle: 0, team: 0 }) : -1;
+        // Building no fighters, so only its robots go for the Dinky.
+        const m = miner ? ships.spawn(world, { design: compileBlueprint(emptyBays(REPLICATOR)), x: -340, y: 0, angle: 0, team: 0 }) : -1;
         return { a, w, m, dinky };
     });
 }

@@ -239,9 +239,9 @@
         {
             "id": 15,
             "kind": "fighterBay",
-            "x": 9,
+            "x": 10,
             "y": 0,
-            "length": 10,
+            "length": 12,
             "width": 6,
             "craft": "KKV",
             "docked": 12,

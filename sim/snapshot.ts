@@ -8,6 +8,7 @@ import { BEAM_PLASMA, type Beams } from "./beams.js";
 import { MOST_CLOUDS, type Debris } from "./debris.js";
 import type { ImpactLog } from "./damage.js";
 import type { Ships } from "./ships.js";
+import * as shipBay from "./shipBay.js";
 import * as shipRebuild from "./shipRebuild.js";
 import type { Turrets } from "./turrets.js";
 import type { World } from "./world.js";
@@ -163,6 +164,8 @@ export interface ShipView {
     flownCore?: number;
     /** Whether it rides a body another ship owns, or is moored to a rock: that ship's icon stands for it. */
     riding?: boolean;
+    /** A fighter any of which is under a fighter bay's roof (`shipBay.inBay`); absent for none. */
+    inBay?: boolean;
     vx: number;
     vy: number;
     /** World bearing of each turret, in the design's turret order. */
@@ -788,6 +791,8 @@ export function capture(
             view.heading = view.angle;
         }
         view.riding = !ships.ownsBody(i) || ships.isParked(i);
+        if (shipBay.inBay(ships, bodies, i, b)) view.inBay = true;
+        else delete view.inBay;
         view.vx = bodies.vx[b]!;
         view.vy = bodies.vy[b]!;
         view.hasControl = ships.hasControl(i);

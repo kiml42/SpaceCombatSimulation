@@ -3,7 +3,7 @@ import type { ShipDesign } from "./blueprint.js";
 import type { HullDesigns } from "./hull.js";
 import { abs, ceil, cos, max, min, sin, sqrt } from "./math.js";
 import { MOST_CORNERS, shapeOf } from "./shape.js";
-import { BEAM_STALK_WIDTH, isHullBeam, isHullMount, lensDiscRadius, mountGeometryOf, type ModuleSpec } from "./modules.js";
+import { bayWall, BEAM_STALK_WIDTH, isHullBeam, isHullMount, lensDiscRadius, mountGeometryOf, type ModuleSpec } from "./modules.js";
 
 /**
  * Hulls that are solid: ships meeting each other rather than passing through.
@@ -374,6 +374,11 @@ function partsOf(design: ShipDesign, body: number, angle: number, hulls: HullDes
     for (let m = 0; m < n; m++) {
         out.first[m] = k;
         const spec = design.modules[m]!.spec;
+        if (spec.kind === "fighterBay" && boxes[m]!.count === 0) {
+            bayWalls(spec, boxes[m]!, out, k);
+            k += 2;
+            continue;
+        }
         if (!isHullMount(spec.kind)) continue;
         const mount = mountGeometryOf(spec);
         const block = boxes[m]!;
@@ -458,6 +463,28 @@ function partsOf(design: ShipDesign, body: number, angle: number, hulls: HullDes
         }
     }
     out.first[n] = k;
+}
+
+/**
+ * A fighter bay as its three walls, so what flies in through its door meets
+ * only them: its block narrowed to the back wall, and a side wall at each of
+ * `out.boxes[k]` and `[k + 1]`.
+ */
+function bayWalls(spec: ModuleSpec, block: Box, out: Parts, k: number): void {
+    const half = bayWall(spec) * 0.5;
+    const ux = block.ux;
+    const uy = block.uy;
+    const across = block.halfWidth - half;
+    for (let side = -1; side <= 1; side += 2) {
+        const wall = partAt(out, k++);
+        boxPart(wall, block.x - uy * across * side, block.y + ux * across * side, ux, uy, block.halfLength, half);
+        wall.block = true;
+    }
+    const back = block.halfLength - half;
+    block.x -= ux * back;
+    block.y -= uy * back;
+    block.halfLength = half;
+    block.radius = sqrt(half * half + block.halfWidth * block.halfWidth);
 }
 
 /** How near two corners must be to be the same corner of a seam, metres: far more than rounding. */

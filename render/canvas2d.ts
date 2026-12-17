@@ -2755,6 +2755,44 @@ const BAY_LIGHT = 0.07;
  * fighter of its own it holds, lit for each it has stowed, and lit for any
  * more stowed than that. Nothing for a bay that names no fighter and holds none.
  */
+/** Whether any fighter of `snapshot` is under a fighter bay's roof. */
+function fighterInBay(snapshot: Snapshot): boolean {
+    for (let i = 0; i < snapshot.shipCount; i++) if (snapshot.ships[i]!.inBay === true) return true;
+    return false;
+}
+
+/** Each of `ship`'s fighter bays drawn again, fill, bevel and lights, over what has been drawn since its hull. */
+function drawBayRoofs(ctx: CanvasRenderingContext2D, ship: ShipView, metresToPx: number, light: Light | undefined): void {
+    const design = ship.currentStructure;
+    ctx.save();
+    ctx.translate(ship.x, ship.y);
+    ctx.rotate(ship.angle);
+    if (light !== undefined) inLight(ctx, light);
+    for (let i = 0; i < design.modules.length; i++) {
+        const m = design.modules[i]!;
+        if (m.spec.kind !== "fighterBay" || ship.drawn?.[i] === false) continue;
+        ctx.save();
+        ctx.translate(m.x, m.y);
+        ctx.rotate(m.angle);
+        ctx.globalAlpha = fillAlpha(ship, i);
+        keptFill(ctx, ship, i);
+        if (light !== undefined && isBevelled(m.spec)) bevel(ctx, design, i, ship.angle + m.angle, metresToPx, light);
+        ctx.restore();
+    }
+    if (light !== undefined) ctx.restore();
+    // Its lights, untinted, as the hull's own are drawn.
+    for (let i = 0; i < design.modules.length; i++) {
+        const m = design.modules[i]!;
+        if (m.spec.kind !== "fighterBay" || ship.drawn?.[i] === false) continue;
+        ctx.save();
+        ctx.translate(m.x, m.y);
+        ctx.rotate(m.angle);
+        drawBayLights(ctx, m.spec, ship.bayHolds?.[i] ?? 0, ship.bayStowed?.[i] ?? 0);
+        ctx.restore();
+    }
+    ctx.restore();
+}
+
 function drawBayLights(ctx: CanvasRenderingContext2D, spec: ModuleSpec, holds: number, stowed: number): void {
     const n = max(holds, stowed);
     if (n <= 0) return;
@@ -3156,6 +3194,14 @@ function drawScene(
         const ship = snapshot.ships[i]!;
         if (shown(ship)) drawShip(ctx, ship, camera.scale, arcsFor(ship.body, selected, arcs), true, false, light);
         else if (ship.currentStructure.fighter && plumeShown(ship)) drawPlumes(ctx, ship, light);
+    }
+    // A fighter in a fighter bay is under its roof: the bays drawn again over it, so only what stands out of the door shows.
+    // A solid model hides it already.
+    if (!solid && fighterInBay(snapshot)) {
+        for (let i = 0; i < snapshot.shipCount; i++) {
+            const ship = snapshot.ships[i]!;
+            if (shown(ship) && !ship.currentStructure.fighter) drawBayRoofs(ctx, ship, camera.scale, light);
+        }
     }
 
     drawDebris(ctx, snapshot, camera, light);

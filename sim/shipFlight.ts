@@ -223,7 +223,9 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
             ((bodies.x[b]! - bodies.x[bb]!) * (bodies.vx[b]! - bodies.vx[bb]!) +
                 (bodies.y[b]! - bodies.y[bb]!) * (bodies.vy[b]! - bodies.vy[bb]!) <
                 0 ||
-                (ships.home[i] === builder && hullsOverlap(bodies, b, ships.hullDesign[b]!, bb, ships.hullDesign[bb]!)));
+                (ships.home[i] === builder &&
+                    ships.leavingBay[i]! < 0 &&
+                    hullsOverlap(bodies, b, ships.hullDesign[b]!, bb, ships.hullDesign[bb]!)));
         if (bb >= 0 && grid !== undefined && waited < SLIPWAY_CLEAR_TIME && !back && shipBuild.wouldBurn(ships, bodies, grid, i, bb)) {
             ships.idle(i);
             return;
@@ -2159,8 +2161,10 @@ export function avoid(
         hitCircle(ships, bodies, t, ob, THEIR_CIRCLE);
         // The carrier it lands on one module at a time: the nearest miss of all of them.
         // Not the bay it is flying into, whose door it has to come up to, nor what lies behind that door, while
-        // it is out in front of the door.
-        const into = deck && inFrontOfDoor(ships, bodies, b, t, ob, ships.landingBay[i]!) ? ships.landingBay[i]! : -1;
+        // it is out in front of the door; nor anything of that ship once inside, where the bay's walls are all round it.
+        const door = deck ? atDoor(ships, bodies, b, t, ob, ships.landingBay[i]!) : Door.Elsewhere;
+        if (door === Door.Inside) continue;
+        const into = door === Door.InFront ? ships.landingBay[i]! : -1;
         if (deck && !nearestModule(ships, bodies, t, ob, OWN_CIRCLE, THEIR_CIRCLE, into)) continue;
         if (!(OWN_CIRCLE.r > 0) || !(THEIR_CIRCLE.r > 0)) continue;
         const touching = OWN_CIRCLE.r + THEIR_CIRCLE.r;
@@ -2397,15 +2401,23 @@ function seek(ships: Ships, bodies: Bodies, b: number, at: Spot, speed: number, 
     urge(ships, weight, vx, vy);
 }
 
+/** Where body `b` is against the door of a fighter bay (`atDoor`). */
+const enum Door {
+    Elsewhere,
+    /** Past the door along the way it faces, within a wedge from its edges flaring out at 45°. */
+    InFront,
+    /** Its middle through the door, between the bay's side walls. */
+    Inside,
+}
+
 /**
- * Whether body `b` is out in front of the door of fighter bay `bay` of ship
- * `t` on body `ob`: past the door along the way it faces, within a wedge from
- * the door's edges flaring out at 45°, so it may come up to the door without
- * keeping clear of the bay. False for anything but a fighter bay.
+ * Where body `b` is against the door of fighter bay `bay` of ship `t` on body
+ * `ob`: out in front of it, so it may come up to the door without keeping
+ * clear of the bay, or inside. Elsewhere for anything but a fighter bay.
  */
-function inFrontOfDoor(ships: Ships, bodies: Bodies, b: number, t: number, ob: number, bay: number): boolean {
+function atDoor(ships: Ships, bodies: Bodies, b: number, t: number, ob: number, bay: number): Door {
     const module = ships.designs[t]!.modules[bay];
-    if (module?.spec.kind !== "fighterBay") return false;
+    if (module?.spec.kind !== "fighterBay") return Door.Elsewhere;
     const angle = bodies.angle[ob]!;
     const c = cos(angle);
     const s = sin(angle);
@@ -2417,8 +2429,10 @@ function inFrontOfDoor(ships: Ships, bodies: Bodies, b: number, t: number, ob: n
     const dx = bodies.x[b]! - (bodies.x[ob]! + module.x * c - module.y * s + nx * half);
     const dy = bodies.y[b]! - (bodies.y[ob]! + module.x * s + module.y * c + ny * half);
     const out = dx * nx + dy * ny;
+    const lateral = abs(-dx * ny + dy * nx);
+    if (out <= 0) return out > -module.spec.length && lateral <= module.spec.width / 2 ? Door.Inside : Door.Elsewhere;
     // Flaring out at 45° past either edge of the door, so it has room to line up as it closes.
-    return out > 0 && abs(-dx * ny + dy * nx) <= module.spec.width / 2 + out;
+    return lateral <= module.spec.width / 2 + out ? Door.InFront : Door.Elsewhere;
 }
 
 /**
