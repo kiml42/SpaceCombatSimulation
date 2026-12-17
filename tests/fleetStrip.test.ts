@@ -190,10 +190,9 @@ describe("the fleet strips of a battle", () => {
         expect(fleetStrips(picture, 1000, 600).left.tiles.map((tile) => tile.body)).toEqual([MOST_TILES + 1]);
     });
 
-    it("puts a carrier's fighters from every bay on one tile, though each bay compiled its own copy of the design", () => {
+    it("puts a carrier's fighters from every pad on one tile, though each pad compiled its own copy of the design", () => {
         const run = beamCarrier();
-        // Until every one it set out with has been let out of its bay.
-        for (let s = 0; s < 120 && (run.ships.stowed[0]?.length ?? 0) > 0; s++) run.step();
+        run.step();
         const picture = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams);
         const strips = fleetStrips(picture, 1000, 2000);
         const tiles = [...strips.left.tiles, ...strips.right.tiles];
