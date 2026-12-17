@@ -2318,6 +2318,35 @@ export function catapultSpeed(force: number, stroke: number, mass: number): numb
     return mass > 0 ? sqrt((2 * force * max(0, stroke)) / mass) : 0;
 }
 
+/**
+ * A catapult's power per cubic metre of its rail, W/m³: how fast it charges up
+ * again after a launch, so a bay launches no faster than its catapult can
+ * take back the energy it spent (`catapultRecharge`).
+ */
+export const CATAPULT_POWER_PER_VOLUME = 1e5;
+
+/** How long catapult `layout` takes to charge up again after spending `charge`, J, s. */
+export function catapultRecharge(layout: BayLayout, charge: number): number {
+    const power = CATAPULT_POWER_PER_VOLUME * layout.volumes.rail;
+    return power > 0 ? charge / power : 0;
+}
+
+/**
+ * How long a fighter bay takes to bring the next fighter onto its catapult,
+ * s, for a fighter whose footprint covers its whole floor: in proportion to
+ * the fighter's footprint over the bay's floor, from a magazine by the
+ * runway, so a bigger bay handles a fighter faster and a bigger fighter
+ * slower (`bayHandling`).
+ */
+export const BAY_HANDLING_TIME = 60;
+
+/** How long fighter bay `bay` takes to bring a ship of footprint `box` onto its catapult, s (`BAY_HANDLING_TIME`). */
+export function bayHandling(box: Footprint, bay: ModuleSpec): number {
+    const inside = bayInside(bay);
+    const floor = inside.depth * inside.across;
+    return floor > 0 ? (BAY_HANDLING_TIME * (box.maxX - box.minX) * (box.maxY - box.minY)) / floor : 0;
+}
+
 /** The charge a catapult draws to launch a ship of `mass`, kg, at `speed`, m/s, J. */
 export function catapultCharge(mass: number, speed: number): number {
     return (0.5 * mass * speed * speed) / CATAPULT_EFFICIENCY;
