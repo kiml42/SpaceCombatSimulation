@@ -7,8 +7,9 @@ describe("the Torpedo Boat scene", () => {
         const { ships } = battle;
         const rock = 0;
         const boat = 1;
-        const gunship = 3;
-        // The one docked on its pad from the start, and whatever the pad builds.
+        // Its KKVs start stowed, not as ships, so the Gunship comes straight after it.
+        const gunship = 2;
+        // Those stowed in its bay from the start, and whatever the bay builds.
         const torpedoes = (): number[] => {
             const all: number[] = [];
             for (let i = 0; i < ships.count; i++) if (ships.teamOf(i) === ships.teamOf(boat) && i !== boat) all.push(i);
@@ -28,8 +29,7 @@ describe("the Torpedo Boat scene", () => {
                 if (ships.chosen[t] === gunship) after.add(t);
             }
         }
-        // A pad builds slowly: the one it set out with and one more in the time.
-        expect(built.size).toBeGreaterThanOrEqual(2);
-        expect(after.size).toBeGreaterThanOrEqual(1);
+        expect(built.size).toBeGreaterThanOrEqual(3);
+        expect(after.size).toBeGreaterThanOrEqual(2);
     });
 });

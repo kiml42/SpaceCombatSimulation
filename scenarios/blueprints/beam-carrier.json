@@ -2,7 +2,7 @@
   "formatVersion": 5,
   "name": "Beam Carrier",
   "category": "Stock",
-  "notes": "A carrier for beam fighters: two fighter bays opening off its flank, each setting out with four, along a row of batteries to recharge what comes aboard, and a tender docked port to port amidships that casts off to scavenge fuel with its claw.",
+  "notes": "A carrier for beam fighters: eight pads, each with a battery to recharge what lands on it, and a tender docked port to port amidships that casts off to scavenge fuel with its claw.",
   "ignoredWarnings": {
     "exhaustBlocked": 0.011972494604816728
   },
@@ -183,6 +183,30 @@
         }
       ]
     },
+    "pad": {
+      "modules": [
+        {
+          "id": 19,
+          "kind": "pad",
+          "x": 0,
+          "y": 0,
+          "length": 8,
+          "width": 4,
+          "reinforcement": 3,
+          "craft": "Dinky Beam",
+          "docked": true
+        },
+        {
+          "id": 20,
+          "kind": "battery",
+          "x": 6,
+          "y": 0,
+          "length": 4,
+          "width": 4,
+          "reinforcement": 3
+        }
+      ]
+    },
     "engine": {
       "modules": [
         {
@@ -326,154 +350,15 @@
       "mirror": true
     },
     {
-      "id": 32,
-      "kind": "structure",
+      "id": 5,
+      "use": "pad",
       "x": -64.5,
       "y": -4,
-      "length": 8,
-      "width": 4,
-      "reinforcement": 3
-    },
-    {
-      "id": 33,
-      "kind": "battery",
-      "x": -58.5,
-      "y": -4,
-      "length": 4,
-      "width": 4,
-      "reinforcement": 3
-    },
-    {
-      "id": 34,
-      "kind": "fighterBay",
-      "x": -52.5,
-      "y": -4.25,
-      "angle": -90,
-      "length": 4.5,
-      "width": 8,
-      "reinforcement": 3,
-      "craft": "Dinky Beam",
-      "docked": 4
-    },
-    {
-      "id": 35,
-      "kind": "battery",
-      "x": -46.5,
-      "y": -4,
-      "length": 4,
-      "width": 4,
-      "reinforcement": 3
-    },
-    {
-      "id": 36,
-      "kind": "structure",
-      "x": -40.5,
-      "y": -4,
-      "length": 8,
-      "width": 4,
-      "reinforcement": 3
-    },
-    {
-      "id": 37,
-      "kind": "battery",
-      "x": -34.5,
-      "y": -4,
-      "length": 4,
-      "width": 4,
-      "reinforcement": 3
-    },
-    {
-      "id": 38,
-      "kind": "structure",
-      "x": -28.5,
-      "y": -4,
-      "length": 8,
-      "width": 4,
-      "reinforcement": 3
-    },
-    {
-      "id": 39,
-      "kind": "battery",
-      "x": -22.5,
-      "y": -4,
-      "length": 4,
-      "width": 4,
-      "reinforcement": 3
-    },
-    {
-      "id": 40,
-      "kind": "structure",
-      "x": -16.5,
-      "y": -4,
-      "length": 8,
-      "width": 4,
-      "reinforcement": 3
-    },
-    {
-      "id": 41,
-      "kind": "battery",
-      "x": -10.5,
-      "y": -4,
-      "length": 4,
-      "width": 4,
-      "reinforcement": 3
-    },
-    {
-      "id": 42,
-      "kind": "structure",
-      "x": -4.5,
-      "y": -4,
-      "length": 8,
-      "width": 4,
-      "reinforcement": 3
-    },
-    {
-      "id": 43,
-      "kind": "battery",
-      "x": 1.5,
-      "y": -4,
-      "length": 4,
-      "width": 4,
-      "reinforcement": 3
-    },
-    {
-      "id": 44,
-      "kind": "fighterBay",
-      "x": 7.5,
-      "y": -4.25,
-      "angle": -90,
-      "length": 4.5,
-      "width": 8,
-      "reinforcement": 3,
-      "craft": "Dinky Beam",
-      "docked": 4
-    },
-    {
-      "id": 45,
-      "kind": "battery",
-      "x": 13.5,
-      "y": -4,
-      "length": 4,
-      "width": 4,
-      "reinforcement": 3
-    },
-    {
-      "id": 46,
-      "kind": "structure",
-      "x": 19.5,
-      "y": -4,
-      "length": 8,
-      "width": 4,
-      "reinforcement": 3
-    },
-    {
-      "id": 47,
-      "kind": "battery",
-      "x": 25.5,
-      "y": -4,
-      "length": 4,
-      "width": 4,
-      "reinforcement": 3
+      "repeat": 8,
+      "step": {
+        "x": 12,
+        "y": 0
+      }
     },
     {
       "id": 6,

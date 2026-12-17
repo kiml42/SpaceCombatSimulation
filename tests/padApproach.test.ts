@@ -10,7 +10,7 @@ import {
     type ModuleSpec,
     type PadApproach,
 } from "../sim/index.js";
-import { REPLICATOR } from "../scenarios/blueprints.js";
+import { PAD_REPLICATOR } from "../scenarios/blueprints.js";
 
 /** The ways a fighter can come in to a pad, worked out once when its carrier is compiled. */
 
@@ -71,8 +71,8 @@ describe("a pad's ways in", () => {
         expect(ways[0]!.through).toBe(false);
     });
 
-    it("are open outboard on the Replicator, and shut inboard by its hull", () => {
-        const design = compileBlueprint(REPLICATOR);
+    it("are open outboard on the Replicator with pads, and shut inboard by its hull", () => {
+        const design = compileBlueprint(PAD_REPLICATOR);
         const pads = design.modules.flatMap((m, i) => (m.spec.kind === "pad" ? [i] : []));
         expect(pads.length).toBe(2);
         for (const pad of pads) {

@@ -182,17 +182,20 @@ describe("FleetDocument", () => {
     });
 
     it("lists every design it carries, with how many start and how many are built", () => {
-        // Each of its two bays sets out with four and keeps six.
+        const pad = BEAM_CARRIER.assemblies!["pad"]!;
         const keeping: Blueprint = {
             ...BEAM_CARRIER,
-            modules: BEAM_CARRIER.modules.map((m) => ("kind" in m && m.kind === "fighterBay" ? { ...m, keep: 6 } : m)),
+            assemblies: {
+                ...BEAM_CARRIER.assemblies,
+                pad: { ...pad, modules: pad.modules.map((m) => ("kind" in m && m.kind === "pad" ? { ...m, keep: 2 } : m)) },
+            },
         };
         const fleet = addShip(emptyFleet("F"), keeping, 0, 0);
         const doc = new FleetDocument({ ...fleet, designs: { ...fleet.designs, Dinky: DINKY } }, noLibrary);
         expect(doc.view.roster).toEqual([
             { name: "Beam Carrier", start: 1, builds: 0 },
             { name: "Dinky", start: 0, builds: 0 },
-            { name: "Dinky Beam", start: 8, builds: 4 },
+            { name: "Dinky Beam", start: 8, builds: 8 },
         ]);
     });
 

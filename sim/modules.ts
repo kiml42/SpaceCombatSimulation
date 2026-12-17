@@ -1140,13 +1140,8 @@ export const PAD_MASS_PER_AREA = 50;
 /** What a pad pumps per metre of its width, kg/s, into what has landed on it. */
 export const PAD_PUMP_PER_METRE = 50;
 
-/**
- * Damage a pad undoes per square metre of its deck, J/s, on what has landed on
- * it: what it builds at too. Slow, since all that does the work is out in space
- * and has to be rugged: a pad is for refuelling and rearming, and a fighter bay
- * (`BAY_WORK_PER_VOLUME`) for mending and building.
- */
-export const PAD_REPAIR_PER_AREA = 400;
+/** Damage a pad undoes per square metre of its deck, J/s, on what has landed on it: what it builds at too. */
+export const PAD_REPAIR_PER_AREA = 4e3;
 
 /**
  * A slipway's fittings per square metre of its floor, kg/m²: a cradle that
@@ -1187,10 +1182,10 @@ export const BAY_PUMP_PER_METRE = 50;
 
 /**
  * Damage a fighter bay undoes per cubic metre of its interior, J/s, on the
- * fighters stowed in it: what it builds at too. A bay a deck high works ten
- * times as fast as a pad of the same floor (`PAD_REPAIR_PER_AREA`).
+ * fighters stowed in it: what it builds at too. A bay a deck high works as a
+ * pad of the same floor did before pads were cut to a tenth.
  */
-export const BAY_WORK_PER_VOLUME = (10 * PAD_REPAIR_PER_AREA) / DECK_HEIGHT;
+export const BAY_WORK_PER_VOLUME = 4e3 / 3;
 
 /**
  * The square of a bay's deck a robot's berth takes, metres a side: a bay has
@@ -3953,9 +3948,9 @@ function loaded(gun: GunStats, spec: ModuleSpec): GunStats {
  */
 /**
  * The work one unit of complexity takes to build in, J: what a module costs to
- * make or mend over and above its mass, whatever its size. Set so a small part,
- * such as a Dinky's engine, takes ten times as long to put back as its mass
- * alone would, while a big engine's rebuild is still mostly the moving of its mass.
+ * make or mend over and above its mass, whatever its size. Set so a pad puts a
+ * Dinky's engine back in about five seconds rather than half of one, while a
+ * big engine's rebuild is still mostly the moving of its mass.
  */
 export const COMPLEXITY_WORK = 4e5;
 
