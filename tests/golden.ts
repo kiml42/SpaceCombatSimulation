@@ -64,8 +64,8 @@ export const GOLDEN: Record<ScenarioName, string> = {
     asteroidField: "b326e070",
     // ships=7 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=2 bumps=2 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=-27.0t · 30.6 µs/step
     mining: "74310668",
-    // ships=18 inFlight=0 p.fired=495 p.hits=1189 b.fired=0 b.hits=0 contacts=3742 bumps=7 rams=0 crashes=7 crippledCrashes=9 severed=7 culled=3 scrap=37.0t · 1072.4 µs/step
-    rivalMines: "46b864aa",
+    // ships=21 inFlight=0 p.fired=957 p.hits=2050 b.fired=0 b.hits=0 contacts=3452 bumps=6 rams=0 crashes=6 crippledCrashes=10 severed=3 culled=1 scrap=175.6t · 975.2 µs/step
+    rivalMines: "e3b8f833",
     // ships=23 inFlight=19 p.fired=79 p.hits=142 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=1 culled=0 scrap=0.6t · 920.4 µs/step
     swarm: "2b9e5eac",
     // ships=302 inFlight=208 p.fired=653 p.hits=839 b.fired=0 b.hits=0 contacts=45 bumps=0 rams=0 crashes=5 crippledCrashes=0 severed=1 culled=1 scrap=11.8t · 29882.9 µs/step
@@ -82,8 +82,8 @@ export const GOLDEN: Record<ScenarioName, string> = {
     torpedoesWarheadGunPlatform: "88dc5e0e",
     // ships=8 inFlight=0 p.fired=2 p.hits=277 b.fired=0 b.hits=0 contacts=230 bumps=0 rams=0 crashes=1 crippledCrashes=0 severed=1 culled=0 scrap=37.7t · 100.9 µs/step
     torpedoesShapedGunPlatform: "84c8ad90",
-    // ships=8 inFlight=0 p.fired=27 p.hits=589 b.fired=0 b.hits=0 contacts=225 bumps=1 rams=0 crashes=0 crippledCrashes=0 severed=2 culled=0 scrap=65.2t · 428.0 µs/step
-    torpedoBoatTorpedoes: "d107333c",
+    // ships=8 inFlight=0 p.fired=40 p.hits=949 b.fired=0 b.hits=0 contacts=859 bumps=5 rams=0 crashes=0 crippledCrashes=0 severed=1 culled=0 scrap=105.0t · 309.9 µs/step
+    torpedoBoatTorpedoes: "8815affb",
     // ships=4 inFlight=16 p.fired=140 p.hits=284 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=38.2t · 254.8 µs/step
     disarm: "d3bf5457",
     // ships=3 inFlight=0 p.fired=28 p.hits=36 b.fired=46 b.hits=2078 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=35.8t · 229.9 µs/step

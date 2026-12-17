@@ -10,7 +10,7 @@ import { ANY_RANGE, QUARRY } from "./fixtures/quarry.js";
 
 const BAY = 3;
 
-/** A core, a big tank and hold, and a bay on its bow holding Dinkies. */
+/** A core, a big tank and hold, and a bay on its bow with two slots for Dinkies, so its mass does not change with what it sets out with. */
 function carrierOf(docked: number, keep: number): ShipDesign {
     const doctrine = compileBlueprint(DINKY).doctrine;
     const dinky: Blueprint = { ...DINKY, doctrine: { ...doctrine, approach: { ...doctrine.approach, sortieRange: ANY_RANGE } } };
@@ -20,7 +20,7 @@ function carrierOf(docked: number, keep: number): ShipDesign {
             { kind: "core", x: 0, y: 0, length: 6, width: 6 },
             { kind: "tank", x: -13, y: 0, length: 20, width: 10 },
             { kind: "hold", x: -13, y: 8, length: 20, width: 6 },
-            { kind: "fighterBay", x: 3 + 7, y: 0, angle: 0, length: 14, width: 6, craft: DINKY.name, docked, keep },
+            { kind: "fighterBay", x: 3 + 7, y: 0, angle: 0, length: 14, width: 6, craft: DINKY.name, docked, keep, slots: 2 },
         ],
         hangar: { [DINKY.name]: dinky },
     });

@@ -171,6 +171,12 @@ function layoutAt(ships: Ships, c: number, l: number, spec: ModuleSpec, box: Foo
     return bayLayout(box, spec);
 }
 
+/** How big ship `c`'s bay `m`, launch index `l`, has its workshop, m³: what its slots and catapult leave, or the whole of it laid out for no fighter. */
+function workshopAt(ships: Ships, c: number, l: number, m: number): number {
+    for (const order of ships.launched[c]?.bays ?? []) if (order.bay === l) return order.workshop;
+    return ships.designs[c]!.modules[m]!.stats.interior;
+}
+
 /** How many of `layout`'s slots ship `t`'s stowed fighters take in its bay `spec`, launch index `l`. */
 function slotsTaken(ships: Ships, t: number, l: number, spec: ModuleSpec, layout: BayLayout): number {
     const stowed = ships.stowed[t];
@@ -698,10 +704,7 @@ function work(ships: Ships, world: World, c: number, cb: number, m: number, l: n
     if (next === null) return;
     const spec = ships.designs[c]!.modules[m]!.spec;
     const working = ships.left(c, cb, m, DamageEffect.Grip);
-    // Only its workshop works: what its slots and its catapult leave of it.
-    const workShare = layoutAt(ships, c, l, spec, footprintOf(next.design))?.workShare ?? 0;
-    const interior = ships.designs[c]!.modules[m]!.stats.interior;
-    if (next.work > 0) mend(ships, bodies, cb, m, next, BAY_WORK_PER_VOLUME * interior * workShare * working * world.dt);
+    if (next.work > 0) mend(ships, bodies, cb, m, next, BAY_WORK_PER_VOLUME * workshopAt(ships, c, l, m) * working * world.dt);
     // Filled once whole, or while there is nothing to mend it with.
     if (next.work <= 0 || next.stalled) fill(ships, bodies, cb, m, next, spec, working * world.dt);
 }

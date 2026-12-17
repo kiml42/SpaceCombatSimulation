@@ -54,8 +54,8 @@ import {
     billOf,
     PAD_REPAIR_PER_AREA,
     BAY_WORK_PER_VOLUME,
-    bayLayout,
-    footprintOf,
+    bayLayoutFor,
+    bayWorkshop,
     ROBOT_REPAIR_RATE,
     type Bill,
     type EngineLayout,
@@ -581,7 +581,9 @@ export function moduleReadout(
     index = kept.indices[0]!;
     // In the layout where there is one, since a thick plate's depth is its
     // neighbours' business; on its own otherwise.
-    const stats = layout[index] === spec ? statsInLayout(layout, index) : moduleStats(spec);
+    // A bay weighs what its fighter's layout leaves it of workshop and rail.
+    const bay = spec.kind === "fighterBay" && builds !== null ? bayLayoutFor(builds, spec) : null;
+    const stats = layout[index] === spec ? statsInLayout(layout, index, bay?.volumes) : moduleStats(spec, 0, bay?.volumes);
     const n = (value: number, places: number): string => value.toLocaleString("en-GB", { maximumFractionDigits: places });
     const tonnes = (kg: number): string => `${n(kg / 1000, 2)} t`;
     const fill = fillOf(spec);
@@ -672,7 +674,7 @@ export function moduleReadout(
                     : "From what its bow grips";
         add({ name: "Pump", value: `${n(stats.pumpRate, 0)} kg/s`, title: across });
     }
-    const bay = spec.kind === "fighterBay" && builds !== null ? bayLayout(footprintOf(builds), spec) : null;
+    const workshop = bay === null ? 0 : bayWorkshop(stats.interior, bay.volumes);
     if (bay !== null && builds !== null) {
         add({ name: "Holds", under: "slots", value: `${bay.slots} of ${bay.most}`, title: `Of ${builds.name}, beside its catapult` });
         add({
@@ -684,13 +686,13 @@ export function moduleReadout(
         add({
             name: "Workshop",
             under: "slots",
-            value: `${Math.round(bay.workShare * 100)}%`,
-            title: "Of its inside, past its slots and its catapult: what mends and builds",
+            value: `${n(workshop, 0)} m³`,
+            title: `${Math.round((workshop / stats.interior) * 100)}% of its inside, past its slots and its catapult: what mends and builds`,
         });
         add({
             name: "Builds one in",
             under: "keep",
-            value: buildTime(bayBuildTime(stats.interior * bay.workShare, builds)),
+            value: buildTime(bayBuildTime(workshop, builds)),
             title: "A whole fighter, given the metal and charge: a bigger workshop builds faster",
         });
     }

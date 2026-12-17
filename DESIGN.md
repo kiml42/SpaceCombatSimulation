@@ -1428,9 +1428,12 @@ inside any one file is not contiguous.
   about the 2 m/s push a slipway does and a longer one launches faster, as the square root of its length. More
   slots than fit beside the runway is a blueprint problem. A smaller fighter takes a whole slot, and a bigger one
   that fits the bay takes as many as it covers. Its three walls are each a tenth of its smaller side thick
-  (`BAY_WALL_SHARE`), drawn and met alike: a hull meets only the walls, so a fighter can fly in between them. Its fittings are
-  `BAY_MASS_PER_VOLUME` of its interior, so with its thick walls it weighs well over a pad for the same fighter.
-  **What its slots and runway leave of its interior is its workshop**: it mends and builds at `BAY_WORK_PER_VOLUME`
+  (`BAY_WALL_SHARE`), drawn and met alike: a hull meets only the walls, so a fighter can fly in between them. Its slots and
+  runway are empty room, a fighter's box for each slot and past the first the runway as wide as the fighter's
+  narrower side, each as high as the fighter, and weigh nothing; its catapult's rail runs the whole runway, as
+  wide as that and `CATAPULT_RAIL_DEPTH` deep in the floor, at `CATAPULT_DENSITY`; the rest is workshop, at
+  `BAY_WORKSHOP_MASS_PER_VOLUME` (`BayVolumes`). With its thick walls it weighs well over a pad for the same fighter.
+  **What its slots, runway and rail leave of its interior is its workshop**: it mends and builds at `BAY_WORK_PER_VOLUME`
   of the workshop's volume, so a bay trades holding many against building fast, and pumps `BAY_PUMP_PER_METRE` for every metre of
   its door. It sets out with up to as many as it holds stowed (`docked`, a count), and builds the fighters it
   keeps (`keep`). The editor draws the door as a gap in its walls with an arrow out through it, and sets the

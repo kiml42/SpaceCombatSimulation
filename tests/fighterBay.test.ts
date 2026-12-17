@@ -8,6 +8,9 @@ import {
     bayLayout,
     baySlotsFor,
     CATAPULT_ACCELERATION,
+    CATAPULT_DENSITY,
+    CATAPULT_RAIL_DEPTH,
+    BAY_WORKSHOP_MASS_PER_VOLUME,
     blueprintProblems,
     compileBlueprint,
     expandBlueprint,
@@ -138,11 +141,24 @@ describe("a fighter bay", () => {
     });
 
     it("gives what its slots and catapult leave to its workshop", () => {
-        const one = compileBlueprint(carrier({ slots: 1 })).bays![0]!.layout;
-        const four = compileBlueprint(carrier({ slots: 4 })).bays![0]!.layout;
-        expect(four.workShare).toBeLessThan(one.workShare);
-        const long = compileBlueprint(carrier({ slots: 1, catapult: 1 })).bays![0]!.layout;
-        expect(long.workShare).toBeLessThan(one.workShare);
+        const one = compileBlueprint(carrier({ slots: 1 })).bays![0]!;
+        const four = compileBlueprint(carrier({ slots: 4 })).bays![0]!;
+        expect(four.workshop).toBeLessThan(one.workshop);
+        const long = compileBlueprint(carrier({ slots: 1, catapult: 1 })).bays![0]!;
+        expect(long.workshop).toBeLessThan(one.workshop);
+    });
+
+    it("weighs its workshop and its catapult's rail, and nothing for its empty slots and runway", () => {
+        const design = compileBlueprint(carrier({ slots: 3, catapult: 0.5 }));
+        const order = design.bays![0]!;
+        const stats = design.modules[BAY]!.stats;
+        const { empty, rail } = order.layout.volumes;
+        expect(order.workshop).toBeCloseTo(stats.interior - empty - rail, 6);
+        expect(rail).toBeCloseTo(order.layout.runway * CATAPULT_RAIL_DEPTH * Math.min(order.layout.long, order.layout.wide), 9);
+        expect(stats.fittingMass).toBeCloseTo(order.workshop * BAY_WORKSHOP_MASS_PER_VOLUME + rail * CATAPULT_DENSITY, 6);
+        // More slots, less workshop: lighter.
+        const more = compileBlueprint(carrier({ slots: 5, catapult: 0.5 }));
+        expect(more.modules[BAY]!.stats.mass).toBeLessThan(stats.mass);
     });
 
     it("launches faster the further its catapult reaches, at the cost of slots", () => {

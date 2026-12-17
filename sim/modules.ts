@@ -1224,11 +1224,33 @@ export const SLIPWAY_PUSH = 2;
 export const SLIPWAY_CLEAR_TIME = 30;
 
 /**
- * A fighter bay's handling gear and machine shop per cubic metre of its
- * interior, kg/m³: what moves its fighters about inside and mends and builds
- * them. With its thick walls, a bay weighs well over a pad for the same fighter.
+ * A fighter bay's workshop per cubic metre, kg/m³: the machinery that mends and
+ * builds its fighters, in what its slots and catapult leave of its interior
+ * (`BayVolumes`). Its slots and runway are empty room and weigh nothing. As a
+ * bay weighed when the whole of it counted as workshop.
  */
-export const BAY_MASS_PER_VOLUME = 30;
+export const BAY_WORKSHOP_MASS_PER_VOLUME = 30;
+
+/** How deep a fighter bay's catapult rail is sunk in its floor, metres: as wide as its fighter, and as long as its runway. */
+export const CATAPULT_RAIL_DEPTH = 0.1;
+
+/** A catapult rail's density, kg/m³: steel track, the shuttle and what drives it, packed into the floor. */
+export const CATAPULT_DENSITY = 2000;
+
+/**
+ * What of a fighter bay's interior its fighter layout takes, m³: `empty`
+ * room for its slots and its catapult's runway, which weighs nothing, and its
+ * catapult's `rail`. What is left is workshop.
+ */
+export interface BayVolumes {
+    readonly empty: number;
+    readonly rail: number;
+}
+
+/** What is left of a fighter bay's `interior` for its workshop, m³, past `volumes`: all of it for a bay laid out for no fighter. */
+export function bayWorkshop(interior: number, volumes: BayVolumes | undefined): number {
+    return volumes === undefined ? interior : max(0, interior - volumes.empty - volumes.rail);
+}
 
 /** How thick each of a fighter bay's three walls is, as a share of its smaller side: as drawn, and as met. */
 export const BAY_WALL_SHARE = 0.1;
@@ -4129,7 +4151,7 @@ export function complexityOf(spec: ModuleSpec, layout?: CoreLayout): number {
     return units;
 }
 
-export function moduleStats(spec: ModuleSpec, touching = 0): ModuleStats {
+export function moduleStats(spec: ModuleSpec, touching = 0, bay?: BayVolumes): ModuleStats {
     spec = bodySpec(spec);
     const problem = moduleProblem(spec);
     if (problem !== null) throw new Error(`Invalid module — ${problem}`);
@@ -4244,7 +4266,7 @@ export function moduleStats(spec: ModuleSpec, touching = 0): ModuleStats {
     } else if (spec.kind === "slipway") {
         fittingMass = SLIPWAY_MASS_PER_AREA * capacity;
     } else if (spec.kind === "fighterBay") {
-        fittingMass = BAY_MASS_PER_VOLUME * interior;
+        fittingMass = BAY_WORKSHOP_MASS_PER_VOLUME * bayWorkshop(interior, bay) + CATAPULT_DENSITY * (bay?.rail ?? 0);
     } else if (spec.kind === "claw") {
         // Jaws on the bow face and a pump behind them, priced by the floor they fill.
         fittingMass = CLAW_MASS_PER_AREA * capacity;
