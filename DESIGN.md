@@ -1438,7 +1438,8 @@ inside any one file is not contiguous.
   shell part built or a module spent is not kept, and goes as discarded. Inside, the bay works on one fighter at a time,
   the one nearest ready first: mends and builds it back at the bay's rate, paid as a pad's mending is, then fills
   it from what the carrier can spare. A fighter the bay keeps but is short of it starts as a record owing its
-  whole build. One whole, or as whole as the carrier can pay to make it, and loaded, leaves when a pad would let it go: it is
+  whole build. One whole, or as whole as the carrier can pay to make it, and loaded, leaves when a pad would let it go, but
+  not one still being built, nor one without a core and an engine to fly with: it is
   spawned outside the door, facing out, carrying the damage it still has and without any module it still lacks,
   and pushed off at `SLIPWAY_PUSH`, one at a time, never while a ship under
   control lies over the doorway (wreckage there does not stop it). Like a ship off a slipway, it drifts clear
