@@ -5,6 +5,9 @@ import {
     bayInside,
     bayNoseOut,
     bayHolds,
+    bayLayout,
+    baySlotsFor,
+    CATAPULT_ACCELERATION,
     blueprintProblems,
     compileBlueprint,
     expandBlueprint,
@@ -82,10 +85,11 @@ describe("a fighter bay", () => {
         const wide = box.maxY - box.minY;
         const spec = bayInsideOf(long * 3 + 2 * BAY_CLEARANCE, wide * 2 + 2 * BAY_CLEARANCE);
         expect(bayInside(spec).depth).toBeCloseTo(long * 3 + 2 * BAY_CLEARANCE, 9);
-        expect(bayHolds(dinky, spec)).toBe(6);
+        expect(bayLayout(box, spec)?.most).toBe(6);
+        expect(bayHolds(dinky, { ...spec, slots: 6 })).toBe(6);
         expect(bayNoseOut(box, spec)).toBe(true);
         // Nothing left to spare: too tight to fly in.
-        expect(bayHolds(dinky, bayInsideOf(long * 3 + 2 * BAY_CLEARANCE, wide * 2))).toBe(3);
+        expect(bayLayout(box, bayInsideOf(long * 3 + 2 * BAY_CLEARANCE, wide * 2))?.most).toBe(3);
     });
 
     it("holds them across it where it is too shallow for them nose to the door", () => {
@@ -95,7 +99,7 @@ describe("a fighter bay", () => {
         const wide = box.maxY - box.minY;
         const spec = bayInsideOf(wide * 2 + 2 * BAY_CLEARANCE, long + 2 * BAY_CLEARANCE);
         expect(long).toBeGreaterThan(bayInside(spec).depth);
-        expect(bayHolds(dinky, spec)).toBe(2);
+        expect(bayLayout(box, spec)?.most).toBe(2);
         expect(bayNoseOut(box, spec)).toBe(false);
         expect(bayHolds(dinky, bayInsideOf(wide * 0.9, wide * 0.9))).toBe(0);
     });
@@ -116,9 +120,49 @@ describe("a fighter bay", () => {
     });
 
     it("is a problem setting out with more than it holds", () => {
-        const holds = compileBlueprint(carrier()).bays![0]!.holds;
-        expect(blueprintProblems(carrier({ docked: holds })).length).toBe(0);
-        expect(blueprintProblems(carrier({ docked: holds + 1 })).some((p) => p.includes("set out stowed"))).toBe(true);
+        expect(blueprintProblems(carrier({ slots: 2, docked: 2 })).length).toBe(0);
+        expect(blueprintProblems(carrier({ slots: 2, docked: 3 })).some((p) => p.includes("set out stowed"))).toBe(true);
+    });
+
+    it("has as many slots as it keeps or sets out with, unless it says", () => {
+        expect(compileBlueprint(carrier()).bays![0]!.holds).toBe(1);
+        expect(compileBlueprint(carrier({ keep: 3 })).bays![0]!.holds).toBe(3);
+        expect(compileBlueprint(carrier({ docked: 2, keep: 1 })).bays![0]!.holds).toBe(2);
+        expect(compileBlueprint(carrier({ slots: 4, keep: 1 })).bays![0]!.holds).toBe(4);
+    });
+
+    it("is a problem with more slots than fit beside its catapult", () => {
+        const most = compileBlueprint(carrier()).bays![0]!.layout.most;
+        expect(blueprintProblems(carrier({ slots: most })).length).toBe(0);
+        expect(blueprintProblems(carrier({ slots: most + 1 })).some((p) => p.includes("beside a catapult"))).toBe(true);
+    });
+
+    it("gives what its slots and catapult leave to its workshop", () => {
+        const one = compileBlueprint(carrier({ slots: 1 })).bays![0]!.layout;
+        const four = compileBlueprint(carrier({ slots: 4 })).bays![0]!.layout;
+        expect(four.workShare).toBeLessThan(one.workShare);
+        const long = compileBlueprint(carrier({ slots: 1, catapult: 1 })).bays![0]!.layout;
+        expect(long.workShare).toBeLessThan(one.workShare);
+    });
+
+    it("launches faster the further its catapult reaches, at the cost of slots", () => {
+        const short = compileBlueprint(carrier()).bays![0]!.layout;
+        const long = compileBlueprint(carrier({ catapult: 1 })).bays![0]!.layout;
+        // The shortest pushes over half a fighter's length.
+        expect(short.runway).toBeCloseTo(short.long, 9);
+        expect(short.launchSpeed).toBeCloseTo(Math.sqrt(CATAPULT_ACCELERATION * short.long), 9);
+        expect(long.runway).toBeCloseTo(bayInside(compileBlueprint(carrier()).modules[BAY]!.spec).depth - BAY_CLEARANCE, 9);
+        expect(long.launchSpeed).toBeGreaterThan(short.launchSpeed);
+        expect(long.most).toBeLessThan(short.most);
+    });
+
+    it("takes a slot for a smaller fighter, and as many as a bigger one covers", () => {
+        const spec: ModuleSpec = { kind: "fighterBay", x: 0, y: 0, angle: 0, length: 20, width: 8 };
+        const layout = bayLayout({ minX: -2, maxX: 2, minY: -1, maxY: 1 }, spec)!;
+        expect(baySlotsFor({ minX: -1, maxX: 1, minY: -0.5, maxY: 0.5 }, layout, spec)).toBe(1);
+        expect(baySlotsFor({ minX: -1, maxX: 1, minY: -2, maxY: 2 }, layout, spec)).toBe(1);
+        expect(baySlotsFor({ minX: -3, maxX: 3, minY: -1, maxY: 1 }, layout, spec)).toBe(2);
+        expect(baySlotsFor({ minX: -20, maxX: 20, minY: -1, maxY: 1 }, layout, spec)).toBe(0);
     });
 
     it("is a problem with anything in its doorway", () => {
@@ -138,9 +182,10 @@ describe("a fighter bay", () => {
     });
 
     it("sets out no more stowed than it holds of a fighter it is pointed at", () => {
-        const bay: ModuleSpec = { kind: "fighterBay", x: 0, y: 0, length: 20, width: 8, craft: DINKY.name, docked: 40 };
+        const bay: ModuleSpec = { kind: "fighterBay", x: 0, y: 0, length: 20, width: 8, craft: DINKY.name, docked: 40, slots: 40 };
         stowWithin(bay, DINKY);
-        expect(bay.docked).toBe(bayHolds(compileBlueprint(DINKY), bay));
+        expect(bay.slots).toBe(bayLayout(footprintOf(compileBlueprint(DINKY)), bay)!.most);
+        expect(bay.docked).toBe(bay.slots);
     });
 
     it("says whether a pad sets out with one, and a bay how many, refitted either way", () => {

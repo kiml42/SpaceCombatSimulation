@@ -54,7 +54,8 @@ import {
     billOf,
     PAD_REPAIR_PER_AREA,
     BAY_WORK_PER_VOLUME,
-    bayHolds,
+    bayLayout,
+    footprintOf,
     ROBOT_REPAIR_RATE,
     type Bill,
     type EngineLayout,
@@ -545,10 +546,10 @@ export function padBuildTime(pad: ModuleSpec, fighter: ShipDesign): number {
 
 /**
  * How long a fighter bay takes to build one of `fighter`, s: its whole build
- * bill at the bay's rate, which goes by its interior, given the metal and charge.
+ * bill at the bay's rate, which goes by its workshop's volume, given the metal and charge.
  */
-export function bayBuildTime(interior: number, fighter: ShipDesign): number {
-    return (billOf(fighter).build * ROBOT_REPAIR_RATE) / (BAY_WORK_PER_VOLUME * interior);
+export function bayBuildTime(workshop: number, fighter: ShipDesign): number {
+    return (billOf(fighter).build * ROBOT_REPAIR_RATE) / (BAY_WORK_PER_VOLUME * workshop);
 }
 
 /**
@@ -671,13 +672,26 @@ export function moduleReadout(
                     : "From what its bow grips";
         add({ name: "Pump", value: `${n(stats.pumpRate, 0)} kg/s`, title: across });
     }
-    if (spec.kind === "fighterBay" && builds !== null) {
-        add({ name: "Holds", value: `${bayHolds(builds, spec)}`, title: `Of ${builds.name}, inside its walls` });
+    const bay = spec.kind === "fighterBay" && builds !== null ? bayLayout(footprintOf(builds), spec) : null;
+    if (bay !== null && builds !== null) {
+        add({ name: "Holds", under: "slots", value: `${bay.slots} of ${bay.most}`, title: `Of ${builds.name}, beside its catapult` });
+        add({
+            name: "Launches at",
+            under: "catapult",
+            value: `${n(bay.launchSpeed, 1)} m/s`,
+            title: `Its catapult reaches ${n(bay.runway, 1)} m in from the door`,
+        });
+        add({
+            name: "Workshop",
+            under: "slots",
+            value: `${Math.round(bay.workShare * 100)}%`,
+            title: "Of its inside, past its slots and its catapult: what mends and builds",
+        });
         add({
             name: "Builds one in",
             under: "keep",
-            value: buildTime(bayBuildTime(stats.interior, builds)),
-            title: "A whole fighter, given the metal and charge: a bigger bay builds faster",
+            value: buildTime(bayBuildTime(stats.interior * bay.workShare, builds)),
+            title: "A whole fighter, given the metal and charge: a bigger workshop builds faster",
         });
     }
     if (spec.kind === "pad" && builds !== null) {

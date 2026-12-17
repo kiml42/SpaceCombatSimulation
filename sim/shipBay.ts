@@ -1,9 +1,21 @@
 import type { Bodies } from "./bodies.js";
-import { BAY_CLEARANCE, bayHoldsBox, bayInside, bayNoseOut, footprintOf, subDesign, type Footprint, type ShipDesign } from "./blueprint.js";
+import {
+    BAY_CLEARANCE,
+    bayInside,
+    bayLayout,
+    bayNoseOut,
+    baySlotsFor,
+    CATAPULT_ACCELERATION,
+    footprintOf,
+    subDesign,
+    type BayLayout,
+    type Footprint,
+    type ShipDesign,
+} from "./blueprint.js";
 import { DAMAGE_ENERGY_PER_KG, DamageEffect, REPAIR_ENERGY_PER_JOULE, REPAIR_WASTE, repairWork, shedShare } from "./damage.js";
 import { overriddenDoctrine, type DoctrineOverride } from "./doctrine.js";
-import { abs, clamp, cos, HALF_PI, length, max, min, normalizeAngle, PI, sin, sqrt } from "./math.js";
-import { BAY_WORK_PER_VOLUME, DOCK_POWER_PER_METRE, fillOf, partPriority, SLIPWAY_PUSH, type ModuleSpec } from "./modules.js";
+import { abs, clamp, cos, floor, HALF_PI, length, max, min, normalizeAngle, PI, sin, sqrt } from "./math.js";
+import { BAY_WORK_PER_VOLUME, DOCK_POWER_PER_METRE, fillOf, partPriority, type ModuleSpec } from "./modules.js";
 import { buildWork } from "./rebuild.js";
 import type { Store } from "./store.js";
 import { Claim, Resource } from "./supply.js";
@@ -150,12 +162,21 @@ function launchIndex(ships: Ships, c: number, m: number): number {
     return shipRebuild.rebuildFor(ships, c, ships.designs[c]!).at.indexOf(m);
 }
 
-/** How many of ship `t`'s stowed fighters are in its bay `l`, by launch index. */
-function stowedIn(ships: Ships, t: number, l: number): number {
+/**
+ * How ship `c`'s bay `spec`, launch index `l`, is laid out: round the fighter
+ * its launch design gave it, or, naming none, round one of footprint `box`.
+ */
+function layoutAt(ships: Ships, c: number, l: number, spec: ModuleSpec, box: Footprint): BayLayout | null {
+    for (const order of ships.launched[c]?.bays ?? []) if (order.bay === l) return order.layout;
+    return bayLayout(box, spec);
+}
+
+/** How many of `layout`'s slots ship `t`'s stowed fighters take in its bay `spec`, launch index `l`. */
+function slotsTaken(ships: Ships, t: number, l: number, spec: ModuleSpec, layout: BayLayout): number {
     const stowed = ships.stowed[t];
     if (stowed === null || stowed === undefined) return 0;
     let n = 0;
-    for (const record of stowed) if (record.bay === l) n++;
+    for (const record of stowed) if (record.bay === l) n += max(1, baySlotsFor(footprintOf(record.design), layout, spec));
     return n;
 }
 
@@ -171,7 +192,10 @@ export function bayRoom(ships: Ships, bodies: Bodies, t: number, m: number, box:
     if (tb < 0 || !ships.ownsAt(t, tb, m) || !(ships.left(t, tb, m, DamageEffect.Grip) > 0)) return 0;
     const l = launchIndex(ships, t, m);
     if (l < 0) return 0;
-    return max(0, bayHoldsBox(box, spec) - stowedIn(ships, t, l));
+    const layout = layoutAt(ships, t, l, spec, box);
+    const takes = layout === null ? 0 : baySlotsFor(box, layout, spec);
+    if (layout === null || takes < 1) return 0;
+    return max(0, floor((layout.slots - slotsTaken(ships, t, l, spec, layout)) / takes));
 }
 
 /** The inside of a fighter bay, in the world: its middle, how that moves, the way out through its door, and half its depth and width. */
@@ -550,7 +574,7 @@ export function stowedOn(ships: Ships, bodies: Bodies, b: number, out: { mass: n
  */
 export function tendBays(ships: Ships, world: World): void {
     const bodies = world.bodies;
-    carryOut(ships, bodies);
+    carryOut(ships, bodies, world.dt);
     for (let c = 0; c < ships.stowed.length; c++) {
         // A bay with nothing in it may still have one to build.
         const none = ships.stowed[c] === null || ships.stowed[c]!.length === 0;
@@ -581,12 +605,13 @@ export function tendBays(ships: Ships, world: World): void {
 
 /**
  * Carry each fighter a bay is letting out through its door: moving as the bay
- * does where it is, pushed out at `SLIPWAY_PUSH`, and turning as the carrier
- * turns, until the whole of it is past the door. Its engines are off while it
- * drifts clear, so without this a carrier accelerating or turning would knock
- * it about its bay's walls.
+ * does where it is, its catapult speeding it out at `CATAPULT_ACCELERATION` to
+ * its launch speed (`ships.leavingSpeed`), the push given back to the carrier,
+ * and turning as the carrier turns, until the whole of it is past the door.
+ * Its engines are off while it drifts clear, so without this a carrier
+ * accelerating or turning would knock it about its bay's walls.
  */
-function carryOut(ships: Ships, bodies: Bodies): void {
+function carryOut(ships: Ships, bodies: Bodies, dt: number): void {
     for (let f = 0; f < ships.leavingBay.length; f++) {
         const m = ships.leavingBay[f]!;
         if (m < 0) continue;
@@ -618,9 +643,17 @@ function carryOut(ships: Ships, bodies: Bodies): void {
         const rx = bodies.x[b]! - bodies.x[cb]!;
         const ry = bodies.y[b]! - bodies.y[cb]!;
         const spin = bodies.angularVel[cb]!;
-        bodies.vx[b] = bodies.vx[cb]! - spin * ry + ux * SLIPWAY_PUSH;
-        bodies.vy[b] = bodies.vy[cb]! + spin * rx + uy * SLIPWAY_PUSH;
+        const vx = bodies.vx[cb]! - spin * ry;
+        const vy = bodies.vy[cb]! + spin * rx;
+        const was = max(0, (bodies.vx[b]! - vx) * ux + (bodies.vy[b]! - vy) * uy);
+        const now = min(ships.leavingSpeed[f]!, was + CATAPULT_ACCELERATION * dt);
+        bodies.vx[b] = vx + ux * now;
+        bodies.vy[b] = vy + uy * now;
         bodies.angularVel[b] = spin;
+        // The catapult's push, given back to the carrier.
+        const share = bodies.mass[b]! / movable(bodies.mass[cb]!);
+        bodies.vx[cb] = bodies.vx[cb]! - share * ux * max(0, now - was);
+        bodies.vy[cb] = bodies.vy[cb]! - share * uy * max(0, now - was);
     }
 }
 
@@ -660,13 +693,15 @@ function work(ships: Ships, world: World, c: number, cb: number, m: number, l: n
         if (record.work <= 0 && loaded) continue;
         if (next === null || nearer(record, next)) next = record;
     }
-    if (leaving !== null && launch(ships, world, c, cb, m, leaving)) return;
+    if (leaving !== null && launch(ships, world, c, cb, m, l, leaving)) return;
     if (next === null) next = start(ships, c, cb, m, l);
     if (next === null) return;
     const spec = ships.designs[c]!.modules[m]!.spec;
     const working = ships.left(c, cb, m, DamageEffect.Grip);
-    if (next.work > 0)
-        mend(ships, bodies, cb, m, next, BAY_WORK_PER_VOLUME * ships.designs[c]!.modules[m]!.stats.interior * working * world.dt);
+    // Only its workshop works: what its slots and its catapult leave of it.
+    const workShare = layoutAt(ships, c, l, spec, footprintOf(next.design))?.workShare ?? 0;
+    const interior = ships.designs[c]!.modules[m]!.stats.interior;
+    if (next.work > 0) mend(ships, bodies, cb, m, next, BAY_WORK_PER_VOLUME * interior * workShare * working * world.dt);
     // Filled once whole, or while there is nothing to mend it with.
     if (next.work <= 0 || next.stalled) fill(ships, bodies, cb, m, next, spec, working * world.dt);
 }
@@ -838,14 +873,15 @@ function wantsOut(ships: Ships, bodies: Bodies, c: number, cb: number, record: S
 }
 
 /**
- * Let `record` out of bay `m` of carrier `c`: spawned inside it, nose to the
- * door if it fits that way, and pushed out at `SLIPWAY_PUSH`, as whole as it is, its damage
+ * Let `record` out of bay `m` of carrier `c`, launch index `l`: spawned at the
+ * back of its catapult's runway, nose to the door if it fits that way, and
+ * carried out (`carryOut`), as whole as it is, its damage
  * and missing fittings carried, and holding what it held stowed. One lacking
  * modules comes out without them, built towards its whole design. Not while a
  * ship under control, with engines to move off with, is where it would be;
  * wreckage there does not stop it. Says whether it went.
  */
-function launch(ships: Ships, world: World, c: number, cb: number, m: number, record: Stowed): boolean {
+function launch(ships: Ships, world: World, c: number, cb: number, m: number, l: number, record: Stowed): boolean {
     const bodies = world.bodies;
     const design = record.design;
     const box = footprintOf(design);
@@ -853,11 +889,17 @@ function launch(ships: Ships, world: World, c: number, cb: number, m: number, re
     const inside = insideOf(bodies, cb, hull, m);
     if (doorBlocked(ships, bodies, c, cb, inside, box)) return false;
     const kept: number[] = [];
-    for (let l = 0; l < design.modules.length; l++) if (there(record, l)) kept.push(l);
+    for (let k = 0; k < design.modules.length; k++) if (there(record, k)) kept.push(k);
     if (kept.length === 0) return false;
     const out = kept.length === design.modules.length ? design : subDesign(design, kept);
-    // Nose first out of the door where it fits that way, else across it; its outline, not its centre of mass, centred in the bay.
-    const angle = bayNoseOut(box, hull.modules[m]!.spec) ? inside.angle : inside.angle + HALF_PI;
+    const spec = hull.modules[m]!.spec;
+    const layout = layoutAt(ships, c, l, spec, box);
+    // Nose first out of the door where it fits that way, else across it; its outline, not its centre of mass, at the runway's back.
+    const noseOut = bayNoseOut(box, spec);
+    const angle = noseOut ? inside.angle : inside.angle + HALF_PI;
+    const long = noseOut ? box.maxX - box.minX : box.maxY - box.minY;
+    const runway = min(inside.halfDepth * 2 - BAY_CLEARANCE, max(long, layout?.runway ?? long));
+    const along = max(-inside.halfDepth + long / 2, inside.halfDepth - runway + long / 2);
     const bx = (box.minX + box.maxX) / 2;
     const by = (box.minY + box.maxY) / 2;
     const c0 = cos(angle);
@@ -867,19 +909,18 @@ function launch(ships: Ships, world: World, c: number, cb: number, m: number, re
     // Placed by its whole design's origin, so a part one sits where it would in the whole.
     const ox = out.centreOfMassX - design.centreOfMassX - bx;
     const oy = out.centreOfMassY - design.centreOfMassY - by;
-    const x = inside.x + (ox * c0 - oy * s0);
-    const y = inside.y + (ox * s0 + oy * c0);
+    const x = inside.x + ux * along + (ox * c0 - oy * s0);
+    const y = inside.y + uy * along + (ox * s0 + oy * c0);
     const stowed = ships.stowed[c]!;
     stowed.splice(stowed.indexOf(record), 1);
-    const kg = stowedMass(record);
     shipBreakup.settleMass(ships, bodies, cb);
     const f = ships.spawn(world, {
         design: out,
         x,
         y,
         angle,
-        vx: inside.vx + ux * SLIPWAY_PUSH,
-        vy: inside.vy + uy * SLIPWAY_PUSH,
+        vx: inside.vx,
+        vy: inside.vy,
         angularVel: bodies.angularVel[cb]!,
         team: ships.team[c]!,
         serial: record.serial,
@@ -912,10 +953,6 @@ function launch(ships: Ships, world: World, c: number, cb: number, m: number, re
         ships.launched[f] = design;
         shipBuild.buildsFor(ships, f, design);
     }
-    // The push off, given back to the carrier.
-    const share = kg / movable(bodies.mass[cb]!);
-    bodies.vx[cb] = bodies.vx[cb]! - share * ux * SLIPWAY_PUSH;
-    bodies.vy[cb] = bodies.vy[cb]! - share * uy * SLIPWAY_PUSH;
     if (record.override !== undefined) {
         ships.overrides[f] = record.override;
         ships.doctrines[f] = overriddenDoctrine(design.doctrine, record.override);
@@ -926,6 +963,8 @@ function launch(ships: Ships, world: World, c: number, cb: number, m: number, re
     ships.clearing[f] = c;
     ships.clearingSince[f] = world.tick;
     ships.leavingBay[f] = m;
+    // Pushed from the runway's back until its middle is at the door.
+    ships.leavingSpeed[f] = sqrt(2 * CATAPULT_ACCELERATION * max(0, runway - long / 2));
     ships.landedReach[f] = shipSupply.fightReach(ships, f);
     ships.bayOrigin[f] = record.origin;
     ships.bayOriginBay[f] = record.originBay;

@@ -433,6 +433,11 @@ export function readsFill(kind: ModuleKind): boolean {
     return readsSealing(kind) || kind === "hold" || kind === "battery" || kind === "warhead";
 }
 
+/** Whether `slots` and `catapult` mean anything on this kind. */
+export function readsBayLayout(kind: ModuleKind): boolean {
+    return kind === "fighterBay";
+}
+
 /** Whether `robotsPerBerth` means anything on this kind. */
 export function readsRobotsPerBerth(kind: ModuleKind): boolean {
     return kind === "robotBay";
@@ -1858,6 +1863,20 @@ export interface ModuleSpec {
      */
     docked?: boolean | number;
     /**
+     * How many fighters a fighter bay has room for, each in a slot the size of
+     * its `craft`; what is left of its inside past them and its catapult is
+     * workshop, which mends and builds them (`bayLayout`). As many as it keeps
+     * or sets out with, at least one, by default.
+     */
+    slots?: number;
+    /**
+     * How far a fighter bay's catapult reaches in from its door, as a share of
+     * the way from one fighter's length to the whole bay: longer launches
+     * faster, at the cost of room for slots and workshop (`bayLayout`). None,
+     * the default, is just enough to give a fighter a push out.
+     */
+    catapult?: number;
+    /**
      * How many of its `fighter` the pad keeps in the fight, building one from a
      * core whenever it has fewer, counting the one it set out with. A pad only;
      * none for 0, the default.
@@ -2209,6 +2228,12 @@ export function moduleProblem(spec: ModuleSpec): string | null {
     }
     if (spec.robotsPerBerth !== undefined && !(spec.robotsPerBerth >= 1 && Number.isFinite(spec.robotsPerBerth))) {
         return `${spec.kind}: robots per berth must be at least 1, got ${spec.robotsPerBerth}`;
+    }
+    if (spec.slots !== undefined && !(Number.isInteger(spec.slots) && spec.slots >= 1)) {
+        return `${spec.kind}: slots must be a whole number of at least 1, got ${spec.slots}`;
+    }
+    if (spec.catapult !== undefined && !(spec.catapult >= 0 && spec.catapult <= 1)) {
+        return `${spec.kind}: catapult must be from 0 to 1, got ${spec.catapult}`;
     }
     if (spec.priority !== undefined && !Number.isInteger(spec.priority)) {
         return `${spec.kind}: priority must be a whole number, got ${spec.priority}`;

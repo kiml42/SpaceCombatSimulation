@@ -27,6 +27,7 @@ import {
     readsComputing,
     readsTurning,
     CORE_SHARE_KEYS,
+    readsBayLayout,
     readsRobotsPerBerth,
     readsCraft,
     readsDocked,
@@ -154,6 +155,8 @@ const MODULE_KEYS: readonly string[] = [
     "craft",
     "fighter",
     "docked",
+    "slots",
+    "catapult",
     "keep",
     "craftAngle",
     "buildAnchored",
@@ -357,6 +360,8 @@ function moduleShapeProblem(value: Record<string, unknown>, where: string): stri
         optionalNumberProblem(value["generatorShare"], `${where}: generatorShare`) ??
         optionalNumberProblem(value["batteryShare"], `${where}: batteryShare`) ??
         optionalNumberProblem(value["robotsPerBerth"], `${where}: robotsPerBerth`) ??
+        optionalNumberProblem(value["slots"], `${where}: slots`) ??
+        optionalNumberProblem(value["catapult"], `${where}: catapult`) ??
         optionalStringProblem(value["craft"], `${where}: craft`) ??
         // The older forms: `fighter` for `craft`, and a string the fighter's name, set out docked.
         optionalStringProblem(value["fighter"], `${where}: fighter`) ??
@@ -405,6 +410,7 @@ function moduleReads(kind: ModuleKind): readonly string[] {
         if (key === "robotsPerBerth") return readsRobotsPerBerth(kind);
         if (key === "craft" || key === "fighter" || key === "keep" || key === "buildAnchored") return readsCraft(kind);
         if (key === "docked") return readsDocked(kind);
+        if (key === "slots" || key === "catapult") return readsBayLayout(kind);
         if (key === "craftAngle") return readsCraftAngle(kind);
         if (key === "vertices") return canShape(kind);
         return true;
@@ -693,6 +699,8 @@ function toPlacements(raws: unknown[], version: number): Placement[] {
             // A count on a fighter bay; whether one sets out on a pad.
             spec.docked = typeof docked !== "number" ? docked !== false : raw["kind"] === "pad" ? docked > 0 : docked;
         }
+        if (read("slots")) spec.slots = raw["slots"] as number;
+        if (read("catapult")) spec.catapult = raw["catapult"] as number;
         if (read("keep")) spec.keep = raw["keep"] as number;
         if (read("buildAnchored")) spec.buildAnchored = raw["buildAnchored"] as boolean;
         if (read("craftAngle")) spec.craftAngle = degreesToRadians(raw["craftAngle"] as number);
@@ -928,6 +936,8 @@ function serialisePlacement(placement: Placement): Record<string, unknown> {
         if (placement.keep !== undefined) raw["keep"] = placement.keep;
         if (placement.buildAnchored !== undefined) raw["buildAnchored"] = placement.buildAnchored;
     }
+    if (placement.slots !== undefined && readsBayLayout(placement.kind)) raw["slots"] = placement.slots;
+    if (placement.catapult !== undefined && readsBayLayout(placement.kind)) raw["catapult"] = placement.catapult;
     if (placement.craftAngle !== undefined && readsCraftAngle(placement.kind)) raw["craftAngle"] = radiansToDegrees(placement.craftAngle);
     // Written as authored: a mount's block is already only its differences from
     // the ship it is on, so there is nothing to subtract.

@@ -13,6 +13,7 @@ import {
     type Blueprint,
     type Placement,
     bayDocked,
+    baySlots,
 } from "../sim/blueprint.js";
 import {
     APPROACH_FIELDS,
@@ -64,6 +65,7 @@ import {
     CORE_SHARE_DEFAULTS,
     CORE_SHARE_KEYS,
     type CoreShareKey,
+    readsBayLayout,
     readsRobotsPerBerth,
     CORE_COMPUTING_SHARE,
     readsCraft,
@@ -813,7 +815,9 @@ type NumberKnob =
               | "stores"
               | "robotsPerBerth"
               | "keep"
-              | "stowed";
+              | "stowed"
+              | "slots"
+              | "catapult";
           readonly site: ModuleSite;
       };
 
@@ -1095,6 +1099,11 @@ function numbers(draft: Draft): NumberKnob[] {
         if (readsCraft(spec.kind) && spec.craft !== undefined) out.push({ at: "keep", site });
         // How many a fighter bay sets out with stowed.
         if (spec.kind === "fighterBay" && spec.craft !== undefined) out.push({ at: "stowed", site });
+        // How it shares its inside between slots, catapult and workshop.
+        if (readsBayLayout(spec.kind) && spec.craft !== undefined) {
+            out.push({ at: "slots", site });
+            out.push({ at: "catapult", site });
+        }
         if (isWeaponMount(spec.kind)) {
             // How much arc a weapon is built for, which on a hull mount is mass
             // as well as coverage — a fixed gun carries no training gear, and
@@ -1227,6 +1236,10 @@ function renumberModule(knob: Exclude<NumberKnob, { at: "doctrine" }>, jitter: J
             return rekeep(knob.site, jitter);
         case "stowed":
             return restow(knob.site, jitter);
+        case "slots":
+            return reslot(knob.site, jitter);
+        case "catapult":
+            return recatapult(knob.site, jitter);
     }
 }
 
@@ -1770,6 +1783,30 @@ function restow(site: ModuleSite, jitter: Jitter): string | null {
     if (now > 0) site.spec.docked = now;
     else delete site.spec.docked;
     return `${site.where} fighter bay: sets out with ${was} ${site.spec.craft} → ${now}`;
+}
+
+/**
+ * Change how many slots a fighter bay has, as `rekeep` changes how many it
+ * keeps, never below one. More than fit is a problem, so a child that
+ * overfills its bay is thrown out as any broken child is.
+ */
+function reslot(site: ModuleSite, jitter: Jitter): string | null {
+    const was = baySlots(site.spec);
+    const step = jitter(was);
+    const now = max(1, was + (step >= 0 ? max(1, round(step)) : min(-1, round(step))));
+    if (now === was) return null;
+    site.spec.slots = now;
+    return `${site.where} fighter bay: ${was} slots → ${now}`;
+}
+
+/** Lengthen or shorten a fighter bay's catapult, by up to `magnitude` of the whole way, never past either end. */
+function recatapult(site: ModuleSite, jitter: Jitter): string | null {
+    const was = site.spec.catapult ?? 0;
+    const now = tidy(min(1, max(0, was + jitter(1))), 3);
+    if (now === was) return null;
+    if (now > 0) site.spec.catapult = now;
+    else delete site.spec.catapult;
+    return `${site.where} fighter bay: catapult ${round(was * 100)}% → ${round(now * 100)}%`;
 }
 
 /**
