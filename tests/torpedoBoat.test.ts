@@ -21,7 +21,8 @@ describe("the Torpedo Boat scene", () => {
             battle.step();
             // From each ship's first look round, which it is given a moment to take.
             if (s >= 60) {
-                expect(ships.doingOf(gunship)).toEqual({ kind: "attack", target: boat });
+                // While it has guns: disarmed by the torpedoes, it may drift out of reach of the boat.
+                if (!ships.isDisarmed(gunship)) expect(ships.doingOf(gunship)).toEqual({ kind: "attack", target: boat });
                 expect(ships.doingOf(boat)).toEqual({ kind: "hide", target: rock });
             }
             for (const t of torpedoes()) {
