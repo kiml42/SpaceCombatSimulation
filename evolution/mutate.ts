@@ -1786,8 +1786,9 @@ function restow(site: ModuleSite, jitter: Jitter): string | null {
 
 /**
  * Change how many slots a fighter bay has, as `rekeep` changes how many it
- * keeps, never below one. More than fit is a problem, so a child that
- * overfills its bay is thrown out as any broken child is.
+ * keeps, never below one, taking what it sets out with down with it. More than fit
+ * is a problem, so a child that overfills its bay is thrown out as any broken
+ * child is.
  */
 function reslot(site: ModuleSite, jitter: Jitter): string | null {
     // Unsaid, it has as many as fit, which only its fighter can say: nudged from what it sets out with.
@@ -1796,6 +1797,8 @@ function reslot(site: ModuleSite, jitter: Jitter): string | null {
     const now = max(1, was + (step >= 0 ? max(1, round(step)) : min(-1, round(step))));
     if (now === was) return null;
     site.spec.slots = now;
+    // No more set out stowed than it has slots for.
+    if (bayDocked(site.spec) > now) site.spec.docked = now;
     return `${site.where} fighter bay: ${was} slots → ${now}`;
 }
 

@@ -1226,7 +1226,12 @@ function CraftRows({
                             onDone={editing.endGesture}
                             onEdit={(value) => {
                                 const slots = Math.max(1, Math.floor(value));
-                                update((placement) => ({ ...(placement as ModuleSpec), slots }) as Placement, true);
+                                // No more set out stowed than it has slots for.
+                                update((placement) => {
+                                    const next = { ...(placement as ModuleSpec), slots };
+                                    if (bayDocked(next) > slots) next.docked = slots;
+                                    return next as Placement;
+                                }, true);
                             }}
                         />
                     </Field>
