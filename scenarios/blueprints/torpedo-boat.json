@@ -246,7 +246,6 @@
             "craft": "KKV",
             "docked": 10,
             "keep": 10,
-            "catapult": 1,
             "notes": "Builds KKVs one at a time and launches each as it is finished, ten kept in the fight. Its catapult runs the whole bay, so they leave fast."
         }
     ]

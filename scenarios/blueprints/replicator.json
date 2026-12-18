@@ -203,8 +203,7 @@
                     "width": 7,
                     "priority": 2,
                     "craft": "Dinky Raider",
-                    "keep": 2,
-                    "catapult": 1
+                    "keep": 2
                 },
                 {
                     "id": 12,
