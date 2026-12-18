@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { buildTime, moduleReadout, padBuildTime } from "../editor/stats.js";
-import { STAR_DESTROYER } from "../scenarios/blueprints.js";
+import { PAD_REPLICATOR } from "../scenarios/blueprints.js";
 import { billOf, compileBlueprint, PAD_REPAIR_PER_AREA, ROBOT_REPAIR_RATE } from "../sim/index.js";
 
 describe("a pad's figures in the editor", () => {
-    const carrier = compileBlueprint(STAR_DESTROYER);
+    const carrier = compileBlueprint(PAD_REPLICATOR);
     const built = carrier.builds![0]!;
     const pad = carrier.modules[built.pad]!.spec;
     const layout = carrier.modules.map((module) => module.spec);
