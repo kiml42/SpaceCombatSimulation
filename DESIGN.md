@@ -1493,7 +1493,8 @@ inside any one file is not contiguous.
   not one still being built, nor one without a core and an engine to fly with: it is
   spawned at the back of the catapult's runway, nose to the door if it fits that way and across it if not,
   carrying the damage it still has and without any module it still lacks, and carried out by the catapult,
-  the push given back to the carrier, moving and turning as the bay does until the whole of it is past the door, so the carrier manoeuvring does not knock it about the
+  the push given back to the carrier, moving and turning as the bay does until the whole of it is past the module's front, clear of the door's thickness as well as through it (short of that
+  it overlaps its carrier and would take itself for having fallen against it, lighting its engines there), so the carrier manoeuvring does not knock it about the
   bay's walls; one at a time, never while
   a ship under control lies in the bay or over the doorway (wreckage there does not stop it). Like a ship off a slipway, it drifts clear with its engines off while they
   would burn its carrier, and always while it is still being carried out of the bay, unless it falls back against

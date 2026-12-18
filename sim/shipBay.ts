@@ -699,7 +699,9 @@ function carryOut(ships: Ships, bodies: Bodies, world: World): void {
             const y = k % 2 === 0 ? box.minY : box.maxY;
             back = min(back, (bodies.x[b]! + x * c0 - y * s0 - inside.x) * ux + (bodies.y[b]! + x * s0 + y * c0 - inside.y) * uy);
         }
-        if (back >= inside.halfDepth) {
+        // Clear of the module, its door's thickness past the inside, not only through the door: short of that it
+        // overlaps its carrier, and would take itself for having fallen against it.
+        if (back >= inside.halfDepth + bayDoor(hull.modules[m]!.spec)) {
             cleared(ships, f, world);
             continue;
         }

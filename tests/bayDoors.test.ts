@@ -4,6 +4,7 @@ import { makeBattle } from "../scenarios/battle.js";
 import { DINKY } from "../scenarios/blueprints.js";
 import { doorOpen, inBay } from "../sim/shipBay.js";
 import { capture, Snapshot } from "../sim/snapshot.js";
+import { hullsOverlap } from "../sim/collision.js";
 import { ANY_RANGE, QUARRY } from "./fixtures/quarry.js";
 
 /** Fighter bay doors: shut but for a fighter coming or going, folding open in two leaves a side (SCS-375). */
@@ -68,6 +69,29 @@ describe("a fighter bay's door", () => {
         const wide = { ...SPEC, width: 16, length: 28 };
         expect(bayDoorTime(wide)).toBeGreaterThan(bayDoorTime(SPEC));
         expect(bayDoorTime(wide) / bayDoorTime(SPEC)).toBeLessThan(2);
+    });
+
+    it("carries a craft out until it is clear of the module, so it does not light its engines against its carrier", () => {
+        const run = makeBattle({ seed: 5 }, (ships, world) => {
+            const c = ships.spawn(world, { design: carrier(), x: 0, y: 0 });
+            ships.spawn(world, { design: QUARRY, x: 0, y: 5000, team: 1 });
+            return { c };
+        });
+        const { ships, world } = run;
+        let f = -1;
+        for (let s = 0; s < 60 * 60 && f < 0; s++) {
+            run.step();
+            for (let k = run.c + 1; k < ships.alive.length; k++) if (ships.alive[k] === 1 && ships.home[k] === run.c) f = k;
+        }
+        expect(f).toBeGreaterThanOrEqual(0);
+        // Once it is no longer being carried, it does not overlap its carrier, which would let it light its engines.
+        for (let s = 0; s < 30 * 60 && ships.leavingBay[f]! >= 0; s++) run.step();
+        expect(ships.leavingBay[f]).toBe(-1);
+        const b = world.bodies.indexOf(ships.body(f));
+        const cb = world.bodies.indexOf(ships.body(run.c));
+        expect(hullsOverlap(world.bodies, b, ships.hullDesign[b]!, cb, ships.hullDesign[cb]!)).toBe(false);
+        // Still drifting clear, engines off, until they would no longer burn it.
+        expect(ships.clearing[f]).toBe(run.c);
     });
 
     it("stays open between launches while the next is ready to go, and shuts once none is", () => {
