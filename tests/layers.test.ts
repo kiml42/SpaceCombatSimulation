@@ -61,7 +61,7 @@ describe("which layer a module is in", () => {
         expect(inWeaponsLayer(engine)).toBe(false);
     });
 
-    it("is saved where it may be chosen, and unread on a pad", () => {
+    it("is saved where it may be chosen, and unread on a fighter bay, which is always thick", () => {
         const bp: Blueprint = {
             name: "Tower",
             modules: [
@@ -77,9 +77,9 @@ describe("which layer a module is in", () => {
         expect(compiled.modules[0]!.weaponsLayer).toBe(true);
         expect(compiled.modules[1]!.weaponsLayer).toBe(true);
 
-        const pad = { ...file, modules: [{ kind: "pad", x: 0, y: 0, length: 4, width: 4, thick: true }] };
-        expect(blueprintFileProblem(pad)).toBeNull();
-        const read = parseBlueprint(pad);
+        const bay = { ...file, modules: [{ kind: "fighterBay", x: 0, y: 0, length: 4, width: 4, thick: true }] };
+        expect(blueprintFileProblem(bay)).toBeNull();
+        const read = parseBlueprint(bay);
         expect((read.modules[0] as ModuleSpec).thick).toBeUndefined();
         expect(blueprintWarnings(read).join("\n")).toMatch(/modules\[0\] has a key[^\n]*thick/);
     });

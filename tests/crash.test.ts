@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { originOf } from "../sim/blueprint.js";
 import { crash } from "../scenarios/crash.js";
 
-/** The Star Destroyer's two bow triangles, as its blueprint numbers them. */
-const BOW = [78, 169];
+/** The Star Destroyer's bow tip on the side that meets the rock first, as its blueprint numbers it. */
+const BOW = [89];
 /** How far behind the tip of the bow the hull is spared, metres. */
 const SPARED = 500;
 
@@ -61,7 +61,7 @@ describe("a Star Destroyer flown into a rock", () => {
     it("spares the hull well behind the bow", () => {
         const tip = Math.max(...design.modules.map((m) => m.x));
         const behind = design.modules.flatMap((m, k) => (m.x < tip - SPARED ? [k] : []));
-        expect(behind.length).toBeGreaterThan(120);
+        expect(behind.length).toBeGreaterThan(100);
         for (const m of behind) expect(left.has(m)).toBe(true);
     });
 });

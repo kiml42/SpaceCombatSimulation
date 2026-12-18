@@ -5,16 +5,16 @@ import { DINKY } from "../scenarios/blueprints.js";
 import { ANY_RANGE, QUARRY } from "./fixtures/quarry.js";
 import * as shipDecide from "../sim/shipDecide.js";
 
-/** Fighters landing on a friend's pad to take on metal for their guns, and fuel with it. */
+/** Fighters coming aboard a friend's bay to take on metal for their guns, and fuel with it. */
 
-/** A core, a big tank, and a pad on its bow big enough for a Dinky. The core carries the metal. */
+/** A core, a big tank, and a fighter bay on its bow big enough for a Dinky. The core carries the metal. */
 function carrierOf(metalReserve = 0): ShipDesign {
     const blueprint: Blueprint = {
         name: "Carrier",
         modules: [
             { kind: "core", x: 0, y: 0, length: 6, width: 6 },
             { kind: "tank", x: -13, y: 0, length: 20, width: 10 },
-            { kind: "pad", x: 13, y: 0, length: 20, width: 20 },
+            { kind: "fighterBay", x: 13, y: 0, angle: 0, length: 20, width: 20 },
         ],
     };
     const design = compileBlueprint(blueprint);
@@ -55,15 +55,21 @@ function scene(setup: Setup = {}) {
 }
 
 type Run = ReturnType<typeof scene>;
-const aboard = (run: Run): boolean => run.ships.parkedCarrier(run.f) === run.c;
+const aboard = (run: Run): boolean => (run.ships.stowed[run.c]?.length ?? 0) > 0;
+/** The fighter as it flies: the one it set out as, or what its bay let out again. */
+function flying(run: Run): number {
+    for (let i = run.ships.highWater - 1; i >= 0; i--)
+        if (run.ships.isAlive(i) && run.ships.serialOf(i) === run.ships.serialOf(run.f)) return i;
+    return -1;
+}
 const bodyOf = (run: Run, i: number): number => run.world.bodies.indexOf(run.ships.body(i));
-const ownCore = (run: Run): number => run.ships.currentStructure(run.f).cores[0]!;
+const ownCore = (run: Run): number => run.ships.currentStructure(flying(run)).cores[0]!;
 function runUntil(run: Run, done: () => boolean, seconds: number): void {
     for (let s = 0; s < seconds * 60 && !done(); s++) run.step();
 }
 
 describe("a fighter out of rounds", () => {
-    it("lands on a friend's pad, takes metal from it, and lifts off full", () => {
+    it("comes aboard a friend's bay, takes metal from it, and leaves full", () => {
         const run = scene();
         const carrierMetal = (): number => run.ships.metal.held(bodyOf(run, run.c), CORE);
         const before = carrierMetal();
@@ -71,9 +77,9 @@ describe("a fighter out of rounds", () => {
         expect(aboard(run)).toBe(true);
         runUntil(run, () => !aboard(run), 30);
         expect(aboard(run)).toBe(false);
-        expect(run.ships.metal.pieceRoom(bodyOf(run, run.f), ownCore(run))).toBeCloseTo(0, 3);
+        expect(run.ships.metal.pieceRoom(bodyOf(run, flying(run)), ownCore(run))).toBeCloseTo(0, 3);
         expect(carrierMetal()).toBeLessThan(before);
-        expect(run.ships.currentStructure(run.f).fighter).toBe(true);
+        expect(run.ships.currentStructure(flying(run)).fighter).toBe(true);
     });
 
     it("tops up its fuel while it is there, though it came for metal", () => {
@@ -81,7 +87,7 @@ describe("a fighter out of rounds", () => {
         runUntil(run, () => aboard(run), 60);
         runUntil(run, () => !aboard(run), 30);
         expect(aboard(run)).toBe(false);
-        expect(run.ships.fuel.pieceRoom(bodyOf(run, run.f), ownCore(run))).toBeCloseTo(0, 3);
+        expect(run.ships.fuel.pieceRoom(bodyOf(run, flying(run)), ownCore(run))).toBeCloseTo(0, 3);
     });
 
     it("never goes with a doctrine that says never", () => {
@@ -110,7 +116,7 @@ describe("a fighter with rounds left", () => {
         expect(aboard(run)).toBe(true);
         runUntil(run, () => !aboard(run), 30);
         expect(aboard(run)).toBe(false);
-        expect(run.ships.metal.pieceRoom(bodyOf(run, run.f), ownCore(run))).toBeCloseTo(0, 3);
+        expect(run.ships.metal.pieceRoom(bodyOf(run, flying(run)), ownCore(run))).toBeCloseTo(0, 3);
     });
 });
 
@@ -121,13 +127,13 @@ describe("a carrier", () => {
         const before = carrierMetal();
         runUntil(run, () => aboard(run), 60);
         runUntil(run, () => !aboard(run), 30);
-        // It may land for nothing, but it leaves with nothing the carrier was keeping.
+        // It may come aboard for nothing, but it leaves with nothing the carrier was keeping.
         expect(carrierMetal()).toBeGreaterThanOrEqual(before * 0.999 - 1e-6);
     });
 });
 
 describe("a fighter out of rounds with a ram doctrine", () => {
-    /** Whether a dry fighter beside an enemy would ram it, with a friend's pad to go to or not. */
+    /** Whether a dry fighter beside an enemy would ram it, with a friend's bay to go to or not. */
     function rams(withCarrier: boolean): boolean {
         const doctrine = compileBlueprint(DINKY).doctrine;
         const fighter = compileBlueprint({
@@ -148,7 +154,7 @@ describe("a fighter out of rounds with a ram doctrine", () => {
         return shipDecide.rams(run.ships, run.f, run.e);
     }
 
-    it("would rather rearm than ram while a friend has a pad for it", () => {
+    it("would rather rearm than ram while a friend has a bay for it", () => {
         expect(rams(true)).toBe(false);
     });
 

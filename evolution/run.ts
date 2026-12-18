@@ -146,11 +146,10 @@ export function fittingsOf(record: IndividualRecord): Fittings {
                 if (isWeaponMount(module.spec.kind)) weapons++;
                 else if (module.spec.kind === "engine") engines++;
             }
-            for (const fighter of design.aboard ?? []) add(fighter.design);
             for (const bay of design.bays ?? []) for (let n = 0; n < bay.docked; n++) add(bay.design);
         };
         // Compiled, so a repeated assembly counts every copy, and the fighters it
-        // sets out with, docked on its pads or stowed in its bays, count too.
+        // sets out with count too.
         add(compileBlueprint(blueprint));
         return { weapons, engines };
     };
@@ -420,7 +419,7 @@ export function seedPopulation(founders: readonly Entrant[], rng: Rng, config: R
     let id = firstId;
     // Each founder painted, if it is not, unlike those before it: drawn from the run's generator, which it does not move.
     const painted: string[] = [];
-    // A ship's hangar given up to its fleet, so what its pads build is bred with it.
+    // A ship's hangar given up to its fleet, so what its bays build is bred with it.
     const entrants = (fleets ? founders.map((founder) => (isFleet(founder) ? founder : joinHangars(shipFleet(founder)))) : founders).map(
         (founder, k) => {
             const livery = founder.livery ?? firstLivery(liveryRng(rng, firstId + k), painted);

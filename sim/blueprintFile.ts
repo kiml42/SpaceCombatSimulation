@@ -90,7 +90,7 @@ import { readLivery, liveryWarnings, writtenLivery } from "./livery.js";
  * (ROADMAP.md §12). Different quantities: this one says how to read the file,
  * that one says which design the file describes.
  */
-export const BLUEPRINT_FORMAT_VERSION = 5;
+export const BLUEPRINT_FORMAT_VERSION = 6;
 
 /**
  * Format 1 measured an engine or hull weapon's `length` over its bell or barrel
@@ -121,6 +121,12 @@ const GEOMETRY_ARC_FORMAT = 3;
  * hull mount's gear being sized by its arc. See `fromTurret`.
  */
 const TURRET_FORMAT = 4;
+
+/**
+ * Formats 1 to 5 had landing pads. A pad reads as a fighter bay of the same
+ * box, facing the same way, building and keeping what it did. See `fromPad`.
+ */
+const PAD_FORMAT = 5;
 
 /** What format 1 assumed of an engine that did not say. */
 const WHOLE_LENGTH_NOZZLE_SHARE = 0.5;
@@ -234,6 +240,7 @@ function currentKind(kind: unknown): unknown {
     if (kind === "thruster") return "engine";
     if (kind === "turret") return "hullGun";
     if (kind === "beamTurret") return "hullBeam";
+    if (kind === "pad") return "fighterBay";
     return kind;
 }
 
@@ -254,6 +261,20 @@ function fromTurret(spec: ModuleSpec): void {
     const dome = spec.length < spec.width ? spec.length : spec.width;
     const bore = ((spec.bore ?? 1) * CALIBRE_FRACTION * dome) / (HULL_CALIBRE_FRACTION * spec.width);
     spec.bore = round(bore * 1e4) / 1e4;
+}
+
+/**
+ * A pad read as the fighter bay it becomes, of the same box and facing. A
+ * fighter set out on a pad lay along it, nose to the face the pad faced, and
+ * left it nose first; a bay's door is on that same face, so the bay holds
+ * whatever fitted the pad, and lets it out the way it pointed. Whether that
+ * face is on the hull's edge is the layout's: a pad drawn over the middle of
+ * a hull becomes a bay whose doorway the hull blocks, a fault the editor
+ * shows. One set out aboard becomes one set out stowed.
+ */
+function fromPad(spec: ModuleSpec): void {
+    if (spec.docked === true) spec.docked = 1;
+    else delete spec.docked;
 }
 
 /**
@@ -724,7 +745,7 @@ function toPlacements(raws: unknown[], version: number): Placement[] {
         if (read("docked")) {
             const docked = raw["docked"] as string | boolean | number;
             if (typeof docked === "string") spec.craft = docked;
-            // A count on a fighter bay; whether one sets out on a pad.
+            // A count, or whether one sets out: a pad's, read as one.
             spec.docked = typeof docked !== "number" ? docked !== false : raw["kind"] === "pad" ? docked > 0 : docked;
         }
         if (read("slots")) spec.slots = raw["slots"] as number;
@@ -738,6 +759,7 @@ function toPlacements(raws: unknown[], version: number): Placement[] {
         const legacy = legacyBarrel(spec, raw);
         if (version === WHOLE_LENGTH_FORMAT) blockFromWhole(spec);
         if (version <= ENGINE_FACE_FORMAT) middleFromFace(spec);
+        if (version <= PAD_FORMAT && raw["kind"] === "pad") fromPad(spec);
         const turret = version <= TURRET_FORMAT && wasTurret(raw);
         if (turret) fromTurret(spec);
         else if (version <= GEOMETRY_ARC_FORMAT) arcFromGeometry(spec);

@@ -4,7 +4,7 @@ import { SCENE_SEED } from "../scenarios/scenes.js";
 import { landings } from "./landingRecord.js";
 
 /**
- * The Rock Landing scene: that it sets out as it should, and, for every variant, when each fighter lands on
+ * The Rock Landing scene: that it sets out as it should, and, for every variant, when each fighter comes aboard
  * any of the moored Replicators, or when it stopped on the rock for good, or that it has done neither by `LIMIT`, and
  * how many bumps and crashes there were. Recorded in
  * `__snapshots__` as the goldens are, describing what happens rather than judging it, so a change either way
@@ -17,16 +17,16 @@ const LIMIT = 150;
 const STOPPED = 3;
 
 describe("Rock Landing", () => {
-    it("sets out with every carrier moored to the rock, a fighter for each of their pads, and every pad free", () => {
+    it("sets out with every carrier moored to the rock, a fighter for each of their bays, and every bay empty", () => {
         const run = rockLanding();
         const bodies = run.world.bodies;
         for (const o of run.outposts) {
             expect(run.ships.isMoored(o)).toBe(true);
             expect(run.ships.parkedOn[o]).toBe(run.rock);
         }
-        const pads = run.outposts.reduce((n, o) => n + run.ships.designs[o]!.modules.filter((m) => m.spec.kind === "pad").length, 0);
-        expect(run.fighters).toHaveLength(pads);
-        for (const f of run.fighters) expect(run.ships.parkedCarrier(f)).toBe(-1);
+        const bays = run.outposts.reduce((n, o) => n + run.ships.designs[o]!.modules.filter((m) => m.spec.kind === "fighterBay").length, 0);
+        expect(run.fighters).toHaveLength(bays);
+        for (const o of run.outposts) expect(run.ships.stowed[o]?.length ?? 0).toBe(0);
         // Moored where it was put: still on the rock a minute on, under its pull.
         for (let t = 0; t < 60 * 60; t++) run.step();
         for (const o of run.outposts) expect(run.ships.isMoored(o)).toBe(true);
@@ -41,10 +41,7 @@ describe("Rock Landing", () => {
         "%s",
         (_, crippling) => {
             const run = rockLanding(SCENE_SEED, crippling);
-            // On a pad, or stowed in a bay.
-            const home = (k: number): boolean =>
-                run.outposts.includes(run.ships.parkedCarrier(run.fighters[k]!)) ||
-                run.outposts.includes(run.ships.stowedAboard[run.fighters[k]!]!);
+            const home = (k: number): boolean => run.outposts.includes(run.ships.stowedAboard[run.fighters[k]!]!);
             expect(landings(run, run.fighters, home, LIMIT, { frame: run.rock, seconds: STOPPED })).toMatchSnapshot();
         },
         600_000,

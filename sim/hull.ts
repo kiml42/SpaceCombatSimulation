@@ -627,8 +627,8 @@ export interface HullDesigns {
     /** The layers every module of this body is in, or `OWN_LAYERS` to leave each its own. */
     layersOf?(bodyIndex: number): number;
     /**
-     * The body a fighter parked on a pad is pinned to, which moves for it when
-     * something meets it; -1 for a body not parked.
+     * The body a ship moored to a rock is pinned to, which moves for it when
+     * something meets it; -1 for a body not moored.
      */
     carrierOf?(bodyIndex: number): number;
     /** Where turret `turret` of this body's design points now, radians in the hull's frame; NaN where unknown. */

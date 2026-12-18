@@ -75,7 +75,7 @@ export const MINING_POWER = 3;
  * it once it is spent. It goes
  * for cores first, then engines and weapons, then the rest, the nearest of
  * each, sharing out the work so two do not crowd one module while another
- * waits. Mending costs what it costs on a pad (`mend`): charge from what it
+ * waits. Mending costs charge from what it
  * carries, and metal drawn from its piece of hull up to what it may spend.
  */
 export function tend(ships: Ships, world: World): void {
@@ -415,7 +415,7 @@ export function buildOne(ships: Ships, b: number, design: ShipDesign, robots: Ro
         kg = min(kg, wall - rebuild.work[l]!);
         if (kg > 0) rebuild.work[l] = rebuild.work[l]! + kg;
         put = kg > 0 ? kg : 0;
-        if (rebuild.work[l]! >= wall) ships.grows.push(owner, l, m, m, -1);
+        if (rebuild.work[l]! >= wall) ships.grows.push(owner, l, m);
         more = true;
     }
     robot.charge -= put * charge;

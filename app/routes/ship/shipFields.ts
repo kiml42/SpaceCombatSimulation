@@ -93,7 +93,6 @@ const GROUPS: readonly { title: string; kinds: readonly { kind: ShipModuleKind; 
         title: "Docking",
         kinds: [
             { kind: "claw", title: "Jaws and a pump on the bow, to drink from wrecks and disarmed enemies" },
-            { kind: "pad", title: "A deck a friendly fighter lands on, to be filled from this ship's tanks" },
             {
                 kind: "fighterBay",
                 title: "A hangar in the hull that fighters fly into through the door on its face, to be stowed, mended, built and filled",
@@ -133,8 +132,6 @@ export const DEFAULTS: Record<ShipModuleKind, Omit<ModuleSpec, "x" | "y">> = {
     claw: { kind: "claw", angle: 0, length: 2, width: 2 },
     // A torpedo's nose, throwing its fragments ahead of it.
     warhead: { kind: "warhead", angle: 0, length: 1, width: 0.4 },
-    // Room for a fighter to sit on, wholly inside it.
-    pad: { kind: "pad", length: 12, width: 10 },
     // Facing out of the hull it is bolted to, its face the side that mates.
     port: { kind: "port", angle: 0, length: 1, width: 2 },
     // Facing out of the hull, the ship it builds coming out of its face.
@@ -229,7 +226,7 @@ export function isModuleSpec(placement: Placement): placement is ModuleSpec {
     return !("use" in placement);
 }
 
-/** Compiled designs by their layout, so a pad's or slipway's list does not recompile the library on every render. */
+/** Compiled designs by their layout, so a bay's or slipway's list does not recompile the library on every render. */
 const craftCache = new Map<string, ShipDesign | null>();
 function compiledCraft(blueprint: Blueprint): ShipDesign | null {
     const key = JSON.stringify(blueprint);
@@ -240,7 +237,7 @@ function compiledCraft(blueprint: Blueprint): ShipDesign | null {
     return design;
 }
 
-/** What a module of `kind` could build of `blueprint`: a fighter for a pad or fighter bay, any other ship for a slipway. */
+/** What a module of `kind` could build of `blueprint`: a fighter for a fighter bay, any other ship for a slipway. */
 export function asCraft(blueprint: Blueprint, kind: ModuleKind): ShipDesign | null {
     const fighter = carriesFighters(kind);
     if ((blueprint.fighter === true) !== fighter) return null;
@@ -248,7 +245,7 @@ export function asCraft(blueprint: Blueprint, kind: ModuleKind): ShipDesign | nu
     return design !== null && design.fighter === fighter ? design : null;
 }
 
-/** Everything a pad or slipway of `kind` could build: the ship itself, the fleet's, the library's, and any the hangar carries that none of those has. */
+/** Everything a fighter bay or slipway of `kind` could build: the ship itself, the fleet's, the library's, and any the hangar carries that none of those has. */
 export function craftChoices(
     blueprint: Blueprint,
     kind: ModuleKind,
@@ -257,7 +254,7 @@ export function craftChoices(
 ): Map<string, Blueprint> {
     const choices = new Map<string, Blueprint>();
     if (asCraft(blueprint, kind) !== null) choices.set(blueprint.name, blueprint);
-    // In a fleet, its own designs next: what a pad names there is the fleet's.
+    // In a fleet, its own designs next: what a bay names there is the fleet's.
     for (const [name, design] of Object.entries(inFleet?.fleet.designs ?? {})) {
         if (!choices.has(name) && name !== inFleet?.design && asCraft(design, kind) !== null) choices.set(name, design);
     }

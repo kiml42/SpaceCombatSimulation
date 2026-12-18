@@ -17,12 +17,12 @@ import { DINKY, REPLICATOR, SALVAGER } from "./blueprints.js";
 
 /**
  * A Salvager that builds its own escort: its one main split in two, either
- * side of a pad astern, which keeps two Dinkies it builds from what it mines.
- * Anchored jaws first, the pad faces away from the rock, so the way in is clear.
+ * side of a fighter bay astern, which keeps two Dinkies it builds from what it
+ * mines. Anchored jaws first, the bay's door faces away from the rock.
  */
 export const PROSPECTOR: Blueprint = {
     name: "Prospector",
-    notes: "A Salvager that builds its own escort: what it mines goes into the Dinkies its pad astern lays down.",
+    notes: "A Salvager that builds its own escort: what it mines goes into the Dinkies its bay astern builds.",
     ...(SALVAGER.doctrine === undefined ? {} : { doctrine: SALVAGER.doctrine }),
     modules: [
         // Its holds sent out with enough for its first Dinky, before its first load of ore comes in.
@@ -31,7 +31,7 @@ export const PROSPECTOR: Blueprint = {
         ),
         { kind: "engine", x: -9, y: 3.5, angle: math.PI, length: 1, width: 1, nozzle: 0.5 },
         { kind: "engine", x: -9, y: -3.5, angle: math.PI, length: 1, width: 1, nozzle: 0.5 },
-        { kind: "pad", x: -10.75, y: 0, length: 4.5, width: 4, craft: DINKY.name, keep: 2 },
+        { kind: "fighterBay", x: -11.25, y: 0, angle: math.PI, length: 5.5, width: 4, craft: DINKY.name, keep: 2 },
     ],
     hangar: { [DINKY.name]: DINKY },
 };

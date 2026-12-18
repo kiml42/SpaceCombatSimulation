@@ -98,8 +98,8 @@ export interface ShipView {
     coverBand?: number;
     coverInner?: number;
     /**
-     * Where it is flying to, world frame: the point it makes for first, such as where a pad's way in
-     * starts, and the point it means to end up at, such as the pad; absent for nowhere in particular.
+     * Where it is flying to, world frame: the point it makes for first, such as one out in front of a
+     * bay's door, and the point it means to end up at, such as the doorway; absent for nowhere in particular.
      */
     viaX?: number;
     viaY?: number;
@@ -151,9 +151,9 @@ export interface ShipView {
     doctrine?: Doctrine;
     /** What it has been told over its doctrine; absent for nothing. */
     override?: DoctrineOverride;
-    /** What its pads and slipways have been told to keep, by `slotKey`; absent for nothing. */
+    /** What its fighter bays and slipways have been told to keep, by `slotKey`; absent for nothing. */
     keeps?: Readonly<Record<string, number>>;
-    /** What its pads and slipways have been told to build, by `slotKey`; absent for nothing. */
+    /** What its fighter bays and slipways have been told to build, by `slotKey`; absent for nothing. */
     crafts?: Readonly<Record<string, ShipDesign>>;
     x: number;
     y: number;
@@ -162,10 +162,8 @@ export interface ShipView {
     heading?: number;
     /** The module its pilot flies it from (`Ships.flownCore`); absent where nothing flies it. */
     flownCore?: number;
-    /** Whether it rides a body another ship owns, or is parked on a pad: that ship's icon stands for it. */
+    /** Whether it rides a body another ship owns, or is moored to a rock: that ship's icon stands for it. */
     riding?: boolean;
-    /** How far a fighter has been lowered towards a pad by its field, 0 to 1 (`Ships.lowered`); absent for none. */
-    lowered?: number;
     /** A fighter any of which is under a fighter bay's roof (`shipBay.inBay`); absent for none. */
     inBay?: boolean;
     vx: number;
@@ -276,13 +274,6 @@ export interface ShipView {
     metal?: number[];
     /** How full each module is of charge, 0 to 1, and 1 for one that holds none. */
     charge?: number[];
-    /**
-     * How hard each pad's field is working on the fighter it holds, 0 to 1 of
-     * the most it can, and 0 for any other module; absent on a ship with no pads.
-     */
-    padField?: number[];
-    /** How hard the field of the pad holding it is working on it, 0 to 1 of the most it can; 0 when no pad holds it. */
-    heldField?: number;
     /**
      * How many fighters each fighter bay has stowed, and how many of its own
      * fighter it holds, and 0 for any other module; absent on a ship with no bays.
@@ -812,13 +803,8 @@ export function capture(
             view.heading = view.angle;
         }
         view.riding = !ships.ownsBody(i) || ships.isParked(i);
-        // Lowered to a pad by its field, or under a fighter bay's roof.
-        const inBay = shipBay.inBay(ships, bodies, i, b);
-        if (inBay) view.inBay = true;
+        if (shipBay.inBay(ships, bodies, i, b)) view.inBay = true;
         else delete view.inBay;
-        const lowered = inBay ? 1 : ships.lowered[i]!;
-        if (lowered > 0) view.lowered = lowered;
-        else delete view.lowered;
         view.vx = bodies.vx[b]!;
         view.vy = bodies.vy[b]!;
         view.hasControl = ships.hasControl(i);
@@ -909,14 +895,6 @@ export function capture(
             const full = design.modules[m]!.stats.metal;
             metal[m] = full > 0 ? ships.metal.held(b, m) / full : 1;
         }
-        let pads = false;
-        for (let m = 0; m < design.modules.length && !pads; m++) pads = design.modules[m]!.spec.kind === "pad";
-        if (pads) {
-            const field = (view.padField ??= []);
-            field.length = design.modules.length;
-            field.fill(0);
-        } else delete view.padField;
-        view.heldField = 0;
         bayView(ships, i, b, design, view);
         const charge = (view.charge ??= []);
         charge.length = design.modules.length;
@@ -987,20 +965,6 @@ export function capture(
         }
     }
     out.shipCount = n;
-    // Each pad's field, from the fighter it holds, onto its carrier's view.
-    for (let k = 0; k < n; k++) {
-        const fighter = out.ships[k]!;
-        const f = fighter.ship;
-        if (f === undefined || ships.padHeld[f] !== 1) continue;
-        const cb = bodies.indexOf(ships.body(ships.salvaging[f]!));
-        for (let v = 0; v < n; v++) {
-            const carrier = out.ships[v]!;
-            if (carrier.body !== cb || carrier.ship !== ships.salvaging[f] || carrier.padField === undefined) continue;
-            carrier.padField[ships.landingPad[f]!] = ships.padPush[f]!;
-        }
-        fighter.heldField = ships.padPush[f]!;
-    }
-
     // Unless every one of them is wreckage, in which case the wreckage is the
     // battle and framing nothing would leave the camera with infinite bounds.
     if (n > 0 && minX === Infinity) {

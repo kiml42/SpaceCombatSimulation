@@ -50,7 +50,7 @@ export interface RosterLine {
     name: string;
     /** Ships of it at the start: placed, or docked aboard one that is. */
     start: number;
-    /** How many of it the placed ships' pads, bays and slipways build: their keep, less what is docked or stowed there at the start. */
+    /** How many of it the placed ships' fighter bays and slipways build: their keep, less what is stowed there at the start. */
     builds: number;
 }
 
@@ -108,7 +108,7 @@ function derive(fleet: Fleet, lookup: LibraryLookup): FleetView {
     const compiled = new Map<string, { design: ShipDesign | null; modules: ModuleSpec[] }>();
     const stale: string[] = [];
     for (const [name, carried] of Object.entries(fleet.designs)) {
-        // As it flies in this fleet, its pads' fighters the fleet's own.
+        // As it flies in this fleet, what its bays and slipways build the fleet's own.
         const blueprint = withFleetFighters(carried, fleet.designs);
         const problem = blueprintProblem(blueprint);
         if (problem !== null) problems.push(`${name} would not fly: ${problem}`);
@@ -187,14 +187,9 @@ function roster(fleet: Fleet, ships: readonly PlacedShip[], designs: readonly (S
         if (line !== undefined) line.start++;
         const design = designs[i];
         if (design === null || design === undefined) return;
-        for (const docked of design.aboard ?? []) {
-            const fighter = lines.get(docked.design.name);
-            if (fighter !== undefined) fighter.start++;
-        }
-        for (const order of [...(design.builds ?? []), ...(design.yards ?? [])]) {
+        for (const order of design.yards ?? []) {
             const built = lines.get(order.design.name);
-            const docked = "pad" in order && design.aboard?.some((a) => a.pad === order.pad) ? 1 : 0;
-            if (built !== undefined) built.builds += max(0, order.keep - docked);
+            if (built !== undefined) built.builds += max(0, order.keep);
         }
         for (const bay of design.bays ?? []) {
             const fighter = lines.get(bay.design.name);

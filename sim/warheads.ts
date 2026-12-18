@@ -171,7 +171,7 @@ export function detonateWarheads(ships: Ships, world: World, projectiles: Projec
         // Not while it rides another's hull, or carries another on its own.
         if (b < 0 || ships.shipByBody[b] !== i || ships.pilots[b] != null) continue;
         for (const m of heads) ships.fuel.topUp(b, m, WARHEAD_FILL_RATE * world.dt);
-        // Not on a pad, over its own carrier.
+        // Not while moored to a rock.
         if (ships.parkedOn[i]! >= 0) continue;
         for (const m of heads) {
             if (ships.left(i, b, m, DamageEffect.Fuze) <= 0) continue;
@@ -193,8 +193,8 @@ export function detonateWarheads(ships: Ships, world: World, projectiles: Projec
  * can set off another on the same hull. Call after the step's hits and before
  * severing, which forgets them.
  *
- * A craft parked on a pad is let off it first, so it goes as a free hull
- * does, its fragments into the carrier it sat on as into anything else. Not
+ * A craft moored to a rock is let off it first, so it goes as a free hull
+ * does, its fragments into the rock as into anything else. Not
  * on a hull more than one ship rides, which severing does not break up.
  */
 export function cookOff(ships: Ships, world: World, projectiles: Projectiles, log?: ImpactLog): number {
@@ -211,7 +211,7 @@ export function cookOff(ships: Ships, world: World, projectiles: Projectiles, lo
         if (!(ships.fuel.held(b, m) > 0)) continue;
         const shattered = damage.stepJoules[e]! >= SHATTER * damage.capacityOf(b, m);
         if (!shattered && !(world.rng.nextFloat() < cookOffChance(damage.integrity(b, m)))) continue;
-        // Off its pad first, so it goes as a free hull does.
+        // Off its rock first, so it goes as a free hull does.
         if (ships.parkedOn[i]! >= 0) shipDocking.unpark(ships, bodies, i, world.tick);
         detonate(ships, world, projectiles, i, b, ships.designs[i]!, m, log);
         count++;

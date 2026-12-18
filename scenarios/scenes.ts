@@ -24,7 +24,7 @@ import { hooked } from "./hooked.js";
 import { salvageRun } from "./salvage.js";
 import { catamaranRefits, mending, refitting } from "./mending.js";
 import { scavenge } from "./scavenge.js";
-import { factory, padRebuild } from "./carrier.js";
+import { factory, bayRebuild } from "./carrier.js";
 import { shipyard } from "./shipyard.js";
 import { beamCarrier } from "./beamCarrier.js";
 import { circling, passes } from "./passes.js";
@@ -122,7 +122,7 @@ export const SCENES: readonly Scene[] = [
     { name: "Refitting", create: () => lit(refitting(SCENE_SEED), LIGHTS.daylight) },
     { name: "Catamaran Refits", create: () => lit(catamaranRefits(SCENE_SEED), LIGHTS.ice) },
     { name: "Scavenge", create: () => lit(scavenge(SCENE_SEED), LIGHTS.dusk) },
-    { name: "Pad Rebuild", create: () => lit(padRebuild(SCENE_SEED), LIGHTS.noon) },
+    { name: "Bay Rebuild", create: () => lit(bayRebuild(SCENE_SEED), LIGHTS.noon) },
     { name: "Factory", create: () => lit(factory(SCENE_SEED), LIGHTS.daylight) },
     { name: "Shipyard", create: () => lit(shipyard(SCENE_SEED), LIGHTS.gold) },
     { name: "Rearm", create: () => lit(rearm(SCENE_SEED), LIGHTS.violet) },

@@ -24,17 +24,17 @@ export interface DesignInFleet {
     design: string;
     /** The skirmish the fleet is the player's in, if it is. */
     skirmish?: Skirmish;
-    /** The design whose pad or slipway builds this one, when it was opened from there. */
+    /** The design whose fighter bay or slipway builds this one, when it was opened from there. */
     mothership?: Mothership;
     /** The fleet is only a ship from the library and what it builds, so the way back is to the ship, not a fleet. */
     alone?: true;
 }
 
-/** Where a design being edited is built: by a pad or slipway of another design of the fleet. */
+/** Where a design being edited is built: by a fighter bay or slipway of another design of the fleet. */
 export interface Mothership {
     /** The design, by its name in the fleet. */
     design: string;
-    /** The pad or slipway, in that design. */
+    /** The fighter bay or slipway, in that design. */
     at: ModulePath;
     /** Where the mothership is built in turn, if it was opened from there too. */
     mothership?: Mothership;
@@ -98,7 +98,7 @@ function parseMothership(value: unknown, fleet: Fleet): Mothership {
         const r = s as Record<string, unknown> | null;
         return typeof r?.["index"] === "number" && typeof r["copy"] === "number";
     };
-    if (!Array.isArray(at) || at.length === 0 || !at.every(step)) throw new Error(`no pad or slipway named on ${design}`);
+    if (!Array.isArray(at) || at.length === 0 || !at.every(step)) throw new Error(`no fighter bay or slipway named on ${design}`);
     return {
         design,
         at: at as ModulePath,

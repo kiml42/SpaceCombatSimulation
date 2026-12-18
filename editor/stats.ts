@@ -53,7 +53,6 @@ import {
     nominalReach,
     resolveTargeting,
     billOf,
-    PAD_REPAIR_PER_AREA,
     BAY_WORK_PER_VOLUME,
     bayLayoutFor,
     bayWorkshop,
@@ -543,14 +542,6 @@ function feedRow(spec: ModuleSpec): ReadoutRow {
 }
 
 /**
- * How long a pad takes to build one of `fighter`, s: its whole build bill at the
- * pad's rate, which goes by its deck, given the metal and charge to build with.
- */
-export function padBuildTime(pad: ModuleSpec, fighter: ShipDesign): number {
-    return (billOf(fighter).build * ROBOT_REPAIR_RATE) / (PAD_REPAIR_PER_AREA * pad.length * pad.width);
-}
-
-/**
  * How long a fighter bay takes to build one of `fighter`, s: its whole build
  * bill at the bay's rate, which goes by its workshop's volume, given the metal and charge.
  */
@@ -577,7 +568,7 @@ export function moduleReadout(
     layout: readonly ModuleSpec[] = [],
     index = -1,
     shipRadius = 0,
-    /** What a pad is set to build, if it builds any. */
+    /** What a fighter bay is set to build, if it builds any. */
     builds: ShipDesign | null = null,
 ): ModuleReadout {
     // Shrunk past measuring, it has no figures; the problem list says why.
@@ -671,13 +662,11 @@ export function moduleReadout(
     }
     if (stats.pumpRate > 0) {
         const across =
-            spec.kind === "pad"
-                ? "Into a fighter landed on it"
-                : spec.kind === "fighterBay"
-                  ? "Into a fighter stowed in it"
-                  : spec.kind === "port"
-                    ? "Either way across a dock"
-                    : "From what its bow grips";
+            spec.kind === "fighterBay"
+                ? "Into a fighter stowed in it"
+                : spec.kind === "port"
+                  ? "Either way across a dock"
+                  : "From what its bow grips";
         add({ name: "Pump", value: `${n(stats.pumpRate, 0)} kg/s`, title: across });
     }
     const workshop = bay === null ? 0 : bayWorkshop(stats.interior, bay.volumes);
@@ -715,14 +704,6 @@ export function moduleReadout(
             under: "keep",
             value: buildTime(bayBuildTime(workshop, builds)),
             title: "A whole fighter, given the metal and charge: a bigger workshop builds faster",
-        });
-    }
-    if (spec.kind === "pad" && builds !== null) {
-        add({
-            name: "Builds one in",
-            under: "keep",
-            value: buildTime(padBuildTime(spec, builds)),
-            title: "A whole fighter, given the metal and charge: a bigger deck builds faster",
         });
     }
 

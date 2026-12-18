@@ -830,7 +830,7 @@ export class Match {
 
     /** Advance one step of the simulation and score what happened in it. */
     /**
-     * The entrant a ship's hits count for: its own, or for a craft a pad or
+     * The entrant a ship's hits count for: its own, or for a craft a bay or
      * slipway built, the entrant whose carrier built it. Ships are never
      * renumbered, so the answer is kept once found.
      */

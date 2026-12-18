@@ -5,15 +5,14 @@ import { insideOutline } from "../sim/shape.js";
 import { Rng } from "../sim/rng.js";
 import type { Battle } from "./types.js";
 import { makeBattle } from "./battle.js";
-import { PAD_REPLICATOR, REPLICATOR } from "./blueprints.js";
-import { CRIPPLINGS, cripple, crippledDesign, editModules, emptyPads, type Crippling } from "./crippledLanding.js";
+import { REPLICATOR } from "./blueprints.js";
+import { CRIPPLINGS, cripple, crippledDesign, editModules, emptyBays, type Crippling } from "./crippledLanding.js";
 
 /**
  * Fighters coming home to carriers moored round one asteroid, under its pull:
  * Replicators anchored by their claws to different sides of the same rock,
- * as Rival Mines leaves them, and a Dinky Raider low on fuel for each pad,
- * damaged as the variant says; or, in a variant into a bay, outposts that
- * take them in through a door on each flank.
+ * as Rival Mines leaves them, and a Dinky Raider low on fuel for each bay,
+ * damaged as the variant says.
  */
 
 /** The rock's radius, metres, and its pull at the surface, m/s², as Rival Mines' majors. */
@@ -23,26 +22,20 @@ const SURFACE_GRAVITY = 0.5;
 const OUTPOSTS = 4;
 /** How far out each fighter starts, on a circular orbit, metres. */
 const START = 700;
-/** A Replicator doing nothing but take fighters in, with pads for its bays (`PAD_REPLICATOR`) or with its bays. */
-function outpost(replicator: Blueprint): Blueprint {
-    // Its pads or bays empty and building nothing, its slipway building nothing, and its robot bays plain
-    // structure of the same size, so no robots mine the rock or tend the hull. All three cost time every
-    // step and change the scene as it goes, and none bears on landing.
-    return editModules(emptyPads(replicator), ({ robotsPerBerth: _, ...m }) =>
-        m.kind === "slipway" ? { ...m, keep: 0 } : m.kind === "robotBay" ? { ...m, kind: "structure" } : m,
-    );
-}
-const OUTPOST = outpost(PAD_REPLICATOR);
-const BAY_OUTPOST = outpost(REPLICATOR);
+/**
+ * A Replicator doing nothing but take fighters in: its bays empty and building
+ * nothing, its slipway building nothing, and its robot bays plain structure of
+ * the same size, so no robots mine the rock or tend the hull. All three cost
+ * time every step and change the scene as it goes, and none bears on landing.
+ */
+const OUTPOST: Blueprint = editModules(emptyBays(REPLICATOR), ({ robotsPerBerth: _, ...m }) =>
+    m.kind === "slipway" ? { ...m, keep: 0 } : m.kind === "robotBay" ? { ...m, kind: "structure" } : m,
+);
 
-/** The Raider cripplings, and one undamaged to compare them with: the fighter a Replicator builds; each onto a pad and into a bay. */
-const PAD_ROCK_CRIPPLINGS: readonly Crippling[] = [
-    { ...CRIPPLINGS[0]!, name: "Raider, undamaged", lost: [] },
-    ...CRIPPLINGS.filter((c) => c.fighter === CRIPPLINGS[0]!.fighter && c.bay !== true),
-];
+/** The Raider cripplings, and one undamaged to compare them with: the fighter a Replicator builds. */
 export const ROCK_CRIPPLINGS: readonly Crippling[] = [
-    ...PAD_ROCK_CRIPPLINGS,
-    ...PAD_ROCK_CRIPPLINGS.map((c) => ({ ...c, name: `${c.name}, into a bay`, bay: true })),
+    { ...CRIPPLINGS[0]!, name: "Raider, undamaged", lost: [] },
+    ...CRIPPLINGS.filter((c) => c.fighter === CRIPPLINGS[0]!.fighter),
 ];
 
 export type RockLanding = Battle & { readonly rock: number; readonly outposts: readonly number[]; readonly fighters: readonly number[] };
@@ -79,7 +72,7 @@ export function rockLanding(seed = 20260905, crippling: Crippling = ROCK_CRIPPLI
             return r;
         };
 
-        const outpost = compileBlueprint(crippling.bay === true ? BAY_OUTPOST : OUTPOST);
+        const outpost = compileBlueprint(OUTPOST);
         const claw = outpost.modules.findIndex((m) => m.spec.kind === "claw");
         // Its outline, every metre or so along each module's edges, in its own frame from the middle of its mass, bow along +x.
         const hull: number[] = [];
@@ -117,10 +110,10 @@ export function rockLanding(seed = 20260905, crippling: Crippling = ROCK_CRIPPLI
             outposts.push(o);
         }
 
-        // A fighter for every pad or bay, each coming in from its own place round the rock.
+        // A fighter for every bay, each coming in from its own place round the rock.
         const fighter = crippledDesign(crippling);
         const fighters: number[] = [];
-        const count = OUTPOSTS * outpost.modules.filter((m) => m.spec.kind === "pad" || m.spec.kind === "fighterBay").length;
+        const count = OUTPOSTS * outpost.modules.filter((m) => m.spec.kind === "fighterBay").length;
         for (let k = 0; k < count; k++) {
             const bearing = ((k + 0.5) * 2 * math.PI) / count;
             const speed = circularSpeed(well.gm, START);

@@ -622,15 +622,13 @@
                     },
                     {
                         "id": 6,
-                        "kind": "pad",
+                        "kind": "structure",
                         "x": 4.386,
                         "y": -1.8432,
                         "angle": 90,
                         "length": 1.024,
                         "width": 6.724,
-                        "reinforcement": 1,
-                        "craft": "Fighter 2",
-                        "keep": 1
+                        "reinforcement": 1
                     },
                     {
                         "id": 7,

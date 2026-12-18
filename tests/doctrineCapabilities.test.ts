@@ -76,10 +76,10 @@ describe("doctrine a ship cannot use", () => {
         for (const field of MINING) expect(shown(field, ship({ claws: 1, robots: 1 }))).toBe(true);
     });
 
-    it("hides docking for refuel and delivery without a port, unless it lands on pads", () => {
+    it("hides docking for refuel and delivery without a port, unless it comes aboard bays", () => {
         for (const field of ["refuelBelow", "dockDanger", "deliverFuelAbove"]) expect(shown(field, ship())).toBe(false);
         for (const field of ["refuelBelow", "dockDanger", "deliverFuelAbove"]) expect(shown(field, ship({ ports: 1 }))).toBe(true);
-        // A fighter refuels on a pad, but delivers only through a port.
+        // A fighter refuels in a bay, but delivers only through a port.
         expect(shown("refuelBelow", ship({ fighter: true }))).toBe(true);
         expect(shown("dockDanger", ship({ fighter: true }))).toBe(true);
         expect(shown("deliverFuelAbove", ship({ fighter: true }))).toBe(false);

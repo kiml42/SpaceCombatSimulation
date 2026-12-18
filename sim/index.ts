@@ -279,9 +279,6 @@ export {
     TRAVERSE_TOP_RATE,
     CLAW_MASS_PER_AREA,
     CLAW_PUMP_PER_METRE,
-    PAD_MASS_PER_AREA,
-    PAD_PUMP_PER_METRE,
-    PAD_REPAIR_PER_AREA,
     BAY_WORKSHOP_MASS_PER_VOLUME,
     CATAPULT_RAIL_DEPTH,
     CATAPULT_DENSITY,
@@ -469,7 +466,6 @@ export {
     weldDesigns,
     budgetMass,
     footprintOf,
-    padHolds,
     bayHolds,
     bayHoldsBox,
     bayLayout,
@@ -500,11 +496,6 @@ export {
     type Berth,
     type SlipwayBuild,
     type BayOrder,
-    aboardPose,
-    approachesOf,
-    approachTurn,
-    type Aboard,
-    type PadBuild,
     type Seam,
     type Assembly,
     type AssemblyInstance,
@@ -522,7 +513,6 @@ export {
     type DesignWarhead,
     type ShipDesign,
 } from "./blueprint.js";
-export { padApproaches, type PadApproach } from "./padApproach.js";
 export { pushNeighbours, sharedFace, shiftSeam, withFaceMoved, type FaceOf, type SharedFace } from "./push.js";
 export {
     BLUEPRINT_FORMAT_VERSION,
@@ -556,9 +546,9 @@ export {
     fleetBlueprint,
     hangarClashes,
     joinHangars,
-    padFighterNames,
-    padReached,
-    renamePadFighter,
+    craftNames,
+    craftReached,
+    renameCraft,
     sameBlueprint,
     withFleetFighters,
 } from "./fleetHangar.js";
@@ -583,7 +573,6 @@ export { hidingDistance } from "./shipFlight.js";
 export { Ships, NEUTRAL_TEAM, slotKey, NO_TARGET, CLAW_RETRY, Unarmed, type Order, type ShipSpec } from "./ships.js";
 export { WAYPOINT_REACH } from "./shipOrders.js";
 export { CLAW_BITE, CLAW_GRIP_CHANCE, clawChance } from "./shipWeld.js";
-export { PAD_SPEED } from "./shipDocking.js";
 export { shellOf } from "./rebuild.js";
 export { CLAW_SPEED_HIGH, CLAW_SPEED_LOW, CLAW_SPEED_MAX } from "./shipClaw.js";
 export { capture, copyDebris, Snapshot, type OrderView, type ShipView } from "./snapshot.js";

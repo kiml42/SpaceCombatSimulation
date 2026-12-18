@@ -85,7 +85,7 @@ export function DesignList({
                     view.roster.map((line) => (
                         <tr key={line.name}>
                             <th>{line.name}</th>
-                            <td title="Ships of it at the start, and how many more of it the fleet's pads and slipways build">
+                            <td title="Ships of it at the start, and how many more of it the fleet's fighter bays and slipways build">
                                 {`${line.start} at start${line.builds > 0 ? `, builds ${line.builds}` : ""}`}
                             </td>
                             <td>

@@ -37,7 +37,7 @@ export function heldOrder(ships: Ships, i: number): Readonly<Order> | undefined 
     return order;
 }
 
-/** Whether a ship flying `order` stays with a consort: not while it flees, rams, or closes on a pad, port or source. */
+/** Whether a ship flying `order` stays with a consort: not while it flees, rams, or closes on a bay, port or source. */
 export function escorts(order: Readonly<Order> | undefined): boolean {
     return order === undefined || !(order.flee === true || order.ram || order.grapple || order.land || order.dock);
 }
@@ -93,8 +93,8 @@ export function effectiveOrder(ships: Ships, i: number): Order | undefined {
         standing.minRange = 0;
         standing.maxRange = 0;
         standing.ram = false;
-        standing.grapple = ships.landingPad[i]! < 0 && ships.dockPort[i]! < 0;
-        standing.land = ships.landingPad[i]! >= 0;
+        standing.grapple = ships.landingBay[i]! < 0 && ships.dockPort[i]! < 0;
+        standing.land = ships.landingBay[i]! >= 0;
         standing.dock = ships.dockPort[i]! >= 0;
         standing.flee = false;
         standing.hide = false;
@@ -323,7 +323,7 @@ function pushStation(ships: Ships, i: number, friend: number, waypoint: boolean,
 /**
  * Add an order to dock and take on all it can: at `friend`, or with
  * `NO_TARGET` wherever its doctrine would go. False, and nothing added, for
- * a friend it could not dock with: no pad it fits, or for a ship that is
+ * a friend it could not dock with: no bay that holds it, or for a ship that is
  * not a fighter, no port where it has one.
  */
 export function pushDock(ships: Ships, i: number, friend: number): boolean {

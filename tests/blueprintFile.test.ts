@@ -327,9 +327,31 @@ describe("rejecting a file that arrived from somewhere else", () => {
         expect(old({ kind: "turret", x: 0, y: 0, length: 5, width: 4, traverse: 30 }).traverse).toBeCloseTo(degreesToRadians(30), 12);
     });
 
+    it("reads an older file's pad as a fighter bay of the same box, building what it did", () => {
+        // Format 6 has no pads: one reads as a bay facing the way the pad did, its
+        // door on the face its fighters pointed their noses at.
+        const old = (module: Record<string, unknown>): ModuleSpec =>
+            parseBlueprint(file({ formatVersion: 5, modules: [module] })).modules[0] as ModuleSpec;
+        const bay = old({ kind: "pad", x: 3, y: -2, angle: 90, length: 10, width: 6, craft: "KKV", keep: 12, priority: 2 });
+        expect(bay).toMatchObject({ kind: "fighterBay", x: 3, y: -2, length: 10, width: 6, craft: "KKV", keep: 12, priority: 2 });
+        expect(radiansToDegrees(bay.angle!)).toBeCloseTo(90, 9);
+        // Set out with its fighter aboard, it sets out with one stowed; without, with none.
+        expect(bay.docked).toBeUndefined();
+        expect(old({ kind: "pad", x: 0, y: 0, length: 10, width: 6, craft: "KKV", docked: true }).docked).toBe(1);
+        expect(old({ kind: "pad", x: 0, y: 0, length: 10, width: 6, craft: "KKV", docked: false }).docked).toBeUndefined();
+        // The oldest form, the fighter named as docked.
+        expect(old({ kind: "pad", x: 0, y: 0, length: 10, width: 6, docked: "KKV" })).toMatchObject({ craft: "KKV", docked: 1 });
+        // And written back as the bay it now is.
+        const written = serialiseBlueprint(
+            parseBlueprint(file({ formatVersion: 5, modules: [{ kind: "pad", x: 0, y: 0, length: 10, width: 6 }] })),
+        );
+        expect((written["modules"] as Record<string, unknown>[])[0]!["kind"]).toBe("fighterBay");
+        expect(written["formatVersion"]).toBe(6);
+    });
+
     it("refuses a format version it does not understand", () => {
-        expect(blueprintFileProblem(file({ formatVersion: 6 }))).toMatch(/formatVersion must be 1 to 5/);
-        expect(blueprintFileProblem(file({ formatVersion: undefined }))).toMatch(/formatVersion must be 1 to 5/);
+        expect(blueprintFileProblem(file({ formatVersion: 7 }))).toMatch(/formatVersion must be 1 to 6/);
+        expect(blueprintFileProblem(file({ formatVersion: undefined }))).toMatch(/formatVersion must be 1 to 6/);
     });
 
     it("reads format 1, where a length ran over the bell or barrel, as the same body", () => {

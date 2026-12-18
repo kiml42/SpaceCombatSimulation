@@ -4,14 +4,14 @@ import { makeBattle } from "./battle.js";
 import { BEAM_CARRIER, DINKY, REPLICATOR } from "./blueprints.js";
 
 /**
- * Fighters deliberately crippled, each making for a carrier's pad, or its fighter bay, low on fuel:
+ * Fighters deliberately crippled, each making for a carrier's bay low on fuel:
  * the kinds of damage a fighter used to be left hanging by its carrier with.
  * Eight at once, one to a carrier, each coming in from a different side, so a
  * way of coming in that only fails from some sides shows up in one battle.
  */
 
-/** A carrier with a pad `length` long and `width` wide, and fuel, metal and charge to give. */
-export function padCarrier(length: number, width: number): Blueprint {
+/** A carrier with a fighter bay `length` deep and `width` wide, its door forward, and fuel, metal and charge to give. */
+export function bayCarrier(length: number, width: number): Blueprint {
     return {
         name: "Carrier",
         modules: [
@@ -19,26 +19,18 @@ export function padCarrier(length: number, width: number): Blueprint {
             { kind: "tank", x: -13, y: 0, length: 20, width: 10 },
             { kind: "hold", x: 0, y: 6, length: 6, width: 6, fill: 1 },
             { kind: "generator", x: 0, y: -6, length: 6, width: 6 },
-            { kind: "pad", x: 3 + length / 2, y: 0, length, width },
+            { kind: "fighterBay", x: 3 + length / 2, y: 0, angle: 0, length, width },
         ],
     };
 }
 
-/** The same carrier with a fighter bay `length` deep and its door `width` wide where the pad was, its door facing forward. */
-export function bayCarrier(length: number, width: number): Blueprint {
-    const carrier = padCarrier(length, width);
-    return editModules(carrier, (m) => (m.kind === "pad" ? { ...m, kind: "fighterBay", angle: 0 } : m));
-}
-
 const RAIDER = REPLICATOR.hangar!["Dinky Raider"]!;
-const RAIDER_PAD = padCarrier(8.674634452, 7);
+const RAIDER_BAY = bayCarrier(8.674634452, 7);
 const DINKY_BEAM = BEAM_CARRIER.hangar!["Dinky Beam"]!;
 
-/** `carrier` setting out with nothing on its pads or in its bays and building nothing for them, so every one is free to land on. */
-export function emptyPads(carrier: Blueprint): Blueprint {
-    return editModules(carrier, (m) =>
-        m.kind === "pad" ? { ...m, docked: false, keep: 0 } : m.kind === "fighterBay" ? { ...m, docked: 0, keep: 0 } : m,
-    );
+/** `carrier` setting out with nothing in its bays and building nothing for them, so every one is free to come aboard. */
+export function emptyBays(carrier: Blueprint): Blueprint {
+    return editModules(carrier, (m) => (m.kind === "fighterBay" ? { ...m, docked: 0, keep: 0 } : m));
 }
 
 /** `blueprint` with `edit` applied to each module it lays down, its assemblies' included; a placement of an assembly is left alone. */
@@ -57,8 +49,6 @@ export function editModules(blueprint: Blueprint, edit: (module: { kind: string 
               }),
     };
 }
-const DINKY_PAD = padCarrier(10, 10);
-const RAIDER_BAY = bayCarrier(8.674634452, 7);
 const DINKY_BAY = bayCarrier(10, 10);
 
 /** A way of crippling a fighter: which, which of its modules are shot away, and the carrier it makes for. */
@@ -69,8 +59,6 @@ export interface Crippling {
     readonly lost: readonly number[];
     /** Modules blown off altogether, as a fighter often comes out of a battle, rather than left wrecked on it. */
     readonly blownOff?: readonly number[];
-    /** It comes home into a fighter bay, through its door, rather than onto a pad. */
-    readonly bay?: boolean;
 }
 
 /**
@@ -81,22 +69,22 @@ export interface Crippling {
  * A Dinky's 2, 3, 8 and 9 are its forward thrusters, 6 its gun and 10 its hold: everything ahead of its tank;
  * a Dinky Beam's are laid out the same, with its beam at 6 and its battery at 10.
  */
-const PAD_CRIPPLINGS: readonly Crippling[] = [
-    { name: "Raider, one turn far weaker [1, 8]", fighter: RAIDER, carrier: RAIDER_PAD, lost: [1, 8] },
-    { name: "Raider, one turn far weaker [3, 7]", fighter: RAIDER, carrier: RAIDER_PAD, lost: [3, 7] },
-    { name: "Raider, no main [4]", fighter: RAIDER, carrier: RAIDER_PAD, lost: [4] },
-    { name: "Raider, no main [2, 4]", fighter: RAIDER, carrier: RAIDER_PAD, lost: [2, 4] },
-    { name: "Raider, pushes turn it [4, 6]", fighter: RAIDER, carrier: RAIDER_PAD, lost: [4, 6] },
-    { name: "Raider, pushes turn it [4, 8, 10]", fighter: RAIDER, carrier: RAIDER_PAD, lost: [4, 8, 10] },
-    { name: "Raider,  one way, spins [4, 7, 10]", fighter: RAIDER, carrier: RAIDER_PAD, lost: [4, 7, 10] },
-    { name: "Raider,  one way, spins [1, 4, 10]", fighter: RAIDER, carrier: RAIDER_PAD, lost: [1, 4, 10] },
-    { name: "Dinky,  anticlockwise only [2, 7, 8]", fighter: DINKY, carrier: DINKY_PAD, lost: [2, 7, 8] },
-    { name: "Dinky,  clockwise only [1, 2, 9]", fighter: DINKY, carrier: DINKY_PAD, lost: [1, 2, 9] },
+export const CRIPPLINGS: readonly Crippling[] = [
+    { name: "Raider, one turn far weaker [1, 8]", fighter: RAIDER, carrier: RAIDER_BAY, lost: [1, 8] },
+    { name: "Raider, one turn far weaker [3, 7]", fighter: RAIDER, carrier: RAIDER_BAY, lost: [3, 7] },
+    { name: "Raider, no main [4]", fighter: RAIDER, carrier: RAIDER_BAY, lost: [4] },
+    { name: "Raider, no main [2, 4]", fighter: RAIDER, carrier: RAIDER_BAY, lost: [2, 4] },
+    { name: "Raider, pushes turn it [4, 6]", fighter: RAIDER, carrier: RAIDER_BAY, lost: [4, 6] },
+    { name: "Raider, pushes turn it [4, 8, 10]", fighter: RAIDER, carrier: RAIDER_BAY, lost: [4, 8, 10] },
+    { name: "Raider,  one way, spins [4, 7, 10]", fighter: RAIDER, carrier: RAIDER_BAY, lost: [4, 7, 10] },
+    { name: "Raider,  one way, spins [1, 4, 10]", fighter: RAIDER, carrier: RAIDER_BAY, lost: [1, 4, 10] },
+    { name: "Dinky,  anticlockwise only [2, 7, 8]", fighter: DINKY, carrier: DINKY_BAY, lost: [2, 7, 8] },
+    { name: "Dinky,  clockwise only [1, 2, 9]", fighter: DINKY, carrier: DINKY_BAY, lost: [1, 2, 9] },
     // Its forward thrusters, gun and hold: what is left is its tank, core, main and the two Side thrusters astern.
     {
         name: "Dinky, no front [2, 3, 6, 8, 9, 10]",
         fighter: DINKY,
-        carrier: DINKY_PAD,
+        carrier: DINKY_BAY,
         lost: [],
         blownOff: [2, 3, 6, 8, 9, 10],
     },
@@ -104,31 +92,17 @@ const PAD_CRIPPLINGS: readonly Crippling[] = [
     {
         name: "Carrier, no front [2, 3, 6, 8, 9, 10]",
         fighter: DINKY_BEAM,
-        carrier: emptyPads(BEAM_CARRIER),
+        carrier: emptyBays(BEAM_CARRIER),
         lost: [],
         blownOff: [2, 3, 6, 8, 9, 10],
     },
-];
-
-/**
- * Every crippling, and each coming home into a fighter bay as big as the pad
- * was instead: the same damage, in through a door on the carrier's bow.
- */
-export const CRIPPLINGS: readonly Crippling[] = [
-    ...PAD_CRIPPLINGS,
-    ...PAD_CRIPPLINGS.filter((c) => c.carrier === RAIDER_PAD || c.carrier === DINKY_PAD).map((c) => ({
-        ...c,
-        name: `${c.name}, into a bay`,
-        carrier: c.carrier === RAIDER_PAD ? RAIDER_BAY : DINKY_BAY,
-        bay: true,
-    })),
 ];
 
 /** How many fighters come in at once, one from each eighth of the way round. */
 export const APPROACHES = 8;
 /** How far off its carrier each fighter starts, metres. */
 const START = 360;
-/** How far apart the carriers are, metres: far enough that each fighter's nearest pad is its own. */
+/** How far apart the carriers are, metres: far enough that each fighter's nearest bay is its own. */
 const SPACING = 2500;
 
 export type CrippledLanding = Battle & { readonly carriers: readonly number[]; readonly fighters: readonly number[] };

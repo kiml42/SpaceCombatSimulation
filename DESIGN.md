@@ -60,13 +60,13 @@ inside any one file is not contiguous.
   battle does not lose the small ships in it or which way they are facing — the arrowhead for a fighter,
   a square for a ship that pushes much alike every way, and for any other ship a hull with a pointed bow,
   a little larger, placed with the ship at the middle of its area (`iconShape`). A fighter, hull and arrowhead,
-  is drawn a shade darker than its side's ships, aboard a carrier or not, so it stands out on the pad and
-  hull it lands on, which are in its side's own tones. **What the picture asks
+  is drawn a shade darker than its side's ships, aboard a carrier or not, so it stands out on the
+  hulls it flies over, which are in its side's own tones. **What the picture asks
   about a ship is whether it is still in the fight, not whether it was built to fight**: a hull with a sound
   core and neither gun nor engine is still a ship, so it is framed and drawn in its own colours, where asking
   whether it could fight drew a whole generation of engineless craft as wreckage and left them out of shot.
   Grey, and framed only with the hulks, is for a core that is out, or for a ship that set out with a gun or
-  an engine and has lost them all, or the stores to use them. A severed piece gets no arrowhead at all, nor does a grey ship under 150 t (`HULK_ICON_MASS`, below an intact Y-wing), which is framed with the wreckage too, so a dead swarm of fighters and torpedoes stops reading as a live one; nor does a ship riding another's hull, or a fighter parked on its pad. An arrowhead points the way its ship's core does, which is not always its body's way: a ship that has docked with another keeps the frame of the hull they shared. A ship editor on a second page of its own draws a layout
+  an engine and has lost them all, or the stores to use them. A severed piece gets no arrowhead at all, nor does a grey ship under 150 t (`HULK_ICON_MASS`, below an intact Y-wing), which is framed with the wreckage too, so a dead swarm of fighters and torpedoes stops reading as a live one; nor does a ship riding another's hull, or a fighter stowed in a bay, which is not drawn at all. An arrowhead points the way its ship's core does, which is not always its body's way: a ship that has docked with another keeps the frame of the hull they shared. A ship editor on a second page of its own draws a layout
   through that same renderer and reports what it bought: mass, inertia, how long it takes to turn
   about from rest on full torque, the acceleration available in each direction — as figures, and as a pair of
   envelope curves, what a layout can use while holding a heading in blue and, past it, all it can push each
@@ -91,7 +91,7 @@ inside any one file is not contiguous.
   else the last of its kind on it, or with none at its usual size scaled as though the ship were finished but for it — by the square root of the
   ship's module area against 49 m², about five usual cores', rounded to 1, 2 or 5 times a power of ten — so a
   hull gun on a bare core comes at half its usual length and width, and on a ship built out with structure and
-  tanks bigger. It is the same size at any zoom; a pad, port or slipway, sized for the craft it takes, and
+  tanks bigger. It is the same size at any zoom; a fighter bay, port or slipway, sized for the craft it takes, and
   anything on a blank ship keep their usual size. Each side is then rounded (`neatSides`) to a multiple of
   twice every grid step the module would be laid out on by hand, so both its edges land on the grid: a 1.5 m
   side comes as 1.6 m, on 5 cm grids and finer. Every weapon's usual size is 4×3, so none arrives bigger than another; the tutorial asks for weapons a fifth of the ship's area, not its mass, since one weapon is far heavier than another of the same size. With an assembly selected it goes into that assembly, and so into every copy. Modules are
@@ -325,8 +325,8 @@ inside any one file is not contiguous.
   finish reloading, is not armed,
   a beam recharging is not armed unless its piece's batteries, and what its generators make in a cycle, cover
   the rest of the shot, and an engine without fuel on its piece does not make it mobile. Only empty is not
-  reason enough to ram, though: a fighter goes on counting empty guns as working while a friend has a pad
-  it could rearm or recharge on.
+  reason enough to ram, though: a fighter goes on counting empty guns as working while a friend has a bay
+  it could rearm or recharge in.
   **Where the main guns bear is which way round it fights**:
   of the bearings off its bow, the pilot holds its target on the one its working main guns bear on most —
   a gun bearing only where it may fire, so a gun that can train to the bow past the one in front of it
@@ -568,7 +568,7 @@ inside any one file is not contiguous.
   pays. The course
   is by an entrant's furthest ship, so more ships help only by covering the one that gets there. Damage is credited to whoever
   fired, or in a collision to the other hull, each with what it did to the other — so a ram that drives
-  armour into an enemy's guns or engines costs both hulls alike but takes function from only one. A craft a pad or slipway builds during the match fights for the entrant whose carrier built it. Who did it is the one thing a fitness function cannot get from what a
+  armour into an enemy's guns or engines costs both hulls alike but takes function from only one. A craft a bay or slipway builds during the match fights for the entrant whose carrier built it. Who did it is the one thing a fitness function cannot get from what a
   hull has taken. Damage is capped per victim, since a gun must not be paid for firing into something it has already killed. What is left of
   a match that ends early is credited to whoever is still standing: without it, winning outright scores less
   than failing to land a shot for the full two minutes. **A match plays on until every side has gone quiet** —
@@ -745,8 +745,7 @@ inside any one file is not contiguous.
   batteries, and once the whole fleet is built the yard's robots charge its batteries at `YARD_POWER` each.
   Charge is in no budget: it is paid for in that time. A ship short of time sets out part loaded. Each has a limit
   of its own, none by default, so a run can make fuel scarce and metal plentiful; a mutant over any is refused.
-  A ship's bill is its own and its fighters' metal and fuel, their build being their pads' in the time before the
-  battle, after which they ready themselves; a fighter not built by then does not set out. A fleet's is every ship's. `--budget` sets each to that many times
+  A ship's bill is its own and that of every fighter it sets out with stowed, their build included. A fleet's is every ship's. `--budget` sets each to that many times
   the dearest founder's; a settings file's `budget` holds the three, and an older file's `massBudget` is read
   as its metal. A run records each design's bill beside its mass. The editor shows a ship's bill as its Cost
   and each module's build time, and the fleet editor a fleet's. Evolution nudges how full a tank, core or hold
@@ -852,8 +851,7 @@ inside any one file is not contiguous.
   whichever end throws it: the battle view draws the one cone, with a line along its nose and one along its
   tail. A slug's backblast has no trigger. Only
   what its fragments' layers can reach counts, as for a gun, so one ramming a part on the deck waits until it
-  has dropped to it, and one ramming a thick module goes off from above. Not while its craft is
-  parked on a pad, and never on a collision, so a ram is still a ram. **Going
+  has dropped to it, and one ramming a thick module goes off from above. Never on a collision, so a ram is still a ram. **Going
   off**, the charge is burnt; its fragments land in layers as a shell's do, from the warhead's own layer (a
   committed craft's is the hull layer, where it rams), and a lone one always in that layer. **All the harm it
   does is its fragments**, and they strike its own ship as they strike anything, sparing only the warhead
@@ -862,8 +860,7 @@ inside any one file is not contiguous.
   torpedo is dangerous to be near. **Damage**: its fuze is dead at half
   its integrity (`DUD_INTEGRITY`); any damage to one holding charge may set it off wherever it points
   (`cookOff`, 5% while sound, certain as it is destroyed and always if a blow shatters it), one setting off
-  another; and one parked on a pad is let off it first, its blast going on into its carrier from where it
-  leaves the craft. One docked port to port or by a claw shares its carrier's hull, which severing does not
+  another. One docked port to port or by a claw shares its carrier's hull, which severing does not
   break up, and does not cook off. It is drawn as a tank with bronze rods, a gun barrel's colour, laid
   over its gauge out from near its middle along the bearings its fragments fly: a spray's arc ahead and its
   mirror behind, the outer lines at their edges; a slug's slug down its centre line with its jet in
@@ -942,14 +939,13 @@ inside any one file is not contiguous.
   the `standoff` scenario is one fleet file flown by both sides, and its checksum did not move.
   **A fleet editor** places ships from the ship library — each design embedded once —
   and drags, turns, duplicates and repeats them in rows and arcs on the same snapping grid and through the
-  same renderer as the ship editor, with undo throughout, a carrier drawn with the fighters it sets out with
-  on their pads. A group is clicked as one thing and clicked again
+  same renderer as the ship editor, with undo throughout, a carrier drawn without the fighters stowed in it. A group is clicked as one thing and clicked again
   to step into it, and a member moved there moves in every use of the group. Ships and groups selected in one
   list are made a group where they stand, a group use dissolved back into what it places — every copy,
   mirrored and turned as it was — and a group renamed in every use. A selected ship can be swapped
   for another design, from the fleet's own or the library, where it stands and facing the same way, as a
   module's kind is swapped in the ship editor; a design nothing flies any more is dropped.
-  Every design the fleet carries is listed, flown or not, with how many start and how many more its pads
+  Every design the fleet carries is listed, flown or not, with how many start and how many more its bays
   and slipways build, and opens from there in the ship editor; _Add ship_ offers the same designs ahead of the
   library. Or forked: flown on a copy of its design under the next free name, to change it apart from the rest. It counts ships and dry mass by design, and lists
   rather than enforces what is wrong: hulls overlapping at the start, a design that would not fly, and an
@@ -982,7 +978,7 @@ inside any one file is not contiguous.
   a fleet of one does; **moves every one of its entries** by a drift with no dead zone of a quarter of its largest
   ship's radius and 15°, times `move` (1), leaning away from its nearest neighbour the more the closer it is, so a row
   of fighters moves as far as a fighter and a fleet spreads; and **now and then changes what it is made of**
-  (`change`, 0.6: a ship added or removed, a design forked or merged, a ship swapped or a pad repointed, the whole
+  (`change`, 0.6: a ship added or removed, a design forked or merged, a ship swapped or a bay repointed, the whole
   fleet spread out or drawn in about its middle by a factor drifting `spreadSize` (0.25) either way (`spread`, 0.5), a design made bigger
   or smaller whole, by a factor drifting `scaleSize` (0.2) either way (`scale`, 0.5), a chimera made (`chimera`, 0.5: two of its designs, or one twice, each cut
   at a face of a module with nothing sticking out of it that looks away from the design's centre of mass, everything
@@ -992,13 +988,13 @@ inside any one file is not contiguous.
   builds), or where there is an opponent, one of its designs stolen — `steal`, 0 unless set: the player's fleet to a
   skirmish enemy, the other side's champions in a co-evolution run of fleets — the heavier the likelier, and a ship
   built to it with
-  whatever its pads and slipways build, under names of the fleet's own, beside one of its ships as an added
+  whatever its bays and slipways build, under names of the fleet's own, beside one of its ships as an added
   one is). Each design's mutation, the change and each entry's move is undone alone if it leaves the fleet unfit. A design nothing
-  flies is not mutated, since nothing selects it — unless a pad of a design it flies keeps it, when it is bred as
-  a flown one is. A pad is pointed now and then at another fighter, and a slipway at another ship (`pad`, 0.5,
+  flies is not mutated, since nothing selects it — unless a bay of a design it flies keeps it, when it is bred as
+  a flown one is. A fighter bay is pointed now and then at another fighter, and a slipway at another ship (`craft`, 0.5,
   only in a fleet with either): another the fleet has, a copy of its own to breed apart, or a new bare core —
-  for a pad marked a fighter, a tenth of the pad across, and for a slipway half its width — and how many a
-  pad or slipway keeps drifts by at least one under tuning, in a ship bred alone too. Before a run the page shows the founders unmutated and the run's
+  for a bay marked a fighter, a tenth of the bay across, and for a slipway half its width — and how many a
+  bay or slipway keeps drifts by at least one under tuning, in a ship bred alone too. Before a run the page shows the founders unmutated and the run's
   first match paused at its start. Entrants can start already moving, towards the middle and across it, at speeds the run
   sets (`--closing`, `--crossing`), the same two a custom battle has.
   **Co-evolution**, headless (`evolution/coevolution.ts`, `pnpm evolve --versus`): two lineages, side A
@@ -1077,7 +1073,7 @@ inside any one file is not contiguous.
   core may have a self-sealing lining (`sealing`, set in the editor in millimetres): it weighs and takes room
   from the fuel, and closes a hole steadily, faster the thicker it is, up to ten times its own thickness
   across — a wider hole narrows by that much and stays open. None by default, and none never seals. Mending
-  closes any hole whatever its width: robots, a pad or a slipway mending a module patch every hole in it first,
+  closes any hole whatever its width: robots, a bay or a slipway mending a module patch every hole in it first,
   and a patch closes a hole as a lining does, all the way, at `PATCH_SPEED` (0.2 m/s: a 40 cm gash in two
   seconds), so a leak narrows to nothing rather than stopping at once. A tank or
   core may start part full (`fill`, a share set in the editor as a percentage and nudged by evolution, full by
@@ -1097,7 +1093,7 @@ inside any one file is not contiguous.
   what the other piece holds into its own (`Ships.pump`), and once its piece is full or the other dry it lets
   go, cutting the seam. Gripping a live enemy makes the two ride one body, pulling against each other. A
   claw grips only for fuel it has room for.
-  **A claw on an asteroid moors to it instead**, as a fighter is parked on a pad (`Ships.moor`): the ship keeps
+  **A claw on an asteroid moors to it instead** (`Ships.moor`): the ship keeps
   its own body and design, pinned each step in the rock's blueprint frame, meeting neither the rock nor what is
   parked on either, and weighing on a rock that moves. Its robots walk to the claw and cross onto the rock to
   mine it, and back across with what they carry; the module the claw grips is left to hold it by. It lets go
@@ -1127,7 +1123,7 @@ inside any one file is not contiguous.
   its claw at the source and comes in down a stopping curve that ends not at rest but at
   `(CLAW_SPEED_LOW + CLAW_SPEED_HIGH) / 2`, planned on the thrust it actually has astern; touching without taking hold, it backs off for
   `CLAW_RETRY` and comes again. A ship under control and larger than itself lying across its way — the friend
-  it has just left, say — it first circles outside that ship's radius, as a fighter does a carrier for a pad,
+  it has just left, say — it first circles outside that ship's radius, as a fighter does a carrier for a bay,
   until the line is clear; not one so near the source that circling it would reach the source, nor a rival
   after the same source.
   Holding, it idles. An order outranks it, and a fighter closing on a source
@@ -1135,79 +1131,42 @@ inside any one file is not contiguous.
   three wrecks; evolution draws claws at a weight of one.
   **What a ship keeps for itself**: its doctrine's `fuelReserve`, `metalReserve` and `chargeReserve` (a
   quarter of its fuel and of its charge, and no metal, by default) are shares of a full load kept for its own
-  engines and weapons. Nothing it gives a friend through a pad, port or slipway, and nothing its robots are
-  built or refilled with, takes it below them; mending, on a pad or by robots, may. They are not the
+  engines and weapons. Nothing it gives a friend through a bay, port or slipway, and nothing its robots are
+  built or refilled with, takes it below them; mending, in a bay or by robots, may. They are not the
   `refuelBelow`, `rechargeBelow` and `rearmBelow` that send a ship to a friend for more.
   **What a ship spends on first** (`sim/supply.ts`): every part has a `priority`, a whole number, and
   both what it draws for its work and mending it are claimed at that priority: an engine's fuel, a gun's rounds
-  and charge, a pad's or slipway's filling, mending and building, a port's passing, a robot bay's building and
+  and charge, a bay's or slipway's filling, mending and building, a port's passing, a robot bay's building and
   charging robots, and mending or rebuilding the part itself. A higher priority gets all it wants before a
   lower one gets any; parts of one priority split what is left in proportion to what each still wants. What a
-  claim wants is what it wants in all — the room a fighter on a pad has, the metal for the robots a bay is short
+  claim wants is what it wants in all — the room a fighter stowed in a bay has, the metal for the robots a bay is short
   of, the metal to mend a module whole — so a lower priority waits until a higher one is done. Each step a
   piece's stores are shared out at the first ask, by what each claim asked for the step before; one asking for
   the first time has what nobody else wanted until the next. A part that states none takes its kind's: cores,
-  engines and weapons 3, robot bays 2, slipways 0 and everything else 1. Robots and pads mend and rebuild in
+  engines and weapons 3, robot bays 2, slipways 0 and everything else 1. Robots and bays mend and rebuild in
   priority order too.
   Only engines, weapons and mending may draw below the reserves.
-  **A pad** (`pad`) is a deck a friendly fighter lands on: never thick and never in the weapons layer, with a
-  pump of `PAD_PUMP_PER_METRE` for every metre of its width. A fighter with no claw whose fuel is down to its
-  doctrine's `refuelBelow` of a full load, or its charge to its `rechargeBelow` (a quarter each, by default),
-  makes for the free pad, of those it
-  fits on, that pays it most for the time, divided by one more `dockDanger` (zero, so no matter, by default)
-  for every armed enemy near it and by one more for every other fighter already making for that pad. It flies
-  there as a ram does, mains along the change of velocity it needs, matching how the pad is speeding up as
-  well as how it is moving, as if it keeps on (`DOCK_ACCEL_SETTLE`), so a fighter keeps up with a carrier under
-  thrust; it plans its braking on what thrust that leaves it, and docking at a port does the same. It brakes with a half turn allowed
-  for. It comes in by one of the pad's **ways in**: each of its four sides and four corners that is clear of
-  the weapons layer all the way out of the carrier, or, a pad with none, the one direction with the longest run
-  before anything in the weapons layer and of those the one opening onto empty space — worked out once as the
-  carrier is compiled (`ShipDesign.approaches`) and turned with the pad into whatever hull it is part of. Of
-  them it takes the one whose end, where the way leaves a circle of the carrier's radius and two of its own,
-  is soonest reached round the carrier, keeping the one it is on unless another is `WAY_STICK` sooner, and
-  keeping it outright once inside that circle; a way something in the weapons layer now stands in, a fighter
-  on the next pad say, is passed over while another is clear. It heads straight for the pad only once
-  nothing in the weapons layer stands between, asked from afar as well as inside the circle, so one whose
-  way in runs across the carrier starts round in time. It makes for where its outline, not its centre of
-  mass, lies centred on the pad, so a fighter heavy at one end fits a pad only just long enough for it.
-  Which way it faces on the way is the helm's (§4, engine allocation): it asks only to arrive, with no
-  heading of its own, and plans its braking on what the helm says it can push, so a fighter whose damage
-  has it spin in plans for that; a pad it fits at any heading it can settle on spinning. One with no turn
-  left at all does not try to land. With arcs shown, every way in is drawn on the pad as a
-  small arrow pointing in from the middle of its side or from its corner, along the way, in amber for a pad's
-  one longest run, so the editor shows how easy a pad is to reach — and from the wrong side it
-  first circles the carrier outside its radius, `HULL_ORBIT_STEP` at a time, rather than fly through what is in
-  the way. Within `PAD_ALIGN_RADII` of its own radii it eases in at no more than `PAD_SPEED`, slowing as it
-  closes, lined up with the pad if it would not fit at any heading. It lands — never committing, the pad and the fighter meeting at the boundary
-  between the layers — once its whole bounding box lies inside the pad and it moves with it to within
-  `PAD_SPEED`, and it is **parked** (`Ships.park`): it keeps a body of its own, which rounds and beams in the
-  fighters' layer hit, but it is pinned where it settled, and while it is there the
-  carrier carries its weight, the fighter counted at the carrier's middle. It meets what its layer meets —
-  other fighters, their wreckage, a thick module alongside — but never its carrier or another fighter parked on
-  it, and since it cannot move, **its carrier takes the blow** at the point it was struck, while the
-  fighter takes the damage; it is never welded to anything. Ships keep clear of it as of any hull but
-  their own carrier's. The two move off together with
-  the momentum they had between them, and it lifts off moving as the pad was. Nothing it has is made part
-  of the carrier's hull, so filling, mending and building it remake only the fighter. It idles while the pad fills it from what the
-  carrier can spare above the carrier's own reserves, and **mends it**, slowly: `PAD_REPAIR_PER_AREA`
-  (400 J/s) of damage a second for every square metre of the pad's deck, a tenth of a fighter bay's rate for
-  its floor, since all that does the work is out in space, whatever its proportions, cores first, then engines and weapons, then the rest,
-  each joule taking `REPAIR_ENERGY_PER_JOULE` of the carrier's charge and the metal the module had shed and
-  `REPAIR_WASTE` more, the waste counted as discarded — reserves and all, since repairing and rebuilding
-  draw on what a ship keeps back for itself, where refuelling, rearming and recharging a friend do not. Once
-  nothing is left to mend, **it builds back what the fighter has lost**, as robots do and at the same work
-  for its rate: fittings first, then a shell's walls, then a module lost, against what is left of the
-  fighter, cores first, paid for in the carrier's metal and charge. The pad lets it go when it is full,
-  mended and whole, when there is no more to spare and the carrier is not anchored (an anchored carrier is
-  mining or scavenging, so more is coming, and the fighter waits for it), or at once when it is given an order — unless the
-  fighter has nothing to fight, or its target is further off than its `sortieRange` times its reach (4 by
-  default), when it stays aboard. A fighter that cannot fight never waits. The `padRebuild`
-  scenario has two Dinkies, each short of an outrigger engine, land on a Workshop, a Tender with a hold, and
-  lift off whole; the engine's complexity makes that the work of about forty seconds. A fighter goes in
-  to be mended at its `repairBelow` (below), and is mended while it is down for anything else. A pad lets
-  go of a fighter it is not building once that fighter has no control, and of anything on it once it can no
-  longer grip or is no longer its carrier's. The `rearm` scenario has three Dinkies take
-  turns on a two-pad Tender; evolution's weight for a pad is a small 0.5, since it pays only in a fleet with fighters.
+  **A fighter goes aboard a friend's fighter bay for fuel and charge.** A fighter with no claw whose fuel is down
+  to its doctrine's `refuelBelow` of a full load, or its charge to its `rechargeBelow` (a quarter each, by
+  default), makes for the bay with room for it, of those it fits, that pays it most for the time, divided by one
+  more `dockDanger` (zero, so no matter, by default) for every armed enemy near it and by one more for every
+  other fighter already making for that bay. It flies there as a ram does, mains along the change of velocity
+  it needs, matching how the carrier is speeding up as well as how it is moving, as if it keeps on
+  (`DOCK_ACCEL_SETTLE`), so a fighter keeps up with a carrier under thrust; it plans its braking on what thrust
+  that leaves it, and docking at a port does the same. Which way it faces on the way is the helm's (§4, engine
+  allocation): it asks only to arrive, with no heading of its own, and plans its braking on what the helm says
+  it can push, so a fighter whose damage has it spin plans for that. One with no turn left at all does not
+  try. How it comes in through the door, and how it leaves, is under **A fighter bay**, below. Aboard, the bay
+  fills it from what the carrier can spare above the carrier's own reserves, and **mends it**: cores first,
+  then engines and weapons, then the rest, each joule taking `REPAIR_ENERGY_PER_JOULE` of the carrier's charge
+  and the metal the module had shed and `REPAIR_WASTE` more, the waste counted as discarded — reserves and
+  all, since repairing and rebuilding draw on what a ship keeps back for itself, where refuelling, rearming and
+  recharging a friend do not. Once nothing is left to mend, **it builds back what the fighter has lost**:
+  fittings first, then a shell's walls, then a module lost, cores first, paid for in the carrier's metal and
+  charge. The `bayRebuild` scenario has two Dinkies, each short of an outrigger engine, come aboard a
+  Workshop, a Tender with a hold, and come out whole. A fighter goes in to be mended at its `repairBelow`
+  (below), and is mended while it is aboard for anything else. The `rearm` scenario has three Dinkies take
+  turns in a Tender's two bays.
   **A robot bay** (`robotBay`) berths as many robots as squares of `ROBOT_BERTH_PITCH` fit along its length
   and across its width (`berthGrid`), priced by their weight (`ROBOT_MASS`) and its racks, and builds and
   refills them faster the more of its interior there is behind each berth, at the rate in `ROBOT_BUILD_TIME`
@@ -1239,7 +1198,7 @@ inside any one file is not contiguous.
   crowd out on rock spreads out rather than marching in step. It is drawn over every capital hull and its mounts and under every fighter, flying or landed. It sets out with `ROBOT_LOAD` of metal and `ROBOT_CHARGE` it may spend, goes to
   the damaged module of its ship's that matters most — cores and robot bays, then engines and weapons, then the rest, the
   one fewest robots are after, the nearest of those, and never one already with as many robots as its area
-  has room for (`robotsOn`, one to `ROBOT_WORK_AREA`) — and mends it at `ROBOT_REPAIR_RATE`, at a pad's costs:
+  has room for (`robotsOn`, one to `ROBOT_WORK_AREA`) — and mends it at `ROBOT_REPAIR_RATE`, at a bay's costs:
   `REPAIR_ENERGY_PER_JOULE` of what it carries, and the metal the module shed and `REPAIR_WASTE` more, drawn
   from its piece of hull. It goes straight on to the next job, and home once it is short of either; its bay
   refills it over `ROBOT_REFILL_TIME`, slower as the bay is damaged, charging it as fast from its piece,
@@ -1299,7 +1258,7 @@ inside any one file is not contiguous.
   other.
   **Every module has a complexity** (`complexityOf`), work over and above its mass that making or mending it
   takes, the same whatever its size, at `COMPLEXITY_WORK` a unit: structure, tanks and holds 1, a battery 2,
-  claws, pads and ports 3, engines and hull weapons 4 (a pressure-fed engine 1), generators and robot bays 6, cores 8 to 16 by what they hold, with
+  claws, fighter bays and ports 3, engines and hull weapons 4 (a pressure-fed engine 1), generators and robot bays 6, cores 8 to 16 by what they hold, with
   2 more for a self-sealing lining and 1 for every barrel or nozzle past the first. Building a module spreads
   it over every kilogram of walls and fittings (`buildWork`), and mending one over the damage that breaks it
   (`repairWork`), so it costs time and charge alike, in proportion. A Dinky's outrigger engine is almost all
@@ -1308,7 +1267,7 @@ inside any one file is not contiguous.
   **Robots take apart what is not their ship's own**, once nothing is left to mend or rebuild: hull on the
   same body that nobody flies, that a ship with no control flies and no robots of its own are mending, or a
   piece their own ship hooked on rather than set out with — never a ship under control, friend or foe, nor
-  one being built on a pad or slipway, which has no working core or robots of its own yet either, save a ship
+  one being built on a slipway, which has no working core or robots of its own yet either, save a ship
   lodged on the rock a moored ship mines: an enemy's whatever it can still do, a friend's once it is mission
   killed. It is
   wreckage welded on or a hulk in the claw, reached across the seam it hangs by. **Taking it apart is building
@@ -1324,49 +1283,37 @@ inside any one file is not contiguous.
   nothing left of it is gone, and the body passes to one that has some. A claw closes on a wreck its robots
   could take apart, as it does on one with fuel it has room for, and holds on while its robots have the
   charge and the holds the room.
-  **A pad tends one fighter** (`ModuleSpec.craft`, naming a design: the ship's own, or a copy in the
-  blueprint's `hangar`, as a fleet carries its designs; an older file's `fighter` reads as `craft`). **What a
-  pad or slipway builds is found by name and compiled once**: the hangar is flat, so what a hangar's designs
-  build is found in the same hangar, and designs that build each other, or a ship that builds itself, are one
-  design each rather than copies nested without end, and **may set out with it docked** (`docked`). It is spawned lying along the pad,
-  centred on it, and parked as one that had landed, so it is topped up from the carrier and lifts off once
-  full. A fighter too big for its pad, or one that is missing or not a fighter, is a blueprint problem, and a
-  budget counts the carrier and everything it sets out with (`billOf`). An older file's `docked` naming the
-  fighter reads as that fighter, set out docked. **In a fleet a pad's fighter is the fleet's design of that
-  name**, and so is whatever that builds in turn (`sim/fleetHangar.ts`), so a fighter flown from the start and one a carrier builds are one design,
-  bred together: a carrier joining a fleet, by the editor or from a file, gives its hangar up, a fighter the
-  fleet lacks lifted into it and one it has the same dropped, and one it has differently left behind as a
-  fleet problem. Opened in the ship editor, a fleet's carrier carries the fleet's fighters again and is
-  offered them first; renamed, a fighter is followed by every pad that keeps it, and one that only a pad
-  keeps is not dropped as unflown. **Bred on its own, a ship's craft are bred with it** (`mutateHangar`), each with
-  the chance a fleet's designs are, keeping its name, so a carrier evolved alone does not build its founder's
-  craft for ever.
-  **A pad builds the fighters it keeps** (`keep`, none by default): short of them, counting the one it set
-  out with, it lays a fighter's core down where a docked one would lie, as a shell's first step from the
-  face nearest the carrier's middle, once it has put that step's walls' work in at its mending rate and
-  has the metal; the rest the pad builds as it builds back what a landed fighter has lost, and it holds the
-  fighter, whatever comes near and whatever it is told, until it is whole, then fills it and lets it go,
-  or keeps it aboard while it has nothing in reach, as one that landed (`Ships.build`). Any fighter sat on
-  a pad idles, its engines off, however it came to be there; lit, they would burn over the deck, since
-  a piece that came aboard a fighter is in the weapons layer alone, for the plumes of its own engines and
-  of its carrier's alike. One pad builds one at a time. A shell with no whole module of its design to be laid out
-  by carries where it goes (`Shell.placed`). A pad's fighters are those it set out with or built, wherever
-  they land: one being built on it, one under control and not mission killed, and one under control aboard
-  a friend count; the dead and the rest are replaced. It starts no core while a fighter of its side that could
-  still get there, under control and with an engine working, is making for it, nor while its carrier is out of control, and the budget pays nothing for what it keeps:
-  the carrier's holds are the price, and the build time is paid in the battle. For a battle's decision, a
-  ship that could still build an armed fighter, its pad working and holding the metal for the fighter's
-  core, is armed, and a pad building is busy though not firing (`scenarios/decision.ts`). The editor sets
-  the fighter, whether it sets out docked and how many it keeps. A pad or slipway can be given a new craft,
-  a bare core (a fighter, for a pad), and what it builds opened in the ship editor as a design of the fleet,
-  a ship on its own made a fleet of it and what it builds for the purpose (`Mothership` in
-  `editor/handoff.ts`). That editor warns, in the battle's own words, when the pad or slipway it is built on
-  could not build it, rather than refusing it, since the fix may be the pad; _Up to_ takes it back to the
-  ship, the pad selected, and a skirmish's limits come down with it. The `factory` scenario has a Factory, a
-  Workshop whose bow pad keeps three Dinkies and sets out with none, build them one at a time, about ten
-  minutes each: a pad builds as a stop-gap, and a fighter bay is what builds fighters in earnest.
+  **A fighter bay or slipway names its craft** (`ModuleSpec.craft`, naming a design: the ship's own, or a
+  copy in the blueprint's `hangar`, as a fleet carries its designs; an older file's `fighter` reads as
+  `craft`). **What a bay or slipway builds is found by name and compiled once**: the hangar is flat, so what a
+  hangar's designs build is found in the same hangar, and designs that build each other, or a ship that
+  builds itself, are one design each rather than copies nested without end. A craft that is missing, or not
+  what the part builds, is a blueprint problem, and a budget counts the carrier and everything it sets out
+  with (`billOf`). **In a fleet a bay's fighter is the fleet's design of that name**, and so is whatever that
+  builds in turn (`sim/fleetHangar.ts`), so a fighter flown from the start and one a carrier builds are one
+  design, bred together: a carrier joining a fleet, by the editor or from a file, gives its hangar up, a
+  fighter the fleet lacks lifted into it and one it has the same dropped, and one it has differently left
+  behind as a fleet problem. Opened in the ship editor, a fleet's carrier carries the fleet's fighters again
+  and is offered them first; renamed, a fighter is followed by every bay that keeps it, and one that only a
+  bay keeps is not dropped as unflown. **Bred on its own, a ship's craft are bred with it** (`mutateHangar`),
+  each with the chance a fleet's designs are, keeping its name, so a carrier evolved alone does not build its
+  founder's craft for ever.
+  **A bay or slipway builds the craft it keeps** (`keep`, none by default), one at a time, counting those it
+  set out with or built wherever they are: stowed anywhere, or under control and either not mission killed or
+  moored; the dead and the rest are replaced (`fielded`). It starts none while its carrier is out of control,
+  and the budget pays nothing for what it keeps: the carrier's holds are the price, and the build time is paid
+  in the battle. For a battle's decision, a ship that could still build an armed craft, the part working and
+  holding the metal to start it, is armed, and one building is busy though not firing
+  (`scenarios/decision.ts`). The editor sets the craft, how many a bay sets out with and how many either
+  keeps. A bay or slipway can be given a new craft, a bare core (a fighter, for a bay), and what it builds
+  opened in the ship editor as a design of the fleet, a ship on its own made a fleet of it and what it builds
+  for the purpose (`Mothership` in `editor/handoff.ts`). That editor warns, in the battle's own words, when
+  the bay or slipway it is built in could not build it, rather than refusing it, since the fix may be the bay
+  or slipway; _Up to_ takes it back to the ship, the part selected, and a skirmish's limits come down with it.
+  The `factory` scenario has a Factory, a Workshop whose bow bay keeps three Dinkies and sets out with none,
+  build them one at a time.
   **A slipway** (`slipway`) is a shipyard in the hull: it names a ship that is not a fighter (`craft`, from
-  the `hangar` as a pad's fighter is, and the fleet's design of that name in a fleet) and how many of it to
+  the `hangar` as a bay's fighter is, and the fleet's design of that name in a fleet) and how many of it to
   keep (`keep`), and never sets out with one, since it is a place ships are built rather than one they are
   kept; it may name the ship it is on, which then builds copies of itself. The ship is built out of its face
   along its facing, on its centre line, finished when its far end reaches the face (`slipwayStrip`): bow
@@ -1378,10 +1325,10 @@ inside any one file is not contiguous.
   it is not attached by it and the ship editor does not snap one onto it. A slipway's fittings
   are `SLIPWAY_MASS_PER_AREA` of its floor, and it pumps `SLIPWAY_PUMP_PER_METRE` for every metre of its
   width. The editor sets the ship, offering the one being drawn among them, how many it keeps and which way
-  it lies, and turns the slipway for a ship that fits only side first. Evolution adds one as rarely as a pad
+  it lies, and turns the slipway for a ship that fits only side first. Evolution adds one as rarely as a fighter bay
   (0.5), nudges the count, turns it a quarter now and then, and in a fleet points it at a ship, itself
-  among them, as it points a pad at a fighter. **A slipway builds like a printer** (`Ships.build`, `sim/slipway.ts`): short of the ships it
-  keeps, counted as a pad counts its fighters, it builds `SLIPWAY_STEP` (a metre) of the ship at a time
+  among them, as it points a bay at a fighter. **A slipway builds like a printer** (`Ships.build`, `sim/slipway.ts`): short of the ships it
+  keeps, counted as a bay counts its fighters, it builds `SLIPWAY_STEP` (a metre) of the ship at a time
   from the end that leads out, every module the cut crosses a shell from its foremost face as far as the
   cut and every module wholly ahead of it whole but for its fittings (`printedCraft`). A module turned off
   the slipway's axis, whose shell would reach back past the cut into the builder, waits until the cut has
@@ -1396,29 +1343,29 @@ inside any one file is not contiguous.
   and finishes it before the next step pushes it out of reach: before every step it fits out, and mends,
   each module of the ship there that is not whole, cores first, at the same rate and price (`tendAtFace`),
   so a module comes away from the face whole and none is left to fit at the end but the stern's. With its
-  walls all up and its stern whole it fills it from what the builder can spare as a pad does, and lets it
+  walls all up and its stern whole it fills it from what the builder can spare as a bay does, and lets it
   go once it holds its own doctrine's `launchFuel`, `launchMetal` and `launchCharge`, or the builder has no
   more to spare and is not anchored to get more, pushing the two apart at `SLIPWAY_PUSH` (2 m/s) as a stage separates; the ship it built keeps its
   engines off while any of their flames would play on its builder, for up to `SLIPWAY_CLEAR_TIME`, unless
-  it is drifting back into it, as a well under a builder anchored to its rock pulls it. Until then it is held doing nothing, its engines off, its guns silent and its own pads and slipways idle; let go, it builds what its design does. A builder that could still
-  build an armed ship is armed, and a slipway building is busy, for a battle's decision, as a pad is.
-  **A pad or slipway may build only anchored** (`buildAnchored`): it lays a new craft down only while its
+  it is drifting back into it, as a well under a builder anchored to its rock pulls it. Until then it is held doing nothing, its engines off, its guns silent and its own bays and slipways idle; let go, it builds what its design does. A builder that could still
+  build an armed ship is armed, and a slipway building is busy, for a battle's decision, as a bay is.
+  **A bay or slipway may build only anchored** (`buildAnchored`): it starts a new craft only while its
   ship's claw holds something, a slipway works only then, and the claw holds on until what it builds is
   let go, so a miner builds held still where it mines rather than flying about with half a ship on its
   stern. A ship that wants to build so goes to anchor whether or not it has room for anything the rock
-  holds, and its claw grips for that alone. Set per pad and slipway, so a ship can build its escort
+  holds, and its claw grips for that alone. Set per bay and slipway, so a ship can build its escort
   anywhere and its own kind only anchored; evolution flips it. The
   `shipyard` scenario has a Shipyard build and fit out a Scavenger in a little over three minutes, fill it,
   and let it go at about four and a half.
-  **A fighter bay** (`fighterBay`) is a hangar in the hull, the proper way to build a carrier where a pad is the
-  light one ([SCS-330](https://linear.app/space-combat-simulation/issue/SCS-330)). It is always thick, so it must
+  **A fighter bay** (`fighterBay`) is a hangar in the hull, and the only way a ship carries, builds, mends or
+  fills fighters ([SCS-330](https://linear.app/space-combat-simulation/issue/SCS-330)). It is always thick, so it must
   be more than a deck across both ways, and its **door** is the face it points along, as a slipway's building
   face is. Fighters fly over the hull layer, so a thin module may be welded across the front of it, which lends
   it none of the bay's depth (`depthBox`) and so stays thin
   ([SCS-377](https://linear.app/space-combat-simulation/issue/SCS-377)); it is a blueprint problem for anything
   raised into the weapons layer to lie in front of it, as wide as the bay and as far out as its craft is long or
   its door's leaves stand open (`bayDoorway`). It names a fighter
-  (`craft`, from the `hangar` as a pad's is, the fleet's design of that name in a fleet), and is laid out round it
+  (`craft`, from the `hangar`, the fleet's design of that name in a fleet), and is laid out round it
   (`bayLayout`): **a slot** the fighter's size for each it holds (`slots`, as many as fit by default, set apart
   from how many it sets out with), in lanes across the door and rows down its depth, lying nose to the door if it fits that way and
   across it if not, with `BAY_CLEARANCE` to spare so one that fits can be flown in; one that fits neither way is
@@ -1439,7 +1386,7 @@ inside any one file is not contiguous.
   runway are empty room, a fighter's box for each slot and past the first the runway as wide as the fighter's
   narrower side, each as high as the fighter, and weigh nothing; its catapult's rail runs the whole runway, as
   wide as that and `CATAPULT_RAIL_DEPTH` deep in the floor, at `CATAPULT_DENSITY`; the rest is workshop, at
-  `BAY_WORKSHOP_MASS_PER_VOLUME` (`BayVolumes`). With its thick walls it weighs well over a pad for the same fighter.
+  `BAY_WORKSHOP_MASS_PER_VOLUME` (`BayVolumes`).
   **What its slots, runway and rail leave of its interior is its workshop**: it mends and builds at `BAY_WORK_PER_VOLUME`
   of the workshop's volume, so a bay trades holding many against building fast, and pumps `BAY_PUMP_PER_METRE` for every metre of
   its door. It sets out with up to as many as it holds stowed (`docked`, a count), and builds the fighters it
@@ -1454,16 +1401,17 @@ inside any one file is not contiguous.
   until one let out has drifted clear, and while a fighter making for the bay is within three standoffs of the
   door; a fighter waits out in front until it is wide open. Shut otherwise, and shut on a bay broken away or a
   carrier gone. In front of an open door, fighters keep clear of the carrier from past the leaves' ends, and
-  between them only of the leaves. The view draws the leaves as they stand. **Behind an open door a bay has a holding field**, as a pad
-  has (`padField`), over its inside and out of its door as far as `BAY_FIELD_REACH` of its catapult's runway: it
+  between them only of the leaves. The view draws the leaves as they stand. **Behind an open door a bay has a holding field**
+  (`bayField`), over its inside and out of its door as far as `BAY_FIELD_REACH` of its catapult's runway: it
   takes hold of a fighter coming in to land, which hands itself over and cuts its engines, and draws it to
   where it is stowed, squared up to lie the way it fits, pushing as hard as the catapult does (the catapult is
-  what moves fighters in a bay), fading to nothing at the end of its reach, for charge as a pad's field costs. The editor draws the door as a gap in its walls with an arrow out through it, and sets the
+  what moves fighters in a bay), fading to nothing at the end of its reach, for `BAY_FIELD_POWER_PER_NEWTON` of charge. The editor draws the door as a gap in its walls with an arrow out through it, and sets the
   fighter, how many set out, how many it keeps, its slots and its catapult, and shows how many slots fit, how
-  fast it launches and its workshop's share. Evolution adds one as a pad (0.5), nudges the counts and the
-  catapult, and in a fleet points it at a fighter as it does a pad.
+  fast it launches and its workshop's share. Evolution adds one at 0.5, since it pays only in a fleet with
+  fighters, nudges the counts and the catapult, and in a fleet points it at another fighter, a copy of its own or a
+  new bare core.
   **A fighter comes into a bay through its door, and stowed it is not a body**: it picks a bay with a place free
-  as it would a pad, flies round the hull to a point out in front of the door and stops there, turned to lie the
+  (above), flies round the hull to a point out in front of the door and stops there, turned to lie the
   way it fits the bay: nose or tail to the door where it fits that way, else across it. One small enough to fit
   whichever way it is turned, its furthest corner from its centre of mass inside the bay's walls, need not turn,
   so one that cannot stop spinning still gets in. Then it centres on the door and creeps in to the middle of the
@@ -1476,10 +1424,11 @@ inside any one file is not contiguous.
   the world and the bay keeps it as a record (`Stowed`) of its design, name, and of each module what it holds,
   how much of it is built and the damage and missing fittings it has, which weighs on its carrier at the bay; a
   shell part built or a module spent is not kept, and goes as discarded. Inside, the bay works on one fighter at a time,
-  the one nearest ready first: mends and builds it back at the bay's rate, paid as a pad's mending is, then fills
+  the one nearest ready first: mends and builds it back at the bay's rate (above), then fills
   it from what the carrier can spare. A fighter the bay keeps but is short of it starts as a record owing its
-  whole build. One whole, or as whole as the carrier can pay to make it, and loaded, leaves when a pad would let it go, but
-  not one still being built, nor one without a core and an engine to fly with: it is
+  whole build. One whole, or as whole as the carrier can pay to make it, and loaded, leaves once an enemy under control is
+  within its `sortieRange` times its reach (4 by default), or at once if it cannot fight, but not one still
+  being built, nor one without a core and an engine to fly with: it is
   spawned at the back of the catapult's runway, nose to the door if it fits that way and across it if not,
   carrying the damage it still has and without any module it still lacks, and carried out by the catapult,
   the push given back to the carrier, moving and turning as the bay does until the whole of it is past the door, so the carrier manoeuvring does not knock it about the
@@ -1493,13 +1442,13 @@ inside any one file is not contiguous.
   under control: armed if it can fight, surviving with the hull it went in with, able to do all its design can,
   and the ship it comes out as takes over its place in the match. The view draws a berth light across the bay's
   back wall for every one of its fighter it holds, lit for each stowed. What a bay sets out with is counted in the
-  budget whole, its build time included, since nothing builds it in the time before the battle as a pad does.
+  budget whole, its build time included, since nothing builds it in the time before the battle.
   **A port** (`port`) is a coupling on a hull's side, never thick, with a pump of `PORT_PUMP_PER_METRE` for
   every metre of its face. Anything but a fighter with a working port that is down to its
   `refuelBelow` picks a
-  friend's free port as it would a pad — from a friend under control and not refuelling itself — comes to a
+  friend's free port as it would a bay — from a friend under control and not refuelling itself — comes to a
   point one of its own radii off it, flown mains-first — from anywhere but out in front of the port, first
-  circling the friend's hull as a fighter does a pad, to a point a radius of the friend's off the port — lines
+  circling the friend's hull as a fighter does a bay, to a point a radius of the friend's off the port — lines
   up face to face on the port's axis, and closes
   the last stretch at half a metre a second. Two ports mate when they meet within 30° of face to face at no
   more than `PORT_SPEED` and one of the two ships was making for exactly that pair; fuel then passes, through
@@ -1518,8 +1467,7 @@ inside any one file is not contiguous.
   or landed on it — trusting them to keep clear, so a carrier does not run from its wing. The stock **Tanker** carries a great tank and a port on each
   beam; the `tanker` scenario has two Pickets dock on either side of one. **Any dock lets go the moment an
   armed enemy is within reach of the pair**, when the ship being filled minds danger (`scavengeDanger` above
-  zero for a claw, `dockDanger` for a pad or a port) — a pad once the fighter holds what it leaves with
-  (`launchFuel`, below) — and while one is, no claw grips, no fighter lands and no
+  zero for a claw, `dockDanger` for a bay or a port) — and while one is, no claw grips, no fighter comes aboard and no
   port mates for it. Docking is with a friend and stealing fuel is from a wreck or an enemy, so the two are
   wary by separate numbers, and by default only a claw is. **A claw also lets go of a hulk bearing down on
   it**, one that will hit within its `avoidHorizon`, for a ship that keeps out of the way at all: anything
@@ -1527,13 +1475,14 @@ inside any one file is not contiguous.
   source, it keeps clear of hulks and of nothing else.
   **A layout may set out as ships docked port to port.** Where the only thing joining two parts of a layout
   is a pair of ports face to face, and every part has a core of its own, it is spawned as one ship per part,
-  docked at those ports, rather than welded: each flies its own part and can let go. The fighters on its pads
-  launch onto whichever part carries them. The stock **Beam Carrier** is built this way: eight pads, each
-  with a battery beside it, a Dinky Beam on every pad, and a tender with a claw docked amidships. It is
+  docked at those ports, rather than welded: each flies its own part and can let go. Its bays
+  go with whichever part carries them. The stock **Beam Carrier** is built this way: two fighter bays
+  opening off its flank among a row of batteries, each setting out with four Dinky Beams stowed, and a tender
+  with a claw docked amidships. It is
   reinforced and armed only with light hull beams, so its fighters do the fighting. In the
   `beamCarrier` scenario its tender, above the carrier's fuel reserve of a tenth, casts off at once to scavenge
   from two wrecks, and once full brings what it holds over three fifths back to the carrier; its fighters fight
-  a wave of eight Dinkies on their batteries and come back to the pads, leaving with every store full.
+  a wave of eight Dinkies on their batteries and come back through the bays' doors, leaving with every store full.
   **Metal.** A `hold` archetype whose interior is metal (`METAL_DENSITY`, steel racked about half solid), and
   by default a twentieth of a core's interior past its computing (`CORE_METAL_SHARE`), the rest of it still fuel, so
   a bare core with one gun can fire a few rounds. A gun loads each round whole from the holds and cores on its
@@ -1556,18 +1505,18 @@ inside any one file is not contiguous.
   main battery's heaviest — the ship sets out with; the battle draws a hold's gauge as it draws a tank's, and
   evolution draws holds at a weight of two. The Dinky and the TIE, whose
   cores are too small to carry any, each give a slice of a tank to a hold.
-  **A fighter rearms on a pad.** Once its metal is down to its doctrine's `rearmBelow` of a full load — at
-  zero, the default, once it cannot load another round; below zero, never — it makes for a friend's pad as
-  it would for fuel, and whichever of the two thresholds sent it, it comes back for both. A pad pumps metal
-  alongside fuel, each at its rate, from what the carrier can spare above its own `rearmBelow`, and lets go
-  once the fighter holds its doctrine's `launchFuel`, `launchMetal` and `launchCharge` of a full load of
+  **A fighter rearms in a bay.** Once its metal is down to its doctrine's `rearmBelow` of a full load — at
+  zero, the default, once it cannot load another round; below zero, never — it makes for a friend's bay as
+  it would for fuel, and whichever of the two thresholds sent it, it comes back for both. A bay pumps metal
+  alongside fuel, each at its rate, from what the carrier can spare above its own `rearmBelow`, and lets it out
+  once it holds its doctrine's `launchFuel`, `launchMetal` and `launchCharge` of a full load of
   each — all of it by default — or the carrier has no more of one to give. So a fighter can come back early
-  for fuel and still leave full. A pad is scored by the fuel and metal it would hand over. The `rearm`
-  scenario has three Dinkies fire themselves dry at a hulk and take turns on a Tender's two pads.
-  **A fighter goes to a pad to be mended.** Once it is no more whole than its doctrine's `repairBelow` —
+  for fuel and still leave full. A bay is scored by the fuel and metal it would hand over. The `rearm`
+  scenario has three Dinkies fire themselves dry at a hulk and take turns in a Tender's two bays.
+  **A fighter goes to a bay to be mended.** Once it is no more whole than its doctrine's `repairBelow` —
   the lower of its weakest core's integrity and the share of the mass it set out with that is still sound, a
-  module lost counting for none — it makes for a friend's pad as it would for fuel, and comes back for fuel,
-  metal and charge too. It goes only to a pad whose piece of hull has the charge and metal to mend with. The
+  module lost counting for none — it makes for a friend's bay as it would for fuel, and comes back for fuel,
+  metal and charge too. It goes only to a bay whose piece of hull has the charge and metal to mend with. The
   default is 0.6, a little above where a core's control cuts out (0.4); zero never goes. It goes as well once
   no more of its main guns work than its `repairArmed`, however whole it is otherwise: a gun is not always
   much of a fighter's mass. Below zero, the default, never; one with no main guns never goes for this.
@@ -1578,7 +1527,7 @@ inside any one file is not contiguous.
   one big one hold less but deliver faster. Charge is the third store (`sim/charge.ts`, on `sim/store.ts`):
   per module and per piece of hull, weighing nothing. Each step a piece's generators make what damage leaves
   them; loads draw from that first and then from the batteries, each battery limited by its rate (a robot, a
-  pad or a slipway, drawing between one step's flying and the next, takes from the generators first and
+  bay or a slipway, drawing between one step's flying and the next, takes from the generators first and
   then from the batteries however fast); what nothing used charges the batteries as the next step begins, as
   far as their room and rate allow, and the rest is lost. A battery
   holds less as its cells break (`DamageEffect.Storage`, charge past that lost) and passes less as its wiring
@@ -1597,11 +1546,11 @@ inside any one file is not contiguous.
   Frigate and the Beam Gunship, whose cores alone would run their beams at an eighth and a fifth of their
   rate, each give a slice of a tank or plating to a generator. The editor shows what a ship's beams draw
   firing flat out beside what it generates. Severed chunks take their own power: charge goes with its
-  module, as fuel and metal do. **Docks pass charge**: a pad fills what has landed on it, and a port the ship that is
+  module, as fuel and metal do. **Docks pass charge**: a bay fills what it holds, and a port the ship that is
   refuelling, at `DOCK_POWER_PER_METRE` of the part's width, from what the giver can spare above its
   reserve; a dock holds until charge is full too, and a fighter whose batteries are down to its
-  `rechargeBelow` goes to a pad for charge alone. A battery's room is what damage leaves it, so a pad never
-  holds a fighter to fill cells that are broken. Evolution draws batteries and generators at a weight of
+  `rechargeBelow` goes to a bay for charge alone. A battery's room is what damage leaves it, so a bay never
+  keeps a fighter to fill cells that are broken. Evolution draws batteries and generators at a weight of
   one each, and a mutation does not turn either, since neither has a facing that matters.
 - **Next:** §8 steps 17–18 in order — the WebGL viewer (PixiJS), then the campaign (ROADMAP.md §8 has why). Every
   step before them is built, step 16, the React UI, last: every screen is a route of one React app, built by
@@ -1619,8 +1568,8 @@ inside any one file is not contiguous.
   as the skirmish is, so it goes on while the tab is hidden or the player is elsewhere and is found as it was on coming back, breeds the opening it previews in another so the page never hangs on it, holds a copy built from what the worker sends, replays its matches on
   `BattleCanvas` from that record, and kept the old page's settings. Nothing of the old pages is left.
   Repair, construction and salvage, one mechanism, is built in all six stages:
-  damage shedding mass, pads mending landed fighters, robots mending their own hull, lost and built anew,
-  lost modules rebuilt by robots and by pads, and robots taking wreckage apart into metal, with doctrine that
+  damage shedding mass, bays mending the fighters they hold, robots mending their own hull, lost and built anew,
+  lost modules rebuilt by robots and by bays, and robots taking wreckage apart into metal, with doctrine that
   sends a fighter in to be mended and a ship out to wrecks for their metal, flown by the stock Salvager.
   In-battle construction (§8 step 12) and harvesting wrecks (step 13) are built on it. So are orders
   (step 14), built in full: telling ships what to do mid-battle, from the paused battle. The viewer's battle
@@ -1639,7 +1588,7 @@ inside any one file is not contiguous.
   `kernel`, an indestructible convex polygon on no side, rides one on a pinned body (the Kernels scene); round it
   are rings of rock wedges, each a share ore and ice, drawn with minors from a seed into a battle's map,
   clear of the ships (the Asteroid Field scene), and offered by the custom battle, evolution and the
-  skirmish. Rock that meets rock slowly sticks, torn or not, and the two go on as one body: a minor onto a major rides its rail, and two majors never weld. A claw moors its ship to an asteroid, as a pad parks a fighter, and its robots cross onto the rock to mine it into one hold, ore as metal and ice as fuel, and a claw alone melts ice;
+  skirmish. Rock that meets rock slowly sticks, torn or not, and the two go on as one body: a minor onto a major rides its rail, and two majors never weld. A claw moors its ship to an asteroid, and its robots cross onto the rock to mine it into one hold, ore as metal and ice as fuel, and a claw alone melts ice;
   scavenging goes for asteroids by what they hold (the Mining scene). An asteroid picked out in the
   viewer shows what is left in it, and while it is being taken how soon it will be mined out at that rate — as it does for the asteroid a ship picked out alone is mining — and a right-click on one sends the picked ships with claws to mine it, and the rest to it.
   A claw ship closes jaws first, round asteroids in its way, at doctrine's `clawSpeed`, and passes over an
@@ -1663,7 +1612,7 @@ inside any one file is not contiguous.
   home and torn off. One that cannot turn both ways closes on the middle as before. A miss alongside
   its source no longer counts against that source the speed the bounce left it at, so it comes round
   again rather than going off after another. The Rival Mines scene has a Replicator on each of two
-  majors, which mine them and build copies of themselves anchored. Their fighter bays build Dinky Raiders, which
+  majors, which mine them and build copies of themselves anchored. Their bays build Dinky Raiders, which
   set out at ten times their reach and do not escort, so the two sides fight within the golden's run.
   Mining is built; what is left of it is in ROADMAP.md §12, for later.
   Alongside it, §8 step 5's skirmish: an endless loop against an enemy fleet that evolves to beat the
@@ -1755,13 +1704,18 @@ inside any one file is not contiguous.
   See ROADMAP.md §8.
   §8 step 3 is done, withdrawal left open (ROADMAP.md §12), and step 7, two layers, is built. Dropping the
   layers for a true 2D simulation is on trial ([SCS-329](https://linear.app/space-combat-simulation/issue/SCS-329)): turrets are gone, so every gun and beam is a hull
-  weapon, and pads and then the layers themselves are to follow (DECISIONS.md 2026-12-16). What a chooser is already facing (`facingWeight`) and whether anything is in the way
+  weapon, pads are gone, so fighter bays alone carry craft, and the layers themselves are to follow (DECISIONS.md 2026-12-16). What a chooser is already facing (`facingWeight`) and whether anything is in the way
   (`sightWeight`) are weights, zero by default; a hull already fighting something judges facing along its
   line to that, not its nose, which turned away to burn says nothing of what it would rather fight. Evolution is built and runs both headlessly and on a page
   of its own; what it has left open is in ROADMAP.md §12, the arena radius being an absolute where a ratio
   belongs chief among them. ROADMAP.md §8 lists what is left of each partly built step, then the steps not started. The blueprint
   editor, step 1, is built. It has no test flight of its own: testing a ship from it opens the Simulator, and
   Edit there brings it back (DECISIONS.md 2026-12-15).
+- **In hand:** fighter bays ([SCS-330](https://linear.app/space-combat-simulation/issue/SCS-330), §4). The module,
+  its door, what it holds and its figures, the editor and evolution exist, and a fighter flies in through the
+  door, is stowed, mended and filled, and let out again; a bay sets out with fighters stowed, builds those it
+  keeps, shows a berth light for each it holds, and a stowed fighter counts in a match's score. The Torpedo
+  Boat and the Replicator build their fighters in them.
 - **Blocked on:** nothing.
 - **Owed:** nothing outstanding. The `duel` golden scenario discharges the coverage that was owed
   for engine allocation and weapon mounts: it drives both through the same loop the game uses, so a
@@ -1903,7 +1857,7 @@ Rules:
 
     **A strike craft is a ship flagged as a fighter.** The flag rules
     out thick modules, which is what keeps a craft small enough to skim a deck, and a
-    mothership's modules — a robot bay, claw, pad, port or slipway — whose work it leaves to the pad it comes
+    mothership's modules — a robot bay, claw, fighter bay, port or slipway — whose work it leaves to the bay it comes
     home to; and puts the ship in the weapons layer for the battle. A ship that evolves any of them flies as
     an ordinary ship, its flag ignored. It commits when it rams, by its doctrine's decision or by a ram order, but not until it is
     due to strike within `approach.ramCommit` seconds (two by default): until then it flies the ram in the
@@ -1952,10 +1906,9 @@ Rules:
     broken off a fighter that had dropped to the deck stays there, as occupancy changes only clear of a hull.
 
     **Ram versus dock is a closing speed**: under the §4 weld threshold a craft has landed, over it the
-    craft has rammed. What it lands _with_ is a pad, a port or a claw, each with rules of its own (ROADMAP.md
-    §8 step 9); the weld built so far hooks only torn metal, so a sound craft just bounces. **A fighter lands
-    on a pad without committing**: the pad is on the deck and the fighter above it, and they meet at the
-    boundary between the layers, so landing is not an exception to the occupancy rule. A claw takes at a
+    craft has rammed. What it lands _with_ is a fighter bay, a port or a claw, each with rules of its own (ROADMAP.md
+    §8 step 9); the weld built so far hooks only torn metal, so a sound craft just bounces. **A fighter goes
+    aboard a bay without committing**: it is stowed, not a body, until the bay lets it out. A claw takes at a
     faster contact than a landing, and short of a ram.
 
     In implementation this is one bit per body — _hull collision enabled_ — read by the collision filter,
@@ -2379,7 +2332,7 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
   a `HOOK_SHARE` of the narrower face wide. A seam tears like any weld, but carries no command. This makes
   wreckage into larger chunks worth chasing down and harvesting, instead of lots of tiny fragments.
   A ship under control with robots aboard also welds on any loose wreck touching it at under `WELD_SPEED`,
-  torn or not and closing or not, keeping its own body (moored too, though not parked on a pad), so its robots
+  torn or not and closing or not, keeping its own body (moored too), so its robots
   can take it apart rather than leave it rattling against the hull.
   **Wreckage lodges on rock**, and so does any ship, flown or not, that has lain against an asteroid at under
   `REST_SPEED` where they touch for `REST_TIME` (0.25 m/s for 10 s, first guesses): stuck, a fighter would
@@ -2456,7 +2409,7 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
       other way coasts at the rate it reached — and it caps a deliberate turn too: at 1, a turn tops out at
       `STEER_SPIN`. Zero lets it spin up, which suits a spinner; a ship with guns all round and even thrust wants it high.
       Off by default because any at all costs a crippled hull its landing: one steering by its push, every
-      push a little turn, holds the push back and never settles on its pad.
+      push a little turn, holds the push back and never comes aboard.
     - **Three of the allocator's trade-offs are doctrine's** (`approach.offAxisCost`, 100,
       `approach.acrossCost`, 0, and `approach.usefulArm`, 0.01): how reluctant it is to fire an engine
       pointing away from the push asked for; where it cannot meet the whole demand, how much more it minds
@@ -2501,7 +2454,7 @@ Mass from wall volume, capacity from interior area, strength from thickness and 
   mounts, which is what makes a hit amidships worth more than stripping a battery one mount at a time;
   the floor on a core's machinery is low enough that half a metre square is a working one, since every
   craft here is computer-flown.
-- **A core reaches only so far.** An active module (an engine, a gun, a claw, a pad, a port, a slipway or
+- **A core reaches only so far.** An active module (an engine, a gun, a claw, a fighter bay, a port, a slipway or
   a robot bay) works only while the block of it, without its barrel or bell, touches the circle of a
   working core of its own ship (`ShipDesign.coveredBy`); structure, tanks, holds, batteries and
   generators need none. The circle's radius is `CONTROL_REACH` (15 m) times the core's computing in m³ to

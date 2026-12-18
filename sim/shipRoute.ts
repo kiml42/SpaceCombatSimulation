@@ -113,7 +113,7 @@ function plan(ships: Ships, bodies: Bodies, i: number, b: number, gx: number, gy
     const sx = bodies.x[b]!;
     const sy = bodies.y[b]!;
     gather(ships, bodies, i, b, sx, sy, gx, gy, goal, as);
-    // The ship or its goal inside an obstacle's clearance, as one close by a rock or a pad moored on it
+    // The ship or its goal inside an obstacle's clearance, as one close by a rock or a carrier moored on it
     // is, would have every way blocked and be sent round it wide: that obstacle reaches only to just
     // short of the nearer, and no nearer its hull than touching unless that one is nearer still.
     for (let k = 0; k < obstacles; k++) {

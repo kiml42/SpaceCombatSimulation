@@ -21,7 +21,7 @@ import { hooked } from "../scenarios/hooked.js";
 import { salvageRun } from "../scenarios/salvage.js";
 import { mending, refitting } from "../scenarios/mending.js";
 import { scavenge } from "../scenarios/scavenge.js";
-import { factory, padRebuild } from "../scenarios/carrier.js";
+import { factory, bayRebuild } from "../scenarios/carrier.js";
 import { shipyard } from "../scenarios/shipyard.js";
 import { beamCarrier } from "../scenarios/beamCarrier.js";
 import { circling, passes } from "../scenarios/passes.js";
@@ -53,7 +53,7 @@ const SCENES: Record<string, () => Battle> = {
     mending: () => mending(SEED),
     refitting: () => refitting(SEED),
     scavenge: () => scavenge(SEED),
-    padRebuild: () => padRebuild(SEED),
+    bayRebuild: () => bayRebuild(SEED),
     factory: () => factory(SEED),
     shipyard: () => shipyard(SEED),
     rearm: () => rearm(SEED),

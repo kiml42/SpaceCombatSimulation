@@ -119,6 +119,9 @@ const FORCE_HALVINGS = 6;
 
 const HURRY = 2;
 
+/** How long a fighter a bay's field has taken hold of takes to hand itself over, easing its engines off, seconds. */
+const HANDOFF_TIME = 0.5;
+
 /**
  * A turn short by less than this share of the torque the ship has is no turn
  * at all, and not worth giving up thrust for: a craft dead on its heading asks
@@ -159,9 +162,6 @@ function moduleSizes(design: ShipDesign): Float64Array {
  * (§2), not the pilot's; it only turns them into a demand wrench for the
  * allocator. There is no evasion, approach angle or propellant budget.
  */
-/** How long a fighter a pad's field has taken hold of takes to hand itself over, easing its engines off, seconds. */
-const HANDOFF_TIME = 0.5;
-
 export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid?: SpatialGrid, rng?: Rng): void {
     ships.dodgingFrom[i] = -1;
     const b = bodies.indexOf(ships.bodyIds[i]!);
@@ -208,12 +208,10 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
         }
     }
 
-    // Sat on a pad, however it got there, or held over one by its field: the
-    // pad lets it go or sets it down, and its engines would only fight it and
-    // burn the deck.
-    // Handed over to a pad's field over `HANDOFF_TIME`, its engines easing off as it is (`Ships.command`).
-    ships.handoff[i] = ships.padHeld[i] === 1 ? min(1, ships.handoff[i]! + dt / HANDOFF_TIME) : 0;
-    if (ships.onPad(i, b) || ships.handoff[i] === 1) {
+    // Moored to a rock, or held by the slipway building it, or by its bay's field: its engines would only fight it.
+    // Handed over to a bay's field over `HANDOFF_TIME`, its engines easing off as it is (`Ships.command`).
+    ships.handoff[i] = ships.bayHeld[i] === 1 ? min(1, ships.handoff[i]! + dt / HANDOFF_TIME) : 0;
+    if (ships.heldStill(i, b) || ships.handoff[i] === 1) {
         ships.idle(i);
         return;
     }
@@ -259,7 +257,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
         avoid(ships, bodies, i, b, NO_TARGET, NO_TARGET);
     } else if (order !== undefined && target !== NO_TARGET && ships.alive[target] === 1) {
         const tb = bodies.indexOf(ships.bodyIds[target]!);
-        // Holding it in its claw, or sat on its pad: nothing to fly for while it drinks.
+        // Holding it in its claw: nothing to fly for while it drinks.
         if ((order.grapple || order.land) && tb === b) {
             ships.idle(i);
             return;
@@ -269,11 +267,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
             // Docked and the larger, it flies the pair, wanting nothing but to hold still.
             if (tb >= 0 && tb !== b) wantAngle = shipDocking.dockOn(ships, dt, bodies, i, b, tb, ships.dockPort[i]!, ships.ownPort[i]!);
         } else if (order.land && tb >= 0) {
-            const dock = ships.landingPad[i]!;
-            wantAngle =
-                ships.designs[target]!.modules[dock]?.spec.kind === "fighterBay"
-                    ? shipBay.enterBay(ships, dt, bodies, i, b, tb, dock)
-                    : shipDocking.landOn(ships, dt, bodies, i, b, tb, dock);
+            wantAngle = shipBay.enterBay(ships, dt, bodies, i, b, tb, ships.landingBay[i]!);
         } else if (order.grapple && claw < 0) {
             ships.salvaging[i] = NO_TARGET;
         } else if (claw >= 0 && tb >= 0) {
@@ -346,8 +340,8 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
 
     // A ram overrides the rest of the doctrine: no cover, and no keeping clear
     // but of rocks and friends; and so does closing on a source, which means
-    // touching it, but for a hulk coming through. Landing keeps clear of all
-    // but its carrier, since two making for neighbouring pads cross.
+    // touching it, but for a hulk coming through. Coming in to a bay keeps clear
+    // of all but its carrier, since two making for neighbouring bays cross.
     if (order?.grapple === true) avoid(ships, bodies, i, b, target, NO_TARGET, true);
     if (order?.ram === true) avoid(ships, bodies, i, b, target, NO_TARGET, false, true);
     if (order?.land === true) avoid(ships, bodies, i, b, target, NO_TARGET, false, false, true);
@@ -409,7 +403,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     else ships.burning[i] = 0;
     // With nothing to point its guns at, where its bow points is the helm's, for
     // its best push: making for a waypoint, with a charge, or waiting. Not where
-    // it is closing on a port, pad or source, which it must face, nor under an
+    // it is closing on a port or source, which it must face, nor under an
     // order to hold its heading. Small corrections it leaves to its other
     // engines, so a craft on station does not weave.
     if (fighting < 0 && ships.intent === FACE && order === undefined) ships.intent = STEER;
@@ -971,7 +965,7 @@ export function turnBlocked(
             if (!(length(ox - x - rx, oy - y - ry) < size + theirs.radius + room)) continue;
             for (let q = 0; q < theirs.modules.length; q++) {
                 const n = theirs.modules[q]!;
-                // A fighter overflies thin hull, its own pad among it.
+                // A fighter overflies thin hull.
                 if ((moduleLayers(n, theirLayers) & layers) === 0) continue;
                 const dx = ox + n.x * oc - n.y * os - x - rx;
                 const dy = oy + n.x * os + n.y * oc - y - ry;
@@ -1080,7 +1074,7 @@ export function urge(ships: Ships, weight: number, vx: number, vy: number, ax = 
  * A look that is not the step after the last starts afresh; a second in the same step changes nothing.
  */
 export function dockingAccel(ships: Ships, i: number, vx: number, vy: number, dt: number): void {
-    // Seen once a step, whoever asks: the pilot coming in and the pad's field holding it both do.
+    // Seen once a step, however many times it is asked.
     if (ships.dockSeenAt[i] === ships.now) return;
     if (ships.dockSeenAt[i] === ships.now - 1 && dt > 0) {
         const settle = min(1, dt / DOCK_ACCEL_SETTLE);
@@ -2064,7 +2058,7 @@ export function avoid(
     const mine = ships.designs[i]!.radius;
     // A rock or a friend it is ramming rides the body it is ramming.
     const flyingBody = flying === NO_TARGET ? -1 : bodies.indexOf(ships.bodyIds[flying]!);
-    // Landing, nor the rock its carrier is moored to, which its pad sits against.
+    // Coming in to a bay, nor the rock its carrier is moored to.
     const under = landing && flying !== NO_TARGET ? ships.carrierBodyOf(bodies, flying) : -1;
     const vx = bodies.vx[b]!;
     const vy = bodies.vy[b]!;
@@ -2080,7 +2074,7 @@ export function avoid(
         // But for the carrier it lands on, whose deck it comes down onto between what stands up from it.
         const deck = landing && t === flying;
         if (t === flying && !deck) continue;
-        // Nor its own fighters: a carrier trusts what flies from its pads to
+        // Nor its own fighters: a carrier trusts what flies from its bays to
         // keep clear of it, rather than running from its wing as it comes and goes.
         if (ships.home[t] === i) continue;
         // Closing on a rock, it keeps clear of hulks, and of a friend moored to that rock, which stands where it is.
@@ -2097,7 +2091,7 @@ export function avoid(
         const rock = ships.rockFlag[t] === 1 && !hulksOnly;
         // Landing, nothing riding the hull it lands on: a copy on its carrier's slipway is that hull.
         if ((ramming || rock || landing) && ob === flyingBody && !deck) continue;
-        // Nor the rock its carrier is moored to, which its pad sits against, once on the carrier's side of
+        // Nor the rock its carrier is moored to, once on the carrier's side of
         // it; round the far side, that rock is in its way like any other.
         if (ob === under && flyingBody >= 0) {
             const fx = bodies.x[b]! - bodies.x[ob]!;
@@ -2113,9 +2107,9 @@ export function avoid(
         // Its deck's superstructure one piece at a time: the nearest miss of all of it.
         // Not the bay it is flying into, whose door it has to come up to, while it is out in front of the door;
         // nor anything of that ship once inside, where the bay's walls are all round it.
-        const door = deck ? atDoor(ships, bodies, b, t, ob, ships.landingPad[i]!) : Door.Elsewhere;
+        const door = deck ? atDoor(ships, bodies, b, t, ob, ships.landingBay[i]!) : Door.Elsewhere;
         if (door === Door.Inside) continue;
-        const into = door === Door.InFront ? ships.landingPad[i]! : -1;
+        const into = door === Door.InFront ? ships.landingBay[i]! : -1;
         if (deck && !nearestRaised(ships, bodies, t, ob, OWN_CIRCLE, THEIR_CIRCLE, into)) continue;
         if (!(OWN_CIRCLE.r > 0) || !(THEIR_CIRCLE.r > 0)) continue;
         const touching = OWN_CIRCLE.r + THEIR_CIRCLE.r;
@@ -2123,8 +2117,8 @@ export function avoid(
         let room = (ramming || rock ? mine : touching) * approach.separationRadii;
         // From a neighbour on the rock only by its own size, or it could never grip the face beside it.
         if (neighbour) room = mine;
-        // From another coming down on the same deck, only from touching: neighbouring pads are closer than the clearance.
-        if (landing && ((ships.salvaging[t] === flying && ships.landingPad[t]! >= 0) || deck)) room = 0;
+        // From another coming in to the same hull, only from touching: neighbouring bays are closer than the clearance.
+        if (landing && ((ships.salvaging[t] === flying && ships.landingBay[t]! >= 0) || deck)) room = 0;
         // Closing straight in on a face chosen clear of both (`wayInClear`), only from touching them.
         if (hulksOnly && ships.gripClosing[i] === 1) room = 0;
         // Its charge no further out than its station, or the two wants fight:
@@ -2180,7 +2174,7 @@ export function avoid(
         if (when > approach.avoidHorizon && !(need > 0)) continue;
         // Nor a friend coming to land on it, dock with it or drink from it with
         // its claw: shying away from that is refusing it.
-        if (ships.salvaging[t] === i && (ships.landingPad[t]! >= 0 || ships.dockPort[t]! >= 0 || !ships.hostile(t, i))) continue;
+        if (ships.salvaging[t] === i && (ships.landingBay[t]! >= 0 || ships.dockPort[t]! >= 0 || !ships.hostile(t, i))) continue;
 
         const n = gathered(AVOID.count + 1);
         AVOID.t[n] = t;

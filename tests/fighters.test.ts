@@ -69,7 +69,7 @@ describe("a fighter flag", () => {
     });
 
     it("is ignored on a ship that carries a mothership's module", () => {
-        for (const kind of ["robotBay", "claw", "pad", "port", "slipway"] as const) {
+        for (const kind of ["robotBay", "claw", "port", "slipway"] as const) {
             expect(fighterBarred(kind)).not.toBeNull();
             const carrying: Blueprint = {
                 ...HULK,

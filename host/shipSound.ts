@@ -37,7 +37,6 @@ import {
     plumeLoudness,
     sparking,
     type Charging,
-    padding,
     severing,
     LOUDEST_PART,
     SOUND_PARTS,
@@ -239,8 +238,6 @@ export class ShipSound {
     private readonly venting: Venting = { gain: 0, pan: 0, cutoff: 0, width: 0 };
     private readonly sparking: Charging = { gain: 0, pan: 0, cutoff: 0, fill: 0, fast: 0 };
     private scorch: Drone | null = null;
-    private padHum: Drone | null = null;
-    private padTone: OscillatorNode | null = null;
 
     private on = false;
     private volumes: Record<SoundPart, number> = loadSoundParts();
@@ -638,10 +635,6 @@ export class ShipSound {
         const hiss = vent.width > 0 ? 6000 * Math.sqrt(0.005 / Math.max(0.005, vent.width)) : 4000;
         this.follow(this.vent!, parts.damage ? 0.07 * Math.min(3, vent.gain) : 0, vent.pan, Math.min(hiss, vent.cutoff), FOLLOW);
 
-        const pads = padding(ship, mic, this.heard);
-        this.follow(this.padHum!, parts.other ? 0.1 * Math.min(1.5, pads.gain) : 0, pads.pan, Math.min(pads.cutoff, 2400), 0.1);
-        this.padTone!.frequency.setTargetAtTime(55 + 25 * Math.min(1, pads.gain), t, 0.3);
-
         // A rail gun's bank, or a beam's or lance's capacitor: rising as it fills, for as long as it takes, only while it charges.
         const charge = charging(ship, mic, this.charging);
         if (!parts.weapons) charge.gain = 0;
@@ -792,7 +785,6 @@ export class ShipSound {
             this.arc,
             this.spark,
             this.scorch,
-            this.padHum,
         ])
             drone?.gain.gain.setTargetAtTime(0, t, 0.05);
         this.bigBurn?.flutter.gain.setTargetAtTime(0, t, 0.05);
@@ -880,13 +872,6 @@ export class ShipSound {
         // The lance's pulse roaring on the hull it reaches.
         this.scorch = this.drone("hits", this.brown, "bandpass", 600, 0.6);
         this.crackle(this.scorch, 40);
-        // A pad's field: mains-like hum and its buzz.
-        this.padHum = this.drone("other", null, "lowpass", 1200, 0.7);
-        this.padTone = ctx.createOscillator();
-        this.padTone.type = "square";
-        this.padTone.frequency.value = 60;
-        this.padTone.connect(this.padHum.filter);
-        this.padTone.start();
     }
 
     /**

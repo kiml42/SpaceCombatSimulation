@@ -171,13 +171,11 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
        shadow layer darkened through one filter so overlaps are no darker. A thick module is a block, so
        its shadow is each of its shapes swept away from the light (the hull round the shape and the shape
        moved), joined to its foot and made afresh each frame; a fighter's is its outline moved, apart from
-       it, as it flies — 2 m, or 0.75 m for one on its carrier's pad, whether part of it or parked there (a step, until a fighter's
-       height is drawn as it lands and lifts). Asteroids stand higher than any ship: thin rock twice a thick
+       it, as it flies — 2 m, or just off the rock for one moored to it. Asteroids stand higher than any ship: thin rock twice a thick
        module's height, or 8% of the asteroid's radius on a large one, so the steps show on rock hundreds of
        metres across, shading ships' hulls beside it; thick rock twice as high, shading the thin; and a
        kernel a step higher again, shading its rock (on thin rock a little short, to spare a layer).
-       Each shadow is as long as the caster stands above what it falls on. A pad's landing square is part of the
-       pad's fill, so shadows fall on it. A capital ship's barrels are at the deck and cast nothing. Still to do: rock shading a fighter flying close by, which needs
+       Each shadow is as long as the caster stands above what it falls on. A capital ship's barrels are at the deck and cast nothing. Still to do: rock shading a fighter flying close by, which needs
        a shadow layer over the fighters, above everything the adapter draws.
        **Each scene sets its own light**, from a palette in `scenarios/lights.ts` spanning the directions,
        tints and ambients from black shadows to soft, and **each skirmish round draws one from its seed**
@@ -239,7 +237,7 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
           carrier carry about as many stripes as each other; they will not line up across docked or welded
           ships.
         - **Parts that take the highlight on their own**, by fixed rule: a band across each engine block
-          near the bell; and pads' and ports' markings. Everything
+          near the bell; and ports' markings. Everything
           else, cores included, takes only the pattern on the base.
         - Drawn by a shader from each fragment's place in the design, so a module's geometry stays shared
           however the pattern falls on it.
@@ -286,7 +284,7 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
                `createPattern`, which `render/pixiCanvas.ts` now has. A livery's
                highlight is a `Palette`'s `highlight`, which side colours lack: it bands each engine
                block a band's width in from its bells, fills hull guns' mantlets and beam
-               lenses' discs in place of the pivot tone, and marks pads' landing squares and ports'
+               lenses' discs in place of the pivot tone, and marks ports'
                collars. The pattern falls on every part in the hull's three tones, thick modules and
                cores included, in the highlight itself, untinted; engines and hull mounts take none, so
                they stay told apart (`patternColour`).
@@ -417,7 +415,7 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
         - **Leak holes — built** (`render/leakHoles.ts`). Each leak is drawn where its round went in, a
           dark hole as wide as it is open now, so it shrinks as its lining or a patch closes it, in a patch
           of scratched and buckled plate reaching 1.6 times the width it opened. The scratches stay for good
-          once a lining has sealed it, and fade over `LEAK_SCRATCH_FADE` (3 s) once a robot or a pad has
+          once a lining has sealed it, and fade over `LEAK_SCRATCH_FADE` (3 s) once a robot has
           patched it; the snapshot keeps a hole until then, with its module and when it closed
           (`leakModule`, `leakClosed`), and the vapour is drawn only while it leaks or `LEAK_LINGER` after.
           Built like scars, into a context over the thin hull and one over the thick modules, rebuilt only
@@ -742,7 +740,7 @@ mine in. What is left of it is in §12, for later.
   robots walk is what makes a miner move.
 - **A claw with no robots heats rock** with power and drinks the melt: fuel only, slower and dearer
   than robots. The module stays until stripped.
-- **A miner moors to an asteroid**, as a fighter parks on a pad: it keeps its own body and design, pinned
+- **A miner moors to an asteroid**: it keeps its own body and design, pinned
   to the rock and riding its rail with it, and its robots cross onto the rock to mine it. A blow beyond
   its claw's grip knocks it off; robots it leaves there are stranded and go aboard the next ship of their
   side to moor there with a berth for them. Rock meeting rock slowly welds, a minor onto a major riding
@@ -806,14 +804,14 @@ mine in. What is left of it is in §12, for later.
   past its design.
 - **A refit matches modules by stable id**, then by identical layout, so anything that makes or edits a
   design an order points a ship at should keep ids (`settleIds`), as the editor and evolution do.
-- **Pads and slipways keep a count, not a queue.** An order to build a fighter or a ship sets a `craft` and a
+- **Fighter bays and slipways keep a count, not a queue.** An order to build a fighter or a ship sets a `craft` and a
   `keep`; a menu of designs is open (§12).
 
 #### Power (step 11)
 
-- **Docks pass charge as they pass fuel**: a pad from its carrier to what has landed, a port into whichever ship
+- **Docks pass charge as they pass fuel**: a fighter bay from its carrier to what it holds, a port into whichever ship
   is refuelling, each at `DOCK_POWER_PER_METRE` of the part's width (a port's, the narrower), from what the
-  giver can spare above its own `rechargeBelow`. A dock holds until fuel, metal (on a pad) and charge are all
+  giver can spare above its own `rechargeBelow`. A dock holds until fuel, metal (in a bay) and charge are all
   full or can be spared no more.
 - **A beam's reload is paid for in charge** (`Ships.recharged`): over its reload a beam draws the energy its
   bank holds, and its reload timer runs only as fast as its piece of hull supplies it, the main battery
@@ -832,7 +830,7 @@ mine in. What is left of it is in §12, for later.
 
 #### Docking and fuel (step 9)
 
-- **Every join is a weld made by a part, and the seam names it** (`Seam.dock`: claw, pad or port). A new kind
+- **Every join is a weld made by a part, and the seam names it** (`Seam.dock`: claw, port or slipway). A new kind
   of dock is a kind there, a part, and a branch in `Ships.pump` saying which way fuel goes and when it lets go.
 - **The smaller of two docked ships idles.** Whether the larger should fly the smaller's engines is in §12.
 - **A tanker has nowhere to be.** Unarmed, it picks no fight and holds where it is; keeping it clear of one is

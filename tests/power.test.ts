@@ -110,7 +110,7 @@ describe("a generator", () => {
         const made = design.modules[GENERATOR]!.stats.generation * DT;
         r.step(10);
         const held = r.ships.power.held(r.body, BATTERY);
-        // Robots, pads and slipways draw between one step's flying and the next.
+        // Robots, bays and slipways draw between one step's flying and the next.
         const got = r.ships.power.drain(r.body, GENERATOR, held + made);
         expect(got).toBeCloseTo(held + made, -3);
         expect(made).toBeGreaterThan(10 * design.modules[BATTERY]!.stats.chargeRate * DT);

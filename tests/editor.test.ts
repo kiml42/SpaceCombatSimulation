@@ -3265,8 +3265,8 @@ describe("a module being added", () => {
     });
 
     it("keeps the usual size of what is sized for the craft it takes", () => {
-        const pad: ModuleSpec = { kind: "pad", x: 0, y: 0, length: 12, width: 10 };
-        expect(sizedToShip(pad, [core(3)])).toEqual(pad);
+        const bay: ModuleSpec = { kind: "fighterBay", x: 0, y: 0, angle: 0, length: 20, width: 8 };
+        expect(sizedToShip(bay, [core(3)])).toEqual(bay);
     });
 
     it("measures the ship by its modules' area", () => {

@@ -2,8 +2,8 @@ import {
     exactTurn,
     isGroupUse,
     joinHangars,
-    padReached,
-    renamePadFighter,
+    craftReached,
+    renameCraft,
     stepsOf,
     type Blueprint,
     type Fleet,
@@ -154,7 +154,7 @@ export function forkDesign(fleet: Fleet, path: EntryPath): { fleet: Fleet; name:
     const design = fleet.designs[entry.design];
     if (design === undefined) return null;
     const name = unusedName(nextName(design.name), Object.keys(fleet.designs));
-    return { fleet: swapDesign(fleet, [path], renamePadFighter({ ...design, name }, design.name, name)), name };
+    return { fleet: swapDesign(fleet, [path], renameCraft({ ...design, name }, design.name, name)), name };
 }
 
 /** Replace the embedded copy of a design with this one, keeping the warnings the fleet's copy ignores. */
@@ -169,7 +169,7 @@ export function refreshDesign(fleet: Fleet, blueprint: Blueprint): Fleet {
 
 /**
  * The fleet with design `from` replaced by `blueprint`, as edited elsewhere.
- * Renamed, every ship of the design follows it, and every pad that keeps it;
+ * Renamed, every ship of the design follows it, and every bay or slipway that keeps it;
  * a name another design of the fleet already has is not taken, and the old
  * name kept. Its hangar is given up to the fleet (`joinHangars`), so a fighter
  * edited elsewhere comes back as itself, and one newly chosen joins the fleet.
@@ -185,7 +185,7 @@ export function replaceDesign(fleet: Fleet, from: string, blueprint: Blueprint):
         };
         rename(next.ships);
         for (const group of Object.values(next.groups ?? {})) rename(group.ships);
-        for (const [name, design] of Object.entries(next.designs)) next.designs[name] = renamePadFighter(design, from, to);
+        for (const [name, design] of Object.entries(next.designs)) next.designs[name] = renameCraft(design, from, to);
     }
     return joinHangars(next);
 }
@@ -210,7 +210,7 @@ export function distinctDesign(fleet: Fleet, blueprint: Blueprint): Blueprint {
     }
 }
 
-/** Drop every design nothing flies, and no pad of anything flown keeps. */
+/** Drop every design nothing flies, and no bay or slipway of anything flown keeps. */
 function pruneDesigns(fleet: Fleet): Fleet {
     const flown = new Set<string>();
     const visit = (entries: readonly FleetEntry[]): void => {
@@ -218,7 +218,7 @@ function pruneDesigns(fleet: Fleet): Fleet {
     };
     visit(fleet.ships);
     for (const group of Object.values(fleet.groups ?? {})) visit(group.ships);
-    const used = padReached(fleet, flown);
+    const used = craftReached(fleet, flown);
     for (const name of Object.keys(fleet.designs)) if (!used.has(name)) delete fleet.designs[name];
     return fleet;
 }

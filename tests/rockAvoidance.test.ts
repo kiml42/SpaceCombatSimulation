@@ -107,7 +107,7 @@ it("looks out for a rock between it and the carrier it is coming in to land on, 
         modules: [
             { kind: "core", x: 0, y: 0, length: 6, width: 6 },
             { kind: "tank", x: -13, y: 0, length: 20, width: 10 },
-            { kind: "pad", x: 13, y: 0, length: 20, width: 20 },
+            { kind: "fighterBay", x: 13, y: 0, angle: 0, length: 20, width: 20 },
         ],
     };
     const doctrine = compileBlueprint(DINKY).doctrine;
