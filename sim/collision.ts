@@ -3,7 +3,17 @@ import type { ShipDesign } from "./blueprint.js";
 import type { HullDesigns } from "./hull.js";
 import { abs, ceil, cos, max, min, sin, sqrt } from "./math.js";
 import { MOST_CORNERS, shapeOf } from "./shape.js";
-import { bayWall, BEAM_STALK_WIDTH, isHullBeam, isHullMount, lensDiscRadius, mountGeometryOf, type ModuleSpec } from "./modules.js";
+import {
+    bayDoor,
+    bayDoorLeaves,
+    bayWall,
+    BEAM_STALK_WIDTH,
+    isHullBeam,
+    isHullMount,
+    lensDiscRadius,
+    mountGeometryOf,
+    type ModuleSpec,
+} from "./modules.js";
 
 /**
  * Hulls that are solid: ships meeting each other rather than passing through.
@@ -375,6 +385,7 @@ function partsOf(design: ShipDesign, body: number, angle: number, hulls: HullDes
         out.first[m] = k;
         const spec = design.modules[m]!.spec;
         if (spec.kind === "fighterBay" && boxes[m]!.count === 0) {
+            k = bayDoorParts(spec, boxes[m]!, hulls === null ? 0 : (hulls.bayDoor?.(body, m) ?? 0), out, k);
             bayWalls(spec, boxes[m]!, out, k);
             k += 2;
             continue;
@@ -486,6 +497,45 @@ function bayWalls(spec: ModuleSpec, block: Box, out: Parts, k: number): void {
     block.halfLength = half;
     block.radius = sqrt(half * half + block.halfWidth * block.halfWidth);
 }
+
+/**
+ * A fighter bay's door as parts of `out` from `k`, across the front of its
+ * block, `open` of the way open (`bayDoorLeaves`): one panel when shut, else
+ * its four leaves. Says where the next part goes.
+ */
+function bayDoorParts(spec: ModuleSpec, block: Box, open: number, out: Parts, k: number): number {
+    const door = bayDoor(spec);
+    const ux = block.ux;
+    const uy = block.uy;
+    const front = block.halfLength - door * 0.5;
+    if (!(open > 0)) {
+        const panel = partAt(out, k++);
+        boxPart(panel, block.x + ux * front, block.y + uy * front, ux, uy, door * 0.5, block.halfWidth - bayWall(spec));
+        panel.block = true;
+        return k;
+    }
+    const leaves = bayDoorLeaves(spec, open, LEAVES);
+    for (let leaf = 0; leaf < 4; leaf++) {
+        const along = leaves[leaf * 4]!;
+        const across = leaves[leaf * 4 + 1]!;
+        const dx = leaves[leaf * 4 + 2]!;
+        const dy = leaves[leaf * 4 + 3]!;
+        const part = partAt(out, k++);
+        boxPart(
+            part,
+            block.x + ux * along - uy * across,
+            block.y + uy * along + ux * across,
+            ux * dx - uy * dy,
+            uy * dx + ux * dy,
+            leaves[16]! * 0.5,
+            door * 0.5,
+        );
+        part.block = true;
+    }
+    return k;
+}
+
+const LEAVES = new Float64Array(17);
 
 /** How near two corners must be to be the same corner of a seam, metres: far more than rounding. */
 const SEAM_SLACK = 1e-3;

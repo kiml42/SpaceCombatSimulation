@@ -38,6 +38,8 @@ import {
     type ModuleStats,
     CORE_SHARE_KEYS,
     shotMetal,
+    bayDoor,
+    bayDoorLeaves,
     bayWall,
     bayWorkshop,
     CATAPULT_RAIL_DEPTH,
@@ -2216,10 +2218,12 @@ function slipwayCraft(crafts: Crafts, spec: ModuleSpec, layout: readonly ModuleS
  */
 export const BAY_CLEARANCE = 0.25;
 
-/** How deep a fighter bay is inside its back wall, and how wide inside its side walls. */
+const OPEN_LEAVES = new Float64Array(17);
+
+/** How deep a fighter bay is between its back wall and its door, and how wide inside its side walls. */
 export function bayInside(bay: ModuleSpec): { depth: number; across: number } {
     const wall = bayWall(bay);
-    return { depth: bay.length - wall, across: bay.width - 2 * wall };
+    return { depth: bay.length - wall - bayDoor(bay), across: bay.width - 2 * wall };
 }
 
 /** How many of a fighter `long` by `wide` fit in rows `depth` deep and lanes `across` wide, with `BAY_CLEARANCE` to spare. */
@@ -3156,6 +3160,19 @@ function designFrom(
             const dy = c[k + 1]! - comY;
             const out = sqrt(dx * dx + dy * dy);
             radius = max(radius, out);
+        }
+        // A bay's door open stands out past its front, its folded leaves out from either side of the doorway.
+        if (spec.kind === "fighterBay") {
+            const leaves = bayDoorLeaves(spec, 1, OPEN_LEAVES);
+            const tip = spec.length / 2 - bayDoor(spec) / 2 + leaves[16]!;
+            const across = spec.width / 2 - bayWall(spec);
+            const ca = cos(angle);
+            const sa = sin(angle);
+            for (let side = -1; side <= 1; side += 2) {
+                const px = x + tip * ca - side * across * sa;
+                const py = y + tip * sa + side * across * ca;
+                radius = max(radius, sqrt(px * px + py * py));
+            }
         }
 
         modules.push({

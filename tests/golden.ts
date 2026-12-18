@@ -64,8 +64,8 @@ export const GOLDEN: Record<ScenarioName, string> = {
     asteroidField: "a228d2d5",
     // ships=7 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=2 bumps=2 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=-27.0t · 30.6 µs/step
     mining: "74310668",
-    // ships=20 inFlight=0 p.fired=250 p.hits=867 b.fired=0 b.hits=0 contacts=6274 bumps=14 rams=0 crashes=14 crippledCrashes=5 severed=6 culled=3 scrap=73.6t · 1113.5 µs/step
-    rivalMines: "1c771f74",
+    // ships=21 inFlight=0 p.fired=550 p.hits=1647 b.fired=0 b.hits=0 contacts=16191 bumps=15 rams=0 crashes=6 crippledCrashes=10 severed=4 culled=1 scrap=122.4t · 1071.9 µs/step
+    rivalMines: "c0c88863",
     // ships=22 inFlight=20 p.fired=117 p.hits=116 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=1.9t · 476.9 µs/step
     swarm: "2314a6f6",
     // ships=306 inFlight=142 p.fired=653 p.hits=953 b.fired=0 b.hits=0 contacts=155 bumps=1 rams=0 crashes=5 crippledCrashes=0 severed=5 culled=1 scrap=16.1t · 19768.3 µs/step
@@ -82,8 +82,8 @@ export const GOLDEN: Record<ScenarioName, string> = {
     torpedoesWarheadGunPlatform: "c2b30f23",
     // ships=10 inFlight=0 p.fired=2 p.hits=205 b.fired=0 b.hits=0 contacts=4 bumps=0 rams=0 crashes=1 crippledCrashes=0 severed=0 culled=0 scrap=25.9t · 126.0 µs/step
     torpedoesShapedGunPlatform: "905e2355",
-    // ships=14 inFlight=0 p.fired=96 p.hits=738 b.fired=0 b.hits=0 contacts=5 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=1 culled=0 scrap=80.6t · 292.6 µs/step
-    torpedoBoatTorpedoes: "669bd094",
+    // ships=14 inFlight=0 p.fired=60 p.hits=335 b.fired=0 b.hits=0 contacts=348 bumps=1 rams=0 crashes=1 crippledCrashes=0 severed=4 culled=0 scrap=31.6t · 307.7 µs/step
+    torpedoBoatTorpedoes: "46fe30cf",
     // ships=5 inFlight=14 p.fired=223 p.hits=752 b.fired=0 b.hits=0 contacts=137 bumps=1 rams=0 crashes=0 crippledCrashes=0 severed=3 culled=0 scrap=87.1t · 108.9 µs/step
     disarm: "04e76476",
     // ships=3 inFlight=0 p.fired=34 p.hits=104 b.fired=52 b.hits=1826 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=50.2t · 104.7 µs/step
@@ -98,8 +98,8 @@ export const GOLDEN: Record<ScenarioName, string> = {
     column: "9b8a96ec",
     // ships=4 inFlight=1 p.fired=12 p.hits=71 b.fired=0 b.hits=0 contacts=121 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=3 culled=0 scrap=32.0t · 89.6 µs/step
     split: "8fb8138d",
-    // ships=7 inFlight=5 p.fired=0 p.hits=26 b.fired=0 b.hits=0 contacts=4873 bumps=11 rams=0 crashes=0 crippledCrashes=27 severed=26 culled=0 scrap=55580.3t · 676.7 µs/step
-    crash: "532c9265",
+    // ships=8 inFlight=0 p.fired=0 p.hits=22 b.fired=0 b.hits=0 contacts=4433 bumps=15 rams=0 crashes=0 crippledCrashes=33 severed=27 culled=0 scrap=65687.4t · 863.4 µs/step
+    crash: "66f1436e",
     // ships=9 inFlight=0 p.fired=0 p.hits=0 b.fired=25 b.hits=1068 contacts=1284 bumps=1 rams=0 crashes=4 crippledCrashes=1 severed=4 culled=0 scrap=29.7t · 187.3 µs/step
     torchRun: "4be138f4",
     // ships=5 inFlight=65 p.fired=226 p.hits=939 b.fired=0 b.hits=0 contacts=1 bumps=1 rams=0 crashes=0 crippledCrashes=0 severed=1 culled=0 scrap=52.2t · 126.9 µs/step
@@ -116,18 +116,18 @@ export const GOLDEN: Record<ScenarioName, string> = {
     catamaranRefits: "8669cbd3",
     // ships=5 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=33 bumps=3 rams=0 crashes=0 crippledCrashes=0 severed=3 culled=0 scrap=108.3t · 35.5 µs/step
     scavenge: "21622bb3",
-    // ships=1 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=0.0t · 29.0 µs/step
-    bayRebuild: "82fc70e2",
-    // ships=5 inFlight=0 p.fired=15 p.hits=59 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=1.7t · 51.7 µs/step
-    factory: "0e90a908",
+    // ships=1 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=0.0t · 30.8 µs/step
+    bayRebuild: "d5b3efc7",
+    // ships=5 inFlight=0 p.fired=17 p.hits=58 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=1.8t · 52.4 µs/step
+    factory: "6c94f399",
     // ships=3 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=1 culled=0 scrap=33.5t · 11.1 µs/step
     shipyard: "ce9b0c62",
-    // ships=4 inFlight=0 p.fired=17 p.hits=54 b.fired=0 b.hits=0 contacts=6 bumps=0 rams=0 crashes=1 crippledCrashes=0 severed=0 culled=0 scrap=0.4t · 88.8 µs/step
-    rearm: "c286bafc",
+    // ships=5 inFlight=0 p.fired=18 p.hits=58 b.fired=0 b.hits=0 contacts=728 bumps=2 rams=0 crashes=5 crippledCrashes=1 severed=1 culled=0 scrap=0.5t · 107.4 µs/step
+    rearm: "e55b806b",
     // ships=3 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=8 bumps=2 rams=0 crashes=0 crippledCrashes=0 severed=2 culled=0 scrap=0.3t · 47.1 µs/step
     tanker: "e6f87a13",
-    // ships=20 inFlight=0 p.fired=0 p.hits=215 b.fired=259 b.hits=7969 contacts=2204 bumps=1 rams=0 crashes=5 crippledCrashes=0 severed=1 culled=0 scrap=16.9t · 450.8 µs/step
-    beamCarrier: "7e6ed6e3",
+    // ships=19 inFlight=0 p.fired=0 p.hits=174 b.fired=172 b.hits=5382 contacts=24 bumps=0 rams=0 crashes=5 crippledCrashes=0 severed=2 culled=0 scrap=17.6t · 368.5 µs/step
+    beamCarrier: "1eeea424",
     // ships=2 inFlight=1 p.fired=72 p.hits=122 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=14.2t · 22.8 µs/step
     passes: "e33bc258",
     // ships=2 inFlight=1 p.fired=62 p.hits=103 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=14.2t · 21.8 µs/step

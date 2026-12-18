@@ -72,8 +72,9 @@ describe("a fighter bay", () => {
     /** A bay whose inside is `depth` deep and `across` wide. */
     function bayInsideOf(depth: number, across: number): ModuleSpec {
         let wall = 0;
-        for (let k = 0; k < 50; k++) wall = Math.min(depth + wall, across + 2 * wall) * BAY_WALL_SHARE;
-        return { kind: "fighterBay", x: 0, y: 0, angle: 0, length: depth + wall, width: across + 2 * wall };
+        // Its door is as thick as half a wall.
+        for (let k = 0; k < 50; k++) wall = Math.min(depth + 1.5 * wall, across + 2 * wall) * BAY_WALL_SHARE;
+        return { kind: "fighterBay", x: 0, y: 0, angle: 0, length: depth + 1.5 * wall, width: across + 2 * wall };
     }
 
     it("holds as many as fit inside its walls in lanes across its door and rows down its depth", () => {

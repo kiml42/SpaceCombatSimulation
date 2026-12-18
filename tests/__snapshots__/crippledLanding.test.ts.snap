@@ -2,18 +2,18 @@
 
 exports[`Crippled Landing > Carrier, no front [2, 3, 6, 8, 9, 10] 1`] = `
 {
-  "bumps": 0,
-  "crashes": 3,
+  "bumps": 2,
+  "crashes": 4,
   "crippledCrashes": 0,
   "landed": {
     "0": "41.10 s",
-    "1": "47.32 s",
-    "2": "71.18 s",
-    "3": "55.53 s",
-    "4": "38.83 s",
-    "5": "37.00 s",
+    "1": "47.13 s",
+    "2": "70.85 s",
+    "3": "54.53 s",
+    "4": "35.57 s",
+    "5": "38.58 s",
     "6": "36.00 s",
-    "7": "38.67 s",
+    "7": "37.18 s",
   },
   "rams": 0,
 }
@@ -22,17 +22,17 @@ exports[`Crippled Landing > Carrier, no front [2, 3, 6, 8, 9, 10] 1`] = `
 exports[`Crippled Landing > Dinky,  anticlockwise only [2, 7, 8] 1`] = `
 {
   "bumps": 0,
-  "crashes": 2,
+  "crashes": 3,
   "crippledCrashes": 0,
   "landed": {
-    "0": "70.28 s",
-    "1": "29.45 s",
-    "2": "68.88 s",
-    "3": "69.03 s",
-    "4": "61.20 s",
-    "5": "56.83 s",
-    "6": "63.12 s",
-    "7": "65.00 s",
+    "0": "73.50 s",
+    "1": "60.32 s",
+    "2": "65.30 s",
+    "3": "69.00 s",
+    "4": "83.27 s",
+    "5": "56.82 s",
+    "6": "63.33 s",
+    "7": "65.20 s",
   },
   "rams": 0,
 }
@@ -40,18 +40,18 @@ exports[`Crippled Landing > Dinky,  anticlockwise only [2, 7, 8] 1`] = `
 
 exports[`Crippled Landing > Dinky,  clockwise only [1, 2, 9] 1`] = `
 {
-  "bumps": 0,
-  "crashes": 2,
-  "crippledCrashes": 0,
+  "bumps": 5,
+  "crashes": 4,
+  "crippledCrashes": 2,
   "landed": {
-    "0": "51.97 s",
-    "1": "61.28 s",
-    "2": "62.10 s",
-    "3": "58.75 s",
+    "0": "169.65 s",
+    "1": "65.37 s",
+    "2": "61.92 s",
+    "3": "58.72 s",
     "4": "58.35 s",
-    "5": "65.20 s",
-    "6": "63.10 s",
-    "7": "36.58 s",
+    "5": "65.18 s",
+    "6": "75.03 s",
+    "7": "89.90 s",
   },
   "rams": 0,
 }
@@ -59,18 +59,18 @@ exports[`Crippled Landing > Dinky,  clockwise only [1, 2, 9] 1`] = `
 
 exports[`Crippled Landing > Dinky, no front [2, 3, 6, 8, 9, 10] 1`] = `
 {
-  "bumps": 0,
+  "bumps": 2,
   "crashes": 0,
   "crippledCrashes": 0,
   "landed": {
-    "0": "25.37 s",
-    "1": "35.92 s",
-    "2": "43.45 s",
-    "3": "44.32 s",
-    "4": "44.72 s",
+    "0": "25.35 s",
+    "1": "35.90 s",
+    "2": "43.43 s",
+    "3": "44.48 s",
+    "4": "44.70 s",
     "5": "45.65 s",
     "6": "42.87 s",
-    "7": "39.60 s",
+    "7": "62.30 s",
   },
   "rams": 0,
 }
@@ -78,18 +78,18 @@ exports[`Crippled Landing > Dinky, no front [2, 3, 6, 8, 9, 10] 1`] = `
 
 exports[`Crippled Landing > Raider,  one way, spins [1, 4, 10] 1`] = `
 {
-  "bumps": 0,
+  "bumps": 10,
   "crashes": 0,
-  "crippledCrashes": 4,
+  "crippledCrashes": 8,
   "landed": {
-    "0": "133.87 s",
-    "1": "142.40 s",
-    "2": "183.18 s",
-    "3": "163.95 s",
-    "4": "196.97 s",
+    "0": "not by 300 s",
+    "1": "not by 300 s",
+    "2": "183.40 s",
+    "3": "163.23 s",
+    "4": "197.03 s",
     "5": "not by 300 s",
-    "6": "165.30 s",
-    "7": "195.52 s",
+    "6": "166.07 s",
+    "7": "not by 300 s",
   },
   "rams": 0,
 }
@@ -97,37 +97,37 @@ exports[`Crippled Landing > Raider,  one way, spins [1, 4, 10] 1`] = `
 
 exports[`Crippled Landing > Raider,  one way, spins [4, 7, 10] 1`] = `
 {
-  "bumps": 3,
+  "bumps": 13,
   "crashes": 0,
-  "crippledCrashes": 1,
+  "crippledCrashes": 10,
   "landed": {
-    "0": "146.08 s",
-    "1": "not by 300 s",
+    "0": "not by 300 s",
+    "1": "199.18 s",
     "2": "not by 300 s",
     "3": "not by 300 s",
     "4": "not by 300 s",
-    "5": "197.67 s",
-    "6": "168.80 s",
-    "7": "184.62 s",
+    "5": "197.70 s",
+    "6": "168.35 s",
+    "7": "184.28 s",
   },
-  "rams": 0,
+  "rams": 1,
 }
 `;
 
 exports[`Crippled Landing > Raider, no main [2, 4] 1`] = `
 {
-  "bumps": 3,
+  "bumps": 5,
   "crashes": 0,
-  "crippledCrashes": 8,
+  "crippledCrashes": 10,
   "landed": {
-    "0": "104.43 s",
+    "0": "not by 300 s",
     "1": "not by 300 s",
-    "2": "101.42 s",
+    "2": "144.02 s",
     "3": "not by 300 s",
     "4": "not by 300 s",
-    "5": "148.98 s",
-    "6": "225.85 s",
-    "7": "not by 300 s",
+    "5": "not by 300 s",
+    "6": "not by 300 s",
+    "7": "124.43 s",
   },
   "rams": 0,
 }
@@ -135,18 +135,18 @@ exports[`Crippled Landing > Raider, no main [2, 4] 1`] = `
 
 exports[`Crippled Landing > Raider, no main [4] 1`] = `
 {
-  "bumps": 0,
+  "bumps": 3,
   "crashes": 0,
   "crippledCrashes": 11,
   "landed": {
-    "0": "54.42 s",
-    "1": "86.13 s",
-    "2": "103.15 s",
+    "0": "not by 300 s",
+    "1": "84.38 s",
+    "2": "103.42 s",
     "3": "not by 300 s",
     "4": "not by 300 s",
-    "5": "57.42 s",
-    "6": "54.92 s",
-    "7": "54.10 s",
+    "5": "57.35 s",
+    "6": "54.87 s",
+    "7": "63.92 s",
   },
   "rams": 0,
 }
@@ -154,18 +154,18 @@ exports[`Crippled Landing > Raider, no main [4] 1`] = `
 
 exports[`Crippled Landing > Raider, one turn far weaker [1, 8] 1`] = `
 {
-  "bumps": 0,
+  "bumps": 7,
   "crashes": 2,
   "crippledCrashes": 2,
   "landed": {
-    "0": "87.35 s",
-    "1": "56.90 s",
-    "2": "59.03 s",
-    "3": "59.15 s",
-    "4": "65.78 s",
-    "5": "65.78 s",
-    "6": "61.37 s",
-    "7": "36.53 s",
+    "0": "56.47 s",
+    "1": "57.15 s",
+    "2": "59.00 s",
+    "3": "59.27 s",
+    "4": "65.77 s",
+    "5": "66.12 s",
+    "6": "119.67 s",
+    "7": "not by 300 s",
   },
   "rams": 0,
 }
@@ -173,18 +173,18 @@ exports[`Crippled Landing > Raider, one turn far weaker [1, 8] 1`] = `
 
 exports[`Crippled Landing > Raider, one turn far weaker [3, 7] 1`] = `
 {
-  "bumps": 1,
+  "bumps": 0,
   "crashes": 2,
   "crippledCrashes": 0,
   "landed": {
-    "0": "53.18 s",
-    "1": "75.63 s",
-    "2": "45.65 s",
+    "0": "53.10 s",
+    "1": "77.52 s",
+    "2": "39.90 s",
     "3": "60.25 s",
-    "4": "64.35 s",
-    "5": "61.40 s",
-    "6": "55.83 s",
-    "7": "55.90 s",
+    "4": "64.17 s",
+    "5": "61.18 s",
+    "6": "55.72 s",
+    "7": "55.63 s",
   },
   "rams": 0,
 }
@@ -192,18 +192,18 @@ exports[`Crippled Landing > Raider, one turn far weaker [3, 7] 1`] = `
 
 exports[`Crippled Landing > Raider, pushes turn it [4, 6] 1`] = `
 {
-  "bumps": 2,
+  "bumps": 3,
   "crashes": 0,
-  "crippledCrashes": 0,
+  "crippledCrashes": 2,
   "landed": {
-    "0": "148.85 s",
-    "1": "149.68 s",
-    "2": "143.18 s",
-    "3": "144.72 s",
-    "4": "146.10 s",
-    "5": "146.93 s",
-    "6": "142.08 s",
-    "7": "156.13 s",
+    "0": "129.43 s",
+    "1": "not by 300 s",
+    "2": "140.98 s",
+    "3": "140.38 s",
+    "4": "not by 300 s",
+    "5": "150.97 s",
+    "6": "176.50 s",
+    "7": "151.07 s",
   },
   "rams": 0,
 }
@@ -211,18 +211,18 @@ exports[`Crippled Landing > Raider, pushes turn it [4, 6] 1`] = `
 
 exports[`Crippled Landing > Raider, pushes turn it [4, 8, 10] 1`] = `
 {
-  "bumps": 2,
+  "bumps": 0,
   "crashes": 0,
   "crippledCrashes": 0,
   "landed": {
-    "0": "132.68 s",
-    "1": "134.03 s",
-    "2": "154.68 s",
-    "3": "144.23 s",
-    "4": "153.57 s",
-    "5": "149.55 s",
-    "6": "146.52 s",
-    "7": "143.50 s",
+    "0": "132.88 s",
+    "1": "139.67 s",
+    "2": "143.52 s",
+    "3": "149.38 s",
+    "4": "149.58 s",
+    "5": "149.87 s",
+    "6": "144.80 s",
+    "7": "142.52 s",
   },
   "rams": 0,
 }

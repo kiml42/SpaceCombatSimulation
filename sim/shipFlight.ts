@@ -25,7 +25,7 @@ import { interceptTime } from "./turrets.js";
 import { edgeFade } from "./doctrine.js";
 import type { SpatialGrid } from "./index.js";
 import type { Rng } from "./rng.js";
-import { moduleOutline, SLIPWAY_CLEAR_TIME } from "./modules.js";
+import { bayDoor, bayWall, moduleOutline, SLIPWAY_CLEAR_TIME } from "./modules.js";
 import { distanceToOutline, shapeOf } from "./shape.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
@@ -2436,8 +2436,12 @@ function atDoor(ships: Ships, bodies: Bodies, b: number, t: number, ob: number, 
     const out = dx * nx + dy * ny;
     const lateral = abs(-dx * ny + dy * nx);
     if (out <= 0) return out > -module.spec.length && lateral <= module.spec.width / 2 ? Door.Inside : Door.Elsewhere;
-    // Flaring out at 45° past either edge of the door, so it has room to line up as it closes.
-    return lateral <= module.spec.width / 2 + out ? Door.InFront : Door.Elsewhere;
+    // Between the door's leaves folded open, which it keeps clear of as of anything else; then flaring out at
+    // 45° past either edge of the door, so it has room to line up as it closes.
+    const opening = module.spec.width / 2 - bayWall(module.spec);
+    const leaves = opening / 2;
+    if (out <= leaves) return lateral <= opening - bayDoor(module.spec) / 2 ? Door.InFront : Door.Elsewhere;
+    return lateral <= module.spec.width / 2 + out - leaves ? Door.InFront : Door.Elsewhere;
 }
 
 /**
