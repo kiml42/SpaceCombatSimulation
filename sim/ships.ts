@@ -936,6 +936,8 @@ export class Ships {
     readonly stowed: (Stowed[] | null)[] = [];
     /** The step from which each of a carrier's fighter bays, by launch index, may launch again: its catapult charged and its next fighter on it. */
     readonly bayReadyAt: (number[] | null)[] = [];
+    /** The step each of a carrier's fighter bays last launched, by launch index: what its wait to `bayReadyAt` runs from. */
+    readonly bayWaitFrom: (number[] | null)[] = [];
     /** How far open each of a ship's fighter bay doors is, 0 shut to 1 open, by module; null while every one is shut. */
     readonly bayDoors: (number[] | null)[] = [];
     /** The step each of a ship's fighter bays last asked for its door open, by module: for a fighter to come or go. */
@@ -1866,6 +1868,7 @@ export class Ships {
         this.landingPad.push(-1);
         this.stowed.push(null);
         this.bayReadyAt.push(null);
+        this.bayWaitFrom.push(null);
         this.bayDoors.push(null);
         this.bayDoorCalls.push(null);
         this.stowedAboard.push(-1);

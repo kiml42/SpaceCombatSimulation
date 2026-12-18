@@ -43,6 +43,9 @@ const GONE = 1;
 
 /** A hangar's figures for its show, along the bay's facing from the middle of its inside, metres. */
 export interface HangarFigures {
+    /** How far forward of the module's middle the middle of its inside is, and how long its craft lies along it. */
+    readonly middle: number;
+    readonly long: number;
     /** Where its craft's middle lies at the back of the runway, and where the door is. */
     readonly start: number;
     readonly door: number;
@@ -62,11 +65,18 @@ export interface HangarFigures {
     readonly cycle: number;
 }
 
-/** Where a hangar's show is at: its door, 0 shut to 1 open; its craft's middle along the bay's facing; whether the craft is out. */
+/**
+ * Where a hangar's show is at: its door, 0 shut to 1 open; its craft's middle
+ * along the bay's facing; whether the craft is out; how far its launch track
+ * has filled; and whether the hangar is pushing the craft out (1), pulling
+ * it in (-1) or neither (0).
+ */
 export interface HangarState {
     open: number;
     along: number;
     out: boolean;
+    load: number;
+    moving: number;
 }
 
 const LEAVES = new Float64Array(17);
@@ -90,14 +100,29 @@ export function hangarFigures(carrier: ShipDesign, order: BayOrder): HangarFigur
     const doorTime = bayDoorTime(spec);
     const throwTime = (2 * layout.stroke) / speed;
     const back = comesBack(craft);
-    const figures = { start, door: half, clear, rest, standoff, gone: standoff + GONE * long, doorTime, speed, throwTime, back, cycle: 0 };
+    const middle = (bayWall(spec) - bayDoor(spec)) / 2;
+    const figures = {
+        middle,
+        long,
+        start,
+        door: half,
+        clear,
+        rest,
+        standoff,
+        gone: standoff + GONE * long,
+        doorTime,
+        speed,
+        throwTime,
+        back,
+        cycle: 0,
+    };
     const cycle = back ? returning(figures, Infinity, STATE).end : oneWay(figures, Infinity, STATE).end;
     const done = { ...figures, cycle };
     FIGURES.set(order, done);
     return done;
 }
 
-const STATE: HangarState = { open: 0, along: 0, out: false };
+const STATE: HangarState = { open: 0, along: 0, out: false, load: 0, moving: 0 };
 
 /** Hangar `figures` at `t` s into a round of its show, into `out`. */
 export function hangarAt(figures: HangarFigures, t: number, out: HangarState): HangarState {
@@ -119,6 +144,11 @@ function thrown(f: HangarFigures, t: number): number | null {
     return f.start + (a * t * t) / 2;
 }
 
+/** A launch track at `t`: full until the launch at `launched`, then filling again until `end`. */
+function refill(t: number, launched: number, end: number): number {
+    return t < launched ? 1 : end > launched ? (t - launched) / (end - launched) : 1;
+}
+
 /** Open, thrown out, and gone, while the door shuts behind it. Its `end` is the round's length. */
 function oneWay(f: HangarFigures, t: number, out: HangarState): HangarState & { end: number } {
     const launched = f.doorTime + f.throwTime;
@@ -129,6 +159,9 @@ function oneWay(f: HangarFigures, t: number, out: HangarState): HangarState & { 
     const throwing = thrown(f, t - f.doorTime);
     out.along = t < f.doorTime ? f.start : throwing !== null ? throwing : t < gone ? f.door + f.speed * (t - launched) : f.start;
     out.out = t >= f.doorTime && t < gone;
+    // Its track full until it goes, then filling again for the next through the rest of the round; pushed until it is gone.
+    out.load = refill(t, launched, end);
+    out.moving = out.out ? 1 : 0;
     return { ...out, end };
 }
 
@@ -167,6 +200,9 @@ function returning(f: HangarFigures, t: number, out: HangarState): HangarState &
         out.along = f.standoff + (f.start - f.standoff) * p * p * (3 - 2 * p);
     } else out.along = f.start;
     out.out = t >= f.doorTime && t < home;
+    out.load = refill(t, launched, end);
+    // Pushed out until it stops, and pulled back in by the field.
+    out.moving = t >= f.doorTime && t < stopped ? 1 : t >= inside && t < home ? -1 : 0;
     return { ...out, end };
 }
 
@@ -234,8 +270,23 @@ export class HangarShow {
             const t = this.clocks.get(order.bay);
             if (t === undefined) return;
             const at = hangarAt(hangarFigures(design, order), t, STATE);
+            const figures = hangarFigures(design, order);
             if (view.bayDoor !== undefined) view.bayDoor[order.bay] = at.open;
-            if (view.bayStowed !== undefined && at.out && order.docked > 0) view.bayStowed[order.bay] = order.docked - 1;
+            if (view.bayLoad !== undefined) view.bayLoad[order.bay] = at.load;
+            if (at.out && order.docked > 0) {
+                if (view.bayStowed !== undefined) view.bayStowed[order.bay] = order.docked - 1;
+                // Its berth light out with it.
+                const craft = view.bayCraft ?? [];
+                for (let j = 0; j + 3 < craft.length; j += 4) {
+                    if (craft[j] !== order.bay) continue;
+                    craft.splice(j, 4);
+                    break;
+                }
+            }
+            if (at.moving !== 0) {
+                const middle = figures.middle + at.along;
+                (view.bayPulse ??= []).push(order.bay, middle - figures.long / 2, middle + figures.long / 2, at.moving, 1);
+            }
             const ghost = snapshot.ships[hangarGhost(design, k)];
             if (ghost === undefined || ghost.currentStructure !== order.design) return;
             const pose = craftPose(design, order, at.along);

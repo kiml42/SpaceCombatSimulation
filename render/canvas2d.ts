@@ -9,8 +9,13 @@ import {
     IMPACT_EXIT,
     IMPACT_MUZZLE,
     IMPACT_ROUND,
+    BAY_CRAFT_BUILDING,
+    BAY_CRAFT_READY,
+    BAY_CRAFT_SERVICING,
     bayDoor,
     bayDoorLeaves,
+    bayInside,
+    bayWall,
     isDomed,
     isHullMount,
     LANCE_BASE_SHARE,
@@ -1235,7 +1240,8 @@ function drawHull(
             // Its landing square is drawn with its fill (`fillModule`); its lights, lit by its field, here.
             drawPadLights(ctx, spec, working ? (ship.padField?.[i] ?? 0) : 0);
         } else if (spec.kind === "fighterBay") {
-            drawBayLights(ctx, spec, ship.bayHolds?.[i] ?? 0, ship.bayStowed?.[i] ?? 0);
+            drawBayLights(ctx, ship, i, spec);
+            drawBayTrack(ctx, ship, i, spec);
             drawBayDoor(ctx, spec, ship.bayDoor?.[i] ?? 0, fillColour(spec, colours));
         } else if (
             spec.kind !== "engine" &&
@@ -2932,13 +2938,40 @@ function fighterNear(snapshot: Snapshot, ship: ShipView): boolean {
     return false;
 }
 
+/** A craft being built in a hangar, as its berth light shows it: blue, filling as it goes. */
+const LOAD_BUILDING = "#4aa8ff";
+/** How bright a berth light's unfilled part is, of its colour. */
+const BERTH_UNFILLED = 0.3;
+/** How bright a berth light is while its hangar cannot pay for the work on its craft. */
+const BERTH_STALLED = 0.45;
+/** What a berth light shows, from a view's `bayCraft`: green ready, amber being serviced, blue being built. */
+const BERTH_COLOURS = [LOAD_READY, LOAD_RELOADING, LOAD_BUILDING];
+/** A hangar's craft by what they are doing, ready first: the order its berth lights are lit in. */
+const BERTH_ORDER = [BAY_CRAFT_READY, BAY_CRAFT_SERVICING, BAY_CRAFT_BUILDING];
+const BERTHS: number[] = [];
+
 /**
- * A hangar's berth lights: a row across its back wall, one for every craft of
- * its own it holds, lit for each it has stowed, and lit for any more stowed
- * than that. Nothing for a hangar that names no craft and holds none.
+ * A hangar's berth lights: a row across its back wall, one for every craft
+ * of its own it holds, and for any more in it than that. Each craft in it
+ * lights one, ready ones first: green ready, amber being serviced (mended,
+ * refuelled or rearmed) and blue being built, those two filling as the work
+ * goes, and faint while the hangar cannot pay for it. The rest are dark.
+ * Nothing for a hangar that names no craft and holds none.
  */
-function drawBayLights(ctx: CanvasRenderingContext2D, spec: ModuleSpec, holds: number, stowed: number): void {
-    const n = max(holds, stowed);
+function drawBayLights(ctx: CanvasRenderingContext2D, ship: ShipView, i: number, spec: ModuleSpec): void {
+    // Its craft as states, or, on a view that says only how many it has stowed, all of them ready.
+    BERTHS.length = 0;
+    const craft = ship.bayCraft;
+    if (craft === undefined) {
+        for (let k = 0; k < (ship.bayStowed?.[i] ?? 0); k++) BERTHS.push(BAY_CRAFT_READY, 1, 0);
+    } else {
+        for (const state of BERTH_ORDER) {
+            for (let k = 0; k + 3 < craft.length; k += 4) {
+                if (craft[k] === i && craft[k + 1] === state) BERTHS.push(state, craft[k + 2]!, craft[k + 3]!);
+            }
+        }
+    }
+    const n = max(ship.bayHolds?.[i] ?? 0, BERTHS.length / 3);
     if (n <= 0) return;
     const side = min(spec.length, spec.width);
     const across = spec.width * 0.8;
@@ -2947,10 +2980,94 @@ function drawBayLights(ctx: CanvasRenderingContext2D, spec: ModuleSpec, holds: n
     ctx.save();
     for (let k = 0; k < n; k++) {
         const y = -across / 2 + (across * (k + 0.5)) / n;
-        ctx.fillStyle = k < stowed ? LOAD_READY : FUEL_TRACK;
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = FUEL_TRACK;
         ctx.beginPath();
         ctx.arc(x, y, r, 0, TAU);
         ctx.fill();
+        if (3 * k >= BERTHS.length) continue;
+        const state = BERTHS[3 * k]!;
+        const progress = BERTHS[3 * k + 1]!;
+        const bright = BERTHS[3 * k + 2] === 1 ? BERTH_STALLED : 1;
+        ctx.fillStyle = BERTH_COLOURS[state]!;
+        if (progress < 1) {
+            ctx.globalAlpha = bright * BERTH_UNFILLED;
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, TAU);
+            ctx.fill();
+        }
+        if (!(progress > 0)) continue;
+        // Filling as a clock's hand goes round, from the way out of the door.
+        ctx.globalAlpha = bright;
+        ctx.beginPath();
+        if (progress >= 1) ctx.arc(x, y, r, 0, TAU);
+        else {
+            ctx.moveTo(x, y);
+            ctx.arc(x, y, r, 0, -TAU * progress, true);
+            ctx.closePath();
+        }
+        ctx.fill();
+    }
+    ctx.restore();
+}
+
+/** A hangar's launch track, across, as a share of its smaller side: as wide as a hull gun's. */
+const BAY_TRACK = 0.05;
+/** The catapult's pulse and the field's pull: blue-white, as charge is. */
+const BAY_PULSE = "#9fe8ff";
+const BAY_PULSE_CORE = "#f2fcff";
+/** How wide a hangar's pulse glows round its track, in the track's widths, and how bright. */
+const BAY_PULSE_HALO = 3;
+const BAY_PULSE_HALO_ALPHA = 0.35;
+/** How many steps a pulse brightens in towards the way it pushes. */
+const BAY_PULSE_STEPS = 4;
+
+/**
+ * A hangar's launch track, down the middle of its catapult's runway from
+ * the middle of the slot a craft waits in to be launched to the door, as a
+ * hull gun's load is shown: amber filling as the wait for its next launch
+ * runs, green once a craft is ready and waiting, grey with none ready. Over it, a pulse as long as each
+ * craft the hangar is pushing out or pulling in and lying where it does,
+ * brightest at the end it is moving towards, so one thrown out runs off the
+ * track at the door as the craft appears from under the roof.
+ */
+function drawBayTrack(ctx: CanvasRenderingContext2D, ship: ShipView, i: number, spec: ModuleSpec): void {
+    const order = ship.currentStructure.bays?.find((bay) => bay.bay === i);
+    if (order === undefined) return;
+    const half = bayInside(spec).depth / 2;
+    const middle = (bayWall(spec) - bayDoor(spec)) / 2;
+    // From the middle of the slot a craft waits in to be launched, clear of the berth lights behind it.
+    const long = order.layout.long;
+    const from = middle + max(-half + long / 2, half - order.layout.runway + long / 2);
+    const to = middle + half;
+    const thick = min(spec.length, spec.width) * BAY_TRACK;
+    const load = ship.bayLoad?.[i] ?? 0;
+    ctx.save();
+    ctx.fillStyle = LOAD_TRACK;
+    ctx.fillRect(from, -thick / 2, to - from, thick);
+    if (load > 0) {
+        ctx.fillStyle = load >= 1 ? LOAD_READY : LOAD_RELOADING;
+        ctx.fillRect(from, -thick / 2, (to - from) * load, thick);
+    }
+    const pulses = ship.bayPulse ?? [];
+    for (let k = 0; k + 4 < pulses.length; k += 5) {
+        if (pulses[k] !== i) continue;
+        const back = max(from, pulses[k + 1]!);
+        const front = min(to, pulses[k + 2]!);
+        const way = pulses[k + 3]!;
+        const strength = max(0, min(1, pulses[k + 4]!));
+        if (!(front > back) || !(strength > 0)) continue;
+        ctx.globalAlpha = BAY_PULSE_HALO_ALPHA * strength;
+        ctx.fillStyle = BAY_PULSE;
+        ctx.fillRect(back, (-thick * BAY_PULSE_HALO) / 2, front - back, thick * BAY_PULSE_HALO);
+        ctx.fillStyle = BAY_PULSE_CORE;
+        const step = (front - back) / BAY_PULSE_STEPS;
+        for (let s = 0; s < BAY_PULSE_STEPS; s++) {
+            // Brightest at the end it is moving towards: the front pushed out, the back pulled in.
+            const towards = way >= 0 ? s : BAY_PULSE_STEPS - 1 - s;
+            ctx.globalAlpha = strength * (0.4 + (0.6 * (towards + 1)) / BAY_PULSE_STEPS);
+            ctx.fillRect(back + s * step, -thick / 2, step, thick);
+        }
     }
     ctx.restore();
 }

@@ -292,6 +292,22 @@ export interface ShipView {
     /** How far open each fighter bay's door is, 0 shut to 1 open, and 0 for any other module; absent on a ship with no bays. */
     bayDoor?: number[];
     /**
+     * What each craft stowed in its hangars is doing, four numbers each: its
+     * hangar's module, `BAY_CRAFT_READY`, `BAY_CRAFT_SERVICING` or
+     * `BAY_CRAFT_BUILDING`, how far on that is, 0 to 1, and 1 while the hangar
+     * cannot pay for its work, else 0. Absent on a ship with no hangars.
+     */
+    bayCraft?: number[];
+    /** How far the wait for each hangar's next launch has run, 0 to 1, for one with a craft ready to go, else 0; absent on a ship with no hangars. */
+    bayLoad?: number[];
+    /**
+     * The ships its hangars are moving, five numbers each: the hangar's
+     * module, how far back and forward the ship reaches along its facing from
+     * the module's middle, metres, 1 pushed out or -1 pulled in, and how
+     * hard, 0 to 1. Absent on a ship with no hangars.
+     */
+    bayPulse?: number[];
+    /**
      * Drawn at this opacity, as a picture of a ship rather than a ship: the
      * editor's craft ghosted in front of the hangar that holds it. A faded
      * ghost casts no shadow and nothing falls on it, and no ghost shows its
@@ -924,7 +940,7 @@ export function capture(
             field.fill(0);
         } else delete view.padField;
         view.heldField = 0;
-        bayView(ships, i, b, design, view);
+        bayView(ships, bodies, world.tick, i, b, design, view);
         const charge = (view.charge ??= []);
         charge.length = design.modules.length;
         for (let m = 0; m < design.modules.length; m++) {
@@ -1158,7 +1174,7 @@ export function copyDebris(debris: Debris, out: Snapshot): void {
 }
 
 /** Ship `i`'s fighter bays on body `b`: how many each has stowed, holds of its own fighter, and how far open its door is. */
-function bayView(ships: Ships, i: number, b: number, design: ShipDesign, view: ShipView): void {
+function bayView(ships: Ships, bodies: Bodies, tick: number, i: number, b: number, design: ShipDesign, view: ShipView): void {
     const orders = ships.launched[i]?.bays ?? [];
     // A bay that names no craft still has a door, which opens for whatever comes in to land.
     let bays = orders.length > 0;
@@ -1167,6 +1183,9 @@ function bayView(ships: Ships, i: number, b: number, design: ShipDesign, view: S
         delete view.bayStowed;
         delete view.bayHolds;
         delete view.bayDoor;
+        delete view.bayCraft;
+        delete view.bayLoad;
+        delete view.bayPulse;
         return;
     }
     const stowed = (view.bayStowed ??= []);
@@ -1189,4 +1208,9 @@ function bayView(ships: Ships, i: number, b: number, design: ShipDesign, view: S
         const m = at[record.bay] ?? -1;
         if (m >= 0) stowed[m] = stowed[m]! + 1;
     }
+    const load = (view.bayLoad ??= []);
+    load.length = design.modules.length;
+    load.fill(0);
+    shipBay.bayCraftView(ships, i, b, at, tick, (view.bayCraft ??= []), load);
+    shipBay.bayPulses(ships, bodies, i, b, (view.bayPulse ??= []));
 }
