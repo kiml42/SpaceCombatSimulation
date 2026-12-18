@@ -1804,10 +1804,10 @@ function reslot(site: ModuleSite, jitter: Jitter): string | null {
 
 /** Lengthen or shorten a fighter bay's catapult, by up to `magnitude` of the whole way, never past either end. */
 function recatapult(site: ModuleSite, jitter: Jitter): string | null {
-    const was = site.spec.catapult ?? 0;
+    const was = site.spec.catapult ?? 1;
     const now = tidy(min(1, max(0, was + jitter(1))), 3);
     if (now === was) return null;
-    if (now > 0) site.spec.catapult = now;
+    if (now < 1) site.spec.catapult = now;
     else delete site.spec.catapult;
     return `${site.where} fighter bay: catapult ${round(was * 100)}% → ${round(now * 100)}%`;
 }
