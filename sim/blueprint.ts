@@ -2502,15 +2502,17 @@ export function bayDoorway(bay: ModuleSpec, fighter: ShipDesign): ModuleSpec {
     return { kind: "structure", x: bay.x + out * cos(angle), y: bay.y + out * sin(angle), angle, length, width: bay.width };
 }
 
-/** The fighter a fighter bay holds, compiled, or why it cannot. Null for a bay that names none. */
+/** The ship a fighter bay holds, fighter or not, compiled, or why it cannot. Null for a bay that names none. */
 function bayFighter(crafts: Crafts, spec: ModuleSpec, layout: readonly ModuleSpec[]): ShipDesign | string | null {
     if (spec.kind !== "fighterBay" || spec.craft === undefined) return null;
     const name = spec.craft;
     const design = crafts.design(name);
-    if (design === undefined) return `no fighter named ${name} in the hangar`;
+    if (design === undefined) return `no ship named ${name} in the hangar`;
     if (typeof design === "string") return design;
-    if (!design.fighter) return `${name} is not a fighter`;
-    if ((design.aboard?.length ?? 0) > 0) return `${name} carries fighters of its own, which a stowed fighter may not`;
+    // Any ship that fits, fighter or not; but nothing stowed in a bay carries anything of its own.
+    if ((design.aboard?.length ?? 0) > 0 || (design.bays ?? []).some((bay) => bay.docked > 0)) {
+        return `${name} sets out carrying craft of its own, which a stowed ship may not`;
+    }
     const fit = bayLayout(footprintOf(design), spec);
     const holds = fit?.slots ?? 0;
     if (fit === null) {
