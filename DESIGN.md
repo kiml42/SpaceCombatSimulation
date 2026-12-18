@@ -1510,7 +1510,9 @@ inside any one file is not contiguous.
   next launch (`bayReadyAt`) runs, green once a craft is ready and waiting, grey with none ready. A pulse as long
   as each craft the catapult is throwing out, or the field pulling in, lies where it does along the track,
   brightest at the end it moves towards, so one thrown out runs off the track at the door as the craft appears from
-  under the roof. What a bay sets out with is counted in the
+  under the roof. Where the field reaches out in front of the open door while it pulls a ship in, it glows across the
+  doorway, brightest at the door and fading to nothing at its reach, and a glow surrounds each core with landing gear
+  of whatever a pad's or a bay's field is holding, as bright as it is working. What a bay sets out with is counted in the
   budget whole, its build time included, since nothing builds it in the time before the battle as a pad does.
   **A port** (`port`) is a coupling on a hull's side, never thick, with a pump of `PORT_PUMP_PER_METRE` for
   every metre of its face. Anything but a fighter with a working port that is down to its

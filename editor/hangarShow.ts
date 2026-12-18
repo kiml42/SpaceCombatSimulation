@@ -1,5 +1,6 @@
 import {
     BAY_ARRIVAL_SPEED,
+    BAY_FIELD_REACH,
     bayDoor,
     bayDoorLeaves,
     bayDoorTime,
@@ -46,6 +47,8 @@ export interface HangarFigures {
     /** How far forward of the module's middle the middle of its inside is, and how long its craft lies along it. */
     readonly middle: number;
     readonly long: number;
+    /** How far out of the door its field reaches (`BAY_FIELD_REACH` of its runway). */
+    readonly reach: number;
     /** Where its craft's middle lies at the back of the runway, and where the door is. */
     readonly start: number;
     readonly door: number;
@@ -104,6 +107,7 @@ export function hangarFigures(carrier: ShipDesign, order: BayOrder): HangarFigur
     const figures = {
         middle,
         long,
+        reach: BAY_FIELD_REACH * layout.runway,
         start,
         door: half,
         clear,
@@ -144,6 +148,11 @@ function thrown(f: HangarFigures, t: number): number | null {
     return f.start + (a * t * t) / 2;
 }
 
+/** Whether the catapult is pushing a craft out at `at`: out of its slot and not yet wholly through the door. */
+function pushed(f: HangarFigures, at: HangarState): number {
+    return at.out && at.along - f.long / 2 < f.door ? 1 : 0;
+}
+
 /** A launch track at `t`: full until the launch at `launched`, then filling again until `end`. */
 function refill(t: number, launched: number, end: number): number {
     return t < launched ? 1 : end > launched ? (t - launched) / (end - launched) : 1;
@@ -161,7 +170,7 @@ function oneWay(f: HangarFigures, t: number, out: HangarState): HangarState & { 
     out.out = t >= f.doorTime && t < gone;
     // Its track full until it goes, then filling again for the next through the rest of the round; pushed until it is gone.
     out.load = refill(t, launched, end);
-    out.moving = out.out ? 1 : 0;
+    out.moving = pushed(f, out);
     return { ...out, end };
 }
 
@@ -202,7 +211,8 @@ function returning(f: HangarFigures, t: number, out: HangarState): HangarState &
     out.out = t >= f.doorTime && t < home;
     out.load = refill(t, launched, end);
     // Pushed out until it stops, and pulled back in by the field.
-    out.moving = t >= f.doorTime && t < stopped ? 1 : t >= inside && t < home ? -1 : 0;
+    out.moving =
+        t >= f.doorTime && t < stopped ? pushed(f, out) : t >= inside && t < home && out.along - f.long / 2 < f.door + f.reach ? -1 : 0;
     return { ...out, end };
 }
 
@@ -293,8 +303,9 @@ export class HangarShow {
             ghost.x = design.centreOfMassX + pose.x;
             ghost.y = design.centreOfMassY + pose.y;
             ghost.angle = pose.angle;
-            // At work, it is drawn as the craft it is.
+            // At work, it is drawn as the craft it is, held by the field while it pulls it in.
             ghost.ghost = 1;
+            ghost.heldField = at.moving < 0 ? 1 : 0;
         });
     }
 }
