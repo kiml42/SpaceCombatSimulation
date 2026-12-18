@@ -1218,15 +1218,15 @@ function CraftRows({
                             step={5}
                             min={0}
                             max={100}
-                            title="How far its catapult reaches in from the door, per cent of the way from one fighter's length to the whole bay. Longer launches its fighters faster, and leaves less room for slots and workshop. 0, just enough for a push out, by default."
-                            value={Math.round((spec.catapult ?? 0) * 1000) / 10}
+                            title="How far its catapult reaches in from the door, per cent of the way from one fighter's length to the whole bay. Longer launches its fighters faster, and leaves less room for slots and workshop. The whole bay, 100, by default; 0 is just enough for a push out."
+                            value={Math.round((spec.catapult ?? 1) * 1000) / 10}
                             onStart={editing.endGesture}
                             onDone={editing.endGesture}
                             onEdit={(value) => {
                                 const catapult = Math.min(Math.max(value, 0), 100) / 100;
                                 update((placement) => {
                                     const { catapult: _, ...rest } = placement as ModuleSpec;
-                                    return (catapult > 0 ? { ...rest, catapult } : rest) as Placement;
+                                    return (catapult < 1 ? { ...rest, catapult } : rest) as Placement;
                                 }, true);
                             }}
                         />

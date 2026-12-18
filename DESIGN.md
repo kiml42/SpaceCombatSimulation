@@ -1367,7 +1367,7 @@ inside any one file is not contiguous.
   from how many it sets out with), in lanes across the door and rows down its depth, lying nose to the door if it fits that way and
   across it if not, with `BAY_CLEARANCE` to spare so one that fits can be flown in; one that fits neither way is
   a blueprint problem. **Its catapult** takes the lane it launches from, from the door in (`catapult`, a share
-  of the way from one fighter's length to the whole depth): its first slot lies at the runway's back, and the
+  of the way from one fighter's length to the whole depth, the whole depth by default): its first slot lies at the runway's back, and the
   catapult pushes a fighter until its middle is at the door, with a force of `CATAPULT_PRESSURE` over the slot at
   its back (as wide as the fighter's narrower side and as long as it lies), so a longer catapult launches faster,
   as the square root of its length, and a lighter fighter faster than a heavy one: about 10 m/s for a Raider off
@@ -1398,7 +1398,11 @@ inside any one file is not contiguous.
   until one let out has drifted clear, and while a fighter making for the bay is within three standoffs of the
   door; a fighter waits out in front until it is wide open. Shut otherwise, and shut on a bay broken away or a
   carrier gone. In front of an open door, fighters keep clear of the carrier from past the leaves' ends, and
-  between them only of the leaves. The view draws the leaves as they stand. The editor draws the door as a gap in its walls with an arrow out through it, and sets the
+  between them only of the leaves. The view draws the leaves as they stand. **Behind an open door a bay has a holding field**
+  (`bayField`), over its inside and out of its door as far as `BAY_FIELD_REACH` of its catapult's runway: it
+  takes hold of a fighter coming in to land, which hands itself over and cuts its engines, and draws it to
+  where it is stowed, squared up to lie the way it fits, pushing as hard as the catapult does (the catapult is
+  what moves fighters in a bay), fading to nothing at the end of its reach, for `BAY_FIELD_POWER_PER_NEWTON` of charge. The editor draws the door as a gap in its walls with an arrow out through it, and sets the
   fighter, how many set out, how many it keeps, its slots and its catapult, and shows how many slots fit, how
   fast it launches and its workshop's share. Evolution adds one at 0.5, since it pays only in a fleet with
   fighters, nudges the counts and the catapult, and in a fleet points it at another fighter, a copy of its own or a

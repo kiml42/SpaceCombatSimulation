@@ -119,6 +119,9 @@ const FORCE_HALVINGS = 6;
 
 const HURRY = 2;
 
+/** How long a fighter a bay's field has taken hold of takes to hand itself over, easing its engines off, seconds. */
+const HANDOFF_TIME = 0.5;
+
 /**
  * A turn short by less than this share of the torque the ship has is no turn
  * at all, and not worth giving up thrust for: a craft dead on its heading asks
@@ -205,8 +208,10 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
         }
     }
 
-    // Moored to a rock, or held by the slipway building it: its engines would only fight it.
-    if (ships.heldStill(i, b)) {
+    // Moored to a rock, or held by the slipway building it, or by its bay's field: its engines would only fight it.
+    // Handed over to a bay's field over `HANDOFF_TIME`, its engines easing off as it is (`Ships.command`).
+    ships.handoff[i] = ships.bayHeld[i] === 1 ? min(1, ships.handoff[i]! + dt / HANDOFF_TIME) : 0;
+    if (ships.heldStill(i, b) || ships.handoff[i] === 1) {
         ships.idle(i);
         return;
     }

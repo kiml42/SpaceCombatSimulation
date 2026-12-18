@@ -2373,7 +2373,7 @@ export function bayLayout(box: Footprint, bay: ModuleSpec, height = 0): BayLayou
     const lanes = floor((inside.across - BAY_CLEARANCE) / wide + 1e-9);
     const rows = floor(room / long + 1e-9);
     if (lanes < 1 || rows < 1) return null;
-    const catapult = min(1, max(0, bay.catapult ?? 0));
+    const catapult = min(1, max(0, bay.catapult ?? 1));
     const runway = long + catapult * (room - long);
     // Slots behind the runway, in its lane, besides the one at its back.
     const behind = floor((room - runway) / long + 1e-9);

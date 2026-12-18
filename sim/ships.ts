@@ -56,6 +56,7 @@ import * as shipOrders from "./shipOrders.js";
 import * as shipDecide from "./shipDecide.js";
 import * as shipFire from "./shipFire.js";
 import * as warheads from "./warheads.js";
+import { holdInBays } from "./bayField.js";
 
 /**
  * Ships: a compiled design bound to a body, flying itself and shooting.
@@ -873,6 +874,12 @@ export class Ships {
     readonly gripAlongs: number[] = [];
     /** The fighter bay, by module of its ship's design, a fighter is making for; -1 for none. */
     readonly landingBay: number[] = [];
+    /** Whether each fighter is held by the field of the bay it is landing in this step (`bayField`). */
+    readonly bayHeld: number[] = [];
+    /** How far through handing itself over to its bay's field each fighter is, 0 to 1 (`shipFlight.flyOne`). */
+    readonly handoff: number[] = [];
+    /** Scratch for `bayField`: how far each fighter is from the middle of the bay it is within the field of and landing in, or `Infinity`. */
+    readonly bayReach: number[] = [];
     /**
      * The asteroid each ship is moored to by its claw, or -1. A moored ship
      * keeps its own body, which shots and beams hit, but is pinned to its rock,
@@ -1819,6 +1826,9 @@ export class Ships {
         this.routeShown.push(0);
         this.gripAt.push(-Infinity);
         this.landingBay.push(-1);
+        this.bayHeld.push(0);
+        this.handoff.push(0);
+        this.bayReach.push(Infinity);
         this.stowed.push(null);
         this.bayReadyAt.push(null);
         this.bayDoors.push(null);
@@ -2363,6 +2373,8 @@ export class Ships {
                 this.demandTorque[i]! + this.recoil[i]! + this.leakTorque[i]!,
             );
         }
+        // Bays' fields on the fighters landing in them, and back on their carriers.
+        holdInBays(this, bodies, world.dt);
     }
 
     /**
@@ -2471,6 +2483,13 @@ export class Ships {
             shipForage.forage(this, world, bodies, i);
             shipAim.decideTurrets(this, world, bodies, i);
             shipFlight.flyOne(this, dt, bodies, i, grid, world.rng);
+            const easing = 1 - this.handoff[i]!;
+            if (easing < 1) {
+                for (let t = 0; t < this.throttles[i]!.length; t++) this.throttles[i]![t] = this.throttles[i]![t]! * easing;
+                this.demandFx[i] = this.demandFx[i]! * easing;
+                this.demandFy[i] = this.demandFy[i]! * easing;
+                this.demandTorque[i] = this.demandTorque[i]! * easing;
+            }
             shipDecide.commitOne(this, bodies, i);
             shipAim.trainOne(this, bodies, i);
             shipFire.reloadOne(this, dt, bodies, i);
