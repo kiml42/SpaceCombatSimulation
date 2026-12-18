@@ -365,9 +365,9 @@ export function enterBay(ships: Ships, dt: number, bodies: Bodies, i: number, b:
     const standoff = max(BAY_STANDOFF_RADII * mine, BAY_STANDOFF);
     const lined = round || abs(normalizeAngle(bodies.angle[b]! - heading)) <= BAY_ALIGN;
     const slow = length(bodies.vx[b]! - inside.vx, bodies.vy[b]! - inside.vy) <= 2 * BAY_ARRIVAL_SPEED + BAY_SPEED;
-    // Through the door already, or out in front of it, lined up and no further out than it stops, once the door is open: straight in.
+    // Through the door and within the bay already, or out in front of it, lined up and no further out than it stops, once the door is open: straight in.
     const creeping =
-        (ahead <= 0 && lateral <= inside.halfAcross) ||
+        (ahead <= 0 && ahead >= -2 * inside.halfDepth && lateral <= inside.halfAcross) ||
         (ahead > 0 && ahead <= 1.5 * standoff && lateral <= inside.halfAcross + mine && lined && slow && ships.bayDoor(tb, bay) >= 1);
     ships.destX[i] = goalX;
     ships.destY[i] = goalY;

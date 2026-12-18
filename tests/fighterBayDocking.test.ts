@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bayDoor, bayInside, bayWall, compileBlueprint, footprintOf, type Blueprint, type ShipDesign } from "../sim/index.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { DINKY } from "../scenarios/blueprints.js";
-import { stowedMass, tendBays } from "../sim/shipBay.js";
+import { enterBay, stowedMass, tendBays } from "../sim/shipBay.js";
 import { ANY_RANGE, QUARRY } from "./fixtures/quarry.js";
 
 /** Fighters flying into a fighter bay through its door, stowed, filled and mended, and let out again (SCS-330). */
@@ -282,5 +282,28 @@ describe("a fighter low on fuel, with a bay to go to", () => {
         const lies = inBay(run, f);
         expect(lies.inside).toBe(true);
         expect(Math.abs(lies.turned)).toBeCloseTo(Math.PI / 2, 6);
+    });
+});
+
+describe("a fighter behind its bay, in line with its axis", () => {
+    it("flies round to the door rather than counting itself through it (SCS-379)", () => {
+        const angle = 0.3;
+        const run = makeBattle({ seed: 3 }, (ships, world) => {
+            const c = ships.spawn(world, { design: carrierOf(), x: 0, y: 0, angle });
+            const f = ships.spawn(world, { design: fighterOf(), x: -100, y: 0, angle });
+            return { c, f };
+        });
+        const bodies = run.world.bodies;
+        const b = bodies.indexOf(run.ships.body(run.f));
+        const tb = bodies.indexOf(run.ships.body(run.c));
+        // 60 m behind the bay's middle, on its axis: well past its back wall.
+        const module = run.ships.designs[run.c]!.modules[BAY]!;
+        const behind = module.x - 60;
+        bodies.x[b] = bodies.x[tb]! + behind * Math.cos(angle) - module.y * Math.sin(angle);
+        bodies.y[b] = bodies.y[tb]! + behind * Math.sin(angle) + module.y * Math.cos(angle);
+        run.ships.viaX[run.f] = NaN;
+        enterBay(run.ships, 1 / 60, bodies, run.f, b, tb, BAY);
+        // Only the way round to the door sets where it makes for first.
+        expect(Number.isNaN(run.ships.viaX[run.f])).toBe(false);
     });
 });
