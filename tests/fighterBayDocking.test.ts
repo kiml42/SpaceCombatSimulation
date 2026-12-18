@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bayInside, compileBlueprint, footprintOf, type Blueprint, type ShipDesign } from "../sim/index.js";
+import { bayDoor, bayInside, bayWall, compileBlueprint, footprintOf, type Blueprint, type ShipDesign } from "../sim/index.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { DINKY } from "../scenarios/blueprints.js";
 import { stowedMass, tendBays } from "../sim/shipBay.js";
@@ -78,7 +78,8 @@ function inBay(run: Run, f: number): { inside: boolean; turned: number } {
     const room = bayInside(module.spec);
     const angle = bodies.angle[cb]!;
     const out = angle + (module.spec.angle ?? 0);
-    const forward = (module.spec.length - room.depth) / 2;
+    // Between the back wall and the door.
+    const forward = (bayWall(module.spec) - bayDoor(module.spec)) / 2;
     const x = bodies.x[cb]! + module.x * Math.cos(angle) - module.y * Math.sin(angle) + Math.cos(out) * forward;
     const y = bodies.y[cb]! + module.x * Math.sin(angle) + module.y * Math.cos(angle) + Math.sin(out) * forward;
     const box = footprintOf(run.ships.hullDesign[b]!);

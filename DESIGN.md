@@ -1423,7 +1423,7 @@ inside any one file is not contiguous.
   from how many it sets out with), in lanes across the door and rows down its depth, lying nose to the door if it fits that way and
   across it if not, with `BAY_CLEARANCE` to spare so one that fits can be flown in; one that fits neither way is
   a blueprint problem. **Its catapult** takes the lane it launches from, from the door in (`catapult`, a share
-  of the way from one fighter's length to the whole depth): its first slot lies at the runway's back, and the
+  of the way from one fighter's length to the whole depth, the whole depth by default): its first slot lies at the runway's back, and the
   catapult pushes a fighter until its middle is at the door, with a force of `CATAPULT_PRESSURE` over the slot at
   its back (as wide as the fighter's narrower side and as long as it lies), so a longer catapult launches faster,
   as the square root of its length, and a lighter fighter faster than a heavy one: about 10 m/s for a Raider off
