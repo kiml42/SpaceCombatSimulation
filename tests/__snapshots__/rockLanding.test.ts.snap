@@ -135,12 +135,12 @@ exports[`Rock Landing > Raider, no main [4] 1`] = `
 
 exports[`Rock Landing > Raider, no main [4], into a bay 1`] = `
 {
-  "bumps": 10,
+  "bumps": 2,
   "crashes": 0,
   "crippledCrashes": 5,
   "landed": {
     "0": "77.32 s",
-    "1": "not by 150 s",
+    "1": "123.57 s",
     "2": "75.90 s",
     "3": "not by 150 s",
     "4": "77.27 s",
