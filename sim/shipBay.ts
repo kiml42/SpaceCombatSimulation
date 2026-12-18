@@ -620,7 +620,7 @@ export function stowedOn(ships: Ships, bodies: Bodies, b: number, out: { mass: n
  */
 export function tendBays(ships: Ships, world: World): void {
     const bodies = world.bodies;
-    carryOut(ships, bodies, world.dt);
+    carryOut(ships, bodies, world);
     swingDoors(ships, world);
     for (let c = 0; c < ships.stowed.length; c++) {
         // A bay with nothing in it may still have one to build.
@@ -651,6 +651,21 @@ export function tendBays(ships: Ships, world: World): void {
 }
 
 /**
+ * Ship `f` no longer being carried out of its carrier's bay: clear of the
+ * door, or gone. Its bay's next launch waits from now (`bayReadyAt`), for the
+ * catapult to charge up again and the next craft to be brought onto it.
+ */
+function cleared(ships: Ships, f: number, world: World): void {
+    ships.leavingBay[f] = -1;
+    const c = ships.home[f]!;
+    const l = ships.leavingIndex[f]!;
+    if (c < 0 || l < 0) return;
+    (ships.bayReadyAt[c] ??= [])[l] = world.tick + ships.leavingWait[f]! / world.dt;
+    (ships.bayWaitFrom[c] ??= [])[l] = world.tick;
+    ships.leavingIndex[f] = -1;
+}
+
+/**
  * Carry each fighter a bay is letting out through its door: moving as the bay
  * does where it is, its catapult speeding it out (`ships.leavingPush`) to
  * its launch speed (`ships.leavingSpeed`), the push given back to the carrier,
@@ -658,7 +673,8 @@ export function tendBays(ships: Ships, world: World): void {
  * Its engines are off while it drifts clear, so without this a carrier
  * accelerating or turning would knock it about its bay's walls.
  */
-function carryOut(ships: Ships, bodies: Bodies, dt: number): void {
+function carryOut(ships: Ships, bodies: Bodies, world: World): void {
+    const dt = world.dt;
     for (let f = 0; f < ships.leavingBay.length; f++) {
         const m = ships.leavingBay[f]!;
         if (m < 0) continue;
@@ -667,7 +683,7 @@ function carryOut(ships: Ships, bodies: Bodies, dt: number): void {
         const cb = c >= 0 && ships.alive[c] === 1 ? bodies.indexOf(ships.bodyIds[c]!) : -1;
         const hull = cb >= 0 ? ships.hullDesign[cb] : null;
         if (b < 0 || cb < 0 || b === cb || hull?.modules[m]?.spec.kind !== "fighterBay") {
-            ships.leavingBay[f] = -1;
+            cleared(ships, f, world);
             continue;
         }
         const inside = insideOf(bodies, cb, hull, m);
@@ -684,7 +700,7 @@ function carryOut(ships: Ships, bodies: Bodies, dt: number): void {
             back = min(back, (bodies.x[b]! + x * c0 - y * s0 - inside.x) * ux + (bodies.y[b]! + x * s0 + y * c0 - inside.y) * uy);
         }
         if (back >= inside.halfDepth) {
-            ships.leavingBay[f] = -1;
+            cleared(ships, f, world);
             continue;
         }
         const rx = bodies.x[b]! - bodies.x[cb]!;
@@ -1133,6 +1149,8 @@ function launch(ships: Ships, world: World, c: number, cb: number, m: number, l:
     const box = footprintOf(design);
     const hull = ships.hullDesign[cb]!;
     const inside = insideOf(bodies, cb, hull, m);
+    // Ready and wanting out: the door held open for it, between launches too, and out once it is open.
+    callDoor(ships, c, m, world.tick);
     if (doorBlocked(ships, bodies, c, cb, inside, box)) return false;
     const kept: number[] = [];
     for (let k = 0; k < design.modules.length; k++) if (there(record, k)) kept.push(k);
@@ -1153,16 +1171,13 @@ function launch(ships: Ships, world: World, c: number, cb: number, m: number, l:
     const charge = catapultCharge(kg, speed);
     if (world.tick < (ships.bayReadyAt[c]?.[l] ?? -Infinity)) return false;
     if (min(shipSupply.allowed(ships, Resource.Charge, cb, m, Claim.Pads, charge), ships.power.pieceHeld(cb, m)) < charge) return false;
-    // Ready to go but for the door: asked for open, and out once it is.
-    if (doorOpen(ships, c, m) < 1) {
-        callDoor(ships, c, m, world.tick);
-        return false;
-    }
-    // The next waits for the catapult to charge up again, and to be brought onto it at the pace of the fighter the bay was built round.
+    if (doorOpen(ships, c, m) < 1) return false;
+    // The next waits for this one to clear the door (`cleared`), and then for the catapult to charge up again and to be
+    // brought onto it at the pace of the fighter the bay was built round.
     const built = builtFor(ships, c, l);
     const rail = layout ?? bayLayout(box, spec);
     const wait = max(bayHandling(built === null ? box : footprintOf(built), spec), rail === null ? 0 : catapultRecharge(rail, charge));
-    (ships.bayReadyAt[c] ??= [])[l] = world.tick + wait / world.dt;
+    (ships.bayReadyAt[c] ??= [])[l] = Infinity;
     (ships.bayWaitFrom[c] ??= [])[l] = world.tick;
     const bx = (box.minX + box.maxX) / 2;
     const by = (box.minY + box.maxY) / 2;
@@ -1228,6 +1243,8 @@ function launch(ships: Ships, world: World, c: number, cb: number, m: number, l:
     ships.clearing[f] = c;
     ships.clearingSince[f] = world.tick;
     ships.leavingBay[f] = m;
+    ships.leavingIndex[f] = l;
+    ships.leavingWait[f] = wait;
     ships.leavingSpeed[f] = speed;
     ships.leavingPush[f] = kg > 0 ? force / kg : 0;
     ships.landedReach[f] = shipSupply.fightReach(ships, f);

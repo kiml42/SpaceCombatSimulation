@@ -1438,8 +1438,8 @@ inside any one file is not contiguous.
   its back (as wide as the fighter's narrower side and as long as it lies), so a longer catapult launches faster,
   as the square root of its length, and a lighter fighter faster than a heavy one: about 10 m/s for a Raider off
   one the whole bay long, and 16 m/s for a KKV. Each launch draws its fighter's launch energy over
-  `CATAPULT_EFFICIENCY` in charge from the bay's piece of hull, and a fighter waits until there is enough. After a launch the bay waits
-  before the next: for its catapult to charge up again, the launch's charge over `CATAPULT_POWER_PER_VOLUME` of
+  `CATAPULT_EFFICIENCY` in charge from the bay's piece of hull, and a fighter waits until there is enough. Once a
+  launched fighter is clear of the door, the bay waits before the next: for its catapult to charge up again, the launch's charge over `CATAPULT_POWER_PER_VOLUME` of
   its rail, and for the next fighter to be brought onto it from a magazine by the runway, `BAY_HANDLING_TIME`
   by the share of the bay's floor its fighter covers (`bayHandling`), whichever is longer: about 5 s for the
   Torpedo Boat and 8 s for the Replicator. More
@@ -1461,8 +1461,8 @@ inside any one file is not contiguous.
   opens until they stand forward in a shallow V, clear of the doorway but in the way of a fighter coming in off
   its line (`bayDoorLeaves`); open, only the leaves are met, and the hull's bounding circle takes them in. A door opens or
   shuts in `BAY_DOOR_TIME` by the square root of its width in metres (a wider one has bigger motors), drawing
-  nothing. It opens only for the bay's own traffic: once a fighter is ready to launch, which waits for it,
-  until one let out has drifted clear, and while a fighter making for the bay is within three standoffs of the
+  nothing. It opens only for the bay's own traffic: once a fighter is ready to launch and wants to go, which
+  waits for it, and stays open between launches while one does, until one let out has drifted clear, and while a fighter making for the bay is within three standoffs of the
   door; a fighter waits out in front until it is wide open. Shut otherwise, and shut on a bay broken away or a
   carrier gone. In front of an open door, fighters keep clear of the carrier from past the leaves' ends, and
   between them only of the leaves. The view draws the leaves as they stand. **Behind an open door a bay has a holding field**, as a pad

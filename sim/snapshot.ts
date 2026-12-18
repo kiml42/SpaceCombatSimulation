@@ -298,6 +298,15 @@ export interface ShipView {
      * cannot pay for its work, else 0. Absent on a ship with no hangars.
      */
     bayCraft?: number[];
+    /**
+     * How long each hangar's catapult runway is, metres, and how long the craft
+     * it was laid out for lies along it, by module, and 0 for any other: what its
+     * launch track and its field are drawn from, whatever its hull has become.
+     * Absent on a ship with no hangars, or a view that does not say, which takes
+     * them from its design's own hangars.
+     */
+    bayRunway?: number[];
+    bayCraftLong?: number[];
     /** How far the wait for each hangar's next launch has run, 0 to 1, for one with a craft ready to go, else 0; absent on a ship with no hangars. */
     bayLoad?: number[];
     /**
@@ -1186,6 +1195,8 @@ function bayView(ships: Ships, bodies: Bodies, tick: number, i: number, b: numbe
         delete view.bayCraft;
         delete view.bayLoad;
         delete view.bayPulse;
+        delete view.bayRunway;
+        delete view.bayCraftLong;
         return;
     }
     const stowed = (view.bayStowed ??= []);
@@ -1198,10 +1209,17 @@ function bayView(ships: Ships, bodies: Bodies, tick: number, i: number, b: numbe
     holds.fill(0);
     door.fill(0);
     const at = shipRebuild.rebuildFor(ships, i, ships.designs[i]!).at;
+    const runway = (view.bayRunway ??= []);
+    const long = (view.bayCraftLong ??= []);
+    runway.length = long.length = design.modules.length;
+    runway.fill(0);
+    long.fill(0);
     for (const order of orders) {
         const m = at[order.bay] ?? -1;
         if (m < 0 || !ships.ownsAt(i, b, m)) continue;
         holds[m] = order.holds;
+        runway[m] = order.layout.runway;
+        long[m] = order.layout.long;
     }
     for (let m = 0; m < design.modules.length; m++) if (design.modules[m]!.spec.kind === "fighterBay") door[m] = ships.bayDoor(b, m);
     for (const record of ships.stowed[i] ?? []) {
