@@ -28,6 +28,7 @@ import {
     engineGeometry,
     boxAngle,
     weldBox,
+    depthBox,
     mountAccel,
     TRAVERSE_TOP_RATE,
     fillOf,
@@ -2447,13 +2448,14 @@ export function bayDocked(spec: ModuleSpec): number {
 
 /**
  * The doorway in front of a fighter bay, in the frame its spec is laid out in:
- * as wide as its door and as long as `fighter` is, out from the door along the
- * bay's facing. What its fighters fly in and out through, so nothing of the
- * ship may lie in it.
+ * as wide as the bay and as long as `fighter` is, or as its door's leaves
+ * stand out open if they stand out further, out from the door along the bay's
+ * facing. What its fighters fly in and out through and its leaves swing in,
+ * so nothing of the ship that would meet them may lie in it (`bayFighter`).
  */
 export function bayDoorway(bay: ModuleSpec, fighter: ShipDesign): ModuleSpec {
     const box = footprintOf(fighter);
-    const length = box.maxX - box.minX;
+    const length = max(box.maxX - box.minX, bayDoorLeaves(bay, 1, OPEN_LEAVES)[16]!);
     const angle = bay.angle ?? 0;
     const out = bay.length / 2 + length / 2;
     return { kind: "structure", x: bay.x + out * cos(angle), y: bay.y + out * sin(angle), angle, length, width: bay.width };
@@ -2482,9 +2484,11 @@ function bayFighter(crafts: Crafts, spec: ModuleSpec, layout: readonly ModuleSpe
         return `${floor(spec.slots)} slots set, but only ${fit.most} ${name} fit beside a catapult ${fit.runway.toFixed(1)} m long`;
     }
     if (bayDocked(spec) > holds) return `${bayDocked(spec)} set out stowed, but this bay holds ${holds} ${name}`;
+    // A fighter flies over the hull layer, so only what stands up into the weapons layer is in its way, or its door's.
     const doorway = bayDoorway(spec, design);
-    if (layout.some((other) => other !== spec && modulesOverlap(other, doorway))) {
-        return `its doorway, ${doorway.length.toFixed(1)} m out from the door, is not clear of this ship's hull`;
+    const raised = (other: ModuleSpec, i: number): boolean => !design.fighter || inWeaponsLayer(other, touchingDepth(layout, i));
+    if (layout.some((other, i) => other !== spec && modulesOverlap(other, doorway) && raised(other, i))) {
+        return `its doorway, ${doorway.length.toFixed(1)} m out from the door, is not clear of what stands up from this ship's hull`;
     }
     return design;
 }
@@ -2753,7 +2757,7 @@ function compileWith(blueprint: Blueprint, crafts: Crafts): ShipDesign {
  */
 export function layoutStats(specs: readonly ModuleSpec[], bays: readonly (BayVolumes | undefined)[] = []): ModuleStats[] {
     const stats: ModuleStats[] = [];
-    const welds = specs.map((spec) => weldBox(spec));
+    const welds = specs.map((spec) => depthBox(spec));
     const thickness = specs.map((spec) => moduleThickness(spec));
     for (let i = 0; i < specs.length; i++) stats.push(moduleStats(specs[i]!, touchingDepth(specs, i, welds, thickness), bays[i]));
     return stats;
@@ -2766,7 +2770,7 @@ export function statsInLayout(specs: readonly ModuleSpec[], i: number, bay?: Bay
 
 /**
  * The depth of the deepest module this one is welded to, or zero where nothing
- * reads it. `welds` and `thickness` are every module's `weldBox` and
+ * reads it. `welds` and `thickness` are every module's `depthBox` and
  * `moduleThickness`, for a caller that asks this of every module.
  *
  * What a neighbour offers is the depth it has of its *own* — `moduleThickness`
@@ -2777,13 +2781,13 @@ export function statsInLayout(specs: readonly ModuleSpec[], i: number, bay?: Bay
  */
 function touchingDepth(specs: readonly ModuleSpec[], i: number, welds?: readonly ModuleSpec[], thickness?: readonly number[]): number {
     if (!inheritsDepth(specs[i]!.kind)) return 0;
-    const weld = welds?.[i] ?? weldBox(specs[i]!);
+    const weld = welds?.[i] ?? depthBox(specs[i]!);
     let deepest = 0;
     for (let j = 0; j < specs.length; j++) {
         if (j === i) continue;
         const offered = thickness?.[j] ?? moduleThickness(specs[j]!);
         if (offered <= deepest) continue;
-        if (weldedWidth(weld, welds?.[j] ?? weldBox(specs[j]!)) > 0) deepest = offered;
+        if (weldedWidth(weld, welds?.[j] ?? depthBox(specs[j]!)) > 0) deepest = offered;
     }
     return deepest;
 }

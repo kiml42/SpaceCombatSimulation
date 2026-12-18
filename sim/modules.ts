@@ -3327,8 +3327,9 @@ export const SLIPWAY_FACE_GAP = 0.05;
  * the cheapest spar in the game; a bell is sheet metal in the exhaust, and
  * anything hung from it sits in the flame. A slipway's building face is left
  * out too, by a sliver (`SLIPWAY_FACE_GAP`): what it builds comes out of it,
- * so nothing may be welded across it. A fighter bay's door is left out the same
- * way, since its fighters fly in and out through it. Both the layout rule and the
+ * so nothing may be welded across it. A fighter bay's door welds, since its
+ * fighters fly over what is welded to it, but lends none of its depth
+ * (`depthBox`). Both the layout rule and the
  * connectivity graph ask `contactWidth`, and `contactWidth` asks this, so the
  * two cannot disagree about what is attached to what.
  *
@@ -3336,14 +3337,27 @@ export const SLIPWAY_FACE_GAP = 0.05;
  * it, and it stops shells like any other matter. What it does not do is hold
  * the ship together.
  */
+/** `spec` short of its face, by a sliver (`SLIPWAY_FACE_GAP`): a slipway's building face, a bay's door. */
+function withoutFace(spec: ModuleSpec): ModuleSpec {
+    const angle = spec.angle ?? 0;
+    const gap = min(SLIPWAY_FACE_GAP, spec.length * 0.5);
+    return { ...spec, length: spec.length - gap, x: spec.x - cos(angle) * gap * 0.5, y: spec.y - sin(angle) * gap * 0.5 };
+}
+
+/**
+ * What of a module lends its depth to what is welded to it (`inheritsDepth`):
+ * its `weldBox`, but a fighter bay's door lends none, so a thin plate welded
+ * across the front of it stays thin, and its fighters fly over it.
+ */
+export function depthBox(spec: ModuleSpec): ModuleSpec {
+    const weld = weldBox(spec);
+    return weld.kind === "fighterBay" ? withoutFace(weld) : weld;
+}
+
 export function weldBox(spec: ModuleSpec): ModuleSpec {
     spec = bodySpec(spec);
     if (spec.kind === "engine") return engineMachinery(spec);
-    if (spec.kind === "slipway" || spec.kind === "fighterBay") {
-        const angle = spec.angle ?? 0;
-        const gap = min(SLIPWAY_FACE_GAP, spec.length * 0.5);
-        return { ...spec, length: spec.length - gap, x: spec.x - cos(angle) * gap * 0.5, y: spec.y - sin(angle) * gap * 0.5 };
-    }
+    if (spec.kind === "slipway") return withoutFace(spec);
     if (!isHullMount(spec.kind)) return spec;
     const { blockLength, reach } = hullMountGeometry(spec);
     const angle = spec.angle ?? 0;

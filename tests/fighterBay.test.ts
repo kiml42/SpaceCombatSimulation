@@ -5,6 +5,8 @@ import {
     bayInside,
     bayNoseOut,
     bayHolds,
+    bayDoorway,
+    bayDoorLeaves,
     bayLayout,
     baySlotsFor,
     CATAPULT_PRESSURE,
@@ -26,6 +28,7 @@ import {
     parseBlueprint,
     serialiseBlueprint,
     weldBox,
+    depthBox,
     type Blueprint,
     type ModuleSpec,
 } from "../sim/index.js";
@@ -62,9 +65,10 @@ describe("a fighter bay", () => {
         expect(problems.some((p) => p.includes("more than a deck"))).toBe(true);
     });
 
-    it("leaves its door out of what welds", () => {
+    it("welds across its door, but lends what is welded there none of its depth", () => {
         const spec: ModuleSpec = { kind: "fighterBay", x: 0, y: 0, angle: 0, length: 20, width: 8 };
-        const box = weldBox(spec);
+        expect(weldBox(spec).length).toBeCloseTo(20, 9);
+        const box = depthBox(spec);
         expect(box.x + box.length / 2).toBeLessThan(10);
         expect(box.x - box.length / 2).toBeCloseTo(-10, 9);
     });
@@ -188,9 +192,20 @@ describe("a fighter bay", () => {
         expect(baySlotsFor({ minX: -20, maxX: 20, minY: -1, maxY: 1 }, layout, spec)).toBe(0);
     });
 
-    it("is a problem with anything in its doorway", () => {
-        const blocked = carrier({}, [{ kind: "structure", x: 23, y: 0, length: 2, width: 2 }]);
+    it("is a problem with anything standing up into the weapons layer in its doorway", () => {
+        const blocked = carrier({}, [{ kind: "structure", x: 24, y: 0, length: 4, width: 4, thick: true }]);
         expect(blueprintProblems(blocked).some((p) => p.includes("doorway"))).toBe(true);
+    });
+
+    it("lets a thin module lie in its doorway, which its fighters fly over", () => {
+        const plated = carrier({}, [{ kind: "structure", x: 23, y: 0, length: 2, width: 8 }]);
+        expect(blueprintProblems(plated)).toEqual([]);
+    });
+
+    it("keeps its doorway clear as far out as its leaves stand open, past a short fighter", () => {
+        const spec: ModuleSpec = { kind: "fighterBay", x: 0, y: 0, angle: 0, length: 20, width: 20 };
+        const tiny = compileBlueprint({ name: "Tiny", fighter: true, modules: [{ kind: "core", x: 0, y: 0, length: 1, width: 1 }] });
+        expect(bayDoorway(spec, tiny).length).toBeCloseTo(bayDoorLeaves(spec, 1, new Float64Array(17))[16]!, 9);
     });
 
     it("is no part a fighter may carry", () => {
