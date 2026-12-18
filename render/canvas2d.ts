@@ -3017,11 +3017,15 @@ const BAY_TRACK = 0.05;
 /** The catapult's pulse and the field's pull: blue-white, as charge is. */
 const BAY_PULSE = "#9fe8ff";
 const BAY_PULSE_CORE = "#f2fcff";
-/** How wide a hangar's pulse glows round its track, in the track's widths, and how bright. */
-const BAY_PULSE_HALO = 3;
-const BAY_PULSE_HALO_ALPHA = 0.35;
-/** How many steps a pulse brightens in towards the way it pushes. */
-const BAY_PULSE_STEPS = 4;
+/** A hangar's pulse, soft at its ends and edges: how many steps it is drawn in along its length, and its layers out from the track, each as wide in the track's widths and as bright. */
+const BAY_PULSE_STEPS = 12;
+const BAY_PULSE_LAYERS = [
+    { width: 4, alpha: 0.12 },
+    { width: 2.2, alpha: 0.3 },
+    { width: 1, alpha: 0.85 },
+];
+/** How much brighter a pulse is towards the end it moves to than the end it leaves. */
+const BAY_PULSE_LEAD = 0.6;
 
 /**
  * A hangar's launch track, down the middle of its catapult's runway from
@@ -3053,21 +3057,27 @@ function drawBayTrack(ctx: CanvasRenderingContext2D, ship: ShipView, i: number, 
     const pulses = ship.bayPulse ?? [];
     for (let k = 0; k + 4 < pulses.length; k += 5) {
         if (pulses[k] !== i) continue;
-        const back = max(from, pulses[k + 1]!);
-        const front = min(to, pulses[k + 2]!);
+        const back = pulses[k + 1]!;
+        const front = pulses[k + 2]!;
         const way = pulses[k + 3]!;
         const strength = max(0, min(1, pulses[k + 4]!));
-        if (!(front > back) || !(strength > 0)) continue;
-        ctx.globalAlpha = BAY_PULSE_HALO_ALPHA * strength;
-        ctx.fillStyle = BAY_PULSE;
-        ctx.fillRect(back, (-thick * BAY_PULSE_HALO) / 2, front - back, thick * BAY_PULSE_HALO);
-        ctx.fillStyle = BAY_PULSE_CORE;
+        if (!(front > back) || !(strength > 0) || !(min(to, front) > max(from, back))) continue;
+        // Over the whole craft, whatever of it is on the track: rising from nothing at either end, and brighter
+        // towards the end it moves to.
         const step = (front - back) / BAY_PULSE_STEPS;
-        for (let s = 0; s < BAY_PULSE_STEPS; s++) {
-            // Brightest at the end it is moving towards: the front pushed out, the back pulled in.
-            const towards = way >= 0 ? s : BAY_PULSE_STEPS - 1 - s;
-            ctx.globalAlpha = strength * (0.4 + (0.6 * (towards + 1)) / BAY_PULSE_STEPS);
-            ctx.fillRect(back + s * step, -thick / 2, step, thick);
+        for (let n = 0; n < BAY_PULSE_STEPS; n++) {
+            const at = back + n * step;
+            const x0 = max(from, at);
+            const x1 = min(to, at + step);
+            if (!(x1 > x0)) continue;
+            const u = (n + 0.5) / BAY_PULSE_STEPS;
+            const towards = way >= 0 ? u : 1 - u;
+            const shape = sin(PI * u) * (1 - BAY_PULSE_LEAD + BAY_PULSE_LEAD * towards);
+            for (const layer of BAY_PULSE_LAYERS) {
+                ctx.globalAlpha = strength * shape * layer.alpha;
+                ctx.fillStyle = layer.width > 1 ? BAY_PULSE : BAY_PULSE_CORE;
+                ctx.fillRect(x0, (-thick * layer.width) / 2, x1 - x0, thick * layer.width);
+            }
         }
     }
     ctx.restore();

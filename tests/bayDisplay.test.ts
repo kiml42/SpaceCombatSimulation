@@ -74,7 +74,7 @@ describe("a hangar's view", () => {
         expect(later).toBeGreaterThan(first);
     });
 
-    it("pulses along its track the length of a craft it throws out, then fills its track again for the next", () => {
+    it("pulses along its track the length of a craft it throws out, empties it until that is clear, then fills it again for the next", () => {
         const run = scene(2, 0);
         let pulse: number[] | null = null;
         for (let s = 0; s < 30 * 60 && pulse === null; s++) {
@@ -90,18 +90,24 @@ describe("a hangar's view", () => {
         // As long as the Dinky, nose to the door.
         const long = run.ships.designs[run.c]!.bays![0]!.layout.long;
         expect(front! - back!).toBeCloseTo(long, 1);
-        // Its next one waits out the hangar's handling, its track filling as it does.
-        let low = Infinity;
-        let filled = false;
-        for (let s = 0; s < 120 * 60 && !filled; s++) {
+        // Empty while that one is carried out; then filling as the wait for the next runs, until it too goes.
+        let most = 0;
+        let second = false;
+        let carrying = true;
+        for (let s = 0; s < 120 * 60 && !second; s++) {
             run.step();
             const v = view(run);
-            if (!craftOf(v).some(([state]) => state === BAY_CRAFT_READY)) continue;
+            const moving = (v.bayPulse ?? []).length > 0;
             const load = v.bayLoad![BAY]!;
-            low = Math.min(low, load);
-            filled = load >= 1 && low < 1;
+            if (carrying) {
+                if (moving) expect(load).toBe(0);
+                else carrying = false;
+                continue;
+            }
+            if (moving) second = true;
+            else most = Math.max(most, load);
         }
-        expect(low).toBeLessThan(1);
-        expect(filled).toBe(true);
+        expect(most).toBeGreaterThan(0.9);
+        expect(second).toBe(true);
     });
 });

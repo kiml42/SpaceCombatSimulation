@@ -153,15 +153,18 @@ function pushed(f: HangarFigures, at: HangarState): number {
     return at.out && at.along - f.long / 2 < f.door ? 1 : 0;
 }
 
-/** A launch track at `t`: full until the launch at `launched`, then filling again until `end`. */
-function refill(t: number, launched: number, end: number): number {
-    return t < launched ? 1 : end > launched ? (t - launched) / (end - launched) : 1;
+/** A launch track at `t`: full until the catapult starts at `start`, empty until its craft is through the door at `through`, then filling again until `end`. */
+function refill(t: number, start: number, through: number, end: number): number {
+    if (t < start) return 1;
+    if (t < through) return 0;
+    return end > through ? (t - through) / (end - through) : 1;
 }
 
 /** Open, thrown out, and gone, while the door shuts behind it. Its `end` is the round's length. */
 function oneWay(f: HangarFigures, t: number, out: HangarState): HangarState & { end: number } {
     const launched = f.doorTime + f.throwTime;
     const cleared = launched + (f.clear - f.door) / f.speed;
+    const through = launched + f.long / 2 / f.speed;
     const gone = launched + (f.gone - f.door) / f.speed;
     const end = max(cleared + f.doorTime, gone) + PAUSE;
     out.open = t < f.doorTime ? swing(t, 0, f.doorTime, true) : t < cleared ? 1 : swing(t, cleared, f.doorTime, false);
@@ -169,7 +172,7 @@ function oneWay(f: HangarFigures, t: number, out: HangarState): HangarState & { 
     out.along = t < f.doorTime ? f.start : throwing !== null ? throwing : t < gone ? f.door + f.speed * (t - launched) : f.start;
     out.out = t >= f.doorTime && t < gone;
     // Its track full until it goes, then filling again for the next through the rest of the round; pushed until it is gone.
-    out.load = refill(t, launched, end);
+    out.load = refill(t, f.doorTime, through, end);
     out.moving = pushed(f, out);
     return { ...out, end };
 }
@@ -182,6 +185,7 @@ function returning(f: HangarFigures, t: number, out: HangarState): HangarState &
     const slowing = (2 * reach) / f.speed;
     const stopped = launched + slowing;
     const cleared = launched + slowing * (1 - sqrt(max(0, 1 - (f.clear - f.door) / reach)));
+    const through = launched + slowing * (1 - sqrt(max(0, 1 - f.long / 2 / reach)));
     const reopened = max(cleared + f.doorTime, stopped) + PAUSE;
     const inside = reopened + f.doorTime;
     // In from rest to rest, never faster than a pilot flies in: a smooth step peaks at half again its mean.
@@ -209,7 +213,7 @@ function returning(f: HangarFigures, t: number, out: HangarState): HangarState &
         out.along = f.standoff + (f.start - f.standoff) * p * p * (3 - 2 * p);
     } else out.along = f.start;
     out.out = t >= f.doorTime && t < home;
-    out.load = refill(t, launched, end);
+    out.load = refill(t, f.doorTime, through, end);
     // Pushed out until it stops, and pulled back in by the field.
     out.moving =
         t >= f.doorTime && t < stopped ? pushed(f, out) : t >= inside && t < home && out.along - f.long / 2 < f.door + f.reach ? -1 : 0;

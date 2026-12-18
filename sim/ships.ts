@@ -934,7 +934,7 @@ export class Ships {
     readonly parkedShips: number[] = [];
     /** Each ship's fighters stowed in its fighter bays (`shipBay`), or null for none yet. */
     readonly stowed: (Stowed[] | null)[] = [];
-    /** The step from which each of a carrier's fighter bays, by launch index, may launch again: its catapult charged and its next fighter on it. */
+    /** The step from which each of a carrier's fighter bays, by launch index, may launch again: its last clear of the door, its catapult charged and its next fighter on it. Never while one is still being carried out. */
     readonly bayReadyAt: (number[] | null)[] = [];
     /** The step each of a carrier's fighter bays last launched, by launch index: what its wait to `bayReadyAt` runs from. */
     readonly bayWaitFrom: (number[] | null)[] = [];
@@ -953,6 +953,9 @@ export class Ships {
     readonly bayOriginBay: number[] = [];
     /** The bay of its carrier (`home`) carrying a ship out through its door, or -1 once it is clear of it. */
     readonly leavingBay: number[] = [];
+    /** The launch index of the bay carrying a ship out (`leavingBay`), and how long, s, its next launch waits once this one is clear. */
+    readonly leavingIndex: number[] = [];
+    readonly leavingWait: number[] = [];
     /** How fast its bay's catapult launches a ship it is carrying out (`leavingBay`), relative to the bay, m/s. */
     readonly leavingSpeed: number[] = [];
     /** The bay of its carrier a ship was let out through, until it has drifted clear (`clearing`), else -1: whose door stays open for it. */
@@ -1876,6 +1879,8 @@ export class Ships {
         this.bayOrigin.push(-1);
         this.bayOriginBay.push(-1);
         this.leavingBay.push(-1);
+        this.leavingIndex.push(-1);
+        this.leavingWait.push(0);
         this.leavingSpeed.push(0);
         this.leftThrough.push(-1);
         this.leavingPush.push(0);

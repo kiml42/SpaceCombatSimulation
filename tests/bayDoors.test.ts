@@ -11,15 +11,15 @@ import { ANY_RANGE, QUARRY } from "./fixtures/quarry.js";
 const BAY = 1;
 const SPEC: ModuleSpec = { kind: "fighterBay", x: 0, y: 0, angle: 0, length: 14, width: 8 };
 
-/** A core and a bay facing forward on its bow, setting out with one Dinky that sorties for anything. */
-function carrier() {
+/** A core and a bay facing forward on its bow, setting out with `docked` Dinkies that sortie for anything. */
+function carrier(docked = 1) {
     const doctrine = compileBlueprint(DINKY).doctrine;
     const dinky = { ...DINKY, doctrine: { ...doctrine, approach: { ...doctrine.approach, sortieRange: ANY_RANGE } } };
     return compileBlueprint({
         name: "Carrier",
         modules: [
             { kind: "core", x: 0, y: 0, length: 6, width: 6 },
-            { kind: "fighterBay", x: 10, y: 0, angle: 0, length: 14, width: 6, craft: DINKY.name, docked: 1 },
+            { kind: "fighterBay", x: 10, y: 0, angle: 0, length: 14, width: 6, craft: DINKY.name, docked },
         ],
         hangar: { [DINKY.name]: dinky },
     });
@@ -68,6 +68,35 @@ describe("a fighter bay's door", () => {
         const wide = { ...SPEC, width: 16, length: 28 };
         expect(bayDoorTime(wide)).toBeGreaterThan(bayDoorTime(SPEC));
         expect(bayDoorTime(wide) / bayDoorTime(SPEC)).toBeLessThan(2);
+    });
+
+    it("stays open between launches while the next is ready to go, and shuts once none is", () => {
+        const run = makeBattle({ seed: 5 }, (ships, world) => {
+            const c = ships.spawn(world, { design: carrier(2), x: 0, y: 0 });
+            ships.spawn(world, { design: QUARRY, x: 0, y: 5000, team: 1 });
+            return { c };
+        });
+        const { ships } = run;
+        const out = (): number => {
+            let n = 0;
+            for (let f = run.c + 1; f < ships.alive.length; f++) if (ships.alive[f] === 1 && ships.home[f] === run.c) n++;
+            return n;
+        };
+        for (let s = 0; s < 60 * 60 && out() === 0; s++) run.step();
+        expect(out()).toBe(1);
+        // From the first out to the second, wide open throughout.
+        for (let s = 0; s < 120 * 60 && out() < 2; s++) {
+            expect(doorOpen(ships, run.c, BAY)).toBe(1);
+            run.step();
+        }
+        expect(out()).toBe(2);
+        // Nothing left to go, so it shuts once the second is clear.
+        let shut = false;
+        for (let s = 0; s < 60 * 60 && !shut; s++) {
+            run.step();
+            shut = doorOpen(ships, run.c, BAY) === 0;
+        }
+        expect(shut).toBe(true);
     });
 
     it("opens before a fighter is let out, which leaves only once it is open, and shuts after it", () => {
