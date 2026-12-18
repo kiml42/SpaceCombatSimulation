@@ -121,7 +121,10 @@ inside any one file is not contiguous.
   with the rest of their values typed into a panel beside the module's own mass,
   capacity, armour and gun — its kind among them, swapped for another in the same space and facing the same
   way, so a gun made an engine has its bell where the barrel was — and a selected engine burns and a selected gun fires at the
-  rate its own figures claim; a module can be duplicated into a shared part placed
+  rate its own figures claim, and a selected hangar opens its door and throws its craft out at its catapult's speed, shutting
+  the door behind it, then, for a craft that would come back aboard, opens it again and takes it back in (the wait between
+  launches cut short); unselected, a hangar's craft lies ghosted in front of its door, and its berth lights show how many it
+  holds and sets out with, as in a battle; a module can be duplicated into a shared part placed
   twice, and a part taken out of its assembly, leaving a separate copy beside every copy of it, or one copy of an assembly dissolved into
   the modules and assemblies it is made of while the others stay linked, with position, dragging
   and deletion belonging to the copy and everything else to all of them; several modules or assemblies can be

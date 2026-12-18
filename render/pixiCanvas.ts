@@ -182,6 +182,15 @@ export class PixiCanvas {
     get globalAlpha(): number {
         return this.state.globalAlpha;
     }
+    /**
+     * What everything drawn is faded by, over its `globalAlpha`, which goes on
+     * reading and setting its own: a ship ghosted whole (`ShipView.ghost`).
+     */
+    opacity = 1;
+    /** The alpha a draw is made at. */
+    private get alpha(): number {
+        return this.state.globalAlpha * this.opacity;
+    }
     set globalAlpha(alpha: number) {
         if (alpha >= 0 && alpha <= 1) this.state.globalAlpha = alpha;
     }
@@ -480,7 +489,7 @@ export class PixiCanvas {
         const m = this.state.m;
         const g = this.draw();
         g.setTransform(m.a, m.b, m.c, m.d, m.e, m.f);
-        g.setFillStyle({ alpha: this.state.globalAlpha });
+        g.setFillStyle({ alpha: this.alpha });
         g.texture(texture, 0xffffff, dx, dy, dw, dh);
         g.resetTransform();
     }
@@ -499,7 +508,7 @@ export class PixiCanvas {
             this.particlePool.push(batch);
         }
         this.particlesUsed++;
-        batch.start(this.textureOf(image), this.state.m, additive, this.state.globalAlpha);
+        batch.start(this.textureOf(image), this.state.m, additive, this.alpha);
         // The deck is the battle's own, placed for its camera: a close-up's or a strip's box draws over the
         // battle with a camera of its own, so what it draws stays in its turn there, cut to the box.
         const deck = onDeck && this.state.masks === 0 ? this.deck : null;
@@ -529,7 +538,7 @@ export class PixiCanvas {
         label.text = text;
         label.style.fontFamily = fontFamily(this.state.font);
         label.tint = rgb;
-        label.alpha = alpha * this.state.globalAlpha;
+        label.alpha = alpha * this.alpha;
         label.anchor.set(anchorX(this.state.textAlign), anchorY(this.state.textBaseline));
         const m = this.state.m;
         const size = fontSize(this.state.font) / GLYPH_PX;
@@ -585,7 +594,7 @@ export class PixiCanvas {
         // In quarter steps of scale, so line widths floored on screen and arcs cut by their size stay near enough.
         const scale = 2 ** (Math.round(Math.log2(Math.sqrt(Math.abs(det))) * KEEP_STEPS) / KEEP_STEPS);
         const flip = det < 0 ? -1 : 1;
-        const at = `${key}@${scale}${flip < 0 ? "-" : ""}@${st.globalAlpha}`;
+        const at = `${key}@${scale}${flip < 0 ? "-" : ""}@${this.alpha}`;
         let context = this.kept.get(at);
         if (context === undefined) {
             context = this.record(draw, scale, flip);
@@ -660,7 +669,7 @@ export class PixiCanvas {
     private fillPath(path: SubPath[], style: string | Pattern): void {
         if (style instanceof Pattern) return this.fillPattern(path, style);
         const [rgb, alpha] = parseColour(style);
-        const a = alpha * this.state.globalAlpha;
+        const a = alpha * this.alpha;
         if (a <= 0) return;
         for (const sub of path) {
             if (sub.points.length < 6) continue;
@@ -672,7 +681,7 @@ export class PixiCanvas {
 
     /** The tile's pixels to the canvas's: the pattern's own transform, then the one it is filled under. */
     private fillPattern(path: SubPath[], pattern: Pattern): void {
-        const a = this.state.globalAlpha;
+        const a = this.alpha;
         if (a <= 0) return;
         const texture = this.textureOf(pattern.image);
         const s = this.state.m;
@@ -707,7 +716,7 @@ export class PixiCanvas {
         if (typeof style !== "string") return;
         const [rgb, alpha] = parseColour(style);
         let width = this.state.lineWidth * this.scaleOf();
-        let a = alpha * this.state.globalAlpha;
+        let a = alpha * this.alpha;
         // Thinner than a pixel, as a canvas shows it: a pixel wide and fainter.
         if (width < 1) {
             a *= width;
