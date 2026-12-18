@@ -17,6 +17,7 @@ import { withLivery } from "../editor/livery.js";
 import { moduleFills, type Fill } from "../render/moduleFills.js";
 import { patternColour, patternTransform, TILE, tileKey } from "../render/livery.js";
 import { fleetBattle } from "../scenarios/fleetBattle.js";
+import { FLEETS, LINE_OF_BATTLE } from "../scenarios/fleets.js";
 import {
     colourDistance,
     colourName,
@@ -207,6 +208,47 @@ describe("a side's colours from its livery", () => {
     it("keeps the stock sides further apart than too alike", () => {
         for (const a of STOCK)
             for (const b of STOCK) if (a !== b) expect(colourDistance(a.ship.hull, b.ship.hull)).toBeGreaterThan(TOO_ALIKE);
+    });
+});
+
+describe("a side's name from its colour", () => {
+    it("is the stock sides' own", () => {
+        expect(STOCK.map((side) => colourName(side.ship.hull))).toEqual(STOCK.map((side) => side.name));
+    });
+
+    it("is Blue for the Line of Battle, whose deep blue CIELAB put nearer purple", () => {
+        expect(teamName(0, sidesOf([LINE_OF_BATTLE.livery]))).toBe("Blue");
+        expect(colourName(LINE_OF_BATTLE.livery!.base)).toBe("Blue");
+    });
+
+    it("is what each stock fleet looks like", () => {
+        const names = Object.fromEntries(
+            Object.entries(FLEETS)
+                .filter(([, fleet]) => fleet.livery !== undefined)
+                .map(([key, fleet]) => [key, teamName(0, sidesOf([fleet.livery]))]),
+        );
+        expect(names).toEqual({ "Line of Battle": "Blue", "Imperial Fleet": "Blue", "Rebel Fleet": "Red" });
+    });
+
+    it.each([
+        ["#0000ff", "Blue"],
+        ["#2040c0", "Blue"],
+        ["#1f2f6b", "Navy"],
+        ["#7a4ac8", "Purple"],
+        ["#d65bd6", "Magenta"],
+        ["#e68a3a", "Orange"],
+        ["#7a4a2a", "Brown"],
+        ["#e6d24a", "Yellow"],
+        ["#4fd0e0", "Cyan"],
+        ["#2a8a85", "Teal"],
+        ["#f0a0c0", "Pink"],
+        ["#6b1f2a", "Maroon"],
+        ["#8a8a8a", "Grey"],
+        ["#9d948e", "Grey"],
+        ["#f2f2f2", "White"],
+        ["#1a1a1a", "Black"],
+    ])("calls %s %s", (hex, name) => {
+        expect(colourName(hex)).toBe(name);
     });
 });
 

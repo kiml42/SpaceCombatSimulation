@@ -213,6 +213,12 @@ export interface SideTally {
     team: number;
     /** Ships still under control: a core that works. Pieces that come off are not counted. */
     ships: number;
+    /**
+     * Every ship it has had: those still under control, those lost, and those
+     * launched, built or added since, so never fewer than `ships`. A ship
+     * still going up, or a piece come off one, is not one yet.
+     */
+    had: number;
     /** Their mass, kg: a hull several of them fly together counted once. */
     mass: number;
     /** Of those, the ones with a gun or a weapon engine still working. */
@@ -245,20 +251,23 @@ export function customBattle(setup: BattleSetup): CustomBattle {
 
 /**
  * Each side as it stands now: the ships still under command and their mass,
- * counted with full tanks.
+ * counted with full tanks, and every ship it has had.
  * A hulk is a hull with its cores out, as doctrine has it, so a ship that has
  * lost only its guns still counts.
  */
 export function tally(battle: Battle, sides: number): SideTally[] {
     const out: SideTally[] = [];
-    for (let team = 0; team < sides; team++) out.push({ team, ships: 0, mass: 0, armed: 0, mobile: 0 });
+    for (let team = 0; team < sides; team++) out.push({ team, ships: 0, had: 0, mass: 0, armed: 0, mobile: 0 });
     const { ships, world } = battle;
     // Ships welded together fly one body; each would otherwise count all of it.
     const counted = out.map(() => new Set<number>());
     for (let i = 0; i < ships.highWater; i++) {
-        if (!ships.isAlive(i) || !ships.hasControl(i)) continue;
         const team = ships.teamOf(i);
         if (team === NEUTRAL_TEAM || out[team] === undefined) continue;
+        // A ship's slot is never reused, so one lost is still here to be counted.
+        const controlled = ships.hasControl(i);
+        if (controlled || !(ships.isDerelict(i) || ships.isUnfinished(i) || ships.isPrinting(i))) out[team]!.had++;
+        if (!controlled) continue;
         const body = world.bodies.indexOf(ships.body(i));
         out[team]!.ships++;
         if (ships.canShoot(i)) out[team]!.armed++;
