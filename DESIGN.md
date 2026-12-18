@@ -1454,7 +1454,11 @@ inside any one file is not contiguous.
   while one is being carried out, and while a fighter making for the bay is within three standoffs of the
   door; a fighter waits out in front until it is wide open. Shut otherwise, and shut on a bay broken away or a
   carrier gone. In front of an open door, fighters keep clear of the carrier from past the leaves' ends, and
-  between them only of the leaves. The view draws the leaves as they stand. The editor draws the door as a gap in its walls with an arrow out through it, and sets the
+  between them only of the leaves. The view draws the leaves as they stand. **Behind an open door a bay has a holding field**, as a pad
+  has (`padField`), over its inside and out of its door as far as `BAY_FIELD_REACH` of its catapult's runway: it
+  takes hold of a fighter coming in to land, which hands itself over and cuts its engines, and draws it to
+  where it is stowed, squared up to lie the way it fits, pushing as hard as the catapult does (the catapult is
+  what moves fighters in a bay), fading to nothing at the end of its reach, for charge as a pad's field costs. The editor draws the door as a gap in its walls with an arrow out through it, and sets the
   fighter, how many set out, how many it keeps, its slots and its catapult, and shows how many slots fit, how
   fast it launches and its workshop's share. Evolution adds one as a pad (0.5), nudges the counts and the
   catapult, and in a fleet points it at a fighter as it does a pad.
