@@ -1451,7 +1451,7 @@ inside any one file is not contiguous.
   off its line; open, only the leaves are met, and the hull's bounding circle takes them in. A door opens or
   shuts in `BAY_DOOR_TIME` by the square root of its width in metres (a wider one has bigger motors), drawing
   nothing. It opens only for the bay's own traffic: once a fighter is ready to launch, which waits for it,
-  while one is being carried out, and while a fighter making for the bay is within three standoffs of the
+  until one let out has drifted clear, and while a fighter making for the bay is within three standoffs of the
   door; a fighter waits out in front until it is wide open. Shut otherwise, and shut on a bay broken away or a
   carrier gone. In front of an open door, fighters keep clear of the carrier from past the leaves' ends, and
   between them only of the leaves. The view draws the leaves as they stand. The editor draws the door as a gap in its walls with an arrow out through it, and sets the

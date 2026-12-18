@@ -701,8 +701,8 @@ export function doorOpen(ships: Ships, c: number, m: number): number {
  * Open or close every fighter bay door a step's worth (`bayDoorTime`): open
  * while a fighter is coming or going through it, a bay letting one out having
  * asked already (`launch`), and shut otherwise. A fighter of the carrier's
- * making for a bay asks once it is near, and one being carried out keeps it
- * open until it is past.
+ * making for a bay asks once it is near, and one let out keeps it open until
+ * it has drifted clear, or the leaves would swing shut on it.
  */
 function swingDoors(ships: Ships, world: World): void {
     const bodies = world.bodies;
@@ -710,8 +710,17 @@ function swingDoors(ships: Ships, world: World): void {
     for (let f = 0; f < ships.alive.length; f++) {
         if (ships.alive[f] !== 1) continue;
         if (ships.leavingBay[f]! >= 0 && ships.home[f]! >= 0) {
+            ships.leftThrough[f] = ships.leavingBay[f]!;
             callDoor(ships, ships.home[f]!, ships.leavingBay[f]!, tick);
             continue;
+        }
+        // Still drifting clear of its carrier, so the leaves would swing shut on it.
+        if (ships.leftThrough[f]! >= 0) {
+            if (ships.clearing[f] === ships.home[f] && ships.home[f]! >= 0) {
+                callDoor(ships, ships.home[f]!, ships.leftThrough[f]!, tick);
+                continue;
+            }
+            ships.leftThrough[f] = -1;
         }
         const t = ships.salvaging[f]!;
         const bay = ships.landingPad[f]!;
