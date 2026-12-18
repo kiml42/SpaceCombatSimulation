@@ -7,7 +7,6 @@ import {
     blueprintProblem,
     compileDraft,
     CORE_COMPUTING_SHARE,
-    TRAVERSE_GEAR_FRACTION,
     CORE_SHARE_DEFAULTS,
     CORE_SHARE_KEYS,
     type CoreShareKey,
@@ -74,8 +73,6 @@ const GROUPS: readonly { title: string; kinds: readonly { kind: ShipModuleKind; 
     {
         title: "Weapons",
         kinds: [
-            { kind: "turret" },
-            { kind: "beamTurret" },
             { kind: "hullGun" },
             {
                 kind: "railGun",
@@ -96,7 +93,6 @@ const GROUPS: readonly { title: string; kinds: readonly { kind: ShipModuleKind; 
         title: "Docking",
         kinds: [
             { kind: "claw", title: "Jaws and a pump on the bow, to drink from wrecks and disarmed enemies" },
-            { kind: "pad", title: "A deck a friendly fighter lands on, to be filled from this ship's tanks" },
             {
                 kind: "fighterBay",
                 title: "A hangar in the hull that fighters fly into through the door on its face, to be stowed, mended, built and filled",
@@ -129,8 +125,6 @@ export const DEFAULTS: Record<ShipModuleKind, Omit<ModuleSpec, "x" | "y">> = {
     // Facing aft along its bell, so it pushes the ship forward.
     engine: { kind: "engine", angle: math.PI, length: 1.5, width: 3 },
     // Every weapon starts the same size, so none arrives bigger than another.
-    turret: { kind: "turret", angle: 0, length: 4, width: 3, barrels: 1 },
-    beamTurret: { kind: "beamTurret", angle: 0, length: 4, width: 3, barrels: 1 },
     hullGun: { kind: "hullGun", angle: 0, length: 4, width: 3, barrels: 1 },
     railGun: { kind: "railGun", angle: 0, length: 4, width: 3, barrels: 1, barrelCalibres: 10 },
     hullBeam: { kind: "hullBeam", angle: 0, length: 4, width: 3, barrels: 1 },
@@ -138,8 +132,6 @@ export const DEFAULTS: Record<ShipModuleKind, Omit<ModuleSpec, "x" | "y">> = {
     claw: { kind: "claw", angle: 0, length: 2, width: 2 },
     // A torpedo's nose, throwing its fragments ahead of it.
     warhead: { kind: "warhead", angle: 0, length: 1, width: 0.4 },
-    // Room for a fighter to sit on, wholly inside it.
-    pad: { kind: "pad", length: 12, width: 10 },
     // Facing out of the hull it is bolted to, its face the side that mates.
     port: { kind: "port", angle: 0, length: 1, width: 2 },
     // Facing out of the hull, the ship it builds coming out of its face.
@@ -156,7 +148,6 @@ export type ModuleNumberField =
     | "barrelCalibres"
     | "bore"
     | "traverse"
-    | "turning"
     | "fuse"
     | "fragments"
     | "burstSpeed"
@@ -183,9 +174,8 @@ export function moduleField(spec: ModuleSpec, key: ModuleNumberField): number {
     if (key === "barrelCalibres") return barrelCalibres(spec);
     if (key === "bore") return spec.bore ?? 1;
     // What the mount would do if the layout said nothing, so the box shows the
-    // arc it actually has rather than a blank: all round for a turret, none for a hull mount.
+    // arc it actually has rather than a blank: none.
     if (key === "traverse") return Math.round(radiansToDegrees(mountTraverse(spec)) * 10) / 10;
-    if (key === "turning") return tidy((spec.turning ?? TRAVERSE_GEAR_FRACTION) * 100);
     if (key === "fuse") return spec.fuse ?? DEFAULT_FUSE;
     if (key === "fragments") return spec.fragments ?? (spec.kind === "warhead" ? DEFAULT_WARHEAD_FRAGMENTS : DEFAULT_FRAGMENTS);
     // What it throws at, which a slug or a crowd of fragments may override.
@@ -236,7 +226,7 @@ export function isModuleSpec(placement: Placement): placement is ModuleSpec {
     return !("use" in placement);
 }
 
-/** Compiled designs by their layout, so a pad's or slipway's list does not recompile the library on every render. */
+/** Compiled designs by their layout, so a bay's or slipway's list does not recompile the library on every render. */
 const craftCache = new Map<string, ShipDesign | null>();
 function compiledCraft(blueprint: Blueprint): ShipDesign | null {
     const key = JSON.stringify(blueprint);
@@ -247,7 +237,7 @@ function compiledCraft(blueprint: Blueprint): ShipDesign | null {
     return design;
 }
 
-/** What a module of `kind` could build of `blueprint`: a fighter for a pad or fighter bay, any other ship for a slipway. */
+/** What a module of `kind` could build of `blueprint`: a fighter for a fighter bay, any other ship for a slipway. */
 export function asCraft(blueprint: Blueprint, kind: ModuleKind): ShipDesign | null {
     const fighter = carriesFighters(kind);
     if ((blueprint.fighter === true) !== fighter) return null;
@@ -255,7 +245,7 @@ export function asCraft(blueprint: Blueprint, kind: ModuleKind): ShipDesign | nu
     return design !== null && design.fighter === fighter ? design : null;
 }
 
-/** Everything a pad or slipway of `kind` could build: the ship itself, the fleet's, the library's, and any the hangar carries that none of those has. */
+/** Everything a fighter bay or slipway of `kind` could build: the ship itself, the fleet's, the library's, and any the hangar carries that none of those has. */
 export function craftChoices(
     blueprint: Blueprint,
     kind: ModuleKind,
@@ -264,7 +254,7 @@ export function craftChoices(
 ): Map<string, Blueprint> {
     const choices = new Map<string, Blueprint>();
     if (asCraft(blueprint, kind) !== null) choices.set(blueprint.name, blueprint);
-    // In a fleet, its own designs next: what a pad names there is the fleet's.
+    // In a fleet, its own designs next: what a bay names there is the fleet's.
     for (const [name, design] of Object.entries(inFleet?.fleet.designs ?? {})) {
         if (!choices.has(name) && name !== inFleet?.design && asCraft(design, kind) !== null) choices.set(name, design);
     }

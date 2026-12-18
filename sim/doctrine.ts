@@ -1,3 +1,4 @@
+import { PI } from "./math.js";
 import { unreadOf, type UnreadKeys } from "./unread.js";
 import { ACROSS_COST, OFF_AXIS_COST, USEFUL_ARM_FRACTION } from "./engines.js";
 /**
@@ -11,8 +12,8 @@ import { ACROSS_COST, OFF_AXIS_COST, USEFUL_ARM_FRACTION } from "./engines.js";
  * **Two halves, and they are different problems.** Choosing what to fight is
  * a comparison between candidates; deciding how to fight it is a question
  * about one target and this ship's own guns. Keeping them apart is not
- * tidiness — a turret picks its own target and manoeuvres nowhere, so it
- * wants the first half and has no use at all for the second.
+ * tidiness — a gun on a platform picks its own target and manoeuvres nowhere,
+ * so it wants the first half and has no use at all for the second.
  *
  * **Every value is a named number.** Named, because a doctrine is authored in
  * a blueprint file by a person who has to be able to read it back. Numbers,
@@ -115,7 +116,7 @@ export interface Targeting {
      * The core is not rated above the gun, though it ends a fight outright,
      * because a weight is not the whole story: a core is small and usually
      * amidships with the ship in the way, so rating it higher has a gunner
-     * boring the length of a hull to reach one while a turret sits on the skin
+     * boring the length of a hull to reach one while a gun sits on the skin
      * in front of it. Tied, the tie-break decides — whatever is nearest the gun
      * — and what is nearest is what can actually be hit. Measured in `duel`:
      * rated above, a fifth of all hits land on a core and sixteen pieces come
@@ -338,7 +339,7 @@ export interface Approach {
     readonly orbitWeight: number;
     /**
      * The shares of a full load of fuel, metal and charge it keeps for its own
-     * engines and weapons: nothing else of its, robots or slipways or pads,
+     * engines and weapons: nothing else of its, robots or slipways or bays,
      * takes them below this, and it gives none of it to a friend. Zero keeps
      * nothing back.
      */
@@ -415,8 +416,7 @@ export interface Approach {
     readonly brake: number;
     /**
      * How close its target's edge has to be before a ship will ram it, in the
-     * target's radii. Zero never rams. Any ship may; a fighter that rams also
-     * drops into the hull layer (DESIGN.md §3).
+     * target's radii. Zero never rams.
      */
     readonly ramRadii: number;
     /**
@@ -425,13 +425,6 @@ export interface Approach {
      * close enough.
      */
     readonly ramArmed: number;
-    /**
-     * Seconds before it would strike that a fighter ramming drops to the hull
-     * layer (DESIGN.md §3). Until then it flies in the weapons layer, clear of
-     * the hulls it passes; too late, and it cannot drop through a hull it is
-     * already inside.
-     */
-    readonly ramCommit: number;
     /**
      * The share of a full tank above which a ship ramming goes for a part its
      * doctrine picks, and below which for the whole ship, whatever it meets:
@@ -514,14 +507,14 @@ export interface Approach {
     readonly tripWeight: number;
     /**
      * The share of a full load of fuel at or below which it goes to a friend to
-     * be refuelled: a fighter to a pad it fits on, anything else with a port to
+     * be refuelled: a fighter to a fighter bay that holds it, anything else with a port to
      * a port — a ship with a claw too, which docks only this low and otherwise
      * scavenges by `scavengeFuelBelow`. Zero never goes.
      */
     readonly refuelBelow: number;
     /**
      * The same for charge: the share of its batteries at or below which a
-     * fighter goes to a friend's pad to recharge.
+     * fighter goes to a friend's fighter bay to recharge.
      */
     readonly rechargeBelow: number;
     /**
@@ -539,7 +532,7 @@ export interface Approach {
     readonly dockDanger: number;
     /**
      * How near the target a fighter has chosen must be, as a multiple of its
-     * reach, before it leaves a pad it has nothing more to take on from. With
+     * reach, before it leaves a bay it has nothing more to take on from. With
      * no target it stays aboard. An order sends it at once.
      */
     readonly sortieRange: number;
@@ -563,27 +556,27 @@ export interface Approach {
     readonly hideSize: number;
     /**
      * The share of a full load of metal at or below which a fighter breaks off to
-     * land on a friend's pad and rearm. Zero waits until it cannot load another
-     * round; below zero never does. This, `refuelBelow` or `rechargeBelow`
-     * sends it, and the pad fills it with everything it has room for.
+     * come aboard a friend's fighter bay and rearm. Zero waits until it cannot load
+     * another round; below zero never does. This, `refuelBelow` or `rechargeBelow`
+     * sends it, and the bay fills it with everything it has room for.
      */
     readonly rearmBelow: number;
     /**
-     * How whole a fighter is, at or below which it breaks off to land on a
-     * friend's pad and be mended: the lower of its weakest core's integrity and
-     * the share of the mass it set out with that is still sound. The pad lets
+     * How whole a fighter is, at or below which it breaks off to come aboard a
+     * friend's fighter bay and be mended: the lower of its weakest core's integrity and
+     * the share of the mass it set out with that is still sound. The bay lets
      * it go once it is mended and built back whole. Zero never goes.
      */
     readonly repairBelow: number;
     /**
      * The share of its main guns still working at or below which a fighter
-     * breaks off to land on a friend's pad and be mended, however whole it is
+     * breaks off to come aboard a friend's fighter bay and be mended, however whole it is
      * otherwise. Below zero never; one with no main guns never goes for this.
      */
     readonly repairArmed: number;
     /**
      * The share of a full load of fuel a fighter takes on before it leaves a
-     * pad, whatever sends it off but an order: danger or a target in reach. Met
+     * fighter bay, whatever sends it off but an order: danger or a target in reach. Met
      * as well once the carrier has no more to spare and is not anchored to get
      * more. A ship built on a slipway is let go by the same rule. 1 fills it.
      */
@@ -723,7 +716,6 @@ export const DEFAULT_DOCTRINE: Doctrine = {
         brake: 0.8,
         ramRadii: 0,
         ramArmed: 0,
-        ramCommit: 2,
         ramSelectiveFuel: 0.3,
         turnBias: 0.5,
         burnWeight: 2,
@@ -774,9 +766,9 @@ export const DEFAULT_DOCTRINE: Doctrine = {
  *
  * **The point of the table is that a layout can say nothing.** A ship drawn
  * without one doctrine number on it fights sensibly, because each archetype
- * starts from what that archetype is for: a turret is a general-purpose gun,
- * a beam turret is what answers something small and quick, and a hull weapon
- * is a heavy piece aimed by the hull.
+ * starts from what that archetype is for: a gun on a platform is a
+ * general-purpose gun, a beam on a platform is what answers something small
+ * and quick, and a weapon with a narrower arc is a heavy piece aimed by the hull.
  */
 const HULL_GUN_TARGETING: Targeting = {
     ...DEFAULT_DOCTRINE.targeting,
@@ -797,45 +789,6 @@ const HULL_BEAM_TARGETING: Targeting = {
 };
 
 const MOUNT_TARGETING: Record<string, Targeting> = {
-    /**
-     * A gun turret trains all the way round and picks its own fight, so what it
-     * differs from a ship in is wanting to be part of the ship's — and being
-     * careful where its rounds land.
-     *
-     * **A shot costs a reload**, which is the whole of why a gun is selective
-     * where a beam is not: a mount that has come round onto a target and is
-     * still loading has one round to spend when it is ready, and spending it on
-     * plating is spending the cycle it waited through. So it holds until what
-     * it chose is under the muzzle, and rates plating below nothing to say so.
-     */
-    turret: { ...DEFAULT_DOCTRINE.targeting, focusWeight: 150 },
-    /**
-     * A beam turret is the fleet's answer to what is small and quick: it hits
-     * instantly, so nothing it shoots at can outrun its shot, and it does too
-     * little at a time to trouble something big. Hence a target a tenth its
-     * ship's mass, weighted hard, and the loosest focus of the four — a mount
-     * that exists to swat fighters is no use held on the capital everyone else
-     * is shooting at.
-     *
-     * **It takes a ship's teeth and legs off**, and does not hold its fire to
-     * do it. Plating is rated zero — not worth aiming at, and not worth staying
-     * on a hull that has nothing else left — but no lower, because a beam that
-     * lights up while it is still training sweeps across everything between
-     * where it started and what it wants. That sweep is free: a beam burns
-     * continuously rather than in shots, so the burn spent getting there costs
-     * nothing that holding fire would have saved.
-     */
-    beamTurret: {
-        ...DEFAULT_DOCTRINE.targeting,
-        proximityWeight: 150,
-        preferredMass: 0.1,
-        massWeight: 120,
-        mobileWeight: 100,
-        focusWeight: 30,
-        gunWeight: 150,
-        engineWeight: 120,
-        coreWeight: 40,
-    },
     /**
      * A hull gun is aimed by the hull: a few degrees of training either side,
      * and a bore that wants something worth the shell. So it goes after the
@@ -862,15 +815,60 @@ const MOUNT_TARGETING: Record<string, Targeting> = {
     warhead: { ...DEFAULT_DOCTRINE.targeting, fireRange: 0.1 },
 };
 
+/** What a hull mount set to train all the way round (`FULL_TRAVERSE`) goes after instead. */
+const PLATFORM_TARGETING: Record<string, Targeting> = {
+    /**
+     * A gun on a platform trains all the way round and picks its own fight, so what it
+     * differs from a ship in is wanting to be part of the ship's — and being
+     * careful where its rounds land.
+     *
+     * **A shot costs a reload**, which is the whole of why a gun is selective
+     * where a beam is not: a mount that has come round onto a target and is
+     * still loading has one round to spend when it is ready, and spending it on
+     * plating is spending the cycle it waited through. So it holds until what
+     * it chose is under the muzzle, and rates plating below nothing to say so.
+     */
+    hullGun: { ...DEFAULT_DOCTRINE.targeting, focusWeight: 150 },
+    /**
+     * A beam on a platform is the fleet's answer to what is small and quick: it hits
+     * instantly, so nothing it shoots at can outrun its shot, and it does too
+     * little at a time to trouble something big. Hence a target a tenth its
+     * ship's mass, weighted hard, and the loosest focus of the four — a mount
+     * that exists to swat fighters is no use held on the capital everyone else
+     * is shooting at.
+     *
+     * **It takes a ship's teeth and legs off**, and does not hold its fire to
+     * do it. Plating is rated zero — not worth aiming at, and not worth staying
+     * on a hull that has nothing else left — but no lower, because a beam that
+     * lights up while it is still training sweeps across everything between
+     * where it started and what it wants. That sweep is free: a beam burns
+     * continuously rather than in shots, so the burn spent getting there costs
+     * nothing that holding fire would have saved.
+     */
+    hullBeam: {
+        ...DEFAULT_DOCTRINE.targeting,
+        proximityWeight: 150,
+        preferredMass: 0.1,
+        massWeight: 120,
+        mobileWeight: 100,
+        focusWeight: 30,
+        gunWeight: 150,
+        engineWeight: 120,
+        coreWeight: 40,
+    },
+};
+
 /**
- * What a mount of this kind goes after before its layout says anything.
+ * What a mount of this kind goes after before its layout says anything:
+ * a hull gun or beam set to `traverse` all the way round as a platform does.
  *
  * Anything that is not a weapon gets the ship's own default, which costs
  * nothing and means a caller need not ask whether the kind it is holding has
  * guns on it.
  */
-export function defaultTargeting(kind: string): Targeting {
-    return MOUNT_TARGETING[kind] ?? DEFAULT_DOCTRINE.targeting;
+export function defaultTargeting(kind: string, traverse?: number): Targeting {
+    const platform = traverse !== undefined && traverse >= PI ? PLATFORM_TARGETING[kind] : undefined;
+    return platform ?? MOUNT_TARGETING[kind] ?? DEFAULT_DOCTRINE.targeting;
 }
 
 /**
@@ -947,6 +945,9 @@ export const SHIP_TARGETING_FIELDS: readonly (keyof Targeting)[] = TARGETING_FIE
         field !== "fireRange",
 );
 
+/** Approach fields older files may hold that nothing reads now, dropped without a warning. */
+const RETIRED_APPROACH_FIELDS: readonly string[] = ["ramCommit"];
+
 export const APPROACH_FIELDS: readonly (keyof Approach)[] = [
     "standoffRadii",
     "standoff",
@@ -972,7 +973,6 @@ export const APPROACH_FIELDS: readonly (keyof Approach)[] = [
     "brake",
     "ramRadii",
     "ramArmed",
-    "ramCommit",
     "ramSelectiveFuel",
     "turnBias",
     "burnWeight",
@@ -1082,7 +1082,6 @@ export const POSITIVE_FIELDS: readonly string[] = [
     "separationRadii",
     "avoidHorizon",
     "rockMargin",
-    "ramCommit",
     "dodgeSpeed",
     "responseTime",
     "accelerate",
@@ -1218,7 +1217,7 @@ export function doctrineUnread(value: unknown): UnreadKeys | undefined {
         if (unread !== undefined) out[key] = unread;
     };
     half("targeting", TARGETING_FIELDS);
-    half("approach", APPROACH_FIELDS);
+    half("approach", [...APPROACH_FIELDS, ...RETIRED_APPROACH_FIELDS]);
     return Object.keys(out).length > 0 ? out : undefined;
 }
 

@@ -11,10 +11,9 @@ import {
     firingArc,
     firingPeriod,
     shotFuel,
-    barrelHalfWidth,
     braceMass,
     readsBarrelCalibres,
-    inWeaponsLayer,
+    standsTall,
     math,
     AttackArcs,
     bestAttackBearings,
@@ -29,6 +28,7 @@ import {
     radiansToDegrees,
     hullMountGeometry,
     hullMountStep,
+    askedTraverse,
     mountTraverse,
     type HullMountStep,
     isHullMount,
@@ -52,7 +52,6 @@ import {
     nominalReach,
     resolveTargeting,
     billOf,
-    PAD_REPAIR_PER_AREA,
     BAY_WORK_PER_VOLUME,
     bayLayoutFor,
     bayWorkshop,
@@ -490,7 +489,7 @@ function exhaustEscaping(layout: readonly ModuleSpec[], index: number, rating: n
             y: centre.y,
             angle: boxAngle(spec),
             index: 0,
-            weaponsLayer: inWeaponsLayer(spec, stats[i]!.thickness),
+            tall: standsTall(spec, stats[i]!.thickness),
         };
     });
     return exhaustObstruction({ modules }, index, rating, new HullPath(), []);
@@ -542,14 +541,6 @@ function feedRow(spec: ModuleSpec): ReadoutRow {
 }
 
 /**
- * How long a pad takes to build one of `fighter`, s: its whole build bill at the
- * pad's rate, which goes by its deck, given the metal and charge to build with.
- */
-export function padBuildTime(pad: ModuleSpec, fighter: ShipDesign): number {
-    return (billOf(fighter).build * ROBOT_REPAIR_RATE) / (PAD_REPAIR_PER_AREA * pad.length * pad.width);
-}
-
-/**
  * How long a fighter bay takes to build one of `fighter`, s: its whole build
  * bill at the bay's rate, which goes by its workshop's volume, given the metal and charge.
  */
@@ -576,7 +567,7 @@ export function moduleReadout(
     layout: readonly ModuleSpec[] = [],
     index = -1,
     shipRadius = 0,
-    /** What a pad is set to build, if it builds any. */
+    /** What a fighter bay is set to build, if it builds any. */
     builds: ShipDesign | null = null,
 ): ModuleReadout {
     // Shrunk past measuring, it has no figures; the problem list says why.
@@ -656,7 +647,7 @@ export function moduleReadout(
         }
         if (shipRadius > 0) {
             // As a gun's "Fires within": against the size its mount wants, as far as its doctrine goes off.
-            const targeting = resolveTargeting(spec.targeting, defaultTargeting(spec.kind));
+            const targeting = resolveTargeting(spec.targeting, defaultTargeting(spec.kind, askedTraverse(spec)));
             const reach = warheadReach(spec, stats, shipRadius * Math.sqrt(targeting.preferredMass > 0 ? targeting.preferredMass : 1));
             add({ name: "Goes off within", value: `${n(reach * targeting.fireRange, 0)} m`, title: "Of what its doctrine wants" });
         }
@@ -670,13 +661,11 @@ export function moduleReadout(
     }
     if (stats.pumpRate > 0) {
         const across =
-            spec.kind === "pad"
-                ? "Into a fighter landed on it"
-                : spec.kind === "fighterBay"
-                  ? "Into a fighter stowed in it"
-                  : spec.kind === "port"
-                    ? "Either way across a dock"
-                    : "From what its bow grips";
+            spec.kind === "fighterBay"
+                ? "Into a fighter stowed in it"
+                : spec.kind === "port"
+                  ? "Either way across a dock"
+                  : "From what its bow grips";
         add({ name: "Pump", value: `${n(stats.pumpRate, 0)} kg/s`, title: across });
     }
     const workshop = bay === null ? 0 : bayWorkshop(stats.interior, bay.volumes);
@@ -714,14 +703,6 @@ export function moduleReadout(
             under: "keep",
             value: buildTime(bayBuildTime(workshop, builds)),
             title: "A whole fighter, given the metal and charge: a bigger workshop builds faster",
-        });
-    }
-    if (spec.kind === "pad" && builds !== null) {
-        add({
-            name: "Builds one in",
-            under: "keep",
-            value: buildTime(padBuildTime(spec, builds)),
-            title: "A whole fighter, given the metal and charge: a bigger deck builds faster",
         });
     }
 
@@ -817,8 +798,8 @@ export function moduleReadout(
                       muzzleSpeed: gun.muzzleSpeed,
                       roundsPerMinute: rate,
                       ...(powerDraw(gun) > 0 && rate > 0 ? { sustainedPerMinute: rate * sustainedShare(layout) } : {}),
-                      ...arcOf(layout, index, gun.barrelLength, barrelHalfWidth(gun)),
-                      halfTurn: slewTime(math.PI, TRAVERSE_TOP_RATE, mountAccel(spec, stats)),
+                      ...arcOf(layout, index, gun.barrelLength),
+                      halfTurn: slewTime(math.PI, TRAVERSE_TOP_RATE, mountAccel(stats)),
                       // Against what its doctrine goes after, which is sized from the
                       // ship carrying it, so it needs the ship.
                       triggerRange: shipRadius > 0 ? fireRangeOf(spec, gun, shipRadius) : null,
@@ -828,21 +809,15 @@ export function moduleReadout(
 
 /** How far a mount will fire at the enemy its doctrine wants, as its design reach is. */
 function fireRangeOf(spec: ModuleSpec, gun: GunStats, shipRadius: number): number {
-    const targeting = resolveTargeting(spec.targeting, defaultTargeting(spec.kind));
+    const targeting = resolveTargeting(spec.targeting, defaultTargeting(spec.kind, askedTraverse(spec)));
     return nominalReach(gun, shipRadius, targeting.preferredMass) * targeting.fireRange;
 }
 
 /** How far a mount may train either way, in degrees, given what is around it. */
-function arcOf(layout: readonly ModuleSpec[], index: number, reach: number, width: number): { arcLeft: number; arcRight: number } {
+function arcOf(layout: readonly ModuleSpec[], index: number, reach: number): { arcLeft: number; arcRight: number } {
     if (index < 0 || layout[index] === undefined) return { arcLeft: 0, arcRight: 0 };
-    // The compiler's rule: a hull mount's barrel is fouled by anything, a
-    // turret's only by what is in the weapons layer.
-    const hull = isHullMount(layout[index]!.kind);
-    // Measured in the layout, so a plate that is thick by borrowing the depth of
-    // the module it covers is in a turret's way here as it is in a battle.
-    const depths = hull ? [] : layoutStats(layout);
-    const raised = (spec: ModuleSpec, i: number): boolean => inWeaponsLayer(spec, depths[i]!.thickness);
-    const arc = firingArc(layout, index, reach, hull ? undefined : raised, hull ? 0 : width);
+    // The compiler's rule: a mount's barrel is fouled by anything.
+    const arc = firingArc(layout, index, reach);
     // Held to its own setting as well as to what the ship leaves it, so the
     // panel says the number the ship will actually train through.
     const own = mountTraverse(layout[index]!);

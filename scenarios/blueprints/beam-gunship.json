@@ -1,8 +1,8 @@
 {
-  "formatVersion": 4,
+  "formatVersion": 6,
   "name": "Beam Gunship",
   "category": "Stock",
-  "notes": "A heavy gunship: a bow gun firing a shell an order of magnitude heavier than the corvette's, and a multi-barrelled turret on each beam for anything that gets inside it. Twice the corvette's engines move four times its mass, so it is markedly more sluggish — which is the point of having two ships to compare.",
+  "notes": "A heavy gunship: a bow gun firing a shell an order of magnitude heavier than the corvette's, and a beam with its lenses on stalks on each side for anything that gets inside it. Twice the corvette's engines move four times its mass, so it is markedly more sluggish — which is the point of having two ships to compare.",
   "doctrine": {
     "targeting": {
       "proximityWeight": 60,
@@ -31,13 +31,14 @@
         },
         {
           "id": 17,
-          "kind": "beamTurret",
+          "kind": "hullBeam",
           "x": 0,
           "y": 3,
           "angle": 90,
           "length": 6,
           "width": 6,
           "barrels": 1,
+          "traverse": 180,
           "targeting": {
             "focusWeight": 0,
             "facingWeight": 50,

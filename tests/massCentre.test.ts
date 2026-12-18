@@ -39,8 +39,8 @@ describe("where a module's mass acts", () => {
         expect(Math.hypot(mass.x - centre.x, mass.y - centre.y)).toBeCloseTo(Math.abs(stats[1]!.massAlong), 9);
     });
 
-    it("is the middle of anything whose mass is spread evenly, and of a turret, whose barrels go round", () => {
-        const stats = layoutStats([hull, { kind: "turret", x: 0, y: 0, angle: 0, length: 4, width: 4 }]);
+    it("is the middle of anything whose mass is spread evenly", () => {
+        const stats = layoutStats([hull, { kind: "tank", x: 0, y: 4, angle: 0, length: 4, width: 4 }]);
         expect(stats[0]!.massAlong).toBe(0);
         expect(stats[1]!.massAlong).toBe(0);
     });

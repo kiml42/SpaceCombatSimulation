@@ -1,4 +1,4 @@
-import { aboardPose, Snapshot, type ShipDesign, type ShipView } from "../sim/index.js";
+import { Snapshot, type ShipDesign, type ShipView } from "../sim/index.js";
 import { centreOf, type FleetView } from "./fleetDocument.js";
 import { restingTriggers } from "./preview.js";
 
@@ -10,8 +10,7 @@ const EMPTY_REACH = 50;
 
 /**
  * A fleet as a `Snapshot` the battle renderer can draw, at rest, with the
- * fleet's origin at the world origin, each carrier with the fighters it sets
- * out with on their pads. The fleet editor's `previewSnapshot`. An empty
+ * fleet's origin at the world origin. The fleet editor's `previewSnapshot`. An empty
  * fleet's bounds are `empty` metres round its origin, so a view fitted to it
  * shows that.
  */
@@ -60,12 +59,6 @@ export function fleetSnapshot(
         if (design == null) return;
         const centre = centreOf(ship, design);
         place(design, centre.x, centre.y, ship.angle);
-        const c = Math.cos(ship.angle);
-        const s = Math.sin(ship.angle);
-        for (const aboard of design.aboard ?? []) {
-            const pose = aboardPose(design, aboard);
-            place(aboard.design, centre.x + pose.x * c - pose.y * s, centre.y + pose.x * s + pose.y * c, ship.angle + pose.angle);
-        }
     });
 
     out.shipCount = count;

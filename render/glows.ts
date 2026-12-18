@@ -41,13 +41,13 @@ export class Lights {
      */
     lightless = new Uint8Array(64);
     /**
-     * How high above the deck its layer is, canvas pixels: nothing for what is
-     * on a capital ship's hull, a turret's height for its guns and beams, a
-     * fighter's for what a flying fighter gives off. The light itself stands a
+     * How high above the deck its source is, canvas pixels: nothing for what is
+     * on a capital ship's hull, a thick module's height for its guns and beams, a
+     * fighter's for what a fighter gives off. The light itself stands a
      * little above that (`lightHeight`).
      */
     height = new Float64Array(64);
-    /** Where a 3D view stands each glow, metres above the plane between the layers (`Solid3D`); NaN to lie flat. */
+    /** Where a 3D view stands each glow, metres above the deck's top (`Solid3D`); NaN to lie flat. */
     standing = new Float64Array(64);
     /** What `standing` the lights recorded from here on take. */
     standAt = NaN;
@@ -79,13 +79,13 @@ export class Lights {
 
     /**
      * A light at `(x, y)` reaching `radius` out, both in the frame `m` maps to
-     * canvas pixels, as a context's transform does, its layer `height` above the deck.
+     * canvas pixels, as a context's transform does, its source `height` above the deck.
      */
     point(m: Transform, x: number, y: number, radius: number, colour: string, brightness: number, height = 0): void {
         this.line(m, x, y, x, y, radius, colour, brightness, false, false, false, height);
     }
 
-    /** A light along `(x0, y0)`–`(x1, y1)`, reaching `radius` out to either side and past either end, its layer `height` above the deck. */
+    /** A light along `(x0, y0)`–`(x1, y1)`, reaching `radius` out to either side and past either end, its source `height` above the deck. */
     line(
         m: Transform,
         x0: number,

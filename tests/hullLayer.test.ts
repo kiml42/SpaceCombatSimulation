@@ -1,7 +1,7 @@
 import { BEVEL_QUAD_STRIDE } from "../render/bevelLighting.js";
 import { describe, expect, it } from "vitest";
 import type { Filter, Graphics } from "pixi.js";
-import { capture, isDomed, Snapshot } from "../sim/index.js";
+import { capture, Snapshot } from "../sim/index.js";
 import { duel } from "../scenarios/duel.js";
 import { asteroidField } from "../scenarios/asteroidField.js";
 import { starWars } from "../scenarios/starWars.js";
@@ -11,7 +11,6 @@ import {
     DEFAULT_LIGHT,
     FIGHTER_SHADOW_M,
     KERNEL_RISE,
-    LANDED_SHADOW_M,
     rockHeight,
     ROCK_SHADOW_M,
     THICK_ROCK_RISE,
@@ -45,8 +44,7 @@ describe("the Pixi hull layer", () => {
             const design = ship.currentStructure;
             for (let i = 0; i < design.modules.length; i++) {
                 const m = design.modules[i]!;
-                // A turret's block is hull; only its dome stands above the deck.
-                const thick = m.weaponsLayer && !isDomed(m.spec.kind);
+                const thick = m.tall;
                 if (ship.drawn?.[i] !== false && which(isFighterModule(design, i), thick)) n++;
             }
         }
@@ -92,20 +90,6 @@ describe("the Pixi hull layer", () => {
         expect((layer.litBevelsThin.length + layer.litBevelsThick.length) / BEVEL_QUAD_STRIDE).toBeGreaterThanOrEqual(layer.bevelled);
     });
 
-    it("casts each turret's dome's shadow on the thin hull, as a thick module's", () => {
-        const layer = drawn(layerOf());
-        const domes = ships.reduce(
-            (sum, ship) =>
-                sum +
-                ship.currentStructure.modules.filter(
-                    (m, i) => ship.drawn?.[i] !== false && isDomed(m.spec.kind) && !isFighterModule(ship.currentStructure, i),
-                ).length,
-            0,
-        );
-        expect(domes).toBeGreaterThan(0);
-        expect(layer.thickShadows.shapes.length).toBeGreaterThanOrEqual(layer.thick.shown().length + domes);
-    });
-
     it("fills every capital module, thin or thick by its layer, each within its ship and relative to the camera", () => {
         const layer = drawn(layerOf());
         expect(count((fighter, thick) => !fighter && thick)).toBeGreaterThan(0);
@@ -145,15 +129,13 @@ describe("the Pixi hull layer", () => {
         }
         expect(count((fighter) => fighter)).toBeGreaterThan(0);
         expect(layer.fighterShadows.shown().length).toBe(count((fighter) => fighter));
-        // Each fighter's shadow falls further from it, in the order the fighters' modules come: a
-        // flying fighter's further than a thick module's, one aboard its carrier's nearer.
-        expect(LANDED_SHADOW_M).toBeLessThan(THICK_SHADOW_M);
-        expect(FIGHTER_SHADOW_M).toBeGreaterThan(THICK_SHADOW_M);
+        // Each fighter's shadow falls just off it, nearer than a thick module's, in the order the fighters' modules come.
+        expect(FIGHTER_SHADOW_M).toBeLessThan(THICK_SHADOW_M);
         const fighterShadows = layer.fighterShadows.shown();
+        const [fx, fy] = away(FIGHTER_SHADOW_M);
         let k = 0;
         for (const ship of ships) {
             const design = ship.currentStructure;
-            const [fx, fy] = away(design.fighter && ship.riding !== true ? FIGHTER_SHADOW_M : LANDED_SHADOW_M);
             const [c, s] = [Math.cos(ship.angle), Math.sin(ship.angle)];
             for (let i = 0; i < design.modules.length; i++) {
                 if (ship.drawn?.[i] === false || !isFighterModule(design, i)) continue;
@@ -175,31 +157,6 @@ describe("the Pixi hull layer", () => {
         expect(layer.thin.container.tint).toBe(0xffd0a0);
     });
 
-    it("brings a fighter's shadow in to the landed offset while it is parked on its carrier's pad", () => {
-        const fighter = ships.find((ship) => ship.currentStructure.fighter)!;
-        const firstShadow = (): number => {
-            const layer = drawn(layerOf());
-            // Shadows come in the order the ships do: this fighter's is after every fighter module before it.
-            let before = 0;
-            for (const ship of ships) {
-                if (ship === fighter) break;
-                const design = ship.currentStructure;
-                for (let i = 0; i < design.modules.length; i++) if (ship.drawn?.[i] !== false && isFighterModule(design, i)) before++;
-            }
-            return layer.fighterShadows.shown()[before]!.position.x;
-        };
-        const flying = firstShadow();
-        fighter.riding = true;
-        try {
-            const parked = firstShadow();
-            // Away from the light: along -cos(from) by the height.
-            const along = -Math.cos(DEFAULT_LIGHT.from);
-            expect(parked - flying).toBeCloseTo(along * (LANDED_SHADOW_M - FIGHTER_SHADOW_M), 6);
-        } finally {
-            fighter.riding = false;
-        }
-    });
-
     it("shortens every shadow by the light's slant, as a light nearer overhead does", () => {
         const offsets = (light: Light): number[] =>
             drawn(layerOf(), light)
@@ -211,23 +168,6 @@ describe("the Pixi hull layer", () => {
         expect(BUILDER_LIGHT.slant).toBeLessThan(1);
         // Measured from where it would fall with the light straight overhead.
         low.forEach((x, i) => expect(high[i]! - flat[i]!).toBeCloseTo((x - flat[i]!) * BUILDER_LIGHT.slant!, 6));
-    });
-
-    it("casts each capital turret's barrels' shadows on the thin hull, moved away from the light by a thick module's height", () => {
-        const layer = drawn(layerOf());
-        let barrels = 0;
-        for (const ship of ships) {
-            const design = ship.currentStructure;
-            for (let t = 0; t < design.turrets.length; t++) {
-                const module = design.turrets[t]!.module;
-                if (ship.drawn?.[module] === false || isFighterModule(design, module)) continue;
-                // A hull mount's barrels are at the deck, and cast nothing.
-                if (!isDomed(design.modules[module]!.spec.kind)) continue;
-                barrels += design.turrets[t]!.gun.barrelCount;
-            }
-        }
-        expect(barrels).toBeGreaterThan(0);
-        expect(layer.thickShadows.strokes).toBe(barrels);
     });
 
     it("casts each fighter's barrels' shadows, hull mounts' too, from the fighter's height", () => {
@@ -269,7 +209,7 @@ describe("the Pixi hull layer", () => {
             for (let i = 0; i < ship.currentStructure.modules.length; i++) {
                 if (ship.drawn?.[i] === false) continue;
                 const m = ship.currentStructure.modules[i]!;
-                if (m.spec.kind === "rock" && m.weaponsLayer) thick++;
+                if (m.spec.kind === "rock" && m.tall) thick++;
                 else if (m.spec.kind === "rock") thin++;
                 if (m.spec.kind === "kernel") kernel++;
             }

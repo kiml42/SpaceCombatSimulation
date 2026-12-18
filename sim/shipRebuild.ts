@@ -57,9 +57,7 @@ function sameWalls(a: ModuleSpec, b: ModuleSpec): boolean {
 
 /** Put up every shell step finished since last asked (`grow`). */
 export function growAll(ships: Ships, world: World): void {
-    for (let k = 0; k < ships.grows.length; k += 5) {
-        grow(ships, world, ships.grows[k]!, ships.grows[k + 1]!, ships.grows[k + 2]!, ships.grows[k + 3]!, ships.grows[k + 4]!);
-    }
+    for (let k = 0; k < ships.grows.length; k += 3) grow(ships, world, ships.grows[k]!, ships.grows[k + 1]!, ships.grows[k + 2]!);
     ships.grows.length = 0;
 }
 
@@ -102,13 +100,12 @@ export function inTheWay(design: ShipDesign, rebuild: Rebuild, launch: ShipDesig
 
 /**
  * Put up the next step of the walls of launch module `l` of ship `i`, built
- * from module `from` of its hull, once robots or a pad have put the work in
- * and the piece of hull `payer` is on can pay for the metal: a shell first laid against `from`,
+ * from module `from` of its hull, once robots have put the work in
+ * and the piece of hull `from` is on can pay for the metal: a shell first laid against `from`,
  * growing across the module, and at its last step the module itself, whole
- * but for its fittings. Not while anything else is in the way of it. The
- * payer is on body `payB`, the carrier a fighter is parked on, or -1 for its own.
+ * but for its fittings. Not while anything else is in the way of it.
  */
-export function grow(ships: Ships, world: World, i: number, l: number, from: number, payer = from, payB = -1): void {
+export function grow(ships: Ships, world: World, i: number, l: number, from: number): void {
     const bodies = world.bodies;
     const b = bodies.indexOf(ships.bodyIds[i]!);
     const p = b < 0 ? -1 : ships.shipAt(bodies, b);
@@ -153,36 +150,22 @@ export function grow(ships: Ships, world: World, i: number, l: number, from: num
     const x = bodies.x[b]! + offset.x;
     const y = bodies.y[b]! + offset.y;
     for (let j = 0; j < bodies.highWater; j++) {
-        // A fighter on a pad is in nothing's way on its own carrier.
+        // A ship moored to a rock is in nothing's way on it.
         if (j === b || bodies.alive[j] === 0 || bodies.ghost[j] === 1 || !ships.meets(b, j)) continue;
         const other = ships.designOf(j);
         if (other !== null && moduleOverlapsHull(next, at, x, y, bodies.angle[b]!, bodies, j, other)) return;
     }
     const cost = wall * (1 + REPAIR_WASTE);
-    if (payB >= 0) {
-        // On a pad, paid for by the carrier, which carries it.
-        if (shipSupply.allowed(ships, Resource.Metal, payB, payer, Claim.Pads, cost) < cost) return;
-        const carried = bodies.mass[payB]!;
-        const turning = bodies.inertia[payB]!;
-        shipSupply.took(ships, Resource.Metal, payB, payer, Claim.Pads, ships.metal.drain(payB, payer, cost));
-        rebuild.work[l] = 0;
-        regrow(ships, world, p, b, design, next, at, i);
-        if (share >= 1 - 1e-9) ships.damage.unfit(b, at, fittingOf(whole.stats));
-        shipBreakup.settleMass(ships, bodies, b);
-        shipBreakup.settleMass(ships, bodies, payB);
-        shipBreakup.discardFrom(ships, bodies, payB, carried, turning);
-        return;
-    }
     const claim = Claim.Mend;
     const priority = partPriority(origin.design.modules[origin.module]!.spec);
-    if (shipSupply.allowed(ships, Resource.Metal, b, payer, claim, cost, priority) < cost) return;
+    if (shipSupply.allowed(ships, Resource.Metal, b, from, claim, cost, priority) < cost) return;
 
     shipBreakup.momentum(ships, bodies);
     const beforeX = ships.momentumX;
     const beforeY = ships.momentumY;
     const mass = bodies.mass[b]!;
     const inertia = bodies.inertia[b]!;
-    shipSupply.took(ships, Resource.Metal, b, payer, claim, ships.metal.drain(b, payer, cost));
+    shipSupply.took(ships, Resource.Metal, b, from, claim, ships.metal.drain(b, from, cost));
     rebuild.work[l] = 0;
     regrow(ships, world, p, b, design, next, at, i);
     if (share >= 1 - 1e-9) ships.damage.unfit(b, at, fittingOf(whole.stats));
@@ -280,7 +263,7 @@ export function wreckage(ships: Ships, i: number, b: number, m: number): boolean
         return ships.refitting[i] === 1 && hull !== null && hull !== undefined && originOf(hull, m).design !== ships.launched[i];
     }
     if (owner < 0 || ships.alive[owner] === 0 || ships.derelict[owner] === 1) return true;
-    // Being built on a pad or slipway, it has no working core or robots yet, and is not wreckage for that.
+    // Being built on a slipway, it has no working core or robots yet, and is not wreckage for that.
     if (ships.unfinished[owner] === 1) return false;
     return !ships.hasControl(owner) && !hasRobots(ships, b, owner);
 }
@@ -655,7 +638,7 @@ export function renumber(ships: Ships, bodies: Bodies, b: number, riders: readon
         if (ships.alive[s] === 0) continue;
         const t = ships.salvaging[s]!;
         if (t === NO_TARGET || ships.alive[t] !== 1 || bodies.indexOf(ships.bodyIds[t]!) !== b) continue;
-        if (ships.landingPad[s]! >= 0) ships.landingPad[s] = down(ships.landingPad[s]!);
+        if (ships.landingBay[s]! >= 0) ships.landingBay[s] = down(ships.landingBay[s]!);
         if (ships.dockPort[s]! >= 0) ships.dockPort[s] = down(ships.dockPort[s]!);
     }
 }

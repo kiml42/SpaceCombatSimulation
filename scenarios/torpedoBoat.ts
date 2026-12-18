@@ -34,7 +34,7 @@ export function torpedoBoat(seed = 20260905, craft?: Blueprint): Battle {
     });
 }
 
-/** `boat` with every pad and bay building `craft` in place of what it built, which its hangar carries instead. */
+/** `boat` with every bay or slipway building `craft` in place of what it built, which its hangar carries instead. */
 export function building(boat: Blueprint, craft: Blueprint): Blueprint {
     const refit = (placements: readonly Placement[]): Placement[] =>
         placements.map((p) => ("kind" in p && p.craft !== undefined ? { ...p, craft: craft.name } : p));

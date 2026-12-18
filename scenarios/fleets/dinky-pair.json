@@ -4,7 +4,7 @@
   "notes": "Two Dinkies side by side: more than one ship, without being hard to beat",
   "designs": {
     "Dinky": {
-      "formatVersion": 4,
+      "formatVersion": 6,
       "name": "Dinky",
       "category": "Stock",
       "notes": "A fighter. It cannot hope to destroy anything much larger than itself, so it puts engines above the guns everything else shoots at first: a capital it strands is a capital out of the battle, which is the most a craft this size can do to one.",

@@ -9,12 +9,10 @@ import {
     type DesignTurret,
     type ShipDesign,
 } from "./blueprint.js";
-import { BOTH_LAYERS, HULL_LAYER, moduleLayers, OWN_LAYERS, WEAPONS_LAYER } from "./hull.js";
 import { DamageEffect } from "./damage.js";
 import { lookFrom, score, visibility } from "./targeting.js";
 import {
     aimOffset,
-    BOTH_LAYERS_CALIBRE,
     DEFAULT_FUSE,
     isHullMount,
     mountGeometryOf,
@@ -139,10 +137,6 @@ export function decideTurrets(ships: Ships, world: World, bodies: Bodies, i: num
         }
         if (world.tick < schedule[t]!) continue;
         const mount = design.turrets[t]!;
-        const layers = mountLayers(ships, i, mount);
-        // A shell's fragments may land in either layer, so it can hurt a ship its own
-        // layer would pass by.
-        const hurts = firesShellsFrom(ships, i, mount) ? BOTH_LAYERS : layers;
         schedule[t] = world.tick + turretRethinkTicks(world, t, design);
 
         if (!(ships.left(i, b, mount.module, DamageEffect.FireRate) > 0)) {
@@ -183,13 +177,13 @@ export function decideTurrets(ships: Ships, world: World, bodies: Bodies, i: num
             const shared = !hooked && sharesBody(ships, e, tb);
             let tx = bodies.x[tb]!;
             let ty = bodies.y[tb]!;
-            if (!hooked && !canAimAt(ships, i, mount, hurts, e, tb)) {
+            if (!hooked && !canAimAt(ships, i, mount, e, tb)) {
                 // A ship with nothing left this mount will shoot at is not a target
                 // for it, however good it looks by every other measure.
                 continue;
             }
             if (hooked || shared) {
-                const part = aimModule(ships, bodies, i, mount, layers, e, gunX, gunY, hooked);
+                const part = aimModule(ships, bodies, i, mount, e, gunX, gunY, hooked);
                 if (part < 0) continue;
                 partPoint(ships, bodies, tb, ships.designs[e]!, part);
                 tx = ships.partAt.x;
@@ -236,7 +230,7 @@ export function decideTurrets(ships: Ships, world: World, bodies: Bodies, i: num
                 i,
                 mount,
                 e,
-                refusesAnything(doctrine) ? aimFor(ships, bodies, i, mount, layers, e, gunX, gunY, hooked) : WHOLE_SHIP,
+                refusesAnything(doctrine) ? aimModule(ships, bodies, i, mount, e, gunX, gunY, hooked) : WHOLE_SHIP,
             );
             // A hooked target is alongside, with nothing between to look past.
             const judged =
@@ -254,7 +248,7 @@ export function decideTurrets(ships: Ships, world: World, bodies: Bodies, i: num
                 : ships.maskedChoice.ship !== NO_TARGET
                   ? ships.maskedChoice.ship
                   : ships.farChoice.ship;
-        aims[t] = targets[t] === NO_TARGET ? WHOLE_SHIP : choosePart(ships, bodies, b, i, mount, layers, targets[t]!, gunX, gunY);
+        aims[t] = targets[t] === NO_TARGET ? WHOLE_SHIP : choosePart(ships, bodies, b, i, mount, targets[t]!, gunX, gunY);
         // Holding something it cannot fire on yet, it looks again soon: what it
         // can fire on may turn up long before its own reconsidering would.
         if (ships.choice.ship === NO_TARGET && targets[t] !== NO_TARGET) {
@@ -268,9 +262,7 @@ export function decideTurrets(ships: Ships, world: World, bodies: Bodies, i: num
  *
  * The part, as a doctrine picks it, wherever that is worth shooting at.
  * Further out than that, when hitting any of the ship will do, the middle
- * of the ship: more of the shots land. A shell bursts into the hull layer,
- * so it can be aimed there too; solid shot in the weapons layer would pass
- * over the deck, and takes the part it can hit nearest the middle instead.
+ * of the ship: more of the shots land.
  */
 export function choosePart(
     ships: Ships,
@@ -278,33 +270,18 @@ export function choosePart(
     b: number,
     i: number,
     mount: DesignTurret,
-    layers: number,
     target: number,
     gunX: number,
     gunY: number,
 ): number {
-    const shells = firesShellsFrom(ships, i, mount);
     const tb = bodies.indexOf(ships.bodyIds[target]!);
     const hooked = tb === b;
-    const part = aimFor(ships, bodies, i, mount, layers, target, gunX, gunY, hooked);
+    const part = aimModule(ships, bodies, i, mount, target, gunX, gunY, hooked);
     if (part < 0 || hooked || sharesBody(ships, target, tb) || refusesAnything(aimDoctrine(ships, i, mount))) return part;
     const design = ships.designs[target]!;
     partPoint(ships, bodies, tb, design, part);
     const range = length(ships.partAt.x - gunX, ships.partAt.y - gunY);
-    if (range <= reachFor(ships, i, mount, aimRadiusOf(design.modules[part]!))) return part;
-    if (meetsWhole(ships, shells ? layers | HULL_LAYER : layers, target)) return WHOLE_SHIP;
-    let middle = part;
-    let nearest = Infinity;
-    for (let k = 0; k < design.modules.length; k++) {
-        if (!reaches(ships, layers, design, tb, target, k)) continue;
-        const m = design.modules[k]!;
-        const off = m.x * m.x + m.y * m.y;
-        if (off < nearest) {
-            nearest = off;
-            middle = k;
-        }
-    }
-    return middle;
+    return range <= reachFor(ships, i, mount, aimRadiusOf(design.modules[part]!)) ? part : WHOLE_SHIP;
 }
 
 /**
@@ -385,22 +362,19 @@ export function aimModule(
     bodies: Bodies,
     i: number,
     mount: DesignTurret,
-    layers: number,
     target: number,
     fromX: number,
     fromY: number,
     hooked = false,
 ): number {
     const doctrine = aimDoctrine(ships, i, mount);
-    // A mount in the hull layer with no opinion about parts shoots at the
-    // hull. One in the weapons layer cannot: amidships is usually deck, which
-    // its rounds pass over, so it always picks something in the weapons layer. Nor can one
+    // A mount with no opinion about parts shoots at the hull, unless it is
     // hooked to its target, whose hull's middle may be its own.
     const anyPart = !picksParts(doctrine);
     const tb = bodies.indexOf(ships.bodyIds[target]!);
     if (tb < 0) return WHOLE_SHIP;
     // Nor one sharing its body with others, whose middle may be theirs.
-    if (anyPart && meetsWhole(ships, layers, target) && !hooked && !sharesBody(ships, target, tb)) return WHOLE_SHIP;
+    if (anyPart && !hooked && !sharesBody(ships, target, tb)) return WHOLE_SHIP;
     const design = ships.designs[target]!;
     const angle = bodies.angle[tb]!;
     const c = cos(angle);
@@ -411,12 +385,12 @@ export function aimModule(
     const t = doctrine.clusterWeight === 0 ? -1 : ships.designs[i]!.turrets.indexOf(mount);
     const held = t >= 0 && ships.turretTarget[i]![t] === target ? ships.turretAimModule[i]![t]! : -1;
     const traits = hasTraits(doctrine);
-    if (traits) measureParts(ships, layers, design, tb, target);
+    if (traits) measureParts(ships, design, tb, target);
     let best = WHOLE_SHIP;
     let bestWeight = 0;
     let bestRange = 0;
     for (let k = 0; k < design.modules.length; k++) {
-        if (!reaches(ships, layers, design, tb, target, k)) continue;
+        if (!reaches(ships, tb, target, k)) continue;
         const kindWeight = anyPart ? 1 : partWeight(doctrine, design.modules[k]!.spec.kind);
         // Only what this doctrine wants destroyed. Zero is not a poor ranking
         // but a different statement — *not worth a shot* — and the best of a
@@ -430,7 +404,7 @@ export function aimModule(
             doctrine.clusterWeight === 0
                 ? own
                 : own +
-                  (doctrine.clusterWeight / 100) * neighbours(ships, bodies, layers, target, tb, k, fromX, fromY, mount.gun, doctrine) +
+                  (doctrine.clusterWeight / 100) * neighbours(ships, bodies, target, tb, k, fromX, fromY, mount.gun, doctrine) +
                   (k === held ? HELD_PART_MARGIN * own : 0);
         if (best !== WHOLE_SHIP && (weight < bestWeight || (weight === bestWeight && range >= bestRange))) {
             continue;
@@ -457,14 +431,14 @@ function hasTraits(doctrine: Targeting): boolean {
 /** The best of a target's parts in reach, that `partTraits` measures each against. */
 const PARTS = { size: 0, reach: 0, left: 0 };
 
-/** Fill `PARTS` from the parts of `target` a mount in `layers` could land on. */
-function measureParts(ships: Ships, layers: number, design: ShipDesign, tb: number, target: number): void {
+/** Fill `PARTS` from the parts of `target` a mount could land on. */
+function measureParts(ships: Ships, design: ShipDesign, tb: number, target: number): void {
     const mounts = mountsOf(design);
     PARTS.size = 0;
     PARTS.reach = 0;
     PARTS.left = Infinity;
     for (let k = 0; k < design.modules.length; k++) {
-        if (!reaches(ships, layers, design, tb, target, k)) continue;
+        if (!reaches(ships, tb, target, k)) continue;
         PARTS.size = max(PARTS.size, aimRadiusOf(design.modules[k]!));
         const t = mounts[k]!;
         if (t >= 0) PARTS.reach = max(PARTS.reach, design.turrets[t]!.reach);
@@ -539,7 +513,6 @@ function mountsOf(design: ShipDesign): Int32Array {
 function neighbours(
     ships: Ships,
     bodies: Bodies,
-    layers: number,
     target: number,
     tb: number,
     k: number,
@@ -563,7 +536,7 @@ function neighbours(
     const miss = aimRadiusOf(design.modules[k]!) + 0.5 * EVASION_ACCEL * flight * flight;
     let total = 0;
     for (let m = 0; m < design.modules.length; m++) {
-        if (m === k || !reaches(ships, layers, design, tb, target, m)) continue;
+        if (m === k || !reaches(ships, tb, target, m)) continue;
         const module = design.modules[m]!;
         const weight = anyPart ? 1 : partWeight(doctrine, module.spec.kind);
         if (weight === 0) continue;
@@ -575,26 +548,6 @@ function neighbours(
         if (across < reach) total += weight * (1 - across / reach);
     }
     return total;
-}
-
-/**
- * `aimModule` for ship `i`'s mount, looking past its own layer when that has
- * nothing to offer and it fires shells, whose fragments may land in either.
- */
-export function aimFor(
-    ships: Ships,
-    bodies: Bodies,
-    i: number,
-    mount: DesignTurret,
-    layers: number,
-    target: number,
-    fromX: number,
-    fromY: number,
-    hooked: boolean,
-): number {
-    const part = aimModule(ships, bodies, i, mount, layers, target, fromX, fromY, hooked);
-    if (part !== NOTHING_AIMABLE || !firesShellsFrom(ships, i, mount)) return part;
-    return aimModule(ships, bodies, i, mount, BOTH_LAYERS, target, fromX, fromY, hooked);
 }
 
 /** How big ship `t` is to anything aiming at it: its own radius, or what `locate` makes of it. */
@@ -631,26 +584,49 @@ export function clingsToFriend(ships: Ships, i: number, t: number, tb: number): 
 
 /**
  * Whether the line of fire, out to `range`, passes over a module of body `tb`
- * that a friend of ship `i`'s works, other than `target`.
+ * that a friend of ship `i`'s works, other than `target`. A round leaving at
+ * `speed` crosses that body along its speed relative to it, which the gun's
+ * own and the body's drift turn off the barrel's line.
  */
-function crossesFriend(ships: Ships, bodies: Bodies, i: number, target: number, tb: number, range: number): boolean {
+function crossesFriend(
+    ships: Ships,
+    bodies: Bodies,
+    i: number,
+    b: number,
+    target: number,
+    tb: number,
+    range: number,
+    speed: number,
+): boolean {
     const pilots = ships.pilots[tb]!;
     const design = ships.designs[target]!;
     const x = ships.solution.x;
     const y = ships.solution.y;
-    const dx = ships.solution.dirX;
-    const dy = ships.solution.dirY;
+    let dx = ships.solution.dirX;
+    let dy = ships.solution.dirY;
+    if (speed < Infinity) {
+        const rx = dx * speed + bodies.vx[b]! + ships.solution.vx - bodies.vx[tb]!;
+        const ry = dy * speed + bodies.vy[b]! + ships.solution.vy - bodies.vy[tb]!;
+        const rl = length(rx, ry);
+        if (rl > 0) {
+            dx = rx / rl;
+            dy = ry / rl;
+        }
+    }
+    const c = cos(bodies.angle[tb]!);
+    const sn = sin(bodies.angle[tb]!);
     for (let k = 0; k < design.modules.length && k < pilots.length; k++) {
         const p = pilots[k]!;
         if (p < 0 || p === target || p === i || ships.team[p] === NEUTRAL_TEAM || ships.hostile(i, p)) continue;
         if (ships.damage.spent(tb, k)) continue;
-        partPoint(ships, bodies, tb, design, k);
-        const ox = ships.partAt.x - x;
-        const oy = ships.partAt.y - y;
+        // The whole of it, barrels and bell too, which a miss meets as surely as the block.
+        const module = design.modules[k]!;
+        const ox = bodies.x[tb]! + module.x * c - module.y * sn - x;
+        const oy = bodies.y[tb]! + module.x * sn + module.y * c - y;
         const along = ox * dx + oy * dy;
         if (along < 0 || along > range) continue;
         const across = ox * dy - oy * dx;
-        const r = aimRadiusOf(design.modules[k]!);
+        const r = radiusOf(module);
         if (across * across < r * r) return true;
     }
     return false;
@@ -693,14 +669,8 @@ export function ramSpot(design: ShipDesign, k: number, out: { x: number; y: numb
  * its doctrine's aim weights as a mount picks one, still standing; `WHOLE_SHIP`
  * for a doctrine with no opinion about parts, which goes for the middle.
  *
- * A part that stands up into the weapons layer is rammed from there, over the
- * deck, so it is worth going for only along a line no other such part of the
- * target stands across: a turret behind another is no turret to go for, and
- * passing over the hull to try again beats being spent on the wrong thing.
- * So the best of those with a clear line, nearest first; and only if none has
- * one, the best of the rest, held above the deck until a line opens. Below
- * its doctrine's `ramSelectiveFuel` it has not the fuel to come round for a
- * miss, and goes for the whole ship.
+ * The best by weight, nearest first. Below its doctrine's `ramSelectiveFuel`
+ * it has not the fuel to come round for a miss, and goes for the whole ship.
  */
 export function ramPart(ships: Ships, bodies: Bodies, i: number, b: number, target: number, tb: number): number {
     const doctrine = ships.doctrines[i]!.targeting;
@@ -709,7 +679,6 @@ export function ramPart(ships: Ships, bodies: Bodies, i: number, b: number, targ
     const c = cos(bodies.angle[tb]!);
     const s = sin(bodies.angle[tb]!);
     if (lowForAPass(ships, i, b)) return WHOLE_SHIP;
-    const layers = shipLayers(ships, target);
     let best = WHOLE_SHIP;
     let bestRank = 0;
     let bestRange = 0;
@@ -720,10 +689,7 @@ export function ramPart(ships: Ships, bodies: Bodies, i: number, b: number, targ
         if (weight <= 0) continue;
         const mx = bodies.x[tb]! + module.x * c - module.y * s;
         const my = bodies.y[tb]! + module.x * s + module.y * c;
-        const tall = (moduleLayers(module, layers) & WEAPONS_LAYER) !== 0;
-        // A clear line ranks above any blocked one, and then by weight.
-        const blocked = tall && tallBetween(ships, bodies, b, tb, design, layers, k, mx, my);
-        const rank = (blocked ? 0 : 1e9) + weight;
+        const rank = weight;
         const range = length(mx - bodies.x[b]!, my - bodies.y[b]!);
         if (best !== WHOLE_SHIP && (rank < bestRank || (rank === bestRank && range >= bestRange))) continue;
         best = k;
@@ -744,126 +710,34 @@ function lowForAPass(ships: Ships, i: number, b: number): boolean {
 }
 
 /**
- * Whether a module of `design`, on body `tb`, other than `k`, stands up into
- * the weapons layer across the line from body `b` to `(x, y)`, within the
- * rammer's own radius of it.
- */
-function tallBetween(
-    ships: Ships,
-    bodies: Bodies,
-    b: number,
-    tb: number,
-    design: ShipDesign,
-    layers: number,
-    k: number,
-    x: number,
-    y: number,
-): boolean {
-    const fromX = bodies.x[b]!;
-    const fromY = bodies.y[b]!;
-    const dx = x - fromX;
-    const dy = y - fromY;
-    const span = dx * dx + dy * dy;
-    if (!(span > 0)) return false;
-    const c = cos(bodies.angle[tb]!);
-    const s = sin(bodies.angle[tb]!);
-    const own = bodies.radius[b]!;
-    for (let m = 0; m < design.modules.length; m++) {
-        if (m === k || ships.damage.spent(tb, m)) continue;
-        const module = design.modules[m]!;
-        if ((moduleLayers(module, layers) & WEAPONS_LAYER) === 0) continue;
-        const mx = bodies.x[tb]! + module.x * c - module.y * s;
-        const my = bodies.y[tb]! + module.x * s + module.y * c;
-        // Nearest point of the line to it, and only short of the part aimed at.
-        const along = ((mx - fromX) * dx + (my - fromY) * dy) / span;
-        if (!(along > 0 && along < 1)) continue;
-        const reach = radiusOf(module) + own;
-        const ox = fromX + dx * along - mx;
-        const oy = fromY + dy * along - my;
-        if (ox * ox + oy * oy < reach * reach) return true;
-    }
-    return false;
-}
-
-/**
- * Whether ship `i` is ramming a part of `target` that stands up into the
- * weapons layer: a turret, a thick engine. It meets that there, so it does
- * not drop to the deck, and nothing thin between is in its way.
- */
-export function ramsFromAbove(ships: Ships, i: number, target: number): boolean {
-    const part = ships.ramPart[i]!;
-    const module = part >= 0 ? ships.designs[target]?.modules[part] : undefined;
-    return module !== undefined && module.weaponsLayer;
-}
-
-/**
  * Whether a round from this mount could land on module `k` of a target:
- * still standing, still the target's, and in a layer the mount fires in.
+ * still standing and still the target's.
  */
-export function reaches(ships: Ships, layers: number, design: ShipDesign, tb: number, target: number, k: number): boolean {
-    if (ships.damage.spent(tb, k) || !ships.ownsAt(target, tb, k)) return false;
-    return (moduleLayers(design.modules[k]!, shipLayers(ships, target)) & layers) !== 0;
+export function reaches(ships: Ships, tb: number, target: number, k: number): boolean {
+    return !ships.damage.spent(tb, k) && ships.ownsAt(target, tb, k);
 }
 
-/**
- * Whether a shot in these layers meets whatever it hits of this ship, so the
- * ship's centre is as good an aim point as any part: in the hull layer, at
- * a ship every module of which is in it.
- */
-export function meetsWhole(ships: Ships, layers: number, target: number): boolean {
-    const whole = shipLayers(ships, target);
-    return (layers & HULL_LAYER) !== 0 && (whole === OWN_LAYERS || (whole & HULL_LAYER) !== 0);
-}
-
-/** The layers every module of this ship is in, or `OWN_LAYERS`: a fighter's, by whether it has committed. */
-export function shipLayers(ships: Ships, i: number): number {
-    if (!ships.designs[i]!.fighter) return OWN_LAYERS;
-    return ships.committed[i] === 1 ? BOTH_LAYERS : WEAPONS_LAYER;
-}
-
-/**
- * The layers this mount's shots fly in. A fighter's fire in the layer it flies
- * in, or once committed in the hull layer, where it meets what it rams.
- */
-export function mountLayers(ships: Ships, i: number, mount: DesignTurret): number {
-    const whole = shipLayers(ships, i);
-    if (whole !== OWN_LAYERS) return whole === BOTH_LAYERS ? HULL_LAYER : whole;
-    if (!mount.hullLayer) return WEAPONS_LAYER;
-    if (!ships.designs[i]!.modules[mount.module]!.weaponsLayer) return HULL_LAYER;
-    // A thick hull beam fires a beam in each; a thick hull gun's slug is in both if it is big enough.
-    return mount.gun.type === GunType.Beam || mount.gun.calibre >= BOTH_LAYERS_CALIBRE ? BOTH_LAYERS : HULL_LAYER;
-}
-
-/**
- * The layers what ship `i` throws from module `m` on body `b` starts in: the
- * module's own, but a committed fighter's in the hull layer, as its shots are.
- */
-export function firedLayers(ships: Ships, i: number, b: number, design: ShipDesign, m: number): number {
-    const layers = moduleLayers(design.modules[m]!, ships.pieceLayers(i, b, design, m));
-    return layers === BOTH_LAYERS && design.fighter && ships.committed[i] === 1 ? HULL_LAYER : layers;
-}
-
-/** Whether this ship's mount fires shells, whose fragments may land in either layer. */
+/** Whether this ship's mount fires shells. */
 export function firesShellsFrom(ships: Ships, i: number, mount: DesignTurret): boolean {
     return firesShells(ships.designs[i]!.modules[mount.module]!.spec);
 }
 
 /**
  * Whether this mount's doctrine would shoot at anything still standing on
- * that ship, in a layer it can reach.
+ * that ship.
  *
  * Asked while choosing a target rather than after, because a ship a mount
  * may not fire at is not a worse target than the rest — it is not a target.
  * A mount that scored it anyway would pick it, train on it and hold its
  * fire, which is a gun taken out of the battle by its own doctrine.
  */
-export function canAimAt(ships: Ships, i: number, mount: DesignTurret, layers: number, target: number, tb: number): boolean {
+export function canAimAt(ships: Ships, i: number, mount: DesignTurret, target: number, tb: number): boolean {
     const doctrine = aimDoctrine(ships, i, mount);
     const anyPart = !picksParts(doctrine);
-    if (anyPart && meetsWhole(ships, layers, target)) return true;
+    if (anyPart) return true;
     const design = ships.designs[target]!;
     for (let k = 0; k < design.modules.length; k++) {
-        if (!reaches(ships, layers, design, tb, target, k)) continue;
+        if (!reaches(ships, tb, target, k)) continue;
         if (anyPart || partWeight(doctrine, design.modules[k]!.spec.kind) > 0) return true;
     }
     return false;
@@ -972,7 +846,6 @@ export function friendlyInTheWay(
     gun: GunStats,
     reach: number,
     target: number,
-    layers: number,
 ): boolean {
     // Never further than the shot itself goes: a consort beyond what this gun
     // is willing to shoot at is not in the way of anything, and a cast that
@@ -982,13 +855,14 @@ export function friendlyInTheWay(
     const tb = target === NO_TARGET ? -1 : bodies.indexOf(ships.bodyIds[target]!);
     const shared = tb >= 0 && sharesBody(ships, target, tb);
     const lookahead = gun.type === GunType.Beam ? MAX_BEAM_LENGTH : shared ? reach : gun.muzzleSpeed * FRIENDLY_LOOKAHEAD;
-    return friendAlong(ships, bodies, grid, i, bodyIdx, lookahead < reach ? lookahead : reach, target, layers);
+    const speed = gun.type === GunType.Beam ? Infinity : gun.muzzleSpeed;
+    return friendAlong(ships, bodies, grid, i, bodyIdx, lookahead < reach ? lookahead : reach, target, speed);
 }
 
 /**
  * Whether a friend's module is across the line `ships.solution` gives, out to
- * `range`, in `layers`: `friendlyInTheWay`'s test once it knows how far a shot
- * goes, and a warhead's.
+ * `range`: `friendlyInTheWay`'s test once it knows how far a shot
+ * goes, and a warhead's. A round leaving at `speed`, rather than at once.
  */
 export function friendAlong(
     ships: Ships,
@@ -998,16 +872,14 @@ export function friendAlong(
     bodyIdx: number,
     range: number,
     target: number,
-    layers: number,
+    speed = Infinity,
 ): boolean {
     const tb = target === NO_TARGET ? -1 : bodies.indexOf(ships.bodyIds[target]!);
     const shared = tb >= 0 && sharesBody(ships, target, tb);
     if (!(range > 0)) return false;
     // Clinging to a friend, a miss or a shell's spray lands on what lies behind: the friend must not.
-    if (shared && clingsToFriend(ships, i, target, tb) && crossesFriend(ships, bodies, i, target, tb, range)) return true;
+    if (shared && clingsToFriend(ships, i, target, tb) && crossesFriend(ships, bodies, i, bodyIdx, target, tb, range, speed)) return true;
     const hit = ships.lineOfFire;
-    // A friend is only in the way of what it would stop.
-    ships.hulls.castFrom(layers, -1, -1);
     const dx = ships.solution.dirX * range;
     const dy = ships.solution.dirY * range;
     const found = grid.raycast(
@@ -1506,7 +1378,8 @@ export function aimPart(ships: Ships, bodies: Bodies, i: number, t: number, targ
         part === WHOLE_SHIP ||
         part === NOTHING_AIMABLE ||
         part >= ships.designs[target]!.modules.length ||
-        ships.damage.spent(targetBody, part)
+        ships.damage.spent(targetBody, part) ||
+        ships.pilotAt(targetBody, part) !== target
             ? -1
             : part;
     if (held >= 0) return held;
@@ -1514,17 +1387,14 @@ export function aimPart(ships: Ships, bodies: Bodies, i: number, t: number, targ
     // Nothing usable held: the part has been shot away, or this is a target
     // the mount was ordered onto rather than one it chose. A doctrine with no
     // refusals can fall back on the hull, which is where a mount with no
-    // opinion about parts aims anyway — if it fires in the hull layer. In the
-    // weapons layer amidships is deck its rounds pass over.
+    // opinion about parts aims anyway.
     const hooked = targetBody === bodies.indexOf(ships.bodyIds[i]!);
-    const layers = mountLayers(ships, i, mount);
-    if (!refusesAnything(doctrine) && meetsWhole(ships, layers, target) && !hooked && !sharesBody(ships, target, targetBody))
-        return WHOLE_SHIP;
+    if (!refusesAnything(doctrine) && !hooked && !sharesBody(ships, target, targetBody)) return WHOLE_SHIP;
 
     // One that *has* refused something cannot: a ship's centre is whatever is
     // amidships, which on most hulls is the plating a beam has just turned
     // down. So it chooses again from what is actually left, now, and only
     // stands down when the answer is that there is nothing it will shoot at.
     // The mount is already located by the caller.
-    return aimFor(ships, bodies, i, mount, layers, target, ships.gunPoint.x, ships.gunPoint.y, hooked);
+    return aimModule(ships, bodies, i, mount, target, ships.gunPoint.x, ships.gunPoint.y, hooked);
 }

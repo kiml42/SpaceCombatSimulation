@@ -20,16 +20,13 @@ export const PREREQUISITES: Readonly<Record<ShipModuleKind, readonly (readonly S
     engine: [["core"]],
     hullGun: [["core"]],
     hullBeam: [["hullGun"], ["generator", "battery"]],
-    turret: [["hullGun"], ["structure"]],
-    beamTurret: [["hullBeam"], ["structure", "turret"]],
     plasmaLance: [["tank"], ["battery"], ["hullBeam"], ["engine"]],
     railGun: [["hold"], ["hullGun"], ["battery"]],
     warhead: [["tank"], ["structure"]],
     claw: [["structure"], ["port"]],
     port: [["structure"]],
-    pad: [["structure"], ["hold"], ["generator", "battery"]],
-    slipway: [["pad"], ["structure"]],
-    fighterBay: [["pad"], ["structure"]],
+    slipway: [["fighterBay"], ["structure"]],
+    fighterBay: [["structure"], ["hold"], ["generator", "battery"]],
 };
 
 /** What a new skirmish starts the player with, unless they choose otherwise. */
@@ -50,14 +47,11 @@ export const KIND_NAMES: Readonly<Record<ShipModuleKind, string>> = {
     engine: "Engine",
     hullGun: "Hull gun",
     hullBeam: "Hull beam",
-    turret: "Turret",
-    beamTurret: "Beam turret",
     plasmaLance: "Plasma lance",
     railGun: "Rail gun",
     warhead: "Warhead",
     claw: "Claw",
     port: "Port",
-    pad: "Pad",
     slipway: "Slipway",
     fighterBay: "Fighter bay",
 };

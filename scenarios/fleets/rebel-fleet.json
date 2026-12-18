@@ -16,7 +16,7 @@
   },
   "designs": {
     "Ghost": {
-      "formatVersion": 4,
+      "formatVersion": 6,
       "name": "Ghost",
       "category": "Star Wars",
       "notes": "A light freighter that fights whatever is nearest, whatever size it is: it takes no view on how big a target should be, and a great deal of view on how close. Guns first, then engines — it has neither the weight of fire nor the time to chew through a hull.",
@@ -85,7 +85,7 @@
             {
               "id": 16,
               "kind": "structure",
-              "x": -10,
+              "x": -12,
               "y": -3.35,
               "length": 3,
               "width": 2.8
@@ -152,7 +152,7 @@
               "kind": "structure",
               "x": 0,
               "y": 0,
-              "length": 13,
+              "length": 15,
               "width": 9.2
             }
           ]
@@ -179,13 +179,14 @@
         },
         {
           "id": 3,
-          "kind": "beamTurret",
+          "kind": "hullBeam",
           "x": 20,
           "y": 0,
           "angle": 0,
           "length": 4,
           "width": 4,
           "barrels": 1,
+          "traverse": 180,
           "targeting": {
             "structureWeight": 0
           }
@@ -205,34 +206,37 @@
         },
         {
           "id": 6,
-          "kind": "beamTurret",
-          "x": -0.5,
-          "y": 0,
-          "angle": 0,
+          "kind": "hullBeam",
+          "x": -15,
+          "y": 13,
+          "angle": 90,
           "length": 5,
           "width": 5,
           "barrels": 1,
+          "traverse": 180,
           "targeting": {
             "structureWeight": 0
           },
-          "notes": "Aesthetic for now: sat in the middle of the hull, it is boxed in on every side and its firing arc comes out empty, so it never trains on anything. It earns its keep once a turret can be masked by what it can shoot *over* rather than by what is beside it (ROADMAP.md §12)."
+          "notes": "Where the Ghost's dorsal gun would be, in the middle of the hull, it is boxed in on every side; so it stands out on one flank aft, where it can see."
         },
         {
           "id": 7,
           "use": "structure",
-          "x": -9.5,
+          "x": -10.5,
           "y": 0
         },
         {
           "id": 8,
-          "kind": "turret",
-          "x": -18,
+          "kind": "hullGun",
+          "x": -20,
           "y": 0,
           "angle": 180,
           "length": 4,
           "width": 3,
           "barrels": 2,
           "barrelCalibres": 66.667,
+          "bore": 0.4,
+          "traverse": 180,
           "targeting": {
             "structureWeight": 0
           }
@@ -248,7 +252,7 @@
       ]
     },
     "X Wing": {
-      "formatVersion": 4,
+      "formatVersion": 6,
       "name": "X Wing",
       "category": "Star Wars",
       "notes": "A fighter. It goes after other fighters, and shoots at what makes one dangerous rather than at what holds it together: a laser this light does nothing useful to a capital's plating, but it can strip the guns and engines off anything its own size — and off a capital, once its own size has run out. It goes in fast and close, since a fighter that stands off from a capital is only a slower target.",
@@ -534,7 +538,7 @@
       ]
     },
     "Y Wing": {
-      "formatVersion": 4,
+      "formatVersion": 6,
       "name": "Y Wing",
       "category": "Star Wars",
       "fighter": true,
@@ -754,7 +758,7 @@
       ]
     },
     "A Wing": {
-      "formatVersion": 4,
+      "formatVersion": 6,
       "name": "A Wing",
       "category": "Star Wars",
       "fighter": true,
@@ -983,7 +987,7 @@
       ]
     },
     "Quasar Fire-class cruiser-carrier": {
-      "formatVersion": 4,
+      "formatVersion": 6,
       "name": "Quasar Fire-class cruiser-carrier",
       "category": "Star Wars",
       "doctrine": {
@@ -995,7 +999,7 @@
       },
       "hangar": {
         "X Wing": {
-          "formatVersion": 4,
+          "formatVersion": 6,
           "name": "X Wing",
           "category": "Star Wars",
           "notes": "A fighter. It goes after other fighters, and shoots at what makes one dangerous rather than at what holds it together: a laser this light does nothing useful to a capital's plating, but it can strip the guns and engines off anything its own size — and off a capital, once its own size has run out. It goes in fast and close, since a fighter that stands off from a capital is only a slower target.",
@@ -1282,29 +1286,15 @@
         }
       },
       "assemblies": {
-        "pad": {
-          "modules": [
-            {
-              "id": 9,
-              "kind": "pad",
-              "x": 0,
-              "y": 0,
-              "length": 50,
-              "width": 50,
-              "reinforcement": 2,
-              "craft": "X Wing",
-              "docked": false,
-              "keep": 1
-            }
-          ]
-        },
         "Side": {
           "modules": [
             {
               "id": 10,
-              "use": "pad",
+              "kind": "hold",
               "x": 47,
-              "y": 52
+              "y": 52,
+              "length": 50,
+              "width": 50
             },
             {
               "id": 11,
@@ -1324,9 +1314,15 @@
             },
             {
               "id": 12,
-              "use": "pad",
+              "kind": "fighterBay",
               "x": 47,
-              "y": 119
+              "y": 119,
+              "angle": 90,
+              "length": 50,
+              "width": 50,
+              "reinforcement": 2,
+              "craft": "X Wing",
+              "keep": 2
             },
             {
               "id": 13,
@@ -1371,17 +1367,17 @@
             {
               "id": 18,
               "kind": "tank",
-              "x": 47.666666667,
-              "y": 159.333333333,
-              "length": 77,
-              "width": 46,
+              "x": 81,
+              "y": 149.376623377,
+              "length": 27,
+              "width": 16.12987013,
               "vertices": [
-                51.333333333,
-                -15.333333333,
-                -25.666666667,
-                30.666666667,
-                -25.666666667,
-                -15.333333333
+                18,
+                -5.376623377,
+                -9,
+                10.753246753,
+                -9,
+                -5.376623377
               ]
             },
             {
@@ -1421,19 +1417,20 @@
               "id": 22,
               "kind": "tank",
               "x": 7,
-              "y": 177.05,
+              "y": 177,
               "length": 30,
               "width": 26
             },
             {
               "id": 23,
-              "kind": "beamTurret",
-              "x": -13,
-              "y": 177.55,
-              "angle": 0,
+              "kind": "hullBeam",
+              "x": 9.5,
+              "y": 195,
+              "angle": 90,
               "length": 10,
               "width": 25,
               "barrels": 1,
+              "traverse": 180,
               "targeting": {
                 "focusWeight": 0,
                 "armedWeight": 150,
@@ -1444,8 +1441,8 @@
             {
               "id": 24,
               "kind": "engine",
-              "x": -22.999829858,
-              "y": 171.550130876,
+              "x": -12.999829858,
+              "y": 171.500130876,
               "angle": 89.998500252,
               "length": 13,
               "width": 10,

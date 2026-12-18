@@ -1,35 +1,20 @@
-import { BARREL_CALIBRES, bodySpec, CALIBRE_FRACTION, type Blueprint, type ModuleSpec } from "../sim/index.js";
+import type { Blueprint } from "../sim/index.js";
 import { CORVETTE, DINKY, GUNSHIP } from "../scenarios/blueprints.js";
 
 /**
- * A stock ship with its bow hull gun swapped back for a single-barrel turret,
- * its barrel no longer than the mount, as turrets were built when these tests
- * were written.
+ * A stock ship with its bow hull gun opened out to the widest arc a hull gun
+ * takes, 180° either way, so it can bear on a target wherever it is: for tests
+ * of how a weapon picks and leads a target rather than of the ship's layout.
  */
-function withBowTurret(ship: Blueprint): Blueprint {
+function withWideBow(ship: Blueprint): Blueprint {
     return {
         ...ship,
-        modules: ship.modules.map((p) => {
-            if (!("kind" in p) || p.kind !== "hullGun") return p;
-            // In the space the whole gun took, barrel and all.
-            const body = bodySpec(p as ModuleSpec);
-            return {
-                kind: "turret",
-                x: body.x,
-                y: body.y,
-                angle: body.angle ?? 0,
-                length: body.length,
-                width: body.width,
-                barrels: 1,
-                barrelCalibres: Math.min(BARREL_CALIBRES, body.length / (body.width * CALIBRE_FRACTION)),
-            };
-        }),
+        modules: ship.modules.map((p) => ("kind" in p && p.kind === "hullGun" ? { ...p, traverse: Math.PI } : p)),
     };
 }
 
-/** For tests of how turrets behave rather than of the ship. */
-export const TURRET_CORVETTE: Blueprint = withBowTurret(CORVETTE);
-export const TURRET_GUNSHIP: Blueprint = withBowTurret(GUNSHIP);
+export const WIDE_CORVETTE: Blueprint = withWideBow(CORVETTE);
+export const WIDE_GUNSHIP: Blueprint = withWideBow(GUNSHIP);
 /**
  * The same ship with every weapon in the main battery, so all of them take an
  * order: for tests that want a whole salvo on one target.
@@ -44,5 +29,4 @@ export function allMain(ship: Blueprint): Blueprint {
     };
     return strip(ship) as Blueprint;
 }
-/** A Dinky turrets can see: its gun is the one thing on it in the weapons layer. */
-export const TURRET_DINKY: Blueprint = withBowTurret(DINKY);
+export const WIDE_DINKY: Blueprint = withWideBow(DINKY);

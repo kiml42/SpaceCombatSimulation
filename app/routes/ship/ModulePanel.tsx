@@ -33,7 +33,6 @@ import {
     MAX_BORE,
     MODULE_KINDS,
     moduleProblem,
-    padHolds,
     bayHolds,
     bayDocked,
     carriesFighters,
@@ -41,13 +40,9 @@ import {
     radiansToDegrees,
     readsBarrelCalibres,
     readsComputing,
-    readsTurning,
-    MAX_TURNING,
-    TRAVERSE_GEAR_FRACTION,
     readsRobotsPerBerth,
     readsCraft,
     readsCraftAngle,
-    readsDocked,
     readsDrainPriority,
     readsPriority,
     defaultPriority,
@@ -232,12 +227,12 @@ function weaponRows(gun: ModuleReadout["gun"], rounds: number | null): ReadoutRo
     if (gun.triggerRange != null) {
         out.push({ name: "Fires within", value: `${numbers(gun.triggerRange, 0)} m`, title: "Of what its doctrine wants" });
     }
-    out.push({ name: "Half turn", value: `${numbers(gun.halfTurn)} s`, more: true, under: "turning" });
+    out.push({ name: "Half turn", value: `${numbers(gun.halfTurn)} s`, more: true, under: "traverse" });
     return out;
 }
 
 const THICK_TITLE =
-    "As deep as it is across, rather than a deck. Stands up into the weapons layer: cover for turrets and in their arcs, and in their reach. A bigger barrel or nozzle, and heavier walls. Structure of any width may be marked, and stands as high as the deepest module it is welded to.";
+    "As deep as it is across, rather than a deck. A bigger barrel or nozzle, and heavier walls. Structure of any width may be marked, and stands as high as the deepest module it is welded to.";
 
 export interface ModuleFolds {
     readonly settings: boolean;
@@ -256,7 +251,7 @@ export interface ModulePanelProps {
     readonly folds: ModuleFolds;
     readonly onFolds: (folds: ModuleFolds) => void;
     readonly onDelete: () => void;
-    /** Open what the selected pad or slipway builds, by its name, in the editor. */
+    /** Open what the selected fighter bay or slipway builds, by its name, in the editor. */
     readonly onEditCraft: (craft: string) => void;
 }
 
@@ -312,7 +307,7 @@ export function ModulePanel({
             return next;
         });
     /** A share, left unsaid when it is the default. */
-    const share = (key: "fill" | "computing" | "turning", value: number, fallback: number, least = 0, most = 100): void =>
+    const share = (key: "fill" | "computing", value: number, fallback: number, least = 0, most = 100): void =>
         update((placement) => {
             const { [key]: _, ...rest } = placement as ModuleSpec;
             const part = Math.min(Math.max(value, least), most) / 100;
@@ -387,7 +382,7 @@ export function ModulePanel({
     const barrels = countsOutlets(spec.kind);
     // Solid shot has no burst to time or to size.
     const shells = firesShells(spec);
-    const thickable = canThicken(spec) && !fighter;
+    const thickable = canThicken(spec);
     const origin = doc.selectedOrigin();
     const within = origin === null ? null : instanceOf(origin);
     const index = doc.selectedModules()[0] ?? -1;
@@ -395,7 +390,7 @@ export function ModulePanel({
     // What it builds, where the design it compiled to still lines up with the layout.
     const builds =
         design !== null && design.modules[index]?.spec.kind === spec.kind
-            ? (design.builds?.find((b) => b.pad === index)?.design ?? design.bays?.find((b) => b.bay === index)?.design ?? null)
+            ? (design.bays?.find((b) => b.bay === index)?.design ?? null)
             : null;
     const readout = moduleReadout(spec, doc.view.modules, index, design?.radius ?? 0, builds);
     const rows = [
@@ -492,7 +487,7 @@ export function ModulePanel({
                 <>
                     <Field id="barrelsRow">
                         <label htmlFor="propBarrels" id="barrelsLabel">
-                            {nozzles ? "nozzles" : spec.kind === "beamTurret" ? "emitters" : "barrels"}
+                            {nozzles ? "nozzles" : spec.kind === "hullBeam" ? "emitters" : "barrels"}
                         </label>
                         {box("barrels", { step: 1, min: 1 }, (value) => patch({ barrels: value }))}
                     </Field>
@@ -603,7 +598,7 @@ export function ModulePanel({
                             {
                                 step: 5,
                                 min: 0,
-                                title: "How far the weapon may train either way from its resting bearing. A limit only: the mount's own arc and whatever the ship is in the way of still apply. A turret's ring goes all the way round whatever it is told, so limiting one weighs the same; a hull weapon's bed is built for the arc it sweeps, so a narrower one is lighter and a fixed one carries no training gear at all.",
+                                title: "How far the weapon may train either way from its resting bearing. A limit only: the mount's own arc and whatever the ship is in the way of still apply. Its bed is built for the arc it sweeps, so a narrower one is lighter and a fixed one carries no training gear at all.",
                             },
                             (degrees) => patch({ traverse: degreesToRadians(degrees) }),
                         )}
@@ -697,11 +692,9 @@ export function ModulePanel({
                             title={
                                 thickable
                                     ? THICK_TITLE
-                                    : fighter && canThicken(spec)
-                                      ? "A fighter cannot have anything thick."
-                                      : spec.kind === "engine"
-                                        ? "Too narrow to be thick: each nozzle is no more than a deck wide, so already as deep as it is wide."
-                                        : "Too narrow to be thick: no more than a deck across, so already as deep as it is wide."
+                                    : spec.kind === "engine"
+                                      ? "Too narrow to be thick: each nozzle is no more than a deck wide, so already as deep as it is wide."
+                                      : "Too narrow to be thick: no more than a deck across, so already as deep as it is wide."
                             }
                             checked={isThick(spec)}
                             onChange={(event) => flag("thick", event.target.checked)}
@@ -778,24 +771,6 @@ export function ModulePanel({
             {/* What tunes it rather than what it is: folded away, open or shut as it was left for the last module. */}
             <More id="settingsMore" open={folds.settings} onToggle={(event) => onFolds({ ...folds, settings: event.currentTarget.open })}>
                 <summary>More settings</summary>
-                {readsTurning(spec.kind) && (
-                    <>
-                        <Field id="turningRow">
-                            <label htmlFor="propTurning">turning gear %</label>
-                            {box(
-                                "turning",
-                                {
-                                    step: 5,
-                                    min: 1,
-                                    max: MAX_TURNING * 100,
-                                    title: `How much of the turret is turning gear, the ring and drive that swing it, per cent of the rest of it. More swings it faster and weighs what it is, and takes room from the loading gear, so a gun reloads slower and a beam holds on for less. ${TRAVERSE_GEAR_FRACTION * 100} by default.`,
-                                },
-                                (percent) => share("turning", percent, TRAVERSE_GEAR_FRACTION, 1, MAX_TURNING * 100),
-                            )}
-                        </Field>
-                        {notes("turning")}
-                    </>
-                )}
                 {readsFuse(spec.kind) && (
                     <Shell id="shellRow">
                         <legend>shell</legend>
@@ -807,7 +782,7 @@ export function ModulePanel({
                                     step: 1,
                                     min: 0,
                                     max: 64,
-                                    title: "How many fragments the round bursts into. Fragments meet every module, deck included, which is how a turret reaches a hull. One or fewer fires solid shot: all metal, never bursting.",
+                                    title: "How many fragments the round bursts into. Fragments spread, so are likelier to hit something small or moving. One or fewer fires solid shot: all metal, never bursting.",
                                 },
                                 (fragments) => patch({ fragments }),
                             )}
@@ -925,8 +900,8 @@ export function ModulePanel({
                                 disabled={!fighter}
                                 title={
                                     fighter
-                                        ? "Whether this core can bring the fighter down onto a friend's pad to be refuelled, rearmed or mended. Without it on any core, the fighter never lands, though it is still built on a pad and launched from one, and the core is simpler to build."
-                                        : "Only a fighter lands on a pad."
+                                        ? "Whether this core can bring the fighter into a friend's fighter bay to be refuelled, rearmed or mended. Without it on any core, the fighter never comes aboard, though it is still built in a bay and launched from one, and the core is simpler to build."
+                                        : "Only a fighter comes aboard a fighter bay."
                                 }
                                 checked={!fighter || spec.landingGear !== false}
                                 onChange={(event) =>
@@ -1071,7 +1046,7 @@ export function ModulePanel({
 /** The craft list's entry that makes a new craft rather than naming one; no design is called this. */
 const NEW_CRAFT = "\u0000new";
 
-/** What a pad or slipway builds, whether it sets out with one, how many it keeps, and which way a slipway lays it. */
+/** What a fighter bay or slipway builds, how many it sets out with, how many it keeps, and which way a slipway lays it. */
 function CraftRows({
     editing,
     spec,
@@ -1100,18 +1075,16 @@ function CraftRows({
     const { doc } = editing;
     const choices = craftChoices(doc.blueprint, spec.kind, library, inFleet);
     const options = [...choices].map(([name, blueprint]) => {
-        // The copy aboard is what flies, so it is what is measured for the pad it is on.
+        // The copy aboard is what flies, so it is what is measured for the bay it is in.
         const own = name === doc.blueprint.name;
         const flown = name === spec.craft && !own ? (doc.blueprint.hangar?.[name] ?? blueprint) : blueprint;
         const design = asCraft(flown, spec.kind);
         // A slipway is turned for a ship that fits only turned, when it is picked.
         const fits =
             design !== null &&
-            (spec.kind === "pad"
-                ? padHolds(design, spec)
-                : spec.kind === "fighterBay"
-                  ? bayHolds(design, spec) > 0
-                  : [spec.craftAngle ?? 0, 0, PI / 2].some((turn) => slipwayHolds(design, { ...spec, craftAngle: turn })));
+            (spec.kind === "fighterBay"
+                ? bayHolds(design, spec) > 0
+                : [spec.craftAngle ?? 0, 0, PI / 2].some((turn) => slipwayHolds(design, { ...spec, craftAngle: turn })));
         return {
             name,
             category: blueprint.category,
@@ -1127,8 +1100,8 @@ function CraftRows({
     const named = spec.craft !== undefined;
     const turn = spec.craftAngle ?? 0;
     const lies = CRAFT_ANGLES.find(({ degrees }) => abs(degreesToRadians(degrees) - turn) < 1e-9);
-    const pad = carriesFighters(spec.kind);
-    // A bare core, for the editor to build on: a pad's or bay's a fighter, a slipway's not.
+    const bay = carriesFighters(spec.kind);
+    // A bare core, for the editor to build on: a bay's a fighter, a slipway's not.
     const newCraft = (): Blueprint => {
         const taken = [
             doc.blueprint.name,
@@ -1137,7 +1110,7 @@ function CraftRows({
             ...library.list().map((entry) => entry.name),
         ];
         const core: ModuleSpec = { ...DEFAULTS.core, x: 0, y: 0 };
-        return { name: unusedName(pad ? "New fighter" : "New ship", taken), modules: [core], ...(pad ? { fighter: true } : {}) };
+        return { name: unusedName(bay ? "New fighter" : "New ship", taken), modules: [core], ...(bay ? { fighter: true } : {}) };
     };
     const editable = spec.craft !== undefined && spec.craft !== doc.blueprint.name && choices.has(spec.craft);
 
@@ -1145,11 +1118,11 @@ function CraftRows({
         <>
             <Field id="dockedRow">
                 <WarnLabel htmlFor="propDocked" id="propDockedLabel" data-warn={chosen?.label.includes("✗") === true}>
-                    {pad ? "fighter" : "builds"}
+                    {bay ? "fighter" : "builds"}
                 </WarnLabel>
                 <select
                     id="propDocked"
-                    title="What this pad, fighter bay or slipway builds. A pad tends a fighter, the one it sets out with and the one it builds, marked ✗ when too big to lie inside it. A fighter bay holds as many of its fighter as fit in it, marked ✗ when one is wider than its door or longer than the bay. A slipway builds any other ship, or this one, out of its face, marked ✗ when wider than it the way it lies."
+                    title="What this fighter bay or slipway builds. A fighter bay holds as many of its fighter as fit in it, marked ✗ when one is wider than its door or longer than the bay. A slipway builds any other ship, or this one, out of its face, marked ✗ when wider than it the way it lies."
                     value={spec.craft ?? ""}
                     onChange={(event) => {
                         const path = doc.selection;
@@ -1160,7 +1133,7 @@ function CraftRows({
                     }}
                 >
                     <option value="">none</option>
-                    <option value={NEW_CRAFT}>{pad ? "new fighter…" : "new ship…"}</option>
+                    <option value={NEW_CRAFT}>{bay ? "new fighter…" : "new ship…"}</option>
                     {byCategory(options, (option) => option.category).map(([category, group]) => (
                         <optgroup key={category} label={category}>
                             {group.map((option) => (
@@ -1259,18 +1232,6 @@ function CraftRows({
                     {catapultNotes}
                 </>
             )}
-            {named && spec.kind === "pad" && readsDocked(spec.kind) && (
-                <Field id="padDockedRow">
-                    <label htmlFor="propPadDocked">sets out docked</label>
-                    <input
-                        id="propPadDocked"
-                        type="checkbox"
-                        title="The pad sets out with its fighter docked on it, its tanks topped up from this ship's before it lifts off."
-                        checked={spec.docked === true || (typeof spec.docked === "number" && spec.docked > 0)}
-                        onChange={(event) => flag("docked", event.target.checked)}
-                    />
-                </Field>
-            )}
             {named && (
                 <Field id="buildAnchoredRow">
                     <label htmlFor="propBuildAnchored">builds anchored</label>
@@ -1290,13 +1251,13 @@ function CraftRows({
                         id="propKeep"
                         step={1}
                         min={0}
-                        title="How many of what it builds it keeps in the fight, counting a fighter a pad sets out with: short of that, it builds another, paid for in this ship's metal and charge, one at a time. None by default."
+                        title="How many of what it builds it keeps in the fight, counting those a bay sets out with: short of that, it builds another, paid for in this ship's metal and charge, one at a time. None by default."
                         value={moduleField(spec, "keep")}
                         onStart={editing.endGesture}
                         onDone={editing.endGesture}
                         onEdit={(value) => {
                             const keep = Math.max(0, Math.floor(value));
-                            // None is what a pad keeps when nothing says otherwise, so it is left unsaid.
+                            // None is what it keeps when nothing says otherwise, so it is left unsaid.
                             update((placement) => {
                                 const { keep: _, ...rest } = placement as ModuleSpec;
                                 return (keep > 0 ? { ...rest, keep } : rest) as Placement;

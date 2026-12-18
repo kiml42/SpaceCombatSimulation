@@ -105,7 +105,7 @@ export const MUTATION_FIELDS: readonly MutationField[] = [
         label: "tuning",
         step: 0.5,
         value: DEFAULT_BUILD_WEIGHTS.tuning,
-        title: "How far its settings drift each generation — reinforcement, sealing, fill, computing, robots per berth, traverse, turning gear — and how often a drain priority, a part's priority, or an engine used as a weapon is switched.",
+        title: "How far its settings drift each generation — reinforcement, sealing, fill, computing, robots per berth, traverse — and how often a drain priority, a part's priority, or an engine used as a weapon is switched.",
     },
     {
         name: "buildLoadout",
@@ -154,22 +154,6 @@ export const MUTATION_FIELDS: readonly MutationField[] = [
         step: 1,
         value: DEFAULT_KINDS.tank,
         title: "Odds that a new or refitted module is a fuel tank: reaction mass for the engines, beyond the little each core carries.",
-    },
-    {
-        name: "kindTurret",
-        group: "kinds",
-        label: "turrets",
-        step: 1,
-        value: DEFAULT_KINDS.turret,
-        title: "Odds that a new or refitted module is a gun turret: turns to aim, firing shells.",
-    },
-    {
-        name: "kindBeamTurret",
-        group: "kinds",
-        label: "beam turrets",
-        step: 1,
-        value: DEFAULT_KINDS.beamTurret,
-        title: "Odds that a new or refitted module is a beam turret: turns to aim, burning through what it holds on.",
     },
     {
         name: "kindHullGun",
@@ -226,14 +210,6 @@ export const MUTATION_FIELDS: readonly MutationField[] = [
         step: 0.5,
         value: DEFAULT_KINDS.warhead,
         title: "Odds that a new or refitted module is a warhead: a charge that blows itself apart when an enemy comes close, throwing its casing as fragments. It pays only on a craft that gets that close.",
-    },
-    {
-        name: "kindPad",
-        group: "kinds",
-        label: "pads",
-        step: 0.5,
-        value: DEFAULT_KINDS.pad,
-        title: "Odds that a new or refitted module is a pad: a deck a friendly fighter can land on to take on fuel. It pays only in a fleet that carries fighters.",
     },
     {
         name: "kindPort",
@@ -315,7 +291,7 @@ export const MUTATION_FIELDS: readonly MutationField[] = [
         step: 0.05,
         max: 1,
         value: DEFAULT_FLEET_LIMITS.change,
-        title: "Chance each generation of also changing what the fleet is made of: a ship added or removed, a design forked or merged, a ship swapped, or a pad's, bay's or slipway's craft changed, by the odds below.",
+        title: "Chance each generation of also changing what the fleet is made of: a ship added or removed, a design forked or merged, a ship swapped, or a bay's or slipway's craft changed, by the odds below.",
     },
     {
         name: "opAdd",
@@ -358,12 +334,12 @@ export const MUTATION_FIELDS: readonly MutationField[] = [
         title: "Odds of building one of the fleet's own ships to another of its designs instead. Its own opposite.",
     },
     {
-        name: "opPad",
+        name: "opCraft",
         group: "fleet",
-        label: "pad's or slipway's craft changed",
+        label: "bay's or slipway's craft changed",
         step: 0.5,
-        value: DEFAULT_FLEET_LIMITS.operators.pad,
-        title: "Odds of pointing a pad or fighter bay at another fighter, or a slipway at another ship: one the fleet already has, a copy of its own to change separately, or a new bare core. Only in a fleet with a pad, bay or slipway.",
+        value: DEFAULT_FLEET_LIMITS.operators.craft,
+        title: "Odds of pointing a fighter bay at another fighter, or a slipway at another ship: one the fleet already has, a copy of its own to change separately, or a new bare core. Only in a fleet with a bay or slipway.",
     },
     {
         name: "opSteal",

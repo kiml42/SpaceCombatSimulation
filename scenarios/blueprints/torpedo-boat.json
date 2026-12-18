@@ -1,5 +1,5 @@
 {
-    "formatVersion": 4,
+    "formatVersion": 6,
     "name": "Torpedo Boat",
     "category": "Stock",
     "notes": "The Corvette with its bow gun swapped for a hold and a fighter bay that builds KKVs, the torpedoes that ram. It has no gun of its own, so it hides behind whatever cover it can find and leaves the fighting to what it builds.",
@@ -10,10 +10,10 @@
     },
     "hangar": {
         "KKV": {
-            "formatVersion": 4,
+            "formatVersion": 6,
             "name": "KKV",
             "category": "Stock",
-            "notes": "A kinetic kill vehicle: a fighter with nothing to shoot, the Dinky's frame with its gun taken off for an armoured nose, and a doctrine that rams. It flies in the weapons layer, where turrets can reach it, and takes the hull layer as well only when it commits.",
+            "notes": "A kinetic kill vehicle: a fighter with nothing to shoot, the Dinky's frame with its gun taken off for an armoured nose, and a doctrine that rams.",
             "fighter": true,
             "doctrine": {
                 "targeting": {

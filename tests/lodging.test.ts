@@ -3,7 +3,6 @@ import {
     asteroidBlueprint,
     compileBlueprint,
     DAMAGE_ENERGY_PER_KG,
-    inWeaponsLayer,
     moduleOutline,
     NEUTRAL_TEAM,
     originOf,
@@ -15,7 +14,7 @@ import type { World } from "../sim/world.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { RIVAL_WELLS } from "../scenarios/rivalMines.js";
 import { DINKY, REPLICATOR } from "../scenarios/blueprints.js";
-import { emptyPads } from "../scenarios/crippledLanding.js";
+import { emptyBays } from "../scenarios/crippledLanding.js";
 
 /** Wreckage come to rest on rock lodges there, for whoever mines the rock to take apart. */
 
@@ -29,7 +28,7 @@ function scene(miner: boolean, flown = false, team = 1, unarmed = false, angle =
         const a = ships.spawn(world, { design: compileBlueprint(rock), rides: wells[0]!, team: NEUTRAL_TEAM });
         const { w, dinky } = later ? { w: -1, dinky: null } : setDown(ships, world, a, flown, team, unarmed, angle);
         // Building no fighters, so only its robots go for the Dinky.
-        const m = miner ? ships.spawn(world, { design: compileBlueprint(emptyPads(REPLICATOR)), x: -340, y: 0, angle: 0, team: 0 }) : -1;
+        const m = miner ? ships.spawn(world, { design: compileBlueprint(emptyBays(REPLICATOR)), x: -340, y: 0, angle: 0, team: 0 }) : -1;
         return { a, w, m, dinky };
     });
 }
@@ -76,13 +75,10 @@ function corners(design: ShipDesign, x: number, y: number, angle: number): [numb
 /**
  * How high above the rock a ship turned by `angle` at x = 0 has to be to just
  * clear it: its lowest corners on the rock's top edge, and a centimetre over.
- * A fighter flies over rock no deeper than a deck, so only what stands in the
- * weapons layer holds it up.
  */
 function restingHeight(rock: ShipDesign, rx: number, ry: number, rockAngle: number, ship: ShipDesign, angle: number): number {
     const edges: [number, number, number, number][] = [];
     for (const module of rock.modules) {
-        if (ship.fighter && !inWeaponsLayer(module.spec)) continue;
         const outline: number[] = [];
         const n = moduleOutline(module.spec, outline);
         const ring = corners({ ...rock, modules: [module] }, rx, ry, rockAngle).slice(0, n);
@@ -155,18 +151,21 @@ describe("a ship stuck on rock", () => {
             const design = run.ships.currentStructure(run.w);
             return design.modules.flatMap((_, m) => (originOf(design, m).design === run.dinky ? [m] : []));
         };
-        // Its rounds topped up and its hurts mended, so the Replicator's guns cannot put
-        // it out of the fight: only robots taking it apart can.
+        // Its rounds topped up and its hurts mended, and once stuck its fuel too, so the
+        // Replicator's guns cannot put it out of the fight: only robots taking it apart can.
+        let stuck = false;
         const step = (): void => {
             const b = run.world.bodies.indexOf(run.ships.body(run.w));
             for (const m of own()) {
                 run.ships.metal.add(b, m, 1e9);
                 run.ships.damage.repair(b, m, 1e12);
+                if (stuck) run.ships.fuel.add(b, m, 1e9);
             }
             run.step();
         };
         for (let t = 0; t < 120 * 60 && run.ships.body(run.w) !== run.ships.body(run.a); t++) step();
         expect(run.ships.body(run.w)).toBe(run.ships.body(run.a));
+        stuck = true;
         const lodged = own().length;
         // Started on once its robots have taken anything from it, the core first as like as not,
         // which leaves it out of the fight well before a whole module is gone.

@@ -11,8 +11,8 @@ const ROUNDS = 6;
  * Three Dinkies with a few rounds left each, a Tender behind them and an
  * unarmed hulk to shoot at.
  *
- * Each fires itself dry, breaks off for a free pad on the Tender, takes on
- * metal and fuel together, and goes back to the fight (`Ships.pump`).
+ * Each fires itself dry, breaks off for a free bay on the Tender, takes on
+ * metal and fuel together, and goes back to the fight (`shipBay.tendBays`).
  */
 export function rearm(seed = 20261010): Battle {
     return makeBattle({ seed, projectiles: 128, beams: 16 }, (ships, world) => {

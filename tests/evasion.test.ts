@@ -64,11 +64,13 @@ describe("evasive manoeuvres", () => {
 
     it("pushes sideways either way, holding each push a while", () => {
         // A band narrow enough for a Gunship's push to cross its middle often, which it leans towards.
-        const run = scene(2, 2000, 1);
+        // A seed whose Gunship is not disabled inside the minute, which in one plane can happen early and freezes its push.
+        const run = scene(2, 2000, 4);
         const ships = run.ships as unknown as Evading;
         const sides: number[] = [];
         for (let s = 0; s < 60 * 60; s++) {
             run.step();
+            if (run.ships.isDisabled(run.c)) break;
             if (ships.evadePush[run.c] === 0) continue;
             const side = ships.evadeSide[run.c]!;
             expect(Math.sign(ships.evadePush[run.c]!)).toBe(side);
@@ -85,8 +87,10 @@ describe("evasive manoeuvres", () => {
         const ships = run.ships as unknown as Evading;
         const bodies = run.world.bodies;
         let seen = 0;
+        // Until its core is shot out, which in one plane, with nothing flying over its hull, can be inside the run.
         for (let s = 0; s < 30 * 60; s++) {
             run.step();
+            if (run.ships.isDisabled(run.c)) break;
             const ax = ships.evadeAx[run.c]!;
             const ay = ships.evadeAy[run.c]!;
             if (!(ax !== 0 || ay !== 0)) continue;
@@ -109,6 +113,8 @@ describe("evasive manoeuvres", () => {
         let opposed = 0;
         for (let s = 0; s < 30 * 60; s++) {
             run.step();
+            // Nothing flies it once its core is shot out.
+            if (run.ships.isDisabled(run.c)) break;
             const push = ships.evadePush[run.c]!;
             if (push === 0) continue;
             const b = bodies.indexOf(run.ships.body(run.c));

@@ -4,7 +4,7 @@ import { makeBattle } from "../scenarios/battle.js";
 import { CORVETTE, DINKY } from "../scenarios/blueprints.js";
 import { BREAKER } from "../scenarios/salvage.js";
 
-/** A claw goes only for what it could close on: a thin one never for a fighter, which flies above the deck. */
+/** A claw goes for any hulk it could close on: in one plane that is a fighter as much as a corvette. */
 
 /** The scrapyard's salvager with an engine and a tank, thirsty for fuel and metal alike. */
 function salvager(): ShipDesign {
@@ -42,13 +42,13 @@ function goingFor(wreck: ShipDesign, seconds: number): number {
 }
 
 describe("a thin claw", () => {
-    it("goes for a hulk it shares the hull layer with", () => {
+    it("goes for a corvette's hulk", () => {
         expect(goingFor(compileBlueprint(CORVETTE), 10)).toBe(1);
     });
 
-    it("never goes for a fighter, which flies above the deck", () => {
+    it("goes for a fighter's hulk, which no longer flies above its deck", () => {
         const dinky = compileBlueprint(DINKY);
         expect(dinky.fighter).toBe(true);
-        expect(goingFor(dinky, 10)).toBe(-1);
+        expect(goingFor(dinky, 10)).toBe(1);
     });
 });

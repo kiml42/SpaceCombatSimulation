@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { compileBlueprint, DEFAULT_DOCTRINE, Ships, World, type Blueprint, type DesignTurret, type Targeting } from "../sim/index.js";
-import { BOTH_LAYERS } from "../sim/hull.js";
 import { aimModule } from "../sim/shipAim.js";
 
-/** A core with turrets along a spine at `xs`, 4 m off it, and an engine just past the last. */
+/** A core with guns along a spine at `xs`, 4 m off it and facing out, and an engine just past the last. */
 function row(name: string, xs: readonly number[]): Blueprint {
     const last = xs[xs.length - 1]!;
     return {
@@ -11,14 +10,23 @@ function row(name: string, xs: readonly number[]): Blueprint {
         modules: [
             { kind: "core", x: 0, y: 0, length: 3, width: 3 },
             { kind: "structure", x: (1.5 + last + 5) / 2, y: 0, length: last + 3.5, width: 4 },
-            ...xs.map((x) => ({ kind: "turret" as const, x, y: 4, length: 4, width: 4, barrels: 1 })),
+            ...xs.map((x) => ({
+                kind: "hullGun" as const,
+                x,
+                y: 4,
+                angle: Math.PI / 2,
+                length: 4,
+                width: 4,
+                barrels: 1,
+                traverse: Math.PI / 2,
+            })),
             { kind: "engine", x: last + 4.25, y: 3.5, length: 1.5, width: 3 },
         ],
     };
 }
-/** Three turrets 5 m apart: a miss at one lands on the next. */
+/** Three guns 5 m apart: a miss at one lands on the next. */
 const BANK = row("Bank", [10, 15, 20]);
-/** Two turrets 15 m apart: a miss at one lands on nothing of the other. */
+/** Two guns 15 m apart: a miss at one lands on nothing of the other. */
 const PAIR = row("Pair", [5, 20]);
 const [FIRST, SECOND, THIRD] = [2, 3, 4];
 
@@ -26,12 +34,12 @@ const SHOOTER: Blueprint = {
     name: "Shooter",
     modules: [
         { kind: "core", x: 0, y: 0, length: 3, width: 3 },
-        { kind: "turret", x: 3, y: 0, length: 3, width: 3, barrels: 1 },
+        { kind: "hullGun", x: 3, y: 0, length: 3, width: 3, barrels: 1, traverse: Math.PI },
     ],
 };
 
 /**
- * The module the shooter's turret picks on `design`, 300 m off its side and nearest its last turret;
+ * The module the shooter's gun picks on `design`, 300 m off its side and nearest its last gun;
  * holding `held` of it already, if given.
  */
 function pick(targeting: Partial<Targeting>, design = BANK, held?: number): number {
@@ -47,7 +55,7 @@ function pick(targeting: Partial<Targeting>, design = BANK, held?: number): numb
         ships.turretTarget[shooter]![0] = target;
         ships.turretAimModule[shooter]![0] = held;
     }
-    return aimModule(ships, world.bodies, shooter, mount, BOTH_LAYERS, target, 40, 300);
+    return aimModule(ships, world.bodies, shooter, mount, target, 40, 300);
 }
 
 const GUNS = { coreWeight: 0, engineWeight: 0, gunWeight: 100, structureWeight: 0 };

@@ -245,11 +245,11 @@ export function makeBattle<Extra extends object = Record<never, never>>(
             // A slow contact onto torn metal hooks the two into one, once the crush
             // has decided what is torn.
             this.totalWelded += ships.weld(world, collisions.contacts);
-            // What claws hold is pumped aboard, what pads hold is filled, and a dock
-            // done with it lets go; then fighters settled onto pads are taken aboard.
+            // What claws hold is pumped aboard, and a dock done with it lets go;
+            // then fighters at a bay's door are taken aboard.
             ships.pump(world);
             ships.land(world);
-            // Free pads short of the fighters they keep lay down the next one's core.
+            // Slipways lay down what they keep, and bays mend, fill, build and launch.
             ships.build(world);
             // Robots crawl out to what needs mending and mend it.
             ships.tend(world);

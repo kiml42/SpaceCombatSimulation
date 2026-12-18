@@ -50,15 +50,15 @@ describe("supply", () => {
 
     it("shares one priority out in proportion to what each wants", () => {
         const s = setup(40);
-        s.allow(PAD, Claim.Pads, 1, 150);
+        s.allow(PAD, Claim.Bays, 1, 150);
         s.allow(BAY, Claim.Robots, 1, 50);
         s.step();
-        expect(s.allow(PAD, Claim.Pads, 1, 150)).toBe(30);
+        expect(s.allow(PAD, Claim.Bays, 1, 150)).toBe(30);
         expect(s.allow(BAY, Claim.Robots, 1, 50)).toBe(10);
 
         // Enough for both: each gets what it wants, and nobody takes the rest from the other.
         const t = setup(40);
-        t.allow(PAD, Claim.Pads, 1, 5);
+        t.allow(PAD, Claim.Bays, 1, 5);
         t.allow(BAY, Claim.Robots, 1, 20);
         t.step();
         expect(t.allow(BAY, Claim.Robots, 1, 20)).toBe(35);
@@ -66,11 +66,11 @@ describe("supply", () => {
 
     it("lets a claim that took its share leave the rest to the others", () => {
         const s = setup(40);
-        s.allow(PAD, Claim.Pads, 1, 100);
+        s.allow(PAD, Claim.Bays, 1, 100);
         s.allow(BAY, Claim.Robots, 1, 100);
         s.step();
-        expect(s.allow(PAD, Claim.Pads, 1, 100)).toBe(20);
-        s.took(PAD, Claim.Pads, 20);
+        expect(s.allow(PAD, Claim.Bays, 1, 100)).toBe(20);
+        s.took(PAD, Claim.Bays, 20);
         expect(s.allow(BAY, Claim.Robots, 1, 100)).toBe(20);
     });
 
@@ -95,17 +95,17 @@ describe("supply", () => {
         s.allow(BAY, Claim.Robots, 1, 100);
         s.step();
         // The pad asked for nothing last step, so the bay had it all shared to it.
-        expect(s.allow(PAD, Claim.Pads, 2, 50)).toBe(100);
+        expect(s.allow(PAD, Claim.Bays, 2, 50)).toBe(100);
         expect(s.allow(BAY, Claim.Robots, 1, 100)).toBe(100);
         s.step();
         // From the next step, by their priorities.
-        expect(s.allow(PAD, Claim.Pads, 2, 50)).toBe(100);
+        expect(s.allow(PAD, Claim.Bays, 2, 50)).toBe(100);
         expect(s.allow(BAY, Claim.Robots, 1, 100)).toBe(50);
     });
 
     it("forgets a want nobody repeats", () => {
         const s = setup(100);
-        s.allow(PAD, Claim.Pads, 2, 100);
+        s.allow(PAD, Claim.Bays, 2, 100);
         s.step();
         expect(s.allow(BAY, Claim.Robots, 1, 10)).toBe(0);
         s.step();

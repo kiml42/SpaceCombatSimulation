@@ -71,9 +71,6 @@ import {
     readsCraftAngle,
     moduleProblem,
     mountTraverse,
-    readsTurning,
-    MAX_TURNING,
-    TRAVERSE_GEAR_FRACTION,
     isHullMount,
     countsOutlets,
     MODULE_KINDS,
@@ -266,17 +263,12 @@ export const DEFAULT_KINDS: KindWeights = {
     structure: 4,
     // Fuel is what an engine is worth anything with, past what a core carries.
     tank: 2,
-    turret: 2,
-    beamTurret: 1,
-    // A weapon let into the hull is a weapon: it wants size for exactly the
-    // reason a turret does, so it is reached for as often and no more. What it
-    // has over a turret — a far bigger bore for the width — is worth little at
-    // the size it arrives, and what it costs — almost nowhere to point — is a cost at
-    // any size, so a lineage that wants one has to grow it.
-    hullGun: 2,
+    // The guns and beams, which a ship needs to fight at all: as often as
+    // engines between them. A lineage grows one's arc as it grows its size.
+    hullGun: 4,
     // A hull gun on power: worth anything only to a ship with the power to load it.
     railGun: 1,
-    hullBeam: 1,
+    hullBeam: 2,
     // A hull beam on fuel and power, hard and short: worth anything only up close.
     plasmaLance: 1,
     core: 1,
@@ -286,10 +278,8 @@ export const DEFAULT_KINDS: KindWeights = {
     // Worth anything only to a craft that gets close enough to set it off,
     // which a lineage has to find as well.
     warhead: 0.5,
-    // A pad serves other ships, so it pays only in a fleet that carries
-    // fighters, and a port only with another ship's to meet it: a small chance
-    // each, since selection throws out one that does not pay.
-    pad: 0.5,
+    // A port pays only with another ship's to meet it: a small chance, since
+    // selection throws out one that does not pay.
     port: 0.5,
     // Metal is what a gun is worth anything with, past what a core carries.
     hold: 2,
@@ -299,9 +289,9 @@ export const DEFAULT_KINDS: KindWeights = {
     // Mends a ship rather than fighting with it, which a long fight can pay for.
     robotBay: 0.5,
     // A slipway builds only once a fleet points it at a ship, and pays only if
-    // that ship earns its build time back in the battle: as rare as a pad.
+    // that ship earns its build time back in the battle: as rare as a port.
     slipway: 0.5,
-    // A fighter bay is the carrier's way to carry fighters, a pad the light one: as rare.
+    // A fighter bay serves other ships, so it pays only in a fleet that carries fighters: as rare.
     fighterBay: 0.5,
 };
 
@@ -803,7 +793,6 @@ type NumberKnob =
               | "barrelCalibres"
               | "bore"
               | "traverse"
-              | "turning"
               | "fuse"
               | "fragments"
               | "burstSpeed"
@@ -979,7 +968,7 @@ function switches(draft: Draft): SwitchKnob[] {
         // A box with two free faces can lose the corner between them.
         if (canShape(spec.kind) && !isShaped(spec)) out.push({ at: "shape", site });
         if (canThicken(spec)) out.push({ at: "thick", site });
-        // Only a fighter lands on a pad, so only a fighter's core can do without landing gear.
+        // Only a fighter comes aboard a bay, so only a fighter's core can do without landing gear.
         if (readsComputing(spec.kind) && draft.blueprint.fighter === true) out.push({ at: "landingGear", site });
         if (readsMagnetic(spec.kind)) out.push({ at: "magnetic", site });
         if (readsReady(spec.kind)) out.push({ at: "ready", site });
@@ -997,7 +986,7 @@ function switches(draft: Draft): SwitchKnob[] {
         if (readsFuse(spec.kind)) out.push({ at: "solid", site });
         // Which way a slipway lays its ship out: nothing to lay out without one.
         if (readsCraftAngle(spec.kind) && spec.craft !== undefined) out.push({ at: "craftAngle", site });
-        // Whether a pad or slipway builds only while its ship's claw holds something.
+        // Whether a bay or slipway builds only while its ship's claw holds something.
         if (readsCraft(spec.kind) && spec.craft !== undefined) out.push({ at: "buildAnchored", site });
     }
     return out;
@@ -1094,7 +1083,7 @@ function numbers(draft: Draft): NumberKnob[] {
             out.push({ at: "stores", site });
         }
         if (readsRobotsPerBerth(spec.kind)) out.push({ at: "robotsPerBerth", site });
-        // How many of its craft a pad or slipway keeps: nothing to count without one.
+        // How many of its craft a bay or slipway keeps: nothing to count without one.
         if (readsCraft(spec.kind) && spec.craft !== undefined) out.push({ at: "keep", site });
         // How many a fighter bay sets out with stowed.
         if (spec.kind === "fighterBay" && spec.craft !== undefined) out.push({ at: "stowed", site });
@@ -1109,7 +1098,6 @@ function numbers(draft: Draft): NumberKnob[] {
             // whether that trade is worth taking is exactly what a run is for.
             out.push({ at: "traverse", site });
             // Swing against rate of fire: what a turret's gear takes from its loading.
-            if (readsTurning(spec.kind)) out.push({ at: "turning", site });
             for (const field of MOUNT_TARGETING_FIELDS) out.push({ at: "gunnery", site, field });
         }
         // What a gun fires: shells or solid shot, and for shells how they burst.
@@ -1160,7 +1148,7 @@ function numberWeight(knob: NumberKnob, { doctrine, build }: MutationLimits): nu
  * differently.
  */
 function retarget(site: ModuleSite, field: string, jitter: Jitter): string | null {
-    const base = defaultTargeting(site.spec.kind) as unknown as Record<string, number>;
+    const base = defaultTargeting(site.spec.kind, mountTraverse(site.spec)) as unknown as Record<string, number>;
     const held = site.spec.targeting as Record<string, number> | undefined;
     const was = held?.[field] ?? base[field]!;
     const scale = max(abs(was), abs(base[field]!)) || TYPICAL.targeting;
@@ -1211,8 +1199,6 @@ function renumberModule(knob: Exclude<NumberKnob, { at: "doctrine" }>, jitter: J
             return rebore(knob.site, jitter);
         case "traverse":
             return retrain(knob.site, jitter, rng);
-        case "turning":
-            return regear(knob.site, jitter);
         case "fuse":
             return refuse(knob.site, jitter);
         case "fragments":
@@ -1602,22 +1588,6 @@ function retrain(site: ModuleSite, jitter: Jitter, rng: Rng): string | null {
 const REFIX_CHANCE = 0.1;
 
 /**
- * Give a turret more traverse gear, swinging faster and loading slower, or
- * less: by up to `magnitude` of its own share, held inside what is allowed.
- */
-function regear(site: ModuleSite, jitter: Jitter): string | null {
-    const was = site.spec.turning ?? TRAVERSE_GEAR_FRACTION;
-    const now = tidy(clamp(was + jitter(was), MIN_TURNING, MAX_TURNING), 3);
-    if (now === was) return null;
-    if (now !== TRAVERSE_GEAR_FRACTION) site.spec.turning = now;
-    else delete site.spec.turning;
-    return `${site.where} ${site.spec.kind}: ${round(was * 100)}% turning gear → ${round(now * 100)}%`;
-}
-
-/** The least traverse gear a nudge leaves a turret, which still has to turn. */
-const MIN_TURNING = 0.01;
-
-/**
  * How often a newly added structure or tank arrives as a wedge rather than a
  * box. A minority, because a box is the right guess nearly everywhere and a
  * wedge is the one worth being able to reach.
@@ -1670,7 +1640,7 @@ function rerank(site: ModuleSite, rng: Rng): string {
     return `${site.where} ${site.spec.kind}: priority ${was} → ${now}`;
 }
 
-/** Have a pad or slipway build only while its ship is anchored, or anywhere. */
+/** Have a bay or slipway build only while its ship is anchored, or anywhere. */
 function anchor(site: ModuleSite): string {
     if (site.spec.buildAnchored === true) delete site.spec.buildAnchored;
     else site.spec.buildAnchored = true;
@@ -1756,7 +1726,7 @@ function rerobot(site: ModuleSite, jitter: Jitter): string | null {
 }
 
 /**
- * Change how many of its fighter a pad keeps: a nudge scaled by the count, of
+ * Change how many of its fighter a bay keeps: a nudge scaled by the count, of
  * at least one either way, and never below none, which is left unsaid.
  */
 function rekeep(site: ModuleSite, jitter: Jitter): string | null {
@@ -1900,8 +1870,8 @@ function promote(site: ModuleSite): string {
  * Make a module thick, or thin again.
  *
  * A flip, as `rearm` is. Thick is heavier wall and a bigger barrel or nozzle,
- * and it stands in the weapons layer: cover for turrets, in their way and in
- * reach of enemy ones. Whether that is worth it is the fitness's call.
+ * and machinery that grows faster with its width. Whether that is worth it is
+ * the fitness's call.
  */
 function thicken(site: ModuleSite): string {
     const was = site.spec.thick === true;
@@ -3361,7 +3331,7 @@ const REFIT_STEP_ODDS = [1, 1, 0.25, 0.05] as const;
  * Kind weights for a refit of a `was`, each scaled by how far that kind is
  * from it on the tech tree (`TECH_STEPS`): a kind and what it needs, or what
  * needs it, are near, so a gun becomes a turret or a beam far more often than
- * a pad. Further kinds are still reachable, only rarely.
+ * a slipway. Further kinds are still reachable, only rarely.
  */
 export function nearKinds(weights: KindWeights, was: ModuleKind): KindWeights {
     if (!isTech(was)) return weights;

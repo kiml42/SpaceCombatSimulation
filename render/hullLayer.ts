@@ -1,5 +1,5 @@
 import { ColorMatrixFilter, Container, type Filter, Graphics, GraphicsContext, Matrix, Texture } from "pixi.js";
-import { isDomed, originOf, type Livery, type ModuleSpec, type ShipDesign, type Snapshot } from "../sim/index.js";
+import { originOf, type Livery, type ModuleSpec, type ShipDesign, type Snapshot } from "../sim/index.js";
 import { patternColour, patternTile, patternTransform, tileKey } from "./livery.js";
 import {
     BEVEL_DARK,
@@ -14,16 +14,14 @@ import {
     mountsOf,
     type Mounts,
 } from "./bevels.js";
-import { domeOutline, footprintOf, shapesOf } from "./blocks.js";
+import { footprintOf, shapesOf } from "./blocks.js";
 import { engineLayout } from "./engineLayout.js";
 import { lightSlope } from "./shading.js";
 import type { Camera } from "./camera.js";
 import {
-    BARREL_SHADOW_M,
     DEFAULT_LIGHT,
-    fighterHeight,
+    FIGHTER_SHADOW_M,
     KERNEL_RISE,
-    LANDED_SHADOW_M,
     rockHeight,
     THICK_ROCK_RISE,
     shadowTint,
@@ -31,14 +29,14 @@ import {
     type Light,
 } from "./light.js";
 import { barrelLines, MIN_BARREL_PX } from "./barrels.js";
-import { fillAlpha, fillColour, isFighterModule, moduleFills, padMark, paintedSide, type Fill } from "./moduleFills.js";
+import { fillAlpha, fillColour, isFighterModule, moduleFills, paintedSide, type Fill } from "./moduleFills.js";
 import { legibleWidth } from "./strokes.js";
 import { pushLitBevel } from "./bevelLighting.js";
 import { MIN_SCAR_PX, scarShapes, scarWidth, type Bounds, type ScarShape } from "./scars.js";
 import { SCAR_VIEW_STRIDE } from "../sim/index.js";
 import { holeMarkWidth, leakHoleShapes, scratchShows } from "./leakHoles.js";
 import { SOOT, SOOT_ALPHA, wearLevel, wearSeed, wearShows, wearTile, wearTransform } from "./wear.js";
-import { shipColours, teamLivery, type Palette } from "./teams.js";
+import { shipColours, teamLivery } from "./teams.js";
 
 /**
  * The capital ships' module fills, drawn by Pixi under the Canvas2D view, lit
@@ -46,12 +44,9 @@ import { shipColours, teamLivery, type Palette } from "./teams.js";
  * triangulated once into a `GraphicsContext`, shared by every module of that
  * spec in those colours, so a frame only places them.
  *
- * Lighting takes a module as one of two depths, thin (the hull) or thick
- * (the weapons layer), and a fighter as higher still. In order: the thin
- * fills; the thick modules' and the fighters' shadows, on thin hull only, as
- * a fighter flies at a thick module's height and so never over one; and the
- * thick fills. A turret's block is thin and its dome
- * casts a thick module's shadow. Asteroids stand higher than any ship,
+ * Lighting takes a module as one of two depths, thin or thick, and a
+ * fighter as just above the deck. In order: the thin fills; the thick
+ * modules' and the fighters' shadows, on thin hull only; and the thick fills. Asteroids stand higher than any ship,
  * thin rock, thick rock and kernel each a step above the last. Fighters themselves stay with
  * Canvas2D, drawn above robots and the details of the decks they sit on,
  * which a layer underneath cannot be; a shadow needs only their outline.
@@ -232,24 +227,20 @@ export class HullLayer {
                 const mounts = drawnMounts(design, i);
                 const outline = outlineFor(m.spec, mounts);
                 if (isFighterModule(design, i)) {
-                    // A fighter of its own is flying, unless parked on a pad; one that is part of its carrier is on one.
-                    const height = design.fighter ? fighterHeight(ship.riding, ship.lowered) : LANDED_SHADOW_M;
-                    place(this.fighterShadows.next(outline), x + awayX * height, y + awayY * height, angle);
+                    place(this.fighterShadows.next(outline), x + awayX * FIGHTER_SHADOW_M, y + awayY * FIGHTER_SHADOW_M, angle);
                     continue;
                 }
                 // A piece hooked on from another ship keeps that ship's colours.
                 const fill = contextFor(design, i, paintedSide(ship, i), ship.integrity?.[i] ?? 1, worn ? wearSeed(ship) : null);
                 const kind = m.spec.kind;
-                // A turret's block is hull; its dome stands on it, drawn with the turrets.
-                const domed = isDomed(kind);
                 const depth =
                     kind === "kernel"
                         ? this.kernel
                         : kind === "rock"
-                          ? m.weaponsLayer
+                          ? m.tall
                               ? this.thickRock
                               : this.rock
-                          : m.weaponsLayer && !domed
+                          : m.tall
                             ? this.thick
                             : this.thin;
                 const alpha = fillAlpha(ship, i);
@@ -297,10 +288,6 @@ export class HullLayer {
                 const cast = (on: BlockShadows, length: number): void =>
                     on.cast(m.spec, x, y, angle, awayX * length, awayY * length, footprintOf(m.spec, mounts));
                 if (depth === this.thick) cast(this.thickShadows, THICK_SHADOW_M);
-                // A dome as a short cylinder as high as a thick module: its rounded top
-                // is left for when mounts are shaded as rounded.
-                else if (domed)
-                    this.thickShadows.cast(m.spec, x, y, angle, awayX * THICK_SHADOW_M, awayY * THICK_SHADOW_M, [domeOutline(m.spec)]);
                 // Thin rock is at the deck, so casts nothing; thick rock stands as high above either.
                 else if (depth === this.thickRock) {
                     cast(this.rockShadows, rock * (THICK_ROCK_RISE - 1));
@@ -319,24 +306,9 @@ export class HullLayer {
                 if (holes.thin !== null) place(this.thinHoles.next(holes.thin), dx, dy, ship.angle);
                 if (holes.thick !== null) place(this.thickHoles.next(holes.thick), dx, dy, ship.angle);
             }
-            // A capital ship's turrets' barrels, standing on their domes as high as a
-            // thick module, as the thick modules' shadows are on the thin hull. A
-            // hull mount's are at the deck, with nothing lower to fall on.
-            const bx = awayX * BARREL_SHADOW_M - camera.x;
-            const by = awayY * BARREL_SHADOW_M - camera.y;
-            for (let t = 0; t < design.turrets.length; t++) {
-                const module = design.turrets[t]!.module;
-                if (ship.drawn?.[module] === false || isFighterModule(design, module)) continue;
-                if (!isDomed(design.modules[module]!.spec.kind)) continue;
-                const ends = this.barrelEnds;
-                ends.length = 0;
-                const width = barrelLines(ship, t, (x0, y0, x1, y1) => ends.push(x0 + bx, y0 + by, x1 + bx, y1 + by));
-                this.thickShadows.lines(ends, legibleWidth(width, MIN_BARREL_PX, camera.scale));
-            }
-            // A fighter's, hull mounts' as well, as high as the fighter, as the rest of its shadow is.
-            const height = design.fighter ? fighterHeight(ship.riding, ship.lowered) : LANDED_SHADOW_M;
-            const fx = awayX * height - camera.x;
-            const fy = awayY * height - camera.y;
+            // A fighter's hull mounts', as the rest of its shadow.
+            const fx = awayX * FIGHTER_SHADOW_M - camera.x;
+            const fy = awayY * FIGHTER_SHADOW_M - camera.y;
             for (let t = 0; t < design.turrets.length; t++) {
                 const module = design.turrets[t]!.module;
                 if (ship.drawn?.[module] === false || !isFighterModule(design, module)) continue;
@@ -648,16 +620,9 @@ function plainContext(spec: ModuleSpec, side: number, integrity: number, mounts:
         context = new GraphicsContext();
         moduleFills(spec, colour, colours, integrity, fills, mounts.polygons);
         for (const fill of fills) context.poly(fill.points).fill(fill.colour);
-        markPad(context, spec, colours);
         bySpec.set(key, context);
     }
     return context;
-}
-
-function markPad(context: GraphicsContext, spec: ModuleSpec, colours: Palette): void {
-    if (spec.kind !== "pad") return;
-    const mark = padMark(spec);
-    context.rect(mark.x, mark.y, mark.width, mark.height).stroke({ width: mark.line, color: colours.highlight ?? colours.trim });
 }
 
 /** By the design each module was built in, then its module there and what it is painted with. */
@@ -693,7 +658,6 @@ function patternedContext(design: ShipDesign, i: number, side: number, integrity
             const texture = over === null ? null : tileTexture(livery, over);
             if (texture !== null) context.poly(fill.points).fill({ texture, matrix, textureSpace: "global" });
         }
-        markPad(context, m.spec, colours);
         byDesign.set(key, context);
     }
     return context;
@@ -728,7 +692,7 @@ function scarsOf(ship: Snapshot["ships"][number], scale: number): ShipScars {
         const m = design.modules[i];
         if (m === undefined || m.spec.kind === "rock" || m.spec.kind === "kernel" || isFighterModule(design, i)) continue;
         if (scarWidth(scars, k, m.spec) < least) continue;
-        const into = m.weaponsLayer && !isDomed(m.spec.kind) ? (thick ??= new GraphicsContext()) : (thin ??= new GraphicsContext());
+        const into = m.tall ? (thick ??= new GraphicsContext()) : (thin ??= new GraphicsContext());
         // One landed off what it is held to — on a bell — would be squashed against its edge.
         const box = boundsOf(m.spec);
         const cx = (scars[k + 3]! + scars[k + 5]!) / 2;
@@ -820,7 +784,7 @@ function holesOf(ship: Snapshot["ships"][number], scale: number): ShipHoles {
             scarShapesScratch,
         );
         if (scarShapesScratch.length === 0) continue;
-        const into = m.weaponsLayer && !isDomed(m.spec.kind) ? (thick ??= new GraphicsContext()) : (thin ??= new GraphicsContext());
+        const into = m.tall ? (thick ??= new GraphicsContext()) : (thin ??= new GraphicsContext());
         for (const shape of scarShapesScratch) {
             const p = shape.points;
             for (let v = 0; v < p.length; v += 2) {
@@ -888,7 +852,6 @@ function wornContext(
             const texture = over === null ? null : tileTexture(pattern!, over);
             if (texture !== null) context.poly(fill.points).fill({ texture, matrix: matrix!, textureSpace: "global" });
         }
-        markPad(context, m.spec, colours);
         const w = wearTransform(design, i, seed);
         const wearMatrix = new Matrix(w.a, w.b, w.c, w.d, w.e, w.f);
         const wear = level > 0 ? wearTexture(level) : null;

@@ -5,7 +5,7 @@ import {
     expandBlueprint,
     fleetBlueprint,
     math,
-    padFighterNames,
+    craftNames,
     parseBlueprint,
     serialiseBlueprint,
     withFleetFighters,
@@ -63,7 +63,7 @@ describe("a slipway", () => {
         expect(blueprintProblems(yard())).toEqual([]);
         const design = compileBlueprint(yard(SCAVENGER, 2));
         expect(design.yards?.map((y) => [y.slipway, y.design.name, y.keep])).toEqual([[SLIPWAY, SCAVENGER.name, 2]]);
-        expect(design.builds).toBeUndefined();
+        expect(design.bays).toBeUndefined();
     });
 
     it("builds nothing that keeps none, and is a plain module that names nothing", () => {
@@ -74,12 +74,12 @@ describe("a slipway", () => {
     });
 
     it("refuses a fighter, a ship wider than it, and one that stands higher than it", () => {
-        expect(blueprintProblems(yard(DINKY)).join()).toMatch(/Dinky is a fighter, which a pad builds/);
+        expect(blueprintProblems(yard(DINKY)).join()).toMatch(/Dinky is a fighter, which a fighter bay builds/);
         expect(blueprintProblems(yard(SCAVENGER, 1, { width: 4 })).join()).toMatch(
             /5\.0 m across the beam, wider than this slipway \(4\.0 m\)/,
         );
         const corvette = yard(CORVETTE, 1, { width: 16, x: 6, length: 8 });
-        expect(blueprintProblems(corvette).join()).toMatch(/stands in the weapons layer, so this slipway must be thick/);
+        expect(blueprintProblems(corvette).join()).toMatch(/stands taller than a deck, so this slipway must be thick/);
         const thick = yard(CORVETTE, 1, { width: 16, x: 6, length: 8, thick: true });
         expect(blueprintProblems(thick)).toEqual([]);
     });
@@ -121,7 +121,7 @@ describe("a slipway", () => {
     });
 
     it("in a fleet builds the fleet’s design of its craft", () => {
-        expect(padFighterNames(yard())).toEqual([SCAVENGER.name]);
+        expect(craftNames(yard())).toEqual([SCAVENGER.name]);
         const fleet = addShip(emptyFleet("F"), yard(), 0, 0);
         expect(Object.keys(fleet.designs).sort()).toEqual([SCAVENGER.name, "Yard"]);
         expect(fleet.designs["Yard"]!.hangar).toBeUndefined();
@@ -204,6 +204,6 @@ describe("a slipway", () => {
         expect(fleetBlueprint(fleet, "C").hangar).toBeUndefined();
         // A fork of a design that builds itself builds the fork.
         const forked = forkDesign(addShip(fleet, builder("C", "C"), 100, 0), [2])!;
-        expect(padFighterNames(forked.fleet.designs[forked.name]!)).toEqual([forked.name]);
+        expect(craftNames(forked.fleet.designs[forked.name]!)).toEqual([forked.name]);
     });
 });

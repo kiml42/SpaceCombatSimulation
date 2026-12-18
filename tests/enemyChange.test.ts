@@ -28,7 +28,7 @@ describe("what the skirmish enemy changed", () => {
         expect(enemyChanges(shipFleet(CORVETTE), shipFleet(RAIL_CORVETTE), 20)[0]).toMatch(
             /^The enemy has added a rail gun.*, and dropped a hull gun\.$/,
         );
-        expect(enemyChanges(shipFleet(GUNSHIP), shipFleet(BROADSIDE), 20)[0]).toMatch(/^The enemy has added two hull guns, and dropped /);
+        expect(enemyChanges(shipFleet(GUNSHIP), shipFleet(BROADSIDE), 20)[0]).toMatch(/^The enemy has added a hull gun, and dropped /);
     });
 
     it("says how much armour it carries, and where it went", () => {

@@ -10,12 +10,14 @@ const CARRIER: Blueprint = {
         { kind: "tank", x: -13, y: 0, length: 20, width: 10 },
         { kind: "hold", x: 0, y: 6, length: 6, width: 6, fill: 1 },
         { kind: "generator", x: 0, y: -6, length: 6, width: 6 },
-        { kind: "pad", x: 8, y: 0, length: 10, width: 10 },
+        { kind: "fighterBay", x: 8, y: 0, angle: 0, length: 10, width: 10 },
     ],
 };
 
 /**
- * A Dinky full of fuel with its gun shot away, by a carrier, with nothing to fight: whether it lands, and is mended there.
+ * A Dinky full of fuel with its gun out, by a carrier, with nothing to fight: whether it comes aboard, and is mended there.
+ * Out but not shot away: shot away, it would leave the Dinky's bow held on by nothing, to come off at the
+ * first touch of the bay's walls, taking with it the gun its design would want mended.
  * Its gun is half its mass, so `repairBelow` would send it too, and is off; so
  * is `refuelBelow`, since it burns its fuel down loitering for want of a target.
  */
@@ -30,18 +32,18 @@ function disarmed(repairArmed: number): { landed: boolean; mended: boolean } {
         const c = ships.spawn(world, { design: compileBlueprint(CARRIER), x: 0, y: 0, angle: 0.3, team: 0 });
         const f = ships.spawn(world, { design: fighter, x: -300, y: 200, angle: 0, team: 0 });
         const b = world.bodies.indexOf(ships.body(f));
-        ships.damage.absorb(b, gun, ships.damage.capacityLeft(b, gun));
+        // Past where it stops firing (`FIRE_RATE_CUTOUT`).
+        ships.damage.absorb(b, gun, 0.9 * ships.damage.capacityLeft(b, gun));
         return { c, f };
     });
-    let landed = false;
-    for (let t = 0; t < 120 * 60 && !(landed && !run.ships.isTurretDisabled(run.f, 0)); t++) {
-        run.step();
-        landed ||= run.ships.parkedCarrier(run.f) === run.c;
-    }
-    return { landed, mended: landed && !run.ships.isTurretDisabled(run.f, 0) };
+    // Stowed, and with nothing to fight, kept aboard once whole.
+    const record = () => run.ships.stowed[run.c]?.[0];
+    for (let t = 0; t < 120 * 60 && !(record() !== undefined && record()!.work <= 0); t++) run.step();
+    const stowed = record();
+    return { landed: stowed !== undefined, mended: stowed !== undefined && stowed.work <= 0 && stowed.hurt[gun] === 0 };
 }
 
-it("sends a fighter whose guns are out back to a pad to be mended, by its doctrine's repairArmed", () => {
+it("sends a fighter whose guns are out back to a bay to be mended, by its doctrine's repairArmed", () => {
     expect(disarmed(0)).toEqual({ landed: true, mended: true });
     expect(disarmed(-1).landed).toBe(false);
 });

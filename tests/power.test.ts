@@ -22,7 +22,7 @@ import {
     type Blueprint,
     type ModuleSpec,
 } from "../sim/index.js";
-import { TURRET_CORVETTE } from "./fixtures.js";
+import { WIDE_CORVETTE } from "./fixtures.js";
 
 const DT = 1 / 60;
 
@@ -110,7 +110,7 @@ describe("a generator", () => {
         const made = design.modules[GENERATOR]!.stats.generation * DT;
         r.step(10);
         const held = r.ships.power.held(r.body, BATTERY);
-        // Robots, pads and slipways draw between one step's flying and the next.
+        // Robots, bays and slipways draw between one step's flying and the next.
         const got = r.ships.power.drain(r.body, GENERATOR, held + made);
         expect(got).toBeCloseTo(held + made, -3);
         expect(made).toBeGreaterThan(10 * design.modules[BATTERY]!.stats.chargeRate * DT);
@@ -181,7 +181,7 @@ function shots(blueprint: Blueprint, seconds = 30): number[] {
     const hits = new BeamHits();
     const grid = new SpatialGrid(64);
     const me = ships.spawn(world, { design, x: 0, y: 0, team: 0 });
-    const foe = ships.spawn(world, { design: compileBlueprint(TURRET_CORVETTE), x: 850, y: 0, team: 1, invulnerable: true });
+    const foe = ships.spawn(world, { design: compileBlueprint(WIDE_CORVETTE), x: 850, y: 0, team: 1, invulnerable: true });
     ships.pushOrder(me, foe, 750, 950, 10);
     const count = design.turrets.map(() => 0);
     const wasLit = design.turrets.map(() => false);
@@ -270,7 +270,7 @@ const LANCE: Blueprint = {
     modules: [
         { kind: "core", x: 0, y: 0, length: 1, width: 1 },
         { kind: "battery", x: -1, y: 0, length: 1, width: 1 },
-        { kind: "beamTurret", x: 2, y: 0, length: 3, width: 3 },
+        { kind: "hullBeam", x: 2, y: 0, length: 3, width: 3, traverse: Math.PI },
     ],
 };
 

@@ -23,7 +23,7 @@ import {
     IMPACT_ROUND,
 } from "../sim/index.js";
 import { BARE_CORE } from "../scenarios/blueprints.js";
-import { TURRET_CORVETTE } from "./fixtures.js";
+import { WIDE_CORVETTE } from "./fixtures.js";
 import { joints } from "../sim/connectivity.js";
 import { DEBRIS_BREAK_SPEED, DEBRIS_CONE, DEBRIS_LEAST, DEBRIS_PIECES, debrisCone, debrisPieces } from "../sim/damage.js";
 
@@ -35,7 +35,7 @@ import { DEBRIS_BREAK_SPEED, DEBRIS_CONE, DEBRIS_LEAST, DEBRIS_PIECES, debrisCon
  * on, what that costs them, and what a module with nothing left stops doing.
  */
 
-const corvette: ShipDesign = compileBlueprint(TURRET_CORVETTE);
+const corvette: ShipDesign = compileBlueprint(WIDE_CORVETTE);
 
 /** One ship at the origin, facing +x, with a damage record. */
 function ship(angle = 0): { bodies: Bodies; damage: Damage; path: HullPath } {
@@ -135,7 +135,7 @@ describe("what damage takes away", () => {
         // when it stops working.
         const r = ship();
         const engine = corvette.modules.findIndex((m) => m.spec.kind === "engine");
-        const turret = corvette.modules.findIndex((m) => m.spec.kind === "turret");
+        const turret = corvette.modules.findIndex((m) => m.spec.kind === "hullGun");
         const capacity = (m: number) => corvette.modules[m]!.stats.hitPoints * DAMAGE_ENERGY_PER_KG;
 
         r.damage.absorb(0, engine, capacity(engine) * 0.5);
@@ -222,7 +222,7 @@ describe("a damaged ship flies and shoots worse", () => {
         expect(f.ships.isDisabled(f.ship)).toBe(false);
         wreck(f, "engine");
         expect(f.ships.isDisabled(f.ship)).toBe(false);
-        wreck(f, "turret");
+        wreck(f, "hullGun");
         expect(f.ships.isDisabled(f.ship)).toBe(true);
         // Still in the world, still a ship, still in the way (§4).
         expect(f.ships.isAlive(f.ship)).toBe(true);
@@ -232,7 +232,7 @@ describe("a damaged ship flies and shoots worse", () => {
     it("fires slower with a battered mount than with a fresh one", () => {
         const healthy = fleet();
         const hurt = fleet();
-        const turret = corvette.modules.findIndex((m) => m.spec.kind === "turret");
+        const turret = corvette.modules.findIndex((m) => m.spec.kind === "hullGun");
         // Half spent: past the point where the response starts biting.
         hurt.ships.damage.absorb(hurt.body, turret, corvette.modules[turret]!.stats.hitPoints * DAMAGE_ENERGY_PER_KG * 0.5);
 
@@ -307,7 +307,7 @@ describe("what a hit logs to be drawn", () => {
         const grid = new SpatialGrid(64);
         grid.rebuild(bodies);
         // Across the ship, heavy enough to go through.
-        projectiles.spawn({ x: 0, y: -corvette.radius * 2, vx: 0, vy: 1500, width: 0.3, ttl: 5, mass: 400 });
+        projectiles.spawn({ x: 2, y: -corvette.radius * 2, vx: 0, vy: 1500, width: 0.3, ttl: 5, mass: 400 });
         for (let i = 0; i < 60 && hits.count === 0; i++) {
             projectiles.step(1 / 60, bodies, grid, hits, undefined, ships.hulls);
             if (hits.count > 0) impacts.rounds(ships, ships.damage, bodies, projectiles, hits);
@@ -572,7 +572,7 @@ describe("a round breaking up going through what it hits", () => {
         const grid = new SpatialGrid(64);
         grid.rebuild(world.bodies);
         const projectiles = new Projectiles(8);
-        projectiles.spawn({ x: 0, y: -corvette.radius * 2, vx: 0, vy: speed, width: 0.3, ttl: 5, mass });
+        projectiles.spawn({ x: 2, y: -corvette.radius * 2, vx: 0, vy: speed, width: 0.3, ttl: 5, mass });
         const impacts = new Impacts();
         impacts.fragmenting = fragmenting;
         return { world, ships, body, grid, projectiles, hits: new ProjectileHits(), impacts };

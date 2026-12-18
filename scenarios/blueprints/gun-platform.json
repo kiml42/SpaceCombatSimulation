@@ -1,8 +1,8 @@
 {
-    "formatVersion": 4,
+    "formatVersion": 6,
     "name": "Gun Platform",
     "category": "Stock",
-    "notes": "From the author: a heavily armoured platform with a turret on each flank, and the target the torpedo salvo has a variant against.",
+    "notes": "From the author: a heavily armoured platform with a gun on each flank, and the target the torpedo salvo has a variant against.",
     "assemblies": {
         "engine": {
             "modules": [
@@ -23,23 +23,43 @@
             "modules": [
                 {
                     "id": 2,
-                    "kind": "turret",
+                    "kind": "hullGun",
                     "x": -5,
-                    "y": -4.75,
+                    "y": 1.5,
                     "angle": 90,
                     "length": 5,
                     "width": 5,
                     "reinforcement": 2,
-                    "barrels": 1
+                    "barrels": 1,
+                    "bore": 0.4,
+                    "traverse": 180
                 },
                 {
                     "id": 6,
                     "kind": "structure",
-                    "x": -6,
+                    "x": -10,
                     "y": -0.25,
-                    "length": 13,
+                    "length": 5,
                     "width": 4,
                     "reinforcement": 3
+                },
+                {
+                    "id": 19,
+                    "kind": "structure",
+                    "x": -1,
+                    "y": -0.25,
+                    "length": 3,
+                    "width": 4,
+                    "reinforcement": 3
+                },
+                {
+                    "id": 20,
+                    "kind": "structure",
+                    "x": -5,
+                    "y": -4.125,
+                    "length": 5,
+                    "width": 6.25,
+                    "reinforcement": 2
                 },
                 {
                     "id": 8,

@@ -114,7 +114,7 @@ describe("blueprint files", () => {
         // The reason the format has notes at all: converting away from TypeScript
         // would otherwise have deleted the record of why these ships are shaped
         // as they are, and nothing would have failed.
-        expect(GUNSHIP.notes).toMatch(/broadside turret on each beam/);
+        expect(GUNSHIP.notes).toMatch(/broadside gun on each beam/);
         expect(GUNSHIP.assemblies?.["outrigger"]?.notes).toMatch(/clear of the spine/);
         expect(CORVETTE.assemblies?.["wingBox"]?.notes).toMatch(/moment arm/);
 
@@ -122,7 +122,7 @@ describe("blueprint files", () => {
         // about the ship that actually gets built — and it must reach *both*
         // copies, since the reason for a part does not stop applying when it is
         // mirrored onto the far beam.
-        const beams = expandBlueprint(GUNSHIP).filter((m) => m.kind === "turret" && m.barrels === 4);
+        const beams = expandBlueprint(GUNSHIP).filter((m) => m.kind === "hullGun" && m.barrels === 4);
         expect(beams).toHaveLength(2);
         for (const beam of beams) expect(beam.notes).toMatch(/same bore budget/);
     });
@@ -147,9 +147,9 @@ describe("angles", () => {
     });
 
     it("puts degrees in the file and radians in the simulation", () => {
-        const beam = expandBlueprint(GUNSHIP).find((m) => m.kind === "turret" && m.y > 0);
+        const beam = expandBlueprint(GUNSHIP).find((m) => m.kind === "hullGun" && m.y > 0);
         expect(beam?.angle).toBe(math.HALF_PI);
-        const raw = gunshipFile.assemblies.outrigger.modules.find((m) => "kind" in m && m.kind === "turret");
+        const raw = gunshipFile.assemblies.outrigger.modules.find((m) => "kind" in m && m.kind === "hullGun");
         expect(raw && "angle" in raw ? raw.angle : undefined).toBe(90);
     });
 });
@@ -223,7 +223,7 @@ describe("rejecting a file that arrived from somewhere else", () => {
         const raw = file({
             modules: [
                 { kind: "core", x: 0, y: 0, length: 10, width: 4 },
-                { kind: "turret", x: 6, y: 0, angle: 0, length: 5, width: 4, barrelCalibres: 70, bore: 1.5 },
+                { kind: "hullGun", x: 6, y: 0, angle: 0, length: 5, width: 4, barrelCalibres: 70, bore: 1.5 },
                 { kind: "hullGun", x: -9, y: 0, angle: 180, length: 8, width: 4, barrelCalibres: 12 },
             ],
         }) as Record<string, unknown>;
@@ -234,11 +234,11 @@ describe("rejecting a file that arrived from somewhere else", () => {
         expect(back[2]!["bore"]).toBeUndefined();
         // A laser has no barrel to set.
         keptAndWarned(
-            file({ modules: [{ kind: "beamTurret", x: 0, y: 0, length: 5, width: 4, barrelCalibres: 30 }] }),
+            file({ modules: [{ kind: "hullBeam", x: 0, y: 0, length: 5, width: 4, barrelCalibres: 30 }] }),
             /modules\[0\] has a key the game does not read, kept as written: barrelCalibres/,
         );
         keptAndWarned(
-            file({ modules: [{ kind: "beamTurret", x: 0, y: 0, length: 5, width: 4, bore: 2 }] }),
+            file({ modules: [{ kind: "hullBeam", x: 0, y: 0, length: 5, width: 4, bore: 2 }] }),
             /modules\[0\] has a key the game does not read, kept as written: bore/,
         );
     });
@@ -263,7 +263,7 @@ describe("rejecting a file that arrived from somewhere else", () => {
         const raw = file({
             modules: [
                 { kind: "core", x: 0, y: 0, length: 10, width: 4 },
-                { kind: "turret", x: 6, y: 0, angle: 0, length: 5, width: 4, barrels: 1, traverse: 30 },
+                { kind: "hullGun", x: 6, y: 0, angle: 0, length: 5, width: 4, barrels: 1, traverse: 30 },
             ],
         });
         expect(blueprintFileProblem(raw)).toBeNull();
@@ -302,23 +302,56 @@ describe("rejecting a file that arrived from somewhere else", () => {
         expect(now.traverse).toBeUndefined();
     });
 
-    it("carries a turret's turning gear out and back, and only a turret's", () => {
-        const raw = file({
-            modules: [
-                { kind: "core", x: 0, y: 0, length: 10, width: 4 },
-                { kind: "turret", x: 6, y: 0, angle: 0, length: 5, width: 4, barrels: 1, turning: 0.25 },
-            ],
-        });
-        expect(blueprintFileProblem(raw)).toBeNull();
-        const back = parseBlueprint(raw);
-        expect((back.modules[1] as ModuleSpec).turning).toBe(0.25);
-        expect(sansIds(serialiseBlueprint(back))).toEqual(raw);
-        keptAndWarned(file({ modules: [{ kind: "hullGun", x: 0, y: 0, length: 10, width: 4, turning: 0.25 }] }), /turning/);
+    it("reads an older file's turret as a hull weapon trained all the way round", () => {
+        // Format 5 has no turrets: a gun turret becomes a hull gun of the same box,
+        // a beam turret a hull beam, at the arc it had or 180° either way.
+        const old = (module: Record<string, unknown>): ModuleSpec => {
+            const parsed = parseBlueprint(file({ formatVersion: 4, modules: [module] }));
+            expect(blueprintWarnings(parsed).join("\n")).not.toMatch(/turning/);
+            return parsed.modules[0] as ModuleSpec;
+        };
+        const gun = old({ kind: "turret", x: 0, y: 0, length: 5, width: 4, barrels: 2, turning: 0.25 });
+        expect(gun.kind).toBe("hullGun");
+        expect(gun.barrels).toBe(2);
+        expect(radiansToDegrees(gun.traverse!)).toBe(180);
+        // At the calibre it had: a turret's bore was its lesser side, a hull gun's its width.
+        expect(old({ kind: "turret", x: 0, y: 0, length: 3, width: 3 }).bore).toBe(0.4);
+        expect(old({ kind: "turret", x: 0, y: 0, length: 3, width: 6, bore: 1.5 }).bore).toBe(0.3);
+        // Its turning gear has nothing to become, and is dropped rather than kept as unread.
+        expect(gun.unread).toBeUndefined();
+        const beam = old({ kind: "beamTurret", x: 0, y: 0, length: 5, width: 4, turning: 0.25 });
+        expect(beam.kind).toBe("hullBeam");
+        expect(radiansToDegrees(beam.traverse!)).toBe(180);
+        expect(beam.unread).toBeUndefined();
+        // Narrower if it said so.
+        expect(old({ kind: "turret", x: 0, y: 0, length: 5, width: 4, traverse: 30 }).traverse).toBeCloseTo(degreesToRadians(30), 12);
+    });
+
+    it("reads an older file's pad as a fighter bay of the same box, building what it did", () => {
+        // Format 6 has no pads: one reads as a bay facing the way the pad did, its
+        // door on the face its fighters pointed their noses at.
+        const old = (module: Record<string, unknown>): ModuleSpec =>
+            parseBlueprint(file({ formatVersion: 5, modules: [module] })).modules[0] as ModuleSpec;
+        const bay = old({ kind: "pad", x: 3, y: -2, angle: 90, length: 10, width: 6, craft: "KKV", keep: 12, priority: 2 });
+        expect(bay).toMatchObject({ kind: "fighterBay", x: 3, y: -2, length: 10, width: 6, craft: "KKV", keep: 12, priority: 2 });
+        expect(radiansToDegrees(bay.angle!)).toBeCloseTo(90, 9);
+        // Set out with its fighter aboard, it sets out with one stowed; without, with none.
+        expect(bay.docked).toBeUndefined();
+        expect(old({ kind: "pad", x: 0, y: 0, length: 10, width: 6, craft: "KKV", docked: true }).docked).toBe(1);
+        expect(old({ kind: "pad", x: 0, y: 0, length: 10, width: 6, craft: "KKV", docked: false }).docked).toBeUndefined();
+        // The oldest form, the fighter named as docked.
+        expect(old({ kind: "pad", x: 0, y: 0, length: 10, width: 6, docked: "KKV" })).toMatchObject({ craft: "KKV", docked: 1 });
+        // And written back as the bay it now is.
+        const written = serialiseBlueprint(
+            parseBlueprint(file({ formatVersion: 5, modules: [{ kind: "pad", x: 0, y: 0, length: 10, width: 6 }] })),
+        );
+        expect((written["modules"] as Record<string, unknown>[])[0]!["kind"]).toBe("fighterBay");
+        expect(written["formatVersion"]).toBe(6);
     });
 
     it("refuses a format version it does not understand", () => {
-        expect(blueprintFileProblem(file({ formatVersion: 5 }))).toMatch(/formatVersion must be 1 to 4/);
-        expect(blueprintFileProblem(file({ formatVersion: undefined }))).toMatch(/formatVersion must be 1 to 4/);
+        expect(blueprintFileProblem(file({ formatVersion: 7 }))).toMatch(/formatVersion must be 1 to 6/);
+        expect(blueprintFileProblem(file({ formatVersion: undefined }))).toMatch(/formatVersion must be 1 to 6/);
     });
 
     it("reads format 1, where a length ran over the bell or barrel, as the same body", () => {
@@ -363,12 +396,12 @@ describe("rejecting a file that arrived from somewhere else", () => {
     });
 
     it("opens a file with a key it does not recognise, says so, and keeps it", () => {
-        // `barrel` for `barrels` parses into a single-barrelled turret, and nothing
+        // `barrel` for `barrels` parses into a single-barrelled gun, and nothing
         // downstream can tell that the author asked for eight — so it is said, on
         // opening and on saving. Refusing the file instead would make a typo cost
         // the whole ship, which is no way to treat someone editing it by hand.
         keptAndWarned(
-            file({ modules: [{ kind: "turret", x: 0, y: 0, length: 8, width: 6, barrel: 8 }] }),
+            file({ modules: [{ kind: "hullGun", x: 0, y: 0, length: 8, width: 6, barrel: 8 }] }),
             /modules\[0\] has a key the game does not read, kept as written: barrel/,
         );
         keptAndWarned(file({ Name: "Corvette" }), /the file has a key the game does not read, kept as written: Name/);
@@ -378,7 +411,7 @@ describe("rejecting a file that arrived from somewhere else", () => {
         );
         keptAndWarned(
             file({
-                modules: [{ kind: "turret", x: 0, y: 0, length: 8, width: 6, targeting: { proximityweight: 3 } }],
+                modules: [{ kind: "hullGun", x: 0, y: 0, length: 8, width: 6, targeting: { proximityweight: 3 } }],
             }),
             /modules\[0\]: targeting has a key[^\n]*proximityweight/,
         );
@@ -417,7 +450,7 @@ describe("rejecting a file that arrived from somewhere else", () => {
         expect(blueprintProblem(parseBlueprint(overlapping))).toMatch(/overlap/);
 
         const halfBarrelled = file({
-            modules: [{ kind: "turret", x: 0, y: 0, length: 8, width: 6, barrels: 2.5 }],
+            modules: [{ kind: "hullGun", x: 0, y: 0, length: 8, width: 6, barrels: 2.5 }],
         });
         expect(blueprintFileProblem(halfBarrelled)).toBeNull();
         expect(blueprintProblem(parseBlueprint(halfBarrelled))).toMatch(/whole number/);

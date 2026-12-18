@@ -532,7 +532,7 @@ describe("the editor in a browser", () => {
             const kinds = [...MODULE_KINDS];
             const buttons = await page.$$eval("[data-add]", (found) => found.map((b) => (b as HTMLElement).dataset["add"]));
             expect([...buttons].sort()).toEqual([...kinds].sort());
-            for (const kind of ["claw", "pad", "port", "railGun", "plasmaLance"]) {
+            for (const kind of ["claw", "fighterBay", "port", "railGun", "plasmaLance"]) {
                 await addModule(page, kind);
                 expect(await page.inputValue("#propKind")).toBe(kind);
             }
@@ -564,9 +564,9 @@ describe("the editor in a browser", () => {
         expect(await page.getAttribute("#showRefit", "aria-pressed")).toBe("false");
     });
 
-    it("sets a pad out with a fighter, marking those too big for it", async () => {
+    it("sets a fighter bay out with fighters, marking those too big for it", async () => {
         await newShip(page);
-        await addModule(page, "pad");
+        await addModule(page, "fighterBay");
         expect(await page.isVisible("#dockedRow")).toBe(true);
         const label = async (name: string): Promise<string> => (await page.textContent(`#propDocked option[value="${name}"]`)) ?? "";
         expect(await label("Dinky")).toBe("Dinky");
@@ -574,29 +574,33 @@ describe("the editor in a browser", () => {
         await page.selectOption("#propDocked", "Dinky");
         expect(await page.inputValue("#propDocked")).toBe("Dinky");
         expect(await page.textContent("#problems")).not.toMatch(/too big/);
-        // Given a fighter, it sets out with it docked, and keeps none until told.
-        expect(await page.isChecked("#propPadDocked")).toBe(true);
+        // Given a fighter, it sets out with one stowed, and keeps none until told.
+        expect(await page.inputValue("#propBayDocked")).toBe("1");
         expect(await page.inputValue("#propKeep")).toBe("0");
         await page.fill("#propKeep", "3");
         await page.dispatchEvent("#propKeep", "change");
         expect(await page.inputValue("#propKeep")).toBe("3");
-        await page.uncheck("#propPadDocked");
-        expect(await page.isChecked("#propPadDocked")).toBe(false);
-        // Shrunk under it, the fighter no longer fits and the layout says so.
-        await page.fill("#propLength", "2");
+        await page.fill("#propBayDocked", "0");
+        await page.dispatchEvent("#propBayDocked", "change");
+        expect(await page.inputValue("#propBayDocked")).toBe("0");
+        // Shrunk under it either way round, the fighter no longer fits and the layout says so.
+        await page.fill("#propWidth", "4");
+        await page.dispatchEvent("#propWidth", "change");
+        expect(await label("Dinky")).toBe("Dinky");
+        await page.fill("#propLength", "3.5");
         await page.dispatchEvent("#propLength", "change");
         expect(await label("Dinky")).toMatch(/✗ too big/);
-        expect(await page.textContent("#problems")).toMatch(/Dinky .* too big for this pad/);
+        expect(await page.textContent("#problems")).toMatch(/Dinky .* does not fit this bay/);
         await page.selectOption("#propDocked", "");
-        expect(await page.textContent("#problems")).not.toMatch(/too big/);
+        expect(await page.textContent("#problems")).not.toMatch(/does not fit/);
         await addModule(page, "tank");
         expect(await page.isVisible("#dockedRow")).toBe(false);
     });
 
-    it("makes a new fighter on a pad, edits it for that pad, and goes back up to the ship", async () => {
+    it("makes a new fighter in a fighter bay, edits it for that bay, and goes back up to the ship", async () => {
         await newShip(page);
         const carrier = await page.inputValue("#shipName");
-        await addModule(page, "pad");
+        await addModule(page, "fighterBay");
         await page.selectOption("#propDocked", { label: "new fighter…" });
         const fighter = await page.inputValue("#propDocked");
         expect(fighter).toMatch(/^New fighter/);
@@ -605,8 +609,8 @@ describe("the editor in a browser", () => {
         expect(await page.inputValue("#shipName")).toBe(fighter);
         expect(await page.isChecked("#shipFighter")).toBe(true);
         expect(await page.isVisible("#backToFleet")).toBe(false);
-        expect(await page.textContent("#builtOn")).toMatch(/12\.0 × 10\.0 m/);
-        // Warned of what the pad makes of it, but not kept from it.
+        expect(await page.textContent("#builtOn")).toMatch(/fighter bay is 20\.0 × 8\.0 m/);
+        // Warned of what the bay makes of it, but not kept from it.
         await page.uncheck("#shipFighter");
         expect(await page.textContent("#builtOn")).toMatch(/is not a fighter/);
         await page.check("#shipFighter");
@@ -670,30 +674,27 @@ describe("the editor in a browser", () => {
             }
         }));
 
-    it("marks a ship a fighter, which rules out turrets and thick modules", () =>
+    it("marks a ship a fighter, which rules out bays but not thick modules", () =>
         withoutView(page, async () => {
             await newShip(page);
             await addModule(page, "structure");
-            expect(await page.isDisabled("#propThick")).toBe(false);
             await page.check("#shipFighter");
-            expect(await page.isDisabled('[data-add="turret"]')).toBe(true);
-            expect(await page.isDisabled('[data-add="beamTurret"]')).toBe(true);
-            expect(await page.isDisabled("#propThick")).toBe(true);
+            expect(await page.isDisabled('[data-add="robotBay"]')).toBe(true);
+            expect(await page.isDisabled('[data-add="fighterBay"]')).toBe(true);
+            expect(await page.isDisabled("#propThick")).toBe(false);
             await page.uncheck("#shipFighter");
-            expect(await page.isDisabled('[data-add="turret"]')).toBe(false);
+            expect(await page.isDisabled('[data-add="robotBay"]')).toBe(false);
 
-            // Something thick rules a fighter out in turn, and says why.
-            await page.check("#propThick");
+            // A robot bay rules a fighter out in turn, and says why.
+            await addModule(page, "robotBay");
             expect(await page.isDisabled("#shipFighter")).toBe(true);
-            expect(await page.getAttribute("#shipFighterLabel", "title")).toBe("A fighter cannot have anything thick.");
-            await page.uncheck("#propThick");
-            expect(await page.isDisabled("#shipFighter")).toBe(false);
+            expect(await page.getAttribute("#shipFighterLabel", "title")).toMatch(/^A fighter cannot carry a robot bay/);
         }));
 
     it("offers a shell on a gun and not on a beam", () =>
         withoutView(page, async () => {
             await newShip(page);
-            await addModule(page, "turret");
+            await addModule(page, "hullGun");
             // A shell's settings tune it, so they are under More settings.
             expect(await page.isVisible("#shellRow")).toBe(false);
             await page.click("#settingsMore > summary");
@@ -705,7 +706,7 @@ describe("the editor in a browser", () => {
             await page.dispatchEvent("#propFragments", "change");
             expect(await page.isDisabled("#propFuse")).toBe(true);
             expect(await page.isDisabled("#propBurstSpeed")).toBe(true);
-            await addModule(page, "beamTurret");
+            await addModule(page, "hullBeam");
             // Left open for the next module picked.
             expect(await page.locator("#settingsMore").getAttribute("open")).not.toBeNull();
             expect(await page.isVisible("#shellRow")).toBe(false);
@@ -1132,8 +1133,8 @@ describe("the editor in a browser", () => {
             // them and only one fires at a time — which is a reason to say what it
             // costs rather than a reason to hide the field.
             await newShip(page);
-            await addModule(page, "beamTurret");
-            expect(await page.inputValue("#propKind")).toBe("beamTurret");
+            await addModule(page, "hullBeam");
+            expect(await page.inputValue("#propKind")).toBe("hullBeam");
             expect(await page.isHidden("#barrelsRow")).toBe(false);
             // A beam has no barrel: what it has is the aperture the light leaves by.
             expect(await page.textContent("#barrelsLabel")).toBe("emitters");
@@ -1770,7 +1771,7 @@ describe("the editor in a browser", () => {
     it("adds a module, and says what is now wrong with the layout", () =>
         withoutView(page, async () => {
             await openShip(page, "Corvette");
-            await addModule(page, "turret");
+            await addModule(page, "hullGun");
             // The new module lands at the middle of the view, which is inside the
             // hull — so the layout is invalid and the panel says so. It is still a
             // layout that can be saved and opened again: work in progress is the
@@ -1785,12 +1786,12 @@ describe("the editor in a browser", () => {
     it("warns of each module out of every core's reach, asks before launching the ship anyway, and can be told not to", async () => {
         // A gun 30 m down a spine from a core that reaches 15 m.
         await openWritten(page, "Far Gun", {
-            formatVersion: 2,
+            formatVersion: 6,
             name: "Far Gun",
             modules: [
                 { kind: "core", x: 0, y: 0, length: 2, width: 2 },
                 { kind: "structure", x: -16, y: 0, length: 30, width: 2 },
-                { kind: "turret", x: -30, y: 2, length: 2, width: 2 },
+                { kind: "hullGun", x: -30, y: 2, angle: 90, length: 2, width: 2 },
             ],
         });
         const panel = (await page.textContent("#problems")) ?? "";
@@ -1799,7 +1800,7 @@ describe("the editor in a browser", () => {
         expect(panel).toMatch(/No problems stop it launching/);
         // With no engines it is told that, not that it cannot turn.
         expect(panel).toMatch(/2 warnings/);
-        expect(panel).toMatch(/module 2 \(turret\) is out of every core's reach/);
+        expect(panel).toMatch(/module 2 \(hullGun\) is out of every core's reach/);
         expect(panel).toMatch(/it has no engines, so it cannot move or turn/);
         expect(panel).not.toMatch(/cannot turn/);
         // Launching it asks first, and keeping on editing stays here.

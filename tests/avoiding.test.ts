@@ -25,11 +25,10 @@ describe("what a ship is avoiding", () => {
         expect(seen).toBe(true);
     });
 
-    it("is only as big as the part of it a fighter can hit", () => {
-        // A fighter flies over a carrier's deck, so keeps clear of what stands up from it, not of its whole hull.
+    it("is a carrier's whole hull, to a fighter", () => {
+        // Everything is in one plane: a fighter keeps clear of all of a hull, not only what is thick.
         const carrier = compileBlueprint(BEAM_CARRIER);
         const dinky = compileBlueprint(DINKY);
-        expect(carrier.raisedRadius).toBeLessThan(carrier.radius);
         const battle = makeBattle({ seed: 1 }, (ships, world) => {
             ships.spawn(world, { design: carrier, x: 0, y: 0, angle: 0, team: 0 });
             const fighter = ships.spawn(world, { design: dinky, x: -150, y: 0, angle: 0, team: 0 });
@@ -39,28 +38,8 @@ describe("what a ship is avoiding", () => {
         battle.step();
         const { ships, fighter } = battle;
         expect(ships.dodgingOf(fighter)).toBe(0);
-        const room = ships.dodgingRoom[fighter]!;
         const separation = ships.doctrines[fighter]!.approach.separationRadii;
-        expect(room).toBeCloseTo((carrier.raisedRadius + dinky.radius) * (1 + separation));
-        // Round what stands up, wherever on the hull that is, not round the hull's middle:
-        // the carrier as it was spawned, at the origin and unturned, when the fighter decided.
-        expect(ships.dodgingX[fighter]).toBeCloseTo(carrier.raisedX, 6);
-        expect(ships.dodgingY[fighter]).toBeCloseTo(carrier.raisedY, 6);
-        expect(ships.dodgingTouch[fighter]).toBeCloseTo(carrier.raisedRadius + dinky.radius);
-    });
-
-    it("rings a hull's raised parts by a circle of their own, off its middle where they are", () => {
-        // A long hull with one turret at its bow: the circle is round the turret, not the hull.
-        const design = compileBlueprint({
-            name: "Bow turret",
-            modules: [
-                { kind: "core", x: 0, y: 0, length: 6, width: 6 },
-                { kind: "structure", x: 30, y: 0, length: 54, width: 6 },
-                { kind: "turret", x: 59, y: 0, length: 4, width: 4 },
-            ],
-        });
-        expect(design.raisedRadius).toBeGreaterThan(0);
-        expect(design.raisedRadius).toBeLessThan(design.radius / 4);
-        expect(design.raisedX).toBeGreaterThan(design.radius / 2);
+        expect(ships.dodgingRoom[fighter]!).toBeCloseTo((carrier.radius + dinky.radius) * (1 + separation));
+        expect(ships.dodgingTouch[fighter]).toBeCloseTo(carrier.radius + dinky.radius);
     });
 });

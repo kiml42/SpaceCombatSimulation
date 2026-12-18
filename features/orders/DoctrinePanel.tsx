@@ -8,7 +8,7 @@ import type { BattleView } from "~/host/battleView";
 import { choices, type Choice } from "~/host/designChoices";
 import { byCategory } from "~/editor/library";
 import { mountAt, viewOf } from "~/render/picking";
-import { padHolds, placementOf, slipwayHolds, type DoctrinePart, type ShipView, type Snapshot } from "~/sim/index";
+import { bayHolds, placementOf, slipwayHolds, type DoctrinePart, type ShipView, type Snapshot } from "~/sim/index";
 import type { OrderState } from "./orderState";
 import { Button, ToggleButton } from "~/ui/buttons/Button";
 import { clampedText } from "~/ui/fields/clamp";
@@ -88,7 +88,7 @@ export interface DoctrinePanelProps {
 
 /**
  * The doctrine of the picked ships: the ship's, its main and its secondary weapons', one placement's
- * mounts, picked by clicking one, and what its pads and slipways keep. Each box shows what the ships go
+ * mounts, picked by clicking one, and what its fighter bays and slipways keep. Each box shows what the ships go
  * by, blank where they differ; an edit is a logged command for all of them, over their blueprints, and
  * clearing a box takes it back to theirs.
  */
@@ -320,8 +320,8 @@ function BuildBox({
 }) {
     // What it builds: as designed, or anything in the library it could build.
     const buildable = library.filter((choice) =>
-        slot.pad
-            ? choice.design.fighter && padHolds(choice.design, slot.spec)
+        slot.bay
+            ? choice.design.fighter && bayHolds(choice.design, slot.spec) > 0
             : !choice.design.fighter && slipwayHolds(choice.design, slot.spec),
     );
     return (

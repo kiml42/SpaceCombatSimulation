@@ -1,17 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { compileBlueprint, DEFAULT_DOCTRINE, Ships, World, type Blueprint, type DesignTurret, type Targeting } from "../sim/index.js";
-import { BOTH_LAYERS } from "../sim/hull.js";
 import { aimModule } from "../sim/shipAim.js";
 
-/** Two turrets 15 m apart off a spine, the first `size` m across. */
+/** Two guns 15 m apart off a spine, facing aft, away from the shooter, the first `size` m across. */
 function pair(size = 4): Blueprint {
     return {
         name: "Pair",
         modules: [
             { kind: "core", x: 0, y: 0, length: 3, width: 3 },
             { kind: "structure", x: 14.25, y: 0, length: 25.5, width: 4 },
-            { kind: "turret", x: 5, y: 2 + size / 2, length: size, width: size, barrels: 1 },
-            { kind: "turret", x: 20, y: 4, length: 4, width: 4, barrels: 1 },
+            { kind: "hullGun", x: 5, y: 2 + size / 2, angle: Math.PI, length: size, width: size, barrels: 1, traverse: Math.PI },
+            { kind: "hullGun", x: 20, y: 4, angle: Math.PI, length: 4, width: 4, barrels: 1, traverse: Math.PI },
         ],
     };
 }
@@ -21,15 +20,15 @@ const SHOOTER: Blueprint = {
     name: "Shooter",
     modules: [
         { kind: "core", x: 0, y: 0, length: 3, width: 3 },
-        { kind: "turret", x: 3, y: 0, length: 3, width: 3, barrels: 1 },
+        { kind: "hullGun", x: 3, y: 0, length: 3, width: 3, barrels: 1, traverse: Math.PI },
     ],
 };
 
 const GUNS = { coreWeight: 0, engineWeight: 0, gunWeight: 100, structureWeight: 0, clusterWeight: 0 };
 
 /**
- * The module the shooter's turret picks on the pair, 300 m off its side and
- * nearest its second turret, after `setUp` has had its way with the target.
+ * The module the shooter's gun picks on the pair, 300 m off its side and
+ * nearest its second gun, after `setUp` has had its way with the target.
  */
 function pick(
     targeting: Partial<Targeting>,
@@ -45,7 +44,7 @@ function pick(
     const t = ships.spawn(world, { design: compileBlueprint(target), x: 0, y: 0, angle: 0, team: 1 });
     ships.bodyStore = world.bodies;
     setUp(ships, world, t);
-    return aimModule(ships, world.bodies, shooter, mount, BOTH_LAYERS, t, 40, 300);
+    return aimModule(ships, world.bodies, shooter, mount, t, 40, 300);
 }
 
 describe("a mount ranking parts of one kind", () => {

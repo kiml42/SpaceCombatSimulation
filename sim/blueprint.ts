@@ -17,9 +17,9 @@ import {
     moduleStats,
     moduleThickness,
     isHullMount,
-    inWeaponsLayer,
+    standsTall,
     inheritsDepth,
-    isThick,
+    askedTraverse,
     mountTraverse,
     warheadBurst,
     warheadReach,
@@ -27,7 +27,6 @@ import {
     engineGeometry,
     boxAngle,
     weldBox,
-    depthBox,
     mountAccel,
     TRAVERSE_TOP_RATE,
     fillOf,
@@ -57,10 +56,9 @@ import {
 } from "./doctrine.js";
 import { EngineLayout, type EngineSpec } from "./engines.js";
 import { distanceToOutline, isShaped, outlineAxes, projectOutline, shapeOf, signedArea2, TRIANGLE_CORNERS } from "./shape.js";
-import { HullPath, moduleLayers, OWN_LAYERS, WEAPONS_LAYER } from "./hull.js";
+import { HullPath } from "./hull.js";
 import { exhaustObstruction, weaponPlumeReach, type PlumeSlice } from "./exhaust.js";
 import type { TurretSpec } from "./turrets.js";
-import { padApproaches, type PadApproach } from "./padApproach.js";
 
 /**
  * Blueprints: a layout of modules, and what a ship built to it turns out to be.
@@ -491,13 +489,12 @@ export interface Blueprint {
      */
     doctrine?: Doctrine;
     /**
-     * A strike craft (DESIGN.md §3): it flies in the weapons layer, and takes
-     * the hull layer as well only when its doctrine commits it. Ignored on a
-     * ship with a turret, a mothership's module or anything thick (`fighterProblem`).
+     * A strike craft (DESIGN.md §3): it lives in a fighter bay and comes home to
+     * one. Ignored on a ship with a mothership's module (`fighterProblem`).
      */
     fighter?: boolean;
     /**
-     * What its pads and slipways build, by name: copies, so the file stands
+     * What its fighter bays and slipways build, by name: copies, so the file stands
      * alone, as a fleet carries its designs. Flat: what these build is found
      * here too, or is this ship, which is never one of them.
      */
@@ -536,8 +533,8 @@ export interface DesignModule {
      * it pushes.
      */
     readonly angle: number;
-    /** In the weapons layer (`inWeaponsLayer`): hit by turrets, and in their way. */
-    readonly weaponsLayer: boolean;
+    /** Deeper than a deck (`standsTall`), as it was measured when compiled. */
+    readonly tall: boolean;
     /** The module this one is of the design it was compiled in; absent when that is this design. */
     readonly origin?: Compiled;
     /** Present while only that module's walls are going up (`shellOf`). */
@@ -557,7 +554,7 @@ export interface Shell {
     /**
      * The whole module, laid out in this design's frame: what the walls grow
      * into while nothing of its compiled design is whole to measure it from, as
-     * a fighter's core laid down on a pad.
+     * a ship's core laid down on a slipway.
      */
     readonly placed?: ModuleSpec;
 }
@@ -596,22 +593,6 @@ export function originOf(design: ShipDesign, m: number): Compiled {
     return design.modules[m]!.origin ?? { design, module: m };
 }
 
-/**
- * The ways in to pad `m` of `design`, as its compiled design worked them out:
- * none for a module that is no pad. Their angles are in the compiled design's
- * frame: `approachTurn` turns them into this one's.
- */
-export function approachesOf(design: ShipDesign, m: number): PadApproach[] {
-    const origin = originOf(design, m);
-    return (origin.design.approaches ?? []).filter((a) => a.pad === origin.module);
-}
-
-/** How far module `m` of `design` is turned from where its compiled design has it. */
-export function approachTurn(design: ShipDesign, m: number): number {
-    const origin = originOf(design, m);
-    return design.modules[m]!.angle - origin.design.modules[origin.module]!.angle;
-}
-
 /** Whether module `a` of one design and module `b` of another are the same module of the same compiled design. */
 export function sameOrigin(da: ShipDesign, a: number, db: ShipDesign, b: number): boolean {
     const oa = da.modules[a]!.origin;
@@ -635,11 +616,6 @@ export interface DesignTurret {
     readonly reach: number;
     /** What this mount goes after: its archetype's doctrine, with its own overrides. */
     readonly targeting: Targeting;
-    /**
-     * Fires in the hull layer, so hits every module rather than only weapons-layer
-     * ones. A hull weapon; never a turret.
-     */
-    readonly hullLayer: boolean;
     /** Part of the main battery (`ModuleSpec.main`). */
     readonly main: boolean;
 }
@@ -676,14 +652,6 @@ export interface ShipDesign {
     readonly inertia: number;
     /** Bounding-circle radius about the centre of mass, metres. */
     readonly radius: number;
-    /**
-     * A circle round its modules in the weapons layer alone, all a fighter flying
-     * over its deck can hit: its centre from the centre of mass, body frame, and
-     * its radius. A radius of 0 for none.
-     */
-    readonly raisedX: number;
-    readonly raisedY: number;
-    readonly raisedRadius: number;
     /** Where the centre of mass sat in the blueprint's own frame, metres. */
     readonly centreOfMassX: number;
     readonly centreOfMassY: number;
@@ -752,15 +720,9 @@ export interface ShipDesign {
     readonly seams?: readonly Seam[];
     /**
      * The pieces that were fighters when they were welded on, so a fighter
-     * that lets go of a carrier's pad comes away a fighter.
+     * that comes away from what it was welded to comes away a fighter.
      */
     readonly fighterPieces?: readonly number[];
-    /** The fighters it sets out with docked on its pads. Absent for none. */
-    readonly aboard?: readonly Aboard[];
-    /** The ways in to each of its pads, worked out from the layout as compiled. Absent for none. */
-    readonly approaches?: readonly PadApproach[];
-    /** The fighters its pads build, and how many of each they keep. Absent for none. */
-    readonly builds?: readonly PadBuild[];
     /** The ships its slipways build, and how many of each they keep. Absent for none. */
     readonly yards?: readonly SlipwayBuild[];
     /** Its fighter bays that name a fighter they hold: how many, how many set out stowed and how many it keeps. Absent for none. */
@@ -773,8 +735,8 @@ export interface ShipDesign {
     readonly keys?: readonly string[];
 }
 
-/** The part a dock is made by: a claw gripping, a pad a fighter has landed on, two ports mated, or a slipway building. */
-export type DockKind = "claw" | "pad" | "port" | "slipway";
+/** The part a dock is made by: a claw gripping, two ports mated, or a slipway building. */
+export type DockKind = "claw" | "port" | "slipway";
 
 /** Which of two welded hulls, if either, holds the other, and by what. */
 export interface DockAt {
@@ -1439,7 +1401,6 @@ function place(
         if (placement.barrelCalibres !== undefined) spec.barrelCalibres = placement.barrelCalibres;
         if (placement.bore !== undefined) spec.bore = placement.bore;
         if (placement.traverse !== undefined) spec.traverse = placement.traverse;
-        if (placement.turning !== undefined) spec.turning = placement.turning;
         if (placement.fuse !== undefined) spec.fuse = placement.fuse;
         if (placement.fragments !== undefined) spec.fragments = placement.fragments;
         if (placement.burstSpeed !== undefined) spec.burstSpeed = placement.burstSpeed;
@@ -2035,18 +1996,6 @@ export function footprintOf(design: ShipDesign): Footprint {
     return found;
 }
 
-/** A fighter that sets out docked on a pad (`ModuleSpec.docked`). */
-export interface Aboard {
-    /** The pad, as an index into the carrier's modules. */
-    readonly pad: number;
-    readonly design: ShipDesign;
-}
-
-/** A fighter a pad builds, and how many of it the pad keeps in the fight (`ModuleSpec.keep`). */
-export interface PadBuild extends Aboard {
-    readonly keep: number;
-}
-
 /** A fighter bay's fighter: how many it holds, sets out with stowed and keeps in the fight. */
 export interface BayOrder {
     /** The bay, as an index into the carrier's modules. */
@@ -2157,8 +2106,8 @@ export function slipwayProblem(craft: ShipDesign, spec: ModuleSpec, layout: read
         const way = (spec.craftAngle ?? 0) === 0 ? "across the beam" : "across this slipway";
         return `${name} is ${across} m ${way}, wider than this slipway (${spec.width.toFixed(1)} m)`;
     }
-    if (!inWeaponsLayer(spec) && craft.modules.some((m) => m.weaponsLayer)) {
-        return `${name} stands in the weapons layer, so this slipway must be thick to build it`;
+    if (!standsTall(spec) && craft.modules.some((m) => m.tall)) {
+        return `${name} stands taller than a deck, so this slipway must be thick to build it`;
     }
     const strip = slipwayStrip(spec, craft);
     if (layout.some((other) => other !== spec && modulesOverlap(other, strip))) {
@@ -2168,7 +2117,7 @@ export function slipwayProblem(craft: ShipDesign, spec: ModuleSpec, layout: read
 }
 
 /**
- * The designs a ship's pads and slipways build, found by name and compiled
+ * The designs a ship's fighter bays and slipways build, found by name and compiled
  * once each. A name is the ship's own, so a ship can build itself, or one in
  * its hangar, which is flat: what a hangar's designs build is found in the
  * same hangar. So designs that build each other are one design each, however
@@ -2257,16 +2206,10 @@ function slipwayCraft(crafts: Crafts, spec: ModuleSpec, layout: readonly ModuleS
     const design = crafts.design(name);
     if (design === undefined) return `no ship named ${name} in the hangar`;
     if (typeof design === "string") return design;
-    if (design.fighter) return `${name} is a fighter, which a pad builds`;
-    if ((design.aboard?.length ?? 0) > 0 || (design.bays ?? []).some((bay) => bay.docked > 0))
+    if (design.fighter) return `${name} is a fighter, which a fighter bay builds`;
+    if ((design.bays ?? []).some((bay) => bay.docked > 0))
         return `${name} sets out with fighters docked, which a ship built in battle cannot`;
     return slipwayProblem(design, spec, layout) ?? design;
-}
-
-/** Whether a fighter's footprint fits inside a pad, lying along the pad's facing. */
-export function padHolds(fighter: ShipDesign, pad: ModuleSpec): boolean {
-    const box = footprintOf(fighter);
-    return box.maxX - box.minX <= pad.length && box.maxY - box.minY <= pad.width;
 }
 
 /**
@@ -2510,7 +2453,7 @@ function bayFighter(crafts: Crafts, spec: ModuleSpec, layout: readonly ModuleSpe
     if (design === undefined) return `no fighter named ${name} in the hangar`;
     if (typeof design === "string") return design;
     if (!design.fighter) return `${name} is not a fighter`;
-    if ((design.aboard?.length ?? 0) > 0) return `${name} carries fighters of its own, which a stowed fighter may not`;
+    if ((design.bays ?? []).some((bay) => bay.docked > 0)) return `${name} carries fighters of its own, which a stowed fighter may not`;
     const fit = bayLayout(footprintOf(design), spec);
     const holds = fit?.slots ?? 0;
     if (fit === null) {
@@ -2525,47 +2468,11 @@ function bayFighter(crafts: Crafts, spec: ModuleSpec, layout: readonly ModuleSpe
         return `${floor(spec.slots)} slots set, but only ${fit.most} ${name} fit beside a catapult ${fit.runway.toFixed(1)} m long`;
     }
     if (bayDocked(spec) > holds) return `${bayDocked(spec)} set out stowed, but this bay holds ${holds} ${name}`;
-    // A fighter flies over the hull layer, so only what stands up into the weapons layer is in its way, or its door's.
     const doorway = bayDoorway(spec, design);
-    const raised = (other: ModuleSpec, i: number): boolean => !design.fighter || inWeaponsLayer(other, touchingDepth(layout, i));
-    if (layout.some((other, i) => other !== spec && modulesOverlap(other, doorway) && raised(other, i))) {
-        return `its doorway, ${doorway.length.toFixed(1)} m out from the door, is not clear of what stands up from this ship's hull`;
+    if (layout.some((other) => other !== spec && modulesOverlap(other, doorway))) {
+        return `its doorway, ${doorway.length.toFixed(1)} m out from the door, is not clear of this ship's hull`;
     }
     return design;
-}
-
-/** The fighter a pad tends, compiled, or why it cannot. Null for a pad that names none. */
-function padFighter(crafts: Crafts, spec: ModuleSpec): ShipDesign | string | null {
-    if (spec.kind !== "pad" || spec.craft === undefined) return null;
-    const name = spec.craft;
-    const design = crafts.design(name);
-    if (design === undefined) return `no fighter named ${name} in the hangar`;
-    if (typeof design === "string") return design;
-    if (!design.fighter) return `${name} is not a fighter`;
-    if ((design.aboard?.length ?? 0) > 0) return `${name} carries fighters of its own, which a docked fighter may not`;
-    if (!padHolds(design, spec)) {
-        const box = footprintOf(design);
-        return (
-            `${name} (${(box.maxX - box.minX).toFixed(1)} × ${(box.maxY - box.minY).toFixed(1)} m) is too big ` +
-            `for this pad (${spec.length.toFixed(1)} × ${spec.width.toFixed(1)} m)`
-        );
-    }
-    return design;
-}
-
-/**
- * Where a fighter set out on a pad lies, in the carrier's body frame about its
- * centre of mass: its own centre of mass and heading, its footprint centred on
- * the pad and lying along the pad's facing.
- */
-export function aboardPose(carrier: ShipDesign, aboard: Aboard): { x: number; y: number; angle: number } {
-    const pad = carrier.modules[aboard.pad]!;
-    const box = footprintOf(aboard.design);
-    const bx = (box.minX + box.maxX) / 2;
-    const by = (box.minY + box.maxY) / 2;
-    const c = cos(pad.angle);
-    const s = sin(pad.angle);
-    return { x: pad.x - (bx * c - by * s), y: pad.y - (bx * s + by * c), angle: pad.angle };
 }
 
 /** Metal loaded into a design's guns as it sets out, kg: a round each, paid for by the budget rather than its holds. */
@@ -2578,7 +2485,6 @@ export function firstRounds(turrets: readonly DesignTurret[]): number {
 /** What a design costs a budget, kg: its launch mass and every fighter it sets out with, docked or stowed. */
 export function budgetMass(design: ShipDesign): number {
     let mass = design.launchMass;
-    for (const aboard of design.aboard ?? []) mass += aboard.design.launchMass;
     for (const bay of design.bays ?? []) mass += bay.docked * bay.design.launchMass;
     return mass;
 }
@@ -2606,7 +2512,7 @@ export function blueprintFaults(blueprint: Blueprint): BlueprintFault[] {
     return faultsWith(blueprint, new Crafts(blueprint));
 }
 
-/** `blueprintFaults`, finding what its pads and slipways build in `crafts`. */
+/** `blueprintFaults`, finding what its fighter bays and slipways build in `crafts`. */
 function faultsWith(blueprint: Blueprint, crafts: Crafts): BlueprintFault[] {
     crafts.checking(blueprint.name);
     // Assemblies are resolved before anything else looks at the layout, so every
@@ -2670,10 +2576,6 @@ function faultsWith(blueprint: Blueprint, crafts: Crafts): BlueprintFault[] {
     }
 
     for (let i = 0; i < modules.length; i++) {
-        const fighter = padFighter(crafts, modules[i]!);
-        if (typeof fighter === "string") {
-            faults.push({ message: `${blueprint.name}, module ${i} — pad: ${fighter}`, modules: [i] });
-        }
         const craft = slipwayCraft(crafts, modules[i]!, modules);
         if (typeof craft === "string") {
             faults.push({ message: `${blueprint.name}, module ${i} — slipway: ${craft}`, modules: [i] });
@@ -2768,13 +2670,13 @@ export function compileDraft(blueprint: Blueprint): ShipDesign {
     return compileWith(blueprint, new Crafts(blueprint));
 }
 
-/** `compileDraft`, finding what its pads and slipways build in `crafts`. */
+/** `compileDraft`, finding what its fighter bays and slipways build in `crafts`. */
 function compileWith(blueprint: Blueprint, crafts: Crafts): ShipDesign {
     const own = crafts.holds(blueprint) ? crafts.known(blueprint.name) : undefined;
     if (own !== undefined) return own;
     const expanded = expandBlueprint(blueprint);
     if (expanded.length === 0) throw new Error(`${blueprint.name}: a ship needs at least one module`);
-    // Only a fighter lands on a pad, so only a fighter's core can do without landing gear.
+    // Only a fighter comes aboard through a bay's door, so only a fighter's core can do without landing gear.
     if (!(blueprint.fighter === true && fighterProblem(expanded) === null)) {
         for (const spec of expanded) if (spec.landingGear === false) delete (spec as { landingGear?: boolean }).landingGear;
     }
@@ -2806,26 +2708,9 @@ function compileWith(blueprint: Blueprint, crafts: Crafts): ShipDesign {
     );
     // Filled in as what it builds is found, so a design that builds itself, or
     // builds one that builds it, is handed this one rather than another copy.
-    // Its pads before its slipways: whether it sets out with fighters aboard is
-    // what a slipway building it asks.
     const out: { -readonly [K in keyof ShipDesign]: ShipDesign[K] } = { ...design, keys: moduleKeys(blueprint) };
     if (crafts.holds(blueprint)) crafts.begin(blueprint.name, out);
-    const aboard: Aboard[] = [];
-    const builds: PadBuild[] = [];
     const yards: SlipwayBuild[] = [];
-    const approaches: PadApproach[] = [];
-    for (let m = 0; m < specs.length; m++) {
-        const spec = specs[m]!;
-        if (spec.kind === "pad") approaches.push(...padApproaches(design, m));
-        const fighter = padFighter(crafts, spec);
-        if (fighter === null || typeof fighter === "string") continue;
-        if (spec.docked === true || (typeof spec.docked === "number" && spec.docked > 0)) aboard.push({ pad: m, design: fighter });
-        const keep = floor(spec.keep ?? 0);
-        if (keep > 0) builds.push({ pad: m, design: fighter, keep });
-    }
-    if (aboard.length > 0) out.aboard = aboard;
-    if (approaches.length > 0) out.approaches = approaches;
-    if (builds.length > 0) out.builds = builds;
     for (let m = 0; m < specs.length; m++) {
         const spec = specs[m]!;
         const keep = floor(spec.keep ?? 0);
@@ -2854,7 +2739,7 @@ function compileWith(blueprint: Blueprint, crafts: Crafts): ShipDesign {
  */
 export function layoutStats(specs: readonly ModuleSpec[], bays: readonly (BayVolumes | undefined)[] = []): ModuleStats[] {
     const stats: ModuleStats[] = [];
-    const welds = specs.map((spec) => depthBox(spec));
+    const welds = specs.map((spec) => weldBox(spec));
     const thickness = specs.map((spec) => moduleThickness(spec));
     for (let i = 0; i < specs.length; i++) stats.push(moduleStats(specs[i]!, touchingDepth(specs, i, welds, thickness), bays[i]));
     return stats;
@@ -2867,7 +2752,7 @@ export function statsInLayout(specs: readonly ModuleSpec[], i: number, bay?: Bay
 
 /**
  * The depth of the deepest module this one is welded to, or zero where nothing
- * reads it. `welds` and `thickness` are every module's `depthBox` and
+ * reads it. `welds` and `thickness` are every module's `weldBox` and
  * `moduleThickness`, for a caller that asks this of every module.
  *
  * What a neighbour offers is the depth it has of its *own* — `moduleThickness`
@@ -2878,35 +2763,29 @@ export function statsInLayout(specs: readonly ModuleSpec[], i: number, bay?: Bay
  */
 function touchingDepth(specs: readonly ModuleSpec[], i: number, welds?: readonly ModuleSpec[], thickness?: readonly number[]): number {
     if (!inheritsDepth(specs[i]!.kind)) return 0;
-    const weld = welds?.[i] ?? depthBox(specs[i]!);
+    const weld = welds?.[i] ?? weldBox(specs[i]!);
     let deepest = 0;
     for (let j = 0; j < specs.length; j++) {
         if (j === i) continue;
         const offered = thickness?.[j] ?? moduleThickness(specs[j]!);
         if (offered <= deepest) continue;
-        if (weldedWidth(weld, welds?.[j] ?? depthBox(specs[j]!)) > 0) deepest = offered;
+        if (weldedWidth(weld, welds?.[j] ?? weldBox(specs[j]!)) > 0) deepest = offered;
     }
     return deepest;
 }
 
 /**
- * Why a fighter cannot carry a module of this kind, or null. A turret stands
- * up out of the deck a strike craft skims (DESIGN.md §3); the rest are a
- * mothership's work, which a fighter leaves to the pad it comes home to.
+ * Why a fighter cannot carry a module of this kind, or null: a mothership's
+ * work, which a fighter leaves to the bay it comes home to.
  */
 export function fighterBarred(kind: ModuleKind): string | null {
     switch (kind) {
-        case "turret":
-        case "beamTurret":
-            return "a fighter cannot carry a turret";
         case "robotBay":
-            return "a fighter cannot carry a robot bay: fighters are mended on larger ships' pads";
+            return "a fighter cannot carry a robot bay: fighters are mended in larger ships' fighter bays";
         case "claw":
             return "a fighter cannot carry a claw: fighters do not mine or scavenge";
-        case "pad":
-            return "a fighter cannot carry a pad: fighters cannot dock other fighters";
         case "port":
-            return "a fighter cannot carry a port: fighters dock only on larger ships' pads";
+            return "a fighter cannot carry a port: fighters dock only in larger ships' fighter bays";
         case "slipway":
             return "a fighter cannot carry a slipway: fighters do not build ships";
         case "fighterBay":
@@ -2916,12 +2795,11 @@ export function fighterBarred(kind: ModuleKind): string | null {
     }
 }
 
-/** Why these modules cannot fly as a fighter, or null: a kind it may not carry, or anything thick. */
+/** Why these modules cannot fly as a fighter, or null: a kind it may not carry. */
 export function fighterProblem(specs: readonly ModuleSpec[]): string | null {
     for (const spec of specs) {
         const barred = fighterBarred(spec.kind);
         if (barred !== null) return barred;
-        if (isThick(spec)) return "a fighter cannot have anything thick";
     }
     return null;
 }
@@ -3249,11 +3127,6 @@ function designFrom(
     comX /= mass;
     comY /= mass;
 
-    // Which modules stand up into the weapons layer, by index: read from the
-    // depth each was measured at rather than from its spec, so a plate that
-    // borrowed its height from the module it covers is in the way of a turret.
-    const raised = (_spec: ModuleSpec, i: number): boolean => inWeaponsLayer(specs[i]!, stats[i]!.thickness);
-
     const modules: DesignModule[] = [];
     const engines: EngineSpec[] = [];
     const turrets: DesignTurret[] = [];
@@ -3261,7 +3134,6 @@ function designFrom(
     const cores: number[] = [];
     let inertia = 0;
     let radius = 0;
-    const raisedPoints: number[] = [];
     const c: number[] = [];
 
     for (let i = 0; i < specs.length; i++) {
@@ -3283,14 +3155,12 @@ function designFrom(
         const my = masses[i]!.y - comY;
         inertia += s.inertia - s.mass * s.massAlong * s.massAlong + s.mass * (mx * mx + my * my);
 
-        const standsUp = inWeaponsLayer(spec, s.thickness);
         const count = moduleOutline(spec, c);
         for (let k = 0; k < count * 2; k += 2) {
             const dx = c[k]! - comX;
             const dy = c[k + 1]! - comY;
             const out = sqrt(dx * dx + dy * dy);
             radius = max(radius, out);
-            if (standsUp) raisedPoints.push(dx, dy);
         }
         // A bay's door open stands out past its front, its folded leaves out from either side of the doorway.
         if (spec.kind === "fighterBay") {
@@ -3316,7 +3186,7 @@ function designFrom(
             // From the depth it was measured at, so a plate that borrowed its height
             // from the module it covers is cover, and a severed chunk keeps what it
             // was built with rather than re-deriving it from what is left.
-            weaponsLayer: inWeaponsLayer(spec, s.thickness),
+            tall: standsTall(spec, s.thickness),
             ...(marks === undefined ? {} : { origin: marks[i]!.origin }),
             ...(marks?.[i]?.shell === undefined ? {} : { shell: marks[i]!.shell }),
         });
@@ -3330,7 +3200,7 @@ function designFrom(
                 // Filled once the hull's radius is final, as a mount's reach is.
                 reach: 0,
                 targetRadius: 0,
-                targeting: resolveTargeting(spec.targeting, defaultTargeting(spec.kind)),
+                targeting: resolveTargeting(spec.targeting, defaultTargeting(spec.kind, askedTraverse(spec))),
                 main: spec.main !== false,
             });
         } else if (spec.kind === "engine") {
@@ -3356,13 +3226,11 @@ function designFrom(
 
             // Two limits, and the narrower wins: the arc it is built for, and what
             // the ship is in the way of, which is the question every mount is asked.
-            //
-            // In the hull layer, so every module is in its way — the barrel's, and
-            // the round's all the way downrange.
+            // Every module is in its way, the barrel's and the round's all the way downrange.
             const arc = firingArc(specs, i, mount.muzzle);
             const mask = triggerMask(specs, i, everyModule, shotSpread(gun));
             const limit = mountTraverse(spec);
-            const accel = mountAccel(spec, s);
+            const accel = mountAccel(s);
 
             turrets.push({
                 module: i,
@@ -3385,49 +3253,7 @@ function designFrom(
                 // growing: a mount's reach is measured against a target the size the
                 // *ship* expects, and the ship is not finished being measured yet.
                 reach: 0,
-                targeting: resolveTargeting(spec.targeting, defaultTargeting(spec.kind)),
-                hullLayer: true,
-                main: spec.main !== false,
-            });
-        } else if ((spec.kind === "turret" || spec.kind === "beamTurret") && s.gun !== null) {
-            const gun = s.gun;
-            // The breech sits at the middle of the mount and the barrel reaches out
-            // from there, so the muzzle traces a circle of that radius as the gun
-            // trains — which is what the shot leaves from, and what the hull's
-            // bounding circle has to contain.
-            radius = max(radius, sqrt(x * x + y * y) + gun.barrelLength);
-
-            // Above the deck, so only what stands up into the weapons layer is in
-            // its way: within a barrel's length for where it may train, and at any
-            // range for where it may fire. A beam's housing is a stub, so a beam
-            // trains nearly freely and its mask does the work.
-            const arc = firingArc(specs, i, gun.barrelLength, raised, barrelHalfWidth(gun));
-            const mask = triggerMask(specs, i, raised, shotSpread(gun));
-
-            const accel = mountAccel(spec, s);
-
-            turrets.push({
-                module: i,
-                mount: {
-                    x,
-                    y,
-                    restBearing: angle,
-                    leftArc: min(arc.left, mountTraverse(spec)),
-                    rightArc: min(arc.right, mountTraverse(spec)),
-                    maxRate: TRAVERSE_TOP_RATE,
-                    maxAccel: accel,
-                    inertia: s.swingInertia,
-                    muzzleSpeed: gun.muzzleSpeed,
-                    muzzleOffset: gun.barrelLength,
-                    mask,
-                },
-                gun,
-                // Filled once the hull's radius is final, which this loop is still
-                // growing: a mount's reach is measured against a target the size the
-                // *ship* expects, and the ship is not finished being measured yet.
-                reach: 0,
-                targeting: resolveTargeting(spec.targeting, defaultTargeting(spec.kind)),
-                hullLayer: false,
+                targeting: resolveTargeting(spec.targeting, defaultTargeting(spec.kind, askedTraverse(spec))),
                 main: spec.main !== false,
             });
         }
@@ -3492,17 +3318,9 @@ function designFrom(
     // momentum straight back, so it is not thrust; structure beyond the flame's
     // own end meets nothing left to hand back, and does not count.
     const exhaust = new HullPath();
-    // A fighter aboard a carrier flies over its deck: a piece that came aboard a
-    // fighter is in the weapons layer alone, and a plume meets only what shares
-    // a layer with its engine.
-    const fighterPieces = joins?.fighterPieces;
-    const layersAt = (m: number): number =>
-        fighterPieces?.includes(joins!.pieces[m]!) === true ? WEAPONS_LAYER : moduleLayers(modules[m]!, OWN_LAYERS);
     for (const engine of engines) {
         const slices: PlumeSlice[] = [];
-        const own = layersAt(engine.module!);
-        const meets = fighterPieces === undefined ? undefined : (m: number): boolean => (layersAt(m) & own) !== 0;
-        const escaping = exhaustObstruction({ modules }, engine.module!, engine.maxThrust, exhaust, slices, meets);
+        const escaping = exhaustObstruction({ modules }, engine.module!, engine.maxThrust, exhaust, slices);
         engine.slices = slices;
         engine.escaping = escaping;
     }
@@ -3518,7 +3336,6 @@ function designFrom(
         launchMass: mass - unfilled + firstRounds(turrets),
         inertia,
         radius,
-        ...raisedCircle(raisedPoints),
         centreOfMassX: comX,
         centreOfMassY: comY,
         engines,
@@ -3533,28 +3350,4 @@ function designFrom(
         ...(joins === undefined ? {} : { pieces: joins.pieces, seams: joins.seams }),
         ...(joins?.fighterPieces === undefined ? {} : { fighterPieces: joins.fighterPieces }),
     };
-}
-
-/** A circle round points (x, y, …): about the middle of their box, out to the furthest. */
-function raisedCircle(points: readonly number[]): { raisedX: number; raisedY: number; raisedRadius: number } {
-    if (points.length === 0) return { raisedX: 0, raisedY: 0, raisedRadius: 0 };
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (let k = 0; k < points.length; k += 2) {
-        minX = min(minX, points[k]!);
-        maxX = max(maxX, points[k]!);
-        minY = min(minY, points[k + 1]!);
-        maxY = max(maxY, points[k + 1]!);
-    }
-    const raisedX = (minX + maxX) / 2;
-    const raisedY = (minY + maxY) / 2;
-    let raisedRadius = 0;
-    for (let k = 0; k < points.length; k += 2) {
-        const dx = points[k]! - raisedX;
-        const dy = points[k + 1]! - raisedY;
-        raisedRadius = max(raisedRadius, sqrt(dx * dx + dy * dy));
-    }
-    return { raisedX, raisedY, raisedRadius };
 }

@@ -1,5 +1,5 @@
 {
-  "formatVersion": 4,
+  "formatVersion": 6,
   "name": "Broadside",
   "category": "Stock",
   "notes": "A corvette's hull and engines with its guns turned to port: three hull guns that train only over the port beam, marked main. Its main engine still pushes it bow first, so to fight it has to turn its side to the enemy, and it closes along one axis and shoots along another.",
@@ -192,13 +192,15 @@
     },
     {
       "id": 9,
-      "kind": "turret",
-      "x": 8.75,
-      "y": -4.25,
-      "angle": 90,
+      "kind": "hullGun",
+      "x": 16.25,
+      "y": 1.5,
+      "angle": 0,
       "length": 2.5,
       "width": 2.5,
       "barrels": 3,
+      "bore": 0.4,
+      "traverse": 180,
       "main": false,
       "targeting": {
         "focusWeight": 0,

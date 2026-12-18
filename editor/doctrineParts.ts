@@ -13,7 +13,7 @@ import type { DoctrineEntry } from "./doctrine.js";
 /**
  * What the picked ships of a battle go by, part by part, for a doctrine panel
  * to show and tell: each box's value across them, whether an order has told it,
- * and what their pads and slipways build and keep.
+ * and what their fighter bays and slipways build and keep.
  */
 
 /** One box's value across the picked ships, or undefined where they differ; null where none has it. */
@@ -74,38 +74,38 @@ export function told(override: DoctrineOverride | undefined, part: DoctrinePart,
     return (held as Record<string, number> | undefined)?.[row.field] !== undefined;
 }
 
-/** A pad or slipway of a picked ship, by its lasting key. */
+/** A fighter bay or slipway of a picked ship, by its lasting key. */
 export interface BuildSlot {
     readonly key: string;
     readonly label: string;
     readonly keep: number | undefined;
-    readonly pad: boolean;
+    readonly bay: boolean;
     readonly spec: ModuleSpec;
     /** The name of what it is told to build, or of what it builds by design; undefined where they differ. */
     readonly craft: string | undefined;
 }
 
 export function slotsOf(ships: readonly ShipView[]): BuildSlot[] {
-    const found = new Map<string, { pad: boolean; spec: ModuleSpec; keeps: number[]; crafts: string[] }>();
+    const found = new Map<string, { bay: boolean; spec: ModuleSpec; keeps: number[]; crafts: string[] }>();
     for (const ship of ships) {
         const design = ship.blueprint ?? ship.currentStructure;
-        const add = (module: number, pad: boolean, craft: ShipDesign, keep: number): void => {
+        const add = (module: number, bay: boolean, craft: ShipDesign, keep: number): void => {
             const key = slotKey(design, module);
-            const slot = found.get(key) ?? { pad, spec: design.modules[module]!.spec, keeps: [], crafts: [] };
+            const slot = found.get(key) ?? { bay, spec: design.modules[module]!.spec, keeps: [], crafts: [] };
             slot.keeps.push(ship.keeps?.[key] ?? keep);
             slot.crafts.push((ship.crafts?.[key] ?? craft).name);
             found.set(key, slot);
         };
-        for (const order of design.builds ?? []) add(order.pad, true, order.design, order.keep);
+        for (const order of design.bays ?? []) add(order.bay, true, order.design, order.keep);
         for (const order of design.yards ?? []) add(order.slipway, false, order.design, order.keep);
     }
     return [...found].map(([key, slot]) => {
         const craft = slot.crafts.every((c) => c === slot.crafts[0]) ? slot.crafts[0] : undefined;
         return {
             key,
-            label: slot.pad ? "Pad" : "Slipway",
+            label: slot.bay ? "Fighter bay" : "Slipway",
             keep: shared(slot.keeps) ?? undefined,
-            pad: slot.pad,
+            bay: slot.bay,
             spec: slot.spec,
             craft,
         };

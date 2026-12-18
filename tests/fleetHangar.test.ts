@@ -17,13 +17,13 @@ import { fleetBattle } from "../scenarios/fleetBattle.js";
 
 /** A carrier's fighters in a fleet: the fleet's designs, the hangar the portable copy. */
 
-const PAD = 2;
+const BAY = 2;
 
-/** A Factory that sets out with its Dinky docked, and keeps it. */
+/** A Factory that sets out with its Dinky stowed, and keeps it. */
 const LADEN: Blueprint = {
     ...FACTORY,
     name: "Laden",
-    modules: FACTORY.modules.map((m, i) => (i === PAD ? { ...m, docked: true, keep: 1 } : m)),
+    modules: FACTORY.modules.map((m, i) => (i === BAY ? { ...m, docked: 1, keep: 1 } : m)),
 };
 
 /** A Dinky that goes for fuel sooner, to tell it from the stock one. */
@@ -61,31 +61,29 @@ describe("a carrier joining a fleet", () => {
     });
 });
 
-describe("a pad in a fleet", () => {
+describe("a fighter bay in a fleet", () => {
     it("flies the fleet’s design of the fighter it names", () => {
         let fleet = addShip(emptyFleet("F"), LADEN, 0, 0);
         fleet = { ...fleet, designs: { ...fleet.designs, Dinky: CLIPPED } };
         const carrier = compileBlueprint(fleetBlueprint(fleet, "Laden"));
-        expect(carrier.aboard?.[0]?.design.doctrine.approach.refuelBelow).toBe(0.9);
-        expect(carrier.builds?.[0]?.design.doctrine.approach.refuelBelow).toBe(0.9);
+        expect(carrier.bays?.[0]?.design.doctrine.approach.refuelBelow).toBe(0.9);
         // And so in a battle: the one it sets out with is the fleet's.
         const run = fleetBattle([fleet, { name: "G", designs: { Dinky: DINKY }, ships: [{ design: "Dinky", x: 0, y: 0 }] }], {
             seed: 1,
             range: 3000,
         });
-        const doctrines = (run.ships as unknown as { doctrines: { approach: { refuelBelow: number } }[] }).doctrines;
-        expect(doctrines[run.slots[0]![0]! + 1]!.approach.refuelBelow).toBe(0.9);
+        expect(run.ships.stowed[run.slots[0]![0]!]?.[0]?.design.doctrine.approach.refuelBelow).toBe(0.9);
     });
 
-    it("keeps a fighter only a pad names, and follows it when it is renamed", () => {
+    it("keeps a fighter only a bay names, and follows it when it is renamed", () => {
         let fleet = addShip(addShip(emptyFleet("F"), LADEN, 0, 0), DINKY, 50, 0);
-        // The free Dinky gone: the carrier's pad still keeps the design.
+        // The free Dinky gone: the carrier's bay still keeps the design.
         fleet = deleteEntries(fleet, [[1]]);
         expect(Object.keys(fleet.designs).sort()).toEqual(["Dinky", "Laden"]);
         fleet = replaceDesign(fleet, "Dinky", { ...DINKY, name: "Gnat" });
         expect(Object.keys(fleet.designs).sort()).toEqual(["Gnat", "Laden"]);
-        expect(fleet.designs["Laden"]!.modules[PAD]).toMatchObject({ craft: "Gnat" });
-        expect(compileBlueprint(fleetBlueprint(fleet, "Laden")).builds?.length).toBe(1);
+        expect(fleet.designs["Laden"]!.modules[BAY]).toMatchObject({ craft: "Gnat" });
+        expect(compileBlueprint(fleetBlueprint(fleet, "Laden")).bays?.length).toBe(1);
     });
 
     it("comes back from the ship editor as itself, the fighter it carried there the fleet’s", () => {
@@ -104,7 +102,7 @@ describe("a pad in a fleet", () => {
         const top: Blueprint = {
             ...FACTORY,
             name: "Top",
-            modules: FACTORY.modules.map((m, i) => (i === PAD ? { ...m, craft: "Mid" } : m)),
+            modules: FACTORY.modules.map((m, i) => (i === BAY ? { ...m, craft: "Mid" } : m)),
             hangar: { Mid: mid, Dinky: DINKY },
         };
         const joined = joinHangars(shipFleet(top));

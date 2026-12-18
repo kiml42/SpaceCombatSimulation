@@ -126,9 +126,9 @@ describe("canvas2d.ts drawn through PixiCanvas", () => {
     }
 
     it("keeps every light the view gave off, for the dynamic lights, and only the last view's", () => {
-        // Engines burning, so there is light.
+        // The frigate's beams on the torches, so there is light.
         const battle = SCENES.find((scene) => scene.name === "Torch Run")!.create();
-        for (let s = 0; s < 90; s++) battle.step();
+        for (let s = 0; s < 30; s++) battle.step();
         const view = capture(new Snapshot(), battle.world, battle.ships, battle.projectiles, battle.beams);
         const first = view.ships[0]!;
         const camera = { x: first.x, y: first.y, scale: 0.6 };

@@ -29,8 +29,6 @@ export const BUILDER_LIGHT: Light = { from: (3 * Math.PI) / 4, colour: "#ffffff"
 
 /** How far a thick module's shadow falls across the thin hull beside it, metres. */
 export const THICK_SHADOW_M = 1.5;
-/** How far a turret's barrel's shadow falls across the thin hull, metres: it stands on the dome, as high as a thick module. */
-export const BARREL_SHADOW_M = THICK_SHADOW_M;
 /**
  * An asteroid's step height, metres: twice a thick module's on a small one.
  * A larger asteroid's steps are taller, `ROCK_RISE` of its radius, so they
@@ -48,20 +46,8 @@ export const KERNEL_RISE = 3;
 export function rockHeight(radius: number): number {
     return Math.max(ROCK_SHADOW_M, radius * ROCK_RISE);
 }
-/** How far a flying fighter's shadow falls on the hull below it, metres: further, as it is higher. */
-export const FIGHTER_SHADOW_M = 2;
-/**
- * How far the shadow falls of a fighter on its carrier's pad, being built,
- * mended or filled, metres: just off it, as it sits on the deck. A fighter
- * coming in is lowered to it by its pad's field (`fighterHeight`).
- */
-export const LANDED_SHADOW_M = 0.3;
-
-/** How high a fighter's shadow is cast from: landed on a pad, flying, or lowered towards one by its field (`lowered`, 0 to 1). */
-export function fighterHeight(riding: boolean | undefined, lowered: number | undefined): number {
-    if (riding === true) return LANDED_SHADOW_M;
-    return FIGHTER_SHADOW_M + (LANDED_SHADOW_M - FIGHTER_SHADOW_M) * (lowered ?? 0);
-}
+/** How far a fighter's shadow falls, metres: just off it, as it lies in the plane with everything else. */
+export const FIGHTER_SHADOW_M = 0.3;
 
 /**
  * What a lit surface is multiplied by where it is in shadow, each channel 0

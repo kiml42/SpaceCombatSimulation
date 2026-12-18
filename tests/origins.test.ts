@@ -186,18 +186,18 @@ describe("compileDraft", () => {
         expect(() => compileBlueprint(bp)).toThrow();
     });
 
-    it("keeps a turret pointing at its own module when an earlier one is left out", () => {
+    it("keeps a mount pointing at its own module when an earlier one is left out", () => {
         const bp = ship({
             modules: [
                 { kind: "structure", x: 0, y: 0, length: 0, width: 4 },
                 hull,
-                { kind: "turret", x: 12, y: 0, length: 4, width: 4, barrels: 1 },
+                { kind: "hullGun", x: 12, y: 0, length: 4, width: 4, barrels: 1 },
             ],
         });
         const design = compileDraft(bp);
         expect(design.modules).toHaveLength(2);
         expect(design.turrets).toHaveLength(1);
-        expect(design.modules[design.turrets[0]!.module]!.spec.kind).toBe("turret");
+        expect(design.modules[design.turrets[0]!.module]!.spec.kind).toBe("hullGun");
     });
 
     it("refuses a layout with nothing left to measure", () => {

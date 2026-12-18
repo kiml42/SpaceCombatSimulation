@@ -26,16 +26,16 @@ inside any one file is not contiguous.
   structure-of-arrays body store with generational handles, kick-drift-kick leapfrog
   integrator, gravity wells — fixed, or moved on rails as a hierarchy of two-body Kepler orbits (`sim/rails.ts`, the Binary scene) — state checksums, a uniform-grid spatial index with segment
   and circle queries, swept-segment projectiles with impact reporting, per-blueprint
-  engine allocation, kinematic turrets with lead and traverse arcs, parametric modules
+  engine allocation, kinematic weapon mounts with lead and traverse arcs, parametric modules
   with their scaling laws, blueprint compilation — mass properties, engine layout
   and firing arcs all derived from a layout, with four ships authored to it as validated
   JSON files, one of them built from a repeated wing segment — and ships
   built from those blueprints fighting: flying their layouts to hold an ordered range
-  band, training their turrets with lead, and firing salvoes that recoil. A ship
+  band, training their guns with lead, and firing salvoes that recoil. A ship
   holds a _queue_ of orders rather than one order, each naming what would finish
   it — the target disarmed, stranded, both, or simply gone — so a plan can be
   given in advance and worked through as targets are put out of the fight. A WebGL
-  viewer draws snapshots of all of it — ships, turret bearings, tracers and the wells
+  viewer draws snapshots of all of it — ships, gun bearings, tracers and the wells
   bending them — with pause, single-step, a scrub bar to wind it back and on, marked in each side's colour with what decided the battle — the first shot, a core out, a capital out of the fight, a warhead cooking off, a ram, a side with nothing left to fight with (`scenarios/battleEvents.ts`) — each mark naming, while pointed at, what happened there (several together where they fell together), a click on one winding back to just before it and picking out its ship, a speed from a quarter to sixteen times or Auto, which runs fast while the sides close and slows so the first shot is a couple of real seconds off, then holds 1x while anything is in reach or has fired in the last 5 s — counting only what is in shot, and a ship under a third the size of the largest in shot slowing it less in proportion, so a dogfight among fighters beside capitals is a detail at 3x — and goes back to 1x once the battle has settled: no armed ship with an enemy left, or 20 s since the fighting with nobody firing, in reach or closing; it never moves the camera (`host/autoSpeed.ts`; the skirmish and evolution pages start on it), and zoom and pan over an
   auto-framing camera, by mouse or by touch (pinch to zoom). A ship clicked or tapped is picked out — the larger of two under the click while the smaller is drawn too small to see, so a click on a carrier does not pick out a fighter on its deck — ringed, a line to what it is fighting with how far off it is written upright on the line just past its ring — or, while it is shown in a window, just outside the window on the side facing its target, clear of the target's — so the figure stays with the ship and in frame while it is, every arc and
   where its guns will fire drawn for it alone, whatever A is set to — until Escape or a tap on empty space; on the evolution page's battles too. Picking it moves the camera only while it is still fitted, never once it has been moved by hand: then Fit (F) does, framing it with what it is fighting and escorting, the asteroid or hulk it is scavenging, and what it is keeping clear of most. Where it or its target is off screen, or under 16 px across and a close-up would show it at least half as big again (`CLOSE_UP_GAIN`), it is shown close up in a window of its own over the view, sized by its ship at one zoom for every window — so the two are drawn to scale, a Gunship's about 150 px and a Corvette's under half that — between 64 and 240 px, all of them shrunk together so none takes more than 35% of the view's shorter side, and then all scaled by the close-up size in the page's menu, 50% to 150%, remembered with A and C: over the ship if it is on screen, against the edge it is beyond if not, with a pointer towards it, the picked ship's window framed solid and its target's dashed, with how far the target is from it. With several ships picked, one that drops out of the fight or loses its core stays picked, and framed, while its blacked-out tile stays in the strips, and is let go when that goes, and they are all drawn alike, none leading: each is ringed with the way to its target and its orders drawn, with no bands, arrows, arcs of its own or range, and none gets a window, and their target gets one only if they all share it. Clicking a window picks its ship and frames it. Each side's ships are shown live down the view's edges, a tile each by a camera of its own, turned with its ship so the ship always faces in from its edge, right on the left and left on the right — the even sides on the left, the odd on the right, and past five tiles an edge (`MOST_TILES`) a side's commonest design, fighter or not, sharing a tile that shows the least damaged of them, by the mass of what is left of each, and how many there are, then the next commonest, until five are left or every tile is a design of its own; smaller tiles and then a count of the rest when a side has more than fit — and a click on a tile picks and frames its ship, or every ship a shared tile stands for, and Shift and a click adds them to what is picked, or lets them go if they all are; a tile whose ships' robots are bringing in metal from rock or wreckage says how much a minute, over the last 20 s of battle (`render/income.ts`); each tile has a bar along its foot of how much of its ships is left, lit just inside its frame for a moment when they are hit, and a ship out of the fight keeps its tile, blacked out with when it went, after those still in it; T hides and shows them, remembered with A and C, and the view frames between them. Ships well out of a view are not drawn, so a window costs little. Rounds and beams are drawn as light, or with C in the colours of the side that
@@ -60,20 +60,20 @@ inside any one file is not contiguous.
   battle does not lose the small ships in it or which way they are facing — the arrowhead for a fighter,
   a square for a ship that pushes much alike every way, and for any other ship a hull with a pointed bow,
   a little larger, placed with the ship at the middle of its area (`iconShape`). A fighter, hull and arrowhead,
-  is drawn a shade darker than its side's ships, aboard a carrier or not, so it stands out on the pad and
-  hull it lands on, which are in its side's own tones. **What the picture asks
+  is drawn a shade darker than its side's ships, aboard a carrier or not, so it stands out on the
+  hulls it sits on and flies past, which are in its side's own tones. **What the picture asks
   about a ship is whether it is still in the fight, not whether it was built to fight**: a hull with a sound
   core and neither gun nor engine is still a ship, so it is framed and drawn in its own colours, where asking
   whether it could fight drew a whole generation of engineless craft as wreckage and left them out of shot.
   Grey, and framed only with the hulks, is for a core that is out, or for a ship that set out with a gun or
-  an engine and has lost them all, or the stores to use them. A severed piece gets no arrowhead at all, nor does a grey ship under 150 t (`HULK_ICON_MASS`, below an intact Y-wing), which is framed with the wreckage too, so a dead swarm of fighters and torpedoes stops reading as a live one; nor does a ship riding another's hull, or a fighter parked on its pad. An arrowhead points the way its ship's core does, which is not always its body's way: a ship that has docked with another keeps the frame of the hull they shared. A ship editor on a second page of its own draws a layout
+  an engine and has lost them all, or the stores to use them. A severed piece gets no arrowhead at all, nor does a grey ship under 150 t (`HULK_ICON_MASS`, below an intact Y-wing), which is framed with the wreckage too, so a dead swarm of fighters and torpedoes stops reading as a live one; nor does a ship riding another's hull, or a fighter stowed in a bay, which is not drawn at all. An arrowhead points the way its ship's core does, which is not always its body's way: a ship that has docked with another keeps the frame of the hull they shared. A ship editor on a second page of its own draws a layout
   through that same renderer and reports what it bought: mass, inertia, how long it takes to turn
   about from rest on full torque, the acceleration available in each direction — as figures, and as a pair of
   envelope curves, what a layout can use while holding a heading in blue and, past it, all it can push each
   way if it lets itself turn, shaded towards red by how hard, the ship burning its
   engines as it would to push whichever way the pointer is over them, with curved arrows round its centre of
   mass as opaque as any turn that makes is hard, and a dotted third curve for how much of its fuel's worth
-  each holding push gets — and each turret's calibre, rate of fire, muzzle
+  each holding push gets — and each gun's calibre, rate of fire, muzzle
   speed and arc. Modules to add are tiles down the left (`AddModule`), all one size, each with a
   picture of the module at the size a click would add it (`thumbScale`: its longer side grows with the square
   root of its share of the largest shown, from a floor, so a bigger part looks bigger and a small one is still
@@ -83,15 +83,15 @@ inside any one file is not contiguous.
   firing and thrust rosettes, so they stay where they are and the view keeps its size; on a shorter view it is a
   column beside the view, which holds its left edge still as the column comes and goes, so the ship does not move
   under the pointer. **Clicked**, a module goes on the hull
-  where its kind belongs (`editor/placing.ts`): an engine behind, a forward weapon, claw or warhead at the bow, a
-  turret on one side and anything else on the other, onto the nearest face there that takes it, the way a drag
+  where its kind belongs (`editor/placing.ts`): an engine behind, a forward weapon, claw or warhead at the bow
+  and anything else on one side, onto the nearest face there that takes it, the way a drag
   onto the hull puts it; the first module of a ship goes at its origin. **Dragged** from the list onto the
   drawing, it goes where it is let go of, onto the hull as a drag of a module already there does, and is not
   added if let go of off the drawing. Either way it is sized for the ship (`sizedToShip`): as big as the module of its kind last selected, or
   else the last of its kind on it, or with none at its usual size scaled as though the ship were finished but for it — by the square root of the
   ship's module area against 49 m², about five usual cores', rounded to 1, 2 or 5 times a power of ten — so a
-  turret on a bare core comes at half its usual length and width, and on a ship built out with structure and
-  tanks bigger. It is the same size at any zoom; a pad, port or slipway, sized for the craft it takes, and
+  hull gun on a bare core comes at half its usual length and width, and on a ship built out with structure and
+  tanks bigger. It is the same size at any zoom; a fighter bay, port or slipway, sized for the craft it takes, and
   anything on a blank ship keep their usual size. Each side is then rounded (`neatSides`) to a multiple of
   twice every grid step the module would be laid out on by hand, so both its edges land on the grid: a 1.5 m
   side comes as 1.6 m, on 5 cm grids and finer. Every weapon's usual size is 4×3, so none arrives bigger than another; the tutorial asks for weapons a fifth of the ship's area, not its mass, since one weapon is far heavier than another of the same size. With an assembly selected it goes into that assembly, and so into every copy. Modules are
@@ -100,7 +100,7 @@ inside any one file is not contiguous.
   engine by its machinery, not its bell), sliding along that face to where the
   pointer holds it and lining up with either end, the middle, or a neighbour standing on the face, so it goes
   into a corner against two sides; it keeps the way it faces wherever a side of it lies flat there and it fits,
-  and otherwise turns — anything with a facing (an engine, a gun or turret, a claw, a port, a slipway, a
+  and otherwise turns — anything with a facing (an engine, a gun, a claw, a port, a slipway, a
   warhead) to go on by its back, facing out, and anything else as little as it takes for one of its sides to
   lie flat against the face; and on a snapping grid a tenth of the grid drawn
   on screen — so the step follows the zoom, from tens of metres on a Star Destroyer down to centimetres on a
@@ -223,7 +223,10 @@ inside any one file is not contiguous.
   real share of the flame, and the hull pays for it in the push, which the rest of the layout spends the
   step cancelling. An engine that fires part of its exhaust into its own ship gets no thrust for that
   part, so a buried nozzle is a weak engine rather than a free one, and the editor says so beside the
-  engine that is paying.
+  engine that is paying. **A ship holds a burn whose flame would land on a friend lighter than itself**,
+  as it holds fire, so a Gunship lighting up does not burn away the fighter escorting it from astern;
+  never one it is meeting or one coming aboard or alongside, since a craft leaving its bay or braking at a
+  door has to burn towards its carrier.
   A weapon engine counts as armament to doctrine: a ship with one is not a hulk, and its reach includes
   the inner half of the flame, where the burn is worth firing — so a craft whose only weapon is an engine
   closes to where it burns rather than parking against the hull or sitting out at the plume's tip. The
@@ -325,11 +328,11 @@ inside any one file is not contiguous.
   finish reloading, is not armed,
   a beam recharging is not armed unless its piece's batteries, and what its generators make in a cycle, cover
   the rest of the shot, and an engine without fuel on its piece does not make it mobile. Only empty is not
-  reason enough to ram, though: a fighter goes on counting empty guns as working while a friend has a pad
-  it could rearm or recharge on.
+  reason enough to ram, though: a fighter goes on counting empty guns as working while a friend has a bay
+  it could rearm or recharge in.
   **Where the main guns bear is which way round it fights**:
   of the bearings off its bow, the pilot holds its target on the one its working main guns bear on most —
-  a gun bearing only where it may fire, so a turret that can train to the bow past the one in front of it
+  a gun bearing only where it may fire, so a gun that can train to the bow past the one in front of it
   does not count there —
   less doctrine's `turnBias` for every half turn it is from where the target already is, so a Star Destroyer
   fights on whichever beam is nearer and turns the other to the enemy only for enough more guns to pay for
@@ -339,7 +342,7 @@ inside any one file is not contiguous.
   is pointed at that part, led as the gun leads it: a lance after the enemy's guns points its bow at them,
   not at the middle of the ship. Where the guns bear on the ship's main
   thrust axis — the way its layout pushes hardest — or bear everywhere, it holds the target on that, so a
-  ship with turrets that train right round flies at what it is fighting. The editor draws each best bearing
+  ship with guns that train right round flies at what it is fighting. The editor draws each best bearing
   out to the band and lists it. **It turns from its guns to its engines when doctrine says the push is
   worth more**: `burnWeight` scores the share of the change of velocity it wants that pointing the thrust
   axis along it makes before holding the guns on would, the turn included, against `rangeHold` for keeping the
@@ -379,9 +382,9 @@ inside any one file is not contiguous.
   is fighting, is what keeps a broadside concentrated without tying it together; an order given is still
   obeyed by every mount that can train on it. How often a mount reconsiders is derived from the mount:
   half a circle of traverse plus a firing cycle, which is what it costs to swing onto something new and
-  get a shot away. **A weapon starts from its archetype rather than from its ship**: a turret, a beam
-  turret, a hull gun and a hull beam each have a doctrine of their own, so a ship drawn without a doctrine
-  number on it still fights sensibly — a beam turret after what is small and quick, a hull gun after
+  get a shot away. **A weapon starts from its archetype rather than from its ship**: a hull gun and a
+  hull beam each have a doctrine of their own, so a ship drawn without a doctrine
+  number on it still fights sensibly — a hull beam after what is small and quick, a hull gun after
   something worth the shell. **A mount can carry targeting preferences of its own** on top of that, written
   beside it in the blueprint as only what it wants differently from its archetype, so the gunship's
   eight-barrelled guns go after whatever is small, close and still dangerous while its bow gun fights its
@@ -398,6 +401,9 @@ inside any one file is not contiguous.
   the way, whoever's side it is on, and neither is wreckage. Whether it matters is a question about
   formation: fleets meeting line abreast have their friends beside them, and the `column` scenario is the
   same fleets in line ahead, where the opening ten seconds go from twenty hits on one's own side to none.
+  At an enemy clinging to a friend, where a miss lands on the friend behind, it looks along the path the
+  round takes across that body, its speed relative to it, and past every module of the friend whole, its
+  barrels and bell included.
   **A doctrine also says which part of a ship to shoot at**, as a weight per kind of module. The default
   is the core first, then guns, then engines, and structure worth nothing at all: a ship whose core
   is out has stopped fighting altogether, one that cannot shoot has stopped being a threat, one that cannot
@@ -437,10 +443,7 @@ inside any one file is not contiguous.
   before it arrives (`EVASION_ACCEL`, ½·a·t²), so close in anywhere on the hull will do, while at long range
   a slow-firing sniper waits for the middle rather than spending a round on an edge it will likely miss,
   and at the gun's reach, where the two are equal, only dead centre will do. Further off than that part is worth shooting at, it aims at
-  the middle of the ship instead (or, for a mount whose solid shot would pass over the deck, the part
-  nearest the middle; a shell's fragments land in either layer, so they count as reaching the hull). A mount that
-  fires shells also takes on a ship flying only in the other layer — a fighter, to a hull gun, or a hull, to
-  a fighter's gun — since its fragments reach what its own shot would pass by. Within that
+  the middle of the ship instead. Within that
   range it picks a part just as it would anyway, and walks onto it as it closes. One that has refused something
   is sure only of the part it picked, and holds until that is under the muzzle. So a refusal says _mind
   what you hit_ in both senses at once, and a beam — which refuses plating — is selective without being
@@ -448,7 +451,7 @@ inside any one file is not contiguous.
   what its doctrine wanted. A part is aimed at where a shot meets it: a hull weapon at its block, sized by
   it, since the front of its box is barrels or lenses with sky between them (`aimSpot`, `aimRadius`).
   **A ship is flown from a core** (§4), and one whose cores have been shot out is a hulk with sound
-  engines and sound guns, all of which fail safe: its engines cut out and its turrets brake to a stop, and
+  engines and sound guns, all of which fail safe: its engines cut out and its mounts brake to a stop, and
   it drifts — so a mission kill is a place on the hull rather than a tally of mounts, and a
   ship worth its mass carries a second core, because a hull cut between two of them is two ships. A core
   reaches only so far (§4): an engine, gun or other active module beyond every working core's reach does
@@ -480,7 +483,7 @@ inside any one file is not contiguous.
   it hanging by a corner. Moving one face at a time keeps the opposite face against
   whatever it was attached to; the face moved is one nothing is welded to where there is one, and it moves
   towards squaring the module up more often than away, the more so the less square it is (`1 − r/2`, `r`
-  the short side over the long), so a sliver of a turret, whose bore its short side sets, grows across. A
+  the short side over the long), so a sliver of a module grows across. A
   module with no free face pushes whatever sits against the one that moves, so it can grow into a
   neighbour rather than be refused; two touching modules can also trade the face between them,
   one growing into space the other gives up. A module written inside an assembly is written once however many copies are placed, so mutating it
@@ -568,7 +571,7 @@ inside any one file is not contiguous.
   pays. The course
   is by an entrant's furthest ship, so more ships help only by covering the one that gets there. Damage is credited to whoever
   fired, or in a collision to the other hull, each with what it did to the other — so a ram that drives
-  armour into an enemy's guns or engines costs both hulls alike but takes function from only one. A craft a pad or slipway builds during the match fights for the entrant whose carrier built it. Who did it is the one thing a fitness function cannot get from what a
+  armour into an enemy's guns or engines costs both hulls alike but takes function from only one. A craft a bay or slipway builds during the match fights for the entrant whose carrier built it. Who did it is the one thing a fitness function cannot get from what a
   hull has taken. Damage is capped per victim, since a gun must not be paid for firing into something it has already killed. What is left of
   a match that ends early is credited to whoever is still standing: without it, winning outright scores less
   than failing to land a shot for the full two minutes. **A match plays on until every side has gone quiet** —
@@ -745,17 +748,15 @@ inside any one file is not contiguous.
   batteries, and once the whole fleet is built the yard's robots charge its batteries at `YARD_POWER` each.
   Charge is in no budget: it is paid for in that time. A ship short of time sets out part loaded. Each has a limit
   of its own, none by default, so a run can make fuel scarce and metal plentiful; a mutant over any is refused.
-  A ship's bill is its own and its fighters' metal and fuel, their build being their pads' in the time before the
-  battle, after which they ready themselves; a fighter not built by then does not set out. A fleet's is every ship's. `--budget` sets each to that many times
+  A ship's bill is its own and that of every fighter it sets out with stowed, their build included. A fleet's is every ship's. `--budget` sets each to that many times
   the dearest founder's; a settings file's `budget` holds the three, and an older file's `massBudget` is read
   as its metal. A run records each design's bill beside its mass. The editor shows a ship's bill as its Cost
   and each module's build time, and the fleet editor a fleet's. Evolution nudges how full a tank, core or hold
   starts, never a battery.
-  **A weapon can be let into a hull rather than sat on top of it.** A hull gun and a hull beam are a
+  **Every gun and beam is let into the hull.** A hull gun and a hull beam are a
   block with a barrel or a lens out of the front, welded on by the block alone, training about the
   root of the barrel through the arc it is built for: fixed, a pillbox, or a turret on a platform
-  ahead of the block, each heavier than the last. They carry two and a half times a turret's bore on the
-  same width and five times its muzzle energy, and pay for every degree they can point it.
+  ahead of the block, each heavier than the last, and pay for every degree they can point it.
   **A rail gun** (`railGun`) is a module of its own, a hull gun on power: the same block, barrel and laws
   (`isHullGun`), with rails for powder. Its barrel is its whole run of rails: along its block from
   `RAIL_SETBACK_CALIBRES` (2) in from the back, and on out as far as its barrel extension reaches beyond the
@@ -851,20 +852,15 @@ inside any one file is not contiguous.
   (`noseCone`). It goes off when its nose is inside that cone, within the reach its fragments are worth
   throwing at the speed they close (`fragmentCone`), and no friend is across its line (`friendAlong`). A spray goes off with either end that way, since a fragment thrown at the target flies the same
   whichever end throws it: the battle view draws the one cone, with a line along its nose and one along its
-  tail. A slug's backblast has no trigger. Only
-  what its fragments' layers can reach counts, as for a gun, so one ramming a part on the deck waits until it
-  has dropped to it, and one ramming a turret or thick module goes off from above. Not while its craft is
-  parked on a pad, and never on a collision, so a ram is still a ram. **Going
-  off**, the charge is burnt; its fragments land in layers as a shell's do, from the warhead's own layer (a
-  committed craft's is the hull layer, where it rams), and a lone one always in that layer. **All the harm it
+  tail. A slug's backblast has no trigger. Never on a collision, so a ram is still a ram. **Going
+  off**, the charge is burnt. **All the harm it
   does is its fragments**, and they strike its own ship as they strike anything, sparing only the warhead
   they came out of: a module shields what is behind it, and one mounted inside a hull wrecks it. What
   they and the gas carry off balances, so the hull keeps none of it. No friend check spares a ship beside it, so a
   torpedo is dangerous to be near. **Damage**: its fuze is dead at half
   its integrity (`DUD_INTEGRITY`); any damage to one holding charge may set it off wherever it points
   (`cookOff`, 5% while sound, certain as it is destroyed and always if a blow shatters it), one setting off
-  another; and one parked on a pad is let off it first, its blast going on into its carrier from where it
-  leaves the craft. One docked port to port or by a claw shares its carrier's hull, which severing does not
+  another. One docked port to port or by a claw shares its carrier's hull, which severing does not
   break up, and does not cook off. It is drawn as a tank with bronze rods, a gun barrel's colour, laid
   over its gauge out from near its middle along the bearings its fragments fly: a spray's arc ahead and its
   mirror behind, the outer lines at their edges; a slug's slug down its centre line with its jet in
@@ -875,33 +871,24 @@ inside any one file is not contiguous.
   Torpedo has a 16-fragment, 60° warhead in its nose, and the Shaped Torpedo a slug, both still flying the
   KKV's ram, so one whose fuze is dead rams. A craft that rams whatever it carries fights from its ram's run
   however close its warhead goes off (`reachOf`), so it sorties as a KKV does.
-  **Two layers** (§3). Every module is in the hull layer. Turrets and anything marked _thick_ stand up into
-  the weapons layer as well; a turret only by its dome, a circle as wide as the mount, on a block in the
-  hull layer. A turret's rounds and beams meet only what is in the weapons layer, so they strip
-  mounts and thick engines and never reach a core below deck; a hull weapon's meet everything. Each
+  **One plane** (§3): every gun, beam and plume meets every module along its way, a fighter's as a
+  capital ship's. Each
   mount has a traverse — where its barrels may go, stopped by what the row of them would foul within a
   barrel's length, as wide as the outer barrel, and which it slews round the way it allows, however much
   further that is than the short way — and, separately, a trigger mask: the bearings its own ship is downrange of, at any distance,
   where it may point but not fire. Both are widened by how far off the centre line a shot or barrel leaves —
   for a lance, the gap between its prongs, not its whole width — and a module just beside the mount blocks only
-  the bearings leaving towards it, while one flush with the shot's edge blocks none. For a turret both count only
-  what is in the weapons layer. The editor draws the mask
+  the bearings leaving towards it, while one flush with the shot's edge blocks none. The editor draws the mask
   as a warm wedge inside the sweep, and warns of a mount that can only point where it is masked, since it never fires. A mount prefers a target it can fire at, but with none it tracks one
   on a masked bearing with its trigger held, so it is on target as the ship turns. A lit beam's drive stops at the edge of a masked sector rather than
   sweep across its own ship. A shot may land on its own ship, but never on the mount that fired it, so
   two enemies hooked together shoot each other. **A gun's rounds burst** just short of their aim point,
-  into fragments, **each in one layer**: the shell's own three times in four (`FRAGMENT_STAYS`), else the
-  other, and either evenly from a shell in both (`fragmentLayer`). That is how a turret reaches below the
-  deck, with a quarter of its fragments; a beam has no
-  fuse, so it never does. **An engine's plume stays in its engine's layers** as a beam does: a deck
-  engine's flame passes under a fighter, and a fighter's passes over a deck it flies above until it drops
-  into the hull layer. One in both layers (a thick engine, or a committed fighter's) is two flames, half the
-  power each, so a fighter in the weapons layer takes half and the deck behind it the other half. Each gun sets how many fragments, how fast they leave (which sizes the charge,
+  into fragments, which spread, so a shell is likelier than solid shot to hit something small or moving.
+  An engine's plume burns whatever is behind it, one flame at full power. Each gun sets how many fragments, how fast they leave (which sizes the charge,
   so the shell's mass) and how early; one fragment or fewer is solid shot, all metal and never bursting. A module is as deep as it is across, capped at a deck
-  (3 m) unless it is thick. Shipped ships mark every engine wider than a deck thick, and the Corvette and
-  Gunship carry their bow guns as hull guns. Every gun sets its barrel in calibres; past fifty it is
+  (3 m) unless it is thick. Shipped ships mark every engine wider than a deck thick. Every gun sets its barrel in calibres; past fifty it is
   braced and drawn so, and a hundred is the cap (§4). A gun's `bore` multiplies the bore its mount's size
-  gives it, up to eight times (a turret's single barrel then about a third of its dome), within the caps in
+  gives it, up to eight times, within the caps in
   metres that already hold it; a heavier shell loads slower, and evolution turns it like the barrel's length. A match is over when at most one side can
   still shoot or push, since most fleets can no longer destroy each other.
   **An engine has a nozzle rather than being one.** An engine is a machinery block with a bell out of the
@@ -945,14 +932,13 @@ inside any one file is not contiguous.
   the `standoff` scenario is one fleet file flown by both sides, and its checksum did not move.
   **A fleet editor** places ships from the ship library — each design embedded once —
   and drags, turns, duplicates and repeats them in rows and arcs on the same snapping grid and through the
-  same renderer as the ship editor, with undo throughout, a carrier drawn with the fighters it sets out with
-  on their pads. A group is clicked as one thing and clicked again
+  same renderer as the ship editor, with undo throughout, a carrier drawn without the fighters stowed in it. A group is clicked as one thing and clicked again
   to step into it, and a member moved there moves in every use of the group. Ships and groups selected in one
   list are made a group where they stand, a group use dissolved back into what it places — every copy,
   mirrored and turned as it was — and a group renamed in every use. A selected ship can be swapped
   for another design, from the fleet's own or the library, where it stands and facing the same way, as a
   module's kind is swapped in the ship editor; a design nothing flies any more is dropped.
-  Every design the fleet carries is listed, flown or not, with how many start and how many more its pads
+  Every design the fleet carries is listed, flown or not, with how many start and how many more its bays
   and slipways build, and opens from there in the ship editor; _Add ship_ offers the same designs ahead of the
   library. Or forked: flown on a copy of its design under the next free name, to change it apart from the rest. It counts ships and dry mass by design, and lists
   rather than enforces what is wrong: hulls overlapping at the start, a design that would not fly, and an
@@ -985,7 +971,7 @@ inside any one file is not contiguous.
   a fleet of one does; **moves every one of its entries** by a drift with no dead zone of a quarter of its largest
   ship's radius and 15°, times `move` (1), leaning away from its nearest neighbour the more the closer it is, so a row
   of fighters moves as far as a fighter and a fleet spreads; and **now and then changes what it is made of**
-  (`change`, 0.6: a ship added or removed, a design forked or merged, a ship swapped or a pad repointed, the whole
+  (`change`, 0.6: a ship added or removed, a design forked or merged, a ship swapped or a bay repointed, the whole
   fleet spread out or drawn in about its middle by a factor drifting `spreadSize` (0.25) either way (`spread`, 0.5), a design made bigger
   or smaller whole, by a factor drifting `scaleSize` (0.2) either way (`scale`, 0.5), a chimera made (`chimera`, 0.5: two of its designs, or one twice, each cut
   at a face of a module with nothing sticking out of it that looks away from the design's centre of mass, everything
@@ -995,13 +981,13 @@ inside any one file is not contiguous.
   builds), or where there is an opponent, one of its designs stolen — `steal`, 0 unless set: the player's fleet to a
   skirmish enemy, the other side's champions in a co-evolution run of fleets — the heavier the likelier, and a ship
   built to it with
-  whatever its pads and slipways build, under names of the fleet's own, beside one of its ships as an added
+  whatever its bays and slipways build, under names of the fleet's own, beside one of its ships as an added
   one is). Each design's mutation, the change and each entry's move is undone alone if it leaves the fleet unfit. A design nothing
-  flies is not mutated, since nothing selects it — unless a pad of a design it flies keeps it, when it is bred as
-  a flown one is. A pad is pointed now and then at another fighter, and a slipway at another ship (`pad`, 0.5,
+  flies is not mutated, since nothing selects it — unless a bay of a design it flies keeps it, when it is bred as
+  a flown one is. A fighter bay is pointed now and then at another fighter, and a slipway at another ship (`craft`, 0.5,
   only in a fleet with either): another the fleet has, a copy of its own to breed apart, or a new bare core —
-  for a pad marked a fighter, a tenth of the pad across, and for a slipway half its width — and how many a
-  pad or slipway keeps drifts by at least one under tuning, in a ship bred alone too. Before a run the page shows the founders unmutated and the run's
+  for a bay marked a fighter, a tenth of the bay across, and for a slipway half its width — and how many a
+  bay or slipway keeps drifts by at least one under tuning, in a ship bred alone too. Before a run the page shows the founders unmutated and the run's
   first match paused at its start. Entrants can start already moving, towards the middle and across it, at speeds the run
   sets (`--closing`, `--crossing`), the same two a custom battle has.
   **Co-evolution**, headless (`evolution/coevolution.ts`, `pnpm evolve --versus`): two lineages, side A
@@ -1080,7 +1066,7 @@ inside any one file is not contiguous.
   core may have a self-sealing lining (`sealing`, set in the editor in millimetres): it weighs and takes room
   from the fuel, and closes a hole steadily, faster the thicker it is, up to ten times its own thickness
   across — a wider hole narrows by that much and stays open. None by default, and none never seals. Mending
-  closes any hole whatever its width: robots, a pad or a slipway mending a module patch every hole in it first,
+  closes any hole whatever its width: robots, a bay or a slipway mending a module patch every hole in it first,
   and a patch closes a hole as a lining does, all the way, at `PATCH_SPEED` (0.2 m/s: a 40 cm gash in two
   seconds), so a leak narrows to nothing rather than stopping at once. A tank or
   core may start part full (`fill`, a share set in the editor as a percentage and nudged by evolution, full by
@@ -1100,7 +1086,7 @@ inside any one file is not contiguous.
   what the other piece holds into its own (`Ships.pump`), and once its piece is full or the other dry it lets
   go, cutting the seam. Gripping a live enemy makes the two ride one body, pulling against each other. A
   claw grips only for fuel it has room for.
-  **A claw on an asteroid moors to it instead**, as a fighter is parked on a pad (`Ships.moor`): the ship keeps
+  **A claw on an asteroid moors to it instead** (`Ships.moor`): the ship keeps
   its own body and design, pinned each step in the rock's blueprint frame, meeting neither the rock nor what is
   parked on either, and weighing on a rock that moves. Its robots walk to the claw and cross onto the rock to
   mine it, and back across with what they carry; the module the claw grips is left to hold it by. It lets go
@@ -1125,92 +1111,54 @@ inside any one file is not contiguous.
   since whether a tonne of metal is worth a tonne of fuel depends on which is scarce. The stock **Salvager**
   flies it: a claw on the bow, a robot bay, and two holds sent out empty, going for metal below nine tenths
   of a full hold and for fuel below half a tank; the `salvageRun` scenario has it fly out to a dead corvette,
-  grip it, drink it and take it apart. A claw goes only for what it shares a layer with: a thin one never for a fighter or a piece of one, which flies above the deck. The time to take it
+  grip it, drink it and take it apart. The time to take it
   apart is reckoned at its robots' `ROBOT_REPAIR_RATE`. The claw grips it and holds on while its robots work. It points
   its claw at the source and comes in down a stopping curve that ends not at rest but at
   `(CLAW_SPEED_LOW + CLAW_SPEED_HIGH) / 2`, planned on the thrust it actually has astern; touching without taking hold, it backs off for
   `CLAW_RETRY` and comes again. A ship under control and larger than itself lying across its way — the friend
-  it has just left, say — it first circles outside that ship's radius, as a fighter does a carrier for a pad,
+  it has just left, say — it first circles outside that ship's radius, as a fighter does a carrier for a bay,
   until the line is clear; not one so near the source that circling it would reach the source, nor a rival
   after the same source.
-  Holding, it idles. An order outranks it, and a fighter closing on a source
-  commits as it does to ram. The stock **Scavenger** is built for it, its tank starting a fifth full, and `scavenge` has two of them drain
+  Holding, it idles. An order outranks it. The stock **Scavenger** is built for it, its tank starting a fifth full, and `scavenge` has two of them drain
   three wrecks; evolution draws claws at a weight of one.
   **What a ship keeps for itself**: its doctrine's `fuelReserve`, `metalReserve` and `chargeReserve` (a
   quarter of its fuel and of its charge, and no metal, by default) are shares of a full load kept for its own
-  engines and weapons. Nothing it gives a friend through a pad, port or slipway, and nothing its robots are
-  built or refilled with, takes it below them; mending, on a pad or by robots, may. They are not the
+  engines and weapons. Nothing it gives a friend through a bay, port or slipway, and nothing its robots are
+  built or refilled with, takes it below them; mending, in a bay or by robots, may. They are not the
   `refuelBelow`, `rechargeBelow` and `rearmBelow` that send a ship to a friend for more.
   **What a ship spends on first** (`sim/supply.ts`): every part has a `priority`, a whole number, and
   both what it draws for its work and mending it are claimed at that priority: an engine's fuel, a gun's rounds
-  and charge, a pad's or slipway's filling, mending and building, a port's passing, a robot bay's building and
+  and charge, a bay's or slipway's filling, mending and building, a port's passing, a robot bay's building and
   charging robots, and mending or rebuilding the part itself. A higher priority gets all it wants before a
   lower one gets any; parts of one priority split what is left in proportion to what each still wants. What a
-  claim wants is what it wants in all — the room a fighter on a pad has, the metal for the robots a bay is short
+  claim wants is what it wants in all — the room a fighter stowed in a bay has, the metal for the robots a bay is short
   of, the metal to mend a module whole — so a lower priority waits until a higher one is done. Each step a
   piece's stores are shared out at the first ask, by what each claim asked for the step before; one asking for
   the first time has what nobody else wanted until the next. A part that states none takes its kind's: cores,
-  engines and weapons 3, robot bays 2, slipways 0 and everything else 1. Robots and pads mend and rebuild in
+  engines and weapons 3, robot bays 2, slipways 0 and everything else 1. Robots and bays mend and rebuild in
   priority order too.
   Only engines, weapons and mending may draw below the reserves.
-  **A pad** (`pad`) is a deck a friendly fighter lands on: never thick and never in the weapons layer, with a
-  pump of `PAD_PUMP_PER_METRE` for every metre of its width. A fighter with no claw whose fuel is down to its
-  doctrine's `refuelBelow` of a full load, or its charge to its `rechargeBelow` (a quarter each, by default),
-  makes for the free pad, of those it
-  fits on, that pays it most for the time, divided by one more `dockDanger` (zero, so no matter, by default)
-  for every armed enemy near it and by one more for every other fighter already making for that pad. It flies
-  there as a ram does, mains along the change of velocity it needs, matching how the pad is speeding up as
-  well as how it is moving, as if it keeps on (`DOCK_ACCEL_SETTLE`), so a fighter keeps up with a carrier under
-  thrust; it plans its braking on what thrust that leaves it, and docking at a port does the same. It brakes with a half turn allowed
-  for. It comes in by one of the pad's **ways in**: each of its four sides and four corners that is clear of
-  the weapons layer all the way out of the carrier, or, a pad with none, the one direction with the longest run
-  before anything in the weapons layer and of those the one opening onto empty space — worked out once as the
-  carrier is compiled (`ShipDesign.approaches`) and turned with the pad into whatever hull it is part of. Of
-  them it takes the one whose end, where the way leaves a circle of the carrier's radius and two of its own,
-  is soonest reached round the carrier, keeping the one it is on unless another is `WAY_STICK` sooner, and
-  keeping it outright once inside that circle; a way something in the weapons layer now stands in, a fighter
-  on the next pad say, is passed over while another is clear. It heads straight for the pad only once
-  nothing in the weapons layer stands between, asked from afar as well as inside the circle, so one whose
-  way in runs across the carrier starts round in time. It makes for where its outline, not its centre of
-  mass, lies centred on the pad, so a fighter heavy at one end fits a pad only just long enough for it.
-  Which way it faces on the way is the helm's (§4, engine allocation): it asks only to arrive, with no
-  heading of its own, and plans its braking on what the helm says it can push, so a fighter whose damage
-  has it spin in plans for that; a pad it fits at any heading it can settle on spinning. One with no turn
-  left at all does not try to land. With arcs shown, every way in is drawn on the pad as a
-  small arrow pointing in from the middle of its side or from its corner, along the way, in amber for a pad's
-  one longest run, so the editor shows how easy a pad is to reach — and from the wrong side it
-  first circles the carrier outside its radius, `HULL_ORBIT_STEP` at a time, rather than fly through what is in
-  the way. Within `PAD_ALIGN_RADII` of its own radii it eases in at no more than `PAD_SPEED`, slowing as it
-  closes, lined up with the pad if it would not fit at any heading. It lands — never committing, the pad and the fighter meeting at the boundary
-  between the layers — once its whole bounding box lies inside the pad and it moves with it to within
-  `PAD_SPEED`, and it is **parked** (`Ships.park`): it keeps a body of its own, which rounds and beams in the
-  fighters' layer hit, but it is pinned where it settled, and while it is there the
-  carrier carries its weight, the fighter counted at the carrier's middle. It meets what its layer meets —
-  other fighters, their wreckage, a turret alongside — but never its carrier or another fighter parked on
-  it, and since it cannot move, **its carrier takes the blow** at the point it was struck, while the
-  fighter takes the damage; it is never welded to anything. Ships keep clear of it as of any hull but
-  their own carrier's. The two move off together with
-  the momentum they had between them, and it lifts off moving as the pad was. Nothing it has is made part
-  of the carrier's hull, so filling, mending and building it remake only the fighter. It idles while the pad fills it from what the
-  carrier can spare above the carrier's own reserves, and **mends it**, slowly: `PAD_REPAIR_PER_AREA`
-  (400 J/s) of damage a second for every square metre of the pad's deck, a tenth of a fighter bay's rate for
-  its floor, since all that does the work is out in space, whatever its proportions, cores first, then engines and weapons, then the rest,
-  each joule taking `REPAIR_ENERGY_PER_JOULE` of the carrier's charge and the metal the module had shed and
-  `REPAIR_WASTE` more, the waste counted as discarded — reserves and all, since repairing and rebuilding
-  draw on what a ship keeps back for itself, where refuelling, rearming and recharging a friend do not. Once
-  nothing is left to mend, **it builds back what the fighter has lost**, as robots do and at the same work
-  for its rate: fittings first, then a shell's walls, then a module lost, against what is left of the
-  fighter, cores first, paid for in the carrier's metal and charge. The pad lets it go when it is full,
-  mended and whole, when there is no more to spare and the carrier is not anchored (an anchored carrier is
-  mining or scavenging, so more is coming, and the fighter waits for it), or at once when it is given an order — unless the
-  fighter has nothing to fight, or its target is further off than its `sortieRange` times its reach (4 by
-  default), when it stays aboard. A fighter that cannot fight never waits. The `padRebuild`
-  scenario has two Dinkies, each short of an outrigger engine, land on a Workshop, a Tender with a hold, and
-  lift off whole; the engine's complexity makes that the work of about forty seconds. A fighter goes in
-  to be mended at its `repairBelow` (below), and is mended while it is down for anything else. A pad lets
-  go of a fighter it is not building once that fighter has no control, and of anything on it once it can no
-  longer grip or is no longer its carrier's. The `rearm` scenario has three Dinkies take
-  turns on a two-pad Tender; evolution's weight for a pad is a small 0.5, since it pays only in a fleet with fighters.
+  **A fighter goes aboard a friend's fighter bay for fuel and charge.** A fighter with no claw whose fuel is down
+  to its doctrine's `refuelBelow` of a full load, or its charge to its `rechargeBelow` (a quarter each, by
+  default), makes for the bay with room for it, of those it fits, that pays it most for the time, divided by one
+  more `dockDanger` (zero, so no matter, by default) for every armed enemy near it and by one more for every
+  other fighter already making for that bay. It flies there as a ram does, mains along the change of velocity
+  it needs, matching how the carrier is speeding up as well as how it is moving, as if it keeps on
+  (`DOCK_ACCEL_SETTLE`), so a fighter keeps up with a carrier under thrust; it plans its braking on what thrust
+  that leaves it, and docking at a port does the same. Which way it faces on the way is the helm's (§4, engine
+  allocation): it asks only to arrive, with no heading of its own, and plans its braking on what the helm says
+  it can push, so a fighter whose damage has it spin plans for that. One with no turn left at all does not
+  try. How it comes in through the door, and how it leaves, is under **A fighter bay**, below. Aboard, the bay
+  fills it from what the carrier can spare above the carrier's own reserves, and **mends it**: cores first,
+  then engines and weapons, then the rest, each joule taking `REPAIR_ENERGY_PER_JOULE` of the carrier's charge
+  and the metal the module had shed and `REPAIR_WASTE` more, the waste counted as discarded — reserves and
+  all, since repairing and rebuilding draw on what a ship keeps back for itself, where refuelling, rearming and
+  recharging a friend do not. Once nothing is left to mend, **it builds back what the fighter has lost**:
+  fittings first, then a shell's walls, then a module lost, cores first, paid for in the carrier's metal and
+  charge. The `bayRebuild` scenario has two Dinkies, each short of an outrigger engine, come aboard a
+  Workshop, a Tender with a hold, and come out whole. A fighter goes in to be mended at its `repairBelow`
+  (below), and is mended while it is aboard for anything else. The `rearm` scenario has three Dinkies take
+  turns in a Tender's two bays.
   **A robot bay** (`robotBay`) berths as many robots as squares of `ROBOT_BERTH_PITCH` fit along its length
   and across its width (`berthGrid`), priced by their weight (`ROBOT_MASS`) and its racks, and builds and
   refills them faster the more of its interior there is behind each berth, at the rate in `ROBOT_BUILD_TIME`
@@ -1242,7 +1190,7 @@ inside any one file is not contiguous.
   crowd out on rock spreads out rather than marching in step. It is drawn over every capital hull and its mounts and under every fighter, flying or landed. It sets out with `ROBOT_LOAD` of metal and `ROBOT_CHARGE` it may spend, goes to
   the damaged module of its ship's that matters most — cores and robot bays, then engines and weapons, then the rest, the
   one fewest robots are after, the nearest of those, and never one already with as many robots as its area
-  has room for (`robotsOn`, one to `ROBOT_WORK_AREA`) — and mends it at `ROBOT_REPAIR_RATE`, at a pad's costs:
+  has room for (`robotsOn`, one to `ROBOT_WORK_AREA`) — and mends it at `ROBOT_REPAIR_RATE`, at a bay's costs:
   `REPAIR_ENERGY_PER_JOULE` of what it carries, and the metal the module shed and `REPAIR_WASTE` more, drawn
   from its piece of hull. It goes straight on to the next job, and home once it is short of either; its bay
   refills it over `ROBOT_REFILL_TIME`, slower as the bay is damaged, charging it as fast from its piece,
@@ -1289,7 +1237,7 @@ inside any one file is not contiguous.
   piece of hull, as far as they have room (`Store.spill`), and what its robots bring home that the holds
   have no room for is thrown away. A module whose walls, shape, place and mass, are those of one the new
   design builds there is refitted in place instead: its fittings come out and the new ones go in, so a
-  turret that could not come down without cutting loose what is built on beyond it becomes a beam turret.
+  hull gun that could not come down without cutting loose what is built on beyond it becomes a hull beam.
   A refit may move or replace its cores and robot bays: they and its
   generators go up first and come down last, only once nothing else of the old hull is left to take down,
   and never the last core or bay, so it is flown and worked on throughout; a core goes only once another is
@@ -1302,7 +1250,7 @@ inside any one file is not contiguous.
   other.
   **Every module has a complexity** (`complexityOf`), work over and above its mass that making or mending it
   takes, the same whatever its size, at `COMPLEXITY_WORK` a unit: structure, tanks and holds 1, a battery 2,
-  claws, pads and ports 3, engines and hull weapons 4 (a pressure-fed engine 1), turrets 7, generators and robot bays 6, cores 8 to 16 by what they hold, with
+  claws, fighter bays and ports 3, engines and hull weapons 4 (a pressure-fed engine 1), generators and robot bays 6, cores 8 to 16 by what they hold, with
   2 more for a self-sealing lining and 1 for every barrel or nozzle past the first. Building a module spreads
   it over every kilogram of walls and fittings (`buildWork`), and mending one over the damage that breaks it
   (`repairWork`), so it costs time and charge alike, in proportion. A Dinky's outrigger engine is almost all
@@ -1311,7 +1259,7 @@ inside any one file is not contiguous.
   **Robots take apart what is not their ship's own**, once nothing is left to mend or rebuild: hull on the
   same body that nobody flies, that a ship with no control flies and no robots of its own are mending, or a
   piece their own ship hooked on rather than set out with — never a ship under control, friend or foe, nor
-  one being built on a pad or slipway, which has no working core or robots of its own yet either, save a ship
+  one being built on a slipway, which has no working core or robots of its own yet either, save a ship
   lodged on the rock a moored ship mines: an enemy's whatever it can still do, a friend's once it is mission
   killed. It is
   wreckage welded on or a hulk in the claw, reached across the seam it hangs by. **Taking it apart is building
@@ -1327,64 +1275,52 @@ inside any one file is not contiguous.
   nothing left of it is gone, and the body passes to one that has some. A claw closes on a wreck its robots
   could take apart, as it does on one with fuel it has room for, and holds on while its robots have the
   charge and the holds the room.
-  **A pad tends one fighter** (`ModuleSpec.craft`, naming a design: the ship's own, or a copy in the
-  blueprint's `hangar`, as a fleet carries its designs; an older file's `fighter` reads as `craft`). **What a
-  pad or slipway builds is found by name and compiled once**: the hangar is flat, so what a hangar's designs
-  build is found in the same hangar, and designs that build each other, or a ship that builds itself, are one
-  design each rather than copies nested without end, and **may set out with it docked** (`docked`). It is spawned lying along the pad,
-  centred on it, and parked as one that had landed, so it is topped up from the carrier and lifts off once
-  full. A fighter too big for its pad, or one that is missing or not a fighter, is a blueprint problem, and a
-  budget counts the carrier and everything it sets out with (`billOf`). An older file's `docked` naming the
-  fighter reads as that fighter, set out docked. **In a fleet a pad's fighter is the fleet's design of that
-  name**, and so is whatever that builds in turn (`sim/fleetHangar.ts`), so a fighter flown from the start and one a carrier builds are one design,
-  bred together: a carrier joining a fleet, by the editor or from a file, gives its hangar up, a fighter the
-  fleet lacks lifted into it and one it has the same dropped, and one it has differently left behind as a
-  fleet problem. Opened in the ship editor, a fleet's carrier carries the fleet's fighters again and is
-  offered them first; renamed, a fighter is followed by every pad that keeps it, and one that only a pad
-  keeps is not dropped as unflown. **Bred on its own, a ship's craft are bred with it** (`mutateHangar`), each with
-  the chance a fleet's designs are, keeping its name, so a carrier evolved alone does not build its founder's
-  craft for ever.
-  **A pad builds the fighters it keeps** (`keep`, none by default): short of them, counting the one it set
-  out with, it lays a fighter's core down where a docked one would lie, as a shell's first step from the
-  face nearest the carrier's middle, once it has put that step's walls' work in at its mending rate and
-  has the metal; the rest the pad builds as it builds back what a landed fighter has lost, and it holds the
-  fighter, whatever comes near and whatever it is told, until it is whole, then fills it and lets it go,
-  or keeps it aboard while it has nothing in reach, as one that landed (`Ships.build`). Any fighter sat on
-  a pad idles, its engines off, however it came to be there; lit, they would burn over the deck, since
-  a piece that came aboard a fighter is in the weapons layer alone, for the plumes of its own engines and
-  of its carrier's alike. One pad builds one at a time. A shell with no whole module of its design to be laid out
-  by carries where it goes (`Shell.placed`). A pad's fighters are those it set out with or built, wherever
-  they land: one being built on it, one under control and not mission killed, and one under control aboard
-  a friend count; the dead and the rest are replaced. It starts no core while a fighter of its side that could
-  still get there, under control and with an engine working, is making for it, nor while its carrier is out of control, and the budget pays nothing for what it keeps:
-  the carrier's holds are the price, and the build time is paid in the battle. For a battle's decision, a
-  ship that could still build an armed fighter, its pad working and holding the metal for the fighter's
-  core, is armed, and a pad building is busy though not firing (`scenarios/decision.ts`). The editor sets
-  the fighter, whether it sets out docked and how many it keeps. A pad or slipway can be given a new craft,
-  a bare core (a fighter, for a pad), and what it builds opened in the ship editor as a design of the fleet,
-  a ship on its own made a fleet of it and what it builds for the purpose (`Mothership` in
-  `editor/handoff.ts`). That editor warns, in the battle's own words, when the pad or slipway it is built on
-  could not build it, rather than refusing it, since the fix may be the pad; _Up to_ takes it back to the
-  ship, the pad selected, and a skirmish's limits come down with it. The `factory` scenario has a Factory, a
-  Workshop whose bow pad keeps three Dinkies and sets out with none, build them one at a time, about ten
-  minutes each: a pad builds as a stop-gap, and a fighter bay is what builds fighters in earnest.
+  **A fighter bay or slipway names its craft** (`ModuleSpec.craft`, naming a design: the ship's own, or a
+  copy in the blueprint's `hangar`, as a fleet carries its designs; an older file's `fighter` reads as
+  `craft`). **What a bay or slipway builds is found by name and compiled once**: the hangar is flat, so what a
+  hangar's designs build is found in the same hangar, and designs that build each other, or a ship that
+  builds itself, are one design each rather than copies nested without end. A craft that is missing, or not
+  what the part builds, is a blueprint problem, and a budget counts the carrier and everything it sets out
+  with (`billOf`). **In a fleet a bay's fighter is the fleet's design of that name**, and so is whatever that
+  builds in turn (`sim/fleetHangar.ts`), so a fighter flown from the start and one a carrier builds are one
+  design, bred together: a carrier joining a fleet, by the editor or from a file, gives its hangar up, a
+  fighter the fleet lacks lifted into it and one it has the same dropped, and one it has differently left
+  behind as a fleet problem. Opened in the ship editor, a fleet's carrier carries the fleet's fighters again
+  and is offered them first; renamed, a fighter is followed by every bay that keeps it, and one that only a
+  bay keeps is not dropped as unflown. **Bred on its own, a ship's craft are bred with it** (`mutateHangar`),
+  each with the chance a fleet's designs are, keeping its name, so a carrier evolved alone does not build its
+  founder's craft for ever.
+  **A bay or slipway builds the craft it keeps** (`keep`, none by default), one at a time, counting those it
+  set out with or built wherever they are: stowed anywhere, or under control and either not mission killed or
+  moored; the dead and the rest are replaced (`fielded`). It starts none while its carrier is out of control,
+  and the budget pays nothing for what it keeps: the carrier's holds are the price, and the build time is paid
+  in the battle. For a battle's decision, a ship that could still build an armed craft, the part working and
+  holding the metal to start it, is armed, and one building is busy though not firing
+  (`scenarios/decision.ts`). The editor sets the craft, how many a bay sets out with and how many either
+  keeps. A bay or slipway can be given a new craft, a bare core (a fighter, for a bay), and what it builds
+  opened in the ship editor as a design of the fleet, a ship on its own made a fleet of it and what it builds
+  for the purpose (`Mothership` in `editor/handoff.ts`). That editor warns, in the battle's own words, when
+  the bay or slipway it is built in could not build it, rather than refusing it, since the fix may be the bay
+  or slipway; _Up to_ takes it back to the ship, the part selected, and a skirmish's limits come down with it.
+  The `factory` scenario has a Factory, a Workshop whose bow bay keeps three Dinkies and sets out with none,
+  build them one at a time.
   **A slipway** (`slipway`) is a shipyard in the hull: it names a ship that is not a fighter (`craft`, from
-  the `hangar` as a pad's fighter is, and the fleet's design of that name in a fleet) and how many of it to
+  the `hangar` as a bay's fighter is, and the fleet's design of that name in a fleet) and how many of it to
   keep (`keep`), and never sets out with one, since it is a place ships are built rather than one they are
   kept; it may name the ship it is on, which then builds copies of itself. The ship is built out of its face
   along its facing, on its centre line, finished when its far end reaches the face (`slipwayStrip`): bow
   first, unless the slipway lays it turned (`craftAngle`, degrees in a file). A quarter turn builds it side
   first, so a ship broader than it is long comes out across a slipway as wide as it is long; a mirrored
   slipway turns it the other way (`berthOf`). It is a blueprint problem for the ship to be wider across the
-  slipway, as it lies, than the slipway is, to stand in the weapons layer when the slipway does not (one turret makes it want
+  slipway, as it lies, than the slipway is, to stand taller than a deck when the slipway does not (one thick module makes it want
   a thick slipway), or for anything of the builder to lie in the strip it builds into. Nothing welds to its building face (`weldBox`, `SLIPWAY_FACE_GAP`), so a module against
   it is not attached by it and the ship editor does not snap one onto it. A slipway's fittings
   are `SLIPWAY_MASS_PER_AREA` of its floor, and it pumps `SLIPWAY_PUMP_PER_METRE` for every metre of its
   width. The editor sets the ship, offering the one being drawn among them, how many it keeps and which way
-  it lies, and turns the slipway for a ship that fits only side first. Evolution adds one as rarely as a pad
+  it lies, and turns the slipway for a ship that fits only side first. Evolution adds one as rarely as a fighter bay
   (0.5), nudges the count, turns it a quarter now and then, and in a fleet points it at a ship, itself
-  among them, as it points a pad at a fighter. **A slipway builds like a printer** (`Ships.build`, `sim/slipway.ts`): short of the ships it
-  keeps, counted as a pad counts its fighters, it builds `SLIPWAY_STEP` (a metre) of the ship at a time
+  among them, as it points a bay at a fighter. **A slipway builds like a printer** (`Ships.build`, `sim/slipway.ts`): short of the ships it
+  keeps, counted as a bay counts its fighters, it builds `SLIPWAY_STEP` (a metre) of the ship at a time
   from the end that leads out, every module the cut crosses a shell from its foremost face as far as the
   cut and every module wholly ahead of it whole but for its fittings (`printedCraft`). A module turned off
   the slipway's axis, whose shell would reach back past the cut into the builder, waits until the cut has
@@ -1399,29 +1335,27 @@ inside any one file is not contiguous.
   and finishes it before the next step pushes it out of reach: before every step it fits out, and mends,
   each module of the ship there that is not whole, cores first, at the same rate and price (`tendAtFace`),
   so a module comes away from the face whole and none is left to fit at the end but the stern's. With its
-  walls all up and its stern whole it fills it from what the builder can spare as a pad does, and lets it
+  walls all up and its stern whole it fills it from what the builder can spare as a bay does, and lets it
   go once it holds its own doctrine's `launchFuel`, `launchMetal` and `launchCharge`, or the builder has no
   more to spare and is not anchored to get more, pushing the two apart at `SLIPWAY_PUSH` (2 m/s) as a stage separates; the ship it built keeps its
   engines off while any of their flames would play on its builder, for up to `SLIPWAY_CLEAR_TIME`, unless
-  it is drifting back into it, as a well under a builder anchored to its rock pulls it. Until then it is held doing nothing, its engines off, its guns silent and its own pads and slipways idle; let go, it builds what its design does. A builder that could still
-  build an armed ship is armed, and a slipway building is busy, for a battle's decision, as a pad is.
-  **A pad or slipway may build only anchored** (`buildAnchored`): it lays a new craft down only while its
+  it is drifting back into it, as a well under a builder anchored to its rock pulls it. Until then it is held doing nothing, its engines off, its guns silent and its own bays and slipways idle; let go, it builds what its design does. A builder that could still
+  build an armed ship is armed, and a slipway building is busy, for a battle's decision, as a bay is.
+  **A bay or slipway may build only anchored** (`buildAnchored`): it starts a new craft only while its
   ship's claw holds something, a slipway works only then, and the claw holds on until what it builds is
   let go, so a miner builds held still where it mines rather than flying about with half a ship on its
   stern. A ship that wants to build so goes to anchor whether or not it has room for anything the rock
-  holds, and its claw grips for that alone. Set per pad and slipway, so a ship can build its escort
+  holds, and its claw grips for that alone. Set per bay and slipway, so a ship can build its escort
   anywhere and its own kind only anchored; evolution flips it. The
   `shipyard` scenario has a Shipyard build and fit out a Scavenger in a little over three minutes, fill it,
   and let it go at about four and a half.
-  **A fighter bay** (`fighterBay`) is a hangar in the hull, the proper way to build a carrier where a pad is the
-  light one ([SCS-330](https://linear.app/space-combat-simulation/issue/SCS-330)). It is always thick, so it must
+  **A fighter bay** (`fighterBay`) is a hangar in the hull, and the only way a ship carries, builds, mends or
+  fills fighters ([SCS-330](https://linear.app/space-combat-simulation/issue/SCS-330)). It is always thick, so it must
   be more than a deck across both ways, and its **door** is the face it points along, as a slipway's building
-  face is. Fighters fly over the hull layer, so a thin module may be welded across the front of it, which lends
-  it none of the bay's depth (`depthBox`) and so stays thin
-  ([SCS-377](https://linear.app/space-combat-simulation/issue/SCS-377)); it is a blueprint problem for anything
-  raised into the weapons layer to lie in front of it, as wide as the bay and as far out as its craft is long or
-  its door's leaves stand open (`bayDoorway`). It names a fighter
-  (`craft`, from the `hangar` as a pad's is, the fleet's design of that name in a fleet), and is laid out round it
+  face is: nothing welds across it (`weldBox`), and it is a blueprint problem for anything of the ship to lie in
+  front of it, as wide as the bay and as far out as its craft is long or its door's leaves stand open
+  (`bayDoorway`), since fighters and leaves meet whatever is there. It names a fighter
+  (`craft`, from the `hangar`, the fleet's design of that name in a fleet), and is laid out round it
   (`bayLayout`): **a slot** the fighter's size for each it holds (`slots`, as many as fit by default, set apart
   from how many it sets out with), in lanes across the door and rows down its depth, lying nose to the door if it fits that way and
   across it if not, with `BAY_CLEARANCE` to spare so one that fits can be flown in; one that fits neither way is
@@ -1442,7 +1376,7 @@ inside any one file is not contiguous.
   runway are empty room, a fighter's box for each slot and past the first the runway as wide as the fighter's
   narrower side, each as high as the fighter, and weigh nothing; its catapult's rail runs the whole runway, as
   wide as that and `CATAPULT_RAIL_DEPTH` deep in the floor, at `CATAPULT_DENSITY`; the rest is workshop, at
-  `BAY_WORKSHOP_MASS_PER_VOLUME` (`BayVolumes`). With its thick walls it weighs well over a pad for the same fighter.
+  `BAY_WORKSHOP_MASS_PER_VOLUME` (`BayVolumes`).
   **What its slots, runway and rail leave of its interior is its workshop**: it mends and builds at `BAY_WORK_PER_VOLUME`
   of the workshop's volume, so a bay trades holding many against building fast, and pumps `BAY_PUMP_PER_METRE` for every metre of
   its door. It sets out with up to as many as it holds stowed (`docked`, a count), and builds the fighters it
@@ -1457,16 +1391,17 @@ inside any one file is not contiguous.
   until one let out has drifted clear, and while a fighter making for the bay is within three standoffs of the
   door; a fighter waits out in front until it is wide open. Shut otherwise, and shut on a bay broken away or a
   carrier gone. In front of an open door, fighters keep clear of the carrier from past the leaves' ends, and
-  between them only of the leaves. The view draws the leaves as they stand. **Behind an open door a bay has a holding field**, as a pad
-  has (`padField`), over its inside and out of its door as far as `BAY_FIELD_REACH` of its catapult's runway: it
+  between them only of the leaves. The view draws the leaves as they stand. **Behind an open door a bay has a holding field**
+  (`bayField`), over its inside and out of its door as far as `BAY_FIELD_REACH` of its catapult's runway: it
   takes hold of a fighter coming in to land, which hands itself over and cuts its engines, and draws it to
   where it is stowed, squared up to lie the way it fits, pushing as hard as the catapult does (the catapult is
-  what moves fighters in a bay), fading to nothing at the end of its reach, for charge as a pad's field costs. The editor draws the door as a gap in its walls with an arrow out through it, and sets the
+  what moves fighters in a bay), fading to nothing at the end of its reach, for `BAY_FIELD_POWER_PER_NEWTON` of charge. The editor draws the door as a gap in its walls with an arrow out through it, and sets the
   fighter, how many set out, how many it keeps, its slots and its catapult, and shows how many slots fit, how
-  fast it launches and its workshop's share. Evolution adds one as a pad (0.5), nudges the counts and the
-  catapult, and in a fleet points it at a fighter as it does a pad.
+  fast it launches and its workshop's share. Evolution adds one at 0.5, since it pays only in a fleet with
+  fighters, nudges the counts and the catapult, and in a fleet points it at another fighter, a copy of its own or a
+  new bare core.
   **A fighter comes into a bay through its door, and stowed it is not a body**: it picks a bay with a place free
-  as it would a pad, flies round the hull to a point out in front of the door and stops there, turned to lie the
+  (above), flies round the hull to a point out in front of the door and stops there, turned to lie the
   way it fits the bay: nose or tail to the door where it fits that way, else across it. One small enough to fit
   whichever way it is turned, its furthest corner from its centre of mass inside the bay's walls, need not turn,
   so one that cannot stop spinning still gets in. Then it centres on the door and creeps in to the middle of the
@@ -1479,10 +1414,11 @@ inside any one file is not contiguous.
   the world and the bay keeps it as a record (`Stowed`) of its design, name, and of each module what it holds,
   how much of it is built and the damage and missing fittings it has, which weighs on its carrier at the bay; a
   shell part built or a module spent is not kept, and goes as discarded. Inside, the bay works on one fighter at a time,
-  the one nearest ready first: mends and builds it back at the bay's rate, paid as a pad's mending is, then fills
+  the one nearest ready first: mends and builds it back at the bay's rate (above), then fills
   it from what the carrier can spare. A fighter the bay keeps but is short of it starts as a record owing its
-  whole build. One whole, or as whole as the carrier can pay to make it, and loaded, leaves when a pad would let it go, but
-  not one still being built, nor one without a core and an engine to fly with: it is
+  whole build. One whole, or as whole as the carrier can pay to make it, and loaded, leaves once an enemy under control is
+  within its `sortieRange` times its reach (4 by default), or at once if it cannot fight, but not one still
+  being built, nor one without a core and an engine to fly with: it is
   spawned at the back of the catapult's runway, nose to the door if it fits that way and across it if not,
   carrying the damage it still has and without any module it still lacks, and carried out by the catapult,
   the push given back to the carrier, moving and turning as the bay does until the whole of it is past the door, so the carrier manoeuvring does not knock it about the
@@ -1496,13 +1432,13 @@ inside any one file is not contiguous.
   under control: armed if it can fight, surviving with the hull it went in with, able to do all its design can,
   and the ship it comes out as takes over its place in the match. The view draws a berth light across the bay's
   back wall for every one of its fighter it holds, lit for each stowed. What a bay sets out with is counted in the
-  budget whole, its build time included, since nothing builds it in the time before the battle as a pad does.
+  budget whole, its build time included, since nothing builds it in the time before the battle.
   **A port** (`port`) is a coupling on a hull's side, never thick, with a pump of `PORT_PUMP_PER_METRE` for
   every metre of its face. Anything but a fighter with a working port that is down to its
   `refuelBelow` picks a
-  friend's free port as it would a pad — from a friend under control and not refuelling itself — comes to a
+  friend's free port as it would a bay — from a friend under control and not refuelling itself — comes to a
   point one of its own radii off it, flown mains-first — from anywhere but out in front of the port, first
-  circling the friend's hull as a fighter does a pad, to a point a radius of the friend's off the port — lines
+  circling the friend's hull as a fighter does a bay, to a point a radius of the friend's off the port — lines
   up face to face on the port's axis, and closes
   the last stretch at half a metre a second. Two ports mate when they meet within 30° of face to face at no
   more than `PORT_SPEED` and one of the two ships was making for exactly that pair; fuel then passes, through
@@ -1521,8 +1457,7 @@ inside any one file is not contiguous.
   or landed on it — trusting them to keep clear, so a carrier does not run from its wing. The stock **Tanker** carries a great tank and a port on each
   beam; the `tanker` scenario has two Pickets dock on either side of one. **Any dock lets go the moment an
   armed enemy is within reach of the pair**, when the ship being filled minds danger (`scavengeDanger` above
-  zero for a claw, `dockDanger` for a pad or a port) — a pad once the fighter holds what it leaves with
-  (`launchFuel`, below) — and while one is, no claw grips, no fighter lands and no
+  zero for a claw, `dockDanger` for a bay or a port) — and while one is, no claw grips, no fighter comes aboard and no
   port mates for it. Docking is with a friend and stealing fuel is from a wreck or an enemy, so the two are
   wary by separate numbers, and by default only a claw is. **A claw also lets go of a hulk bearing down on
   it**, one that will hit within its `avoidHorizon`, for a ship that keeps out of the way at all: anything
@@ -1530,13 +1465,14 @@ inside any one file is not contiguous.
   source, it keeps clear of hulks and of nothing else.
   **A layout may set out as ships docked port to port.** Where the only thing joining two parts of a layout
   is a pair of ports face to face, and every part has a core of its own, it is spawned as one ship per part,
-  docked at those ports, rather than welded: each flies its own part and can let go. The fighters on its pads
-  launch onto whichever part carries them. The stock **Beam Carrier** is built this way: eight pads, each
-  with a battery beside it, a Dinky Beam on every pad, and a tender with a claw docked amidships. It is
-  reinforced and armed only with two light turrets, so its fighters do the fighting. In the
+  docked at those ports, rather than welded: each flies its own part and can let go. Its bays
+  go with whichever part carries them. The stock **Beam Carrier** is built this way: two fighter bays
+  opening off its flank among a row of batteries, each setting out with four Dinky Beams stowed, and a tender
+  with a claw docked amidships. It is
+  reinforced and armed only with light hull beams, so its fighters do the fighting. In the
   `beamCarrier` scenario its tender, above the carrier's fuel reserve of a tenth, casts off at once to scavenge
   from two wrecks, and once full brings what it holds over three fifths back to the carrier; its fighters fight
-  a wave of eight Dinkies on their batteries and come back to the pads, leaving with every store full.
+  a wave of eight Dinkies on their batteries and come back through the bays' doors, leaving with every store full.
   **Metal.** A `hold` archetype whose interior is metal (`METAL_DENSITY`, steel racked about half solid), and
   by default a twentieth of a core's interior past its computing (`CORE_METAL_SHARE`), the rest of it still fuel, so
   a bare core with one gun can fire a few rounds. A gun loads each round whole from the holds and cores on its
@@ -1559,18 +1495,18 @@ inside any one file is not contiguous.
   main battery's heaviest — the ship sets out with; the battle draws a hold's gauge as it draws a tank's, and
   evolution draws holds at a weight of two. The Dinky and the TIE, whose
   cores are too small to carry any, each give a slice of a tank to a hold.
-  **A fighter rearms on a pad.** Once its metal is down to its doctrine's `rearmBelow` of a full load — at
-  zero, the default, once it cannot load another round; below zero, never — it makes for a friend's pad as
-  it would for fuel, and whichever of the two thresholds sent it, it comes back for both. A pad pumps metal
-  alongside fuel, each at its rate, from what the carrier can spare above its own `rearmBelow`, and lets go
-  once the fighter holds its doctrine's `launchFuel`, `launchMetal` and `launchCharge` of a full load of
+  **A fighter rearms in a bay.** Once its metal is down to its doctrine's `rearmBelow` of a full load — at
+  zero, the default, once it cannot load another round; below zero, never — it makes for a friend's bay as
+  it would for fuel, and whichever of the two thresholds sent it, it comes back for both. A bay pumps metal
+  alongside fuel, each at its rate, from what the carrier can spare above its own `rearmBelow`, and lets it out
+  once it holds its doctrine's `launchFuel`, `launchMetal` and `launchCharge` of a full load of
   each — all of it by default — or the carrier has no more of one to give. So a fighter can come back early
-  for fuel and still leave full. A pad is scored by the fuel and metal it would hand over. The `rearm`
-  scenario has three Dinkies fire themselves dry at a hulk and take turns on a Tender's two pads.
-  **A fighter goes to a pad to be mended.** Once it is no more whole than its doctrine's `repairBelow` —
+  for fuel and still leave full. A bay is scored by the fuel and metal it would hand over. The `rearm`
+  scenario has three Dinkies fire themselves dry at a hulk and take turns in a Tender's two bays.
+  **A fighter goes to a bay to be mended.** Once it is no more whole than its doctrine's `repairBelow` —
   the lower of its weakest core's integrity and the share of the mass it set out with that is still sound, a
-  module lost counting for none — it makes for a friend's pad as it would for fuel, and comes back for fuel,
-  metal and charge too. It goes only to a pad whose piece of hull has the charge and metal to mend with. The
+  module lost counting for none — it makes for a friend's bay as it would for fuel, and comes back for fuel,
+  metal and charge too. It goes only to a bay whose piece of hull has the charge and metal to mend with. The
   default is 0.6, a little above where a core's control cuts out (0.4); zero never goes. It goes as well once
   no more of its main guns work than its `repairArmed`, however whole it is otherwise: a gun is not always
   much of a fighter's mass. Below zero, the default, never; one with no main guns never goes for this.
@@ -1581,7 +1517,7 @@ inside any one file is not contiguous.
   one big one hold less but deliver faster. Charge is the third store (`sim/charge.ts`, on `sim/store.ts`):
   per module and per piece of hull, weighing nothing. Each step a piece's generators make what damage leaves
   them; loads draw from that first and then from the batteries, each battery limited by its rate (a robot, a
-  pad or a slipway, drawing between one step's flying and the next, takes from the generators first and
+  bay or a slipway, drawing between one step's flying and the next, takes from the generators first and
   then from the batteries however fast); what nothing used charges the batteries as the next step begins, as
   far as their room and rate allow, and the rest is lost. A battery
   holds less as its cells break (`DamageEffect.Storage`, charge past that lost) and passes less as its wiring
@@ -1600,11 +1536,11 @@ inside any one file is not contiguous.
   Frigate and the Beam Gunship, whose cores alone would run their beams at an eighth and a fifth of their
   rate, each give a slice of a tank or plating to a generator. The editor shows what a ship's beams draw
   firing flat out beside what it generates. Severed chunks take their own power: charge goes with its
-  module, as fuel and metal do. **Docks pass charge**: a pad fills what has landed on it, and a port the ship that is
+  module, as fuel and metal do. **Docks pass charge**: a bay fills what it holds, and a port the ship that is
   refuelling, at `DOCK_POWER_PER_METRE` of the part's width, from what the giver can spare above its
   reserve; a dock holds until charge is full too, and a fighter whose batteries are down to its
-  `rechargeBelow` goes to a pad for charge alone. A battery's room is what damage leaves it, so a pad never
-  holds a fighter to fill cells that are broken. Evolution draws batteries and generators at a weight of
+  `rechargeBelow` goes to a bay for charge alone. A battery's room is what damage leaves it, so a bay never
+  keeps a fighter to fill cells that are broken. Evolution draws batteries and generators at a weight of
   one each, and a mutation does not turn either, since neither has a facing that matters.
 - **Next:** §8 steps 17–18 in order — the WebGL viewer (PixiJS), then the campaign (ROADMAP.md §8 has why). Every
   step before them is built, step 16, the React UI, last: every screen is a route of one React app, built by
@@ -1622,8 +1558,8 @@ inside any one file is not contiguous.
   as the skirmish is, so it goes on while the tab is hidden or the player is elsewhere and is found as it was on coming back, breeds the opening it previews in another so the page never hangs on it, holds a copy built from what the worker sends, replays its matches on
   `BattleCanvas` from that record, and kept the old page's settings. Nothing of the old pages is left.
   Repair, construction and salvage, one mechanism, is built in all six stages:
-  damage shedding mass, pads mending landed fighters, robots mending their own hull, lost and built anew,
-  lost modules rebuilt by robots and by pads, and robots taking wreckage apart into metal, with doctrine that
+  damage shedding mass, bays mending the fighters they hold, robots mending their own hull, lost and built anew,
+  lost modules rebuilt by robots and by bays, and robots taking wreckage apart into metal, with doctrine that
   sends a fighter in to be mended and a ship out to wrecks for their metal, flown by the stock Salvager.
   In-battle construction (§8 step 12) and harvesting wrecks (step 13) are built on it. So are orders
   (step 14), built in full: telling ships what to do mid-battle, from the paused battle. The viewer's battle
@@ -1642,7 +1578,7 @@ inside any one file is not contiguous.
   `kernel`, an indestructible convex polygon on no side, rides one on a pinned body (the Kernels scene); round it
   are rings of rock wedges, each a share ore and ice, drawn with minors from a seed into a battle's map,
   clear of the ships (the Asteroid Field scene), and offered by the custom battle, evolution and the
-  skirmish. Rock that meets rock slowly sticks, torn or not, and the two go on as one body: a minor onto a major rides its rail, and two majors never weld. A claw moors its ship to an asteroid, as a pad parks a fighter, and its robots cross onto the rock to mine it into one hold, ore as metal and ice as fuel, and a claw alone melts ice;
+  skirmish. Rock that meets rock slowly sticks, torn or not, and the two go on as one body: a minor onto a major rides its rail, and two majors never weld. A claw moors its ship to an asteroid, and its robots cross onto the rock to mine it into one hold, ore as metal and ice as fuel, and a claw alone melts ice;
   scavenging goes for asteroids by what they hold (the Mining scene). An asteroid picked out in the
   viewer shows what is left in it, and while it is being taken how soon it will be mined out at that rate — as it does for the asteroid a ship picked out alone is mining — and a right-click on one sends the picked ships with claws to mine it, and the rest to it.
   A claw ship closes jaws first, round asteroids in its way, at doctrine's `clawSpeed`, and passes over an
@@ -1666,7 +1602,7 @@ inside any one file is not contiguous.
   home and torn off. One that cannot turn both ways closes on the middle as before. A miss alongside
   its source no longer counts against that source the speed the bounce left it at, so it comes round
   again rather than going off after another. The Rival Mines scene has a Replicator on each of two
-  majors, which mine them and build copies of themselves anchored. Their fighter bays build Dinky Raiders, which
+  majors, which mine them and build copies of themselves anchored. Their bays build Dinky Raiders, which
   set out at ten times their reach and do not escort, so the two sides fight within the golden's run.
   Mining is built; what is left of it is in ROADMAP.md §12, for later.
   Alongside it, §8 step 5's skirmish: an endless loop against an enemy fleet that evolves to beat the
@@ -1756,16 +1692,24 @@ inside any one file is not contiguous.
   side by side with what each fleet uses of them, on the skirmish page and in the fleet editor (`BudgetTable`). Step 5 is built; what is left of it is
   tuning its numbers (ROADMAP.md §12).
   See ROADMAP.md §8.
-  §8 step 3 is done, withdrawal left open (ROADMAP.md §12), and step 7, two layers, is built. What a chooser is already facing (`facingWeight`) and whether anything is in the way
+  §8 step 3 is done, withdrawal left open (ROADMAP.md §12), and step 7, strike craft, is built. A true 2D
+  simulation is on trial ([SCS-329](https://linear.app/space-combat-simulation/issue/SCS-329)): turrets are gone, so every gun and beam is a hull
+  weapon, pads are gone, so fighter bays alone carry craft, and the two layers are gone, so everything is in
+  one plane (§3; DECISIONS.md 2026-12-16). What a chooser is already facing (`facingWeight`) and whether anything is in the way
   (`sightWeight`) are weights, zero by default; a hull already fighting something judges facing along its
   line to that, not its nose, which turned away to burn says nothing of what it would rather fight. Evolution is built and runs both headlessly and on a page
   of its own; what it has left open is in ROADMAP.md §12, the arena radius being an absolute where a ratio
   belongs chief among them. ROADMAP.md §8 lists what is left of each partly built step, then the steps not started. The blueprint
   editor, step 1, is built. It has no test flight of its own: testing a ship from it opens the Simulator, and
   Edit there brings it back (DECISIONS.md 2026-12-15).
+- **In hand:** fighter bays ([SCS-330](https://linear.app/space-combat-simulation/issue/SCS-330), §4). The module,
+  its door, what it holds and its figures, the editor and evolution exist, and a fighter flies in through the
+  door, is stowed, mended and filled, and let out again; a bay sets out with fighters stowed, builds those it
+  keeps, shows a berth light for each it holds, and a stowed fighter counts in a match's score. The Torpedo
+  Boat and the Replicator build their fighters in them.
 - **Blocked on:** nothing.
 - **Owed:** nothing outstanding. The `duel` golden scenario discharges the coverage that was owed
-  for engine allocation and turrets: it drives both through the same loop the game uses, so a
+  for engine allocation and weapon mounts: it drives both through the same loop the game uses, so a
   change in either moves its checksum. Blueprint compilation is not owed one — it is pure derivation
   with no state to drift, and is pinned by unit tests against independently worked values.
 - **Measured:** breeding is neutral about how big a ship is — 800 generations deep, a gunship's line
@@ -1832,127 +1776,77 @@ so decisions are never under time pressure.
 **Planar simulation, deck-plan projection.** The plane is a deck plan viewed from above —
 hull has unmodelled thickness — _not_ a cross-section slice.
 
-**Two layers:**
+**One plane.** Everything is in it: every module of every ship and rock, every fighter, round, beam and
+flame. Whatever a shot, a beam, a plume or a ship meets along its way, it strikes. Nothing flies over
+anything, and nothing passes under it. The game was once built in two layers, a hull layer and a weapons
+layer above the deck; §11 says why it is not now.
 
-- **Hull layer** — capital structural hull and internals (power, magazines, fuel, computer cores).
-- **Weapons layer** — all weapons, all strike craft, all ordnance, all projectiles.
-
-Implemented as **one physics simulation plus a per-capital internals data structure**, not as two
-simulations. Penetrating ordnance walks the internals along its ray. There is no moment where a
-projectile changes layer, so no discontinuity to reason about.
+Implemented as **one physics simulation plus a per-capital internals data structure**. Penetrating
+ordnance walks the internals along its ray.
 
 Rules:
 
-- Guns fire over friendly and enemy decks alike. Per-mount **firing arcs**, derived from the ship's
-  own layout, are what constrain them — which is how naval gunnery actually works.
-- **Guns mission-kill; ordnance destroys.** Guns strip mounts, sensors and engines and leave a
-  drifting hulk. HE shells give small guns light hull damage (lasers cannot), so the asymmetry is a
-  _loadout choice_ rather than a hard immunity — hard immunities frustrate players. The mechanism
-  under that, and the engine split that decides how thoroughly a stripped ship is disabled, are in
-  ROADMAP.md §12.
-- A **turret module includes the bit of hull it mounts to**, so the ship editor stays a single
-  2D view and "is this shootable by guns" is a property of the module you picked.
-- **A weapon may be let into the hull instead of sitting on it.** A hull gun and a hull beam are a
+- Every gun and beam fires in the plane, so its own ship is in its way as much as anyone's is. Per-mount **firing arcs**, derived from the ship's own layout, are what constrain them —
+  which is how naval gunnery actually works.
+- **Guns mission-kill; ordnance destroys** was the aim while turrets fired only above the deck,
+  stripping mounts, sensors and engines and leaving a drifting hulk. Every weapon's fire meets every
+  module, so how far a gun gets into a hull is armour's to decide, and whether the split is worth keeping
+  is part of the [SCS-329](https://linear.app/space-combat-simulation/issue/SCS-329) trial. The mechanism under it, and the engine
+  split that decides how thoroughly a stripped ship is disabled, are in ROADMAP.md §12.
+- **Every weapon is let into the hull.** A hull gun and a hull beam are a
   block with a barrel or a lens out of the front of it, and the block is the only part other modules
-  may be welded to — a gun is not a girder. They carry a far bigger bore than a turret of the same
-  width, because a turret's is small in order to fit inside a ring and then be swung, and they pay for
-  it in the arc: a hull mount trains about the root of its barrel through an arc it is built for and
-  pays for, from fixed, aimed by turning the ship, to a turret on a platform ahead of its block.
+  may be welded to — a gun is not a girder. A hull mount trains about the root of its barrel through an
+  arc it is built for and pays for, from fixed, aimed by turning the ship, to a turret on a platform ahead
+  of its block. That platform is why there is no separate turret module: one was a ring set on the deck
+  with a bore held small to fit inside it, and duplicated what the platform already does ([SCS-329](https://linear.app/space-combat-simulation/issue/SCS-329)).
 - **A module is as deep as it is across, up to a deck.** Across is the smaller of length and width for a
   box, the width for a hull weapon, and one nozzle's width for an engine. A module marked **thick** drops
   the deck cap, so a 60 m wide structure is 60 m deep. Marking one no more than a deck across changes
-  nothing, and the editor disables it. Turrets are always held to a deck.
+  nothing, and the editor disables it.
 - **Most modules take their depth from what they are welded to** (`inheritsDepth`): as deep as the
   deepest module they touch, up to a deck, and without that limit when marked thick, which is why such a
-  kind may be marked at any width. Engines (round), cores (sized for the ship), turrets (held to a deck)
-  and rock keep their own. Held to its own, a strip of plating laid along a citadel would stand a fraction
-  as high as the thing it was meant to be covering and stop nothing aimed at it, and a wedge angling an
+  kind may be marked at any width. Engines (round), cores (sized for the ship)
+  and rock keep their own. Held to its own, a strip of plating laid along a citadel would be a fraction
+  as deep as the thing it was meant to be covering, and a wedge angling an
   engine would be a sliver welded on by a sliver — so each is as deep as the deepest module it touches,
   and no thinner than it would have been on its own. It is paid for at
-  that depth: a plate standing as high as a citadel has a citadel's area of wall to carry, so applique
+  that depth: a plate as deep as a citadel has a citadel's area of wall to carry, so applique
   armour costs what the steel in it costs and the plate's narrowness buys only the deck space it saves.
   **Depth does not travel**: a neighbour offers the depth it has of its own and never one it borrowed, so a
-  run of plating stands as high as whatever is under each part of it rather than carrying the best module's
+  run of plating is as deep as whatever is under each part of it rather than carrying the best module's
   depth along the run.
-- **Which layer a module is in** follows from that. Every module is in the hull layer. What is thick is in
-  the weapons layer as well, and so are turrets, whatever their depth — by their domes alone: in the hull
-  layer a turret is its box, the block it stands on, and in the weapons layer only the circle that turns
-  (`domeRadius`, a true circle: a shot crosses it by one quadratic and a contact is a distance from its
-  centre), which is what a shot, a beam or a fighter above the deck meets there. A thin engine is not, so only hull
-  weapons can strip it, and a craft built entirely of modules under a deck across is out of turrets' reach
-  altogether: the Dinky is. Thick structure is cover
-  for the turrets behind it and pays in wall, in being within reach of turrets, and in the arcs of every
-  turret it stands in front of. A thick core is in turrets' reach. A thick hull gun fires at deck height
-  unless its bore is at least half a metre (`BOTH_LAYERS_CALIBRE`), when its slug is in both layers, the only
-  round that is; **a thick hull beam fires a beam in each layer, with half its power each**, as a thick engine's
-  flame burns in each: a thick module stands in both and takes all of it, while a deck-level module or a
-  fighter takes its half and the other half goes on past it.
-- **A barrel or nozzle is never wider than the module is deep.** A turret's tubes (and a beam's housing)
-  are held to a deck, and a hull weapon's outlets to its depth, so a barrel is always a cylinder the hull
+- **Depth is mass, wall and room, not reach.** A thick module is heavier, carries more wall, and has room
+  for a wider bore or a bigger bell, below. It is struck by exactly what would strike it thin. A slipway
+  must be thick to build a craft with anything taller than a deck aboard.
+- **A barrel or nozzle is never wider than the module is deep.** A hull weapon's outlets are held to
+  its depth, so a barrel is always a cylinder the hull
   can hold. A bell is square, as wide as it is deep, so a thin engine's is at most a deck across whatever
   its width, and thrust goes as the bells' total exit area. A thin engine wider than a deck needs more bells
   to use its face. So thick buys a hull weapon a wider bore and an engine a bigger exit, with machinery
   that keeps growing as the square of the width. A thin module's grows only
   linearly once it is past a deck wide. A beam's bank fills the block's volume, so it grows the same way.
-- **A turret is a dome on a box, and which way round the box is drawn does not matter.** What turns is
-  the circle inscribed in the footprint, its diameter the smaller of the two sides, and that dome sets
-  the gun: the bore budget is a twenty-fifth of it, split between the barrels, which spread across it —
-  small enough that the row and its bracing always fit on it. The rest of the box is loading gear, as a
-  hull gun's block is: a square turret loads at the turret law's rate for its bore, and area beyond the
-  dome's own square (and depth, when thick) loads it faster, towards the same four-times ceiling.
-- **A turret trains and fires over the deck.** What stops its barrel is weapons-layer modules within a barrel's
-  length. What stops its trigger is weapons-layer modules at any range down the line of fire: its _trigger
+- **A weapon's own ship is in its way.** What stops its barrel is modules within a barrel's length.
+  What stops its trigger is modules at any range down the line of fire: its _trigger
   mask_, a set of sectors it may point through but not fire into. The mask is always wider than the
-  traverse limit, so the traverse limit only ever decides which way round a mount turns. A hull weapon
-  asks the same two questions of every module, since it fires at deck height.
-- **Strike craft fly in the weapons layer; a committed craft occupies both.** Under a deck-plan
-  projection the weapons layer is _above the deck_ and the hull layer is _the deck and below_. A
-  strafing run skims the deck, so its gunfire stays in the weapons layer and can only strip mounts and
-  protruding modules.
+  traverse limit, so the traverse limit only ever decides which way round a mount turns.
+- **A strike craft is a ship flagged as a fighter.** The flag rules out a mothership's modules — a
+  robot bay, claw, fighter bay, port or slipway — whose work it leaves to the bay it comes home to. A
+  ship that evolves any of them flies as an ordinary ship, its flag ignored. A fighter may be thick like
+  anything else.
 
-    A craft that **commits** drops to deck height and occupies _both_ layers, so it can strike hull. What
-    it fires goes in the hull layer, where it meets what it rams, not in both.
-    Whether to commit is a doctrine choice: to ram, or (not yet built) to dock on another ship's side.
+    A fighter is as solid as a capital ship to everything in the plane: it cannot pass over a hull, and
+    every gun that can bear on it can hit it. So it flies round hulls, its own carrier's included, and
+    holds its fire while a friend is between it and its target. Its own fire meets the first hull along
+    the line, so a strafing run strikes the perimeter, not what is behind it.
 
-    **A strike craft is a ship flagged as a fighter.** The flag rules
-    out turrets and thick modules, which is what keeps a craft small enough to skim a deck, and a
-    mothership's modules — a robot bay, claw, pad, port or slipway — whose work it leaves to the pad it comes
-    home to; and puts the ship in the weapons layer for the battle. A ship that evolves any of them flies as
-    an ordinary ship, its flag ignored. It commits when it rams, by its doctrine's decision or by a ram order, but not until it is
-    due to strike within `approach.ramCommit` seconds (two by default): until then it flies the ram in the
-    weapons layer, over the hulls in its way, and goes back to it if it misses. Any ship's doctrine
-    can decide to ram: `approach.ramRadii` is how close its target's edge has to be, in the target's own
-    radii, and `approach.ramArmed` how little of its own armament it must have left; while that little is all it
-    has, `targeting.ramMass`, where set, is the size of target it goes after in place of `preferredMass`. Uncommitted, it collides only with weapons-layer modules — other fighters, turrets and thick structure —
-    and hull-layer fire passes under it; its own hull weapons fire in the weapons layer until it commits, and in both after.
-
-    **Occupancy is added, never swapped.** A committed craft does not leave the weapons layer, so
-    everything that could shoot at it still can — every turret is weapons-layer, and a craft
-    that dropped _out_ of that layer would become untouchable by CIWS and lasers exactly when it ought to
-    be most exposed.
-
-    **Occupancy may only change while clear of every hull**, in either direction. This one rule does a
-    great deal of work:
-
-    - It stops a craft committing while already over a capital's interior and striking the citadel
-      without ever meeting the armoured edge. An attacker has to come in from outside, so the perimeter
-      is always the first thing it reaches.
-    - Being symmetric, it governs waving off too: a craft cannot abort while overlapping a hull, and so
-      cannot slip back out of one it has already struck.
-    - It supplies the fiction for nothing: **commit is arming.** A torpedo leaving a bay cannot commit
-      until it is clear of its own mothership, so a launching ship is never endangered by its own
-      ordnance, with no special case for it.
-
-    What committing costs is worth stating precisely, because it is _not_ extra incoming fire:
-
-    - The craft flies a **predictable terminal course** with its evasion given up, so it is far easier to
-      hit. That is a consequence of the doctrine, not of the layer.
-    - It can now **collide with thin hull** it would previously have overflown. Turrets and thick
-      structure stand above the deck, so they obstruct a strafing run and a dive alike.
-    - Reaching a hull without ordnance therefore usually costs the craft, which is the right price.
-
-    This is what makes "a torpedo is a fighter that crashes into things" literal — the crash is how a
-    craft reaches the hull layer — so a pure kinetic-kill vehicle needs no warhead at all.
+    Any ship's doctrine can decide to **ram**: `approach.ramRadii` is how close its target's edge has to
+    be, in the target's own radii, and `approach.ramArmed` how little of its own armament it must have
+    left; while that little is all it has, `targeting.ramMass`, where set, is the size of target it goes
+    after in place of `preferredMass`. A ram flies straight in, and meets whatever is in the way first,
+    so the perimeter is always the first thing it reaches. A torpedo leaving a bay is clear of its own
+    mothership by the bay's door, so a launching ship is not endangered by its own ordnance. That makes
+    "a torpedo is a fighter that crashes into things" literal, and a pure kinetic-kill vehicle needs no
+    warhead at all.
 
     **A hull a collision would destroy outright goes on as rounds** (`spendHulls`), whatever it was doing:
     where its half of what a bounce would lose is more than its `toughness`, `SHATTER` times all its
@@ -1961,20 +1855,13 @@ Rules:
     The nose meets the plate first and the tail after it, each by the law any round meets armour by, so a
     dense, narrow nose penetrates and a hollow body piles up on the plate; what gets through walks on into
     the internals. The rounds carry the hull's mass and momentum, and are credited to its ship though it is
-    gone (`Credit.attackerShip`). A torpedo at 150 m/s goes this way; two capitals that bump do not. A piece
-    broken off a fighter that had dropped to the deck stays there, as occupancy changes only clear of a hull.
+    gone (`Credit.attackerShip`). A torpedo at 150 m/s goes this way; two capitals that bump do not.
 
     **Ram versus dock is a closing speed**: under the §4 weld threshold a craft has landed, over it the
-    craft has rammed. What it lands _with_ is a pad, a port or a claw, each with rules of its own (ROADMAP.md
-    §8 step 9); the weld built so far hooks only torn metal, so a sound craft just bounces. **A fighter lands
-    on a pad without committing**: the pad is on the deck and the fighter above it, and they meet at the
-    boundary between the layers, so landing is not an exception to the occupancy rule. A claw takes at a
-    faster contact than a landing, and short of a ram.
-
-    In implementation this is one bit per body — _hull collision enabled_ — read by the collision filter,
-    plus a guard on changing it. **A projectile carries one bit, fixed when it is fired**: the layer of the
-    mount it left. A turret's shot meets only weapons-layer modules, and a hull weapon's meets every module,
-    since what stands above the deck also stands on it.
+    craft has rammed. What it lands _with_ is a fighter bay, a port or a claw, each with rules of its own (ROADMAP.md
+    §8 step 9); the weld built so far hooks only torn metal, so a sound craft just bounces. **A fighter goes
+    aboard a bay through its door**, skirting the rest of the carrier on its way in: it is stowed, not a
+    body, until the bay lets it out. A claw takes at a faster contact than a landing, and short of a ram.
 
 - Strike craft carry **edge-mounted weapons**, because a craft is small enough that its own hull is in
   the way of anything else.
@@ -2063,10 +1950,9 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
   still there, in the way of other modules and of shells like any other matter. Barrel length is what a
   charge accelerates a shell down, so a long barrel is a fast shell — and a long barrel sweeps further
   for the same angle, so it is also a weapon with almost no traverse left.
-- **Every gun says how long its barrel is, in calibres, and a long barrel has to be braced.** A turret's
-  barrel runs out from its pivot over whatever is beside it, no longer held to the mount's own length; a
-  hull gun's comes out of its module. Fifty calibres is the longest a barrel holds itself up, and what a
-  turret gets when its layout says nothing. Past that it is braced for as long as it is over, out from
+- **Every gun says how long its barrel is, in calibres, and a long barrel has to be braced.** A hull
+  gun's barrel comes out of its module, ten calibres long when its layout says nothing. Fifty calibres is
+  the longest a barrel holds itself up. Past that it is braced for as long as it is over, out from
   its root, by a strip a calibre wide either side, drawn darker beside it and swung as part of it, so
   each calibre costs its tube and a strip of
   bracing too — and a row of barrels shares the strip between neighbours, needing `n + 1` rather than
@@ -2074,7 +1960,7 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
   energy is in proportion to bore volume up to fifty calibres, by when the charge has burnt; past it the
   gas is only expanding, so `x` times the length is worth `2√x − 1` times the energy. A long barrel
   therefore buys velocity at a falling rate and a rising price, rather than for free.
-  A laser has no such setting: its housing has one best depth, a turret's, and a hull beam is held to it.
+  A laser has no such setting: its housing has one best depth, and a hull beam is held to it.
 - **A hull weapon trains about the root of its barrel**, because that is where the trunnions of such a
   mount are: the block is welded into the ship and only the tube moves, so it trains briskly.
   **How far is a setting, its arc, and what is built changes with it in steps** (`hullMountStep`):
@@ -2108,7 +1994,7 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
 - **The block behind a hull gun's barrel is its loading gear, so how deep it is sets the rate of
   fire.** Depth is counted in calibres of the round the machinery has to move, so the same
   proportions mean the same rate whatever size the mount is drawn at, and a barrel that leaves the
-  expected depth loads at exactly a turret's rate for that bore. Part of a cycle is fixed however
+  expected depth loads at the base rate for that bore (`CYCLE_TIME_PER_CALIBRE`). Part of a cycle is fixed however
   much machinery stands behind it — the breech, the ram, the run-out — so the knob approaches a
   ceiling of about four times that rate rather than running away with it. So a metre of barrel buys
   muzzle velocity and costs traverse, and a metre of block buys rounds per minute, and both cost
@@ -2121,7 +2007,7 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
   the only figure that matters over a battle; a flat duty cycle would have made a bigger bank buy a
   longer shot and an exactly proportionally longer wait, and so buy nothing. The lens housing earns
   the beam nothing, since the aperture comes from the mount's width, so it is not a knob: it is as deep
-  as a turret's, and the block is the rest. What would make it one is the housing buying focus, which
+  as it has to be, and the block is the rest. What would make it one is the housing buying focus, which
   ROADMAP.md §12 holds with the rest of the optics. **A block too small for its emitter recovers slower**:
   one whose bank burns for less than `BEAM_COOLING_BURN` (0.5 s) takes that much longer in proportion, so
   a stub of block behind a full-width lens no longer fires as often as a deep one, standing in for the heat
@@ -2129,15 +2015,13 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
 - **A weapon carries the gear that trains it, and a layout may say how much arc to build for.** Until
   this a mount weighed its barrels and the machinery that loads them, as though it were pointed by hand.
   The `traverse` a layout gives is the arc either way, and what the ship is in the way of still applies on
-  top. What it costs is where the two archetypes differ, by the machine rather than by a rule. **A
-  turret's ring goes all the way round whatever it is told to do with it**, so limiting one is
-  programming and weighs exactly the same. **A hull weapon's bed is built for the arc it sweeps**: its
+  top. **A hull weapon's bed is built for the arc it sweeps**: its
   gear is `HULL_GEAR_BASE` (8%) of the rest of its machinery for having an arc at all, and
   `HULL_GEAR_PER_RADIAN` (10%) more for each radian either way, so
   a narrower one is a simpler machine and a lighter one, and a fixed one carries no training gear at all
   — which is how a very light hull affords a very large bore. Its arc is paid for rather than capped,
   so there is no ceiling on it short of all the way round.
-- **A hull mount's outlets share one weapon, as a turret's barrels do.** Tubes divide the bore, so
+- **A hull mount's outlets share one weapon.** Tubes divide the bore, so
   more of them trade weight of shell for rate of fire and muzzle speed; lenses divide the optic's
   area, so total power is unchanged and each lens is `1/√n` as wide. A capped fraction of the mount's
   width still bounds the row, and keeps room for the barrel to swing into.
@@ -2150,7 +2034,7 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
   bare throat loses half of everything and length recovers it — steeply at first and then barely, which is
   what stops an engine being all nozzle. The same number sets how far the flame carries, since a jet
   already flying apart spreads to nothing close in. **The exit face may be divided between several
-  nozzles**, counted by the field a turret's barrels are counted by and called Nozzles in the editor. They
+  nozzles**, counted by the field a gun's barrels are counted by and called Nozzles in the editor. They
   share one chamber and divide one exit area, so the count is never free power — what a cluster buys is
   that a narrow bell collimates in a fraction of the length a wide one needs, which is how a stubby engine
   gets a good nozzle, and a flame combed into fingers rather than thrown as one sheet.
@@ -2238,7 +2122,7 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
 - **Destruction is a state change, not a removal, and costs a module only some of its matter** — unless
   it is **shattered**, below. A
   "destroyed" module becomes _non-functional_ — an engine gives no thrust, a magazine holds no rounds, a
-  turret does not fire — but it keeps its place in the layout, its ability to stop a shell, and **at least
+  gun does not fire — but it keeps its place in the layout, its ability to stop a shell, and **at least
   half its mass**. Damage boils a little off with a beam's heat or shreds it away with a shell, so a module
   is completely broken well before it has lost a significant share of itself; damage past that point goes
   on taking mass, down to a floor of half. Mass leaves a ship otherwise only by being **severed** (the
@@ -2285,8 +2169,8 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
 
 - **No joints anywhere.** The joint solver was the cost centre, the main obstacle to determinism,
   and the direct cause of the turret-control problems in the old project.
-- **Turrets are kinematic**: slew toward the lead-corrected bearing under rate and acceleration
-  limits; apply reaction torque to the parent analytically as `−I·β̈`. Three bodies per turret become
+- **Weapon mounts are kinematic**: slew toward the lead-corrected bearing under rate and acceleration
+  limits; apply reaction torque to the parent analytically as `−I·β̈`. Three bodies per mount become
   zero, and there are no gains to tune.
     - The slew is **braking-limited**, using the _discrete_ safe rate
       `sqrt(2·a·|e| + (a·dt/2)²) − a·dt/2` rather than the continuous `sqrt(2·a·|e|)`, capped at the rate
@@ -2299,12 +2183,12 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
       error and strictly positive elsewhere, so it satisfies all three.
     - Tracking uses **velocity feed-forward**: a command carries the rate its bearing is sweeping at, and
       the hull's own angular velocity is subtracted, so holding a world bearing on a turning ship needs
-      no separate correction. Without it a turret trails a moving target by about one step of the target's
+      no separate correction. Without it a mount trails a moving target by about one step of the target's
       angular motion — metres of miss at gunnery range.
-    - **Command turrets before advancing the world.** The feed-forward cancels the hull's rotation over
+    - **Command mounts before advancing the world.** The feed-forward cancels the hull's rotation over
       the coming step, so the slew and the rotation must cover the same interval. Command from a hull that
-      has already turned and the turret holds its bearing exactly one step of rotation behind.
-    - Firing needs **both** `onTarget` and not `blocked`: a turret whose target lies outside its traverse
+      has already turned and the mount holds its bearing exactly one step of rotation behind.
+    - Firing needs **both** `onTarget` and not `blocked`: a mount whose target lies outside its traverse
       arc slews as close as it can and sits there, on target with respect to its command but not aimed at
       anything.
     - **The ends of a traverse arc are stops.** A mount counter-rotating against a spinning hull reaches an
@@ -2312,15 +2196,11 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
       reaction, rather than coasting on into the gap. Past the gap's middle the nearer end used to be the
       far one, so a barrel that overran far enough carried on round, holding its world bearing through the
       arc its traverse forbids while the ship spun beneath it.
-    - **Both limits come from one drive.** The mount ring delivers torque and power proportional to the
-      turret's mass, so acceleration is `torque / inertia` and the top rate is `power / torque` — the same
+    - **Both limits come from one drive.** A mount's drive delivers torque and power proportional to the
+      weapon it trains, so acceleration is `torque / inertia` and the top rate is `power / torque` — the same
       for every mount, and reached only by the smallest. A big mount is slow because it is slow off the
-      mark, so the time to swing grows about as its size rather than as its size squared. Only a turret's
-      dome swings — the square its barrels sit across, one deck deep — while the rest of its box, the
-      decks below and the ring itself are base and stay put. A turret's torque comes from its traverse
-      gear, and how much of the mount that is is a knob (`turning`): more swings faster, weighs more, and
-      takes room from the loading gear or the bank. A hull mount's drive is sized by
-      the weapon it trains rather than the block it is welded into, and swings the barrels alone, so a
+      mark, so the time to swing grows about as its size rather than as its size squared. The drive is
+      sized by the weapon it trains rather than the block it is welded into, and swings the barrels alone, so a
       deeper block behind the same barrels trains them neither faster nor slower.
         - What makes that discriminate between mounts is **inertia**, which counts each barrel as a rod
           running out from the pivot rather than as part of the box the module is declared as. Mass cancels
@@ -2385,7 +2265,7 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
 - **The spatial index is for queries, not collision pairing.** At a few hundred bodies, a sort along x and
   testing each body against its neighbours there is cheaper than keeping an index for it; the pairs are
   still taken in body order, so contact order does not depend on the sort. What is expensive is thousands of
-  projectiles, turret line-of-sight checks and blast radii each interrogating a small region every step —
+  projectiles, mounts' line-of-sight checks and blast radii each interrogating a small region every step —
   body count multiplied by query count. A uniform grid (rather than a tree) because everything moves every
   step, so the index is rebuilt in one linear pass with no hierarchy to rebalance, and cell traversal is
   plain ascending order, which keeps damage application order reproducible.
@@ -2399,7 +2279,7 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
   a `HOOK_SHARE` of the narrower face wide. A seam tears like any weld, but carries no command. This makes
   wreckage into larger chunks worth chasing down and harvesting, instead of lots of tiny fragments.
   A ship under control with robots aboard also welds on any loose wreck touching it at under `WELD_SPEED`,
-  torn or not and closing or not, keeping its own body (moored too, though not parked on a pad), so its robots
+  torn or not and closing or not, keeping its own body (moored too), so its robots
   can take it apart rather than leave it rattling against the hull.
   **Wreckage lodges on rock**, and so does any ship, flown or not, that has lain against an asteroid at under
   `REST_SPEED` where they touch for `REST_TIME` (0.25 m/s for 10 s, first guesses): stuck, a fighter would
@@ -2474,9 +2354,9 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
       went on pushing, holds that push back instead: the allocator, asked for a turn it cannot give, keeps the
       engines that would feed the spin off. It caps a spin rather than stopping it — a hull with no torque the
       other way coasts at the rate it reached — and it caps a deliberate turn too: at 1, a turn tops out at
-      `STEER_SPIN`. Zero lets it spin up, which suits a spinner; a turreted ship with even thrust wants it high.
+      `STEER_SPIN`. Zero lets it spin up, which suits a spinner; a ship with guns all round and even thrust wants it high.
       Off by default because any at all costs a crippled hull its landing: one steering by its push, every
-      push a little turn, holds the push back and never settles on its pad.
+      push a little turn, holds the push back and never comes aboard.
     - **Three of the allocator's trade-offs are doctrine's** (`approach.offAxisCost`, 100,
       `approach.acrossCost`, 0, and `approach.usefulArm`, 0.01): how reluctant it is to fire an engine
       pointing away from the push asked for; where it cannot meet the whole demand, how much more it minds
@@ -2521,7 +2401,7 @@ Mass from wall volume, capacity from interior area, strength from thickness and 
   mounts, which is what makes a hit amidships worth more than stripping a battery one mount at a time;
   the floor on a core's machinery is low enough that half a metre square is a working one, since every
   craft here is computer-flown.
-- **A core reaches only so far.** An active module (an engine, a gun, a claw, a pad, a port, a slipway or
+- **A core reaches only so far.** An active module (an engine, a gun, a claw, a fighter bay, a port, a slipway or
   a robot bay) works only while the block of it, without its barrel or bell, touches the circle of a
   working core of its own ship (`ShipDesign.coveredBy`); structure, tanks, holds, batteries and
   generators need none. The circle's radius is `CONTROL_REACH` (15 m) times the core's computing in m³ to
@@ -2539,7 +2419,7 @@ Mass from wall volume, capacity from interior area, strength from thickness and 
   a box is what those are measured against. Structure and a tank have nothing protruding, so they may
   instead be given **three corners the author places one at a time**, and a hull of rectangles that
   could only step towards a prow can draw one. The corners are the whole of the module: its walls, its
-  mass, what a shot crosses, what it is welded to, and what a turret cannot see past, all through one
+  mass, what a shot crosses, what it is welded to, and what a gun cannot see past, all through one
   outline that a box and a triangle both answer. The same laws apply over the shape rather than over
   the proportions — the walls are what is left when the corners are inset by a wall's thickness, so a
   sharp corner loses far more of its floor to wall than a blunt one, and a sliver of a plate is all
@@ -2560,8 +2440,7 @@ Mass from wall volume, capacity from interior area, strength from thickness and 
 - **A module's mass acts where it sits within the module, not at its middle** (`massCentre`). A hull
   mount's block and an engine's block are heavier per metre than the barrel or the bells beyond them, so
   each module's stats say how far along its box its centre of mass lies (`massAlong`), and a ship's centre
-  of mass and inertia are summed from there. A turret's barrels go round with it, so its mass stays at its
-  middle.
+  of mass and inertia are summed from there.
 
 ### Determinism
 
@@ -2823,7 +2702,7 @@ Specific failures worth not repeating:
 - `Turret/UnityTurretTurner.cs` drives a `HingeJoint` motor with a pure proportional controller on
   velocity, and `Turret/TurrertTurningMechanism.cs` hands the gains to the **genetic algorithm** to
   search. Asking a GA to find stable PD gains for a jointed chain through a physics solver produces
-  exactly the huge torques and damping forces observed. Turrets are kinematic now.
+  exactly the huge torques and damping forces observed. Weapon mounts are kinematic now.
 - `Controllers/HighSpeedProjectile.cs` lets Unity move a rigidbody clean through its target, then
   raycasts the swept segment afterwards and teleports back to the hit point. Right algorithm, wrong
   layer. Projectiles are swept segments now.
@@ -2837,29 +2716,28 @@ Specific failures worth not repeating:
 
 Recorded so they aren't reopened without new information.
 
-| Rejected                                                        | Why                                                                                                                                                                                                                                                                                                                                                |
-| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Modernise the Unity project                                     | Nothing ports; the RTS is ~100% new work regardless; the 2022.3 → 6.3 upgrade is an unrewarding slog paid for a codebase being replaced.                                                                                                                                                                                                           |
-| Stay 3D                                                         | Player-facing 3D modular ship design is unsolved; 3D RTS control is unsolved; occlusion hides the information needed to judge designs; 6-DOF engine allocation and an undisplayable envelope.                                                                                                                                                      |
-| Strict single plane, perimeter weapons only                     | Weapon frontage grows as r while internal area grows as r², so big ships end up worse-armed per tonne — directly attacking the "another capital is a big deal" fantasy.                                                                                                                                                                            |
-| Two genuinely separate physics planes                           | Collapses to one sim plus an internals structure with identical expressive power and a fraction of the machinery.                                                                                                                                                                                                                                  |
-| The largest piece of a severed hull keeps being the ship        | Size says nothing about which piece is still a ship; a core does. The piece holding the lowest-numbered working core is the ship, and every other piece with one becomes a ship too.                                                                                                                                                               |
-| A core as a flag on an ordinary module (`core: true`)           | Cheap, and it makes "is this an archetype, and what does it cost" two questions instead of one. A core is a compartment of computing with a mass of its own, which is what stops a ship carrying five.                                                                                                                                             |
-| One blueprint describing several craft that spawn already apart | A blueprint is one ship: two cores in two separate pieces is two designs, and allowing it means every rule about how a layout hangs together loses its anchor.                                                                                                                                                                                     |
-| Keep jointed module assemblies                                  | The joint solver is the cost centre, the determinism obstacle, and the cause of the turret problems. Connectivity-graph severing gives the good part without it.                                                                                                                                                                                   |
-| Engine physics (Box2D via Unity or Godot)                       | Deterministic only for an identical binary on an identical platform, and not across engine versions — one editor upgrade silently invalidates every replay and regression test. Also no choice of integrator, no trajectory prediction, no regional physics.                                                                                       |
-| Godot 4 with C#                                                 | Genuinely close second, and MIT solves the licensing concern. Lost on UI toolchain, distribution by URL, and professional learning value.                                                                                                                                                                                                          |
-| MonoGame / Silk.NET + Dear ImGui                                | ImGui is excellent for tools and will make a game you want to show people look like a debug build.                                                                                                                                                                                                                                                 |
-| Raster sprites                                                  | Rotating ships carry baked highlights around under a directional star; fixing it means normal maps, which is 3D work in disguise.                                                                                                                                                                                                                  |
-| 3D meshes                                                       | Art cost per module gates content, and module variety _is_ the content. There were only ever 3 mesh files in the old project; there is nothing to preserve.                                                                                                                                                                                        |
-| Canvas2D for the real renderer                                  | ~4,000 filled paths per frame is past where Canvas2D falls over. Replaced by the Pixi viewer (§8 step 17).                                                                                                                                                                                                                                         |
-| Raw WebGL2 for the renderer                                     | Batching, text, masks and filters all written by hand for the same result, and work is likely to adopt a library rather than raw WebGL. Pixi is still WebGL underneath.                                                                                                                                                                            |
-| WebGPU                                                          | No gain for sprites and filled hulls, and Firefox had not shipped it on Linux or Android by late 2026. Pixi has a WebGPU backend, so it stays a switch away.                                                                                                                                                                                       |
-| three.js                                                        | A 3D engine for a 2D game. Its lighting is the draw, but text and pointer handling are weak, and work's games are 2D sprites.                                                                                                                                                                                                                      |
-| Hand-modelled hero ships alongside procedural ones              | Looks inconsistent, not aspirational. Polish is _better procedural_.                                                                                                                                                                                                                                                                               |
-| Evolution in a loading screen                                   | Procedural art means there is nothing to load; a fabricated progress bar is worse than free. Run it in workers during the current battle.                                                                                                                                                                                                          |
-| Free-form evolution for the campaign enemy                      | Produces illegible weirdness. Kept for the sandbox.                                                                                                                                                                                                                                                                                                |
-| An escort's fight and its charge weighed together as two wants  | Against an enemy moving away from its charge, the blend settles halfway and the escort trails at half the enemy's speed, staying with neither: in Beam Carrier the Dinky Beams fell further behind a crippled ship they had plenty of fuel to catch. It stays or goes by whether an enemy is in its own reach of its station (`shipDecide.guard`). |
-| Real-time PvP                                                   | Incompatible with pause-to-think.                                                                                                                                                                                                                                                                                                                  |
-| A backend server                                                | Hosting, auth and sync are ongoing work and cost for a project that goes quiet; a static site never rots.                                                                                                                                                                                                                                          |
-| Campaign first                                                  | Needs progression and campaign-only mechanisms as well as authoring — scripted missions, pacing, narrative — the least-proven discipline. Skirmish is a complete loop and a better environment for the adaptive enemy anyway (hundreds of battles, not fifteen).                                                                                   |
+| Rejected                                                        | Why                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Modernise the Unity project                                     | Nothing ports; the RTS is ~100% new work regardless; the 2022.3 → 6.3 upgrade is an unrewarding slog paid for a codebase being replaced.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Stay 3D                                                         | Player-facing 3D modular ship design is unsolved; 3D RTS control is unsolved; occlusion hides the information needed to judge designs; 6-DOF engine allocation and an undisplayable envelope.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Two layers: a hull layer, and a weapons layer above the deck    | Hard for a new player to read: shots seemed to hit or miss for no visible reason, and some ships flew over others. Its benefits did not hold up: what it bought was mostly rules about when a craft could change layer. Dropped for one plane in [SCS-329](https://linear.app/space-combat-simulation/issue/SCS-329) (DECISIONS.md 2026-12-16). Lost with it: fighters flying over hulls and strafing their decks, and over thin plating across a bay's door ([SCS-377](https://linear.app/space-combat-simulation/issue/SCS-377)), armour standing in front of a turret, and a gun's reach into a hull being the layers' to limit rather than armour's. Accepted with it: weapon frontage grows as r while internal area grows as r², so big ships may end up worse-armed per tonne, as the trial is to find out. |
+| The largest piece of a severed hull keeps being the ship        | Size says nothing about which piece is still a ship; a core does. The piece holding the lowest-numbered working core is the ship, and every other piece with one becomes a ship too.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| A core as a flag on an ordinary module (`core: true`)           | Cheap, and it makes "is this an archetype, and what does it cost" two questions instead of one. A core is a compartment of computing with a mass of its own, which is what stops a ship carrying five.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| One blueprint describing several craft that spawn already apart | A blueprint is one ship: two cores in two separate pieces is two designs, and allowing it means every rule about how a layout hangs together loses its anchor.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Keep jointed module assemblies                                  | The joint solver is the cost centre, the determinism obstacle, and the cause of the turret problems. Connectivity-graph severing gives the good part without it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Engine physics (Box2D via Unity or Godot)                       | Deterministic only for an identical binary on an identical platform, and not across engine versions — one editor upgrade silently invalidates every replay and regression test. Also no choice of integrator, no trajectory prediction, no regional physics.                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Godot 4 with C#                                                 | Genuinely close second, and MIT solves the licensing concern. Lost on UI toolchain, distribution by URL, and professional learning value.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| MonoGame / Silk.NET + Dear ImGui                                | ImGui is excellent for tools and will make a game you want to show people look like a debug build.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Raster sprites                                                  | Rotating ships carry baked highlights around under a directional star; fixing it means normal maps, which is 3D work in disguise.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| 3D meshes                                                       | Art cost per module gates content, and module variety _is_ the content. There were only ever 3 mesh files in the old project; there is nothing to preserve.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Canvas2D for the real renderer                                  | ~4,000 filled paths per frame is past where Canvas2D falls over. Replaced by the Pixi viewer (§8 step 17).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Raw WebGL2 for the renderer                                     | Batching, text, masks and filters all written by hand for the same result, and work is likely to adopt a library rather than raw WebGL. Pixi is still WebGL underneath.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| WebGPU                                                          | No gain for sprites and filled hulls, and Firefox had not shipped it on Linux or Android by late 2026. Pixi has a WebGPU backend, so it stays a switch away.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| three.js                                                        | A 3D engine for a 2D game. Its lighting is the draw, but text and pointer handling are weak, and work's games are 2D sprites.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Hand-modelled hero ships alongside procedural ones              | Looks inconsistent, not aspirational. Polish is _better procedural_.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Evolution in a loading screen                                   | Procedural art means there is nothing to load; a fabricated progress bar is worse than free. Run it in workers during the current battle.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Free-form evolution for the campaign enemy                      | Produces illegible weirdness. Kept for the sandbox.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| An escort's fight and its charge weighed together as two wants  | Against an enemy moving away from its charge, the blend settles halfway and the escort trails at half the enemy's speed, staying with neither: in Beam Carrier the Dinky Beams fell further behind a crippled ship they had plenty of fuel to catch. It stays or goes by whether an enemy is in its own reach of its station (`shipDecide.guard`).                                                                                                                                                                                                                                                                                                                                                |
+| Real-time PvP                                                   | Incompatible with pause-to-think.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| A backend server                                                | Hosting, auth and sync are ongoing work and cost for a project that goes quiet; a static site never rots.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Campaign first                                                  | Needs progression and campaign-only mechanisms as well as authoring — scripted missions, pacing, narrative — the least-proven discipline. Skirmish is a complete loop and a better environment for the adaptive enemy anyway (hundreds of battles, not fifteen).                                                                                                                                                                                                                                                                                                                                                                                                                                  |

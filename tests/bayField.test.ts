@@ -35,7 +35,7 @@ describe("a fighter bay's field", () => {
         let heldOutside = false;
         for (let s = 0; s < 120 * 60 && (ships.stowed[run.c]?.length ?? 0) === 0; s++) {
             run.step();
-            if (ships.alive[run.f] !== 1 || ships.padHeld[run.f] !== 1) continue;
+            if (ships.alive[run.f] !== 1 || ships.bayHeld[run.f] !== 1) continue;
             // Never through a door not wide open.
             expect(doorOpen(ships, run.c, BAY)).toBe(1);
             const b = world.bodies.indexOf(ships.body(run.f));

@@ -44,7 +44,7 @@ const SPIN_HOLD = 0.5;
  * down to its doctrine's `scavengeFuelBelow` of a full load, and keeps at it,
  * source after source, until it is full; then the fight has it back. Where
  * to drink is reconsidered as often as a fight would be, and sooner when the
- * source is gone or dry. Without one, a fighter goes to a friend's pad, and
+ * source is gone or dry. Without one, a fighter goes to a friend's fighter bay, and
  * anything else with a port to a friend's port, once its fuel or charge is
  * down to `refuelBelow`; a fighter also goes once its metal is down to
  * `rearmBelow`, or it is no more whole than `repairBelow`, and whichever
@@ -60,9 +60,8 @@ export function forage(ships: Ships, world: World, bodies: Bodies, i: number): v
     const scavengeOrder = errand === "scavenge";
     const deliverOrder = errand === "deliver";
     const only = errand !== undefined ? ships.getCurrentOrder(i)!.target : NO_TARGET;
-    // Drinking: its claw or its pad lets go when it is done. First, since it
-    // now rides the other's body under a design that is both of theirs, or
-    // is parked on its pad.
+    // Drinking: its claw lets go when it is done. First, since it now rides
+    // the other's body under a design that is both of theirs, or is moored to it.
     const docked = b >= 0 && (hb === b || (held !== NO_TARGET && ships.parkedOn[i] === held));
     if (docked && (ships.orders[i]!.length === 0 || errand !== undefined)) {
         if (errand !== undefined) ships.errandDocked[i] = 1;
@@ -113,8 +112,8 @@ export function forage(ships: Ships, world: World, bodies: Bodies, i: number): v
         finishErrand(ships, i);
         return;
     }
-    // A fighter with no claw lands on a friend's pad instead, and anything
-    // else with a port of its own docks with a friend's. Only a pad mends.
+    // A fighter with no claw comes aboard a friend's fighter bay instead, and
+    // anything else with a port of its own docks with a friend's. Only a bay mends.
     const rearms = claw < 0 && design.fighter && (ordered || (own && approach.rearmBelow >= 0));
     const repairs = claw < 0 && design.fighter && (ordered || (own && (approach.repairBelow > 0 || approach.repairArmed >= 0)));
     const lands = (docks || rearms || recharges || repairs) && claw < 0 && design.fighter;
@@ -185,14 +184,14 @@ export function forage(ships: Ships, world: World, bodies: Bodies, i: number): v
         // Gone, dry, taken, or no longer what it is after: look again now rather
         // than at the next rethink.
         const lost = lands
-            ? hb < 0 || ships.landingPad[i]! < 0 || !shipDocking.dockFree(ships, bodies, i, held, ships.landingPad[i]!)
+            ? hb < 0 || ships.landingBay[i]! < 0 || !shipDocking.dockFree(ships, bodies, i, held, ships.landingBay[i]!)
             : viaPort
               ? hb < 0 ||
                 ships.dockPort[i]! < 0 ||
                 ships.ownPort[i] !== port ||
                 !shipDocking.portFree(ships, bodies, held, ships.dockPort[i]!)
               : hb < 0 ||
-                ships.landingPad[i]! >= 0 ||
+                ships.landingBay[i]! >= 0 ||
                 ships.dockPort[i]! >= 0 ||
                 ships.shipByBody[hb] !== held ||
                 !(
@@ -207,7 +206,7 @@ export function forage(ships: Ships, world: World, bodies: Bodies, i: number): v
         }
         if (lost) {
             ships.salvaging[i] = NO_TARGET;
-            ships.landingPad[i] = -1;
+            ships.landingBay[i] = -1;
             ships.dockPort[i] = -1;
             ships.ownPort[i] = -1;
             ships.forageAt[i] = world.tick;
@@ -216,20 +215,20 @@ export function forage(ships: Ships, world: World, bodies: Bodies, i: number): v
     if (world.tick < ships.forageAt[i]!) return;
     ships.forageAt[i] = world.tick + ships.rethinkTicks(world, design.mass);
     if (lands) {
-        shipDocking.pickPad(ships, bodies, i, b, room, metalRoom, recharging ? chargeRoom : 0, hurt, only);
+        shipDocking.pickBay(ships, bodies, i, b, room, metalRoom, recharging ? chargeRoom : 0, hurt, only);
     } else if (viaPort) {
         shipDocking.pickPort(ships, bodies, i, b, port, room, ordered ? metalRoom : 0, ordered ? chargeRoom : 0, only);
     } else if (only !== NO_TARGET) {
-        if (!clawCanTake(ships, bodies, i, b, claw, only)) {
+        if (!clawCanTake(ships, bodies, i, b, only)) {
             finishErrand(ships, i);
             return;
         }
         ships.salvaging[i] = only;
-        ships.landingPad[i] = -1;
+        ships.landingBay[i] = -1;
         ships.dockPort[i] = -1;
     } else {
         ships.salvaging[i] = pickSource(ships, bodies, i, b, claw, room, strips ? metalRoom : 0, anchors);
-        ships.landingPad[i] = -1;
+        ships.landingBay[i] = -1;
         ships.dockPort[i] = -1;
         if (scavengeOrder && ships.salvaging[i] === NO_TARGET) {
             // Nothing left anywhere worth the trip.
@@ -255,14 +254,14 @@ export function hasToSpare(ships: Ships, b: number, port: number): boolean {
 }
 
 /**
- * Whether ship `i`'s claw on body `b` could ever take anything from ship
+ * Whether ship `i`'s claws on body `b` could ever take anything from ship
  * `t`: what doctrine would drink from, or a friend still flying, which it
  * may when it is sent to.
  */
-export function clawCanTake(ships: Ships, bodies: Bodies, i: number, b: number, claw: number, t: number): boolean {
+export function clawCanTake(ships: Ships, bodies: Bodies, i: number, b: number, t: number): boolean {
     if (t === i || ships.alive[t] !== 1 || (ships.team[t] === NEUTRAL_TEAM && !ships.isAsteroid(t))) return false;
     const tb = bodies.indexOf(ships.bodyIds[t]!);
-    if (tb < 0 || tb === b || !shipClaw.clawReaches(ships, b, claw, tb)) return false;
+    if (tb < 0 || tb === b || !shipClaw.clawReaches(ships, tb)) return false;
     return drinkable(ships, i, t) || ships.team[t] === ships.team[i];
 }
 
@@ -311,7 +310,7 @@ export function deliver(ships: Ships, world: World, bodies: Bodies, i: number, b
     ships.docking[i] = 0;
     ships.rearming[i] = 0;
     ships.recharging[i] = 0;
-    ships.landingPad[i] = -1;
+    ships.landingBay[i] = -1;
     const held = ships.salvaging[i]!;
     const hb = held !== NO_TARGET && ships.alive[held] === 1 ? bodies.indexOf(ships.bodyIds[held]!) : -1;
     const keep =
@@ -395,7 +394,7 @@ export function finishErrand(ships: Ships, i: number): void {
 
 export function stopForaging(ships: Ships, i: number): void {
     ships.salvaging[i] = NO_TARGET;
-    ships.landingPad[i] = -1;
+    ships.landingBay[i] = -1;
     ships.dockPort[i] = -1;
     ships.ownPort[i] = -1;
     ships.refuelling[i] = 0;
@@ -465,7 +464,7 @@ export function wholeness(ships: Ships, b: number, i: number): number {
 
 /**
  * Moor ship `f` by claw `claw` of its hull to asteroid `rock`, gripping at
- * world point `gx`, `gy`: parked as a fighter is on a pad, but on the rock,
+ * world point `gx`, `gy`: pinned to the rock and weighing on it, but
  * keeping its own body and design. The two move off together with the
  * momentum they had between them; a rock nothing moves takes none of it.
  */
@@ -489,7 +488,6 @@ export function moor(ships: Ships, bodies: Bodies, f: number, rock: number, claw
         bodies.vy[cb] = vy;
     }
     ships.parkedOn[f] = rock;
-    ships.parkedPad[f] = -1;
     ships.mooredClaw[f] = claw;
     ships.parkedShips.push(f);
     shipBreakup.settleMass(ships, bodies, cb);
@@ -834,7 +832,7 @@ export function pickSource(
         if (!drinkable(ships, i, t) || (ships.hasControl(t) && !ships.isDisarmed(t))) continue;
         const tb = bodies.indexOf(ships.bodyIds[t]!);
         // A body is offered once, by the ship it is, and only if the claw can touch it.
-        if (tb < 0 || tb === b || ships.shipByBody[tb] !== t || !shipClaw.clawReaches(ships, b, claw, tb)) continue;
+        if (tb < 0 || tb === b || ships.shipByBody[tb] !== t || !shipClaw.clawReaches(ships, tb)) continue;
         // An asteroid is worth what its rock holds: ore its robots smelt, and ice
         // they melt, or the claw alone does, slower.
         const asteroid = ships.isAsteroid(t);

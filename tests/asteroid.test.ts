@@ -23,7 +23,7 @@ describe("rock", () => {
         expect(moduleProblem(rockModule(wedge, -0.1, 0))).toMatch(/shares/);
     });
 
-    it("is solid and stands in both layers", () => {
+    it("is solid and thicker than a deck", () => {
         const stats = moduleStats(rockModule([0, 0, 40, 0, 50, 30, -5, 25], 0, 0));
         expect(stats.interior).toBe(0);
         expect(stats.thickness).toBeGreaterThan(3);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compileBlueprint, compileDraft, type Blueprint } from "../sim/blueprint.js";
-import { BOTH_LAYERS, HULL_LAYER, HullPath, modulesAlong, WEAPONS_LAYER, type Boxes } from "../sim/hull.js";
+import { HullPath, modulesAlong, type Boxes } from "../sim/hull.js";
 import { HALF_PI, QUARTER_PI } from "../sim/math.js";
 import { CORVETTE } from "../scenarios/blueprints.js";
 import { hullMountGeometry } from "../sim/modules.js";
@@ -147,7 +147,7 @@ describe("the modules a shot crosses", () => {
             name: "Stacked",
             modules: [
                 { kind: "structure", x: 0, y: 0, length: 4, width: 4 },
-                { kind: "turret", x: 0, y: 0, length: 4, width: 4, barrels: 1 },
+                { kind: "tank", x: 0, y: 0, length: 4, width: 4 },
             ],
         });
         modulesAlong(stacked, -10, 0, 10, 0, path);
@@ -219,27 +219,6 @@ describe("the modules a shot crosses", () => {
     });
 });
 
-describe("a turret's dome", () => {
-    const path = new HullPath();
-    // One turret, 4 by 4, standing alone: a block in the hull layer, a dome 2 m round above it.
-    const turret = {
-        modules: [{ x: 0, y: 0, angle: 0, spec: { kind: "turret", length: 4, width: 4 }, weaponsLayer: true }],
-    } as unknown as Boxes;
-
-    it("is all of a turret a shot above the deck meets, so one past its block's corner misses", () => {
-        // Along x + y = 3.6: across the block's corner, 2.55 m from its middle.
-        modulesAlong(turret, -1, 4.6, 4.6, -1, path, BOTH_LAYERS);
-        expect(path.count).toBe(1);
-        modulesAlong(turret, -1, 4.6, 4.6, -1, path, HULL_LAYER);
-        expect(path.count).toBe(1);
-        modulesAlong(turret, -1, 4.6, 4.6, -1, path, WEAPONS_LAYER);
-        expect(path.count).toBe(0);
-        // Through the middle, the dome is met as the block is.
-        modulesAlong(turret, -10, 0, 10, 0, path, WEAPONS_LAYER);
-        expect(rows(path)).toEqual([[0, 8, 12]]);
-    });
-});
-
 describe("a hull mount", () => {
     /** A hull gun alone at the origin, facing along x. */
     const gun = (barrels: number, traverse?: number): Boxes =>
@@ -250,15 +229,15 @@ describe("a hull mount", () => {
                     y: 0,
                     angle: 0,
                     spec: { kind: "hullGun", length: 10, width: 4, barrels, body: true, ...(traverse === undefined ? {} : { traverse }) },
-                    weaponsLayer: false,
+                    tall: false,
                 },
             ],
             turrets: [{ module: 0 }],
         }) as unknown as Boxes;
     const path = new HullPath();
     /** Where a shot down x at height `y`, from well ahead of the mount, first meets it, or null. */
-    const met = (design: Boxes, y: number, hulls?: Parameters<typeof modulesAlong>[9]): number | null => {
-        modulesAlong(design, 20, y, -20, y, path, BOTH_LAYERS, -1, undefined, hulls, 0);
+    const met = (design: Boxes, y: number, hulls?: Parameters<typeof modulesAlong>[7]): number | null => {
+        modulesAlong(design, 20, y, -20, y, path, -1, hulls, 0);
         return path.count > 0 ? 20 - path.entry[0]! : null;
     };
 

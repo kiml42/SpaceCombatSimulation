@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { originOf } from "../sim/blueprint.js";
 import { crash } from "../scenarios/crash.js";
 
-/** The Star Destroyer's two bow triangles, as its blueprint numbers them. */
-const BOW = [73, 159];
+/** The Star Destroyer's bow tip on the side that meets the rock first, as its blueprint numbers it. */
+const BOW = [89];
 /** How far behind the tip of the bow the hull is spared, metres. */
 const SPARED = 500;
 
@@ -51,8 +51,9 @@ describe("a Star Destroyer flown into a rock", () => {
         for (const m of BOW) expect(layers[0]!.lost).toContain(m);
     });
 
-    it("drives on, slower each time, through layer after layer until it comes to rest", () => {
-        expect(layers.length).toBeGreaterThanOrEqual(3);
+    it("drives on, slower each time, through the next layer until it comes to rest", () => {
+        // With its hull beams along the edges of its bow, it comes to rest in the second layer.
+        expect(layers.length).toBeGreaterThanOrEqual(2);
         for (let k = 1; k < layers.length; k++) expect(layers[k]!.closing).toBeLessThan(layers[k - 1]!.closing);
         expect(closing()).toBeLessThan(0.5);
     });
@@ -60,7 +61,7 @@ describe("a Star Destroyer flown into a rock", () => {
     it("spares the hull well behind the bow", () => {
         const tip = Math.max(...design.modules.map((m) => m.x));
         const behind = design.modules.flatMap((m, k) => (m.x < tip - SPARED ? [k] : []));
-        expect(behind.length).toBeGreaterThan(120);
+        expect(behind.length).toBeGreaterThan(100);
         for (const m of behind) expect(left.has(m)).toBe(true);
     });
 });

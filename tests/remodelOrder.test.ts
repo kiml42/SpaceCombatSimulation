@@ -63,12 +63,12 @@ describe("a battle whose ships are not flown", () => {
     });
 });
 
-describe("a pad told what to build", () => {
+describe("a fighter bay told what to build", () => {
     const TINY: Blueprint = { ...DINKY, name: "Tiny" };
 
     it("builds that from then on, and refuses what it could not build", () => {
         const run = factory();
-        const slot = slotKey(run.ships.blueprint(0), run.ships.blueprint(0).builds![0]!.pad);
+        const slot = slotKey(run.ships.blueprint(0), run.ships.blueprint(0).bays![0]!.bay);
         give(run, { kind: "craft", ships: [0], slot, blueprint: GUNSHIP });
         expect(run.ships.craftsOf(0)).toBeUndefined();
         give(run, { kind: "craft", ships: [0], slot, blueprint: TINY });

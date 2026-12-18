@@ -741,8 +741,10 @@ export function parseSkirmish(value: unknown): Skirmish {
     const canEvolve = file["canEvolve"];
     if (canEvolve !== undefined && typeof canEvolve !== "boolean") fail("canEvolve must be true or false");
     const kinds = (key: string): ShipModuleKind[] | undefined => {
-        const raw = file[key];
-        if (raw === undefined) return undefined;
+        const read = file[key];
+        if (read === undefined) return undefined;
+        // A pad unlocked before pads became fighter bays unlocks a bay.
+        const raw = Array.isArray(read) ? [...new Set(read.map((kind) => (kind === "pad" ? "fighterBay" : kind)))] : read;
         if (!Array.isArray(raw) || raw.some((kind) => typeof kind !== "string" || !isTech(kind)))
             fail(`${key} must be a list of module kinds`);
         return [...(raw as ShipModuleKind[])];

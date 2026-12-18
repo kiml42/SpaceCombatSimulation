@@ -91,16 +91,12 @@
                             { "id": 15, "kind": "claw", "x": 1, "y": 0, "angle": 0, "length": 5, "width": 4 },
                             {
                                 "id": 18,
-                                "kind": "turret",
+                                "kind": "structure",
                                 "x": -21.25,
                                 "y": 5.25,
                                 "angle": 180,
                                 "length": 2.5,
-                                "width": 2.5,
-                                "barrels": 3,
-                                "barrelCalibres": 100,
-                                "fragments": 10,
-                                "main": false
+                                "width": 2.5
                             }
                         ]
                     }
@@ -427,34 +423,12 @@
                     },
                     {
                         "id": 10,
-                        "kind": "turret",
+                        "kind": "structure",
                         "x": 3.25,
                         "y": -0.85,
                         "angle": 0,
                         "length": 0.5,
-                        "width": 0.5,
-                        "barrelCalibres": 10,
-                        "traverse": 164.544,
-                        "fuse": 0.023,
-                        "fragments": 13,
-                        "burstSpeed": 622.3,
-                        "main": false,
-                        "targeting": {
-                            "proximityWeight": -1.281,
-                            "preferredMass": 1.178,
-                            "massWeight": 46.129,
-                            "facingWeight": -4.478,
-                            "sightWeight": -5.064,
-                            "coreWeight": 85.372,
-                            "engineWeight": 75.324,
-                            "gunWeight": 120.905,
-                            "armedWeight": 96.325,
-                            "focusWeight": 156.169,
-                            "fireRange": 0.997,
-                            "closingWeight": 11.717,
-                            "loyaltyWeight": 21.777,
-                            "structureWeight": 5.11
-                        }
+                        "width": 0.5
                     },
                     {
                         "id": 11,
@@ -617,35 +591,13 @@
                     { "id": 5, "use": "part1", "x": 0, "y": 0 },
                     {
                         "id": 2,
-                        "kind": "turret",
+                        "kind": "structure",
                         "x": 1.536,
                         "y": -0.5632,
                         "angle": 0,
                         "length": 1.024,
                         "width": 1.536,
-                        "reinforcement": 1.17,
-                        "barrelCalibres": 33,
-                        "traverse": 131.414,
-                        "fuse": 0.018,
-                        "fragments": 10,
-                        "burstSpeed": 1100.8,
-                        "targeting": {
-                            "preferredMass": 0.871,
-                            "massWeight": 30.01,
-                            "mobileWeight": 6.541,
-                            "focusWeight": 102.991,
-                            "coreWeight": 134.97,
-                            "engineWeight": 5.21,
-                            "gunWeight": 137.11,
-                            "structureWeight": -2.549,
-                            "fireRange": 0.704,
-                            "proximityWeight": 109.923,
-                            "closingWeight": 20.986,
-                            "armedWeight": 77.079,
-                            "facingWeight": -1.52,
-                            "sightWeight": -0.681,
-                            "loyaltyWeight": 16.615
-                        }
+                        "reinforcement": 1.17
                     },
                     {
                         "id": 3,
@@ -670,15 +622,13 @@
                     },
                     {
                         "id": 6,
-                        "kind": "pad",
+                        "kind": "structure",
                         "x": 4.386,
                         "y": -1.8432,
                         "angle": 90,
                         "length": 1.024,
                         "width": 6.724,
-                        "reinforcement": 1,
-                        "craft": "Fighter 2",
-                        "keep": 1
+                        "reinforcement": 1
                     },
                     {
                         "id": 7,
@@ -1001,28 +951,13 @@
                         "modules": [
                             {
                                 "id": 2,
-                                "kind": "turret",
+                                "kind": "structure",
                                 "x": 0,
                                 "y": 0,
                                 "angle": 90,
                                 "length": 1.5,
                                 "width": 5,
-                                "reinforcement": 2.85,
-                                "barrelCalibres": 59,
-                                "traverse": 198.68,
-                                "fragments": 3,
-                                "targeting": {
-                                    "proximityWeight": 83.645,
-                                    "preferredMass": 0.826,
-                                    "massWeight": 35.151,
-                                    "closingWeight": 9.345,
-                                    "mobileWeight": 9.008,
-                                    "sightWeight": -2.808,
-                                    "coreWeight": 90.354,
-                                    "engineWeight": 86.926,
-                                    "gunWeight": 113.701,
-                                    "fireRange": 1.149
-                                }
+                                "reinforcement": 2.85
                             }
                         ]
                     },
@@ -1061,37 +996,13 @@
                             { "id": 15, "kind": "claw", "x": 1, "y": 0, "angle": 0, "length": 5, "width": 4, "reinforcement": 1.1 },
                             {
                                 "id": 18,
-                                "kind": "turret",
+                                "kind": "structure",
                                 "x": -21.25,
                                 "y": 5.25,
                                 "angle": 180,
                                 "length": 2.5,
                                 "width": 2.5,
-                                "reinforcement": 1.07,
-                                "barrels": 3,
-                                "barrelCalibres": 56,
-                                "traverse": 162.897,
-                                "fuse": 0.016,
-                                "fragments": 10,
-                                "burstSpeed": 789.5,
-                                "main": false,
-                                "targeting": {
-                                    "proximityWeight": 222.748,
-                                    "preferredMass": 1.067,
-                                    "closingWeight": 8.984,
-                                    "mobileWeight": 11.066,
-                                    "focusWeight": 271.088,
-                                    "facingWeight": -4.363,
-                                    "coreWeight": 98.436,
-                                    "engineWeight": 25.855,
-                                    "fireRange": 1.186,
-                                    "loyaltyWeight": 26.488,
-                                    "sightWeight": 7.731,
-                                    "gunWeight": 182.021,
-                                    "structureWeight": 3.325,
-                                    "massWeight": 47.91,
-                                    "armedWeight": 78.063
-                                }
+                                "reinforcement": 1.07
                             },
                             {
                                 "id": 19,

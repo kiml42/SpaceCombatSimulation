@@ -1,6 +1,5 @@
 import type { Bodies } from "./bodies.js";
 import { asin, atan2, cos, distanceToSegment, length, max, min, PI, sin, sqrt } from "./math.js";
-import { radiusOf } from "./blueprint.js";
 import * as shipFlight from "./shipFlight.js";
 import { type Ships, NO_TARGET, type Spot } from "./ships.js";
 
@@ -17,9 +16,8 @@ import { type Ships, NO_TARGET, type Spot } from "./ships.js";
  * it goes round so that it moves with it, and replanned every `REPLAN_TICKS`.
  */
 
-/** How a route treats what it makes for: not in the way, its deck's superstructure in the way, or its whole hull. */
+/** How a route treats what it makes for: not in the way, or its whole hull in the way. */
 export const GOAL_CLEAR = 0;
-export const GOAL_DECK = 1;
 export const GOAL_SOLID = 2;
 
 /** Steps between plans: a search is too heavy for every step. */
@@ -61,9 +59,8 @@ const THEIRS: shipFlight.HitCircle = { x: 0, y: 0, vx: 0, vy: 0, r: 0 };
 /**
  * Whether ship `i`, on body `b`, should go by a corner on its way to the
  * point (`gx`, `gy`), leaving it in `out` if so. `goal` is the ship it is
- * making for, and `as` says how that is in the way: not at all, as a target;
- * by what stands up from its deck, at no clearance beyond touching, as for a
- * fighter landing on it; or by its whole hull, as for a ship docking with it.
+ * making for, and `as` says how that is in the way: not at all, as a target,
+ * or by its whole hull, as for a ship docking with it.
  * Replans every `REPLAN_TICKS`, or sooner once it reaches its corner.
  */
 export function route(
@@ -113,7 +110,7 @@ function plan(ships: Ships, bodies: Bodies, i: number, b: number, gx: number, gy
     const sx = bodies.x[b]!;
     const sy = bodies.y[b]!;
     gather(ships, bodies, i, b, sx, sy, gx, gy, goal, as);
-    // The ship or its goal inside an obstacle's clearance, as one close by a rock or a pad moored on it
+    // The ship or its goal inside an obstacle's clearance, as one close by a rock or a carrier moored on it
     // is, would have every way blocked and be sent round it wide: that obstacle reaches only to just
     // short of the nearer, and no nearer its hull than touching unless that one is nearer still.
     for (let k = 0; k < obstacles; k++) {
@@ -317,9 +314,8 @@ function gather(
         const ob = bodies.indexOf(ships.bodyIds[t]!);
         if (ob < 0 || ob === b || bodies.ghost[ob] === 1 || !ships.meets(b, ob)) continue;
         if (t === goal) {
-            if (as === GOAL_DECK) addDeck(ships, bodies, t, ob, mine);
             if (as === GOAL_SOLID) {
-                shipFlight.hitCircle(ships, bodies, t, ob, i, THEIRS);
+                shipFlight.hitCircle(ships, bodies, t, ob, THEIRS);
                 add(THEIRS.x, THEIRS.y, THEIRS.r + mine, t, ob);
             }
             continue;
@@ -327,24 +323,12 @@ function gather(
         if (ob === goalBody) continue;
         const big = ships.rockFlag[t] === 1 || ships.designs[t]!.radius >= BIG_HULL * mine;
         if (!big) continue;
-        shipFlight.hitCircle(ships, bodies, t, ob, i, THEIRS);
+        shipFlight.hitCircle(ships, bodies, t, ob, THEIRS);
         if (!(THEIRS.r > 0)) continue;
         const r = THEIRS.r + mine + clearance;
         // Only what could stand between: within its clearance of the way, or of a detour round it.
         if (distanceToSegment(THEIRS.x, THEIRS.y, sx, sy, gx, gy) > r + reach / 2) continue;
         add(THEIRS.x, THEIRS.y, r, t, ob, THEIRS.r + mine);
-    }
-}
-
-/** What stands up from ship `t`'s deck, on body `ob`, one module at a time, at touching a hull of radius `mine`. */
-function addDeck(ships: Ships, bodies: Bodies, t: number, ob: number, mine: number): void {
-    const design = ships.designs[t]!;
-    const c = cos(bodies.angle[ob]!);
-    const s = sin(bodies.angle[ob]!);
-    for (let m = 0; m < design.modules.length && obstacles < MAX_OBSTACLES; m++) {
-        const module = design.modules[m]!;
-        if (!module.weaponsLayer || ships.damage.spent(ob, m)) continue;
-        add(bodies.x[ob]! + module.x * c - module.y * s, bodies.y[ob]! + module.x * s + module.y * c, radiusOf(module) + mine, t, ob);
     }
 }
 

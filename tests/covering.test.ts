@@ -48,8 +48,8 @@ describe("what a ship is escorting", () => {
     });
 });
 
-/** Beam Carrier's fighters escort, and go home to their pads to recharge. */
-describe("a ship on its way to a pad", () => {
+/** Beam Carrier's fighters escort, and go home to their bays to recharge. */
+describe("a ship on its way to a bay", () => {
     it("escorts nothing, and its view and its flight agree on that", { timeout: 60_000 }, () => {
         const run = beamCarrier();
         const { ships } = run;

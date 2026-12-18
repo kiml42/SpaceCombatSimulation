@@ -1,13 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-    compileBlueprint,
-    expandFleet,
-    isWeaponMount,
-    serialiseBlueprint,
-    serialiseFleet,
-    type Blueprint,
-    type ShipDesign,
-} from "../sim/index.js";
+import { compileBlueprint, expandFleet, isWeaponMount, serialiseBlueprint, serialiseFleet, type ShipDesign } from "../sim/index.js";
 import { fittingsOf, generationSize, type GenerationRecord, type IndividualRecord } from "../evolution/run.js";
 import { BEAM_CARRIER, CORVETTE, DINKY } from "../scenarios/blueprints.js";
 import { LINE_OF_BATTLE } from "../scenarios/fleets.js";
@@ -16,12 +8,10 @@ import { LINE_OF_BATTLE } from "../scenarios/fleets.js";
 
 function counted(name: keyof typeof LINE_OF_BATTLE.designs | string, blueprint = LINE_OF_BATTLE.designs[name]!): [number, number] {
     const tally = (design: ShipDesign): [number, number] =>
-        [...(design.aboard ?? []), ...(design.bays ?? []).flatMap((bay) => Array.from({ length: bay.docked }, () => bay))].reduce<
-            [number, number]
-        >(
-            ([w, e], fighter) => {
-                const [fw, fe] = tally(fighter.design);
-                return [w + fw, e + fe];
+        (design.bays ?? []).reduce<[number, number]>(
+            ([w, e], bay) => {
+                const [fw, fe] = tally(bay.design);
+                return [w + bay.docked * fw, e + bay.docked * fe];
             },
             [
                 design.modules.filter((m) => isWeaponMount(m.spec.kind)).length,
@@ -44,25 +34,11 @@ describe("what an individual fields", () => {
 
     it("counts the fighters a carrier sets out with", () => {
         const carrier = compileBlueprint(BEAM_CARRIER);
-        expect(carrier.aboard?.length ?? 0).toBeGreaterThan(0);
+        expect(carrier.bays?.some((bay) => bay.docked > 0)).toBe(true);
         const own = carrier.modules.filter((m) => isWeaponMount(m.spec.kind)).length;
         const fittings = fittingsOf(ship(1, BEAM_CARRIER));
         expect(fittings.weapons).toBeGreaterThan(own);
         expect(fittings.weapons).toBe(counted("", BEAM_CARRIER)[0]);
-    });
-
-    it("counts the fighters a carrier sets out with stowed in its bays", () => {
-        const bays: Blueprint = {
-            name: "Bay Carrier",
-            modules: [
-                { kind: "core", x: 0, y: 0, length: 6, width: 6 },
-                { kind: "fighterBay", x: 10, y: 0, angle: 0, length: 14, width: 6, craft: DINKY.name, docked: 3 },
-            ],
-            hangar: { [DINKY.name]: DINKY },
-        };
-        const dinky = counted("", DINKY);
-        expect(fittingsOf(ship(1, bays))).toEqual({ ships: 1, weapons: 3 * dinky[0], engines: 3 * dinky[1] });
-        expect(fittingsOf(ship(1, bays)).weapons).toBe(counted("", bays)[0]);
     });
 
     it("counts a design that will not compile as nothing, rather than failing", () => {

@@ -59,12 +59,12 @@ describe("a bill", () => {
         expect(billOf(design).build).toBeCloseTo(work / ROBOT_REPAIR_RATE, 6);
     });
 
-    it("includes the metal and fuel of the fighters a carrier sets out with, but not their build, which is their pads'", () => {
+    it("includes the fighters a carrier sets out with, their build and all, which nothing does before the battle", () => {
         const blueprint: Blueprint = {
             name: "Carrier",
             modules: [
                 { kind: "core", x: 0, y: 0, length: 6, width: 6 },
-                { kind: "pad", x: 13, y: 0, length: 20, width: 20, craft: "Dinky", docked: true },
+                { kind: "fighterBay", x: 13, y: 0, angle: 0, length: 20, width: 20, craft: "Dinky", docked: 1 },
             ],
             hangar: { Dinky: DINKY },
         };
@@ -78,6 +78,6 @@ describe("a bill", () => {
         const laden = billOf(compileBlueprint(blueprint));
         expect(laden.metal).toBeCloseTo(bare.metal + dinky.metal, 6);
         expect(laden.fuel).toBeCloseTo(bare.fuel + dinky.fuel, 6);
-        expect(laden.build).toBeCloseTo(bare.build, 6);
+        expect(laden.build).toBeCloseTo(bare.build + dinky.build, 6);
     });
 });

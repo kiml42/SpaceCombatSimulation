@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Bodies } from "../sim/bodies.js";
 import { Collisions, Contacts, OUTLET_A, RESTITUTION, ROCK_DAMPING, Stab, findContacts, resolveContacts } from "../sim/collision.js";
 import { bodySpec, compileBlueprint, hullMountGeometry, rockModule, type ShipDesign } from "../sim/index.js";
-import { OWN_LAYERS, WEAPONS_LAYER, type HullDesigns } from "../sim/hull.js";
+import type { HullDesigns } from "../sim/hull.js";
 import { CORVETTE, DINKY, RAIL_CORVETTE, SALVAGER } from "../scenarios/blueprints.js";
 import { ram } from "../scenarios/ram.js";
 
@@ -417,39 +417,6 @@ describe("a battle of nothing but collisions", () => {
     });
 });
 
-describe("a turret's dome", () => {
-    /** One module alone, its body's whole design, standing at the body's origin. */
-    const lone = (kind: string, length: number, width: number): ShipDesign =>
-        ({
-            modules: [{ x: 0, y: 0, angle: 0, spec: { kind, length, width }, weaponsLayer: kind === "turret" }],
-            radius: Math.hypot(length, width) / 2,
-        }) as unknown as ShipDesign;
-    const turret = lone("turret", 4, 4);
-    const plate = lone("structure", 1, 1);
-    /** The turret at the origin, and a plate at `x`, `y`, flying above the deck if `aloft`. */
-    const meet = (x: number, y: number, aloft: boolean): Contacts => {
-        const w = world({ design: turret, x: 0, y: 0 }, { design: plate, x, y });
-        findContacts(w.bodies, { ...w.hulls, layersOf: (body) => (body === 1 && aloft ? WEAPONS_LAYER : OWN_LAYERS) }, w.contacts);
-        return w.contacts;
-    };
-
-    it("is a circle above the deck, so what flies past its block's corner misses it", () => {
-        // Over the corner: the block reaches it, the dome 2 m round does not.
-        expect(meet(2.2, 2.2, false).count).toBe(1);
-        expect(meet(2.2, 2.2, true).count).toBe(0);
-    });
-
-    it("meets what reaches into its circle, pushing it straight out from the middle", () => {
-        const contacts = meet(2.3, 0, true);
-        expect(contacts.count).toBe(1);
-        expect(contacts.depth[0]).toBeCloseTo(0.2, 9);
-        expect(contacts.nx[0]).toBeCloseTo(1, 9);
-        expect(contacts.ny[0]).toBeCloseTo(0, 9);
-        // On the plate's near face, where the dome meets it.
-        expect(contacts.x[0]).toBeCloseTo(1.8, 9);
-    });
-});
-
 describe("a hull mount's barrels and lenses", () => {
     /** A hull weapon alone at the body's origin, facing along x, with one mount on it. */
     const mount = (kind: "hullGun" | "hullBeam", barrels: number, traverse?: number): ShipDesign =>
@@ -460,14 +427,14 @@ describe("a hull mount's barrels and lenses", () => {
                     y: 0,
                     angle: 0,
                     spec: { kind, length: 10, width: 4, barrels, body: true, ...(traverse === undefined ? {} : { traverse }) },
-                    weaponsLayer: false,
+                    tall: false,
                 },
             ],
             turrets: [{ module: 0 }],
             radius: 6,
         }) as unknown as ShipDesign;
     const plate = {
-        modules: [{ x: 0, y: 0, angle: 0, spec: { kind: "structure", length: 0.1, width: 0.1 }, weaponsLayer: false }],
+        modules: [{ x: 0, y: 0, angle: 0, spec: { kind: "structure", length: 0.1, width: 0.1 }, tall: false }],
         turrets: [],
         radius: 0.1,
     } as unknown as ShipDesign;
@@ -564,7 +531,7 @@ describe("a hull mount's barrels and lenses", () => {
 describe("a hull deep in rock", () => {
     /** A rail 6 m long and 1 m across, pointing along x. */
     const rail = {
-        modules: [{ x: 0, y: 0, angle: 0, spec: { kind: "structure", length: 6, width: 1 }, weaponsLayer: false }],
+        modules: [{ x: 0, y: 0, angle: 0, spec: { kind: "structure", length: 6, width: 1 }, tall: false }],
         radius: Math.hypot(6, 1) / 2,
         mass: 1000,
         inertia: 1000,

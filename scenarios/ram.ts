@@ -26,7 +26,7 @@ export function ram(seed = 20260905): Battle {
     return makeBattle({ seed, pilots: false, projectiles: 64, beams: 64 }, (ships, world) => {
         const corvette = compileBlueprint(CORVETTE);
         const gunship = compileBlueprint(GUNSHIP);
-        // Unflagged, as a fighter with no pilot to commit it flies over a hull.
+        // Unflagged: a plain hull meeting a hull.
         const dinky = compileBlueprint({ ...DINKY, fighter: false });
 
         // The anvil: adrift, facing along +x, hit by everything else.

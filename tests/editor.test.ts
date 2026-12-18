@@ -216,7 +216,7 @@ describe("toPlacementFrame", () => {
 describe("adding and removing", () => {
     it("appends, because module order is part of the ship", () => {
         const bp = ship({ modules: [hull] });
-        const spec: ModuleSpec = { kind: "turret", x: 8, y: 0, length: 3, width: 3 };
+        const spec: ModuleSpec = { kind: "hullGun", x: 8, y: 0, length: 3, width: 3 };
         const added = addModule(bp, spec);
         expect(added.blueprint.modules).toHaveLength(2);
         expect(added.blueprint.modules[1]).toEqual(spec);
@@ -262,7 +262,7 @@ describe("snapping and picking", () => {
     });
 
     it("picks the module under a point", () => {
-        const modules: ModuleSpec[] = [hull, { kind: "turret", x: 8, y: 0, length: 4, width: 4 }];
+        const modules: ModuleSpec[] = [hull, { kind: "hullGun", x: 8, y: 0, length: 4, width: 4 }];
         expect(moduleAt(modules, 0, 0)).toBe(0);
         expect(moduleAt(modules, 8, 1)).toBe(1);
         expect(moduleAt(modules, 40, 0)).toBe(-1);
@@ -275,7 +275,7 @@ describe("snapping and picking", () => {
     });
 
     it("picks the topmost when a layout being worked on has modules overlapping", () => {
-        const modules: ModuleSpec[] = [hull, { kind: "turret", x: 0, y: 0, length: 4, width: 4 }];
+        const modules: ModuleSpec[] = [hull, { kind: "hullGun", x: 0, y: 0, length: 4, width: 4 }];
         expect(moduleAt(modules, 0, 0)).toBe(1);
     });
 });
@@ -385,7 +385,7 @@ describe("EditorDocument", () => {
     });
 
     it("lets a selection go when the layout stops drawing it", () => {
-        const doc = new EditorDocument(ship({ modules: [hull, { kind: "turret", x: 8, y: 0, length: 3, width: 3 }] }));
+        const doc = new EditorDocument(ship({ modules: [hull, { kind: "hullGun", x: 8, y: 0, length: 3, width: 3 }] }));
         doc.selectModule(1);
         expect(doc.selection).not.toBeNull();
         doc.apply(removePlacement(doc.blueprint, doc.selection!)!);
@@ -394,12 +394,12 @@ describe("EditorDocument", () => {
     });
 
     it("restores a selection when the deletion is undone", () => {
-        const doc = new EditorDocument(ship({ modules: [hull, { kind: "turret", x: 8, y: 0, length: 3, width: 3 }] }));
+        const doc = new EditorDocument(ship({ modules: [hull, { kind: "hullGun", x: 8, y: 0, length: 3, width: 3 }] }));
         doc.selectModule(1);
         doc.apply(removePlacement(doc.blueprint, doc.selection!)!);
         doc.undo();
         doc.selectModule(1);
-        expect(doc.selectedPlacement).toMatchObject({ kind: "turret" });
+        expect(doc.selectedPlacement).toMatchObject({ kind: "hullGun" });
     });
 
     it("does not carry a history from one ship to the next", () => {
@@ -542,7 +542,7 @@ describe("the tip of what sticks out of a block", () => {
     it("is offered on an engine and a hull gun, and nothing else", () => {
         expect(handlesFor(engine, 30).some((h) => h.kind === "tip")).toBe(true);
         expect(handlesFor(gun, 30).some((h) => h.kind === "tip")).toBe(true);
-        expect(handlesFor({ ...gun, kind: "turret" }, 10).some((h) => h.kind === "tip")).toBe(false);
+        expect(handlesFor({ ...gun, kind: "tank" }, 10).some((h) => h.kind === "tip")).toBe(false);
     });
 
     it("sets a bell in exit widths from the block to the pointer, on the grid", () => {
@@ -840,13 +840,13 @@ describe("sizing a drawn module through the frame it was written in", () => {
 });
 
 describe("pushing through the corvette’s bow", () => {
-    it("keeps the turret against the engine that pushes it, step after step", () => {
+    it("keeps the gun against the engine that pushes it, step after step", () => {
         // The bow structure's front face drawn back two metres, so the gun is
         // pulled in between the two retro engines with a metre clear of each.
         const bow = expandWithOrigins(CORVETTE).origins[0]!;
         const drawnBack = resizePlacement(CORVETTE, bow, 2.5, 6, -1, 0, true)!;
-        const turret = (bp: Blueprint) => placementAt(bp, [{ index: 2, copy: 0 }]) as ModuleSpec;
-        expect(turret(drawnBack).x).toBe(6);
+        const gun = (bp: Blueprint) => placementAt(bp, [{ index: 2, copy: 0 }]) as ModuleSpec;
+        expect(gun(drawnBack).x).toBe(6);
 
         // Then its +y side pulled in, as a drag does: each step applied afresh to
         // the layout the drag started from. Each retro sits 2.5 m inboard of its
@@ -856,13 +856,13 @@ describe("pushing through the corvette’s bow", () => {
             const upper = next.modules[4] as AssemblyInstance;
             const lower = next.modules[5] as AssemblyInstance;
             const retroBottom = upper.y - 2.5 - 1.5;
-            const turretTop = turret(next).y + 2;
-            const turretBottom = turret(next).y - 2;
-            // The retro closes on the turret, then pushes it without a gap opening.
-            expect(retroBottom - turretTop).toBeCloseTo(Math.max(0, 1 - by), 9);
+            const gunTop = gun(next).y + 2;
+            const gunBottom = gun(next).y - 2;
+            // The retro closes on the gun, then pushes it without a gap opening.
+            expect(retroBottom - gunTop).toBeCloseTo(Math.max(0, 1 - by), 9);
             // The far side is carried the whole way by the main engine its wing
-            // abuts, so once the turret moves it keeps pace and never catches up.
-            expect(turretBottom - (lower.y + 2.5 + 1.5)).toBeCloseTo(1 + Math.min(1, by), 9);
+            // abuts, so once the gun moves it keeps pace and never catches up.
+            expect(gunBottom - (lower.y + 2.5 + 1.5)).toBeCloseTo(1 + Math.min(1, by), 9);
         }
     });
 });
@@ -1330,7 +1330,7 @@ describe("the handling warnings", () => {
         // A gun out of reach of the core: one warning, of one module.
         const core = { kind: "core", x: 0, y: 0, length: 2, width: 2 } as const;
         const spine = { kind: "structure", x: -16, y: 0, length: 30, width: 2 } as const;
-        const gun = (y: number) => ({ kind: "turret", x: -30, y, length: 2, width: 2 }) as const;
+        const gun = (y: number) => ({ kind: "hullGun", x: -30, y, angle: Math.sign(y) * math.HALF_PI, length: 2, width: 2 }) as const;
         const one = ship({ modules: [core, spine, gun(2)] });
         const unreached = (w: DesignWarning): boolean => Object.keys(w.measures).some((kind) => kind.startsWith("outOfReach:"));
         const reach = flagged(one).filter(unreached);
@@ -1375,7 +1375,7 @@ function fakeStore(): KeyValueStore {
 }
 
 describe("a file with keys the game does not read", () => {
-    // A typo in a hand-edited ship: a turret's `barrel` for `barrels`, and a
+    // A typo in a hand-edited ship: a gun's `barrel` for `barrels`, and a
     // key at the top that nothing knows.
     const raw = (): Record<string, unknown> => {
         const file = serialiseBlueprint(CORVETTE) as Record<string, unknown>;
@@ -1613,7 +1613,7 @@ describe("naming a duplicate", () => {
 
 describe("duplicating a module", () => {
     it("makes it a shared part and places a second copy", () => {
-        const bp = ship({ modules: [hull, { kind: "turret", x: 12, y: 0, length: 4, width: 4 }] });
+        const bp = ship({ modules: [hull, { kind: "hullGun", x: 12, y: 0, length: 4, width: 4 }] });
         const before = expandWithOrigins(bp);
         const result = duplicatePlacement(bp, before.origins[1]!)!;
         const after = expandWithOrigins(result.blueprint);
@@ -1623,12 +1623,12 @@ describe("duplicating a module", () => {
         // and what they were, so only the copy is new.
         expect(after.modules[0]).toEqual(before.modules[0]);
         expect(after.modules[1]).toEqual(before.modules[1]);
-        // And the two turrets are now the same part.
+        // And the two guns are now the same part.
         expect(samePlacement(after.origins[1]!.path, after.origins[2]!.path)).toBe(true);
     });
 
     it("puts the copy somewhere it can be seen and grabbed", () => {
-        const bp = ship({ modules: [hull, { kind: "turret", x: 12, y: 0, length: 4, width: 4 }] });
+        const bp = ship({ modules: [hull, { kind: "hullGun", x: 12, y: 0, length: 4, width: 4 }] });
         const result = duplicatePlacement(bp, expandWithOrigins(bp).origins[1]!)!;
         const copies = expandWithOrigins(result.blueprint).modules.slice(1);
         expect(copies[0]).toMatchObject({ x: 12, y: 0 });
@@ -1636,25 +1636,25 @@ describe("duplicating a module", () => {
     });
 
     it("changes both copies when the shared module is edited", () => {
-        const bp = ship({ modules: [hull, { kind: "turret", x: 12, y: 0, length: 4, width: 4 }] });
+        const bp = ship({ modules: [hull, { kind: "hullGun", x: 12, y: 0, length: 4, width: 4 }] });
         const doc = new EditorDocument(duplicatePlacement(bp, expandWithOrigins(bp).origins[1]!)!.blueprint);
         doc.selectModule(1);
         doc.apply(updatePlacement(doc.blueprint, doc.selection!, (p) => ({ ...p, length: 6 }))!);
-        const turrets = doc.view.modules.filter((m) => m.kind === "turret");
+        const turrets = doc.view.modules.filter((m) => m.kind === "hullGun");
         expect(turrets).toHaveLength(2);
         expect(turrets.every((m) => m.length === 6)).toBe(true);
     });
 
     it("places one more copy rather than nesting when pressed again", () => {
-        const bp = ship({ modules: [hull, { kind: "turret", x: 12, y: 0, length: 4, width: 4 }] });
+        const bp = ship({ modules: [hull, { kind: "hullGun", x: 12, y: 0, length: 4, width: 4 }] });
         let current = duplicatePlacement(bp, expandWithOrigins(bp).origins[1]!)!.blueprint;
         for (let i = 0; i < 2; i++) {
             const origins = expandWithOrigins(current).origins;
             current = duplicatePlacement(current, origins[origins.length - 1]!)!.blueprint;
         }
-        // Three presses, three extra turrets — not the eight that wrapping an
+        // Three presses, three extra guns — not the eight that wrapping an
         // assembly inside a copy of itself would have produced.
-        expect(expandWithOrigins(current).modules.filter((m) => m.kind === "turret")).toHaveLength(4);
+        expect(expandWithOrigins(current).modules.filter((m) => m.kind === "hullGun")).toHaveLength(4);
         expect(Object.keys(current.assemblies ?? {})).toHaveLength(1);
     });
 });
@@ -1821,13 +1821,13 @@ describe("a module shrunk past measuring", () => {
     const layout: ModuleSpec[] = [
         { kind: "core", x: 0, y: 0, length: 2, width: 2 },
         { ...sliver, x: 5 },
-        { kind: "turret", x: 0, y: 3, length: 2, width: 2 },
+        { kind: "hullGun", x: 0, y: 2, angle: Math.PI / 2, length: 2, width: 2, traverse: Math.PI / 2 },
         { kind: "engine", angle: Math.PI, x: -2, y: 0, length: 2, width: 2 },
     ];
 
     it("has a readout with nothing in it, and does not spoil the others'", () => {
         expect(moduleReadout(layout[1]!, layout, 1)).toEqual({ rows: [], gun: null });
-        // Each measured among its neighbours: a turret's arc, an engine's exhaust.
+        // Each measured among its neighbours: a gun's arc, an engine's exhaust.
         expect(moduleReadout(layout[2]!, layout, 2).gun).not.toBeNull();
         expect(moduleReadout(layout[3]!, layout, 3).rows.length).toBeGreaterThan(0);
     });
@@ -1844,7 +1844,7 @@ describe("a module shrunk past measuring", () => {
 
 describe("moduleReadout", () => {
     it("reports the module rather than the ship", () => {
-        const spec: ModuleSpec = { kind: "turret", x: 0, y: 0, length: 6, width: 4, barrels: 2 };
+        const spec: ModuleSpec = { kind: "hullGun", x: 0, y: 0, length: 6, width: 4, barrels: 2 };
         const readout = moduleReadout(spec);
         const stats = moduleStats(spec);
         const mass = readout.rows.find((row) => row.name === "Mass")!.value;
@@ -1878,19 +1878,19 @@ describe("moduleReadout", () => {
 
 describe("deleting a copy", () => {
     it("takes one copy of a shared part, not the part itself", () => {
-        const bp = ship({ modules: [hull, { kind: "turret", x: 12, y: 0, length: 4, width: 4 }] });
+        const bp = ship({ modules: [hull, { kind: "hullGun", x: 12, y: 0, length: 4, width: 4 }] });
         const shared = duplicatePlacement(bp, expandWithOrigins(bp).origins[1]!)!.blueprint;
         expect(expandWithOrigins(shared).modules).toHaveLength(3);
 
         const origins = expandWithOrigins(shared).origins;
         const left = removeCopy(shared, origins[2]!)!;
-        // One turret goes, one stays — where deleting the shared module would have
+        // One gun goes, one stays — where deleting the shared module would have
         // taken both.
-        expect(expandWithOrigins(left).modules.filter((m) => m.kind === "turret")).toHaveLength(1);
+        expect(expandWithOrigins(left).modules.filter((m) => m.kind === "hullGun")).toHaveLength(1);
     });
 
     it("takes the assembly with the last copy", () => {
-        const bp = ship({ modules: [hull, { kind: "turret", x: 12, y: 0, length: 4, width: 4 }] });
+        const bp = ship({ modules: [hull, { kind: "hullGun", x: 12, y: 0, length: 4, width: 4 }] });
         let current = duplicatePlacement(bp, expandWithOrigins(bp).origins[1]!)!.blueprint;
         expect(Object.keys(current.assemblies ?? {})).toHaveLength(1);
         for (let i = 0; i < 2; i++) {
@@ -1921,25 +1921,23 @@ describe("deleting a copy", () => {
     });
 });
 
-describe("a turret’s arc on the module panel", () => {
+describe("a gun’s arc on the module panel", () => {
     it("is read off what is around it", () => {
         const modules: ModuleSpec[] = [
             { kind: "structure", x: 0, y: 0, length: 20, width: 6 },
-            { kind: "turret", x: 12, y: 0, length: 4, width: 4 },
+            { kind: "hullGun", x: 12, y: 0, length: 4, width: 4, traverse: Math.PI },
         ];
         const open = moduleReadout(modules[1]!, modules, 1).gun!;
-        // The same mount walled in on one beam must lose sweep that way — by
-        // thick structure, since a turret trains over what is not.
-        const wall: ModuleSpec = { kind: "structure", x: 12, y: 6, length: 8, width: 6 };
-        const walled: ModuleSpec[] = [...modules, { ...wall, thick: true }];
-        const low = moduleReadout(modules[1]!, [...modules, wall], 1).gun!;
+        // The same mount walled in on one beam loses sweep that way: a hull gun's
+        // barrel is fouled by anything in the hull beside it.
+        const walled: ModuleSpec[] = [...modules, { kind: "structure", x: 12, y: 6, length: 8, width: 6 }];
         const blocked = moduleReadout(walled[1]!, walled, 1).gun!;
         expect(open.arcLeft).toBeGreaterThan(blocked.arcLeft);
-        expect(low.arcLeft).toBe(open.arcLeft);
+        expect(blocked.arcRight).toBe(open.arcRight);
     });
 
     it("is absent without the layout around it", () => {
-        const spec: ModuleSpec = { kind: "turret", x: 0, y: 0, length: 4, width: 4 };
+        const spec: ModuleSpec = { kind: "hullGun", x: 0, y: 0, length: 4, width: 4 };
         expect(moduleReadout(spec).gun!.arcLeft).toBe(0);
     });
 });
@@ -1955,7 +1953,7 @@ describe("a gun\u2019s trigger range in the editor", () => {
     });
 
     it("is not given without the ship to size its enemy from", () => {
-        const spec: ModuleSpec = { kind: "turret", x: 0, y: 0, length: 4, width: 4 };
+        const spec: ModuleSpec = { kind: "hullGun", x: 0, y: 0, length: 4, width: 4 };
         expect(moduleReadout(spec).gun!.triggerRange).toBeNull();
     });
 });
@@ -1973,7 +1971,7 @@ describe("the band a ship closes to, in the editor", () => {
 
     it("gives a gun’s trigger range at the distance its doctrine fires out to", () => {
         const doc = new EditorDocument(GUNSHIP);
-        const index = doc.view.modules.findIndex((m) => m.kind === "turret" || m.kind === "hullGun");
+        const index = doc.view.modules.findIndex((m) => m.kind === "hullGun");
         const spec = doc.view.modules[index]!;
         const radius = doc.view.design!.radius;
         // Both set here, since the gunship's bow gun already sets its own.
@@ -2015,7 +2013,7 @@ describe("Demonstration", () => {
             ship({
                 modules: [
                     { kind: "structure", x: 0, y: 0, length: 20, width: 6 },
-                    { kind: "turret", x: 11, y: 0, length: 0.8, width: 0.8, barrels: 2 },
+                    { kind: "hullGun", x: 10.4, y: 0, length: 0.8, width: 0.5, barrels: 2, traverse: Math.PI },
                     { kind: "engine", x: -12, y: 0, angle: Math.PI, length: 2, width: 6 },
                 ],
             }),
@@ -2152,7 +2150,7 @@ describe("Demonstration", () => {
             ship({
                 modules: [
                     { kind: "structure", x: 0, y: 0, length: 20, width: 6 },
-                    { kind: "beamTurret", x: 11, y: 0, length: 4, width: 3 },
+                    { kind: "hullBeam", x: 12, y: 0, length: 4, width: 3, traverse: Math.PI },
                     { kind: "engine", x: -12, y: 0, angle: Math.PI, length: 2, width: 6 },
                 ],
             }),
@@ -2294,7 +2292,7 @@ describe("assembling modules into an assembly", () => {
             modules: [
                 hull,
                 { kind: "structure", x: 0, y: 6, length: 4, width: 6 },
-                { kind: "turret", x: 4, y: 9, length: 4, width: 3, barrels: 1 },
+                { kind: "hullGun", x: 4, y: 9, length: 4, width: 3, barrels: 1 },
                 { kind: "engine", x: -5.5, y: 9, angle: Math.PI, length: 3, width: 3 },
             ],
         });
@@ -2352,7 +2350,7 @@ describe("assembling modules into an assembly", () => {
         const doc = new EditorDocument(wing());
         const assembled = createAssembly(doc.blueprint, pick(doc, 3, 2, 1))!;
         const definition = Object.values(assembled.blueprint.assemblies!)[0]!;
-        expect(definition.modules.map((m) => (m as ModuleSpec).kind)).toEqual(["structure", "turret", "engine"]);
+        expect(definition.modules.map((m) => (m as ModuleSpec).kind)).toEqual(["structure", "hullGun", "engine"]);
         // The engine was picked first, so it is the origin even though it is
         // written last.
         expect(definition.modules[2]).toMatchObject({ x: 0, y: 0 });
@@ -2387,7 +2385,7 @@ describe("mirroring an assembly", () => {
             modules: [
                 hull,
                 { kind: "structure", x: 0, y: 6, length: 4, width: 6 },
-                { kind: "turret", x: 4, y: 9, length: 4, width: 3, barrels: 1 },
+                { kind: "hullGun", x: 4, y: 9, length: 4, width: 3, barrels: 1 },
             ],
         });
 
@@ -2416,8 +2414,8 @@ describe("mirroring an assembly", () => {
         const assembled = createAssembly(doc.blueprint, doc.selections)!;
 
         const mirrored = setMirror(assembled.blueprint, assembled.path, true)!;
-        const turret = expandBlueprint(mirrored).find((m) => m.kind === "turret")!;
-        const wasAt = expandBlueprint(assembled.blueprint).find((m) => m.kind === "turret")!;
+        const turret = expandBlueprint(mirrored).find((m) => m.kind === "hullGun")!;
+        const wasAt = expandBlueprint(assembled.blueprint).find((m) => m.kind === "hullGun")!;
         // Reflected across the instance's own x-axis: the turret was 3 m outboard
         // of the wing root, and is now 3 m the other way.
         expect(turret.x).toBeCloseTo(wasAt.x, 9);
@@ -2486,7 +2484,7 @@ describe("mirroring an assembly", () => {
         // One definition serving both sides is the property that makes them unable
         // to disagree: there is nowhere for a difference to be written.
         expect(Object.keys(ship2.assemblies!)).toHaveLength(1);
-        const turrets = expandBlueprint(ship2).filter((m) => m.kind === "turret");
+        const turrets = expandBlueprint(ship2).filter((m) => m.kind === "hullGun");
         expect(turrets).toHaveLength(2);
         expect(turrets[0]!.x).toBeCloseTo(turrets[1]!.x, 9);
         expect(turrets[0]!.y).not.toBeCloseTo(turrets[1]!.y, 3);
@@ -2590,7 +2588,7 @@ describe("clicking an assembled module", () => {
                 modules: [
                     hull,
                     { kind: "structure", x: 0, y: 6, length: 4, width: 6 },
-                    { kind: "turret", x: 4, y: 9, length: 4, width: 3, barrels: 1 },
+                    { kind: "hullGun", x: 4, y: 9, length: 4, width: 3, barrels: 1 },
                 ],
             }),
         );
@@ -2740,7 +2738,7 @@ describe("adding modules to an assembly", () => {
                 modules: [
                     hull,
                     { kind: "structure", x: 0, y: 6, length: 4, width: 6 },
-                    { kind: "turret", x: 4, y: 9, length: 4, width: 3, barrels: 1 },
+                    { kind: "hullGun", x: 4, y: 9, length: 4, width: 3, barrels: 1 },
                     // The spare, written alongside and added later.
                     { kind: "engine", x: -7.5, y: 6, angle: Math.PI, length: 3, width: 3 },
                 ],
@@ -3022,12 +3020,12 @@ describe("adding a module to an assembly", () => {
                 { use: "pod", x: -3, y: 0, angle: Math.PI, mirror: true },
             ],
         };
-        const spec: ModuleSpec = { kind: "turret", x: 0, y: 0, angle: 0, length: 1, width: 1 };
+        const spec: ModuleSpec = { kind: "tank", x: 0, y: 0, angle: 0, length: 1, width: 1 };
         const added = addModuleTo(bp, [{ index: 1, copy: 0 }], spec)!;
         expect(placementAt(added.blueprint, added.path)).toEqual(spec);
         expect(added.blueprint.assemblies!["pod"]!.modules).toHaveLength(2);
-        const turrets = expandBlueprint(added.blueprint).filter((m) => m.kind === "turret");
-        expect(turrets.map((m) => [m.x, m.y])).toEqual([
+        const tanks = expandBlueprint(added.blueprint).filter((m) => m.kind === "tank");
+        expect(tanks.map((m) => [m.x, m.y])).toEqual([
             [3, 0],
             [-3, 0],
         ]);
@@ -3119,9 +3117,9 @@ describe("naming an assembly", () => {
                 modules: [
                     hull,
                     { kind: "structure", x: 0, y: 6, length: 4, width: 6 },
-                    { kind: "turret", x: 4, y: 9, length: 4, width: 3, barrels: 1 },
+                    { kind: "hullGun", x: 4, y: 9, length: 4, width: 3, barrels: 1 },
                     { kind: "structure", x: 0, y: -6, length: 4, width: 6 },
-                    { kind: "turret", x: 4, y: -9, length: 4, width: 3, barrels: 1 },
+                    { kind: "hullGun", x: 4, y: -9, length: 4, width: 3, barrels: 1 },
                 ],
             }),
         );
@@ -3193,7 +3191,7 @@ describe("what an assembly weighs", () => {
     it("sums the same masses the ship totals are summed from", () => {
         const parts: ModuleSpec[] = [
             { kind: "structure", x: 0, y: 6, length: 4, width: 6 },
-            { kind: "turret", x: 4, y: 9, length: 4, width: 3, barrels: 1 },
+            { kind: "hullGun", x: 4, y: 9, length: 4, width: 3, barrels: 1 },
         ];
         const each = parts.map((spec) => moduleStats(spec).mass);
         expect(assemblyMass(parts, [0, 1])).toBeCloseTo(each[0]! + each[1]!, 9);
@@ -3204,7 +3202,7 @@ describe("what an assembly weighs", () => {
 describe("a module being added", () => {
     const tank: ModuleSpec = { kind: "tank", x: 0, y: 0, length: 6, width: 4 };
     const core = (size: number): ModuleSpec => ({ kind: "core", x: 0, y: 0, length: size, width: size });
-    const turret: ModuleSpec = { kind: "turret", x: 0, y: 0, angle: 0, length: 4, width: 3, barrels: 1 };
+    const turret: ModuleSpec = { kind: "hullGun", x: 0, y: 0, angle: 0, length: 4, width: 3, barrels: 1 };
 
     it("arrives at the origin while the origin is on screen", () => {
         const added = arrivingModule(tank, { x: 10, y: -5, width: 100, height: 60 }, 0.5, [core(7)]);
@@ -3267,8 +3265,8 @@ describe("a module being added", () => {
     });
 
     it("keeps the usual size of what is sized for the craft it takes", () => {
-        const pad: ModuleSpec = { kind: "pad", x: 0, y: 0, length: 12, width: 10 };
-        expect(sizedToShip(pad, [core(3)])).toEqual(pad);
+        const bay: ModuleSpec = { kind: "fighterBay", x: 0, y: 0, angle: 0, length: 20, width: 8 };
+        expect(sizedToShip(bay, [core(3)])).toEqual(bay);
     });
 
     it("measures the ship by its modules' area", () => {

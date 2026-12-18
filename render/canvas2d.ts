@@ -1,6 +1,4 @@
 import {
-    approachesOf,
-    approachTurn,
     hullMountGeometry,
     BEAM_STALK_WIDTH,
     lensDiscRadius,
@@ -11,7 +9,7 @@ import {
     IMPACT_ROUND,
     bayDoor,
     bayDoorLeaves,
-    isDomed,
+    DECK_HEIGHT,
     isHullMount,
     LANCE_BASE_SHARE,
     LANCE_PRONG_SHARE,
@@ -19,13 +17,8 @@ import {
     math,
     nozzleOffset,
     nozzleReach,
-    HULL_LAYER,
     landedIndex,
-    layerCount,
-    OWN_LAYERS,
     plumeIntensity,
-    plumeLayers,
-    WEAPONS_LAYER,
     PLUME_POWER_PER_NEWTON,
     PLUME_RAYS,
     SHELL_CALIBRES,
@@ -55,7 +48,7 @@ import {
 import { BACKGROUND, GRID, WELL, WELL_ARM_PX, WELL_PULLS } from "./backdrop.js";
 import { barrelLines, MIN_BARREL_PX } from "./barrels.js";
 import { capEdge, hullBlockPolygon, hullFrontPolygon } from "./hullMountShape.js";
-import { fighterHeight, shadowTint, THICK_SHADOW_M, type Light } from "./light.js";
+import { FIGHTER_SHADOW_M, shadowTint, THICK_SHADOW_M, type Light } from "./light.js";
 import { RoundedParts, type Level } from "./roundedLights.js";
 import {
     BEVEL_DARK,
@@ -78,7 +71,6 @@ import {
     isFighterModule,
     isFitted,
     moduleFills,
-    padMark,
     paintedSide,
     PORT_COLLAR_SHARE,
     PORT_COLLAR_WIDTH,
@@ -114,7 +106,7 @@ import {
 import { fighterColours, markerOf, NEUTRAL, shipColours, teamLivery, teamName } from "./teams.js";
 import { RESOURCE_COLOURS } from "./resources.js";
 import { patternColour, patternTile, patternTransform, tileKey } from "./livery.js";
-import { SOOT, SOOT_ALPHA, turretWearLie, turretWearTransform, wearLevel, wearSeed, wearShows, wearTile, wearTransform } from "./wear.js";
+import { SOOT, SOOT_ALPHA, wearLevel, wearSeed, wearTile, wearTransform } from "./wear.js";
 
 export { teamColour } from "./teams.js";
 import { beamAlpha, BEAM_GLOW_ALPHA, flooredFade, legibleWidth, plumeAlpha, tracerAlpha } from "./strokes.js";
@@ -527,11 +519,6 @@ export function arcKeyOf(arcs: Arcs, snapshot: Snapshot): readonly KeyEntry[] {
     return ARC_KEY[arcs].filter((entry) => shown.has(entry));
 }
 
-/** A pad's ways in: the arrows on it its fighters come in along. */
-const APPROACH_EDGE = "rgba(150, 214, 170, 0.8)";
-/** A pad's one longest run, when nothing is clear all the way out. */
-const APPROACH_BLOCKED = "rgba(232, 176, 72, 0.9)";
-
 /**
  * How far the arc indicator reaches, as a multiple of the mount's own face.
  *
@@ -828,12 +815,12 @@ function drawShip(
         const gun = design.turrets[t]!.gun;
         const count = gun.barrelCount;
         const spacing = gun.barrelSpacing;
-        const hull = isHullMount(spec.kind) ? hullMountGeometry(spec) : null;
+        const hull = hullMountGeometry(spec);
         const beamLenses = spec.kind === "hullBeam";
         // A solid model has its own turret and barrels: what is left is what it does not model.
         if (solid) {
             if (spec.kind === "plasmaLance") drawSparks(ctx, ship, t, design.modules[module]!);
-            if (beamLenses && hull !== null) {
+            if (beamLenses) {
                 fx?.on(fx.barrelLift(ship, t) - ON_TOP);
                 if (light !== undefined) inLight(ctx, light);
                 ctx.fillStyle = colours.highlight ?? colours.pivot;
@@ -854,19 +841,18 @@ function drawShip(
 
         // What it is made of is seen in the battle's light; what it says, its arcs and its load, is not.
         if (light !== undefined) inLight(ctx, light);
-        // The rotating part itself. A turret's is a disc at the mount, sized to the
-        // module it sits in so a heavy mount looks heavy, and a hull gun's on a
-        // platform is a turret's, sized to its platform. Each of a hull beam's
-        // lenses has a mount of its own on a stalk out of the face. A livery picks
-        // every one out in its highlight.
+        // The rotating part itself. A hull gun's on a platform is a turret's
+        // dome, sized to its platform. Each of a hull beam's lenses has a mount
+        // of its own on a stalk out of the face. A livery picks every one out in
+        // its highlight.
         const mountColour = colours.highlight ?? colours.pivot;
         ctx.fillStyle = mountColour;
-        if (hull === null || hull.dome > 0) {
-            const dome = hull === null ? face * 0.5 : hull.dome;
+        if (hull.dome > 0) {
+            const dome = hull.dome;
             // A disc looks the same however it is turned, and its light comes from the world: kept, and only moved.
             ctx.save();
             ctx.translate(mx, my);
-            keep(ctx, `turret ${mountColour} ${dome} ${light === undefined ? "" : idOf(light)}`, () => {
+            keep(ctx, `dome ${mountColour} ${dome} ${light === undefined ? "" : idOf(light)}`, () => {
                 ctx.fillStyle = mountColour;
                 ctx.beginPath();
                 ctx.arc(0, 0, dome, 0, TAU);
@@ -875,7 +861,6 @@ function drawShip(
             });
             // Drawn over the hull's lit fill, so taking all its light: outside the picture, which is kept.
             rounded?.dome(ctx.getTransform(), 0, 0, dome, rgba(mountColour), 0, turretLevel(ship));
-            if (wearShows(design.radius, metresToPx)) wearDome(ctx, ship, module, bearing, dome);
             ctx.restore();
         } else if (beamLenses) {
             lensMounts(ctx, hull, count, spacing, mx, my, rest);
@@ -890,7 +875,7 @@ function drawShip(
         // are opaque, so a bar drawn twice looks like a bar.
         // A rail gun's rails lie on top of its block, and a platform's barrels stand
         // over it on their turret, so nothing of them is hidden.
-        const hidden = hull !== null && !beamLenses && spec.kind !== "railGun" && hull.dome === 0;
+        const hidden = !beamLenses && spec.kind !== "railGun" && hull.dome === 0;
         if (hidden) {
             // Behind the block, so a barrel trained hard over never shows its
             // breech. A pillbox's cap is drawn over its roots below: a clip
@@ -1231,10 +1216,7 @@ function drawHull(
             shadePort(ctx, spec, ship.angle + m.angle, light, rgba(fillColour(spec, colours)), fighters);
             ctx.restore();
         }
-        if (spec.kind === "pad") {
-            // Its landing square is drawn with its fill (`fillModule`); its lights, lit by its field, here.
-            drawPadLights(ctx, spec, working ? (ship.padField?.[i] ?? 0) : 0);
-        } else if (spec.kind === "fighterBay") {
+        if (spec.kind === "fighterBay") {
             drawBayLights(ctx, spec, ship.bayHolds?.[i] ?? 0, ship.bayStowed?.[i] ?? 0);
             drawBayDoor(ctx, spec, ship.bayDoor?.[i] ?? 0, fillColour(spec, colours));
         } else if (
@@ -1470,8 +1452,6 @@ function drawHull(
         fx?.flat();
         ctx.restore();
     }
-    // Over the hull, since fighters come in over it.
-    if (whole && arcs !== "none") drawApproaches(ctx, ship, metresToPx);
     ctx.restore();
 }
 
@@ -1985,7 +1965,7 @@ function drawPlumes(ctx: CanvasRenderingContext2D, ship: ShipView, light?: Light
     eachNozzle(
         ctx,
         ship,
-        (engine, force, reach, across, landed, split, module) => {
+        (engine, force, reach, across, landed, module) => {
             // One flame per nozzle, the same triangles the burn samples its rays
             // across. How hot it burns is its opacity, and it fades to nothing at its
             // tip the way its share of the power does, so the brightest part of the
@@ -1997,7 +1977,7 @@ function drawPlumes(ctx: CanvasRenderingContext2D, ship: ShipView, light?: Light
             const image = flameSprite(PLUME, PLUME_CORE);
             if (image === null) return;
             const outer = ctx.globalAlpha;
-            const brightness = layerAlpha(min(1, plumeAlpha(plumeIntensity(engine.geometry, force)) * PLUME_CORE_BOOST), split);
+            const brightness = min(1, plumeAlpha(plumeIntensity(engine.geometry, force)) * PLUME_CORE_BOOST);
             // The flame blurred: from the exit, past the bell's sides and back over its
             // mouth, out to where the flame ends or lands; light, so it brightens
             // whatever it is over. Fading in with the flame, so a short one has no
@@ -2285,8 +2265,7 @@ function keptFill(ctx: CanvasRenderingContext2D, ship: ShipView, i: number): voi
 }
 
 /**
- * Module `i`'s fill, in its own frame: a pad's with its landing square marked
- * on it, so where Pixi fills it the square is shadowed too.
+ * Module `i`'s fill, in its own frame.
  */
 function fillModule(ctx: CanvasRenderingContext2D, ship: ShipView, i: number): void {
     const design = ship.currentStructure;
@@ -2315,12 +2294,6 @@ function fillModule(ctx: CanvasRenderingContext2D, ship: ShipView, i: number): v
             ctx.fill();
         }
     }
-    if (spec.kind === "pad") {
-        const mark = padMark(spec);
-        ctx.strokeStyle = colours.highlight ?? colours.trim;
-        ctx.lineWidth = mark.line;
-        ctx.strokeRect(mark.x, mark.y, mark.width, mark.height);
-    }
     if (!burnt && wear === null) return;
     for (const fill of fills) {
         const points = fill.points;
@@ -2342,36 +2315,6 @@ function fillModule(ctx: CanvasRenderingContext2D, ship: ShipView, i: number): v
 const SOOT_FILL = `${SOOT}${Math.round(SOOT_ALPHA * 255)
     .toString(16)
     .padStart(2, "0")}`;
-
-/**
- * A turret's dome worn as its module is, and sooted if it is destroyed: in
- * its own turned frame, at the pivot, so the wear turns with it.
- */
-function wearDome(ctx: CanvasRenderingContext2D, ship: ShipView, module: number, bearing: number, radius: number): void {
-    const design = ship.currentStructure;
-    const integrity = ship.integrity?.[module] ?? 1;
-    const level = wearLevel(integrity);
-    if (level === 0) return;
-    const tile = wearTile(level);
-    if (tile === null) return;
-    const burnt = integrity <= 0;
-    const built = originOf(design, module).design.radius;
-    const lie = turretWearLie(design, module, wearSeed(ship));
-    ctx.rotate(bearing);
-    keep(ctx, `dome wear ${radius} ${built} ${level} ${burnt} ${lie}`, () => {
-        ctx.beginPath();
-        ctx.arc(0, 0, radius, 0, TAU);
-        if (burnt) {
-            ctx.fillStyle = SOOT_FILL;
-            ctx.fill();
-        }
-        const pattern = ctx.createPattern(tile as HTMLCanvasElement, "repeat");
-        if (pattern === null) return;
-        pattern.setTransform(turretWearTransform(built, lie));
-        ctx.fillStyle = pattern;
-        ctx.fill();
-    });
-}
 
 /** Wear `level` laid on module `i` (`render/wear.ts`), or null for none. */
 function wearPattern(ctx: CanvasRenderingContext2D, design: ShipDesign, i: number, level: number, seed: number): CanvasPattern | null {
@@ -2429,7 +2372,7 @@ function turretLevel(ship: ShipView): Level {
     return ship.currentStructure.fighter ? "thick" : "middle";
 }
 
-/** A turret's dome shaded as rounded, at `x`, `y` in the world. */
+/** A platform's dome shaded as rounded, at `x`, `y` in the world. */
 function shadeDome(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, light: Light): void {
     const { across, up } = lightSlope(light);
     const image = domeShade(across, up);
@@ -2616,15 +2559,6 @@ export function throughBox(box: Box, x: number, y: number, dx: number, dy: numbe
 }
 
 /**
- * The opacity of one of `split` flames laid over each other that together
- * look like one flame of `alpha`, so a thick engine's two flames are the
- * single one where neither is blocked, and dimmer where one is.
- */
-function layerAlpha(alpha: number, split: number): number {
-    return split > 1 ? 1 - sqrt(1 - alpha) : alpha;
-}
-
-/**
  * Where flames are burning something: a soft glow on the hull, as wide as
  * the flame is there and spread along the surface rather than round, and as
  * bright as the power landing on it per square metre — a little brighter
@@ -2635,10 +2569,10 @@ function layerAlpha(alpha: number, split: number): number {
  */
 function drawBurns(ctx: CanvasRenderingContext2D, snapshot: Snapshot): void {
     for (let i = 0; i < snapshot.shipCount; i++) {
-        eachNozzle(ctx, snapshot.ships[i]!, (engine, force, reach, across, landed, split) => {
+        eachNozzle(ctx, snapshot.ships[i]!, (engine, force, reach, across, landed) => {
             // What of this nozzle's power is landing, and roughly where: the core's
             // landing if it has one, otherwise wherever its edges met something.
-            const perRay = (PLUME_POWER_PER_NEWTON * force) / (engine.geometry.nozzles * PLUME_RAYS * split);
+            const perRay = (PLUME_POWER_PER_NEWTON * force) / (engine.geometry.nozzles * PLUME_RAYS);
             let power = 0;
             let at = 0;
             let off = 0;
@@ -2687,13 +2621,12 @@ interface Engine {
 /**
  * Every burning nozzle on a ship, in its own module's frame with the exhaust
  * running along -x: what the flame and burn passes both draw from, so they
- * cannot disagree about where a flame is. A thick engine's nozzle is visited
- * once a layer, each with its share `split` of the flame.
+ * cannot disagree about where a flame is.
  */
 function eachNozzle(
     ctx: CanvasRenderingContext2D,
     ship: ShipView,
-    visit: (engine: Engine, force: number, reach: number, across: number, landed: readonly number[], split: number, module: number) => void,
+    visit: (engine: Engine, force: number, reach: number, across: number, landed: readonly number[], module: number) => void,
     /** Only the nozzles whose plume, with its glow, reaches the box being drawn. */
     onlyShown = false,
 ): void {
@@ -2721,25 +2654,10 @@ function eachNozzle(
         ctx.save();
         ctx.translate(m.x, m.y);
         ctx.rotate(m.angle);
-        const layers = ship.plumeLayers?.[t] ?? plumeLayers(design, t, OWN_LAYERS);
-        const split = layerCount(layers);
-        for (let layer = HULL_LAYER; layer <= WEAPONS_LAYER; layer <<= 1) {
-            if ((layers & layer) === 0) continue;
-            for (let n = 0; n < geometry.nozzles; n++) {
-                if (onlyShown && !plumeNear(ship, sc, ss, m, spec.length, nozzleOffset(geometry, n), reach, geometry.exitWidth)) continue;
-                for (let k = 0; k < PLUME_RAYS; k++) {
-                    landed[k] = ship.landed[landedIndex(design, t, n * PLUME_RAYS + k, layer)] ?? 0;
-                }
-                visit(
-                    { geometry, length: spec.length, hull, angle: ship.angle + m.angle },
-                    force,
-                    reach,
-                    nozzleOffset(geometry, n),
-                    landed,
-                    split,
-                    i,
-                );
-            }
+        for (let n = 0; n < geometry.nozzles; n++) {
+            if (onlyShown && !plumeNear(ship, sc, ss, m, spec.length, nozzleOffset(geometry, n), reach, geometry.exitWidth)) continue;
+            for (let k = 0; k < PLUME_RAYS; k++) landed[k] = ship.landed[landedIndex(design, t, n * PLUME_RAYS + k)] ?? 0;
+            visit({ geometry, length: spec.length, hull, angle: ship.angle + m.angle }, force, reach, nozzleOffset(geometry, n), landed, i);
         }
         ctx.restore();
     }
@@ -2765,14 +2683,14 @@ function eachNozzle(
  * `HULK_ICON_MASS`, so a field of dead fighters and torpedoes does not read
  * as a swarm. A bigger hulk keeps its icon in grey, being a solid thing in
  * the way that would otherwise vanish at this zoom. A ship riding another's
- * body, as a fighter on its pad, has none: the hull's own stands for it.
+ * body has none: the hull's own stands for it.
  *
  * Its shape is the design's (`iconShape`): an arrowhead for a fighter, a square
  * for a ship that pushes much alike every way, or a pointed hull, a little larger,
  * for any other ship.
  *
  * It points the way the ship does (`ShipView.heading`), which is not always
- * its body's angle: a fighter launched from a pad keeps the carrier's frame.
+ * its body's angle: a ship docked with another keeps the frame of the hull they shared.
  */
 function drawIcon(ctx: CanvasRenderingContext2D, ship: ShipView, metresToPx: number): void {
     if (isWreckage(ship) || ship.riding === true) return;
@@ -2836,52 +2754,16 @@ function drawCoreLight(ctx: CanvasRenderingContext2D, design: ShipDesign, i: num
     ctx.restore();
 }
 
-/** A pad's lights, across, as a share of its narrower side. */
-const PAD_LIGHT = 0.07;
-/** How bright a lit pad light is at the least, before how hard its field is working adds the rest. */
-const PAD_LIGHT_LEAST = 0.4;
-
-/**
- * A pad's four lights, one inside each corner of its landing square: dark,
- * or green while its field is holding a fighter, brighter the harder it is
- * working (`field`, 0 to 1), the green a gun's ready light and a core's are.
- */
-function drawPadLights(ctx: CanvasRenderingContext2D, spec: ModuleSpec, field: number): void {
-    const mark = padMark(spec);
-    const r = (min(spec.length, spec.width) * PAD_LIGHT) / 2;
-    const left = mark.x + mark.line / 2 + r * 1.5;
-    const right = mark.x + mark.width - mark.line / 2 - r * 1.5;
-    const top = mark.y + mark.line / 2 + r * 1.5;
-    const bottom = mark.y + mark.height - mark.line / 2 - r * 1.5;
-    ctx.save();
-    for (let k = 0; k < 4; k++) {
-        const x = k % 2 === 0 ? left : right;
-        const y = k < 2 ? top : bottom;
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = FUEL_TRACK;
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, TAU);
-        ctx.fill();
-        if (!(field > 0)) continue;
-        const bright = PAD_LIGHT_LEAST + (1 - PAD_LIGHT_LEAST) * min(1, field);
-        ctx.fillStyle = LOAD_READY;
-        ctx.globalAlpha = bright;
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, TAU);
-        ctx.fill();
-    }
-    ctx.restore();
-}
-
+/** A bay's lights, across, as a share of its narrower side. */
+const BAY_LIGHT = 0.07;
 /**
  * A fighter bay's berth lights: a row across its back wall, one for every
  * fighter of its own it holds, lit for each it has stowed, and lit for any
  * more stowed than that. Nothing for a bay that names no fighter and holds none.
  */
-/** Whether module `m` of `design` stands up through both layers, above where fighters fly: a turret's dome aside. */
+/** Whether module `m` of `design` stands taller than a deck, higher than a fighter. */
 function raised(design: ShipDesign, m: number): boolean {
-    const module = design.modules[m]!;
-    return module.weaponsLayer && !isDomed(module.spec.kind) && !isFighterModule(design, m);
+    return design.modules[m]!.stats.thickness > DECK_HEIGHT && !isFighterModule(design, m);
 }
 
 /** Whether a flying fighter of `snapshot` reaches over hull `ship`. */
@@ -2902,7 +2784,7 @@ function drawBayLights(ctx: CanvasRenderingContext2D, spec: ModuleSpec, holds: n
     if (n <= 0) return;
     const side = min(spec.length, spec.width);
     const across = spec.width * 0.8;
-    const r = min(side * PAD_LIGHT * 0.5, across / n / 2.5);
+    const r = min(side * BAY_LIGHT * 0.5, across / n / 2.5);
     const x = -spec.length / 2 + side * 0.1 + r * 2;
     ctx.save();
     for (let k = 0; k < n; k++) {
@@ -3110,13 +2992,9 @@ function inLight(ctx: CanvasRenderingContext2D, light: Light): void {
     (ctx as Partial<Pick<PixiCanvas, "tinted">>).tinted?.(Number.parseInt(light.colour.slice(1, 7), 16));
 }
 
-/**
- * How high above the deck a ship is, metres, as its shadow falls: a flying
- * fighter at its height, one parked on a pad lower, and anything else on the deck.
- */
+/** How high above the deck a ship is, metres, as its shadow falls: a fighter just off it, anything else on it. */
 function heightOf(ship: ShipView): number {
-    if (!ship.currentStructure.fighter) return 0;
-    return fighterHeight(ship.riding, ship.lowered);
+    return ship.currentStructure.fighter ? FIGHTER_SHADOW_M : 0;
 }
 
 /**
@@ -3324,8 +3202,8 @@ function drawScene(
         if (shown(ship)) drawShip(ctx, ship, camera.scale, arcsFor(ship.body, selected, arcs), true, false, light);
         else if (ship.currentStructure.fighter && plumeShown(ship)) drawPlumes(ctx, ship, light);
     }
-    // What stands up through both layers is higher than the fighters, so a fighter is drawn under it: one in a
-    // fighter bay shows only what stands out of the door. Drawn again over them, on a hull a fighter is near.
+    // What stands taller than a deck is higher than the fighters, so a fighter is drawn under it: one in a fighter bay shows
+    // only what stands out of the door. Drawn again over them, on a hull a fighter is near.
     // A solid model hides it already.
     if (!solid) {
         for (let i = 0; i < snapshot.shipCount; i++) {
@@ -3640,8 +3518,8 @@ export function fleetStrips(snapshot: Snapshot, widthPx: number, heightPx: numbe
         const ship = snapshot.ships[i]!;
         if (ship.team < 0 || !ship.hasControl || (losses !== undefined && ship.isMissionKilled)) continue;
         // Grouped by the name of what each is built to, so a ship knocked about
-        // stays with its kind, and fighters from each of a carrier's pads, each
-        // pad's copy of the design its own, all go together.
+        // stays with its kind, and fighters from each of a carrier's bays, each
+        // bay's copy of the design its own, all go together.
         const name = (ship.blueprint ?? ship.currentStructure).name;
         let design = designs.get(name);
         if (design === undefined) designs.set(name, (design = designs.size));
@@ -5254,47 +5132,6 @@ function drawStreak(
     ctx.drawImage(image, 0, -0.5, 1, 1);
 }
 
-/**
- * The ways in to each of a ship's pads, on the pad: a small arrow pointing in
- * from the middle of each side, or each corner, a fighter can come in over,
- * along the way it comes. Amber for a pad's one longest run, when no way is
- * clear all the way out.
- */
-function drawApproaches(ctx: CanvasRenderingContext2D, ship: ShipView, metresToPx: number): void {
-    const design = ship.currentStructure;
-    for (let m = 0; m < design.modules.length; m++) {
-        const module = design.modules[m]!;
-        if (module.spec.kind !== "pad" || ship.drawn?.[m] === false) continue;
-        const turn = approachTurn(design, m);
-        const halfLength = module.spec.length / 2;
-        const halfWidth = module.spec.width / 2;
-        const size = 0.6 * min(halfLength, halfWidth);
-        ctx.save();
-        ctx.translate(module.x, module.y);
-        ctx.rotate(module.angle);
-        ctx.lineWidth = 2 / metresToPx;
-        for (const approach of approachesOf(design, m)) {
-            // In the pad's frame: the way out, and the side or corner it leaves by.
-            const way = approach.angle + turn - module.angle;
-            const ux = cos(way);
-            const uy = sin(way);
-            const x = Math.abs(ux) < 0.1 ? 0 : Math.sign(ux) * halfLength;
-            const y = Math.abs(uy) < 0.1 ? 0 : Math.sign(uy) * halfWidth;
-            const tipX = x - ux * size;
-            const tipY = y - uy * size;
-            ctx.strokeStyle = approach.through ? APPROACH_EDGE : APPROACH_BLOCKED;
-            ctx.beginPath();
-            ctx.moveTo(x, y);
-            ctx.lineTo(tipX, tipY);
-            ctx.moveTo(tipX + (ux - uy) * size * 0.4, tipY + (uy + ux) * size * 0.4);
-            ctx.lineTo(tipX, tipY);
-            ctx.lineTo(tipX + (ux + uy) * size * 0.4, tipY + (uy - ux) * size * 0.4);
-            ctx.stroke();
-        }
-        ctx.restore();
-    }
-}
-
 /** Module `m`'s colours: a fighter's, aboard a carrier or not, a shade darker than its side's ships. */
 function moduleColours(design: ShipDesign, m: number, team: number): ReturnType<typeof shipColours> {
     return isFighterModule(design, m) ? fighterColours(team) : shipColours(team);
@@ -5399,7 +5236,7 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, snapshot: Snapshot, came
             if (fx !== null) {
                 // In the world's frame: the last streak left the context in its own.
                 ctx.setTransform(base);
-                fx.along(ends.x0, ends.y0, ends.x1, ends.y1, fx.layerHeight(snapshot.projectileLayers[i] ?? 0));
+                fx.along(ends.x0, ends.y0, ends.x1, ends.y1, fx.shotHeight);
             }
             drawStreak(ctx, base, image, ends.x0, ends.y0, ends.x1, ends.y1, width, vx, vy);
             fx?.flat();
@@ -5415,9 +5252,8 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, snapshot: Snapshot, came
 function beamLights(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Camera, teamShots: boolean): void {
     const team = (i: number): number => (teamShots ? snapshot.beamTeam[i]! : -1);
     const base = ctx.getTransform();
-    const layers = fx === null ? null : beamLayers(snapshot);
     for (let i = 0; i < snapshot.beamCount; i++) {
-        lights.standAt = fx === null ? NaN : fx.layerHeight(layers![i]!);
+        lights.standAt = fx === null ? NaN : fx.shotHeight;
         if (!nearShown(snapshot.beamStartX[i]!, snapshot.beamStartY[i]!, snapshot.beamEndX[i]!, snapshot.beamEndY[i]!)) continue;
         const halo = BEAM_GLOW_WIDTHS * snapshot.beamWidth[i]!;
         lights.line(
@@ -5440,29 +5276,6 @@ function beamLights(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: C
 }
 
 /**
- * Each beam's layers as drawn in 3D: a thick mount's pair, one a layer from
- * the same point (sim/shipFire.ts), as the both of them it was fired in.
- */
-function beamLayers(snapshot: Snapshot): Uint8Array {
-    const out = (drawnLayers = drawnLayers.length >= snapshot.beamCount ? drawnLayers : new Uint8Array(snapshot.beamCount * 2));
-    const hull = startsOf;
-    hull.clear();
-    for (let i = 0; i < snapshot.beamCount; i++) {
-        out[i] = snapshot.beamLayers[i]!;
-        if (out[i] === HULL_LAYER) hull.set(`${snapshot.beamStartX[i]},${snapshot.beamStartY[i]}`, i);
-    }
-    for (let i = 0; i < snapshot.beamCount; i++) {
-        if (out[i] !== WEAPONS_LAYER) continue;
-        const pair = hull.get(`${snapshot.beamStartX[i]},${snapshot.beamStartY[i]}`);
-        if (pair === undefined) continue;
-        out[i] = out[pair] = HULL_LAYER | WEAPONS_LAYER;
-    }
-    return out;
-}
-let drawnLayers = new Uint8Array(0);
-const startsOf = new Map<string, number>();
-
-/**
  * Beams' cores, each lit across as a rod is, and a small glow where it leaves
  * its emitter. Drawn after their glows, so that light does not wash out their
  * colour.
@@ -5471,7 +5284,6 @@ function drawBeams(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Ca
     ctx.lineCap = "butt";
     const team = (i: number): number => (teamShots ? snapshot.beamTeam[i]! : -1);
     const base = ctx.getTransform();
-    const layers = fx === null ? null : beamLayers(snapshot);
     // A pass per beam, because each carries its own width and its own opacity.
     // Cheap at the beam counts a battle reaches; if that ever stops being true,
     // bucket by width rather than reaching for a single average.
@@ -5491,7 +5303,7 @@ function drawBeams(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Ca
         const span = length(dx, dy);
         const flame = snapshot.beamPlasma[i] === 1 && span > 0 ? flameSprite(PULSE, PULSE_CORE) : null;
         const rod = flame === null && width * camera.scale >= MIN_ROD_PX && span > 0 ? sprite("rod", colour) : null;
-        if (fx !== null) fx.along(x0, y0, x0 + dx, y0 + dy, fx.layerHeight(layers![i]!));
+        if (fx !== null) fx.along(x0, y0, x0 + dx, y0 + dy, fx.shotHeight);
         if (flame !== null) {
             // Hot gas rather than light: brightest at the prongs, gone at its reach,
             // and cut off where it lands, as a flame is, rather than drawn whole into
@@ -5521,7 +5333,7 @@ function drawBeams(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Ca
         // A pulse of hot gas lights what is round it as a flame does, not as an emitter.
         if (flame !== null) continue;
         const halo = BEAM_GLOW_WIDTHS * calibre;
-        if (fx !== null) lights.standAt = fx.layerHeight(layers![i]!);
+        if (fx !== null) lights.standAt = fx.shotHeight;
         lights.point(
             base,
             x0,

@@ -98,8 +98,8 @@ export interface ShipView {
     coverBand?: number;
     coverInner?: number;
     /**
-     * Where it is flying to, world frame: the point it makes for first, such as where a pad's way in
-     * starts, and the point it means to end up at, such as the pad; absent for nowhere in particular.
+     * Where it is flying to, world frame: the point it makes for first, such as one out in front of a
+     * bay's door, and the point it means to end up at, such as the doorway; absent for nowhere in particular.
      */
     viaX?: number;
     viaY?: number;
@@ -151,9 +151,9 @@ export interface ShipView {
     doctrine?: Doctrine;
     /** What it has been told over its doctrine; absent for nothing. */
     override?: DoctrineOverride;
-    /** What its pads and slipways have been told to keep, by `slotKey`; absent for nothing. */
+    /** What its fighter bays and slipways have been told to keep, by `slotKey`; absent for nothing. */
     keeps?: Readonly<Record<string, number>>;
-    /** What its pads and slipways have been told to build, by `slotKey`; absent for nothing. */
+    /** What its fighter bays and slipways have been told to build, by `slotKey`; absent for nothing. */
     crafts?: Readonly<Record<string, ShipDesign>>;
     x: number;
     y: number;
@@ -162,10 +162,8 @@ export interface ShipView {
     heading?: number;
     /** The module its pilot flies it from (`Ships.flownCore`); absent where nothing flies it. */
     flownCore?: number;
-    /** Whether it rides a body another ship owns, or is parked on a pad: that ship's icon stands for it. */
+    /** Whether it rides a body another ship owns, or is moored to a rock: that ship's icon stands for it. */
     riding?: boolean;
-    /** How far a fighter has been lowered towards a pad by its field, 0 to 1 (`Ships.lowered`); absent for none. */
-    lowered?: number;
     /** A fighter any of which is under a fighter bay's roof (`shipBay.inBay`); absent for none. */
     inBay?: boolean;
     vx: number;
@@ -227,12 +225,9 @@ export interface ShipView {
     warheadCones?: number[];
     /**
      * How much of each flame ray landed on a hull last step, as that ray's
-     * share of its power — 0 where it met nothing. Every ray twice, once a
-     * layer, where `landedIndex` says.
+     * share of its power — 0 where it met nothing, where `landedIndex` says.
      */
     landed: number[];
-    /** The layers each engine's plume is in. Optional, as the triggers are. */
-    plumeLayers?: number[];
     /**
      * How much of each module is left, 1 untouched and 0 spent, in the design's
      * module order. A spent module is still there and still stops shells — it is
@@ -276,13 +271,6 @@ export interface ShipView {
     metal?: number[];
     /** How full each module is of charge, 0 to 1, and 1 for one that holds none. */
     charge?: number[];
-    /**
-     * How hard each pad's field is working on the fighter it holds, 0 to 1 of
-     * the most it can, and 0 for any other module; absent on a ship with no pads.
-     */
-    padField?: number[];
-    /** How hard the field of the pad holding it is working on it, 0 to 1 of the most it can; 0 when no pad holds it. */
-    heldField?: number;
     /**
      * How many fighters each fighter bay has stowed, and how many of its own
      * fighter it holds, and 0 for any other module; absent on a ship with no bays.
@@ -388,8 +376,6 @@ export class Snapshot {
     projectileTeam = new Int16Array(0);
     /** 1 for a piece of a shattered module or of shrapnel flying on (`ROUND_WRECKAGE`, `ROUND_SHRAPNEL`): cold, so drawn as wreckage rather than a tracer. */
     projectileWreckage = new Uint8Array(0);
-    /** The layers each flies in, as a `HULL_LAYER` / `WEAPONS_LAYER` mask. */
-    projectileLayers = new Uint8Array(0);
     /** How opaque each is drawn, 0 to 1: a fragment fades out at the end of its life (`roundFade`). */
     projectileFade = new Float64Array(0);
     /** What says how hot each is: `Projectiles.launch`, `rail` and `burstSpeed`. */
@@ -417,8 +403,6 @@ export class Snapshot {
     beamPlasma = new Uint8Array(0);
     /** How far each was fired, metres, before anything stopped it short. */
     beamReach = new Float64Array(0);
-    /** The layers each is in, as a `HULL_LAYER` / `WEAPONS_LAYER` mask. */
-    beamLayers = new Uint8Array(0);
     beamCount = 0;
 
     /** Each body's side while a picture is taken, so a shot can be told whose it is. */
@@ -517,7 +501,6 @@ function growProjectiles(snapshot: Snapshot, needed: number): void {
     snapshot.projectileInside = new Uint8Array(size);
     snapshot.projectileTeam = new Int16Array(size);
     snapshot.projectileWreckage = new Uint8Array(size);
-    snapshot.projectileLayers = new Uint8Array(size);
     snapshot.projectileFade = new Float64Array(size);
     snapshot.projectileLaunch = new Float64Array(size);
     snapshot.projectileRail = new Uint8Array(size);
@@ -536,7 +519,6 @@ function growBeams(snapshot: Snapshot, needed: number): void {
     snapshot.beamTeam = new Int16Array(size);
     snapshot.beamPlasma = new Uint8Array(size);
     snapshot.beamReach = new Float64Array(size);
-    snapshot.beamLayers = new Uint8Array(size);
 }
 
 function growImpacts(snapshot: Snapshot, needed: number): void {
@@ -586,7 +568,6 @@ function shipView(snapshot: Snapshot, i: number): ShipView {
         throttles: [],
         engineTriggerReach: [],
         engineFiring: [],
-        plumeLayers: [],
         landed: [],
         integrity: [],
         hasControl: true,
@@ -812,13 +793,8 @@ export function capture(
             view.heading = view.angle;
         }
         view.riding = !ships.ownsBody(i) || ships.isParked(i);
-        // Lowered to a pad by its field, or under a fighter bay's roof.
-        const inBay = shipBay.inBay(ships, bodies, i, b);
-        if (inBay) view.inBay = true;
+        if (shipBay.inBay(ships, bodies, i, b)) view.inBay = true;
         else delete view.inBay;
-        const lowered = inBay ? 1 : ships.lowered[i]!;
-        if (lowered > 0) view.lowered = lowered;
-        else delete view.lowered;
         view.vx = bodies.vx[b]!;
         view.vy = bodies.vy[b]!;
         view.hasControl = ships.hasControl(i);
@@ -872,9 +848,6 @@ export function capture(
             cones[4 * w + 2] = CONE.reach;
             cones[4 * w + 3] = live ? 1 : 0;
         }
-        const plumeLayers = (view.plumeLayers ??= []);
-        plumeLayers.length = design.engines.length;
-        for (let t = 0; t < design.engines.length; t++) plumeLayers[t] = ships.plumeLayersOf(i, t);
 
         const rays = ships.landedRays(i);
         ships.robotViews(i, (view.robots ??= []));
@@ -909,14 +882,6 @@ export function capture(
             const full = design.modules[m]!.stats.metal;
             metal[m] = full > 0 ? ships.metal.held(b, m) / full : 1;
         }
-        let pads = false;
-        for (let m = 0; m < design.modules.length && !pads; m++) pads = design.modules[m]!.spec.kind === "pad";
-        if (pads) {
-            const field = (view.padField ??= []);
-            field.length = design.modules.length;
-            field.fill(0);
-        } else delete view.padField;
-        view.heldField = 0;
         bayView(ships, i, b, design, view);
         const charge = (view.charge ??= []);
         charge.length = design.modules.length;
@@ -987,20 +952,6 @@ export function capture(
         }
     }
     out.shipCount = n;
-    // Each pad's field, from the fighter it holds, onto its carrier's view.
-    for (let k = 0; k < n; k++) {
-        const fighter = out.ships[k]!;
-        const f = fighter.ship;
-        if (f === undefined || ships.padHeld[f] !== 1) continue;
-        const cb = bodies.indexOf(ships.body(ships.salvaging[f]!));
-        for (let v = 0; v < n; v++) {
-            const carrier = out.ships[v]!;
-            if (carrier.body !== cb || carrier.ship !== ships.salvaging[f] || carrier.padField === undefined) continue;
-            carrier.padField[ships.landingPad[f]!] = ships.padPush[f]!;
-        }
-        fighter.heldField = ships.padPush[f]!;
-    }
-
     // Unless every one of them is wreckage, in which case the wreckage is the
     // battle and framing nothing would leave the camera with infinite bounds.
     if (n > 0 && minX === Infinity) {
@@ -1028,7 +979,6 @@ export function capture(
         out.projectileInside[p] = projectiles.inside[i] === NOT_INSIDE ? 0 : 1;
         out.projectileTeam[p] = bodyTeam[projectiles.owner[i]!] ?? -1;
         out.projectileWreckage[p] = projectiles.kind[i] === ROUND_WRECKAGE || projectiles.kind[i] === ROUND_SHRAPNEL ? 1 : 0;
-        out.projectileLayers[p] = projectiles.layers[i]!;
         out.projectileFade[p] = roundFade(projectiles, i);
         out.projectileLaunch[p] = projectiles.launch[i]!;
         out.projectileRail[p] = projectiles.rail[i]!;
@@ -1047,7 +997,6 @@ export function capture(
         out.projectileInside[p] = 0;
         out.projectileTeam[p] = bodyTeam[projectiles.spentOwner[k]!] ?? -1;
         out.projectileWreckage[p] = projectiles.spentKind[k] === ROUND_WRECKAGE || projectiles.spentKind[k] === ROUND_SHRAPNEL ? 1 : 0;
-        out.projectileLayers[p] = projectiles.spentLayers[k]!;
         out.projectileFade[p] = projectiles.spentFade[k]!;
         out.projectileLaunch[p] = projectiles.spentLaunch[k]!;
         out.projectileRail[p] = projectiles.spentRail[k]!;
@@ -1068,7 +1017,6 @@ export function capture(
         out.beamTeam[b] = bodyTeam[beams.owner[i]!] ?? -1;
         out.beamPlasma[b] = beams.kind[i] === BEAM_PLASMA ? 1 : 0;
         out.beamReach[b] = beams.reach[i]!;
-        out.beamLayers[b] = beams.layers[i]!;
         b++;
     }
     out.beamCount = b;

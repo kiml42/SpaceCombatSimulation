@@ -186,7 +186,7 @@ export function robotPlace(ships: Ships, design: ShipDesign, robots: Robot[], r:
 /**
  * Robot `r`'s spot on module `m` of `design`, its own hull's or, out, its
  * rock's, from the module's middle, into `spotX` and `spotY`. Its own bay's
- * is its berth, so it walks home onto its pad. Moored, its claw's is where
+ * is its berth, so it walks home onto its berth. Moored, its claw's is where
  * the claw grips, and the gripped rock's is the same place, so it steps
  * across without moving; elsewhere, its own spot on the module (`spotOn`).
  */
@@ -235,7 +235,7 @@ export function spotFor(ships: Ships, design: ShipDesign, m: number, robots: Rob
 
 /**
  * Robot `r`'s berth in its bay `m`, from the bay's middle, into `spotX` and
- * `spotY`: the pad of the bay's grid (`berthGrid`) its place among the
+ * `spotY`: the berth of the bay's grid (`berthGrid`) its place among the
  * bay's robots gives it, where it is drawn once home.
  */
 export function berthSpot(ships: Ships, design: ShipDesign, m: number, robots: Robot[], r: number): void {

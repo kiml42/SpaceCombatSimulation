@@ -1,5 +1,5 @@
 import { abs, cos, max, min, sin, sqrt } from "./math.js";
-import { domeRadius, isDomed, shapeOf } from "./shape.js";
+import { shapeOf } from "./shape.js";
 import { BEAM_STALK_WIDTH, isHullBeam, isHullMount, lensDiscRadius, mountGeometryOf } from "./modules.js";
 import type { DesignModule, ShipDesign } from "./blueprint.js";
 import type { Bodies } from "./bodies.js";
@@ -134,10 +134,7 @@ export interface Boxes {
  * it, because what a shot has left to give is spent in metres of armour and a
  * fraction would have to be multiplied back out by every caller.
  *
- * `layers` is what the cast is in (DESIGN.md §3), and it meets only modules
- * in one of them; `bodyLayers` puts every module of the ship in the same
- * layers, as a fighter's are, or leaves each its own (`OWN_LAYERS`). `skip`
- * leaves one module out. A hull mount is its block and what stands out of it,
+ * `skip` leaves one module out. A hull mount is its block and what stands out of it,
  * as drawn, its barrels where `hulls` says body `body`'s point, else at rest.
  *
  * A segment that starts *inside* a module reports it, entering at zero: a
@@ -157,9 +154,7 @@ export function modulesAlong(
     x1: number,
     y1: number,
     out: HullPath,
-    layers = BOTH_LAYERS,
     skip = -1,
-    bodyLayers = OWN_LAYERS,
     hulls?: HullDesigns,
     body = -1,
 ): void {
@@ -174,13 +169,7 @@ export function modulesAlong(
 
     for (let i = 0; i < design.modules.length; i++) {
         const m = design.modules[i]!;
-        const met = moduleLayers(m, bodyLayers) & layers;
-        if (i === skip || met === 0) continue;
-        // Met above the deck alone, a turret is its dome rather than its block.
-        if ((met & HULL_LAYER) === 0 && isDomed(m.spec.kind)) {
-            domeAlong(m, domeRadius(m.spec), i, x0, y0, ux, uy, length, out);
-            continue;
-        }
+        if (i === skip) continue;
         if (isHullMount(m.spec.kind)) {
             // Its barrels swing inside its box, so what misses the box misses them.
             if (!passesWide(m, null, x0, y0, ux, uy, length)) hullMountAlong(design, m, i, x0, y0, ux, uy, length, out, hulls, body);
@@ -609,37 +598,6 @@ function shapedModuleAlong(
 }
 
 /**
- * `modulesAlong` for a turret's dome: where the segment crosses its circle.
- * Grazing it counts as missing, as running along a face does.
- */
-function domeAlong(
-    m: DesignModule,
-    radius: number,
-    index: number,
-    x0: number,
-    y0: number,
-    ux: number,
-    uy: number,
-    length: number,
-    out: HullPath,
-): void {
-    const fx = x0 - m.x;
-    const fy = y0 - m.y;
-    // Half the usual b, since the direction is a unit one.
-    const b = fx * ux + fy * uy;
-    const disc = b * b - (fx * fx + fy * fy - radius * radius);
-    if (!(disc > 0)) return;
-    const root = sqrt(disc);
-    const near = -b - root;
-    const entry = max(near, 0);
-    const exit = min(-b + root, length);
-    if (!(exit > entry)) return;
-    // Out through the surface where it entered; none, for a segment begun inside.
-    if (near > 0) out.push(index, entry, exit, (fx + ux * near) / radius, (fy + uy * near) / radius);
-    else out.push(index, entry, exit, 0, 0);
-}
-
-/**
  * How nearly parallel to a face counts as parallel to it.
  *
  * Not a tolerance for sloppiness but a guard on the division below: a
@@ -660,11 +618,9 @@ const EDGE_ON = 1e-6;
  */
 export interface HullDesigns {
     designOf(bodyIndex: number): ShipDesign | null;
-    /** The layers every module of this body is in, or `OWN_LAYERS` to leave each its own. */
-    layersOf?(bodyIndex: number): number;
     /**
-     * The body a fighter parked on a pad is pinned to, which moves for it when
-     * something meets it; -1 for a body not parked.
+     * The body a ship moored to a rock is pinned to, which moves for it when
+     * something meets it; -1 for a body not moored.
      */
     carrierOf?(bodyIndex: number): number;
     /** Where turret `turret` of this body's design points now, radians in the hull's frame; NaN where unknown. */
@@ -692,20 +648,6 @@ export interface HullDesigns {
         calibre: number,
         rng: Rng,
     ): void;
-}
-
-/** The deck and below. */
-export const HULL_LAYER = 1;
-/** Above the deck, where turrets fire and strike craft fly. */
-export const WEAPONS_LAYER = 2;
-export const BOTH_LAYERS = HULL_LAYER | WEAPONS_LAYER;
-/** Each module in the layers its own kind and depth put it in. */
-export const OWN_LAYERS = -1;
-
-/** Which layers a module is in: the whole ship's, where it has one, else its own. */
-export function moduleLayers(m: { readonly weaponsLayer: boolean }, bodyLayers: number): number {
-    if (bodyLayers !== OWN_LAYERS) return bodyLayers;
-    return m.weaponsLayer ? BOTH_LAYERS : HULL_LAYER;
 }
 
 /**
@@ -745,12 +687,7 @@ export class Hulls implements RayNarrowPhase {
     nx = 0;
     ny = 0;
 
-    /**
-     * What the cast in hand is, set by the caller around it and cleared with
-     * `reset`: the layers it is in, and the module it was fired from, which it
-     * never meets.
-     */
-    layers = BOTH_LAYERS;
+    /** The module the cast in hand was fired from, which it never meets; set around it and cleared with `reset`. */
     private skipBody = -1;
     private skipModule = -1;
     // The last `describe`'s frame and length, for `select`.
@@ -763,20 +700,18 @@ export class Hulls implements RayNarrowPhase {
         private readonly live?: LiveModules,
     ) {}
 
-    /** Cast in some layers, from a module of a body, until `reset`. */
     /** The design a body is built to, or null for one with no hull. */
     designOf(bodyIndex: number): ShipDesign | null {
         return this.designs.designOf(bodyIndex);
     }
 
-    castFrom(layers: number, body: number, module: number): void {
-        this.layers = layers;
+    /** Cast from a module of a body, until `reset`. */
+    castFrom(body: number, module: number): void {
         this.skipBody = body;
         this.skipModule = module;
     }
 
     reset(): void {
-        this.layers = BOTH_LAYERS;
         this.skipBody = -1;
         this.skipModule = -1;
     }
@@ -889,9 +824,7 @@ export class Hulls implements RayNarrowPhase {
             lx0 + ldx,
             ly0 + ldy,
             this.path,
-            this.layers,
             bodyIndex === this.skipBody ? this.skipModule : -1,
-            this.designs.layersOf?.(bodyIndex) ?? OWN_LAYERS,
             this.designs,
             bodyIndex,
         );

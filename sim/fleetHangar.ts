@@ -3,7 +3,7 @@ import { serialiseBlueprint } from "./blueprintFile.js";
 import type { Fleet } from "./fleet.js";
 
 /**
- * A carrier's fighters in a fleet. In a fleet a pad's fighter is the fleet's
+ * A carrier's fighters in a fleet. In a fleet a bay's fighter is the fleet's
  * design of that name, so a fighter flown from the start and one a carrier
  * builds are one design; a design's own `hangar` is the portable copy, for a
  * carrier on its own. A carrier joining a fleet gives up its hangar: what the
@@ -11,8 +11,8 @@ import type { Fleet } from "./fleet.js";
  * behind in the hangar as a clash to be settled (`hangarClashes`).
  */
 
-/** The crafts a blueprint's pads and slipways name, in its layout and its assemblies, each once. */
-export function padFighterNames(blueprint: Blueprint): string[] {
+/** The crafts a blueprint's fighter bays and slipways name, in its layout and its assemblies, each once. */
+export function craftNames(blueprint: Blueprint): string[] {
     const names = new Set<string>();
     const walk = (list: readonly Placement[]): void => {
         for (const p of list) if (!isInstance(p) && p.craft !== undefined) names.add(p.craft);
@@ -23,7 +23,7 @@ export function padFighterNames(blueprint: Blueprint): string[] {
 }
 
 /**
- * A design with every design its pads and slipways reach that `designs` has
+ * A design with every design its fighter bays and slipways reach that `designs` has
  * in its hangar, as it flies in their fleet: what it builds, what those
  * build, and so on, each once and by name, so a fleet's ships and what they
  * build share one design of each name. Its own name it builds as itself.
@@ -33,7 +33,7 @@ export function withFleetFighters(blueprint: Blueprint, designs: Readonly<Record
     let added = false;
     const queue: Blueprint[] = [blueprint];
     while (queue.length > 0) {
-        for (const name of padFighterNames(queue.pop()!)) {
+        for (const name of craftNames(queue.pop()!)) {
             const design = designs[name];
             if (name === blueprint.name || design === undefined || hangar[name] === design) continue;
             hangar[name] = design;
@@ -111,14 +111,14 @@ export function hangarClashes(fleet: Fleet): string[] {
     return out;
 }
 
-/** The fleet's designs among `from`, those their pads name, and those they reach in turn. */
-export function padReached(fleet: Fleet, from: Iterable<string>): Set<string> {
+/** The fleet's designs among `from`, those their bays and slipways name, and those they reach in turn. */
+export function craftReached(fleet: Fleet, from: Iterable<string>): Set<string> {
     const reached = new Set<string>([...from].filter((name) => fleet.designs[name] !== undefined));
     const queue = [...reached];
     while (queue.length > 0) {
         const blueprint = fleet.designs[queue.pop()!];
         if (blueprint === undefined) continue;
-        for (const name of padFighterNames(blueprint)) {
+        for (const name of craftNames(blueprint)) {
             if (fleet.designs[name] === undefined || reached.has(name)) continue;
             reached.add(name);
             queue.push(name);
@@ -127,9 +127,9 @@ export function padReached(fleet: Fleet, from: Iterable<string>): Set<string> {
     return reached;
 }
 
-/** A blueprint with every pad naming fighter `from` naming `to` instead. Unchanged where none does. */
-export function renamePadFighter(blueprint: Blueprint, from: string, to: string): Blueprint {
-    if (!padFighterNames(blueprint).includes(from)) return blueprint;
+/** A blueprint with every bay or slipway naming craft `from` naming `to` instead. Unchanged where none does. */
+export function renameCraft(blueprint: Blueprint, from: string, to: string): Blueprint {
+    if (!craftNames(blueprint).includes(from)) return blueprint;
     const swap = (list: readonly Placement[]): Placement[] =>
         list.map((p) => (!isInstance(p) && p.craft === from ? { ...p, craft: to } : p));
     const assemblies =

@@ -12,8 +12,8 @@ const meta = {
                 {
                     ship: "Gunship 2",
                     guns: [
-                        { gun: "turret", shots: 20 },
-                        { gun: "turret", shots: 18 },
+                        { gun: "hull gun", shots: 20 },
+                        { gun: "hull beam", shots: 18 },
                     ],
                     shots: 38,
                     hits: 3,

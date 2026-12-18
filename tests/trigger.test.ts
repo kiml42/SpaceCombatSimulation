@@ -51,16 +51,15 @@ function mount(): { bodies: Bodies; index: number } {
 
 /**
  * The corvette with one instruction on every gun it has, wherever it is
- * written — a mount inside an assembly is still a mount. `hull` lets its
- * guns into the hull, so they can reach a hull-layer mark.
+ * written — a mount inside an assembly is still a mount. `hull` refits its
+ * guns as hull guns.
  */
-function armed(targeting: Partial<Targeting>, hull: boolean | "turret" = false, extra: Partial<Placement> = {}): ShipDesign {
+function armed(targeting: Partial<Targeting>, hull = false, extra: Partial<Placement> = {}): ShipDesign {
     const rewrite = (placements: readonly Placement[]): Placement[] =>
         placements.map((placement) => {
             if (!("kind" in placement)) return placement;
             if (!isWeaponMount(placement.kind)) return placement;
-            const gun =
-                hull === true ? refitModule(placement, "hullGun") : hull === "turret" ? refitModule(placement, "turret") : placement;
+            const gun = hull ? refitModule(placement, "hullGun") : placement;
             return { ...placement, ...gun, targeting, ...extra } as Placement;
         });
     const assemblies: Record<string, { modules: Placement[] }> = {};
@@ -159,7 +158,7 @@ describe("what a mount that refuses nothing fires on", () => {
     function cone(
         targeting: Partial<Targeting>,
         range: number,
-        hull: boolean | "turret" = false,
+        hull = false,
         extra: Partial<Placement> = {},
     ): { slack: number; offset: number } {
         const world = new World({ dt: DT, seed: 11 });
@@ -189,24 +188,6 @@ describe("what a mount that refuses nothing fires on", () => {
         // aims at the ship and the cone is centred on the aim.
         expect(cone({ gunWeight: 5 }, 250, true).offset).not.toBe(0);
         expect(cone({ gunWeight: 5 }, 1000, true).offset).toBe(0);
-        // A turret firing solid shot would put it over the deck amidships, so it
-        // takes the part nearest the middle: closer to it, sideways, than the gun
-        // it aims at near.
-        const solid = { fragments: 1 };
-        const near = cone({ gunWeight: 5 }, 250, "turret", solid).offset * 250;
-        const far = cone({ gunWeight: 5 }, 1000, "turret", solid).offset * 1000;
-        expect(near).not.toBe(0);
-        expect(far).not.toBe(0);
-        expect(Math.abs(far)).toBeLessThan(Math.abs(near));
-    });
-
-    it("aims a shell turret at the middle only when too far out for a part", () => {
-        // Its fragments reach the hull, so out there it can aim at the middle.
-        // Closer in it goes for a part as it always did, with a preference or
-        // without one.
-        expect(cone({ gunWeight: 5 }, 250, "turret").offset).not.toBe(0);
-        expect(cone({}, 250, "turret").offset).not.toBe(0);
-        expect(cone({ gunWeight: 5 }, 1000, "turret").offset).toBe(0);
     });
 });
 
@@ -256,8 +237,9 @@ describe("a target a hull mount cannot point at", () => {
 
 describe("a beam’s default", () => {
     it("goes for guns and engines, and lights up while it is still training", () => {
-        for (const kind of ["beamTurret", "hullBeam"] as const) {
-            const beam = defaultTargeting(kind);
+        // Fixed or trained all the way round on a platform.
+        const beams = [defaultTargeting("hullBeam"), defaultTargeting("hullBeam", math.PI)];
+        for (const beam of beams) {
             expect(beam.gunWeight).toBeGreaterThan(beam.coreWeight);
             expect(beam.engineWeight).toBeGreaterThan(beam.coreWeight);
             expect(beam.structureWeight).toBe(0);
@@ -269,15 +251,15 @@ describe("a beam’s default", () => {
         // there, which costs it nothing since a beam burns continuously rather
         // than in shots — and a gun that waited would be buying a precision it
         // cannot have, since its round has to fly while the target moves.
-        for (const kind of ["turret", "beamTurret", "hullGun", "hullBeam"] as const) {
+        for (const kind of ["hullGun", "hullBeam"] as const) {
             expect(defaultTargeting(kind).structureWeight).toBe(0);
+            expect(defaultTargeting(kind, math.PI).structureWeight).toBe(0);
         }
         // Which is to say a beam refuses nothing, and so is no more selective at
         // the trigger than a gun: both fire at anything on the hull they are
         // pointed at. Stated over every weight rather than the one, since it is
         // the absence of *any* refusal that leaves the trigger loose.
-        for (const kind of ["beamTurret", "hullBeam"] as const) {
-            const beam = defaultTargeting(kind);
+        for (const beam of beams) {
             for (const weight of [beam.coreWeight, beam.engineWeight, beam.gunWeight, beam.structureWeight]) {
                 expect(weight).toBeGreaterThanOrEqual(0);
             }

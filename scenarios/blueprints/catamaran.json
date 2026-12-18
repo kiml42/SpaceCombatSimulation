@@ -1,5 +1,5 @@
 {
-  "formatVersion": 4,
+  "formatVersion": 6,
   "name": "Catamaran",
   "category": "Stock",
   "notes": "Two hulls and a footbridge. Each hull is a whole ship — core, gun, engines — and what joins them is four sections of thin structure, so the pair is held together by welds a fraction of the width of the ones inside either hull. Built to be cut in half: what the two halves then do is what tells you whether a piece with a core of its own is a ship or wreckage. Each hull carries a robot bay, a hold and a generator, enough between them to rebuild the other half, so each half of a cut Catamaran can grow back into the whole ship.",
@@ -91,7 +91,7 @@
         },
         {
           "id": 9,
-          "kind": "turret",
+          "kind": "hullGun",
           "x": 12,
           "y": 0,
           "angle": 0,
@@ -99,7 +99,9 @@
           "width": 4,
           "reinforcement": 2,
           "barrels": 1,
-          "barrelCalibres": 31.25
+          "barrelCalibres": 31.25,
+          "bore": 0.4,
+          "traverse": 180
         },
         {
           "id": 10,
@@ -127,7 +129,7 @@
         {
           "id": 13,
           "use": "lateral",
-          "x": 13,
+          "x": 11,
           "y": 3
         },
         {
@@ -139,8 +141,8 @@
         {
           "id": 15,
           "use": "retro",
-          "x": 15.5,
-          "y": 0
+          "x": 13.5,
+          "y": 3.5
         },
         {
           "id": 16,

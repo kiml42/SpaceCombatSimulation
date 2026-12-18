@@ -1,10 +1,7 @@
 import { Bodies } from "./bodies.js";
 import {
-    aboardPose,
-    footprintOf,
     modulesOverlap,
     originOf,
-    rebuiltDesign,
     keptAs,
     remarkedDesign,
     seamedDesign,
@@ -14,14 +11,13 @@ import {
     type ShipDesign,
 } from "./blueprint.js";
 import { components } from "./connectivity.js";
-import { HULL_LAYER, WEAPONS_LAYER } from "./hull.js";
 import { DamageEffect, REPAIR_ENERGY_PER_JOULE, REPAIR_WASTE, repairWork } from "./damage.js";
-import { buildWork, faceNearest, fittingOf, SHELL_STEPS, shellOf } from "./rebuild.js";
+import { buildWork, fittingOf } from "./rebuild.js";
 import { printedCraft, printFrame, printLength, SLIPWAY_STEP, type Print } from "./slipway.js";
 import { Claim, Resource } from "./supply.js";
-import { moduleOutline, type ModuleSpec, PAD_REPAIR_PER_AREA, SLIPWAY_BUILD_PER_METRE, SLIPWAY_PUSH } from "./modules.js";
-import { geometryOf, plumeLayers, plumeRays } from "./exhaust.js";
-import { abs, cos, min, sin } from "./math.js";
+import { moduleOutline, type ModuleSpec, SLIPWAY_BUILD_PER_METRE, SLIPWAY_PUSH } from "./modules.js";
+import { geometryOf, plumeRays } from "./exhaust.js";
+import { cos, min, sin } from "./math.js";
 import { overriddenDoctrine } from "./doctrine.js";
 import type { World } from "./world.js";
 import type { SpatialGrid } from "./index.js";
@@ -31,12 +27,11 @@ import * as shipWeld from "./shipWeld.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
 import * as shipClaw from "./shipClaw.js";
-import * as shipDocking from "./shipDocking.js";
 import { type Ships, yardFor, repairTier, movable } from "./ships.js";
 
 /**
- * Building ships: refits to a new design, carriers laying fighters down on their
- * pads, and slipways printing a ship a slice at a time and pushing it off.
+ * Building ships: refits to a new design, and slipways printing a ship a slice
+ * at a time and pushing it off. Fighter bays build theirs inside (`shipBay`).
  */
 
 /**
@@ -102,41 +97,21 @@ export function refit(ships: Ships, world: World, i: number, to: ShipDesign): st
 }
 
 /**
- * What ship `i`'s pads and slipways build, as design `design` says: the one
- * it was launched as, not the slice of it a slipway or pad began with.
+ * What ship `i`'s slipways build, as design `design` says: the one it was
+ * launched as, not the slice of it a slipway began with.
  */
 export function buildsFor(ships: Ships, i: number, design: ShipDesign): void {
-    const builds = design.builds ?? [];
-    ships.broods[i] =
-        builds.length === 0
-            ? null
-            : {
-                  fighters: builds.map(() => []),
-                  work: new Float64Array(builds.length),
-                  coveredSince: new Float64Array(builds.length).fill(-1),
-              };
     ships.yards[i] = yardFor(design);
 }
 
-/**
- * Lay down a fighter on every free pad keeping fewer in the fight than its
- * `keep`: the walls of its core, a shell's first step, laid on the pad
- * where a fighter set out docked would lie, from the face nearest the
- * carrier's middle. Its pad builds the rest as it builds back what a
- * landed fighter has lost (`padBuild`), and holds it until it is whole.
- *
- * Only while the carrier is under control, and never while a fighter of
- * its side is making for the pad: one coming in for fuel matters more than
- * one not yet begun.
- */
+/** Put a step of work into what every slipway short of the ships it keeps is printing (`print`). */
 export function build(ships: Ships, world: World): void {
     ships.tick = world.tick;
     const bodies = world.bodies;
     ships.bodyStore = bodies;
     for (let i = 0; i < ships.alive.length; i++) {
-        const brood = ships.broods[i];
         const yard = ships.yards[i];
-        if ((brood === null || brood === undefined) && (yard === null || yard === undefined)) continue;
+        if (yard === null || yard === undefined) continue;
         if (!ships.hasControl(i)) continue;
         const b = bodies.indexOf(ships.bodyIds[i]!);
         // One still held by the slipway building it builds nothing until it is let go.
@@ -144,18 +119,7 @@ export function build(ships: Ships, world: World): void {
         const design = ships.designs[i]!;
         const rebuild = shipRebuild.rebuildFor(ships, i, design);
         ships.waitsOnWreck[i] = 0;
-        for (let k = 0; yard !== null && yard !== undefined && k < yard.building.length; k++) print(ships, world, i, b, rebuild.at, k);
-        if (brood === null || brood === undefined) continue;
-        const builds = ships.launched[i]!.builds!;
-        for (let k = 0; k < builds.length; k++) {
-            const order = builds[k]!;
-            const pad = rebuild.at[order.pad]!;
-            if (pad < 0 || !ships.ownsAt(i, b, pad)) continue;
-            if (fielded(ships, bodies, i, brood.fighters[k]!) >= ships.keepFor(i, order.pad, order.keep)) continue;
-            if (!shipDocking.padFree(ships, bodies, i, pad) || awaited(ships, i, pad)) continue;
-            if (!mayBuild(ships, i, b, ships.launched[i]!.modules[order.pad]!.spec)) continue;
-            layDown(ships, world, i, b, design, pad, k, ships.craftFor(i, order.pad, order.design));
-        }
+        for (let k = 0; k < yard.building.length; k++) print(ships, world, i, b, rebuild.at, k);
     }
 }
 
@@ -183,7 +147,7 @@ export function print(ships: Ships, world: World, i: number, b: number, at: Arra
         ships.printing[f] = 0;
         f = -1;
     }
-    if (f < 0 && fielded(ships, bodies, i, yard.ships[k]!) >= ships.keepFor(i, order.slipway, order.keep)) return;
+    if (f < 0 && fielded(ships, bodies, yard.ships[k]!) >= ships.keepFor(i, order.slipway, order.keep)) return;
     // One already on the slipway is finished as it was begun.
     if (f < 0) {
         const chosen = ships.craftFor(i, order.slipway, order.design);
@@ -375,13 +339,8 @@ export function wouldBurn(ships: Ships, bodies: Bodies, grid: SpatialGrid, i: nu
         if (!(force > 0)) continue;
         const engine = design.modules[design.engines[t]?.module ?? -1];
         const rays = engine === undefined ? 0 : plumeRays(geometryOf(engine));
-        const layers = plumeLayers(design, t, ships.layersOf(b));
-        for (let layer = HULL_LAYER; layer <= WEAPONS_LAYER; layer <<= 1) {
-            if ((layers & layer) === 0) continue;
-            for (let ray = 0; ray < rays; ray++) {
-                if (ships.plumes.cast(design, t, ray, force, bodies, b, grid, ships.hulls, layer) && ships.plumes.body === target)
-                    return true;
-            }
+        for (let ray = 0; ray < rays; ray++) {
+            if (ships.plumes.cast(design, t, ray, force, bodies, b, grid, ships.hulls) && ships.plumes.body === target) return true;
         }
     }
     return false;
@@ -542,185 +501,24 @@ export function reprint(
 }
 
 /**
- * How many of a pad's fighters are still in the fight, forgetting the dead:
- * one being built while it is on its carrier, one in control and not
- * mission killed, and one in control aboard a friend, which will be filled.
+ * How many of a slipway's ships are still in the fight, forgetting the dead:
+ * one in control and not mission killed, and one in control aboard a friend,
+ * which will be filled.
  */
-export function fielded(ships: Ships, bodies: Bodies, i: number, fighters: number[]): number {
+export function fielded(ships: Ships, bodies: Bodies, fighters: number[]): number {
     let count = 0;
     let kept = 0;
     for (let k = 0; k < fighters.length; k++) {
         const f = fighters[k]!;
         if (ships.alive[f] === 0) continue;
         fighters[kept++] = f;
-        if (ships.unfinished[f] === 1) {
-            if (bodies.indexOf(ships.bodyIds[f]!) >= 0 && ships.parkedOn[f] === i) count++;
-            continue;
-        }
-        if (!ships.hasControl(f)) continue;
+        if (ships.unfinished[f] === 1 || !ships.hasControl(f)) continue;
         const b = bodies.indexOf(ships.bodyIds[f]!);
         const p = ships.parkedOn[f]! >= 0 ? ships.parkedOn[f]! : b < 0 ? -1 : ships.shipByBody[b]!;
         if (!ships.isMissionKilled(f) || (p !== f && p >= 0 && ships.team[p] === ships.team[f])) count++;
     }
     fighters.length = kept;
     return count;
-}
-
-/**
- * Whether a fighter of ship `i`'s side is making for its pad `pad` and can
- * still get there: under control, and with an engine that works.
- */
-export function awaited(ships: Ships, i: number, pad: number): boolean {
-    for (let o = 0; o < ships.alive.length; o++) {
-        if (ships.alive[o] === 0 || ships.salvaging[o] !== i || ships.landingPad[o] !== pad) continue;
-        if (ships.derelict[o] === 1 || !ships.hasControl(o) || ships.hasNoEngines(o)) continue;
-        return true;
-    }
-    return false;
-}
-
-/**
-/** The longest a pad holds a core it is ready to lay while something is over its deck, seconds. */
-const PAD_COVERED_WAIT = 10;
-
-/**
- * Whether any ship but carrier `i` and those parked on it reaches over where
- * `fighter` would lie on pad `pad`, by its bounding circle: one just launched
- * from it, still lifting off, say, which the next would be laid down into.
- * Only one under control and with engines to move off with; a hulk left there
- * would hold the pad for good.
- */
-export function padCovered(
-    ships: Ships,
-    bodies: Bodies,
-    i: number,
-    b: number,
-    design: ShipDesign,
-    pad: number,
-    fighter: ShipDesign,
-): boolean {
-    const deck = design.modules[pad]!;
-    const box = footprintOf(fighter);
-    const halfX = (box.maxX - box.minX) / 2;
-    const halfY = (box.maxY - box.minY) / 2;
-    const angle = bodies.angle[b]!;
-    const c = cos(angle);
-    const s = sin(angle);
-    // The deck's centre in the world, with the fighter laid along the pad.
-    const px = bodies.x[b]! + deck.x * c - deck.y * s;
-    const py = bodies.y[b]! + deck.x * s + deck.y * c;
-    const ux = cos(angle + deck.angle);
-    const uy = sin(angle + deck.angle);
-    for (let o = 0; o < bodies.count; o++) {
-        if (o === b) continue;
-        const ship = ships.shipByBody[o];
-        if (ship === undefined || ship < 0 || ship === i || ships.parkedOn[ship] === i) continue;
-        if (!ships.hasControl(ship) || ships.hasNoEngines(ship)) continue;
-        const dx = bodies.x[o]! - px;
-        const dy = bodies.y[o]! - py;
-        const along = abs(dx * ux + dy * uy) - halfX;
-        const across = abs(-dx * uy + dy * ux) - halfY;
-        const ax = along > 0 ? along : 0;
-        const ay = across > 0 ? across : 0;
-        const r = bodies.radius[o]!;
-        if (ax * ax + ay * ay < r * r) return true;
-    }
-    return false;
-}
-
-/**
- * Put a step of the pad's work into the walls of the core it lays next, at
- * the rate and price a pad mends at, and lay them down once there is a
- * shell's step of them and the metal to pay for it.
- */
-export function layDown(
-    ships: Ships,
-    world: World,
-    i: number,
-    b: number,
-    design: ShipDesign,
-    pad: number,
-    k: number,
-    fighter: ShipDesign,
-): void {
-    const bodies = world.bodies;
-    const core = fighter.cores[0];
-    if (core === undefined) return;
-    const whole = fighter.modules[core]!;
-    const wall = whole.stats.structureMass / SHELL_STEPS;
-    const cost = wall * (1 + REPAIR_WASTE);
-    if (shipSupply.allowed(ships, Resource.Metal, b, pad, Claim.Pads, cost) < cost) return;
-    const brood = ships.broods[i]!;
-    const work = buildWork(whole.stats);
-    const perKg = work * REPAIR_ENERGY_PER_JOULE;
-    const working = ships.left(i, b, pad, DamageEffect.Grip);
-    const deck = design.modules[pad]!.spec;
-    const joules = PAD_REPAIR_PER_AREA * deck.length * deck.width * working * world.dt;
-    const charge = shipSupply.allowed(ships, Resource.Charge, b, pad, Claim.Pads, (wall - brood.work[k]!) * perKg);
-    const kg = min(min(joules / work, charge / perKg), wall - brood.work[k]!);
-    if (kg > 0) {
-        brood.work[k] = brood.work[k]! + kg;
-        shipSupply.took(ships, Resource.Charge, b, pad, Claim.Pads, ships.power.drain(b, pad, kg * perKg));
-        ships.builtAt[i] = world.tick;
-    }
-    if (brood.work[k]! < wall) return;
-    // Ready to lay, but not into something still over the deck: one just launched, lifting off, say.
-    // Not for ever, though, should whatever it is stay there.
-    if (padCovered(ships, bodies, i, b, design, pad, fighter)) {
-        if (brood.coveredSince[k]! < 0) brood.coveredSince[k] = world.tick;
-        if ((world.tick - brood.coveredSince[k]!) * world.dt < PAD_COVERED_WAIT) return;
-    }
-    brood.coveredSince[k] = -1;
-    brood.work[k] = 0;
-
-    // Where the whole fighter would lie, and where its core's first step is in that.
-    const pose = aboardPose(design, { pad, design: fighter });
-    const pc = cos(pose.angle);
-    const ps = sin(pose.angle);
-    // The carrier's middle, in the fighter's blueprint frame.
-    const mx = fighter.centreOfMassX - (pose.x * pc + pose.y * ps);
-    const my = fighter.centreOfMassY - (-pose.x * ps + pose.y * pc);
-    const face = faceNearest(whole.spec, mx, my);
-    const share = 1 / SHELL_STEPS;
-    const part = shellOf(whole.spec, whole.stats, face, share);
-    const origin = { design: fighter, module: core };
-    const seed = rebuiltDesign(subDesign(fighter, [core]), 0, part.spec, part.stats, origin, { share, face, placed: whole.spec });
-    const ox = seed.centreOfMassX - fighter.centreOfMassX;
-    const oy = seed.centreOfMassY - fighter.centreOfMassY;
-    const lx = pose.x + ox * pc - oy * ps;
-    const ly = pose.y + ox * ps + oy * pc;
-
-    const mass = bodies.mass[b]!;
-    const inertia = bodies.inertia[b]!;
-    shipSupply.took(ships, Resource.Metal, b, pad, Claim.Pads, ships.metal.drain(b, pad, cost));
-    shipBreakup.settleMass(ships, bodies, b);
-    const angle = bodies.angle[b]!;
-    const c = cos(angle);
-    const s = sin(angle);
-    const x = bodies.x[b]! + lx * c - ly * s;
-    const y = bodies.y[b]! + lx * s + ly * c;
-    const spin = bodies.angularVel[b]!;
-    const f = ships.spawn(world, {
-        design: seed,
-        x,
-        y,
-        angle: angle + pose.angle,
-        vx: bodies.vx[b]! - spin * (y - bodies.y[b]!),
-        vy: bodies.vy[b]! + spin * (x - bodies.x[b]!),
-        angularVel: spin,
-        team: ships.team[i]!,
-        madeInBattle: true,
-    });
-    // It is building towards the whole fighter, and is one in all but its parts.
-    ships.launched[f] = fighter;
-    buildsFor(ships, f, fighter);
-    ships.couldFight[f] = fighter.turrets.some((t) => t.main) || fighter.engines.length > 0 ? 1 : 0;
-    ships.unfinished[f] = 1;
-    shipDocking.park(ships, bodies, i, f, pad);
-    ships.home[f] = i;
-    brood.fighters[k]!.push(f);
-    // What it wasted left at the hull's speed.
-    shipBreakup.discardFrom(ships, bodies, bodies.indexOf(ships.bodyIds[i]!), mass, inertia);
 }
 
 /** Whether fighter `i`, being built on body `b` of design `design`, has every module its design has, whole and fitted. */
@@ -739,15 +537,13 @@ function fights(craft: ShipDesign): boolean {
 }
 
 /**
- * Whether ship `i` can still put an armed fighter or ship in the fight:
- * under control, with a pad or slipway of its own working that builds one
- * and the metal on its piece of hull for at least the fighter's core or the
- * ship's first slice.
+ * Whether ship `i` can still put an armed ship in the fight: under control,
+ * with a slipway of its own working that builds one and the metal on its
+ * piece of hull for at least the ship's first slice.
  */
 export function canBuildArmed(ships: Ships, i: number): boolean {
-    const builds = ships.launched[i]?.builds ?? [];
     const yards = ships.launched[i]?.yards ?? [];
-    if ((builds.length === 0 && yards.length === 0) || !ships.hasControl(i)) return false;
+    if (yards.length === 0 || !ships.hasControl(i)) return false;
     const bodies = ships.bodyStore!;
     const b = bodies.indexOf(ships.bodyIds[i]!);
     const design = ships.designs[i]!;
@@ -764,45 +560,10 @@ export function canBuildArmed(ships: Ships, i: number): boolean {
         for (const module of first?.design.modules ?? []) kg += module.stats.structureMass;
         if (ships.metal.pieceHeld(b, slipway) >= kg * (1 + REPAIR_WASTE)) return true;
     }
-    for (const order of builds) {
-        const fighter = ships.craftFor(i, order.pad, order.design);
-        const core = fighter.cores[0];
-        if (core === undefined || !fights(fighter)) continue;
-        const pad = rebuild.at[order.pad]!;
-        if (pad < 0 || !(ships.left(i, b, pad, DamageEffect.Grip) > 0)) continue;
-        const stats = fighter.modules[core]!.stats;
-        if (ships.metal.pieceHeld(b, pad) >= (stats.structureMass + fittingOf(stats)) * (1 + REPAIR_WASTE)) return true;
-    }
     return false;
 }
 
-/** Whether every corner of body `b`'s bounding box lies inside a pad of `spec` at `place`. */
-export function within(
-    bodies: Bodies,
-    b: number,
-    design: ShipDesign,
-    place: { x: number; y: number; angle: number },
-    spec: ModuleSpec,
-): boolean {
-    const box = footprintOf(design);
-    const angle = bodies.angle[b]!;
-    const c = cos(angle);
-    const s = sin(angle);
-    const pc = cos(place.angle);
-    const ps = sin(place.angle);
-    const halfL = spec.length / 2;
-    const halfW = spec.width / 2;
-    for (let k = 0; k < 4; k++) {
-        const lx = k < 2 ? box.minX : box.maxX;
-        const ly = k % 2 === 0 ? box.minY : box.maxY;
-        const dx = bodies.x[b]! + lx * c - ly * s - place.x;
-        const dy = bodies.y[b]! + lx * s + ly * c - place.y;
-        if (abs(dx * pc + dy * ps) > halfL || abs(-dx * ps + dy * pc) > halfW) return false;
-    }
-    return true;
-}
-
-/** Whether ship `i` on body `b` may build on pad or slipway `spec`: anywhere, unless it builds only anchored (`buildAnchored`). */
+/** Whether ship `i` on body `b` may build on slipway `spec`: anywhere, unless it builds only anchored (`buildAnchored`). */
 export function mayBuild(ships: Ships, i: number, b: number, spec: ModuleSpec): boolean {
     if (spec.buildAnchored !== true || shipClaw.workingClaw(ships, i, b) < 0) return true;
     // Moored to a rock, or holding a wreck in its claw.
@@ -814,7 +575,7 @@ export function mayBuild(ships: Ships, i: number, b: number, spec: ModuleSpec): 
 }
 
 /**
- * Whether ship `i` wants an anchor to build: a pad or slipway of it that
+ * Whether ship `i` wants an anchor to build: a slipway of it that
  * builds only anchored (`buildAnchored`) has a ship on it, or keeps more
  * than are in the fight.
  */
@@ -826,14 +587,7 @@ export function wantsAnchor(ships: Ships, bodies: Bodies, i: number): boolean {
     for (let k = 0; yard !== null && yard !== undefined && k < yards.length; k++) {
         const order = yards[k]!;
         if (launched.modules[order.slipway]!.spec.buildAnchored !== true) continue;
-        if (yard.building[k]! >= 0 || fielded(ships, bodies, i, yard.ships[k]!) < ships.keepFor(i, order.slipway, order.keep)) return true;
-    }
-    const brood = ships.broods[i];
-    const builds = launched.builds ?? [];
-    for (let k = 0; brood !== null && brood !== undefined && k < builds.length; k++) {
-        const order = builds[k]!;
-        if (launched.modules[order.pad]!.spec.buildAnchored !== true) continue;
-        if (fielded(ships, bodies, i, brood.fighters[k]!) < ships.keepFor(i, order.pad, order.keep)) return true;
+        if (yard.building[k]! >= 0 || fielded(ships, bodies, yard.ships[k]!) < ships.keepFor(i, order.slipway, order.keep)) return true;
     }
     return false;
 }

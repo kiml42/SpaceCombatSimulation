@@ -4,10 +4,8 @@ import {
     compileBlueprint,
     EXPLOSIVE_YIELD,
     FUEL_DENSITY,
-    HULL_LAYER,
     moduleStats,
     parseBlueprint,
-    ProjectileHits,
     Projectiles,
     serialiseBlueprint,
     Ships,
@@ -20,7 +18,6 @@ import {
     type Blueprint,
     type ModuleSpec,
 } from "../sim/index.js";
-import * as shipDocking from "../sim/shipDocking.js";
 import {
     backblastBearing,
     sprayBearing,
@@ -480,27 +477,23 @@ describe("warhead", () => {
         expect(s.ships.alive[s.carrier] === 0 || !s.ships.designs[s.carrier]!.modules.some((m) => m.spec.kind === "warhead")).toBe(true);
     });
 
-    it("puts a lone fragment in its own layer, and holds one above the deck for a target on it", () => {
-        const layer = (fighter: boolean, committed: boolean): number[] => {
+    it("goes off at a target alongside, from a fighter as from any ship", () => {
+        const fires = (fighter: boolean): boolean => {
             const head = { ...HEAD, fragments: 1 };
             const design = compileBlueprint({ ...CARRIER, fighter, modules: [...CARRIER.modules.slice(0, 2), head] });
             const world = new World({ dt: 1 / 60, seed: 5 });
             const ships = new Ships();
             const i = ships.spawn(world, { design, x: 0, y: 0, team: 1 });
             ships.pushOrder(i, ships.spawn(world, { design: compileBlueprint(TARGET), x: 1.5 + 2 + 5, y: 0, team: 2 }), 0, 50, 10);
-            if (committed) ships.committed[i] = 1;
             const grid = new SpatialGrid(64);
             grid.rebuild(world.bodies);
             const projectiles = new Projectiles();
             detonateWarheads(ships, world, projectiles, grid);
-            // The slug, thrown first; its backblast and the fragments all round land in either layer.
-            return projectiles.alive[0] === 1 ? [projectiles.layers[0]!] : [];
+            return projectiles.alive[0] === 1;
         };
         expect(compileBlueprint({ ...CARRIER, fighter: true }).fighter).toBe(true);
-        expect(layer(false, false)).toEqual([HULL_LAYER]);
-        // A fighter not yet down on the deck it rams has nothing there its slug would meet.
-        expect(layer(true, false)).toEqual([]);
-        expect(layer(true, true)).toEqual([HULL_LAYER]);
+        expect(fires(false)).toBe(true);
+        expect(fires(true)).toBe(true);
     });
 
     it("wrecks the hull carrying it with its own fragments", () => {
@@ -564,86 +557,6 @@ describe("warhead", () => {
         s.ships.fuel.empty(s.b, s.head);
         s.ships.damage.absorb(s.b, s.head, 3.5 * s.ships.damage.capacityOf(s.b, s.head));
         expect(cookOff(s.ships, s.world, s.projectiles)).toBe(0);
-    });
-
-    it("does not go off parked on a pad", () => {
-        const world = new World({ dt: 1 / 60, seed: 5 });
-        const ships = new Ships();
-        const deck = compileBlueprint({
-            name: "Deck",
-            modules: [
-                { kind: "core", x: -3, y: 0, length: 4, width: 4 },
-                // Small enough that the warhead overhangs it, so it is no friend in the way.
-                { kind: "pad", x: 0, y: 0, length: 2, width: 2 },
-            ],
-        });
-        const pad = deck.modules.findIndex((m) => m.spec.kind === "pad");
-        // With its pad under the craft.
-        const carrier = ships.spawn(world, { design: deck, x: -deck.modules[pad]!.x, team: 1 });
-        const craft = ships.spawn(world, { design: compileBlueprint(CARRIER), x: 0, y: 0, team: 1 });
-        expect(shipDocking.park(ships, world.bodies, carrier, craft, pad)).toBe(true);
-        ships.pushOrder(craft, ships.spawn(world, { design: compileBlueprint(TARGET), x: 1.5 + 2 + 15, team: 2 }), 0, 50, 10);
-        const grid = new SpatialGrid(64);
-        grid.rebuild(world.bodies);
-        const b = world.bodies.indexOf(ships.body(craft));
-        const design = ships.designs[craft]!;
-        const head = design.modules.findIndex((m) => m.spec.kind === "warhead");
-        // It would, free.
-        expect(tripped(ships, world.bodies, grid, craft, b, design, head, world.dt)).toBe(true);
-        expect(detonateWarheads(ships, world, new Projectiles(), grid)).toBe(0);
-    });
-
-    it("cooks off parked on a pad: off it first, and into the carrier it sat on", () => {
-        const world = new World({ dt: 1 / 60, seed: 5 });
-        const ships = new Ships();
-        const deck = compileBlueprint({
-            name: "Deck",
-            modules: [
-                { kind: "core", x: -5, y: 0, length: 4, width: 4 },
-                { kind: "pad", x: 0, y: 0, length: 6, width: 4 },
-            ],
-        });
-        const pad = deck.modules.findIndex((m) => m.spec.kind === "pad");
-        const carrier = ships.spawn(world, { design: deck, x: -deck.modules[pad]!.x, vx: 40, vy: -7, team: 1 });
-        const craft = ships.spawn(world, { design: compileBlueprint(CARRIER), x: 0, y: 0, vx: 40, vy: -7, team: 1 });
-        expect(shipDocking.park(ships, world.bodies, carrier, craft, pad)).toBe(true);
-        const projectiles = new Projectiles();
-        const bodies = world.bodies;
-        const total = (): [number, number] => {
-            let px = ships.discardedPx;
-            let py = ships.discardedPy;
-            for (let i = 0; i < bodies.highWater; i++) {
-                if (bodies.alive[i] === 0) continue;
-                // A parked craft's mass is counted in its carrier's.
-                if (i === bodies.indexOf(ships.body(craft)) && ships.parkedOn[craft]! >= 0) continue;
-                px += bodies.mass[i]! * bodies.vx[i]!;
-                py += bodies.mass[i]! * bodies.vy[i]!;
-            }
-            for (let i = 0; i < projectiles.highWater; i++) {
-                if (projectiles.alive[i] === 0) continue;
-                px += projectiles.mass[i]! * projectiles.vx[i]!;
-                py += projectiles.mass[i]! * projectiles.vy[i]!;
-            }
-            return [px, py];
-        };
-        const before = total();
-        const b = bodies.indexOf(ships.body(craft));
-        const cb = bodies.indexOf(ships.body(carrier));
-        const head = ships.designs[craft]!.modules.findIndex((m) => m.spec.kind === "warhead");
-        ships.damage.absorb(b, head, 3.5 * ships.damage.capacityOf(b, head));
-        expect(cookOff(ships, world, projectiles)).toBe(1);
-        expect(ships.parkedOn[craft]).toBe(-1);
-        const after = total();
-        // Its fragments fly into the carrier it sat on, as into anything else.
-        const grid = new SpatialGrid(64);
-        grid.rebuild(bodies);
-        const hits = new ProjectileHits();
-        projectiles.step(world.dt, bodies, grid, hits, undefined, ships.hulls, world.rng);
-        let struck = false;
-        for (let h = 0; h < hits.count; h++) if (hits.body[h] === cb) struck = true;
-        expect(struck).toBe(true);
-        expect(after[0]).toBeCloseTo(before[0], 3);
-        expect(after[1]).toBeCloseTo(before[1], 3);
     });
 
     it("does nothing with nobody in reach", () => {
