@@ -44,7 +44,7 @@ interface Fragment {
 }
 
 /**
- * Step `run` until wreckage is thrown, or `limit` steps pass, keeping the torpedo committed; what was thrown in
+ * Step `run` until wreckage is thrown, or `limit` steps pass; what was thrown in
  * that step, as it was thrown. Read as it is spawned: at speed it can strike, and stop, in the step it is thrown.
  */
 function untilWreckage(run: ReturnType<typeof ram>["run"], limit = 120): Fragment[] {
@@ -58,10 +58,7 @@ function untilWreckage(run: ReturnType<typeof ram>["run"], limit = 120): Fragmen
         }
         return spawn(spec);
     });
-    for (let t = 0; t < limit && thrown.length === 0; t++) {
-        (run.ships.committed as number[])[1] = 1;
-        run.step();
-    }
+    for (let t = 0; t < limit && thrown.length === 0; t++) run.step();
     return thrown;
 }
 
@@ -163,7 +160,7 @@ describe("a piece broken off too small to keep", () => {
 });
 
 describe("a hull a collision would destroy outright", () => {
-    /** Step `run` until the torpedo is spent, or `limit` steps pass, keeping it on the deck; the rounds it became. */
+    /** Step `run` until the torpedo is spent, or `limit` steps pass; the rounds it became. */
     const untilSpent = (run: ReturnType<typeof ram>["run"], limit = 120): ProjectileSpec[] => {
         const rounds: ProjectileSpec[] = [];
         const spawn = run.projectiles.spawn.bind(run.projectiles);
@@ -171,10 +168,7 @@ describe("a hull a collision would destroy outright", () => {
             if (spec.kind === ROUND_WRECKAGE && spec.owner === undefined) rounds.push(spec);
             return spawn(spec);
         });
-        for (let t = 0; t < limit && rounds.length === 0; t++) {
-            if (run.ships.isAlive(run.torpedo)) (run.ships.committed as number[])[run.torpedo] = 1;
-            run.step();
-        }
+        for (let t = 0; t < limit && rounds.length === 0; t++) run.step();
         return rounds;
     };
 

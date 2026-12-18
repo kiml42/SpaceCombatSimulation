@@ -674,24 +674,21 @@ describe("the editor in a browser", () => {
             }
         }));
 
-    it("marks a ship a fighter, which rules out bays and thick modules", () =>
+    it("marks a ship a fighter, which rules out bays but not thick modules", () =>
         withoutView(page, async () => {
             await newShip(page);
             await addModule(page, "structure");
-            expect(await page.isDisabled("#propThick")).toBe(false);
             await page.check("#shipFighter");
             expect(await page.isDisabled('[data-add="robotBay"]')).toBe(true);
             expect(await page.isDisabled('[data-add="fighterBay"]')).toBe(true);
-            expect(await page.isDisabled("#propThick")).toBe(true);
+            expect(await page.isDisabled("#propThick")).toBe(false);
             await page.uncheck("#shipFighter");
             expect(await page.isDisabled('[data-add="robotBay"]')).toBe(false);
 
-            // Something thick rules a fighter out in turn, and says why.
-            await page.check("#propThick");
+            // A robot bay rules a fighter out in turn, and says why.
+            await addModule(page, "robotBay");
             expect(await page.isDisabled("#shipFighter")).toBe(true);
-            expect(await page.getAttribute("#shipFighterLabel", "title")).toBe("A fighter cannot have anything thick.");
-            await page.uncheck("#propThick");
-            expect(await page.isDisabled("#shipFighter")).toBe(false);
+            expect(await page.getAttribute("#shipFighterLabel", "title")).toMatch(/^A fighter cannot carry a robot bay/);
         }));
 
     it("offers a shell on a gun and not on a beam", () =>

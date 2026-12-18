@@ -17,9 +17,8 @@ import {
     moduleStats,
     moduleThickness,
     isHullMount,
-    inWeaponsLayer,
+    standsTall,
     inheritsDepth,
-    isThick,
     askedTraverse,
     mountTraverse,
     warheadBurst,
@@ -28,7 +27,6 @@ import {
     engineGeometry,
     boxAngle,
     weldBox,
-    depthBox,
     mountAccel,
     TRAVERSE_TOP_RATE,
     fillOf,
@@ -58,7 +56,7 @@ import {
 } from "./doctrine.js";
 import { EngineLayout, type EngineSpec } from "./engines.js";
 import { distanceToOutline, isShaped, outlineAxes, projectOutline, shapeOf, signedArea2, TRIANGLE_CORNERS } from "./shape.js";
-import { HullPath, moduleLayers, OWN_LAYERS, WEAPONS_LAYER } from "./hull.js";
+import { HullPath } from "./hull.js";
 import { exhaustObstruction, weaponPlumeReach, type PlumeSlice } from "./exhaust.js";
 import type { TurretSpec } from "./turrets.js";
 
@@ -491,9 +489,8 @@ export interface Blueprint {
      */
     doctrine?: Doctrine;
     /**
-     * A strike craft (DESIGN.md §3): it flies in the weapons layer, and takes
-     * the hull layer as well only when its doctrine commits it. Ignored on a
-     * ship with a turret, a mothership's module or anything thick (`fighterProblem`).
+     * A strike craft (DESIGN.md §3): it lives in a fighter bay and comes home to
+     * one. Ignored on a ship with a mothership's module (`fighterProblem`).
      */
     fighter?: boolean;
     /**
@@ -536,8 +533,8 @@ export interface DesignModule {
      * it pushes.
      */
     readonly angle: number;
-    /** In the weapons layer (`inWeaponsLayer`): hit by what fires there, and in its way. */
-    readonly weaponsLayer: boolean;
+    /** Deeper than a deck (`standsTall`), as it was measured when compiled. */
+    readonly tall: boolean;
     /** The module this one is of the design it was compiled in; absent when that is this design. */
     readonly origin?: Compiled;
     /** Present while only that module's walls are going up (`shellOf`). */
@@ -619,11 +616,6 @@ export interface DesignTurret {
     readonly reach: number;
     /** What this mount goes after: its archetype's doctrine, with its own overrides. */
     readonly targeting: Targeting;
-    /**
-     * Fires in the hull layer, so hits every module rather than only weapons-layer
-     * ones. A hull weapon; never a turret.
-     */
-    readonly hullLayer: boolean;
     /** Part of the main battery (`ModuleSpec.main`). */
     readonly main: boolean;
 }
@@ -660,14 +652,6 @@ export interface ShipDesign {
     readonly inertia: number;
     /** Bounding-circle radius about the centre of mass, metres. */
     readonly radius: number;
-    /**
-     * A circle round its modules in the weapons layer alone, all a fighter flying
-     * over its deck can hit: its centre from the centre of mass, body frame, and
-     * its radius. A radius of 0 for none.
-     */
-    readonly raisedX: number;
-    readonly raisedY: number;
-    readonly raisedRadius: number;
     /** Where the centre of mass sat in the blueprint's own frame, metres. */
     readonly centreOfMassX: number;
     readonly centreOfMassY: number;
@@ -2122,8 +2106,8 @@ export function slipwayProblem(craft: ShipDesign, spec: ModuleSpec, layout: read
         const way = (spec.craftAngle ?? 0) === 0 ? "across the beam" : "across this slipway";
         return `${name} is ${across} m ${way}, wider than this slipway (${spec.width.toFixed(1)} m)`;
     }
-    if (!inWeaponsLayer(spec) && craft.modules.some((m) => m.weaponsLayer)) {
-        return `${name} stands in the weapons layer, so this slipway must be thick to build it`;
+    if (!standsTall(spec) && craft.modules.some((m) => m.tall)) {
+        return `${name} stands taller than a deck, so this slipway must be thick to build it`;
     }
     const strip = slipwayStrip(spec, craft);
     if (layout.some((other) => other !== spec && modulesOverlap(other, strip))) {
@@ -2484,11 +2468,9 @@ function bayFighter(crafts: Crafts, spec: ModuleSpec, layout: readonly ModuleSpe
         return `${floor(spec.slots)} slots set, but only ${fit.most} ${name} fit beside a catapult ${fit.runway.toFixed(1)} m long`;
     }
     if (bayDocked(spec) > holds) return `${bayDocked(spec)} set out stowed, but this bay holds ${holds} ${name}`;
-    // A fighter flies over the hull layer, so only what stands up into the weapons layer is in its way, or its door's.
     const doorway = bayDoorway(spec, design);
-    const raised = (other: ModuleSpec, i: number): boolean => !design.fighter || inWeaponsLayer(other, touchingDepth(layout, i));
-    if (layout.some((other, i) => other !== spec && modulesOverlap(other, doorway) && raised(other, i))) {
-        return `its doorway, ${doorway.length.toFixed(1)} m out from the door, is not clear of what stands up from this ship's hull`;
+    if (layout.some((other) => other !== spec && modulesOverlap(other, doorway))) {
+        return `its doorway, ${doorway.length.toFixed(1)} m out from the door, is not clear of this ship's hull`;
     }
     return design;
 }
@@ -2757,7 +2739,7 @@ function compileWith(blueprint: Blueprint, crafts: Crafts): ShipDesign {
  */
 export function layoutStats(specs: readonly ModuleSpec[], bays: readonly (BayVolumes | undefined)[] = []): ModuleStats[] {
     const stats: ModuleStats[] = [];
-    const welds = specs.map((spec) => depthBox(spec));
+    const welds = specs.map((spec) => weldBox(spec));
     const thickness = specs.map((spec) => moduleThickness(spec));
     for (let i = 0; i < specs.length; i++) stats.push(moduleStats(specs[i]!, touchingDepth(specs, i, welds, thickness), bays[i]));
     return stats;
@@ -2770,7 +2752,7 @@ export function statsInLayout(specs: readonly ModuleSpec[], i: number, bay?: Bay
 
 /**
  * The depth of the deepest module this one is welded to, or zero where nothing
- * reads it. `welds` and `thickness` are every module's `depthBox` and
+ * reads it. `welds` and `thickness` are every module's `weldBox` and
  * `moduleThickness`, for a caller that asks this of every module.
  *
  * What a neighbour offers is the depth it has of its *own* — `moduleThickness`
@@ -2781,13 +2763,13 @@ export function statsInLayout(specs: readonly ModuleSpec[], i: number, bay?: Bay
  */
 function touchingDepth(specs: readonly ModuleSpec[], i: number, welds?: readonly ModuleSpec[], thickness?: readonly number[]): number {
     if (!inheritsDepth(specs[i]!.kind)) return 0;
-    const weld = welds?.[i] ?? depthBox(specs[i]!);
+    const weld = welds?.[i] ?? weldBox(specs[i]!);
     let deepest = 0;
     for (let j = 0; j < specs.length; j++) {
         if (j === i) continue;
         const offered = thickness?.[j] ?? moduleThickness(specs[j]!);
         if (offered <= deepest) continue;
-        if (weldedWidth(weld, welds?.[j] ?? depthBox(specs[j]!)) > 0) deepest = offered;
+        if (weldedWidth(weld, welds?.[j] ?? weldBox(specs[j]!)) > 0) deepest = offered;
     }
     return deepest;
 }
@@ -2813,12 +2795,11 @@ export function fighterBarred(kind: ModuleKind): string | null {
     }
 }
 
-/** Why these modules cannot fly as a fighter, or null: a kind it may not carry, or anything thick. */
+/** Why these modules cannot fly as a fighter, or null: a kind it may not carry. */
 export function fighterProblem(specs: readonly ModuleSpec[]): string | null {
     for (const spec of specs) {
         const barred = fighterBarred(spec.kind);
         if (barred !== null) return barred;
-        if (isThick(spec)) return "a fighter cannot have anything thick";
     }
     return null;
 }
@@ -3153,7 +3134,6 @@ function designFrom(
     const cores: number[] = [];
     let inertia = 0;
     let radius = 0;
-    const raisedPoints: number[] = [];
     const c: number[] = [];
 
     for (let i = 0; i < specs.length; i++) {
@@ -3175,14 +3155,12 @@ function designFrom(
         const my = masses[i]!.y - comY;
         inertia += s.inertia - s.mass * s.massAlong * s.massAlong + s.mass * (mx * mx + my * my);
 
-        const standsUp = inWeaponsLayer(spec, s.thickness);
         const count = moduleOutline(spec, c);
         for (let k = 0; k < count * 2; k += 2) {
             const dx = c[k]! - comX;
             const dy = c[k + 1]! - comY;
             const out = sqrt(dx * dx + dy * dy);
             radius = max(radius, out);
-            if (standsUp) raisedPoints.push(dx, dy);
         }
         // A bay's door open stands out past its front, its folded leaves out from either side of the doorway.
         if (spec.kind === "fighterBay") {
@@ -3208,7 +3186,7 @@ function designFrom(
             // From the depth it was measured at, so a plate that borrowed its height
             // from the module it covers is cover, and a severed chunk keeps what it
             // was built with rather than re-deriving it from what is left.
-            weaponsLayer: inWeaponsLayer(spec, s.thickness),
+            tall: standsTall(spec, s.thickness),
             ...(marks === undefined ? {} : { origin: marks[i]!.origin }),
             ...(marks?.[i]?.shell === undefined ? {} : { shell: marks[i]!.shell }),
         });
@@ -3248,9 +3226,7 @@ function designFrom(
 
             // Two limits, and the narrower wins: the arc it is built for, and what
             // the ship is in the way of, which is the question every mount is asked.
-            //
-            // In the hull layer, so every module is in its way — the barrel's, and
-            // the round's all the way downrange.
+            // Every module is in its way, the barrel's and the round's all the way downrange.
             const arc = firingArc(specs, i, mount.muzzle);
             const mask = triggerMask(specs, i, everyModule, shotSpread(gun));
             const limit = mountTraverse(spec);
@@ -3278,7 +3254,6 @@ function designFrom(
                 // *ship* expects, and the ship is not finished being measured yet.
                 reach: 0,
                 targeting: resolveTargeting(spec.targeting, defaultTargeting(spec.kind, askedTraverse(spec))),
-                hullLayer: true,
                 main: spec.main !== false,
             });
         }
@@ -3343,17 +3318,9 @@ function designFrom(
     // momentum straight back, so it is not thrust; structure beyond the flame's
     // own end meets nothing left to hand back, and does not count.
     const exhaust = new HullPath();
-    // A fighter aboard a carrier flies over its deck: a piece that came aboard a
-    // fighter is in the weapons layer alone, and a plume meets only what shares
-    // a layer with its engine.
-    const fighterPieces = joins?.fighterPieces;
-    const layersAt = (m: number): number =>
-        fighterPieces?.includes(joins!.pieces[m]!) === true ? WEAPONS_LAYER : moduleLayers(modules[m]!, OWN_LAYERS);
     for (const engine of engines) {
         const slices: PlumeSlice[] = [];
-        const own = layersAt(engine.module!);
-        const meets = fighterPieces === undefined ? undefined : (m: number): boolean => (layersAt(m) & own) !== 0;
-        const escaping = exhaustObstruction({ modules }, engine.module!, engine.maxThrust, exhaust, slices, meets);
+        const escaping = exhaustObstruction({ modules }, engine.module!, engine.maxThrust, exhaust, slices);
         engine.slices = slices;
         engine.escaping = escaping;
     }
@@ -3369,7 +3336,6 @@ function designFrom(
         launchMass: mass - unfilled + firstRounds(turrets),
         inertia,
         radius,
-        ...raisedCircle(raisedPoints),
         centreOfMassX: comX,
         centreOfMassY: comY,
         engines,
@@ -3384,28 +3350,4 @@ function designFrom(
         ...(joins === undefined ? {} : { pieces: joins.pieces, seams: joins.seams }),
         ...(joins?.fighterPieces === undefined ? {} : { fighterPieces: joins.fighterPieces }),
     };
-}
-
-/** A circle round points (x, y, …): about the middle of their box, out to the furthest. */
-function raisedCircle(points: readonly number[]): { raisedX: number; raisedY: number; raisedRadius: number } {
-    if (points.length === 0) return { raisedX: 0, raisedY: 0, raisedRadius: 0 };
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (let k = 0; k < points.length; k += 2) {
-        minX = min(minX, points[k]!);
-        maxX = max(maxX, points[k]!);
-        minY = min(minY, points[k + 1]!);
-        maxY = max(maxY, points[k + 1]!);
-    }
-    const raisedX = (minX + maxX) / 2;
-    const raisedY = (minY + maxY) / 2;
-    let raisedRadius = 0;
-    for (let k = 0; k < points.length; k += 2) {
-        const dx = points[k]! - raisedX;
-        const dy = points[k + 1]! - raisedY;
-        raisedRadius = max(raisedRadius, sqrt(dx * dx + dy * dy));
-    }
-    return { raisedX, raisedY, raisedRadius };
 }

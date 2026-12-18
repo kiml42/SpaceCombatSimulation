@@ -4,7 +4,6 @@ import {
     compileBlueprint,
     EXPLOSIVE_YIELD,
     FUEL_DENSITY,
-    HULL_LAYER,
     moduleStats,
     parseBlueprint,
     Projectiles,
@@ -478,27 +477,23 @@ describe("warhead", () => {
         expect(s.ships.alive[s.carrier] === 0 || !s.ships.designs[s.carrier]!.modules.some((m) => m.spec.kind === "warhead")).toBe(true);
     });
 
-    it("puts a lone fragment in its own layer, and holds one above the deck for a target on it", () => {
-        const layer = (fighter: boolean, committed: boolean): number[] => {
+    it("goes off at a target alongside, from a fighter as from any ship", () => {
+        const fires = (fighter: boolean): boolean => {
             const head = { ...HEAD, fragments: 1 };
             const design = compileBlueprint({ ...CARRIER, fighter, modules: [...CARRIER.modules.slice(0, 2), head] });
             const world = new World({ dt: 1 / 60, seed: 5 });
             const ships = new Ships();
             const i = ships.spawn(world, { design, x: 0, y: 0, team: 1 });
             ships.pushOrder(i, ships.spawn(world, { design: compileBlueprint(TARGET), x: 1.5 + 2 + 5, y: 0, team: 2 }), 0, 50, 10);
-            if (committed) ships.committed[i] = 1;
             const grid = new SpatialGrid(64);
             grid.rebuild(world.bodies);
             const projectiles = new Projectiles();
             detonateWarheads(ships, world, projectiles, grid);
-            // The slug, thrown first; its backblast and the fragments all round land in either layer.
-            return projectiles.alive[0] === 1 ? [projectiles.layers[0]!] : [];
+            return projectiles.alive[0] === 1;
         };
         expect(compileBlueprint({ ...CARRIER, fighter: true }).fighter).toBe(true);
-        expect(layer(false, false)).toEqual([HULL_LAYER]);
-        // A fighter not yet down on the deck it rams has nothing there its slug would meet.
-        expect(layer(true, false)).toEqual([]);
-        expect(layer(true, true)).toEqual([HULL_LAYER]);
+        expect(fires(false)).toBe(true);
+        expect(fires(true)).toBe(true);
     });
 
     it("wrecks the hull carrying it with its own fragments", () => {

@@ -232,7 +232,7 @@ function weaponRows(gun: ModuleReadout["gun"], rounds: number | null): ReadoutRo
 }
 
 const THICK_TITLE =
-    "As deep as it is across, rather than a deck. Stands up into the weapons layer, where fighters fly. A bigger barrel or nozzle, and heavier walls. Structure of any width may be marked, and stands as high as the deepest module it is welded to.";
+    "As deep as it is across, rather than a deck. A bigger barrel or nozzle, and heavier walls. Structure of any width may be marked, and stands as high as the deepest module it is welded to.";
 
 export interface ModuleFolds {
     readonly settings: boolean;
@@ -382,7 +382,7 @@ export function ModulePanel({
     const barrels = countsOutlets(spec.kind);
     // Solid shot has no burst to time or to size.
     const shells = firesShells(spec);
-    const thickable = canThicken(spec) && !fighter;
+    const thickable = canThicken(spec);
     const origin = doc.selectedOrigin();
     const within = origin === null ? null : instanceOf(origin);
     const index = doc.selectedModules()[0] ?? -1;
@@ -692,11 +692,9 @@ export function ModulePanel({
                             title={
                                 thickable
                                     ? THICK_TITLE
-                                    : fighter && canThicken(spec)
-                                      ? "A fighter cannot have anything thick."
-                                      : spec.kind === "engine"
-                                        ? "Too narrow to be thick: each nozzle is no more than a deck wide, so already as deep as it is wide."
-                                        : "Too narrow to be thick: no more than a deck across, so already as deep as it is wide."
+                                    : spec.kind === "engine"
+                                      ? "Too narrow to be thick: each nozzle is no more than a deck wide, so already as deep as it is wide."
+                                      : "Too narrow to be thick: no more than a deck across, so already as deep as it is wide."
                             }
                             checked={isThick(spec)}
                             onChange={(event) => flag("thick", event.target.checked)}
@@ -784,7 +782,7 @@ export function ModulePanel({
                                     step: 1,
                                     min: 0,
                                     max: 64,
-                                    title: "How many fragments the round bursts into. Fragments meet every module, deck included, which is how a fighter's gun reaches a hull. One or fewer fires solid shot: all metal, never bursting.",
+                                    title: "How many fragments the round bursts into. Fragments spread, so are likelier to hit something small or moving. One or fewer fires solid shot: all metal, never bursting.",
                                 },
                                 (fragments) => patch({ fragments }),
                             )}

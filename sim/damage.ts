@@ -1,7 +1,7 @@
 import type { Bodies } from "./bodies.js";
 import type { ShipDesign } from "./blueprint.js";
 import { Terminal, deflected, incidenceAngle, strike } from "./ballistics.js";
-import { BOTH_LAYERS, HullPath, modulesAlong, OWN_LAYERS, type HullDesigns, type Hulls } from "./hull.js";
+import { HullPath, modulesAlong, type HullDesigns, type Hulls } from "./hull.js";
 import type { SpatialGrid } from "./spatialGrid.js";
 import { jointBetween, joints } from "./connectivity.js";
 import { fixed } from "./fixed.js";
@@ -1154,9 +1154,7 @@ function walkRound(
     speed: number,
     time: number,
     out: RoundOutcome,
-    layers = BOTH_LAYERS,
     skip = -1,
-    bodyLayers = OWN_LAYERS,
     fuel?: HullDesigns,
     rng?: Rng,
     /** What scar it leaves (`SCAR_ROUND` or `SCAR_PEPPER`), or 0 for none: a walk only asked about leaves none. */
@@ -1193,19 +1191,7 @@ function walkRound(
         out.ux = ux;
         out.uy = uy;
         out.speed = carried;
-        modulesAlong(
-            design,
-            ox - ux * reach,
-            oy - uy * reach,
-            ox + ux * reach,
-            oy + uy * reach,
-            path,
-            layers,
-            skip,
-            bodyLayers,
-            fuel,
-            bodyIndex,
-        );
+        modulesAlong(design, ox - ux * reach, oy - uy * reach, ox + ux * reach, oy + uy * reach, path, skip, fuel, bodyIndex);
 
         let k = crossing;
         if (k < 0) {
@@ -1244,8 +1230,8 @@ function walkRound(
                 // the two stand at different heights, out of the thick one's side when
                 // it steps down and into it when it steps up.
                 const from = k > 0 && path.exit[k - 1]! - reach >= at - ARRIVAL_SLACK ? path.module[k - 1]! : -1;
-                const thick = design.modules[module]!.weaponsLayer;
-                if (from < 0 || design.modules[from]!.weaponsLayer !== thick) {
+                const thick = design.modules[module]!.tall;
+                if (from < 0 || design.modules[from]!.tall !== thick) {
                     if (from >= 0 && !thick) face(out, ox + ux * at, oy + uy * at, ux, uy, ux, uy, hit.energy, true);
                     else face(out, ox + ux * at, oy + uy * at, nx, ny, ux, uy, hit.energy, false);
                 } else if (out.faces > 0) {
@@ -1444,9 +1430,7 @@ export function resolveRound(
         speed,
         Infinity,
         out,
-        BOTH_LAYERS,
         -1,
-        OWN_LAYERS,
         fuel,
         rng,
     );
@@ -1896,9 +1880,7 @@ export class Impacts {
             speed,
             time,
             this.outcome,
-            projectiles.layers[round]!,
             body === projectiles.owner[round] ? projectiles.fromModule[round]! : -1,
-            this.designs?.layersOf?.(body) ?? OWN_LAYERS,
             this.designs,
             this.rng,
             projectiles.fragment[round] === 1 ? SCAR_PEPPER : SCAR_ROUND,
@@ -2051,7 +2033,6 @@ export class Impacts {
                 projectiles.owner[round]!,
                 projectiles.kind[round]!,
                 projectiles.fromModule[round]!,
-                projectiles.layers[round]!,
             );
             projectiles.ship[piece] = projectiles.ship[round]!;
             projectiles.asFragment(piece, projectiles.launch[round]!, projectiles.rail[round]!, 0);
@@ -2241,9 +2222,7 @@ export class Impacts {
             ex * c + ey * s,
             -ex * s + ey * c,
             this.path,
-            beams.layers[beam]!,
             body === beams.owner[beam] ? beams.fromModule[beam]! : -1,
-            designs.layersOf?.(body) ?? OWN_LAYERS,
             designs,
             body,
         );

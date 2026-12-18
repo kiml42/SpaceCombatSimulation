@@ -66,7 +66,7 @@ function landed(x: number, reach: number): number {
     const grid = new SpatialGrid(64);
     grid.rebuild(bodies);
     const hits = new BeamHits();
-    new Beams(16).fireFrom(NO_OWNER, 0, 0, 1, 0, 0.5, 1000, BEAM_PLASMA, bodies, grid, hits, undefined, -1, undefined, reach);
+    new Beams(16).fireFrom(NO_OWNER, 0, 0, 1, 0, 0.5, 1000, BEAM_PLASMA, bodies, grid, hits, undefined, -1, reach);
     return hits.count === 0 ? 0 : hits.share[0]!;
 }
 

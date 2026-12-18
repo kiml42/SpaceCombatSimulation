@@ -95,6 +95,11 @@ describe("a doctrine as written down", () => {
         expect(doctrineProblem([])).toMatch(/object/);
     });
 
+    it("drops a field nothing reads any more without a warning", () => {
+        // How long before a strike a fighter once dropped to the deck to ram.
+        expect(doctrineUnread({ approach: { ramCommit: 2, ramRadii: 1 } })).toBeUndefined();
+    });
+
     it("reads a value out of range, and leaves it to the ship's validation", () => {
         const with_ = (targeting: object, approach: object): Doctrine => ({
             targeting: { ...DEFAULT_DOCTRINE.targeting, ...targeting },

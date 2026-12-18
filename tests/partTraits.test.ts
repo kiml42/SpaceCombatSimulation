@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { compileBlueprint, DEFAULT_DOCTRINE, Ships, World, type Blueprint, type DesignTurret, type Targeting } from "../sim/index.js";
-import { BOTH_LAYERS } from "../sim/hull.js";
 import { aimModule } from "../sim/shipAim.js";
 
 /** Two guns 15 m apart off a spine, facing aft, away from the shooter, the first `size` m across. */
@@ -45,7 +44,7 @@ function pick(
     const t = ships.spawn(world, { design: compileBlueprint(target), x: 0, y: 0, angle: 0, team: 1 });
     ships.bodyStore = world.bodies;
     setUp(ships, world, t);
-    return aimModule(ships, world.bodies, shooter, mount, BOTH_LAYERS, t, 40, 300);
+    return aimModule(ships, world.bodies, shooter, mount, t, 40, 300);
 }
 
 describe("a mount ranking parts of one kind", () => {

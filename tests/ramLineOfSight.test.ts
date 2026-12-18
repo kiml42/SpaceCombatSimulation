@@ -35,7 +35,7 @@ it.each([0, 300])("rams round a rock dead ahead rather than into it, launched at
     expect(closest).toBeGreaterThan(50);
 });
 
-it("goes round a friend's hull in the way at speed rather than into it, as a fighter overflying it does", () => {
+it("goes round a friend's hull in the way at speed rather than into it, fighter or not", () => {
     const run = (fighter: boolean): { speed: number; touches: number; closest: number } => {
         const battle = makeBattle({ seed: 1 }, (ships, world) => {
             const friend = ships.spawn(world, { design: compileBlueprint(GUNSHIP), x: 0, y: 0, team: 0 });
@@ -66,12 +66,13 @@ it("goes round a friend's hull in the way at speed rather than into it, as a fig
         }
         return { speed, touches, closest };
     };
-    const torpedo = run(false);
-    expect(torpedo.speed).toBeGreaterThan(150);
-    expect(torpedo.touches).toBe(0);
-    // Clear of it, though by how much is the pilot's: it swerves as late as its sideways thrust lets it.
-    expect(torpedo.closest).toBeGreaterThan(5);
-    expect(run(true).speed).toBeGreaterThan(150);
+    for (const fighter of [false, true]) {
+        const torpedo = run(fighter);
+        expect(torpedo.speed).toBeGreaterThan(150);
+        expect(torpedo.touches).toBe(0);
+        // Clear of it, though by how much is the pilot's: it swerves as late as its sideways thrust lets it.
+        expect(torpedo.closest).toBeGreaterThan(5);
+    }
 });
 
 /** The KKV, its doctrine's aim weights set to `weights` (core, engine, gun, structure), and its tanks to `fill`. */
@@ -94,17 +95,6 @@ function torpedoWith(weights: readonly [number, number, number, number], fill = 
     };
 }
 
-/** The Gunship with its broadside guns built thick, standing up out of the deck as its bow gun does. */
-const STANDING_GUNS: Blueprint = {
-    ...GUNSHIP,
-    assemblies: Object.fromEntries(
-        Object.entries(GUNSHIP.assemblies ?? {}).map(([name, a]) => [
-            name,
-            { ...a, modules: a.modules.map((m) => ("kind" in m && m.kind === "hullGun" ? { ...m, thick: true } : m)) },
-        ]),
-    ),
-};
-
 /** A KKV built to `torpedo` 1500 m off `target`, a Gunship unless said, closing on it. */
 function rammingGunship(torpedo: Blueprint, gunship: Blueprint = GUNSHIP) {
     return makeBattle({ seed: 1 }, (ships, world) => {
@@ -113,38 +103,19 @@ function rammingGunship(torpedo: Blueprint, gunship: Blueprint = GUNSHIP) {
     });
 }
 
-it("rams the middle in the weapons layer, dropping to the hull layer only just before it strikes", () => {
-    // No opinion about parts: the middle of the ship, which is deck.
+it("rams the middle of a ship, with no opinion about parts", () => {
     const run = rammingGunship(torpedoWith([0, 0, 0, 0]));
-    const b = run.world.bodies;
-    const window = compileBlueprint(KKV).doctrine.approach.ramCommit;
-    let ramming = false;
-    let committedAt = Infinity;
-    for (let t = 0; t < 60 * 60 && committedAt === Infinity; t++) {
-        run.step();
-        ramming ||= run.ships.isRamming(run.torpedo);
-        if (!run.ships.isCommitted(run.torpedo)) continue;
-        const [tb, gb] = [b.indexOf(run.ships.body(run.torpedo)), b.indexOf(run.ships.body(run.target))];
-        const dx = b.x[gb]! - b.x[tb]!;
-        const dy = b.y[gb]! - b.y[tb]!;
-        const range = Math.hypot(dx, dy);
-        const gap = range - b.radius[gb]! - b.radius[tb]!;
-        const closing = ((b.vx[tb]! - b.vx[gb]!) * dx + (b.vy[tb]! - b.vy[gb]!) * dy) / range;
-        committedAt = gap / closing;
-    }
-    expect(ramming).toBe(true);
-    expect(committedAt).toBeLessThanOrEqual(window);
-    expect(committedAt).toBeGreaterThan(window / 2);
+    for (let t = 0; t < 10 * 60; t++) run.step();
+    expect(run.ships.isRamming(run.torpedo)).toBe(true);
+    expect(run.ships.ramPart[run.torpedo]).toBe(WHOLE_SHIP);
 });
 
-it("rams a gun standing up out of the deck from the weapons layer, never dropping to the deck", () => {
-    const run = rammingGunship(torpedoWith([0, 0, 100, 0]), STANDING_GUNS);
+it("rams the part its aim weights pick", () => {
+    const run = rammingGunship(torpedoWith([0, 0, 100, 0]));
     let aimed = false;
-    for (let t = 0; t < 60 * 60 && run.ships.isAlive(run.torpedo); t++) {
+    for (let t = 0; t < 60 * 60 && run.ships.isAlive(run.torpedo) && !aimed; t++) {
         run.step();
-        if (!run.ships.isAlive(run.torpedo)) break;
-        aimed ||= run.ships.ramPart[run.torpedo]! >= 0;
-        expect(run.ships.isCommitted(run.torpedo)).toBe(false);
+        aimed = run.ships.ramPart[run.torpedo]! >= 0;
     }
     expect(aimed).toBe(true);
 });

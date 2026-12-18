@@ -61,7 +61,7 @@ inside any one file is not contiguous.
   a square for a ship that pushes much alike every way, and for any other ship a hull with a pointed bow,
   a little larger, placed with the ship at the middle of its area (`iconShape`). A fighter, hull and arrowhead,
   is drawn a shade darker than its side's ships, aboard a carrier or not, so it stands out on the
-  hulls it flies over, which are in its side's own tones. **What the picture asks
+  hulls it sits on and flies past, which are in its side's own tones. **What the picture asks
   about a ship is whether it is still in the fight, not whether it was built to fight**: a hull with a sound
   core and neither gun nor engine is still a ship, so it is framed and drawn in its own colours, where asking
   whether it could fight drew a whole generation of engineless craft as wreckage and left them out of shot.
@@ -223,7 +223,10 @@ inside any one file is not contiguous.
   real share of the flame, and the hull pays for it in the push, which the rest of the layout spends the
   step cancelling. An engine that fires part of its exhaust into its own ship gets no thrust for that
   part, so a buried nozzle is a weak engine rather than a free one, and the editor says so beside the
-  engine that is paying.
+  engine that is paying. **A ship holds a burn whose flame would land on a friend lighter than itself**,
+  as it holds fire, so a Gunship lighting up does not burn away the fighter escorting it from astern;
+  never one it is meeting or one coming aboard or alongside, since a craft leaving its bay or braking at a
+  door has to burn towards its carrier.
   A weapon engine counts as armament to doctrine: a ship with one is not a hulk, and its reach includes
   the inner half of the flame, where the burn is worth firing — so a craft whose only weapon is an engine
   closes to where it burns rather than parking against the hull or sitting out at the plume's tip. The
@@ -398,6 +401,9 @@ inside any one file is not contiguous.
   the way, whoever's side it is on, and neither is wreckage. Whether it matters is a question about
   formation: fleets meeting line abreast have their friends beside them, and the `column` scenario is the
   same fleets in line ahead, where the opening ten seconds go from twenty hits on one's own side to none.
+  At an enemy clinging to a friend, where a miss lands on the friend behind, it looks along the path the
+  round takes across that body, its speed relative to it, and past every module of the friend whole, its
+  barrels and bell included.
   **A doctrine also says which part of a ship to shoot at**, as a weight per kind of module. The default
   is the core first, then guns, then engines, and structure worth nothing at all: a ship whose core
   is out has stopped fighting altogether, one that cannot shoot has stopped being a threat, one that cannot
@@ -437,10 +443,7 @@ inside any one file is not contiguous.
   before it arrives (`EVASION_ACCEL`, ½·a·t²), so close in anywhere on the hull will do, while at long range
   a slow-firing sniper waits for the middle rather than spending a round on an edge it will likely miss,
   and at the gun's reach, where the two are equal, only dead centre will do. Further off than that part is worth shooting at, it aims at
-  the middle of the ship instead (or, for a mount whose solid shot would pass over the deck, the part
-  nearest the middle; a shell's fragments land in either layer, so they count as reaching the hull). A mount that
-  fires shells also takes on a ship flying only in the other layer — a fighter, to a hull gun, or a hull, to
-  a fighter's gun — since its fragments reach what its own shot would pass by. Within that
+  the middle of the ship instead. Within that
   range it picks a part just as it would anyway, and walks onto it as it closes. One that has refused something
   is sure only of the part it picked, and holds until that is under the muzzle. So a refusal says _mind
   what you hit_ in both senses at once, and a beam — which refuses plating — is selective without being
@@ -849,11 +852,8 @@ inside any one file is not contiguous.
   (`noseCone`). It goes off when its nose is inside that cone, within the reach its fragments are worth
   throwing at the speed they close (`fragmentCone`), and no friend is across its line (`friendAlong`). A spray goes off with either end that way, since a fragment thrown at the target flies the same
   whichever end throws it: the battle view draws the one cone, with a line along its nose and one along its
-  tail. A slug's backblast has no trigger. Only
-  what its fragments' layers can reach counts, as for a gun, so one ramming a part on the deck waits until it
-  has dropped to it, and one ramming a thick module goes off from above. Never on a collision, so a ram is still a ram. **Going
-  off**, the charge is burnt; its fragments land in layers as a shell's do, from the warhead's own layer (a
-  committed craft's is the hull layer, where it rams), and a lone one always in that layer. **All the harm it
+  tail. A slug's backblast has no trigger. Never on a collision, so a ram is still a ram. **Going
+  off**, the charge is burnt. **All the harm it
   does is its fragments**, and they strike its own ship as they strike anything, sparing only the warhead
   they came out of: a module shields what is behind it, and one mounted inside a hull wrecks it. What
   they and the gas carry off balances, so the hull keeps none of it. No friend check spares a ship beside it, so a
@@ -871,10 +871,8 @@ inside any one file is not contiguous.
   Torpedo has a 16-fragment, 60° warhead in its nose, and the Shaped Torpedo a slug, both still flying the
   KKV's ram, so one whose fuze is dead rams. A craft that rams whatever it carries fights from its ram's run
   however close its warhead goes off (`reachOf`), so it sorties as a KKV does.
-  **Two layers** (§3). Every module is in the hull layer. Anything marked _thick_ stands up into
-  the weapons layer as well, where fighters fly. A ship's guns and beams fire at deck height and meet
-  every module, passing under a fighter above the deck; a thick one fires in both layers (§3). A
-  fighter's, until it commits, meet only what is in the weapons layer. Each
+  **One plane** (§3): every gun, beam and plume meets every module along its way, a fighter's as a
+  capital ship's. Each
   mount has a traverse — where its barrels may go, stopped by what the row of them would foul within a
   barrel's length, as wide as the outer barrel, and which it slews round the way it allows, however much
   further that is than the short way — and, separately, a trigger mask: the bearings its own ship is downrange of, at any distance,
@@ -885,13 +883,8 @@ inside any one file is not contiguous.
   on a masked bearing with its trigger held, so it is on target as the ship turns. A lit beam's drive stops at the edge of a masked sector rather than
   sweep across its own ship. A shot may land on its own ship, but never on the mount that fired it, so
   two enemies hooked together shoot each other. **A gun's rounds burst** just short of their aim point,
-  into fragments, **each in one layer**: the shell's own three times in four (`FRAGMENT_STAYS`), else the
-  other, and either evenly from a shell in both (`fragmentLayer`). That is how a gun at deck height reaches a fighter above
-  it, and a fighter's gun the deck below, with a quarter of its fragments; a beam has no
-  fuse, so it never does. **An engine's plume stays in its engine's layers** as a beam does: a deck
-  engine's flame passes under a fighter, and a fighter's passes over a deck it flies above until it drops
-  into the hull layer. One in both layers (a thick engine, or a committed fighter's) is two flames, half the
-  power each, so a fighter in the weapons layer takes half and the deck behind it the other half. Each gun sets how many fragments, how fast they leave (which sizes the charge,
+  into fragments, which spread, so a shell is likelier than solid shot to hit something small or moving.
+  An engine's plume burns whatever is behind it, one flame at full power. Each gun sets how many fragments, how fast they leave (which sizes the charge,
   so the shell's mass) and how early; one fragment or fewer is solid shot, all metal and never bursting. A module is as deep as it is across, capped at a deck
   (3 m) unless it is thick. Shipped ships mark every engine wider than a deck thick. Every gun sets its barrel in calibres; past fifty it is
   braced and drawn so, and a hundred is the cap (§4). A gun's `bore` multiplies the bore its mount's size
@@ -1118,7 +1111,7 @@ inside any one file is not contiguous.
   since whether a tonne of metal is worth a tonne of fuel depends on which is scarce. The stock **Salvager**
   flies it: a claw on the bow, a robot bay, and two holds sent out empty, going for metal below nine tenths
   of a full hold and for fuel below half a tank; the `salvageRun` scenario has it fly out to a dead corvette,
-  grip it, drink it and take it apart. A claw goes only for what it shares a layer with: a thin one never for a fighter or a piece of one, which flies above the deck. The time to take it
+  grip it, drink it and take it apart. The time to take it
   apart is reckoned at its robots' `ROBOT_REPAIR_RATE`. The claw grips it and holds on while its robots work. It points
   its claw at the source and comes in down a stopping curve that ends not at rest but at
   `(CLAW_SPEED_LOW + CLAW_SPEED_HIGH) / 2`, planned on the thrust it actually has astern; touching without taking hold, it backs off for
@@ -1126,8 +1119,7 @@ inside any one file is not contiguous.
   it has just left, say — it first circles outside that ship's radius, as a fighter does a carrier for a bay,
   until the line is clear; not one so near the source that circling it would reach the source, nor a rival
   after the same source.
-  Holding, it idles. An order outranks it, and a fighter closing on a source
-  commits as it does to ram. The stock **Scavenger** is built for it, its tank starting a fifth full, and `scavenge` has two of them drain
+  Holding, it idles. An order outranks it. The stock **Scavenger** is built for it, its tank starting a fifth full, and `scavenge` has two of them drain
   three wrecks; evolution draws claws at a weight of one.
   **What a ship keeps for itself**: its doctrine's `fuelReserve`, `metalReserve` and `chargeReserve` (a
   quarter of its fuel and of its charge, and no metal, by default) are shares of a full load kept for its own
@@ -1320,7 +1312,7 @@ inside any one file is not contiguous.
   first, unless the slipway lays it turned (`craftAngle`, degrees in a file). A quarter turn builds it side
   first, so a ship broader than it is long comes out across a slipway as wide as it is long; a mirrored
   slipway turns it the other way (`berthOf`). It is a blueprint problem for the ship to be wider across the
-  slipway, as it lies, than the slipway is, to stand in the weapons layer when the slipway does not (one thick module makes it want
+  slipway, as it lies, than the slipway is, to stand taller than a deck when the slipway does not (one thick module makes it want
   a thick slipway), or for anything of the builder to lie in the strip it builds into. Nothing welds to its building face (`weldBox`, `SLIPWAY_FACE_GAP`), so a module against
   it is not attached by it and the ship editor does not snap one onto it. A slipway's fittings
   are `SLIPWAY_MASS_PER_AREA` of its floor, and it pumps `SLIPWAY_PUMP_PER_METRE` for every metre of its
@@ -1360,11 +1352,9 @@ inside any one file is not contiguous.
   **A fighter bay** (`fighterBay`) is a hangar in the hull, and the only way a ship carries, builds, mends or
   fills fighters ([SCS-330](https://linear.app/space-combat-simulation/issue/SCS-330)). It is always thick, so it must
   be more than a deck across both ways, and its **door** is the face it points along, as a slipway's building
-  face is. Fighters fly over the hull layer, so a thin module may be welded across the front of it, which lends
-  it none of the bay's depth (`depthBox`) and so stays thin
-  ([SCS-377](https://linear.app/space-combat-simulation/issue/SCS-377)); it is a blueprint problem for anything
-  raised into the weapons layer to lie in front of it, as wide as the bay and as far out as its craft is long or
-  its door's leaves stand open (`bayDoorway`). It names a fighter
+  face is: nothing welds across it (`weldBox`), and it is a blueprint problem for anything of the ship to lie in
+  front of it, as wide as the bay and as far out as its craft is long or its door's leaves stand open
+  (`bayDoorway`), since fighters and leaves meet whatever is there. It names a fighter
   (`craft`, from the `hangar`, the fleet's design of that name in a fleet), and is laid out round it
   (`bayLayout`): **a slot** the fighter's size for each it holds (`slots`, as many as fit by default, set apart
   from how many it sets out with), in lanes across the door and rows down its depth, lying nose to the door if it fits that way and
@@ -1702,9 +1692,10 @@ inside any one file is not contiguous.
   side by side with what each fleet uses of them, on the skirmish page and in the fleet editor (`BudgetTable`). Step 5 is built; what is left of it is
   tuning its numbers (ROADMAP.md §12).
   See ROADMAP.md §8.
-  §8 step 3 is done, withdrawal left open (ROADMAP.md §12), and step 7, two layers, is built. Dropping the
-  layers for a true 2D simulation is on trial ([SCS-329](https://linear.app/space-combat-simulation/issue/SCS-329)): turrets are gone, so every gun and beam is a hull
-  weapon, pads are gone, so fighter bays alone carry craft, and the layers themselves are to follow (DECISIONS.md 2026-12-16). What a chooser is already facing (`facingWeight`) and whether anything is in the way
+  §8 step 3 is done, withdrawal left open (ROADMAP.md §12), and step 7, strike craft, is built. A true 2D
+  simulation is on trial ([SCS-329](https://linear.app/space-combat-simulation/issue/SCS-329)): turrets are gone, so every gun and beam is a hull
+  weapon, pads are gone, so fighter bays alone carry craft, and the two layers are gone, so everything is in
+  one plane (§3; DECISIONS.md 2026-12-16). What a chooser is already facing (`facingWeight`) and whether anything is in the way
   (`sightWeight`) are weights, zero by default; a hull already fighting something judges facing along its
   line to that, not its nose, which turned away to burn says nothing of what it would rather fight. Evolution is built and runs both headlessly and on a page
   of its own; what it has left open is in ROADMAP.md §12, the arena radius being an absolute where a ratio
@@ -1785,23 +1776,22 @@ so decisions are never under time pressure.
 **Planar simulation, deck-plan projection.** The plane is a deck plan viewed from above —
 hull has unmodelled thickness — _not_ a cross-section slice.
 
-**Two layers:**
+**One plane.** Everything is in it: every module of every ship and rock, every fighter, round, beam and
+flame. Whatever a shot, a beam, a plume or a ship meets along its way, it strikes. Nothing flies over
+anything, and nothing passes under it. The game was once built in two layers, a hull layer and a weapons
+layer above the deck; §11 says why it is not now.
 
-- **Hull layer** — capital structural hull and internals (power, magazines, fuel, computer cores).
-- **Weapons layer** — what stands above the deck: strike craft, and anything built thick.
-
-Implemented as **one physics simulation plus a per-capital internals data structure**, not as two
-simulations. Penetrating ordnance walks the internals along its ray. There is no moment where a
-projectile changes layer, so no discontinuity to reason about.
+Implemented as **one physics simulation plus a per-capital internals data structure**. Penetrating
+ordnance walks the internals along its ray.
 
 Rules:
 
-- Every gun and beam fires at deck height, so its own ship is in its way as much as anyone's is. Per-mount **firing arcs**, derived from the ship's own layout, are what constrain them —
+- Every gun and beam fires in the plane, so its own ship is in its way as much as anyone's is. Per-mount **firing arcs**, derived from the ship's own layout, are what constrain them —
   which is how naval gunnery actually works.
 - **Guns mission-kill; ordnance destroys** was the aim while turrets fired only above the deck,
-  stripping mounts, sensors and engines and leaving a drifting hulk. A hull weapon's fire meets every
-  module, so how far a gun gets into a hull is now armour's to decide rather than the layers', and
-  whether the split is worth keeping is part of the [SCS-329](https://linear.app/space-combat-simulation/issue/SCS-329) trial. The mechanism under it, and the engine
+  stripping mounts, sensors and engines and leaving a drifting hulk. Every weapon's fire meets every
+  module, so how far a gun gets into a hull is armour's to decide, and whether the split is worth keeping
+  is part of the [SCS-329](https://linear.app/space-combat-simulation/issue/SCS-329) trial. The mechanism under it, and the engine
   split that decides how thoroughly a stripped ship is disabled, are in ROADMAP.md §12.
 - **Every weapon is let into the hull.** A hull gun and a hull beam are a
   block with a barrel or a lens out of the front of it, and the block is the only part other modules
@@ -1816,24 +1806,18 @@ Rules:
 - **Most modules take their depth from what they are welded to** (`inheritsDepth`): as deep as the
   deepest module they touch, up to a deck, and without that limit when marked thick, which is why such a
   kind may be marked at any width. Engines (round), cores (sized for the ship)
-  and rock keep their own. Held to its own, a strip of plating laid along a citadel would stand a fraction
-  as high as the thing it was meant to be covering and stop nothing aimed at it, and a wedge angling an
+  and rock keep their own. Held to its own, a strip of plating laid along a citadel would be a fraction
+  as deep as the thing it was meant to be covering, and a wedge angling an
   engine would be a sliver welded on by a sliver — so each is as deep as the deepest module it touches,
   and no thinner than it would have been on its own. It is paid for at
-  that depth: a plate standing as high as a citadel has a citadel's area of wall to carry, so applique
+  that depth: a plate as deep as a citadel has a citadel's area of wall to carry, so applique
   armour costs what the steel in it costs and the plate's narrowness buys only the deck space it saves.
   **Depth does not travel**: a neighbour offers the depth it has of its own and never one it borrowed, so a
-  run of plating stands as high as whatever is under each part of it rather than carrying the best module's
+  run of plating is as deep as whatever is under each part of it rather than carrying the best module's
   depth along the run.
-- **Which layer a module is in** follows from that. Every module is in the hull layer. What is thick is in
-  the weapons layer as well, which is what a shot, a beam or a fighter above the deck meets there. A thin
-  engine is not, so a fighter's fire passes over it until the fighter commits. Thick structure is cover
-  from what flies and fires above the deck, and pays in wall and in standing in that fire, and in the arcs
-  of every mount it stands in front of. A thick core is within a fighter's reach. A thick hull gun fires at deck height
-  unless its bore is at least half a metre (`BOTH_LAYERS_CALIBRE`), when its slug is in both layers, the only
-  round that is; **a thick hull beam fires a beam in each layer, with half its power each**, as a thick engine's
-  flame burns in each: a thick module stands in both and takes all of it, while a deck-level module or a
-  fighter takes its half and the other half goes on past it.
+- **Depth is mass, wall and room, not reach.** A thick module is heavier, carries more wall, and has room
+  for a wider bore or a bigger bell, below. It is struck by exactly what would strike it thin. A slipway
+  must be thick to build a craft with anything taller than a deck aboard.
 - **A barrel or nozzle is never wider than the module is deep.** A hull weapon's outlets are held to
   its depth, so a barrel is always a cylinder the hull
   can hold. A bell is square, as wide as it is deep, so a thin engine's is at most a deck across whatever
@@ -1844,56 +1828,25 @@ Rules:
 - **A weapon's own ship is in its way.** What stops its barrel is modules within a barrel's length.
   What stops its trigger is modules at any range down the line of fire: its _trigger
   mask_, a set of sectors it may point through but not fire into. The mask is always wider than the
-  traverse limit, so the traverse limit only ever decides which way round a mount turns. A hull weapon
-  asks both of every module, since it fires at deck height.
-- **Strike craft fly in the weapons layer; a committed craft occupies both.** Under a deck-plan
-  projection the weapons layer is _above the deck_ and the hull layer is _the deck and below_. A
-  strafing run skims the deck, so its gunfire stays in the weapons layer and can only strip what is
-  built thick.
+  traverse limit, so the traverse limit only ever decides which way round a mount turns.
+- **A strike craft is a ship flagged as a fighter.** The flag rules out a mothership's modules — a
+  robot bay, claw, fighter bay, port or slipway — whose work it leaves to the bay it comes home to. A
+  ship that evolves any of them flies as an ordinary ship, its flag ignored. A fighter may be thick like
+  anything else.
 
-    A craft that **commits** drops to deck height and occupies _both_ layers, so it can strike hull. What
-    it fires goes in the hull layer, where it meets what it rams, not in both.
-    Whether to commit is a doctrine choice: to ram, or (not yet built) to dock on another ship's side.
+    A fighter is as solid as a capital ship to everything in the plane: it cannot pass over a hull, and
+    every gun that can bear on it can hit it. So it flies round hulls, its own carrier's included, and
+    holds its fire while a friend is between it and its target. Its own fire meets the first hull along
+    the line, so a strafing run strikes the perimeter, not what is behind it.
 
-    **A strike craft is a ship flagged as a fighter.** The flag rules
-    out thick modules, which is what keeps a craft small enough to skim a deck, and a
-    mothership's modules — a robot bay, claw, fighter bay, port or slipway — whose work it leaves to the bay it comes
-    home to; and puts the ship in the weapons layer for the battle. A ship that evolves any of them flies as
-    an ordinary ship, its flag ignored. It commits when it rams, by its doctrine's decision or by a ram order, but not until it is
-    due to strike within `approach.ramCommit` seconds (two by default): until then it flies the ram in the
-    weapons layer, over the hulls in its way, and goes back to it if it misses. Any ship's doctrine
-    can decide to ram: `approach.ramRadii` is how close its target's edge has to be, in the target's own
-    radii, and `approach.ramArmed` how little of its own armament it must have left; while that little is all it
-    has, `targeting.ramMass`, where set, is the size of target it goes after in place of `preferredMass`. Uncommitted, it collides only with weapons-layer modules — other fighters and thick modules —
-    and hull-layer fire passes under it; its own hull weapons fire in the weapons layer until it commits, and in both after.
-
-    **Occupancy is added, never swapped.** A committed craft does not leave the weapons layer, so
-    everything that could shoot at it still can — other fighters and thick mounts fire in the weapons
-    layer, and a craft that dropped _out_ of it would become untouchable by them exactly when it ought to
-    be most exposed.
-
-    **Occupancy may only change while clear of every hull**, in either direction. This one rule does a
-    great deal of work:
-
-    - It stops a craft committing while already over a capital's interior and striking the citadel
-      without ever meeting the armoured edge. An attacker has to come in from outside, so the perimeter
-      is always the first thing it reaches.
-    - Being symmetric, it governs waving off too: a craft cannot abort while overlapping a hull, and so
-      cannot slip back out of one it has already struck.
-    - It supplies the fiction for nothing: **commit is arming.** A torpedo leaving a bay cannot commit
-      until it is clear of its own mothership, so a launching ship is never endangered by its own
-      ordnance, with no special case for it.
-
-    What committing costs is worth stating precisely, because it is _not_ extra incoming fire:
-
-    - The craft flies a **predictable terminal course** with its evasion given up, so it is far easier to
-      hit. That is a consequence of the doctrine, not of the layer.
-    - It can now **collide with thin hull** it would previously have overflown. Thick modules
-      stand above the deck, so they obstruct a strafing run and a dive alike.
-    - Reaching a hull without ordnance therefore usually costs the craft, which is the right price.
-
-    This is what makes "a torpedo is a fighter that crashes into things" literal — the crash is how a
-    craft reaches the hull layer — so a pure kinetic-kill vehicle needs no warhead at all.
+    Any ship's doctrine can decide to **ram**: `approach.ramRadii` is how close its target's edge has to
+    be, in the target's own radii, and `approach.ramArmed` how little of its own armament it must have
+    left; while that little is all it has, `targeting.ramMass`, where set, is the size of target it goes
+    after in place of `preferredMass`. A ram flies straight in, and meets whatever is in the way first,
+    so the perimeter is always the first thing it reaches. A torpedo leaving a bay is clear of its own
+    mothership by the bay's door, so a launching ship is not endangered by its own ordnance. That makes
+    "a torpedo is a fighter that crashes into things" literal, and a pure kinetic-kill vehicle needs no
+    warhead at all.
 
     **A hull a collision would destroy outright goes on as rounds** (`spendHulls`), whatever it was doing:
     where its half of what a bounce would lose is more than its `toughness`, `SHATTER` times all its
@@ -1902,19 +1855,13 @@ Rules:
     The nose meets the plate first and the tail after it, each by the law any round meets armour by, so a
     dense, narrow nose penetrates and a hollow body piles up on the plate; what gets through walks on into
     the internals. The rounds carry the hull's mass and momentum, and are credited to its ship though it is
-    gone (`Credit.attackerShip`). A torpedo at 150 m/s goes this way; two capitals that bump do not. A piece
-    broken off a fighter that had dropped to the deck stays there, as occupancy changes only clear of a hull.
+    gone (`Credit.attackerShip`). A torpedo at 150 m/s goes this way; two capitals that bump do not.
 
     **Ram versus dock is a closing speed**: under the §4 weld threshold a craft has landed, over it the
     craft has rammed. What it lands _with_ is a fighter bay, a port or a claw, each with rules of its own (ROADMAP.md
     §8 step 9); the weld built so far hooks only torn metal, so a sound craft just bounces. **A fighter goes
-    aboard a bay without committing**: it is stowed, not a body, until the bay lets it out. A claw takes at a
-    faster contact than a landing, and short of a ram.
-
-    In implementation this is one bit per body — _hull collision enabled_ — read by the collision filter,
-    plus a guard on changing it. **A projectile carries one bit, fixed when it is fired**: the layer of the
-    mount it left. A shot in the weapons layer meets only weapons-layer modules, and one in the hull layer
-    meets every module, since what stands above the deck also stands on it.
+    aboard a bay through its door**, skirting the rest of the carrier on its way in: it is stowed, not a
+    body, until the bay lets it out. A claw takes at a faster contact than a landing, and short of a ram.
 
 - Strike craft carry **edge-mounted weapons**, because a craft is small enough that its own hull is in
   the way of anything else.
@@ -2769,29 +2716,28 @@ Specific failures worth not repeating:
 
 Recorded so they aren't reopened without new information.
 
-| Rejected                                                        | Why                                                                                                                                                                                                                                                                                                                                                |
-| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Modernise the Unity project                                     | Nothing ports; the RTS is ~100% new work regardless; the 2022.3 → 6.3 upgrade is an unrewarding slog paid for a codebase being replaced.                                                                                                                                                                                                           |
-| Stay 3D                                                         | Player-facing 3D modular ship design is unsolved; 3D RTS control is unsolved; occlusion hides the information needed to judge designs; 6-DOF engine allocation and an undisplayable envelope.                                                                                                                                                      |
-| Strict single plane, perimeter weapons only                     | Weapon frontage grows as r while internal area grows as r², so big ships end up worse-armed per tonne — directly attacking the "another capital is a big deal" fantasy. Reopened as a trial in [SCS-329](https://linear.app/space-combat-simulation/issue/SCS-329): turrets are gone and the layers are to follow (DECISIONS.md 2026-12-16).   |
-| Two genuinely separate physics planes                           | Collapses to one sim plus an internals structure with identical expressive power and a fraction of the machinery.                                                                                                                                                                                                                                  |
-| The largest piece of a severed hull keeps being the ship        | Size says nothing about which piece is still a ship; a core does. The piece holding the lowest-numbered working core is the ship, and every other piece with one becomes a ship too.                                                                                                                                                               |
-| A core as a flag on an ordinary module (`core: true`)           | Cheap, and it makes "is this an archetype, and what does it cost" two questions instead of one. A core is a compartment of computing with a mass of its own, which is what stops a ship carrying five.                                                                                                                                             |
-| One blueprint describing several craft that spawn already apart | A blueprint is one ship: two cores in two separate pieces is two designs, and allowing it means every rule about how a layout hangs together loses its anchor.                                                                                                                                                                                     |
-| Keep jointed module assemblies                                  | The joint solver is the cost centre, the determinism obstacle, and the cause of the turret problems. Connectivity-graph severing gives the good part without it.                                                                                                                                                                                   |
-| Engine physics (Box2D via Unity or Godot)                       | Deterministic only for an identical binary on an identical platform, and not across engine versions — one editor upgrade silently invalidates every replay and regression test. Also no choice of integrator, no trajectory prediction, no regional physics.                                                                                       |
-| Godot 4 with C#                                                 | Genuinely close second, and MIT solves the licensing concern. Lost on UI toolchain, distribution by URL, and professional learning value.                                                                                                                                                                                                          |
-| MonoGame / Silk.NET + Dear ImGui                                | ImGui is excellent for tools and will make a game you want to show people look like a debug build.                                                                                                                                                                                                                                                 |
-| Raster sprites                                                  | Rotating ships carry baked highlights around under a directional star; fixing it means normal maps, which is 3D work in disguise.                                                                                                                                                                                                                  |
-| 3D meshes                                                       | Art cost per module gates content, and module variety _is_ the content. There were only ever 3 mesh files in the old project; there is nothing to preserve.                                                                                                                                                                                        |
-| Canvas2D for the real renderer                                  | ~4,000 filled paths per frame is past where Canvas2D falls over. Replaced by the Pixi viewer (§8 step 17).                                                                                                                                                                                                                                         |
-| Raw WebGL2 for the renderer                                     | Batching, text, masks and filters all written by hand for the same result, and work is likely to adopt a library rather than raw WebGL. Pixi is still WebGL underneath.                                                                                                                                                                            |
-| WebGPU                                                          | No gain for sprites and filled hulls, and Firefox had not shipped it on Linux or Android by late 2026. Pixi has a WebGPU backend, so it stays a switch away.                                                                                                                                                                                       |
-| three.js                                                        | A 3D engine for a 2D game. Its lighting is the draw, but text and pointer handling are weak, and work's games are 2D sprites.                                                                                                                                                                                                                      |
-| Hand-modelled hero ships alongside procedural ones              | Looks inconsistent, not aspirational. Polish is _better procedural_.                                                                                                                                                                                                                                                                               |
-| Evolution in a loading screen                                   | Procedural art means there is nothing to load; a fabricated progress bar is worse than free. Run it in workers during the current battle.                                                                                                                                                                                                          |
-| Free-form evolution for the campaign enemy                      | Produces illegible weirdness. Kept for the sandbox.                                                                                                                                                                                                                                                                                                |
-| An escort's fight and its charge weighed together as two wants  | Against an enemy moving away from its charge, the blend settles halfway and the escort trails at half the enemy's speed, staying with neither: in Beam Carrier the Dinky Beams fell further behind a crippled ship they had plenty of fuel to catch. It stays or goes by whether an enemy is in its own reach of its station (`shipDecide.guard`). |
-| Real-time PvP                                                   | Incompatible with pause-to-think.                                                                                                                                                                                                                                                                                                                  |
-| A backend server                                                | Hosting, auth and sync are ongoing work and cost for a project that goes quiet; a static site never rots.                                                                                                                                                                                                                                          |
-| Campaign first                                                  | Needs progression and campaign-only mechanisms as well as authoring — scripted missions, pacing, narrative — the least-proven discipline. Skirmish is a complete loop and a better environment for the adaptive enemy anyway (hundreds of battles, not fifteen).                                                                                   |
+| Rejected                                                        | Why                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Modernise the Unity project                                     | Nothing ports; the RTS is ~100% new work regardless; the 2022.3 → 6.3 upgrade is an unrewarding slog paid for a codebase being replaced.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Stay 3D                                                         | Player-facing 3D modular ship design is unsolved; 3D RTS control is unsolved; occlusion hides the information needed to judge designs; 6-DOF engine allocation and an undisplayable envelope.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Two layers: a hull layer, and a weapons layer above the deck    | Hard for a new player to read: shots seemed to hit or miss for no visible reason, and some ships flew over others. Its benefits did not hold up: what it bought was mostly rules about when a craft could change layer. Dropped for one plane in [SCS-329](https://linear.app/space-combat-simulation/issue/SCS-329) (DECISIONS.md 2026-12-16). Lost with it: fighters flying over hulls and strafing their decks, and over thin plating across a bay's door ([SCS-377](https://linear.app/space-combat-simulation/issue/SCS-377)), armour standing in front of a turret, and a gun's reach into a hull being the layers' to limit rather than armour's. Accepted with it: weapon frontage grows as r while internal area grows as r², so big ships may end up worse-armed per tonne, as the trial is to find out. |
+| The largest piece of a severed hull keeps being the ship        | Size says nothing about which piece is still a ship; a core does. The piece holding the lowest-numbered working core is the ship, and every other piece with one becomes a ship too.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| A core as a flag on an ordinary module (`core: true`)           | Cheap, and it makes "is this an archetype, and what does it cost" two questions instead of one. A core is a compartment of computing with a mass of its own, which is what stops a ship carrying five.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| One blueprint describing several craft that spawn already apart | A blueprint is one ship: two cores in two separate pieces is two designs, and allowing it means every rule about how a layout hangs together loses its anchor.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Keep jointed module assemblies                                  | The joint solver is the cost centre, the determinism obstacle, and the cause of the turret problems. Connectivity-graph severing gives the good part without it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Engine physics (Box2D via Unity or Godot)                       | Deterministic only for an identical binary on an identical platform, and not across engine versions — one editor upgrade silently invalidates every replay and regression test. Also no choice of integrator, no trajectory prediction, no regional physics.                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Godot 4 with C#                                                 | Genuinely close second, and MIT solves the licensing concern. Lost on UI toolchain, distribution by URL, and professional learning value.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| MonoGame / Silk.NET + Dear ImGui                                | ImGui is excellent for tools and will make a game you want to show people look like a debug build.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Raster sprites                                                  | Rotating ships carry baked highlights around under a directional star; fixing it means normal maps, which is 3D work in disguise.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| 3D meshes                                                       | Art cost per module gates content, and module variety _is_ the content. There were only ever 3 mesh files in the old project; there is nothing to preserve.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Canvas2D for the real renderer                                  | ~4,000 filled paths per frame is past where Canvas2D falls over. Replaced by the Pixi viewer (§8 step 17).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Raw WebGL2 for the renderer                                     | Batching, text, masks and filters all written by hand for the same result, and work is likely to adopt a library rather than raw WebGL. Pixi is still WebGL underneath.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| WebGPU                                                          | No gain for sprites and filled hulls, and Firefox had not shipped it on Linux or Android by late 2026. Pixi has a WebGPU backend, so it stays a switch away.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| three.js                                                        | A 3D engine for a 2D game. Its lighting is the draw, but text and pointer handling are weak, and work's games are 2D sprites.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Hand-modelled hero ships alongside procedural ones              | Looks inconsistent, not aspirational. Polish is _better procedural_.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Evolution in a loading screen                                   | Procedural art means there is nothing to load; a fabricated progress bar is worse than free. Run it in workers during the current battle.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Free-form evolution for the campaign enemy                      | Produces illegible weirdness. Kept for the sandbox.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| An escort's fight and its charge weighed together as two wants  | Against an enemy moving away from its charge, the blend settles halfway and the escort trails at half the enemy's speed, staying with neither: in Beam Carrier the Dinky Beams fell further behind a crippled ship they had plenty of fuel to catch. It stays or goes by whether an enemy is in its own reach of its station (`shipDecide.guard`).                                                                                                                                                                                                                                                                                                                                                |
+| Real-time PvP                                                   | Incompatible with pause-to-think.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| A backend server                                                | Hosting, auth and sync are ongoing work and cost for a project that goes quiet; a static site never rots.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Campaign first                                                  | Needs progression and campaign-only mechanisms as well as authoring — scripted missions, pacing, narrative — the least-proven discipline. Skirmish is a complete loop and a better environment for the adaptive enemy anyway (hundreds of battles, not fifteen).                                                                                                                                                                                                                                                                                                                                                                                                                                  |

@@ -182,7 +182,7 @@ describe("a beam held on a hull", () => {
     });
 });
 
-describe("a beam in the weapons layer", () => {
+describe("a beam down a row of modules", () => {
     /** A core with three blocks ahead of it, thick or not, and a beam down them. */
     function deck(thick: boolean): { cut: number; hits: number } {
         const design = compileBlueprint({
@@ -208,7 +208,7 @@ describe("a beam in the weapons layer", () => {
             beams.clear();
             hits.clear();
             beams.shoot(
-                { startX: 40, startY: 0, endX: -40, endY: 0, width: 0.2, power: POWER, weaponsLayer: true },
+                { startX: 40, startY: 0, endX: -40, endY: 0, width: 0.2, power: POWER },
                 world.bodies,
                 grid,
                 hits,
@@ -224,14 +224,12 @@ describe("a beam in the weapons layer", () => {
         return { cut, hits: landed };
     }
 
-    it("burns the seams between thick modules", () => {
-        const thick = deck(true);
-        expect(thick.hits).toBeGreaterThan(0);
-        expect(thick.cut).toBeGreaterThan(0);
-    });
-
-    it("passes over a deck with nothing thick on it", () => {
-        expect(deck(false)).toEqual({ cut: 0, hits: 0 });
+    it("burns the seams between them, thick or not", () => {
+        for (const thick of [true, false]) {
+            const row = deck(thick);
+            expect(row.hits).toBeGreaterThan(0);
+            expect(row.cut).toBeGreaterThan(0);
+        }
     });
 });
 

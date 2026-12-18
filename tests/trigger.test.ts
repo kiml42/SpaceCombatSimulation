@@ -51,8 +51,8 @@ function mount(): { bodies: Bodies; index: number } {
 
 /**
  * The corvette with one instruction on every gun it has, wherever it is
- * written — a mount inside an assembly is still a mount. `hull` lets its
- * guns into the hull, so they can reach a hull-layer mark.
+ * written — a mount inside an assembly is still a mount. `hull` refits its
+ * guns as hull guns.
  */
 function armed(targeting: Partial<Targeting>, hull = false, extra: Partial<Placement> = {}): ShipDesign {
     const rewrite = (placements: readonly Placement[]): Placement[] =>

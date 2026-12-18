@@ -70,7 +70,7 @@ function first(ships: Ships, i: number, held: boolean): boolean {
 function over(ships: Ships, bodies: Bodies, i: number): number {
     const m = ships.landingBay[i]!;
     const c = ships.salvaging[i]!;
-    if (m < 0 || c === NO_TARGET || ships.alive[c] === 0 || ships.committed[i] === 1 || !ships.designs[i]!.fighter) return Infinity;
+    if (m < 0 || c === NO_TARGET || ships.alive[c] === 0 || !ships.designs[i]!.fighter) return Infinity;
     const b = bodies.indexOf(ships.bodyIds[i]!);
     const cb = bodies.indexOf(ships.bodyIds[c]!);
     if (b < 0 || cb < 0 || b === cb) return Infinity;

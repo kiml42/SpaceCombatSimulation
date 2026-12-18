@@ -72,13 +72,7 @@ describe("which numbers the panel offers", () => {
             "escortInner",
             "guardRange",
         ]);
-        expect(sectionEntries([section("Ramming")]).map((e) => e.field)).toEqual([
-            "ramRadii",
-            "ramArmed",
-            "ramCommit",
-            "ramSelectiveFuel",
-            "ramMass",
-        ]);
+        expect(sectionEntries([section("Ramming")]).map((e) => e.field)).toEqual(["ramRadii", "ramArmed", "ramSelectiveFuel", "ramMass"]);
     });
 
     it("gives every offered number a label and a step", () => {

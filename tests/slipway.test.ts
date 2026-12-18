@@ -79,7 +79,7 @@ describe("a slipway", () => {
             /5\.0 m across the beam, wider than this slipway \(4\.0 m\)/,
         );
         const corvette = yard(CORVETTE, 1, { width: 16, x: 6, length: 8 });
-        expect(blueprintProblems(corvette).join()).toMatch(/stands in the weapons layer, so this slipway must be thick/);
+        expect(blueprintProblems(corvette).join()).toMatch(/stands taller than a deck, so this slipway must be thick/);
         const thick = yard(CORVETTE, 1, { width: 16, x: 6, length: 8, thick: true });
         expect(blueprintProblems(thick)).toEqual([]);
     });

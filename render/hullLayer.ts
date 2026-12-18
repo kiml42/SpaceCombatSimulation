@@ -20,9 +20,8 @@ import { lightSlope } from "./shading.js";
 import type { Camera } from "./camera.js";
 import {
     DEFAULT_LIGHT,
-    fighterHeight,
+    FIGHTER_SHADOW_M,
     KERNEL_RISE,
-    LANDED_SHADOW_M,
     rockHeight,
     THICK_ROCK_RISE,
     shadowTint,
@@ -45,11 +44,9 @@ import { shipColours, teamLivery } from "./teams.js";
  * triangulated once into a `GraphicsContext`, shared by every module of that
  * spec in those colours, so a frame only places them.
  *
- * Lighting takes a module as one of two depths, thin (the hull) or thick
- * (the weapons layer), and a fighter as higher still. In order: the thin
- * fills; the thick modules' and the fighters' shadows, on thin hull only, as
- * a fighter flies at a thick module's height and so never over one; and the
- * thick fills. Asteroids stand higher than any ship,
+ * Lighting takes a module as one of two depths, thin or thick, and a
+ * fighter as just above the deck. In order: the thin fills; the thick
+ * modules' and the fighters' shadows, on thin hull only; and the thick fills. Asteroids stand higher than any ship,
  * thin rock, thick rock and kernel each a step above the last. Fighters themselves stay with
  * Canvas2D, drawn above robots and the details of the decks they sit on,
  * which a layer underneath cannot be; a shadow needs only their outline.
@@ -230,9 +227,7 @@ export class HullLayer {
                 const mounts = drawnMounts(design, i);
                 const outline = outlineFor(m.spec, mounts);
                 if (isFighterModule(design, i)) {
-                    // A fighter of its own is flying, unless parked on a pad; one that is part of its carrier is on one.
-                    const height = design.fighter ? fighterHeight(ship.riding, ship.inBay) : LANDED_SHADOW_M;
-                    place(this.fighterShadows.next(outline), x + awayX * height, y + awayY * height, angle);
+                    place(this.fighterShadows.next(outline), x + awayX * FIGHTER_SHADOW_M, y + awayY * FIGHTER_SHADOW_M, angle);
                     continue;
                 }
                 // A piece hooked on from another ship keeps that ship's colours.
@@ -242,10 +237,10 @@ export class HullLayer {
                     kind === "kernel"
                         ? this.kernel
                         : kind === "rock"
-                          ? m.weaponsLayer
+                          ? m.tall
                               ? this.thickRock
                               : this.rock
-                          : m.weaponsLayer
+                          : m.tall
                             ? this.thick
                             : this.thin;
                 const alpha = fillAlpha(ship, i);
@@ -311,10 +306,9 @@ export class HullLayer {
                 if (holes.thin !== null) place(this.thinHoles.next(holes.thin), dx, dy, ship.angle);
                 if (holes.thick !== null) place(this.thickHoles.next(holes.thick), dx, dy, ship.angle);
             }
-            // A fighter's, hull mounts' as well, as high as the fighter, as the rest of its shadow is.
-            const height = design.fighter ? fighterHeight(ship.riding, ship.inBay) : LANDED_SHADOW_M;
-            const fx = awayX * height - camera.x;
-            const fy = awayY * height - camera.y;
+            // A fighter's hull mounts', as the rest of its shadow.
+            const fx = awayX * FIGHTER_SHADOW_M - camera.x;
+            const fy = awayY * FIGHTER_SHADOW_M - camera.y;
             for (let t = 0; t < design.turrets.length; t++) {
                 const module = design.turrets[t]!.module;
                 if (ship.drawn?.[module] === false || !isFighterModule(design, module)) continue;
@@ -698,7 +692,7 @@ function scarsOf(ship: Snapshot["ships"][number], scale: number): ShipScars {
         const m = design.modules[i];
         if (m === undefined || m.spec.kind === "rock" || m.spec.kind === "kernel" || isFighterModule(design, i)) continue;
         if (scarWidth(scars, k, m.spec) < least) continue;
-        const into = m.weaponsLayer ? (thick ??= new GraphicsContext()) : (thin ??= new GraphicsContext());
+        const into = m.tall ? (thick ??= new GraphicsContext()) : (thin ??= new GraphicsContext());
         // One landed off what it is held to — on a bell — would be squashed against its edge.
         const box = boundsOf(m.spec);
         const cx = (scars[k + 3]! + scars[k + 5]!) / 2;
@@ -790,7 +784,7 @@ function holesOf(ship: Snapshot["ships"][number], scale: number): ShipHoles {
             scarShapesScratch,
         );
         if (scarShapesScratch.length === 0) continue;
-        const into = m.weaponsLayer ? (thick ??= new GraphicsContext()) : (thin ??= new GraphicsContext());
+        const into = m.tall ? (thick ??= new GraphicsContext()) : (thin ??= new GraphicsContext());
         for (const shape of scarShapesScratch) {
             const p = shape.points;
             for (let v = 0; v < p.length; v += 2) {

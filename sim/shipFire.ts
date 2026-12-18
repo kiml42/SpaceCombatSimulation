@@ -1,5 +1,4 @@
 import { Bodies } from "./bodies.js";
-import { BOTH_LAYERS, HULL_LAYER, WEAPONS_LAYER } from "./hull.js";
 import { DamageEffect, IMPACT_MUZZLE, type Credit, type ImpactLog } from "./damage.js";
 import { Claim, Resource } from "./supply.js";
 import {
@@ -158,7 +157,6 @@ export function fire(
                         gun,
                         target === NO_TARGET ? design.turrets[t]!.reach : ships.turrets.fireReach[ti]!,
                         target,
-                        shipAim.mountLayers(ships, i, design.turrets[t]!),
                     )) ||
                 (target !== NO_TARGET && shipAim.rockInTheWay(ships, bodies, bodyIdx, target))
             ) {
@@ -195,7 +193,6 @@ export function fire(
                         0,
                         0,
                         design.turrets[t]!.module,
-                        shipAim.mountLayers(ships, i, design.turrets[t]!),
                         shipAim.fuseFor(ships, bodies, i, ti, target, fuse),
                         fuse.burstSpeed ?? DEFAULT_BURST_SPEED,
                         fragmentLife(fuse),
@@ -249,31 +246,22 @@ export function fire(
 
                 ships.firedAt[i] = world.tick;
             } else {
-                // One beam a layer, each with its share of the power: a thick
-                // module takes both, and what is in one layer only takes its half
-                // and lets the other go on past it, as a thick engine's flame does.
-                const layers = shipAim.mountLayers(ships, i, design.turrets[t]!);
-                const split = layers === BOTH_LAYERS;
-                for (let k = 0; k < (split ? 2 : 1); k++) {
-                    const layer = split ? (k === 0 ? HULL_LAYER : WEAPONS_LAYER) : layers;
-                    beams.fireFrom(
-                        bodyIdx,
-                        ships.solution.x,
-                        ships.solution.y,
-                        ships.solution.dirX,
-                        ships.solution.dirY,
-                        gun.calibre,
-                        split ? gun.beamPower / 2 : gun.beamPower,
-                        gun.plasmaReach > 0 ? BEAM_PLASMA : 0,
-                        bodies,
-                        grid,
-                        beamHits,
-                        ships.holedHulls,
-                        design.turrets[t]!.module,
-                        layer,
-                        gun.plasmaReach > 0 ? gun.plasmaReach : MAX_BEAM_LENGTH,
-                    );
-                }
+                beams.fireFrom(
+                    bodyIdx,
+                    ships.solution.x,
+                    ships.solution.y,
+                    ships.solution.dirX,
+                    ships.solution.dirY,
+                    gun.calibre,
+                    gun.beamPower,
+                    gun.plasmaReach > 0 ? BEAM_PLASMA : 0,
+                    bodies,
+                    grid,
+                    beamHits,
+                    ships.holedHulls,
+                    design.turrets[t]!.module,
+                    gun.plasmaReach > 0 ? gun.plasmaReach : MAX_BEAM_LENGTH,
+                );
                 // A lance's jet pushes back for as long as it burns.
                 if (gun.jetThrust > 0) {
                     const kick = gun.jetThrust * world.dt;
@@ -340,8 +328,7 @@ export function scorch(ships: Ships, world: World, grid: SpatialGrid, dt: number
         for (let t = 0; t < design.engines.length; t++) {
             const force = throttles[t]! * ships.exhaustOf(i, design, bodyIdx, t);
             if (!(force > 0)) continue;
-            const layers = ships.pieceLayers(i, bodyIdx, design, design.engines[t]!.module ?? -1);
-            ships.plumes.burn(design, t, force, ships.damage, bodies, bodyIdx, grid, ships.holedHulls, dt, landed, layers, credit, i, log);
+            ships.plumes.burn(design, t, force, ships.damage, bodies, bodyIdx, grid, ships.holedHulls, dt, landed, credit, i, log);
         }
     }
 }

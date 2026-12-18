@@ -11,13 +11,12 @@ import {
     type ShipDesign,
 } from "./blueprint.js";
 import { components } from "./connectivity.js";
-import { HULL_LAYER, WEAPONS_LAYER } from "./hull.js";
 import { DamageEffect, REPAIR_ENERGY_PER_JOULE, REPAIR_WASTE, repairWork } from "./damage.js";
 import { buildWork, fittingOf } from "./rebuild.js";
 import { printedCraft, printFrame, printLength, SLIPWAY_STEP, type Print } from "./slipway.js";
 import { Claim, Resource } from "./supply.js";
 import { moduleOutline, type ModuleSpec, SLIPWAY_BUILD_PER_METRE, SLIPWAY_PUSH } from "./modules.js";
-import { geometryOf, plumeLayers, plumeRays } from "./exhaust.js";
+import { geometryOf, plumeRays } from "./exhaust.js";
 import { cos, min, sin } from "./math.js";
 import { overriddenDoctrine } from "./doctrine.js";
 import type { World } from "./world.js";
@@ -340,13 +339,8 @@ export function wouldBurn(ships: Ships, bodies: Bodies, grid: SpatialGrid, i: nu
         if (!(force > 0)) continue;
         const engine = design.modules[design.engines[t]?.module ?? -1];
         const rays = engine === undefined ? 0 : plumeRays(geometryOf(engine));
-        const layers = plumeLayers(design, t, ships.layersOf(b));
-        for (let layer = HULL_LAYER; layer <= WEAPONS_LAYER; layer <<= 1) {
-            if ((layers & layer) === 0) continue;
-            for (let ray = 0; ray < rays; ray++) {
-                if (ships.plumes.cast(design, t, ray, force, bodies, b, grid, ships.hulls, layer) && ships.plumes.body === target)
-                    return true;
-            }
+        for (let ray = 0; ray < rays; ray++) {
+            if (ships.plumes.cast(design, t, ray, force, bodies, b, grid, ships.hulls) && ships.plumes.body === target) return true;
         }
     }
     return false;

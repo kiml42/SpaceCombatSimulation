@@ -284,7 +284,7 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "ramRadii",
         label: "rams within",
-        hint: "How close its target's edge has to be before it will ram, in the target's radii. 0 never rams. A fighter that rams drops into the hull layer too",
+        hint: "How close its target's edge has to be before it will ram, in the target's radii. 0 never rams",
         step: 0.5,
     },
     {
@@ -496,12 +496,6 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
         label: "ram selective above fuel",
         hint: "The share of a full tank above which a ram goes for a part its aim weights pick, and below which for the whole ship, whatever it meets: a miss at a part would have to come round again",
         step: 0.05,
-    },
-    {
-        field: "ramCommit",
-        label: "drops to the deck",
-        hint: "A fighter's ram: seconds before it would strike that it takes the hull layer as well, flying past hulls in the weapons layer until then",
-        step: 0.25,
     },
 ];
 
@@ -772,7 +766,6 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                             return working === 0 ? `only once none of its ${guns} works` : `with ${working} of ${guns} working, or fewer`;
                         },
                     }),
-                    entry("approach", "ramCommit", { shown: (v) => v.approach.ramRadii > 0 }),
                     entry("approach", "ramSelectiveFuel", {
                         shown: (v) => v.approach.ramRadii > 0,
                         absolute: (v) =>

@@ -29,7 +29,7 @@ import { seenLights } from "../canvas2d.js";
 import type { LayerView, Projection } from "../layerView.js";
 import { Batch, BatchMeshes, EFFECT_STRIDE, pixelsToMetres, ThreeCanvas, type Box } from "./threeCanvas.js";
 import { TONE_MAP_GLSL } from "../toneMap.js";
-import { barrelLift, DECK_TOP, layerHeight, liftOf, moduleLift, moduleTop, Ships3D, type DeckBox } from "./ships3d.js";
+import { barrelLift, DECK_TOP, HULL_HEIGHT, liftOf, moduleLift, moduleTop, Ships3D, type DeckBox } from "./ships3d.js";
 import type { ViewAngle } from "./viewAngle.js";
 
 // Colours as they are given, as Pixi and a Canvas2D take them: no conversion to linear and back.
@@ -69,7 +69,7 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
         moduleLift,
         shipLift: liftOf,
         barrelLift,
-        layerHeight,
+        shotHeight: HULL_HEIGHT,
     };
     const screen = new Group();
     screen.matrixAutoUpdate = false;

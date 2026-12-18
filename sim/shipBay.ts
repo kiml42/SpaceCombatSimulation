@@ -440,7 +440,7 @@ export function stow(ships: Ships, world: World): number {
     const settled = world.tick - WELD_SETTLE / world.dt;
     let stowed = 0;
     for (let i = 0; i < ships.alive.length; i++) {
-        if (ships.alive[i] === 0 || ships.committed[i] === 1 || !ships.designs[i]!.fighter || ships.partedAt[i]! > settled) continue;
+        if (ships.alive[i] === 0 || !ships.designs[i]!.fighter || ships.partedAt[i]! > settled) continue;
         if (ships.leavingBay[i]! >= 0) continue;
         const bay = ships.landingBay[i]!;
         // The bay it is making for, or, making for none, any of its own carrier's it has come to lie in.

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { compileBlueprint, DEFAULT_DOCTRINE, Ships, World, type Blueprint, type DesignTurret, type Targeting } from "../sim/index.js";
-import { BOTH_LAYERS } from "../sim/hull.js";
 import { aimModule } from "../sim/shipAim.js";
 
 /** A core with guns along a spine at `xs`, 4 m off it and facing out, and an engine just past the last. */
@@ -56,7 +55,7 @@ function pick(targeting: Partial<Targeting>, design = BANK, held?: number): numb
         ships.turretTarget[shooter]![0] = target;
         ships.turretAimModule[shooter]![0] = held;
     }
-    return aimModule(ships, world.bodies, shooter, mount, BOTH_LAYERS, target, 40, 300);
+    return aimModule(ships, world.bodies, shooter, mount, target, 40, 300);
 }
 
 const GUNS = { coreWeight: 0, engineWeight: 0, gunWeight: 100, structureWeight: 0 };

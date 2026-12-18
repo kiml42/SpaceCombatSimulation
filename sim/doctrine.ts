@@ -416,8 +416,7 @@ export interface Approach {
     readonly brake: number;
     /**
      * How close its target's edge has to be before a ship will ram it, in the
-     * target's radii. Zero never rams. Any ship may; a fighter that rams also
-     * drops into the hull layer (DESIGN.md §3).
+     * target's radii. Zero never rams.
      */
     readonly ramRadii: number;
     /**
@@ -426,13 +425,6 @@ export interface Approach {
      * close enough.
      */
     readonly ramArmed: number;
-    /**
-     * Seconds before it would strike that a fighter ramming drops to the hull
-     * layer (DESIGN.md §3). Until then it flies in the weapons layer, clear of
-     * the hulls it passes; too late, and it cannot drop through a hull it is
-     * already inside.
-     */
-    readonly ramCommit: number;
     /**
      * The share of a full tank above which a ship ramming goes for a part its
      * doctrine picks, and below which for the whole ship, whatever it meets:
@@ -724,7 +716,6 @@ export const DEFAULT_DOCTRINE: Doctrine = {
         brake: 0.8,
         ramRadii: 0,
         ramArmed: 0,
-        ramCommit: 2,
         ramSelectiveFuel: 0.3,
         turnBias: 0.5,
         burnWeight: 2,
@@ -954,6 +945,9 @@ export const SHIP_TARGETING_FIELDS: readonly (keyof Targeting)[] = TARGETING_FIE
         field !== "fireRange",
 );
 
+/** Approach fields older files may hold that nothing reads now, dropped without a warning. */
+const RETIRED_APPROACH_FIELDS: readonly string[] = ["ramCommit"];
+
 export const APPROACH_FIELDS: readonly (keyof Approach)[] = [
     "standoffRadii",
     "standoff",
@@ -979,7 +973,6 @@ export const APPROACH_FIELDS: readonly (keyof Approach)[] = [
     "brake",
     "ramRadii",
     "ramArmed",
-    "ramCommit",
     "ramSelectiveFuel",
     "turnBias",
     "burnWeight",
@@ -1089,7 +1082,6 @@ export const POSITIVE_FIELDS: readonly string[] = [
     "separationRadii",
     "avoidHorizon",
     "rockMargin",
-    "ramCommit",
     "dodgeSpeed",
     "responseTime",
     "accelerate",
@@ -1225,7 +1217,7 @@ export function doctrineUnread(value: unknown): UnreadKeys | undefined {
         if (unread !== undefined) out[key] = unread;
     };
     half("targeting", TARGETING_FIELDS);
-    half("approach", APPROACH_FIELDS);
+    half("approach", [...APPROACH_FIELDS, ...RETIRED_APPROACH_FIELDS]);
     return Object.keys(out).length > 0 ? out : undefined;
 }
 

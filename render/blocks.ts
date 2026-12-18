@@ -50,7 +50,7 @@ function standingOf(design: ShipDesign): Standing[] {
         const m = design.modules[i]!;
         const kind = m.spec.kind;
         if (kind === "rock" || kind === "kernel" || isFighterModule(design, i)) continue;
-        if (!m.weaponsLayer) continue;
+        if (!m.tall) continue;
         const c = Math.cos(m.angle);
         const s = Math.sin(m.angle);
         const local = footprintOf(m.spec, drawnMounts(design, i));

@@ -563,13 +563,17 @@ describe("mutation", () => {
         // half its own length into its neighbour and be refused every time —
         // closing the one route a lineage has to a large engine, since everything
         // added arrives half a metre square.
-        const rng = new Rng(62);
-        let held: Blueprint = CORVETTE;
+        // Over a few lineages, since any one seed's draws move whenever the
+        // doctrine gains or loses a field.
         let engines = 0;
-        for (let i = 0; i < 400 && engines < 5; i++) {
-            const child = mutate(held, rng, { structural: 0, thrusters: 0, kinds: DEFAULT_KINDS });
-            held = child.blueprint;
-            if (child.edits.some((edit) => /refitted as engine/.test(edit))) engines++;
+        for (const seed of [61, 62, 63]) {
+            const rng = new Rng(seed);
+            let held: Blueprint = CORVETTE;
+            for (let i = 0; i < 400 && engines < 5; i++) {
+                const child = mutate(held, rng, { structural: 0, thrusters: 0, kinds: DEFAULT_KINDS });
+                held = child.blueprint;
+                if (child.edits.some((edit) => /refitted as engine/.test(edit))) engines++;
+            }
         }
         expect(engines).toBeGreaterThan(0);
     });

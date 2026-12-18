@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compileBlueprint, HULL_LAYER, landedIndex, type Blueprint } from "../sim/index.js";
+import { compileBlueprint, landedIndex, type Blueprint } from "../sim/index.js";
 import { CORVETTE } from "../scenarios/blueprints.js";
 import { landOnSelf, previewSnapshot } from "../editor/preview.js";
 
@@ -32,7 +32,7 @@ describe("the editor drawing an engine that fires into its own hull", () => {
     it("says where its flame lands, for the renderer to cut it there and draw the burn", () => {
         const view = previewSnapshot(design).ships[0]!;
         // Only the third the block stands across lands.
-        const thirds = [0, 1, 2].map((ray) => view.landed[landedIndex(design, 0, ray, HULL_LAYER)]!);
+        const thirds = [0, 1, 2].map((ray) => view.landed[landedIndex(design, 0, ray)]!);
         expect(thirds.filter((share) => share > 0).length).toBe(1);
     });
 

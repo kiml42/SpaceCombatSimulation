@@ -24,11 +24,10 @@ import {
     stowWithin,
     DECK_HEIGHT,
     footprintOf,
-    inWeaponsLayer,
+    standsTall,
     parseBlueprint,
     serialiseBlueprint,
     weldBox,
-    depthBox,
     type Blueprint,
     type ModuleSpec,
 } from "../sim/index.js";
@@ -55,9 +54,9 @@ function carrier(bay: Partial<ModuleSpec> = {}, more: ModuleSpec[] = []): Bluepr
 }
 
 describe("a fighter bay", () => {
-    it("is always thick, standing in the weapons layer", () => {
+    it("is always thick, standing taller than a deck", () => {
         const spec: ModuleSpec = { kind: "fighterBay", x: 0, y: 0, length: 20, width: 8 };
-        expect(inWeaponsLayer(spec)).toBe(true);
+        expect(standsTall(spec)).toBe(true);
     });
 
     it("must be more than a deck across both ways", () => {
@@ -65,10 +64,9 @@ describe("a fighter bay", () => {
         expect(problems.some((p) => p.includes("more than a deck"))).toBe(true);
     });
 
-    it("welds across its door, but lends what is welded there none of its depth", () => {
+    it("leaves its door out of what welds", () => {
         const spec: ModuleSpec = { kind: "fighterBay", x: 0, y: 0, angle: 0, length: 20, width: 8 };
-        expect(weldBox(spec).length).toBeCloseTo(20, 9);
-        const box = depthBox(spec);
+        const box = weldBox(spec);
         expect(box.x + box.length / 2).toBeLessThan(10);
         expect(box.x - box.length / 2).toBeCloseTo(-10, 9);
     });
@@ -192,14 +190,9 @@ describe("a fighter bay", () => {
         expect(baySlotsFor({ minX: -20, maxX: 20, minY: -1, maxY: 1 }, layout, spec)).toBe(0);
     });
 
-    it("is a problem with anything standing up into the weapons layer in its doorway", () => {
-        const blocked = carrier({}, [{ kind: "structure", x: 24, y: 0, length: 4, width: 4, thick: true }]);
+    it("is a problem with anything in its doorway", () => {
+        const blocked = carrier({}, [{ kind: "structure", x: 23, y: 0, length: 2, width: 2 }]);
         expect(blueprintProblems(blocked).some((p) => p.includes("doorway"))).toBe(true);
-    });
-
-    it("lets a thin module lie in its doorway, which its fighters fly over", () => {
-        const plated = carrier({}, [{ kind: "structure", x: 23, y: 0, length: 2, width: 8 }]);
-        expect(blueprintProblems(plated)).toEqual([]);
     });
 
     it("keeps its doorway clear as far out as its leaves stand open, past a short fighter", () => {

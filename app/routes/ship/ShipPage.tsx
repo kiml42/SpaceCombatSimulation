@@ -586,7 +586,7 @@ export function ShipPage() {
             ? `${sentence(barred)}.`
             : notFighter !== null
               ? `Flies as an ordinary ship: ${notFighter}.`
-              : "A strike craft: no robot bay, claw, fighter bay, port or slipway, and nothing thick. It flies in the weapons layer, and drops into the hull layer as well only when its doctrine commits it to ram.";
+              : "A strike craft: no robot bay, claw, fighter bay, port or slipway. A fighter bay carries it, and takes it back aboard.";
     const panelKey = JSON.stringify(doc.selection);
 
     const exportShip = (): void => {
