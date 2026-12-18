@@ -116,6 +116,8 @@ export interface Stowed {
     readonly unbuilt: Float64Array;
     /** The work still owed to make it whole, J. */
     work: number;
+    /** The work it owed when it came in or was begun, J: how far on its mending or building is. */
+    owedFrom: number;
     /** Whether the bay could pay for none of that the last time it tried. */
     stalled: boolean;
     /** The ship it was when it was taken in, or -1 for one set out or built stowed. */
@@ -527,6 +529,7 @@ function take(ships: Ships, world: World, c: number, cb: number, i: number, b: n
         hurt: new Float64Array(n),
         unbuilt: new Float64Array(n),
         work: 0,
+        owedFrom: 0,
         stalled: false,
         was: i,
         origin: ships.bayOrigin[i]!,
@@ -546,6 +549,7 @@ function take(ships: Ships, world: World, c: number, cb: number, i: number, b: n
         record.loaded[k] = ships.metal.loadedAt(b, m);
     }
     record.work = owed(record);
+    record.owedFrom = record.work;
 
     // About the carrier's middle, which stays put: what each brought, less what
     // was not kept, which goes as discarded at the hull's speed.
@@ -972,6 +976,118 @@ function isLoaded(ships: Ships, c: number, cb: number, m: number, record: Stowed
     return !fuel && !metal && !charge;
 }
 
+/**
+ * The ships carrier `c`'s bays are moving, on body `cb`, as its view shows
+ * them (`ShipView.bayPulse`), into `out`, emptied first: for each, the bay's
+ * module, how far along the bay's facing from the module's middle the ship
+ * reaches back and forward, metres, 1 if the bay is pushing it out (its
+ * catapult, `carryOut`) or -1 pulling it in (its field), and how hard, 0 to 1.
+ */
+export function bayPulses(ships: Ships, bodies: Bodies, c: number, cb: number, out: number[]): void {
+    out.length = 0;
+    const hull = ships.hullDesign[cb]!;
+    for (let f = 0; f < ships.alive.length; f++) {
+        if (ships.alive[f] === 0 || f === c) continue;
+        let m = -1;
+        let way = 0;
+        let strength = 0;
+        if (ships.leavingBay[f]! >= 0 && ships.home[f] === c) {
+            m = ships.leavingBay[f]!;
+            way = 1;
+            strength = 1;
+        } else if (ships.padHeld[f] === 1 && ships.salvaging[f] === c && hull.modules[ships.landingPad[f]!]?.spec.kind === "fighterBay") {
+            m = ships.landingPad[f]!;
+            way = -1;
+            strength = ships.padPush[f]!;
+        }
+        if (m < 0 || hull.modules[m]?.spec.kind !== "fighterBay") continue;
+        const b = bodies.indexOf(ships.bodyIds[f]!);
+        if (b < 0 || b === cb) continue;
+        const place = modulePlace(bodies, cb, hull, m);
+        const ux = cos(place.angle);
+        const uy = sin(place.angle);
+        const box = footprintOf(ships.hullDesign[b]!);
+        const c0 = cos(bodies.angle[b]!);
+        const s0 = sin(bodies.angle[b]!);
+        let back = Infinity;
+        let front = -Infinity;
+        for (let k = 0; k < 4; k++) {
+            const x = k < 2 ? box.minX : box.maxX;
+            const y = k % 2 === 0 ? box.minY : box.maxY;
+            const along = (bodies.x[b]! + x * c0 - y * s0 - place.x) * ux + (bodies.y[b]! + x * s0 + y * c0 - place.y) * uy;
+            back = min(back, along);
+            front = max(front, along);
+        }
+        out.push(m, back, front, way, strength);
+    }
+}
+
+/** What a craft in a bay is doing, as its carrier's view shows it (`ShipView.bayCraft`): ready to go out, being mended or filled, or being built. */
+export const BAY_CRAFT_READY = 0;
+export const BAY_CRAFT_SERVICING = 1;
+export const BAY_CRAFT_BUILDING = 2;
+
+/**
+ * Carrier `c`'s stowed craft, on body `cb`, as its view shows them, into
+ * `craft`, emptied first: for each, the module of its bay (`at`, by launch
+ * index), what it is doing (`BAY_CRAFT_READY` and on), how far on that is, 0
+ * to 1, and 1 if the bay could pay for none of its work the last time it
+ * tried, else 0. Into `load`, by module, how far the wait for each bay's next
+ * launch has run (`bayReadyAt`), 0 to 1, for a bay with a craft ready to go,
+ * and 0 for any other.
+ */
+export function bayCraftView(
+    ships: Ships,
+    c: number,
+    cb: number,
+    at: ArrayLike<number>,
+    tick: number,
+    craft: number[],
+    load: number[],
+): void {
+    craft.length = 0;
+    for (const record of ships.stowed[c] ?? []) {
+        const m = at[record.bay] ?? -1;
+        if (m < 0) continue;
+        const mended = record.work <= 0 || (record.stalled && !record.building && flies(record));
+        const mending = record.owedFrom > 0 ? max(0, min(1, 1 - record.work / record.owedFrom)) : 1;
+        let state = BAY_CRAFT_BUILDING;
+        let progress = mending;
+        if (!record.building) {
+            const ready = mended && isLoaded(ships, c, cb, m, record);
+            state = ready ? BAY_CRAFT_READY : BAY_CRAFT_SERVICING;
+            progress = ready ? 1 : min(mending, filled(record));
+        }
+        craft.push(m, state, progress, record.stalled ? 1 : 0);
+        if (state !== BAY_CRAFT_READY) continue;
+        const readyAt = ships.bayReadyAt[c]?.[record.bay];
+        const from = ships.bayWaitFrom[c]?.[record.bay];
+        load[m] = readyAt === undefined || from === undefined || !(readyAt > from) ? 1 : max(0, min(1, (tick - from) / (readyAt - from)));
+    }
+}
+
+/** How near `record` is to holding what it goes out with (`isLoaded`), 0 to 1: the least filled of its fuel, metal and charge. */
+function filled(record: Stowed): number {
+    const approach = overriddenDoctrine(record.design.doctrine, record.override).approach;
+    return min(
+        heldShare(record, record.fuel, "fuel", approach.launchFuel),
+        heldShare(record, record.metal, "metal", approach.launchMetal),
+        heldShare(record, record.charge, "charge", approach.launchCharge),
+    );
+}
+
+/** How much of `share` of what the modules `record` has hold of `what` it holds, 0 to 1. */
+function heldShare(record: Stowed, held: Float64Array, what: "fuel" | "metal" | "charge", share: number): number {
+    let h = 0;
+    let full = 0;
+    for (let k = 0; k < held.length; k++) {
+        if (!there(record, k)) continue;
+        h += held[k]!;
+        full += record.design.modules[k]!.stats[what];
+    }
+    return full > 0 && share > 0 ? min(1, h / (share * full)) : 1;
+}
+
 /** Whether `record` holds less than `share` of what the modules it has hold of `what`. */
 function lacks(record: Stowed, held: Float64Array, what: "fuel" | "metal" | "charge", share: number): boolean {
     let h = 0;
@@ -1047,6 +1163,7 @@ function launch(ships: Ships, world: World, c: number, cb: number, m: number, l:
     const rail = layout ?? bayLayout(box, spec);
     const wait = max(bayHandling(built === null ? box : footprintOf(built), spec), rail === null ? 0 : catapultRecharge(rail, charge));
     (ships.bayReadyAt[c] ??= [])[l] = world.tick + wait / world.dt;
+    (ships.bayWaitFrom[c] ??= [])[l] = world.tick;
     const bx = (box.minX + box.maxX) / 2;
     const by = (box.minY + box.maxY) / 2;
     const c0 = cos(angle);
@@ -1218,6 +1335,7 @@ function fresh(ships: Ships, c: number, l: number, design: ShipDesign, whole: bo
         hurt: new Float64Array(n),
         unbuilt: new Float64Array(n),
         work: 0,
+        owedFrom: 0,
         stalled: false,
         was: -1,
         origin: c,
@@ -1232,6 +1350,7 @@ function fresh(ships: Ships, c: number, l: number, design: ShipDesign, whole: bo
         record.charge[k] = module.stats.charge;
     }
     record.work = owed(record);
+    record.owedFrom = record.work;
     return record;
 }
 

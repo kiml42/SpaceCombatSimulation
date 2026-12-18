@@ -20,7 +20,7 @@ function carrier(craft: Blueprint, bay: Partial<ModuleSpec> = {}): ShipDesign {
 
 /** The show at `t` s into a round. */
 function at(design: ShipDesign, t: number): HangarState {
-    return hangarAt(hangarFigures(design, design.bays![0]!), t, { open: 0, along: 0, out: false });
+    return hangarAt(hangarFigures(design, design.bays![0]!), t, { open: 0, along: 0, out: false, load: 0, moving: 0 });
 }
 
 /** The show sampled every `step` s through one round. */

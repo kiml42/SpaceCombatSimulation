@@ -19,6 +19,7 @@ import {
     plumeLayers,
     plumeRays,
     WEAPONS_LAYER,
+    BAY_CRAFT_READY,
     math,
     Snapshot,
     weaponPlumeReach,
@@ -183,19 +184,30 @@ function hangars(view: ShipView, design: ShipDesign): void {
         delete view.bayStowed;
         delete view.bayHolds;
         delete view.bayDoor;
+        delete view.bayCraft;
+        delete view.bayLoad;
+        delete view.bayPulse;
         return;
     }
     const n = design.modules.length;
     const stowed = (view.bayStowed ??= []);
     const holds = (view.bayHolds ??= []);
     const door = (view.bayDoor ??= []);
-    stowed.length = holds.length = door.length = n;
+    const load = (view.bayLoad ??= []);
+    const craft = (view.bayCraft ??= []);
+    (view.bayPulse ??= []).length = 0;
+    stowed.length = holds.length = door.length = load.length = n;
     stowed.fill(0);
     holds.fill(0);
     door.fill(0);
+    load.fill(0);
+    craft.length = 0;
     for (const order of design.bays ?? []) {
         holds[order.bay] = order.holds;
         stowed[order.bay] = order.docked;
+        // What it sets out with is ready to go, and its catapult with it.
+        for (let k = 0; k < order.docked; k++) craft.push(order.bay, BAY_CRAFT_READY, 1, 0);
+        if (order.docked > 0) load[order.bay] = 1;
     }
 }
 

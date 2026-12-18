@@ -123,8 +123,8 @@ inside any one file is not contiguous.
   way, so a gun made an engine has its bell where the barrel was — and a selected engine burns and a selected gun fires at the
   rate its own figures claim, and a selected hangar opens its door and throws its craft out at its catapult's speed, shutting
   the door behind it, then, for a craft that would come back aboard, opens it again and takes it back in (the wait between
-  launches cut short); unselected, a hangar's craft lies ghosted in front of its door, and its berth lights show how many it
-  holds and sets out with, as in a battle; a module can be duplicated into a shared part placed
+  launches cut short), its launch track and its pulse showing as in a battle; unselected, a hangar's craft lies ghosted
+  in front of its door, and its berth lights show how many it holds and sets out with; a module can be duplicated into a shared part placed
   twice, and a part taken out of its assembly, leaving a separate copy beside every copy of it, or one copy of an assembly dissolved into
   the modules and assemblies it is made of while the others stay linked, with position, dragging
   and deletion belonging to the copy and everything else to all of them; several modules or assemblies can be
@@ -1503,7 +1503,14 @@ inside any one file is not contiguous.
   For a battle's decision and a match's score, a stowed fighter counts as the fighter it is while its carrier is
   under control: armed if it can fight, surviving with the hull it went in with, able to do all its design can,
   and the ship it comes out as takes over its place in the match. The view draws a berth light across the bay's
-  back wall for every one of its fighter it holds, lit for each stowed. What a bay sets out with is counted in the
+  back wall for every one of its fighter it holds ([SCS-381](https://linear.app/space-combat-simulation/issue/SCS-381)),
+  one lit for each craft in it, ready ones first: green ready to go, amber being serviced (mended, refuelled or
+  rearmed) and blue being built, those two filling as the work goes and faint while the bay cannot pay for it.
+  Down its catapult's runway runs a launch track, drawn as a hull gun's load is: amber filling as the wait for its
+  next launch (`bayReadyAt`) runs, green once a craft is ready and waiting, grey with none ready. A pulse as long
+  as each craft the catapult is throwing out, or the field pulling in, lies where it does along the track,
+  brightest at the end it moves towards, so one thrown out runs off the track at the door as the craft appears from
+  under the roof. What a bay sets out with is counted in the
   budget whole, its build time included, since nothing builds it in the time before the battle as a pad does.
   **A port** (`port`) is a coupling on a hull's side, never thick, with a pump of `PORT_PUMP_PER_METRE` for
   every metre of its face. Anything but a fighter with a working port that is down to its
