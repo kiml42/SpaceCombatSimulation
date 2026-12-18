@@ -1675,11 +1675,9 @@ describe("the editor in a browser", () => {
         await openShip(page, "My ships/Corvette");
         expect(await page.inputValue("#shipNotes")).toBe("mine now");
 
-        // The draft goes too: still the open ship, it would reopen it on reload once its 300ms save had run.
-        await page.evaluate(() => {
-            window.localStorage.removeItem("scs2d.ship.My ships/Corvette");
-            window.localStorage.removeItem("scs2d.shipDraft");
-        });
+        // Deleted from the editor rather than from storage: its draft save, 300 ms after any change, would put it back.
+        page.once("dialog", (dialog) => void dialog.accept());
+        await page.click("#deleteShip");
         await page.reload();
         expect(await page.locator('#ship option[value="My ships/Corvette"]').count()).toBe(0);
     });
