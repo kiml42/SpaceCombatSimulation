@@ -3012,6 +3012,25 @@ function drawBayLights(ctx: CanvasRenderingContext2D, ship: ShipView, i: number,
     ctx.restore();
 }
 
+const RUNWAY = { length: 0, long: 0 };
+
+/**
+ * Hangar `i`'s catapult runway on `ship`, and how long its craft lies along
+ * it, metres (`ShipView.bayRunway`), or null for a hangar that names no craft.
+ * Shared, so read it before asking again.
+ */
+function runwayOf(ship: ShipView, i: number): { length: number; long: number } | null {
+    if (ship.bayRunway !== undefined) {
+        RUNWAY.length = ship.bayRunway[i] ?? 0;
+        RUNWAY.long = ship.bayCraftLong?.[i] ?? 0;
+    } else {
+        const order = ship.currentStructure.bays?.find((bay) => bay.bay === i);
+        RUNWAY.length = order?.layout.runway ?? 0;
+        RUNWAY.long = order?.layout.long ?? 0;
+    }
+    return RUNWAY.length > 0 ? RUNWAY : null;
+}
+
 /** A hangar's launch track, across, as a share of its smaller side: as wide as a hull gun's. */
 const BAY_TRACK = 0.05;
 /** The catapult's pulse and the field's pull: blue-white, as charge is. */
@@ -3037,13 +3056,13 @@ const BAY_PULSE_LEAD = 0.6;
  * track at the door as the craft appears from under the roof.
  */
 function drawBayTrack(ctx: CanvasRenderingContext2D, ship: ShipView, i: number, spec: ModuleSpec): void {
-    const order = ship.currentStructure.bays?.find((bay) => bay.bay === i);
-    if (order === undefined) return;
+    const runway = runwayOf(ship, i);
+    if (runway === null) return;
     const half = bayInside(spec).depth / 2;
     const middle = (bayWall(spec) - bayDoor(spec)) / 2;
     // From the middle of the slot a craft waits in to be launched, clear of the berth lights behind it.
-    const long = order.layout.long;
-    const from = middle + max(-half + long / 2, half - order.layout.runway + long / 2);
+    const long = runway.long;
+    const from = middle + max(-half + long / 2, half - runway.length + long / 2);
     const to = middle + half;
     const thick = min(spec.length, spec.width) * BAY_TRACK;
     const load = ship.bayLoad?.[i] ?? 0;
@@ -3107,12 +3126,12 @@ function drawBayFields(ctx: CanvasRenderingContext2D, ship: ShipView): void {
         for (let j = k; j + 4 < pulses.length; j += 5) {
             if (pulses[j] === i && pulses[j + 3]! < 0) strength = max(strength, min(1, pulses[j + 4]!));
         }
-        const order = design.bays?.find((bay) => bay.bay === i);
+        const runway = runwayOf(ship, i);
         const module = design.modules[i];
-        if (order === undefined || module === undefined || !(strength > 0)) continue;
+        if (runway === null || module === undefined || !(strength > 0)) continue;
         const spec = module.spec;
         const door = (bayWall(spec) - bayDoor(spec)) / 2 + bayInside(spec).depth / 2;
-        const reach = BAY_FIELD_REACH * order.layout.runway;
+        const reach = BAY_FIELD_REACH * runway.length;
         const front = spec.length / 2;
         const end = door + reach;
         if (!(end > front)) continue;

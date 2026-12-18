@@ -57,6 +57,10 @@ describe("a hangar's view", () => {
         ]);
         expect(v.bayLoad?.[BAY]).toBe(1);
         expect(v.bayPulse).toEqual([]);
+        // Its runway from the design it set out with, so a rebuilt hull still draws its track.
+        const layout = run.ships.designs[run.c]!.bays![0]!.layout;
+        expect(v.bayRunway?.[BAY]).toBe(layout.runway);
+        expect(v.bayCraftLong?.[BAY]).toBe(layout.long);
     });
 
     it("shows a craft it is building, further on as the work goes", () => {
