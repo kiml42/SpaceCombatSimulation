@@ -1541,7 +1541,11 @@ export function SkirmishRoute() {
     const [search] = useSearchParams();
     const { pathname } = useLocation();
     // Only its own address: leaving for the fleet editor carries a skirmish too, which is the editor's to take up.
-    return <SkirmishPage key={pathname === "/skirmish" ? (search.get("skirmish") ?? "") : ""} />;
+    const handed = pathname === "/skirmish" ? search.get("skirmish") : null;
+    // A fresh page for each skirmish handed over, but not when the page takes it out of the address once taken up.
+    const [taken, setTaken] = useState({ handed, count: 0 });
+    if (handed !== taken.handed) setTaken({ handed, count: handed === null ? taken.count : taken.count + 1 });
+    return <SkirmishPage key={taken.count} />;
 }
 
 /**
