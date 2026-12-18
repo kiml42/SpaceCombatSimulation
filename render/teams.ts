@@ -311,32 +311,47 @@ export function sidesOf(liveries: readonly (Livery | undefined)[] | undefined): 
     return out;
 }
 
-/** Colours a side may be called by, the nearest naming it. */
-const NAMED: readonly (readonly [string, string])[] = [
-    ["Blue", "#5b8dd6"],
-    ["Red", "#d65b5b"],
-    ["Green", "#5bd66f"],
-    ["Magenta", "#d65bd6"],
-    ["Navy", "#1f2f6b"],
-    ["Cyan", "#4fd0e0"],
-    ["Teal", "#2a8a85"],
-    ["Olive", "#7a7a2a"],
-    ["Yellow", "#e6d24a"],
-    ["Orange", "#e68a3a"],
-    ["Brown", "#7a4a2a"],
-    ["Maroon", "#6b1f2a"],
-    ["Pink", "#f0a0c0"],
-    ["Purple", "#7a4ac8"],
-    ["White", "#f2f2f2"],
-    ["Grey", "#8a8a8a"],
-    ["Black", "#1a1a1a"],
+/**
+ * The words a side may be called by, round the wheel: each hue's name, by the
+ * HSL hue (turns) its wedge ends at, with the word for it dark or pale where
+ * there is one.
+ */
+const HUES: readonly { readonly until: number; readonly name: string; readonly dark?: string; readonly pale?: string }[] = [
+    { until: 15 / 360, name: "Red", dark: "Maroon", pale: "Pink" },
+    { until: 40 / 360, name: "Orange", dark: "Brown" },
+    { until: 70 / 360, name: "Yellow", dark: "Olive" },
+    { until: 165 / 360, name: "Green" },
+    { until: 195 / 360, name: "Cyan", dark: "Teal" },
+    { until: 250 / 360, name: "Blue", dark: "Navy" },
+    { until: 285 / 360, name: "Purple" },
+    { until: 330 / 360, name: "Magenta", pale: "Pink" },
+    { until: 345 / 360, name: "Pink", dark: "Maroon" },
+    { until: 1, name: "Red", dark: "Maroon", pale: "Pink" },
 ];
+/** Under this chroma (0–1) a colour is a grey, named by its lightness alone. */
+const GREY_CHROMA = 0.1;
+/** HSL lightness under which a colour is dark, and over which pale; past the outer two, black or white whatever its hue. */
+const DARK = 0.36;
+const PALE = 0.75;
+const BLACK = 0.12;
+const WHITE = 0.92;
 
-/** The name of the named colour nearest `hex`. */
+/**
+ * What a colour is called: by its hue first, as people name colours, then dark
+ * or pale where that changes the word. Not the nearest of a few named colours
+ * in CIELAB, whose blues bend towards purple: a deep blue fleet was called
+ * Purple there.
+ */
 export function colourName(hex: string): string {
-    let best = NAMED[0]!;
-    for (const named of NAMED) if (colourDistance(hex, named[1]) < colourDistance(hex, best[1])) best = named;
-    return best[0];
+    const [h, s, l] = hsl(hex);
+    const chroma = s * (1 - Math.abs(2 * l - 1));
+    if (l < BLACK) return "Black";
+    if (l > WHITE) return "White";
+    if (chroma < GREY_CHROMA) return l < 0.25 ? "Black" : l > 0.8 ? "White" : "Grey";
+    const hue = HUES.find((wedge) => h < wedge.until) ?? HUES[0]!;
+    if (l < DARK) return hue.dark ?? hue.name;
+    if (l > PALE) return hue.pale ?? hue.name;
+    return hue.name;
 }
 
 /** sRGB `#rrggbb` to CIELAB under D65. */

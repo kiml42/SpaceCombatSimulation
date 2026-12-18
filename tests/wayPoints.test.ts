@@ -7,7 +7,7 @@ import { tanker } from "../scenarios/tanker.js";
 import { duel } from "../scenarios/duel.js";
 import { torpedoes } from "../scenarios/torpedoes.js";
 import { beamCarrier } from "../scenarios/beamCarrier.js";
-import { starWars } from "../scenarios/starWars.js";
+import { torpedoBoat } from "../scenarios/torpedoBoat.js";
 
 /** Every ship as the picture sees it at each step, until `seen` says enough. */
 function watch(battle: Battle, steps: number, seen: (ship: ShipView, view: Snapshot) => boolean): boolean {
@@ -57,23 +57,29 @@ describe("where a ship is flying to", () => {
         expect(watch(duel(), 600, (ship) => ship.viaX !== undefined || ship.destX !== undefined)).toBe(false);
     });
 
-    it("shows a corner round what is in the way only while it makes for it", () => {
-        // Ships going round what stands between them and what they are after,
-        // among fighters parked on their carriers.
-        const battle = starWars();
+    it("shows a corner round what is in the way while it makes for it", () => {
+        // A Torpedo Boat hiding behind its rock, and what comes round the rock for it.
         let cornered = false;
-        // Twenty-five seconds: the first corner is at about eleven, and longer is
-        // more than a slow runner's two minutes allow.
-        const parkedWithCorner = watch(battle, 60 * 25, (ship) => {
-            cornered ||= ship.routeX !== undefined;
+        watch(torpedoBoat(), 60 * 5, (ship) => {
+            if (ship.routeX === undefined) return false;
+            cornered = true;
             // With what it goes round, the corner outside it.
-            if (ship.routeX !== undefined) {
-                expect(ship.routeAroundR).toBeGreaterThan(0);
-                expect(Math.hypot(ship.routeX - ship.routeAroundX!, ship.routeY! - ship.routeAroundY!)).toBeGreaterThan(ship.routeAroundR!);
-            }
-            return ship.routeX !== undefined && ship.ship !== undefined && battle.ships.parkedCarrier(ship.ship) >= 0;
+            expect(ship.routeAroundR).toBeGreaterThan(0);
+            expect(Math.hypot(ship.routeX - ship.routeAroundX!, ship.routeY! - ship.routeAroundY!)).toBeGreaterThan(ship.routeAroundR!);
+            return false;
         });
         expect(cornered).toBe(true);
+    });
+
+    it("shows no corner for a fighter parked on its carrier", () => {
+        const battle = beamCarrier();
+        let parked = false;
+        const parkedWithCorner = watch(battle, 60 * 25, (ship) => {
+            const on = ship.ship !== undefined && battle.ships.parkedCarrier(ship.ship) >= 0;
+            parked ||= on;
+            return on && ship.routeX !== undefined;
+        });
+        expect(parked).toBe(true);
         expect(parkedWithCorner).toBe(false);
     }, 120_000);
 });

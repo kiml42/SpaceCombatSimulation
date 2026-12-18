@@ -505,6 +505,7 @@ const FLEET: readonly BlueprintName[] = [
     "salvager",
     "tanker",
     "replicator",
+    "padReplicator",
 ];
 
 /**
