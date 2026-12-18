@@ -1781,7 +1781,7 @@ function restow(site: ModuleSite, jitter: Jitter): string | null {
     if (now === was) return null;
     if (now > 0) site.spec.docked = now;
     else delete site.spec.docked;
-    return `${site.where} fighter bay: sets out with ${was} ${site.spec.craft} → ${now}`;
+    return `${site.where} hangar: sets out with ${was} ${site.spec.craft} → ${now}`;
 }
 
 /**
@@ -1799,7 +1799,7 @@ function reslot(site: ModuleSite, jitter: Jitter): string | null {
     site.spec.slots = now;
     // No more set out stowed than it has slots for.
     if (bayDocked(site.spec) > now) site.spec.docked = now;
-    return `${site.where} fighter bay: ${was} slots → ${now}`;
+    return `${site.where} hangar: ${was} slots → ${now}`;
 }
 
 /** Lengthen or shorten a fighter bay's catapult, by up to `magnitude` of the whole way, never past either end. */
@@ -1809,7 +1809,7 @@ function recatapult(site: ModuleSite, jitter: Jitter): string | null {
     if (now === was) return null;
     if (now < 1) site.spec.catapult = now;
     else delete site.spec.catapult;
-    return `${site.where} fighter bay: catapult ${round(was * 100)}% → ${round(now * 100)}%`;
+    return `${site.where} hangar: catapult ${round(was * 100)}% → ${round(now * 100)}%`;
 }
 
 /**

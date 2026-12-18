@@ -59,7 +59,7 @@ export const KIND_NAMES: Readonly<Record<ShipModuleKind, string>> = {
     port: "Port",
     pad: "Pad",
     slipway: "Slipway",
-    fighterBay: "Fighter bay",
+    fighterBay: "Hangar",
 };
 
 /** Whether `kind` is a module kind a ship can be built of. */

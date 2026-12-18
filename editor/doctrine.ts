@@ -1061,6 +1061,7 @@ export function kindName(kind: ModuleKind): string {
     if (kind === "railGun") return "rail gun";
     if (kind === "hullBeam") return "hull beam";
     if (kind === "plasmaLance") return "plasma lance";
+    if (kind === "fighterBay") return "hangar";
     return kind;
 }
 

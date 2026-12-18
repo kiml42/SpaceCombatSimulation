@@ -1149,7 +1149,7 @@ function CraftRows({
                 </WarnLabel>
                 <select
                     id="propDocked"
-                    title="What this pad, fighter bay or slipway builds. A pad tends a fighter, the one it sets out with and the one it builds, marked ✗ when too big to lie inside it. A fighter bay holds any ship that fits in it, fighter or not, marked ✗ when one is too big for the bay; only a fighter comes back to it. A slipway builds any other ship, or this one, out of its face, marked ✗ when wider than it the way it lies."
+                    title="What this pad, hangar or slipway builds. A pad tends a fighter, the one it sets out with and the one it builds, marked ✗ when too big to lie inside it. A hangar holds any ship that fits in it, fighter or not, marked ✗ when one is too big for the bay; only a fighter comes back to it. A slipway builds any other ship, or this one, out of its face, marked ✗ when wider than it the way it lies."
                     value={spec.craft ?? ""}
                     onChange={(event) => {
                         const path = doc.selection;

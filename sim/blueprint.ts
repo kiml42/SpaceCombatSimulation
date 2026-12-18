@@ -2682,7 +2682,7 @@ function faultsWith(blueprint: Blueprint, crafts: Crafts): BlueprintFault[] {
         }
         const stowed = bayFighter(crafts, modules[i]!, modules);
         if (typeof stowed === "string") {
-            faults.push({ message: `${blueprint.name}, module ${i} — fighter bay: ${stowed}`, modules: [i] });
+            faults.push({ message: `${blueprint.name}, module ${i} — hangar: ${stowed}`, modules: [i] });
         }
     }
 
@@ -2912,7 +2912,7 @@ export function fighterBarred(kind: ModuleKind): string | null {
         case "slipway":
             return "a fighter cannot carry a slipway: fighters do not build ships";
         case "fighterBay":
-            return "a fighter cannot carry a fighter bay: fighters cannot dock other fighters";
+            return "a fighter cannot carry a hangar: fighters cannot dock other fighters";
         default:
             return null;
     }

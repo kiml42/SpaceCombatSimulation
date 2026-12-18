@@ -740,7 +740,7 @@ export function ShipPage() {
         const fleet = backToFleet(inFleet.fleet, inFleet.design, blueprint);
         const craft = replacedName(inFleet.fleet, inFleet.design, blueprint);
         const faults = blueprintFaults(fleetBlueprint(fleet, mothership.design))
-            .map((fault) => /— (?:pad|slipway|fighter bay): (.*)$/.exec(fault.message)?.[1])
+            .map((fault) => /— (?:pad|slipway|hangar): (.*)$/.exec(fault.message)?.[1])
             .filter((message): message is string => message !== undefined && message.includes(craft));
         return [...new Set(faults)];
     }, [inFleet, mothership, blueprint]);
@@ -749,7 +749,7 @@ export function ShipPage() {
         spot !== null && isModuleSpec(spot) && spot.kind === "slipway"
             ? "slipway"
             : spot !== null && isModuleSpec(spot) && spot.kind === "fighterBay"
-              ? "fighter bay"
+              ? "hangar"
               : "pad";
 
     return (
