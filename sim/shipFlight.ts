@@ -226,15 +226,20 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     if (builder >= 0) {
         const bb = ships.alive[builder] === 1 ? bodies.indexOf(ships.bodyIds[builder]!) : -1;
         const waited = (ships.now - ships.clearingSince[i]!) * dt;
+        // Still being carried out of a bay, it is moving as its catapult and the bay take it, which may be
+        // towards its carrier's middle from a runway reaching across it: not drifting back.
+        const carried = bb >= 0 && ships.home[i] === builder && ships.leavingBay[i]! >= 0;
         const back =
             bb >= 0 &&
+            !carried &&
             ((bodies.x[b]! - bodies.x[bb]!) * (bodies.vx[b]! - bodies.vx[bb]!) +
                 (bodies.y[b]! - bodies.y[bb]!) * (bodies.vy[b]! - bodies.vy[bb]!) <
                 0 ||
-                (ships.home[i] === builder &&
-                    ships.leavingBay[i]! < 0 &&
-                    hullsOverlap(bodies, b, ships.hullDesign[b]!, bb, ships.hullDesign[bb]!)));
-        if (bb >= 0 && grid !== undefined && waited < SLIPWAY_CLEAR_TIME && !back && shipBuild.wouldBurn(ships, bodies, grid, i, bb)) {
+                (ships.home[i] === builder && hullsOverlap(bodies, b, ships.hullDesign[b]!, bb, ships.hullDesign[bb]!)));
+        if (
+            carried ||
+            (bb >= 0 && grid !== undefined && waited < SLIPWAY_CLEAR_TIME && !back && shipBuild.wouldBurn(ships, bodies, grid, i, bb))
+        ) {
             ships.idle(i);
             return;
         }
