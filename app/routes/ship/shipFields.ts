@@ -99,7 +99,7 @@ const GROUPS: readonly { title: string; kinds: readonly { kind: ShipModuleKind; 
             { kind: "pad", title: "A deck a friendly fighter lands on, to be filled from this ship's tanks" },
             {
                 kind: "fighterBay",
-                title: "A hangar in the hull that fighters fly into through the door on its face, to be stowed, mended, built and filled",
+                title: "A compartment in the hull that fighters fly into through the door on its face, to be stowed, mended, built and filled",
             },
             {
                 kind: "port",

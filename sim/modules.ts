@@ -2208,7 +2208,7 @@ export function moduleProblem(spec: ModuleSpec): string | null {
         return `${spec.kind}: length and width must be positive, got ${spec.length}x${spec.width}`;
     }
     if (spec.kind === "fighterBay" && !(min(spec.length, spec.width) > DECK_HEIGHT)) {
-        return `fighterBay: must be more than a deck (${DECK_HEIGHT} m) across both ways, for fighters to fly into`;
+        return `hangar: must be more than a deck (${DECK_HEIGHT} m) across both ways, for fighters to fly into`;
     }
     if (spec.vertices !== undefined) {
         // Not dormant the way a bell is: a shape nothing reads is a module drawn

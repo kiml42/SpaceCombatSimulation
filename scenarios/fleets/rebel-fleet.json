@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
   "name": "Rebel Fleet",
-  "notes": "The Ghost and a wing of A Wings, with a Quasar-class carrier launching X Wings and Y Wings from its bays",
+  "notes": "The Ghost and a wing of A Wings, with a Quasar-class carrier launching X Wings and Y Wings from its hangars",
   "livery": {
     "base": "#9d948e",
     "highlight": "#c96d63",

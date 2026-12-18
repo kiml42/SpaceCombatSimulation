@@ -2,7 +2,7 @@
     "formatVersion": 4,
     "name": "Pad Replicator",
     "category": "Stock",
-    "notes": "A Replicator with a pad in place of each fighter bay, so its Raiders land on its deck rather than in its hull, and its slipway lays copies of this one. For comparing a pad with a bay.",
+    "notes": "A Replicator with a pad in place of each hangar, so its Raiders land on its deck rather than in its hull, and its slipway lays copies of this one. For comparing a pad with a bay.",
     "doctrine": {
         "approach": {
             "approachSpeed": 10,

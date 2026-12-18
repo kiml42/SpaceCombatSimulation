@@ -286,10 +286,10 @@ export const MUTATION_FIELDS: readonly MutationField[] = [
     {
         name: "kindFighterBay",
         group: "kinds",
-        label: "fighter bays",
+        label: "hangars",
         step: 0.5,
         value: DEFAULT_KINDS.fighterBay,
-        title: "Odds that a new or refitted module is a fighter bay: a hangar in the hull that fighters fly into through its door, to be mended, built and filled. It pays only in a fleet with fighters.",
+        title: "Odds that a new or refitted module is a hangar: a compartment in the hull that fighters fly into through its door, to be mended, built and filled. It pays only in a fleet with fighters.",
     },
     {
         name: "fleetDesign",
@@ -363,7 +363,7 @@ export const MUTATION_FIELDS: readonly MutationField[] = [
         label: "pad's or slipway's craft changed",
         step: 0.5,
         value: DEFAULT_FLEET_LIMITS.operators.pad,
-        title: "Odds of pointing a pad or fighter bay at another fighter, or a slipway at another ship: one the fleet already has, a copy of its own to change separately, or a new bare core. Only in a fleet with a pad, bay or slipway.",
+        title: "Odds of pointing a pad or hangar at another fighter, or a slipway at another ship: one the fleet already has, a copy of its own to change separately, or a new bare core. Only in a fleet with a pad, bay or slipway.",
     },
     {
         name: "opSteal",

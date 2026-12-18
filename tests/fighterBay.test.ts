@@ -217,7 +217,7 @@ describe("a fighter bay", () => {
     });
 
     it("is no part a fighter may carry", () => {
-        expect(fighterBarred("fighterBay")).toContain("cannot carry a fighter bay");
+        expect(fighterBarred("fighterBay")).toContain("cannot carry a hangar");
     });
 
     it("keeps how many set out stowed through a file", () => {

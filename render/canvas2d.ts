@@ -2873,15 +2873,32 @@ function drawPadLights(ctx: CanvasRenderingContext2D, spec: ModuleSpec, field: n
     ctx.restore();
 }
 
-/**
- * A fighter bay's berth lights: a row across its back wall, one for every
- * fighter of its own it holds, lit for each it has stowed, and lit for any
- * more stowed than that. Nothing for a bay that names no fighter and holds none.
- */
 /** Whether module `m` of `design` stands up through both layers, above where fighters fly: a turret's dome aside. */
 function raised(design: ShipDesign, m: number): boolean {
     const module = design.modules[m]!;
     return module.weaponsLayer && !isDomed(module.spec.kind) && !isFighterModule(design, m);
+}
+
+const HANGARS = new WeakMap<ShipDesign, boolean>();
+
+/** Whether `design` has a hangar. */
+function hasHangar(design: ShipDesign): boolean {
+    let known = HANGARS.get(design);
+    if (known === undefined) HANGARS.set(design, (known = design.modules.some((module) => module.spec.kind === "fighterBay")));
+    return known;
+}
+
+/** Whether another ship of `snapshot`, of any kind, reaches over hull `ship`. */
+function anyNear(snapshot: Snapshot, ship: ShipView): boolean {
+    for (let i = 0; i < snapshot.shipCount; i++) {
+        const other = snapshot.ships[i]!;
+        if (other === ship || other.riding === true) continue;
+        const reach = other.currentStructure.radius + ship.currentStructure.radius;
+        const dx = other.x - ship.x;
+        const dy = other.y - ship.y;
+        if (dx * dx + dy * dy < reach * reach) return true;
+    }
+    return false;
 }
 
 /** Whether a flying fighter of `snapshot` reaches over hull `ship`. */
@@ -2897,6 +2914,11 @@ function fighterNear(snapshot: Snapshot, ship: ShipView): boolean {
     return false;
 }
 
+/**
+ * A hangar's berth lights: a row across its back wall, one for every craft of
+ * its own it holds, lit for each it has stowed, and lit for any more stowed
+ * than that. Nothing for a hangar that names no craft and holds none.
+ */
 function drawBayLights(ctx: CanvasRenderingContext2D, spec: ModuleSpec, holds: number, stowed: number): void {
     const n = max(holds, stowed);
     if (n <= 0) return;
@@ -3333,6 +3355,14 @@ function drawScene(
             if (!shown(ship) || ship.currentStructure.fighter || !fighterNear(snapshot, ship)) continue;
             const design = ship.currentStructure;
             drawHull(ctx, ship, camera.scale, "none", false, true, false, light, (m) => raised(design, m));
+        }
+        // A hangar's roof over whatever lies in it, a ship it built as well as a fighter, however late that was
+        // drawn: drawn last of all, on a hull anything is near. Nothing else of another hull can lie over a hangar.
+        for (let i = 0; i < snapshot.shipCount; i++) {
+            const ship = snapshot.ships[i]!;
+            if (!shown(ship) || ship.currentStructure.fighter || !hasHangar(ship.currentStructure) || !anyNear(snapshot, ship)) continue;
+            const design = ship.currentStructure;
+            drawHull(ctx, ship, camera.scale, "none", false, true, false, light, (m) => design.modules[m]!.spec.kind === "fighterBay");
         }
     }
 
