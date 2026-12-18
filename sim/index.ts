@@ -222,6 +222,7 @@ export {
     FULL_TRAVERSE,
     nozzleOffset,
     weldBox,
+    depthBox,
     engineGeometry,
     isPressureFed,
     engineExhaustVelocity,
