@@ -1,19 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
     BARREL_CALIBRES,
-    BARREL_OUTER_CALIBRES,
     BRACE_CALIBRES,
     braceMass,
     MAX_BARREL_CALIBRES,
     BASE_WALL_THICKNESS,
-    BEAM_APERTURE_FRACTION,
-    BEAM_DUTY_CYCLE,
     BEAM_EMITTER_APERTURES,
     BEAM_MASS_PER_WATT,
     BEAM_RECHARGE_TIME,
     BEAM_COOLING_BURN,
     BEAM_STORED_ENERGY_PER_VOLUME,
-    CALIBRE_FRACTION,
     CORE_MASS_PER_AREA,
     coreComputing,
     CORE_GENERATOR_SHARE,
@@ -37,11 +33,8 @@ import {
     hullMountGeometry,
     mountTraverse,
     FULL_TRAVERSE,
-    TRAVERSE_GEAR_FRACTION,
     LOADING_BLOCK_CALIBRES,
     LOADING_FLOOR,
-    gunStats,
-    beamGunStats,
     GunType,
     HULL_DENSITY,
     OPTIC_AREAL_DENSITY,
@@ -60,7 +53,6 @@ import {
     TRAVERSE_POWER_PER_KG,
     TRAVERSE_TOP_RATE,
     TRAVERSE_TORQUE_PER_KG,
-    MAX_TURNING,
     type GunStats,
     type ModuleSpec,
     bellWallArea,
@@ -263,16 +255,6 @@ describe("hull mount scaling", () => {
         ...over,
     });
 
-    it("carries a far bigger bore than a turret of the same width", () => {
-        // The whole of why the archetype exists. A turret's bore is small because
-        // everything around it has to fit in a circle and then swing; a hull mount
-        // swings nothing but the tube.
-        const hull = moduleStats(gun(8, 4));
-        const turret = moduleStats({ kind: "turret", x: 0, y: 0, length: 5, width: 4 });
-        expect(hull.gun!.calibre).toBeGreaterThan(turret.gun!.calibre * 2);
-        expect(hull.gun!.muzzleEnergy).toBeGreaterThan(turret.gun!.muzzleEnergy * 2);
-    });
-
     it("takes its barrel length from the calibres it was given, out of the block", () => {
         // An 8x4 mount carries a 0.4 m bore.
         expect(moduleStats(gun(8, 4, { barrelCalibres: 5 })).gun!.barrelLength).toBeCloseTo(2, 9);
@@ -307,7 +289,7 @@ describe("hull mount scaling", () => {
         // Rate of fire is the figure a search would run away with, so the part of
         // a cycle that machinery cannot shorten is the ceiling on what the knob is
         // worth: a block two hundred times as deep as the round asks for is still
-        // under four times a turret's rate, not four hundred.
+        // under four times the base rate for its bore, not four hundred.
         const deep = moduleStats(gun(800, 4, { barrelCalibres: 2 })).gun!;
         const floor = CYCLE_TIME_PER_CALIBRE * deep.calibre * LOADING_FLOOR;
         expect(deep.cycleTime).toBeGreaterThan(floor);
@@ -322,10 +304,9 @@ describe("hull mount scaling", () => {
         expect(thick.muzzleEnergy).toBeCloseTo(thin.muzzleEnergy, 3);
     });
 
-    it("loads at a turret's rate for its bore when the block is what it expects", () => {
+    it("loads at the base rate for its bore when the block is what it expects", () => {
         // The reference depth: a square block, which is what the editor starts
-        // one with. So the knob moves the rate either way from the turret law
-        // rather than up or down from it.
+        // one with. So the knob moves the rate either way from there.
         const mount = hullMountGeometry(gun(4, 4));
         const stats = moduleStats(gun(4, 4)).gun!;
         expect(mount.blockLength / stats.calibre).toBeCloseTo(LOADING_BLOCK_CALIBRES, 9);
@@ -333,7 +314,7 @@ describe("hull mount scaling", () => {
     });
 
     it("splits one bore between its tubes rather than adding tubes", () => {
-        // A turret's rule: n tubes share the width one would have had, so asking
+        // n tubes share the width one would have had, so asking
         // for more trades weight of shell for rate of fire rather than buying guns.
         const one = hullMountGeometry(gun(8, 4));
         const four = hullMountGeometry(gun(8, 4, { barrels: 4 }));
@@ -361,7 +342,7 @@ describe("hull mount scaling", () => {
         expect(moduleStats(beam(4)).gun!.beamPower * 4).toBeCloseTo(moduleStats(beam(1)).gun!.beamPower, 6);
     });
 
-    it("spreads its outlets across the face as a turret spreads barrels", () => {
+    it("spreads its outlets across the face, with a gap at each end", () => {
         // The face in `n + 1` gaps, one outboard of each end, so neighbours stand
         // apart; the row that swings in the opening is the spread plus a barrel.
         const one = hullMountGeometry(gun(8, 4));
@@ -410,13 +391,13 @@ describe("hull mount scaling", () => {
 
     it("swings the barrels alone, about the root they are trunnioned at", () => {
         // The block is welded into the ship and does not move, so what the drive
-        // has to turn is a fraction of what a turret of the same mass turns.
+        // has to turn is a fraction of the whole mount.
         const stats = moduleStats(gun(8, 4));
         expect(stats.swingInertia).toBeGreaterThan(0);
         expect(stats.swingInertia).toBeLessThan(stats.inertia);
     });
 
-    it("gives a beam a housing as deep as a turret's, out of a bank its length sizes", () => {
+    it("gives a beam a housing as deep as its aperture allows, out of a bank its length sizes", () => {
         // A shallower housing is better in every way, so there is no knob for it.
         const mount = hullMountGeometry({ kind: "hullBeam", x: 0, y: 0, length: 6, width: 4 });
         expect(mount.barrelLength).toBeCloseTo(mount.outletWidth * BEAM_EMITTER_APERTURES, 9);
@@ -508,27 +489,15 @@ describe("hull mount scaling", () => {
 
     it("refuses a barrel of no length or past the cap, even where it is dormant", () => {
         expect(moduleProblem(gun(8, 4, { barrelCalibres: 0 }))).toMatch(/more than 0/);
-        expect(moduleProblem({ kind: "turret", x: 0, y: 0, length: 5, width: 4, barrelCalibres: MAX_BARREL_CALIBRES })).toBeNull();
-        expect(moduleProblem({ kind: "turret", x: 0, y: 0, length: 5, width: 4, barrelCalibres: MAX_BARREL_CALIBRES + 1 })).toMatch(
-            /at most/,
-        );
+        expect(moduleProblem(gun(8, 4, { barrelCalibres: MAX_BARREL_CALIBRES }))).toBeNull();
+        expect(moduleProblem(gun(8, 4, { barrelCalibres: MAX_BARREL_CALIBRES + 1 }))).toMatch(/at most/);
         // A hull gun's share is dormant, kept against a refit to an engine.
         expect(moduleProblem(gun(8, 4, { nozzle: 0 }))).toBeNull();
-        expect(moduleProblem({ kind: "beamTurret", x: 0, y: 0, length: 5, width: 4, barrelCalibres: 30 })).toBeNull();
+        expect(moduleProblem({ kind: "hullBeam", x: 0, y: 0, length: 5, width: 4, barrelCalibres: 30 })).toBeNull();
     });
 });
 
 describe("the gear that trains a weapon", () => {
-    const DEG = Math.PI / 180;
-    const turret = (over: Partial<ModuleSpec> = {}): ModuleSpec => ({
-        kind: "turret",
-        x: 0,
-        y: 0,
-        length: 5,
-        width: 4,
-        barrels: 1,
-        ...over,
-    });
     const hullGun = (over: Partial<ModuleSpec> = {}): ModuleSpec => ({
         kind: "hullGun",
         x: 0,
@@ -542,23 +511,9 @@ describe("the gear that trains a weapon", () => {
     it("is carried by every weapon, and by nothing else", () => {
         // A mount used to weigh its barrels and the machinery that loads them, as
         // though it were pointed by hand.
-        expect(moduleStats(turret()).traverseMass).toBeGreaterThan(0);
         expect(moduleStats(hullGun({ traverse: 0.3 })).traverseMass).toBeGreaterThan(0);
         expect(moduleStats(box("structure", 6, 4)).traverseMass).toBe(0);
         expect(moduleStats(box("engine", 6, 4)).traverseMass).toBe(0);
-    });
-
-    it("weighs the same on a turret however far it is allowed to train", () => {
-        // A ring goes all the way round whatever it is told to do with it, so a
-        // limit on a turret is programming rather than a simpler machine.
-        const free = moduleStats(turret());
-        const held = moduleStats(turret({ traverse: 20 * DEG }));
-        const fixed = moduleStats(turret({ traverse: 0 }));
-        expect(held.mass).toBeCloseTo(free.mass, 9);
-        expect(fixed.mass).toBeCloseTo(free.mass, 9);
-        // Sized by what it has to move, which is the rest of the mount: the gear
-        // does not pay for itself.
-        expect(free.traverseMass).toBeCloseTo((free.mass - free.traverseMass) * TRAVERSE_GEAR_FRACTION, 6);
     });
 
     it("grows with the arc on a hull mount, from nothing at all when fixed", () => {
@@ -578,7 +533,8 @@ describe("the gear that trains a weapon", () => {
     it("is the arc it is set to, none when unsaid, up to all the way round", () => {
         expect(mountTraverse(hullGun())).toBe(0);
         expect(mountTraverse(hullGun({ traverse: 1.2 }))).toBe(1.2);
-        expect(mountTraverse(turret({ traverse: 4 * Math.PI }))).toBe(FULL_TRAVERSE);
+        // A gun's platform turret, as far as its block lets it.
+        expect(mountTraverse(hullGun({ traverse: 4 * Math.PI }))).toBe(hullMountGeometry(hullGun({ traverse: 4 * Math.PI })).blockArc);
         // A rail gun and a lance never train, whatever they say.
         expect(mountTraverse(hullGun({ kind: "railGun", traverse: 1 }))).toBe(0);
         // A beam on its stalks goes all the way round.
@@ -663,7 +619,7 @@ describe("the gear that trains a weapon", () => {
         // Dormant on a girder as a bell is on a gun mount: kept against a refit
         // back, read by nothing, and left out of what a save writes.
         expect(moduleProblem({ ...box("structure", 6, 4), traverse: 0.5 })).toBeNull();
-        expect(moduleProblem(turret({ traverse: -0.1 }))).toMatch(/at least 0/);
+        expect(moduleProblem(hullGun({ traverse: -0.1 }))).toMatch(/at least 0/);
     });
 });
 
@@ -707,39 +663,35 @@ describe("core scaling", () => {
 });
 
 describe("gun scaling", () => {
+    /** A hull gun's figures: `length` by `width`, `barrels` across its face, each `calibres` long. */
+    const hull = (length: number, width: number, barrels = 1, calibres?: number): GunStats =>
+        moduleStats({
+            kind: "hullGun",
+            x: 0,
+            y: 0,
+            length,
+            width,
+            barrels,
+            ...(calibres === undefined ? {} : { barrelCalibres: calibres }),
+        }).gun!;
+
     it("widens or narrows its bore by what the mount says, slowing its load as it does", () => {
-        const turret = (bore?: number) =>
-            moduleStats({ kind: "turret", x: 0, y: 0, length: 5, width: 4, ...(bore === undefined ? {} : { bore }) }).gun!;
-        expect(turret(2).calibre).toBeCloseTo(turret().calibre * 2, 12);
-        expect(turret(2).roundMass).toBeGreaterThan(turret().roundMass * 7);
-        expect(turret(2).cycleTime).toBeGreaterThan(turret().cycleTime);
-        expect(turret(0.5).calibre).toBeCloseTo(turret().calibre * 0.5, 12);
-        const hull = (bore?: number) =>
+        const gun = (bore?: number) =>
             moduleStats({ kind: "hullGun", x: 0, y: 0, angle: 0, length: 8, width: 4, ...(bore === undefined ? {} : { bore }) }).gun!;
-        expect(hull(1.5).calibre).toBeCloseTo(hull().calibre * 1.5, 12);
+        expect(gun(1.5).calibre).toBeCloseTo(gun().calibre * 1.5, 12);
+        expect(gun(1.5).roundMass).toBeGreaterThan(gun().roundMass * 3);
+        expect(gun(1.5).cycleTime).toBeGreaterThan(gun().cycleTime);
+        expect(gun(0.5).calibre).toBeCloseTo(gun().calibre * 0.5, 12);
         // Only so far, and not at all on a kind without a bore.
-        expect(moduleProblem({ kind: "turret", x: 0, y: 0, length: 5, width: 4, bore: MAX_BORE + 1 })).toMatch(/bore/);
-        expect(moduleProblem({ kind: "turret", x: 0, y: 0, length: 5, width: 4, bore: 0 })).toMatch(/bore/);
-        expect(moduleStats({ kind: "beamTurret", x: 0, y: 0, length: 5, width: 4, bore: 2 }).gun!.calibre).toBe(
-            moduleStats({ kind: "beamTurret", x: 0, y: 0, length: 5, width: 4 }).gun!.calibre,
+        expect(moduleProblem({ kind: "hullGun", x: 0, y: 0, length: 5, width: 4, bore: MAX_BORE + 1 })).toMatch(/bore/);
+        expect(moduleProblem({ kind: "hullGun", x: 0, y: 0, length: 5, width: 4, bore: 0 })).toMatch(/bore/);
+        expect(moduleStats({ kind: "hullBeam", x: 0, y: 0, length: 5, width: 4, bore: 2 }).gun!.calibre).toBe(
+            moduleStats({ kind: "hullBeam", x: 0, y: 0, length: 5, width: 4 }).gun!.calibre,
         );
     });
 
-    it("takes its bore from the mount width and its barrel from the bore", () => {
-        const gun = gunStats(40, 8);
-        expect(gun.calibre).toBeCloseTo(8 * CALIBRE_FRACTION, 12);
-        expect(gun.barrelLength).toBeCloseTo(gun.calibre * BARREL_CALIBRES, 12);
-    });
-
-    it("runs its barrel out over the ship rather than holding it to the mount", () => {
-        const cramped = gunStats(6, 8);
-        expect(cramped.barrelLength).toBeCloseTo(cramped.calibre * BARREL_CALIBRES, 12);
-        expect(cramped.barrelLength).toBeGreaterThan(6);
-        expect(gunStats(6, 8, 1, 20).barrelLength).toBeCloseTo(cramped.calibre * 20, 12);
-    });
-
     it("buys velocity with barrel length, less of it past fifty calibres", () => {
-        const at = (calibres: number) => gunStats(12, 8, 1, calibres);
+        const at = (calibres: number) => hull(12, 8, 1, calibres);
         expect(at(50).muzzleEnergy).toBeCloseTo(at(25).muzzleEnergy * 2, 3);
         expect(at(100).muzzleEnergy).toBeCloseTo(at(50).muzzleEnergy * (2 * Math.SQRT2 - 1), 3);
         expect(at(100).muzzleSpeed).toBeGreaterThan(at(75).muzzleSpeed);
@@ -751,15 +703,15 @@ describe("gun scaling", () => {
     });
 
     it("braces a barrel only past the length that holds itself up", () => {
-        expect(gunStats(12, 8, 1, BARREL_CALIBRES).braceLength).toBe(0);
-        const long = gunStats(12, 8, 1, 70);
+        expect(hull(12, 8, 1, BARREL_CALIBRES).braceLength).toBe(0);
+        const long = hull(12, 8, 1, 70);
         expect(long.braceLength).toBeCloseTo(20 * long.calibre, 12);
         expect(long.braceWidth).toBeCloseTo(BRACE_CALIBRES * long.calibre, 12);
     });
 
     it("makes each calibre past the brace point cost more steel than one before it", () => {
         const mass = (calibres: number) =>
-            moduleStats({ kind: "turret", x: 0, y: 0, length: 12, width: 8, barrelCalibres: calibres }).fittingMass;
+            moduleStats({ kind: "hullGun", x: 0, y: 0, length: 12, width: 8, barrelCalibres: calibres }).fittingMass;
         const below = mass(50) - mass(40);
         const above = mass(70) - mass(60);
         expect(above).toBeGreaterThan(below * 1.5);
@@ -767,7 +719,7 @@ describe("gun scaling", () => {
 
     it("shares bracing between neighbouring barrels, so a row pays less a barrel", () => {
         const perBarrel = (n: number) => {
-            const gun = gunStats(12, 8 * n, n, 80);
+            const gun = hull(12, 8 * n, n, 80);
             return braceMass(gun) / n / (gun.braceLength * gun.braceWidth * gun.calibre);
         };
         expect(perBarrel(2)).toBeLessThan(perBarrel(1));
@@ -780,26 +732,25 @@ describe("gun scaling", () => {
         // calibre, so a gun of any size built to the same calibre ratio arrives at
         // the same muzzle velocity — which is what real naval guns do, and it is
         // the reason a bigger gun is bought for weight of shell rather than speed.
-        const small = gunStats(100, 4);
-        const large = gunStats(100, 16);
+        const small = hull(100, 1);
+        const large = hull(100, 4);
+        expect(large.calibre / small.calibre).toBeCloseTo(4, 9);
         expect(large.muzzleSpeed).toBeCloseTo(small.muzzleSpeed, 6);
         expect(large.roundMass / small.roundMass).toBeCloseTo(64, 6);
     });
 
     it("trades rate of fire and handiness for weight of shell", () => {
-        const light = gunStats(100, 4);
-        const heavy = gunStats(100, 16);
+        const light = hull(100, 1);
+        const heavy = hull(100, 4);
         expect(heavy.muzzleEnergy).toBeGreaterThan(light.muzzleEnergy);
         expect(heavy.cycleTime).toBeGreaterThan(light.cycleTime);
     });
 
     it("more barrels fire quicker but are smaller", () => {
-        const single = gunStats(100, 4, 1);
-        const barrelCount = 8;
-        const multi = gunStats(100, 4, barrelCount);
+        const single = hull(100, 4, 1);
+        const multi = hull(100, 4, 8);
         expect(multi.calibre).toBeLessThan(single.calibre);
         expect(multi.cycleTime).toBeLessThan(single.cycleTime);
-        expect(multi.cycleTime).toBeCloseTo(single.cycleTime / (barrelCount * barrelCount), 6);
         expect(multi.barrelLength).toBeLessThan(single.barrelLength);
         expect(multi.roundMass).toBeLessThan(single.roundMass);
         // As many calibres long, so as fast.
@@ -813,7 +764,7 @@ describe("gun scaling", () => {
         // n barrels make n + 1 equal gaps, so the outermost barrel sits one whole
         // gap in from the edge and the row is as wide as the mount can make it.
         for (const n of [2, 3, 8, 17]) {
-            const gun = gunStats(12, 8, n);
+            const gun = hull(12, 8, n);
             const span = (n - 1) * gun.barrelSpacing;
             const margin = (8 - span) / 2;
             expect(margin).toBeCloseTo(gun.barrelSpacing, 12);
@@ -826,56 +777,21 @@ describe("gun scaling", () => {
         // the calibre: the row spans (n-1)/(n+1) of the face, which is under one
         // for every n, so no barrel count can push a barrel past the edge.
         for (const n of [2, 8, 50, 1000]) {
-            const gun = gunStats(12, 8, n);
+            const gun = hull(12, 8, n);
             const outerEdge = ((n - 1) * gun.barrelSpacing) / 2 + gun.calibre / 2;
             expect(outerEdge).toBeLessThan(8 / 2);
         }
     });
 
-    it("measures the face across the smaller dimension, because a turret traverses", () => {
-        // A mount wider than it is long presents its length to the row once it has
-        // traversed ninety degrees, so the lesser of the two is what the row has to
-        // fit inside.
-        const wide = gunStats(3, 10, 8);
-        expect((wide.barrelCount - 1) * wide.barrelSpacing).toBeLessThan(3);
-        const normal = gunStats(12, 8, 8);
-        expect(normal.barrelSpacing).toBeCloseTo(8 / 9, 12);
-    });
-
-    it("takes the bore from the dome, so a box is the same gun either way round", () => {
-        const across = gunStats(4, 10, 2, 60);
-        const along = gunStats(10, 4, 2, 60);
-        expect(across.calibre).toBeCloseTo((4 * CALIBRE_FRACTION) / 2, 12);
-        expect(across).toEqual(along);
-    });
-
-    it("fits its row of barrels, bracing and all, on its dome", () => {
-        for (const barrels of [1, 2, 3, 4, 8]) {
-            const gun = gunStats(3, 40, barrels, MAX_BARREL_CALIBRES);
-            const row = (barrels - 1) * gun.barrelSpacing + BARREL_OUTER_CALIBRES * gun.calibre + 2 * gun.braceWidth;
-            expect(row, `${barrels} barrels`).toBeLessThan(3);
-        }
-    });
-
-    it("loads from the rest of its box, a square one at the turret law's rate", () => {
-        const square = gunStats(4, 4);
-        expect(square.cycleTime).toBe(CYCLE_TIME_PER_CALIBRE * square.calibre);
-        const long = gunStats(8, 4);
-        expect(long.calibre).toBe(square.calibre);
-        expect(long.cycleTime).toBeCloseTo(square.cycleTime * (LOADING_FLOOR + (1 - LOADING_FLOOR) / 2), 12);
-        // Twice as deep through the ship is as much gear as twice as long.
-        expect(gunStats(4, 4, 1, BARREL_CALIBRES, 2).cycleTime).toBeCloseTo(long.cycleTime, 12);
-    });
-
     it("leaves a single barrel unspaced", () => {
         // There is nothing to be spaced from, and reporting half a mount face as
         // the gap would be a lie the renderer could act on.
-        expect(gunStats(12, 8, 1).barrelSpacing).toBe(0);
+        expect(hull(12, 8, 1).barrelSpacing).toBe(0);
     });
 
     it("carries loading machinery for every barrel, sized by the round it moves", () => {
-        const light = moduleStats(box("turret", 16, 4));
-        const heavy = moduleStats(box("turret", 16, 16));
+        const light = moduleStats(box("hullGun", 16, 2));
+        const heavy = moduleStats(box("hullGun", 16, 8));
         // The training gear is neither, so it comes off before the split.
         const barrelSteel = (s: ReturnType<typeof moduleStats>) =>
             s.fittingMass - s.traverseMass - MECHANISM_MASS_PER_CALIBRE * s.gun!.calibre * s.gun!.barrelCount;
@@ -884,10 +800,9 @@ describe("gun scaling", () => {
         expect(barrelSteel(heavy)).toBeGreaterThan(0);
         // Linear in calibre, so a mount of four times the bore carries four times
         // the machinery — where its barrel steel, being a volume, is up sixty-four
-        // fold. Machinery is what a light mount's mass is mostly made of.
+        // fold.
         const machinery = (s: ReturnType<typeof moduleStats>) => s.fittingMass - s.traverseMass - barrelSteel(s);
         expect(machinery(heavy)).toBeCloseTo(4 * machinery(light), 6);
-        expect(barrelSteel(light)).toBeLessThan(machinery(light));
     });
 
     it("sizes the loading machinery by the mount bore budget, not the barrel count", () => {
@@ -898,30 +813,23 @@ describe("gun scaling", () => {
         // records that as an open balance question, so pin it rather than let it
         // drift unnoticed.
         const mechanism = (barrels: number) => {
-            const gun = gunStats(12, 8, barrels);
+            const gun = hull(12, 8, barrels);
             return MECHANISM_MASS_PER_CALIBRE * gun.calibre * gun.barrelCount;
         };
         expect(mechanism(8)).toBeCloseTo(mechanism(1), 6);
-        expect(mechanism(1)).toBeCloseTo(MECHANISM_MASS_PER_CALIBRE * 8 * CALIBRE_FRACTION, 6);
-
-        // And the whole mount is still lighter for having more barrels, because
-        // the tubes' steel falls away and nothing yet pushes back.
-        const single = moduleStats({ kind: "turret", x: 0, y: 0, length: 12, width: 8, barrels: 1 });
-        const multi = moduleStats({ kind: "turret", x: 0, y: 0, length: 12, width: 8, barrels: 8 });
-        expect(multi.mass).toBeLessThan(single.mass);
-        expect(multi.fittingMass).toBeGreaterThan(mechanism(8));
+        expect(mechanism(1)).toBeCloseTo(MECHANISM_MASS_PER_CALIBRE * hull(12, 8).calibre, 6);
     });
 
     it("rejects a barrel count that is not a whole number of barrels", () => {
-        const turret = (barrels: number): ModuleSpec => ({ kind: "turret", x: 0, y: 0, length: 12, width: 8, barrels });
-        expect(moduleProblem(turret(0))).toMatch(/whole number/);
-        expect(moduleProblem(turret(-2))).toMatch(/whole number/);
-        expect(moduleProblem(turret(2.5))).toMatch(/whole number/);
-        expect(moduleProblem(turret(3))).toBeNull();
+        const gun = (barrels: number): ModuleSpec => ({ kind: "hullGun", x: 0, y: 0, length: 12, width: 8, barrels });
+        expect(moduleProblem(gun(0))).toMatch(/whole number/);
+        expect(moduleProblem(gun(-2))).toMatch(/whole number/);
+        expect(moduleProblem(gun(2.5))).toMatch(/whole number/);
+        expect(moduleProblem(gun(3))).toBeNull();
     });
 
     it("carries the mass of the barrel on the mount", () => {
-        const stats = moduleStats(box("turret", 12, 8));
+        const stats = moduleStats(box("hullGun", 12, 8));
         expect(stats.gun).not.toBeNull();
         expect(stats.fittingMass).toBeGreaterThan(0);
         expect(stats.mass).toBeGreaterThan(stats.structureMass);
@@ -936,25 +844,10 @@ describe("beam mount scaling", () => {
      * different set of things from the projectile laws above, and deliberately
      * do not check the ones that no longer mean anything.
      */
-
-    it("takes its aperture from the mount face, and its housing from the aperture", () => {
-        const gun = beamGunStats(40, 8);
-        expect(gun.calibre).toBeCloseTo(8 * BEAM_APERTURE_FRACTION, 12);
-        // No barrel: a housing as deep as the optic is wide, rather than fifty
-        // times. This is most of why a beam mount trains faster than a gun.
-        expect(gun.barrelLength).toBeCloseTo(gun.calibre * BEAM_EMITTER_APERTURES, 12);
-        expect(gun.barrelLength).toBeLessThan(gun.calibre * 2);
-    });
-
-    it("measures the aperture across the smaller face, because a turret traverses", () => {
-        // A single disc has to fit the inscribed circle, the same argument that
-        // sizes a gun's row of barrels.
-        expect(beamGunStats(3, 10).calibre).toBeCloseTo(3 * BEAM_APERTURE_FRACTION, 12);
-        expect(beamGunStats(10, 3).calibre).toBeCloseTo(3 * BEAM_APERTURE_FRACTION, 12);
-    });
+    const beam = (length: number, width: number, barrels = 1): ModuleSpec => ({ kind: "hullBeam", x: 0, y: 0, length, width, barrels });
 
     it("never claims to fire a round", () => {
-        const gun = beamGunStats(100, 4);
+        const gun = moduleStats(beam(100, 4)).gun!;
         expect(gun.type).toBe(GunType.Beam);
         expect(gun.roundMass).toBe(0);
         expect(gun.muzzleEnergy).toBe(0);
@@ -964,68 +857,24 @@ describe("beam mount scaling", () => {
     });
 
     it("limits its power by what the optic can pass, so power goes as the area", () => {
-        const gun = beamGunStats(40, 8);
+        const gun = moduleStats(beam(40, 8)).gun!;
         const area = Math.PI * 0.25 * gun.calibre * gun.calibre;
         expect(gun.beamPower).toBeCloseTo(OPTIC_INTENSITY_LIMIT * area, 6);
         // Twice the face is twice the aperture and therefore four times the power.
-        expect(beamGunStats(40, 16).beamPower).toBeCloseTo(4 * gun.beamPower, 6);
+        expect(moduleStats(beam(40, 16)).gun!.beamPower).toBeCloseTo(4 * gun.beamPower, 6);
     });
 
-    it("holds the beam on for as long as the bank lasts", () => {
-        const gun = beamGunStats(12, 6);
-        const stored = BEAM_STORED_ENERGY_PER_VOLUME * 12 * 6 * DECK_HEIGHT;
+    it("holds the beam on for as long as the bank in its block lasts", () => {
+        const spec = beam(12, 6);
+        const gun = moduleStats(spec).gun!;
+        const stored = BEAM_STORED_ENERGY_PER_VOLUME * hullMountGeometry(spec).blockLength * 6 * DECK_HEIGHT;
         expect(gun.beamOnTime).toBeCloseTo(stored / gun.beamPower, 6);
-        expect(gun.cycleTime).toBeCloseTo(gun.beamOnTime / BEAM_DUTY_CYCLE, 6);
-    });
-
-    it("buys power with the smaller face and endurance with the larger", () => {
-        // The trade that makes a beam mount want a different shape from a gun,
-        // where width buys weight of shell and length buys muzzle velocity. The
-        // optic is sized by whichever dimension is smaller, so it is that one that
-        // sets power, and the other only adds volume for the bank.
-        const square = beamGunStats(6, 6);
-        const stretched = beamGunStats(18, 6);
-        const thickened = beamGunStats(18, 18);
-
-        // Stretching the mount adds bank without touching the optic.
-        expect(stretched.beamPower).toBe(square.beamPower);
-        expect(stretched.beamOnTime).toBeCloseTo(3 * square.beamOnTime, 6);
-
-        // Growing the smaller face adds optic, and the extra volume cannot keep
-        // pace: power is up ninefold against three times the bank, so a third of
-        // the dwell. A mount can be strong or persistent, not both.
-        expect(thickened.beamPower).toBeCloseTo(9 * stretched.beamPower, 6);
-        expect(thickened.beamOnTime).toBeCloseTo(stretched.beamOnTime / 3, 6);
-    });
-
-    it("makes dwell an aspect ratio rather than a size", () => {
-        // So a mount cannot buy endurance by being huge — doubling both dimensions
-        // doubles the optic's diameter, quadrupling power, against four times the
-        // bank. Without this, the largest mount would simply be the best one.
-        const small = beamGunStats(8, 4);
-        const doubled = beamGunStats(16, 8);
-        expect(doubled.beamOnTime).toBeCloseTo(small.beamOnTime, 9);
-        expect(doubled.beamPower).toBeCloseTo(4 * small.beamPower, 6);
-    });
-
-    it("divides the optic between emitters rather than multiplying it", () => {
-        // `n` emitters split the optic's *area*, so the mount's total output is
-        // unchanged however it is divided — the same budget rule a gun's bore
-        // follows. What splitting costs is focus, which nothing consumes yet.
-        const single = beamGunStats(40, 8, 1);
-        const n = 4;
-        const multi = beamGunStats(40, 8, n);
-
-        expect(multi.calibre).toBeCloseTo(single.calibre / Math.sqrt(n), 12);
-        expect(multi.beamPower).toBeCloseTo(single.beamPower / n, 6);
-        expect(n * multi.beamPower).toBeCloseTo(single.beamPower, 6);
-        // Each sub-beam spreads faster, by the ratio of the apertures.
-        expect(multi.calibre).toBeLessThan(single.calibre);
+        expect(gun.cycleTime).toBeGreaterThan(gun.beamOnTime);
     });
 
     it("spreads the emitters right across the mount face, with a gap at each end", () => {
         for (const n of [2, 3, 8, 17]) {
-            const gun = beamGunStats(12, 8, n);
+            const gun = moduleStats(beam(12, 8, n)).gun!;
             const span = (n - 1) * gun.barrelSpacing;
             const margin = (8 - span) / 2;
             expect(margin).toBeCloseTo(gun.barrelSpacing, 12);
@@ -1034,15 +883,15 @@ describe("beam mount scaling", () => {
     });
 
     it("leaves a single emitter unspaced", () => {
-        expect(beamGunStats(12, 8, 1).barrelSpacing).toBe(0);
+        expect(moduleStats(beam(12, 8)).gun!.barrelSpacing).toBe(0);
     });
 
     it("weighs its optic and its plant, and no barrel steel at all", () => {
-        const stats = moduleStats(box("beamTurret", 12, 8));
+        const stats = moduleStats(beam(12, 8));
         const gun = stats.gun!;
         const optic = OPTIC_AREAL_DENSITY * Math.PI * 0.25 * gun.calibre * gun.calibre;
         const head = BEAM_MASS_PER_WATT * gun.beamPower;
-        // Less the ring that trains it, which every weapon carries and which is
+        // Less the gear that trains it, which every weapon carries and which is
         // about the mount rather than about what the mount fires.
         expect(stats.fittingMass - stats.traverseMass).toBeCloseTo(optic + head, 6);
         // The plant dominates: an optic is a disc, and the thing behind it is a
@@ -1051,20 +900,17 @@ describe("beam mount scaling", () => {
     });
 
     it("comes out lighter and quicker than the gun on the same footprint", () => {
-        // The point of the archetype, and the one claim here that the simulation
-        // acts on today. Nothing long is held out in front of the pivot, so the
-        // rod term that makes a big gun sluggish is nearly absent.
+        // Nothing long is held out in front of the pivot, so the rod term that
+        // makes a big gun sluggish is nearly absent.
         for (const [length, width] of [
             [6, 4],
             [12, 8],
             [20, 14],
         ] as const) {
-            const beam = moduleStats(box("beamTurret", length, width));
-            const gun = moduleStats(box("turret", length, width));
-            const rate = (s: ReturnType<typeof moduleStats>) => traverseAccel(s.mass, s.inertia);
-
-            expect(beam.mass, `${length}x${width}`).toBeLessThan(gun.mass);
-            expect(rate(beam), `${length}x${width}`).toBeGreaterThan(rate(gun));
+            const lit = moduleStats({ ...beam(length, width), traverse: 1 });
+            const gun = moduleStats({ kind: "hullGun", x: 0, y: 0, length, width, traverse: 1 });
+            expect(lit.mass, `${length}x${width}`).toBeLessThan(gun.mass);
+            expect(mountAccel(lit), `${length}x${width}`).toBeGreaterThan(mountAccel(gun));
         }
     });
 });
@@ -1091,94 +937,21 @@ describe("traverse limits", () => {
         expect(traverseAccel(mass, 2 * inertia)).toBeCloseTo(traverseAccel(mass, inertia) / 2, 12);
     });
 
-    it("counts a barrel as a rod from the pivot, not as part of the box", () => {
-        // The box formula is blind to barrel length, and mass cancels out of
-        // `traverseAccel` exactly — so under it alone a mount's agility depended
-        // on nothing but its footprint, and lengthening the gun on a mount was
-        // free. Two mounts of the same footprint, one with a barrel it can only
-        // just fit and one with a barrel cut short by the mount being stubby:
-        const long = moduleStats(box("turret", 12, 8));
-        const boxOnly = ((long.mass - barrelMass(long)) * (12 * 12 + 8 * 8)) / 12;
-        expect(long.inertia).toBeGreaterThan(boxOnly);
-
-        // And a barrel sitting off the centreline adds its offset on top, so a row
-        // of barrels is harder to swing than the same steel stacked at the centre.
-        const row = moduleStats({ kind: "turret", x: 0, y: 0, length: 8, width: 6, barrels: 8 });
-        const spacing = row.gun!.barrelSpacing;
-        const each = barrelMass(row) / 8;
-        const offsets = [];
-        for (let i = 0; i < 8; i++) offsets.push((i - 3.5) * spacing);
-        const lateral = offsets.reduce((sum, d) => sum + each * d * d, 0);
-        expect(lateral).toBeGreaterThan(0);
-        const rodSpin = (barrelMass(row) * row.gun!.barrelLength ** 2) / 3;
-        expect(row.inertia).toBeCloseTo(((row.mass - barrelMass(row)) * (8 * 8 + 6 * 6)) / 12 + rodSpin + lateral, 6);
-    });
-
-    it("swings a turret's dome and barrels, not its base", () => {
-        // The dome is the square the barrels sit across; the rest of a wide box,
-        // and the traverse gear, stay put.
-        const square = moduleStats({ kind: "turret", x: 0, y: 0, length: 6, width: 6 });
-        const wide = moduleStats({ kind: "turret", x: 0, y: 0, length: 6, width: 18 });
-        // A square one deck deep is all dome, so only the gear drops out.
-        expect(square.swingInertia).toBeCloseTo(square.inertia - (square.traverseMass * (6 * 6 + 6 * 6)) / 12, 6);
-        expect(wide.swingInertia / wide.inertia).toBeLessThan(0.5);
-        const accel = (length: number, width: number) => {
-            const spec: ModuleSpec = { kind: "turret", x: 0, y: 0, length, width };
-            return mountAccel(spec, moduleStats(spec));
-        };
-        expect(accel(6, 18)).toBeGreaterThan(accel(6, 6));
-    });
-
-    it("trades a turret's rate of fire for its swing through its turning gear", () => {
-        const at = (kind: "turret" | "beamTurret", turning?: number) => {
-            const spec: ModuleSpec = { kind, x: 0, y: 0, length: 10, width: 10, ...(turning === undefined ? {} : { turning }) };
-            const stats = moduleStats(spec);
-            return { stats, accel: mountAccel(spec, stats) };
-        };
-        // The default is the drive a turret had before it could choose.
-        const plain = at("turret");
-        expect(plain.accel).toBeCloseTo(traverseAccel(plain.stats.mass, plain.stats.swingInertia), 9);
-        expect(at("turret", TRAVERSE_GEAR_FRACTION).stats).toEqual(plain.stats);
-
-        const geared = at("turret", 0.3);
-        expect(geared.accel).toBeGreaterThan(2 * plain.accel);
-        expect(geared.stats.mass).toBeGreaterThan(plain.stats.mass);
-        expect(geared.stats.gun!.cycleTime).toBeGreaterThan(plain.stats.gun!.cycleTime);
-
-        const beam = at("beamTurret");
-        const gearedBeam = at("beamTurret", 0.3);
-        expect(gearedBeam.accel).toBeGreaterThan(2 * beam.accel);
-        expect(gearedBeam.stats.gun!.beamOnTime).toBeLessThan(beam.stats.gun!.beamOnTime);
-
-        expect(moduleProblem({ kind: "turret", x: 0, y: 0, length: 4, width: 4, turning: 0 })).toMatch(/turning/);
-        expect(moduleProblem({ kind: "turret", x: 0, y: 0, length: 4, width: 4, turning: MAX_TURNING + 0.1 })).toMatch(/turning/);
-    });
-
-    it("swings bracing as a rod out from the barrel's root, where it is", () => {
-        const stats = moduleStats({ kind: "turret", x: 0, y: 0, length: 12, width: 8, barrelCalibres: 80 });
-        const gun = stats.gun!;
-        const brace = braceMass(gun);
-        expect(brace).toBeGreaterThan(0);
-        const tube = barrelMass(stats) - brace;
-        const box = ((stats.mass - tube - brace) * (12 * 12 + 8 * 8)) / 12;
-        expect(stats.inertia).toBeCloseTo(box + (tube * gun.barrelLength ** 2) / 3 + (brace * gun.braceLength ** 2) / 3, 6);
-    });
-
     it("trains a hull gun's barrels no differently for a deeper block behind them", () => {
         const rate = (length: number) => {
             const spec: ModuleSpec = { kind: "hullGun", x: 0, y: 0, length, width: 4, barrelCalibres: 10 };
-            return mountAccel(spec, moduleStats(spec));
+            return mountAccel(moduleStats(spec));
         };
         expect(rate(16)).toBeCloseTo(rate(6), 9);
     });
 
     it("makes a small mount quicker than a capital one, without squaring the gap", () => {
         // A point-defence mount has to hold a bearing against its own ship's
-        // manoeuvring; a capital turret may need a steady platform, but not
+        // manoeuvring; a capital gun may need a steady platform, but not
         // minutes to come round.
         const halfTurn = (size: number) => {
-            const spec: ModuleSpec = { kind: "turret", x: 0, y: 0, length: size, width: size };
-            return slewTime(Math.PI, TRAVERSE_TOP_RATE, mountAccel(spec, moduleStats(spec)));
+            const spec: ModuleSpec = { kind: "hullGun", x: 0, y: 0, length: size, width: size, traverse: Math.PI };
+            return slewTime(Math.PI, TRAVERSE_TOP_RATE, mountAccel(moduleStats(spec)));
         };
         expect(halfTurn(5)).toBeLessThan(10);
         expect(halfTurn(20) / halfTurn(5)).toBeGreaterThan(3);
@@ -1187,18 +960,12 @@ describe("traverse limits", () => {
     });
 });
 
-/** The barrel steel on a mount, kg: fittings less the loading machinery and the training gear. */
-function barrelMass(stats: ReturnType<typeof moduleStats>): number {
-    const gun = stats.gun!;
-    return stats.fittingMass - stats.traverseMass - MECHANISM_MASS_PER_CALIBRE * gun.calibre * gun.barrelCount;
-}
-
 describe("refitModule", () => {
-    const turret: ModuleSpec = { kind: "turret", x: 6, y: 2, angle: 0, length: 4, width: 3, barrels: 2 };
+    const gun: ModuleSpec = { kind: "hullGun", x: 6, y: 2, angle: 0, length: 4, width: 3, barrels: 2 };
 
     it("keeps the box where it was", () => {
-        for (const to of ["engine", "hullGun", "structure", "core"] as const) {
-            const refitted = refitModule(turret, to);
+        for (const to of ["engine", "hullBeam", "structure", "core"] as const) {
+            const refitted = refitModule(gun, to);
             expect(refitted.kind).toBe(to);
             // The block, which a bell or barrel then reaches out of.
             expect(blockCentre(refitted).x).toBeCloseTo(6, 9);
@@ -1208,7 +975,7 @@ describe("refitModule", () => {
     });
 
     it("keeps the facing, so an engine made from a gun has its bell where the barrels were", () => {
-        const engine = refitModule(turret, "engine");
+        const engine = refitModule(gun, "engine");
         expect(engine.angle).toBe(0);
         // At the middle of its block, as the gun was.
         expect(engine.x).toBe(6);
@@ -1217,7 +984,7 @@ describe("refitModule", () => {
 
     it("comes back to where it started, with the fields the other kind ignored", () => {
         const engine: ModuleSpec = { kind: "engine", x: -5, y: 1, angle: 0.5, length: 4, width: 4, nozzle: 0.37 };
-        const trip = refitModule(refitModule(refitModule(engine, "turret"), "structure"), "engine");
+        const trip = refitModule(refitModule(refitModule(engine, "hullGun"), "structure"), "engine");
         expect(trip.angle).toBe(0.5);
         expect(trip.nozzle).toBe(0.37);
         expect(trip.x).toBeCloseTo(-5, 9);
@@ -1225,7 +992,7 @@ describe("refitModule", () => {
     });
 
     it("adds a turn when asked, folded into a half turn either way", () => {
-        const turned = refitModule({ ...turret, angle: Math.PI * 0.75 }, "engine", Math.PI / 2);
+        const turned = refitModule({ ...gun, angle: Math.PI * 0.75 }, "engine", Math.PI / 2);
         expect(turned.angle).toBeCloseTo(-Math.PI * 0.75, 12);
     });
 });

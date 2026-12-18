@@ -20,10 +20,9 @@ import { buildWork, fittingOf } from "../sim/rebuild.js";
 const engine = (length: number, width: number, barrels = 1): ModuleSpec => ({ kind: "engine", x: 0, y: 0, length, width, barrels });
 
 describe("complexity", () => {
-    it("rates a core above a turret, a turret above a hull gun, and a tank lowest", () => {
+    it("rates a core above a hull gun, and a tank lowest", () => {
         const at = (kind: ModuleSpec["kind"]): number => complexityOf({ kind, x: 0, y: 0, length: 4, width: 4 });
-        expect(at("core")).toBeGreaterThan(at("turret"));
-        expect(at("turret")).toBeGreaterThan(at("hullGun"));
+        expect(at("core")).toBeGreaterThan(at("hullGun"));
         expect(at("hullGun")).toBeGreaterThan(at("tank"));
         expect(at("tank")).toBe(at("structure"));
     });

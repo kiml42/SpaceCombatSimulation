@@ -6,7 +6,7 @@ import { WarningList, type WarningItem } from "./WarningList";
 /** A list whose boxes change what it shows, as a design ignoring its warnings does. */
 function Ignoring() {
     const [items, setItems] = useState<readonly WarningItem[]>([
-        { key: "gun", text: "module 3 (turret) can only point where its own ship is in the way, so it will never fire", ignored: false },
+        { key: "gun", text: "module 3 (hull gun) can only point where its own ship is in the way, so it will never fire", ignored: false },
         { key: "turn", text: "it cannot turn to port", ignored: false },
     ]);
     return (

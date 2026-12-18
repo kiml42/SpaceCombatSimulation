@@ -36,7 +36,7 @@ import { OrderCancelCondition } from "../sim/ships.js";
 import { EXPLOSIVE_YIELD } from "../sim/modules.js";
 import { lethalRadius, reachAgainst } from "../sim/blueprint.js";
 import { moduleStats as statsOf, type ModuleSpec } from "../sim/modules.js";
-import { TURRET_CORVETTE } from "./fixtures.js";
+import { WIDE_CORVETTE } from "./fixtures.js";
 import { mutate } from "../evolution/mutate.js";
 
 /**
@@ -268,14 +268,15 @@ describe("a fragment's layer", () => {
 
 describe("a gun with a fuse", () => {
     function shot(fuse?: number): { fuse: number; aim: number; spread: number; muzzle: number } {
-        const design = compileBlueprint(
-            fuse === undefined
-                ? TURRET_CORVETTE
-                : {
-                      ...TURRET_CORVETTE,
-                      modules: TURRET_CORVETTE.modules.map((p) => ("kind" in p && p.kind === "turret" ? { ...p, fuse } : p)),
-                  },
-        );
+        // The corvette's gun with the stock fuse and burst taken off it, so it is the defaults unless `fuse` says.
+        const design = compileBlueprint({
+            ...WIDE_CORVETTE,
+            modules: WIDE_CORVETTE.modules.map((p) => {
+                if (!("kind" in p) || p.kind !== "hullGun") return p;
+                const { fuse: _fuse, burstSpeed: _burst, ...gun } = p;
+                return fuse === undefined ? gun : { ...gun, fuse };
+            }),
+        });
         const world = new World({ dt: DT, seed: 4 });
         const ships = new Ships();
         world.addForceProvider(ships.forceProvider());
@@ -310,9 +311,9 @@ describe("a gun with a fuse", () => {
     });
 
     it("fires solid shot with one fragment: no burst, heavier and slower", () => {
-        const turret = { kind: "turret" as const, x: 0, y: 0, length: 6, width: 4 };
-        const shell = moduleStats(turret).gun!;
-        const solid = moduleStats({ ...turret, fragments: 1 }).gun!;
+        const gun = { kind: "hullGun" as const, x: 0, y: 0, length: 6, width: 4 };
+        const shell = moduleStats(gun).gun!;
+        const solid = moduleStats({ ...gun, fragments: 1 }).gun!;
         const share = chargeShare(DEFAULT_BURST_SPEED);
         expect(shell.roundMass).toBeCloseTo(solid.roundMass * (1 - share + (share * EXPLOSIVE_DENSITY) / SHELL_DENSITY), 9);
         expect(solid.muzzleEnergy).toBeCloseTo(shell.muzzleEnergy, 6);
@@ -320,9 +321,9 @@ describe("a gun with a fuse", () => {
     });
 
     it("gives a faster burst a lighter shell", () => {
-        const turret = { kind: "turret" as const, x: 0, y: 0, length: 6, width: 4 };
-        const gentle = moduleStats({ ...turret, burstSpeed: 50 }).gun!;
-        const fierce = moduleStats({ ...turret, burstSpeed: 800 }).gun!;
+        const gun = { kind: "hullGun" as const, x: 0, y: 0, length: 6, width: 4 };
+        const gentle = moduleStats({ ...gun, burstSpeed: 50 }).gun!;
+        const fierce = moduleStats({ ...gun, burstSpeed: 800 }).gun!;
         expect(fierce.roundMass).toBeLessThan(gentle.roundMass * 0.9);
         expect(fierce.muzzleSpeed).toBeGreaterThan(gentle.muzzleSpeed);
         expect(chargeShare(800)).toBeGreaterThan(chargeShare(50));
@@ -334,8 +335,8 @@ describe("a fuse under evolution", () => {
     // a hundred generations on any seed tried, and "most seeds" leaves a change
     // to mutation's draws nothing to break.
     it("is retimed, and swapped for solid shot", () => {
-        const core = TURRET_CORVETTE.modules.find((p) => "kind" in p && p.kind === "core")!;
-        const gun = TURRET_CORVETTE.modules.find((p) => "kind" in p && p.kind === "turret")!;
+        const core = WIDE_CORVETTE.modules.find((p) => "kind" in p && p.kind === "core")!;
+        const gun = WIDE_CORVETTE.modules.find((p) => "kind" in p && p.kind === "hullGun")!;
         const lone: Blueprint = { name: "Gun", modules: [core, gun] };
         const finds = (seed: number): boolean => {
             const rng = new Rng(seed);
@@ -344,7 +345,7 @@ describe("a fuse under evolution", () => {
             for (let i = 0; i < 100 && !(seen.retimed && seen.solid); i++) {
                 parent = mutate(parent, rng).blueprint;
                 for (const p of parent.modules) {
-                    if (!("kind" in p) || p.kind !== "turret") continue;
+                    if (!("kind" in p) || p.kind !== "hullGun") continue;
                     if (p.fragments === 1) seen.solid = true;
                     if (p.fuse !== undefined && p.fuse !== DEFAULT_FUSE) seen.retimed = true;
                 }
@@ -356,7 +357,7 @@ describe("a fuse under evolution", () => {
 });
 
 describe("a fuse in a file", () => {
-    const ship = (fuse: unknown, kind = "turret"): Record<string, unknown> => ({
+    const ship = (fuse: unknown, kind = "hullGun"): Record<string, unknown> => ({
         ...(serialiseBlueprint({ name: "Gun", modules: [{ kind: "core", x: 0, y: 0, length: 4, width: 4 }] }) as Record<string, unknown>),
         modules: [
             { kind: "core", x: 0, y: 0, length: 4, width: 4 },
@@ -371,8 +372,8 @@ describe("a fuse in a file", () => {
     });
 
     it("is unread on a beam, said so, and refused below zero", () => {
-        expect(blueprintFileProblem(ship(0.2, "beamTurret"))).toBeNull();
-        expect(blueprintWarnings(parseBlueprint(ship(0.2, "beamTurret"))).join("\n")).toMatch(/fuse/);
+        expect(blueprintFileProblem(ship(0.2, "hullBeam"))).toBeNull();
+        expect(blueprintWarnings(parseBlueprint(ship(0.2, "hullBeam"))).join("\n")).toMatch(/fuse/);
         expect(() => compileBlueprint(parseBlueprint(ship(-1)))).toThrow(/fuse must be at least 0/);
     });
 });
@@ -384,7 +385,7 @@ describe("a fuse in a file", () => {
  */
 describe("how far a burst lets a gun shoot", () => {
     const gunOf = (over: Partial<ModuleSpec> = {}) => {
-        const gun = statsOf({ kind: "turret", x: 0, y: 0, length: 8, width: 6, ...over } as ModuleSpec).gun!;
+        const gun = statsOf({ kind: "hullGun", x: 0, y: 0, length: 8, width: 6, ...over } as ModuleSpec).gun!;
         expect(gun).not.toBeNull();
         return gun;
     };
@@ -424,7 +425,7 @@ describe("how far a burst lets a gun shoot", () => {
     });
 
     it("leaves a beam alone, having no round to burst", () => {
-        const beam = gunOf({ kind: "beamTurret" });
+        const beam = gunOf({ kind: "hullBeam" });
         expect(beam.burst).toBeNull();
         expect(reachAgainst(beam, POINT)).toBe(reachAgainst(beam, 1000));
     });

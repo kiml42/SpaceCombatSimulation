@@ -670,17 +670,17 @@ describe("the editor in a browser", () => {
             }
         }));
 
-    it("marks a ship a fighter, which rules out turrets and thick modules", () =>
+    it("marks a ship a fighter, which rules out bays and thick modules", () =>
         withoutView(page, async () => {
             await newShip(page);
             await addModule(page, "structure");
             expect(await page.isDisabled("#propThick")).toBe(false);
             await page.check("#shipFighter");
-            expect(await page.isDisabled('[data-add="turret"]')).toBe(true);
-            expect(await page.isDisabled('[data-add="beamTurret"]')).toBe(true);
+            expect(await page.isDisabled('[data-add="robotBay"]')).toBe(true);
+            expect(await page.isDisabled('[data-add="fighterBay"]')).toBe(true);
             expect(await page.isDisabled("#propThick")).toBe(true);
             await page.uncheck("#shipFighter");
-            expect(await page.isDisabled('[data-add="turret"]')).toBe(false);
+            expect(await page.isDisabled('[data-add="robotBay"]')).toBe(false);
 
             // Something thick rules a fighter out in turn, and says why.
             await page.check("#propThick");
@@ -693,7 +693,7 @@ describe("the editor in a browser", () => {
     it("offers a shell on a gun and not on a beam", () =>
         withoutView(page, async () => {
             await newShip(page);
-            await addModule(page, "turret");
+            await addModule(page, "hullGun");
             // A shell's settings tune it, so they are under More settings.
             expect(await page.isVisible("#shellRow")).toBe(false);
             await page.click("#settingsMore > summary");
@@ -705,7 +705,7 @@ describe("the editor in a browser", () => {
             await page.dispatchEvent("#propFragments", "change");
             expect(await page.isDisabled("#propFuse")).toBe(true);
             expect(await page.isDisabled("#propBurstSpeed")).toBe(true);
-            await addModule(page, "beamTurret");
+            await addModule(page, "hullBeam");
             // Left open for the next module picked.
             expect(await page.locator("#settingsMore").getAttribute("open")).not.toBeNull();
             expect(await page.isVisible("#shellRow")).toBe(false);
@@ -1132,8 +1132,8 @@ describe("the editor in a browser", () => {
             // them and only one fires at a time — which is a reason to say what it
             // costs rather than a reason to hide the field.
             await newShip(page);
-            await addModule(page, "beamTurret");
-            expect(await page.inputValue("#propKind")).toBe("beamTurret");
+            await addModule(page, "hullBeam");
+            expect(await page.inputValue("#propKind")).toBe("hullBeam");
             expect(await page.isHidden("#barrelsRow")).toBe(false);
             // A beam has no barrel: what it has is the aperture the light leaves by.
             expect(await page.textContent("#barrelsLabel")).toBe("emitters");
@@ -1770,7 +1770,7 @@ describe("the editor in a browser", () => {
     it("adds a module, and says what is now wrong with the layout", () =>
         withoutView(page, async () => {
             await openShip(page, "Corvette");
-            await addModule(page, "turret");
+            await addModule(page, "hullGun");
             // The new module lands at the middle of the view, which is inside the
             // hull — so the layout is invalid and the panel says so. It is still a
             // layout that can be saved and opened again: work in progress is the
@@ -1785,12 +1785,12 @@ describe("the editor in a browser", () => {
     it("warns of each module out of every core's reach, asks before launching the ship anyway, and can be told not to", async () => {
         // A gun 30 m down a spine from a core that reaches 15 m.
         await openWritten(page, "Far Gun", {
-            formatVersion: 2,
+            formatVersion: 5,
             name: "Far Gun",
             modules: [
                 { kind: "core", x: 0, y: 0, length: 2, width: 2 },
                 { kind: "structure", x: -16, y: 0, length: 30, width: 2 },
-                { kind: "turret", x: -30, y: 2, length: 2, width: 2 },
+                { kind: "hullGun", x: -30, y: 2, angle: 90, length: 2, width: 2 },
             ],
         });
         const panel = (await page.textContent("#problems")) ?? "";
@@ -1799,7 +1799,7 @@ describe("the editor in a browser", () => {
         expect(panel).toMatch(/No problems stop it launching/);
         // With no engines it is told that, not that it cannot turn.
         expect(panel).toMatch(/2 warnings/);
-        expect(panel).toMatch(/module 2 \(turret\) is out of every core's reach/);
+        expect(panel).toMatch(/module 2 \(hullGun\) is out of every core's reach/);
         expect(panel).toMatch(/it has no engines, so it cannot move or turn/);
         expect(panel).not.toMatch(/cannot turn/);
         // Launching it asks first, and keeping on editing stays here.

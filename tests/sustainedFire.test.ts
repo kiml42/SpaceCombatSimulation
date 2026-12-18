@@ -26,7 +26,7 @@ describe("the rate of fire a ship's power can keep up", () => {
 
     it("leaves a gun on fuel as fast as it loads", () => {
         const layout = expandBlueprint(CORVETTE);
-        const kind = layout.find((module) => module.kind === "turret" || module.kind === "hullGun")!.kind;
+        const kind = layout.find((module) => module.kind === "hullGun")!.kind;
         expect(readout(layout, kind).sustainedPerMinute).toBeUndefined();
     });
 

@@ -9,6 +9,9 @@ import {
     type Placement,
 } from "./blueprint.js";
 import {
+    CALIBRE_FRACTION,
+    FULL_TRAVERSE,
+    HULL_CALIBRE_FRACTION,
     BARREL_OUTER_CALIBRES,
     boxAngle,
     countsOutlets,
@@ -25,7 +28,6 @@ import {
     readsPriority,
     readsFill,
     readsComputing,
-    readsTurning,
     CORE_SHARE_KEYS,
     readsBayLayout,
     readsRobotsPerBerth,
@@ -88,7 +90,7 @@ import { readLivery, liveryWarnings, writtenLivery } from "./livery.js";
  * (ROADMAP.md §12). Different quantities: this one says how to read the file,
  * that one says which design the file describes.
  */
-export const BLUEPRINT_FORMAT_VERSION = 4;
+export const BLUEPRINT_FORMAT_VERSION = 5;
 
 /**
  * Format 1 measured an engine or hull weapon's `length` over its bell or barrel
@@ -112,6 +114,14 @@ const ENGINE_FACE_FORMAT = 2;
  */
 const GEOMETRY_ARC_FORMAT = 3;
 
+/**
+ * Formats 1 to 4 had turrets. A turret reads as a hull weapon of the same box,
+ * a gun's as a hull gun and a beam's as a hull beam, set to the arc it had,
+ * all the way round unless it said less: a platform. Its `turning` goes, a
+ * hull mount's gear being sized by its arc. See `fromTurret`.
+ */
+const TURRET_FORMAT = 4;
+
 /** What format 1 assumed of an engine that did not say. */
 const WHOLE_LENGTH_NOZZLE_SHARE = 0.5;
 
@@ -131,7 +141,6 @@ const MODULE_KEYS: readonly string[] = [
     "barrelCalibres",
     "bore",
     "traverse",
-    "turning",
     "fuse",
     "fragments",
     "burstSpeed",
@@ -222,7 +231,29 @@ function optionalStringProblem(value: unknown, what: string): string | null {
  * also the marker for turning it half round (`currentAngle`).
  */
 function currentKind(kind: unknown): unknown {
-    return kind === "thruster" ? "engine" : kind;
+    if (kind === "thruster") return "engine";
+    if (kind === "turret") return "hullGun";
+    if (kind === "beamTurret") return "hullBeam";
+    return kind;
+}
+
+/** Whether a module as written was a turret, read now as a hull weapon (`TURRET_FORMAT`). */
+function wasTurret(raw: Record<string, unknown>): boolean {
+    return raw["kind"] === "turret" || raw["kind"] === "beamTurret";
+}
+
+/**
+ * A turret read as the hull weapon it becomes: at the arc it had, all the way
+ * round unless it said. A gun keeps its calibre, which a turret took from the
+ * smaller side of its dome and a hull gun takes from its width, so `bore` makes
+ * up the difference. A beam's optic is the hull beam's rule, twice as wide.
+ */
+function fromTurret(spec: ModuleSpec): void {
+    if (spec.traverse === undefined) spec.traverse = FULL_TRAVERSE;
+    if (spec.kind !== "hullGun") return;
+    const dome = spec.length < spec.width ? spec.length : spec.width;
+    const bore = ((spec.bore ?? 1) * CALIBRE_FRACTION * dome) / (HULL_CALIBRE_FRACTION * spec.width);
+    spec.bore = round(bore * 1e4) / 1e4;
 }
 
 /**
@@ -339,7 +370,6 @@ function moduleShapeProblem(value: Record<string, unknown>, where: string): stri
         optionalNumberProblem(value["barrelCalibres"], `${where}: barrelCalibres`) ??
         optionalNumberProblem(value["bore"], `${where}: bore`) ??
         optionalNumberProblem(value["traverse"], `${where}: traverse`) ??
-        optionalNumberProblem(value["turning"], `${where}: turning`) ??
         optionalNumberProblem(value["fuse"], `${where}: fuse`) ??
         optionalNumberProblem(value["fragments"], `${where}: fragments`) ??
         optionalNumberProblem(value["burstSpeed"], `${where}: burstSpeed`) ??
@@ -392,7 +422,6 @@ function moduleReads(kind: ModuleKind): readonly string[] {
         if (key === "barrelCalibres" || key === "bore") return readsBarrelCalibres(kind);
         if (key === "barrels") return countsOutlets(kind);
         if (key === "traverse") return isWeaponMount(kind);
-        if (key === "turning") return readsTurning(kind);
         if (key === "fragments") return readsFragments(kind);
         if (key === "fuse" || key === "burstSpeed") return readsFuse(kind);
         if (key === "spread") return kind === "warhead";
@@ -673,7 +702,6 @@ function toPlacements(raws: unknown[], version: number): Placement[] {
         if (read("bore")) spec.bore = raw["bore"] as number;
         // Degrees in the file and radians in the simulation, as every other angle.
         if (read("traverse")) spec.traverse = degreesToRadians(raw["traverse"] as number);
-        if (read("turning")) spec.turning = raw["turning"] as number;
         if (read("fuse")) spec.fuse = raw["fuse"] as number;
         if (read("fragments")) spec.fragments = raw["fragments"] as number;
         if (read("burstSpeed")) spec.burstSpeed = raw["burstSpeed"] as number;
@@ -710,8 +738,11 @@ function toPlacements(raws: unknown[], version: number): Placement[] {
         const legacy = legacyBarrel(spec, raw);
         if (version === WHOLE_LENGTH_FORMAT) blockFromWhole(spec);
         if (version <= ENGINE_FACE_FORMAT) middleFromFace(spec);
-        if (version <= GEOMETRY_ARC_FORMAT) arcFromGeometry(spec);
-        const unread = unreadOf(raw, legacy ? [...reads, "nozzle"] : reads);
+        const turret = version <= TURRET_FORMAT && wasTurret(raw);
+        if (turret) fromTurret(spec);
+        else if (version <= GEOMETRY_ARC_FORMAT) arcFromGeometry(spec);
+        // A turret's turning gear has nothing to become.
+        const unread = unreadOf(raw, legacy ? [...reads, "nozzle"] : turret ? [...reads, "turning"] : reads);
         if (unread !== undefined) spec.unread = unread;
         if (read("vertices")) {
             // Re-centred on the corners' own middle and wound the way the simulation
@@ -893,7 +924,6 @@ function serialisePlacement(placement: Placement): Record<string, unknown> {
     if (placement.traverse !== undefined && isWeaponMount(placement.kind)) {
         raw["traverse"] = radiansToDegrees(placement.traverse);
     }
-    if (placement.turning !== undefined && readsTurning(placement.kind)) raw["turning"] = placement.turning;
     if (readsFuse(placement.kind)) {
         if (placement.fuse !== undefined) raw["fuse"] = placement.fuse;
         if (placement.fragments !== undefined) raw["fragments"] = placement.fragments;

@@ -200,7 +200,7 @@ const Panel = styled.aside`
 const CARRY_SLOP_PX = 4;
 
 /** Weapons a tutorial may suggest, the likeliest first. */
-const WEAPON_KINDS: readonly ShipModuleKind[] = ["turret", "hullGun", "beamTurret", "hullBeam", "railGun", "plasmaLance"];
+const WEAPON_KINDS: readonly ShipModuleKind[] = ["hullGun", "hullBeam", "railGun", "plasmaLance"];
 
 /** The modules to add, alone on the other side of the view from the ship and what is selected on it. */
 const Sidebar = styled.div`
@@ -586,7 +586,7 @@ export function ShipPage() {
             ? `${sentence(barred)}.`
             : notFighter !== null
               ? `Flies as an ordinary ship: ${notFighter}.`
-              : "A strike craft: no turrets, robot bay, claw, pad, port or slipway, and nothing thick. It flies in the weapons layer, and drops into the hull layer as well only when its doctrine commits it to ram.";
+              : "A strike craft: no robot bay, claw, pad, port or slipway, and nothing thick. It flies in the weapons layer, and drops into the hull layer as well only when its doctrine commits it to ram.";
     const panelKey = JSON.stringify(doc.selection);
 
     const exportShip = (): void => {
@@ -659,10 +659,9 @@ export function ShipPage() {
             setTour(0);
         });
     };
-    // In a skirmish, the first weapon unlocked where a turret is not.
+    // In a skirmish, the first weapon unlocked where a hull gun is not.
     const tech = inFleet?.skirmish === undefined ? null : playerTech(inFleet.skirmish);
-    const weapon: ShipModuleKind =
-        tech === null || tech.includes("turret") ? "turret" : (WEAPON_KINDS.find((kind) => tech.includes(kind)) ?? "turret");
+    const weapon: ShipModuleKind = tech === null ? "hullGun" : (WEAPON_KINDS.find((kind) => tech.includes(kind)) ?? "hullGun");
     const fleetNow = inFleet === null ? null : backToFleet(inFleet.fleet, inFleet.design, blueprint);
     const skirmishNow = inFleet?.skirmish === undefined || fleetNow === null ? null : { ...inFleet.skirmish, player: fleetNow };
     const tourSteps =

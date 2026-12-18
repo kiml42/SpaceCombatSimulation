@@ -3,6 +3,7 @@ import { capture, Snapshot } from "../sim/snapshot.js";
 import { asteroidField } from "../scenarios/asteroidField.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { BEAM_CARRIER, DINKY } from "../scenarios/blueprints.js";
+import { emptyPads } from "../scenarios/crippledLanding.js";
 import { compileBlueprint } from "../sim/index.js";
 
 /** What a ship is keeping clear of, carried to the picture for a selected ship's red ring. */
@@ -27,7 +28,8 @@ describe("what a ship is avoiding", () => {
 
     it("is only as big as the part of it a fighter can hit", () => {
         // A fighter flies over a carrier's deck, so keeps clear of what stands up from it, not of its whole hull.
-        const carrier = compileBlueprint(BEAM_CARRIER);
+        // Its own fighters left behind, so the one nearest the fighter is the carrier.
+        const carrier = compileBlueprint(emptyPads(BEAM_CARRIER));
         const dinky = compileBlueprint(DINKY);
         expect(carrier.raisedRadius).toBeLessThan(carrier.radius);
         const battle = makeBattle({ seed: 1 }, (ships, world) => {
@@ -50,13 +52,13 @@ describe("what a ship is avoiding", () => {
     });
 
     it("rings a hull's raised parts by a circle of their own, off its middle where they are", () => {
-        // A long hull with one turret at its bow: the circle is round the turret, not the hull.
+        // A long hull with one thick block at its bow: the circle is round the block, not the hull.
         const design = compileBlueprint({
-            name: "Bow turret",
+            name: "Bow block",
             modules: [
                 { kind: "core", x: 0, y: 0, length: 6, width: 6 },
                 { kind: "structure", x: 30, y: 0, length: 54, width: 6 },
-                { kind: "turret", x: 59, y: 0, length: 4, width: 4 },
+                { kind: "structure", x: 59, y: 0, length: 4, width: 4, thick: true },
             ],
         });
         expect(design.raisedRadius).toBeGreaterThan(0);

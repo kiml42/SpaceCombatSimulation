@@ -8,7 +8,7 @@ const meta = {
         open: true,
         what: "Drifter",
         warnings: [
-            { key: "reach", text: "module 2 (turret) is out of every core's reach, so it will not work", ignored: false },
+            { key: "reach", text: "module 2 (hull gun) is out of every core's reach, so it will not work", ignored: false },
             { key: "engines", text: "it has no engines, so it cannot move or turn", ignored: false },
         ],
         onIgnore: fn(),

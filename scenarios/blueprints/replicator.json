@@ -1,5 +1,5 @@
 {
-    "formatVersion": 4,
+    "formatVersion": 5,
     "name": "Replicator",
     "category": "Stock",
     "notes": "A mining ship that builds copies of itself. Two claws on the bow take hold of rock, robots strip it into the holds, and the slipway astern lays a copy of the whole ship out side first, beam leading, since the ship is far broader than it is long.",
@@ -19,7 +19,7 @@
     },
     "hangar": {
         "Dinky Raider": {
-            "formatVersion": 4,
+            "formatVersion": 5,
             "name": "Dinky Raider",
             "notes": "A Dinky that leaves its pad for an enemy ten times its reach away rather than four, and goes after it rather than staying by its carrier: a Replicator is moored to a rock and goes nowhere, so its fighters have to go to the fight. It never rams, and goes back to be mended once its gun is out: its carrier's pad is always there to mend it. With nothing better to do it stays by a Replicator, the only friend big enough for it to cover.",
             "fighter": true,
@@ -271,13 +271,14 @@
                 },
                 {
                     "id": 27,
-                    "kind": "turret",
-                    "x": -7.1,
+                    "kind": "hullGun",
+                    "x": -7.3,
                     "y": 10.983231524999999,
                     "angle": -180,
                     "length": 2.2,
                     "width": 2,
                     "barrels": 4,
+                    "bore": 0.4,
                     "traverse": 170,
                     "main": false
                 },
@@ -286,16 +287,6 @@
                     "use": "engine2",
                     "x": -6.074634452000001,
                     "y": 21.7
-                },
-                {
-                    "id": 51,
-                    "kind": "engine",
-                    "x": -8.800000000000002,
-                    "y": 10.983231524999999,
-                    "angle": 180,
-                    "length": 1.2,
-                    "width": 2,
-                    "nozzle": 0.7
                 },
                 {
                     "id": 54,

@@ -76,7 +76,7 @@ function rank(kind: ShipModuleKind): number {
     return kind === "engine" ? 1 : 2;
 }
 
-const WEAPONS: readonly ShipModuleKind[] = ["turret", "beamTurret", "hullGun", "hullBeam", "railGun", "plasmaLance", "warhead", "claw"];
+const WEAPONS: readonly ShipModuleKind[] = ["hullGun", "hullBeam", "railGun", "plasmaLance", "warhead", "claw"];
 
 const WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 

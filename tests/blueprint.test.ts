@@ -5,6 +5,7 @@ import {
     compileBlueprint,
     compileDraft,
     firingArc,
+    mountPoint,
     modulesOverlap,
     type Blueprint,
 } from "../sim/blueprint.js";
@@ -377,20 +378,6 @@ describe("mass properties", () => {
         const design = compileBlueprint({ name: "One", modules: [core(0, 0, 10, 4)] });
         expect(design.radius).toBeCloseTo(Math.sqrt(25 + 4), 12);
     });
-
-    it("reaches the radius out to a barrel that protrudes", () => {
-        const design = compileDraft({
-            name: "Gun",
-            // A mount and nothing else: not a ship — there is nothing to fly it —
-            // but the bounding radius is pure derivation, so a draft is enough.
-            modules: [{ kind: "turret", x: 0, y: 0, length: 8, width: 4 }],
-        });
-        const gun = design.modules[0]!.stats.gun!;
-        // The barrel reaches past the mount's own corners, so it, not a corner, is
-        // what the ship's bounding circle has to contain.
-        expect(gun.barrelLength).toBeGreaterThan(Math.sqrt(16 + 4));
-        expect(design.radius).toBeCloseTo(gun.barrelLength, 12);
-    });
 });
 
 describe("derived engines", () => {
@@ -418,9 +405,11 @@ describe("derived engines", () => {
 });
 
 describe("firing arcs", () => {
-    const mount: ModuleSpec = { kind: "turret", x: 0, y: 0, angle: 0, length: 4, width: 4 };
+    // A hull gun set so that it trains about the origin, which the bearings below are taken from.
+    const gun: ModuleSpec = { kind: "hullGun", x: 0, y: 0, angle: 0, length: 4, width: 4, traverse: PI };
+    const mount: ModuleSpec = { ...gun, x: -mountPoint(gun).x };
 
-    it("gives a turret with nothing around it the full circle", () => {
+    it("gives a gun with nothing around it the full circle", () => {
         const arc = firingArc([mount], 0, 8);
         expect(arc.left).toBeCloseTo(PI, 12);
         expect(arc.right).toBeCloseTo(PI, 12);

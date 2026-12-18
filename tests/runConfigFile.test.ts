@@ -38,7 +38,7 @@ const SETUP = {
             magnitude: 0.3,
             structural: 0,
             build: { move: 0, resize: 0, refit: 0, fittings: 0, tuning: 2, loadout: 0.5, fighter: 0.5, shape: 1 },
-            kinds: { ...DEFAULT_KINDS, turret: 0 },
+            kinds: { ...DEFAULT_KINDS, hullBeam: 0 },
             doctrine: { targeting: 0, approach: 2, escort: 0, avoidance: 3, gunnery: 1 },
         },
         match: {
@@ -71,7 +71,7 @@ describe("the run config file", () => {
         expect(back.config.seed).toEqual(42);
         expect(back.config.generations).toEqual(25);
         expect(back.config.budget).toEqual({ metal: 12_000, fuel: 3_000, build: Infinity });
-        expect(back.config.mutation.kinds!.turret).toEqual(0);
+        expect(back.config.mutation.kinds!.hullBeam).toEqual(0);
         expect(back.config.mutation.doctrine).toEqual({ targeting: 0, approach: 2, escort: 0, avoidance: 3, gunnery: 1 });
         expect(back.config.match.duration).toEqual(45);
         expect(back.config.match.radius).toEqual(900);
@@ -95,11 +95,11 @@ describe("the run config file", () => {
     });
 
     it("takes the defaults for everything a file leaves out", () => {
-        // "The defaults but with beam turrets shut out" should be three lines.
-        const setup = parseRunConfig({ kinds: { beamTurret: 0 } });
+        // "The defaults but with hull beams shut out" should be three lines.
+        const setup = parseRunConfig({ kinds: { hullBeam: 0 } });
         expect(setup.config.generations).toEqual(DEFAULT_RUN.generations);
         expect(setup.config.match.duration).toEqual(DEFAULT_MATCH.duration);
-        expect(setup.config.mutation.kinds!.beamTurret).toEqual(0);
+        expect(setup.config.mutation.kinds!.hullBeam).toEqual(0);
         expect(setup.config.mutation.kinds!.engine).toEqual(DEFAULT_KINDS.engine);
     });
 

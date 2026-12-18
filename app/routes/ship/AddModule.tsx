@@ -67,7 +67,7 @@ const Size = styled.span`
 export interface AddModuleProps {
     /** The assembly a new module goes into, if one is selected. */
     readonly into: string | null;
-    /** A fighter has no turrets. */
+    /** A fighter carries none of the kinds `fighterBarred` names. */
     readonly fighter: boolean;
     readonly onAdd: (kind: ShipModuleKind) => void;
     /** Pressed, perhaps to be dragged onto the drawing. */

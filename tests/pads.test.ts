@@ -135,13 +135,13 @@ describe("a fighter low on fuel", () => {
     });
 
     it("comes round to a pad from the far side of its carrier rather than through what is in the way", () => {
-        // A turret, which a fighter can hit, across the carrier from its pad, and the fighter behind it.
+        // A thick block, which a fighter can hit, across the carrier from its pad, and the fighter behind it.
         const blueprint: Blueprint = {
             name: "Shielded carrier",
             modules: [
                 { kind: "core", x: 0, y: 0, length: 6, width: 6 },
                 { kind: "pad", x: 13, y: 0, length: 20, width: 20 },
-                { kind: "beamTurret", x: -4, y: 0, angle: 0, length: 2, width: 6, main: false },
+                { kind: "structure", x: -4, y: 0, angle: 0, length: 2, width: 6, thick: true },
                 { kind: "tank", x: 0, y: -8, length: 6, width: 10 },
             ],
         };

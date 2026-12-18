@@ -71,8 +71,8 @@ describe("the ship tutorial", () => {
     });
 
     it("asks for weapons a fifth of the ship's area", () => {
-        const turret = (size: number) => ({
-            kind: "turret",
+        const gun = (size: number) => ({
+            kind: "hullGun",
             x: 1.5 + size / 2,
             y: 1.5 + size / 2,
             angle: 0,
@@ -80,15 +80,15 @@ describe("the ship tutorial", () => {
             width: size,
             barrels: 1,
         });
-        const small = goals([CORE, ...PAIRS, turret(1)]);
+        const small = goals([CORE, ...PAIRS, gun(1)]);
         expect(small.weapon).toBe(true);
         expect(small.bigGun).toBe(false);
-        expect(goals([CORE, ...PAIRS, turret(3)]).bigGun).toBe(true);
+        expect(goals([CORE, ...PAIRS, gun(3)]).bigGun).toBe(true);
     });
 });
 
 describe("the tutorial in a skirmish", () => {
-    const ARMED = [CORE, ...PAIRS, { kind: "turret", x: 3, y: 3, angle: 0, length: 3, width: 3, barrels: 1 }];
+    const ARMED = [CORE, ...PAIRS, { kind: "hullGun", x: 3, y: 3, angle: 0, length: 3, width: 3, barrels: 1 }];
 
     it("adds the budget steps only in a skirmish", () => {
         expect(goals(ARMED)).not.toHaveProperty("spend");

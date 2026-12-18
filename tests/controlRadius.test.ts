@@ -22,20 +22,20 @@ function core(x: number, y: number, size: number, computing?: number): ModuleSpe
     return { kind: "core", x, y, length: size, width: size, ...(computing === undefined ? {} : { computing }) };
 }
 
-/** A core, a spine running aft from it `length` long, and a turret on the far end. */
+/** A core, a spine running aft from it `length` long, and a gun on the far end. */
 function longShip(length: number, extra: ModuleSpec[] = []): Blueprint {
     return {
         name: "Long",
         modules: [
             core(0, 0, 2),
             { kind: "structure", x: -1 - length / 2, y: 0, length, width: 2 },
-            { kind: "turret", x: -1 - length + 1, y: 2, length: 2, width: 2 },
+            { kind: "hullGun", x: -1 - length + 1, y: 2, angle: Math.PI / 2, length: 2, width: 2, traverse: Math.PI / 2 },
             ...extra,
         ],
     };
 }
 
-const TURRET = 2;
+const GUN = 2;
 
 describe("how far a core reaches", () => {
     it("grows with its computing, but ever more slowly", () => {
@@ -62,15 +62,15 @@ describe("what a core reaches", () => {
         const near = compileBlueprint(longShip(4));
         const far = compileBlueprint(longShip(30));
         expect(blueprintProblems(longShip(30))).toEqual([]);
-        expect(near.coveredBy![TURRET]).toEqual([0]);
-        expect(far.coveredBy![TURRET]).toEqual([]);
+        expect(near.coveredBy![GUN]).toEqual([0]);
+        expect(far.coveredBy![GUN]).toEqual([]);
         // The spine needs no core to be a spine.
         expect(far.coveredBy![1]).toBeNull();
     });
 
     it("counts a second core near the far end", () => {
         const design = compileBlueprint(longShip(30, [core(-31 + 1, -2, 2)]));
-        expect(design.coveredBy![TURRET]).toEqual([3]);
+        expect(design.coveredBy![GUN]).toEqual([3]);
     });
 
     it("flies without what is out of reach", () => {

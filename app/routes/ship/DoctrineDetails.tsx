@@ -24,6 +24,7 @@ import { designStats, moduleReadout, type Envelopes } from "~/editor/stats";
 import {
     DEFAULT_DOCTRINE,
     defaultTargeting,
+    askedTraverse,
     inReachDesign,
     isWeaponMount,
     resolveTargeting,
@@ -284,7 +285,8 @@ export function DoctrineDetails({
         return (
             <Doctrine id="mountDoctrine">
                 <header>
-                    What it shoots at — <span id="mountDoctrineSummary">{mountSummary(spec.kind, spec.targeting)}</span>
+                    What it shoots at —{" "}
+                    <span id="mountDoctrineSummary">{mountSummary(spec.kind, spec.targeting, askedTraverse(spec))}</span>
                 </header>
                 <div id="mountDoctrineFields">
                     <DoctrineBoxes
@@ -293,19 +295,19 @@ export function DoctrineDetails({
                         onOpen={onOpen}
                         sections={spec.kind === "warhead" ? WARHEAD_SECTIONS : MOUNT_SECTIONS}
                         values={{
-                            targeting: resolveTargeting(spec.targeting, defaultTargeting(spec.kind)),
+                            targeting: resolveTargeting(spec.targeting, defaultTargeting(spec.kind, askedTraverse(spec))),
                             approach: (doc.blueprint.doctrine ?? DEFAULT_DOCTRINE).approach,
                         }}
                         context={context(fireRange)}
                         held={(row) => held[row.field]}
-                        fallback={(row) => mountDefault(spec.kind, row.field)}
+                        fallback={(row) => mountDefault(spec.kind, row.field, askedTraverse(spec))}
                         onStart={editing.endGesture}
                         onType={(row, typed) => {
                             let value = typedValue(typed);
                             const path = doc.selection;
                             if (value === undefined || path === null) return;
                             // What the archetype already does is not a statement, so the file stops carrying one.
-                            if (value === mountDefault(spec.kind, row.field)) value = null;
+                            if (value === mountDefault(spec.kind, row.field, askedTraverse(spec))) value = null;
                             editing.change(
                                 updatePlacement(doc.blueprint, path, (placement) => {
                                     const next = { ...placement } as ModuleSpec;

@@ -241,7 +241,7 @@ describe("the flag itself", () => {
         // left out of the file so a saved gun does not claim to be a weapon
         // engine. A file that carries one anyway is a mistake, read as nothing and
         // said so.
-        const gun: ModuleSpec = { kind: "turret", x: 0, y: 0, length: 4, width: 3, weapon: true };
+        const gun: ModuleSpec = { kind: "hullGun", x: 0, y: 0, length: 4, width: 3, weapon: true };
         expect(moduleProblem(gun)).toBeNull();
         expect(moduleProblem({ kind: "engine", angle: Math.PI, x: -1, y: 0, length: 2, width: 2, weapon: true })).toBeNull();
 
@@ -250,7 +250,7 @@ describe("the flag itself", () => {
         const claiming = {
             formatVersion: 1,
             name: "Claiming",
-            modules: [{ kind: "turret", x: 0, y: 0, length: 4, width: 3, weapon: true }],
+            modules: [{ kind: "structure", x: 0, y: 0, length: 4, width: 3, weapon: true }],
         };
         expect(blueprintFileProblem(claiming)).toBeNull();
         const read = parseBlueprint(claiming);

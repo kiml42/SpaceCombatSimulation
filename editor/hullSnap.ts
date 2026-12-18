@@ -34,8 +34,6 @@ export const HULL_SNAP_PIXELS = 48;
 
 const FACES_OUT: ReadonlySet<ModuleKind> = new Set<ModuleKind>([
     "engine",
-    "turret",
-    "beamTurret",
     "hullGun",
     "railGun",
     "hullBeam",

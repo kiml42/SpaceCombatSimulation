@@ -75,7 +75,7 @@ describe("a tank", () => {
         expect(moduleStats(small).interior).toBeLessThan(CORE_COMPUTING_VOLUME);
         expect(moduleStats(small).fuel).toBe(0);
         expect(moduleStats(small).hitPoints).toBeGreaterThan(0);
-        for (const kind of ["structure", "engine", "turret", "hullGun"] as const) {
+        for (const kind of ["structure", "engine", "hullGun", "hullBeam"] as const) {
             expect(moduleStats({ kind, x: 0, y: 0, angle: 0, length: 6, width: 4 }).fuel).toBe(0);
         }
     });

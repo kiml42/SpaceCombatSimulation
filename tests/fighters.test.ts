@@ -53,25 +53,19 @@ const HULK: Blueprint = {
 };
 
 describe("a fighter flag", () => {
-    it("flies a ship with no turret and nothing thick as a fighter", () => {
+    it("flies a ship with nothing thick as a fighter", () => {
         expect(compileBlueprint(fighter()).fighter).toBe(true);
         expect(compileBlueprint(UNFLAGGED).fighter).toBe(false);
     });
 
-    it("is ignored on a ship that carries a turret or anything thick", () => {
-        const turret: Blueprint = {
-            ...HULK,
-            fighter: true,
-            modules: [...HULK.modules, { kind: "turret", x: -3.5, y: 0, length: 3, width: 3 }],
-        };
-        expect(compileBlueprint(turret).fighter).toBe(false);
-        expect(fighterProblem(compileBlueprint(turret).modules.map((m) => m.spec))).toBe("a fighter cannot carry a turret");
+    it("is ignored on a ship that carries anything thick", () => {
         const thick: Blueprint = {
             ...HULK,
             fighter: true,
             modules: [HULK.modules[0]!, { kind: "structure", x: 6, y: 0, length: 8, width: 8, thick: true }],
         };
         expect(compileBlueprint(thick).fighter).toBe(false);
+        expect(fighterProblem(compileBlueprint(thick).modules.map((m) => m.spec))).toBe("a fighter cannot have anything thick");
     });
 
     it("is ignored on a ship that carries a mothership's module", () => {
@@ -262,7 +256,7 @@ describe("a fighter in battle", () => {
         return hits.count > 0;
     }
 
-    it("is hit by turret fire, and hull fire only once committed", () => {
+    it("is hit by fire in the weapons layer, and hull fire only once committed", () => {
         expect(struck(false, WEAPONS_LAYER)).toBe(true);
         expect(struck(false, HULL_LAYER)).toBe(false);
         expect(struck(false, BOTH_LAYERS)).toBe(true);

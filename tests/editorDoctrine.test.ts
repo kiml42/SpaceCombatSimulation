@@ -159,10 +159,10 @@ describe("what the panel shows of a ship’s doctrine", () => {
 describe("what a box shows when it is empty", () => {
     it("is the archetype, which differs by archetype", () => {
         expect(mountDefault("hullGun", "focusWeight")).toBe(defaultTargeting("hullGun").focusWeight);
-        // The point of the table: a hull gun is aimed by its ship and a beam
-        // turret is not, so the two do not start from the same place.
-        expect(mountDefault("hullGun", "focusWeight")).toBeGreaterThan(mountDefault("beamTurret", "focusWeight"));
-        expect(mountDefault("beamTurret", "preferredMass")).toBeLessThan(mountDefault("turret", "preferredMass"));
+        // The point of the table: a gun is careful with a round and a beam
+        // burns freely, so the two do not start from the same place.
+        expect(mountDefault("hullGun", "focusWeight")).toBeGreaterThan(mountDefault("hullBeam", "focusWeight"));
+        expect(mountDefault("hullBeam", "preferredMass")).toBeLessThan(mountDefault("hullGun", "preferredMass"));
     });
 });
 
@@ -197,7 +197,7 @@ describe("stating a number and taking it back", () => {
 describe("the line the section shows while it is shut", () => {
     it("says the archetype when nothing has been touched", () => {
         expect(mountSummary("hullGun", undefined)).toBe("hull gun default");
-        expect(mountSummary("beamTurret", undefined)).toBe("beam turret default");
+        expect(mountSummary("hullBeam", undefined)).toBe("hull beam default");
         expect(shipSummary(undefined)).toBe("default");
         expect(kindName("hullBeam")).toBe("hull beam");
     });
@@ -206,11 +206,11 @@ describe("the line the section shows while it is shut", () => {
         // A box typed back to what the archetype already does is not a change,
         // however it got there — otherwise the summary would claim an edit that
         // the simulation cannot see.
-        const same = { focusWeight: defaultTargeting("turret").focusWeight };
-        expect(mountChanges("turret", same)).toBe(0);
-        expect(mountSummary("turret", same)).toBe("turret default");
-        expect(mountSummary("turret", { focusWeight: 0 })).toBe("turret, 1 change");
-        expect(mountSummary("turret", { focusWeight: 0, preferredMass: 9 })).toBe("turret, 2 changes");
+        const same = { focusWeight: defaultTargeting("hullGun").focusWeight };
+        expect(mountChanges("hullGun", same)).toBe(0);
+        expect(mountSummary("hullGun", same)).toBe("hull gun default");
+        expect(mountSummary("hullGun", { focusWeight: 0 })).toBe("hull gun, 1 change");
+        expect(mountSummary("hullGun", { focusWeight: 0, preferredMass: 9 })).toBe("hull gun, 2 changes");
     });
 
     it("ignores a ship field no ship reads", () => {

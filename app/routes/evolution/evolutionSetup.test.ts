@@ -27,7 +27,7 @@ test("the default form is the default run", () => {
 
 test("is kept and read back in the shape the old page kept it", () => {
     const form: SetupForm = {
-        ...withTexts(defaultForm(["ship:Dinky", "fleet:Line of Battle"], ["ship:Corvette"]), { seed: "42", kindTurret: "0" }),
+        ...withTexts(defaultForm(["ship:Dinky", "fleet:Line of Battle"], ["ship:Corvette"]), { seed: "42", kindHullGun: "0" }),
         rivalOwn: true,
         rival: { ...rivalTexts(defaultForm()), population: "6" },
         rivalEvolves: false,
@@ -64,7 +64,7 @@ test("puts a settings file back as the form that wrote it", () => {
     const form = withTexts(defaultForm(["ship:Dinky"]), {
         configName: "tuning",
         seed: "4242",
-        kindTurret: "0",
+        kindHullGun: "0",
         buildShape: "0",
         doctrineApproach: "0",
         metalBudget: "12",

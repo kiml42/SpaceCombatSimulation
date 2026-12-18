@@ -10,6 +10,8 @@ import {
     contactShare,
     compileDraft,
     expandBlueprint,
+    hullMountGeometry,
+    isHullMount,
     isWeaponMount,
     moduleProblem,
     moduleStats,
@@ -295,7 +297,7 @@ describe("mutation", () => {
     // reason: a default five seconds is what one assertion costs, not what
     // breeding a population does.
     it("lengthens and shortens a gun's barrel, in whole calibres", { timeout: 30_000 }, () => {
-        // The Catamaran's turrets and the Corvette's hull gun both read it.
+        // The Catamaran's guns and the Corvette's both read it.
         for (const parent of [CATAMARAN, CORVETTE]) {
             const rng = new Rng(57);
             let held = parent;
@@ -351,8 +353,6 @@ describe("mutation", () => {
                     engine: 0,
                     structure: 0,
                     tank: 0,
-                    turret: 0,
-                    beamTurret: 0,
                     hullGun: 3,
                     railGun: 0,
                     hullBeam: 1,
@@ -393,8 +393,6 @@ describe("mutation", () => {
             engine: 1,
             structure: 0,
             tank: 0,
-            turret: 0,
-            beamTurret: 0,
             hullGun: 0,
             railGun: 0,
             hullBeam: 0,
@@ -479,7 +477,7 @@ describe("mutation", () => {
 
     it("wakes a dormant field when the module is refitted back", () => {
         // The whole of what dormancy buys, stated on one module rather than in
-        // aggregate: a bell nobody would have picked, a spell as a turret, and
+        // aggregate: a bell nobody would have picked, a spell as a girder, and
         // the same bell on the way back.
         const tuned: ModuleSpec = {
             kind: "engine",
@@ -493,12 +491,12 @@ describe("mutation", () => {
         const site = { spec: { ...tuned }, where: "module 1" };
         // Refitted by hand, since what is being tested is what a refit leaves
         // behind rather than which kind the draw lands on.
-        site.spec.kind = "turret";
+        site.spec.kind = "structure";
         expect(moduleProblem(site.spec)).toBeNull();
         expect(site.spec.nozzle).toBe(0.37);
-        // Nothing reads it meanwhile: the turret's figures are a turret's.
+        // Nothing reads it meanwhile: the girder's figures are a girder's.
         expect(moduleStats(site.spec).thrust).toBe(0);
-        // And a file never carries it, so a ship saved as a turret is a turret.
+        // And a file never carries it, so a ship saved as a girder is a girder.
         expect(
             (serialiseBlueprint({ name: "Saved", modules: [site.spec] })["modules"] as Record<string, unknown>[])[0]!["nozzle"],
         ).toBeUndefined();
@@ -527,8 +525,6 @@ describe("mutation", () => {
                     engine: 1,
                     structure: 0,
                     tank: 0,
-                    turret: 0,
-                    beamTurret: 0,
                     hullGun: 0,
                     railGun: 0,
                     hullBeam: 0,
@@ -611,13 +607,13 @@ describe("mutation", () => {
     });
 
     it("moves a face nothing is welded to, and squares a sliver up far more often than not", () => {
-        // A turret a quarter as deep as it is wide, against the core's bow.
+        // A tank a quarter as deep as it is wide, against the core's bow.
         const sliver = parseBlueprint({
             formatVersion: 1,
             name: "Sliver",
             modules: [
                 { kind: "core", x: 0, y: 0, length: 4, width: 2 },
-                { kind: "turret", x: 2.25, y: 0, length: 0.5, width: 2 },
+                { kind: "tank", x: 2.25, y: 0, length: 0.5, width: 2 },
             ],
         });
         const rng = new Rng(11);
@@ -629,7 +625,7 @@ describe("mutation", () => {
             // A core changed first changes what the face meets.
             const asWritten = !child.edits.some((edit) => edit.startsWith("layout[0]"));
             for (const edit of child.edits) {
-                const m = /layout\[1\] turret: length ([\d.]+) → ([\d.]+)(.*)/.exec(edit);
+                const m = /layout\[1\] tank: length ([\d.]+) → ([\d.]+)(.*)/.exec(edit);
                 if (m === null) continue;
                 // The free face moved, so the core it is welded to is never pushed.
                 if (asWritten) expect(m[3]).toBe("");
@@ -743,8 +739,6 @@ describe("mutation", () => {
                     engine: 0,
                     structure: 0,
                     tank: 0,
-                    turret: 0,
-                    beamTurret: 0,
                     hullGun: 0,
                     railGun: 0,
                     hullBeam: 0,
@@ -831,9 +825,22 @@ describe("doctrine step scales", () => {
 });
 
 describe("build weights", () => {
-    /** Every module's kind, place and size, which is what a ship looks like. */
+    /**
+     * Every module's kind, place and size, which is what a ship looks like: a
+     * hull mount's by its block, since its arc, which tuning moves, sets how far
+     * its barrels stand out.
+     */
     const looks = (blueprint: Blueprint): string =>
-        JSON.stringify(expandBlueprint(blueprint).map((m) => [m.kind, m.x, m.y, m.length, m.width, m.angle ?? 0, m.barrels ?? 1]));
+        JSON.stringify(
+            expandBlueprint(blueprint).map((m) => {
+                const out = isHullMount(m.kind) ? hullMountGeometry(m).reach : 0;
+                const angle = m.angle ?? 0;
+                const block = [m.x - (Math.cos(angle) * out) / 2, m.y - (Math.sin(angle) * out) / 2, m.length - out].map((v) =>
+                    v.toFixed(6),
+                );
+                return [m.kind, ...block, m.width, angle, m.barrels ?? 1];
+            }),
+        );
 
     it("keeps how a ship is built when only tuning and doctrine may change", () => {
         const rng = new Rng(5);

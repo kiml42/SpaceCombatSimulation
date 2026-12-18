@@ -1,5 +1,5 @@
 {
-  "formatVersion": 4,
+  "formatVersion": 5,
   "name": "Laser Frigate",
   "category": "Stock",
   "doctrine": {
@@ -123,23 +123,24 @@
         },
         {
           "id": 20,
-          "use": "turret",
+          "use": "beamMount",
           "x": -25.5,
           "y": 1.25
         }
       ]
     },
-    "turret": {
+    "beamMount": {
       "modules": [
         {
           "id": 21,
-          "kind": "beamTurret",
+          "kind": "hullBeam",
           "x": 0,
           "y": 0.25,
           "angle": 90,
           "length": 3,
           "width": 3,
           "barrels": 1,
+          "traverse": 180,
           "targeting": {
             "focusWeight": 0,
             "sightWeight": 100,
@@ -237,7 +238,7 @@
       "y": 7,
       "length": 3,
       "width": 3,
-      "notes": "One of two outboard of the struts, flying the beam turrets and the forward engines."
+      "notes": "One of two outboard of the struts, carrying the side beams and the forward engines."
     },
     {
       "id": 23,

@@ -1,5 +1,5 @@
 {
-  "formatVersion": 4,
+  "formatVersion": 5,
   "name": "Lance Gunship",
   "category": "Stock",
   "notes": "The Gunship with its bow gun a heavy plasma lance, kept charged and ready, so it can strike a small ship the moment one crosses its bow: it leaks fuel and power for it, and reaches 840 m, on its generator aft and the batteries in its outriggers. It closes in rather than fighting from far out.",
@@ -32,7 +32,7 @@
         },
         {
           "id": 14,
-          "kind": "turret",
+          "kind": "hullGun",
           "x": 0,
           "y": 5,
           "angle": 90,
@@ -40,6 +40,7 @@
           "width": 5,
           "barrels": 4,
           "barrelCalibres": 90,
+          "bore": 0.4,
           "traverse": 110.00000000000001,
           "fuse": 0.2,
           "fragments": 10,

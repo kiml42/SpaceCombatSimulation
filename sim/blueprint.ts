@@ -20,6 +20,7 @@ import {
     inWeaponsLayer,
     inheritsDepth,
     isThick,
+    askedTraverse,
     mountTraverse,
     warheadBurst,
     warheadReach,
@@ -536,7 +537,7 @@ export interface DesignModule {
      * it pushes.
      */
     readonly angle: number;
-    /** In the weapons layer (`inWeaponsLayer`): hit by turrets, and in their way. */
+    /** In the weapons layer (`inWeaponsLayer`): hit by what fires there, and in its way. */
     readonly weaponsLayer: boolean;
     /** The module this one is of the design it was compiled in; absent when that is this design. */
     readonly origin?: Compiled;
@@ -1439,7 +1440,6 @@ function place(
         if (placement.barrelCalibres !== undefined) spec.barrelCalibres = placement.barrelCalibres;
         if (placement.bore !== undefined) spec.bore = placement.bore;
         if (placement.traverse !== undefined) spec.traverse = placement.traverse;
-        if (placement.turning !== undefined) spec.turning = placement.turning;
         if (placement.fuse !== undefined) spec.fuse = placement.fuse;
         if (placement.fragments !== undefined) spec.fragments = placement.fragments;
         if (placement.burstSpeed !== undefined) spec.burstSpeed = placement.burstSpeed;
@@ -2890,15 +2890,11 @@ function touchingDepth(specs: readonly ModuleSpec[], i: number, welds?: readonly
 }
 
 /**
- * Why a fighter cannot carry a module of this kind, or null. A turret stands
- * up out of the deck a strike craft skims (DESIGN.md §3); the rest are a
- * mothership's work, which a fighter leaves to the pad it comes home to.
+ * Why a fighter cannot carry a module of this kind, or null: a mothership's
+ * work, which a fighter leaves to the pad it comes home to.
  */
 export function fighterBarred(kind: ModuleKind): string | null {
     switch (kind) {
-        case "turret":
-        case "beamTurret":
-            return "a fighter cannot carry a turret";
         case "robotBay":
             return "a fighter cannot carry a robot bay: fighters are mended on larger ships' pads";
         case "claw":
@@ -3249,11 +3245,6 @@ function designFrom(
     comX /= mass;
     comY /= mass;
 
-    // Which modules stand up into the weapons layer, by index: read from the
-    // depth each was measured at rather than from its spec, so a plate that
-    // borrowed its height from the module it covers is in the way of a turret.
-    const raised = (_spec: ModuleSpec, i: number): boolean => inWeaponsLayer(specs[i]!, stats[i]!.thickness);
-
     const modules: DesignModule[] = [];
     const engines: EngineSpec[] = [];
     const turrets: DesignTurret[] = [];
@@ -3330,7 +3321,7 @@ function designFrom(
                 // Filled once the hull's radius is final, as a mount's reach is.
                 reach: 0,
                 targetRadius: 0,
-                targeting: resolveTargeting(spec.targeting, defaultTargeting(spec.kind)),
+                targeting: resolveTargeting(spec.targeting, defaultTargeting(spec.kind, askedTraverse(spec))),
                 main: spec.main !== false,
             });
         } else if (spec.kind === "engine") {
@@ -3362,7 +3353,7 @@ function designFrom(
             const arc = firingArc(specs, i, mount.muzzle);
             const mask = triggerMask(specs, i, everyModule, shotSpread(gun));
             const limit = mountTraverse(spec);
-            const accel = mountAccel(spec, s);
+            const accel = mountAccel(s);
 
             turrets.push({
                 module: i,
@@ -3385,49 +3376,8 @@ function designFrom(
                 // growing: a mount's reach is measured against a target the size the
                 // *ship* expects, and the ship is not finished being measured yet.
                 reach: 0,
-                targeting: resolveTargeting(spec.targeting, defaultTargeting(spec.kind)),
+                targeting: resolveTargeting(spec.targeting, defaultTargeting(spec.kind, askedTraverse(spec))),
                 hullLayer: true,
-                main: spec.main !== false,
-            });
-        } else if ((spec.kind === "turret" || spec.kind === "beamTurret") && s.gun !== null) {
-            const gun = s.gun;
-            // The breech sits at the middle of the mount and the barrel reaches out
-            // from there, so the muzzle traces a circle of that radius as the gun
-            // trains — which is what the shot leaves from, and what the hull's
-            // bounding circle has to contain.
-            radius = max(radius, sqrt(x * x + y * y) + gun.barrelLength);
-
-            // Above the deck, so only what stands up into the weapons layer is in
-            // its way: within a barrel's length for where it may train, and at any
-            // range for where it may fire. A beam's housing is a stub, so a beam
-            // trains nearly freely and its mask does the work.
-            const arc = firingArc(specs, i, gun.barrelLength, raised, barrelHalfWidth(gun));
-            const mask = triggerMask(specs, i, raised, shotSpread(gun));
-
-            const accel = mountAccel(spec, s);
-
-            turrets.push({
-                module: i,
-                mount: {
-                    x,
-                    y,
-                    restBearing: angle,
-                    leftArc: min(arc.left, mountTraverse(spec)),
-                    rightArc: min(arc.right, mountTraverse(spec)),
-                    maxRate: TRAVERSE_TOP_RATE,
-                    maxAccel: accel,
-                    inertia: s.swingInertia,
-                    muzzleSpeed: gun.muzzleSpeed,
-                    muzzleOffset: gun.barrelLength,
-                    mask,
-                },
-                gun,
-                // Filled once the hull's radius is final, which this loop is still
-                // growing: a mount's reach is measured against a target the size the
-                // *ship* expects, and the ship is not finished being measured yet.
-                reach: 0,
-                targeting: resolveTargeting(spec.targeting, defaultTargeting(spec.kind)),
-                hullLayer: false,
                 main: spec.main !== false,
             });
         }

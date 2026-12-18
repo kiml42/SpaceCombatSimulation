@@ -15,8 +15,8 @@ import { LASER_FRIGATE, TORCH } from "./blueprints.js";
  * rule saying so.
  *
  * The frigate is built to fight ships, not strike craft: a big beam on its spine
- * and a few light turrets. Eight torches, all round it, so it has more than one
- * to deal with and no side its turrets can face them all from: bunched across
+ * and a few light beams on its sides. Eight torches, all round it, so it has more than one
+ * to deal with and no side its beams can face them all from: bunched across
  * its bow, its guns are on each torch before it arrives and none comes back.
  */
 export function torchRun(seed = 20260905): Battle & { readonly torches: readonly number[]; readonly target: number } {

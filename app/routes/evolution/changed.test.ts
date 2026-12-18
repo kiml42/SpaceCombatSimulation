@@ -12,23 +12,23 @@ describe("changedSentence", () => {
     it("says which way a doctrine number went, by the doctrine panel's label", () => {
         expect(changedSentence(["doctrine.targeting.preferredMass 2.967 → 3.014"])).toBe("size wanted raised");
         expect(changedSentence(["doctrine.approach.standoff 0.8 → 0.7"])).toBe("range cap lowered");
-        expect(changedSentence(["layout[1] turret: engineWeight 0 → 5"])).toBe("a turret's aim: engines raised");
+        expect(changedSentence(["layout[1] hullGun: engineWeight 0 → 5"])).toBe("a hull gun's aim: engines raised");
     });
 
     it("strips a number's values and units to its name", () => {
-        expect(changedSentence(["layout[1] turret: 30% turning gear → 40%"])).toBe("a turret's turning gear raised");
+        expect(changedSentence(["layout[1] hullGun: barrels 2 → 3"])).toBe("a hull gun's barrels raised");
         expect(changedSentence(["layout[1] hullGun: barrel 20 → 18 calibres"])).toBe("a hull gun's barrel length lowered");
         expect(changedSentence(["layout[0] core: fuel share default → 0.3"])).toBe("a core's fuel share set");
     });
 
     it("reads structural changes", () => {
-        expect(changedSentence(["layout[1]: turret refitted as hullGun"])).toBe("a turret refitted as a hull gun");
+        expect(changedSentence(["layout[1]: hullGun refitted as hullBeam"])).toBe("a hull gun refitted as a hull beam");
         expect(changedSentence(["layout[5] tank: removed"])).toBe("a tank removed");
         expect(changedSentence(["layout[5] tank: a battery added to its fore face"])).toBe("a battery added");
         expect(changedSentence(["layout[5] tank: copied onto the aft face of an engine"])).toBe("a tank copied onto an engine");
         expect(changedSentence(["layout[2] Side: a reflected instance placed"])).toBe("a reflected copy of Side placed");
         expect(changedSentence(["whole ship scaled by 1.05"])).toBe("made bigger");
-        expect(changedSentence(["layout[1] turret: now main"])).toBe("a turret now main");
+        expect(changedSentence(["layout[1] hullGun: now main"])).toBe("a hull gun now main");
         expect(changedSentence(["layout[4] warhead: made thick"])).toBe("a warhead made thick");
         expect(changedSentence(["layout[0] core: landing gear taken off"])).toBe("a core's landing gear taken off");
         expect(changedSentence(["Corvette scaled by 0.981"])).toBe("Corvette made smaller");
@@ -52,7 +52,7 @@ describe("changedSentence", () => {
                 "doctrine.targeting.proximityWeight 10 → 12",
                 "doctrine.targeting.preferredMass 1 → 0.9",
                 "doctrine.approach.standoff 0.8 → 0.7",
-                "layout[1] turret: engineWeight 0 → 5",
+                "layout[1] hullGun: engineWeight 0 → 5",
                 "layout[2] engine: nozzle 1.1 → 1.3",
                 "layout[3] engine: slid 1 m along itself",
             ]),
@@ -62,6 +62,6 @@ describe("changedSentence", () => {
 
     it("keeps an edit it cannot read as it was written", () => {
         expect(changedSentence(["something new happened"])).toBe("something new happened");
-        expect(changedSentence(["layout[1] turret: rewired somehow"])).toBe("a turret: rewired somehow");
+        expect(changedSentence(["layout[1] hullGun: rewired somehow"])).toBe("a hull gun: rewired somehow");
     });
 });

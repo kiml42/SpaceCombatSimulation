@@ -373,8 +373,6 @@ export function drainPriorityOf(spec: ModuleSpec): number {
 const DEFAULT_PRIORITY: Readonly<Record<ShipModuleKind, number>> = {
     core: 3,
     engine: 3,
-    turret: 3,
-    beamTurret: 3,
     hullGun: 3,
     railGun: 3,
     hullBeam: 3,
@@ -441,11 +439,6 @@ export function readsBayLayout(kind: ModuleKind): boolean {
 /** Whether `robotsPerBerth` means anything on this kind. */
 export function readsRobotsPerBerth(kind: ModuleKind): boolean {
     return kind === "robotBay";
-}
-
-/** Whether `turning` means anything on this kind: a turret, whose ring and drive are its own. */
-export function readsTurning(kind: ModuleKind): boolean {
-    return kind === "turret" || kind === "beamTurret";
 }
 
 /** Whether `computing` means anything on this kind. */
@@ -593,13 +586,6 @@ export const BARREL_OUTER_CALIBRES = 2;
 export const DEFAULT_FUSE = 0.02;
 
 /**
- * The widest bore a turret carries, metres: a tube no wider outside than the
- * deck is deep, so a barrel is always a cylinder the hull can hold. A beam's
- * housing is held to the same, being drawn as wide.
- */
-export const MAX_TURRET_CALIBRE = DECK_HEIGHT / BARREL_OUTER_CALIBRES;
-
-/**
  * The most of its room a hull mount's barrel or lens may fill: of the face,
  * for one; of the gap between neighbours, for several.
  *
@@ -640,35 +626,6 @@ export const HULL_CALIBRE_FRACTION = 0.1;
  * beam, and what stops a turret having it is having to spin it.
  */
 export const HULL_APERTURE_FRACTION = 0.1;
-
-/**
- * Mass of a weapon's training gear, as a fraction of what it has to move.
- *
- * Every weapon that trains carries the ring, the drive and the bearings that
- * train it, and until this it carried none of them: a mount's mass was its
- * barrels and the machinery that loads them, as though it were pointed by
- * hand. A tenth, which is the right order for a roller path and a drive under
- * a turret and is the constant to move if mounts come out too heavy.
- *
- * **What it is a fraction of is what actually swings.** A turret turns bodily,
- * so its gear is sized by the whole mount; a hull weapon swings its barrels
- * in a bed that does not move, so its gear is sized by the barrels alone.
- * That is most of why a hull mount is the cheaper way to carry a big bore,
- * and it is what makes a *fixed* one free.
- */
-export const TRAVERSE_GEAR_FRACTION = 0.1;
-
-/** The most of a turret `turning` may give to its traverse gear. */
-export const MAX_TURNING = 0.5;
-
-/**
- * What a turret's loading gear, or a beam's bank, is left with for its
- * `turning`, as a share of what it has at `TRAVERSE_GEAR_FRACTION`.
- */
-export function loadingShare(spec: ModuleSpec): number {
-    const turning = readsTurning(spec.kind) ? (spec.turning ?? TRAVERSE_GEAR_FRACTION) : TRAVERSE_GEAR_FRACTION;
-    return (1 - turning) / (1 - TRAVERSE_GEAR_FRACTION);
-}
 
 /**
  * The traverse a full ring buys, radians either way: all the way round.
@@ -1502,14 +1459,6 @@ export const CONTROL_EXPONENT = 0.3;
 export const TRAVERSE_TORQUE_PER_KG = 2;
 
 /**
- * Traverse torque per kilogram of a turret's traverse gear, N·m/kg. Its own
- * gear is what a turret's drive is, so `turning` is what buys its torque.
- * Set so that a turret at `TRAVERSE_GEAR_FRACTION` has `TRAVERSE_TORQUE_PER_KG`
- * of its whole mass, as before the knob.
- */
-export const TRAVERSE_TORQUE_PER_GEAR_KG = TRAVERSE_TORQUE_PER_KG * (1 + 1 / TRAVERSE_GEAR_FRACTION);
-
-/**
  * Traverse drive power per kilogram of turret, W/kg. With the torque above it
  * sets the drive's top rate, `power / torque`, which is the same for every
  * mount: both grow with the mass the drive is sized for, so a big mount is
@@ -1530,8 +1479,6 @@ export type ModuleKind =
     | "tank"
     | "core"
     | "engine"
-    | "turret"
-    | "beamTurret"
     | "hullGun"
     | "railGun"
     | "hullBeam"
@@ -1591,8 +1538,6 @@ export const MODULE_KINDS: readonly ShipModuleKind[] = [
     "tank",
     "core",
     "engine",
-    "turret",
-    "beamTurret",
     "hullGun",
     "railGun",
     "hullBeam",
@@ -1751,15 +1696,6 @@ export interface ModuleSpec {
      */
     traverse?: number;
     /**
-     * A turret's traverse gear, as a share of the rest of the mount
-     * (`TRAVERSE_GEAR_FRACTION` unless set). More gear is more torque, so a
-     * quicker swing, and it weighs what it is; it also takes room from the
-     * loading gear, or a beam's bank, so a gun reloads slower and a beam holds
-     * on for less. Turrets only.
-     */
-    turning?: number;
-
-    /**
      * How long before it would reach its aim point a gun's round bursts,
      * seconds. `DEFAULT_FUSE` when absent. Zero bursts at the aim point, which
      * still counts on a miss or on what is behind the target. A shell only
@@ -1833,11 +1769,11 @@ export interface ModuleSpec {
      * always be marked.
      *
      * What is thick stands up through the weapons layer as well as the hull
-     * (`inWeaponsLayer`). Thick structure is cover: it stops turret fire at whatever
+     * (`inWeaponsLayer`). Thick structure is cover: it stops weapons-layer fire at whatever
      * is behind it. A thick hull weapon or engine gets a wider barrel or
      * nozzle, and machinery that keeps growing with the square of the width. It
-     * pays in wall, in turrets being able to reach it, and in the arcs of every
-     * turret it stands in front of.
+     * pays in wall, in fighters' guns being able to reach it, and in the arcs
+     * of every thick weapon it stands in front of.
      *
      * **Most modules take their depth from what they are welded to**
      * (`inheritsDepth`), up to a deck, and a thick one without that limit, which is
@@ -2285,9 +2221,6 @@ export function moduleProblem(spec: ModuleSpec): string | null {
         // Dormant on a kind that does not train, as a bell is on a gun mount: only
         // the range applies there. See `isWeaponMount`.
         return `${spec.kind}: traverse must be at least 0, got ${spec.traverse}`;
-    }
-    if (spec.turning !== undefined && !(spec.turning > 0 && spec.turning <= MAX_TURNING)) {
-        return `${spec.kind}: turning must be above 0 and at most ${MAX_TURNING}, got ${spec.turning}`;
     }
     if (spec.fuse !== undefined && !(spec.fuse >= 0)) {
         return `${spec.kind}: fuse must be at least 0, got ${spec.fuse}`;
@@ -3167,12 +3100,12 @@ export function isHullGun(kind: ModuleKind): boolean {
 
 /** Whether `fuse` means anything on this kind: a gun that fires rounds. */
 export function readsFuse(kind: ModuleKind): boolean {
-    return kind === "turret" || kind === "hullGun";
+    return kind === "hullGun";
 }
 
 /** Whether this kind trains a weapon, and so carries gear to train it with. */
 export function isWeaponMount(kind: ModuleKind): boolean {
-    return kind === "turret" || kind === "beamTurret" || isHullMount(kind);
+    return isHullMount(kind);
 }
 
 /**
@@ -3193,8 +3126,12 @@ export function mountTraverse(spec: ModuleSpec): number {
     return asked;
 }
 
-/** The arc a mount is set to, up to all the way round, before its own block has its say. */
-function askedTraverse(spec: ModuleSpec): number {
+/**
+ * The arc a mount is set to, up to all the way round, before its own block has
+ * its say: what its archetype's targeting goes by (`defaultTargeting`), since a
+ * platform's block holds even one set all the way round short of it.
+ */
+export function askedTraverse(spec: ModuleSpec): number {
     if (spec.kind === "railGun" || spec.kind === "plasmaLance") return 0;
     const asked = spec.traverse;
     // A hull mount is built for the arc it is set to, and set to none unless it says.
@@ -3256,7 +3193,7 @@ export function readsNozzle(kind: ModuleKind): boolean {
 
 /** Whether `barrelCalibres` means anything on this kind: a gun with a barrel. */
 export function readsBarrelCalibres(kind: ModuleKind): boolean {
-    return kind === "turret" || isHullGun(kind);
+    return isHullGun(kind);
 }
 
 /** How many times its archetype's bore a gun has: what it says, or 1. */
@@ -3302,7 +3239,7 @@ export function braceMass(gun: GunStats): number {
  * A lance has one jet, so it ignores the field, but keeps it for a refit.
  */
 export function countsOutlets(kind: ModuleKind): boolean {
-    return kind === "turret" || kind === "beamTurret" || kind === "engine" || (isHullMount(kind) && kind !== "plasmaLance");
+    return kind === "engine" || (isHullMount(kind) && kind !== "plasmaLance");
 }
 
 /** Whether `weapon` means anything on this kind. Only an engine has a plume to point. */
@@ -3316,26 +3253,24 @@ export function readsMain(kind: ModuleKind): boolean {
 }
 
 /**
- * Whether `thick` means anything on this kind: everything but a turret, which
- * is held to a deck, a pad, which is a deck a fighter above it lands on, a
+ * Whether `thick` means anything on this kind: everything but a pad, which is a deck a fighter above it lands on, a
  * port, which mates in the hull layer with another, and a fighter bay, which
  * is always thick.
  */
 export function readsThick(kind: ModuleKind): boolean {
-    return kind !== "turret" && kind !== "beamTurret" && kind !== "pad" && kind !== "port" && kind !== "fighterBay";
+    return kind !== "pad" && kind !== "port" && kind !== "fighterBay";
 }
 
 /**
  * Whether a module stands in the weapons layer (DESIGN.md §3), and so blocks
- * turrets and can be hit by them. Every module is in the hull layer.
+ * what fires there and can be hit by it. Every module is in the hull layer.
  *
- * Turrets always are, and so is anything deeper than one layer — which is what
+ * Anything deeper than one layer is, which is what
  * being thick buys. `touching` is what a thick plate borrows, as
  * `moduleThickness` reads it: a plate is cover once it stands as high as the
  * module it is covering, and not before.
  */
 export function inWeaponsLayer(spec: ModuleSpec, touching = 0): boolean {
-    if (spec.kind === "turret" || spec.kind === "beamTurret") return true;
     return moduleThickness(spec, touching) > DECK_HEIGHT;
 }
 
@@ -3366,10 +3301,10 @@ export function canThicken(spec: ModuleSpec): boolean {
 /**
  * Whether a kind takes its depth from the deepest module it is welded to, where
  * that is deeper than it is: everything but an engine, whose bells are round, a
- * core, which is sized for its ship, a turret, held to a deck, and rock.
+ * core, which is sized for its ship, and rock.
  */
 export function inheritsDepth(kind: ModuleKind): boolean {
-    return kind !== "engine" && kind !== "core" && kind !== "turret" && kind !== "beamTurret" && kind !== "rock" && kind !== "kernel";
+    return kind !== "engine" && kind !== "core" && kind !== "rock" && kind !== "kernel";
 }
 
 /**
@@ -3378,7 +3313,7 @@ export function inheritsDepth(kind: ModuleKind): boolean {
  *
  * Across is the smaller of length and width for a box; the width alone for a
  * hull weapon, whose length is mostly barrel; and one nozzle's width for an
- * engine, so each bell is as deep as it is wide. A turret is held to a deck.
+ * engine, so each bell is as deep as it is wide.
  *
  * `touching` is the depth of the deepest module this one is welded to, which
  * every kind that `inheritsDepth` reads — a wedge or a plate stands as high as
@@ -3586,16 +3521,6 @@ function railGunStats(spec: ModuleSpec): GunStats {
         beamOnTime: 0,
         burst: null,
     };
-}
-
-/**
- * How many decks' worth of loading gear a turret's box holds over its area:
- * one when held to a deck, and its depth over the dome's own when thick.
- */
-function turretDecks(spec: ModuleSpec, height: number): number {
-    const dome = spec.length < spec.width ? spec.length : spec.width;
-    const thin = dome < DECK_HEIGHT ? dome : DECK_HEIGHT;
-    return height / thin;
 }
 
 /**
@@ -4186,8 +4111,6 @@ const KIND_COMPLEXITY: Record<ModuleKind, number> = {
     plasmaLance: 5,
     // A sealed tank with a fuze.
     warhead: 2,
-    turret: 7,
-    beamTurret: 7,
     generator: 6,
     robotBay: 6,
     core: 16,
@@ -4311,8 +4234,6 @@ export function moduleStats(spec: ModuleSpec, touching = 0, bay?: BayVolumes): M
     // it: a turret's dome and barrels, or a hull mount's barrels alone, whose
     // block is welded to the ship.
     let swing = 0;
-    // The share of a turret's box, less its traverse gear, that is dome.
-    let domeShare = 0;
 
     if (spec.kind === "core") {
         // What flies the ship: a compartment of computing rather than a box with
@@ -4471,73 +4392,6 @@ export function moduleStats(spec: ModuleSpec, touching = 0, bay?: BayVolumes): M
             rodInertia += middle + protrudingMass * ahead * ahead + braceMiddle + braced * braceAhead * braceAhead + each * offset * offset;
             rodMoment += protrudingMass * ahead + braced * braceAhead;
         }
-    } else if (spec.kind === "turret" || spec.kind === "beamTurret") {
-        gun =
-            spec.kind === "turret"
-                ? loaded(
-                      gunStats(
-                          spec.length,
-                          spec.width,
-                          spec.barrels,
-                          barrelCalibres(spec),
-                          turretDecks(spec, height) * loadingShare(spec),
-                          boreScale(spec),
-                      ),
-                      spec,
-                  )
-                : beamGunStats(spec.length, spec.width, spec.barrels, loadingShare(spec));
-
-        // What hangs off the front of the mount, per barrel or emitter. The two
-        // archetypes differ in what that is and in almost nothing else: both are a
-        // mass held out ahead of the pivot, and both pay for it in traverse.
-        let protrudingMass: number;
-        if (spec.kind === "turret") {
-            // A barrel is a thick-walled tube, taken as steel filling the annulus
-            // between the bore and an outside diameter of twice the calibre.
-            const outerDiameter = 2 * gun.calibre;
-            const barrelSection = PI * 0.25 * (outerDiameter * outerDiameter - gun.calibre * gun.calibre);
-            protrudingMass = barrelSection * gun.barrelLength * HULL_DENSITY;
-            // Plus the machinery behind each barrel, which every barrel needs its own
-            // of and which does not scale down as steeply as the tube does.
-            const mechanismMass = MECHANISM_MASS_PER_CALIBRE * gun.calibre;
-            fittingMass = (protrudingMass + mechanismMass) * gun.barrelCount + braceMass(gun);
-        } else {
-            // A laser's mass is its optic and the plant that feeds it, and neither
-            // resembles a gun's. There is no tube of steel and no loading machinery,
-            // which is why a beam mount comes out lighter than a gun on the same
-            // footprint — and, having nothing long held out in front, quicker round.
-            protrudingMass = OPTIC_AREAL_DENSITY * PI * 0.25 * gun.calibre * gun.calibre;
-            const headMass = BEAM_MASS_PER_WATT * gun.beamPower;
-            fittingMass = (protrudingMass + headMass) * gun.barrelCount;
-        }
-
-        // What protrudes is the one part of a module that is not shaped like the
-        // box it is declared as: each piece is a rod running outward from the pivot
-        // at the mount's centre, so it contributes `m L²/3` rather than its share
-        // of the box, plus `m d²` for sitting `d` off the centreline. This is what
-        // makes reach cost traverse — the box formula cannot see a barrel at all,
-        // and under it a long gun and a stubby one of the same weight came round
-        // equally fast.
-        const braced = braceMass(gun) / gun.barrelCount;
-        rodMass = (protrudingMass + braced) * gun.barrelCount;
-        // **A turret's ring goes all the way round whatever it is told.** The gear
-        // is sized by the whole mount, since that is what turns, and a limit on
-        // where it may point is programming rather than a simpler machine — so
-        // unlike a hull mount's bed this does not shrink when the arc does.
-        traverseMass = (structureMass + fittingMass) * (spec.turning ?? TRAVERSE_GEAR_FRACTION);
-        fittingMass += traverseMass;
-        // **Only the dome turns.** It is the square the barrels sit across, one deck
-        // deep; the rest of the box, and every deck below, is the base — loading
-        // gear, the plant, and the ring and drive themselves — which stays put.
-        const dome = spec.length < spec.width ? spec.length : spec.width;
-        const share = (dome * dome) / (spec.length * spec.width) / turretDecks(spec, height);
-        domeShare = share < 1 ? share : 1;
-        const spin = (protrudingMass * gun.barrelLength * gun.barrelLength) / 3 + braceInertia(gun, braced);
-        const each = protrudingMass + braced;
-        for (let barrel = 0; barrel < gun.barrelCount; barrel++) {
-            const offset = (barrel - (gun.barrelCount - 1) * 0.5) * gun.barrelSpacing;
-            rodInertia += spin + each * offset * offset;
-        }
     }
 
     const mass = structureMass + fittingMass + fuel + metal;
@@ -4569,11 +4423,6 @@ export function moduleStats(spec: ModuleSpec, touching = 0, bay?: BayVolumes): M
                   : 0
             : 0;
 
-    if (domeShare > 0) {
-        const dome = spec.length < spec.width ? spec.length : spec.width;
-        swing = ((boxMass - traverseMass) * domeShare * dome * dome) / 6 + rodInertia;
-    }
-
     return {
         thickness: height,
         wallThickness,
@@ -4594,7 +4443,7 @@ export function moduleStats(spec: ModuleSpec, touching = 0, bay?: BayVolumes): M
         interior,
         gun,
         traverseMass,
-        swingInertia: mount === null && domeShare === 0 ? inertia : swing,
+        swingInertia: mount === null ? inertia : swing,
         pumpRate:
             spec.kind === "claw"
                 ? CLAW_PUMP_PER_METRE * width
@@ -4613,207 +4462,6 @@ export function moduleStats(spec: ModuleSpec, touching = 0, bay?: BayVolumes): M
         robots,
         complexity: complexityOf(spec, coreHeld),
         controlRadius: controlRadius(computing),
-    };
-}
-
-/**
- * The gun a turret mount of this size carries.
- *
- * The bore is set by how wide the mount is, and the barrel is `calibres` of
- * that bore long. Everything after that is physics: charge energy scales with
- * the volume of bore it fills, less so past `BARREL_CALIBRES`, shell mass with
- * the cube of calibre, and muzzle velocity is whatever dividing one by the
- * other leaves.
- *
- * The trade this produces is the real one. A bigger dome buys a heavier
- * shell that hits harder but flies slower and reloads less often; a longer
- * barrel buys velocity — flatter trajectory, shorter flight time, less lead to
- * misjudge — at the cost of steel that traverses more sluggishly, and past
- * `BARREL_CALIBRES` of bracing as well. The barrel is not held to the mount's
- * own length: it is out over the ship, and the arc it leaves is the price.
- *
- * **Multiple barrels** put a row of what are essentially independent guns on
- * one mount, firing in turn, so the mount's rate of fire rises — twice over,
- * since each barrel is narrower than a single gun would be and a narrower gun
- * cycles faster. A row shares its bracing (`braceMass`), so long barrels cost
- * it less than they cost one gun.
- *
- * Two rules shape that row, and they are independent of each other. Saying so
- * is worth the space, because they look related and are not:
- *
- * - **How much bore.** A mount of a given dome is allowed a fixed total bore,
- *   `dome * CALIBRE_FRACTION`, and `n` barrels divide it — so calibre falls as
- *   `1/n`. This is a *budget*, not a packing constraint: the barrels never come
- *   close to filling the face, and there would be room for far more of them.
- *   What it says is that a mount of a given size is worth the same weight of
- *   metal downrange however it is arranged, and the interesting choice is
- *   whether to spend it on one heavy shell or many light ones.
- * - **Where the barrels go.** They spread evenly right across the mount face
- *   with `n + 1` equal gaps, so there is one whole gap outboard of each end
- *   barrel and the row is as wide as the mount can make it. Nothing is chosen
- *   here — the face and the barrel count between them fix the spacing, which
- *   is why there is no constant. It cannot overhang, either: the row spans
- *   `(n-1)/(n+1)` of the face and that is under 1 for every `n`.
- *
- * The face in question, and the bore's too, is the *dome*: the smaller of the
- * mount's two dimensions, because a turret traverses. At rest the row lies
- * across the width; ninety degrees round it lies along the length, and a
- * mount wider than it is long would otherwise sweep a row of barrels through
- * whatever is beside it. Taking the lesser makes what turns the circle
- * inscribed in the footprint, which is what a barbette is.
- *
- * **The rest of the box is loading gear**, so which way round a box is drawn
- * does not matter: the dome sets the gun, and the box's area — and depth, when
- * thick — beyond the dome's own square loads it faster, by the law a hull
- * gun's block does (`turretCycleTime`).
- *
- * Note what this does *not* model: the barrels fire parallel, never converged,
- * so a barrel `d` off the mount's centreline misses the aim point by `d` at
- * every range. That is a real effect and currently a small one, ships being
- * far wider than the row; against small targets it would bite, and harmonising
- * the barrels to converge at a chosen range is the natural answer when it does.
- */
-export function gunStats(
-    mountLength: number,
-    mountWidth: number,
-    barrelCount: number = 1,
-    calibres: number = BARREL_CALIBRES,
-    decks: number = 1,
-    bore: number = 1,
-): GunStats {
-    const dome = mountWidth < mountLength ? mountWidth : mountLength;
-    const wide = (dome * CALIBRE_FRACTION * bore) / barrelCount;
-    const calibre = wide < MAX_TURRET_CALIBRE ? wide : MAX_TURRET_CALIBRE;
-    const barrelLength = calibre * calibres;
-
-    const boreArea = PI * 0.25 * calibre * calibre;
-    const roundMass = boreArea * (calibre * SHELL_CALIBRES) * SHELL_DENSITY;
-    const muzzleEnergy = muzzleEnergyOf(calibre, calibres);
-    const muzzleSpeed = sqrt((2 * muzzleEnergy) / roundMass);
-    // One whole gap outboard of each end barrel, so `n` barrels make `n + 1`
-    // gaps. Zero rather than a notional half-face for a single barrel, which has
-    // nothing to be spaced from.
-    const barrelSpacing = barrelCount > 1 ? dome / (barrelCount + 1) : 0;
-
-    return {
-        type: GunType.Projectile,
-        calibre,
-        barrelLength,
-        braceLength: braceLengthOf(calibre, calibres),
-        braceWidth: BRACE_CALIBRES * calibre,
-        barrelCount,
-        barrelSpacing,
-        roundMass,
-        casing: roundMass,
-        propellant: muzzleEnergy / PROPELLANT_ENERGY,
-        shotEnergy: 0,
-        plasmaReach: 0,
-        jetThrust: 0,
-        bankEnergy: 0,
-        bankPower: 0,
-        muzzleSpeed,
-        muzzleEnergy,
-        beamPower: 0,
-        cycleTime: turretCycleTime(calibre, ((mountLength * mountWidth) / (dome * dome)) * decks) / barrelCount,
-        beamOnTime: 0,
-        burst: null,
-    };
-}
-
-/**
- * How long one of a turret's barrels takes to load, seconds, given how many
- * squares of its dome its box holds: the dome's own square loads at
- * `CYCLE_TIME_PER_CALIBRE`, and more gear beyond it approaches `LOADING_FLOOR`
- * of that, as a hull gun's deeper block does.
- */
-function turretCycleTime(calibre: number, gear: number): number {
-    return CYCLE_TIME_PER_CALIBRE * calibre * (LOADING_FLOOR + (1 - LOADING_FLOOR) / gear);
-}
-
-/**
- * The beam a laser mount of this size projects.
- *
- * A laser is not a gun with the shell removed, and almost none of a gun's
- * arithmetic survives the translation. There is no bore, no charge, no round
- * and no barrel; what there is instead is an aperture, a power limit set by
- * that aperture, and a bank of stored energy that decides how long the mount
- * can hold the trigger down.
- *
- * **Width buys power, length buys endurance.** The optic sits across the
- * mount's smaller face and the power it can pass goes as its area, so a wider
- * mount projects a harder beam. The capacitor bank fills the mount's volume,
- * so a *longer* mount of the same width holds the beam on for longer without
- * making it any stronger. The dwell that falls out is `L/W` — an aspect ratio
- * and not a size, so a mount cannot buy endurance simply by being huge.
- *
- * That is deliberately the opposite trade from a gun, where the dome buys
- * weight of shell, the barrel muzzle velocity and the rest rate of fire. The two archetypes want differently
- * shaped mounts, which is most of what makes having both interesting.
- *
- * **What is not modelled here, and why it is worth knowing about.** A beam
- * leaving an aperture `D` at wavelength `λ` spreads at `1.22 λ / D`, so its
- * spot at range `R` is `D + 2.44 λ R / D` and the intensity that does the
- * damage is the power divided by that area. Nothing consumes intensity yet —
- * a hit is a hit — so the figure is not computed, but it is the reason the
- * aperture is sized as it is, and ROADMAP.md §12 holds the rest: that a small
- * aperture concentrates harder while a large one reaches further, that
- * wavelength moves the same curve, and that reflective armour answers it.
- *
- * **Multiple barrels are a discount, not a bargain.** `n` emitters divide the
- * optic's *area*, so each is `D/√n` across and passes `1/n` the power: the
- * mount's total output is unchanged however it is split, exactly as a gun's
- * bore budget is. What splitting costs is focus — every sub-beam spreads `√n`
- * times faster than the single optic would have. There is no reason to build
- * one until a mount can track more than one target, and if every design
- * settles on a single emitter that is the laws working rather than failing.
- */
-export function beamGunStats(mountLength: number, mountWidth: number, barrelCount: number = 1, bank: number = 1): GunStats {
-    // One disc, or `n` discs dividing the same area between them.
-    const face = mountWidth < mountLength ? mountWidth : mountLength;
-    const wide = (face * BEAM_APERTURE_FRACTION) / sqrt(barrelCount);
-    const aperture = wide < MAX_TURRET_CALIBRE ? wide : MAX_TURRET_CALIBRE;
-    const apertureArea = PI * 0.25 * aperture * aperture;
-
-    // What the optic can pass without destroying itself, which is the whole of
-    // what limits a beam mount's output.
-    const power = OPTIC_INTENSITY_LIMIT * apertureArea;
-
-    // The bank fills the mount, and feeds one emitter at a time.
-    const depth = face < DECK_HEIGHT ? face : DECK_HEIGHT;
-    const stored = BEAM_STORED_ENERGY_PER_VOLUME * mountLength * mountWidth * depth * bank;
-    const beamOnTime = stored / power;
-
-    // No barrel: a housing round the optic, as deep as the optic is wide.
-    const barrelLength = aperture * BEAM_EMITTER_APERTURES;
-
-    // Emitters spread across the mount face the same way barrels do, for the
-    // same reason — one whole gap outboard of each.
-    const barrelSpacing = barrelCount > 1 ? face / (barrelCount + 1) : 0;
-
-    return {
-        type: GunType.Beam,
-        calibre: aperture,
-        barrelLength,
-        braceLength: 0,
-        braceWidth: 0,
-        barrelCount,
-        barrelSpacing,
-        // A beam has no round, so nothing here describes one. Negative muzzle
-        // speed is how a weapon says it arrives the instant it is fired.
-        roundMass: 0,
-        casing: 0,
-        propellant: 0,
-        shotEnergy: power * beamOnTime,
-        plasmaReach: 0,
-        jetThrust: 0,
-        bankEnergy: 0,
-        bankPower: 0,
-        muzzleSpeed: -1,
-        muzzleEnergy: 0,
-        beamPower: power,
-        beamOnTime,
-        cycleTime: beamOnTime / BEAM_DUTY_CYCLE,
-        burst: null,
     };
 }
 
@@ -4843,14 +4491,11 @@ export function traverseAccel(mass: number, inertia: number): number {
 /**
  * How fast a weapon mount's drive can swing it, radians per second squared.
  *
- * A turret's drive is its traverse gear (`turning`), and swings only its dome
- * and barrels, so a wide turret, whose sides are base, trains briskly for its
- * size. A hull mount swings only its barrels, and its drive is sized by the weapon
+ * A hull mount swings only its barrels, and its drive is sized by the weapon
  * it trains rather than the block it is welded into — so a deeper block,
  * which is more loading gear behind the same barrels, trains them no faster
  * and no slower.
  */
-export function mountAccel(spec: ModuleSpec, stats: ModuleStats): number {
-    if (isHullMount(spec.kind)) return traverseAccel(stats.fittingMass, stats.swingInertia);
-    return (TRAVERSE_TORQUE_PER_GEAR_KG * stats.traverseMass) / stats.swingInertia;
+export function mountAccel(stats: ModuleStats): number {
+    return traverseAccel(stats.fittingMass, stats.swingInertia);
 }

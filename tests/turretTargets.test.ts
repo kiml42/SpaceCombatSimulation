@@ -17,7 +17,7 @@ import {
     type ShipDesign,
 } from "../sim/index.js";
 import { BEAM_GUNSHIP, DINKY, GUNSHIP } from "../scenarios/blueprints.js";
-import { TURRET_CORVETTE, TURRET_DINKY, TURRET_GUNSHIP } from "./fixtures.js";
+import { WIDE_CORVETTE, WIDE_DINKY, WIDE_GUNSHIP } from "./fixtures.js";
 
 /**
  * A mount picking its own fight.
@@ -30,7 +30,7 @@ import { TURRET_CORVETTE, TURRET_DINKY, TURRET_GUNSHIP } from "./fixtures.js";
  */
 
 const DT = 1 / 60;
-const gunship = compileBlueprint(TURRET_GUNSHIP);
+const gunship = compileBlueprint(WIDE_GUNSHIP);
 /** A placement with any targeting of its own taken off, so a mount is its archetype. */
 function archetypal<P extends Placement>(p: P): P {
     if (!("kind" in p) || !isWeaponMount(p.kind)) return p;
@@ -46,8 +46,8 @@ const beamGunship = compileBlueprint({
         Object.entries(BEAM_GUNSHIP.assemblies ?? {}).map(([name, a]) => [name, { ...a, modules: a.modules.map(archetypal) }]),
     ),
 });
-const corvette = compileBlueprint(TURRET_CORVETTE);
-const dinky = compileBlueprint(TURRET_DINKY);
+const corvette = compileBlueprint(WIDE_CORVETTE);
+const dinky = compileBlueprint(WIDE_DINKY);
 
 interface Scene {
     world: World;
@@ -247,8 +247,8 @@ describe("a mount with a doctrine of its own", () => {
     it("says only what it wants differently, and its archetype covers the rest", () => {
         // The whole reason a mount's block is a partial — and what it is a
         // partial *over*: the kind of weapon it is, not the hull it is bolted to.
-        const design = compileBlueprint(TURRET_GUNSHIP);
-        const archetype = defaultTargeting("turret");
+        const design = compileBlueprint(WIDE_GUNSHIP);
+        const archetype = defaultTargeting("hullGun");
         const close = design.turrets[PORT]!.targeting;
         expect(close.preferredMass).toBeLessThan(archetype.preferredMass);
         expect(close.proximityWeight).toBeGreaterThan(archetype.proximityWeight);
@@ -261,16 +261,25 @@ describe("a mount with a doctrine of its own", () => {
         expect(close.focusWeight).toBe(0);
         expect(archetype.focusWeight).toBeGreaterThan(0);
         // A mount with nothing to say is its archetype exactly — and that is not
-        // its ship, which is the change: the gunship's nose gun holds the fleet
-        // together through `focusWeight` rather than by inheriting the hull.
-        expect(design.turrets[NOSE]!.targeting).toEqual(defaultTargeting("turret"));
-        expect(design.turrets[NOSE]!.targeting.focusWeight).toBeGreaterThan(design.doctrine.targeting.focusWeight);
+        // its ship: the nose gun, its own block taken off and opened out all the
+        // way round (a platform), holds the fleet together through `focusWeight`
+        // rather than by inheriting the hull.
+        const plain = compileBlueprint({
+            ...WIDE_GUNSHIP,
+            modules: WIDE_GUNSHIP.modules.map((p) => {
+                if (!("kind" in p) || p.kind !== "hullGun") return p;
+                const { targeting: _targeting, ...rest } = p;
+                return rest;
+            }),
+        });
+        expect(plain.turrets[NOSE]!.targeting).toEqual(defaultTargeting("hullGun", Math.PI));
+        expect(plain.turrets[NOSE]!.targeting.focusWeight).toBeGreaterThan(plain.doctrine.targeting.focusWeight);
     });
 
     it("reaches every copy of a shared mount", () => {
         // The gunship's beam guns are two placements of one assembly, so this is
         // the check that a block written once is not lost on the way through.
-        const design = compileBlueprint(TURRET_GUNSHIP);
+        const design = compileBlueprint(WIDE_GUNSHIP);
         expect(design.turrets[PORT]!.targeting).toEqual(design.turrets[STARBOARD]!.targeting);
     });
 
@@ -278,7 +287,7 @@ describe("a mount with a doctrine of its own", () => {
         const file = serialiseBlueprint(GUNSHIP);
         expect(blueprintFileProblem(file)).toBeNull();
         expect(compileBlueprint(parseBlueprint(file)).turrets[PORT]!.targeting).toEqual(
-            compileBlueprint(TURRET_GUNSHIP).turrets[PORT]!.targeting,
+            compileBlueprint(WIDE_GUNSHIP).turrets[PORT]!.targeting,
         );
     });
 
@@ -304,7 +313,7 @@ describe("a mount with a doctrine of its own", () => {
         // from the hull, and metres of it is enough to order two targets
         // differently. Without that, a broadside piles onto whichever one the
         // hull happened to prefer.
-        const s = scene(compileBlueprint(TURRET_GUNSHIP), [
+        const s = scene(compileBlueprint(WIDE_GUNSHIP), [
             { design: dinky, x: 450, y: 270 },
             { design: dinky, x: 450, y: -270 },
         ]);
@@ -319,7 +328,7 @@ describe("a mount with a doctrine of its own", () => {
         // worth more to it than the whole of its proximity preference, so a
         // drifting wreck alongside loses to a live fighter further out — which is
         // the mission kill of §3 read from the other end.
-        const s = scene(compileBlueprint(TURRET_GUNSHIP), [
+        const s = scene(compileBlueprint(WIDE_GUNSHIP), [
             { design: dinky, x: 250, y: 250 },
             { design: dinky, x: 520, y: 290 },
         ]);
@@ -335,7 +344,7 @@ describe("a mount with a doctrine of its own", () => {
         // nothing better to do with a fighter than miss it. A corvette for the
         // fighter rather than a Dinky: the pom-poms want something a fraction of
         // the gunship's mass, and a Dinky is too small even for them.
-        const capital = compileBlueprint(TURRET_GUNSHIP);
+        const capital = compileBlueprint(WIDE_GUNSHIP);
         // Both marks inside the reach of both kinds of mount, so what decides is
         // the doctrine rather than the range: the bow gun could take the fighter
         // and the pom-poms could take the capital, and neither does.

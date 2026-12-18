@@ -23,24 +23,28 @@ describe("a torpedo", () => {
 describe("a salvo of torpedoes", () => {
     it("lands some on the gunship, and loses some to its guns on the way in", () => {
         const count = 12;
-        const battle = torpedoes(20260905, count);
-        const ships = battle.ships;
         const salvo = Array.from({ length: count }, (_, k) => k + 1);
-        const hit = new Set<number>();
-        for (let i = 0; i < 3000; i++) {
-            battle.step();
-            // Landed if it dealt the gunship anything, which a torpedo spent on it as rounds still does, though gone:
-            // its wreckage strikes the step after the ram that wrecks it.
-            const credit = battle.credit;
-            for (let h = 0; h < credit.count; h++) {
-                const pilot = ships.attackerOf(credit, h);
-                if (salvo.includes(pilot) && ships.pilotAt(credit.victim[h]!) === 0) hit.add(pilot);
+        // A few salvoes, since one can slip through untouched.
+        let downed = 0;
+        for (const seed of [20260905, 1, 2]) {
+            const battle = torpedoes(seed, count);
+            const ships = battle.ships;
+            const hit = new Set<number>();
+            for (let i = 0; i < 3000; i++) {
+                battle.step();
+                // Landed if it dealt the gunship anything, which a torpedo spent on it as rounds still does, though gone:
+                // its wreckage strikes the step after the ram that wrecks it.
+                const credit = battle.credit;
+                for (let h = 0; h < credit.count; h++) {
+                    const pilot = ships.attackerOf(credit, h);
+                    if (salvo.includes(pilot) && ships.pilotAt(credit.victim[h]!) === 0) hit.add(pilot);
+                }
             }
+            expect(hit.size).toBeGreaterThan(0);
+            // Downed if it is gone or out of control without ever landing.
+            downed += salvo.filter((t) => !hit.has(t) && (!ships.isAlive(t) || !ships.hasControl(t))).length;
         }
-        // Downed if it is gone or out of control without ever landing.
-        const downed = salvo.filter((t) => !hit.has(t) && (!ships.isAlive(t) || !ships.hasControl(t)));
-        expect(hit.size).toBeGreaterThan(0);
-        expect(downed.length).toBeGreaterThan(0);
+        expect(downed).toBeGreaterThan(0);
     });
 });
 

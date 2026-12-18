@@ -152,18 +152,18 @@ describe("a co-evolution run", { timeout: 60_000 }, () => {
         const a: RunConfig = {
             ...DEFAULT_RUN,
             population: 8,
-            mutation: { structural: 0.3, kinds: { engine: 5, turret: 1 } as never, doctrine: { targeting: 2 } as never },
+            mutation: { structural: 0.3, kinds: { engine: 5, hullBeam: 1 } as never, doctrine: { targeting: 2 } as never },
             fleet: { maxShips: 3, operators: { add: 2 } as never },
         };
         const b = rivalSettings(a, {
             winners: 3,
-            mutation: { kinds: { turret: 0 } as never },
+            mutation: { kinds: { hullBeam: 0 } as never },
             fleet: { operators: { remove: 4 } as never },
         });
         expect(b.population).toBe(8);
         expect(b.winners).toBe(3);
         expect(b.mutation.structural).toBe(0.3);
-        expect(b.mutation.kinds).toEqual({ engine: 5, turret: 0 });
+        expect(b.mutation.kinds).toEqual({ engine: 5, hullBeam: 0 });
         expect(b.mutation.doctrine).toEqual({ targeting: 2 });
         expect(b.fleet).toEqual({ maxShips: 3, operators: { add: 2, remove: 4 } });
         // Nothing set apart is side A exactly.
@@ -254,20 +254,20 @@ describe("a run-config file with versus", () => {
                 ...setup.versus,
                 coevolution: {
                     ...setup.versus.coevolution,
-                    rival: { mutation: { structural: 0, kinds: { turret: 0 } as never, doctrine: { approach: 3 } as never } },
+                    rival: { mutation: { structural: 0, kinds: { hullBeam: 0 } as never, doctrine: { approach: 3 } as never } },
                 },
             },
         };
         const file = JSON.parse(JSON.stringify(serialiseRunConfig(own)));
-        expect(file.versus).toMatchObject({ structural: 0, kinds: { turret: 0 }, doctrine: { approach: 3 } });
+        expect(file.versus).toMatchObject({ structural: 0, kinds: { hullBeam: 0 }, doctrine: { approach: 3 } });
         expect(file.versus.build).toBeUndefined();
         expect(parseRunConfig(file).versus!.coevolution.rival.mutation).toEqual(own.versus.coevolution.rival.mutation);
         expect(file.versus.evolves).toBeUndefined();
         const fixed = parseRunConfig({ versus: { founders: [serialiseBlueprint(GUNSHIP)], evolves: false } });
         expect(fixed.versus!.coevolution.rivalEvolves).toBe(false);
         expect(serialiseRunConfig(fixed).versus).toMatchObject({ evolves: false });
-        expect(runConfigFileProblem({ versus: { founders: [serialiseBlueprint(GUNSHIP)], kinds: { turret: -1 } } })).toMatch(
-            /versus\.kinds\.turret/,
+        expect(runConfigFileProblem({ versus: { founders: [serialiseBlueprint(GUNSHIP)], kinds: { hullBeam: -1 } } })).toMatch(
+            /versus\.kinds\.hullBeam/,
         );
         expect(runConfigFileProblem({ versus: { founders: ["Gunship"] } })).toMatch(/versus\.founders\[0\]/);
     });

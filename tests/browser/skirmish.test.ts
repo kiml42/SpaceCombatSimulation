@@ -212,24 +212,24 @@ describe("the skirmish in a browser", () => {
             expect(await page.isChecked('[data-tech="core"]')).toBe(true);
             expect(await page.isDisabled('[data-tech="core"]')).toBe(true);
             expect(await page.isChecked('[data-tech="hullGun"]')).toBe(true);
-            expect(await page.isChecked('[data-tech="turret"]')).toBe(false);
+            expect(await page.isChecked('[data-tech="port"]')).toBe(false);
             expect(await page.isChecked('[data-tech="structure"]')).toBe(true);
-            await page.check('[data-tech="turret"]');
+            await page.check('[data-tech="port"]');
             expect(await page.evaluate(() => JSON.parse(window.localStorage.getItem("scs2d.skirmish.tech")!))).toEqual([
                 "structure",
                 "tank",
                 "core",
                 "engine",
-                "turret",
                 "hullGun",
+                "port",
             ]);
             await page.reload();
             await page.waitForSelector("#setupScreen");
             await advanced();
-            expect(await page.isChecked('[data-tech="turret"]')).toBe(true);
-            // Structure taken away takes the turret that needs it.
+            expect(await page.isChecked('[data-tech="port"]')).toBe(true);
+            // Structure taken away takes the port that needs it.
             await page.uncheck('[data-tech="structure"]');
-            expect(await page.isChecked('[data-tech="turret"]')).toBe(false);
+            expect(await page.isChecked('[data-tech="port"]')).toBe(false);
             // A module ticked brings what it needs.
             expect(await page.isChecked('[data-tech="generator"]')).toBe(false);
             await page.check('[data-tech="battery"]');

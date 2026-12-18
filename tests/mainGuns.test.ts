@@ -5,15 +5,16 @@ import { BROADSIDE, GUNSHIP } from "../scenarios/blueprints.js";
 
 /** A core with a big gun on the bow and a small one on the stern, either or both main. */
 function twoGuns(bigMain: boolean, smallMain: boolean): Blueprint {
-    const big: ModuleSpec = { kind: "turret", x: 4, y: 0, length: 4, width: 4, barrels: 2 };
+    const big: ModuleSpec = { kind: "hullGun", x: 4, y: 0, length: 4, width: 4, barrels: 2, traverse: Math.PI };
     // Holding its fire for close in, so its reach is the shorter.
     const small: ModuleSpec = {
-        kind: "turret",
+        kind: "hullGun",
         x: -3,
         y: 0,
         angle: Math.PI,
         length: 2,
         width: 2,
+        traverse: Math.PI,
         targeting: { fireRange: 0.5 },
     };
     if (!bigMain) big.main = false;
@@ -98,13 +99,13 @@ describe("main guns", () => {
         expect(compileBlueprint(ship(true)).mainWeaponEngines).toEqual([0]);
     });
 
-    it("are the spinal gun on the gunship and the beam guns on the Broadside, not their turrets", () => {
+    it("are the spinal gun on the gunship and the beam guns on the Broadside, not their secondaries", () => {
         const gunship = compileBlueprint(GUNSHIP);
         expect(gunship.turrets.filter((t) => t.main).map((t) => gunship.modules[t.module]!.spec.kind)).toEqual(["hullGun"]);
         const broadside = compileBlueprint(BROADSIDE);
         const kinds = (main: boolean) =>
             broadside.turrets.filter((t) => t.main === main).map((t) => broadside.modules[t.module]!.spec.kind);
         expect(kinds(true)).toEqual(["hullGun", "hullGun", "hullGun"]);
-        expect(kinds(false)).toEqual(["turret"]);
+        expect(kinds(false)).toEqual(["hullGun"]);
     });
 });
