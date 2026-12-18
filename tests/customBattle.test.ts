@@ -73,7 +73,8 @@ describe("a custom battle", () => {
 
     it("counts the fighters a carrier launches among the ships it has had", () => {
         const battle = customBattle({ ...setup, fleets: [LINE_OF_BATTLE, REBEL_FLEET], range: 3000 });
-        for (let s = 0; s < 5 * 60; s++) battle.step();
+        // The Quasar-class carrier first launches about 7 s in.
+        for (let s = 0; s < 10 * 60; s++) battle.step();
         const rebels = tally(battle, 2)[1]!;
         expect(rebels.ships).toBeGreaterThan(battle.start[1]!.ships);
         expect(rebels.had).toBeGreaterThanOrEqual(rebels.ships);
