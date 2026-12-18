@@ -31,7 +31,7 @@ import xWingFile from "./blueprints/x-wing.json" with { type: "json" };
 import aWingFile from "./blueprints/a-wing.json" with { type: "json" };
 import yWingFile from "./blueprints/y-wing.json" with { type: "json" };
 import ghostFile from "./blueprints/ghost.json" with { type: "json" };
-import quasarFile from "./blueprints/quasar-fire-class-cruiser-carrier.json" with { type: "json" };
+import quasarFile from "./blueprints/quasar-class-carrier.json" with { type: "json" };
 import tieFile from "./blueprints/tie-fighter.json" with { type: "json" };
 import starDestroyerFile from "./blueprints/star-destroyer.json" with { type: "json" };
 
