@@ -227,6 +227,7 @@ export {
     loadingShare,
     nozzleOffset,
     weldBox,
+    depthBox,
     engineGeometry,
     isPressureFed,
     engineExhaustVelocity,

@@ -1416,8 +1416,11 @@ inside any one file is not contiguous.
   **A fighter bay** (`fighterBay`) is a hangar in the hull, the proper way to build a carrier where a pad is the
   light one ([SCS-330](https://linear.app/space-combat-simulation/issue/SCS-330)). It is always thick, so it must
   be more than a deck across both ways, and its **door** is the face it points along, as a slipway's building
-  face is: nothing welds across it (`weldBox`), and it is a blueprint problem for anything of the ship to lie in
-  front of it, as wide as the door and as far out as its craft is long (`bayDoorway`). It names a fighter
+  face is. Fighters fly over the hull layer, so a thin module may be welded across the front of it, which lends
+  it none of the bay's depth (`depthBox`) and so stays thin
+  ([SCS-377](https://linear.app/space-combat-simulation/issue/SCS-377)); it is a blueprint problem for anything
+  raised into the weapons layer to lie in front of it, as wide as the bay and as far out as its craft is long or
+  its door's leaves stand open (`bayDoorway`). It names a fighter
   (`craft`, from the `hangar` as a pad's is, the fleet's design of that name in a fleet), and is laid out round it
   (`bayLayout`): **a slot** the fighter's size for each it holds (`slots`, as many as fit by default, set apart
   from how many it sets out with), in lanes across the door and rows down its depth, lying nose to the door if it fits that way and
