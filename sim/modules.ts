@@ -1217,6 +1217,65 @@ export function bayWall(spec: ModuleSpec): number {
     return min(spec.length, spec.width) * BAY_WALL_SHARE;
 }
 
+/**
+ * How thick a fighter bay's door is, as a share of its smaller side: half a
+ * wall, across the front of the module, so the bay's inside stops short of
+ * the front by as much and a closed door is seen.
+ */
+export const BAY_DOOR_SHARE = 0.05;
+
+/** How thick fighter bay `spec`'s door is, metres (`BAY_DOOR_SHARE`). */
+export function bayDoor(spec: ModuleSpec): number {
+    return min(spec.length, spec.width) * BAY_DOOR_SHARE;
+}
+
+/**
+ * How long a fighter bay's door takes to open or to close, s, for a door a
+ * metre wide: a wider one takes longer, as the square root of its width,
+ * since it has bigger motors (`bayDoorTime`).
+ */
+export const BAY_DOOR_TIME = 1;
+
+/**
+ * Fighter bay `spec`'s door `open` of the way open, as its four leaves, into
+ * `out`: for each, its middle along the bay's facing and across it from the
+ * module's middle and its direction along and across, then at `out[16]` how
+ * long each leaf is. Each half of the door is two leaves, hinged at its side
+ * wall, folding out from flat across the doorway until both stand out from
+ * the face of the side wall along the facing, a quarter of the doorway long.
+ */
+export function bayDoorLeaves(spec: ModuleSpec, open: number, out: Float64Array): Float64Array {
+    const door = bayDoor(spec);
+    const front = spec.length / 2 - door / 2;
+    const turn = (max(0, min(1, open)) * PI) / 2;
+    const c = cos(turn);
+    const s = sin(turn);
+    // Hinged at the side wall's front, sliding out onto its face as they fold, so open they stand clear of the doorway.
+    const half = (spec.width - 2 * bayWall(spec)) / 2 + (door / 2) * s;
+    const leaf = (spec.width - 2 * bayWall(spec)) / 4;
+    let k = 0;
+    for (let side = -1; side <= 1; side += 2) {
+        // Out of the hinge towards the middle, swung forward; then back to the doorway's line.
+        const ex = front + leaf * s;
+        const ey = side * (half - leaf * c);
+        out[k++] = front + (leaf * s) / 2;
+        out[k++] = side * (half - (leaf * c) / 2);
+        out[k++] = s;
+        out[k++] = -side * c;
+        out[k++] = ex - (leaf * s) / 2;
+        out[k++] = ey - (side * leaf * c) / 2;
+        out[k++] = -s;
+        out[k++] = -side * c;
+    }
+    out[16] = leaf;
+    return out;
+}
+
+/** How long fighter bay `spec`'s door takes to open or to close, s (`BAY_DOOR_TIME`). */
+export function bayDoorTime(spec: ModuleSpec): number {
+    return BAY_DOOR_TIME * sqrt(max(0, spec.width - 2 * bayWall(spec)));
+}
+
 /** What a fighter bay pumps per metre of its door, kg/s, into the fighter it is filling. */
 export const BAY_PUMP_PER_METRE = 50;
 

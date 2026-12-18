@@ -936,6 +936,10 @@ export class Ships {
     readonly stowed: (Stowed[] | null)[] = [];
     /** The step from which each of a carrier's fighter bays, by launch index, may launch again: its catapult charged and its next fighter on it. */
     readonly bayReadyAt: (number[] | null)[] = [];
+    /** How far open each of a ship's fighter bay doors is, 0 shut to 1 open, by module; null while every one is shut. */
+    readonly bayDoors: (number[] | null)[] = [];
+    /** The step each of a ship's fighter bays last asked for its door open, by module: for a fighter to come or go. */
+    readonly bayDoorCalls: (number[] | null)[] = [];
     /** Whether any fighter has ever been stowed, so a battle without bays never looks for them. */
     anyStowed = false;
     /** The carrier a ship is stowed aboard, while it is, else -1: a stowed ship is not alive, but not gone. */
@@ -949,6 +953,8 @@ export class Ships {
     readonly leavingBay: number[] = [];
     /** How fast its bay's catapult launches a ship it is carrying out (`leavingBay`), relative to the bay, m/s. */
     readonly leavingSpeed: number[] = [];
+    /** The bay of its carrier a ship was let out through, until it has drifted clear (`clearing`), else -1: whose door stays open for it. */
+    readonly leftThrough: number[] = [];
     /** How hard its bay's catapult speeds it, m/s²: the catapult's force over its mass. */
     readonly leavingPush: number[] = [];
     /** Each carrier's fighters by the pad that keeps them (`ShipDesign.builds`); null for a ship whose pads build none. */
@@ -1208,6 +1214,13 @@ export class Ships {
         if (i === undefined || i < 0 || this.alive[i] !== 1 || this.designs[i] !== this.hullDesign[bodyIndex]) return NaN;
         const index = this.turretIndex[i]?.[turret];
         return index === undefined ? NaN : this.turrets.bearing[index]!;
+    }
+
+    bayDoor(bodyIndex: number, module: number): number {
+        const i = this.shipByBody[bodyIndex];
+        // A bay broken away from its ship, or of a ship gone, is shut.
+        if (i === undefined || i < 0 || this.alive[i] !== 1 || this.designs[i] !== this.hullDesign[bodyIndex]) return 0;
+        return this.bayDoors[i]?.[module] ?? 0;
     }
 
     designOf(bodyIndex: number): ShipDesign | null {
@@ -1853,12 +1866,15 @@ export class Ships {
         this.landingPad.push(-1);
         this.stowed.push(null);
         this.bayReadyAt.push(null);
+        this.bayDoors.push(null);
+        this.bayDoorCalls.push(null);
         this.stowedAboard.push(-1);
         this.successor.push(-1);
         this.bayOrigin.push(-1);
         this.bayOriginBay.push(-1);
         this.leavingBay.push(-1);
         this.leavingSpeed.push(0);
+        this.leftThrough.push(-1);
         this.leavingPush.push(0);
         this.dockSeenVx.push(0);
         this.dockSeenVy.push(0);

@@ -1,4 +1,5 @@
 import {
+    bayDoor,
     bayWall,
     engineGeometry,
     hullMountGeometry,
@@ -385,15 +386,16 @@ export function moduleFills(
         box(-l, -w, l, -w + rail, trim);
         box(-l, w - rail, l, w, trim);
     } else if (spec.kind === "fighterBay") {
-        // A deck walled in on three sides, open at the door it faces out of, with
-        // an arrow on the deck pointing out through it.
+        // A deck walled in on three sides, stopping short of the front for its door,
+        // drawn over it as it stands (`drawBayDoor`), with an arrow on the deck
+        // pointing out through it.
         const wall = bayWall(spec);
-        box(-l, -w, l, w, deck);
+        box(-l, -w, l - bayDoor(spec), w, deck);
         box(-l, -w, -l + wall, w);
         box(-l, -w, l, -w + wall);
         box(-l, w - wall, l, w);
         const arrow = Math.min(spec.length, spec.width) * BAY_ARROW_SHARE;
-        const tip = l - wall;
+        const tip = l - bayDoor(spec) - wall;
         const back = tip - arrow;
         const half = arrow * 0.8;
         const bar = arrow * 0.35;
