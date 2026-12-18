@@ -1507,7 +1507,8 @@ inside any one file is not contiguous.
   back wall for every one of its fighter it holds ([SCS-381](https://linear.app/space-combat-simulation/issue/SCS-381)),
   one lit for each craft in it, ready ones first: green ready to go, amber being serviced (mended, refuelled or
   rearmed) and blue being built, those two filling as the work goes and faint while the bay cannot pay for it.
-  Down its catapult's runway runs a launch track, drawn as a hull gun's load is: amber filling as the wait for its
+  Down its catapult's runway runs a launch track, on every bay (one that names no craft has no slot to start it
+  at, so it starts half the module's width in from the back), drawn as a hull gun's load is: amber filling as the wait for its
   next launch (`bayReadyAt`) runs, green once a craft is ready and waiting, grey with none ready. A pulse as long
   as each craft the catapult is throwing out, or the field pulling in, lies where it does along the track,
   brightest at the end it moves towards, so one thrown out runs off the track at the door as the craft appears from
