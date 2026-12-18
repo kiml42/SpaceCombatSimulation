@@ -1443,7 +1443,18 @@ inside any one file is not contiguous.
   **What its slots, runway and rail leave of its interior is its workshop**: it mends and builds at `BAY_WORK_PER_VOLUME`
   of the workshop's volume, so a bay trades holding many against building fast, and pumps `BAY_PUMP_PER_METRE` for every metre of
   its door. It sets out with up to as many as it holds stowed (`docked`, a count), and builds the fighters it
-  keeps (`keep`). The editor draws the door as a gap in its walls with an arrow out through it, and sets the
+  keeps (`keep`). **Its door shuts it** ([SCS-375](https://linear.app/space-combat-simulation/issue/SCS-375)): a
+  panel `BAY_DOOR_SHARE` of its smaller side thick across the front of the module, the bay's inside stopping
+  short of it by as much, so a shut door is seen and anything not using the bay meets a solid front. Each half
+  is two leaves hinged at its side wall, which fold out as the door opens until both stand forward on the side
+  wall's front face, a quarter of the doorway long, clear of the doorway but in the way of a fighter coming in
+  off its line; open, only the leaves are met, and the hull's bounding circle takes them in. A door opens or
+  shuts in `BAY_DOOR_TIME` by the square root of its width in metres (a wider one has bigger motors), drawing
+  nothing. It opens only for the bay's own traffic: once a fighter is ready to launch, which waits for it,
+  while one is being carried out, and while a fighter making for the bay is within three standoffs of the
+  door; a fighter waits out in front until it is wide open. Shut otherwise, and shut on a bay broken away or a
+  carrier gone. In front of an open door, fighters keep clear of the carrier from past the leaves' ends, and
+  between them only of the leaves. The view draws the leaves as they stand. The editor draws the door as a gap in its walls with an arrow out through it, and sets the
   fighter, how many set out, how many it keeps, its slots and its catapult, and shows how many slots fit, how
   fast it launches and its workshop's share. Evolution adds one as a pad (0.5), nudges the counts and the
   catapult, and in a fleet points it at a fighter as it does a pad.
