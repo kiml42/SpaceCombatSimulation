@@ -1,5 +1,5 @@
 import { ColorMatrixFilter, Container, type Filter, Graphics, GraphicsContext, Matrix, Texture } from "pixi.js";
-import { isDomed, originOf, type Livery, type ModuleSpec, type ShipDesign, type Snapshot } from "../sim/index.js";
+import { bayDoor, bayDoorLeaves, isDomed, originOf, type Livery, type ModuleSpec, type ShipDesign, type Snapshot } from "../sim/index.js";
 import { patternColour, patternTile, patternTransform, tileKey } from "./livery.js";
 import {
     BEVEL_DARK,
@@ -258,6 +258,22 @@ export class HullLayer {
                 const alpha = fillAlpha(ship, i) * ghost;
                 place(depth.next(fill), x, y, angle).alpha = alpha;
                 if (this.lighting) place((depth === this.thick ? this.litThick : this.lit).next(fill), x, y, angle).alpha = alpha;
+                // A hangar's door leaves as they stand, filled and lit as the rest of it is.
+                if (kind === "fighterBay") {
+                    const leaves = bayDoorLeaves(m.spec, ship.bayDoor?.[i] ?? 0, DOOR_LEAVES);
+                    const leaf = leafContext(m.spec, fillColour(m.spec, shipColours(paintedSide(ship, i))), leaves[16]!);
+                    const ca = Math.cos(angle);
+                    const sa = Math.sin(angle);
+                    for (let k = 0; k < 4; k++) {
+                        const lx = leaves[k * 4]!;
+                        const ly = leaves[k * 4 + 1]!;
+                        const at = angle + Math.atan2(leaves[k * 4 + 3]!, leaves[k * 4 + 2]!);
+                        const px = x + lx * ca - ly * sa;
+                        const py = y + lx * sa + ly * ca;
+                        place(depth.next(leaf), px, py, at).alpha = alpha;
+                        if (this.lighting) place((depth === this.thick ? this.litThick : this.lit).next(leaf), px, py, at).alpha = alpha;
+                    }
+                }
                 if (!there) continue;
                 if (depth === this.thin || depth === this.thick) {
                     // As wide on every module of a ship, by the size it was built: a piece keeps its ship's.
@@ -612,6 +628,25 @@ function place(g: Graphics, x: number, y: number, angle: number): Graphics {
     g.position.set(x, y);
     g.rotation = angle;
     return g;
+}
+
+const DOOR_LEAVES = new Float64Array(17);
+const leaves = new WeakMap<ModuleSpec, Map<string, GraphicsContext>>();
+
+/** One of hangar `spec`'s door leaves, `length` long and its door thick, centred on its middle along +x, in `colour`. */
+function leafContext(spec: ModuleSpec, colour: string, length: number): GraphicsContext {
+    let bySpec = leaves.get(spec);
+    if (bySpec === undefined) {
+        bySpec = new Map();
+        leaves.set(spec, bySpec);
+    }
+    let context = bySpec.get(colour);
+    if (context === undefined) {
+        const thick = bayDoor(spec);
+        context = new GraphicsContext().rect(-length / 2, -thick / 2, length, thick).fill(colour);
+        bySpec.set(colour, context);
+    }
+    return context;
 }
 
 const contexts = new WeakMap<ModuleSpec, Map<string, GraphicsContext>>();
