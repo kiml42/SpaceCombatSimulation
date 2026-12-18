@@ -289,6 +289,8 @@ export interface ShipView {
      */
     bayStowed?: number[];
     bayHolds?: number[];
+    /** How far open each fighter bay's door is, 0 shut to 1 open, and 0 for any other module; absent on a ship with no bays. */
+    bayDoor?: number[];
     /**
      * Holes in what holds fuel, body frame: where each is, the way the fuel
      * leaves, how wide the hole is, and how fast it is going out, kg/s. Kept
@@ -1148,25 +1150,30 @@ export function copyDebris(debris: Debris, out: Snapshot): void {
     out.cloudCount = clouds;
 }
 
-/** Ship `i`'s fighter bays on body `b`: how many each has stowed, and holds of its own fighter. */
+/** Ship `i`'s fighter bays on body `b`: how many each has stowed, holds of its own fighter, and how far open its door is. */
 function bayView(ships: Ships, i: number, b: number, design: ShipDesign, view: ShipView): void {
     const orders = ships.launched[i]?.bays;
     if (orders === undefined) {
         delete view.bayStowed;
         delete view.bayHolds;
+        delete view.bayDoor;
         return;
     }
     const stowed = (view.bayStowed ??= []);
     const holds = (view.bayHolds ??= []);
+    const door = (view.bayDoor ??= []);
     stowed.length = design.modules.length;
     holds.length = design.modules.length;
+    door.length = design.modules.length;
     stowed.fill(0);
     holds.fill(0);
+    door.fill(0);
     const at = shipRebuild.rebuildFor(ships, i, ships.designs[i]!).at;
     for (const order of orders) {
         const m = at[order.bay] ?? -1;
         if (m < 0 || !ships.ownsAt(i, b, m)) continue;
         holds[m] = order.holds;
+        door[m] = ships.bayDoor(b, m);
     }
     for (const record of ships.stowed[i] ?? []) {
         const m = at[record.bay] ?? -1;
