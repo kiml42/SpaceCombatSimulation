@@ -1283,30 +1283,35 @@ export const BAY_DOOR_TIME = 1;
  * Fighter bay `spec`'s door `open` of the way open, as its four leaves, into
  * `out`: for each, its middle along the bay's facing and across it from the
  * module's middle and its direction along and across, then at `out[16]` how
- * long each leaf is. Each half of the door is two leaves, hinged at its side
- * wall, folding out from flat across the doorway until both stand out from
- * the face of the side wall along the facing, a quarter of the doorway long.
+ * long each leaf is. Each half of the door is two leaves folding out from flat
+ * across the doorway: the outer hinged in the side wall, its face flush with
+ * the module's side, and the inner hinged to it, its free edge running along
+ * the door's line out to the wall's face. Open, they stand out from the wall
+ * in a shallow V, clear of the doorway.
  */
 export function bayDoorLeaves(spec: ModuleSpec, open: number, out: Float64Array): Float64Array {
     const door = bayDoor(spec);
     const front = spec.length / 2 - door / 2;
-    const turn = (max(0, min(1, open)) * PI) / 2;
-    const c = cos(turn);
-    const s = sin(turn);
-    // Hinged at the side wall's front, sliding out onto its face as they fold, so open they stand clear of the doorway.
-    const half = (spec.width - 2 * bayWall(spec)) / 2 + (door / 2) * s;
-    const leaf = (spec.width - 2 * bayWall(spec)) / 4;
+    const opening = (spec.width - 2 * bayWall(spec)) / 2;
+    // The outer leaf's hinge, and how far out the inner's free edge runs: its middle onto the wall's face.
+    const hinge = opening + bayWall(spec) - door / 2;
+    const free = max(0, min(1, open)) * (opening + door / 2);
+    const leaf = hinge / 2;
+    // Where the two meet: out from the door's line, and across, from the middle.
+    const gap = (hinge - free) / 2;
+    const ahead = sqrt(max(0, leaf * leaf - gap * gap));
+    const meet = (hinge + free) / 2;
+    const s = ahead / leaf;
+    const c = gap / leaf;
     let k = 0;
     for (let side = -1; side <= 1; side += 2) {
-        // Out of the hinge towards the middle, swung forward; then back to the doorway's line.
-        const ex = front + leaf * s;
-        const ey = side * (half - leaf * c);
-        out[k++] = front + (leaf * s) / 2;
-        out[k++] = side * (half - (leaf * c) / 2);
+        // Out of the hinge to where they meet; then back to the door's line.
+        out[k++] = front + ahead / 2;
+        out[k++] = (side * (hinge + meet)) / 2;
         out[k++] = s;
         out[k++] = -side * c;
-        out[k++] = ex - (leaf * s) / 2;
-        out[k++] = ey - (side * leaf * c) / 2;
+        out[k++] = front + ahead / 2;
+        out[k++] = (side * (meet + free)) / 2;
         out[k++] = -s;
         out[k++] = -side * c;
     }
