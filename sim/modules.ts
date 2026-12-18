@@ -1860,8 +1860,9 @@ export interface ModuleSpec {
     /**
      * How far a fighter bay's catapult reaches in from its door, as a share of
      * the way from one fighter's length to the whole bay: longer launches
-     * faster, at the cost of room for slots and workshop (`bayLayout`). None,
-     * the default, is just enough to give a fighter a push out.
+     * faster, at the cost of room for slots and workshop (`bayLayout`). The
+     * whole bay, 1, is the default; none, 0, is just enough to give a fighter a
+     * push out.
      */
     catapult?: number;
     /**

@@ -10,8 +10,7 @@ const CARRIER: Blueprint = {
         { kind: "tank", x: -13, y: 0, length: 20, width: 10 },
         { kind: "hold", x: 0, y: 6, length: 6, width: 6, fill: 1 },
         { kind: "generator", x: 0, y: -6, length: 6, width: 6 },
-        // Roomy, for a Dinky, which cannot push every way, to creep in on its helm.
-        { kind: "fighterBay", x: 11, y: 0, angle: 0, length: 16, width: 16 },
+        { kind: "fighterBay", x: 8, y: 0, angle: 0, length: 10, width: 10 },
     ],
 };
 

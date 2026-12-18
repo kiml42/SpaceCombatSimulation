@@ -2358,7 +2358,7 @@ export function bayLayout(box: Footprint, bay: ModuleSpec, height = 0): BayLayou
     const lanes = floor((inside.across - BAY_CLEARANCE) / wide + 1e-9);
     const rows = floor(room / long + 1e-9);
     if (lanes < 1 || rows < 1) return null;
-    const catapult = min(1, max(0, bay.catapult ?? 0));
+    const catapult = min(1, max(0, bay.catapult ?? 1));
     const runway = long + catapult * (room - long);
     // Slots behind the runway, in its lane, besides the one at its back.
     const behind = floor((room - runway) / long + 1e-9);
@@ -2432,13 +2432,14 @@ export function bayDocked(spec: ModuleSpec): number {
 
 /**
  * The doorway in front of a fighter bay, in the frame its spec is laid out in:
- * as wide as its door and as long as `fighter` is, out from the door along the
- * bay's facing. What its fighters fly in and out through, so nothing of the
- * ship may lie in it.
+ * as wide as the bay and as long as `fighter` is, or as its door's leaves
+ * stand out open if they stand out further, out from the door along the bay's
+ * facing. What its fighters fly in and out through and its leaves swing in,
+ * so nothing of the ship that would meet them may lie in it (`bayFighter`).
  */
 export function bayDoorway(bay: ModuleSpec, fighter: ShipDesign): ModuleSpec {
     const box = footprintOf(fighter);
-    const length = box.maxX - box.minX;
+    const length = max(box.maxX - box.minX, bayDoorLeaves(bay, 1, OPEN_LEAVES)[16]!);
     const angle = bay.angle ?? 0;
     const out = bay.length / 2 + length / 2;
     return { kind: "structure", x: bay.x + out * cos(angle), y: bay.y + out * sin(angle), angle, length, width: bay.width };

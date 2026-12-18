@@ -3,6 +3,7 @@ import { bayDoor, bayDoorLeaves, bayDoorTime, bayWall, compileBlueprint, type Mo
 import { makeBattle } from "../scenarios/battle.js";
 import { DINKY } from "../scenarios/blueprints.js";
 import { doorOpen, inBay } from "../sim/shipBay.js";
+import { capture, Snapshot } from "../sim/snapshot.js";
 import { ANY_RANGE, QUARRY } from "./fixtures/quarry.js";
 
 /** Fighter bay doors: shut but for a fighter coming or going, folding open in two leaves a side (SCS-375). */
@@ -111,5 +112,32 @@ describe("a fighter bay's door", () => {
         }
         expect(wasShut).toBe(true);
         expect(ships.stowed[run.c]?.length).toBe(1);
+    });
+
+    it("shows open in the view on a bay that names no craft, for a fighter landing in it", () => {
+        const doctrine = compileBlueprint(DINKY).doctrine;
+        const fighter = compileBlueprint({ ...DINKY, doctrine: { ...doctrine, approach: { ...doctrine.approach, refuelBelow: 0.5 } } });
+        const carrier = compileBlueprint({
+            name: "Carrier",
+            modules: [
+                { kind: "core", x: 0, y: 0, length: 6, width: 6 },
+                { kind: "fighterBay", x: 10, y: 0, angle: 0, length: 14, width: 6 },
+            ],
+        });
+        const run = makeBattle({ seed: 3 }, (ships, world) => {
+            const c = ships.spawn(world, { design: carrier, x: 0, y: 0, angle: 0.3 });
+            const f = ships.spawn(world, { design: fighter, x: 250, y: -150, angle: 0 });
+            const b = world.bodies.indexOf(ships.body(f));
+            for (let m = 0; m < fighter.modules.length; m++) ships.fuel.vent(b, m, ships.fuel.held(b, m) * 0.8);
+            return { c, f };
+        });
+        let shown = 0;
+        for (let s = 0; s < 120 * 60 && shown < 1 && (run.ships.stowed[run.c]?.length ?? 0) === 0; s++) {
+            run.step();
+            if (s % 30 !== 0) continue;
+            const view = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams).ships.find((v) => v.ship === run.c);
+            shown = Math.max(shown, view?.bayDoor?.[BAY] ?? 0);
+        }
+        expect(shown).toBe(1);
     });
 });

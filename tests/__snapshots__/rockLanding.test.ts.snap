@@ -59,18 +59,18 @@ exports[`Rock Landing > Raider, no main [2, 4] 1`] = `
 
 exports[`Rock Landing > Raider, no main [4] 1`] = `
 {
-  "bumps": 4,
+  "bumps": 7,
   "crashes": 0,
   "crippledCrashes": 3,
   "landed": {
-    "0": "78.45 s",
-    "1": "123.02 s",
-    "2": "77.02 s",
-    "3": "138.32 s",
-    "4": "78.38 s",
-    "5": "110.30 s",
-    "6": "78.83 s",
-    "7": "113.35 s",
+    "0": "77.32 s",
+    "1": "121.82 s",
+    "2": "75.90 s",
+    "3": "not by 150 s",
+    "4": "77.27 s",
+    "5": "109.08 s",
+    "6": "77.72 s",
+    "7": "112.15 s",
   },
   "rams": 0,
 }
@@ -78,12 +78,12 @@ exports[`Rock Landing > Raider, no main [4] 1`] = `
 
 exports[`Rock Landing > Raider, one turn far weaker [1, 8] 1`] = `
 {
-  "bumps": 7,
+  "bumps": 3,
   "crashes": 19,
-  "crippledCrashes": 13,
+  "crippledCrashes": 9,
   "landed": {
     "0": "not by 150 s",
-    "1": "stopped at 125.57 s",
+    "1": "109.77 s",
     "2": "not by 150 s",
     "3": "stopped at 67.72 s",
     "4": "not by 150 s",
@@ -97,18 +97,18 @@ exports[`Rock Landing > Raider, one turn far weaker [1, 8] 1`] = `
 
 exports[`Rock Landing > Raider, one turn far weaker [3, 7] 1`] = `
 {
-  "bumps": 5,
-  "crashes": 10,
-  "crippledCrashes": 11,
+  "bumps": 2,
+  "crashes": 5,
+  "crippledCrashes": 7,
   "landed": {
-    "0": "stopped at 54.35 s",
-    "1": "not by 150 s",
-    "2": "not by 150 s",
-    "3": "76.62 s",
-    "4": "69.23 s",
-    "5": "not by 150 s",
-    "6": "not by 150 s",
-    "7": "stopped at 45.68 s",
+    "0": "87.80 s",
+    "1": "32.83 s",
+    "2": "65.63 s",
+    "3": "34.38 s",
+    "4": "stopped at 49.83 s",
+    "5": "33.70 s",
+    "6": "62.37 s",
+    "7": "33.38 s",
   },
   "rams": 0,
 }
@@ -158,14 +158,14 @@ exports[`Rock Landing > Raider, undamaged 1`] = `
   "crashes": 0,
   "crippledCrashes": 0,
   "landed": {
-    "0": "51.20 s",
-    "1": "46.18 s",
-    "2": "48.93 s",
-    "3": "46.80 s",
-    "4": "51.32 s",
-    "5": "46.93 s",
-    "6": "50.97 s",
-    "7": "46.65 s",
+    "0": "50.12 s",
+    "1": "45.10 s",
+    "2": "47.85 s",
+    "3": "45.72 s",
+    "4": "50.22 s",
+    "5": "45.85 s",
+    "6": "49.87 s",
+    "7": "45.57 s",
   },
   "rams": 0,
 }
