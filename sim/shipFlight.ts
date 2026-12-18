@@ -26,7 +26,7 @@ import { interceptTime } from "./turrets.js";
 import { edgeFade } from "./doctrine.js";
 import type { SpatialGrid } from "./index.js";
 import type { Rng } from "./rng.js";
-import { bayDoor, bayWall, moduleOutline, SLIPWAY_CLEAR_TIME } from "./modules.js";
+import { bayDoor, bayDoorLeaves, bayWall, moduleOutline, SLIPWAY_CLEAR_TIME } from "./modules.js";
 import { distanceToOutline, shapeOf } from "./shape.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
@@ -2350,6 +2350,8 @@ function seek(ships: Ships, bodies: Bodies, b: number, at: Spot, speed: number, 
  * The module of ship `of`, on body `ob`, standing up into the weapons layer
  * that circle `own` will pass closest to, as a circle into `out`; false for none.
  */
+const LEAVES = new Float64Array(17);
+
 /** Where body `b` is against the door of a fighter bay (`atDoor`). */
 const enum Door {
     Elsewhere,
@@ -2383,7 +2385,7 @@ function atDoor(ships: Ships, bodies: Bodies, b: number, t: number, ob: number, 
     // Between the door's leaves folded open, which it keeps clear of as of anything else; then flaring out at
     // 45° past either edge of the door, so it has room to line up as it closes.
     const opening = module.spec.width / 2 - bayWall(module.spec);
-    const leaves = opening / 2;
+    const leaves = bayDoorLeaves(module.spec, 1, LEAVES)[16]!;
     if (out <= leaves) return lateral <= opening - bayDoor(module.spec) / 2 ? Door.InFront : Door.Elsewhere;
     return lateral <= module.spec.width / 2 + out - leaves ? Door.InFront : Door.Elsewhere;
 }

@@ -26,30 +26,41 @@ function carrier() {
 }
 
 describe("a fighter bay's door", () => {
-    it("lies shut across the front of the bay, its four leaves end to end across the doorway", () => {
+    it("lies shut across the front of the bay, its four leaves end to end from hinge to hinge", () => {
         const leaves = bayDoorLeaves(SPEC, 0, new Float64Array(17));
-        const half = SPEC.width / 2 - bayWall(SPEC);
-        expect(leaves[16]).toBeCloseTo(half / 2, 9);
+        // Hinged in the side walls, the outer leaves' faces flush with the module's sides.
+        const hinge = SPEC.width / 2 - bayDoor(SPEC) / 2;
+        expect(leaves[16]).toBeCloseTo(hinge / 2, 9);
         const ends: number[] = [];
         for (let leaf = 0; leaf < 4; leaf++) {
             expect(leaves[leaf * 4]).toBeCloseTo(SPEC.length / 2 - bayDoor(SPEC) / 2, 9);
             expect(Math.abs(leaves[leaf * 4 + 3]!)).toBeCloseTo(1, 9);
             ends.push(leaves[leaf * 4 + 1]!);
         }
-        // Their middles a leaf apart, from a half-leaf in from one side wall to a half-leaf in from the other.
+        // Their middles a leaf apart, from a half-leaf in from one hinge to a half-leaf in from the other.
         ends.sort((a, b) => a - b);
-        expect(ends[0]).toBeCloseTo(-half + half / 4, 9);
-        expect(ends[3]).toBeCloseTo(half - half / 4, 9);
+        expect(ends[0]).toBeCloseTo(-hinge + hinge / 4, 9);
+        expect(ends[3]).toBeCloseTo(hinge - hinge / 4, 9);
     });
 
-    it("folds open into leaves standing out from either side of the doorway, clear of it", () => {
+    it("folds open into leaves standing out in a shallow V from either side of the doorway, clear of it", () => {
         const leaves = bayDoorLeaves(SPEC, 1, new Float64Array(17));
         const half = SPEC.width / 2 - bayWall(SPEC);
-        for (let leaf = 0; leaf < 4; leaf++) {
-            expect(Math.abs(leaves[leaf * 4 + 2]!)).toBeCloseTo(1, 9);
-            // On the side wall's front face, clear of the doorway.
-            expect(Math.abs(leaves[leaf * 4 + 1]!)).toBeCloseTo(half + bayDoor(SPEC) / 2, 9);
-            expect(leaves[leaf * 4]).toBeGreaterThan(SPEC.length / 2 - bayDoor(SPEC));
+        const leaf = leaves[16]!;
+        for (let side = 0; side < 2; side++) {
+            const outer = side * 8;
+            const inner = outer + 4;
+            for (const k of [outer, inner]) {
+                // Mostly out along the facing, and past the door.
+                expect(Math.abs(leaves[k + 2]!)).toBeGreaterThan(0.95);
+                expect(leaves[k]).toBeGreaterThan(SPEC.length / 2 - bayDoor(SPEC));
+                // Neither reaches into the doorway: its inner face is at or beyond the side wall's.
+                const nearest = Math.abs(leaves[k + 1]!) - (Math.abs(leaves[k + 3]!) * leaf) / 2 - bayDoor(SPEC) / 2;
+                expect(nearest).toBeGreaterThanOrEqual(half - 1e-9);
+            }
+            // At an angle to each other, so the two are seen apart.
+            const cross = leaves[outer + 2]! * leaves[inner + 3]! - leaves[outer + 3]! * leaves[inner + 2]!;
+            expect(Math.abs(Math.asin(cross))).toBeGreaterThan(0.1);
         }
     });
 
