@@ -12,6 +12,7 @@ import {
     BAY_CRAFT_BUILDING,
     BAY_CRAFT_READY,
     BAY_CRAFT_SERVICING,
+    BAY_FIELD_REACH,
     bayDoor,
     bayDoorLeaves,
     bayInside,
@@ -3070,6 +3071,77 @@ function drawBayTrack(ctx: CanvasRenderingContext2D, ship: ShipView, i: number, 
     ctx.restore();
 }
 
+/** A hangar's field in front of its door: how bright its glow and its stripes are at the door, at full strength. */
+const BAY_FIELD_ALPHA = 0.12;
+const BAY_FIELD_STRIPE_ALPHA = 0.5;
+/** How many steps its glow fades out over, how far apart its stripes are as a share of the doorway, how wide each is of that, and how fast they go, gaps a second. */
+const BAY_FIELD_SLICES = 6;
+const BAY_FIELD_SPACING = 0.3;
+const BAY_FIELD_STRIPE = 0.25;
+const BAY_FIELD_PACE = 1.5;
+
+/**
+ * Each hangar's field where it reaches out in front of its door while it is
+ * moving a ship (`ShipView.bayPulse`): a glow across the doorway fading to
+ * nothing at its reach (`BAY_FIELD_REACH` of its runway), and stripes across
+ * it moving the way it pushes, out for a ship thrown out and in for one
+ * pulled in, all as bright as it is working. Under the ships it moves.
+ */
+function drawBayFields(ctx: CanvasRenderingContext2D, ship: ShipView): void {
+    const pulses = ship.bayPulse;
+    if (pulses === undefined || pulses.length === 0) return;
+    const design = ship.currentStructure;
+    for (let k = 0; k + 4 < pulses.length; k += 5) {
+        const i = pulses[k]!;
+        // Once a hangar, however many it is moving: the hardest of them.
+        let first = true;
+        for (let j = 0; j < k && first; j += 5) first = pulses[j] !== i;
+        if (!first) continue;
+        let strength = 0;
+        let way = 0;
+        for (let j = k; j + 4 < pulses.length; j += 5) {
+            if (pulses[j] !== i || !(pulses[j + 4]! > strength)) continue;
+            strength = min(1, pulses[j + 4]!);
+            way = pulses[j + 3]!;
+        }
+        const order = design.bays?.find((bay) => bay.bay === i);
+        const module = design.modules[i];
+        if (order === undefined || module === undefined || !(strength > 0)) continue;
+        const spec = module.spec;
+        const door = (bayWall(spec) - bayDoor(spec)) / 2 + bayInside(spec).depth / 2;
+        const reach = BAY_FIELD_REACH * order.layout.runway;
+        const front = spec.length / 2;
+        const end = door + reach;
+        if (!(end > front)) continue;
+        const across = spec.width / 2 - bayWall(spec);
+        const fade = (x: number): number => max(0, 1 - (x - door) / reach);
+        ctx.save();
+        ctx.translate(ship.x, ship.y);
+        ctx.rotate(ship.angle);
+        ctx.translate(module.x, module.y);
+        ctx.rotate(module.angle);
+        ctx.fillStyle = BAY_PULSE;
+        const slice = (end - front) / BAY_FIELD_SLICES;
+        for (let s = 0; s < BAY_FIELD_SLICES; s++) {
+            const x = front + s * slice;
+            ctx.globalAlpha = BAY_FIELD_ALPHA * strength * fade(x + slice / 2);
+            ctx.fillRect(x, -across, slice, 2 * across);
+        }
+        const spacing = BAY_FIELD_SPACING * 2 * across;
+        const stripe = spacing * BAY_FIELD_STRIPE;
+        const travelled = (ship.sparkClock ?? 0) * BAY_FIELD_PACE * spacing * (way >= 0 ? 1 : -1);
+        const phase = ((travelled % spacing) + spacing) % spacing;
+        for (let x = front + phase - spacing; x < end; x += spacing) {
+            const from = max(front, x);
+            const to = min(end, x + stripe);
+            if (!(to > from)) continue;
+            ctx.globalAlpha = BAY_FIELD_STRIPE_ALPHA * strength * fade((from + to) / 2);
+            ctx.fillRect(from, -across, to - from, 2 * across);
+        }
+        ctx.restore();
+    }
+}
+
 const DOOR_LEAVES = new Float64Array(17);
 
 /** Fighter bay `spec`'s door, `open` of the way open, in `colour`: a panel across its front shut, else its four leaves folding out. */
@@ -3484,6 +3556,11 @@ function drawScene(
     for (let i = 0; i < snapshot.shipCount; i++) {
         const ship = snapshot.ships[i]!;
         if (robotsShown(ship, camera.x, camera.y, halfW, halfH)) drawRobots(ctx, ship);
+    }
+    // A hangar's field, over its own deck and under the ships it moves.
+    for (let i = 0; i < snapshot.shipCount; i++) {
+        const ship = snapshot.ships[i]!;
+        if (shown(ship)) drawBayFields(ctx, ship);
     }
     for (let i = 0; i < snapshot.shipCount; i++) {
         const ship = snapshot.ships[i]!;

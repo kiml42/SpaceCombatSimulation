@@ -662,3 +662,4 @@ export {
     stowedMass,
     type Stowed,
 } from "./shipBay.js";
+export { BAY_FIELD_REACH } from "./padField.js";
