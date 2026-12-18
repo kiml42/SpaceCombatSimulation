@@ -61,6 +61,8 @@ export class HullLayer {
     readonly container = new Container();
     readonly thin = new Pool();
     readonly thick = new Pool();
+    /** Hangars' door leaves, which stand as their hangars do and swing as they open: filled and lit as thick hull. */
+    readonly doors = new Pool();
     /** An asteroid's thin rock, standing higher than any ship. */
     readonly rock = new Pool();
     /** An asteroid's thick rock, a step higher. */
@@ -93,6 +95,7 @@ export class HullLayer {
      */
     readonly lit = new Pool();
     readonly litThick = new Pool();
+    readonly litDoors = new Pool();
     /**
      * The lit fills with the bevels over them, sharing their geometry, so the
      * light added to a bevel turned from the battle's light is dimmer and to
@@ -151,7 +154,7 @@ export class HullLayer {
         const litShaded = this.thickShadows.outline();
         litBevels.setMask({ mask: litShaded, inverse: true });
         this.litDeck.addChild(this.lit.container, litShaded, litBevels);
-        this.litTop.addChild(this.litThick.container, new Graphics(this.thickBevels.context));
+        this.litTop.addChild(this.litThick.container, this.litDoors.container, new Graphics(this.thickBevels.context));
         this.litLayer.addChild(this.litDeck, this.litTop);
         this.litLayer.visible = false;
         this.fighterShadows.container.addChild(this.fighterBarrels);
@@ -171,6 +174,7 @@ export class HullLayer {
             this.fighterShadows.container,
             this.deck,
             this.thick.container,
+            this.doors.container,
             this.thickBevels,
             this.thickScars.container,
             this.thickHoles.container,
@@ -270,8 +274,8 @@ export class HullLayer {
                         const at = angle + Math.atan2(leaves[k * 4 + 3]!, leaves[k * 4 + 2]!);
                         const px = x + lx * ca - ly * sa;
                         const py = y + lx * sa + ly * ca;
-                        place(depth.next(leaf), px, py, at).alpha = alpha;
-                        if (this.lighting) place((depth === this.thick ? this.litThick : this.lit).next(leaf), px, py, at).alpha = alpha;
+                        place(this.doors.next(leaf), px, py, at).alpha = alpha;
+                        if (this.lighting) place(this.litDoors.next(leaf), px, py, at).alpha = alpha;
                     }
                 }
                 if (!there) continue;
@@ -460,7 +464,7 @@ export class HullLayer {
     private see(light: Light): void {
         if (this.light === light) return;
         this.light = light;
-        for (const lit of [this.thin, this.thick, this.rock, this.thickRock, this.kernel]) lit.container.tint = light.colour;
+        for (const lit of [this.thin, this.thick, this.doors, this.rock, this.thickRock, this.kernel]) lit.container.tint = light.colour;
         // A bevel's highlight is the light's colour too.
         this.thinBevels.tint = light.colour;
         this.thickBevels.tint = light.colour;
@@ -477,6 +481,7 @@ export class HullLayer {
         return [
             this.thin,
             this.thick,
+            this.doors,
             this.thinScars,
             this.thickScars,
             this.thinHoles,
@@ -487,6 +492,7 @@ export class HullLayer {
             this.fighterShadows,
             this.lit,
             this.litThick,
+            this.litDoors,
             this.thinHull,
             this.hull,
             this.hullUnderRock,
