@@ -98,6 +98,8 @@ describe("a hangar in the editor", () => {
         expect(waiting.some((s) => s.open === 0)).toBe(true);
         // Off the runway's back and short of clear of the leaves, out or in, only while the door is wide open.
         for (const s of states) if (s.along > figures.start + 1e-9 && s.along < figures.clear) expect(s.open).toBe(1);
+        // Held by the field as it is pulled in: what the view glows round.
+        expect(states.some((s) => s.moving < 0)).toBe(true);
         // Back at the runway's back, and shut, at the end.
         expect(states.at(-1)!.along).toBeCloseTo(figures.start, 9);
         expect(states.at(-1)!.open).toBe(0);
