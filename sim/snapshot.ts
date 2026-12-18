@@ -292,6 +292,13 @@ export interface ShipView {
     /** How far open each fighter bay's door is, 0 shut to 1 open, and 0 for any other module; absent on a ship with no bays. */
     bayDoor?: number[];
     /**
+     * Drawn at this opacity, as a picture of a ship rather than a ship: the
+     * editor's craft ghosted in front of the hangar that holds it. A faded
+     * ghost casts no shadow and nothing falls on it, and no ghost shows its
+     * arcs. Absent for a ship that is there.
+     */
+    ghost?: number;
+    /**
      * Holes in what holds fuel, body frame: where each is, the way the fuel
      * leaves, how wide the hole is, and how fast it is going out, kg/s. Kept
      * after a hole closes while its scratches show (`LEAK_SCRATCH_FADE`). On the

@@ -2901,6 +2901,24 @@ function anyNear(snapshot: Snapshot, ship: ShipView): boolean {
     return false;
 }
 
+/**
+ * Fade what is drawn next by `ship`'s ghost (`ShipView.ghost`), on a context
+ * that fades whatever it draws (render/pixiCanvas.ts); what to hand
+ * `unghosted` after, or NaN if nothing was faded.
+ */
+function ghosted(ctx: CanvasRenderingContext2D, ship: ShipView): number {
+    const fading = ctx as Partial<{ opacity: number }>;
+    if (ship.ghost === undefined || fading.opacity === undefined) return NaN;
+    const was = fading.opacity;
+    fading.opacity = was * ship.ghost;
+    return was;
+}
+
+/** Undo `ghosted`, back to the opacity it returned. */
+function unghosted(ctx: CanvasRenderingContext2D, was: number): void {
+    if (!Number.isNaN(was)) (ctx as Partial<{ opacity: number }>).opacity = was;
+}
+
 /** Whether a flying fighter of `snapshot` reaches over hull `ship`. */
 function fighterNear(snapshot: Snapshot, ship: ShipView): boolean {
     for (let i = 0; i < snapshot.shipCount; i++) {
@@ -3334,8 +3352,19 @@ function drawScene(
     };
     for (let i = 0; i < snapshot.shipCount; i++) {
         const ship = snapshot.ships[i]!;
-        if (shown(ship)) drawShip(ctx, ship, camera.scale, arcsFor(ship.body, selected, arcs), false, underneath, light);
+        const faded = ghosted(ctx, ship);
+        if (shown(ship))
+            drawShip(
+                ctx,
+                ship,
+                camera.scale,
+                ship.ghost === undefined ? arcsFor(ship.body, selected, arcs) : "none",
+                false,
+                underneath,
+                light,
+            );
         else if (!ship.currentStructure.fighter && plumeShown(ship)) drawPlumes(ctx, ship, light);
+        unghosted(ctx, faded);
     }
     for (let i = 0; i < snapshot.shipCount; i++) {
         const ship = snapshot.ships[i]!;
@@ -3343,8 +3372,11 @@ function drawScene(
     }
     for (let i = 0; i < snapshot.shipCount; i++) {
         const ship = snapshot.ships[i]!;
-        if (shown(ship)) drawShip(ctx, ship, camera.scale, arcsFor(ship.body, selected, arcs), true, false, light);
+        const faded = ghosted(ctx, ship);
+        if (shown(ship))
+            drawShip(ctx, ship, camera.scale, ship.ghost === undefined ? arcsFor(ship.body, selected, arcs) : "none", true, false, light);
         else if (ship.currentStructure.fighter && plumeShown(ship)) drawPlumes(ctx, ship, light);
+        unghosted(ctx, faded);
     }
     // What stands up through both layers is higher than the fighters, so a fighter is drawn under it: one in a
     // fighter bay shows only what stands out of the door. Drawn again over them, on a hull a fighter is near.

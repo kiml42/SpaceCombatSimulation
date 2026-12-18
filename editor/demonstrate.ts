@@ -13,6 +13,7 @@ import {
     warheadBurst,
 } from "../sim/modules.js";
 import { Flashes } from "../render/flashes.js";
+import { HangarShow } from "./hangarShow.js";
 
 const { cos, sin, min, max } = math;
 
@@ -146,6 +147,8 @@ export class Demonstration {
     private aiming = false;
     /** Muzzle flashes, drawn as a battle's are. */
     readonly flashes = new Flashes();
+    /** The selected hangars, letting their craft out and taking them back in. */
+    private hangars = new HangarShow();
     /** The turrets that have fired a round since this was last emptied, for the sound of it. */
     readonly fired: number[] = [];
     /**
@@ -189,6 +192,7 @@ export class Demonstration {
         this.beams.count = 0;
         this.flashes.clear();
         this.gone.clear();
+        this.hangars.reset();
     }
 
     /**
@@ -316,11 +320,13 @@ export class Demonstration {
             beams.lateral[i] = beams.lateral[last]!;
         }
 
-        this.busy = busy || rounds.count > 0 || beams.count > 0 || this.flashes.count > 0;
+        this.hangars.step(design, selected, dt);
+        this.busy = busy || rounds.count > 0 || beams.count > 0 || this.flashes.count > 0 || this.hangars.running;
     }
 
     /** Write what is being shown into a snapshot the renderer already understands. */
     writeInto(snapshot: Snapshot): void {
+        this.hangars.writeInto(snapshot);
         const view = snapshot.ships[0];
         if (view !== undefined) {
             for (let t = 0; t < view.throttles.length; t++) view.throttles[t] = this.throttles[t] ?? 0;

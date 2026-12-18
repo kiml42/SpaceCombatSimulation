@@ -59,11 +59,27 @@ import { WELD_SETTLE } from "./shipWeld.js";
 export const BAY_SPEED = 2;
 
 /** How fast a pilot flies in through a bay's door, m/s: slower than it may be taken in at. */
-const BAY_ARRIVAL_SPEED = 1.5;
+export const BAY_ARRIVAL_SPEED = 1.5;
 
 /** How far out in front of the door a pilot stops to line up before flying in, in its own radii, and at least, metres. */
 const BAY_STANDOFF_RADII = 3;
 const BAY_STANDOFF = 10;
+
+/** How far out in front of a bay's door a ship `radius` across stops to line up before flying in, metres. */
+export function bayStandoff(radius: number): number {
+    return max(BAY_STANDOFF_RADII * radius, BAY_STANDOFF);
+}
+
+/**
+ * Whether `craft`, let out of a bay, would come back aboard to be filled up,
+ * as `shipDecide.canRestock` would send it whole: a fighter with engines, a
+ * doctrine that approaches at all, and landing gear. A ship that is not a
+ * fighter goes about its business and does not.
+ */
+export function comesBack(craft: ShipDesign): boolean {
+    if (!craft.fighter || craft.engines.length === 0 || !(craft.doctrine.approach.approachSpeed > 0)) return false;
+    return craft.cores.some((core) => craft.modules[core]!.spec.landingGear !== false);
+}
 
 /** How near square to the way it lies in the bay a pilot must be to fly in through the door, radians. */
 const BAY_ALIGN = 0.05;
@@ -362,7 +378,7 @@ export function enterBay(ships: Ships, dt: number, bodies: Bodies, i: number, b:
     const ahead = rx * nx + ry * ny;
     const lateral = abs(-rx * ny + ry * nx);
     const mine = bodies.radius[b]!;
-    const standoff = max(BAY_STANDOFF_RADII * mine, BAY_STANDOFF);
+    const standoff = bayStandoff(mine);
     const lined = round || abs(normalizeAngle(bodies.angle[b]! - heading)) <= BAY_ALIGN;
     const slow = length(bodies.vx[b]! - inside.vx, bodies.vy[b]! - inside.vy) <= 2 * BAY_ARRIVAL_SPEED + BAY_SPEED;
     // Through the door and within the bay already, or out in front of it, lined up and no further out than it stops, once the door is open: straight in.
@@ -731,7 +747,7 @@ function swingDoors(ships: Ships, world: World): void {
         const tb = bodies.indexOf(ships.bodyIds[t]!);
         if (b < 0 || tb < 0) continue;
         const inside = insideOf(bodies, tb, host, bay);
-        const standoff = max(BAY_STANDOFF_RADII * bodies.radius[b]!, BAY_STANDOFF);
+        const standoff = bayStandoff(bodies.radius[b]!);
         const dx = bodies.x[b]! - (inside.x + cos(inside.angle) * inside.halfDepth);
         const dy = bodies.y[b]! - (inside.y + sin(inside.angle) * inside.halfDepth);
         const reach = DOOR_CALL_STANDOFFS * standoff;

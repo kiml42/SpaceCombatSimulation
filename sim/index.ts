@@ -650,4 +650,4 @@ export {
 } from "./readying.js";
 export { printedCraft, printFrame, printLength, SLIPWAY_STEP, type Print } from "./slipway.js";
 export { repairBlueprint, repairFleet, type Repaired, type RepairedFleet } from "./repair.js";
-export { recordFights, stowedRecord, stowedMass, type Stowed } from "./shipBay.js";
+export { BAY_ARRIVAL_SPEED, bayStandoff, comesBack, recordFights, stowedRecord, stowedMass, type Stowed } from "./shipBay.js";
