@@ -968,8 +968,10 @@ function lacks(record: Stowed, held: Float64Array, what: "fuel" | "metal" | "cha
     return full > h && h < share * full;
 }
 
-/** Whether `record` has a fight to go to: an enemy under control within its `sortieRange` of its reach of its carrier. A fighter that cannot fight never waits. */
+/** Whether `record` has a fight to go to: an enemy under control within its `sortieRange` of its reach of its carrier. A fighter that cannot fight never waits, nor does a ship that is not a fighter. */
 function wantsOut(ships: Ships, bodies: Bodies, c: number, cb: number, record: Stowed): boolean {
+    // A ship that is not a fighter goes about its business once it is ready, as one off a slipway does.
+    if (!record.design.fighter) return true;
     const approach = overriddenDoctrine(record.design.doctrine, record.override).approach;
     const reach = shipSupply.reachOf(record.design.reach, approach);
     if (!(reach > 0)) return true;
