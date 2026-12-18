@@ -196,7 +196,7 @@ export interface ShipView {
      * it leaks; nothing for any other mount. Absent, none.
      */
     turretSparks?: number[];
-    /** Seconds its moving marks are drawn at, a lance's lightning and a hangar's field, so they stand still when time does. */
+    /** Seconds the lightning is drawn at, so it stands still when time does. */
     sparkClock?: number;
     /**
      * The band of ranges its doctrine closes to, centre to centre, against the

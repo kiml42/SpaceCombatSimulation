@@ -307,8 +307,9 @@ export class HangarShow {
             ghost.x = design.centreOfMassX + pose.x;
             ghost.y = design.centreOfMassY + pose.y;
             ghost.angle = pose.angle;
-            // At work, it is drawn as the craft it is.
+            // At work, it is drawn as the craft it is, held by the field while it pulls it in.
             ghost.ghost = 1;
+            ghost.heldField = at.moving < 0 ? 1 : 0;
         });
     }
 }

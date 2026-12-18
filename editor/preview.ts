@@ -166,8 +166,9 @@ export function previewSnapshot(design: ShipDesign, out: Snapshot = new Snapshot
             ghost.turretDisabled.length = craft.turrets.length;
             ghost.turretDisabled.fill(false);
             restingTriggers(ghost, craft, false);
-            // Faint, as it is not part of the ship.
+            // Faint, as it is not part of the ship, and held by nothing.
             ghost.ghost = GHOST;
+            ghost.heldField = 0;
             out.minX = Math.min(out.minX, ghost.x - craft.radius);
             out.minY = Math.min(out.minY, ghost.y - craft.radius);
             out.maxX = Math.max(out.maxX, ghost.x + craft.radius);

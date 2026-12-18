@@ -3083,21 +3083,15 @@ function drawBayTrack(ctx: CanvasRenderingContext2D, ship: ShipView, i: number, 
     ctx.restore();
 }
 
-/** A hangar's field in front of its door: how bright its glow and its stripes are at the door, at full strength. */
-const BAY_FIELD_ALPHA = 0.12;
-const BAY_FIELD_STRIPE_ALPHA = 0.5;
-/** How many steps its glow fades out over, how far apart its stripes are as a share of the doorway, how wide each is of that, and how fast they go, gaps a second. */
-const BAY_FIELD_SLICES = 6;
-const BAY_FIELD_SPACING = 0.3;
-const BAY_FIELD_STRIPE = 0.25;
-const BAY_FIELD_PACE = 1.5;
+/** A hangar's field in front of its door: how bright its glow is at the door at full strength, and how many steps it fades out over. */
+const BAY_FIELD_ALPHA = 0.3;
+const BAY_FIELD_SLICES = 8;
 
 /**
- * Each hangar's field where it reaches out in front of its door while it is
- * moving a ship (`ShipView.bayPulse`): a glow across the doorway fading to
- * nothing at its reach (`BAY_FIELD_REACH` of its runway), and stripes across
- * it moving the way it pushes, out for a ship thrown out and in for one
- * pulled in, all as bright as it is working. Under the ships it moves.
+ * Each hangar's field where it reaches out in front of its open door while it
+ * is pulling a ship in (`ShipView.bayPulse`): a glow across the doorway,
+ * brightest at the door and fading to nothing at its reach (`BAY_FIELD_REACH`
+ * of its runway), as bright as it is working. Under the ships it moves.
  */
 function drawBayFields(ctx: CanvasRenderingContext2D, ship: ShipView): void {
     const pulses = ship.bayPulse;
@@ -3105,16 +3099,13 @@ function drawBayFields(ctx: CanvasRenderingContext2D, ship: ShipView): void {
     const design = ship.currentStructure;
     for (let k = 0; k + 4 < pulses.length; k += 5) {
         const i = pulses[k]!;
-        // Once a hangar, however many it is moving: the hardest of them.
+        // Once a hangar, however many it is pulling in: the hardest of them.
         let first = true;
         for (let j = 0; j < k && first; j += 5) first = pulses[j] !== i;
         if (!first) continue;
         let strength = 0;
-        let way = 0;
         for (let j = k; j + 4 < pulses.length; j += 5) {
-            if (pulses[j] !== i || !(pulses[j + 4]! > strength)) continue;
-            strength = min(1, pulses[j + 4]!);
-            way = pulses[j + 3]!;
+            if (pulses[j] === i && pulses[j + 3]! < 0) strength = max(strength, min(1, pulses[j + 4]!));
         }
         const order = design.bays?.find((bay) => bay.bay === i);
         const module = design.modules[i];
@@ -3126,7 +3117,6 @@ function drawBayFields(ctx: CanvasRenderingContext2D, ship: ShipView): void {
         const end = door + reach;
         if (!(end > front)) continue;
         const across = spec.width / 2 - bayWall(spec);
-        const fade = (x: number): number => max(0, 1 - (x - door) / reach);
         ctx.save();
         ctx.translate(ship.x, ship.y);
         ctx.rotate(ship.angle);
@@ -3134,24 +3124,60 @@ function drawBayFields(ctx: CanvasRenderingContext2D, ship: ShipView): void {
         ctx.rotate(module.angle);
         ctx.fillStyle = BAY_PULSE;
         const slice = (end - front) / BAY_FIELD_SLICES;
-        for (let s = 0; s < BAY_FIELD_SLICES; s++) {
-            const x = front + s * slice;
-            ctx.globalAlpha = BAY_FIELD_ALPHA * strength * fade(x + slice / 2);
+        for (let n = 0; n < BAY_FIELD_SLICES; n++) {
+            const x = front + n * slice;
+            ctx.globalAlpha = BAY_FIELD_ALPHA * strength * max(0, 1 - (x + slice / 2 - door) / reach);
             ctx.fillRect(x, -across, slice, 2 * across);
-        }
-        const spacing = BAY_FIELD_SPACING * 2 * across;
-        const stripe = spacing * BAY_FIELD_STRIPE;
-        const travelled = (ship.sparkClock ?? 0) * BAY_FIELD_PACE * spacing * (way >= 0 ? 1 : -1);
-        const phase = ((travelled % spacing) + spacing) % spacing;
-        for (let x = front + phase - spacing; x < end; x += spacing) {
-            const from = max(front, x);
-            const to = min(end, x + stripe);
-            if (!(to > from)) continue;
-            ctx.globalAlpha = BAY_FIELD_STRIPE_ALPHA * strength * fade((from + to) / 2);
-            ctx.fillRect(from, -across, to - from, 2 * across);
         }
         ctx.restore();
     }
+}
+
+/**
+ * The glow round a held ship's cores: how far it reaches out from each, in the
+ * core's larger side or `HELD_GLOW_LEAST` of the ship's radius if that is more,
+ * in how many layers, and how bright at full strength.
+ */
+const HELD_GLOW_REACH = 0.6;
+const HELD_GLOW_LEAST = 0.5;
+const HELD_GLOW_LAYERS = 4;
+const HELD_GLOW_ALPHA = 0.45;
+
+/**
+ * A glow round each core with landing gear of a ship a pad's or a hangar's
+ * field is holding (`ShipView.heldField`), as bright as the field is
+ * working: what the field takes hold of. Over the ship, faint enough to
+ * show it through.
+ */
+function drawHeldGlow(ctx: CanvasRenderingContext2D, ship: ShipView): void {
+    const held = ship.heldField ?? 0;
+    if (!(held > 0)) return;
+    const design = ship.currentStructure;
+    ctx.save();
+    ctx.translate(ship.x, ship.y);
+    ctx.rotate(ship.angle);
+    ctx.fillStyle = BAY_PULSE;
+    for (const core of design.cores) {
+        const module = design.modules[core]!;
+        if (module.spec.landingGear === false) continue;
+        const l = module.spec.length / 2;
+        const w = module.spec.width / 2;
+        // A core can be small in its craft: never less than a share of the craft's own size.
+        const grow = max(max(l, w) * 2, design.radius * HELD_GLOW_LEAST) * HELD_GLOW_REACH;
+        ctx.save();
+        ctx.translate(module.x, module.y);
+        ctx.rotate(module.angle);
+        // Layered out from the core, fainter as they reach: each adds to those inside it.
+        ctx.globalAlpha = (HELD_GLOW_ALPHA * min(1, held)) / HELD_GLOW_LAYERS;
+        for (let n = 1; n <= HELD_GLOW_LAYERS; n++) {
+            const g = (grow * n) / HELD_GLOW_LAYERS;
+            ctx.beginPath();
+            ctx.roundRect(-l - g, -w - g, 2 * (l + g), 2 * (w + g), g);
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+    ctx.restore();
 }
 
 const DOOR_LEAVES = new Float64Array(17);
@@ -3581,6 +3607,11 @@ function drawScene(
             drawShip(ctx, ship, camera.scale, ship.ghost === undefined ? arcsFor(ship.body, selected, arcs) : "none", true, false, light);
         else if (ship.currentStructure.fighter && plumeShown(ship)) drawPlumes(ctx, ship, light);
         unghosted(ctx, faded);
+    }
+    // What a field holds, glowing round its cores over the rest of it.
+    for (let i = 0; i < snapshot.shipCount; i++) {
+        const ship = snapshot.ships[i]!;
+        if (shown(ship)) drawHeldGlow(ctx, ship);
     }
     // What stands up through both layers is higher than the fighters, so a fighter is drawn under it: one in a
     // fighter bay shows only what stands out of the door. Drawn again over them, on a hull a fighter is near.
