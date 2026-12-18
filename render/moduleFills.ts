@@ -208,8 +208,9 @@ function norm(angle: number): number {
 const SLIPWAY_RAIL_SHARE = 0.12;
 const SLIPWAY_FEED_SHARE = 0.25;
 
-/** How big the arrow out of a fighter bay's door is, as a share of its smaller side. */
-const BAY_ARROW_SHARE = 0.25;
+/** How big each arrow out of a hangar's door is, as a share of its smaller side, and how far either is from the middle, clear of the launch track. */
+const BAY_ARROW_SHARE = 0.2;
+const BAY_ARROW_GAP = 0.06;
 
 /** How much of a port's length its collar is drawn as. */
 export const PORT_COLLAR_SHARE = 0.3;
@@ -387,22 +388,41 @@ export function moduleFills(
         box(-l, w - rail, l, w, trim);
     } else if (spec.kind === "fighterBay") {
         // A deck walled in on three sides, stopping short of the front for its door,
-        // drawn over it as it stands (`drawBayDoor`), with an arrow on the deck
-        // pointing out through it.
+        // drawn over it as it stands (`drawBayDoor`), with an arrow on the deck either
+        // side of its launch track pointing out through it.
         const wall = bayWall(spec);
         box(-l, -w, l - bayDoor(spec), w, deck);
         box(-l, -w, -l + wall, w);
         box(-l, -w, l, -w + wall);
         box(-l, w - wall, l, w);
-        const arrow = Math.min(spec.length, spec.width) * BAY_ARROW_SHARE;
+        const side = Math.min(spec.length, spec.width);
+        // Clear of the track down the middle, and inside the side walls.
+        const gap = side * BAY_ARROW_GAP;
+        const half = Math.min(side * BAY_ARROW_SHARE * 0.8, (w - wall - gap) / 2);
+        const arrow = half / 0.8;
         const tip = l - bayDoor(spec) - wall;
         const back = tip - arrow;
-        const half = arrow * 0.8;
         const bar = arrow * 0.35;
-        out.push({
-            colour: integrity > 0 ? (colours.highlight ?? colours.trim) : colours.trim,
-            points: [tip, 0, back, half, back, half - bar * 1.2, tip - bar * 1.2, 0, back, -half + bar * 1.2, back, -half],
-        });
+        const colour = integrity > 0 ? (colours.highlight ?? colours.trim) : colours.trim;
+        for (const middle of [gap + half, -gap - half]) {
+            out.push({
+                colour,
+                points: [
+                    tip,
+                    middle,
+                    back,
+                    middle + half,
+                    back,
+                    middle + half - bar * 1.2,
+                    tip - bar * 1.2,
+                    middle,
+                    back,
+                    middle - half + bar * 1.2,
+                    back,
+                    middle - half,
+                ],
+            });
+        }
     } else if (spec.kind === "claw") {
         // The pump aft, and two jaws reaching out of the bow face it grips with.
         const jaw = spec.width * CLAW_JAW_SHARE;

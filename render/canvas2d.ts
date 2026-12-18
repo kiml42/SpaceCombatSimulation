@@ -3024,9 +3024,9 @@ const BAY_PULSE_STEPS = 4;
 
 /**
  * A hangar's launch track, down the middle of its catapult's runway from
- * the back of its first slot to the door, as a hull gun's load is shown:
- * amber filling as the wait for its next launch runs, green once a craft is
- * ready and waiting, grey with none ready. Over it, a pulse as long as each
+ * the middle of the slot a craft waits in to be launched to the door, as a
+ * hull gun's load is shown: amber filling as the wait for its next launch
+ * runs, green once a craft is ready and waiting, grey with none ready. Over it, a pulse as long as each
  * craft the hangar is pushing out or pulling in and lying where it does,
  * brightest at the end it is moving towards, so one thrown out runs off the
  * track at the door as the craft appears from under the roof.
@@ -3036,7 +3036,9 @@ function drawBayTrack(ctx: CanvasRenderingContext2D, ship: ShipView, i: number, 
     if (order === undefined) return;
     const half = bayInside(spec).depth / 2;
     const middle = (bayWall(spec) - bayDoor(spec)) / 2;
-    const from = middle + max(-half, half - order.layout.runway);
+    // From the middle of the slot a craft waits in to be launched, clear of the berth lights behind it.
+    const long = order.layout.long;
+    const from = middle + max(-half + long / 2, half - order.layout.runway + long / 2);
     const to = middle + half;
     const thick = min(spec.length, spec.width) * BAY_TRACK;
     const load = ship.bayLoad?.[i] ?? 0;
