@@ -3031,6 +3031,27 @@ function runwayOf(ship: ShipView, i: number): { length: number; long: number } |
     return RUNWAY.length > 0 ? RUNWAY : null;
 }
 
+const TRACK = { from: 0, to: 0 };
+
+/**
+ * Where hangar `i`'s launch track runs on `ship`, along its facing from the
+ * module's middle, metres: from the middle of the slot a craft waits in to be
+ * launched, clear of the berth lights behind it, to the door. A hangar that
+ * names no craft has no slot to go by, so its track starts half the module's
+ * width in from its back. Shared, so read it before asking again.
+ */
+function trackOf(ship: ShipView, i: number, spec: ModuleSpec): { from: number; to: number } {
+    const half = bayInside(spec).depth / 2;
+    const middle = (bayWall(spec) - bayDoor(spec)) / 2;
+    const runway = runwayOf(ship, i);
+    TRACK.to = middle + half;
+    TRACK.from =
+        runway === null
+            ? min(TRACK.to, middle - half + spec.width / 2)
+            : middle + max(-half + runway.long / 2, half - runway.length + runway.long / 2);
+    return TRACK;
+}
+
 /** A hangar's launch track, across, as a share of its smaller side: as wide as a hull gun's. */
 const BAY_TRACK = 0.05;
 /** The catapult's pulse and the field's pull: blue-white, as charge is. */
@@ -3047,23 +3068,16 @@ const BAY_PULSE_LAYERS = [
 const BAY_PULSE_LEAD = 0.6;
 
 /**
- * A hangar's launch track, down the middle of its catapult's runway from
- * the middle of the slot a craft waits in to be launched to the door, as a
- * hull gun's load is shown: amber filling as the wait for its next launch
- * runs, green once a craft is ready and waiting, grey with none ready. Over it, a pulse as long as each
+ * A hangar's launch track, on every hangar, down the middle of its
+ * catapult's runway (`trackOf`), as a hull gun's load is shown: amber filling
+ * as the wait for its next launch runs, green once a craft is ready and
+ * waiting, grey with none ready. Over it, a pulse as long as each
  * craft the hangar is pushing out or pulling in and lying where it does,
  * brightest at the end it is moving towards, so one thrown out runs off the
  * track at the door as the craft appears from under the roof.
  */
 function drawBayTrack(ctx: CanvasRenderingContext2D, ship: ShipView, i: number, spec: ModuleSpec): void {
-    const runway = runwayOf(ship, i);
-    if (runway === null) return;
-    const half = bayInside(spec).depth / 2;
-    const middle = (bayWall(spec) - bayDoor(spec)) / 2;
-    // From the middle of the slot a craft waits in to be launched, clear of the berth lights behind it.
-    const long = runway.long;
-    const from = middle + max(-half + long / 2, half - runway.length + long / 2);
-    const to = middle + half;
+    const { from, to } = trackOf(ship, i, spec);
     const thick = min(spec.length, spec.width) * BAY_TRACK;
     const load = ship.bayLoad?.[i] ?? 0;
     ctx.save();
@@ -3126,12 +3140,14 @@ function drawBayFields(ctx: CanvasRenderingContext2D, ship: ShipView): void {
         for (let j = k; j + 4 < pulses.length; j += 5) {
             if (pulses[j] === i && pulses[j + 3]! < 0) strength = max(strength, min(1, pulses[j + 4]!));
         }
-        const runway = runwayOf(ship, i);
         const module = design.modules[i];
-        if (runway === null || module === undefined || !(strength > 0)) continue;
+        if (module === undefined || !(strength > 0)) continue;
         const spec = module.spec;
         const door = (bayWall(spec) - bayDoor(spec)) / 2 + bayInside(spec).depth / 2;
-        const reach = BAY_FIELD_REACH * runway.length;
+        // Its runway's, or for a hangar that names no craft, its track's as drawn.
+        const runway = runwayOf(ship, i);
+        const track = trackOf(ship, i, spec);
+        const reach = BAY_FIELD_REACH * (runway === null ? track.to - track.from : runway.length);
         const front = spec.length / 2;
         const end = door + reach;
         if (!(end > front)) continue;
