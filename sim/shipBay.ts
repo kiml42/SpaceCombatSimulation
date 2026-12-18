@@ -19,7 +19,16 @@ import {
 import { DAMAGE_ENERGY_PER_KG, DamageEffect, REPAIR_ENERGY_PER_JOULE, REPAIR_WASTE, repairWork, shedShare } from "./damage.js";
 import { overriddenDoctrine, type DoctrineOverride } from "./doctrine.js";
 import { abs, clamp, cos, floor, HALF_PI, length, max, min, normalizeAngle, PI, sin, sqrt } from "./math.js";
-import { BAY_WORK_PER_VOLUME, DOCK_POWER_PER_METRE, fillOf, partPriority, type ModuleSpec } from "./modules.js";
+import {
+    bayDoor,
+    bayDoorTime,
+    bayWall,
+    BAY_WORK_PER_VOLUME,
+    DOCK_POWER_PER_METRE,
+    fillOf,
+    partPriority,
+    type ModuleSpec,
+} from "./modules.js";
 import { buildWork } from "./rebuild.js";
 import type { Store } from "./store.js";
 import { Claim, Resource } from "./supply.js";
@@ -232,8 +241,8 @@ function insideOf(bodies: Bodies, tb: number, design: ShipDesign, m: number, out
     const place = modulePlace(bodies, tb, design, m);
     const spec = design.modules[m]!.spec;
     const inside = bayInside(spec);
-    // In front of the back wall.
-    const forward = (spec.length - inside.depth) / 2;
+    // Between the back wall and the door.
+    const forward = (bayWall(spec) - bayDoor(spec)) / 2;
     const rx = place.x - bodies.x[tb]! + cos(place.angle) * forward;
     const ry = place.y - bodies.y[tb]! + sin(place.angle) * forward;
     const spin = bodies.angularVel[tb]!;
@@ -320,10 +329,11 @@ const ROUTE: Spot = { x: 0, y: 0, vx: 0, vy: 0, radius: 0 };
 /**
  * Fly into fighter bay `bay` of body `tb`: round the hull to a point out in
  * front of its door, stopped there and turned to lie the way it fits the bay
- * (`lineUp`), then in through the door at `BAY_ARRIVAL_SPEED` to the middle of
- * the bay, matching how the bay is moving all the while. Returns the heading:
- * the helm's until it is near enough to be lining up, and throughout for one
- * that fits either way round but cannot hold a heading while it moves.
+ * (`lineUp`), waiting there for the door to open, then in through the door
+ * at `BAY_ARRIVAL_SPEED` to the middle of the bay, matching how the bay is
+ * moving all the while. Returns the heading: the helm's until it is near
+ * enough to be lining up, and throughout for one that fits either way round
+ * but cannot hold a heading while it moves.
  */
 export function enterBay(ships: Ships, dt: number, bodies: Bodies, i: number, b: number, tb: number, bay: number): number {
     const host = ships.designOf(tb);
@@ -356,10 +366,10 @@ export function enterBay(ships: Ships, dt: number, bodies: Bodies, i: number, b:
     const standoff = max(BAY_STANDOFF_RADII * mine, BAY_STANDOFF);
     const lined = round || abs(normalizeAngle(bodies.angle[b]! - heading)) <= BAY_ALIGN;
     const slow = length(bodies.vx[b]! - inside.vx, bodies.vy[b]! - inside.vy) <= 2 * BAY_ARRIVAL_SPEED + BAY_SPEED;
-    // Through the door already, or out in front of it, lined up and no further out than it stops: straight in.
+    // Through the door already, or out in front of it, lined up and no further out than it stops, once the door is open: straight in.
     const creeping =
         (ahead <= 0 && lateral <= inside.halfAcross) ||
-        (ahead > 0 && ahead <= 1.5 * standoff && lateral <= inside.halfAcross + mine && lined && slow);
+        (ahead > 0 && ahead <= 1.5 * standoff && lateral <= inside.halfAcross + mine && lined && slow && ships.bayDoor(tb, bay) >= 1);
     ships.destX[i] = goalX;
     ships.destY[i] = goalY;
     let vx = inside.vx;
@@ -598,6 +608,7 @@ export function stowedOn(ships: Ships, bodies: Bodies, b: number, out: { mass: n
 export function tendBays(ships: Ships, world: World): void {
     const bodies = world.bodies;
     carryOut(ships, bodies, world.dt);
+    swingDoors(ships, world);
     for (let c = 0; c < ships.stowed.length; c++) {
         // A bay with nothing in it may still have one to build.
         const none = ships.stowed[c] === null || ships.stowed[c]!.length === 0;
@@ -677,6 +688,93 @@ function carryOut(ships: Ships, bodies: Bodies, dt: number): void {
         const share = bodies.mass[b]! / movable(bodies.mass[cb]!);
         bodies.vx[cb] = bodies.vx[cb]! - share * ux * max(0, now - was);
         bodies.vy[cb] = bodies.vy[cb]! - share * uy * max(0, now - was);
+    }
+}
+
+/** How far out from its door a fighter making for a bay asks for the door open, in standoffs: in time for it to be open when it gets there. */
+const DOOR_CALL_STANDOFFS = 3;
+
+/** Ask for door `m` of carrier `c` open this step. */
+function callDoor(ships: Ships, c: number, m: number, tick: number): void {
+    (ships.bayDoorCalls[c] ??= [])[m] = tick;
+}
+
+/** How far open door `m` of carrier `c` is, 0 shut to 1 open. */
+export function doorOpen(ships: Ships, c: number, m: number): number {
+    return ships.bayDoors[c]?.[m] ?? 0;
+}
+
+/**
+ * Open or close every fighter bay door a step's worth (`bayDoorTime`): open
+ * while a fighter is coming or going through it, a bay letting one out having
+ * asked already (`launch`), and shut otherwise. A fighter of the carrier's
+ * making for a bay asks once it is near, and one let out keeps it open until
+ * it has drifted clear, or the leaves would swing shut on it.
+ */
+function swingDoors(ships: Ships, world: World): void {
+    const bodies = world.bodies;
+    const tick = world.tick;
+    for (let f = 0; f < ships.alive.length; f++) {
+        if (ships.alive[f] !== 1) continue;
+        if (ships.leavingBay[f]! >= 0 && ships.home[f]! >= 0) {
+            ships.leftThrough[f] = ships.leavingBay[f]!;
+            callDoor(ships, ships.home[f]!, ships.leavingBay[f]!, tick);
+            continue;
+        }
+        // Still drifting clear of its carrier, so the leaves would swing shut on it.
+        if (ships.leftThrough[f]! >= 0) {
+            if (ships.clearing[f] === ships.home[f] && ships.home[f]! >= 0) {
+                callDoor(ships, ships.home[f]!, ships.leftThrough[f]!, tick);
+                continue;
+            }
+            ships.leftThrough[f] = -1;
+        }
+        const t = ships.salvaging[f]!;
+        const bay = ships.landingBay[f]!;
+        if (t < 0 || bay < 0 || ships.alive[t] !== 1) continue;
+        const host = ships.designs[t]!;
+        if (host.modules[bay]?.spec.kind !== "fighterBay") continue;
+        const b = bodies.indexOf(ships.bodyIds[f]!);
+        const tb = bodies.indexOf(ships.bodyIds[t]!);
+        if (b < 0 || tb < 0) continue;
+        const inside = insideOf(bodies, tb, host, bay);
+        const standoff = max(BAY_STANDOFF_RADII * bodies.radius[b]!, BAY_STANDOFF);
+        const dx = bodies.x[b]! - (inside.x + cos(inside.angle) * inside.halfDepth);
+        const dy = bodies.y[b]! - (inside.y + sin(inside.angle) * inside.halfDepth);
+        const reach = DOOR_CALL_STANDOFFS * standoff;
+        if (dx * dx + dy * dy <= reach * reach) callDoor(ships, t, bay, tick);
+    }
+    for (let c = 0; c < ships.bayDoorCalls.length; c++) {
+        const calls = ships.bayDoorCalls[c];
+        if (calls === null || calls === undefined) continue;
+        // A carrier gone takes its doors with it.
+        if (ships.alive[c] !== 1 || ships.designs[c] === null || ships.designs[c] === undefined) {
+            ships.bayDoorCalls[c] = null;
+            ships.bayDoors[c] = null;
+            continue;
+        }
+        const doors = (ships.bayDoors[c] ??= []);
+        const modules = ships.designs[c]!.modules;
+        let busy = false;
+        for (let m = 0; m < calls.length; m++) {
+            if (calls[m] === undefined) continue;
+            const spec = modules[m]?.spec;
+            if (spec?.kind !== "fighterBay") {
+                doors[m] = 0;
+                continue;
+            }
+            // Asked for this step or the last, as a bay letting one out asks after this is stepped.
+            const wanted = calls[m]! >= tick - 1;
+            const step = world.dt / max(bayDoorTime(spec), world.dt);
+            const was = doors[m] ?? 0;
+            doors[m] = wanted ? min(1, was + step) : max(0, was - step);
+            if (doors[m]! > 0 || wanted) busy = true;
+        }
+        // Every door shut and none asked for: nothing more to step.
+        if (!busy) {
+            ships.bayDoorCalls[c] = null;
+            ships.bayDoors[c] = null;
+        }
     }
 }
 
@@ -932,6 +1030,11 @@ function launch(ships: Ships, world: World, c: number, cb: number, m: number, l:
     const charge = catapultCharge(kg, speed);
     if (world.tick < (ships.bayReadyAt[c]?.[l] ?? -Infinity)) return false;
     if (min(shipSupply.allowed(ships, Resource.Charge, cb, m, Claim.Bays, charge), ships.power.pieceHeld(cb, m)) < charge) return false;
+    // Ready to go but for the door: asked for open, and out once it is.
+    if (doorOpen(ships, c, m) < 1) {
+        callDoor(ships, c, m, world.tick);
+        return false;
+    }
     // The next waits for the catapult to charge up again, and to be brought onto it at the pace of the fighter the bay was built round.
     const built = builtFor(ships, c, l);
     const rail = layout ?? bayLayout(box, spec);

@@ -7,6 +7,8 @@ import {
     IMPACT_EXIT,
     IMPACT_MUZZLE,
     IMPACT_ROUND,
+    bayDoor,
+    bayDoorLeaves,
     isHullMount,
     LANCE_BASE_SHARE,
     LANCE_PRONG_SHARE,
@@ -1220,6 +1222,7 @@ function drawHull(
         }
         if (spec.kind === "fighterBay") {
             drawBayLights(ctx, spec, ship.bayHolds?.[i] ?? 0, ship.bayStowed?.[i] ?? 0);
+            drawBayDoor(ctx, spec, ship.bayDoor?.[i] ?? 0, fillColour(spec, colours));
         } else if (
             spec.kind !== "engine" &&
             !isHullMount(spec.kind) &&
@@ -2820,6 +2823,27 @@ function drawBayLights(ctx: CanvasRenderingContext2D, spec: ModuleSpec, holds: n
         ctx.beginPath();
         ctx.arc(x, y, r, 0, TAU);
         ctx.fill();
+    }
+    ctx.restore();
+}
+
+const DOOR_LEAVES = new Float64Array(17);
+
+/** Fighter bay `spec`'s door, `open` of the way open, in `colour`: a panel across its front shut, else its four leaves folding out. */
+function drawBayDoor(ctx: CanvasRenderingContext2D, spec: ModuleSpec, open: number, colour: string): void {
+    const door = bayDoor(spec);
+    const leaves = bayDoorLeaves(spec, open, DOOR_LEAVES);
+    const half = leaves[16]! / 2;
+    ctx.save();
+    ctx.fillStyle = colour;
+    for (let leaf = 0; leaf < 4; leaf++) {
+        const dx = leaves[leaf * 4 + 2]!;
+        const dy = leaves[leaf * 4 + 3]!;
+        ctx.save();
+        ctx.translate(leaves[leaf * 4]!, leaves[leaf * 4 + 1]!);
+        ctx.transform(dx, dy, -dy, dx, 0, 0);
+        ctx.fillRect(-half, -door / 2, 2 * half, door);
+        ctx.restore();
     }
     ctx.restore();
 }

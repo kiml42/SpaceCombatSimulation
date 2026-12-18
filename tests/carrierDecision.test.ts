@@ -54,7 +54,8 @@ describe("the decision, for a carrier with no gun of its own", () => {
 
     it("counts a torpedo armed before it commits to its ram", () => {
         const run = battle(TORPEDO_BOAT);
-        run.step();
+        // Once its bay's door has opened to let the first out.
+        for (let s = 0; s < 10 * 60 && fighters(run).length === 0; s++) run.step();
         const kkv = fighters(run)[0];
         expect(kkv).toBeDefined();
         expect(run.ships.isRamming(kkv!)).toBe(false);
