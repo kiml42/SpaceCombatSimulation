@@ -187,9 +187,14 @@ describe("the evolution route in a browser", () => {
         // Started with a battle showing, which has nothing to show until the
         // first match is over and must then put it on.
         await page.selectOption("#mode", "battle");
-        await page.click("#start");
         // Paused, Resume is the thing to press, and Start asks before throwing the run away.
-        await page.click("#pause");
+        // Paused as it starts, from inside the page: the run is small enough to finish before a second click from here lands.
+        await page.evaluate(async () => {
+            document.getElementById("start")!.click();
+            // React has drawn the click by the next microtask, so Pause is there to press.
+            await Promise.resolve();
+            document.getElementById("pause")!.click();
+        });
         expect(await page.getAttribute("#pause", "data-variant")).toBe("primary");
         expect(await page.getAttribute("#start", "data-variant")).toBe("plain");
         await page.click("#start");
