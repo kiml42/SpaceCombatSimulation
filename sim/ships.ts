@@ -953,6 +953,8 @@ export class Ships {
     readonly leavingBay: number[] = [];
     /** How fast its bay's catapult launches a ship it is carrying out (`leavingBay`), relative to the bay, m/s. */
     readonly leavingSpeed: number[] = [];
+    /** The bay of its carrier a ship was let out through, until it has drifted clear (`clearing`), else -1: whose door stays open for it. */
+    readonly leftThrough: number[] = [];
     /** How hard its bay's catapult speeds it, m/s²: the catapult's force over its mass. */
     readonly leavingPush: number[] = [];
     /** Each carrier's fighters by the pad that keeps them (`ShipDesign.builds`); null for a ship whose pads build none. */
@@ -1872,6 +1874,7 @@ export class Ships {
         this.bayOriginBay.push(-1);
         this.leavingBay.push(-1);
         this.leavingSpeed.push(0);
+        this.leftThrough.push(-1);
         this.leavingPush.push(0);
         this.dockSeenVx.push(0);
         this.dockSeenVy.push(0);
