@@ -90,13 +90,13 @@ describe("a fighter bay", () => {
         const box = footprintOf(dinky);
         const long = box.maxX - box.minX;
         const wide = box.maxY - box.minY;
-        const spec = bayInsideOf(long * 3 + 2 * BAY_CLEARANCE, wide * 2 + 2 * BAY_CLEARANCE);
+        const spec = { ...bayInsideOf(long * 3 + 2 * BAY_CLEARANCE, wide * 2 + 2 * BAY_CLEARANCE), catapult: 0 };
         expect(bayInside(spec).depth).toBeCloseTo(long * 3 + 2 * BAY_CLEARANCE, 9);
         expect(bayLayout(box, spec)?.most).toBe(6);
         expect(bayHolds(dinky, { ...spec, slots: 6 })).toBe(6);
         expect(bayNoseOut(box, spec)).toBe(true);
         // Nothing left to spare: too tight to fly in.
-        expect(bayLayout(box, bayInsideOf(long * 3 + 2 * BAY_CLEARANCE, wide * 2))?.most).toBe(3);
+        expect(bayLayout(box, { ...bayInsideOf(long * 3 + 2 * BAY_CLEARANCE, wide * 2), catapult: 0 })?.most).toBe(3);
     });
 
     it("holds them across it where it is too shallow for them nose to the door", () => {
@@ -104,7 +104,7 @@ describe("a fighter bay", () => {
         const box = footprintOf(dinky);
         const long = box.maxX - box.minX;
         const wide = box.maxY - box.minY;
-        const spec = bayInsideOf(wide * 2 + 2 * BAY_CLEARANCE, long + 2 * BAY_CLEARANCE);
+        const spec = { ...bayInsideOf(wide * 2 + 2 * BAY_CLEARANCE, long + 2 * BAY_CLEARANCE), catapult: 0 };
         expect(long).toBeGreaterThan(bayInside(spec).depth);
         expect(bayLayout(box, spec)?.most).toBe(2);
         expect(bayNoseOut(box, spec)).toBe(false);
@@ -145,8 +145,8 @@ describe("a fighter bay", () => {
     });
 
     it("gives what its slots and catapult leave to its workshop", () => {
-        const one = compileBlueprint(carrier({ slots: 1 })).bays![0]!;
-        const four = compileBlueprint(carrier({ slots: 4 })).bays![0]!;
+        const one = compileBlueprint(carrier({ slots: 1, catapult: 0 })).bays![0]!;
+        const four = compileBlueprint(carrier({ slots: 4, catapult: 0 })).bays![0]!;
         expect(four.workshop).toBeLessThan(one.workshop);
         const long = compileBlueprint(carrier({ slots: 1, catapult: 1 })).bays![0]!;
         expect(long.workshop).toBeLessThan(one.workshop);
@@ -166,7 +166,7 @@ describe("a fighter bay", () => {
     });
 
     it("launches faster the further its catapult reaches, at the cost of slots", () => {
-        const short = compileBlueprint(carrier()).bays![0]!.layout;
+        const short = compileBlueprint(carrier({ catapult: 0 })).bays![0]!.layout;
         const long = compileBlueprint(carrier({ catapult: 1 })).bays![0]!.layout;
         // The shortest pushes over half a fighter's length.
         expect(short.runway).toBeCloseTo(short.long, 9);

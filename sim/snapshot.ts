@@ -1152,8 +1152,11 @@ export function copyDebris(debris: Debris, out: Snapshot): void {
 
 /** Ship `i`'s fighter bays on body `b`: how many each has stowed, holds of its own fighter, and how far open its door is. */
 function bayView(ships: Ships, i: number, b: number, design: ShipDesign, view: ShipView): void {
-    const orders = ships.launched[i]?.bays;
-    if (orders === undefined) {
+    const orders = ships.launched[i]?.bays ?? [];
+    // A bay that names no craft still has a door, which opens for whatever comes in to land.
+    let bays = orders.length > 0;
+    for (let m = 0; m < design.modules.length && !bays; m++) if (design.modules[m]!.spec.kind === "fighterBay") bays = true;
+    if (!bays) {
         delete view.bayStowed;
         delete view.bayHolds;
         delete view.bayDoor;
@@ -1173,8 +1176,8 @@ function bayView(ships: Ships, i: number, b: number, design: ShipDesign, view: S
         const m = at[order.bay] ?? -1;
         if (m < 0 || !ships.ownsAt(i, b, m)) continue;
         holds[m] = order.holds;
-        door[m] = ships.bayDoor(b, m);
     }
+    for (let m = 0; m < design.modules.length; m++) if (design.modules[m]!.spec.kind === "fighterBay") door[m] = ships.bayDoor(b, m);
     for (const record of ships.stowed[i] ?? []) {
         const m = at[record.bay] ?? -1;
         if (m >= 0) stowed[m] = stowed[m]! + 1;
