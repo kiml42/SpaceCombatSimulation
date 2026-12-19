@@ -1,10 +1,10 @@
 import { styled } from "@linaria/react";
 import type { ReactNode } from "react";
 
-/* Small and faint, so the name still reads first. */
+/* Small, so the name still reads first; muted rather than faint, which is too dim to read at this size. */
 const Detail = styled.span`
     display: block;
-    color: var(--colour-faint);
+    color: var(--colour-muted);
     font-size: var(--font-size-small);
     line-height: 1.2;
 `;
