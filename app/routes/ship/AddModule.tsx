@@ -83,7 +83,7 @@ export interface AddModuleProps {
     readonly suggest?: ShipModuleKind | null;
     /** The kinds that may be added, the rest hidden: a skirmish's unlocked modules. Every kind where null. */
     readonly allowed?: readonly ShipModuleKind[] | null;
-    /** Whether mirror mode is on: what is added gains a reflected copy across the centreline. */
+    /** Whether mirror mode is on: what is added gains a reflected copy across the centre line. */
     readonly mirror?: boolean;
     readonly onMirror?: (on: boolean) => void;
 }
@@ -163,7 +163,7 @@ export function AddModule({
                         id="mirrorMode"
                         title={
                             into === null
-                                ? "Give every module added a reflected copy on the other side of the centreline. One on the centreline stays single."
+                                ? "Give every module added a reflected copy on the other side of the centre line. One on the centre line stays single."
                                 : "Mirror mode adds to the mirrored side, which it cannot do while an assembly is selected"
                         }
                         pressed={mirror}

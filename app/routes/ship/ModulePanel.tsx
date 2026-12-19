@@ -1052,8 +1052,8 @@ export function ModulePanel({
                     id="propMirrorCopy"
                     title={
                         joins
-                            ? "Put this module on the mirrored side, so a reflected copy follows it on the other side of the centreline"
-                            : "Make this a shared part and place a reflected copy on the other side of the centreline"
+                            ? "Put this module on the mirrored side, so a reflected copy follows it on the other side of the centre line"
+                            : "Make this a shared part and place a reflected copy on the other side of the centre line"
                     }
                     onClick={() => {
                         if (origin === null) return;

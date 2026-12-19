@@ -102,6 +102,11 @@ export interface HullSnapping {
      * where it would not. Without, anything with a facing faces out.
      */
     readonly keepFacing?: boolean;
+    /**
+     * Stop where it comes onto the ship's centre line as it slides along a
+     * face: its middle on the line before either side against it.
+     */
+    readonly centreLine?: boolean;
 }
 
 /**
@@ -189,7 +194,7 @@ function onEdge(
     tx: number,
     ty: number,
     outlines: readonly (readonly number[])[],
-    { within, step = 0 }: HullSnapping,
+    { within, step = 0, centreLine = false }: HullSnapping,
 ): HullSpot[] {
     const c = cos(angle);
     const s = sin(angle);
@@ -209,6 +214,16 @@ function onEdge(
     const stops = [face.half, edge.length - face.half, edge.length / 2, ...stopsAlong(edge, spec, angle, mx, my, outlines)].filter(
         (stop) => stop >= 0 && stop <= edge.length,
     );
+    // Where its middle, then either side, comes onto the centre line: across it, the position moves `uy` a metre along the face.
+    const middle = centreLine && abs(edge.uy) > ACROSS_LINE ? (my - oy - edge.ay) / edge.uy : NaN;
+    if (!Number.isNaN(middle)) {
+        const sides = acrossOf({ ...spec, x: 0, y: 0, angle });
+        stops.push(
+            ...[middle, (my - sides.lo - edge.ay) / edge.uy, (my - sides.hi - edge.ay) / edge.uy].filter(
+                (stop) => stop >= 0 && stop <= edge.length,
+            ),
+        );
+    }
     let nearest = within;
     for (const stop of stops) {
         if (abs(stop - along) < nearest) {
@@ -216,8 +231,27 @@ function onEdge(
             at = stop;
         }
     }
+    // Centred on the line beats any other stop in reach.
+    if (abs(middle - along) < within && middle >= 0 && middle <= edge.length) at = middle;
     const spot = (k: number): HullSpot => ({ x: edge.ax + edge.ux * k - mx, y: edge.ay + edge.uy * k - my, angle });
     return [at, ...stops.filter((stop) => stop !== at).sort((a, b) => abs(a - along) - abs(b - along))].map(spot);
+}
+
+/** How far a face must run across the centre line, a sine, for sliding along it to bring a module onto the line. */
+const ACROSS_LINE = 1e-6;
+
+/** How far a module's outline reaches below and above its position. */
+function acrossOf(spec: ModuleSpec): { lo: number; hi: number } {
+    const corners: number[] = [];
+    const count = moduleOutline(spec, corners);
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let k = 0; k < count; k++) {
+        const y = corners[k * 2 + 1]!;
+        if (y < lo) lo = y;
+        if (y > hi) hi = y;
+    }
+    return { lo, hi };
 }
 
 /**

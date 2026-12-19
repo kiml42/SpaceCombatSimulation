@@ -116,7 +116,12 @@ inside any one file is not contiguous.
   corners is then dragged on its own while the other two stay put, and which squares off again into the box
   its corners fitted. The part list also offers each part that can be one as a **wedge**, arriving as its box
   with the top right corner cut off. A drag lands on what is already drawn as readily as on the grid: a move, a resize or a
-  corner within a hand's reach on screen of another module's corner or edge goes exactly onto it, and a facing
+  corner within a hand's reach on screen of another module's corner or edge goes exactly onto it; a face being
+  sized lines up with any other module's edge parallel to it within that reach, touching or not, with a dashed
+  guide drawn to what it lined up with; the ship's **centre line** is drawn faintly across the whole view,
+  brighter while what is dragged is on it, and is landed on like an edge — a move puts the selection's middle
+  on it before either side against it, in a slide along the hull too, and a face being sized lands on it or
+  where the module comes to be centred on it — and a facing
   lands on an angle the design is already drawn at — a module's own, or a wedge's hypotenuse — and on that
   angle's square, as well as on the fixed increments. Every snap is escaped by holding Alt —
   with the rest of their values typed into a panel beside the module's own mass,

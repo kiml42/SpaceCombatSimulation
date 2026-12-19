@@ -118,7 +118,9 @@ export function memberOf(doc: EditorDocument, instance: ModulePath): number {
  * `free` leaves the hull out, as Alt does.
  */
 export function arriveAt(arrived: Arrival, x: number, y: number, reach: number, within: number, step: number, free = false): Blueprint {
-    const spot = (free ? null : hullSpot(arrived.others, arrived.spec, x, y, { reach, within, step })) ?? under(arrived.spec, x, y, step);
+    const spot =
+        (free ? null : hullSpot(arrived.others, arrived.spec, x, y, { reach, within, step, centreLine: true })) ??
+        under(arrived.spec, x, y, step);
     return movedTo(arrived.blueprint, arrived.origin, arrived.spec, spot) ?? arrived.blueprint;
 }
 
