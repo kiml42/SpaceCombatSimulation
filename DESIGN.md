@@ -1466,7 +1466,10 @@ inside any one file is not contiguous.
   waits for it, and stays open between launches while one does, until one let out has drifted clear, and while a fighter making for the bay is within three standoffs of the
   door; a fighter waits out in front until it is wide open. Shut otherwise, and shut on a bay broken away or a
   carrier gone. In front of an open door, fighters keep clear of the carrier from past the leaves' ends, and
-  between them only of the leaves. The view draws the leaves as they stand. **Behind an open door a bay has a holding field**, as a pad
+  between them only of the leaves. The view draws the leaves as they stand. In 3D a bay is the hollow it is: a floor and a roof as thick as its walls
+  are drawn, its back and side walls the module's whole depth, its workshop a block against its back wall as big as the
+  workshop's volume and the room behind the launch slot allow, and its front open where the leaves swing, so a craft
+  is seen inside through the open door and nowhere else. **Behind an open door a bay has a holding field**, as a pad
   has (`padField`), over its inside and out of its door as far as `BAY_FIELD_REACH` of its catapult's runway: it
   takes hold of a fighter coming in to land, which hands itself over and cuts its engines, and draws it to
   where it is stowed, squared up to lie the way it fits, pushing as hard as the catapult does (the catapult is
