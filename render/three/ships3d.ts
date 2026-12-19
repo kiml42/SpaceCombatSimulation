@@ -782,7 +782,10 @@ export function build(ship: ShipView): { model: BufferGeometry; worn: Map<number
 /** Steps round each of a rod's round ends. */
 const ROD_END_STEPS = 6;
 
-/** A warhead's rods (`warheadLines`) as capsules half sunk into the top of its block, `half` its depth. */
+/** A hangar's light panel: how thick it stands off the back of its hollow, and its colour. */
+const LIGHT_PANEL = 0.02;
+const WHITE = [1, 1, 1] as const;
+
 /**
  * A hangar as the hollow it is: a floor and a roof as thick as its walls are
  * drawn (`bayWall`), its back and side walls standing the module's whole
@@ -807,14 +810,18 @@ function hangarShell(b: Builder, design: ShipDesign, i: number, half: number, on
         b.prism(rect(-l + wall, -w + wall, l - door, w - wall), -half, -half + wall, deck);
         b.prism(rect(-l + wall, -w + wall, l - door, w - wall), half - wall, half, deck);
         const order = design.bays?.find((bay) => bay.bay === i);
+        let deep = 0;
         if (order !== undefined) {
             const inside = bayInside(spec);
             const height = Math.max(0, 2 * (half - wall));
             const across = inside.across;
             const room = Math.max(0, inside.depth - order.layout.runway);
-            const deep = height > 0 && across > 0 ? Math.min(room, order.workshop / (across * height)) : 0;
+            deep = height > 0 && across > 0 ? Math.min(room, order.workshop / (across * height)) : 0;
             if (deep > 1e-3) b.prism(rect(-l + wall, -w + wall, -l + wall + deep, w - wall), -half + wall, half - wall, rgb(1));
         }
+        // The back of the hollow, the workshop's face or the back wall, a white panel the light seems to come from.
+        const back = -l + wall + deep;
+        b.prism(rect(back, -w + wall, back + LIGHT_PANEL, w - wall), -half + wall, half - wall, WHITE);
     }
     // Its walls, the whole depth; its arrows, on its roof.
     for (let k = 1; k < 4; k++) {
@@ -824,6 +831,7 @@ function hangarShell(b: Builder, design: ShipDesign, i: number, half: number, on
     for (let k = 4; k < fills.length; k++) if (only < 0 || only === k) b.prism(fills[k]!.points, half, half + STACK, rgb(k));
 }
 
+/** A warhead's rods (`warheadLines`) as capsules half sunk into the top of its block, `half` its depth. */
 function warheadRods(b: Builder, m: { x: number; y: number; angle: number; spec: ModuleSpec }, half: number, rgb: readonly number[]): void {
     const { widths, ends } = warheadLines(m.spec);
     const z = b.z;
@@ -1052,7 +1060,8 @@ export function liftOf(ship: ShipView): number {
     const design = ship.currentStructure;
     if (!design.fighter) return 0;
     const landed = DECK_TOP + halfDepthOf(design);
-    const up = (fighterHeight(ship.riding, ship.lowered) - LANDED_SHADOW_M) / (FIGHTER_SHADOW_M - LANDED_SHADOW_M);
+    const up =
+        (fighterHeight(ship.riding, ship.inBay === true ? 0 : ship.lowered) - LANDED_SHADOW_M) / (FIGHTER_SHADOW_M - LANDED_SHADOW_M);
     return landed + Math.max(0, Math.min(1, up)) * (FIGHTER_HEIGHT - landed);
 }
 
