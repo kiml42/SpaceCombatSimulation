@@ -1,5 +1,5 @@
 import { styled } from "@linaria/react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { enemyLimits, mostCores, opponentName, playerLimits, playerName, type Skirmish } from "~/scenarios/skirmish";
 import { fleetBill, fleetDraftHulls, fleetReach, math, type Fleet } from "~/sim/index";
 import type { Limits } from "~/skirmish/cards";
@@ -59,6 +59,22 @@ const Table = styled.table`
 
     tr.over td.player {
         color: var(--colour-danger);
+    }
+
+    /* A bar behind the figure, filled to the share of the limit used. */
+    td.filled {
+        --bar-colour: var(--colour-primary-border);
+
+        background: linear-gradient(
+                to right,
+                color-mix(in srgb, var(--bar-colour) 30%, transparent) calc(var(--used) * 100%),
+                transparent 0
+            )
+            content-box;
+    }
+
+    td.filled.over {
+        --bar-colour: var(--colour-danger);
     }
 
     tr.names td {
@@ -146,6 +162,16 @@ const ROWS = [
     { key: "robots", unit: (): Show => (n) => String(n) },
 ] as const;
 
+/** The rows the budget is spent on, drawn with a bar of how much is used. */
+const BARRED: ReadonlySet<string> = new Set(["metal", "fuel", "build"]);
+
+/** What share of its limit a figure uses, over 1 when it is over; null when it cannot be priced. */
+function shareOf(used: number | null, limit: number): number | null {
+    if (used === null) return null;
+    if (limit > 0) return used / limit;
+    return used > 1e-9 ? Infinity : 0;
+}
+
 /** A side's limit on a row; build time as the work its robots get through in it, which is what a fleet's build is. */
 function limitOf(limits: Limits, key: (typeof ROWS)[number]["key"]): number {
     const robots = limits.robots ?? 1;
@@ -210,18 +236,25 @@ export function BudgetTable({ skirmish, id, enemy = true, names, cards }: Budget
                                     key
                                 )}
                             </th>
-                            {sides.map(({ side, used, limits }) => (
-                                <td key={side} className={side}>
-                                    {key === "robots" ? (
-                                        <span>{show(limitOf(limits, key))}</span>
-                                    ) : (
-                                        <>
-                                            <span>{used === null ? "—" : show(usedOf(used)!)}</span>{" "}
-                                            <small>{`/ ${show(limitOf(limits, key))}`}</small>
-                                        </>
-                                    )}
-                                </td>
-                            ))}
+                            {sides.map(({ side, used, limits }) => {
+                                const share = BARRED.has(key) ? shareOf(usedOf(used), limitOf(limits, key)) : null;
+                                return (
+                                    <td
+                                        key={side}
+                                        className={share === null ? side : `${side} filled${share > 1 ? " over" : ""}`}
+                                        style={share === null ? undefined : ({ "--used": math.min(share, 1) } as CSSProperties)}
+                                    >
+                                        {key === "robots" ? (
+                                            <span>{show(limitOf(limits, key))}</span>
+                                        ) : (
+                                            <>
+                                                <span>{used === null ? "—" : show(usedOf(used)!)}</span>{" "}
+                                                <small>{`/ ${show(limitOf(limits, key))}`}</small>
+                                            </>
+                                        )}
+                                    </td>
+                                );
+                            })}
                         </tr>
                     );
                 })}
