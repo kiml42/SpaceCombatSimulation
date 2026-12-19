@@ -147,6 +147,11 @@ export interface Assembly {
     modules: readonly Placement[];
     /** Why this grouping exists. See `ModuleSpec.notes`. */
     notes?: string;
+    /**
+     * The ship editor's mirror mode adds parts here: placed twice at the origin, once
+     * reflected, and never picked as an assembly. The simulation ignores it.
+     */
+    mirrorMode?: boolean;
     /** Keys its file carried that nothing reads, kept to be written back (`UnreadKeys`). */
     unread?: UnreadKeys;
 }

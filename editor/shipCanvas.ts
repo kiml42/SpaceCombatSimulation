@@ -16,6 +16,7 @@ import {
     isHullGun,
 } from "../sim/index.js";
 import { HULL_SNAP_PIXELS, hullSpot, movedTo, snapsToHull } from "./hullSnap.js";
+import { sortSelection } from "./mirrorMode.js";
 import { ARCS_KEY, draw, nextArcs, type Arcs } from "../render/canvas2d.js";
 import { sidesOf, withSides } from "../render/teams.js";
 import { BUILDER_LIGHT } from "../render/light.js";
@@ -1254,6 +1255,8 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             doc.select(null);
             changed();
         }
+        // Dropped on the other side of the centreline, or onto it or off it in mirror mode.
+        if (drag !== null && drag.kind === "module" && drag.moved && sortSelection(doc)) changed();
         drag = null;
         if (guides.length > 0) {
             guides = [];

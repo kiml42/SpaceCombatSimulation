@@ -1243,7 +1243,13 @@ function drawHull(
         } else if (spec.kind === "fighterBay") {
             drawBayLights(ctx, ship, i, spec);
             drawBayTrack(ctx, ship, i, spec);
-            drawBayDoor(ctx, spec, ship.bayDoor?.[i] ?? 0, fillColour(spec, colours));
+            const open = ship.bayDoor?.[i] ?? 0;
+            // The light inside, seen through the doorway as the door opens.
+            if (working) drawBayGlow(ctx, spec, open, only === null);
+            // Its leaves, unless Pixi underneath has filled and lit them with the rest of it (render/hullLayer.ts).
+            if (!filled) drawBayDoor(ctx, spec, open, fillColour(spec, colours));
+            // Its work light, once, not again as its roof is drawn over what lies in it.
+            if (only === null && working) bayLight(ctx, spec, open);
         } else if (
             spec.kind !== "engine" &&
             !isHullMount(spec.kind) &&
@@ -3212,6 +3218,63 @@ function drawHeldGlow(ctx: CanvasRenderingContext2D, ship: ShipView): void {
         }
         ctx.restore();
     }
+    ctx.restore();
+}
+
+/** A hangar's work light, shining out of its door: its colour, how far it reaches in the hangar's smaller sides, and how bright, wide open. */
+const BAY_LIGHT = "#dcecff";
+const BAY_LIGHT_REACH = 1.5;
+const BAY_LIGHT_BRIGHTNESS = 0.8;
+
+/**
+ * A hangar's work light, a cone shining out of its door as wide as the
+ * doorway, lit as the door opens: it lights a craft in the doorway or just
+ * in front, coming or going, without a glow of its own, and not the hull
+ * (`onlyCraft`), whose roof a light reaching a craft's height would light
+ * too. In the hangar's module frame.
+ */
+function bayLight(ctx: CanvasRenderingContext2D, spec: ModuleSpec, open: number): void {
+    if (!(open > 0)) return;
+    const door = (bayWall(spec) - bayDoor(spec)) / 2 + bayInside(spec).depth / 2;
+    const reach = min(spec.length, spec.width) * BAY_LIGHT_REACH;
+    const across = spec.width / 2 - bayWall(spec);
+    const from = door;
+    lights.line(
+        ctx.getTransform(),
+        from,
+        0,
+        from + reach,
+        0,
+        across,
+        BAY_LIGHT,
+        BAY_LIGHT_BRIGHTNESS * open,
+        true,
+        true,
+        false,
+        fighterHeight(false, 0),
+    );
+    lights.onlyCraft();
+}
+
+/** How bright a hangar's lit doorway is, wide open. */
+const BAY_GLOW = 0.85;
+
+/**
+ * The light inside a hangar, seen as its door opens: the doorway the shut
+ * door fills, bright in the work light's colour (`BAY_LIGHT`). Only the
+ * doorway: the rest is roof, which the light inside does not reach. Only on
+ * the first pass (`doorway`): the roof drawn again over what lies in the
+ * hangar leaves the doorway bare, so drawing it again would double it. In
+ * the hangar's module frame.
+ */
+function drawBayGlow(ctx: CanvasRenderingContext2D, spec: ModuleSpec, open: number, doorway: boolean): void {
+    if (!(open > 0) || !doorway) return;
+    const door = bayDoor(spec);
+    const across = spec.width / 2 - bayWall(spec);
+    ctx.save();
+    ctx.fillStyle = BAY_LIGHT;
+    ctx.globalAlpha = BAY_GLOW * open;
+    ctx.fillRect(spec.length / 2 - door, -across, door, 2 * across);
     ctx.restore();
 }
 

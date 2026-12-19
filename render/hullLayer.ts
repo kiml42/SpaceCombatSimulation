@@ -1,5 +1,5 @@
 import { ColorMatrixFilter, Container, type Filter, Graphics, GraphicsContext, Matrix, Texture } from "pixi.js";
-import { isDomed, originOf, type Livery, type ModuleSpec, type ShipDesign, type Snapshot } from "../sim/index.js";
+import { bayDoor, bayDoorLeaves, isDomed, originOf, type Livery, type ModuleSpec, type ShipDesign, type Snapshot } from "../sim/index.js";
 import { patternColour, patternTile, patternTransform, tileKey } from "./livery.js";
 import {
     BEVEL_DARK,
@@ -61,6 +61,8 @@ export class HullLayer {
     readonly container = new Container();
     readonly thin = new Pool();
     readonly thick = new Pool();
+    /** Hangars' door leaves, which stand as their hangars do and swing as they open: filled and lit as thick hull. */
+    readonly doors = new Pool();
     /** An asteroid's thin rock, standing higher than any ship. */
     readonly rock = new Pool();
     /** An asteroid's thick rock, a step higher. */
@@ -93,6 +95,7 @@ export class HullLayer {
      */
     readonly lit = new Pool();
     readonly litThick = new Pool();
+    readonly litDoors = new Pool();
     /**
      * The lit fills with the bevels over them, sharing their geometry, so the
      * light added to a bevel turned from the battle's light is dimmer and to
@@ -151,7 +154,7 @@ export class HullLayer {
         const litShaded = this.thickShadows.outline();
         litBevels.setMask({ mask: litShaded, inverse: true });
         this.litDeck.addChild(this.lit.container, litShaded, litBevels);
-        this.litTop.addChild(this.litThick.container, new Graphics(this.thickBevels.context));
+        this.litTop.addChild(this.litThick.container, this.litDoors.container, new Graphics(this.thickBevels.context));
         this.litLayer.addChild(this.litDeck, this.litTop);
         this.litLayer.visible = false;
         this.fighterShadows.container.addChild(this.fighterBarrels);
@@ -171,6 +174,7 @@ export class HullLayer {
             this.fighterShadows.container,
             this.deck,
             this.thick.container,
+            this.doors.container,
             this.thickBevels,
             this.thickScars.container,
             this.thickHoles.container,
@@ -258,6 +262,22 @@ export class HullLayer {
                 const alpha = fillAlpha(ship, i) * ghost;
                 place(depth.next(fill), x, y, angle).alpha = alpha;
                 if (this.lighting) place((depth === this.thick ? this.litThick : this.lit).next(fill), x, y, angle).alpha = alpha;
+                // A hangar's door leaves as they stand, filled and lit as the rest of it is.
+                if (kind === "fighterBay") {
+                    const leaves = bayDoorLeaves(m.spec, ship.bayDoor?.[i] ?? 0, DOOR_LEAVES);
+                    const leaf = leafContext(m.spec, fillColour(m.spec, shipColours(paintedSide(ship, i))), leaves[16]!);
+                    const ca = Math.cos(angle);
+                    const sa = Math.sin(angle);
+                    for (let k = 0; k < 4; k++) {
+                        const lx = leaves[k * 4]!;
+                        const ly = leaves[k * 4 + 1]!;
+                        const at = angle + Math.atan2(leaves[k * 4 + 3]!, leaves[k * 4 + 2]!);
+                        const px = x + lx * ca - ly * sa;
+                        const py = y + lx * sa + ly * ca;
+                        place(this.doors.next(leaf), px, py, at).alpha = alpha;
+                        if (this.lighting) place(this.litDoors.next(leaf), px, py, at).alpha = alpha;
+                    }
+                }
                 if (!there) continue;
                 if (depth === this.thin || depth === this.thick) {
                     // As wide on every module of a ship, by the size it was built: a piece keeps its ship's.
@@ -444,7 +464,7 @@ export class HullLayer {
     private see(light: Light): void {
         if (this.light === light) return;
         this.light = light;
-        for (const lit of [this.thin, this.thick, this.rock, this.thickRock, this.kernel]) lit.container.tint = light.colour;
+        for (const lit of [this.thin, this.thick, this.doors, this.rock, this.thickRock, this.kernel]) lit.container.tint = light.colour;
         // A bevel's highlight is the light's colour too.
         this.thinBevels.tint = light.colour;
         this.thickBevels.tint = light.colour;
@@ -461,6 +481,7 @@ export class HullLayer {
         return [
             this.thin,
             this.thick,
+            this.doors,
             this.thinScars,
             this.thickScars,
             this.thinHoles,
@@ -471,6 +492,7 @@ export class HullLayer {
             this.fighterShadows,
             this.lit,
             this.litThick,
+            this.litDoors,
             this.thinHull,
             this.hull,
             this.hullUnderRock,
@@ -612,6 +634,25 @@ function place(g: Graphics, x: number, y: number, angle: number): Graphics {
     g.position.set(x, y);
     g.rotation = angle;
     return g;
+}
+
+const DOOR_LEAVES = new Float64Array(17);
+const leaves = new WeakMap<ModuleSpec, Map<string, GraphicsContext>>();
+
+/** One of hangar `spec`'s door leaves, `length` long and its door thick, centred on its middle along +x, in `colour`. */
+function leafContext(spec: ModuleSpec, colour: string, length: number): GraphicsContext {
+    let bySpec = leaves.get(spec);
+    if (bySpec === undefined) {
+        bySpec = new Map();
+        leaves.set(spec, bySpec);
+    }
+    let context = bySpec.get(colour);
+    if (context === undefined) {
+        const thick = bayDoor(spec);
+        context = new GraphicsContext().rect(-length / 2, -thick / 2, length, thick).fill(colour);
+        bySpec.set(colour, context);
+    }
+    return context;
 }
 
 const contexts = new WeakMap<ModuleSpec, Map<string, GraphicsContext>>();
