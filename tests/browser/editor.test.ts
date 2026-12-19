@@ -1595,13 +1595,18 @@ describe("the editor in a browser", () => {
     it("sets a hull gun's barrel in calibres by dragging its muzzle", async () => {
         await newShip(page);
         await addModule(page, "hullGun");
-        expect(Number(await page.inputValue("#propBarrelCalibres"))).toBe(10);
+        expect(Number(await page.inputValue("#propBarrelCalibres"))).toBe(50);
+        expect(await page.textContent("#barrelCalibresFigures")).toMatch(/barrel\s*15 m/);
+        // Shortened to fit the view, so the muzzle is clear of the column.
+        await page.fill("#propBarrelCalibres", "10");
+        await page.press("#propBarrelCalibres", "Enter");
         expect(await page.textContent("#barrelCalibresFigures")).toMatch(/barrel\s*3 m/);
+        await page.focus("#view");
         await page.keyboard.press("f");
         // Fitted with the gun selected, so with its column open.
         const { at } = await framing(
             page,
-            { name: "New ship", modules: [{ kind: "hullGun", x: 0, y: 0, angle: 0, length: 4, width: 3, barrels: 1 }] },
+            { name: "New ship", modules: [{ kind: "hullGun", x: 0, y: 0, angle: 0, length: 4, width: 3, barrels: 1, barrelCalibres: 10 }] },
             true,
         );
         // A 4 m block about the origin and 3 m of barrel out of its bow, so the

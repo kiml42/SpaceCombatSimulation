@@ -287,7 +287,17 @@ describe("rejecting a file that arrived from somewhere else", () => {
             parseBlueprint(
                 file({
                     formatVersion: 3,
-                    modules: [{ kind: "hullGun", x: 0, y: 0, length: 8, width: 4, ...(traverse === undefined ? {} : { traverse }) }],
+                    modules: [
+                        {
+                            kind: "hullGun",
+                            x: 0,
+                            y: 0,
+                            length: 8,
+                            width: 4,
+                            barrelCalibres: 10,
+                            ...(traverse === undefined ? {} : { traverse }),
+                        },
+                    ],
                 }),
             ).modules[0] as ModuleSpec;
         const had = old();
