@@ -1,5 +1,6 @@
 import {
     AmbientLight,
+    BoxGeometry,
     BufferAttribute,
     BufferGeometry,
     CanvasTexture,
@@ -22,6 +23,10 @@ import {
 import {
     SCAR_VIEW_STRIDE,
     DECK_HEIGHT,
+    bayDoor,
+    bayDoorLeaves,
+    bayInside,
+    bayWall,
     domeRadius,
     engineGeometry,
     HULL_LAYER,
@@ -556,7 +561,7 @@ interface Patterned {
  * worn modules again, a model a level of wear; and its liveries' patterns, a
  * model a tile.
  */
-function build(ship: ShipView): { model: BufferGeometry; worn: Map<number, BufferGeometry>; patterned: Patterned[] } {
+export function build(ship: ShipView): { model: BufferGeometry; worn: Map<number, BufferGeometry>; patterned: Patterned[] } {
     const design = ship.currentStructure;
     const base = new Builder();
     const wear = new Map<number, Builder>();
@@ -700,6 +705,10 @@ function build(ship: ShipView): { model: BufferGeometry; worn: Map<number, Buffe
                 fills.slice(1).forEach((fill) => b.prism(fill.points, half - STACK, half + STACK, shade(rgbOf(fill.colour))));
                 return;
             }
+            if (spec.kind === "fighterBay") {
+                hangarShell(b, design, i, half, only, (k) => shade(rgbOf(fills[k]!.colour)));
+                return;
+            }
             // The body is chamfered where Pixi bevels it, as wide as its bevels.
             const bevels = isBevelled(spec) ? drawnBevels(design, i) : [];
             const width = BEVEL_OF_RADIUS * originOf(design, i).design.radius;
@@ -772,6 +781,55 @@ function build(ship: ShipView): { model: BufferGeometry; worn: Map<number, Buffe
 
 /** Steps round each of a rod's round ends. */
 const ROD_END_STEPS = 6;
+
+/** A hangar's light panel: how thick it stands off the back of its hollow, and its colour. */
+const LIGHT_PANEL = 0.02;
+const WHITE = [1, 1, 1] as const;
+
+/**
+ * A hangar as the hollow it is: a floor and a roof as thick as its walls are
+ * drawn (`bayWall`), its back and side walls standing the module's whole
+ * depth, and its front open where its door's leaves swing (posed each frame,
+ * `Ships3D`). Its workshop, what its slots and catapult leave of its interior
+ * (`BayOrder.workshop`), stands against its back wall the inside's height,
+ * as deep as that volume needs and no deeper than the room behind the slot a
+ * craft waits in to be launched. Its arrows lie on its roof. Fill `k`'s
+ * colour is `rgb(k)`: its deck first, then its walls; `only`, if not -1,
+ * the one fill to emit.
+ */
+function hangarShell(b: Builder, design: ShipDesign, i: number, half: number, only: number, rgb: (k: number) => readonly number[]): void {
+    const spec = design.modules[i]!.spec;
+    const l = spec.length / 2;
+    const w = spec.width / 2;
+    const wall = Math.min(bayWall(spec), half);
+    const door = bayDoor(spec);
+    const rect = (x0: number, y0: number, x1: number, y1: number): number[] => [x0, y0, x1, y0, x1, y1, x0, y1];
+    if (only < 0 || only === 0) {
+        const deck = rgb(0);
+        // Between its walls, so no face of either lies on one of theirs.
+        b.prism(rect(-l + wall, -w + wall, l - door, w - wall), -half, -half + wall, deck);
+        b.prism(rect(-l + wall, -w + wall, l - door, w - wall), half - wall, half, deck);
+        const order = design.bays?.find((bay) => bay.bay === i);
+        let deep = 0;
+        if (order !== undefined) {
+            const inside = bayInside(spec);
+            const height = Math.max(0, 2 * (half - wall));
+            const across = inside.across;
+            const room = Math.max(0, inside.depth - order.layout.runway);
+            deep = height > 0 && across > 0 ? Math.min(room, order.workshop / (across * height)) : 0;
+            if (deep > 1e-3) b.prism(rect(-l + wall, -w + wall, -l + wall + deep, w - wall), -half + wall, half - wall, rgb(1));
+        }
+        // The back of the hollow, the workshop's face or the back wall, a white panel the light seems to come from.
+        const back = -l + wall + deep;
+        b.prism(rect(back, -w + wall, back + LIGHT_PANEL, w - wall), -half + wall, half - wall, WHITE);
+    }
+    // Its walls, the whole depth; its arrows, on its roof.
+    for (let k = 1; k < 4; k++) {
+        const fill = fills[k];
+        if (fill !== undefined && (only < 0 || only === k)) b.prism(fill.points, -half, half, rgb(k));
+    }
+    for (let k = 4; k < fills.length; k++) if (only < 0 || only === k) b.prism(fills[k]!.points, half, half + STACK, rgb(k));
+}
 
 /** A warhead's rods (`warheadLines`) as capsules half sunk into the top of its block, `half` its depth. */
 function warheadRods(b: Builder, m: { x: number; y: number; angle: number; spec: ModuleSpec }, half: number, rgb: readonly number[]): void {
@@ -1002,7 +1060,8 @@ export function liftOf(ship: ShipView): number {
     const design = ship.currentStructure;
     if (!design.fighter) return 0;
     const landed = DECK_TOP + halfDepthOf(design);
-    const up = (fighterHeight(ship.riding, ship.lowered) - LANDED_SHADOW_M) / (FIGHTER_SHADOW_M - LANDED_SHADOW_M);
+    const up =
+        (fighterHeight(ship.riding, ship.inBay === true ? 0 : ship.lowered) - LANDED_SHADOW_M) / (FIGHTER_SHADOW_M - LANDED_SHADOW_M);
     return landed + Math.max(0, Math.min(1, up)) * (FIGHTER_HEIGHT - landed);
 }
 
@@ -1042,7 +1101,13 @@ interface Kept {
     /** Its scars and leaks' holes, and what they were built from. */
     marks: Mesh | null;
     marksKey: string;
+    /** How high it is drawn, eased towards `liftOf` so it rises rather than jumps, and when that was. */
+    lift: number;
+    liftAt: number;
 }
+
+/** How fast a ship's drawn height catches up with where it should be, m/s: a craft rising out of a hangar's floor. */
+const LIFT_RATE = 3;
 
 /** How far above a module's top its scars and holes lie, so the top does not hide them. */
 const MARK_ABOVE = 0.01;
@@ -1164,9 +1229,17 @@ export class Ships3D {
     );
     private readonly barrelMaterial = this.dynamic.light(new MeshLambertMaterial({ color: BARREL }));
     private readonly unitBarrel = new CylinderGeometry(0.5, 0.5, 1, 8, 1);
+    /** Hangars' door leaves, posed each frame as their doors swing, each a box in its hull's colour. */
+    private leaves: InstancedMesh;
+    private leafRoom = 0;
+    private readonly leafMaterial = this.dynamic.light(new MeshLambertMaterial({ color: 0xffffff }));
+    private readonly unitLeaf = new BoxGeometry(1, 1, 1);
+    private readonly leafColour = new Color();
+    private readonly doorLeaves = new Float64Array(17);
     private readonly matrix = new Matrix4();
     private readonly quaternion = new Quaternion();
     private readonly up = new Vector3(0, 1, 0);
+    private readonly zAxis = new Vector3(0, 0, 1);
     private readonly along = new Vector3();
     private readonly at = new Vector3();
     private readonly size = new Vector3();
@@ -1180,6 +1253,60 @@ export class Ships3D {
         this.sun.shadow.normalBias = 0.02;
         this.scene.add(this.sun, this.sun.target, this.ambient, this.ships);
         this.barrels = this.makeBarrels(256);
+        this.leaves = this.makeLeaves(64);
+    }
+
+    private makeLeaves(count: number): InstancedMesh {
+        this.leafRoom = count;
+        const mesh = new InstancedMesh(this.unitLeaf, this.leafMaterial, count);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+        this.scene.add(mesh);
+        return mesh;
+    }
+
+    /**
+     * Ship `ship`'s hangars' door leaves, as they stand this frame (`bayDoorLeaves`), from
+     * `leaves` on, its middle `dx`, `dy` from the camera and `z` up: each standing from the
+     * hangar's floor to its roof. How many leaves there are after.
+     */
+    private poseLeaves(ship: ShipView, dx: number, dy: number, z: number, leaves: number): number {
+        const design = ship.currentStructure;
+        const c = Math.cos(ship.angle);
+        const s = Math.sin(ship.angle);
+        for (let i = 0; i < design.modules.length; i++) {
+            const m = design.modules[i]!;
+            if (m.spec.kind !== "fighterBay" || ship.drawn?.[i] === false) continue;
+            const spec = m.spec;
+            const at = bayDoorLeaves(spec, ship.bayDoor?.[i] ?? 0, this.doorLeaves);
+            const half = moduleDepth(design, i) / 2;
+            const tall = Math.max(0.01, 2 * (half - Math.min(bayWall(spec), half)));
+            const mc = Math.cos(m.angle);
+            const ms = Math.sin(m.angle);
+            this.leafColour.set(fillColour(spec, shipColours(paintedSide(ship, i))));
+            for (let k = 0; k < 4; k++) {
+                if (leaves >= this.leafRoom) {
+                    const old = this.leaves;
+                    this.leaves = this.makeLeaves(this.leafRoom * 2);
+                    this.leaves.instanceMatrix.array.set(old.instanceMatrix.array);
+                    if (old.instanceColor !== null) this.leaves.instanceColor?.array.set(old.instanceColor.array);
+                    this.scene.remove(old);
+                    old.dispose();
+                }
+                const lx = at[k * 4]!;
+                const ly = at[k * 4 + 1]!;
+                const mx = m.x + lx * mc - ly * ms;
+                const my = m.y + lx * ms + ly * mc;
+                this.at.set(dx + mx * c - my * s, dy + mx * s + my * c, z + moduleMiddle(design, i));
+                this.quaternion.setFromAxisAngle(this.zAxis, ship.angle + m.angle + Math.atan2(at[k * 4 + 3]!, at[k * 4 + 2]!));
+                this.size.set(at[16]!, bayDoor(spec), tall);
+                this.leaves.setMatrixAt(leaves, this.matrix.compose(this.at, this.quaternion, this.size));
+                this.leaves.setColorAt(leaves, this.leafColour);
+                leaves++;
+            }
+        }
+        return leaves;
     }
 
     /** How many barrels the instanced mesh has room for, whatever it is drawing this frame. */
@@ -1200,6 +1327,7 @@ export class Ships3D {
         this.light(light, seen);
         const shown = new Set<number>();
         let barrels = 0;
+        let leaves = 0;
         const ends: number[] = [];
         for (let s = 0; s < snapshot.shipCount; s++) {
             const ship = snapshot.ships[s]!;
@@ -1219,14 +1347,25 @@ export class Ships3D {
                     const group = new Group();
                     group.add(model);
                     this.ships.add(group);
-                    kept = { key, group, model, worn: [], marks: null, marksKey: "" };
+                    kept = { key, group, model, worn: [], marks: null, marksKey: "", lift: liftOf(ship), liftAt: snapshot.time };
                     this.kept.set(ship.body, kept);
                 }
                 this.fill(kept, ship);
                 kept.key = key;
             }
-            const z = liftOf(ship);
+            // Eased, so a craft leaving a hangar, lowered to its deck while inside, rises out of it rather than jumping.
+            const want = liftOf(ship);
+            const elapsed = snapshot.time - kept.liftAt;
+            // Time gone back, as a rewind takes it: where it was then is not known, so where it should be.
+            if (!(elapsed >= 0)) kept.lift = want;
+            else {
+                const step = elapsed * LIFT_RATE;
+                kept.lift = Math.abs(want - kept.lift) <= step ? want : kept.lift + Math.sign(want - kept.lift) * step;
+            }
+            kept.liftAt = snapshot.time;
+            const z = kept.lift;
             kept.group.position.set(dx, dy, z);
+            leaves = this.poseLeaves(ship, dx, dy, z, leaves);
             kept.group.rotation.set(0, 0, ship.angle);
             kept.group.visible = true;
             const band = Math.round(Math.log2(camera.scale));
@@ -1246,7 +1385,8 @@ export class Ships3D {
             for (let t = 0; t < design.turrets.length; t++) {
                 const module = design.turrets[t]!.module;
                 if (ship.drawn?.[module] === false) continue;
-                const lift = barrelLift(ship, t);
+                // On the hull as it is drawn, risen as far as it has.
+                const lift = barrelLift(ship, t) - liftOf(ship) + z;
                 ends.length = 0;
                 const width = barrelLines(ship, t, (x0, y0, x1, y1) =>
                     ends.push(x0 - camera.x, y0 - camera.y, x1 - camera.x, y1 - camera.y),
@@ -1273,6 +1413,9 @@ export class Ships3D {
         }
         this.barrels.count = barrels;
         this.barrels.instanceMatrix.needsUpdate = true;
+        this.leaves.count = leaves;
+        this.leaves.instanceMatrix.needsUpdate = true;
+        if (this.leaves.instanceColor !== null) this.leaves.instanceColor.needsUpdate = true;
         for (const [body, kept] of this.kept) {
             if (shown.has(body)) continue;
             // Out of view: hidden, and let go once its ship is gone.
@@ -1423,6 +1566,9 @@ export class Ships3D {
         this.markMaterial.dispose();
         this.kept.clear();
         this.barrels.dispose();
+        this.leaves.dispose();
+        this.leafMaterial.dispose();
+        this.unitLeaf.dispose();
         this.material.dispose();
         this.unitBarrel.dispose();
         this.dynamic.dispose();
