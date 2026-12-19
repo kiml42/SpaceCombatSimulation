@@ -69,8 +69,10 @@ import {
 } from "./handles.js";
 import {
     alignment,
+    centring,
     cornersOf,
     drawnAngles,
+    faceLanding,
     landing,
     landOrGrid,
     offsetBy,
@@ -201,6 +203,9 @@ type Pair = {
     seam: Seam;
 };
 
+/** Metres from the centre line within which something is on it. */
+const ON_LINE = 1e-6;
+
 type Drag =
     | {
           kind: "pan";
@@ -309,7 +314,17 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
      * Rebuilt per move rather than held for the drag, since an edit mid-drag —
      * a resize pushing its neighbours along — moves the targets as it goes.
      */
-    const fieldNow = (): SnapField => snapField(doc.view.modules, (i) => doc.covers(i));
+    const fieldNow = (): SnapField => snapField(doc.view.modules, (i) => doc.covers(i), true);
+    /** Whether what is selected is centred on the centre line, or has a side against it. */
+    const selectionOnLine = (): boolean => {
+        const ys = cornersOf(doc.view.modules.filter((_, i) => doc.covers(i))).filter((_, k) => k % 2 === 1);
+        if (ys.length === 0) return false;
+        const lo = Math.min(...ys);
+        const hi = Math.max(...ys);
+        return [lo, hi, (lo + hi) / 2].some((y) => Math.abs(y) < ON_LINE);
+    };
+    /** What a face being sized lined up with, as `x0, y0, x1, y1` runs, drawn while it is. */
+    let guides: readonly number[] = [];
     /** The angles the rest of the design is drawn at, which a facing may land on. */
     const anglesNow = (): number[] => drawnAngles(doc.view.modules, (i) => doc.covers(i));
     const snapshot = new Snapshot();
@@ -630,6 +645,8 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
                     refitDown: showRefit ? (doc.refit?.takenDown ?? []) : [],
                     handles: currentHandles(),
                     hullSnap: hullHeld() !== null,
+                    guides,
+                    onCentreLine: drag !== null && (drag.kind === "module" || drag.kind === "size") && drag.moved && selectionOnLine(),
                     envelope: envelope(),
                     envelopeBearing: thrustBearing,
                     envelopeReach: thrustReach,
@@ -827,22 +844,32 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             next = reshapePlacement(drag.from, origin, moved.vertices, moved.dx, moved.dy);
         } else if (drag.kind === "size") {
             const step = event.altKey ? 0 : snapMetres();
-            // A face landed against a neighbour is sized by where that neighbour is,
-            // so it keeps the grid only while it is near nothing.
-            const landed = landing(fieldNow(), world.x, world.y, snapWithin(event));
-            const point = landed ?? world;
+            const field = fieldNow();
+            const within = snapWithin(event);
             // Neighbours move with the face unless Ctrl (⌘) asks for this module alone.
             const alone = event.ctrlKey || event.metaKey;
             // Shift sizes about the middle, keeping it where it was; a module on the
             // centre line is sized about it across the line, to stay on it, unless
             // Ctrl holds the opposite face where it is.
+            const centred = event.shiftKey
+                ? { along: true, across: true }
+                : alone
+                  ? { along: false, across: false }
+                  : centreLineAxes(drag.spec);
+            // A face lines up with any edge parallel to it, or the centre line; failing
+            // that, the pointer may land on a corner or an edge it is near. Either way
+            // a face landed on something is sized by where that is, not the grid.
+            const lined = faceLanding(drag.spec, drag.handle, world.x, world.y, field, within, centred);
+            const landed = lined.along || lined.across ? null : landing(field, world.x, world.y, within);
+            const point = landed ?? lined;
+            guides = lined.guides;
             const { length, width, dx, dy } = resizedTo(
                 drag.spec,
                 drag.handle,
                 point.x,
                 point.y,
-                landed === null ? step : 0,
-                event.shiftKey || (!alone && centreLineAxes(drag.spec)),
+                landed !== null ? 0 : { along: lined.along ? 0 : step, across: lined.across ? 0 : step },
+                centred,
             );
             const push = !alone;
             next = resizePlacement(drag.from, origin, length, width, dx, dy, push);
@@ -1066,6 +1093,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             within: SNAP_WITHIN_PIXELS / cssScale(),
             step: snapMetres(),
             keepFacing: true,
+            centreLine: true,
         });
         return spot === null ? null : movedTo(moving.from, held.origin, held.spec, spot);
     };
@@ -1193,9 +1221,17 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         // What should land on a neighbour is one of the moving modules' own
         // corners, wherever within them the drag was taken hold of, so the field
         // is tried against those rather than against the pointer.
-        const pull = alignment(fieldNow(), offsetBy(moving.corners, dx, dy), snapWithin(event));
-        dx = tidyMetres(dx + pull.dx);
-        dy = tidyMetres(dy + pull.dy);
+        // Centred on the centre line first, then a corner on a neighbour or the line;
+        // once centred, only a pull that keeps it so.
+        const field = fieldNow();
+        const within = snapWithin(event);
+        const centre = centring(offsetBy(moving.corners, dx, dy), within);
+        if (centre !== null) dy += centre;
+        const pull = alignment(field, offsetBy(moving.corners, dx, dy), within);
+        if (centre === null || pull.dy === 0) {
+            dx = tidyMetres(dx + pull.dx);
+            dy = tidyMetres(dy + pull.dy);
+        } else dy = tidyMetres(dy);
         if (dx === 0 && dy === 0 && !moving.moved) return;
         const next = movePlacement(moving.from, handle.origin, dx, dy);
         if (next === null) return;
@@ -1219,6 +1255,10 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             changed();
         }
         drag = null;
+        if (guides.length > 0) {
+            guides = [];
+            render();
+        }
         hooks.gestureEnded();
     };
 

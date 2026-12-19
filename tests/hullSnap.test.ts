@@ -53,6 +53,16 @@ describe("snapping onto the hull", () => {
         close(hullSpot([hull], across, 8, 0, { reach: 10, within: 0.5 }), 6, 0, PI / 2);
     });
 
+    it("stops on the centre line sliding along a face across it, its middle before a side", () => {
+        // A hull off the line, from y -1.5 to 3.5: its stern face crosses the line off its own middle.
+        const high: ModuleSpec = { kind: "structure", x: 0, y: 1, length: 8, width: 5 };
+        const box: ModuleSpec = { kind: "structure", x: 0, y: 0, length: 2, width: 2 };
+        const snapping = { reach: 10, within: 0.2, centreLine: true };
+        close(hullSpot([high], box, -5, 0.15, snapping), -5, 0, 0);
+        close(hullSpot([high], box, -5, -0.9, snapping), -5, -1, 0);
+        close(hullSpot([high], box, -5, 0.15, { ...snapping, centreLine: false }), -5, 0.15, 0);
+    });
+
     it("slides along the face, lining up with its ends", () => {
         const box: ModuleSpec = { kind: "structure", x: 0, y: 0, length: 2, width: 2 };
         // Free along the face where it is wanted...

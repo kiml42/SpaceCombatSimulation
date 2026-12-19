@@ -358,6 +358,9 @@ export function handleAt(handles: readonly Handle[], x: number, y: number, scale
  * grid steps. It may be given for each of the module's dimensions apart, as
  * `centreLineAxes` gives it.
  *
+ * `step` may be given for each dimension apart too, so a face lined up with
+ * something sits exactly there while the other is still put on the grid.
+ *
  * `dx`/`dy` are in the blueprint's frame, for `movePlacement` on the module
  * itself rather than its copy's instance, so every copy of a shared part moves
  * the same way within its own frame and a mirrored pair stays mirrored.
@@ -367,9 +370,10 @@ export function resizedTo(
     handle: Pick<Handle, "along" | "across">,
     x: number,
     y: number,
-    step: number,
+    step: number | { along: number; across: number },
     fromCentre: boolean | Axes = false,
 ): { length: number; width: number; dx: number; dy: number } {
+    const steps = typeof step === "number" ? { along: step, across: step } : step;
     const centred: Axes = typeof fromCentre === "boolean" ? { along: fromCentre, across: fromCentre } : fromCentre;
     const angle = spec.angle ?? 0;
     const c = cos(angle);
@@ -382,7 +386,7 @@ export function resizedTo(
     // Never below one step of the grid either: at a zoom where the grid is ten
     // metres, half a metre is not something the drag could have said, and it
     // would put the face off the grid its neighbours abut on.
-    const side = (face: number, half: number, pointer: number, held: number, aboutMiddle: boolean) => {
+    const side = (face: number, half: number, pointer: number, held: number, aboutMiddle: boolean, step: number) => {
         if (face === 0) return { size: held, middle: 0 };
         if (aboutMiddle) {
             const size = max(MIN_SIZE, step, held + 2 * snap(face * pointer - half, step));
@@ -392,8 +396,8 @@ export function resizedTo(
         const size = max(MIN_SIZE, step, snap(face * (pointer - anchor), step));
         return { size, middle: anchor + (face * size) / 2 };
     };
-    const along = side(handle.along, spec.length / 2, px, spec.length, centred.along);
-    const across = side(handle.across, spec.width / 2, py, spec.width, centred.across);
+    const along = side(handle.along, spec.length / 2, px, spec.length, centred.along, steps.along);
+    const across = side(handle.across, spec.width / 2, py, spec.width, centred.across, steps.across);
 
     // Where the new box's middle is, then where the position must be to put it there.
     const centreX = mid.x + along.middle * c - across.middle * s;
