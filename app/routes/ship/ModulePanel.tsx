@@ -12,6 +12,7 @@ import {
 } from "~/editor/edit";
 import type { DesignInFleet } from "~/editor/handoff";
 import { byCategory, byName, unusedName, type Library } from "~/editor/library";
+import { joinMirror, pickableInstanceOf } from "~/editor/mirrorMode";
 import { selectedPosition } from "~/editor/shipCanvas";
 import { moduleReadout, roundsAboard, type Envelopes, type ModuleReadout, type ReadoutRow } from "~/editor/stats";
 import {
@@ -389,7 +390,9 @@ export function ModulePanel({
     const shells = firesShells(spec);
     const thickable = canThicken(spec) && !fighter;
     const origin = doc.selectedOrigin();
-    const within = origin === null ? null : instanceOf(origin);
+    const within = origin === null ? null : pickableInstanceOf(doc.blueprint, origin);
+    // In mirror mode, a loose module on the ship's own list is mirrored by joining the mirror group.
+    const joins = doc.mirrorMode && origin !== null && origin.path.length === 1;
     const index = doc.selectedModules()[0] ?? -1;
     const design = doc.view.design;
     // What it builds, where the design it compiled to still lines up with the layout.
@@ -1034,10 +1037,19 @@ export function ModulePanel({
                 </Button>
                 <Button
                     id="propMirrorCopy"
-                    title="Make this a shared part and place a reflected copy on the other side of the centreline"
+                    title={
+                        joins
+                            ? "Put this module on the mirrored side, so a reflected copy follows it on the other side of the centreline"
+                            : "Make this a shared part and place a reflected copy on the other side of the centreline"
+                    }
                     onClick={() => {
                         if (origin === null) return;
-                        placeCopy(mirrorPlacement(doc.blueprint, origin));
+                        if (!joins) return placeCopy(mirrorPlacement(doc.blueprint, origin));
+                        const joined = joinMirror(doc.blueprint, origin.path);
+                        if (joined === null) return;
+                        doc.apply(joined.blueprint);
+                        doc.select(joined.path);
+                        editing.refresh();
                     }}
                 >
                     Mirror

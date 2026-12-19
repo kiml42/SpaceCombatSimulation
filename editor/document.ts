@@ -20,6 +20,7 @@ import {
 } from "../sim/index.js";
 import { cloneBlueprint, instanceChain } from "./edit.js";
 import { History } from "./history.js";
+import { isMirrorGroupInstance } from "./mirrorMode.js";
 
 /**
  * The layout being worked on, everything derived from it, and the way back to
@@ -173,6 +174,9 @@ export class EditorDocument {
      * the port one's frame was used would send it the wrong way.
      */
     private grabbed = 0;
+
+    /** Whether a module added goes into the mirror group (`addMirrored`), unless an assembly is selected. */
+    private mirroring = false;
 
     /** Modules picked, the latest last, for `lastPicked`. */
     private picked: ModulePath[] = [];
@@ -340,6 +344,14 @@ export class EditorDocument {
         }
     }
 
+    get mirrorMode(): boolean {
+        return this.mirroring;
+    }
+
+    setMirrorMode(on: boolean): void {
+        this.mirroring = on;
+    }
+
     /** The selected assembly, when exactly one thing is selected and it is an assembly. */
     selectedAssemblyPath(): ModulePath | null {
         if (this.selected.length !== 1) return null;
@@ -490,7 +502,11 @@ export class EditorDocument {
     resolveClick(index: number): ModulePath | null {
         const origin = this.derived.origins[index];
         if (origin === undefined) return null;
-        const chain: ModulePath[] = [...instanceChain(origin.path), origin.path];
+        // The mirror group is never picked as an assembly: its parts are picked as parts.
+        const chain: ModulePath[] = [
+            ...instanceChain(origin.path).filter((each) => !isMirrorGroupInstance(this.current, each)),
+            origin.path,
+        ];
 
         let depth = 0;
         for (let i = 0; i < chain.length; i++) {
@@ -540,7 +556,7 @@ export class EditorDocument {
         for (const path of this.selected) {
             if (this.isAssembly(path)) continue;
             const use = enclosingAssembly(path);
-            if (use === null || drawn.includes(use)) continue;
+            if (use === null || drawn.includes(use) || this.current.assemblies?.[use]?.mirrorMode === true) continue;
             drawn.push(use);
             out.push(...this.outlinesOf(use, true));
         }

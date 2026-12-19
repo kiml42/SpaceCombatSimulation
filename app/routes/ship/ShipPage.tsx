@@ -7,7 +7,7 @@ import { useSkirmish } from "~/features/skirmish/SkirmishProvider";
 import { EditorDocument } from "~/editor/document";
 import { arrivingModule, removeCopy, removeInstance, renameShip } from "~/editor/edit";
 import { HULL_SNAP_PIXELS } from "~/editor/hullSnap";
-import { arrival, arriveAt, arriveOnHull, type Arrival } from "~/editor/placing";
+import { arrival, arriveAt, arriveOnHull, settled, type Arrival } from "~/editor/placing";
 import { SNAP_WITHIN_PIXELS } from "~/editor/snapping";
 import { replacedName } from "~/editor/fleetEdit";
 import { backToFleet, wearingFleets, withLivery } from "~/editor/livery";
@@ -461,8 +461,12 @@ export function ShipPage() {
         if (carried.current) return;
         const arrived = arrival(doc, arriving(kind));
         if (arrived === null) return;
-        doc.apply(arriveOnHull(arrived, SNAP_WITHIN_PIXELS / (engine?.cssScale() ?? 1), editing.snapMetres()) ?? arrived.blueprint);
-        doc.selectAt(arrived.drawn, arrived.path);
+        const placed = settled(
+            arrived,
+            arriveOnHull(arrived, SNAP_WITHIN_PIXELS / (engine?.cssScale() ?? 1), editing.snapMetres()) ?? arrived.blueprint,
+        );
+        doc.apply(placed.blueprint);
+        doc.selectAt(placed.drawn, placed.path);
         gesture.current = false;
         refresh();
     };
@@ -501,19 +505,22 @@ export function ShipPage() {
                 shown = false;
             } else {
                 const scale = engine.cssScale();
-                const next = arriveAt(
+                const next = settled(
                     arrived,
-                    at.x,
-                    at.y,
-                    HULL_SNAP_PIXELS / scale,
-                    SNAP_WITHIN_PIXELS / scale,
-                    editing.snapMetres(),
-                    event.altKey || !engine.snapsToHull(arrived.spec),
+                    arriveAt(
+                        arrived,
+                        at.x,
+                        at.y,
+                        HULL_SNAP_PIXELS / scale,
+                        SNAP_WITHIN_PIXELS / scale,
+                        editing.snapMetres(),
+                        event.altKey || !engine.snapsToHull(arrived.spec),
+                    ),
                 );
-                if (shown) doc.amend(next);
-                else doc.apply(next);
+                if (shown) doc.amend(next.blueprint);
+                else doc.apply(next.blueprint);
                 shown = true;
-                doc.selectAt(arrived.drawn, arrived.path);
+                doc.selectAt(next.drawn, next.path);
             }
             refresh();
         };
@@ -916,6 +923,11 @@ export function ShipPage() {
                             onPress={carry}
                             arriving={arriving}
                             allowed={tech}
+                            mirror={doc.mirrorMode}
+                            onMirror={(on) => {
+                                doc.setMirrorMode(on);
+                                refresh();
+                            }}
                             suggest={tourSteps === null ? (doc.blueprint.modules.length === 0 ? "core" : null) : tourSuggests}
                         />
                     </Palette>

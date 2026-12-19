@@ -12,6 +12,7 @@ import {
 import type { EditorDocument } from "./document.js";
 import { addModule, addModuleTo, instanceOf, snap, toPlacementAngle } from "./edit.js";
 import { halfTurnPositive, hullSpot, movedTo, type HullSpot } from "./hullSnap.js";
+import { addMirrored, centred, singleOut } from "./mirrorMode.js";
 
 /**
  * Putting a new module on the ship: clicked in the list, it goes somewhere
@@ -29,12 +30,15 @@ export interface Arrival {
     readonly origin: ModuleOrigin;
     /** The modules drawn before it arrived, which it lands against. */
     readonly others: readonly ModuleSpec[];
+    /** Whether it went into the mirror group, and so is single again where it lands centred (`settled`). */
+    readonly mirrored: boolean;
 }
 
 /**
  * The blueprint with `spec` added to it, and where it is drawn, or null where
  * it cannot be added. With an assembly selected it goes into that assembly, at
- * its origin, facing the way it would on the ship, and so into every copy.
+ * its origin, facing the way it would on the ship, and so into every copy;
+ * otherwise in mirror mode, into the mirror group.
  */
 export function arrival(doc: EditorDocument, spec: ModuleSpec): Arrival | null {
     const into = doc.selectedAssemblyPath();
@@ -51,6 +55,10 @@ export function arrival(doc: EditorDocument, spec: ModuleSpec): Arrival | null {
         };
         added = addModuleTo(doc.blueprint, into, written);
         copy = frame?.path.slice(0, into.length) ?? null;
+    } else if (doc.mirrorMode) {
+        added = addMirrored(doc.blueprint, spec);
+        // The unreflected copy, which is drawn where the module is written.
+        if (added !== null) copy = added.path.slice(0, 1);
     } else {
         added = addModule(doc.blueprint, spec);
     }
@@ -73,7 +81,28 @@ export function arrival(doc: EditorDocument, spec: ModuleSpec): Arrival | null {
         spec: expansion.modules[drawn]!,
         origin: expansion.origins[drawn]!,
         others: doc.view.modules,
+        mirrored: into === null && doc.mirrorMode,
     };
+}
+
+/**
+ * Where an arrived module has been put, settled: one put in the mirror group
+ * that overlaps its own reflection by more than half is meant to be on the
+ * centreline, so it is made single rather than doubled.
+ */
+export function settled(arrived: Arrival, blueprint: Blueprint): { blueprint: Blueprint; path: ModulePath; drawn: number } {
+    const same = { blueprint, path: arrived.path, drawn: arrived.drawn };
+    if (!arrived.mirrored) return same;
+    try {
+        const spec = expandWithOrigins(blueprint).modules[arrived.drawn];
+        if (spec === undefined || !centred(spec)) return same;
+        const single = singleOut(blueprint, arrived.path);
+        if (single === null) return same;
+        const drawn = expandWithOrigins(single.blueprint).origins.findIndex((origin) => samePlacement(origin.path, single.path));
+        return drawn < 0 ? same : { ...single, drawn };
+    } catch {
+        return same;
+    }
 }
 
 /** A drawn module of the selected assembly: the one picked out where there is one. */
