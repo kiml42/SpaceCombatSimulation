@@ -1,7 +1,7 @@
 import { styled } from "@linaria/react";
 import type { PointerEvent } from "react";
 import { canShape, fighterBarred, type ModuleSpec, type ShipModuleKind } from "~/sim/index";
-import { Button } from "~/ui/buttons/Button";
+import { Button, ToggleButton } from "~/ui/buttons/Button";
 import { largestSide, PartThumb, thumbScale } from "./PartThumb";
 import { MODULE_GROUPS, sentence } from "./shipFields";
 
@@ -25,6 +25,10 @@ const Hint = styled.p`
     margin: 0 0 0.5rem;
     color: var(--colour-muted);
     font-size: var(--font-size-small);
+`;
+
+const Mirror = styled.div`
+    margin-bottom: 0.5rem;
 `;
 
 /** Pressed to be dragged, so a touch drags the module rather than scrolling the page. */
@@ -79,6 +83,9 @@ export interface AddModuleProps {
     readonly suggest?: ShipModuleKind | null;
     /** The kinds that may be added, the rest hidden: a skirmish's unlocked modules. Every kind where null. */
     readonly allowed?: readonly ShipModuleKind[] | null;
+    /** Whether mirror mode is on: what is added gains a reflected copy across the centreline. */
+    readonly mirror?: boolean;
+    readonly onMirror?: (on: boolean) => void;
 }
 
 /** "2×1.5 m", without trailing zeroes, short enough for a tile. */
@@ -127,7 +134,17 @@ function tileKey(tile: Tile): string {
  * A tile for each kind of module, and a triangle tile for each that can be one, by what it is for, clicked to add one or dragged to put one where it goes.
  * Each shows the part at the size it would arrive, a bigger part drawn bigger (`thumbScale`).
  */
-export function AddModule({ into, fighter, onAdd, onPress, arriving, suggest = null, allowed = null }: AddModuleProps) {
+export function AddModule({
+    into,
+    fighter,
+    onAdd,
+    onPress,
+    arriving,
+    suggest = null,
+    allowed = null,
+    mirror = false,
+    onMirror,
+}: AddModuleProps) {
     const shown = (kind: ShipModuleKind): boolean => allowed === null || allowed.includes(kind);
     const groups = [CORE_GROUP, ...MODULE_GROUPS]
         .map((group) => ({ ...group, kinds: withTriangles(group.kinds.filter(({ kind }) => shown(kind))) }))
@@ -140,6 +157,22 @@ export function AddModule({ into, fighter, onAdd, onPress, arriving, suggest = n
         <Palette>
             <h2 id="addHeading">{into === null ? "Add a module" : `Add a module to ${into}`}</h2>
             <Hint>Click one to put it on the ship, or drag it where you want it.</Hint>
+            {onMirror !== undefined && (
+                <Mirror>
+                    <ToggleButton
+                        id="mirrorMode"
+                        title={
+                            into === null
+                                ? "Give every module added a reflected copy on the other side of the centreline. One on the centreline stays single."
+                                : "Mirror mode adds to the mirrored side, which it cannot do while an assembly is selected"
+                        }
+                        pressed={mirror}
+                        onPressedChange={onMirror}
+                    >
+                        Mirror mode
+                    </ToggleButton>
+                </Mirror>
+            )}
             {groups.map((group) => (
                 <Group key={group.title || "core"}>
                     {group.title !== "" && <h3>{group.title}</h3>}

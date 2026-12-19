@@ -103,7 +103,8 @@ export function positionHandle(blueprint: Blueprint, origin: ModuleOrigin): Posi
     const assembly = blueprint.assemblies?.[entered.step.assembly ?? ""];
     // An assembly holding more than this one module is a *assembly*, and dragging
     // one part of an assembly has to move that part rather than the whole assembly.
-    if (assembly === undefined || assembly.modules.length !== 1) return own;
+    // The mirror group is never moved, so its parts are moved as parts.
+    if (assembly === undefined || assembly.modules.length !== 1 || assembly.mirrorMode === true) return own;
 
     const frame = origin.instanceFrame;
     if (frame === null) return own;
