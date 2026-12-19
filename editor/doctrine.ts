@@ -337,9 +337,9 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     },
     {
         field: "ramRadii",
-        label: "starts its ram within",
+        label: "considers ramming within",
         unit: "× the target's radius",
-        hint: "How near the skin of the ship it is fighting has to be before it starts its ram and flies straight at it",
+        hint: "How near the skin of the ship it is fighting has to be before it will ram it. Further off, it fights as it otherwise would; inside this, when its guns allow, it flies straight at it",
         step: 0.5,
     },
     {
