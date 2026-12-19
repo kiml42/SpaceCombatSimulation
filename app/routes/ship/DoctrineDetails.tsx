@@ -31,6 +31,7 @@ import {
     type Placement,
 } from "~/sim/index";
 import { Button } from "~/ui/buttons/Button";
+import { FieldLabel } from "~/ui/fields/FieldLabel";
 import { LiveText } from "~/ui/fields/LiveText";
 import { Buttons, Field } from "./shipLayout";
 import type { ShipEditing } from "./shipEditing";
@@ -192,7 +193,9 @@ function DoctrineBoxes({
                                 const range = fieldRange(row.field, partnerIn(values, row));
                                 return (
                                     <DoctrineField key={row.field} title={row.hint}>
-                                        <label htmlFor={id}>{row.label}</label>
+                                        <FieldLabel htmlFor={id} unit={row.unit}>
+                                            {row.label}
+                                        </FieldLabel>
                                         <LiveText
                                             id={id}
                                             type="number"
