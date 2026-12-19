@@ -253,6 +253,8 @@ describe("engine scaling", () => {
 });
 
 describe("hull mount scaling", () => {
+    // The barrel hull guns had before they defaulted to fifty calibres.
+    const short: Partial<ModuleSpec> = { barrelCalibres: 10 };
     const gun = (length: number, width: number, over: Partial<ModuleSpec> = {}): ModuleSpec => ({
         kind: "hullGun",
         x: 0,
@@ -335,12 +337,12 @@ describe("hull mount scaling", () => {
     it("splits one bore between its tubes rather than adding tubes", () => {
         // A turret's rule: n tubes share the width one would have had, so asking
         // for more trades weight of shell for rate of fire rather than buying guns.
-        const one = hullMountGeometry(gun(8, 4));
+        const one = hullMountGeometry(gun(8, 4, short));
         const four = hullMountGeometry(gun(8, 4, { barrels: 4 }));
         expect(four.outletWidth).toBeCloseTo(one.outletWidth / 4, 9);
 
         // Barrels as long in metres, so the block is the same.
-        const single = moduleStats(gun(8, 4)).gun!;
+        const single = moduleStats(gun(8, 4, short)).gun!;
         const quad = moduleStats(gun(8, 4, { barrels: 4, barrelCalibres: 40 })).gun!;
         expect(quad.calibre).toBeCloseTo(single.calibre / 4, 9);
         expect(quad.barrelLength).toBeCloseTo(single.barrelLength, 9);
@@ -364,14 +366,14 @@ describe("hull mount scaling", () => {
     it("spreads its outlets across the face as a turret spreads barrels", () => {
         // The face in `n + 1` gaps, one outboard of each end, so neighbours stand
         // apart; the row that swings in the opening is the spread plus a barrel.
-        const one = hullMountGeometry(gun(8, 4));
+        const one = hullMountGeometry(gun(8, 4, short));
         const three = hullMountGeometry(gun(8, 4, { barrels: 3, barrelCalibres: 30 }));
         expect(three.barrelLength).toBeCloseTo(one.barrelLength, 9);
         expect(one.outletSpacing).toBe(0);
         expect(three.outletSpacing).toBeCloseTo(1, 9);
         expect(moduleStats(gun(8, 4, { barrels: 3 })).gun!.barrelSpacing).toBeCloseTo(1, 9);
         expect(three.barrelWidth).toBeCloseTo(2 * three.outletSpacing + three.outletWidth, 9);
-        expect(legacyHullTraverse(gun(8, 4, { barrels: 3, barrelCalibres: 30 }))).toBeLessThan(legacyHullTraverse(gun(8, 4)));
+        expect(legacyHullTraverse(gun(8, 4, { barrels: 3, barrelCalibres: 30 }))).toBeLessThan(legacyHullTraverse(gun(8, 4, short)));
     });
 
     it("never lets neighbouring outlets touch, nor the row overhang the face", () => {
@@ -398,12 +400,12 @@ describe("hull mount scaling", () => {
         const wideMount = legacyHullTraverse(gun(8, 8, { barrelCalibres: 5 }));
 
         expect(longBarrel).toBeLessThan(shortBarrel);
-        expect(row).toBeLessThan(legacyHullTraverse(gun(8, 4)));
-        expect(wideMount).toBeGreaterThan(legacyHullTraverse(gun(8, 4)));
+        expect(row).toBeLessThan(legacyHullTraverse(gun(8, 4, short)));
+        expect(wideMount).toBeGreaterThan(legacyHullTraverse(gun(8, 4, short)));
 
         // The corner of the swung barrel lands exactly on the edge of the opening.
-        const geometry = hullMountGeometry(gun(8, 4));
-        const arc = legacyHullTraverse(gun(8, 4));
+        const geometry = hullMountGeometry(gun(8, 4, short));
+        const arc = legacyHullTraverse(gun(8, 4, short));
         const reached = geometry.barrelLength * Math.sin(arc) + geometry.barrelWidth * 0.5 * Math.cos(arc);
         expect(reached).toBeCloseTo(2, 9);
     });
@@ -411,7 +413,7 @@ describe("hull mount scaling", () => {
     it("swings the barrels alone, about the root they are trunnioned at", () => {
         // The block is welded into the ship and does not move, so what the drive
         // has to turn is a fraction of what a turret of the same mass turns.
-        const stats = moduleStats(gun(8, 4));
+        const stats = moduleStats(gun(8, 4, short));
         expect(stats.swingInertia).toBeGreaterThan(0);
         expect(stats.swingInertia).toBeLessThan(stats.inertia);
     });
@@ -498,7 +500,7 @@ describe("hull mount scaling", () => {
 
     it("held an older file's mount to 30° however small its barrel", () => {
         for (const spec of [
-            { kind: "hullGun", x: 0, y: 0, length: 8, width: 20 },
+            { kind: "hullGun", x: 0, y: 0, length: 8, width: 20, barrelCalibres: 10 },
             { kind: "hullBeam", x: 0, y: 0, length: 2, width: 12 },
             { kind: "hullBeam", x: 0, y: 0, length: 6, width: 4 },
         ] as ModuleSpec[]) {

@@ -114,7 +114,8 @@ inside any one file is not contiguous.
   block; a tick box turns a piece of
   structure or a tank into a **triangle** — the wedge filling its own box to start with, each of whose three
   corners is then dragged on its own while the other two stay put, and which squares off again into the box
-  its corners fitted. A drag lands on what is already drawn as readily as on the grid: a move, a resize or a
+  its corners fitted. The part list also offers each part that can be one as a **wedge**, arriving as its box
+  with the top right corner cut off. A drag lands on what is already drawn as readily as on the grid: a move, a resize or a
   corner within a hand's reach on screen of another module's corner or edge goes exactly onto it, and a facing
   lands on an angle the design is already drawn at — a module's own, or a wedge's hypotenuse — and on that
   angle's square, as well as on the fixed increments. Every snap is escaped by holding Alt —
@@ -2097,7 +2098,7 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
 - **Every gun says how long its barrel is, in calibres, and a long barrel has to be braced.** A turret's
   barrel runs out from its pivot over whatever is beside it, no longer held to the mount's own length; a
   hull gun's comes out of its module. Fifty calibres is the longest a barrel holds itself up, and what a
-  turret gets when its layout says nothing. Past that it is braced for as long as it is over, out from
+  turret or hull gun gets when its layout says nothing (a rail gun's rails get ten). Past that it is braced for as long as it is over, out from
   its root, by a strip a calibre wide either side, drawn darker beside it and swung as part of it, so
   each calibre costs its tube and a strip of
   bracing too — and a row of barrels shares the strip between neighbours, needing `n + 1` rather than
