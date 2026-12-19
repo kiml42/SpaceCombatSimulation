@@ -648,6 +648,8 @@ describe("the editor in a browser", () => {
                 // Clicked, the engine goes on the back of the core, which is what the step asks.
                 expect(await page.getAttribute("#shipTour", "data-step")).toBe("engine");
                 expect(await page.isChecked("#shipTourGoal")).toBe(false);
+                // In view first, or the click scrolls the list to reach it.
+                await page.locator('[data-add="engine"]').scrollIntoViewIfNeeded();
                 const button = (await page.locator('[data-add="engine"]').boundingBox())!;
                 await page.click('[data-add="engine"]');
                 expect(await page.isChecked("#shipTourGoal")).toBe(true);
