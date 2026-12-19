@@ -1,6 +1,12 @@
 import { styled } from "@linaria/react";
+import { Fragment } from "react";
 import {
+    chosenOption,
+    describedValue,
     fieldRange,
+    shownNumber,
+    shownRange,
+    storedNumber,
     withinRange,
     kindName,
     mountDefault,
@@ -14,6 +20,7 @@ import {
     withShipField,
     type DoctrineContext,
     type DoctrineEntry,
+    type DoctrineScale,
     type DoctrineSection,
     type DoctrineValues,
 } from "~/editor/doctrine";
@@ -121,6 +128,12 @@ export type DoctrineOpen = ReadonlySet<string>;
  * above it has made it mean nothing. Empty is the default, shown as the
  * placeholder: what the box will do if left alone.
  */
+/** What is typed into a box, in what its field stores: as typed where it is not a number yet. */
+function storedText(typed: string, scale: DoctrineScale | null): string {
+    const text = typed.trim();
+    return scale === null || text === "" || !Number.isFinite(Number(text)) ? typed : String(storedNumber(Number(text), scale));
+}
+
 /** What a row's partner in its band holds, by field: nothing for a field with none. */
 function partnerIn(values: DoctrineValues, row: DoctrineEntry): (field: string) => number[] {
     return (field) => (row.half === "approach" ? [(values.approach as unknown as Record<string, number>)[field]!] : []);
@@ -136,6 +149,7 @@ function DoctrineBoxes({
     open,
     onOpen,
     onType,
+    onChoose,
     onStart,
 }: {
     readonly scope: "mount" | "ship";
@@ -146,7 +160,10 @@ function DoctrineBoxes({
     readonly fallback: (row: DoctrineEntry) => number;
     readonly open: DoctrineOpen;
     readonly onOpen: (open: DoctrineOpen) => void;
+    /** What is typed, in what the field stores. */
     readonly onType: (row: DoctrineEntry, typed: string) => void;
+    /** A dropdown's choice: the approach fields it sets. */
+    readonly onChoose?: (sets: Readonly<Record<string, number>>) => void;
     readonly onStart: () => void;
 }) {
     /** What a box states, or undefined where it is left to the default. */
@@ -160,8 +177,15 @@ function DoctrineBoxes({
             .flatMap((group) => group.entries)
             .flatMap((row) => {
                 const value = stated(row);
-                return value === undefined ? [] : [`${row.label} ${value}`];
+                return value === undefined ? [] : [`${row.label} ${describedValue(row, values, context, value)}`];
             });
+        const note = section.note?.(context) ?? null;
+        const groups = section.groups
+            .map((group) => ({
+                group,
+                rows: group.entries.filter((row) => row.evolutionOnly !== true && (row.shown === undefined || row.shown(values, context))),
+            }))
+            .filter(({ rows }) => rows.length > 0);
         return (
             <details
                 key={section.title}
@@ -179,41 +203,95 @@ function DoctrineBoxes({
                     <h3>{section.title}</h3>
                     {changes.length > 0 && <span id={`${scope}DoctrineSection${index}Changes`}>{changes.join(", ")}</span>}
                 </summary>
-                {section.groups.map((group) => (
+                {note !== null && <p>{note}</p>}
+                {groups.map(({ group, rows }) => (
                     <div key={group.title}>
                         {/* A section of one group says it once. */}
                         {group.title !== section.title && <h4>{group.title}</h4>}
-                        {group.entries
-                            .filter((row) => row.shown === undefined || row.shown(values, context))
-                            .map((row) => {
-                                const id = `doctrine-${row.half}-${row.field}`;
-                                const value = stated(row);
-                                const shown = value === undefined ? "" : String(value);
-                                const absolute = context === null ? "" : (row.absolute?.(values, context) ?? "");
-                                const range = fieldRange(row.field, partnerIn(values, row));
+                        {rows.map((row) => {
+                            const id = `doctrine-${row.half}-${row.field}`;
+                            const value = stated(row);
+                            const scale = row.scale?.(values, context) ?? null;
+                            const shown = value === undefined ? "" : shownNumber(value, scale);
+                            const absolute = context === null ? "" : (row.absolute?.(values, context) ?? "");
+                            const range = shownRange(fieldRange(row.field, partnerIn(values, row)), scale);
+                            const input = (
+                                <LiveText
+                                    id={id}
+                                    type="number"
+                                    step={scale?.step ?? row.step}
+                                    min={range.min}
+                                    max={range.max}
+                                    title={row.hint}
+                                    placeholder={shownNumber(fallback(row), scale)}
+                                    stepFrom={Number(shownNumber(fallback(row), scale))}
+                                    data-stated={shown !== ""}
+                                    value={shown}
+                                    onStart={onStart}
+                                    onType={(typed) => onType(row, storedText(typed, scale))}
+                                />
+                            );
+                            const readout = absolute !== "" && <Absolute>{absolute}</Absolute>;
+                            const unit = scale?.unit ?? row.unit;
+                            if (row.toggle !== undefined) {
+                                const on = row.toggle.on;
                                 return (
                                     <DoctrineField key={row.field} title={row.hint}>
-                                        <FieldLabel htmlFor={id} unit={row.unit}>
-                                            {row.label}
-                                        </FieldLabel>
-                                        <LiveText
+                                        <FieldLabel htmlFor={id}>{row.label}</FieldLabel>
+                                        <input
                                             id={id}
-                                            type="number"
-                                            step={row.step}
-                                            min={range.min}
-                                            max={range.max}
+                                            type="checkbox"
+                                            checked={(held(row) ?? fallback(row)) > 0}
                                             title={row.hint}
-                                            placeholder={String(fallback(row))}
-                                            stepFrom={fallback(row)}
-                                            data-stated={shown !== ""}
-                                            value={shown}
-                                            onStart={onStart}
-                                            onType={(typed) => onType(row, typed)}
+                                            onChange={(event) => onType(row, event.target.checked ? String(on) : "0")}
                                         />
-                                        {absolute !== "" && <Absolute>{absolute}</Absolute>}
+                                        {readout}
                                     </DoctrineField>
                                 );
-                            })}
+                            }
+                            if (row.options !== undefined) {
+                                const options = row.options;
+                                const option = chosenOption(row, values);
+                                // A choice that needs a number gets the box on a row of its own, under the dropdown.
+                                return (
+                                    <Fragment key={row.field}>
+                                        <DoctrineField title={row.hint}>
+                                            <FieldLabel htmlFor={`${id}-choice`}>{row.label}</FieldLabel>
+                                            <select
+                                                id={`${id}-choice`}
+                                                title={row.hint}
+                                                value={option}
+                                                onChange={(event) => onChoose?.(options[Number(event.target.value)]!.sets(values))}
+                                            >
+                                                {options.map((choice, n) => (
+                                                    <option key={choice.label} value={n}>
+                                                        {choice.label}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </DoctrineField>
+                                        {options[option]?.box === true && (
+                                            <DoctrineField title={row.hint}>
+                                                <FieldLabel htmlFor={id} unit={unit}>
+                                                    at or below
+                                                </FieldLabel>
+                                                {input}
+                                                {readout}
+                                            </DoctrineField>
+                                        )}
+                                    </Fragment>
+                                );
+                            }
+                            return (
+                                <DoctrineField key={row.field} title={row.hint}>
+                                    <FieldLabel htmlFor={id} unit={unit}>
+                                        {row.label}
+                                    </FieldLabel>
+                                    {input}
+                                    {readout}
+                                </DoctrineField>
+                            );
+                        })}
                     </div>
                 ))}
             </details>
@@ -379,6 +457,14 @@ export function DoctrineDetails({
                     }
                     fallback={(row) => shipDefault(row.half as "targeting" | "approach", row.field)}
                     onStart={editing.endGesture}
+                    onChoose={(sets) => {
+                        let changed = doc.blueprint.doctrine;
+                        for (const [field, value] of Object.entries(sets)) changed = withShipField(changed, "approach", field, value);
+                        const next = { ...doc.blueprint };
+                        if (changed === undefined) delete next.doctrine;
+                        else next.doctrine = changed;
+                        editing.change(next);
+                    }}
                     onType={(row, typed) => {
                         let value = typedValue(typed);
                         if (value === undefined) return;
