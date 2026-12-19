@@ -33,6 +33,8 @@ export interface MatchRow {
     readonly card?: string;
     /** How a try went, as it was decided; absent on other matches, and on tries from before it was kept. */
     readonly outcome?: TryOutcome;
+    /** In a two-player skirmish, whose turn it was: which of the players flew `player`. */
+    readonly turn?: 0 | 1;
 }
 
 /** How a try went, to say it against the one before. */
@@ -90,6 +92,7 @@ export interface Played {
     readonly orders?: WrittenLog;
     readonly card?: string;
     readonly outcome?: TryOutcome;
+    readonly turn?: 0 | 1;
 }
 
 /**
@@ -121,6 +124,7 @@ export function record(history: History, match: Played): History {
         ...(match.orders === undefined ? {} : { orders: match.orders }),
         ...(match.card === undefined ? {} : { card: match.card }),
         ...(match.outcome === undefined ? {} : { outcome: match.outcome }),
+        ...(match.turn === undefined ? {} : { turn: match.turn }),
     };
     return {
         // A file already kept stays the same object, so what `fleetOf` read from it stands.
@@ -144,12 +148,22 @@ export interface Chain {
     readonly end: number;
 }
 
+/** Which player lost a match of a two-player skirmish, or undefined in one against the evolving enemy. */
+export function losingPlayer(row: MatchRow): number | undefined {
+    return row.turn === undefined ? undefined : loserOf(row) === 0 ? row.turn : 1 - row.turn;
+}
+
+/** Who lost a row, to chain it by: the player, in a two-player skirmish, whichever side they flew. */
+function loser(row: MatchRow): number {
+    return losingPlayer(row) ?? loserOf(row);
+}
+
 /** The rows as chains, oldest first. The last is the one still being fought. */
 export function chains(rows: readonly MatchRow[]): Chain[] {
     const out: Chain[] = [];
     let start = 0;
     for (let i = 1; i <= rows.length; i++) {
-        if (i === rows.length || loserOf(rows[i]!) !== loserOf(rows[start]!)) {
+        if (i === rows.length || loser(rows[i]!) !== loser(rows[start]!)) {
             out.push({ loser: loserOf(rows[start]!), start, end: i });
             start = i;
         }
