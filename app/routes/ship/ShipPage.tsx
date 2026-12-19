@@ -32,11 +32,13 @@ import { ColourKey } from "~/ui/keys/ColourKey";
 import { inSkirmish, playerTech, roundRange, settingsOf } from "~/scenarios/skirmish";
 import {
     blueprintFaults,
+    cornerCut,
     fighterProblem,
     fleetBlueprint,
     joinHangars,
     parseBlueprint,
     placementAt,
+    shapeModule,
     withFleetFighters,
     type AssemblyInstance,
     type Blueprint,
@@ -442,8 +444,12 @@ export function ShipPage() {
     });
     useEffect(() => named(), [key]);
 
-    /** A module of this kind as it arrives, sized for the ship (`sizedToShip`). */
-    const arriving = (kind: ShipModuleKind): ModuleSpec => {
+    /** A module of this kind as it arrives, sized for the ship (`sizedToShip`), as a triangle cut from that box where asked. */
+    const arriving = (kind: ShipModuleKind, triangle = false): ModuleSpec => {
+        const box = arrivingBox(kind);
+        return triangle ? (shapeModule(box, cornerCut(box)) ?? box) : box;
+    };
+    const arrivingBox = (kind: ShipModuleKind): ModuleSpec => {
         const spec: ModuleSpec = { ...DEFAULTS[kind], x: 0, y: 0 };
         // The first module of a new ship is where it starts, at the size it starts at: the view is still the last ship's.
         if ((doc.blueprint.modules ?? []).length === 0) return spec;
@@ -457,9 +463,9 @@ export function ShipPage() {
     };
 
     /** Clicked in the list: on the hull wherever its kind goes, or where it arrives on a ship with no hull yet. */
-    const add = (kind: ShipModuleKind): void => {
+    const add = (kind: ShipModuleKind, triangle: boolean): void => {
         if (carried.current) return;
-        const arrived = arrival(doc, arriving(kind));
+        const arrived = arrival(doc, arriving(kind, triangle));
         if (arrived === null) return;
         const placed = settled(
             arrived,
@@ -479,7 +485,7 @@ export function ShipPage() {
      * onto the hull as it goes, and a press that goes nowhere is a click. Off
      * the drawing it is not on the ship, and let go of there it is not added.
      */
-    const carry = (kind: ShipModuleKind, pressed: ReactPointerEvent<HTMLElement>): void => {
+    const carry = (kind: ShipModuleKind, triangle: boolean, pressed: ReactPointerEvent<HTMLElement>): void => {
         if (pressed.button !== 0 || engine === null) return;
         const { clientX: x0, clientY: y0 } = pressed;
         const before = doc.selections.slice();
@@ -495,7 +501,7 @@ export function ShipPage() {
             if (!started) {
                 if (Math.hypot(event.clientX - x0, event.clientY - y0) < CARRY_SLOP_PX) return;
                 started = true;
-                arrived = arrival(doc, arriving(kind));
+                arrived = arrival(doc, arriving(kind, triangle));
             }
             if (arrived === null) return;
             const at = engine.pointAt(event.clientX, event.clientY);
