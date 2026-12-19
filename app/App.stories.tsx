@@ -217,14 +217,14 @@ export const Ship: Story = {
     play: async ({ canvas }) => {
         await expect(canvas.getByRole("combobox", { name: "Ship" })).toHaveDisplayValue("Corvette");
         await waitFor(() => expect(canvas.getByRole("row", { name: /^Burn/ })).toBeVisible());
-        await userEvent.click(canvas.getByRole("button", { name: /^Tank / }));
+        await userEvent.click(canvas.getByRole("button", { name: /^Tank \d/ }));
         await expect(canvas.getByRole("heading", { name: "Selected module" })).toBeVisible();
         await expect(canvas.getByRole("combobox", { name: "kind" })).toHaveDisplayValue("tank");
         await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
         await expect(canvas.queryByRole("heading", { name: "Selected module" })).toBeNull();
         // With nothing selected, the selection's panel is gone; the modules to add stay put.
         await expect(canvas.queryByRole("complementary", { name: "Selected" })).toBeNull();
-        await expect(canvas.getByRole("button", { name: /^Tank / })).toBeVisible();
+        await expect(canvas.getByRole("button", { name: /^Tank \d/ })).toBeVisible();
     },
 };
 

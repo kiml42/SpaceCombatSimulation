@@ -15,7 +15,7 @@ import { EditorDocument } from "../../editor/document.js";
 import { previewSnapshot } from "../../editor/preview.js";
 import { EDITOR_FIT_MARGIN, frame, type Camera } from "../../render/camera.js";
 import { CORVETTE } from "../../scenarios/blueprints.js";
-import { MODULE_KINDS, parseBlueprint, type Blueprint } from "../../sim/index.js";
+import { canShape, MODULE_KINDS, parseBlueprint, type Blueprint } from "../../sim/index.js";
 
 /**
  * The blueprint editor, driven in a real browser.
@@ -526,16 +526,19 @@ describe("the editor in a browser", () => {
         expect((await page.textContent("#stats"))?.match(/[\d,.]+ t/)?.[0]).not.toBe(mass);
     });
 
-    it("offers a button for every kind of module, each adding one of that kind", () =>
+    it("offers a button for every kind of module, and a wedge of each that can be a triangle, each adding one of that kind", () =>
         withoutView(page, async () => {
             await newShip(page);
-            const kinds = [...MODULE_KINDS];
+            const kinds = MODULE_KINDS.flatMap((kind) => (canShape(kind) ? [kind, `${kind}-wedge`] : [kind]));
             const buttons = await page.$$eval("[data-add]", (found) => found.map((b) => (b as HTMLElement).dataset["add"]));
             expect([...buttons].sort()).toEqual([...kinds].sort());
             for (const kind of ["claw", "pad", "port", "railGun", "plasmaLance"]) {
                 await addModule(page, kind);
                 expect(await page.inputValue("#propKind")).toBe(kind);
             }
+            await addModule(page, "tank-wedge");
+            expect(await page.inputValue("#propKind")).toBe("tank");
+            expect(await page.isChecked("#propShape")).toBe(true);
         }));
 
     it("says what a refit from the ship as it was opened would build, once it differs", () =>
@@ -645,6 +648,8 @@ describe("the editor in a browser", () => {
                 // Clicked, the engine goes on the back of the core, which is what the step asks.
                 expect(await page.getAttribute("#shipTour", "data-step")).toBe("engine");
                 expect(await page.isChecked("#shipTourGoal")).toBe(false);
+                // In view first, or the click scrolls the list to reach it.
+                await page.locator('[data-add="engine"]').scrollIntoViewIfNeeded();
                 const button = (await page.locator('[data-add="engine"]').boundingBox())!;
                 await page.click('[data-add="engine"]');
                 expect(await page.isChecked("#shipTourGoal")).toBe(true);
