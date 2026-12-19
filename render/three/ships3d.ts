@@ -803,8 +803,9 @@ function hangarShell(b: Builder, design: ShipDesign, i: number, half: number, on
     const rect = (x0: number, y0: number, x1: number, y1: number): number[] => [x0, y0, x1, y0, x1, y1, x0, y1];
     if (only < 0 || only === 0) {
         const deck = rgb(0);
-        b.prism(rect(-l, -w, l - door, w), -half, -half + wall, deck);
-        b.prism(rect(-l, -w, l - door, w), half - wall, half, deck);
+        // Between its walls, so no face of either lies on one of theirs.
+        b.prism(rect(-l + wall, -w + wall, l - door, w - wall), -half, -half + wall, deck);
+        b.prism(rect(-l + wall, -w + wall, l - door, w - wall), half - wall, half, deck);
         const order = design.bays?.find((bay) => bay.bay === i);
         if (order !== undefined) {
             const inside = bayInside(spec);
@@ -1091,7 +1092,13 @@ interface Kept {
     /** Its scars and leaks' holes, and what they were built from. */
     marks: Mesh | null;
     marksKey: string;
+    /** How high it is drawn, eased towards `liftOf` so it rises rather than jumps, and when that was. */
+    lift: number;
+    liftAt: number;
 }
+
+/** How fast a ship's drawn height catches up with where it should be, m/s: a craft rising out of a hangar's floor. */
+const LIFT_RATE = 3;
 
 /** How far above a module's top its scars and holes lie, so the top does not hide them. */
 const MARK_ABOVE = 0.01;
@@ -1331,13 +1338,23 @@ export class Ships3D {
                     const group = new Group();
                     group.add(model);
                     this.ships.add(group);
-                    kept = { key, group, model, worn: [], marks: null, marksKey: "" };
+                    kept = { key, group, model, worn: [], marks: null, marksKey: "", lift: liftOf(ship), liftAt: snapshot.time };
                     this.kept.set(ship.body, kept);
                 }
                 this.fill(kept, ship);
                 kept.key = key;
             }
-            const z = liftOf(ship);
+            // Eased, so a craft leaving a hangar, lowered to its deck while inside, rises out of it rather than jumping.
+            const want = liftOf(ship);
+            const elapsed = snapshot.time - kept.liftAt;
+            // Time gone back, as a rewind takes it: where it was then is not known, so where it should be.
+            if (!(elapsed >= 0)) kept.lift = want;
+            else {
+                const step = elapsed * LIFT_RATE;
+                kept.lift = Math.abs(want - kept.lift) <= step ? want : kept.lift + Math.sign(want - kept.lift) * step;
+            }
+            kept.liftAt = snapshot.time;
+            const z = kept.lift;
             kept.group.position.set(dx, dy, z);
             leaves = this.poseLeaves(ship, dx, dy, z, leaves);
             kept.group.rotation.set(0, 0, ship.angle);
@@ -1359,7 +1376,8 @@ export class Ships3D {
             for (let t = 0; t < design.turrets.length; t++) {
                 const module = design.turrets[t]!.module;
                 if (ship.drawn?.[module] === false) continue;
-                const lift = barrelLift(ship, t);
+                // On the hull as it is drawn, risen as far as it has.
+                const lift = barrelLift(ship, t) - liftOf(ship) + z;
                 ends.length = 0;
                 const width = barrelLines(ship, t, (x0, y0, x1, y1) =>
                     ends.push(x0 - camera.x, y0 - camera.y, x1 - camera.x, y1 - camera.y),

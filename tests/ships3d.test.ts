@@ -44,5 +44,11 @@ describe("a hangar's 3D model", () => {
             points.filter(([, across, z]) => Math.abs(z - target) < 0.01 && Math.abs(across) < spec.width / 2 - wall + 1e-6).length;
         expect(level(bottom + wall)).toBeGreaterThan(0);
         expect(level(top - wall)).toBeGreaterThan(0);
+        // Between its walls, so none of their faces lies on another and flickers.
+        for (const [along, across, z] of points) {
+            if (Math.abs(z - (bottom + wall)) > 0.01 && Math.abs(z - (top - wall)) > 0.01) continue;
+            expect(Math.abs(across)).toBeLessThanOrEqual(spec.width / 2 - wall + 1e-6);
+            expect(along).toBeGreaterThanOrEqual(-spec.length / 2 + wall - 1e-6);
+        }
     });
 });
