@@ -1244,6 +1244,8 @@ function drawHull(
             drawBayLights(ctx, ship, i, spec);
             drawBayTrack(ctx, ship, i, spec);
             const open = ship.bayDoor?.[i] ?? 0;
+            // The light inside, seen through the doorway as the door opens.
+            if (working) drawBayGlow(ctx, spec, open, only === null);
             // Its leaves, unless Pixi underneath has filled and lit them with the rest of it (render/hullLayer.ts).
             if (!filled) drawBayDoor(ctx, spec, open, fillColour(spec, colours));
             // Its work light, once, not again as its roof is drawn over what lies in it.
@@ -3252,6 +3254,38 @@ function bayLight(ctx: CanvasRenderingContext2D, spec: ModuleSpec, open: number)
         fighterHeight(false, 0),
     );
     lights.onlyCraft();
+}
+
+/** How bright a hangar's lit doorway is, wide open, and how far its light spills back over the deck, in door thicknesses, in how many steps. */
+const BAY_GLOW = 0.85;
+const BAY_GLOW_SPILL = 4;
+const BAY_GLOW_STEPS = 4;
+
+/**
+ * The light inside a hangar, seen as its door opens: the doorway the shut door
+ * fills, bright in the work light's colour (`BAY_LIGHT`), and the light
+ * spilling back over the front of the deck, fading as it goes. The doorway
+ * only on the first pass (`doorway`): the roof drawn again over what lies in
+ * the hangar leaves it bare, so drawing it again would double it. In the
+ * hangar's module frame.
+ */
+function drawBayGlow(ctx: CanvasRenderingContext2D, spec: ModuleSpec, open: number, doorway: boolean): void {
+    if (!(open > 0)) return;
+    const door = bayDoor(spec);
+    const front = spec.length / 2;
+    const across = spec.width / 2 - bayWall(spec);
+    ctx.save();
+    ctx.fillStyle = BAY_LIGHT;
+    if (doorway) {
+        ctx.globalAlpha = BAY_GLOW * open;
+        ctx.fillRect(front - door, -across, door, 2 * across);
+    }
+    for (let k = 0; k < BAY_GLOW_STEPS; k++) {
+        const step = (BAY_GLOW_SPILL * door) / BAY_GLOW_STEPS;
+        ctx.globalAlpha = BAY_GLOW * open * 0.5 * (1 - (k + 0.5) / BAY_GLOW_STEPS);
+        ctx.fillRect(front - door - (k + 1) * step, -across, step, 2 * across);
+    }
+    ctx.restore();
 }
 
 const DOOR_LEAVES = new Float64Array(17);
