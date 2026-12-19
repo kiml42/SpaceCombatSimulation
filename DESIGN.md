@@ -114,7 +114,8 @@ inside any one file is not contiguous.
   block; a tick box turns a piece of
   structure or a tank into a **triangle** — the wedge filling its own box to start with, each of whose three
   corners is then dragged on its own while the other two stay put, and which squares off again into the box
-  its corners fitted. A drag lands on what is already drawn as readily as on the grid: a move, a resize or a
+  its corners fitted. The part list also offers each part that can be one as a **wedge**, arriving as its box
+  with the top right corner cut off. A drag lands on what is already drawn as readily as on the grid: a move, a resize or a
   corner within a hand's reach on screen of another module's corner or edge goes exactly onto it, and a facing
   lands on an angle the design is already drawn at — a module's own, or a wedge's hypotenuse — and on that
   angle's square, as well as on the fixed increments. Every snap is escaped by holding Alt —
