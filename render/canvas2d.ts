@@ -1245,11 +1245,12 @@ function drawHull(
             drawBayTrack(ctx, ship, i, spec);
             const open = ship.bayDoor?.[i] ?? 0;
             // The light inside, seen through the doorway as the door opens.
-            if (working) drawBayGlow(ctx, spec, open, only === null);
+            // Flat, as a 3D model's own leaves and hollow show them there.
+            if (working && !solid) drawBayGlow(ctx, spec, open, only === null);
             // Its leaves, unless Pixi underneath has filled and lit them with the rest of it (render/hullLayer.ts).
-            if (!filled) drawBayDoor(ctx, spec, open, fillColour(spec, colours));
+            if (!filled && !solid) drawBayDoor(ctx, spec, open, fillColour(spec, colours));
             // Its work light, once, not again as its roof is drawn over what lies in it.
-            if (only === null && working) bayLight(ctx, spec, open);
+            if (only === null && working) bayLight(ctx, ship, i, spec, open);
         } else if (
             spec.kind !== "engine" &&
             !isHullMount(spec.kind) &&
@@ -3233,7 +3234,7 @@ const BAY_LIGHT_BRIGHTNESS = 0.8;
  * (`onlyCraft`), whose roof a light reaching a craft's height would light
  * too. In the hangar's module frame.
  */
-function bayLight(ctx: CanvasRenderingContext2D, spec: ModuleSpec, open: number): void {
+function bayLight(ctx: CanvasRenderingContext2D, ship: ShipView, i: number, spec: ModuleSpec, open: number): void {
     if (!(open > 0)) return;
     const door = (bayWall(spec) - bayDoor(spec)) / 2 + bayInside(spec).depth / 2;
     const reach = min(spec.length, spec.width) * BAY_LIGHT_REACH;
@@ -3254,6 +3255,26 @@ function bayLight(ctx: CanvasRenderingContext2D, spec: ModuleSpec, open: number)
         fighterHeight(false, 0),
     );
     lights.onlyCraft();
+    // A 3D model's hollow lit from within, as high as the hangar's middle: its floor and walls, and what lies on its
+    // floor. Its roof's top faces away and stays dark.
+    if (fx === null) return;
+    const inside = bayInside(spec);
+    const middle = (bayWall(spec) - bayDoor(spec)) / 2;
+    lights.standAt = fx.moduleLift(ship, i);
+    lights.line(
+        ctx.getTransform(),
+        middle - inside.depth / 2,
+        0,
+        middle + inside.depth / 2,
+        0,
+        max(inside.across, min(spec.length, spec.width)),
+        BAY_LIGHT,
+        BAY_LIGHT_BRIGHTNESS * open,
+        false,
+        true,
+    );
+    lights.onlyCraft();
+    lights.standAt = NaN;
 }
 
 /** How bright a hangar's lit doorway is, wide open. */
