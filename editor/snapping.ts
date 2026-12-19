@@ -59,7 +59,9 @@ export function snapField(modules: readonly ModuleSpec[], moving: (index: number
 }
 
 /**
- * Where a point lands, or null if it is near nothing.
+ * Where a point lands, or null if it is near nothing. The centre line is not
+ * among what it lands on: what a drag does along the line is the grid's, so
+ * each drag takes the line itself.
  *
  * **A corner beats an edge** wherever both are in reach, since every corner is
  * on two edges and landing on the edge instead would be the near miss the snap
@@ -88,7 +90,6 @@ export function landing(field: SnapField, x: number, y: number, within: number):
             best = on;
         }
     }
-    if (field.centreLine === true && abs(y) < closest) best = { x: tidyMetres(x), y: 0 };
     return best;
 }
 
@@ -101,7 +102,9 @@ export function landing(field: SnapField, x: number, y: number, within: number):
  * not about which way the grid happened to round it.
  */
 export function landOrGrid(field: SnapField, x: number, y: number, within: number, step: number): { x: number; y: number } {
-    return landing(field, x, y, within) ?? { x: snap(x, step), y: snap(y, step) };
+    // On the centre line, the grid still says where along it.
+    const onLine = field.centreLine === true && abs(y) < within;
+    return landing(field, x, y, within) ?? { x: snap(x, step), y: onLine ? 0 : snap(y, step) };
 }
 
 /**
@@ -121,12 +124,17 @@ export function alignment(field: SnapField, corners: readonly number[], within: 
         const x = corners[i]!;
         const y = corners[i + 1]!;
         const on = landing(field, x, y, closest);
-        if (on === null) continue;
-        const d = distance(x, y, on.x, on.y);
-        if (d >= closest) continue;
-        closest = d;
-        dx = on.x - x;
-        dy = on.y - y;
+        if (on !== null && distance(x, y, on.x, on.y) < closest) {
+            closest = distance(x, y, on.x, on.y);
+            dx = on.x - x;
+            dy = on.y - y;
+        }
+        // Onto the centre line straight across it, leaving where along it to the grid.
+        if (field.centreLine === true && abs(y) < closest) {
+            closest = abs(y);
+            dx = 0;
+            dy = -y;
+        }
     }
     return { dx: tidyMetres(dx), dy: tidyMetres(dy) };
 }

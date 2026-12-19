@@ -169,16 +169,13 @@ describe("lining a face up", () => {
 });
 
 describe("the centre line", () => {
-    it("is landed on where it is offered", () => {
-        expect(
-            landing(
-                snapField([], () => false, true),
-                7.3,
-                0.2,
-                0.5,
-            ),
-        ).toEqual({ x: 7.3, y: 0 });
-        expect(landing(snapField([]), 7.3, 0.2, 0.5)).toBeNull();
+    it("is landed on straight across, the grid saying where along it", () => {
+        const field = snapField([], () => false, true);
+        expect(landOrGrid(field, 7.3, 0.2, 0.5, 1)).toEqual({ x: 7, y: 0 });
+        expect(landOrGrid(field, 7.3, 0.6, 0.5, 0.5)).toEqual({ x: 7.5, y: 0.5 });
+        expect(landing(field, 7.3, 0.2, 0.5)).toBeNull();
+        // A move's corner goes onto it straight across.
+        expect(alignment(field, [7.3, 0.2], 0.5)).toEqual({ dx: 0, dy: -0.2 });
     });
 
     it("centres a move whose middle is in reach, before a side", () => {
