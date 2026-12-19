@@ -2,7 +2,7 @@ import { styled } from "@linaria/react";
 import { useEffect, useRef } from "react";
 import { drawCentred } from "~/host/fleetPicture";
 import { previewSnapshot } from "~/editor/preview";
-import { compileDraft, moduleCentre, Snapshot, type ModuleSpec } from "~/sim/index";
+import { compileDraft, math, moduleCentre, shapeOf, Snapshot, triangleBounds, type ModuleSpec } from "~/sim/index";
 
 /** A thumbnail's side, CSS pixels. */
 export const THUMB_PX = 56;
@@ -38,6 +38,18 @@ const Canvas = styled.canvas`
     margin: 0 auto;
 `;
 
+/** The middle of the box a part is drawn in. */
+function boxMiddle(part: ModuleSpec): { x: number; y: number } {
+    const centre = moduleCentre(part);
+    const triangle = shapeOf(part);
+    if (triangle === null) return centre;
+    const bounds = triangleBounds(triangle);
+    const angle = part.angle ?? 0;
+    const c = math.cos(angle);
+    const s = math.sin(angle);
+    return { x: centre.x + bounds.x * c - bounds.y * s, y: centre.y + bounds.x * s + bounds.y * c };
+}
+
 /** One part alone, drawn as the editor draws it, at `scale` pixels a metre. */
 export function PartThumb({ spec, scale }: { readonly spec: ModuleSpec; readonly scale: number }) {
     const canvas = useRef<HTMLCanvasElement>(null);
@@ -57,8 +69,8 @@ export function PartThumb({ spec, scale }: { readonly spec: ModuleSpec; readonly
             return;
         }
         const radius = Math.max(part.length, part.width);
-        // The middle of its box, which for an engine is not where it is placed.
-        const middle = moduleCentre(part);
+        // The middle of its box, which for an engine or a triangle is not where it is placed.
+        const middle = boxMiddle(part);
         drawCentred(
             into,
             // Its own snapshot, not the one handed over, which the fleet pictures fill with ships of another shape.

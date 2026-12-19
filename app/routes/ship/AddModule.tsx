@@ -1,6 +1,6 @@
 import { styled } from "@linaria/react";
 import type { PointerEvent } from "react";
-import { fighterBarred, type ModuleSpec, type ShipModuleKind } from "~/sim/index";
+import { canShape, fighterBarred, type ModuleSpec, type ShipModuleKind } from "~/sim/index";
 import { Button } from "~/ui/buttons/Button";
 import { largestSide, PartThumb, thumbScale } from "./PartThumb";
 import { MODULE_GROUPS, sentence } from "./shipFields";
@@ -69,11 +69,12 @@ export interface AddModuleProps {
     readonly into: string | null;
     /** A fighter has no turrets. */
     readonly fighter: boolean;
-    readonly onAdd: (kind: ShipModuleKind) => void;
+    /** `triangle` for a hull part's triangle tile (`canShape`), which adds it with a corner cut off. */
+    readonly onAdd: (kind: ShipModuleKind, triangle: boolean) => void;
     /** Pressed, perhaps to be dragged onto the drawing. */
-    readonly onPress?: (kind: ShipModuleKind, event: PointerEvent<HTMLElement>) => void;
+    readonly onPress?: (kind: ShipModuleKind, triangle: boolean, event: PointerEvent<HTMLElement>) => void;
     /** What a click would add of a kind, at the size it would arrive, which its tile shows. */
-    readonly arriving: (kind: ShipModuleKind) => ModuleSpec;
+    readonly arriving: (kind: ShipModuleKind, triangle: boolean) => ModuleSpec;
     /** The kind to add next, shown as the thing to do: a blank ship's core. */
     readonly suggest?: ShipModuleKind | null;
     /** The kinds that may be added, the rest hidden: a skirmish's unlocked modules. Every kind where null. */
@@ -93,16 +94,47 @@ const CORE_GROUP = {
     kinds: [{ kind: "core" as ShipModuleKind, label: "Core", title: "The ship's control compartment: every ship needs one" }],
 };
 
+interface Tile {
+    readonly kind: ShipModuleKind;
+    readonly triangle: boolean;
+    readonly label: string;
+    readonly title?: string;
+}
+
+/** A kind that can be a triangle offered as one too, straight after its box, so the player sees it can be. */
+function withTriangles(kinds: readonly { kind: ShipModuleKind; label: string; title?: string }[]): Tile[] {
+    return kinds.flatMap((tile) =>
+        canShape(tile.kind)
+            ? [
+                  { ...tile, triangle: false },
+                  {
+                      kind: tile.kind,
+                      triangle: true,
+                      label: `${tile.label} wedge`,
+                      title: `${tile.label} as a triangle, each corner dragged on its own. Untick "triangle" to square it off`,
+                  },
+              ]
+            : [{ ...tile, triangle: false }],
+    );
+}
+
+/** The tile's `data-add`: its kind, and "-wedge" after it for a triangle. */
+function tileKey(tile: Tile): string {
+    return tile.triangle ? `${tile.kind}-wedge` : tile.kind;
+}
+
 /**
- * A tile for each kind of module, by what it is for, clicked to add one or dragged to put one where it goes.
+ * A tile for each kind of module, and a triangle tile for each that can be one, by what it is for, clicked to add one or dragged to put one where it goes.
  * Each shows the part at the size it would arrive, a bigger part drawn bigger (`thumbScale`).
  */
 export function AddModule({ into, fighter, onAdd, onPress, arriving, suggest = null, allowed = null }: AddModuleProps) {
     const shown = (kind: ShipModuleKind): boolean => allowed === null || allowed.includes(kind);
     const groups = [CORE_GROUP, ...MODULE_GROUPS]
-        .map((group) => ({ ...group, kinds: group.kinds.filter(({ kind }) => shown(kind)) }))
+        .map((group) => ({ ...group, kinds: withTriangles(group.kinds.filter(({ kind }) => shown(kind))) }))
         .filter((group) => group.kinds.length > 0);
-    const specs = new Map(groups.flatMap((group) => group.kinds.map(({ kind }) => [kind, arriving(kind)] as const)));
+    const specs = new Map(
+        groups.flatMap((group) => group.kinds.map((tile) => [tileKey(tile), arriving(tile.kind, tile.triangle)] as const)),
+    );
     const largest = largestSide([...specs.values()]);
     return (
         <Palette>
@@ -111,18 +143,20 @@ export function AddModule({ into, fighter, onAdd, onPress, arriving, suggest = n
             {groups.map((group) => (
                 <Group key={group.title || "core"}>
                     {group.title !== "" && <h3>{group.title}</h3>}
-                    {group.kinds.map(({ kind, label, title }) => {
-                        const spec = specs.get(kind)!;
+                    {group.kinds.map((tile) => {
+                        const { kind, triangle, label, title } = tile;
+                        const key = tileKey(tile);
+                        const spec = specs.get(key)!;
                         const barred = fighter ? fighterBarred(kind) : null;
                         return (
                             <Button
-                                key={kind}
-                                data-add={kind}
+                                key={key}
+                                data-add={key}
                                 title={barred !== null ? `${sentence(barred)}.` : title}
-                                variant={kind === suggest ? "primary" : "plain"}
+                                variant={kind === suggest && !triangle ? "primary" : "plain"}
                                 disabled={barred !== null}
-                                onClick={() => onAdd(kind)}
-                                onPointerDown={(event) => onPress?.(kind, event)}
+                                onClick={() => onAdd(kind, triangle)}
+                                onPointerDown={(event) => onPress?.(kind, triangle, event)}
                             >
                                 <PartThumb spec={spec} scale={thumbScale(spec, largest)} />
                                 <Name>{label}</Name>
