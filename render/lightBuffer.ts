@@ -304,7 +304,7 @@ export class LightBuffer {
         let n = 0;
         for (let k = 0; k < lights.count; k++) {
             // A glow that lights nothing round it, as a muzzle flash's wedge.
-            if (lights.lightless[k] === 1) continue;
+            if (lights.lightless[k] === 1 || lights.craftOnly[k] === 1) continue;
             let x0 = lights.x0[k]!;
             let y0 = lights.y0[k]!;
             let x1 = lights.x1[k]!;
