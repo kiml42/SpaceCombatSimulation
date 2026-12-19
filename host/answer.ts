@@ -1,5 +1,5 @@
 import { parseFleet, serialiseFleet, type Budget, type Fleet, type ShipModuleKind, type Yard } from "../sim/index.js";
-import { EnemySearch, JobRunner, type AnswerJob, type Drill, type JobResult, type Standing } from "../evolution/answer.js";
+import { EnemySearch, JobRunner, type AnswerJob, type Drill, type JobResult, type Standing, type Ticket } from "../evolution/answer.js";
 import type { SkirmishSettings } from "../scenarios/skirmish.js";
 import {
     ChangeCredit,
@@ -330,24 +330,36 @@ type WireJob =
     | { readonly kind: "match"; readonly enemy: unknown; readonly seed: number }
     | { readonly kind: "drill"; readonly enemy: unknown; readonly drill: Drill };
 
+/** What a job worker answers: that it is set up, a job's result, or why a job threw. */
+export type JobReply = { readonly ready: true } | { readonly result: JobResult };
+
 /** Something to send a job worker messages and hear its results: a `MessagePort`, or a stand-in. */
 export interface JobPort {
     postMessage(message: JobMessage): void;
-    onmessage: ((event: { data: { result: JobResult } | Failure }) => void) | null;
+    onmessage: ((event: { data: JobReply | Failure }) => void) | null;
 }
 
 /**
  * The search with its pieces fought by job workers, a piece each at a time,
  * reporting as `searchLoop` does whenever one comes back. Returns a way to
  * stop it; it stops by itself once there is an answer.
+ *
+ * A job worker gets pieces only once it has said it is set up: one that
+ * never does, as a worker started from an empty script never does, is left
+ * out rather than waited on. While none has, the search fights pieces here.
  */
 export function searchPool(input: SearchInput, post: (wire: Wire | Failure) => void, ports: readonly JobPort[]): () => void {
     const { search, credit } = searchOf(input);
     const look = reporter(search, post, credit);
     const { player, wonSeed, settings } = search.setup;
     const free: JobPort[] = [];
-    const out = new Map<JobPort, Parameters<EnemySearch["give"]>[0]>();
+    const out = new Map<JobPort, Ticket>();
+    let ready = 0;
     let stopped = false;
+    const fail = (error: unknown): void => {
+        if (!stopped) post(failureOf(error));
+        stopped = true;
+    };
     const pump = (): void => {
         if (stopped) return;
         while (free.length > 0) {
@@ -359,41 +371,73 @@ export function searchPool(input: SearchInput, post: (wire: Wire | Failure) => v
         }
         if (!look()) stopped = true;
     };
+    // The piece being fought here, a slice at a time, while no job worker is ready.
+    let here: { ticket: Ticket; runner: JobRunner } | null = null;
+    const fightHere = (): void => {
+        if (stopped) return;
+        try {
+            if (here === null) {
+                const ticket = ready > 0 ? null : search.take();
+                if (ticket === null) return;
+                here = { ticket, runner: new JobRunner(ticket.job, player, settings, wonSeed) };
+            }
+            here.runner.advance(SLICE);
+            const { ticket, runner } = here;
+            if (runner.result !== null) {
+                here = null;
+                search.give(ticket, runner.result);
+                pump();
+            }
+            setTimeout(fightHere, 0);
+        } catch (error) {
+            fail(error);
+        }
+    };
     for (const port of ports) {
         port.onmessage = (event) => {
-            if ("failed" in event.data) {
+            if (stopped) return;
+            const data = event.data;
+            if ("failed" in data) {
                 // A piece that threw never comes back: say so, rather than wait for it.
-                if (!stopped) post(event.data);
+                post(data);
                 stopped = true;
                 return;
             }
-            const ticket = out.get(port);
-            out.delete(port);
-            free.push(port);
+            if ("ready" in data) {
+                ready++;
+                free.push(port);
+            } else {
+                const ticket = out.get(port);
+                out.delete(port);
+                free.push(port);
+                try {
+                    if (ticket !== undefined) search.give(ticket, data.result);
+                } catch (error) {
+                    return fail(error);
+                }
+            }
             try {
-                if (ticket !== undefined) search.give(ticket, event.data.result);
                 pump();
             } catch (error) {
-                if (!stopped) post(failureOf(error));
-                stopped = true;
+                fail(error);
             }
         };
         port.postMessage({ setup: { player: serialiseFleet(player), wonSeed, settings } });
-        free.push(port);
     }
     pump();
+    if (ready === 0) setTimeout(fightHere, 0);
     return () => {
         stopped = true;
     };
 }
 
 /** A job worker's side: what to answer each message with, if anything. */
-export function jobHandler(): (message: JobMessage) => { result: JobResult } | null {
+export function jobHandler(): (message: JobMessage) => JobReply | null {
     let setup: { player: Fleet; wonSeed: number; settings: SkirmishSettings } | null = null;
     return (message) => {
         if ("setup" in message) {
             setup = { ...message.setup, player: parseFleet(message.setup.player) };
-            return null;
+            return { ready: true };
         }
         if (setup === null) return null;
         const job = { ...message.job, enemy: parseFleet(message.job.enemy) } as AnswerJob;
