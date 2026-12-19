@@ -91,6 +91,7 @@ describe("blueprint validation", () => {
             angle: 0,
             length: 2,
             width: 4,
+            barrelCalibres: 10,
             ...over,
         });
 

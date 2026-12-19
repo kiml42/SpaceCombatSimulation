@@ -2090,7 +2090,7 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
 - **Every gun says how long its barrel is, in calibres, and a long barrel has to be braced.** A turret's
   barrel runs out from its pivot over whatever is beside it, no longer held to the mount's own length; a
   hull gun's comes out of its module. Fifty calibres is the longest a barrel holds itself up, and what a
-  turret gets when its layout says nothing. Past that it is braced for as long as it is over, out from
+  turret or hull gun gets when its layout says nothing (a rail gun's rails get ten). Past that it is braced for as long as it is over, out from
   its root, by a strip a calibre wide either side, drawn darker beside it and swung as part of it, so
   each calibre costs its tube and a strip of
   bracing too — and a row of barrels shares the strip between neighbours, needing `n + 1` rather than

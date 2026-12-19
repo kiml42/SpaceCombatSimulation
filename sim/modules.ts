@@ -785,19 +785,18 @@ export const LOADING_BLOCK_CALIBRES = 10;
 export const LOADING_FLOOR = 0.25;
 
 /**
- * The longest barrel that holds itself up, in calibres: a turret's barrel when
- * its layout does not say, and the length muzzle energy is calibrated at.
+ * The longest barrel that holds itself up, in calibres: a turret's or hull
+ * gun's barrel when its layout does not say, and the length muzzle energy is
+ * calibrated at.
  * Naval rifles run 45–55, and past that a tube sags and whips when it fires.
  */
 export const BARREL_CALIBRES = 50;
 
 /**
- * A hull gun's barrel when its layout does not say, in calibres: half of an
- * 8x4 mount, the proportions the editor draws one at. A hull gun's bore comes
- * from its opening and is far wider for its mount than a turret's, so a
- * turret's fifty calibres would not fit inside one.
+ * A rail gun's rails when its layout does not say, in calibres: short, since
+ * whatever reaches beyond its block is braced along its whole length.
  */
-export const DEFAULT_HULL_BARREL_CALIBRES = 10;
+export const DEFAULT_RAIL_BARREL_CALIBRES = 10;
 
 /** The longest barrel any gun may have, in calibres, however well braced. */
 export const MAX_BARREL_CALIBRES = 100;
@@ -3272,7 +3271,7 @@ export function boreScale(spec: ModuleSpec): number {
 /** How many calibres long a gun's barrels are: what it says, or its archetype's default. */
 export function barrelCalibres(spec: ModuleSpec): number {
     if (spec.barrelCalibres !== undefined) return spec.barrelCalibres;
-    return isHullGun(spec.kind) ? DEFAULT_HULL_BARREL_CALIBRES : BARREL_CALIBRES;
+    return spec.kind === "railGun" ? DEFAULT_RAIL_BARREL_CALIBRES : BARREL_CALIBRES;
 }
 
 /**
