@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-    BARREL_CALIBRES,
     BLUEPRINT_FORMAT_VERSION,
-    barrelCalibres,
     bodySpec,
     blueprintFileProblem,
     blueprintProblem,
@@ -289,7 +287,17 @@ describe("rejecting a file that arrived from somewhere else", () => {
             parseBlueprint(
                 file({
                     formatVersion: 3,
-                    modules: [{ kind: "hullGun", x: 0, y: 0, length: 8, width: 4, ...(traverse === undefined ? {} : { traverse }) }],
+                    modules: [
+                        {
+                            kind: "hullGun",
+                            x: 0,
+                            y: 0,
+                            length: 8,
+                            width: 4,
+                            barrelCalibres: 10,
+                            ...(traverse === undefined ? {} : { traverse }),
+                        },
+                    ],
                 }),
             ).modules[0] as ModuleSpec;
         const had = old();
@@ -319,19 +327,8 @@ describe("rejecting a file that arrived from somewhere else", () => {
     });
 
     it("refuses a format version it does not understand", () => {
-        expect(blueprintFileProblem(file({ formatVersion: 6 }))).toMatch(/formatVersion must be 1 to 5/);
-        expect(blueprintFileProblem(file({ formatVersion: undefined }))).toMatch(/formatVersion must be 1 to 5/);
-    });
-
-    it("reads an older file's unsaid hull gun barrel as the ten calibres it had", () => {
-        const read = (formatVersion: number, kind = "hullGun"): ModuleSpec =>
-            parseBlueprint(file({ formatVersion, modules: [{ kind, x: 0, y: 0, angle: 0, length: 4, width: 3 }] }))
-                .modules[0] as ModuleSpec;
-        // Written out, so saving it again keeps it.
-        expect(read(4).barrelCalibres).toBe(10);
-        // A current one's is fifty, and a rail gun's rails were never longer.
-        expect(barrelCalibres(read(BLUEPRINT_FORMAT_VERSION))).toBe(BARREL_CALIBRES);
-        expect(read(4, "railGun").barrelCalibres).toBeUndefined();
+        expect(blueprintFileProblem(file({ formatVersion: 5 }))).toMatch(/formatVersion must be 1 to 4/);
+        expect(blueprintFileProblem(file({ formatVersion: undefined }))).toMatch(/formatVersion must be 1 to 4/);
     });
 
     it("reads format 1, where a length ran over the bell or barrel, as the same body", () => {
