@@ -85,6 +85,13 @@ const REFIT_DASH_PX = 5;
 const HANDLE_FILL = "#e9c05f";
 const HANDLE_EDGE = "#1b1f27";
 const CENTRE_OF_MASS = "#7fd6a0";
+/** The ship's centre line, faint until something being dragged is on it. */
+const CENTRE_LINE = "rgba(127, 147, 170, 0.35)";
+const CENTRE_LINE_ON = "#7fd4ff";
+const CENTRE_LINE_DASH_PX = 8;
+/** What a face being sized lined up with. */
+const GUIDE = "#e9c05fcc";
+const GUIDE_DASH_PX = 4;
 /** How thick the editor's own lines are drawn, pixels. */
 const SELECTION_WIDTH_PX = 1.5;
 const HANDLE_EDGE_WIDTH_PX = 1;
@@ -189,6 +196,10 @@ export interface OverlayView {
     handles: readonly Handle[];
     /** Whether dragging the selection snaps it onto the hull rather than on the grid. */
     hullSnap?: boolean;
+    /** What a face being sized lined up with, as `x0, y0, x1, y1` runs. */
+    guides?: readonly number[];
+    /** Whether what is being dragged is on the centre line, which is drawn brighter while it is. */
+    onCentreLine?: boolean;
     /**
      * The manoeuvring envelopes, or null when there is no design to have any.
      *
@@ -408,11 +419,13 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, view: OverlayView, de
     const ratio = view.pixelRatio ?? 1;
     // CSS pixels per metre, for the sizes of the marks.
     const camera = ratio === 1 ? device : { ...device, scale: device.scale / ratio };
+    drawCentreLine(ctx, camera, (widthPx + heightPx) / device.scale, view.onCentreLine === true);
     drawRefit(ctx, view, camera);
     drawFaults(ctx, view);
     drawLeftOut(ctx, view, camera);
     if (view.design !== null) drawControl(ctx, view.design, camera);
     drawSelection(ctx, view, camera);
+    drawGuides(ctx, view.guides ?? [], camera);
     drawHandles(ctx, view, camera);
     if (view.design !== null) drawCentreOfMass(ctx, view.design, camera);
 
@@ -1035,6 +1048,32 @@ function crosshair(ctx: CanvasRenderingContext2D, x: number, y: number, r: numbe
  * handling is largely a statement about where this mark sits relative to the
  * engines, and nothing else on the canvas says where it is.
  */
+/** The ship's centre line, y = 0, across the whole view: `reach` metres either side of the view's middle. */
+function drawCentreLine(ctx: CanvasRenderingContext2D, camera: Camera, reach: number, on: boolean): void {
+    ctx.strokeStyle = on ? CENTRE_LINE_ON : CENTRE_LINE;
+    ctx.lineWidth = (on ? SELECTION_WIDTH_PX : 1) / camera.scale;
+    ctx.setLineDash([CENTRE_LINE_DASH_PX / camera.scale, CENTRE_LINE_DASH_PX / camera.scale]);
+    ctx.beginPath();
+    ctx.moveTo(camera.x - reach, 0);
+    ctx.lineTo(camera.x + reach, 0);
+    ctx.stroke();
+    ctx.setLineDash([]);
+}
+
+function drawGuides(ctx: CanvasRenderingContext2D, guides: readonly number[], camera: Camera): void {
+    if (guides.length === 0) return;
+    ctx.strokeStyle = GUIDE;
+    ctx.lineWidth = 1 / camera.scale;
+    ctx.setLineDash([GUIDE_DASH_PX / camera.scale, GUIDE_DASH_PX / camera.scale]);
+    ctx.beginPath();
+    for (let i = 0; i < guides.length; i += 4) {
+        ctx.moveTo(guides[i]!, guides[i + 1]!);
+        ctx.lineTo(guides[i + 2]!, guides[i + 3]!);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+}
+
 function drawCentreOfMass(ctx: CanvasRenderingContext2D, design: ShipDesign, camera: Camera): void {
     crosshair(ctx, design.centreOfMassX, design.centreOfMassY, CENTRE_OF_MASS_RADIUS_PX / camera.scale, SELECTION_WIDTH_PX / camera.scale);
 }

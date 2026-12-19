@@ -1,7 +1,7 @@
-import { math, moduleOutline, radiansToDegrees, type ModuleSpec } from "../sim/index.js";
+import { blockCentre, math, moduleOutline, radiansToDegrees, type ModuleSpec } from "../sim/index.js";
 import { snap } from "./edit.js";
 
-const { abs, atan2, round, sqrt } = math;
+const { abs, atan2, cos, sin, round, sqrt } = math;
 
 /**
  * What a drag can land on besides the grid: the corners and edges of the
@@ -27,6 +27,8 @@ export interface SnapField {
     readonly points: readonly number[];
     /** Edges, as `x0, y0, x1, y1` runs. */
     readonly edges: readonly number[];
+    /** Whether the ship's centre line, y = 0 the whole way along, may be landed on too. */
+    readonly centreLine?: boolean;
 }
 
 export const EMPTY_FIELD: SnapField = { points: [], edges: [] };
@@ -38,7 +40,7 @@ export const EMPTY_FIELD: SnapField = { points: [], edges: [] };
  * the rest of an assembly, the other copies of a shared part — would drag its
  * own targets along underneath the pointer.
  */
-export function snapField(modules: readonly ModuleSpec[], moving: (index: number) => boolean = () => false): SnapField {
+export function snapField(modules: readonly ModuleSpec[], moving: (index: number) => boolean = () => false, centreLine = false): SnapField {
     const points: number[] = [];
     const edges: number[] = [];
     const outline: number[] = [];
@@ -53,7 +55,7 @@ export function snapField(modules: readonly ModuleSpec[], moving: (index: number
             edges.push(x, y, outline[j * 2]!, outline[j * 2 + 1]!);
         }
     }
-    return { points, edges };
+    return { points, edges, centreLine };
 }
 
 /**
@@ -86,6 +88,7 @@ export function landing(field: SnapField, x: number, y: number, within: number):
             best = on;
         }
     }
+    if (field.centreLine === true && abs(y) < closest) best = { x: tidyMetres(x), y: 0 };
     return best;
 }
 
@@ -127,6 +130,145 @@ export function alignment(field: SnapField, corners: readonly number[], within: 
     }
     return { dx: tidyMetres(dx), dy: tidyMetres(dy) };
 }
+
+/**
+ * How far to move some corners across the centre line to put the middle of
+ * what they bound on it, or null where that middle is not within reach.
+ *
+ * A move tries this before `alignment`, which puts a side flush against the
+ * line instead: a part on the line is far more often wanted centred on it
+ * than beside it, so the middle wins where both are in reach.
+ */
+export function centring(corners: readonly number[], within: number): number | null {
+    if (!(within > 0) || corners.length === 0) return null;
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let i = 1; i < corners.length; i += 2) {
+        if (corners[i]! < lo) lo = corners[i]!;
+        if (corners[i]! > hi) hi = corners[i]!;
+    }
+    const middle = (lo + hi) / 2;
+    return abs(middle) < within ? tidyMetres(-middle) : null;
+}
+
+/** Where a size handle's faces land, and what they lined up with. */
+export interface FaceLanding {
+    /** The pointer, moved across each face that lined up with something. */
+    readonly x: number;
+    readonly y: number;
+    /** Which of the module's dimensions lined up, and so are not put on the grid. */
+    readonly along: boolean;
+    readonly across: boolean;
+    /** What each lined-up face lined up with, as `x0, y0, x1, y1` runs drawn from the face to it. */
+    readonly guides: readonly number[];
+}
+
+/**
+ * The pointer moved so that the faces a size handle drags line up with edges
+ * parallel to them, or with the centre line, where any is within reach.
+ *
+ * Lining up is a matter of the face's line alone, not of touching: two plates
+ * side by side are made the same length by the end of one lining up with the
+ * end of the other, however far apart they are. The centre line offers a
+ * second place besides itself: where the face would leave the module centred
+ * on it. `centred` says which dimensions are sized about the middle, which
+ * the centre line offers nothing to: the module is on it already.
+ */
+export function faceLanding(
+    spec: ModuleSpec,
+    handle: { along: -1 | 0 | 1; across: -1 | 0 | 1 },
+    x: number,
+    y: number,
+    field: SnapField,
+    within: number,
+    centred: { along: boolean; across: boolean },
+): FaceLanding {
+    const angle = spec.angle ?? 0;
+    const c = cos(angle);
+    const s = sin(angle);
+    const mid = blockCentre(spec);
+    const toU = (wx: number, wy: number): number => (wx - mid.x) * c + (wy - mid.y) * s;
+    const toV = (wx: number, wy: number): number => -(wx - mid.x) * s + (wy - mid.y) * c;
+    let pu = toU(x, y);
+    let pv = toV(x, y);
+    const guides: number[] = [];
+    /**
+     * Lines up a face, in a frame whose first axis runs across it: the face
+     * `face` of a module `half` that way and `span` either side along it, its
+     * pointer at `p`. Pushes a guide where it lined up with an edge.
+     */
+    const lineUp = (
+        face: number,
+        p: number,
+        half: number,
+        span: number,
+        about: boolean,
+        frame: (wx: number, wy: number) => [number, number],
+    ): number | null => {
+        if (face === 0 || !(within > 0)) return null;
+        let best = NaN;
+        let closest = within;
+        let from = 0;
+        let to = 0;
+        let line = false;
+        const { edges } = field;
+        for (let i = 0; i < edges.length; i += 4) {
+            const [u0, v0] = frame(edges[i]!, edges[i + 1]!);
+            const [u1, v1] = frame(edges[i + 2]!, edges[i + 3]!);
+            const length = sqrt((u1 - u0) ** 2 + (v1 - v0) ** 2);
+            if (!(length > 0) || abs(u1 - u0) > PARALLEL * length) continue;
+            const at = (u0 + u1) / 2;
+            if (abs(at - p) >= closest) continue;
+            closest = abs(at - p);
+            best = at;
+            from = Math.min(v0, v1);
+            to = Math.max(v0, v1);
+            line = false;
+        }
+        if (field.centreLine === true) {
+            // The line in this frame, through the layout's (0, 0) and (1, 0).
+            const [u0] = frame(0, 0);
+            const [u1] = frame(1, 0);
+            // On the line, and centred on it: the far face as far the other side.
+            // Sized about its middle, neither moves a face anywhere it could want to be.
+            const offers = abs(u1 - u0) < PARALLEL && !about ? [u0, 2 * u0 + face * half] : [];
+            for (const at of offers) {
+                if (abs(at - p) >= closest) continue;
+                closest = abs(at - p);
+                best = at;
+                line = true;
+            }
+        }
+        if (Number.isNaN(best)) return null;
+        if (!line) guides.push(best, Math.min(from, -span), best, Math.max(to, span));
+        return best;
+    };
+    // The layout in the module's frame, and back, along each axis.
+    const alongFrame = (wx: number, wy: number): [number, number] => [toU(wx, wy), toV(wx, wy)];
+    const alongBack = (u: number, v: number): [number, number] => [mid.x + u * c - v * s, mid.y + u * s + v * c];
+    const acrossFrame = (wx: number, wy: number): [number, number] => [toV(wx, wy), toU(wx, wy)];
+    const acrossBack = (v: number, u: number): [number, number] => alongBack(u, v);
+    const u = lineUp(handle.along, pu, spec.length / 2, spec.width / 2, centred.along, alongFrame);
+    const guidesAlong = guides.splice(0);
+    const v = lineUp(handle.across, pv, spec.width / 2, spec.length / 2, centred.across, acrossFrame);
+    const guidesAcross = guides.splice(0);
+    if (u !== null) pu = u;
+    if (v !== null) pv = v;
+    const [wx, wy] = alongBack(pu, pv);
+    const drawn: number[] = [];
+    for (let i = 0; i < guidesAlong.length; i += 2) drawn.push(...alongBack(guidesAlong[i]!, guidesAlong[i + 1]!));
+    for (let i = 0; i < guidesAcross.length; i += 2) drawn.push(...acrossBack(guidesAcross[i]!, guidesAcross[i + 1]!));
+    return {
+        x: u === null && v === null ? x : tidyMetres(wx),
+        y: u === null && v === null ? y : tidyMetres(wy),
+        along: u !== null,
+        across: v !== null,
+        guides: drawn,
+    };
+}
+
+/** How far off parallel, as a share of its length, an edge may be and still line a face up. */
+const PARALLEL = 1e-6;
 
 /** The corners of some modules as `x, y` pairs. */
 export function cornersOf(modules: readonly ModuleSpec[]): number[] {

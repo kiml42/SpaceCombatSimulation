@@ -1034,7 +1034,7 @@ export function ModulePanel({
                 </Button>
                 <Button
                     id="propMirrorCopy"
-                    title="Make this a shared part and place a reflected copy on the other side of the centreline"
+                    title="Make this a shared part and place a reflected copy on the other side of the centre line"
                     onClick={() => {
                         if (origin === null) return;
                         placeCopy(mirrorPlacement(doc.blueprint, origin));

@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { radiansToDegrees as toDegrees, shapeModule, type ModuleSpec } from "../sim/index.js";
-import { alignment, cornersOf, drawnAngles, offsetBy, landing, landOrGrid, snapBearing, snapField } from "../editor/snapping.js";
-import { facingTo, resizedTo, vertexTo } from "../editor/handles.js";
+import {
+    alignment,
+    centring,
+    cornersOf,
+    drawnAngles,
+    faceLanding,
+    offsetBy,
+    landing,
+    landOrGrid,
+    snapBearing,
+    snapField,
+} from "../editor/snapping.js";
+import { centreLineAxes, facingTo, resizedTo, vertexTo } from "../editor/handles.js";
 
 /**
  * Landing a drag on what is already drawn.
@@ -108,6 +119,79 @@ describe("sizing and reshaping onto what is drawn", () => {
         // The corner is now on the plate's corner, so the module reaches it.
         const corners = cornersOf([{ ...wedge, ...moved, x: wedge.x + moved.dx, y: wedge.y + moved.dy }]);
         expect(corners).toContain(2);
+    });
+});
+
+describe("lining a face up", () => {
+    const free = { along: false, across: false };
+
+    it("lines a face up with a parallel edge it does not touch", () => {
+        // Beside the plate, clear of it across, its bow dragged near the plate's bow at 6.
+        const sizing = box(3, 6);
+        const lined = faceLanding(sizing, { along: 1, across: 0 }, 5.8, 6.3, snapField([plate]), 0.5, free);
+        expect(lined).toMatchObject({ x: 6, along: true, across: false });
+        expect(resizedTo(sizing, { along: 1, across: 0 }, lined.x, lined.y, { along: 0, across: 0.5 })).toMatchObject({
+            length: 5,
+            dx: 0.5,
+        });
+        // The guide runs along x = 6 from the plate to the face.
+        expect(lined.guides).toEqual([6, -2, 6, 8]);
+    });
+
+    it("leaves a face alone with nothing parallel in reach", () => {
+        const lined = faceLanding(box(3, 6), { along: 1, across: 0 }, 5, 6, snapField([plate]), 0.5, free);
+        expect(lined).toMatchObject({ x: 5, y: 6, along: false, across: false, guides: [] });
+    });
+
+    it("lines a face up with the centre line, or to centre the module on it", () => {
+        const field = snapField([], () => false, true);
+        // From y 1 to 5: its low face dragged near the line lands on it...
+        const sizing = box(0, 3);
+        expect(faceLanding(sizing, { along: 0, across: -1 }, 0, 0.3, field, 0.5, free)).toMatchObject({ y: 0, across: true, guides: [] });
+        // ...and near -5 lands where the module is centred, from -5 to 5.
+        const centred = faceLanding(sizing, { along: 0, across: -1 }, 0, -4.8, field, 0.5, free);
+        expect(centred).toMatchObject({ y: -5, across: true });
+    });
+
+    it("offers nothing on the centre line to a module sized about it", () => {
+        const keel = box(0, 0);
+        const lined = faceLanding(
+            keel,
+            { along: 0, across: 1 },
+            0,
+            0.3,
+            snapField([], () => false, true),
+            0.5,
+            centreLineAxes(keel),
+        );
+        expect(lined.across).toBe(false);
+    });
+});
+
+describe("the centre line", () => {
+    it("is landed on where it is offered", () => {
+        expect(
+            landing(
+                snapField([], () => false, true),
+                7.3,
+                0.2,
+                0.5,
+            ),
+        ).toEqual({ x: 7.3, y: 0 });
+        expect(landing(snapField([]), 7.3, 0.2, 0.5)).toBeNull();
+    });
+
+    it("centres a move whose middle is in reach, before a side", () => {
+        // From y -1.7 to 2.3 across: its middle is 0.3 off.
+        expect(centring(cornersOf([box(0, 0.3)]), 0.5)).toBe(-0.3);
+        expect(centring(cornersOf([box(0, 1.8)]), 0.5)).toBeNull();
+        // A side near it is alignment's: a corner landing on the line.
+        const pull = alignment(
+            snapField([], () => false, true),
+            cornersOf([box(0, 2.2)]),
+            0.5,
+        );
+        expect(pull).toEqual({ dx: 0, dy: -0.2 });
     });
 });
 

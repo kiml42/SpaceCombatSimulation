@@ -81,7 +81,7 @@ const KEYS: readonly KeyRow[] = [
     { keys: "Drag a module", does: "Move it" },
     {
         keys: "Drag a corner or edge",
-        does: "Size it, pushing its neighbours; with Ctrl, alone; with Shift, about its middle. One on the centre line stays on it, unless Ctrl holds its other side still",
+        does: "Size it, pushing its neighbours; with Ctrl, alone; with Shift, about its middle. Its face lines up with edges parallel to it and the centre line. One on the centre line stays on it, unless Ctrl holds its other side still",
     },
     { keys: "Drag the turn arrow", does: "Turn it" },
     { keys: "Two touching selected", does: "Drag the face between them" },
