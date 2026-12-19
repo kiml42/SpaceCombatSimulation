@@ -3256,35 +3256,25 @@ function bayLight(ctx: CanvasRenderingContext2D, spec: ModuleSpec, open: number)
     lights.onlyCraft();
 }
 
-/** How bright a hangar's lit doorway is, wide open, and how far its light spills back over the deck, in door thicknesses, in how many steps. */
+/** How bright a hangar's lit doorway is, wide open. */
 const BAY_GLOW = 0.85;
-const BAY_GLOW_SPILL = 4;
-const BAY_GLOW_STEPS = 4;
 
 /**
- * The light inside a hangar, seen as its door opens: the doorway the shut door
- * fills, bright in the work light's colour (`BAY_LIGHT`), and the light
- * spilling back over the front of the deck, fading as it goes. The doorway
- * only on the first pass (`doorway`): the roof drawn again over what lies in
- * the hangar leaves it bare, so drawing it again would double it. In the
- * hangar's module frame.
+ * The light inside a hangar, seen as its door opens: the doorway the shut
+ * door fills, bright in the work light's colour (`BAY_LIGHT`). Only the
+ * doorway: the rest is roof, which the light inside does not reach. Only on
+ * the first pass (`doorway`): the roof drawn again over what lies in the
+ * hangar leaves the doorway bare, so drawing it again would double it. In
+ * the hangar's module frame.
  */
 function drawBayGlow(ctx: CanvasRenderingContext2D, spec: ModuleSpec, open: number, doorway: boolean): void {
-    if (!(open > 0)) return;
+    if (!(open > 0) || !doorway) return;
     const door = bayDoor(spec);
-    const front = spec.length / 2;
     const across = spec.width / 2 - bayWall(spec);
     ctx.save();
     ctx.fillStyle = BAY_LIGHT;
-    if (doorway) {
-        ctx.globalAlpha = BAY_GLOW * open;
-        ctx.fillRect(front - door, -across, door, 2 * across);
-    }
-    for (let k = 0; k < BAY_GLOW_STEPS; k++) {
-        const step = (BAY_GLOW_SPILL * door) / BAY_GLOW_STEPS;
-        ctx.globalAlpha = BAY_GLOW * open * 0.5 * (1 - (k + 0.5) / BAY_GLOW_STEPS);
-        ctx.fillRect(front - door - (k + 1) * step, -across, step, 2 * across);
-    }
+    ctx.globalAlpha = BAY_GLOW * open;
+    ctx.fillRect(spec.length / 2 - door, -across, door, 2 * across);
     ctx.restore();
 }
 
