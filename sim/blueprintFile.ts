@@ -88,7 +88,7 @@ import { readLivery, liveryWarnings, writtenLivery } from "./livery.js";
  * (ROADMAP.md §12). Different quantities: this one says how to read the file,
  * that one says which design the file describes.
  */
-export const BLUEPRINT_FORMAT_VERSION = 4;
+export const BLUEPRINT_FORMAT_VERSION = 5;
 
 /**
  * Format 1 measured an engine or hull weapon's `length` over its bell or barrel
@@ -111,6 +111,16 @@ const ENGINE_FACE_FORMAT = 2;
  * read as the arc it had — see `arcFromGeometry`.
  */
 const GEOMETRY_ARC_FORMAT = 3;
+
+/**
+ * Formats 1 to 4 gave a hull gun that did not say a barrel
+ * `SHORT_HULL_BARREL_CALIBRES` long, where now it is `BARREL_CALIBRES`, so an
+ * older file's is read as the barrel it had.
+ */
+const SHORT_HULL_BARREL_FORMAT = 4;
+
+/** What formats 1 to 4 assumed of a hull gun's barrel that did not say, in calibres. */
+const SHORT_HULL_BARREL_CALIBRES = 10;
 
 /** What format 1 assumed of an engine that did not say. */
 const WHOLE_LENGTH_NOZZLE_SHARE = 0.5;
@@ -708,6 +718,8 @@ function toPlacements(raws: unknown[], version: number): Placement[] {
         if (raw["targeting"] !== undefined) spec.targeting = { ...(raw["targeting"] as Partial<Targeting>) };
         if (raw["notes"] !== undefined) spec.notes = raw["notes"] as string;
         const legacy = legacyBarrel(spec, raw);
+        if (version <= SHORT_HULL_BARREL_FORMAT && spec.kind === "hullGun" && spec.barrelCalibres === undefined)
+            spec.barrelCalibres = SHORT_HULL_BARREL_CALIBRES;
         if (version === WHOLE_LENGTH_FORMAT) blockFromWhole(spec);
         if (version <= ENGINE_FACE_FORMAT) middleFromFace(spec);
         if (version <= GEOMETRY_ARC_FORMAT) arcFromGeometry(spec);
