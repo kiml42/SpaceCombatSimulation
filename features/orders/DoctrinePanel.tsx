@@ -12,6 +12,7 @@ import { padHolds, placementOf, slipwayHolds, type DoctrinePart, type ShipView, 
 import type { OrderState } from "./orderState";
 import { Button, ToggleButton } from "~/ui/buttons/Button";
 import { clampedText } from "~/ui/fields/clamp";
+import { FieldLabel } from "~/ui/fields/FieldLabel";
 import { PresetPicker } from "~/features/doctrine/PresetPicker";
 import { presetFields } from "~/editor/doctrinePresets";
 
@@ -59,12 +60,12 @@ const Row = styled.label`
     align-items: center;
     margin-bottom: 0.25rem;
 
-    span {
+    > span {
         flex: 1;
         color: var(--colour-muted);
     }
 
-    &[data-told="true"] span {
+    &[data-told="true"] > span {
         color: var(--colour-warning);
     }
 
@@ -280,7 +281,7 @@ function DoctrineBox({
     );
     return (
         <Row title={row.hint} data-told={says}>
-            <span>{row.label}</span>
+            <FieldLabel unit={row.unit}>{row.label}</FieldLabel>
             {/* Left of the box, so the box stays put as it comes and goes. */}
             {says && (
                 <Button
