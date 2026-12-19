@@ -12,7 +12,7 @@ import {
 import type { EditorDocument } from "./document.js";
 import { addModule, addModuleTo, instanceOf, snap, toPlacementAngle } from "./edit.js";
 import { halfTurnPositive, hullSpot, movedTo, type HullSpot } from "./hullSnap.js";
-import { addMirrored, centred, singleOut } from "./mirrorMode.js";
+import { addMirrored, drawnAt, sortPlaced } from "./mirrorMode.js";
 
 /**
  * Putting a new module on the ship: clicked in the list, it goes somewhere
@@ -86,20 +86,17 @@ export function arrival(doc: EditorDocument, spec: ModuleSpec): Arrival | null {
 }
 
 /**
- * Where an arrived module has been put, settled: one put in the mirror group
- * that overlaps its own reflection by more than half is meant to be on the
- * centreline, so it is made single rather than doubled.
+ * Where an arrived module has been put, settled: one in the mirror group goes on
+ * the side it was put on, or single where it is meant for the centreline (`sortPlaced`).
  */
 export function settled(arrived: Arrival, blueprint: Blueprint): { blueprint: Blueprint; path: ModulePath; drawn: number } {
     const same = { blueprint, path: arrived.path, drawn: arrived.drawn };
     if (!arrived.mirrored) return same;
     try {
-        const spec = expandWithOrigins(blueprint).modules[arrived.drawn];
-        if (spec === undefined || !centred(spec)) return same;
-        const single = singleOut(blueprint, arrived.path);
-        if (single === null) return same;
-        const drawn = expandWithOrigins(single.blueprint).origins.findIndex((origin) => samePlacement(origin.path, single.path));
-        return drawn < 0 ? same : { ...single, drawn };
+        const sorted = sortPlaced(blueprint, arrived.path, true);
+        if (sorted.blueprint === blueprint) return same;
+        const drawn = drawnAt(sorted.blueprint, sorted.path);
+        return drawn < 0 ? same : { ...sorted, drawn };
     } catch {
         return same;
     }

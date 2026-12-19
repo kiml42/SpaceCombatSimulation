@@ -135,7 +135,9 @@ inside any one file is not contiguous.
   to build a symmetrical ship out of one side and a mirror of it — in one step with Mirror, which places the
   reflection across the frame it sits in, and on a module makes it a shared part with a reflected copy, or in
   mirror mode, where every module added goes into one assembly placed at the centre and reflected there and never
-  picked as an assembly, one centred on the centreline going in single — and clicked, dragged
+  picked as an assembly, its left side the original and its right the reflection, a module put or dragged on the
+  right written as its twin on the left, one centred on the centreline being single, and a loose one dragged off
+  it joining a side — and clicked, dragged
   and added to as one thing, carries a name of its own, and is placed in a row or round
   an arc by a count and a step rather than by placing it again and again, the step set by a square and a
   turn arrow on the row's second copy, which move and turn it;

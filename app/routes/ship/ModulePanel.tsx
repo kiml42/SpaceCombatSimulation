@@ -12,7 +12,7 @@ import {
 } from "~/editor/edit";
 import type { DesignInFleet } from "~/editor/handoff";
 import { byCategory, byName, unusedName, type Library } from "~/editor/library";
-import { joinMirror, pickableInstanceOf } from "~/editor/mirrorMode";
+import { joinMirror, mirrorSide, pickableInstanceOf } from "~/editor/mirrorMode";
 import { selectedPosition } from "~/editor/shipCanvas";
 import { moduleReadout, roundsAboard, type Envelopes, type ModuleReadout, type ReadoutRow } from "~/editor/stats";
 import {
@@ -89,6 +89,11 @@ const { abs, PI } = math;
 const Linked = styled.p`
     margin: 0 0 0.5rem;
     color: var(--colour-warning);
+`;
+
+const Mirrored = styled.p`
+    margin: 0 0 0.5rem;
+    color: var(--colour-muted);
 `;
 
 const Shell = styled.fieldset`
@@ -392,6 +397,7 @@ export function ModulePanel({
     const origin = doc.selectedOrigin();
     const within = origin === null ? null : pickableInstanceOf(doc.blueprint, origin);
     // In mirror mode, a loose module on the ship's own list is mirrored by joining the mirror group.
+    const side = origin === null ? null : mirrorSide(doc.blueprint, origin.path);
     const joins = doc.mirrorMode && origin !== null && origin.path.length === 1;
     const index = doc.selectedModules()[0] ?? -1;
     const design = doc.view.design;
@@ -440,7 +446,14 @@ export function ModulePanel({
     return (
         <section id="properties">
             <h2>Selected module</h2>
-            {copies > 1 && (
+            {side !== null && (
+                <Mirrored id="mirrorSide">
+                    {side === "left"
+                        ? "Mirrored: on the left side, with its reflection on the right."
+                        : "Mirrored: on the right side, the reflection of one on the left."}
+                </Mirrored>
+            )}
+            {side === null && copies > 1 && (
                 <Linked id="linked">{`Shared: drawn ${copies} times. Changes here change every copy; select the assembly to move or turn this copy.`}</Linked>
             )}
             <Field>

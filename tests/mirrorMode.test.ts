@@ -3,7 +3,7 @@ import { expandWithOrigins, type Blueprint, type ModuleSpec } from "../sim/index
 import { parseBlueprint, serialiseBlueprint } from "../sim/blueprintFile.js";
 import { EditorDocument } from "../editor/document.js";
 import { movePlacement, positionHandle, removeCopy, takeOutOfAssembly } from "../editor/edit.js";
-import { addMirrored, centred, joinMirror, mirrorGroup } from "../editor/mirrorMode.js";
+import { addMirrored, centred, joinMirror, mirrorGroup, mirrorSide, sortPlaced, sortSelection } from "../editor/mirrorMode.js";
 import { arrival, arriveAt, settled } from "../editor/placing.js";
 
 const core: ModuleSpec = { kind: "core", x: 0, y: 0, length: 3, width: 3 };
@@ -97,5 +97,59 @@ describe("mirror mode", () => {
         const joined = joinMirror(ship([core, block(1, 3)]), [{ index: 1, copy: 0 }])!;
         expect(ys(joined.blueprint)).toEqual([0, 3, -3]);
         expect(drawn(joined.blueprint)[1]!.x).toBe(1);
+    });
+
+    it("writes a module put on the right as its left-hand twin, picked on the right", () => {
+        const turned: ModuleSpec = { ...block(1, -3), angle: 0.5, vertices: [1, 1, -1, 1, -1, -1] };
+        const added = addMirrored(ship([core]), turned)!;
+        const written = added.blueprint.assemblies!["mirrored"]!.modules[0] as ModuleSpec;
+        expect([written.y, written.angle, written.vertices]).toEqual([3, -0.5, [1, -1, -1, 1, -1, -1]]);
+        expect(mirrorSide(added.blueprint, added.path)).toBe("right");
+        // Drawn on the right exactly as it was put there.
+        const there = drawn(added.blueprint)[
+            expandWithOrigins(added.blueprint).origins.findIndex((o) => o.path[0]!.index === added.path[0]!.index)
+        ]!;
+        expect([there.y, there.angle, there.vertices]).toEqual([-3, 0.5, [1, 1, -1, 1, -1, -1]]);
+    });
+
+    it("moves a module dragged across the centreline onto the other side", () => {
+        const added = addMirrored(ship([core]), block(0, 3))!;
+        const origin = expandWithOrigins(added.blueprint).origins[1]!;
+        const crossed = movePlacement(added.blueprint, origin, 0, -6)!;
+        const sorted = sortPlaced(crossed, added.path, false);
+        expect((sorted.blueprint.assemblies!["mirrored"]!.modules[0] as ModuleSpec).y).toBe(3);
+        expect(mirrorSide(sorted.blueprint, sorted.path)).toBe("right");
+        expect(ys(sorted.blueprint).sort()).toEqual([-3, 0, 3]);
+    });
+
+    it("in mirror mode, makes a module dragged onto the centreline single, and joins a loose one dragged off it", () => {
+        const added = addMirrored(ship([core]), block(4, 3))!;
+        const origin = expandWithOrigins(added.blueprint).origins[2]!;
+        const onLine = movePlacement(added.blueprint, origin, 0, 3)!;
+        const single = sortPlaced(onLine, origin.path, true);
+        expect(single.blueprint.assemblies).toBeUndefined();
+        expect(ys(single.blueprint)).toEqual([0, 0]);
+        // Left alone with mirror mode off.
+        expect(sortPlaced(onLine, origin.path, false).blueprint).toBe(onLine);
+
+        const loose = ship([core, block(4, -3)]);
+        const joined = sortPlaced(loose, [{ index: 1, copy: 0 }], true);
+        expect(ys(joined.blueprint)).toEqual([0, 3, -3]);
+        expect(mirrorSide(joined.blueprint, joined.path)).toBe("right");
+        expect(sortPlaced(loose, [{ index: 1, copy: 0 }], false).blueprint).toBe(loose);
+    });
+
+    it("sorts the selection after a drag, in the same undo step, keeping it selected", () => {
+        const doc = new EditorDocument(ship([core, block(4, 0)]));
+        doc.apply(ship([core, block(4, -3)]));
+        doc.setMirrorMode(true);
+        doc.select([{ index: 1, copy: 0 }]);
+        expect(sortSelection(doc)).toBe(true);
+        expect(ys(doc.blueprint)).toEqual([0, 3, -3]);
+        expect(mirrorSide(doc.blueprint, doc.selection!)).toBe("right");
+        expect(doc.view.modules[doc.selectedModules()[0]!]!.y).toBe(-3);
+        // One undo takes back the drag and the sorting together.
+        doc.undo();
+        expect(ys(doc.blueprint)).toEqual([0, 0]);
     });
 });
