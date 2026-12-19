@@ -32,6 +32,8 @@ export interface Answering {
     readonly running: boolean;
     /** Of the generation being fought, the matches and drills back, of how many; null before the first word. */
     readonly fought: Fought | null;
+    /** Why it stopped, if something it ran threw. */
+    readonly error?: string;
 }
 
 /** The player's search for a better doctrine (SCS-164), as the skirmish route shows it. */
@@ -355,6 +357,10 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
                 tech: enemyTech(current),
             },
             progressed,
+            (why) => {
+                stop.current = null;
+                setAnswering((was) => ({ ...was, running: false, error: why }));
+            },
         );
     };
 

@@ -934,6 +934,14 @@ export class Ships {
     readonly parkedShips: number[] = [];
     /** Each ship's fighters stowed in its fighter bays (`shipBay`), or null for none yet. */
     readonly stowed: (Stowed[] | null)[] = [];
+    /** The step from which each of a carrier's fighter bays, by launch index, may launch again: its last clear of the door, its catapult charged and its next fighter on it. Never while one is still being carried out. */
+    readonly bayReadyAt: (number[] | null)[] = [];
+    /** The step each of a carrier's fighter bays last launched, by launch index: what its wait to `bayReadyAt` runs from. */
+    readonly bayWaitFrom: (number[] | null)[] = [];
+    /** How far open each of a ship's fighter bay doors is, 0 shut to 1 open, by module; null while every one is shut. */
+    readonly bayDoors: (number[] | null)[] = [];
+    /** The step each of a ship's fighter bays last asked for its door open, by module: for a fighter to come or go. */
+    readonly bayDoorCalls: (number[] | null)[] = [];
     /** Whether any fighter has ever been stowed, so a battle without bays never looks for them. */
     anyStowed = false;
     /** The carrier a ship is stowed aboard, while it is, else -1: a stowed ship is not alive, but not gone. */
@@ -943,6 +951,17 @@ export class Ships {
     /** The carrier, and the bay of its launch design, whose fighter a ship is, or -1: what a bay counts towards what it keeps. */
     readonly bayOrigin: number[] = [];
     readonly bayOriginBay: number[] = [];
+    /** The bay of its carrier (`home`) carrying a ship out through its door, or -1 once it is clear of it. */
+    readonly leavingBay: number[] = [];
+    /** The launch index of the bay carrying a ship out (`leavingBay`), and how long, s, its next launch waits once this one is clear. */
+    readonly leavingIndex: number[] = [];
+    readonly leavingWait: number[] = [];
+    /** How fast its bay's catapult launches a ship it is carrying out (`leavingBay`), relative to the bay, m/s. */
+    readonly leavingSpeed: number[] = [];
+    /** The bay of its carrier a ship was let out through, until it has drifted clear (`clearing`), else -1: whose door stays open for it. */
+    readonly leftThrough: number[] = [];
+    /** How hard its bay's catapult speeds it, m/s²: the catapult's force over its mass. */
+    readonly leavingPush: number[] = [];
     /** Each carrier's fighters by the pad that keeps them (`ShipDesign.builds`); null for a ship whose pads build none. */
     readonly broods: (Brood | null)[] = [];
     /** Whether each fighter is being built on its pad, from its core laid down until it is whole. */
@@ -1200,6 +1219,13 @@ export class Ships {
         if (i === undefined || i < 0 || this.alive[i] !== 1 || this.designs[i] !== this.hullDesign[bodyIndex]) return NaN;
         const index = this.turretIndex[i]?.[turret];
         return index === undefined ? NaN : this.turrets.bearing[index]!;
+    }
+
+    bayDoor(bodyIndex: number, module: number): number {
+        const i = this.shipByBody[bodyIndex];
+        // A bay broken away from its ship, or of a ship gone, is shut.
+        if (i === undefined || i < 0 || this.alive[i] !== 1 || this.designs[i] !== this.hullDesign[bodyIndex]) return 0;
+        return this.bayDoors[i]?.[module] ?? 0;
     }
 
     designOf(bodyIndex: number): ShipDesign | null {
@@ -1844,10 +1870,20 @@ export class Ships {
         this.gripAt.push(-Infinity);
         this.landingPad.push(-1);
         this.stowed.push(null);
+        this.bayReadyAt.push(null);
+        this.bayWaitFrom.push(null);
+        this.bayDoors.push(null);
+        this.bayDoorCalls.push(null);
         this.stowedAboard.push(-1);
         this.successor.push(-1);
         this.bayOrigin.push(-1);
         this.bayOriginBay.push(-1);
+        this.leavingBay.push(-1);
+        this.leavingIndex.push(-1);
+        this.leavingWait.push(0);
+        this.leavingSpeed.push(0);
+        this.leftThrough.push(-1);
+        this.leavingPush.push(0);
         this.dockSeenVx.push(0);
         this.dockSeenVy.push(0);
         this.dockSeenAt.push(-Infinity);

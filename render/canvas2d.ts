@@ -9,6 +9,15 @@ import {
     IMPACT_EXIT,
     IMPACT_MUZZLE,
     IMPACT_ROUND,
+    BAY_CRAFT_BUILDING,
+    BAY_CRAFT_READY,
+    BAY_CRAFT_SERVICING,
+    BAY_FIELD_REACH,
+    bayDoor,
+    bayDoorLeaves,
+    bayInside,
+    bayWall,
+    isDomed,
     isHullMount,
     LANCE_BASE_SHARE,
     LANCE_PRONG_SHARE,
@@ -1129,6 +1138,8 @@ function drawHull(
     whole: boolean,
     filled: boolean,
     light: Light | undefined,
+    /** Only the modules this says to draw, where given: drawn again over what has been drawn since. */
+    only: ((i: number) => boolean) | null = null,
 ): void {
     const design = ship.currentStructure;
     ctx.save();
@@ -1162,7 +1173,7 @@ function drawHull(
         inLight(ctx, light);
         for (const bevelled of [false, true]) {
             for (let i = 0; i < design.modules.length; i++) {
-                if (ship.drawn?.[i] === false || isFighterModule(design, i) !== fighters) continue;
+                if (ship.drawn?.[i] === false || isFighterModule(design, i) !== fighters || (only !== null && !only(i))) continue;
                 const m = design.modules[i]!;
                 if (bevelled && !isBevelled(m.spec)) continue;
                 ctx.save();
@@ -1181,7 +1192,7 @@ function drawHull(
 
     // Module boxes, in the body frame the design already put them in.
     for (let i = 0; i < design.modules.length; i++) {
-        if (ship.drawn?.[i] === false || isFighterModule(design, i) !== fighters) continue;
+        if (ship.drawn?.[i] === false || isFighterModule(design, i) !== fighters || (only !== null && !only(i))) continue;
         const m = design.modules[i]!;
         // A piece hooked on from another ship keeps that ship's colours; one being fitted is bare metal.
         const colours = moduleColours(design, i, paintedSide(ship, i));
@@ -1230,7 +1241,9 @@ function drawHull(
             // Its landing square is drawn with its fill (`fillModule`); its lights, lit by its field, here.
             drawPadLights(ctx, spec, working ? (ship.padField?.[i] ?? 0) : 0);
         } else if (spec.kind === "fighterBay") {
-            drawBayLights(ctx, spec, ship.bayHolds?.[i] ?? 0, ship.bayStowed?.[i] ?? 0);
+            drawBayLights(ctx, ship, i, spec);
+            drawBayTrack(ctx, ship, i, spec);
+            drawBayDoor(ctx, spec, ship.bayDoor?.[i] ?? 0, fillColour(spec, colours));
         } else if (
             spec.kind !== "engine" &&
             !isHullMount(spec.kind) &&
@@ -2867,13 +2880,99 @@ function drawPadLights(ctx: CanvasRenderingContext2D, spec: ModuleSpec, field: n
     ctx.restore();
 }
 
+/** Whether module `m` of `design` stands up through both layers, above where fighters fly: a turret's dome aside. */
+function raised(design: ShipDesign, m: number): boolean {
+    const module = design.modules[m]!;
+    return module.weaponsLayer && !isDomed(module.spec.kind) && !isFighterModule(design, m);
+}
+
+const HANGARS = new WeakMap<ShipDesign, boolean>();
+
+/** Whether `design` has a hangar. */
+function hasHangar(design: ShipDesign): boolean {
+    let known = HANGARS.get(design);
+    if (known === undefined) HANGARS.set(design, (known = design.modules.some((module) => module.spec.kind === "fighterBay")));
+    return known;
+}
+
+/** Whether another ship of `snapshot`, of any kind, reaches over hull `ship`. */
+function anyNear(snapshot: Snapshot, ship: ShipView): boolean {
+    for (let i = 0; i < snapshot.shipCount; i++) {
+        const other = snapshot.ships[i]!;
+        if (other === ship || other.riding === true) continue;
+        const reach = other.currentStructure.radius + ship.currentStructure.radius;
+        const dx = other.x - ship.x;
+        const dy = other.y - ship.y;
+        if (dx * dx + dy * dy < reach * reach) return true;
+    }
+    return false;
+}
+
 /**
- * A fighter bay's berth lights: a row across its back wall, one for every
- * fighter of its own it holds, lit for each it has stowed, and lit for any
- * more stowed than that. Nothing for a bay that names no fighter and holds none.
+ * Fade what is drawn next by `ship`'s ghost (`ShipView.ghost`), on a context
+ * that fades whatever it draws (render/pixiCanvas.ts); what to hand
+ * `unghosted` after, or NaN if nothing was faded.
  */
-function drawBayLights(ctx: CanvasRenderingContext2D, spec: ModuleSpec, holds: number, stowed: number): void {
-    const n = max(holds, stowed);
+function ghosted(ctx: CanvasRenderingContext2D, ship: ShipView): number {
+    const fading = ctx as Partial<{ opacity: number }>;
+    if (ship.ghost === undefined || fading.opacity === undefined) return NaN;
+    const was = fading.opacity;
+    fading.opacity = was * ship.ghost;
+    return was;
+}
+
+/** Undo `ghosted`, back to the opacity it returned. */
+function unghosted(ctx: CanvasRenderingContext2D, was: number): void {
+    if (!Number.isNaN(was)) (ctx as Partial<{ opacity: number }>).opacity = was;
+}
+
+/** Whether a flying fighter of `snapshot` reaches over hull `ship`. */
+function fighterNear(snapshot: Snapshot, ship: ShipView): boolean {
+    for (let i = 0; i < snapshot.shipCount; i++) {
+        const other = snapshot.ships[i]!;
+        if (!other.currentStructure.fighter || other.riding === true) continue;
+        const reach = other.currentStructure.radius + ship.currentStructure.radius;
+        const dx = other.x - ship.x;
+        const dy = other.y - ship.y;
+        if (dx * dx + dy * dy < reach * reach) return true;
+    }
+    return false;
+}
+
+/** A craft being built in a hangar, as its berth light shows it: blue, filling as it goes. */
+const LOAD_BUILDING = "#4aa8ff";
+/** How bright a berth light's unfilled part is, of its colour. */
+const BERTH_UNFILLED = 0.3;
+/** How bright a berth light is while its hangar cannot pay for the work on its craft. */
+const BERTH_STALLED = 0.45;
+/** What a berth light shows, from a view's `bayCraft`: green ready, amber being serviced, blue being built. */
+const BERTH_COLOURS = [LOAD_READY, LOAD_RELOADING, LOAD_BUILDING];
+/** A hangar's craft by what they are doing, ready first: the order its berth lights are lit in. */
+const BERTH_ORDER = [BAY_CRAFT_READY, BAY_CRAFT_SERVICING, BAY_CRAFT_BUILDING];
+const BERTHS: number[] = [];
+
+/**
+ * A hangar's berth lights: a row across its back wall, one for every craft
+ * of its own it holds, and for any more in it than that. Each craft in it
+ * lights one, ready ones first: green ready, amber being serviced (mended,
+ * refuelled or rearmed) and blue being built, those two filling as the work
+ * goes, and faint while the hangar cannot pay for it. The rest are dark.
+ * Nothing for a hangar that names no craft and holds none.
+ */
+function drawBayLights(ctx: CanvasRenderingContext2D, ship: ShipView, i: number, spec: ModuleSpec): void {
+    // Its craft as states, or, on a view that says only how many it has stowed, all of them ready.
+    BERTHS.length = 0;
+    const craft = ship.bayCraft;
+    if (craft === undefined) {
+        for (let k = 0; k < (ship.bayStowed?.[i] ?? 0); k++) BERTHS.push(BAY_CRAFT_READY, 1, 0);
+    } else {
+        for (const state of BERTH_ORDER) {
+            for (let k = 0; k + 3 < craft.length; k += 4) {
+                if (craft[k] === i && craft[k + 1] === state) BERTHS.push(state, craft[k + 2]!, craft[k + 3]!);
+            }
+        }
+    }
+    const n = max(ship.bayHolds?.[i] ?? 0, BERTHS.length / 3);
     if (n <= 0) return;
     const side = min(spec.length, spec.width);
     const across = spec.width * 0.8;
@@ -2882,10 +2981,257 @@ function drawBayLights(ctx: CanvasRenderingContext2D, spec: ModuleSpec, holds: n
     ctx.save();
     for (let k = 0; k < n; k++) {
         const y = -across / 2 + (across * (k + 0.5)) / n;
-        ctx.fillStyle = k < stowed ? LOAD_READY : FUEL_TRACK;
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = FUEL_TRACK;
         ctx.beginPath();
         ctx.arc(x, y, r, 0, TAU);
         ctx.fill();
+        if (3 * k >= BERTHS.length) continue;
+        const state = BERTHS[3 * k]!;
+        const progress = BERTHS[3 * k + 1]!;
+        const bright = BERTHS[3 * k + 2] === 1 ? BERTH_STALLED : 1;
+        ctx.fillStyle = BERTH_COLOURS[state]!;
+        if (progress < 1) {
+            ctx.globalAlpha = bright * BERTH_UNFILLED;
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, TAU);
+            ctx.fill();
+        }
+        if (!(progress > 0)) continue;
+        // Filling as a clock's hand goes round, from the way out of the door.
+        ctx.globalAlpha = bright;
+        ctx.beginPath();
+        if (progress >= 1) ctx.arc(x, y, r, 0, TAU);
+        else {
+            ctx.moveTo(x, y);
+            ctx.arc(x, y, r, 0, -TAU * progress, true);
+            ctx.closePath();
+        }
+        ctx.fill();
+    }
+    ctx.restore();
+}
+
+const RUNWAY = { length: 0, long: 0 };
+
+/**
+ * Hangar `i`'s catapult runway on `ship`, and how long its craft lies along
+ * it, metres (`ShipView.bayRunway`), or null for a hangar that names no craft.
+ * Shared, so read it before asking again.
+ */
+function runwayOf(ship: ShipView, i: number): { length: number; long: number } | null {
+    if (ship.bayRunway !== undefined) {
+        RUNWAY.length = ship.bayRunway[i] ?? 0;
+        RUNWAY.long = ship.bayCraftLong?.[i] ?? 0;
+    } else {
+        const order = ship.currentStructure.bays?.find((bay) => bay.bay === i);
+        RUNWAY.length = order?.layout.runway ?? 0;
+        RUNWAY.long = order?.layout.long ?? 0;
+    }
+    return RUNWAY.length > 0 ? RUNWAY : null;
+}
+
+const TRACK = { from: 0, to: 0 };
+
+/**
+ * Where hangar `i`'s launch track runs on `ship`, along its facing from the
+ * module's middle, metres: from the middle of the slot a craft waits in to be
+ * launched, clear of the berth lights behind it, to the door. A hangar that
+ * names no craft has no slot to go by, so its track starts half the module's
+ * width in from its back. Shared, so read it before asking again.
+ */
+function trackOf(ship: ShipView, i: number, spec: ModuleSpec): { from: number; to: number } {
+    const half = bayInside(spec).depth / 2;
+    const middle = (bayWall(spec) - bayDoor(spec)) / 2;
+    const runway = runwayOf(ship, i);
+    TRACK.to = middle + half;
+    TRACK.from =
+        runway === null
+            ? min(TRACK.to, middle - half + spec.width / 2)
+            : middle + max(-half + runway.long / 2, half - runway.length + runway.long / 2);
+    return TRACK;
+}
+
+/** A hangar's launch track, across, as a share of its smaller side: as wide as a hull gun's. */
+const BAY_TRACK = 0.05;
+/** The catapult's pulse and the field's pull: blue-white, as charge is. */
+const BAY_PULSE = "#9fe8ff";
+const BAY_PULSE_CORE = "#f2fcff";
+/** A hangar's pulse, soft at its ends and edges: how many steps it is drawn in along its length, and its layers out from the track, each as wide in the track's widths and as bright. */
+const BAY_PULSE_STEPS = 12;
+const BAY_PULSE_LAYERS = [
+    { width: 4, alpha: 0.12 },
+    { width: 2.2, alpha: 0.3 },
+    { width: 1, alpha: 0.85 },
+];
+/** How much brighter a pulse is towards the end it moves to than the end it leaves. */
+const BAY_PULSE_LEAD = 0.6;
+
+/**
+ * A hangar's launch track, on every hangar, down the middle of its
+ * catapult's runway (`trackOf`), as a hull gun's load is shown: amber filling
+ * as the wait for its next launch runs, green once a craft is ready and
+ * waiting, grey with none ready. Over it, a pulse as long as each
+ * craft the hangar is pushing out or pulling in and lying where it does,
+ * brightest at the end it is moving towards, so one thrown out runs off the
+ * track at the door as the craft appears from under the roof.
+ */
+function drawBayTrack(ctx: CanvasRenderingContext2D, ship: ShipView, i: number, spec: ModuleSpec): void {
+    const { from, to } = trackOf(ship, i, spec);
+    const thick = min(spec.length, spec.width) * BAY_TRACK;
+    const load = ship.bayLoad?.[i] ?? 0;
+    ctx.save();
+    ctx.fillStyle = LOAD_TRACK;
+    ctx.fillRect(from, -thick / 2, to - from, thick);
+    if (load > 0) {
+        ctx.fillStyle = load >= 1 ? LOAD_READY : LOAD_RELOADING;
+        ctx.fillRect(from, -thick / 2, (to - from) * load, thick);
+    }
+    const pulses = ship.bayPulse ?? [];
+    for (let k = 0; k + 4 < pulses.length; k += 5) {
+        if (pulses[k] !== i) continue;
+        const back = pulses[k + 1]!;
+        const front = pulses[k + 2]!;
+        const way = pulses[k + 3]!;
+        const strength = max(0, min(1, pulses[k + 4]!));
+        if (!(front > back) || !(strength > 0) || !(min(to, front) > max(from, back))) continue;
+        // Over the whole craft, whatever of it is on the track: rising from nothing at either end, and brighter
+        // towards the end it moves to.
+        const step = (front - back) / BAY_PULSE_STEPS;
+        for (let n = 0; n < BAY_PULSE_STEPS; n++) {
+            const at = back + n * step;
+            const x0 = max(from, at);
+            const x1 = min(to, at + step);
+            if (!(x1 > x0)) continue;
+            const u = (n + 0.5) / BAY_PULSE_STEPS;
+            const towards = way >= 0 ? u : 1 - u;
+            const shape = sin(PI * u) * (1 - BAY_PULSE_LEAD + BAY_PULSE_LEAD * towards);
+            for (const layer of BAY_PULSE_LAYERS) {
+                ctx.globalAlpha = strength * shape * layer.alpha;
+                ctx.fillStyle = layer.width > 1 ? BAY_PULSE : BAY_PULSE_CORE;
+                ctx.fillRect(x0, (-thick * layer.width) / 2, x1 - x0, thick * layer.width);
+            }
+        }
+    }
+    ctx.restore();
+}
+
+/** A hangar's field in front of its door: how bright its glow is at the door at full strength, and how many steps it fades out over. */
+const BAY_FIELD_ALPHA = 0.3;
+const BAY_FIELD_SLICES = 8;
+
+/**
+ * Each hangar's field where it reaches out in front of its open door while it
+ * is pulling a ship in (`ShipView.bayPulse`): a glow across the doorway,
+ * brightest at the door and fading to nothing at its reach (`BAY_FIELD_REACH`
+ * of its runway), as bright as it is working. Under the ships it moves.
+ */
+function drawBayFields(ctx: CanvasRenderingContext2D, ship: ShipView): void {
+    const pulses = ship.bayPulse;
+    if (pulses === undefined || pulses.length === 0) return;
+    const design = ship.currentStructure;
+    for (let k = 0; k + 4 < pulses.length; k += 5) {
+        const i = pulses[k]!;
+        // Once a hangar, however many it is pulling in: the hardest of them.
+        let first = true;
+        for (let j = 0; j < k && first; j += 5) first = pulses[j] !== i;
+        if (!first) continue;
+        let strength = 0;
+        for (let j = k; j + 4 < pulses.length; j += 5) {
+            if (pulses[j] === i && pulses[j + 3]! < 0) strength = max(strength, min(1, pulses[j + 4]!));
+        }
+        const module = design.modules[i];
+        if (module === undefined || !(strength > 0)) continue;
+        const spec = module.spec;
+        const door = (bayWall(spec) - bayDoor(spec)) / 2 + bayInside(spec).depth / 2;
+        // Its runway's, or for a hangar that names no craft, its track's as drawn.
+        const runway = runwayOf(ship, i);
+        const track = trackOf(ship, i, spec);
+        const reach = BAY_FIELD_REACH * (runway === null ? track.to - track.from : runway.length);
+        const front = spec.length / 2;
+        const end = door + reach;
+        if (!(end > front)) continue;
+        const across = spec.width / 2 - bayWall(spec);
+        ctx.save();
+        ctx.translate(ship.x, ship.y);
+        ctx.rotate(ship.angle);
+        ctx.translate(module.x, module.y);
+        ctx.rotate(module.angle);
+        ctx.fillStyle = BAY_PULSE;
+        const slice = (end - front) / BAY_FIELD_SLICES;
+        for (let n = 0; n < BAY_FIELD_SLICES; n++) {
+            const x = front + n * slice;
+            ctx.globalAlpha = BAY_FIELD_ALPHA * strength * max(0, 1 - (x + slice / 2 - door) / reach);
+            ctx.fillRect(x, -across, slice, 2 * across);
+        }
+        ctx.restore();
+    }
+}
+
+/**
+ * The glow round a held ship's cores: how far it reaches out from each, in the
+ * core's larger side or `HELD_GLOW_LEAST` of the ship's radius if that is more,
+ * in how many layers, and how bright at full strength.
+ */
+const HELD_GLOW_REACH = 0.6;
+const HELD_GLOW_LEAST = 0.5;
+const HELD_GLOW_LAYERS = 4;
+const HELD_GLOW_ALPHA = 0.45;
+
+/**
+ * A glow round each core with landing gear of a ship a pad's or a hangar's
+ * field is holding (`ShipView.heldField`), as bright as the field is
+ * working: what the field takes hold of. Over the ship, faint enough to
+ * show it through.
+ */
+function drawHeldGlow(ctx: CanvasRenderingContext2D, ship: ShipView): void {
+    const held = ship.heldField ?? 0;
+    if (!(held > 0)) return;
+    const design = ship.currentStructure;
+    ctx.save();
+    ctx.translate(ship.x, ship.y);
+    ctx.rotate(ship.angle);
+    ctx.fillStyle = BAY_PULSE;
+    for (const core of design.cores) {
+        const module = design.modules[core]!;
+        if (module.spec.landingGear === false) continue;
+        const l = module.spec.length / 2;
+        const w = module.spec.width / 2;
+        // A core can be small in its craft: never less than a share of the craft's own size.
+        const grow = max(max(l, w) * 2, design.radius * HELD_GLOW_LEAST) * HELD_GLOW_REACH;
+        ctx.save();
+        ctx.translate(module.x, module.y);
+        ctx.rotate(module.angle);
+        // Layered out from the core, fainter as they reach: each adds to those inside it.
+        ctx.globalAlpha = (HELD_GLOW_ALPHA * min(1, held)) / HELD_GLOW_LAYERS;
+        for (let n = 1; n <= HELD_GLOW_LAYERS; n++) {
+            const g = (grow * n) / HELD_GLOW_LAYERS;
+            ctx.beginPath();
+            ctx.roundRect(-l - g, -w - g, 2 * (l + g), 2 * (w + g), g);
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+    ctx.restore();
+}
+
+const DOOR_LEAVES = new Float64Array(17);
+
+/** Fighter bay `spec`'s door, `open` of the way open, in `colour`: a panel across its front shut, else its four leaves folding out. */
+function drawBayDoor(ctx: CanvasRenderingContext2D, spec: ModuleSpec, open: number, colour: string): void {
+    const door = bayDoor(spec);
+    const leaves = bayDoorLeaves(spec, open, DOOR_LEAVES);
+    const half = leaves[16]! / 2;
+    ctx.save();
+    ctx.fillStyle = colour;
+    for (let leaf = 0; leaf < 4; leaf++) {
+        const dx = leaves[leaf * 4 + 2]!;
+        const dy = leaves[leaf * 4 + 3]!;
+        ctx.save();
+        ctx.translate(leaves[leaf * 4]!, leaves[leaf * 4 + 1]!);
+        ctx.transform(dx, dy, -dy, dx, 0, 0);
+        ctx.fillRect(-half, -door / 2, 2 * half, door);
+        ctx.restore();
     }
     ctx.restore();
 }
@@ -3266,17 +3612,60 @@ function drawScene(
     };
     for (let i = 0; i < snapshot.shipCount; i++) {
         const ship = snapshot.ships[i]!;
-        if (shown(ship)) drawShip(ctx, ship, camera.scale, arcsFor(ship.body, selected, arcs), false, underneath, light);
+        const faded = ghosted(ctx, ship);
+        if (shown(ship))
+            drawShip(
+                ctx,
+                ship,
+                camera.scale,
+                ship.ghost === undefined ? arcsFor(ship.body, selected, arcs) : "none",
+                false,
+                underneath,
+                light,
+            );
         else if (!ship.currentStructure.fighter && plumeShown(ship)) drawPlumes(ctx, ship, light);
+        unghosted(ctx, faded);
     }
     for (let i = 0; i < snapshot.shipCount; i++) {
         const ship = snapshot.ships[i]!;
         if (robotsShown(ship, camera.x, camera.y, halfW, halfH)) drawRobots(ctx, ship);
     }
+    // A hangar's field, over its own deck and under the ships it moves.
     for (let i = 0; i < snapshot.shipCount; i++) {
         const ship = snapshot.ships[i]!;
-        if (shown(ship)) drawShip(ctx, ship, camera.scale, arcsFor(ship.body, selected, arcs), true, false, light);
+        if (shown(ship)) drawBayFields(ctx, ship);
+    }
+    for (let i = 0; i < snapshot.shipCount; i++) {
+        const ship = snapshot.ships[i]!;
+        const faded = ghosted(ctx, ship);
+        if (shown(ship))
+            drawShip(ctx, ship, camera.scale, ship.ghost === undefined ? arcsFor(ship.body, selected, arcs) : "none", true, false, light);
         else if (ship.currentStructure.fighter && plumeShown(ship)) drawPlumes(ctx, ship, light);
+        unghosted(ctx, faded);
+    }
+    // What a field holds, glowing round its cores over the rest of it.
+    for (let i = 0; i < snapshot.shipCount; i++) {
+        const ship = snapshot.ships[i]!;
+        if (shown(ship)) drawHeldGlow(ctx, ship);
+    }
+    // What stands up through both layers is higher than the fighters, so a fighter is drawn under it: one in a
+    // fighter bay shows only what stands out of the door. Drawn again over them, on a hull a fighter is near.
+    // A solid model hides it already.
+    if (!solid) {
+        for (let i = 0; i < snapshot.shipCount; i++) {
+            const ship = snapshot.ships[i]!;
+            if (!shown(ship) || ship.currentStructure.fighter || !fighterNear(snapshot, ship)) continue;
+            const design = ship.currentStructure;
+            drawHull(ctx, ship, camera.scale, "none", false, true, false, light, (m) => raised(design, m));
+        }
+        // A hangar's roof over whatever lies in it, a ship it built as well as a fighter, however late that was
+        // drawn: drawn last of all, on a hull anything is near. Nothing else of another hull can lie over a hangar.
+        for (let i = 0; i < snapshot.shipCount; i++) {
+            const ship = snapshot.ships[i]!;
+            if (!shown(ship) || ship.currentStructure.fighter || !hasHangar(ship.currentStructure) || !anyNear(snapshot, ship)) continue;
+            const design = ship.currentStructure;
+            drawHull(ctx, ship, camera.scale, "none", false, true, false, light, (m) => design.modules[m]!.spec.kind === "fighterBay");
+        }
     }
 
     drawDebris(ctx, snapshot, camera, light);

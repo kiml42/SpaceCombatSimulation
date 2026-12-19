@@ -540,9 +540,9 @@ function merge(fleet: Fleet, rng: Rng): string[] {
 }
 
 /**
- * Point a pad or slipway of a design the fleet flies at another craft: one the
- * fleet carries — a fighter for a pad, any other ship for a slipway, the
- * design itself among them — a copy of its own to be bred apart from the
+ * Point a pad, bay or slipway of a design the fleet flies at another craft: one
+ * the fleet carries — a fighter for a pad, any ship for a bay, any other ship
+ * for a slipway, the design itself among them — a copy of its own to be bred apart from the
  * ships that share it, or a new bare core, sized to grow into one the pad
  * holds or the slipway builds. Each is undone by another: a copy or a new one
  * pointed back.
@@ -558,7 +558,10 @@ function repad(fleet: Fleet, rng: Rng): string[] {
     const { carrier, pad } = pads[rng.nextInt(pads.length)]!;
     const fighter = carriesFighters(pad.kind);
     const was = pad.craft;
-    const others = Object.keys(fleet.designs).filter((name) => name !== was && (fleet.designs[name]!.fighter === true) === fighter);
+    // A fighter bay holds any ship that fits, fighter or not; a ship that does not fit is a broken child, thrown out.
+    const others = Object.keys(fleet.designs).filter(
+        (name) => name !== was && (pad.kind === "fighterBay" || (fleet.designs[name]!.fighter === true) === fighter),
+    );
     // Another of the fleet's, a copy of its own, or a new one, each as likely as the others.
     const ways = others.length + (was === undefined ? 0 : 1) + 1;
     const way = rng.nextInt(ways);

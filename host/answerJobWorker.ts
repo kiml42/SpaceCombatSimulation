@@ -1,6 +1,9 @@
 import { failureOf, jobHandler, type JobMessage } from "./answer.js";
 
-/** A job worker of the skirmish enemy's search: handed a channel to the search, it fights each job sent down it. */
+/**
+ * A job worker of the skirmish enemy's search: handed a channel to the search,
+ * it says when it is set up, then fights each job sent down it.
+ */
 
 const scope = self as unknown as { onmessage: ((event: MessageEvent<{ port: MessagePort }>) => void) | null };
 

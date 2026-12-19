@@ -19,12 +19,14 @@ import {
     plumeLayers,
     plumeRays,
     WEAPONS_LAYER,
+    BAY_CRAFT_READY,
     math,
     Snapshot,
     weaponPlumeReach,
     type ShipDesign,
     type ShipView,
 } from "../sim/index.js";
+import { craftPose, hangarFigures, hangarGhost } from "./hangarShow.js";
 
 /**
  * A blueprint as a `Snapshot` the battle renderer can draw.
@@ -46,6 +48,9 @@ import {
  */
 export const NO_TEAM = -1;
 
+/** How faint a hangar's craft is drawn in front of its door (`ShipView.ghost`). */
+export const GHOST = 0.4;
+
 /**
  * Take a picture of a design at rest, with the *blueprint's* origin at the
  * world origin.
@@ -59,9 +64,11 @@ export const NO_TEAM = -1;
  * the player is typing numbers in.
  *
  * Fills a caller-owned snapshot, like `capture` does, so redrawing on every
- * pointer move does not allocate.
+ * pointer move does not allocate. Its hangars' doors are shut and their berth
+ * lights lit for what each sets out with; with `hangarCraft`, the craft each
+ * holds is ghosted in front of its door, since its roof hides it inside.
  */
-export function previewSnapshot(design: ShipDesign, out: Snapshot = new Snapshot()): Snapshot {
+export function previewSnapshot(design: ShipDesign, out: Snapshot = new Snapshot(), hangarCraft = false): Snapshot {
     const view = out.ships[0] ?? {
         currentStructure: design,
         body: -1,
@@ -134,9 +141,75 @@ export function previewSnapshot(design: ShipDesign, out: Snapshot = new Snapshot
         rider.turretDisabled.length = fighter.turrets.length;
         rider.turretDisabled.fill(false);
         restingTriggers(rider, fighter, false);
+        delete rider.ghost;
+    }
+
+    hangars(view, design);
+    if (hangarCraft) {
+        (design.bays ?? []).forEach((order, k) => {
+            const craft = order.design;
+            const at = hangarGhost(design, k);
+            const ghost = out.ships[at] ?? restingView(craft);
+            out.ships[at] = ghost;
+            out.shipCount = at + 1;
+            ghost.currentStructure = craft;
+            ghost.team = NO_TEAM;
+            const pose = craftPose(design, order, hangarFigures(design, order).rest);
+            ghost.x = design.centreOfMassX + pose.x;
+            ghost.y = design.centreOfMassY + pose.y;
+            ghost.angle = pose.angle;
+            ghost.throttles.length = craft.engines.length;
+            ghost.throttles.fill(0);
+            ghost.landed.length = 0;
+            ghost.integrity.length = craft.modules.length;
+            ghost.integrity.fill(1);
+            ghost.turretDisabled.length = craft.turrets.length;
+            ghost.turretDisabled.fill(false);
+            restingTriggers(ghost, craft, false);
+            // Faint, as it is not part of the ship, and held by nothing.
+            ghost.ghost = GHOST;
+            ghost.heldField = 0;
+            out.minX = Math.min(out.minX, ghost.x - craft.radius);
+            out.minY = Math.min(out.minY, ghost.y - craft.radius);
+            out.maxX = Math.max(out.maxX, ghost.x + craft.radius);
+            out.maxY = Math.max(out.maxY, ghost.y + craft.radius);
+        });
     }
 
     return out;
+}
+
+/** A design's hangars, doors shut and each with a berth light for every slot, lit for each craft it sets out with. */
+function hangars(view: ShipView, design: ShipDesign): void {
+    if (!design.modules.some((module) => module.spec.kind === "fighterBay")) {
+        delete view.bayStowed;
+        delete view.bayHolds;
+        delete view.bayDoor;
+        delete view.bayCraft;
+        delete view.bayLoad;
+        delete view.bayPulse;
+        return;
+    }
+    const n = design.modules.length;
+    const stowed = (view.bayStowed ??= []);
+    const holds = (view.bayHolds ??= []);
+    const door = (view.bayDoor ??= []);
+    const load = (view.bayLoad ??= []);
+    const craft = (view.bayCraft ??= []);
+    (view.bayPulse ??= []).length = 0;
+    stowed.length = holds.length = door.length = load.length = n;
+    stowed.fill(0);
+    holds.fill(0);
+    door.fill(0);
+    load.fill(0);
+    craft.length = 0;
+    for (const order of design.bays ?? []) {
+        holds[order.bay] = order.holds;
+        stowed[order.bay] = order.docked;
+        // What it sets out with is ready to go, and its catapult with it.
+        for (let k = 0; k < order.docked; k++) craft.push(order.bay, BAY_CRAFT_READY, 1, 0);
+        if (order.docked > 0) load[order.bay] = 1;
+    }
 }
 
 function restingView(design: ShipDesign): ShipView {

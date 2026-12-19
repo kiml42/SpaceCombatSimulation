@@ -433,6 +433,11 @@ export function readsFill(kind: ModuleKind): boolean {
     return readsSealing(kind) || kind === "hold" || kind === "battery" || kind === "warhead";
 }
 
+/** Whether `slots` and `catapult` mean anything on this kind. */
+export function readsBayLayout(kind: ModuleKind): boolean {
+    return kind === "fighterBay";
+}
+
 /** Whether `robotsPerBerth` means anything on this kind. */
 export function readsRobotsPerBerth(kind: ModuleKind): boolean {
     return kind === "robotBay";
@@ -1183,8 +1188,13 @@ export const PAD_MASS_PER_AREA = 50;
 /** What a pad pumps per metre of its width, kg/s, into what has landed on it. */
 export const PAD_PUMP_PER_METRE = 50;
 
-/** Damage a pad undoes per square metre of its deck, J/s, on what has landed on it: what it builds at too. */
-export const PAD_REPAIR_PER_AREA = 4e3;
+/**
+ * Damage a pad undoes per square metre of its deck, J/s, on what has landed on
+ * it: what it builds at too. Slow, since all that does the work is out in space
+ * and has to be rugged: a pad is for refuelling and rearming, and a fighter bay
+ * (`BAY_WORK_PER_VOLUME`) for mending and building.
+ */
+export const PAD_REPAIR_PER_AREA = 400;
 
 /**
  * A slipway's fittings per square metre of its floor, kg/m²: a cradle that
@@ -1214,21 +1224,115 @@ export const SLIPWAY_PUSH = 2;
 export const SLIPWAY_CLEAR_TIME = 30;
 
 /**
- * A fighter bay's handling gear and machine shop per cubic metre of its
- * interior, kg/m³: what moves its fighters about inside and mends and builds
- * them. With its thick walls, a bay weighs well over a pad for the same fighter.
+ * A fighter bay's workshop per cubic metre, kg/m³: the machinery that mends and
+ * builds its fighters, in what its slots and catapult leave of its interior
+ * (`BayVolumes`). Its slots and runway are empty room and weigh nothing. As a
+ * bay weighed when the whole of it counted as workshop.
  */
-export const BAY_MASS_PER_VOLUME = 30;
+export const BAY_WORKSHOP_MASS_PER_VOLUME = 30;
+
+/** How deep a fighter bay's catapult rail is sunk in its floor, metres: as wide as its fighter, and as long as its runway. */
+export const CATAPULT_RAIL_DEPTH = 0.1;
+
+/** A catapult rail's density, kg/m³: steel track, the shuttle and what drives it, packed into the floor. */
+export const CATAPULT_DENSITY = 2000;
+
+/**
+ * What of a fighter bay's interior its fighter layout takes, m³: `empty`
+ * room for its slots and its catapult's runway, which weighs nothing, and its
+ * catapult's `rail`. What is left is workshop.
+ */
+export interface BayVolumes {
+    readonly empty: number;
+    readonly rail: number;
+}
+
+/** What is left of a fighter bay's `interior` for its workshop, m³, past `volumes`: all of it for a bay laid out for no fighter. */
+export function bayWorkshop(interior: number, volumes: BayVolumes | undefined): number {
+    return volumes === undefined ? interior : max(0, interior - volumes.empty - volumes.rail);
+}
+
+/** How thick each of a fighter bay's three walls is, as a share of its smaller side: as drawn, and as met. */
+export const BAY_WALL_SHARE = 0.1;
+
+/** How thick each of fighter bay `spec`'s walls is, metres (`BAY_WALL_SHARE`). */
+export function bayWall(spec: ModuleSpec): number {
+    return min(spec.length, spec.width) * BAY_WALL_SHARE;
+}
+
+/**
+ * How thick a fighter bay's door is, as a share of its smaller side: half a
+ * wall, across the front of the module, so the bay's inside stops short of
+ * the front by as much and a closed door is seen.
+ */
+export const BAY_DOOR_SHARE = 0.05;
+
+/** How thick fighter bay `spec`'s door is, metres (`BAY_DOOR_SHARE`). */
+export function bayDoor(spec: ModuleSpec): number {
+    return min(spec.length, spec.width) * BAY_DOOR_SHARE;
+}
+
+/**
+ * How long a fighter bay's door takes to open or to close, s, for a door a
+ * metre wide: a wider one takes longer, as the square root of its width,
+ * since it has bigger motors (`bayDoorTime`).
+ */
+export const BAY_DOOR_TIME = 1;
+
+/**
+ * Fighter bay `spec`'s door `open` of the way open, as its four leaves, into
+ * `out`: for each, its middle along the bay's facing and across it from the
+ * module's middle and its direction along and across, then at `out[16]` how
+ * long each leaf is. Each half of the door is two leaves folding out from flat
+ * across the doorway: the outer hinged in the side wall, its face flush with
+ * the module's side, and the inner hinged to it, its free edge running along
+ * the door's line out to the wall's face. Open, they stand out from the wall
+ * in a shallow V, clear of the doorway.
+ */
+export function bayDoorLeaves(spec: ModuleSpec, open: number, out: Float64Array): Float64Array {
+    const door = bayDoor(spec);
+    const front = spec.length / 2 - door / 2;
+    const opening = (spec.width - 2 * bayWall(spec)) / 2;
+    // The outer leaf's hinge, and how far out the inner's free edge runs: its middle onto the wall's face.
+    const hinge = opening + bayWall(spec) - door / 2;
+    const free = max(0, min(1, open)) * (opening + door / 2);
+    const leaf = hinge / 2;
+    // Where the two meet: out from the door's line, and across, from the middle.
+    const gap = (hinge - free) / 2;
+    const ahead = sqrt(max(0, leaf * leaf - gap * gap));
+    const meet = (hinge + free) / 2;
+    const s = ahead / leaf;
+    const c = gap / leaf;
+    let k = 0;
+    for (let side = -1; side <= 1; side += 2) {
+        // Out of the hinge to where they meet; then back to the door's line.
+        out[k++] = front + ahead / 2;
+        out[k++] = (side * (hinge + meet)) / 2;
+        out[k++] = s;
+        out[k++] = -side * c;
+        out[k++] = front + ahead / 2;
+        out[k++] = (side * (meet + free)) / 2;
+        out[k++] = -s;
+        out[k++] = -side * c;
+    }
+    out[16] = leaf;
+    return out;
+}
+
+/** How long fighter bay `spec`'s door takes to open or to close, s (`BAY_DOOR_TIME`). */
+export function bayDoorTime(spec: ModuleSpec): number {
+    return BAY_DOOR_TIME * sqrt(max(0, spec.width - 2 * bayWall(spec)));
+}
 
 /** What a fighter bay pumps per metre of its door, kg/s, into the fighter it is filling. */
 export const BAY_PUMP_PER_METRE = 50;
 
 /**
  * Damage a fighter bay undoes per cubic metre of its interior, J/s, on the
- * fighters stowed in it: what it builds at too. A bay a deck high works as a
- * pad of the same floor did before pads were cut to a tenth.
+ * fighters stowed in it: what it builds at too. A bay a deck high works ten
+ * times as fast as a pad of the same floor (`PAD_REPAIR_PER_AREA`).
  */
-export const BAY_WORK_PER_VOLUME = 4e3 / 3;
+export const BAY_WORK_PER_VOLUME = (10 * PAD_REPAIR_PER_AREA) / DECK_HEIGHT;
 
 /**
  * The square of a bay's deck a robot's berth takes, metres a side: a bay has
@@ -1845,6 +1949,21 @@ export interface ModuleSpec {
      */
     docked?: boolean | number;
     /**
+     * How many fighters a fighter bay has room for, each in a slot the size of
+     * its `craft`; what is left of its inside past them and its catapult is
+     * workshop, which mends and builds them (`bayLayout`). As many as fit
+     * beside its catapult by default. How many it sets out with is `docked`.
+     */
+    slots?: number;
+    /**
+     * How far a fighter bay's catapult reaches in from its door, as a share of
+     * the way from one fighter's length to the whole bay: longer launches
+     * faster, at the cost of room for slots and workshop (`bayLayout`). The
+     * whole bay, 1, is the default; none, 0, is just enough to give a fighter a
+     * push out.
+     */
+    catapult?: number;
+    /**
      * How many of its `fighter` the pad keeps in the fight, building one from a
      * core whenever it has fewer, counting the one it set out with. A pad only;
      * none for 0, the default.
@@ -2094,7 +2213,7 @@ export function moduleProblem(spec: ModuleSpec): string | null {
         return `${spec.kind}: length and width must be positive, got ${spec.length}x${spec.width}`;
     }
     if (spec.kind === "fighterBay" && !(min(spec.length, spec.width) > DECK_HEIGHT)) {
-        return `fighterBay: must be more than a deck (${DECK_HEIGHT} m) across both ways, for fighters to fly into`;
+        return `hangar: must be more than a deck (${DECK_HEIGHT} m) across both ways, for fighters to fly into`;
     }
     if (spec.vertices !== undefined) {
         // Not dormant the way a bell is: a shape nothing reads is a module drawn
@@ -2196,6 +2315,12 @@ export function moduleProblem(spec: ModuleSpec): string | null {
     }
     if (spec.robotsPerBerth !== undefined && !(spec.robotsPerBerth >= 1 && Number.isFinite(spec.robotsPerBerth))) {
         return `${spec.kind}: robots per berth must be at least 1, got ${spec.robotsPerBerth}`;
+    }
+    if (spec.slots !== undefined && !(Number.isInteger(spec.slots) && spec.slots >= 1)) {
+        return `${spec.kind}: slots must be a whole number of at least 1, got ${spec.slots}`;
+    }
+    if (spec.catapult !== undefined && !(spec.catapult >= 0 && spec.catapult <= 1)) {
+        return `${spec.kind}: catapult must be from 0 to 1, got ${spec.catapult}`;
     }
     if (spec.priority !== undefined && !Number.isInteger(spec.priority)) {
         return `${spec.kind}: priority must be a whole number, got ${spec.priority}`;
@@ -3297,8 +3422,9 @@ export const SLIPWAY_FACE_GAP = 0.05;
  * the cheapest spar in the game; a bell is sheet metal in the exhaust, and
  * anything hung from it sits in the flame. A slipway's building face is left
  * out too, by a sliver (`SLIPWAY_FACE_GAP`): what it builds comes out of it,
- * so nothing may be welded across it. A fighter bay's door is left out the same
- * way, since its fighters fly in and out through it. Both the layout rule and the
+ * so nothing may be welded across it. A fighter bay's door welds, since its
+ * fighters fly over what is welded to it, but lends none of its depth
+ * (`depthBox`). Both the layout rule and the
  * connectivity graph ask `contactWidth`, and `contactWidth` asks this, so the
  * two cannot disagree about what is attached to what.
  *
@@ -3306,14 +3432,27 @@ export const SLIPWAY_FACE_GAP = 0.05;
  * it, and it stops shells like any other matter. What it does not do is hold
  * the ship together.
  */
+/** `spec` short of its face, by a sliver (`SLIPWAY_FACE_GAP`): a slipway's building face, a bay's door. */
+function withoutFace(spec: ModuleSpec): ModuleSpec {
+    const angle = spec.angle ?? 0;
+    const gap = min(SLIPWAY_FACE_GAP, spec.length * 0.5);
+    return { ...spec, length: spec.length - gap, x: spec.x - cos(angle) * gap * 0.5, y: spec.y - sin(angle) * gap * 0.5 };
+}
+
+/**
+ * What of a module lends its depth to what is welded to it (`inheritsDepth`):
+ * its `weldBox`, but a fighter bay's door lends none, so a thin plate welded
+ * across the front of it stays thin, and its fighters fly over it.
+ */
+export function depthBox(spec: ModuleSpec): ModuleSpec {
+    const weld = weldBox(spec);
+    return weld.kind === "fighterBay" ? withoutFace(weld) : weld;
+}
+
 export function weldBox(spec: ModuleSpec): ModuleSpec {
     spec = bodySpec(spec);
     if (spec.kind === "engine") return engineMachinery(spec);
-    if (spec.kind === "slipway" || spec.kind === "fighterBay") {
-        const angle = spec.angle ?? 0;
-        const gap = min(SLIPWAY_FACE_GAP, spec.length * 0.5);
-        return { ...spec, length: spec.length - gap, x: spec.x - cos(angle) * gap * 0.5, y: spec.y - sin(angle) * gap * 0.5 };
-    }
+    if (spec.kind === "slipway") return withoutFace(spec);
     if (!isHullMount(spec.kind)) return spec;
     const { blockLength, reach } = hullMountGeometry(spec);
     const angle = spec.angle ?? 0;
@@ -4023,9 +4162,9 @@ function loaded(gun: GunStats, spec: ModuleSpec): GunStats {
  */
 /**
  * The work one unit of complexity takes to build in, J: what a module costs to
- * make or mend over and above its mass, whatever its size. Set so a pad puts a
- * Dinky's engine back in about five seconds rather than half of one, while a
- * big engine's rebuild is still mostly the moving of its mass.
+ * make or mend over and above its mass, whatever its size. Set so a small part,
+ * such as a Dinky's engine, takes ten times as long to put back as its mass
+ * alone would, while a big engine's rebuild is still mostly the moving of its mass.
  */
 export const COMPLEXITY_WORK = 4e5;
 
@@ -4091,7 +4230,7 @@ export function complexityOf(spec: ModuleSpec, layout?: CoreLayout): number {
     return units;
 }
 
-export function moduleStats(spec: ModuleSpec, touching = 0): ModuleStats {
+export function moduleStats(spec: ModuleSpec, touching = 0, bay?: BayVolumes): ModuleStats {
     spec = bodySpec(spec);
     const problem = moduleProblem(spec);
     if (problem !== null) throw new Error(`Invalid module — ${problem}`);
@@ -4206,7 +4345,7 @@ export function moduleStats(spec: ModuleSpec, touching = 0): ModuleStats {
     } else if (spec.kind === "slipway") {
         fittingMass = SLIPWAY_MASS_PER_AREA * capacity;
     } else if (spec.kind === "fighterBay") {
-        fittingMass = BAY_MASS_PER_VOLUME * interior;
+        fittingMass = BAY_WORKSHOP_MASS_PER_VOLUME * bayWorkshop(interior, bay) + CATAPULT_DENSITY * (bay?.rail ?? 0);
     } else if (spec.kind === "claw") {
         // Jaws on the bow face and a pump behind them, priced by the floor they fill.
         fittingMass = CLAW_MASS_PER_AREA * capacity;

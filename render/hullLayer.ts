@@ -223,6 +223,9 @@ export class HullLayer {
             const sc = Math.cos(ship.angle);
             const ss = Math.sin(ship.angle);
             const worn = wearShows(design.radius, camera.scale);
+            // A ghost is faint and casts nothing: it is not there.
+            const ghost = ship.ghost ?? 1;
+            const there = ghost >= 1;
             for (let i = 0; i < design.modules.length; i++) {
                 if (ship.drawn?.[i] === false) continue;
                 const m = design.modules[i]!;
@@ -234,7 +237,7 @@ export class HullLayer {
                 if (isFighterModule(design, i)) {
                     // A fighter of its own is flying, unless parked on a pad; one that is part of its carrier is on one.
                     const height = design.fighter ? fighterHeight(ship.riding, ship.lowered) : LANDED_SHADOW_M;
-                    place(this.fighterShadows.next(outline), x + awayX * height, y + awayY * height, angle);
+                    if (there) place(this.fighterShadows.next(outline), x + awayX * height, y + awayY * height, angle);
                     continue;
                 }
                 // A piece hooked on from another ship keeps that ship's colours.
@@ -252,9 +255,10 @@ export class HullLayer {
                           : m.weaponsLayer && !domed
                             ? this.thick
                             : this.thin;
-                const alpha = fillAlpha(ship, i);
+                const alpha = fillAlpha(ship, i) * ghost;
                 place(depth.next(fill), x, y, angle).alpha = alpha;
                 if (this.lighting) place((depth === this.thick ? this.litThick : this.lit).next(fill), x, y, angle).alpha = alpha;
+                if (!there) continue;
                 if (depth === this.thin || depth === this.thick) {
                     // As wide on every module of a ship, by the size it was built: a piece keeps its ship's.
                     const origin = originOf(design, i);
@@ -309,6 +313,7 @@ export class HullLayer {
                 // On thick rock; thin rock under a kernel takes the same, a little short.
                 else if (depth === this.kernel) cast(this.kernelShadows, rock * (KERNEL_RISE - THICK_ROCK_RISE));
             }
+            if (!there) continue;
             if ((ship.scars?.length ?? 0) > 0) {
                 const scars = scarsOf(ship, camera.scale);
                 if (scars.thin !== null) place(this.thinScars.next(scars.thin), dx, dy, ship.angle);

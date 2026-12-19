@@ -770,6 +770,8 @@ export function ModulePanel({
                     flag={flag}
                     update={update}
                     keepNotes={notes("keep")}
+                    slotsNotes={notes("slots")}
+                    catapultNotes={notes("catapult")}
                     onEdit={onEditCraft}
                 />
             )}
@@ -1078,6 +1080,8 @@ function CraftRows({
     flag,
     update,
     keepNotes,
+    slotsNotes,
+    catapultNotes,
     onEdit,
 }: {
     readonly editing: ShipEditing;
@@ -1088,6 +1092,9 @@ function CraftRows({
     readonly update: (change: (placement: Placement) => Placement, continues?: boolean) => void;
     /** The figures that go under how many it keeps. */
     readonly keepNotes: ReactNode;
+    /** The figures that go under a fighter bay's slots and its catapult. */
+    readonly slotsNotes: ReactNode;
+    readonly catapultNotes: ReactNode;
     readonly onEdit: (craft: string) => void;
 }) {
     const { doc } = editing;
@@ -1142,7 +1149,7 @@ function CraftRows({
                 </WarnLabel>
                 <select
                     id="propDocked"
-                    title="What this pad, fighter bay or slipway builds. A pad tends a fighter, the one it sets out with and the one it builds, marked ✗ when too big to lie inside it. A fighter bay holds as many of its fighter as fit in it, marked ✗ when one is wider than its door or longer than the bay. A slipway builds any other ship, or this one, out of its face, marked ✗ when wider than it the way it lies."
+                    title="What this pad, hangar or slipway builds. A pad tends a fighter, the one it sets out with and the one it builds, marked ✗ when too big to lie inside it. A hangar holds any ship that fits in it, fighter or not, marked ✗ when one is too big for the bay; only a fighter comes back to it. A slipway builds any other ship, or this one, out of its face, marked ✗ when wider than it the way it lies."
                     value={spec.craft ?? ""}
                     onChange={(event) => {
                         const path = doc.selection;
@@ -1204,6 +1211,53 @@ function CraftRows({
                         }}
                     />
                 </Field>
+            )}
+            {named && spec.kind === "fighterBay" && (
+                <>
+                    <Field id="baySlotsRow">
+                        <label htmlFor="propBaySlots">slots</label>
+                        <LiveNumber
+                            id="propBaySlots"
+                            step={1}
+                            min={1}
+                            title="How many of its fighter the bay has room for, each in a slot its size. A smaller fighter takes a whole slot, and a bigger one as many as it covers. What its slots and its catapult leave of its inside is workshop, which mends and builds: more slots hold more, and build slower. As many as fit by default."
+                            value={spec.slots ?? chosen?.holds ?? 1}
+                            onStart={editing.endGesture}
+                            onDone={editing.endGesture}
+                            onEdit={(value) => {
+                                const slots = Math.max(1, Math.floor(value));
+                                // No more set out stowed than it has slots for.
+                                update((placement) => {
+                                    const next = { ...(placement as ModuleSpec), slots };
+                                    if (bayDocked(next) > slots) next.docked = slots;
+                                    return next as Placement;
+                                }, true);
+                            }}
+                        />
+                    </Field>
+                    {slotsNotes}
+                    <Field id="bayCatapultRow">
+                        <label htmlFor="propBayCatapult">catapult %</label>
+                        <LiveNumber
+                            id="propBayCatapult"
+                            step={5}
+                            min={0}
+                            max={100}
+                            title="How far its catapult reaches in from the door, per cent of the way from one fighter's length to the whole bay. Longer launches its fighters faster, and leaves less room for slots and workshop. The whole bay, 100, by default; 0 is just enough for a push out."
+                            value={Math.round((spec.catapult ?? 1) * 1000) / 10}
+                            onStart={editing.endGesture}
+                            onDone={editing.endGesture}
+                            onEdit={(value) => {
+                                const catapult = Math.min(Math.max(value, 0), 100) / 100;
+                                update((placement) => {
+                                    const { catapult: _, ...rest } = placement as ModuleSpec;
+                                    return (catapult < 1 ? { ...rest, catapult } : rest) as Placement;
+                                }, true);
+                            }}
+                        />
+                    </Field>
+                    {catapultNotes}
+                </>
             )}
             {named && spec.kind === "pad" && readsDocked(spec.kind) && (
                 <Field id="padDockedRow">

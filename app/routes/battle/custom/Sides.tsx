@@ -62,7 +62,7 @@ export function Sides({ current, decided }: { readonly current: () => CustomBatt
                             <span>{battle.setup.fleets[i]?.name ?? `Side ${i + 1}`}</span>
                         </Side>
                         <Stats>
-                            {side.ships}/{start.ships} ships · {side.armed} armed · {side.mobile} mobile · {Math.round(lost)}% of mass lost
+                            {side.ships}/{side.had} ships · {side.armed} armed · {side.mobile} mobile · {Math.round(lost)}% of mass lost
                         </Stats>
                     </div>
                 );

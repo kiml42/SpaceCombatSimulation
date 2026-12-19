@@ -531,7 +531,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         const view = doc.view;
         const scale = camera.scale;
         if (view.design !== null) {
-            previewSnapshot(view.design, snapshot);
+            previewSnapshot(view.design, snapshot, true);
             // Its fighters on their pads too, which wear its livery.
             if (dressed) for (let i = 0; i < snapshot.shipCount; i++) snapshot.ships[i]!.team = 0;
             if (fitPending) {

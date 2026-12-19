@@ -121,7 +121,10 @@ inside any one file is not contiguous.
   with the rest of their values typed into a panel beside the module's own mass,
   capacity, armour and gun — its kind among them, swapped for another in the same space and facing the same
   way, so a gun made an engine has its bell where the barrel was — and a selected engine burns and a selected gun fires at the
-  rate its own figures claim; a module can be duplicated into a shared part placed
+  rate its own figures claim, and a selected hangar opens its door and throws its craft out at its catapult's speed, shutting
+  the door behind it, then, for a craft that would come back aboard, opens it again and takes it back in (the wait between
+  launches cut short), its launch track and its pulse showing as in a battle; unselected, a hangar's craft lies ghosted
+  in front of its door, and its berth lights show how many it holds and sets out with; a module can be duplicated into a shared part placed
   twice, and a part taken out of its assembly, leaving a separate copy beside every copy of it, or one copy of an assembly dissolved into
   the modules and assemblies it is made of while the others stay linked, with position, dragging
   and deletion belonging to the copy and everything else to all of them; several modules or assemblies can be
@@ -1192,8 +1195,9 @@ inside any one file is not contiguous.
   their own carrier's. The two move off together with
   the momentum they had between them, and it lifts off moving as the pad was. Nothing it has is made part
   of the carrier's hull, so filling, mending and building it remake only the fighter. It idles while the pad fills it from what the
-  carrier can spare above the carrier's own reserves, and **mends it**: `PAD_REPAIR_PER_AREA` of
-  damage a second for every square metre of the pad's deck, whatever its proportions, cores first, then engines and weapons, then the rest,
+  carrier can spare above the carrier's own reserves, and **mends it**, slowly: `PAD_REPAIR_PER_AREA`
+  (400 J/s) of damage a second for every square metre of the pad's deck, a tenth of a fighter bay's rate for
+  its floor, since all that does the work is out in space, whatever its proportions, cores first, then engines and weapons, then the rest,
   each joule taking `REPAIR_ENERGY_PER_JOULE` of the carrier's charge and the metal the module had shed and
   `REPAIR_WASTE` more, the waste counted as discarded — reserves and all, since repairing and rebuilding
   draw on what a ship keeps back for itself, where refuelling, rearming and recharging a friend do not. Once
@@ -1205,7 +1209,7 @@ inside any one file is not contiguous.
   fighter has nothing to fight, or its target is further off than its `sortieRange` times its reach (4 by
   default), when it stays aboard. A fighter that cannot fight never waits. The `padRebuild`
   scenario has two Dinkies, each short of an outrigger engine, land on a Workshop, a Tender with a hold, and
-  lift off whole; the engine's complexity makes that the work of about four seconds. A fighter goes in
+  lift off whole; the engine's complexity makes that the work of about forty seconds. A fighter goes in
   to be mended at its `repairBelow` (below), and is mended while it is down for anything else. A pad lets
   go of a fighter it is not building once that fighter has no control, and of anything on it once it can no
   longer grip or is no longer its carrier's. The `rearm` scenario has three Dinkies take
@@ -1365,8 +1369,8 @@ inside any one file is not contiguous.
   `editor/handoff.ts`). That editor warns, in the battle's own words, when the pad or slipway it is built on
   could not build it, rather than refusing it, since the fix may be the pad; _Up to_ takes it back to the
   ship, the pad selected, and a skirmish's limits come down with it. The `factory` scenario has a Factory, a
-  Workshop whose bow pad keeps three Dinkies and sets out with none, build them one at a time, about a
-  minute each.
+  Workshop whose bow pad keeps three Dinkies and sets out with none, build them one at a time, about ten
+  minutes each: a pad builds as a stop-gap, and a fighter bay is what builds fighters in earnest.
   **A slipway** (`slipway`) is a shipyard in the hull: it names a ship that is not a fighter (`craft`, from
   the `hangar` as a pad's fighter is, and the fleet's design of that name in a fleet) and how many of it to
   keep (`keep`), and never sets out with one, since it is a place ships are built rather than one they are
@@ -1415,24 +1419,71 @@ inside any one file is not contiguous.
   **A fighter bay** (`fighterBay`) is a hangar in the hull, the proper way to build a carrier where a pad is the
   light one ([SCS-330](https://linear.app/space-combat-simulation/issue/SCS-330)). It is always thick, so it must
   be more than a deck across both ways, and its **door** is the face it points along, as a slipway's building
-  face is: nothing welds across it (`weldBox`), and it is a blueprint problem for anything of the ship to lie in
-  front of it, as wide as the door and as far out as its craft is long (`bayDoorway`). It names a fighter
-  (`craft`, from the `hangar` as a pad's is, the fleet's design of that name in a fleet) and holds as many of it
-  as fit lying along the bay, nose to the door, in lanes across the door and rows down its depth (`bayHolds`); a
-  fighter wider than the door, or longer than the bay, does not fit, and is a blueprint problem. Its fittings are
-  `BAY_MASS_PER_VOLUME` of its interior, so with its thick walls it weighs well over a pad for the same fighter.
-  **Its interior is its workshop**: it mends and builds at `BAY_WORK_PER_VOLUME` of its interior volume, set so a
-  bay a deck high works as a pad of the same floor once did, and pumps `BAY_PUMP_PER_METRE` for every metre of
+  face is. It holds any ship that fits, a fighter or not, but one setting out with craft of its own
+  ([SCS-378](https://linear.app/space-combat-simulation/issue/SCS-378)): one that is not a fighter it builds and
+  lets out as soon as it is ready, as a slipway does, under cover, and it does not come back, since only a fighter
+  lands; such a ship flies in its own modules' layers, so its bay's doorway must be clear of anything of the ship.
+  Fighters fly over the hull layer, so a thin module may be welded across the front of it, which lends
+  it none of the bay's depth (`depthBox`) and so stays thin
+  ([SCS-377](https://linear.app/space-combat-simulation/issue/SCS-377)); it is a blueprint problem for anything
+  raised into the weapons layer to lie in front of it, as wide as the bay and as far out as its craft is long or
+  its door's leaves stand open (`bayDoorway`). It names a fighter
+  (`craft`, from the `hangar` as a pad's is, the fleet's design of that name in a fleet), and is laid out round it
+  (`bayLayout`): **a slot** the fighter's size for each it holds (`slots`, as many as fit by default, set apart
+  from how many it sets out with), in lanes across the door and rows down its depth, lying nose to the door if it fits that way and
+  across it if not, with `BAY_CLEARANCE` to spare so one that fits can be flown in; one that fits neither way is
+  a blueprint problem. **Its catapult** takes the lane it launches from, from the door in (`catapult`, a share
+  of the way from one fighter's length to the whole depth, the whole depth by default): its first slot lies at the runway's back, and the
+  catapult pushes a fighter until its middle is at the door, with a force of `CATAPULT_PRESSURE` over the slot at
+  its back (as wide as the fighter's narrower side and as long as it lies), so a longer catapult launches faster,
+  as the square root of its length, and a lighter fighter faster than a heavy one: about 10 m/s for a Raider off
+  one the whole bay long, and 16 m/s for a KKV. Each launch draws its fighter's launch energy over
+  `CATAPULT_EFFICIENCY` in charge from the bay's piece of hull, and a fighter waits until there is enough. Once a
+  launched fighter is clear of the door, the bay waits before the next: for its catapult to charge up again, the launch's charge over `CATAPULT_POWER_PER_VOLUME` of
+  its rail, and for the next fighter to be brought onto it from a magazine by the runway, `BAY_HANDLING_TIME`
+  by the share of the bay's floor its fighter covers (`bayHandling`), whichever is longer: about 5 s for the
+  Torpedo Boat and 8 s for the Replicator. More
+  slots than fit beside the runway is a blueprint problem. A smaller fighter takes a whole slot, and a bigger one
+  that fits the bay takes as many as it covers. Its three walls are each a tenth of its smaller side thick
+  (`BAY_WALL_SHARE`), drawn and met alike: a hull meets only the walls, so a fighter can fly in between them. Its slots and
+  runway are empty room, a fighter's box for each slot and past the first the runway as wide as the fighter's
+  narrower side, each as high as the fighter, and weigh nothing; its catapult's rail runs the whole runway, as
+  wide as that and `CATAPULT_RAIL_DEPTH` deep in the floor, at `CATAPULT_DENSITY`; the rest is workshop, at
+  `BAY_WORKSHOP_MASS_PER_VOLUME` (`BayVolumes`). With its thick walls it weighs well over a pad for the same fighter.
+  **What its slots, runway and rail leave of its interior is its workshop**: it mends and builds at `BAY_WORK_PER_VOLUME`
+  of the workshop's volume, so a bay trades holding many against building fast, and pumps `BAY_PUMP_PER_METRE` for every metre of
   its door. It sets out with up to as many as it holds stowed (`docked`, a count), and builds the fighters it
-  keeps (`keep`). The editor draws the door as a gap in its walls with an arrow out through it, and sets the
-  fighter, how many set out and how many it keeps. Evolution adds one as a pad (0.5), nudges both counts, and in
-  a fleet points it at a fighter as it does a pad.
+  keeps (`keep`). **Its door shuts it** ([SCS-375](https://linear.app/space-combat-simulation/issue/SCS-375)): a
+  panel `BAY_DOOR_SHARE` of its smaller side thick across the front of the module, the bay's inside stopping
+  short of it by as much, so a shut door is seen and anything not using the bay meets a solid front. Each half
+  is two leaves: the outer hinged in its side wall, its face flush with the module's side, and the inner hinged
+  to it, its free edge running along the door's line out to the side wall's face. They fold out as the door
+  opens until they stand forward in a shallow V, clear of the doorway but in the way of a fighter coming in off
+  its line (`bayDoorLeaves`); open, only the leaves are met, and the hull's bounding circle takes them in. A door opens or
+  shuts in `BAY_DOOR_TIME` by the square root of its width in metres (a wider one has bigger motors), drawing
+  nothing. It opens only for the bay's own traffic: once a fighter is ready to launch and wants to go, which
+  waits for it, and stays open between launches while one does, until one let out has drifted clear, and while a fighter making for the bay is within three standoffs of the
+  door; a fighter waits out in front until it is wide open. Shut otherwise, and shut on a bay broken away or a
+  carrier gone. In front of an open door, fighters keep clear of the carrier from past the leaves' ends, and
+  between them only of the leaves. The view draws the leaves as they stand. **Behind an open door a bay has a holding field**, as a pad
+  has (`padField`), over its inside and out of its door as far as `BAY_FIELD_REACH` of its catapult's runway: it
+  takes hold of a fighter coming in to land, which hands itself over and cuts its engines, and draws it to
+  where it is stowed, squared up to lie the way it fits, pushing as hard as the catapult does (the catapult is
+  what moves fighters in a bay), fading to nothing at the end of its reach, for charge as a pad's field costs. The editor draws the door as a gap in its walls with an arrow out through it, and sets the
+  fighter, how many set out, how many it keeps, its slots and its catapult, and shows how many slots fit, how
+  fast it launches and its workshop's share. Evolution adds one as a pad (0.5), nudges the counts and the
+  catapult, and in a fleet points it at a fighter as it does a pad.
   **A fighter comes into a bay through its door, and stowed it is not a body**: it picks a bay with a place free
-  as it would a pad, flies round the hull to a point out in front of the door and stops there, then creeps in
-  along the bay's axis. Out in front of the door, in a wedge flaring at 45° from its edges, it does not keep
-  clear of the bay it is entering, as it would of anything else raised on the hull; from any other side it
-  does. Once its middle is in the door's width, within `BAY_REACH_RADII` of the doorway and moving with the
-  carrier to within `BAY_SPEED`, the bay's field takes it in, if it is alone on its body: its body leaves
+  as it would a pad, flies round the hull to a point out in front of the door and stops there, turned to lie the
+  way it fits the bay: nose or tail to the door where it fits that way, else across it. One small enough to fit
+  whichever way it is turned, its furthest corner from its centre of mass inside the bay's walls, need not turn,
+  so one that cannot stop spinning still gets in. Then it centres on the door and creeps in to the middle of the
+  bay. Out in front of the door, in a wedge flaring at 45° from its
+  edges, it does not keep clear of the bay it is entering, as it would of anything else raised on the hull;
+  from any other side it does, and once through the door it keeps clear of nothing of that ship, whose walls
+  are all round it. Once the whole of it is inside the bay's walls, moving with the carrier to within
+  `BAY_SPEED`, it is taken in, if it is alone on its body; so is one of the carrier's own fighters that has
+  come to lie in one of its bays without making for it, as one that gave up landing partway through the door: its body leaves
   the world and the bay keeps it as a record (`Stowed`) of its design, name, and of each module what it holds,
   how much of it is built and the damage and missing fittings it has, which weighs on its carrier at the bay; a
   shell part built or a module spent is not kept, and goes as discarded. Inside, the bay works on one fighter at a time,
@@ -1440,17 +1491,30 @@ inside any one file is not contiguous.
   it from what the carrier can spare. A fighter the bay keeps but is short of it starts as a record owing its
   whole build. One whole, or as whole as the carrier can pay to make it, and loaded, leaves when a pad would let it go, but
   not one still being built, nor one without a core and an engine to fly with: it is
-  spawned outside the door, facing out, carrying the damage it still has and without any module it still lacks,
-  and pushed off at `SLIPWAY_PUSH`, one at a time, never while a ship under
-  control lies over the doorway (wreckage there does not stop it). Like a ship off a slipway, it drifts clear
-  with its engines off while they would burn its carrier, unless it falls back against it, as a well can
-  pull it, and the bay lets the next out only once it has, or a
-  fighter burning out of the door would play its exhaust on the one behind it. A bay that can no longer grip loses what is
+  spawned at the back of the catapult's runway, nose to the door if it fits that way and across it if not,
+  carrying the damage it still has and without any module it still lacks, and carried out by the catapult,
+  the push given back to the carrier, moving and turning as the bay does until the whole of it is past the module's front, clear of the door's thickness as well as through it (short of that
+  it overlaps its carrier and would take itself for having fallen against it, lighting its engines there), so the carrier manoeuvring does not knock it about the
+  bay's walls; one at a time, never while
+  a ship under control lies in the bay or over the doorway (wreckage there does not stop it). Like a ship off a slipway, it drifts clear with its engines off while they
+  would burn its carrier, and always while it is still being carried out of the bay, unless it falls back against
+  it once out, as a well can pull it, and the bay lets the
+  next out only once it has, or a fighter burning out of the door would play its exhaust on the one behind it. A bay that can no longer grip loses what is
   stowed in it, as a robot bay destroyed loses its robots, and so does a carrier gone; what is lost is discarded.
   For a battle's decision and a match's score, a stowed fighter counts as the fighter it is while its carrier is
   under control: armed if it can fight, surviving with the hull it went in with, able to do all its design can,
   and the ship it comes out as takes over its place in the match. The view draws a berth light across the bay's
-  back wall for every one of its fighter it holds, lit for each stowed. What a bay sets out with is counted in the
+  back wall for every one of its fighter it holds ([SCS-381](https://linear.app/space-combat-simulation/issue/SCS-381)),
+  one lit for each craft in it, ready ones first: green ready to go, amber being serviced (mended, refuelled or
+  rearmed) and blue being built, those two filling as the work goes and faint while the bay cannot pay for it.
+  Down its catapult's runway runs a launch track, on every bay (one that names no craft has no slot to start it
+  at, so it starts half the module's width in from the back), drawn as a hull gun's load is: amber filling as the wait for its
+  next launch (`bayReadyAt`) runs, green once a craft is ready and waiting, grey with none ready. A pulse as long
+  as each craft the catapult is throwing out, or the field pulling in, lies where it does along the track,
+  brightest at the end it moves towards, so one thrown out runs off the track at the door as the craft appears from
+  under the roof. Where the field reaches out in front of the open door while it pulls a ship in, it glows across the
+  doorway, brightest at the door and fading to nothing at its reach, and a glow surrounds each core with landing gear
+  of whatever a pad's or a bay's field is holding, as bright as it is working. What a bay sets out with is counted in the
   budget whole, its build time included, since nothing builds it in the time before the battle as a pad does.
   **A port** (`port`) is a coupling on a hull's side, never thick, with a pump of `PORT_PUMP_PER_METRE` for
   every metre of its face. Anything but a fighter with a working port that is down to its
@@ -1730,11 +1794,6 @@ inside any one file is not contiguous.
   belongs chief among them. ROADMAP.md §8 lists what is left of each partly built step, then the steps not started. The blueprint
   editor, step 1, is built. It has no test flight of its own: testing a ship from it opens the Simulator, and
   Edit there brings it back (DECISIONS.md 2026-12-15).
-- **In hand:** fighter bays ([SCS-330](https://linear.app/space-combat-simulation/issue/SCS-330), §4). The module,
-  its door, what it holds and its figures, the editor and evolution exist, and a fighter flies in through the
-  door, is stowed, mended and filled, and let out again; a bay sets out with fighters stowed, builds those it
-  keeps, shows a berth light for each it holds, and a stowed fighter counts in a match's score. The Torpedo
-  Boat and the Replicator build their fighters in them. The cut to a pad's rates is still to come.
 - **Blocked on:** nothing.
 - **Owed:** nothing outstanding. The `duel` golden scenario discharges the coverage that was owed
   for engine allocation and turrets: it drives both through the same loop the game uses, so a

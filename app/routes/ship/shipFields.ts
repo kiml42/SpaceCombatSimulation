@@ -99,7 +99,7 @@ const GROUPS: readonly { title: string; kinds: readonly { kind: ShipModuleKind; 
             { kind: "pad", title: "A deck a friendly fighter lands on, to be filled from this ship's tanks" },
             {
                 kind: "fighterBay",
-                title: "A hangar in the hull that fighters fly into through the door on its face, to be stowed, mended, built and filled",
+                title: "A compartment in the hull that fighters fly into through the door on its face, to be stowed, mended, built and filled",
             },
             {
                 kind: "port",
@@ -249,6 +249,8 @@ function compiledCraft(blueprint: Blueprint): ShipDesign | null {
 
 /** What a module of `kind` could build of `blueprint`: a fighter for a pad or fighter bay, any other ship for a slipway. */
 export function asCraft(blueprint: Blueprint, kind: ModuleKind): ShipDesign | null {
+    // A fighter bay holds any ship that fits; a pad a fighter, and a slipway any other.
+    if (kind === "fighterBay") return compiledCraft(blueprint);
     const fighter = carriesFighters(kind);
     if ((blueprint.fighter === true) !== fighter) return null;
     const design = compiledCraft(blueprint);

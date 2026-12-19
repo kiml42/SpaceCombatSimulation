@@ -239,14 +239,14 @@
         {
             "id": 15,
             "kind": "fighterBay",
-            "x": 9,
+            "x": 10.15,
             "y": 0,
-            "length": 10,
+            "length": 12.3,
             "width": 6,
             "craft": "KKV",
-            "docked": 12,
-            "keep": 12,
-            "notes": "Builds KKVs one at a time and launches each as it is finished, twelve kept in the fight."
+            "docked": 10,
+            "keep": 10,
+            "notes": "Builds KKVs one at a time and launches each as it is finished, ten kept in the fight. Its catapult runs the whole bay, so they leave fast."
         }
     ]
 }

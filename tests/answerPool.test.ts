@@ -42,7 +42,8 @@ function pooled(workers: number, order: number): Report[] {
         const port: JobPort = {
             onmessage: null,
             postMessage(message) {
-                if ("setup" in message) handlers.get(port)!(message);
+                // Set up at once, as a job worker says it is before any job is sent.
+                if ("setup" in message) port.onmessage!({ data: handlers.get(port)!(message)! });
                 else pending.push({ port, message });
             },
         };
@@ -87,11 +88,59 @@ describe("a job that throws", () => {
             onmessage: null,
             postMessage(message) {
                 // The first job sent fails, as a job worker reports a throw.
-                if ("job" in message) port.onmessage!({ data: { failed: "TypeError: boom" } });
+                if ("setup" in message) port.onmessage!({ data: { ready: true } });
+                else port.onmessage!({ data: { failed: "TypeError: boom" } });
             },
         };
         searchPool(INPUT, (wire) => posted.push(wire), [port]);
         expect(posted).toContainEqual({ failed: "TypeError: boom" });
         expect(posted.filter((wire) => typeof wire === "object" && wire !== null && "failed" in wire)).toHaveLength(1);
+    });
+});
+
+/** A port to a job worker that never says it is set up, as one started from an empty script never does; the jobs it is sent, kept. */
+function silent(sent: JobMessage[] = []): JobPort {
+    return { onmessage: null, postMessage: (message) => sent.push(message) };
+}
+
+/** A search's reports until a generation is done, fought by `searchPool` over `ports`. */
+async function firstGeneration(ports: readonly JobPort[]): Promise<Report> {
+    return new Promise((resolve, reject) => {
+        let stop = (): void => {};
+        stop = searchPool(
+            INPUT,
+            (wire) => {
+                if ("failed" in wire) return reject(new Error(wire.failed));
+                if (!done(wire)) return;
+                stop();
+                resolve(wire);
+            },
+            ports,
+        );
+    });
+}
+
+describe("job workers that never say they are set up", { timeout: 300_000 }, () => {
+    it("are sent no jobs, and the search fights its pieces itself", async () => {
+        const sent: JobMessage[] = [];
+        const generation = await firstGeneration([silent(sent), silent(sent)]);
+        expect(generation.generation).toBe(1);
+        expect(sent.every((message) => "setup" in message)).toBe(true);
+    });
+
+    it("are left out while one that is set up fights every piece", async () => {
+        const sent: JobMessage[] = [];
+        const handle = jobHandler();
+        const working: JobPort = {
+            onmessage: null,
+            postMessage(message) {
+                const reply = handle(message);
+                // Answered later, as a worker does.
+                if (reply !== null) setTimeout(() => working.onmessage!({ data: reply }), 0);
+            },
+        };
+        const generation = await firstGeneration([silent(sent), working]);
+        expect(generation.generation).toBe(1);
+        expect(sent.every((message) => "setup" in message)).toBe(true);
     });
 });

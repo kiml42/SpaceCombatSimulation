@@ -1,4 +1,4 @@
-import { parseBlueprint, type Blueprint, type Placement } from "../sim/index.js";
+import { parseBlueprint, type Blueprint } from "../sim/index.js";
 import corvetteFile from "./blueprints/corvette.json" with { type: "json" };
 import beamCorvetteFile from "./blueprints/beam-corvette.json" with { type: "json" };
 import railCorvetteFile from "./blueprints/rail-corvette.json" with { type: "json" };
@@ -31,7 +31,8 @@ import xWingFile from "./blueprints/x-wing.json" with { type: "json" };
 import aWingFile from "./blueprints/a-wing.json" with { type: "json" };
 import yWingFile from "./blueprints/y-wing.json" with { type: "json" };
 import ghostFile from "./blueprints/ghost.json" with { type: "json" };
-import quasarFile from "./blueprints/quasar-fire-class-cruiser-carrier.json" with { type: "json" };
+import quasarFile from "./blueprints/quasar-class-carrier.json" with { type: "json" };
+import padReplicatorFile from "./blueprints/pad-replicator.json" with { type: "json" };
 import tieFile from "./blueprints/tie-fighter.json" with { type: "json" };
 import starDestroyerFile from "./blueprints/star-destroyer.json" with { type: "json" };
 
@@ -83,8 +84,8 @@ export const BROADSIDE: Blueprint = parseBlueprint(broadsideFile);
 export const SCAVENGER: Blueprint = parseBlueprint(scavengerFile);
 export const SALVAGER: Blueprint = parseBlueprint(salvagerFile);
 export const REPLICATOR: Blueprint = parseBlueprint(replicatorFile);
-/** The Replicator with a pad where each of its fighter bays is, the same size: not in the library, for landing on pads. */
-export const PAD_REPLICATOR: Blueprint = baysToPads(REPLICATOR);
+/** The Replicator with a pad where each of its fighter bays is, the same size, building copies of itself: for comparing a pad with a bay. */
+export const PAD_REPLICATOR: Blueprint = parseBlueprint(padReplicatorFile);
 export const TANKER: Blueprint = parseBlueprint(tankerFile);
 export const BEAM_CARRIER: Blueprint = parseBlueprint(beamCarrierFile);
 
@@ -121,6 +122,7 @@ export const BLUEPRINTS = {
     scavenger: SCAVENGER,
     salvager: SALVAGER,
     replicator: REPLICATOR,
+    padReplicator: PAD_REPLICATOR,
     tanker: TANKER,
     beamCarrier: BEAM_CARRIER,
 
@@ -134,20 +136,3 @@ export const BLUEPRINTS = {
 } as const;
 
 export type BlueprintName = keyof typeof BLUEPRINTS;
-
-/** `blueprint` with a pad in place of each fighter bay, the same size and building the same fighters. */
-export function baysToPads(blueprint: Blueprint): Blueprint {
-    const swap = (placements: readonly Placement[]): Placement[] =>
-        placements.map((p) => ("kind" in p && p.kind === "fighterBay" ? { ...p, kind: "pad", docked: (p.docked ?? 0) !== 0 } : p));
-    return {
-        ...blueprint,
-        modules: swap(blueprint.modules),
-        ...(blueprint.assemblies === undefined
-            ? {}
-            : {
-                  assemblies: Object.fromEntries(
-                      Object.entries(blueprint.assemblies).map(([k, a]) => [k, { ...a, modules: swap(a.modules) }]),
-                  ),
-              }),
-    };
-}

@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { billOf, budgetMass, compileBlueprint, type Blueprint, type ShipDesign } from "../sim/index.js";
+import {
+    bayHandling,
+    billOf,
+    budgetMass,
+    catapultCharge,
+    catapultRecharge,
+    catapultSpeed,
+    compileBlueprint,
+    footprintOf,
+    type Blueprint,
+    type ShipDesign,
+} from "../sim/index.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { DINKY } from "../scenarios/blueprints.js";
 import { fielded } from "../sim/shipBay.js";
@@ -10,7 +21,7 @@ import { ANY_RANGE, QUARRY } from "./fixtures/quarry.js";
 
 const BAY = 3;
 
-/** A core, a big tank and hold, and a bay on its bow holding Dinkies. */
+/** A core, a big tank and hold, and a bay on its bow with two slots for Dinkies, so its mass does not change with what it sets out with. */
 function carrierOf(docked: number, keep: number): ShipDesign {
     const doctrine = compileBlueprint(DINKY).doctrine;
     const dinky: Blueprint = { ...DINKY, doctrine: { ...doctrine, approach: { ...doctrine.approach, sortieRange: ANY_RANGE } } };
@@ -20,7 +31,7 @@ function carrierOf(docked: number, keep: number): ShipDesign {
             { kind: "core", x: 0, y: 0, length: 6, width: 6 },
             { kind: "tank", x: -13, y: 0, length: 20, width: 10 },
             { kind: "hold", x: -13, y: 8, length: 20, width: 6 },
-            { kind: "fighterBay", x: 3 + 7, y: 0, angle: 0, length: 14, width: 6, craft: DINKY.name, docked, keep },
+            { kind: "fighterBay", x: 3 + 7, y: 0, angle: 0, length: 14, width: 6, craft: DINKY.name, docked, keep, slots: 2 },
         ],
         hangar: { [DINKY.name]: dinky },
     });
@@ -77,6 +88,55 @@ describe("a fighter bay", () => {
         }
         runUntil(run, () => flying(run) === 2, 30);
         expect(flying(run)).toBe(2);
+    });
+
+    it("keeps a fighter's engines off while its catapult carries it out across its carrier's middle", () => {
+        // A bay beside the core, its door aft and its catapult the whole bay, so a fighter starts ahead of the middle.
+        const doctrine = compileBlueprint(DINKY).doctrine;
+        const dinky: Blueprint = { ...DINKY, doctrine: { ...doctrine, approach: { ...doctrine.approach, sortieRange: ANY_RANGE } } };
+        const design = compileBlueprint({
+            name: "Carrier",
+            modules: [
+                { kind: "core", x: 0, y: 0, length: 6, width: 6 },
+                { kind: "fighterBay", x: 0, y: 6, angle: Math.PI, length: 14, width: 6, craft: DINKY.name, docked: 1, catapult: 1 },
+            ],
+            hangar: { [DINKY.name]: dinky },
+        });
+        const run = makeBattle({ seed: 5 }, (ships, world) => {
+            const c = ships.spawn(world, { design, x: 0, y: 0 });
+            ships.spawn(world, { design: QUARRY, x: 0, y: 5000, team: 1 });
+            return { c };
+        });
+        let carried = 0;
+        for (let s = 0; s < 30 * 60 && !(carried > 0 && flying(run) > 0 && run.ships.leavingBay[run.c + 2]! < 0); s++) {
+            run.step();
+            for (let f = run.c + 1; f < run.ships.alive.length; f++) {
+                if (run.ships.alive[f] !== 1 || run.ships.leavingBay[f]! < 0) continue;
+                carried++;
+                expect(run.ships.clearing[f]).toBe(run.c);
+            }
+        }
+        expect(carried).toBeGreaterThan(10);
+    });
+
+    it("lets the next out no sooner than its catapult charges up again and the next is brought onto it", () => {
+        const run = scene(2, 0);
+        const launchedAt: number[] = [];
+        for (let s = 0; s < 60 * 60 && launchedAt.length < 2; s++) {
+            const before = flying(run);
+            run.step();
+            if (flying(run) > before) launchedAt.push(run.world.tick);
+        }
+        expect(launchedAt.length).toBe(2);
+        const order = carrierOf(2, 0).bays![0]!;
+        const spec = carrierOf(2, 0).modules[BAY]!.spec;
+        const speed = catapultSpeed(order.layout.force, order.layout.stroke, order.design.launchMass);
+        const wait = Math.max(
+            bayHandling(footprintOf(order.design), spec),
+            catapultRecharge(order.layout, catapultCharge(order.design.launchMass, speed)),
+        );
+        expect(wait).toBeGreaterThan(1);
+        expect((launchedAt[1]! - launchedAt[0]!) * run.world.dt).toBeGreaterThanOrEqual(wait - 2 * run.world.dt);
     });
 
     it("is counted in the budget with what it sets out with", () => {

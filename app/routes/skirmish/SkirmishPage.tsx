@@ -432,6 +432,8 @@ const SideStats = styled.div`
     color: var(--colour-muted);
 `;
 
+const RETRY_ANSWER = "Start the enemy's search again, from the best enemy so far";
+
 /** What is on the screen: the round, the best enemy so far fighting it, the answer it found, or a match watched again. */
 type Mode = "round" | "watching" | "answer" | "replay";
 
@@ -1111,11 +1113,15 @@ export function SkirmishPage() {
     })();
     const latest = answering.latest;
     const found = answering.latest?.found ?? null;
+    // Why the search stopped short of an answer, if something it ran threw.
+    const answerFailed = found === null ? (answering.error ?? null) : null;
     const answerText =
         found !== null
             ? `Found in generation ${latest!.generation}: ${skirmish === null ? found.name : enemyTitleOf(skirmish, history)}, which beats your fleet on the next round's seed.`
             : latest === null
-              ? "Wait while the enemy evolves an answer: fighting the first generation of mutants…"
+              ? answerFailed !== null
+                  ? "No generation was finished."
+                  : "Wait while the enemy evolves an answer: fighting the first generation of mutants…"
               : `Generation ${latest.generation}: the best enemy so far won ${latest.wins} of its ${latest.seeds} matches. It holds ${latest.cards.length} upgrade ${latest.cards.length === 1 ? "card" : "cards"}.`;
     // What the answer changed from the enemy the player beat: the last one fought, since the search moves `skirmish.enemy` on.
     const beaten = found === null ? undefined : [...history.rows].reverse().find((row) => row.kind === "try");
@@ -1332,16 +1338,26 @@ export function SkirmishPage() {
                                 </Evolving>
                             ) : (
                                 <Evolving id="evolving">
-                                    {found === null && <Spinner aria-hidden="true" />}
+                                    {found === null && answerFailed === null && <Spinner aria-hidden="true" />}
                                     <div>
-                                        <strong>{found === null ? "The enemy is evolving an answer" : "The enemy has an answer"}</strong>
+                                        <strong>
+                                            {found !== null
+                                                ? "The enemy has an answer"
+                                                : answerFailed !== null
+                                                  ? "The enemy's search stopped"
+                                                  : "The enemy is evolving an answer"}
+                                        </strong>
                                         <p id="evolvingProgress">{answerText}</p>
-                                        {found === null && (
-                                            <GenerationProgress
-                                                id="evolvingMatch"
-                                                generation={(latest?.generation ?? 0) + 1}
-                                                fought={answering.fought}
-                                            />
+                                        {answerFailed !== null ? (
+                                            <Fix id="evolvingFailed">{`The search stopped with an error: ${answerFailed}`}</Fix>
+                                        ) : (
+                                            found === null && (
+                                                <GenerationProgress
+                                                    id="evolvingMatch"
+                                                    generation={(latest?.generation ?? 0) + 1}
+                                                    fought={answering.fought}
+                                                />
+                                            )
                                         )}
                                         {changes !== null && <p id="enemyChanges">{changes}</p>}
                                         {headedTo !== null && skirmish !== null && (
@@ -1351,7 +1367,11 @@ export function SkirmishPage() {
                                         )}
                                     </div>
                                     {skirmish !== null && <ArenaPicture skirmish={skirmish} />}
-                                    {found === null ? (
+                                    {answerFailed !== null ? (
+                                        <Button id="retryEvolving" variant="primary" title={RETRY_ANSWER} onClick={skirmishes.answer}>
+                                            Try again
+                                        </Button>
+                                    ) : found === null ? (
                                         <Button id="watchEvolving" variant="primary" onClick={toggleWatching}>
                                             Watch the best so far
                                         </Button>
@@ -1591,17 +1611,33 @@ export function SkirmishPage() {
                                         <>
                                             <h2>The enemy answers</h2>
                                             <Waiting>
-                                                {found === null && <Spinner id="answerSpinner" aria-hidden="true" />}
+                                                {found === null && answerFailed === null && (
+                                                    <Spinner id="answerSpinner" aria-hidden="true" />
+                                                )}
                                                 <p id="answerProgress">{answerText}</p>
                                             </Waiting>
-                                            {found === null && (
+                                            {found === null && answerFailed === null && (
                                                 <GenerationProgress
                                                     id="answerMatch"
                                                     generation={(latest?.generation ?? 0) + 1}
                                                     fought={answering.fought}
                                                 />
                                             )}
-                                            {found === null ? (
+                                            {answerFailed !== null ? (
+                                                <>
+                                                    <Fix id="answerFailed">{`The search stopped with an error: ${answerFailed}`}</Fix>
+                                                    <Buttons>
+                                                        <Button
+                                                            id="retryAnswer"
+                                                            variant="primary"
+                                                            title={RETRY_ANSWER}
+                                                            onClick={skirmishes.answer}
+                                                        >
+                                                            Try again
+                                                        </Button>
+                                                    </Buttons>
+                                                </>
+                                            ) : found === null ? (
                                                 <Buttons>
                                                     <Button
                                                         id="watchAnswer"
@@ -1681,7 +1717,11 @@ export function SkirmishRoute() {
     const [search] = useSearchParams();
     const { pathname } = useLocation();
     // Only its own address: leaving for the fleet editor carries a skirmish too, which is the editor's to take up.
-    return <SkirmishPage key={pathname === "/skirmish" ? (search.get("skirmish") ?? "") : ""} />;
+    const handed = pathname === "/skirmish" ? search.get("skirmish") : null;
+    // A fresh page for each skirmish handed over, but not when the page takes it out of the address once taken up.
+    const [taken, setTaken] = useState({ handed, count: 0 });
+    if (handed !== taken.handed) setTaken({ handed, count: handed === null ? taken.count : taken.count + 1 });
+    return <SkirmishPage key={taken.count} />;
 }
 
 /**

@@ -8,6 +8,7 @@ import { BEAM_PLASMA, type Beams } from "./beams.js";
 import { MOST_CLOUDS, type Debris } from "./debris.js";
 import type { ImpactLog } from "./damage.js";
 import type { Ships } from "./ships.js";
+import * as shipBay from "./shipBay.js";
 import * as shipRebuild from "./shipRebuild.js";
 import type { Turrets } from "./turrets.js";
 import type { World } from "./world.js";
@@ -165,6 +166,8 @@ export interface ShipView {
     riding?: boolean;
     /** How far a fighter has been lowered towards a pad by its field, 0 to 1 (`Ships.lowered`); absent for none. */
     lowered?: number;
+    /** A fighter any of which is under a fighter bay's roof (`shipBay.inBay`); absent for none. */
+    inBay?: boolean;
     vx: number;
     vy: number;
     /** World bearing of each turret, in the design's turret order. */
@@ -286,6 +289,40 @@ export interface ShipView {
      */
     bayStowed?: number[];
     bayHolds?: number[];
+    /** How far open each fighter bay's door is, 0 shut to 1 open, and 0 for any other module; absent on a ship with no bays. */
+    bayDoor?: number[];
+    /**
+     * What each craft stowed in its hangars is doing, four numbers each: its
+     * hangar's module, `BAY_CRAFT_READY`, `BAY_CRAFT_SERVICING` or
+     * `BAY_CRAFT_BUILDING`, how far on that is, 0 to 1, and 1 while the hangar
+     * cannot pay for its work, else 0. Absent on a ship with no hangars.
+     */
+    bayCraft?: number[];
+    /**
+     * How long each hangar's catapult runway is, metres, and how long the craft
+     * it was laid out for lies along it, by module, and 0 for any other: what its
+     * launch track and its field are drawn from, whatever its hull has become.
+     * Absent on a ship with no hangars, or a view that does not say, which takes
+     * them from its design's own hangars.
+     */
+    bayRunway?: number[];
+    bayCraftLong?: number[];
+    /** How far the wait for each hangar's next launch has run, 0 to 1, for one with a craft ready to go, else 0; absent on a ship with no hangars. */
+    bayLoad?: number[];
+    /**
+     * The ships its hangars are moving, five numbers each: the hangar's
+     * module, how far back and forward the ship reaches along its facing from
+     * the module's middle, metres, 1 pushed out or -1 pulled in, and how
+     * hard, 0 to 1. Absent on a ship with no hangars.
+     */
+    bayPulse?: number[];
+    /**
+     * Drawn at this opacity, as a picture of a ship rather than a ship: the
+     * editor's craft ghosted in front of the hangar that holds it. A faded
+     * ghost casts no shadow and nothing falls on it, and no ghost shows its
+     * arcs. Absent for a ship that is there.
+     */
+    ghost?: number;
     /**
      * Holes in what holds fuel, body frame: where each is, the way the fuel
      * leaves, how wide the hole is, and how fast it is going out, kg/s. Kept
@@ -807,7 +844,12 @@ export function capture(
             view.heading = view.angle;
         }
         view.riding = !ships.ownsBody(i) || ships.isParked(i);
-        if (ships.lowered[i]! > 0) view.lowered = ships.lowered[i]!;
+        // Lowered to a pad by its field, or under a fighter bay's roof.
+        const inBay = shipBay.inBay(ships, bodies, i, b);
+        if (inBay) view.inBay = true;
+        else delete view.inBay;
+        const lowered = inBay ? 1 : ships.lowered[i]!;
+        if (lowered > 0) view.lowered = lowered;
         else delete view.lowered;
         view.vx = bodies.vx[b]!;
         view.vy = bodies.vy[b]!;
@@ -907,7 +949,7 @@ export function capture(
             field.fill(0);
         } else delete view.padField;
         view.heldField = 0;
-        bayView(ships, i, b, design, view);
+        bayView(ships, bodies, world.tick, i, b, design, view);
         const charge = (view.charge ??= []);
         charge.length = design.modules.length;
         for (let m = 0; m < design.modules.length; m++) {
@@ -1140,28 +1182,53 @@ export function copyDebris(debris: Debris, out: Snapshot): void {
     out.cloudCount = clouds;
 }
 
-/** Ship `i`'s fighter bays on body `b`: how many each has stowed, and holds of its own fighter. */
-function bayView(ships: Ships, i: number, b: number, design: ShipDesign, view: ShipView): void {
-    const orders = ships.launched[i]?.bays;
-    if (orders === undefined) {
+/** Ship `i`'s fighter bays on body `b`: how many each has stowed, holds of its own fighter, and how far open its door is. */
+function bayView(ships: Ships, bodies: Bodies, tick: number, i: number, b: number, design: ShipDesign, view: ShipView): void {
+    const orders = ships.launched[i]?.bays ?? [];
+    // A bay that names no craft still has a door, which opens for whatever comes in to land.
+    let bays = orders.length > 0;
+    for (let m = 0; m < design.modules.length && !bays; m++) if (design.modules[m]!.spec.kind === "fighterBay") bays = true;
+    if (!bays) {
         delete view.bayStowed;
         delete view.bayHolds;
+        delete view.bayDoor;
+        delete view.bayCraft;
+        delete view.bayLoad;
+        delete view.bayPulse;
+        delete view.bayRunway;
+        delete view.bayCraftLong;
         return;
     }
     const stowed = (view.bayStowed ??= []);
     const holds = (view.bayHolds ??= []);
+    const door = (view.bayDoor ??= []);
     stowed.length = design.modules.length;
     holds.length = design.modules.length;
+    door.length = design.modules.length;
     stowed.fill(0);
     holds.fill(0);
+    door.fill(0);
     const at = shipRebuild.rebuildFor(ships, i, ships.designs[i]!).at;
+    const runway = (view.bayRunway ??= []);
+    const long = (view.bayCraftLong ??= []);
+    runway.length = long.length = design.modules.length;
+    runway.fill(0);
+    long.fill(0);
     for (const order of orders) {
         const m = at[order.bay] ?? -1;
         if (m < 0 || !ships.ownsAt(i, b, m)) continue;
         holds[m] = order.holds;
+        runway[m] = order.layout.runway;
+        long[m] = order.layout.long;
     }
+    for (let m = 0; m < design.modules.length; m++) if (design.modules[m]!.spec.kind === "fighterBay") door[m] = ships.bayDoor(b, m);
     for (const record of ships.stowed[i] ?? []) {
         const m = at[record.bay] ?? -1;
         if (m >= 0) stowed[m] = stowed[m]! + 1;
     }
+    const load = (view.bayLoad ??= []);
+    load.length = design.modules.length;
+    load.fill(0);
+    shipBay.bayCraftView(ships, i, b, at, tick, (view.bayCraft ??= []), load);
+    shipBay.bayPulses(ships, bodies, i, b, (view.bayPulse ??= []));
 }
