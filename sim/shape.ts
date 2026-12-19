@@ -360,6 +360,17 @@ export function wedge(spec: ModuleSpec): number[] {
 }
 
 /**
+ * The right-angled triangle left when the box's bow-and-+width corner is cut
+ * off: the editor's top right, its bow drawn to the right. What a hull part
+ * offered as a triangle in the editor's part list arrives as.
+ */
+export function cornerCut(spec: ModuleSpec): number[] {
+    const hl = spec.length / 2;
+    const hw = spec.width / 2;
+    return [-hl, -hw, hl, -hw, -hl, hw];
+}
+
+/**
  * Second moment of area about the centroid, m⁴, for a corner list centred on
  * it — the shape's own contribution to how hard it is to turn.
  *

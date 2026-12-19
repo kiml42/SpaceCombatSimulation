@@ -370,6 +370,7 @@ export {
     isDomed,
     shapeOf,
     wedge,
+    cornerCut,
     triangleRadius,
     TRIANGLE_CORNERS,
     insideOutline,

@@ -3,6 +3,7 @@ import { BASE_WALL_THICKNESS, HULL_DENSITY } from "../sim/modules.js";
 import {
     compileBlueprint,
     contactWidth,
+    cornerCut,
     DECK_HEIGHT,
     expandBlueprint,
     HullPath,
@@ -96,6 +97,22 @@ describe("a module given corners", () => {
         const shaped = shapeModule(plate(), wedge())!;
         expect(refitModule(shaped, "tank").vertices).toBeDefined();
         expect(refitModule(shaped, "engine").vertices).toBeUndefined();
+    });
+});
+
+describe("a box with a corner cut off", () => {
+    it("fills the box but its bow-and-+width corner, its right angle at the opposite one", () => {
+        const shaped = shapeModule(plate({ x: 5, y: 1, length: 6, width: 3 }), cornerCut(plate({ length: 6, width: 3 })))!;
+        expect(shaped.length).toBeCloseTo(6, 9);
+        expect(shaped.width).toBeCloseTo(3, 9);
+        expect(polygonArea(shapeOf(shaped)!)).toBeCloseTo(9, 9);
+        // Squared off again, it is the box it came from, where it was.
+        const squared = shapeModule(shaped, null)!;
+        expect(squared.x).toBeCloseTo(5, 9);
+        expect(squared.y).toBeCloseTo(1, 9);
+        // The corner at the bow and +width side is the one gone: the centroid sits towards the stern and −width.
+        expect(shaped.x).toBeLessThan(5);
+        expect(shaped.y).toBeLessThan(1);
     });
 });
 
