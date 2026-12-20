@@ -1,5 +1,5 @@
 import { styled } from "@linaria/react";
-import { Fragment, useRef } from "react";
+import { Fragment } from "react";
 import {
     chosenOption,
     describedValue,
@@ -166,8 +166,6 @@ function DoctrineBoxes({
     readonly onChoose?: (sets: Readonly<Record<string, number>>, typing?: boolean) => void;
     readonly onStart: () => void;
 }) {
-    // What the doctrine was when a box was entered, so a number passed through on the way to the one meant leaves nothing behind.
-    const before = useRef<DoctrineValues | null>(null);
     /** What a box states, or undefined where it is left to the default. */
     const stated = (row: DoctrineEntry): number | undefined => {
         const value = held(row);
@@ -261,20 +259,16 @@ function DoctrineBoxes({
                                             stepFrom={Number(text)}
                                             data-stated={said}
                                             value={said ? text : ""}
-                                            onStart={() => {
-                                                before.current = values;
-                                                onStart();
-                                            }}
+                                            onStart={onStart}
                                             onType={(typed) => {
                                                 const typedText = typed.trim();
-                                                const from = row.derived!(before.current ?? values, context) ?? derived;
                                                 if (typedText === "")
                                                     onChoose?.(
                                                         Object.fromEntries(derived.fields.map((field) => [field, fallback(of(field))])),
                                                         true,
                                                     );
                                                 else if (Number.isFinite(Number(typedText)) && Number(typedText) >= 0)
-                                                    onChoose?.(from.sets(Number(typedText)), true);
+                                                    onChoose?.(derived.sets(Number(typedText)), true);
                                             }}
                                         />
                                         {readout}

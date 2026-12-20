@@ -136,7 +136,7 @@ describe("what the panel shows of a ship’s doctrine", () => {
         expect(said("preferredMass")).toBe("≈ 800 t");
         // The standoff is 3,000 m off a target twice its radius, so the cap is what holds it.
         expect(said("standoffRadii")).toBe(
-            "against a target of ≈ 800 t: nearer a smaller one, and no further than 1,000 m from a bigger one",
+            "against a target of ≈ 800 t: nearer a smaller one, and at most 50% of its reach against a bigger one",
         );
         const band = holdBand(v.approach, ship.reach, 60);
         expect(said("tolerance")).toBe(
@@ -360,8 +360,8 @@ describe("the distance a ship holds at", () => {
         expect(derived({ standoffRadii: 5, standoff: 0.5 })!.value).toBe(300);
     });
 
-    it("sets the standoff, and moves the cap out only past it", () => {
-        expect(derived({ standoffRadii: 5, standoff: 0.5 })!.sets(420)).toEqual({ standoffRadii: 7, standoff: 0.5 });
+    it("sets the standoff, and the cap to the same share of its reach", () => {
+        expect(derived({ standoffRadii: 5, standoff: 0.5 })!.sets(420)).toEqual({ standoffRadii: 7, standoff: 0.21 });
         expect(derived({ standoffRadii: 5, standoff: 0.5 })!.sets(1500)).toEqual({ standoffRadii: 25, standoff: 0.75 });
     });
 

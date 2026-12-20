@@ -870,18 +870,17 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                                 step: 10,
                                 value: heldAt(v, ship),
                                 fields: ["standoffRadii", "standoff"],
-                                // Past the cap, the cap moves out to it: it never pulls a ship in from here.
-                                sets: (shown) => ({
-                                    standoffRadii: shown / radius,
-                                    standoff: Math.max(v.approach.standoff, shown / ship.reach),
-                                }),
+                                // The cap goes with it, as the same share of its reach: from a bigger target it holds that share of
+                                // its reach against that one, and so never further than it can shoot.
+                                sets: (shown) => ({ standoffRadii: shown / radius, standoff: shown / ship.reach }),
                             };
                         },
                         absolute: (v, ship) => {
                             if (!(ship.reach > 0)) return null;
                             const against = `against a target of ≈ ${tonnes(ship.mass * (v.targeting.preferredMass > 0 ? v.targeting.preferredMass : 1))}`;
                             const beyond = heldAt(v, ship) > ship.reach ? `; beyond its guns' reach of ${metres(ship.reach)}` : "";
-                            return `${against}: nearer a smaller one, and no further than ${metres(v.approach.standoff * ship.reach)} from a bigger one${beyond}`;
+                            const share = Math.round(v.approach.standoff * 100);
+                            return `${against}: nearer a smaller one, and at most ${share}% of its reach against a bigger one${beyond}`;
                         },
                     }),
                     entry("approach", "standoff", {
