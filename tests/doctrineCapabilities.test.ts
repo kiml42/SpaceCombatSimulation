@@ -49,7 +49,7 @@ const SCAVENGING = ["scavengeFuelBelow", "scavengeDanger", "rockWeight", "claimS
 const MINING = ["scavengeMetalBelow", "fuelPerMetal"];
 const LANDING = ["rearmBelow", "repairBelow", "rechargeBelow"];
 const RESERVES = ["fuelReserve", "metalReserve", "chargeReserve"];
-const GUNS = ["turnBias", "rangeHold", "ramArmed"];
+const GUNS = ["turnBias", "rangeHold"];
 
 describe("doctrine a ship cannot use", () => {
     it("is all offered for a ship not known", () => {
