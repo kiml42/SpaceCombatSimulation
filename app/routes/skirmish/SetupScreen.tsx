@@ -278,7 +278,7 @@ export function SetupScreen({ onEnemy, enemyCost, read, onStart, onImport }: Set
     // Two people taking turns, at one screen or by sending the file, in place of the evolving enemy.
     const [two, setTwo] = useState(false);
     const [names, setNames] = useState<[string, string]>(["", ""]);
-    const [bothBuild, setBothBuild] = useState(false);
+    const [bothBuild, setBothBuild] = useState(true);
     // Both building their own, the fleet chosen only sets the budget, so it is not pictured as anyone's.
     const pictured = !(two && bothBuild);
     // The enemy first chosen, shown alone as the screen opens, and again whether it is pictured changes.
@@ -395,15 +395,15 @@ export function SetupScreen({ onEnemy, enemyCost, read, onStart, onImport }: Set
                             />
                         </Field>
                     ))}
-                    <Field title="Whether the second player opens with the fleet picked below, or both build their own">
+                    <Field title="Whether both build their own fleets, or the second player opens with the fleet picked below">
                         Opening fleets
                         <select
                             id="opening"
                             value={bothBuild ? "both" : "enemy"}
                             onChange={(event) => setBothBuild(event.target.value === "both")}
                         >
-                            <option value="enemy">{`${players[1]} flies the fleet below`}</option>
                             <option value="both">Both build their own</option>
+                            <option value="enemy">{`${players[1]} flies the fleet below`}</option>
                         </select>
                     </Field>
                     <Hint id="playersHint">
