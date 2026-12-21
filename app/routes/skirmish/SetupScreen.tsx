@@ -408,7 +408,7 @@ export function SetupScreen({ onEnemy, enemyCost, read, onStart, onImport }: Set
                     </Field>
                     <Hint id="playersHint">
                         {bothBuild
-                            ? `${players[0]} builds an opening fleet, then ${players[1]} sees it and builds one to beat it; the fleet below only sets the budget.`
+                            ? `${players[0]} builds an opening fleet, then ${players[1]} builds one to beat it without seeing it until round 1; the fleet below only sets the budget.`
                             : `${players[0]} builds a fleet to beat ${players[1]}'s opening fleet, the one below.`}{" "}
                         Win a round and the turn passes: the other must build a fleet that beats the winner's. Play at one screen, or export
                         the skirmish and send the file.

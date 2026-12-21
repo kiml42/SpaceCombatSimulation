@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyFleet } from "~/editor/fleetEdit";
 import { BUILT_IN, Library, SHIPS, type KeyValueStore } from "~/editor/library";
-import { DEFAULT_SKIRMISH_SETTINGS, newSkirmish, parseSkirmish, serialiseSkirmish } from "~/scenarios/skirmish";
+import { DEFAULT_SKIRMISH_SETTINGS, newSkirmish, parseSkirmish, serialiseSkirmish, type Skirmish } from "~/scenarios/skirmish";
 import { ALL_TECH, STARTING_TECH } from "~/skirmish/techTree";
 import { offeredShips } from "./offeredShips";
 
@@ -68,6 +68,16 @@ describe("the ships offered to a fleet", () => {
         ships.save({ ...stock("Catamaran"), name: "Twin", category: "Skirmish" });
         const twin = offers(ships, skirmish(false, ALL_TECH)).find((o) => o.entry.name === "Twin")!;
         expect(twin.locked).toMatch(/^2 cores, more than the 1 allowed/);
+    });
+
+    it("leave out the other player's designs while the opening is built blind", () => {
+        const ships = library();
+        ships.save({ ...stock("Bare Core"), name: "Ann's", category: "Duel · Ann" });
+        ships.save({ ...stock("Bare Core"), name: "Bob's", category: "Duel · Bob" });
+        const duel = { ...skirmish(false), name: "Duel", players: { names: ["Ann", "Bob"] as const, turn: 1 as const, waiting: false } };
+        const names = (s: Skirmish) => offers(ships, s).map((o) => o.entry.name);
+        expect(names({ ...duel, players: { ...duel.players, blind: true } })).toEqual(["Bob's", "Mine"]);
+        expect(names(duel)).toEqual(["Ann's", "Bob's", "Mine"]);
     });
 });
 

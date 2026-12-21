@@ -62,6 +62,7 @@ import {
     newSkirmish,
     nextRound,
     openingBuilt,
+    isBlind,
     fleetReady,
     opponentName,
     overLimit,
@@ -506,6 +507,8 @@ export function SkirmishPage() {
     const mode = useRef<Mode>("round");
     /** Where Back to the round goes from a match watched again. */
     const resume = useRef<(() => void) | null>(null);
+    // A blind opening's round, shown with your fleet alone until Fight sets it out whole.
+    const hidden = useRef(false);
     /** The enemy being chosen, alone, to show once the view is there. */
     const previewed = useRef<Fleet | null>(null);
 
@@ -604,6 +607,15 @@ export function SkirmishPage() {
         decision.current = null;
         setDecided(null);
     };
+    /** The round of a blind opening, set out and started: what was hidden is seen as it is fought. */
+    const reveal = (): void => {
+        const current = skirmishes.skirmish;
+        if (current === null || view === null || !hidden.current) return;
+        hidden.current = false;
+        battle.current = roundOn(roundSetup(current), settingsOf(current));
+        view.allowOrders(0);
+        view.show(battle.current, true, true);
+    };
     /** Show a battle that takes no orders, and can be wound back: given the orders it was played with, if any, to play again. */
     const showOn = (on: BattleView, shownBattle: Battle, run: boolean, given: readonly Logged[] = []): void => {
         on.allowOrders(false);
@@ -614,6 +626,7 @@ export function SkirmishPage() {
 
     const showRound = (current: Skirmish | null = skirmishes.skirmish, on: BattleView | null = view): void => {
         if (current === null || on === null) return;
+        hidden.current = false;
         setBegun(false);
         setDoctrineOpen(false);
         mode.current = "round";
@@ -630,7 +643,12 @@ export function SkirmishPage() {
         firstOut.current = new FirstOut(0);
         const fits = canFight(current);
         setFightable(fits);
-        if (fits) {
+        if (fits && isBlind(current)) {
+            // Your fleet alone until Fight: the round is set out, theirs and all, only as it starts.
+            battle.current = null;
+            hidden.current = true;
+            showOn(on, customBattle({ ...DEFAULT_SETUP, fleets: [current.player, NO_FLEET] }), false);
+        } else if (fits) {
             battle.current = roundOn(roundSetup(current), settingsOf(current));
             // Your round alone takes orders, and can be wound back.
             on.allowOrders(0);
@@ -1300,8 +1318,10 @@ export function SkirmishPage() {
                     onDrawn={(at) => (shown.current = at)}
                     onRunningChanged={(now) => {
                         // A round your fleet cannot fight is there to look at: Space does not start it.
-                        if (now && mode.current === "round" && battle.current === null) view?.setRunning(false);
-                        else setRunning(now);
+                        if (now && mode.current === "round" && battle.current === null) {
+                            view?.setRunning(false);
+                            if (hidden.current) setTimeout(reveal);
+                        } else setRunning(now);
                     }}
                     onRewound={(rewound) => (battle.current = rewound as CustomBattle)}
                 >
@@ -1312,9 +1332,11 @@ export function SkirmishPage() {
                                     <div>
                                         <strong id="turnTitle">{`${playerName(skirmish)}'s turn`}</strong>
                                         <p id="turnText">
-                                            {history.rows.length === 0
-                                                ? `${opponentName(skirmish)} has built an opening fleet.`
-                                                : `${opponentName(skirmish)} won round ${skirmish.round - 1}.`}{" "}
+                                            {isBlind(skirmish)
+                                                ? `${opponentName(skirmish)} has built an opening fleet, hidden from you until round 1 is fought.`
+                                                : history.rows.length === 0
+                                                  ? `${opponentName(skirmish)} has built an opening fleet.`
+                                                  : `${opponentName(skirmish)} won round ${skirmish.round - 1}.`}{" "}
                                             {playerName(skirmish)}, build a fleet that beats theirs in round {skirmish.round}:{" "}
                                             {describeArena(settingsOf(skirmish))}.
                                         </p>
@@ -1422,8 +1444,14 @@ export function SkirmishPage() {
                     {opening && skirmish !== null && !waiting && !replaying && (
                         <NotReady id="openingNote">
                             <strong>{`${playerName(skirmish)}'s opening fleet.`}</strong>{" "}
-                            {`Build it in the fleet editor, then hand it to ${opponentName(skirmish)}, who sees it and builds a fleet to beat it.`}
+                            {`Build it in the fleet editor, then hand it to ${opponentName(skirmish)}, who builds a fleet to beat it without seeing yours.`}
                             {fleetProblem !== null && ` ${fleetProblem}`}
+                        </NotReady>
+                    )}
+                    {skirmish !== null && isBlind(skirmish) && !waiting && !replaying && !started && (
+                        <NotReady id="blindNote">
+                            <strong>{`${opponentName(skirmish)}'s opening fleet is hidden.`}</strong>{" "}
+                            {`You see it once you fight it: build what you think will beat it.`}
                         </NotReady>
                     )}
                     {fleetProblem !== null && !opening && !answeringNow && !waiting && decided === null && !replaying && (
@@ -1506,6 +1534,7 @@ export function SkirmishPage() {
                                     player: skirmish.player.name,
                                     enemy: skirmish.players === undefined ? budgetEnemyName : skirmish.enemy.name,
                                 }}
+                                enemy={!isBlind(skirmish)}
                                 cards={{ player: skirmish.cards ?? [], enemy: skirmish.enemyCards ?? [] }}
                             />
                             {/* A hand dealt is what to do next: it stands in for the buttons that wait on it. */}

@@ -7,6 +7,7 @@ import {
     goTo,
     handOver,
     inSkirmish,
+    isBlind,
     lost,
     newSkirmish,
     openingBuilt,
@@ -62,12 +63,20 @@ describe("a two-player skirmish", () => {
         const built = { ...start, player: { ...gunship, name: "Ann's fleet" } };
         expect(canFight(built)).toBe(false);
         const handed = openingBuilt(built);
-        expect(handed.players).toEqual({ names: ["Ann", "Bob"], turn: 1, waiting: true });
+        // Bob builds blind: Ann's fleet is hidden from him until round 1 is fought.
+        expect(handed.players).toEqual({ names: ["Ann", "Bob"], turn: 1, waiting: true, blind: true });
+        expect(isBlind(handed)).toBe(true);
         expect(handed.enemy).toBe(built.player);
         expect(handed.player.ships).toEqual([]);
         // Bob's first round is the first round, on its seed.
         expect([handed.round, handed.seed]).toEqual([1, start.seed]);
-        expect(canFight({ ...takeTurn(handed), player: core })).toBe(true);
+        const bob = { ...takeTurn(handed), player: core };
+        expect(canFight(bob)).toBe(true);
+        expect(isBlind(parseSkirmish(serialiseSkirmish(bob)))).toBe(true);
+        // Fought, whichever way it went, it is seen: a loss or a draw leaves Bob to answer it in the open.
+        expect(isBlind(lost(bob))).toBe(false);
+        expect(lost(bob).players?.turn).toBe(1);
+        expect(isBlind(won(bob))).toBe(false);
     });
 
     it("starts with the first player's turn against the second's opening fleet", () => {

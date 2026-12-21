@@ -122,6 +122,11 @@ export interface Players {
      * theirs to beat it.
      */
     readonly opening?: boolean;
+    /**
+     * Whether the opening fleet is hidden from the second player until the
+     * first round is fought, so they build blind rather than copy it.
+     */
+    readonly blind?: boolean;
 }
 
 /**
@@ -232,9 +237,14 @@ export const DEFAULT_SKIRMISH_SETTINGS: SkirmishSettings = {
 
 /** A ship made or changed for a skirmish, filed under the skirmish's name, and in a two-player one, its player's. */
 export function inSkirmish(blueprint: Blueprint, skirmish: Skirmish): Blueprint {
-    const skirmishName = skirmish.name ?? "Skirmish";
-    const category = skirmish.players === undefined ? skirmishName : `${skirmishName} · ${playerName(skirmish)}`;
+    const category = skirmishCategory(skirmish, skirmish.players === undefined ? null : playerName(skirmish));
     return blueprint.category === category ? blueprint : { ...blueprint, category };
+}
+
+/** What a skirmish's ships are filed under: by `player`'s name too, in a two-player one. */
+export function skirmishCategory(skirmish: Skirmish, player: string | null): string {
+    const skirmishName = skirmish.name ?? "Skirmish";
+    return player === null ? skirmishName : `${skirmishName} · ${player}`;
 }
 
 /** What a skirmish is played under. */
@@ -328,12 +338,26 @@ export function handOver(skirmish: Skirmish): Skirmish {
 /**
  * The first player's opening fleet handed to the second, once it could fight:
  * the sides swap, and the second must build a fleet that beats it, on the
- * first round. Unchanged unless the opening fleet is being built and is ready.
+ * first round, without seeing it until that is fought. Unchanged unless the
+ * opening fleet is being built and is ready.
  */
 export function openingBuilt(skirmish: Skirmish): Skirmish {
     const { players } = skirmish;
     if (players?.opening !== true || !fleetReady(skirmish)) return skirmish;
-    return swapped(skirmish, players);
+    const next = swapped(skirmish, players);
+    return { ...next, players: { ...next.players!, blind: true } };
+}
+
+/** Whether the player is building against a fleet they may not see yet: the opening, before round 1 is fought. */
+export function isBlind(skirmish: Skirmish): boolean {
+    return skirmish.players?.blind === true;
+}
+
+/** The skirmish once a round is fought: whatever was hidden has been seen. */
+function seen(skirmish: Skirmish): Skirmish {
+    if (skirmish.players?.blind !== true) return skirmish;
+    const { blind: _blind, ...players } = skirmish.players;
+    return { ...skirmish, players };
 }
 
 /** The sides swapped and the turn passed, waiting on the other player: each keeps its own cards and module kinds. */
@@ -643,7 +667,7 @@ export function roundRange(player: Fleet, enemy: Fleet, gap: number): number {
 
 /** The round won: the enemy is to answer it on a new seed, the next round's. */
 export function won(skirmish: Skirmish): Skirmish {
-    const { picked: _picked, streak: _streak, canEvolve: _canEvolve, ...rest } = skirmish;
+    const { picked: _picked, streak: _streak, canEvolve: _canEvolve, ...rest } = seen(skirmish);
     const seed = new Rng(skirmish.seed).nextUint32();
     const ways = offerDestinations(settingsOf(skirmish), seed);
     return { ...rest, won: seed, ...(ways.length === 0 ? {} : { ways }) };
@@ -662,7 +686,7 @@ export function goTo(skirmish: Skirmish, id: string): Skirmish {
  * this round counts towards a hand of cards, drawn once enough have.
  */
 export function lost(skirmish: Skirmish): Skirmish {
-    const { picked: _picked, ...rest } = skirmish;
+    const { picked: _picked, ...rest } = seen(skirmish);
     const id = fleetId(serialiseFleet(skirmish.player));
     const losing = skirmish.losing ?? [];
     const counts = !losing.includes(id);
@@ -888,18 +912,20 @@ export function parseSkirmish(value: unknown): Skirmish {
     };
     function playersIn(raw: unknown): Players {
         if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return fail("players must be an object");
-        const { names, turn, waiting, opening } = raw as Record<string, unknown>;
+        const { names, turn, waiting, opening, blind } = raw as Record<string, unknown>;
         if (!Array.isArray(names) || names.length !== 2 || names.some((n) => typeof n !== "string" || n.trim() === ""))
             fail("players.names must be two names");
         if (turn !== 0 && turn !== 1) fail("players.turn must be 0 or 1");
         if (typeof waiting !== "boolean") fail("players.waiting must be true or false");
         if (opening !== undefined && typeof opening !== "boolean") fail("players.opening must be true or false");
+        if (blind !== undefined && typeof blind !== "boolean") fail("players.blind must be true or false");
         const [first, second] = names as string[];
         return {
             names: [first!.trim(), second!.trim()],
             turn: turn as 0 | 1,
             waiting: waiting as boolean,
             ...(opening === true ? { opening } : {}),
+            ...(blind === true ? { blind } : {}),
         };
     }
     function settingsIn(raw: unknown): SkirmishSettings {

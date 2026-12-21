@@ -1790,7 +1790,10 @@ inside any one file is not contiguous.
   **A skirmish can be played by two people, taking turns** ([SCS-15](https://linear.app/space-combat-simulation/issue/SCS-15);
   _Players_ on the setup screen, `Skirmish.players`): by default both build their own fleets, the fleet picked only
   setting the budget: the first player builds an opening fleet with nothing to fight (`Players.opening`) and hands it
-  on once it fits (`openingBuilt`), and the second, seeing it, builds a fleet to beat it in round 1. Or, under
+  on once it fits (`openingBuilt`), and the second builds a fleet to beat it in round 1 blind (`Players.blind`): the
+  opening fleet is not shown, nor its cost, nor its designs in the library, until round 1 starts, so the second player
+  cannot copy it. Fought, it is seen: a loss or a draw leaves the second player answering it in the open. A file
+  carries the hidden fleet, so apart, blindness is on trust. Or, under
   _Opening fleets_, the second player flies the fleet picked, in place of the evolving enemy, and the first builds to
   beat it. A round won, the winner picks where the next
   is fought, and the turn passes (`handOver`): the sides swap, each keeping its own cards and module kinds, and the
