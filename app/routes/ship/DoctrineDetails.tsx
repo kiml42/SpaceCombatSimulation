@@ -163,7 +163,7 @@ function DoctrineBoxes({
     /** What is typed, in what the field stores. */
     readonly onType: (row: DoctrineEntry, typed: string) => void;
     /** A dropdown's choice: the approach fields it sets. */
-    readonly onChoose?: (sets: Readonly<Record<string, number>>) => void;
+    readonly onChoose?: (sets: Readonly<Record<string, number>>, typing?: boolean) => void;
     readonly onStart: () => void;
 }) {
     /** What a box states, or undefined where it is left to the default. */
@@ -175,9 +175,16 @@ function DoctrineBoxes({
         const key = `${scope}:${section.title}`;
         const changes = section.groups
             .flatMap((group) => group.entries)
+            // What this ship's panel has no box for, it does not list either: a distance it holds at says its range cap.
+            .filter((row) => row.evolutionOnly === true || row.shown === undefined || row.shown(values, context))
             .flatMap((row) => {
-                const value = stated(row);
-                return value === undefined ? [] : [`${row.label} ${describedValue(row, values, context, value)}`];
+                const derived = row.derived?.(values, context) ?? null;
+                // A distance worked out from several fields is a change when any of them is.
+                const value = derived?.fields.some((field) => stated({ ...row, field }) !== undefined)
+                    ? (held(row) ?? fallback(row))
+                    : stated(row);
+                const label = derived?.label ?? row.label;
+                return value === undefined ? [] : [`${label} ${describedValue(row, values, context, value)}`];
             });
         const note = section.note?.(context) ?? null;
         const groups = section.groups
@@ -232,6 +239,42 @@ function DoctrineBoxes({
                                 />
                             );
                             const readout = absolute !== "" && <Absolute>{absolute}</Absolute>;
+                            const derived = row.derived?.(values, context) ?? null;
+                            if (derived !== null) {
+                                const of = (field: string): DoctrineEntry => ({ ...row, field });
+                                const said = derived.fields.some((field) => stated(of(field)) !== undefined);
+                                const text = String(Number(derived.value.toFixed(derived.digits)));
+                                return (
+                                    <DoctrineField key={row.field} title={row.hint}>
+                                        <FieldLabel htmlFor={id} unit={derived.unit}>
+                                            {derived.label}
+                                        </FieldLabel>
+                                        <LiveText
+                                            id={id}
+                                            type="number"
+                                            step={derived.step}
+                                            min={0}
+                                            title={row.hint}
+                                            placeholder={text}
+                                            stepFrom={Number(text)}
+                                            data-stated={said}
+                                            value={said ? text : ""}
+                                            onStart={onStart}
+                                            onType={(typed) => {
+                                                const typedText = typed.trim();
+                                                if (typedText === "")
+                                                    onChoose?.(
+                                                        Object.fromEntries(derived.fields.map((field) => [field, fallback(of(field))])),
+                                                        true,
+                                                    );
+                                                else if (Number.isFinite(Number(typedText)) && Number(typedText) >= 0)
+                                                    onChoose?.(derived.sets(Number(typedText)), true);
+                                            }}
+                                        />
+                                        {readout}
+                                    </DoctrineField>
+                                );
+                            }
                             const unit = scale?.unit ?? row.unit;
                             if (row.toggle !== undefined) {
                                 const on = row.toggle.on;
@@ -457,13 +500,13 @@ export function DoctrineDetails({
                     }
                     fallback={(row) => shipDefault(row.half as "targeting" | "approach", row.field)}
                     onStart={editing.endGesture}
-                    onChoose={(sets) => {
+                    onChoose={(sets, typing) => {
                         let changed = doc.blueprint.doctrine;
                         for (const [field, value] of Object.entries(sets)) changed = withShipField(changed, "approach", field, value);
                         const next = { ...doc.blueprint };
                         if (changed === undefined) delete next.doctrine;
                         else next.doctrine = changed;
-                        editing.change(next);
+                        editing.change(next, typing === true);
                     }}
                     onType={(row, typed) => {
                         let value = typedValue(typed);

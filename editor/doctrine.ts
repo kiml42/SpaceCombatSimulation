@@ -302,9 +302,9 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     },
     {
         field: "tolerance",
-        label: "slack",
-        unit: "fraction of the range",
-        hint: "How much closer or further than that is close enough, as a fraction",
+        label: "give or take",
+        unit: "± fraction of the range",
+        hint: "How much closer or further than that is close enough, as a share of the range centre to centre: inside that band it stops pushing to get nearer or further",
         step: 0.05,
     },
     {
@@ -651,6 +651,23 @@ export interface DoctrineEntry extends DoctrineRow {
     readonly toggle?: { readonly on: number };
     /** Too technical to be worth a player's time: left to evolution, and not shown. */
     readonly evolutionOnly?: boolean;
+    /** One number worked out from several fields, shown in place of the row's own where the ship is known. */
+    readonly derived?: (values: DoctrineValues, ship: DoctrineContext | null) => DoctrineDerived | null;
+}
+
+/** A number a box shows that is worked out from several fields, and what typing one sets. */
+export interface DoctrineDerived {
+    readonly label: string;
+    readonly unit: string;
+    readonly suffix: string;
+    readonly digits: number;
+    readonly step: number;
+    /** What it comes to, in what the box shows. */
+    readonly value: number;
+    /** The approach fields it is worked out from, which clearing the box sets back to their defaults. */
+    readonly fields: readonly string[];
+    /** The approach fields typing `shown` sets. */
+    readonly sets: (shown: number) => Readonly<Record<string, number>>;
 }
 
 /** A stored number as a box shows it: times `factor`, to `digits` places, in `unit`. */
@@ -701,6 +718,8 @@ export function chosenOption(row: DoctrineEntry, values: DoctrineValues): number
 /** A row's value as the summary of a shut section says it. */
 export function describedValue(row: DoctrineEntry, values: DoctrineValues, ship: DoctrineContext | null, value: number): string {
     if (row.toggle !== undefined) return value > 0 ? "on" : "off";
+    const derived = row.derived?.(values, ship) ?? null;
+    if (derived !== null) return `${Number(derived.value.toFixed(derived.digits))}${derived.suffix}`;
     const option = row.options?.[chosenOption(row, values)];
     if (option !== undefined && option.box !== true) return option.label.toLowerCase();
     const scale = row.scale?.(values, ship) ?? null;
@@ -758,7 +777,9 @@ const inMetres =
 function entry(
     half: DoctrineEntry["half"],
     field: string,
-    extra: Partial<Pick<DoctrineEntry, "shown" | "absolute" | "scale" | "options" | "toggle" | "evolutionOnly" | "label" | "hint">> = {},
+    extra: Partial<
+        Pick<DoctrineEntry, "shown" | "absolute" | "scale" | "options" | "toggle" | "evolutionOnly" | "derived" | "label" | "hint">
+    > = {},
 ): DoctrineEntry {
     const row = ROW_OF.get(field);
     if (row === undefined) throw new Error(`no editor row for doctrine field ${field}`);
@@ -772,11 +793,6 @@ const sizeWanted = (half: DoctrineEntry["half"]): DoctrineEntry =>
         absolute: (v, ship) =>
             `≈ ${((ship.mass * v.targeting.preferredMass) / 1000).toLocaleString("en-GB", { maximumFractionDigits: 1 })} t`,
     });
-
-/** Whether the range cap, rather than the standoff, sets how far off it holds from the size it wants. */
-function capBinds(values: DoctrineValues, ship: DoctrineContext): boolean {
-    return ship.reach > 0 && values.approach.standoff * ship.reach < values.approach.standoffRadii * enemyRadius(values, ship);
-}
 
 /** Whether it ever rams. */
 function rams(values: DoctrineValues): boolean {
@@ -810,6 +826,12 @@ const gives = (ship: DoctrineContext): boolean => ship.gives !== false;
 
 const tonnes = (kilograms: number): string => `${(kilograms / 1000).toLocaleString("en-GB", { maximumFractionDigits: 1 })} t`;
 
+/** Where it holds from the skin of the size it wants: the nearer of its standoff and its range cap. */
+function heldAt(values: DoctrineValues, ship: DoctrineContext): number {
+    const band = holdBand({ ...values.approach, tolerance: 0 }, ship.reach, enemyRadius(values, ship));
+    return band.min - enemyRadius(values, ship);
+}
+
 const preferences = (half: DoctrineEntry["half"], fields: readonly string[]): DoctrineEntry[] => fields.map((field) => entry(half, field));
 
 /**
@@ -837,29 +859,43 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                 title: "How close it holds",
                 entries: [
                     entry("approach", "standoffRadii", {
+                        derived: (v, ship) => {
+                            if (ship === null || !(ship.reach > 0)) return null;
+                            const radius = enemyRadius(v, ship);
+                            return {
+                                label: "holds at",
+                                unit: "m from its target's skin",
+                                suffix: " m",
+                                digits: 0,
+                                step: 10,
+                                value: heldAt(v, ship),
+                                fields: ["standoffRadii", "standoff"],
+                                // The cap goes with it, as the same share of its reach: from a bigger target it holds that share of
+                                // its reach against that one, and so never further than it can shoot.
+                                sets: (shown) => ({ standoffRadii: shown / radius, standoff: shown / ship.reach }),
+                            };
+                        },
                         absolute: (v, ship) => {
-                            const off = `${metres(v.approach.standoffRadii * enemyRadius(v, ship))} off the skin of the size it wants`;
-                            return capBinds(v, ship)
-                                ? `${off}: past its range cap, which sets the range instead`
-                                : `${off}: sets its range`;
+                            if (!(ship.reach > 0)) return null;
+                            const against = `against a target of ≈ ${tonnes(ship.mass * (v.targeting.preferredMass > 0 ? v.targeting.preferredMass : 1))}`;
+                            const beyond = heldAt(v, ship) > ship.reach ? `; beyond its guns' reach of ${metres(ship.reach)}` : "";
+                            const share = Math.round(v.approach.standoff * 100);
+                            return `${against}: nearer a smaller one, and at most ${share}% of its reach against a bigger one${beyond}`;
                         },
                     }),
                     entry("approach", "standoff", {
-                        absolute: (v, ship) => {
-                            if (!(ship.reach > 0)) return null;
-                            const cap = `no further than ${metres(v.approach.standoff * ship.reach)}`;
-                            return capBinds(v, ship)
-                                ? `${cap}: sets its range against the size it wants`
-                                : `${cap}: the standoff is nearer`;
-                        },
+                        // Where the ship is known, the distance it holds at says this for it.
+                        shown: (_v, ship) => ship == null,
                     }),
                     entry("approach", "tolerance", {
+                        scale: () => ({ factor: 100, unit: "± % of the range", suffix: "%", digits: 1, step: 5 }),
                         absolute: (v, ship) => {
-                            const band = holdBand(v.approach, ship.reach, enemyRadius(v, ship));
-                            return `holds ${metres(band.min)}–${metres(band.max)}, centre to centre`;
+                            const radius = enemyRadius(v, ship);
+                            const band = holdBand(v.approach, ship.reach, radius);
+                            return `holds ${metres(Math.max(0, band.min - radius))}–${metres(band.max - radius)} from its skin`;
                         },
                     }),
-                    entry("approach", "bandFade"),
+                    entry("approach", "bandFade", { evolutionOnly: true }),
                 ],
             },
             {

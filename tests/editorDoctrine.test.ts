@@ -133,19 +133,14 @@ describe("what the panel shows of a ship’s doctrine", () => {
     it("says what a relative number comes to for this ship", () => {
         const v = values({ standoff: 0.5, escortMinRadii: 1, ramRadii: 2, ramArmed: 0.5 }, { preferredMass: 4 });
         const said = (field: string): string => row(field).absolute!(v, ship)!;
-        // The standoff is 3,000 m off a target twice its radius, so the cap is what holds it.
-        expect(said("standoff")).toBe("no further than 1,000 m: sets its range against the size it wants");
         expect(said("preferredMass")).toBe("≈ 800 t");
-        // The enemy it wants is four times its mass, so twice its radius.
+        // The standoff is 3,000 m off a target twice its radius, so the cap is what holds it.
         expect(said("standoffRadii")).toBe(
-            `${(DEFAULT_DOCTRINE.approach.standoffRadii * 60).toLocaleString("en-GB")} m off the skin of the size it wants: past its range cap, which sets the range instead`,
+            "against a target of ≈ 800 t: nearer a smaller one, and at most 50% of its reach against a bigger one",
         );
-        const near = values({ standoff: 0.5, standoffRadii: 5 }, { preferredMass: 4 });
-        expect(row("standoffRadii").absolute!(near, ship)).toBe("300 m off the skin of the size it wants: sets its range");
-        expect(row("standoff").absolute!(near, ship)).toBe("no further than 1,000 m: the standoff is nearer");
         const band = holdBand(v.approach, ship.reach, 60);
         expect(said("tolerance")).toBe(
-            `holds ${Math.round(band.min).toLocaleString("en-GB")} m–${Math.round(band.max).toLocaleString("en-GB")} m, centre to centre`,
+            `holds ${Math.round(band.min - 60).toLocaleString("en-GB")} m–${Math.round(band.max - 60).toLocaleString("en-GB")} m from its skin`,
         );
         expect(said("escortMinRadii")).toBe("covers friends of 30 m radius or more");
         expect(said("ramRadii")).toBe("measured against a target of ≈ 800 t");
@@ -334,5 +329,56 @@ describe("the ship panel's choices, checkboxes and units", () => {
         expect(note({ ...ship, fighter: false, ports: 1 })).toMatch(/docks at a friend's port/);
         expect(note({ ...ship, fighter: false, ports: 0, claws: 0 })).toMatch(/takes a docking port/);
         expect(note(null)).toBeNull();
+    });
+});
+
+describe("the distance a ship holds at", () => {
+    const ship: DoctrineContext = {
+        mass: 200_000,
+        radius: 30,
+        reach: 2000,
+        accelFore: 4,
+        accelAft: 2,
+        brakeHolding: 2,
+        brakeTurned: 5,
+        guns: 4,
+    };
+    // Four times its mass is twice its radius: 60 m.
+    const values = (approach: Partial<Doctrine["approach"]>): DoctrineValues => ({
+        targeting: { ...DEFAULT_DOCTRINE.targeting, preferredMass: 4 },
+        approach: { ...DEFAULT_DOCTRINE.approach, ...approach },
+    });
+    const derived = (approach: Partial<Doctrine["approach"]>, on: DoctrineContext | null = ship) =>
+        sectionEntries(SHIP_SECTIONS).find((e) => e.field === "standoffRadii")!.derived!(values(approach), on);
+    const shown = (field: string, on: DoctrineContext | null): boolean =>
+        sectionEntries(SHIP_SECTIONS)
+            .find((e) => e.field === field)!
+            .shown?.(values({}), on) ?? true;
+
+    it("is the nearer of its standoff and its range cap, from the target's skin", () => {
+        expect(derived({ standoffRadii: 50, standoff: 0.5 })!.value).toBe(1000);
+        expect(derived({ standoffRadii: 5, standoff: 0.5 })!.value).toBe(300);
+    });
+
+    it("sets the standoff, and the cap to the same share of its reach", () => {
+        expect(derived({ standoffRadii: 5, standoff: 0.5 })!.sets(420)).toEqual({ standoffRadii: 7, standoff: 0.21 });
+        expect(derived({ standoffRadii: 5, standoff: 0.5 })!.sets(1500)).toEqual({ standoffRadii: 25, standoff: 0.75 });
+    });
+
+    it("says when it holds beyond its guns' reach", () => {
+        const absolute = sectionEntries(SHIP_SECTIONS).find((e) => e.field === "standoffRadii")!.absolute!;
+        expect(absolute(values({ standoffRadii: 50, standoff: 1.2 }), ship)).toMatch(/beyond its guns' reach of 2,000 m$/);
+    });
+
+    it("is two numbers as stored where the ship is not known, or has no guns", () => {
+        expect(derived({}, null)).toBeNull();
+        expect(derived({}, { ...ship, reach: 0 })).toBeNull();
+        expect(shown("standoff", null)).toBe(true);
+        expect(shown("standoff", ship)).toBe(false);
+    });
+
+    it("leaves how soft a band's edges are to evolution", () => {
+        expect(sectionEntries(SHIP_SECTIONS).find((e) => e.field === "bandFade")!.evolutionOnly).toBe(true);
+        expect(DEFAULT_DOCTRINE.approach.bandFade).toBeGreaterThan(0);
     });
 });
