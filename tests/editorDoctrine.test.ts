@@ -150,8 +150,16 @@ describe("what the panel shows of a ship’s doctrine", () => {
 
     it("says how hard it brakes both ways when it turns to burn, and one way when it does not", () => {
         const brake = (approach: Partial<Doctrine["approach"]>): string => row("brake").absolute!(values(approach), ship)!;
-        expect(brake({ brake: 0.5, burnWeight: 2 })).toBe("≈ 1.00 m/s² with its guns on, ≈ 2.50 turned onto its mains");
-        expect(brake({ brake: 0.5, burnWeight: 0 })).toBe("≈ 1.00 m/s² with its guns on");
+        expect(brake({ brake: 0.5, burnWeight: 2 })).toBe("keeps 50% in hand: ≈ 1.00 m/s² with its guns on, ≈ 2.50 turned onto its mains");
+        expect(brake({ brake: 0.5, burnWeight: 0 })).toBe("keeps 50% in hand: ≈ 1.00 m/s² with its guns on");
+        expect(brake({ brake: 1, burnWeight: 0 })).toBe("≈ 2.00 m/s² with its guns on");
+    });
+
+    it("says its pushes as percentages of its thrust, and how soon it is up to speed", () => {
+        expect(shownNumber(0.8, row("brake").scale!(values({}), ship))).toBe("80");
+        expect(shownNumber(1, row("accelerate").scale!(values({}), ship))).toBe("100");
+        const closing = row("approachSpeed").absolute!(values({ approachSpeed: 60, accelerate: 1 }), ship);
+        expect(closing).toBe(`up to speed in ≈ ${Math.round(60 / ship.accelFore)} s`);
     });
 
     it("says how far a gun fires", () => {
