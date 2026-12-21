@@ -1281,7 +1281,7 @@ export function SkirmishPage() {
                 <SkirmishHelp open={help.open && skirmish === null} onClose={help.close} />
                 <SkirmishRoundHelp open={roundHelp.open} onClose={roundHelp.close} />
                 <SkirmishLossHelp open={lossHelp.open} onClose={lossHelp.close} />
-                <SkirmishWinHelp open={winHelp.open} onClose={winHelp.close} />
+                <SkirmishWinHelp open={winHelp.open} onClose={winHelp.close} opponent={skirmish === null ? null : opponentName(skirmish)} />
                 <SkirmishCardHelp open={cardHelp.open} onClose={cardHelp.close} />
                 {skirmish === null && (
                     <SetupScreen
@@ -1396,10 +1396,10 @@ export function SkirmishPage() {
                                     : decided.reason === "disarmed"
                                       ? decided.winner < 0
                                           ? "Neither side has anything left to fight with."
-                                          : `${decided.winner === 0 ? "The enemy" : "Your fleet"} has nothing left to fight with.`
-                                      : `${decided.winner === 0 ? "The enemy" : "Your fleet"} went ${(skirmish === null ? DEFAULT_SKIRMISH_SETTINGS : settingsOf(skirmish)).quietTime} s without firing.`}
+                                          : `${decided.winner === 0 ? (sideName(1) ?? "The enemy") : "Your fleet"} has nothing left to fight with.`
+                                      : `${decided.winner === 0 ? (sideName(1) ?? "The enemy") : "Your fleet"} went ${(skirmish === null ? DEFAULT_SKIRMISH_SETTINGS : settingsOf(skirmish)).quietTime} s without firing.`}
                             </span>
-                            <Standings decided={decided} stood={stood} sides={stoodSides} />
+                            <Standings decided={decided} stood={stood} sides={stoodSides} opponent={sideName(1)} />
                             {decided.winner !== 0 && diagnosis !== null && !replaying && (
                                 <Diagnosis id="lossDiagnosis" data-kind={diagnosis.kind}>
                                     {diagnosis.text}
@@ -1733,10 +1733,13 @@ function Standings({
     decided,
     stood,
     sides,
+    opponent,
 }: {
     readonly decided: Decision;
     readonly stood: readonly ShipStanding[];
     readonly sides: Sides;
+    /** Who flies the other side, with two players. */
+    readonly opponent: string | null;
 }) {
     if (decided.reason === "time") return null;
     // As its cores are labelled in the picture, so it can be found there.
@@ -1768,7 +1771,7 @@ function Standings({
             ))}
             {able.length > 0 && (
                 <>
-                    <span>{decided.winner === 0 ? "You still had:" : "The enemy still had:"}</span>
+                    <span>{decided.winner === 0 ? "You still had:" : `${opponent ?? "The enemy"} still had:`}</span>
                     <ul id="stillAble">
                         {able.map((standing, k) => (
                             <li key={k}>
