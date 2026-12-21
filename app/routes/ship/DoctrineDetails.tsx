@@ -34,6 +34,7 @@ import {
     inReachDesign,
     isWeaponMount,
     resolveTargeting,
+    SHIP_TARGETING_FIELDS,
     type ModuleSpec,
     type Placement,
 } from "~/sim/index";
@@ -114,6 +115,9 @@ const Absolute = styled.span`
     color: var(--colour-faint);
     font-size: var(--font-size-small);
 `;
+
+/** The fields a choice can set that are a ship's targeting, rather than its approach. */
+const TARGETING: ReadonlySet<string> = new Set(SHIP_TARGETING_FIELDS);
 
 const DoctrineField = styled(Field)`
     flex-wrap: wrap;
@@ -321,7 +325,7 @@ function DoctrineBoxes({
                                         {options[option]?.box === true && (
                                             <DoctrineField title={row.hint}>
                                                 <FieldLabel htmlFor={id} unit={unit}>
-                                                    at or below
+                                                    {options[option]?.boxLabel ?? "at or below"}
                                                 </FieldLabel>
                                                 {input}
                                                 {readout}
@@ -507,7 +511,8 @@ export function DoctrineDetails({
                     onStart={editing.endGesture}
                     onChoose={(sets, typing) => {
                         let changed = doc.blueprint.doctrine;
-                        for (const [field, value] of Object.entries(sets)) changed = withShipField(changed, "approach", field, value);
+                        for (const [field, value] of Object.entries(sets))
+                            changed = withShipField(changed, TARGETING.has(field) ? "targeting" : "approach", field, value);
                         const next = { ...doc.blueprint };
                         if (changed === undefined) delete next.doctrine;
                         else next.doctrine = changed;
