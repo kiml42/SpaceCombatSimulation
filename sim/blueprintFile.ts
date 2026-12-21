@@ -169,7 +169,7 @@ const INSTANCE_KEYS: readonly string[] = ["id", "use", "x", "y", "angle", "mirro
 
 const STEP_KEYS: readonly string[] = ["x", "y", "angle"];
 
-const ASSEMBLY_KEYS: readonly string[] = ["modules", "notes"];
+const ASSEMBLY_KEYS: readonly string[] = ["modules", "notes", "mirrorMode"];
 
 const FILE_KEYS: readonly string[] = [
     "formatVersion",
@@ -502,6 +502,8 @@ function assembliesShapeProblem(value: unknown): string | null {
         if (!isObject(assembly)) return `assembly ${name} must be an object`;
         const notes = optionalStringProblem(assembly["notes"], `assembly ${name}: notes`);
         if (notes !== null) return notes;
+        const mirrorMode = optionalBooleanProblem(assembly["mirrorMode"], `assembly ${name}: mirrorMode`);
+        if (mirrorMode !== null) return mirrorMode;
         const modules = placementsShapeProblem(assembly["modules"], `assembly ${name}: modules`);
         if (modules !== null) return modules;
     }
@@ -610,6 +612,7 @@ function toBlueprint(file: Record<string, unknown>): Blueprint {
         for (const [name, raw] of Object.entries(rawAssemblies)) {
             const assembly: Assembly = { modules: toPlacements(raw["modules"] as unknown[], version) };
             if (raw["notes"] !== undefined) assembly.notes = raw["notes"] as string;
+            if (raw["mirrorMode"] === true) assembly.mirrorMode = true;
             const unreadAssembly = unreadOf(raw, ASSEMBLY_KEYS);
             if (unreadAssembly !== undefined) assembly.unread = unreadAssembly;
             assemblies[name] = assembly;
@@ -778,6 +781,7 @@ export function serialiseBlueprint(blueprint: Blueprint): Record<string, unknown
         for (const [name, assembly] of Object.entries(blueprint.assemblies)) {
             const raw: Record<string, unknown> = {};
             if (assembly.notes !== undefined) raw["notes"] = assembly.notes;
+            if (assembly.mirrorMode === true) raw["mirrorMode"] = true;
             raw["modules"] = assembly.modules.map(serialisePlacement);
             writeUnread(raw, assembly.unread);
             assemblies[name] = raw;

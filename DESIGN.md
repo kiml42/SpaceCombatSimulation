@@ -116,7 +116,12 @@ inside any one file is not contiguous.
   corners is then dragged on its own while the other two stay put, and which squares off again into the box
   its corners fitted. The part list also offers each part that can be one as a **wedge**, arriving as its box
   with the top right corner cut off. A drag lands on what is already drawn as readily as on the grid: a move, a resize or a
-  corner within a hand's reach on screen of another module's corner or edge goes exactly onto it, and a facing
+  corner within a hand's reach on screen of another module's corner or edge goes exactly onto it; a face being
+  sized lines up with any other module's edge parallel to it within that reach, touching or not, with a dashed
+  guide drawn to what it lined up with; the ship's **centre line** is drawn faintly across the whole view,
+  brighter while what is dragged is on it, and is landed on like an edge — a move puts the selection's middle
+  on it before either side against it, in a slide along the hull too, and a face being sized lands on it or
+  where the module comes to be centred on it — and a facing
   lands on an angle the design is already drawn at — a module's own, or a wedge's hypotenuse — and on that
   angle's square, as well as on the fixed increments. Every snap is escaped by holding Alt —
   with the rest of their values typed into a panel beside the module's own mass,
@@ -134,7 +139,11 @@ inside any one file is not contiguous.
   its origin, and one selected alone turned by a turn arrow of its own about that origin, and an assembly is then
   placed again and reflected
   to build a symmetrical ship out of one side and a mirror of it — in one step with Mirror, which places the
-  reflection across the frame it sits in, and on a module makes it a shared part with a reflected copy — and clicked, dragged
+  reflection across the frame it sits in, and on a module makes it a shared part with a reflected copy, or in
+  mirror mode, where every module added goes into one assembly placed at the centre and reflected there and never
+  picked as an assembly, its left side the original and its right the reflection, a module put or dragged on the
+  right written as its twin on the left, one centred on the centreline being single, and a loose one dragged off
+  it joining a side — and clicked, dragged
   and added to as one thing, carries a name of its own, and is placed in a row or round
   an arc by a count and a step rather than by placing it again and again, the step set by a square and a
   turn arrow on the row's second copy, which move and turn it;
@@ -1466,7 +1475,10 @@ inside any one file is not contiguous.
   waits for it, and stays open between launches while one does, until one let out has drifted clear, and while a fighter making for the bay is within three standoffs of the
   door; a fighter waits out in front until it is wide open. Shut otherwise, and shut on a bay broken away or a
   carrier gone. In front of an open door, fighters keep clear of the carrier from past the leaves' ends, and
-  between them only of the leaves. The view draws the leaves as they stand. **Behind an open door a bay has a holding field**, as a pad
+  between them only of the leaves. The view draws the leaves as they stand. In 3D a bay is the hollow it is: a floor and a roof as thick as its walls
+  are drawn, its back and side walls the module's whole depth, its workshop a block against its back wall as big as the
+  workshop's volume and the room behind the launch slot allow, and its front open where the leaves swing, so a craft
+  is seen inside through the open door and nowhere else. **Behind an open door a bay has a holding field**, as a pad
   has (`padField`), over its inside and out of its door as far as `BAY_FIELD_REACH` of its catapult's runway: it
   takes hold of a fighter coming in to land, which hands itself over and cuts its engines, and draws it to
   where it is stowed, squared up to lie the way it fits, pushing as hard as the catapult does (the catapult is

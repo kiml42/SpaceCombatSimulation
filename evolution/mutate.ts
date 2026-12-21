@@ -703,7 +703,10 @@ function cloneBlueprint(parent: Blueprint): Draft {
     const assemblies: Record<string, Assembly> = {};
     for (const [name, assembly] of Object.entries(parent.assemblies ?? {})) {
         const modules = clonePlacements(assembly.modules, name, lists);
-        assemblies[name] = assembly.notes === undefined ? { modules } : { modules, notes: assembly.notes };
+        const cloned: Assembly = { modules };
+        if (assembly.notes !== undefined) cloned.notes = assembly.notes;
+        if (assembly.mirrorMode === true) cloned.mirrorMode = true;
+        assemblies[name] = cloned;
     }
 
     const blueprint: Blueprint = {

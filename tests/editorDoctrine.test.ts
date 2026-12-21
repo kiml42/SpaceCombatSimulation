@@ -22,6 +22,10 @@ import {
     shipSummary,
     withMountField,
     withShipField,
+    chosenOption,
+    describedValue,
+    shownNumber,
+    storedNumber,
     MOUNT_SECTIONS,
     sectionEntries,
     SHIP_SECTIONS,
@@ -73,11 +77,11 @@ describe("which numbers the panel offers", () => {
             "guardRange",
         ]);
         expect(sectionEntries([section("Ramming")]).map((e) => e.field)).toEqual([
-            "ramRadii",
             "ramArmed",
+            "ramRadii",
+            "ramMass",
             "ramCommit",
             "ramSelectiveFuel",
-            "ramMass",
         ]);
     });
 
@@ -114,8 +118,13 @@ describe("what the panel shows of a ship’s doctrine", () => {
             expect(shown(field, values({}, { escortWeight: 0 }))).toBe(false);
             expect(shown(field, values({}, { escortWeight: 50 }))).toBe(true);
         }
-        expect(shown("ramArmed", values({ ramRadii: 0 }))).toBe(false);
-        expect(shown("ramArmed", values({ ramRadii: 2 }))).toBe(true);
+        // Whether it rams at all is the dropdown that opens the section, so it is always there.
+        expect(shown("ramArmed", values({ ramRadii: 0 }))).toBe(true);
+        expect(shown("ramRadii", values({ ramRadii: 0 }))).toBe(false);
+        expect(shown("ramRadii", values({ ramRadii: 2 }))).toBe(true);
+        expect(shown("ramRadii", values({ ramRadii: 2, ramArmed: -1 }))).toBe(false);
+        expect(shown("hideRange", values({ fleeArmed: -1 }))).toBe(false);
+        expect(shown("hideRange", values({ fleeArmed: 0 }))).toBe(true);
         expect(shown("separationRadii", values({ separation: 0 }))).toBe(false);
         expect(shown("preferredMass", values({}, { massWeight: 0 }))).toBe(false);
         expect(shown("escortWeight", values({}, { escortWeight: 0 }))).toBe(true);
@@ -124,22 +133,17 @@ describe("what the panel shows of a ship’s doctrine", () => {
     it("says what a relative number comes to for this ship", () => {
         const v = values({ standoff: 0.5, escortMinRadii: 1, ramRadii: 2, ramArmed: 0.5 }, { preferredMass: 4 });
         const said = (field: string): string => row(field).absolute!(v, ship)!;
-        // The standoff is 3,000 m off a target twice its radius, so the cap is what holds it.
-        expect(said("standoff")).toBe("no further than 1,000 m: sets its range against the size it wants");
         expect(said("preferredMass")).toBe("≈ 800 t");
-        // The enemy it wants is four times its mass, so twice its radius.
+        // The standoff is 3,000 m off a target twice its radius, so the cap is what holds it.
         expect(said("standoffRadii")).toBe(
-            `${(DEFAULT_DOCTRINE.approach.standoffRadii * 60).toLocaleString("en-GB")} m off the skin of the size it wants: past its range cap, which sets the range instead`,
+            "against a target of ≈ 800 t: nearer a smaller one, and at most 50% of its reach against a bigger one",
         );
-        const near = values({ standoff: 0.5, standoffRadii: 5 }, { preferredMass: 4 });
-        expect(row("standoffRadii").absolute!(near, ship)).toBe("300 m off the skin of the size it wants: sets its range");
-        expect(row("standoff").absolute!(near, ship)).toBe("no further than 1,000 m: the standoff is nearer");
         const band = holdBand(v.approach, ship.reach, 60);
         expect(said("tolerance")).toBe(
-            `holds ${Math.round(band.min).toLocaleString("en-GB")} m–${Math.round(band.max).toLocaleString("en-GB")} m, centre to centre`,
+            `holds ${Math.round(band.min - 60).toLocaleString("en-GB")} m–${Math.round(band.max - 60).toLocaleString("en-GB")} m from its skin`,
         );
         expect(said("escortMinRadii")).toBe("covers friends of 30 m radius or more");
-        expect(said("ramRadii")).toBe("within 120 m of the skin of the size it wants");
+        expect(said("ramRadii")).toBe("measured against a target of ≈ 800 t");
         expect(said("ramArmed")).toBe("with 2 of 4 guns working, or fewer");
         expect(said("accelerate")).toBe(`≈ ${(DEFAULT_DOCTRINE.approach.accelerate * 4).toFixed(2)} m/s² ahead`);
     });
@@ -254,5 +258,127 @@ describe("a band's least and most", () => {
         expect(fieldRange("tangentialMax", fleet).min).toBe(40);
         expect(fieldRange("standoff", fleet)).toEqual({ min: undefined, max: undefined });
         expect(fieldRange("proximityWeight", fleet)).toEqual({ min: undefined, max: undefined });
+    });
+});
+
+describe("the ship panel's choices, checkboxes and units", () => {
+    const ship: DoctrineContext = {
+        mass: 200_000,
+        radius: 30,
+        reach: 2000,
+        accelFore: 4,
+        accelAft: 2,
+        brakeHolding: 2,
+        brakeTurned: 5,
+        guns: 4,
+    };
+    const values = (approach: Partial<Doctrine["approach"]>, targeting: Partial<Doctrine["targeting"]> = {}): DoctrineValues => ({
+        targeting: { ...DEFAULT_DOCTRINE.targeting, ...targeting },
+        approach: { ...DEFAULT_DOCTRINE.approach, ...approach },
+    });
+    const row = (field: string): DoctrineEntry => sectionEntries(SHIP_SECTIONS).find((e) => e.field === field)!;
+    const option = (field: string, v: DoctrineValues): string => row(field).options![chosenOption(row(field), v)]!.label;
+    const choose = (field: string, label: string, v: DoctrineValues): Readonly<Record<string, number>> =>
+        row(field)
+            .options!.find((o) => o.label === label)!
+            .sets(v);
+
+    it("says whether it rams, and never rams by closing nowhere", () => {
+        expect(option("ramArmed", values({ ramRadii: 0 }))).toBe("Never");
+        expect(option("ramArmed", values({ ramRadii: 5, ramArmed: -1 }))).toBe("Never");
+        expect(option("ramArmed", values({ ramRadii: 5, ramArmed: 0 }))).toBe("When disarmed");
+        expect(option("ramArmed", values({ ramRadii: 5, ramArmed: 0.4 }))).toBe("Partly disarmed");
+        expect(option("ramArmed", values({ ramRadii: 5, ramArmed: 1 }))).toBe("Always");
+        expect(choose("ramArmed", "Never", values({ ramRadii: 5 }))).toEqual({ ramRadii: 0 });
+        // From never, a ram needs somewhere to start from; one it has keeps its own.
+        expect(choose("ramArmed", "Always", values({ ramRadii: 0 }))).toEqual({ ramArmed: 1, ramRadii: 5 });
+        expect(choose("ramArmed", "When disarmed", values({ ramRadii: 12 }))).toEqual({ ramArmed: 0 });
+    });
+
+    it("says whether it ever withdraws", () => {
+        expect(option("fleeArmed", values({ fleeArmed: -1 }))).toBe("Never");
+        expect(option("fleeArmed", values({ fleeArmed: 0 }))).toBe("When disarmed");
+        expect(option("fleeArmed", values({ fleeArmed: 0.25 }))).toBe("Partly disarmed");
+        expect(choose("fleeArmed", "Never", values({ fleeArmed: 0.25 }))).toEqual({ fleeArmed: -1 });
+    });
+
+    it("shows evasion as a checkbox and leaves the engine-allocation knobs to evolution", () => {
+        expect(row("evasionHold").toggle?.on).toBe(DEFAULT_DOCTRINE.approach.evasionHold);
+        for (const field of ["offAxisCost", "acrossCost", "usefulArm", "ramCommit", "ramSelectiveFuel"])
+            expect(row(field).evolutionOnly).toBe(true);
+    });
+
+    it("shows shares as percentages, and distances in metres where the ship is known", () => {
+        const refuel = row("refuelBelow").scale!(values({}), null)!;
+        expect(shownNumber(0.4, refuel)).toBe("40");
+        expect(storedNumber(40, refuel)).toBe(0.4);
+        // A gap of 0.5 of both radii beside its own size is 30 m; unknown ship, as stored.
+        const clearance = row("separationRadii").scale!;
+        expect(shownNumber(0.5, clearance(values({}), ship))).toBe("30");
+        expect(clearance(values({}), null)).toBeNull();
+        // Ramming something of its own mass, its own radius: 2 radii off is 60 m.
+        expect(shownNumber(2, row("ramRadii").scale!(values({}, { preferredMass: 1, ramMass: 0 }), ship))).toBe("60");
+        expect(describedValue(row("refuelBelow"), values({}), null, 0.4)).toBe("40%");
+        expect(describedValue(row("ramArmed"), values({ ramRadii: 5, ramArmed: 1 }), null, 1)).toBe("always");
+    });
+
+    it("says how a ship refuels, or that it cannot", () => {
+        const note = SHIP_SECTIONS.find((section) => section.title === "Refuelling, rearming and repair")!.note!;
+        expect(note({ ...ship, fighter: true, lands: true })).toMatch(/lands on a friend's pad/);
+        expect(note({ ...ship, fighter: true, lands: false })).toMatch(/needs landing gear/);
+        expect(note({ ...ship, fighter: false, ports: 1 })).toMatch(/docks at a friend's port/);
+        expect(note({ ...ship, fighter: false, ports: 0, claws: 0 })).toMatch(/takes a docking port/);
+        expect(note(null)).toBeNull();
+    });
+});
+
+describe("the distance a ship holds at", () => {
+    const ship: DoctrineContext = {
+        mass: 200_000,
+        radius: 30,
+        reach: 2000,
+        accelFore: 4,
+        accelAft: 2,
+        brakeHolding: 2,
+        brakeTurned: 5,
+        guns: 4,
+    };
+    // Four times its mass is twice its radius: 60 m.
+    const values = (approach: Partial<Doctrine["approach"]>): DoctrineValues => ({
+        targeting: { ...DEFAULT_DOCTRINE.targeting, preferredMass: 4 },
+        approach: { ...DEFAULT_DOCTRINE.approach, ...approach },
+    });
+    const derived = (approach: Partial<Doctrine["approach"]>, on: DoctrineContext | null = ship) =>
+        sectionEntries(SHIP_SECTIONS).find((e) => e.field === "standoffRadii")!.derived!(values(approach), on);
+    const shown = (field: string, on: DoctrineContext | null): boolean =>
+        sectionEntries(SHIP_SECTIONS)
+            .find((e) => e.field === field)!
+            .shown?.(values({}), on) ?? true;
+
+    it("is the nearer of its standoff and its range cap, from the target's skin", () => {
+        expect(derived({ standoffRadii: 50, standoff: 0.5 })!.value).toBe(1000);
+        expect(derived({ standoffRadii: 5, standoff: 0.5 })!.value).toBe(300);
+    });
+
+    it("sets the standoff, and the cap to the same share of its reach", () => {
+        expect(derived({ standoffRadii: 5, standoff: 0.5 })!.sets(420)).toEqual({ standoffRadii: 7, standoff: 0.21 });
+        expect(derived({ standoffRadii: 5, standoff: 0.5 })!.sets(1500)).toEqual({ standoffRadii: 25, standoff: 0.75 });
+    });
+
+    it("says when it holds beyond its guns' reach", () => {
+        const absolute = sectionEntries(SHIP_SECTIONS).find((e) => e.field === "standoffRadii")!.absolute!;
+        expect(absolute(values({ standoffRadii: 50, standoff: 1.2 }), ship)).toMatch(/beyond its guns' reach of 2,000 m$/);
+    });
+
+    it("is two numbers as stored where the ship is not known, or has no guns", () => {
+        expect(derived({}, null)).toBeNull();
+        expect(derived({}, { ...ship, reach: 0 })).toBeNull();
+        expect(shown("standoff", null)).toBe(true);
+        expect(shown("standoff", ship)).toBe(false);
+    });
+
+    it("leaves how soft a band's edges are to evolution", () => {
+        expect(sectionEntries(SHIP_SECTIONS).find((e) => e.field === "bandFade")!.evolutionOnly).toBe(true);
+        expect(DEFAULT_DOCTRINE.approach.bandFade).toBeGreaterThan(0);
     });
 });

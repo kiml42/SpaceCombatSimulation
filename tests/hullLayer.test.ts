@@ -122,6 +122,19 @@ describe("the Pixi hull layer", () => {
         }
     });
 
+    it("fills each hangar's four door leaves with the hull, lit as it is", () => {
+        const layer = drawn(layerOf());
+        let hangars = 0;
+        for (const ship of ships) {
+            const design = ship.currentStructure;
+            for (let i = 0; i < design.modules.length; i++) {
+                if (ship.drawn?.[i] !== false && design.modules[i]!.spec.kind === "fighterBay" && !isFighterModule(design, i)) hangars++;
+            }
+        }
+        expect(hangars).toBeGreaterThan(0);
+        expect(layer.doors.shown().length).toBe(4 * hangars);
+    });
+
     it("casts each thick module's shadow away from the light onto thin hull, and each fighter's further, onto any", () => {
         const light: Light = { from: Math.PI / 3, colour: "#ffd0a0", ambient: 0.4 };
         const layer = drawn(layerOf(), light);

@@ -41,6 +41,12 @@ export class Lights {
      */
     lightless = new Uint8Array(64);
     /**
+     * Whether each lights only what flies, not a hull: a hangar's work light,
+     * which lights a craft in its doorway, where lighting the hull round it
+     * would light the hangar's roof too (`onlyCraft`).
+     */
+    craftOnly = new Uint8Array(64);
+    /**
      * How high above the deck its layer is, canvas pixels: nothing for what is
      * on a capital ship's hull, a turret's height for its guns and beams, a
      * fighter's for what a flying fighter gives off. The light itself stands a
@@ -71,6 +77,7 @@ export class Lights {
             this.cone[i] = from.cone[k]!;
             this.unseen[i] = from.unseen[k]!;
             this.lightless[i] = from.lightless[k]!;
+            this.craftOnly[i] = from.craftOnly[k]!;
             this.height[i] = from.height[k]!;
             this.standing[i] = from.standing[k]!;
             this.colour[i] = from.colour[k]!;
@@ -114,6 +121,7 @@ export class Lights {
         this.cone[k] = cone ? 1 : 0;
         this.unseen[k] = unseen ? 1 : 0;
         this.lightless[k] = lightless ? 1 : 0;
+        this.craftOnly[k] = 0;
         this.standing[k] = this.standAt;
         this.colour[k] = colour;
     }
@@ -156,6 +164,14 @@ export class Lights {
         const lightless = new Uint8Array(this.lightless.length * 2);
         lightless.set(this.lightless);
         this.lightless = lightless;
+        const craftOnly = new Uint8Array(this.craftOnly.length * 2);
+        craftOnly.set(this.craftOnly);
+        this.craftOnly = craftOnly;
+    }
+
+    /** Make the light last added light only what flies, not a hull (`craftOnly`). */
+    onlyCraft(): void {
+        if (this.count > 0) this.craftOnly[this.count - 1] = 1;
     }
 }
 

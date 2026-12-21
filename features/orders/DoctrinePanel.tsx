@@ -2,7 +2,17 @@ import { styled } from "@linaria/react";
 import { useEffect, useState } from "react";
 import { useSampled } from "~/features/battle/useSampled";
 import { useLibrary } from "~/features/storage/useLibrary";
-import { fieldRange, MOUNT_SECTIONS, SHIP_SECTIONS, type DoctrineEntry } from "~/editor/doctrine";
+import {
+    chosenOption,
+    fieldRange,
+    MOUNT_SECTIONS,
+    SHIP_SECTIONS,
+    shownNumber,
+    shownRange,
+    storedNumber,
+    type DoctrineEntry,
+    type DoctrineValues,
+} from "~/editor/doctrine";
 import { keyOf, mountsOf, shared, slotsOf, told, valuesOf, type BuildSlot } from "~/editor/doctrineParts";
 import type { BattleView } from "~/host/battleView";
 import { choices, type Choice } from "~/host/designChoices";
@@ -12,6 +22,7 @@ import { padHolds, placementOf, slipwayHolds, type DoctrinePart, type ShipView, 
 import type { OrderState } from "./orderState";
 import { Button, ToggleButton } from "~/ui/buttons/Button";
 import { clampedText } from "~/ui/fields/clamp";
+import { FieldLabel } from "~/ui/fields/FieldLabel";
 import { PresetPicker } from "~/features/doctrine/PresetPicker";
 import { presetFields } from "~/editor/doctrinePresets";
 
@@ -59,12 +70,12 @@ const Row = styled.label`
     align-items: center;
     margin-bottom: 0.25rem;
 
-    span {
+    > span {
         flex: 1;
         color: var(--colour-muted);
     }
 
-    &[data-told="true"] span {
+    &[data-told="true"] > span {
         color: var(--colour-warning);
     }
 
@@ -159,7 +170,15 @@ export function DoctrinePanel({ view, state, shown }: DoctrinePanelProps) {
             groups: section.groups
                 .map((group) => ({
                     group,
-                    boxes: group.entries.filter((row) => shared(ships.flatMap((ship) => valuesOf(ship, showing, row))) !== null),
+                    boxes: group.entries.filter(
+                        (row) =>
+                            row.evolutionOnly !== true &&
+                            shared(ships.flatMap((ship) => valuesOf(ship, showing, row))) !== null &&
+                            // A ship's row is shown while it means something to any of them.
+                            (showing !== "ship" ||
+                                row.shown === undefined ||
+                                ships.some((ship) => ship.doctrine !== undefined && row.shown!(ship.doctrine, null))),
+                    ),
                 }))
                 .filter(({ boxes }) => boxes.length > 0),
         }))
@@ -193,7 +212,16 @@ export function DoctrinePanel({ view, state, shown }: DoctrinePanelProps) {
                             {/* A section of one group says it once. */}
                             {group.title !== section.title && <h4>{group.title}</h4>}
                             {boxes.map((row) => (
-                                <DoctrineBox key={row.field} row={row} ships={ships} part={showing} onIssue={issue} />
+                                <DoctrineBox
+                                    key={row.field}
+                                    row={row}
+                                    ships={ships}
+                                    part={showing}
+                                    onIssue={issue}
+                                    onIssueTo={(ship, field, value) =>
+                                        view.issue({ kind: "doctrine", ships: [ship], part: showing, field, value })
+                                    }
+                                />
                             ))}
                         </div>
                     ))}
@@ -266,11 +294,14 @@ function DoctrineBox({
     ships,
     part,
     onIssue,
+    onIssueTo,
 }: {
     readonly row: DoctrineEntry;
     readonly ships: readonly ShipView[];
     readonly part: DoctrinePart;
     readonly onIssue: (field: string, value: number | null) => void;
+    /** Tells one ship, for a choice that sets each ship's fields from what it holds. */
+    readonly onIssueTo: (ship: number, field: string, value: number) => void;
 }) {
     const value = shared(ships.flatMap((ship) => valuesOf(ship, part, row))) ?? undefined;
     const says = ships.some((ship) => told(ship.override, part, row));
@@ -278,29 +309,93 @@ function DoctrineBox({
     const range = fieldRange(row.field, (field) =>
         part === "ship" ? ships.flatMap((ship) => valuesOf(ship, part, { ...row, field })) : [],
     );
+    const doctrines: { ship: number; values: DoctrineValues }[] =
+        part === "ship"
+            ? ships.flatMap((ship) =>
+                  ship.doctrine === undefined || ship.ship === undefined ? [] : [{ ship: ship.ship, values: ship.doctrine }],
+              )
+            : [];
+    // What is shown against no ship in particular: a percentage, but never metres, which differ from ship to ship.
+    const scale = doctrines[0] === undefined ? null : (row.scale?.(doctrines[0].values, null) ?? null);
+    const option = row.options === undefined ? -1 : (shared(doctrines.map(({ values }) => chosenOption(row, values))) ?? undefined);
+    const box = option !== undefined && row.options?.[option]?.box === true;
+    const reset = says && (
+        // Left of the box, so the box stays put as it comes and goes.
+        <Button
+            variant="icon"
+            title="Back to its design"
+            aria-label={`${row.label} back to its design`}
+            onClick={() => onIssue(row.field, null)}
+        >
+            ↺
+        </Button>
+    );
+    const input = (
+        <CommitBox
+            label={row.label}
+            field={row.field}
+            value={value === undefined ? undefined : Number(shownNumber(value, scale))}
+            step={scale?.step ?? row.step}
+            {...shownRange(range, scale)}
+            onCommit={(typed) => onIssue(row.field, typed === "" ? null : storedNumber(Number(typed), scale))}
+        />
+    );
+    if (row.toggle !== undefined) {
+        const on = row.toggle.on;
+        return (
+            <Row title={row.hint} data-told={says}>
+                <FieldLabel>{row.label}</FieldLabel>
+                {reset}
+                <input
+                    type="checkbox"
+                    aria-label={row.label}
+                    data-field={row.field}
+                    checked={value !== undefined && value > 0}
+                    onChange={(event) => onIssue(row.field, event.target.checked ? on : 0)}
+                />
+            </Row>
+        );
+    }
+    if (row.options !== undefined) {
+        const options = row.options;
+        return (
+            <>
+                <Row title={row.hint} data-told={says}>
+                    <FieldLabel>{row.label}</FieldLabel>
+                    {reset}
+                    <select
+                        aria-label={row.label}
+                        data-field={row.field}
+                        value={option ?? ""}
+                        onChange={(event) => {
+                            const choice = options[Number(event.target.value)];
+                            if (choice === undefined) return;
+                            for (const { ship, values } of doctrines)
+                                for (const [field, set] of Object.entries(choice.sets(values))) onIssueTo(ship, field, set);
+                        }}
+                    >
+                        {option === undefined && <option value="">mixed</option>}
+                        {options.map((choice, n) => (
+                            <option key={choice.label} value={n}>
+                                {choice.label}
+                            </option>
+                        ))}
+                    </select>
+                </Row>
+                {box && (
+                    <Row title={row.hint} data-told={says}>
+                        <FieldLabel unit={scale?.unit ?? row.unit}>at or below</FieldLabel>
+                        {input}
+                    </Row>
+                )}
+            </>
+        );
+    }
     return (
         <Row title={row.hint} data-told={says}>
-            <span>{row.label}</span>
-            {/* Left of the box, so the box stays put as it comes and goes. */}
-            {says && (
-                <Button
-                    variant="icon"
-                    title="Back to its design"
-                    aria-label={`${row.label} back to its design`}
-                    onClick={() => onIssue(row.field, null)}
-                >
-                    ↺
-                </Button>
-            )}
-            <CommitBox
-                label={row.label}
-                field={row.field}
-                value={value}
-                step={row.step}
-                min={range.min}
-                max={range.max}
-                onCommit={(typed) => onIssue(row.field, typed === "" ? null : Number(typed))}
-            />
+            <FieldLabel unit={scale?.unit ?? row.unit}>{row.label}</FieldLabel>
+            {reset}
+            {input}
         </Row>
     );
 }

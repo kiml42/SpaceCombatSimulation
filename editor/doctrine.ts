@@ -34,6 +34,8 @@ import {
 export interface DoctrineRow {
     readonly field: string;
     readonly label: string;
+    /** What the number is measured in, on a line under the label; absent where it is a weight with no unit. */
+    readonly unit?: string;
     /** What it does, for the box's tooltip. */
     readonly hint: string;
     /** How much an arrow key moves it, which differs by two orders of magnitude. */
@@ -71,17 +73,25 @@ const TARGETING_ROWS: readonly DoctrineRow[] = [
     {
         field: "preferredMass",
         label: "size wanted",
+        unit: "× its own mass",
         hint: "What size to go after, as a multiple of its own mass: 1 is something my own size",
         step: 0.1,
     },
     {
         field: "ramMass",
         label: "size to ram",
-        hint: "What size to go after once it would ram, its guns gone, as size wanted is: 0 for the same",
+        unit: "× its own mass",
+        hint: "What size of ship it picks to ram, as a multiple of its own mass: a fighter with its guns gone is better thrown at a capital that cannot dodge than at another fighter. 0 picks the size wanted",
         step: 0.5,
     },
     { field: "massWeight", label: "size", hint: "How much going after the right size of thing is worth", step: 10 },
-    { field: "closingWeight", label: "closing", hint: "Prefer what is coming at it, per hundred metres per second", step: 5 },
+    {
+        field: "closingWeight",
+        label: "closing",
+        unit: "per 100 m/s closing",
+        hint: "Prefer what is coming at it, per hundred metres per second",
+        step: 5,
+    },
     { field: "loyaltyWeight", label: "sticks with it", hint: "Prefer what it is already fighting, so it stops swapping targets", step: 5 },
     { field: "armedWeight", label: "still armed", hint: "Prefer what can still shoot back", step: 10 },
     { field: "mobileWeight", label: "still mobile", hint: "Prefer what can still get away", step: 10 },
@@ -120,36 +130,42 @@ const TARGETING_ROWS: readonly DoctrineRow[] = [
     {
         field: "clusterWeight",
         label: "aim: among others",
+        unit: "per 100",
         hint: "How much a part's neighbours count towards aiming at it, per hundred: a miss lands near the part aimed at, so among others worth hitting is the better aim, and beside something it would rather not hit the worse. 0 picks by the part alone",
         step: 10,
     },
     {
         field: "largePartWeight",
         label: "aim: bigger parts",
+        unit: "per 100 of its kind's",
         hint: "Among parts of a kind, how much more the biggest is worth, per hundred of its kind's weight: at 100 twice as much. Below zero prefers the smallest",
         step: 10,
     },
     {
         field: "longRangeWeight",
         label: "aim: longer-ranged guns",
+        unit: "per 100 of its kind's",
         hint: "Among guns, how much more the longest-ranged is worth, per hundred of its kind's weight: at 100 twice as much. Below zero prefers the shortest",
         step: 10,
     },
     {
         field: "pointedWeight",
         label: "aim: guns on it",
+        unit: "per 100 of its kind's",
         hint: "Among guns, how much more one pointed straight at it is worth, per hundred of its kind's weight: at 100 twice as much, and nothing extra for one pointed abeam or away",
         step: 10,
     },
     {
         field: "weakPartWeight",
         label: "aim: weaker parts",
+        unit: "per 100 of its kind's",
         hint: "Among parts of a kind, how much more the one with least left to take before it breaks is worth, per hundred of its kind's weight: at 100 twice as much. Thin walls and damage both count. Below zero prefers the toughest",
         step: 10,
     },
     {
         field: "fireRange",
         label: "fires within",
+        unit: "× its worthwhile range",
         hint: "How far out it fires, as a multiple of how far its shot is worth taking: above 1 spends shells on long odds, below 1 saves them for a sure thing",
         step: 0.1,
     },
@@ -165,24 +181,28 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "standoffRadii",
         label: "standoff",
+        unit: "× the target's radius",
         hint: "How close to get, in multiples of the target's own radius. It holds at the nearer of this and the range cap",
         step: 5,
     },
     {
         field: "standoff",
         label: "range cap",
+        unit: "× its own reach",
         hint: "The furthest it will hold, as a fraction of its own reach. It holds at the nearer of this and the standoff",
         step: 0.05,
     },
     {
         field: "escortRadii",
         label: "escort range",
+        unit: "× the consort's radius",
         hint: "How close to sit to what it is covering, in multiples of that ship’s radius",
         step: 1,
     },
     {
         field: "escortMinRadii",
         label: "smallest covered",
+        unit: "× its own radius",
         hint: "The smallest friend it will cover, in multiples of its own radius: 1 only what is at least its own size, 0 anything. A neutral objective is gone to whatever its size",
         step: 0.1,
     },
@@ -195,18 +215,21 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "guardRange",
         label: "screens within",
+        unit: "× its own reach",
         hint: "How near its charge an enemy must be, as a share of its reach from there, for it to screen its charge first rather than fight first. Screening, it stations on its band where it would fight from; fighting, it keeps its range and closes on its charge only sideways",
         step: 0.1,
     },
     {
         field: "escortInner",
         label: "escort inside",
+        unit: "fraction of the band",
         hint: "The inside of the escort band, as a fraction of the way out from touching to its outside: 0 none, so keeping clear alone holds it off; 1 at the outside edge",
         step: 0.05,
     },
     {
         field: "escort",
         label: "escort cap",
+        unit: "× its own reach",
         hint: "The furthest it will stray from what it is covering, as a fraction of its own reach",
         step: 0.05,
     },
@@ -214,13 +237,21 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "separationRadii",
         label: "clearance",
-        hint: "How close is too close, in multiples of the gap between two hulls’ skins",
+        unit: "× both radii together",
+        hint: "How much room it leaves between its hull and another’s, skin to skin, as a multiple of the two hulls’ radii together: more beside a bigger ship",
         step: 0.5,
     },
-    { field: "avoidHorizon", label: "looks ahead", hint: "How far ahead it looks for something it is about to run into, seconds", step: 1 },
+    {
+        field: "avoidHorizon",
+        label: "looks ahead",
+        unit: "seconds",
+        hint: "How far ahead it looks for something it is about to run into, seconds",
+        step: 1,
+    },
     {
         field: "rockMargin",
         label: "rock margin",
+        unit: "seconds",
         hint: "How much sooner than it must it starts getting out of an asteroid’s way, seconds",
         step: 1,
     },
@@ -230,10 +261,17 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
         hint: "How much it wants to orbit an asteroid hiding what it is fighting, against doing what it was told",
         step: 0.25,
     },
-    { field: "dodgeSpeed", label: "dodges at", hint: "The sideways speed it asks for to get out of the way, metres per second", step: 10 },
+    {
+        field: "dodgeSpeed",
+        label: "dodges at",
+        unit: "m/s",
+        hint: "The sideways speed it asks for to get out of the way, metres per second",
+        step: 10,
+    },
     {
         field: "responseTime",
         label: "responds in",
+        unit: "seconds",
         hint: "How quickly it corrects its velocity, seconds: smaller asks its engines for more, and turns to burn more readily",
         step: 0.25,
     },
@@ -258,38 +296,56 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "usefulArm",
         label: "turns on levers over",
+        unit: "fraction of its longest lever",
         hint: "How far off its centre of mass an engine's thrust must pass before it is asked to turn the ship, as a share of the furthest engine's distance: high saves fuel but turns slower, 0 turns on every engine",
         step: 0.01,
     },
-    { field: "tolerance", label: "slack", hint: "How much closer or further than that is close enough, as a fraction", step: 0.05 },
+    {
+        field: "tolerance",
+        label: "give or take",
+        unit: "± fraction of the range",
+        hint: "How much closer or further than that is close enough, as a share of the range centre to centre: inside that band it stops pushing to get nearer or further",
+        step: 0.05,
+    },
     {
         field: "bandFade",
         label: "soft edges",
+        unit: "fraction of each edge",
         hint: "How gently the pull back into a band grows across each edge, as a fraction of its distance either side: 0 is a hard edge",
         step: 0.05,
     },
-    { field: "approachSpeed", label: "closing speed", hint: "The fastest it will close the difference, metres per second", step: 10 },
+    {
+        field: "approachSpeed",
+        label: "closing speed",
+        unit: "m/s",
+        hint: "The fastest it will close the difference, metres per second",
+        step: 10,
+    },
     {
         field: "accelerate",
         label: "speeds up on",
+        unit: "fraction of its thrust",
         hint: "How much of its thrust towards the band to speed up with: 1 is all of it",
         step: 0.05,
     },
     {
         field: "brake",
         label: "brakes on",
+        unit: "fraction of its thrust",
         hint: "How much of its thrust the other way to plan on stopping with: under 1 keeps a margin",
         step: 0.05,
     },
     {
         field: "ramRadii",
-        label: "rams within",
-        hint: "How close its target's edge has to be before it will ram, in the target's radii. 0 never rams. A fighter that rams drops into the hull layer too",
+        label: "considers ramming within",
+        unit: "× the target's radius",
+        hint: "How near the skin of the ship it is fighting has to be before it will ram it. Further off, it fights as it otherwise would; inside this, when its guns allow, it flies straight at it",
         step: 0.5,
     },
     {
         field: "turnBias",
         label: "turn cost",
+        unit: "fraction of its main guns",
         hint: "What a half turn costs in choosing which way round to fight, as a share of its main guns: at 0.5 a half turn has to bring half its main guns more to bear",
         step: 0.1,
     },
@@ -308,54 +364,63 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "scavengeFuelBelow",
         label: "scavenges below",
+        unit: "fraction of a full tank",
         hint: "The share of a full load of fuel at or below which a ship with a claw breaks off to scavenge from a wreck or a disarmed enemy, going from one to the next until it is full: set high, it goes whenever it has room enough to be worth the trip. Being filled by a friend is refuels below. 0 never does",
         step: 0.05,
     },
     {
         field: "scavengeMetalBelow",
         label: "strips wrecks below",
+        unit: "fraction of full holds",
         hint: "The share of a full load of metal at or below which a ship with a claw and robots breaks off to grip a wreck and take it apart for its metal, going from one to the next until its holds are full. 0 never does",
         step: 0.05,
     },
     {
         field: "fuelPerMetal",
         label: "fuel per metal",
+        unit: "kg of fuel per kg",
         hint: "How much fuel it will burn to fetch a kilogram of metal from a wreck: what the metal is worth against the trip there",
         step: 0.25,
     },
     {
         field: "rearmBelow",
         label: "rearms below",
+        unit: "fraction of full holds",
         hint: "The share of a full load of metal at or below which a fighter breaks off to land on a friend’s pad and rearm, taking on fuel and charge as well. 0 waits until it cannot load another round; below 0 never does",
         step: 0.05,
     },
     {
         field: "repairBelow",
         label: "repairs below",
+        unit: "fraction whole",
         hint: "How whole a fighter is at or below which it breaks off to land on a friend’s pad and be mended: the lower of its weakest core and the share of the mass it set out with still sound. The pad lets it go once it is whole. 0 never goes",
         step: 0.05,
     },
     {
         field: "repairArmed",
         label: "repairs disarmed",
+        unit: "fraction of main guns working",
         hint: "The share of its main guns still working at or below which a fighter breaks off to land on a friend’s pad and be mended, however whole it is otherwise. 0 goes once none works; below 0 never",
         step: 0.1,
     },
     {
         field: "launchFuel",
         label: "leaves with fuel",
+        unit: "fraction of a full tank",
         hint: "The share of a full load of fuel a fighter takes on before it leaves a pad, for danger or a target, or as much as the carrier can spare. An order sends it at once. A ship built on a slipway is let go by the same rule. 1 fills it",
         step: 0.05,
     },
     {
         field: "launchMetal",
         label: "leaves with metal",
+        unit: "fraction of full holds",
         hint: "The same for metal, rounds and all",
         step: 0.05,
     },
     {
         field: "launchCharge",
         label: "leaves with charge",
+        unit: "fraction of full batteries",
         hint: "The same for charge",
         step: 0.05,
     },
@@ -368,60 +433,70 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "clawSpeed",
         label: "closes on wrecks at",
+        unit: "m/s",
         hint: "The fastest it closes on a wreck or asteroid to take hold of it with its claw, metres per second",
         step: 5,
     },
     {
         field: "tripWeight",
         label: "counts each second getting there as",
+        unit: "seconds there per second taking",
         hint: "How many seconds of taking from a source a second spent getting to it is worth, choosing where to scavenge: above 1 it would sooner take a poorer source nearby than a richer one far off. 0 minds only the fuel the trip burns",
         step: 1,
     },
     {
         field: "rockWeight",
         label: "mines rock at",
+        unit: "× wreckage's worth",
         hint: "What a kilogram of an asteroid’s rock is worth against a kilogram of wreckage, choosing where to scavenge: above 1 it would sooner mine, below 1 pick over a wreck. 0 never mines",
         step: 0.25,
     },
     {
         field: "claimSpacing",
         label: "keeps from friends on a source",
+        unit: "× its own width",
         hint: "How many of each one’s widths apart it keeps from friends working the same rock or wreck, which sets how many fit round it: it passes over one friends already fill. 0 minds no friend",
         step: 1,
     },
     {
         field: "refuelBelow",
         label: "refuels below",
+        unit: "fraction of a full tank",
         hint: "The share of a full load of fuel at or below which it goes to a friend to be refuelled: a fighter to a pad it fits on, anything else with a port to a port, a ship with a claw too, which docks only this low and otherwise scavenges. 0 never goes",
         step: 0.05,
     },
     {
         field: "rechargeBelow",
         label: "recharges below",
+        unit: "fraction of full batteries",
         hint: "The share of its batteries at or below which a fighter goes to a friend’s pad to recharge. 0 never goes",
         step: 0.05,
     },
     {
         field: "fuelReserve",
         label: "keeps fuel",
+        unit: "fraction of a full tank",
         hint: "The share of a full load of fuel it keeps for its own engines and weapons: its robots, slipways and pads take it no lower, and it gives none of it to a friend",
         step: 0.05,
     },
     {
         field: "metalReserve",
         label: "keeps metal",
+        unit: "fraction of full holds",
         hint: "The share of a full load of metal it keeps for its own guns: its robots, slipways and pads take it no lower, and it gives none of it to a friend",
         step: 0.05,
     },
     {
         field: "chargeReserve",
         label: "keeps charge",
+        unit: "fraction of full batteries",
         hint: "The share of its batteries it keeps for its own engines and weapons: its robots, slipways and pads take it no lower, and it gives none of it to a friend",
         step: 0.05,
     },
     {
         field: "deliverFuelAbove",
         label: "delivers above",
+        unit: "fraction of a full tank",
         hint: "The share of a full load of fuel above which a ship with a port takes what it holds over this to a friend with room, unasked: once it is full, or once it can find nothing left to scavenge. 0 never delivers",
         step: 0.05,
     },
@@ -434,72 +509,84 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "sortieRange",
         label: "sorties within",
+        unit: "× its own reach",
         hint: "How near the target a fighter has chosen must be, as a multiple of its reach, before it leaves a pad it has nothing more to take on from. With no target it stays aboard. An order sends it at once",
         step: 0.5,
     },
     {
         field: "fleeMargin",
         label: "clear at",
+        unit: "× the enemy's reach",
         hint: "How far out of an armed enemy's reach a fleeing ship counts itself clear, as a multiple of that reach: inside it runs, beyond it eases off",
         step: 0.1,
     },
     {
         field: "aimedWeight",
         label: "runs more from aim",
+        unit: "× an enemy not aiming",
         hint: "How much more an enemy with a gun aimed at it counts in fleeing or hiding than one without. 1 ignores aim",
         step: 0.5,
     },
     {
         field: "fleeArmed",
-        label: "withdraws at",
-        hint: "The share of what it fights or works with still working at or below which it withdraws, hiding or fleeing: its main guns, its claws while out scavenging, its ports while delivering. Below 0 never; with nothing to fight or work with it always does",
+        label: "withdraws",
+        unit: "fraction of main guns working",
+        hint: "When it withdraws, hiding or fleeing: never, once what it fights or works with is all gone, once it has lost some of it, or whenever an armed enemy is about. What it fights or works with is its main guns, its claws while out scavenging, its ports while delivering; with none at all it always withdraws",
         step: 0.05,
     },
     {
         field: "hideRange",
         label: "hides within",
+        unit: "× its own radius",
         hint: "How far off the edge of cover it can be to hide behind it when it withdraws, in its own radii. 0 never hides, and flees instead",
         step: 1,
     },
     {
         field: "hideSize",
         label: "hides behind",
+        unit: "× its own radius",
         hint: "How big cover must be for it to hide behind, as a multiple of its own radius",
         step: 0.25,
     },
     {
         field: "tangentialMin",
         label: "passes at least",
+        unit: "m/s",
         hint: "The least sideways speed it keeps relative to what it is attacking, metres per second. Above 0 it comes in aiming to miss, at least that fast sideways when it reaches its band, and circles if its thrust can hold the turn or makes passes if it cannot. 0 for both comes to rest at its band",
         step: 5,
     },
     {
         field: "tangentialMax",
         label: "passes at most",
+        unit: "m/s",
         hint: "The most sideways speed it keeps relative to what it is attacking, metres per second; 0 for both comes to rest at its band. Above the least, it also evades a gun aimed at it within that room, pushing sideways one way and then another",
         step: 5,
     },
     {
         field: "evasionHold",
-        label: "pushes sideways for",
-        hint: "How long it holds each sideways push while evading before choosing a way again, in flight times of the gun aimed at it; 0 never evades",
+        label: "evades",
+        unit: "flight times of the gun",
+        hint: "Whether it dodges a gun aimed at it, pushing sideways one way and then the other within the room its passing speeds leave",
         step: 0.5,
     },
     {
         field: "ramArmed",
-        label: "rams armed",
-        hint: "The share of its own main guns still working at or below which it will ram: 0 only once it cannot shoot, 1 whenever it is close enough",
+        label: "rams",
+        unit: "fraction of main guns working",
+        hint: "Whether it throws itself at what it is fighting: never, once its main guns are all gone, once it has lost some of them, or whenever it is close enough",
         step: 0.1,
     },
     {
         field: "ramSelectiveFuel",
         label: "ram selective above fuel",
+        unit: "fraction of a full tank",
         hint: "The share of a full tank above which a ram goes for a part its aim weights pick, and below which for the whole ship, whatever it meets: a miss at a part would have to come round again",
         step: 0.05,
     },
     {
         field: "ramCommit",
         label: "drops to the deck",
+        unit: "seconds",
         hint: "A fighter's ram: seconds before it would strike that it takes the hull layer as well, flying past hulls in the weapons layer until then",
         step: 0.25,
     },
@@ -556,6 +643,88 @@ export interface DoctrineEntry extends DoctrineRow {
     readonly shown?: (values: DoctrineValues, ship?: DoctrineContext | null) => boolean;
     /** What it comes to for this ship, or null where there is nothing to say. */
     readonly absolute?: (values: DoctrineValues, ship: DoctrineContext) => string | null;
+    /** How its box shows the stored number, given the ship where known; null or absent shows it as stored. */
+    readonly scale?: (values: DoctrineValues, ship: DoctrineContext | null) => DoctrineScale | null;
+    /** A dropdown of these in place of the box, the first that holds chosen; an option with `box` keeps the box beside it. */
+    readonly options?: readonly DoctrineOption[];
+    /** A checkbox in place of the box: ticked above zero, `on` when ticked and zero when not. */
+    readonly toggle?: { readonly on: number };
+    /** Too technical to be worth a player's time: left to evolution, and not shown. */
+    readonly evolutionOnly?: boolean;
+    /** One number worked out from several fields, shown in place of the row's own where the ship is known. */
+    readonly derived?: (values: DoctrineValues, ship: DoctrineContext | null) => DoctrineDerived | null;
+}
+
+/** A number a box shows that is worked out from several fields, and what typing one sets. */
+export interface DoctrineDerived {
+    readonly label: string;
+    readonly unit: string;
+    readonly suffix: string;
+    readonly digits: number;
+    readonly step: number;
+    /** What it comes to, in what the box shows. */
+    readonly value: number;
+    /** The approach fields it is worked out from, which clearing the box sets back to their defaults. */
+    readonly fields: readonly string[];
+    /** The approach fields typing `shown` sets. */
+    readonly sets: (shown: number) => Readonly<Record<string, number>>;
+}
+
+/** A stored number as a box shows it: times `factor`, to `digits` places, in `unit`. */
+export interface DoctrineScale {
+    readonly factor: number;
+    /** What the shown number is measured in, for the line under the label. */
+    readonly unit: string;
+    /** What follows the number where it is written in a sentence: "%" or " m". */
+    readonly suffix: string;
+    readonly digits: number;
+    /** How much an arrow key moves the shown number. */
+    readonly step: number;
+}
+
+/** One choice of a dropdown, and the approach fields choosing it sets. */
+export interface DoctrineOption {
+    readonly label: string;
+    readonly holds: (values: DoctrineValues) => boolean;
+    readonly sets: (values: DoctrineValues) => Readonly<Record<string, number>>;
+    /** Whether the row's own box is shown beside it while it is chosen. */
+    readonly box?: boolean;
+}
+
+/** A stored number as its box shows it. */
+export function shownNumber(value: number, scale: DoctrineScale | null): string {
+    return scale === null ? String(value) : String(Number((value * scale.factor).toFixed(scale.digits)));
+}
+
+/** A number typed into a box, as it is stored. */
+export function storedNumber(typed: number, scale: DoctrineScale | null): number {
+    return scale === null ? typed : typed / scale.factor;
+}
+
+/** A box's range, in what the box shows. */
+export function shownRange(
+    range: { min: number | undefined; max: number | undefined },
+    scale: DoctrineScale | null,
+): { min: number | undefined; max: number | undefined } {
+    const by = (value: number | undefined): number | undefined => (value === undefined || scale === null ? value : value * scale.factor);
+    return { min: by(range.min), max: by(range.max) };
+}
+
+/** The option of a row's dropdown its values choose, or -1 where none does. */
+export function chosenOption(row: DoctrineEntry, values: DoctrineValues): number {
+    return row.options?.findIndex((option) => option.holds(values)) ?? -1;
+}
+
+/** A row's value as the summary of a shut section says it. */
+export function describedValue(row: DoctrineEntry, values: DoctrineValues, ship: DoctrineContext | null, value: number): string {
+    if (row.toggle !== undefined) return value > 0 ? "on" : "off";
+    const derived = row.derived?.(values, ship) ?? null;
+    if (derived !== null) return `${Number(derived.value.toFixed(derived.digits))}${derived.suffix}`;
+    const option = row.options?.[chosenOption(row, values)];
+    if (option !== undefined && option.box !== true) return option.label.toLowerCase();
+    const scale = row.scale?.(values, ship) ?? null;
+    const number = `${shownNumber(value, scale)}${scale?.suffix ?? ""}`;
+    return option === undefined ? number : `${option.label.toLowerCase()}, at or below ${number}`;
 }
 
 /** Boxes that go together, under a heading of their own. */
@@ -567,6 +736,8 @@ export interface DoctrineGroup {
 /** One thing a ship or a gun decides, and the boxes that decide it. */
 export interface DoctrineSection {
     readonly title: string;
+    /** A line under the title saying how this ship goes about it, or that it cannot; null for nothing to say. */
+    readonly note?: (ship: DoctrineContext | null) => string | null;
     readonly groups: readonly DoctrineGroup[];
 }
 
@@ -592,7 +763,24 @@ function enemyRadius(values: DoctrineValues, ship: DoctrineContext): number {
     return ship.radius * Math.sqrt(preferred > 0 ? preferred : 1);
 }
 
-function entry(half: DoctrineEntry["half"], field: string, extra: Pick<DoctrineEntry, "shown" | "absolute"> = {}): DoctrineEntry {
+/** A fraction shown as a percentage, of `of`. */
+const percent = (of: string) => (): DoctrineScale => ({ factor: 100, unit: `% of ${of}`, suffix: "%", digits: 1, step: 5 });
+
+/** Metres, as `per` of the ship's own metres each stored unit is; null, and shown as stored, where the ship is not known. */
+const inMetres =
+    (unit: string, per: (values: DoctrineValues, ship: DoctrineContext) => number) =>
+    (values: DoctrineValues, ship: DoctrineContext | null): DoctrineScale | null => {
+        const factor = ship === null ? 0 : per(values, ship);
+        return factor > 0 ? { factor, unit, suffix: " m", digits: 0, step: 10 } : null;
+    };
+
+function entry(
+    half: DoctrineEntry["half"],
+    field: string,
+    extra: Partial<
+        Pick<DoctrineEntry, "shown" | "absolute" | "scale" | "options" | "toggle" | "evolutionOnly" | "derived" | "label" | "hint">
+    > = {},
+): DoctrineEntry {
     const row = ROW_OF.get(field);
     if (row === undefined) throw new Error(`no editor row for doctrine field ${field}`);
     return { ...row, half, ...extra };
@@ -606,9 +794,42 @@ const sizeWanted = (half: DoctrineEntry["half"]): DoctrineEntry =>
             `≈ ${((ship.mass * v.targeting.preferredMass) / 1000).toLocaleString("en-GB", { maximumFractionDigits: 1 })} t`,
     });
 
-/** Whether the range cap, rather than the standoff, sets how far off it holds from the size it wants. */
-function capBinds(values: DoctrineValues, ship: DoctrineContext): boolean {
-    return ship.reach > 0 && values.approach.standoff * ship.reach < values.approach.standoffRadii * enemyRadius(values, ship);
+/** Whether it ever rams. */
+function rams(values: DoctrineValues): boolean {
+    return values.approach.ramRadii > 0 && values.approach.ramArmed >= 0;
+}
+
+/** What a target radius a stored rams-within is measured in: the size it rams. */
+function ramRadius(values: DoctrineValues, ship: DoctrineContext): number {
+    const mass = values.targeting.ramMass > 0 ? values.targeting.ramMass : values.targeting.preferredMass;
+    return ship.radius * Math.sqrt(mass > 0 ? mass : 1);
+}
+
+/** Where a ram starts that has never been set: this many of its target's radii off its skin. */
+const RAM_RADII_START = 5;
+
+/** Ramming at `armed`, from a distance it already has or one to start with. */
+function ramming(values: DoctrineValues, armed: number): Record<string, number> {
+    return values.approach.ramRadii > 0 ? { ramArmed: armed } : { ramArmed: armed, ramRadii: RAM_RADII_START };
+}
+
+/** Whether it ever withdraws: it is told to, or has nothing to fight or work with. */
+function flees(values: DoctrineValues, ship?: DoctrineContext | null): boolean {
+    return values.approach.fleeArmed >= 0 || (ship != null && ship.guns === 0 && ship.claws === 0 && ship.ports === 0);
+}
+
+/** Whether it ever goes scavenging. */
+const scavenges = (values: DoctrineValues, ship?: DoctrineContext | null): boolean =>
+    (values.approach.scavengeFuelBelow > 0 || values.approach.scavengeMetalBelow > 0) && has(ship, clawed);
+
+const gives = (ship: DoctrineContext): boolean => ship.gives !== false;
+
+const tonnes = (kilograms: number): string => `${(kilograms / 1000).toLocaleString("en-GB", { maximumFractionDigits: 1 })} t`;
+
+/** Where it holds from the skin of the size it wants: the nearer of its standoff and its range cap. */
+function heldAt(values: DoctrineValues, ship: DoctrineContext): number {
+    const band = holdBand({ ...values.approach, tolerance: 0 }, ship.reach, enemyRadius(values, ship));
+    return band.min - enemyRadius(values, ship);
 }
 
 const preferences = (half: DoctrineEntry["half"], fields: readonly string[]): DoctrineEntry[] => fields.map((field) => entry(half, field));
@@ -638,29 +859,43 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                 title: "How close it holds",
                 entries: [
                     entry("approach", "standoffRadii", {
+                        derived: (v, ship) => {
+                            if (ship === null || !(ship.reach > 0)) return null;
+                            const radius = enemyRadius(v, ship);
+                            return {
+                                label: "holds at",
+                                unit: "m from its target's skin",
+                                suffix: " m",
+                                digits: 0,
+                                step: 10,
+                                value: heldAt(v, ship),
+                                fields: ["standoffRadii", "standoff"],
+                                // The cap goes with it, as the same share of its reach: from a bigger target it holds that share of
+                                // its reach against that one, and so never further than it can shoot.
+                                sets: (shown) => ({ standoffRadii: shown / radius, standoff: shown / ship.reach }),
+                            };
+                        },
                         absolute: (v, ship) => {
-                            const off = `${metres(v.approach.standoffRadii * enemyRadius(v, ship))} off the skin of the size it wants`;
-                            return capBinds(v, ship)
-                                ? `${off}: past its range cap, which sets the range instead`
-                                : `${off}: sets its range`;
+                            if (!(ship.reach > 0)) return null;
+                            const against = `against a target of ≈ ${tonnes(ship.mass * (v.targeting.preferredMass > 0 ? v.targeting.preferredMass : 1))}`;
+                            const beyond = heldAt(v, ship) > ship.reach ? `; beyond its guns' reach of ${metres(ship.reach)}` : "";
+                            const share = Math.round(v.approach.standoff * 100);
+                            return `${against}: nearer a smaller one, and at most ${share}% of its reach against a bigger one${beyond}`;
                         },
                     }),
                     entry("approach", "standoff", {
-                        absolute: (v, ship) => {
-                            if (!(ship.reach > 0)) return null;
-                            const cap = `no further than ${metres(v.approach.standoff * ship.reach)}`;
-                            return capBinds(v, ship)
-                                ? `${cap}: sets its range against the size it wants`
-                                : `${cap}: the standoff is nearer`;
-                        },
+                        // Where the ship is known, the distance it holds at says this for it.
+                        shown: (_v, ship) => ship == null,
                     }),
                     entry("approach", "tolerance", {
+                        scale: () => ({ factor: 100, unit: "± % of the range", suffix: "%", digits: 1, step: 5 }),
                         absolute: (v, ship) => {
-                            const band = holdBand(v.approach, ship.reach, enemyRadius(v, ship));
-                            return `holds ${metres(band.min)}–${metres(band.max)}, centre to centre`;
+                            const radius = enemyRadius(v, ship);
+                            const band = holdBand(v.approach, ship.reach, radius);
+                            return `holds ${metres(Math.max(0, band.min - radius))}–${metres(band.max - radius)} from its skin`;
                         },
                     }),
-                    entry("approach", "bandFade"),
+                    entry("approach", "bandFade", { evolutionOnly: true }),
                 ],
             },
             {
@@ -676,7 +911,10 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                         },
                     }),
                     entry("approach", "tangentialMax"),
-                    entry("approach", "evasionHold", { shown: (v) => v.approach.tangentialMax > v.approach.tangentialMin }),
+                    entry("approach", "evasionHold", {
+                        shown: (v) => v.approach.tangentialMax > v.approach.tangentialMin,
+                        toggle: { on: shipDefault("approach", "evasionHold") },
+                    }),
                 ],
             },
             {
@@ -692,9 +930,9 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                 entries: [
                     entry("approach", "responseTime"),
                     entry("approach", "spinResist"),
-                    entry("approach", "offAxisCost"),
-                    entry("approach", "acrossCost"),
-                    entry("approach", "usefulArm"),
+                    entry("approach", "offAxisCost", { evolutionOnly: true }),
+                    entry("approach", "acrossCost", { evolutionOnly: true }),
+                    entry("approach", "usefulArm", { evolutionOnly: true }),
                     entry("approach", "approachSpeed"),
                     entry("approach", "accelerate", {
                         absolute: (v, ship) => `≈ ${(v.approach.accelerate * ship.accelFore).toFixed(2)} m/s² ahead`,
@@ -757,36 +995,39 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
             {
                 title: "Ramming",
                 entries: [
-                    entry("approach", "ramRadii", {
-                        absolute: (v, ship) =>
-                            v.approach.ramRadii > 0
-                                ? `within ${metres(v.approach.ramRadii * enemyRadius(v, ship))} of the skin of the size it wants`
-                                : "never rams",
-                    }),
                     entry("approach", "ramArmed", {
-                        shown: (v, ship) => v.approach.ramRadii > 0 && has(ship, armed),
+                        scale: percent("main guns working"),
                         absolute: (v, ship) => {
-                            if (ship.guns === 0) return "it has no guns";
+                            if (!rams(v) || !(v.approach.ramArmed > 0 && v.approach.ramArmed < 1) || ship.guns === 0) return null;
                             const working = Math.floor(v.approach.ramArmed * ship.guns + 1e-9);
                             const guns = ship.guns === 1 ? "1 gun" : `${ship.guns} guns`;
                             return working === 0 ? `only once none of its ${guns} works` : `with ${working} of ${guns} working, or fewer`;
                         },
+                        options: [
+                            { label: "Never", holds: (v) => !rams(v), sets: () => ({ ramRadii: 0 }) },
+                            { label: "When disarmed", holds: (v) => v.approach.ramArmed === 0, sets: (v) => ramming(v, 0) },
+                            {
+                                label: "Partly disarmed",
+                                holds: (v) => v.approach.ramArmed < 1,
+                                sets: (v) => ramming(v, 0.5),
+                                box: true,
+                            },
+                            { label: "Always", holds: () => true, sets: (v) => ramming(v, 1) },
+                        ],
                     }),
-                    entry("approach", "ramCommit", { shown: (v) => v.approach.ramRadii > 0 }),
-                    entry("approach", "ramSelectiveFuel", {
-                        shown: (v) => v.approach.ramRadii > 0,
-                        absolute: (v) =>
-                            v.approach.ramSelectiveFuel > 0
-                                ? `goes for a part above ${Math.round(v.approach.ramSelectiveFuel * 100)}% full, the whole ship below`
-                                : "always goes for a part",
+                    entry("approach", "ramRadii", {
+                        shown: rams,
+                        scale: inMetres("m from its target's skin", (v, ship) => ramRadius(v, ship)),
+                        absolute: (v, ship) =>
+                            `measured against a target of ≈ ${tonnes(ship.mass * (v.targeting.ramMass > 0 ? v.targeting.ramMass : v.targeting.preferredMass))}`,
                     }),
                     entry("targeting", "ramMass", {
-                        shown: (v) => v.approach.ramRadii > 0,
+                        shown: rams,
                         absolute: (v, ship) =>
-                            v.targeting.ramMass > 0
-                                ? `≈ ${((ship.mass * v.targeting.ramMass) / 1000).toLocaleString("en-GB", { maximumFractionDigits: 1 })} t`
-                                : "the size it always wants",
+                            v.targeting.ramMass > 0 ? `≈ ${tonnes(ship.mass * v.targeting.ramMass)}` : "the size it always wants",
                     }),
+                    entry("approach", "ramCommit", { evolutionOnly: true }),
+                    entry("approach", "ramSelectiveFuel", { evolutionOnly: true }),
                 ],
             },
         ],
@@ -797,26 +1038,42 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
             {
                 title: "Running away",
                 entries: [
-                    entry("approach", "fleeMargin", { absolute: (v) => `clear at ${v.approach.fleeMargin} times an enemy's reach` }),
-                    entry("approach", "aimedWeight"),
                     entry("approach", "fleeArmed", {
+                        scale: percent("main guns working"),
+                        options: [
+                            { label: "Never", holds: (v) => v.approach.fleeArmed < 0, sets: () => ({ fleeArmed: -1 }) },
+                            { label: "When disarmed", holds: (v) => v.approach.fleeArmed === 0, sets: () => ({ fleeArmed: 0 }) },
+                            {
+                                label: "Partly disarmed",
+                                holds: (v) => v.approach.fleeArmed < 1,
+                                sets: () => ({ fleeArmed: 0.5 }),
+                                box: true,
+                            },
+                            { label: "Always", holds: () => true, sets: () => ({ fleeArmed: 1 }) },
+                        ],
                         absolute: (v, ship) => {
-                            if (v.approach.fleeArmed < 0)
-                                return ship.guns === 0 ? "only with nothing to fight or work with" : "never, while it has guns";
+                            if (!flees(v, ship)) return null;
                             if (ship.guns === 0) return "it has no guns";
+                            if (!(v.approach.fleeArmed > 0 && v.approach.fleeArmed < 1)) return null;
                             const working = Math.floor(v.approach.fleeArmed * ship.guns + 1e-9);
                             const guns = ship.guns === 1 ? "1 gun" : `${ship.guns} guns`;
                             return working === 0 ? `once none of its ${guns} works` : `with ${working} of ${guns} working, or fewer`;
                         },
                     }),
+                    entry("approach", "fleeMargin", {
+                        shown: flees,
+                        absolute: (v) => `clear at ${v.approach.fleeMargin} times an enemy's reach`,
+                    }),
+                    entry("approach", "aimedWeight", { shown: flees }),
                     entry("approach", "hideRange", {
+                        shown: flees,
                         absolute: (v, ship) =>
                             v.approach.hideRange > 0
                                 ? `cover with its edge within ${metres(v.approach.hideRange * ship.radius)}`
                                 : "never hides",
                     }),
                     entry("approach", "hideSize", {
-                        shown: (v) => v.approach.hideRange > 0,
+                        shown: (v, ship) => flees(v, ship) && v.approach.hideRange > 0,
                         absolute: (v, ship) => `a radius of at least ${metres(v.approach.hideSize * ship.radius)}`,
                     }),
                 ],
@@ -825,94 +1082,58 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
     },
     {
         title: "Refuelling, rearming and repair",
+        note: (ship) => {
+            if (ship === null) return null;
+            const friend =
+                ship.fighter === true
+                    ? lands(ship)
+                        ? "It lands on a friend's pad to refuel, recharge, rearm and be mended."
+                        : "It can't refuel, rearm or be mended: a fighter needs landing gear on its core to land on a friend's pad."
+                    : ship.ports !== 0
+                      ? "It docks at a friend's port to refuel."
+                      : "It can't be refuelled by a friend: that takes a docking port.";
+            return clawed(ship) ? `${friend} With its claw it scavenges from wrecks and rocks.` : friend;
+        },
         groups: [
             {
-                title: "Refuelling, rearming and repair",
+                title: "When it goes",
                 entries: [
-                    entry("approach", "scavengeFuelBelow", {
-                        shown: (_v, ship) => has(ship, clawed),
-                        absolute: (v) =>
-                            v.approach.scavengeFuelBelow > 0
-                                ? `below ${Math.round(v.approach.scavengeFuelBelow * 100)}% full, with a claw`
-                                : "never",
-                    }),
-                    entry("approach", "scavengeMetalBelow", {
-                        shown: (_v, ship) => has(ship, mines),
-                        absolute: (v) =>
-                            v.approach.scavengeMetalBelow > 0
-                                ? `below ${Math.round(v.approach.scavengeMetalBelow * 100)}% full, with a claw and robots`
-                                : "never",
-                    }),
-                    entry("approach", "fuelPerMetal", {
-                        shown: (v, ship) => v.approach.scavengeMetalBelow > 0 && has(ship, mines),
-                        absolute: (v) => `${v.approach.fuelPerMetal} kg of fuel for a kilogram of metal`,
-                    }),
-                    entry("approach", "rearmBelow", {
-                        shown: (_v, ship) => has(ship, lands),
-                        absolute: (v) =>
-                            v.approach.rearmBelow < 0
-                                ? "never"
-                                : v.approach.rearmBelow > 0
-                                  ? `below ${Math.round(v.approach.rearmBelow * 100)}% full, on a pad`
-                                  : "once it cannot load a round, on a pad",
-                    }),
-                    entry("approach", "repairBelow", {
-                        shown: (_v, ship) => has(ship, lands),
-                        absolute: (v) =>
-                            v.approach.repairBelow > 0 ? `below ${Math.round(v.approach.repairBelow * 100)}% whole, on a pad` : "never",
-                    }),
-                    entry("approach", "repairArmed", {
-                        shown: (_v, ship) => has(ship, (s) => lands(s) && armed(s)),
-                        absolute: (v) =>
-                            v.approach.repairArmed < 0
-                                ? "never"
-                                : v.approach.repairArmed > 0
-                                  ? `with ${Math.round(v.approach.repairArmed * 100)}% of its main guns working or fewer, on a pad`
-                                  : "once none of its main guns works, on a pad",
-                    }),
-                    ...(["launchFuel", "launchMetal", "launchCharge"] as const).map((field) =>
-                        entry("approach", field, {
-                            absolute: (v) => (v.approach[field] >= 1 ? "full" : `${Math.round(v.approach[field] * 100)}% full`),
-                        }),
-                    ),
-                    entry("approach", "scavengeDanger", {
-                        shown: (v, ship) => (v.approach.scavengeFuelBelow > 0 || v.approach.scavengeMetalBelow > 0) && has(ship, clawed),
-                    }),
-                    entry("approach", "rockWeight", {
-                        shown: (v, ship) => (v.approach.scavengeFuelBelow > 0 || v.approach.scavengeMetalBelow > 0) && has(ship, clawed),
-                    }),
-                    entry("approach", "claimSpacing", {
-                        shown: (v, ship) => (v.approach.scavengeFuelBelow > 0 || v.approach.scavengeMetalBelow > 0) && has(ship, clawed),
-                    }),
-                    entry("approach", "clawSpeed", {
-                        shown: (v, ship) => (v.approach.scavengeFuelBelow > 0 || v.approach.scavengeMetalBelow > 0) && has(ship, clawed),
-                    }),
-                    entry("approach", "tripWeight", {
-                        shown: (v, ship) => (v.approach.scavengeFuelBelow > 0 || v.approach.scavengeMetalBelow > 0) && has(ship, clawed),
-                    }),
                     entry("approach", "refuelBelow", {
                         shown: (_v, ship) => has(ship, docks),
-                        absolute: (v) =>
-                            v.approach.refuelBelow > 0
-                                ? `below ${Math.round(v.approach.refuelBelow * 100)}% full, at a friend’s pad or port`
-                                : "never",
+                        scale: percent("a full tank"),
+                        absolute: (v) => (v.approach.refuelBelow > 0 ? null : "never"),
                     }),
                     entry("approach", "rechargeBelow", {
                         shown: (_v, ship) => has(ship, lands),
-                        absolute: (v) =>
-                            v.approach.rechargeBelow > 0
-                                ? `below ${Math.round(v.approach.rechargeBelow * 100)}% charged, on a pad`
-                                : "never",
+                        scale: percent("full batteries"),
+                        absolute: (v) => (v.approach.rechargeBelow > 0 ? null : "never"),
                     }),
-                    entry("approach", "fuelReserve", { shown: (_v, ship) => has(ship, (s) => s.gives !== false) }),
-                    entry("approach", "metalReserve", { shown: (_v, ship) => has(ship, (s) => s.gives !== false) }),
-                    entry("approach", "chargeReserve", { shown: (_v, ship) => has(ship, (s) => s.gives !== false) }),
-                    entry("approach", "deliverFuelAbove", {
-                        shown: (_v, ship) => has(ship, (s) => s.ports !== 0),
+                    entry("approach", "rearmBelow", {
+                        shown: (_v, ship) => has(ship, lands),
+                        scale: percent("full holds"),
                         absolute: (v) =>
-                            v.approach.deliverFuelAbove > 0
-                                ? `what it holds over ${Math.round(v.approach.deliverFuelAbove * 100)}%, to a friend’s port`
-                                : "never",
+                            v.approach.rearmBelow < 0 ? "never" : v.approach.rearmBelow > 0 ? null : "once it cannot load a round",
+                    }),
+                    entry("approach", "repairBelow", {
+                        shown: (_v, ship) => has(ship, lands),
+                        scale: percent("whole"),
+                        absolute: (v) => (v.approach.repairBelow > 0 ? null : "never"),
+                    }),
+                    entry("approach", "repairArmed", {
+                        shown: (_v, ship) => has(ship, (s) => lands(s) && armed(s)),
+                        scale: percent("main guns working"),
+                        absolute: (v) =>
+                            v.approach.repairArmed < 0 ? "never" : v.approach.repairArmed > 0 ? null : "once none of its main guns works",
+                    }),
+                    entry("approach", "scavengeFuelBelow", {
+                        shown: (_v, ship) => has(ship, clawed),
+                        scale: percent("a full tank"),
+                        absolute: (v) => (v.approach.scavengeFuelBelow > 0 ? null : "never"),
+                    }),
+                    entry("approach", "scavengeMetalBelow", {
+                        shown: (_v, ship) => has(ship, mines),
+                        scale: percent("full holds"),
+                        absolute: (v) => (v.approach.scavengeMetalBelow > 0 ? null : "never"),
                     }),
                     entry("approach", "dockDanger", {
                         shown: (v, ship) =>
@@ -923,10 +1144,43 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                                 v.approach.repairBelow > 0 ||
                                 v.approach.repairArmed >= 0),
                     }),
+                ],
+            },
+            {
+                title: "Leaving",
+                entries: [
+                    entry("approach", "launchFuel", { scale: percent("a full tank") }),
+                    entry("approach", "launchMetal", { scale: percent("full holds") }),
+                    entry("approach", "launchCharge", { scale: percent("full batteries") }),
                     entry("approach", "sortieRange", {
                         shown: (_v, ship) => has(ship, (s) => s.fighter !== false),
                         absolute: (v, ship) =>
                             ship.reach > 0 ? `leaves a pad for a target within ${metres(v.approach.sortieRange * ship.reach)}` : null,
+                    }),
+                ],
+            },
+            {
+                title: "Scavenging",
+                entries: [
+                    entry("approach", "fuelPerMetal", {
+                        shown: (v, ship) => v.approach.scavengeMetalBelow > 0 && has(ship, mines),
+                        absolute: (v) => `${v.approach.fuelPerMetal} kg of fuel for a kilogram of metal`,
+                    }),
+                    ...(["scavengeDanger", "rockWeight", "claimSpacing", "clawSpeed", "tripWeight"] as const).map((field) =>
+                        entry("approach", field, { shown: scavenges }),
+                    ),
+                ],
+            },
+            {
+                title: "What it keeps and gives",
+                entries: [
+                    entry("approach", "fuelReserve", { shown: (_v, ship) => has(ship, gives), scale: percent("a full tank") }),
+                    entry("approach", "metalReserve", { shown: (_v, ship) => has(ship, gives), scale: percent("full holds") }),
+                    entry("approach", "chargeReserve", { shown: (_v, ship) => has(ship, gives), scale: percent("full batteries") }),
+                    entry("approach", "deliverFuelAbove", {
+                        shown: (_v, ship) => has(ship, (s) => s.ports !== 0),
+                        scale: percent("a full tank"),
+                        absolute: (v) => (v.approach.deliverFuelAbove > 0 ? "what it holds over that, to a friend's port" : "never"),
                     }),
                 ],
             },
@@ -941,8 +1195,7 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                     entry("approach", "separation"),
                     entry("approach", "separationRadii", {
                         shown: (v) => v.approach.separation > 0,
-                        absolute: (v, ship) =>
-                            `${metres(2 * ship.radius * v.approach.separationRadii)} between centres, beside its own size`,
+                        scale: inMetres("m between hulls, beside its own size", (_v, ship) => 2 * ship.radius),
                     }),
                     entry("approach", "avoidHorizon", { shown: (v) => v.approach.separation > 0 }),
                     entry("approach", "rockMargin", { shown: (v) => v.approach.separation > 0 }),
