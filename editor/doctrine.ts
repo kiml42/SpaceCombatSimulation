@@ -344,21 +344,21 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     },
     {
         field: "turnBias",
-        label: "turn cost",
-        unit: "fraction of its main guns",
-        hint: "What a half turn costs in choosing which way round to fight, as a share of its main guns: at 0.5 a half turn has to bring half its main guns more to bear",
+        label: "turns round for at least",
+        unit: "fraction more of its main guns, a half turn",
+        hint: "Which way round it fights: it turns a half turn only to bring this share of its main guns more to bear, and less of a turn for less. 0 turns for any gain",
         step: 0.1,
     },
     {
         field: "burnWeight",
-        label: "turns to burn",
-        hint: "How much it would rather turn its main engines along the way it wants to go than keep its guns on target, for each share of the change it wants the turn would make sooner, turn included. Never turns when its guns-on thrust is enough, or to dodge what it cannot turn in time for. 0 never turns from its guns",
+        label: "turns its guns away to burn",
+        hint: "Whether it turns its main engines along the way it wants to go, taking its guns off its target, when that gets it there sooner. Never turns when its guns-on thrust is enough, or to dodge what it cannot turn in time for",
         step: 0.5,
     },
     {
         field: "rangeHold",
-        label: "holds guns on",
-        hint: "How much it would rather keep its guns on target: all of it inside the band it holds, falling away the further out it is",
+        label: "when turning gains",
+        hint: "How much sooner turning has to make the change it wants, turn included, for it to take its guns off a target in range: more readily the further out of range it is",
         step: 0.5,
     },
     {
@@ -920,9 +920,35 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
             {
                 title: "Which way round",
                 entries: [
-                    entry("approach", "turnBias", { shown: (_v, ship) => has(ship, armed) }),
-                    entry("approach", "burnWeight"),
-                    entry("approach", "rangeHold", { shown: (v, ship) => v.approach.burnWeight > 0 && has(ship, armed) }),
+                    entry("approach", "turnBias", {
+                        shown: (_v, ship) => has(ship, armed),
+                        scale: () => ({ factor: 100, unit: "% more of its main guns, a half turn", suffix: "%", digits: 0, step: 10 }),
+                    }),
+                    entry("approach", "burnWeight", {
+                        options: [
+                            { label: "Never", holds: (v) => !(v.approach.burnWeight > 0), sets: () => ({ burnWeight: 0 }) },
+                            {
+                                label: "When it pays",
+                                holds: () => true,
+                                sets: () => ({ burnWeight: shipDefault("approach", "burnWeight") }),
+                            },
+                        ],
+                    }),
+                    entry("approach", "rangeHold", {
+                        shown: (v, ship) => v.approach.burnWeight > 0 && has(ship, armed),
+                        // Only the two together matter: it turns where burnWeight × gain beats rangeHold, so this is the gain.
+                        scale: (v) =>
+                            v.approach.burnWeight > 0
+                                ? {
+                                      factor: 100 / v.approach.burnWeight,
+                                      unit: "% of the change it wants, made sooner",
+                                      suffix: "%",
+                                      digits: 0,
+                                      step: 10,
+                                  }
+                                : null,
+                        absolute: () => "while its target is in range; more readily the further out it is",
+                    }),
                 ],
             },
             {

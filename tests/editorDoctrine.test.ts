@@ -382,3 +382,30 @@ describe("the distance a ship holds at", () => {
         expect(DEFAULT_DOCTRINE.approach.bandFade).toBeGreaterThan(0);
     });
 });
+
+describe("which way round a ship fights", () => {
+    const values = (approach: Partial<Doctrine["approach"]>): DoctrineValues => ({
+        targeting: DEFAULT_DOCTRINE.targeting,
+        approach: { ...DEFAULT_DOCTRINE.approach, ...approach },
+    });
+    const row = (field: string): DoctrineEntry => sectionEntries(SHIP_SECTIONS).find((e) => e.field === field)!;
+
+    it("says what a half turn costs as a percentage of its main guns", () => {
+        const scale = row("turnBias").scale!(values({}), null);
+        expect(shownNumber(0.5, scale)).toBe("50");
+    });
+
+    it("turns to burn never, or when it pays", () => {
+        const burn = row("burnWeight");
+        expect(burn.options![chosenOption(burn, values({ burnWeight: 0 }))]!.label).toBe("Never");
+        expect(burn.options![chosenOption(burn, values({ burnWeight: 2 }))]!.label).toBe("When it pays");
+        expect(burn.options![1]!.sets(values({ burnWeight: 0 }))).toEqual({ burnWeight: DEFAULT_DOCTRINE.approach.burnWeight });
+        expect(row("rangeHold").shown!(values({ burnWeight: 0 }), null)).toBe(false);
+    });
+
+    it("says how much sooner turning must make the change, from the two weights together", () => {
+        const scale = row("rangeHold").scale!(values({ burnWeight: 2 }), null);
+        expect(shownNumber(1, scale)).toBe("50");
+        expect(storedNumber(25, scale)).toBe(0.5);
+    });
+});
