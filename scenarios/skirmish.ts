@@ -127,6 +127,16 @@ export interface Players {
      * first round is fought, so they build blind rather than copy it.
      */
     readonly blind?: boolean;
+    /**
+     * How many rounds are fought in each place before its winner picks the
+     * next, 1 when unsaid. Odd, so the pick passes between the players: they
+     * win rounds in turn, so an even number would give every pick to one.
+     */
+    readonly stay?: number;
+    /** The round the place being fought in was first fought in, 1 when unsaid. */
+    readonly placedAt?: number;
+    /** Where the other player chose to fight, having won the round before: a destination's id, on the turn it was chosen for. */
+    readonly chose?: string;
 }
 
 /**
@@ -289,6 +299,8 @@ export function newSkirmish(
     names?: readonly [string, string],
     /** In a two-player skirmish, whether both build their fleets, the first player's first, rather than the second flying `enemy`. */
     bothBuild = false,
+    /** In a two-player skirmish, how many rounds are fought in each place (`Players.stay`). */
+    stay = 1,
 ): Skirmish {
     // An enemy unpainted is given a livery from the skirmish's seed, far from the player's colours.
     const away = [player.livery?.base ?? STOCK_BASES[0]];
@@ -309,7 +321,15 @@ export function newSkirmish(
             : { tech: [...tech], enemyTech: names === undefined ? fleetKinds(enemy) : joined(tech, fleetKinds(enemy)) }),
         ...(names === undefined
             ? {}
-            : { players: { names: [names[0], names[1]], turn: 0, waiting: false, ...(bothBuild ? { opening: true } : {}) } }),
+            : {
+                  players: {
+                      names: [names[0], names[1]],
+                      turn: 0,
+                      waiting: false,
+                      ...(bothBuild ? { opening: true } : {}),
+                      ...(stay > 1 ? { stay } : {}),
+                  },
+              }),
     };
 }
 
@@ -332,7 +352,32 @@ export function opponentName(skirmish: Skirmish): string | null {
 export function handOver(skirmish: Skirmish): Skirmish {
     const { players, won } = skirmish;
     if (players === undefined || won === undefined || skirmish.ways !== undefined) return skirmish;
-    return { ...swapped(skirmish, players), round: skirmish.round + 1, seed: won };
+    const next = swapped(skirmish, players);
+    // A place left behind: the next round is the first in the one picked.
+    const moved = placeEnds(skirmish) && roundsInPlace(skirmish) > 1 ? { placedAt: skirmish.round + 1 } : {};
+    const chose = skirmish.headed === undefined ? {} : { chose: skirmish.headed };
+    return { ...next, players: { ...next.players!, ...moved, ...chose }, round: skirmish.round + 1, seed: won };
+}
+
+/** How many rounds a two-player skirmish fights in each place; 1 against the evolving enemy, which picks after every win. */
+export function roundsInPlace(skirmish: Skirmish): number {
+    return skirmish.players?.stay ?? 1;
+}
+
+/** Which round in its place this one is, from 1. */
+export function roundHere(skirmish: Skirmish): number {
+    return skirmish.round - (skirmish.players?.placedAt ?? 1) + 1;
+}
+
+/** Where this round stands in its place, as "round 2 of 3 here"; null where every round has a place of its own. */
+export function placeNote(skirmish: Skirmish): string | null {
+    const stay = roundsInPlace(skirmish);
+    return stay === 1 ? null : `round ${roundHere(skirmish)} of ${stay} here`;
+}
+
+/** Whether this round is the last in its place, so that winning it picks where the next is fought. */
+export function placeEnds(skirmish: Skirmish): boolean {
+    return roundHere(skirmish) >= roundsInPlace(skirmish);
 }
 
 /**
@@ -386,7 +431,13 @@ function swapped(skirmish: Skirmish, players: Players): Skirmish {
         ...(enemyTech === undefined ? {} : { tech: enemyTech }),
         ...(tech === undefined ? {} : { enemyTech: tech }),
         tries: 0,
-        players: { names: players.names, turn: players.turn === 0 ? 1 : 0, waiting: true },
+        players: {
+            names: players.names,
+            turn: players.turn === 0 ? 1 : 0,
+            waiting: true,
+            ...(players.stay === undefined ? {} : { stay: players.stay }),
+            ...(players.placedAt === undefined ? {} : { placedAt: players.placedAt }),
+        },
     };
 }
 
@@ -669,7 +720,8 @@ export function roundRange(player: Fleet, enemy: Fleet, gap: number): number {
 export function won(skirmish: Skirmish): Skirmish {
     const { picked: _picked, streak: _streak, canEvolve: _canEvolve, ...rest } = seen(skirmish);
     const seed = new Rng(skirmish.seed).nextUint32();
-    const ways = offerDestinations(settingsOf(skirmish), seed);
+    // Only the last round in a place picks the next.
+    const ways = placeEnds(skirmish) ? offerDestinations(settingsOf(skirmish), seed) : [];
     return { ...rest, won: seed, ...(ways.length === 0 ? {} : { ways }) };
 }
 
@@ -912,13 +964,19 @@ export function parseSkirmish(value: unknown): Skirmish {
     };
     function playersIn(raw: unknown): Players {
         if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return fail("players must be an object");
-        const { names, turn, waiting, opening, blind } = raw as Record<string, unknown>;
+        const { names, turn, waiting, opening, blind, stay, placedAt, chose } = raw as Record<string, unknown>;
         if (!Array.isArray(names) || names.length !== 2 || names.some((n) => typeof n !== "string" || n.trim() === ""))
             fail("players.names must be two names");
         if (turn !== 0 && turn !== 1) fail("players.turn must be 0 or 1");
         if (typeof waiting !== "boolean") fail("players.waiting must be true or false");
         if (opening !== undefined && typeof opening !== "boolean") fail("players.opening must be true or false");
         if (blind !== undefined && typeof blind !== "boolean") fail("players.blind must be true or false");
+        if (stay !== undefined && (!Number.isInteger(stay) || (stay as number) < 1 || (stay as number) % 2 === 0))
+            fail("players.stay must be an odd whole number");
+        if (placedAt !== undefined && (!Number.isInteger(placedAt) || (placedAt as number) < 1))
+            fail("players.placedAt must be a round number");
+        if (chose !== undefined && (typeof chose !== "string" || destinationById(chose) === null))
+            fail("players.chose must be a destination");
         const [first, second] = names as string[];
         return {
             names: [first!.trim(), second!.trim()],
@@ -926,6 +984,9 @@ export function parseSkirmish(value: unknown): Skirmish {
             waiting: waiting as boolean,
             ...(opening === true ? { opening } : {}),
             ...(blind === true ? { blind } : {}),
+            ...(stay === undefined || stay === 1 ? {} : { stay: stay as number }),
+            ...(placedAt === undefined ? {} : { placedAt: placedAt as number }),
+            ...(chose === undefined ? {} : { chose: chose as string }),
         };
     }
     function settingsIn(raw: unknown): SkirmishSettings {

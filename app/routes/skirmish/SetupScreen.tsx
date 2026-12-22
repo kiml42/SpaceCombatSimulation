@@ -209,6 +209,8 @@ export interface SetupScreenProps {
         players?: readonly [string, string],
         /** With two players, whether both build their own fleets, the enemy only setting the budget. */
         bothBuild?: boolean,
+        /** With two players, how many rounds are fought in each place before its winner picks the next. */
+        stay?: number,
     ) => void;
     /** Ask for a skirmish file to load in place of this setup. */
     readonly onImport: () => void;
@@ -279,6 +281,7 @@ export function SetupScreen({ onEnemy, enemyCost, read, onStart, onImport }: Set
     const [two, setTwo] = useState(false);
     const [names, setNames] = useState<[string, string]>(["", ""]);
     const [bothBuild, setBothBuild] = useState(true);
+    const [stay, setStay] = useState(3);
     // Both building their own, the fleet chosen only sets the budget, so it is not pictured as anyone's.
     const pictured = !(two && bothBuild);
     // The enemy first chosen, shown alone as the screen opens, and again whether it is pictured changes.
@@ -406,12 +409,25 @@ export function SetupScreen({ onEnemy, enemyCost, read, onStart, onImport }: Set
                             <option value="enemy">{`${players[1]} flies the fleet below`}</option>
                         </select>
                     </Field>
+                    <Field title="How many rounds are fought in each place before its winner picks where the next is fought">
+                        Rounds in each place
+                        <select id="stay" value={stay} onChange={(event) => setStay(Number(event.target.value))}>
+                            {[1, 3, 5].map((n) => (
+                                <option key={n} value={n}>
+                                    {n}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
                     <Hint id="playersHint">
                         {bothBuild
                             ? `${players[0]} builds an opening fleet, then ${players[1]} builds one to beat it without seeing it until round 1; the fleet below only sets the budget.`
                             : `${players[0]} builds a fleet to beat ${players[1]}'s opening fleet, the one below.`}{" "}
-                        Win a round and the turn passes: the other must build a fleet that beats the winner's. Play at one screen, or export
-                        the skirmish and send the file.
+                        Win a round and the turn passes: the other must build a fleet that beats the winner's.{" "}
+                        {stay === 1
+                            ? "Each round's winner picks where the next is fought."
+                            : `Each place is fought in for ${stay} rounds, so both of you attack in it; the winner of the last picks the next.`}{" "}
+                        Play at one screen, or export the skirmish and send the file.
                     </Hint>
                 </>
             )}
@@ -491,6 +507,7 @@ export function SetupScreen({ onEnemy, enemyCost, read, onStart, onImport }: Set
                             tech,
                             two ? players : undefined,
                             two && bothBuild,
+                            stay,
                         )
                     }
                 >

@@ -62,6 +62,8 @@ import {
     newSkirmish,
     nextRound,
     openingBuilt,
+    placeEnds,
+    placeNote,
     isBlind,
     fleetReady,
     opponentName,
@@ -802,7 +804,7 @@ export function SkirmishPage() {
                     going.ways === undefined
                         ? opponent === null
                             ? `Victory ${at}. Wait while the enemy evolves an answer.`
-                            : `Victory ${at}. ${opponent}'s turn: they must beat your fleet.`
+                            : `Victory ${at}. ${opponent}'s turn: they must beat your fleet${placeEnds(current) ? "" : ", here again"}.`
                         : `Victory ${at}. Pick where the next round is fought.`,
                 kind: "won",
             });
@@ -971,6 +973,7 @@ export function SkirmishPage() {
         tech: readonly ShipModuleKind[],
         players?: readonly [string, string],
         bothBuild = false,
+        stay = 1,
     ): void => {
         const picked = read(enemyValue);
         if (picked === null) return;
@@ -992,6 +995,7 @@ export function SkirmishPage() {
             tech,
             players,
             bothBuild,
+            stay,
         );
         skirmishes.setSkirmish(begun);
         // Nothing to fight with yet: straight to the editor to build it.
@@ -1186,6 +1190,8 @@ export function SkirmishPage() {
         showRound(going);
     };
     const headedTo = skirmish?.headed === undefined ? null : destinationById(skirmish.headed);
+    // Where the other player chose to fight this round, having won the last.
+    const chosen = skirmish?.players?.chose === undefined ? null : destinationById(skirmish.players.chose);
     // The one thing to press next in the round's buttons.
     const hand = answeringNow ? undefined : skirmish?.hand;
     const ways = answeringNow ? skirmish?.ways : undefined;
@@ -1336,9 +1342,10 @@ export function SkirmishPage() {
                                                 ? `${opponentName(skirmish)} has built an opening fleet, hidden from you until round 1 is fought.`
                                                 : history.rows.length === 0
                                                   ? `${opponentName(skirmish)} has built an opening fleet.`
-                                                  : `${opponentName(skirmish)} won round ${skirmish.round - 1}.`}{" "}
+                                                  : `${opponentName(skirmish)} won round ${skirmish.round - 1}${chosen === null ? "" : ` and chose to fight somewhere new: ${chosen.name}`}.`}{" "}
                                             {playerName(skirmish)}, build a fleet that beats theirs in round {skirmish.round}:{" "}
-                                            {describeArena(settingsOf(skirmish))}.
+                                            {describeArena(settingsOf(skirmish))}
+                                            {placeNote(skirmish) === null ? "" : `, ${placeNote(skirmish)}`}.
                                         </p>
                                         <p id="turnHow">
                                             At one screen, hand it to {playerName(skirmish)}. Apart, export the skirmish and send them the
@@ -1525,7 +1532,8 @@ export function SkirmishPage() {
                             <h2 id="roundTitle">
                                 {`Round ${skirmish.round}` +
                                     (skirmish.tries > 0 ? ` · try ${skirmish.tries + 1}` : "") +
-                                    (skirmish.players === undefined ? "" : ` · ${playerName(skirmish)}'s turn`)}
+                                    (skirmish.players === undefined ? "" : ` · ${playerName(skirmish)}'s turn`) +
+                                    (placeNote(skirmish) === null ? "" : ` · ${placeNote(skirmish)}`)}
                             </h2>
                             <BudgetTable
                                 id="budget"

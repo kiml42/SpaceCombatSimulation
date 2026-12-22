@@ -1795,9 +1795,11 @@ inside any one file is not contiguous.
   cannot copy it. Fought, it is seen: a loss or a draw leaves the second player answering it in the open. A file
   carries the hidden fleet, so apart, blindness is on trust. Or, under
   _Opening fleets_, the second player flies the fleet picked, in place of the evolving enemy, and the first builds to
-  beat it. A round won, the winner picks where the next
-  is fought, and the turn passes (`handOver`): the sides swap, each keeping its own cards and module kinds, and the
-  other player must beat the winning fleet on the round's new seed, held to the same limits, the opening fleet's extra
+  beat it. A round won, the turn passes (`handOver`), and on the last round in a place the winner first picks
+  where the next is fought. A place lasts an odd number of rounds, three unless set (_Rounds in each place_,
+  `Players.stay`), so both players attack in it and the pick passes between them: they win rounds in turn, so an even
+  number would give every pick to one. The player it passes to is told where the other chose. When the turn passes,
+  the sides swap, each keeping its own cards and module kinds, and the other player must beat the winning fleet on the round's new seed, held to the same limits, the opening fleet's extra
   ships included. The page covers the battle until the player whose turn it is starts it, so it can be played at one
   screen, or by exporting the skirmish and sending the file, which is named for whose turn it is
   (`Name-round-3-Bob.skirmish.json`), and importing it from the pause menu or the cover. Everything else — tries, cards

@@ -8,6 +8,8 @@ import {
     handOver,
     inSkirmish,
     isBlind,
+    roundHere,
+    roundsInPlace,
     lost,
     newSkirmish,
     openingBuilt,
@@ -45,6 +47,30 @@ const passed = (skirmish: Skirmish): Skirmish => {
 const emptyFleet = (name: string): Fleet => ({ name, designs: {}, ships: [] });
 
 describe("a two-player skirmish", () => {
+    it("fights an odd number of rounds in each place, so the pick passes between the players", () => {
+        let s = newSkirmish(gunship, core, 7, undefined, undefined, "Duel", undefined, ["Ann", "Bob"], false, 3);
+        const pickers: string[] = [];
+        for (let round = 1; round <= 6; round++) {
+            expect(s.round).toBe(round);
+            const going = won(takeTurn(s));
+            if (going.ways !== undefined) {
+                pickers.push(playerName(going));
+                s = handOver(goTo(going, going.ways[0]!));
+                expect(roundHere(s)).toBe(1);
+                // The player it passes to is told where the winner chose.
+                expect(s.players?.chose).toBe(going.ways[0]);
+            } else {
+                // Fought again where it was: the same settings, on the seed won.
+                s = handOver(going);
+                expect(s.settings).toEqual(going.settings);
+                expect(s.players?.chose).toBeUndefined();
+            }
+        }
+        expect(pickers).toEqual(["Ann", "Bob"]);
+        expect(roundsInPlace(parseSkirmish(serialiseSkirmish(s)))).toBe(3);
+        expect(() => parseSkirmish({ ...serialiseSkirmish(s), players: { ...s.players, stay: 2 } })).toThrow(/odd/);
+    });
+
     it("can start with both fleets empty: the first player builds an opening fleet, then hands it on to be beaten", () => {
         const start = newSkirmish(
             emptyFleet("Bob's fleet"),
@@ -93,7 +119,7 @@ describe("a two-player skirmish", () => {
         const skirmish = twoPlayer();
         const going = won(skirmish);
         const next = passed(skirmish);
-        expect(next.players).toEqual({ names: ["Ann", "Bob"], turn: 1, waiting: true });
+        expect(next.players).toMatchObject({ names: ["Ann", "Bob"], turn: 1, waiting: true });
         expect(next.player).toBe(skirmish.enemy);
         expect(next.enemy).toBe(skirmish.player);
         expect(next.round).toBe(2);
