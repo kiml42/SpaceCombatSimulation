@@ -118,9 +118,15 @@ export function timeline(box: HTMLElement, actions: TimelineActions): Timeline {
     const side = (row: MatchRow, which: 0 | 1, scales: { kind: number; formation: number }): HTMLElement => {
         const out = document.createElement("div");
         out.className = "combatant";
-        // Only the player's side is stamped, so a stamp reads as how the player did.
+        // Only the player's side is stamped, so a stamp reads as how the player did. With two
+        // players, read by either, the winner's side is: who won does not depend on whose turn it is.
         const stamp = document.createElement("span");
-        if (which === 0 && row !== leadingRow) {
+        if (row !== leadingRow && flownBy(row, which) !== null) {
+            if (row.winner === which || (row.winner < 0 && which === 0)) {
+                stamp.className = `stamp ${row.winner < 0 ? "drew" : "won"}`;
+                stamp.textContent = row.winner < 0 ? "DRAW" : "WON";
+            }
+        } else if (which === 0 && row !== leadingRow) {
             const won = row.winner === 0;
             stamp.className = `stamp ${won ? "won" : row.winner < 0 ? "drew" : "beaten"}`;
             stamp.textContent = won ? "VICTORY" : row.winner < 0 ? "DRAW" : "DEFEAT";
