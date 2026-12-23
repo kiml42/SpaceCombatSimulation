@@ -5,6 +5,7 @@ import { doorBetween, legLength, RobotMode, type Robot } from "./robots.js";
 import * as wayStep from "./robots.js";
 import type { Ships } from "./ships.js";
 import * as shipForage from "./shipForage.js";
+import { NONE } from "./none.js";
 
 /**
  * Where each ship's robots are and what they are doing, as the renderer and the
@@ -34,7 +35,7 @@ export function robotsBerthed(ships: Ships, i: number, out: number[]): void {
     out.length = design?.modules.length ?? 0;
     out.fill(0);
     if (b < 0 || ships.shipByBody[b] !== i) return;
-    for (const robot of ships.robots.on(b) ?? []) if (robot.mode === RobotMode.Berthed) out[robot.bay] = (out[robot.bay] ?? 0) + 1;
+    for (const robot of ships.robots.on(b) ?? NONE) if (robot.mode === RobotMode.Berthed) out[robot.bay] = (out[robot.bay] ?? 0) + 1;
 }
 
 /**
@@ -48,7 +49,7 @@ export function robotsDocked(ships: Ships, i: number, out: number[]): void {
     out.length = 0;
     const b = ships.bodyStore === null ? -1 : ships.bodyStore.indexOf(ships.bodyIds[i]!);
     if (b < 0 || ships.shipByBody[b] !== i) return;
-    const robots = ships.robots.on(b) ?? [];
+    const robots = ships.robots.on(b) ?? NONE;
     for (let r = 0; r < robots.length; r++) {
         const robot = robots[r]!;
         if (robot.mode !== RobotMode.Berthed) continue;
@@ -74,7 +75,7 @@ export function robotsByBay(ships: Ships, i: number, bayRobots: number[], aboard
     bayRobots.fill(0);
     aboard.fill(0);
     if (b < 0 || ships.shipByBody[b] !== i) return;
-    for (const robot of ships.robots.on(b) ?? []) {
+    for (const robot of ships.robots.on(b) ?? NONE) {
         bayRobots[robot.bay] = (bayRobots[robot.bay] ?? 0) + 1;
         if (robot.away < 0) aboard[robot.bay] = (aboard[robot.bay] ?? 0) + 1;
     }
@@ -93,7 +94,7 @@ export function robotViews(ships: Ships, i: number, out: number[]): void {
     out.length = 0;
     const b = ships.bodyStore === null ? -1 : ships.bodyStore.indexOf(ships.bodyIds[i]!);
     if (b < 0 || ships.shipByBody[b] !== i) return;
-    const robots = ships.robots.on(b) ?? [];
+    const robots = ships.robots.on(b) ?? NONE;
     const design = ships.hullDesign[b];
     const bodies = ships.bodyStore!;
     if (design === null || design === undefined) return;
@@ -140,7 +141,7 @@ export function robotViews(ships: Ships, i: number, out: number[]): void {
  * spot on each module (`spotOn`), works there, and crawls straight from its
  * spot on one module to its spot on the next, so it arrives where it works.
  */
-export function robotPlace(ships: Ships, design: ShipDesign, robots: Robot[], r: number): number {
+export function robotPlace(ships: Ships, design: ShipDesign, robots: readonly Robot[], r: number): number {
     const robot = robots[r]!;
     const here = design.modules[robot.at]!;
     const path = robot.path;
@@ -190,7 +191,7 @@ export function robotPlace(ships: Ships, design: ShipDesign, robots: Robot[], r:
  * the claw grips, and the gripped rock's is the same place, so it steps
  * across without moving; elsewhere, its own spot on the module (`spotOn`).
  */
-export function spotFor(ships: Ships, design: ShipDesign, m: number, robots: Robot[], r: number): void {
+export function spotFor(ships: Ships, design: ShipDesign, m: number, robots: readonly Robot[], r: number): void {
     const robot = robots[r]!;
     const owner = ships.placeOwner;
     const hull = ships.placeHull;
@@ -238,7 +239,7 @@ export function spotFor(ships: Ships, design: ShipDesign, m: number, robots: Rob
  * `spotY`: the pad of the bay's grid (`berthGrid`) its place among the
  * bay's robots gives it, where it is drawn once home.
  */
-export function berthSpot(ships: Ships, design: ShipDesign, m: number, robots: Robot[], r: number): void {
+export function berthSpot(ships: Ships, design: ShipDesign, m: number, robots: readonly Robot[], r: number): void {
     const spec = design.modules[m]!.spec;
     const { across, down } = berthGrid(spec);
     const slot = berthOf(robots, r);
@@ -252,7 +253,7 @@ export function berthSpot(ships: Ships, design: ShipDesign, m: number, robots: R
 }
 
 /** Which of its bay's berths robot `r` has: its place among the robots of that bay aboard. */
-export function berthOf(robots: Robot[], r: number): number {
+export function berthOf(robots: readonly Robot[], r: number): number {
     let slot = 0;
     for (let k = 0; k < r; k++) if (robots[k]!.bay === robots[r]!.bay && robots[k]!.away < 0) slot++;
     return slot;
@@ -287,7 +288,7 @@ export function spotOn(ships: Ships, design: ShipDesign, m: number, tag: number)
 }
 
 /** `robotViews` for robot `r`, out on its rock, put in the frame of its own ship's body `b`. */
-export function awayView(ships: Ships, b: number, robots: Robot[], r: number, out: number[]): void {
+export function awayView(ships: Ships, b: number, robots: readonly Robot[], r: number, out: number[]): void {
     const bodies = ships.bodyStore!;
     const robot = robots[r]!;
     const rock = robot.away;

@@ -724,6 +724,12 @@ const solidCarriers: number[] = [];
  * skimming a deck overflies thin hull and meets what stands above it.
  */
 const solidLayers: number[] = [];
+/**
+ * How many of the `solid` arrays' entries are this step's. Written by index
+ * past it rather than emptied and pushed to, which would drop and regrow their
+ * storage every step.
+ */
+let solidCount = 0;
 const point = { x: 0, y: 0 };
 
 /**
@@ -986,18 +992,16 @@ export function findContacts(bodies: Bodies, hulls: HullDesigns, out: Contacts, 
     // The hulls, once. Asking which body has which design inside the pair loop
     // would ask it forty-five thousand times a step in a three-hundred-ship
     // action, and the answer cannot change while the loop runs.
-    solid.length = 0;
-    solidCarriers.length = 0;
-    solidDesigns.length = 0;
-    solidLayers.length = 0;
+    solidCount = 0;
     for (let i = 0; i < bodies.highWater; i++) {
         if (bodies.alive[i] === 0 || bodies.ghost[i] === 1) continue;
         const design = hulls.designOf(i);
         if (design === null) continue;
-        solid.push(i);
-        solidCarriers.push(hulls.carrierOf?.(i) ?? -1);
-        solidDesigns.push(design);
-        solidLayers.push(hulls.layersOf?.(i) ?? OWN_LAYERS);
+        solid[solidCount] = i;
+        solidCarriers[solidCount] = hulls.carrierOf?.(i) ?? -1;
+        solidDesigns[solidCount] = design;
+        solidLayers[solidCount] = hulls.layersOf?.(i) ?? OWN_LAYERS;
+        solidCount++;
     }
 
     const pairs = sweep(bodies, dt);
@@ -1007,9 +1011,9 @@ export function findContacts(bodies: Bodies, hulls: HullDesigns, out: Contacts, 
     let builtA = false;
     for (let k = 0; k < pairs; k++) {
         const pair = candidates[k]!;
-        const b = pair % solid.length;
-        if ((pair - b) / solid.length !== a) {
-            a = (pair - b) / solid.length;
+        const b = pair % solidCount;
+        if ((pair - b) / solidCount !== a) {
+            a = (pair - b) / solidCount;
             builtA = false;
         }
         const i = solid[a]!;
@@ -1210,7 +1214,7 @@ function shifted(box: Box, dx: number, dy: number, out: Box): void {
  * each body is held against only its neighbours there, rather than everything.
  */
 function sweep(bodies: Bodies, dt: number): number {
-    const n = solid.length;
+    const n = solidCount;
     if (sweepLeft.length < n) {
         sweepLeft = new Float64Array(2 * n);
         sweepRight = new Float64Array(2 * n);

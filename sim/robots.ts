@@ -2,6 +2,7 @@ import type { ShipDesign } from "./blueprint.js";
 import { joints } from "./connectivity.js";
 import { abs, cos, floor, imul, length, sin, sqrt } from "./math.js";
 import { moduleOutline, ROBOT_CHARGE, ROBOT_LOAD, ROBOT_MASS, ROBOT_REFILL_TIME, ROBOT_SPEED, robotSpeedOver } from "./modules.js";
+import { NONE } from "./none.js";
 
 /**
  * Robots that crawl a hull mending it (ROADMAP.md §8, repair stage 3).
@@ -532,7 +533,7 @@ export class Robots {
     /** Metal a body's robots are carrying home, kg: the body's until it is put in its holds. */
     cargoMass(bodyIndex: number): number {
         let kg = 0;
-        for (const robot of this.of[bodyIndex] ?? []) kg += robot.cargo + robot.cargoFuel;
+        for (const robot of this.of[bodyIndex] ?? NONE) kg += robot.cargo + robot.cargoFuel;
         return kg;
     }
 

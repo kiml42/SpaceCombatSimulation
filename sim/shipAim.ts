@@ -1145,7 +1145,7 @@ export function blockingRock(
     const lengthSq = dx * dx + dy * dy;
     if (!(lengthSq > 0)) return -1;
     let deepest = -1;
-    for (let k = 0; k < ships.rockShips.length; k++) {
+    for (let k = 0; k < ships.rockShipCount; k++) {
         const rock = ships.rockShips[k]!;
         if (ships.alive[rock] === 0) continue;
         const rb = bodies.indexOf(ships.bodyIds[rock]!);
@@ -1201,12 +1201,13 @@ export function friendBetween(ships: Ships, bodies: Bodies, i: number, b: number
 export function noteRocks(ships: Ships, tick: number): void {
     if (ships.rocksAt === tick) return;
     ships.rocksAt = tick;
-    ships.rockShips.length = 0;
+    let count = 0;
     for (let t = 0; t < ships.alive.length; t++) {
         const rock = ships.alive[t] !== 0 && ships.isAsteroid(t);
         ships.rockFlag[t] = rock ? 1 : 0;
-        if (rock) ships.rockShips.push(t);
+        if (rock) ships.rockShips[count++] = t;
     }
+    ships.rockShipCount = count;
 }
 
 /** How long this mount waits before reconsidering, in steps. */

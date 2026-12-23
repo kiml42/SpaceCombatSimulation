@@ -61,6 +61,7 @@ import { HullPath, moduleLayers, OWN_LAYERS, WEAPONS_LAYER } from "./hull.js";
 import { exhaustObstruction, weaponPlumeReach, type PlumeSlice } from "./exhaust.js";
 import type { TurretSpec } from "./turrets.js";
 import { padApproaches, type PadApproach } from "./padApproach.js";
+import { NONE } from "./none.js";
 
 /**
  * Blueprints: a layout of modules, and what a ship built to it turns out to be.
@@ -608,7 +609,7 @@ export function originOf(design: ShipDesign, m: number): Compiled {
  */
 export function approachesOf(design: ShipDesign, m: number): PadApproach[] {
     const origin = originOf(design, m);
-    return (origin.design.approaches ?? []).filter((a) => a.pad === origin.module);
+    return (origin.design.approaches ?? NONE).filter((a) => a.pad === origin.module);
 }
 
 /** How far module `m` of `design` is turned from where its compiled design has it. */
@@ -2263,7 +2264,7 @@ function slipwayCraft(crafts: Crafts, spec: ModuleSpec, layout: readonly ModuleS
     if (design === undefined) return `no ship named ${name} in the hangar`;
     if (typeof design === "string") return design;
     if (design.fighter) return `${name} is a fighter, which a pad builds`;
-    if ((design.aboard?.length ?? 0) > 0 || (design.bays ?? []).some((bay) => bay.docked > 0))
+    if ((design.aboard?.length ?? 0) > 0 || (design.bays ?? NONE).some((bay) => bay.docked > 0))
         return `${name} sets out with fighters docked, which a ship built in battle cannot`;
     return slipwayProblem(design, spec, layout) ?? design;
 }
@@ -2515,7 +2516,7 @@ function bayFighter(crafts: Crafts, spec: ModuleSpec, layout: readonly ModuleSpe
     if (design === undefined) return `no ship named ${name} in the hangar`;
     if (typeof design === "string") return design;
     // Any ship that fits, fighter or not; but nothing stowed in a bay carries anything of its own.
-    if ((design.aboard?.length ?? 0) > 0 || (design.bays ?? []).some((bay) => bay.docked > 0)) {
+    if ((design.aboard?.length ?? 0) > 0 || (design.bays ?? NONE).some((bay) => bay.docked > 0)) {
         return `${name} sets out carrying craft of its own, which a stowed ship may not`;
     }
     const fit = bayLayout(footprintOf(design), spec);
@@ -2585,8 +2586,8 @@ export function firstRounds(turrets: readonly DesignTurret[]): number {
 /** What a design costs a budget, kg: its launch mass and every fighter it sets out with, docked or stowed. */
 export function budgetMass(design: ShipDesign): number {
     let mass = design.launchMass;
-    for (const aboard of design.aboard ?? []) mass += aboard.design.launchMass;
-    for (const bay of design.bays ?? []) mass += bay.docked * bay.design.launchMass;
+    for (const aboard of design.aboard ?? NONE) mass += aboard.design.launchMass;
+    for (const bay of design.bays ?? NONE) mass += bay.docked * bay.design.launchMass;
     return mass;
 }
 
@@ -2989,13 +2990,13 @@ export function subDesign(design: ShipDesign, keep: readonly number[]): ShipDesi
         const at = new Map<number, number>();
         keep.forEach((module, k) => at.set(module, k));
         const seams: Seam[] = [];
-        for (const seam of design.seams ?? []) {
+        for (const seam of design.seams ?? NONE) {
             const a = at.get(seam.a);
             const b = at.get(seam.b);
             if (a !== undefined && b !== undefined) seams.push(renumbered(seam, a, b));
         }
         const pieces = keep.map((module) => design.pieces![module]!);
-        const fighterPieces = (design.fighterPieces ?? []).filter((piece) => pieces.includes(piece));
+        const fighterPieces = (design.fighterPieces ?? NONE).filter((piece) => pieces.includes(piece));
         joins = fighterPieces.length > 0 ? { pieces, seams, fighterPieces } : { pieces, seams };
     }
     // A piece of a fighter is still small enough to be one, and so is a piece
@@ -3082,7 +3083,7 @@ export function weldDesigns(
     const pieces = [...firstPieces, ...(second.pieces ?? second.modules.map(() => 0)).map((piece) => piece + offset)];
     const seams: Seam[] = [
         ...(first.seams ?? []),
-        ...(second.seams ?? []).map((seam) => renumbered(seam, seam.a + n, seam.b + n)),
+        ...(second.seams ?? NONE).map((seam) => renumbered(seam, seam.a + n, seam.b + n)),
         dock === null
             ? { a, b: b + n, width }
             : dock.at === "a"
