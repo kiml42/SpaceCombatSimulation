@@ -56,7 +56,7 @@ export const FAR_DUEL: DuelVariant = {
     opening: "far",
 };
 
-/** `blueprint` with every gun firing out to `FAR_FIRE`, and the ship holding its distance rather than closing. */
+/** `blueprint` with every gun firing out to `FAR_FIRE`, and the ship holding its distance without dodging, so a miss is the gun's. */
 function firingFar(blueprint: Blueprint): Blueprint {
     const far = (entry: Placement): Placement =>
         "kind" in entry && (entry.kind === "turret" || entry.kind === "hullGun")
@@ -69,7 +69,7 @@ function firingFar(blueprint: Blueprint): Blueprint {
         assemblies: Object.fromEntries(
             Object.entries(blueprint.assemblies ?? {}).map(([name, a]) => [name, { ...a, modules: a.modules.map(far) }]),
         ),
-        doctrine: { ...doctrine, approach: { ...doctrine.approach, standoffRadii: 1000, standoff: 0.8 } },
+        doctrine: { ...doctrine, approach: { ...doctrine.approach, standoffRadii: 1000, standoff: 0.8, tangentialMax: 0 } },
     };
 }
 
