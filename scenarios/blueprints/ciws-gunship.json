@@ -47,18 +47,22 @@
           "fragments": 0,
           "main": false,
           "targeting": {
-            "preferredMass": 0.1,
+            "preferredMass": 0.0017,
+            "massWeight": 120,
             "proximityWeight": 200,
             "armedWeight": 250,
             "mobileWeight": 100,
-            "focusWeight": 0,
-            "closingWeight": 50,
-            "facingWeight": 60,
+            "focusWeight": 10,
+            "closingWeight": 150,
+            "loyaltyWeight": 5,
+            "facingWeight": 100,
             "sightWeight": 200,
-            "coreWeight": 20,
-            "gunWeight": 160
+            "engineWeight": 160,
+            "gunWeight": 120,
+            "coreWeight": 80,
+            "structureWeight": 20
           },
-          "notes": "A bore twice what a mount this size usually carries, split twelve ways. Without it, twelve barrels would each be too narrow to hurt even a fighter. Its rounds are solid, as one this light has nothing to spare for fragments. It opens fire three times as far out as its reach: at this rate it need not wait for a sure hit. It goes after whatever is small, close and still dangerous, whatever the ship as a whole is fighting."
+          "notes": "A bore twice what a mount this size usually carries, split twelve ways. Without it, twelve barrels would each be too narrow to hurt even a fighter. Its rounds are solid, as one this light has nothing to spare for fragments. It opens fire three times as far out as its reach: at this rate it need not wait for a sure hit. It goes after the smallest thing coming at it that it can see, a torpedo before anything, whatever the ship as a whole is fighting."
         }
       ]
     },
