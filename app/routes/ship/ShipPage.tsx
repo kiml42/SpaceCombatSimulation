@@ -51,7 +51,7 @@ import { LaunchDialog } from "~/ui/dialogs/LaunchDialog";
 import { designWarnings, ignoring, isIgnored } from "~/editor/warnings";
 import { PauseMenu, type MenuAction, type PauseMenuHandle } from "~/features/menu/PauseMenu";
 import { useHelp } from "~/features/help/Help";
-import { Tour } from "~/features/help/Tour";
+import { firstUndone, Tour, type TourStep } from "~/features/help/Tour";
 import {
     outOfReach,
     REACH_TIP,
@@ -666,7 +666,7 @@ export function ShipPage() {
               ];
     // On a blank ship of its own; a fleet's design is the fleet's, so on that as it stands, its goals met so far ticked.
     const startTutorial = (): void => {
-        if (inFleet !== null) return setTour(0);
+        if (inFleet !== null) return setTour(firstUndone(tutorialSteps()));
         menu.current?.leave(() => {
             reopen(emptyBlueprint(unusedName("New ship", taken())));
             setTour(0);
@@ -678,14 +678,13 @@ export function ShipPage() {
         tech === null || tech.includes("turret") ? "turret" : (WEAPON_KINDS.find((kind) => tech.includes(kind)) ?? "turret");
     const fleetNow = inFleet === null ? null : backToFleet(inFleet.fleet, inFleet.design, blueprint);
     const skirmishNow = inFleet?.skirmish === undefined || fleetNow === null ? null : { ...inFleet.skirmish, player: fleetNow };
-    const tourSteps =
-        tour === null
-            ? null
-            : shipTutorial(doc, engine?.envelope() ?? null, {
-                  inFleet: inFleet !== null,
-                  weapon,
-                  budget: skirmishNow === null ? null : budgetUsed(skirmishNow),
-              });
+    const tutorialSteps = (): TourStep[] =>
+        shipTutorial(doc, engine?.envelope() ?? null, {
+            inFleet: inFleet !== null,
+            weapon,
+            budget: skirmishNow === null ? null : budgetUsed(skirmishNow),
+        });
+    const tourSteps = tour === null ? null : tutorialSteps();
     const tourSuggests = tourSteps === null ? null : tutorialSuggests(tourSteps[tour!], weapon);
     // Shown only with something selected, or in the tutorial, which sits in it, and open there.
     const inspecting = doc.selections.length > 0 || tourSteps !== null;
@@ -1188,7 +1187,9 @@ export function ShipPage() {
                 open={help.open}
                 onClose={help.close}
                 onTutorial={startTutorial}
-                {...(inFleet === null && doc.view.modules.length > 0 ? { onTutorialHere: () => setTour(0) } : {})}
+                {...(inFleet === null && doc.view.modules.length > 0
+                    ? { onTutorialHere: () => setTour(firstUndone(tutorialSteps())) }
+                    : {})}
             />
             <LaunchDialog
                 open={launching !== null}

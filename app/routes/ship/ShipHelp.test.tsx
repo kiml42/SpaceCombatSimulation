@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EditorDocument } from "~/editor/document";
 import { envelopes } from "~/editor/stats";
 import { inReachDesign, math, parseBlueprint } from "~/sim/index";
-import { goalsOf } from "~/features/help/Tour";
+import { firstUndone, goalsOf } from "~/features/help/Tour";
 import { outOfReach, shipTutorial, type ShipTutorialOptions } from "./ShipHelp";
 
 const engine = (x: number, y: number, angle: number) => ({ kind: "engine", x, y, angle: (angle * 180) / math.PI, length: 1.5, width: 1.5 });
@@ -43,6 +43,13 @@ describe("the ship tutorial", () => {
         expect(two.secondAft).toBe(true);
         expect(two.balanceAft).toBe(true);
         expect(two.fore).toBe(false);
+    });
+
+    it("carries on with a ship from the first step it does not meet yet", () => {
+        const doc = new EditorDocument(parseBlueprint({ formatVersion: 2, name: "Tutorial", modules: [CORE, ...AFT] }));
+        const design = doc.view.design;
+        const steps = shipTutorial(doc, design === null ? null : envelopes(inReachDesign(design)));
+        expect(steps[firstUndone(steps)]!.id).toBe("fore");
     });
 
     it("places two behind before balancing them", () => {
