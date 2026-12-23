@@ -66,6 +66,8 @@ describe("evasive manoeuvres", () => {
         // A band narrow enough for a Gunship's push to cross its middle often, which it leans towards.
         const run = scene(2, 2000, 1);
         const ships = run.ships as unknown as Evading;
+        // Neither hurt, so the gun it evades is there the whole time.
+        for (const ship of [run.c, run.d]) run.ships.damage.protect(run.world.bodies.indexOf(run.ships.body(ship)));
         const sides: number[] = [];
         for (let s = 0; s < 60 * 60; s++) {
             run.step();

@@ -225,14 +225,15 @@ export function fire(
                     // Only the muzzle velocity recoils. The round also leaves carrying the
                     // tangential velocity of the mount it sat on, but that is momentum it
                     // already had while attached rather than anything the gun gave it, so
-                    // the charge does not push back for it.
+                    // the charge does not push back for it. The barrel's swing is
+                    // motion the hull's momentum leaves out, so that does push back.
                     //
                     // The round was part of the hull's mass until it was loaded, so the
                     // hull's velocity it leaves with is momentum the hull no longer has.
                     // The propellant's gas pushes back too, and it leaves faster.
                     const impulse = (gun.roundMass + GAS_RECOIL * gun.propellant) * gun.muzzleSpeed;
-                    const jx = -dirX * impulse;
-                    const jy = -dirY * impulse;
+                    const jx = -dirX * impulse - ships.solution.swingVx * gun.roundMass;
+                    const jy = -dirY * impulse - ships.solution.swingVy * gun.roundMass;
                     impulseX += jx;
                     impulseY += jy;
                     angularImpulse += (ships.solution.x - bodies.x[bodyIdx]!) * jy - (ships.solution.y - bodies.y[bodyIdx]!) * jx;
