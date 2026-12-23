@@ -5,6 +5,7 @@ import type { AnswerProgress } from "~/host/answer";
 import { dropOldest, EMPTY_HISTORY, HISTORY_STORAGE_KEY, parseHistory, record, type History, type Played } from "~/scenarios/history";
 import {
     enemyTech,
+    handOver,
     parseSkirmish,
     roundYards,
     serialiseSkirmish,
@@ -88,7 +89,7 @@ export interface SkirmishState {
     setHistory(next: History): void;
     /** Give the skirmish up: stop the search and forget it and its history. */
     abandon(): void;
-    /** Set the enemy's search going against the player's fleet, from the enemy as it stands. */
+    /** Set the enemy's search going against the player's fleet, from the enemy as it stands; in a two-player skirmish, pass the turn instead. */
     answer(): void;
     /** Stop the search, if it is running. */
     stopAnswer(): void;
@@ -336,6 +337,12 @@ export function SkirmishProvider({ children }: { readonly children: ReactNode })
         // The round is won: a better doctrine for it is no use now.
         dismissEvolved();
         stop.current?.();
+        // Two players: the other answers, not a search.
+        if (current.players !== undefined) {
+            stop.current = null;
+            setSkirmish(handOver(current));
+            return;
+        }
         setAnswering({ latest: null, running: true, fought: null });
         stop.current = startSkirmishAnswer(
             {
