@@ -1,7 +1,7 @@
 import { Snapshot, type Fleet, type Livery } from "../sim/index.js";
 import { fitScale } from "../render/camera.js";
 import { sidesOf, teamColour } from "../render/teams.js";
-import { chains, fleetOf, type Chain, type History, type MatchRow } from "../scenarios/history.js";
+import { chains, fleetOf, losingPlayer, type Chain, type History, type MatchRow } from "../scenarios/history.js";
 import { enemyChanges, meanRadius } from "../skirmish/enemyChange.js";
 import { compareTries, tryBefore } from "../skirmish/tryOutcome.js";
 import { enemyTitle, lineName } from "../skirmish/lineage.js";
@@ -36,7 +36,7 @@ export interface TimelineActions {
 
 export interface Timeline {
     /** Show a history; `leading` if its newest row is only the enemy leading a generation still being fought. */
-    show(history: History, leading?: boolean, line?: string): void;
+    show(history: History, leading?: boolean, line?: string, players?: readonly [string, string]): void;
 }
 
 export function timeline(box: HTMLElement, actions: TimelineActions): Timeline {
@@ -49,6 +49,11 @@ export function timeline(box: HTMLElement, actions: TimelineActions): Timeline {
     let leadingRow: MatchRow | null = null;
     /** The enemy's line, where the skirmish names it. */
     let line: string | undefined;
+    /** The players' names, in a two-player skirmish. */
+    let players: readonly [string, string] | undefined;
+    /** Who flew a row's side `which`, in a two-player skirmish. */
+    const flownBy = (row: MatchRow, which: 0 | 1): string | null =>
+        players === undefined || row.turn === undefined ? null : players[which === 0 ? row.turn : 1 - row.turn]!;
 
     const picture = (id: string, fleet: Fleet): Picture => {
         let held = pictures.get(id);
@@ -113,9 +118,15 @@ export function timeline(box: HTMLElement, actions: TimelineActions): Timeline {
     const side = (row: MatchRow, which: 0 | 1, scales: { kind: number; formation: number }): HTMLElement => {
         const out = document.createElement("div");
         out.className = "combatant";
-        // Only the player's side is stamped, so a stamp reads as how the player did.
+        // Only the player's side is stamped, so a stamp reads as how the player did. With two
+        // players, read by either, the winner's side is: who won does not depend on whose turn it is.
         const stamp = document.createElement("span");
-        if (which === 0 && row !== leadingRow) {
+        if (row !== leadingRow && flownBy(row, which) !== null) {
+            if (row.winner === which || (row.winner < 0 && which === 0)) {
+                stamp.className = `stamp ${row.winner < 0 ? "drew" : "won"}`;
+                stamp.textContent = row.winner < 0 ? "DRAW" : "WON";
+            }
+        } else if (which === 0 && row !== leadingRow) {
             const won = row.winner === 0;
             stamp.className = `stamp ${won ? "won" : row.winner < 0 ? "drew" : "beaten"}`;
             stamp.textContent = won ? "VICTORY" : row.winner < 0 ? "DRAW" : "DEFEAT";
@@ -128,10 +139,13 @@ export function timeline(box: HTMLElement, actions: TimelineActions): Timeline {
         swatch.style.background = teamColour(which, sidesOf(fleets.map((fleet) => fleet?.livery)));
         const lineIs = line ?? lineName(history?.rows[0]?.seed ?? row.seed);
         // An answer is a new enemy of the line, bred from the one before.
+        const by = flownBy(row, which);
         const title =
-            which === 0
-                ? `Your fleet v${row.playerVersion}`
-                : `${enemyTitle(lineIs, row.enemyVersion)}${row.kind === "answer" && row.enemyVersion > 1 ? `, bred from ${enemyTitle(lineIs, row.enemyVersion - 1)}` : ""}`;
+            by !== null
+                ? `${by}'s fleet`
+                : which === 0
+                  ? `Your fleet v${row.playerVersion}`
+                  : `${enemyTitle(lineIs, row.enemyVersion)}${row.kind === "answer" && row.enemyVersion > 1 ? `, bred from ${enemyTitle(lineIs, row.enemyVersion - 1)}` : ""}`;
         const label = document.createElement("b");
         label.textContent = title;
         const named = document.createElement("span");
@@ -253,7 +267,7 @@ export function timeline(box: HTMLElement, actions: TimelineActions): Timeline {
         line.className = "match-card";
         const said = document.createElement("span");
         said.className = "muted";
-        said.textContent = row.kind === "try" ? "You picked" : "The enemy drew";
+        said.textContent = row.kind === "try" ? `${flownBy(row, 0) ?? "You"} picked` : "The enemy drew";
         line.append(said, cardPile(row.card!, HELD_SCALE));
         return line;
     };
@@ -298,7 +312,9 @@ export function timeline(box: HTMLElement, actions: TimelineActions): Timeline {
         details.className = "chain";
         const summary = document.createElement("summary");
         const count = chain.end - chain.start;
-        summary.textContent = `${chain.loser === 0 ? "You" : "The enemy"} lost ${count} in a row`;
+        const loser = losingPlayer(rows[chain.start]!);
+        const who = players !== undefined && loser !== undefined ? players[loser] : chain.loser === 0 ? "You" : "The enemy";
+        summary.textContent = `${who} lost ${count} in a row`;
         summary.className = chain.loser === 0 ? "player-lost" : "enemy-lost";
         details.append(summary);
         // Drawn only once opened: a long run is a lot of hulls nobody may look at.
@@ -321,9 +337,10 @@ export function timeline(box: HTMLElement, actions: TimelineActions): Timeline {
         return details;
     };
 
-    const show = (next: History, leading = false, named?: string): void => {
+    const show = (next: History, leading = false, named?: string, names?: readonly [string, string]): void => {
         history = next;
         line = named;
+        players = names;
         // What was shown is gone: only what is shown now waits to be drawn.
         waiting.clear();
         leadingRow = leading ? (next.rows[next.rows.length - 1] ?? null) : null;
