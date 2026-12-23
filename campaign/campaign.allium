@@ -1,0 +1,390 @@
+-- allium: 3
+-- campaign.allium
+
+-- Scope: the campaign's prologue (scene 1), and the campaign concepts it introduces
+-- Source: Linear SCS-201 for what should happen; sim/, scenarios/ and skirmish/ for
+--   what a battle does today. The campaign itself has no code to distil.
+-- Includes: the prologue's steps, tech won from salvage, FTL probes, the companion
+-- Excludes:
+--   - How ships fly, fight, grip, weld and are rebuilt (sim/, DESIGN.md)
+--   - The skirmish: its cards, budget, rounds and adaptive enemy (skirmish/)
+--   - The story past the prologue, which is unwritten
+--   - The companion's lines, which are content rather than behaviour
+-- A comment starting "Not supported" marks what the battle cannot do today.
+
+------------------------------------------------------------
+-- External Entities
+------------------------------------------------------------
+
+-- A place in the galaxy where a scene is set.
+external entity Region {
+    name: String
+}
+
+-- A ship or wreck in a battle, as the simulation reports it.
+external entity Ship {
+    region: Region
+    built_kinds: Set<ModuleKind>     -- kinds standing whole on it now
+    holds_heading: Boolean           -- can turn both ways and stop, so does not have to spin
+    is_moving: Boolean
+    has_control: Boolean             -- a working core flies it; false makes it a wreck
+    has_fuel: Boolean
+    is_dismantled: Boolean           -- nothing of it is left to take apart
+    refit_target: Design?            -- what its robots are building it into
+}
+
+external entity Design {
+    kinds: Set<ModuleKind>
+}
+
+------------------------------------------------------------
+-- Enumerations
+------------------------------------------------------------
+
+enum ModuleKind {
+    core | structure | tank | hold | generator | battery | robot_bay | engine
+    | hull_gun | hull_beam | turret | beam_turret | plasma_lance | rail_gun
+    | warhead | claw | port | pad | slipway | hangar
+}
+
+------------------------------------------------------------
+-- Entities and Variants
+------------------------------------------------------------
+
+entity Campaign {
+    -- The player is a core, nobody aboard, with a berth for one robot.
+    -- Not supported: only a robot bay module berths robots.
+    player_ship: Ship
+    unlocked: Set<ModuleKind>
+
+    prologue: Prologue? with campaign = this
+}
+
+-- The first scene. Each status is what the player is being asked to do.
+entity Prologue {
+    campaign: Campaign
+    region: Region
+    derelict: Ship
+    raider: Ship when status = attacked | scavenging | escaping | complete
+    probe: FtlProbe when status = escaping | complete
+    status: waking | first_engine | first_move | redesigning | approaching
+        | taking_claw | fitting_claw | claiming_derelict | attacked
+        | scavenging | escaping | complete
+
+    transitions status {
+        waking -> first_engine
+        first_engine -> first_move
+        first_move -> redesigning
+        redesigning -> approaching
+        approaching -> taking_claw
+        taking_claw -> fitting_claw
+        fitting_claw -> claiming_derelict
+        claiming_derelict -> attacked
+        attacked -> scavenging
+        scavenging -> escaping
+        escaping -> complete
+        terminal: complete
+    }
+
+    player_ship: campaign.player_ship
+
+    -- Goals: what ends each step, read from the battle and never written to it
+    engine_built: status = first_engine and engine in player_ship.built_kinds
+    spinning_seen: status = first_move and player_ship.is_moving and not player_ship.holds_heading
+    redesign_built: status = redesigning and player_ship.holds_heading
+    derelict_reached: status = approaching and in_contact(player_ship, derelict)
+    claw_taken: status = taking_claw and claw not in derelict.built_kinds
+    claw_fitted: status = fitting_claw and claw in player_ship.built_kinds
+    derelict_claimed: status = claiming_derelict and derelict.is_dismantled and not derelict.has_fuel
+}
+
+-- An ancient alien artifact that jumps round the galaxy on a fixed path and timetable.
+-- Not supported: nothing in a battle leaves for somewhere else.
+entity FtlProbe {
+    region: Region
+    next_region: Region
+    jumps_at: Timestamp
+    status: present | departed
+
+    transitions status {
+        present -> departed
+        terminal: departed
+    }
+
+    time_to_jump: jumps_at - now
+}
+
+------------------------------------------------------------
+-- Config
+------------------------------------------------------------
+
+config {
+    -- No defaults: neither the issue nor the code gives a figure.
+    probe_stay: Duration
+    jump_radius_metres: Decimal
+}
+
+------------------------------------------------------------
+-- Rules: waking and learning to move
+------------------------------------------------------------
+
+rule CampaignBegins {
+    when: PlayerBeginsCampaign(player_ship, region, derelict)
+    requires: player_ship.built_kinds = { core }
+    requires: not derelict.has_control
+    requires: claw in derelict.built_kinds
+    ensures:
+        let campaign = Campaign.created(
+            player_ship: player_ship,
+            unlocked: starting_kinds()          -- black box: see open questions
+        )
+        Prologue.created(
+            campaign: campaign,
+            region: region,
+            derelict: derelict,
+            status: waking
+        )
+}
+
+rule SensorsWake {
+    when: PlayerReadsOn(prologue)
+    requires: prologue.status = waking
+    ensures: prologue.status = first_engine
+    ensures: CompanionBuildsFirstEngine(ship: prologue.player_ship)
+
+    @guidance
+        -- The engine is off centre on purpose, so the ship cannot hold a heading.
+}
+
+rule FirstEngineBuilt {
+    when: prologue: Prologue.engine_built
+    requires: prologue.status = first_engine
+    ensures: prologue.status = first_move
+}
+
+rule PlayerOrdersMove {
+    when: PlayerOrdersMove(campaign, destination)
+    requires: engine in campaign.player_ship.built_kinds
+    ensures: ShipOrderedTo(ship: campaign.player_ship, destination: destination)
+}
+
+rule FirstMoveSpins {
+    when: prologue: Prologue.spinning_seen
+    requires: prologue.status = first_move
+    ensures: prologue.status = redesigning
+}
+
+------------------------------------------------------------
+-- Rules: redesigning the ship
+------------------------------------------------------------
+
+-- Not supported: a battle offers saved designs to remodel to, but does not open the
+-- ship editor, and its remodel does not check what is unlocked.
+rule PlayerRedesignsShip {
+    when: PlayerRedesignsShip(campaign, design)
+    requires: design.kinds.all(k => k in campaign.unlocked)
+    ensures: campaign.player_ship.refit_target = design
+
+    @guidance
+        -- The companion then builds it in the battle, from the ship's own metal and charge.
+}
+
+rule RedesignBuilt {
+    when: prologue: Prologue.redesign_built
+    requires: prologue.status = redesigning
+    ensures: prologue.status = approaching
+}
+
+------------------------------------------------------------
+-- Rules: the derelict
+------------------------------------------------------------
+
+rule DerelictReached {
+    when: prologue: Prologue.derelict_reached
+    requires: prologue.status = approaching
+    ensures: prologue.status = taking_claw
+}
+
+rule ClawTaken {
+    when: prologue: Prologue.claw_taken
+    requires: prologue.status = taking_claw
+    ensures: prologue.status = fitting_claw
+    ensures: prologue.campaign.unlocked.add(claw)
+}
+
+rule ClawFitted {
+    when: prologue: Prologue.claw_fitted
+    requires: prologue.status = fitting_claw
+    ensures: prologue.status = claiming_derelict
+}
+
+rule DerelictClaimed {
+    when: prologue: Prologue.derelict_claimed
+    requires: prologue.status = claiming_derelict
+    ensures: SmallRaiderDue(prologue: prologue)
+}
+
+------------------------------------------------------------
+-- Rules: the raider
+------------------------------------------------------------
+
+-- Weak enough that the player has time to build a gun while it attacks.
+rule RaiderAttacks {
+    when: RaiderArrives(prologue, raider)
+    requires: prologue.status = claiming_derelict
+    requires: prologue.derelict.is_dismantled
+    requires: raider.has_control
+    ensures: prologue.status = attacked
+    ensures: prologue.raider = raider
+}
+
+rule RaiderBeaten {
+    when: ShipDisabled(ship, prologue)
+    requires: prologue.status = attacked
+    requires: ship = prologue.raider
+    ensures: prologue.status = scavenging
+}
+
+------------------------------------------------------------
+-- Rules: the FTL probe
+------------------------------------------------------------
+
+rule ProbeArrives {
+    when: ProbeDue(prologue, next_region)
+    requires: prologue.status = scavenging
+    ensures:
+        let probe = FtlProbe.created(
+            region: prologue.region,
+            next_region: next_region,
+            jumps_at: now + config.probe_stay,
+            status: present
+        )
+        prologue.probe = probe
+        prologue.status = escaping
+    ensures: EnemyFleetApproaches(prologue: prologue)
+
+    @guidance
+        -- Small enemies come first and attack. Larger ones, too strong to fight, close
+        -- slowly and launch them, and do not arrive before the probe jumps.
+}
+
+-- Everything in reach goes, whoever it belongs to.
+rule ProbeJumps {
+    when: probe: FtlProbe.jumps_at <= now
+    requires: probe.status = present
+    ensures: probe.status = departed
+    ensures:
+        for ship in ships_within(probe, config.jump_radius_metres):
+            ship.region = probe.next_region
+    ensures: ProbeJumped(probe: probe)
+}
+
+rule PlayerEscapes {
+    when: ProbeJumped(jumped)
+    for prologue in Prologue where probe = jumped:
+        requires: prologue.status = escaping
+        requires: prologue.player_ship.region = jumped.next_region
+        ensures: prologue.status = complete
+}
+
+------------------------------------------------------------
+-- Invariants
+------------------------------------------------------------
+
+invariant ShipsAreBuiltOfUnlockedKinds {
+    for campaign in Campaign:
+        campaign.player_ship.refit_target != null
+            implies campaign.player_ship.refit_target.kinds.all(k => k in campaign.unlocked)
+}
+
+------------------------------------------------------------
+-- Actor Declarations
+------------------------------------------------------------
+
+actor Player {
+    identified_by: Campaign where player_ship != null
+}
+
+-- Whatever places ships in the scene and reports what became of them.
+actor SceneDirector {
+    identified_by: Prologue where status != complete
+}
+
+------------------------------------------------------------
+-- Surfaces
+------------------------------------------------------------
+
+surface CampaignStart {
+    provides:
+        PlayerBeginsCampaign(player_ship, region, derelict)
+}
+
+surface CompanionScreen {
+    facing player: Player
+    context prologue: Prologue where campaign = player
+
+    exposes:
+        prologue.status
+        prologue.probe.time_to_jump
+            when prologue.status = escaping
+                and prologue.player_ship in ships_within(prologue.probe, config.jump_radius_metres)
+
+    provides:
+        PlayerReadsOn(prologue) when prologue.status = waking
+
+    @guarantee BlackUntilSensorsWork
+        -- While waking, the companion's words on a command prompt are all the player sees.
+        -- After it, the player sees a small ring around their own ship.
+}
+
+surface ShipCommand {
+    facing player: Player
+
+    exposes:
+        player.player_ship.built_kinds
+        player.unlocked
+
+    provides:
+        PlayerOrdersMove(player, destination)
+        PlayerRedesignsShip(player, design)
+}
+
+surface SceneScript {
+    facing prologue: SceneDirector
+
+    provides:
+        RaiderArrives(prologue, raider) when prologue.status = claiming_derelict
+        ShipDisabled(ship, prologue) when prologue.status = attacked
+        ProbeDue(prologue, next_region) when prologue.status = scavenging
+}
+
+------------------------------------------------------------
+-- Open Questions
+------------------------------------------------------------
+
+-- Losing
+open question "What happens when the player's core is destroyed: retry the step, retry the scene, or something in the story?"
+open question "What happens when the probe jumps and the player is out of its reach? It is on a timetable, so is that a loss, or does another come?"
+open question "Can the companion be lost? A robot dies today with the module it stands on, and without it nothing can be built."
+
+-- The probe
+open question "Does the countdown reveal a departure that was already fixed (as written here, since the timetable is fixed), or start when the player comes in reach?"
+open question "Enemies in reach jump too, by the rule that everything does. Is a raider following the player through intended?"
+
+-- The derelict
+open question "How does the companion cross to the derelict: on a tether, which is new, or by the ship touching it slowly, which already welds the two so that robots can walk over?"
+open question "Does the player, or the scene, point the companion at the claw? Robots choose what to strip themselves, and no order names a module."
+
+-- Tech
+open question "Does taking any new kind apart unlock it, or is the claw a scripted reward? And must the whole module be stripped, or only reached?"
+open question "Does salvage ignore the skirmish's tech tree? There a claw needs a port first, which the prologue never gives."
+open question "What is unlocked at the start, and is the hull gun in it, or does something in the scene give it?"
+
+-- The player's ship
+open question "Is the robot's berth part of a special core, which is new, or a small robot bay beside an ordinary core?"
+open question "What does a second robot need? Is the companion the only one the player's ship can ever have?"
+
+-- Pacing
+open question "Does the battle pause while the companion speaks and while the editor is open?"
+open question "Is the ring round the ship only a view, or a real limit on what it can see? Nothing limits sight today."
+open question "What carries over to the next scene: the ship as it stands, with its damage, fuel and metal, or only its design and what is unlocked?"
