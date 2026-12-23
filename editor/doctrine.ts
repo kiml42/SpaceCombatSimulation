@@ -943,16 +943,14 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                     entry("approach", "rangeHold", {
                         shown: (v, ship) => v.approach.burnWeight > 0 && has(ship, armed),
                         // Only the two together matter: it turns where burnWeight × gain beats rangeHold, so this is the gain.
-                        scale: (v) =>
-                            v.approach.burnWeight > 0
-                                ? {
-                                      factor: 100 / v.approach.burnWeight,
-                                      unit: "% of the change it wants, made sooner",
-                                      suffix: "%",
-                                      digits: 0,
-                                      step: 10,
-                                  }
-                                : null,
+                        // Measured against the weight When it pays would bring back, so a ship on Never has one too.
+                        scale: (v) => ({
+                            factor: 100 / (Math.abs(v.approach.burnWeight) || shipDefault("approach", "burnWeight")),
+                            unit: "% of the change it wants, made sooner",
+                            suffix: "%",
+                            digits: 0,
+                            step: 10,
+                        }),
                         absolute: () => "while its target is in range; more readily the further out it is",
                     }),
                 ],
