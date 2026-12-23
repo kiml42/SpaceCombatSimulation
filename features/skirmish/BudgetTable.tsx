@@ -1,6 +1,6 @@
 import { styled } from "@linaria/react";
 import type { CSSProperties, ReactNode } from "react";
-import { enemyLimits, mostCores, playerLimits, type Skirmish } from "~/scenarios/skirmish";
+import { enemyLimits, mostCores, opponentName, playerLimits, playerName, type Skirmish } from "~/scenarios/skirmish";
 import { fleetBill, fleetDraftHulls, fleetReach, math, type Fleet } from "~/sim/index";
 import type { Limits } from "~/skirmish/cards";
 import { CardHand, ResourceWord } from "./Cards";
@@ -206,8 +206,8 @@ export function BudgetTable({ skirmish, id, enemy = true, names, cards }: Budget
             <thead>
                 <tr>
                     <td />
-                    <th scope="col">You</th>
-                    {enemy && <th scope="col">Enemy</th>}
+                    <th scope="col">{skirmish.players === undefined ? "You" : playerName(skirmish)}</th>
+                    {enemy && <th scope="col">{opponentName(skirmish) ?? "Enemy"}</th>}
                 </tr>
             </thead>
             <tbody>

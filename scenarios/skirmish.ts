@@ -97,6 +97,46 @@ export interface Skirmish {
     tech?: readonly ShipModuleKind[];
     /** The module kinds the enemy started with: those its first fleet was built of. */
     enemyTech?: readonly ShipModuleKind[];
+    /**
+     * Two people playing, in turn, in place of the evolving enemy: `player` is
+     * whoever's turn it is and `enemy` the other's fleet. Absent for one.
+     */
+    players?: Players;
+}
+
+/**
+ * Who plays a two-player skirmish. A round won passes the turn: the sides
+ * swap, and the other player must beat the winning fleet on the next round,
+ * at this seat or from the file sent to them.
+ */
+export interface Players {
+    /** Their names, the one who went first first. */
+    readonly names: readonly [string, string];
+    /** Whose turn it is: an index into `names`. */
+    readonly turn: 0 | 1;
+    /** Whether the turn has passed and its player has yet to take it up, so the page waits for them. */
+    readonly waiting: boolean;
+    /**
+     * Whether the first player is building an opening fleet, with nothing yet
+     * to fight: both players started with empty fleets, and the second builds
+     * theirs to beat it.
+     */
+    readonly opening?: boolean;
+    /**
+     * Whether the opening fleet is hidden from the second player until the
+     * first round is fought, so they build blind rather than copy it.
+     */
+    readonly blind?: boolean;
+    /**
+     * How many rounds are fought in each place before its winner picks the
+     * next, 1 when unsaid. Odd, so the pick passes between the players: they
+     * win rounds in turn, so an even number would give every pick to one.
+     */
+    readonly stay?: number;
+    /** The round the place being fought in was first fought in, 1 when unsaid. */
+    readonly placedAt?: number;
+    /** Where the other player chose to fight, having won the round before: a destination's id, on the turn it was chosen for. */
+    readonly chose?: string;
 }
 
 /**
@@ -205,10 +245,16 @@ export const DEFAULT_SKIRMISH_SETTINGS: SkirmishSettings = {
     stockShips: false,
 };
 
-/** A ship made or changed for a skirmish, filed under the skirmish's name. */
+/** A ship made or changed for a skirmish, filed under the skirmish's name, and in a two-player one, its player's. */
 export function inSkirmish(blueprint: Blueprint, skirmish: Skirmish): Blueprint {
-    const category = skirmish.name ?? "Skirmish";
+    const category = skirmishCategory(skirmish, skirmish.players === undefined ? null : playerName(skirmish));
     return blueprint.category === category ? blueprint : { ...blueprint, category };
+}
+
+/** What a skirmish's ships are filed under: by `player`'s name too, in a two-player one. */
+export function skirmishCategory(skirmish: Skirmish, player: string | null): string {
+    const skirmishName = skirmish.name ?? "Skirmish";
+    return player === null ? skirmishName : `${skirmishName} · ${player}`;
 }
 
 /** What a skirmish is played under. */
@@ -249,6 +295,12 @@ export function newSkirmish(
     name?: string,
     /** The module kinds the player starts with; none locked where not given. */
     tech?: readonly ShipModuleKind[],
+    /** Two people's names, the first to play first, against the other flying `enemy`; one player against the evolving enemy where not given. */
+    names?: readonly [string, string],
+    /** In a two-player skirmish, whether both build their fleets, the first player's first, rather than the second flying `enemy`. */
+    bothBuild = false,
+    /** In a two-player skirmish, how many rounds are fought in each place (`Players.stay`). */
+    stay = 1,
 ): Skirmish {
     // An enemy unpainted is given a livery from the skirmish's seed, far from the player's colours.
     const away = [player.livery?.base ?? STOCK_BASES[0]];
@@ -263,8 +315,140 @@ export function newSkirmish(
         seed: seed >>> 0,
         line: lineName(seed >>> 0),
         ...(settings === undefined ? {} : { settings }),
-        ...(tech === undefined ? {} : { tech: [...tech], enemyTech: fleetKinds(enemy) }),
+        // The second player starts with the first's kinds as well as what their opening fleet is built of.
+        ...(tech === undefined
+            ? {}
+            : { tech: [...tech], enemyTech: names === undefined ? fleetKinds(enemy) : joined(tech, fleetKinds(enemy)) }),
+        ...(names === undefined
+            ? {}
+            : {
+                  players: {
+                      names: [names[0], names[1]],
+                      turn: 0,
+                      waiting: false,
+                      ...(bothBuild ? { opening: true } : {}),
+                      ...(stay > 1 ? { stay } : {}),
+                  },
+              }),
     };
+}
+
+/** Whether two players' names tell them apart: their ships are filed, and their turns named, by them. */
+export function distinctNames(first: string, second: string): boolean {
+    return first.trim().toLowerCase() !== second.trim().toLowerCase();
+}
+
+/** The name of whoever's turn it is, in a two-player skirmish; "You" in one against the evolving enemy. */
+export function playerName(skirmish: Skirmish): string {
+    return skirmish.players === undefined ? "You" : skirmish.players.names[skirmish.players.turn];
+}
+
+/** The name of the other player, in a two-player skirmish; null in one against the evolving enemy. */
+export function opponentName(skirmish: Skirmish): string | null {
+    return skirmish.players === undefined ? null : skirmish.players.names[1 - skirmish.players.turn]!;
+}
+
+/**
+ * The turn passed to the other player, once the round is won and where it is
+ * fought next is picked: the sides swap, each keeping its own cards and
+ * module kinds, and the next round is fought on the seed won, the winning
+ * fleet now the one to beat. Unchanged unless it is two-player and ready to pass.
+ */
+export function handOver(skirmish: Skirmish): Skirmish {
+    const { players, won } = skirmish;
+    if (players === undefined || won === undefined || skirmish.ways !== undefined) return skirmish;
+    const next = swapped(skirmish, players);
+    // A place left behind: the next round is the first in the one picked.
+    const moved = placeEnds(skirmish) && roundsInPlace(skirmish) > 1 ? { placedAt: skirmish.round + 1 } : {};
+    const chose = skirmish.headed === undefined ? {} : { chose: skirmish.headed };
+    return { ...next, players: { ...next.players!, ...moved, ...chose }, round: skirmish.round + 1, seed: won };
+}
+
+/** How many rounds a two-player skirmish fights in each place; 1 against the evolving enemy, which picks after every win. */
+export function roundsInPlace(skirmish: Skirmish): number {
+    return skirmish.players?.stay ?? 1;
+}
+
+/** Which round in its place this one is, from 1. */
+export function roundHere(skirmish: Skirmish): number {
+    return skirmish.round - (skirmish.players?.placedAt ?? 1) + 1;
+}
+
+/** Where this round stands in its place, as "round 2 of 3 here"; null where every round has a place of its own. */
+export function placeNote(skirmish: Skirmish): string | null {
+    const stay = roundsInPlace(skirmish);
+    return stay === 1 ? null : `round ${roundHere(skirmish)} of ${stay} here`;
+}
+
+/** Whether this round is the last in its place, so that winning it picks where the next is fought. */
+export function placeEnds(skirmish: Skirmish): boolean {
+    return roundHere(skirmish) >= roundsInPlace(skirmish);
+}
+
+/**
+ * The first player's opening fleet handed to the second, once it could fight:
+ * the sides swap, and the second must build a fleet that beats it, on the
+ * first round, without seeing it until that is fought. Unchanged unless the
+ * opening fleet is being built and is ready.
+ */
+export function openingBuilt(skirmish: Skirmish): Skirmish {
+    const { players } = skirmish;
+    if (players?.opening !== true || !fleetReady(skirmish)) return skirmish;
+    const next = swapped(skirmish, players);
+    return { ...next, players: { ...next.players!, blind: true } };
+}
+
+/** Whether the player is building against a fleet they may not see yet: the opening, before round 1 is fought. */
+export function isBlind(skirmish: Skirmish): boolean {
+    return skirmish.players?.blind === true;
+}
+
+/** The skirmish once a round is fought: whatever was hidden has been seen. */
+function seen(skirmish: Skirmish): Skirmish {
+    if (skirmish.players?.blind !== true) return skirmish;
+    const { blind: _blind, ...players } = skirmish.players;
+    return { ...skirmish, players };
+}
+
+/** The sides swapped and the turn passed, waiting on the other player: each keeps its own cards and module kinds. */
+function swapped(skirmish: Skirmish, players: Players): Skirmish {
+    const {
+        ways: _ways,
+        headed: _headed,
+        losing: _losing,
+        streak: _streak,
+        canEvolve: _canEvolve,
+        hand: _hand,
+        picked: _picked,
+        cards,
+        enemyCards,
+        tech,
+        enemyTech,
+        ...rest
+    } = skirmish;
+    const { won: _won, ...kept } = rest;
+    return {
+        ...kept,
+        player: skirmish.enemy,
+        enemy: skirmish.player,
+        ...(enemyCards === undefined ? {} : { cards: enemyCards }),
+        ...(cards === undefined ? {} : { enemyCards: cards }),
+        ...(enemyTech === undefined ? {} : { tech: enemyTech }),
+        ...(tech === undefined ? {} : { enemyTech: tech }),
+        tries: 0,
+        players: {
+            names: players.names,
+            turn: players.turn === 0 ? 1 : 0,
+            waiting: true,
+            ...(players.stay === undefined ? {} : { stay: players.stay }),
+            ...(players.placedAt === undefined ? {} : { placedAt: players.placedAt }),
+        },
+    };
+}
+
+/** The turn taken up by the player it was passed to. */
+export function takeTurn(skirmish: Skirmish): Skirmish {
+    return skirmish.players?.waiting === true ? { ...skirmish, players: { ...skirmish.players, waiting: false } } : skirmish;
 }
 
 /**
@@ -288,6 +472,8 @@ export function withLine(skirmish: Skirmish, history: History): Skirmish {
  * count of versions starts again.
  */
 export function enemyTitleOf(skirmish: Skirmish, history: History, version: number = history.enemyVersion): string {
+    const opponent = opponentName(skirmish);
+    if (opponent !== null) return opponent;
     const line = lineOf(skirmish, history);
     return history.rows.length === 0 && skirmish.round > 1 ? line : enemyTitle(line, version);
 }
@@ -453,6 +639,11 @@ function mostCoresOf(blueprint: Blueprint): number {
  * it is within budget and limits, with no card waiting to be picked.
  */
 export function canFight(skirmish: Skirmish): boolean {
+    return skirmish.players?.opening !== true && fleetReady(skirmish);
+}
+
+/** Whether the player's fleet could fight, were there anything to fight: every check `canFight` makes but the opening's. */
+export function fleetReady(skirmish: Skirmish): boolean {
     const player = skirmish.player;
     return (
         skirmish.hand === undefined &&
@@ -532,9 +723,10 @@ export function roundRange(player: Fleet, enemy: Fleet, gap: number): number {
 
 /** The round won: the enemy is to answer it on a new seed, the next round's. */
 export function won(skirmish: Skirmish): Skirmish {
-    const { picked: _picked, streak: _streak, canEvolve: _canEvolve, ...rest } = skirmish;
+    const { picked: _picked, streak: _streak, canEvolve: _canEvolve, ...rest } = seen(skirmish);
     const seed = new Rng(skirmish.seed).nextUint32();
-    const ways = offerDestinations(settingsOf(skirmish), seed);
+    // Only the last round in a place picks the next.
+    const ways = placeEnds(skirmish) ? offerDestinations(settingsOf(skirmish), seed) : [];
     return { ...rest, won: seed, ...(ways.length === 0 ? {} : { ways }) };
 }
 
@@ -551,7 +743,7 @@ export function goTo(skirmish: Skirmish, id: string): Skirmish {
  * this round counts towards a hand of cards, drawn once enough have.
  */
 export function lost(skirmish: Skirmish): Skirmish {
-    const { picked: _picked, ...rest } = skirmish;
+    const { picked: _picked, ...rest } = seen(skirmish);
     const id = fleetId(serialiseFleet(skirmish.player));
     const losing = skirmish.losing ?? [];
     const counts = !losing.includes(id);
@@ -615,6 +807,7 @@ export function serialiseSkirmish(skirmish: Skirmish): Record<string, unknown> {
         ...(skirmish.canEvolve === true ? { canEvolve: true } : {}),
         ...(skirmish.tech === undefined ? {} : { tech: [...skirmish.tech] }),
         ...(skirmish.enemyTech === undefined ? {} : { enemyTech: [...skirmish.enemyTech] }),
+        ...(skirmish.players === undefined ? {} : { players: { ...skirmish.players, names: [...skirmish.players.names] } }),
         budget: { ...skirmish.budget },
         enemy: serialiseFleet(skirmish.enemy),
         player: serialiseFleet(skirmish.player),
@@ -749,6 +942,7 @@ export function parseSkirmish(value: unknown): Skirmish {
     };
     const tech = kinds("tech");
     const enemyTech = kinds("enemyTech");
+    const players = file["players"] === undefined ? undefined : playersIn(file["players"]);
     return {
         ...(typeof name === "string" && name.trim() !== "" ? { name: name.trim() } : {}),
         ...(wonSeed === undefined ? {} : { won: wonSeed }),
@@ -764,6 +958,7 @@ export function parseSkirmish(value: unknown): Skirmish {
         ...(canEvolve === true ? { canEvolve } : {}),
         ...(tech === undefined ? {} : { tech }),
         ...(enemyTech === undefined ? {} : { enemyTech }),
+        ...(players === undefined ? {} : { players }),
         round: whole("round", 1),
         tries: whole("tries", 0),
         seed: whole("seed", 0),
@@ -772,6 +967,34 @@ export function parseSkirmish(value: unknown): Skirmish {
         player: fleet("player"),
         ...(file["settings"] === undefined ? {} : { settings: settingsIn(file["settings"]) }),
     };
+    function playersIn(raw: unknown): Players {
+        if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return fail("players must be an object");
+        const { names, turn, waiting, opening, blind, stay, placedAt, chose } = raw as Record<string, unknown>;
+        if (!Array.isArray(names) || names.length !== 2 || names.some((n) => typeof n !== "string" || n.trim() === ""))
+            fail("players.names must be two names");
+        if (!distinctNames((names as string[])[0]!, (names as string[])[1]!)) fail("players.names must be two different names");
+        if (turn !== 0 && turn !== 1) fail("players.turn must be 0 or 1");
+        if (typeof waiting !== "boolean") fail("players.waiting must be true or false");
+        if (opening !== undefined && typeof opening !== "boolean") fail("players.opening must be true or false");
+        if (blind !== undefined && typeof blind !== "boolean") fail("players.blind must be true or false");
+        if (stay !== undefined && (!Number.isInteger(stay) || (stay as number) < 1 || (stay as number) % 2 === 0))
+            fail("players.stay must be an odd whole number");
+        if (placedAt !== undefined && (!Number.isInteger(placedAt) || (placedAt as number) < 1))
+            fail("players.placedAt must be a round number");
+        if (chose !== undefined && (typeof chose !== "string" || destinationById(chose) === null))
+            fail("players.chose must be a destination");
+        const [first, second] = names as string[];
+        return {
+            names: [first!.trim(), second!.trim()],
+            turn: turn as 0 | 1,
+            waiting: waiting as boolean,
+            ...(opening === true ? { opening } : {}),
+            ...(blind === true ? { blind } : {}),
+            ...(stay === undefined || stay === 1 ? {} : { stay: stay as number }),
+            ...(placedAt === undefined ? {} : { placedAt: placedAt as number }),
+            ...(chose === undefined ? {} : { chose: chose as string }),
+        };
+    }
     function settingsIn(raw: unknown): SkirmishSettings {
         try {
             // Settings saved before answers had a margin, or ships a core limit, go on without one; before stock ships were a setting, with them.
@@ -789,10 +1012,12 @@ export function parseSkirmish(value: unknown): Skirmish {
     }
 }
 
-/** What a skirmish's exported file is called: its name, or "skirmish", and the round it is on. */
+/** What a skirmish's exported file is called: its name, or "skirmish", the round it is on, and in a two-player one whose turn it is. */
 export function skirmishFileName(skirmish: Skirmish | null): string {
-    const name = (skirmish?.name ?? "skirmish").replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "") || "skirmish";
-    return `${skirmish === null ? name : `${name}-round-${skirmish.round}`}.skirmish.json`;
+    const safe = (text: string): string => text.replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "");
+    const name = safe(skirmish?.name ?? "skirmish") || "skirmish";
+    const whose = skirmish?.players === undefined ? "" : safe(playerName(skirmish));
+    return `${skirmish === null ? name : `${name}-round-${skirmish.round}${whose === "" ? "" : `-${whose}`}`}.skirmish.json`;
 }
 
 /** Where a page keeps the skirmish in progress, so it can be picked up again. */

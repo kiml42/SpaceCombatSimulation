@@ -80,8 +80,24 @@ export function SkirmishLossHelp({ open, onClose }: SkirmishHelpProps) {
     );
 }
 
-/** What winning a round sets off, the first time. */
-export function SkirmishWinHelp({ open, onClose }: SkirmishHelpProps) {
+/** What winning a round sets off, the first time: the enemy's answer, or with two players, `opponent`'s turn. */
+export function SkirmishWinHelp({ open, onClose, opponent }: SkirmishHelpProps & { readonly opponent?: string | null }) {
+    if (opponent !== undefined && opponent !== null)
+        return (
+            <HelpDialog id="skirmishWinHelp" title="Round won" open={open} onClose={onClose}>
+                <p>Now it is {opponent}&apos;s turn: they build a fleet to beat yours, and that is the next round.</p>
+                <ul>
+                    <li>
+                        You may first <strong>pick where to fight next</strong>: each place changes the battle the next round is fought in.
+                    </li>
+                    <li>
+                        Then hand over: at one screen, {opponent} takes the turn; or <strong>Export skirmish</strong> and send them the
+                        file, for them to open with <strong>Import skirmish</strong>.
+                    </li>
+                    <li>Once they win, it is your turn again. Your fleet carries over, for you to change to beat theirs.</li>
+                </ul>
+            </HelpDialog>
+        );
     return (
         <HelpDialog id="skirmishWinHelp" title="Round won" open={open} onClose={onClose}>
             <p>Now the enemy adapts: it evolves fleets until one beats yours, and that is the next round.</p>

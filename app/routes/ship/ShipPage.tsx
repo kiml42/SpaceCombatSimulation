@@ -29,7 +29,7 @@ import type { KeyRow } from "~/host/keyHelp";
 import { ARC_LABELS, ARC_TITLES, arcKeyOf } from "~/render/canvas2d";
 import { previewSnapshot } from "~/editor/preview";
 import { ColourKey } from "~/ui/keys/ColourKey";
-import { inSkirmish, playerTech, roundRange, settingsOf } from "~/scenarios/skirmish";
+import { inSkirmish, isBlind, playerTech, roundRange, settingsOf } from "~/scenarios/skirmish";
 import {
     blueprintFaults,
     cornerCut,
@@ -1131,7 +1131,7 @@ export function ShipPage() {
                             doc={doc}
                             envelope={engine?.envelope() ?? null}
                             against={
-                                inFleet?.skirmish === undefined
+                                inFleet?.skirmish === undefined || isBlind(inFleet.skirmish)
                                     ? null
                                     : {
                                           enemy: inFleet.skirmish.enemy,
