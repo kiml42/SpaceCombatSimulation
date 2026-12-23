@@ -30,6 +30,7 @@ import { overriddenMount, placementOf, type Targeting } from "./doctrine.js";
 import type { World } from "./world.js";
 import type { SpatialGrid } from "./index.js";
 import { MAX_BEAM_LENGTH } from "./beams.js";
+import { gunScatter, MOST_STRAY } from "./scatter.js";
 import { type Order, type Ships, NEUTRAL_TEAM, NO_TARGET, WHOLE_SHIP, bearing } from "./ships.js";
 
 /**
@@ -631,26 +632,53 @@ export function clingsToFriend(ships: Ships, i: number, t: number, tb: number): 
 
 /**
  * Whether the line of fire, out to `range`, passes over a module of body `tb`
- * that a friend of ship `i`'s works, other than `target`.
+ * that a friend of ship `i`'s works, other than `target`, or near enough to one
+ * that a round straying as far as `scatter` lets it would. The hull is taken
+ * where a shot at `speed` meets it, drifted and turned: one that spins would
+ * otherwise carry the friend into the line. A `speed` of 0 or less arrives at once.
  */
-function crossesFriend(ships: Ships, bodies: Bodies, i: number, target: number, tb: number, range: number): boolean {
+function crossesFriend(
+    ships: Ships,
+    bodies: Bodies,
+    i: number,
+    target: number,
+    tb: number,
+    range: number,
+    scatter: number,
+    speed: number,
+): boolean {
     const pilots = ships.pilots[tb]!;
     const design = ships.designs[target]!;
     const x = ships.solution.x;
     const y = ships.solution.y;
     const dx = ships.solution.dirX;
     const dy = ships.solution.dirY;
+    const own = bodies.indexOf(ships.bodyIds[i]!);
+    const spin = bodies.angularVel[tb]!;
+    const driftX = bodies.vx[tb]! - bodies.vx[own]! - ships.solution.vx;
+    const driftY = bodies.vy[tb]! - bodies.vy[own]! - ships.solution.vy;
     for (let k = 0; k < design.modules.length && k < pilots.length; k++) {
         const p = pilots[k]!;
         if (p < 0 || p === target || p === i || ships.team[p] === NEUTRAL_TEAM || ships.hostile(i, p)) continue;
         if (ships.damage.spent(tb, k)) continue;
         partPoint(ships, bodies, tb, design, k);
-        const ox = ships.partAt.x - x;
-        const oy = ships.partAt.y - y;
-        const along = ox * dx + oy * dy;
+        let ox = ships.partAt.x - x;
+        let oy = ships.partAt.y - y;
+        let along = ox * dx + oy * dy;
+        if (speed > 0 && along > 0) {
+            const flight = along / speed;
+            const armX = ships.partAt.x - bodies.x[tb]!;
+            const armY = ships.partAt.y - bodies.y[tb]!;
+            // Round the arc it turns through, not off along the tangent.
+            const c = cos(spin * flight) - 1;
+            const s = sin(spin * flight);
+            ox += driftX * flight + armX * c - armY * s;
+            oy += driftY * flight + armX * s + armY * c;
+            along = ox * dx + oy * dy;
+        }
         if (along < 0 || along > range) continue;
         const across = ox * dy - oy * dx;
-        const r = aimRadiusOf(design.modules[k]!);
+        const r = aimRadiusOf(design.modules[k]!) + MOST_STRAY * scatter * along;
         if (across * across < r * r) return true;
     }
     return false;
@@ -973,6 +1001,7 @@ export function friendlyInTheWay(
     reach: number,
     target: number,
     layers: number,
+    scatter: number,
 ): boolean {
     // Never further than the shot itself goes: a consort beyond what this gun
     // is willing to shoot at is not in the way of anything, and a cast that
@@ -982,13 +1011,15 @@ export function friendlyInTheWay(
     const tb = target === NO_TARGET ? -1 : bodies.indexOf(ships.bodyIds[target]!);
     const shared = tb >= 0 && sharesBody(ships, target, tb);
     const lookahead = gun.type === GunType.Beam ? MAX_BEAM_LENGTH : shared ? reach : gun.muzzleSpeed * FRIENDLY_LOOKAHEAD;
-    return friendAlong(ships, bodies, grid, i, bodyIdx, lookahead < reach ? lookahead : reach, target, layers);
+    return friendAlong(ships, bodies, grid, i, bodyIdx, lookahead < reach ? lookahead : reach, target, layers, scatter, gun.muzzleSpeed);
 }
 
 /**
  * Whether a friend's module is across the line `ships.solution` gives, out to
  * `range`, in `layers`: `friendlyInTheWay`'s test once it knows how far a shot
- * goes, and a warhead's.
+ * goes, and a warhead's. Looked for down the barrel and as far to either side
+ * as the shot's `scatter`, radians, may take it; and one sharing the target's
+ * body, where a shot at `speed`, m/s, will meet it.
  */
 export function friendAlong(
     ships: Ships,
@@ -999,17 +1030,45 @@ export function friendAlong(
     range: number,
     target: number,
     layers: number,
+    scatter: number,
+    speed: number,
 ): boolean {
     const tb = target === NO_TARGET ? -1 : bodies.indexOf(ships.bodyIds[target]!);
     const shared = tb >= 0 && sharesBody(ships, target, tb);
     if (!(range > 0)) return false;
     // Clinging to a friend, a miss or a shell's spray lands on what lies behind: the friend must not.
-    if (shared && clingsToFriend(ships, i, target, tb) && crossesFriend(ships, bodies, i, target, tb, range)) return true;
+    if (shared && clingsToFriend(ships, i, target, tb) && crossesFriend(ships, bodies, i, target, tb, range, scatter, speed)) return true;
+    const x = ships.solution.dirX * range;
+    const y = ships.solution.dirY * range;
+    if (friendAcross(ships, bodies, grid, i, bodyIdx, target, layers, x, y, true)) return true;
+    if (!(scatter > 0)) return false;
+    const c = cos(MOST_STRAY * scatter);
+    const s = sin(MOST_STRAY * scatter);
+    return (
+        friendAcross(ships, bodies, grid, i, bodyIdx, target, layers, x * c - y * s, x * s + y * c, false) ||
+        friendAcross(ships, bodies, grid, i, bodyIdx, target, layers, x * c + y * s, y * c - x * s, false)
+    );
+}
+
+/**
+ * Whether the first hull a shot going (`dx`, `dy`) from `ships.solution` meets, in `layers`, is a friend's, or
+ * a rock's where `rocks` count: a stray wasted on one does no harm.
+ */
+function friendAcross(
+    ships: Ships,
+    bodies: Bodies,
+    grid: SpatialGrid,
+    i: number,
+    bodyIdx: number,
+    target: number,
+    layers: number,
+    dx: number,
+    dy: number,
+    rocks: boolean,
+): boolean {
     const hit = ships.lineOfFire;
     // A friend is only in the way of what it would stop.
     ships.hulls.castFrom(layers, -1, -1);
-    const dx = ships.solution.dirX * range;
-    const dy = ships.solution.dirY * range;
     const found = grid.raycast(
         bodies,
         ships.solution.x,
@@ -1028,6 +1087,7 @@ export function friendAlong(
     const pilots = ships.pilots[hit.bodyIndex];
     const other = module >= 0 && pilots !== null && pilots !== undefined ? pilots[module]! : ships.shipAt(bodies, hit.bodyIndex);
     if (other < 0 || other === i || other === target || ships.alive[other] !== 1) return false;
+    if (!rocks && ships.team[other] === NEUTRAL_TEAM) return false;
     return ships.derelict[other] === 0 && !ships.hostile(i, other);
 }
 
@@ -1215,6 +1275,7 @@ export function trainOne(ships: Ships, bodies: Bodies, i: number): void {
         let flight = ships.turrets.aimAt(bodies, ti, point.x, point.y, bodies.vx[tb]!, bodies.vy[tb]!, point.sweepVx, point.sweepVy);
         const careful = clingsToFriend(ships, i, target, tb);
         const doctrine = aimDoctrine(ships, i, mounts[t]!);
+        const scatter = mounts[t]!.gun.scatter > 0 ? gunScatter(ships, own, mounts[t]!) : 0;
         let slack = fireCone(
             ships,
             doctrine,
@@ -1225,6 +1286,7 @@ export function trainOne(ships: Ships, bodies: Bodies, i: number): void {
             ships.turrets.aimDy[ti]!,
             flight,
             lethalRadius(mounts[t]!.gun, point.size) - point.size,
+            scatter,
             careful,
         );
         // A part out near or past the edge of its cone is a shot it would wait on for ever: it aims no
@@ -1243,6 +1305,7 @@ export function trainOne(ships: Ships, bodies: Bodies, i: number): void {
                 ships.turrets.aimDy[ti]!,
                 flight,
                 lethalRadius(mounts[t]!.gun, point.size) - point.size,
+                scatter,
                 careful,
             );
         }
@@ -1386,7 +1449,7 @@ export function aimPoint(
  * less how far it may have jinked by the time the shot arrives after
  * `flight`, so an aim on the edge at long range is a likely miss and the cone
  * narrows towards the middle as the flight grows. A burst `widens` it by that
- * many metres either side.
+ * many metres either side, and the weapon's own `scatter`, radians, narrows it.
  */
 export function fireCone(
     ships: Ships,
@@ -1398,9 +1461,10 @@ export function fireCone(
     aimY: number,
     flight: number,
     widens: number,
+    scatter: number,
     careful: boolean,
 ): number {
-    const margin = 0.5 * EVASION_ACCEL * flight * flight - widens;
+    const margin = 0.5 * EVASION_ACCEL * flight * flight + scatter * length(aimX, aimY) - widens;
     const cone = flight >= 0 && point.far - point.near > 2 * margin ? (point.far - point.near) / 2 - margin : 0;
     return firingSlack(ships, doctrine, target, part, aimX, aimY, point.rx - point.middleX, point.ry - point.middleY, cone, careful);
 }
