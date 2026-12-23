@@ -137,7 +137,7 @@ export const LibraryEdit: Story = {
     args: Library.args,
     play: async ({ canvas }) => {
         await userEvent.click(canvas.getByRole("button", { name: "Edit Probe" }));
-        await expect(await canvas.findByRole("combobox", { name: "Ship" })).toHaveDisplayValue("Probe •");
+        await expect(await canvas.findByRole("combobox", { name: "Ship" })).toHaveDisplayValue("Probe");
     },
 };
 

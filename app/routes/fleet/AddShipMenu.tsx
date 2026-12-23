@@ -152,7 +152,7 @@ export function AddShipMenu({ open, onOpen, roster, library, none, onAdd, onAddF
                         <Fragment key={category}>
                             {group(
                                 category,
-                                offers.map(({ entry, locked }) => [optionValue(entry), optionLabel(entry), locked]),
+                                offers.map(({ entry, locked }) => [optionValue(entry), optionLabel(entry, true), locked]),
                             )}
                         </Fragment>
                     ))}
