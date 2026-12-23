@@ -15,7 +15,7 @@ import { emptyBlueprint, Library, libraryCopy, nextName, SHIPS, unusedName, type
 import { snap } from "~/editor/edit";
 import type { KeyRow } from "~/host/keyHelp";
 import { snapStep } from "~/render/camera";
-import { inSkirmish, playerLimits, serialiseSkirmish, type Skirmish } from "~/scenarios/skirmish";
+import { inSkirmish, isBlind, playerLimits, serialiseSkirmish, type Skirmish } from "~/scenarios/skirmish";
 import { compileBlueprint, parseBlueprint, parseFleet, serialiseFleet, type Blueprint, type Fleet } from "~/sim/index";
 import { CommitText } from "~/ui/fields/CommitText";
 import { LiveryPanel } from "~/features/livery/LiveryPanel";
@@ -703,7 +703,7 @@ export function FleetPage() {
                         </section>
                     ) : (
                         <>
-                            <SkirmishBudget skirmish={now} flies={flies} />
+                            <SkirmishBudget skirmish={now} flies={flies} enemy={!isBlind(now)} />
                             <SkirmishCards skirmish={now} />
                         </>
                     )}
