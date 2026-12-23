@@ -21,7 +21,9 @@ describe("the Torpedo Boat scene", () => {
             battle.step();
             // From each ship's first look round, which it is given a moment to take.
             if (s >= 60) {
-                expect(ships.doingOf(gunship)).toEqual({ kind: "attack", target: boat });
+                // Until a torpedo ends it, which one may.
+                if (ships.hasControl(gunship)) expect(ships.doingOf(gunship)).toEqual({ kind: "attack", target: boat });
+                else expect(s).toBeGreaterThan(60 * 60);
                 expect(ships.doingOf(boat)).toEqual({ kind: "hide", target: rock });
             }
             for (const t of torpedoes()) {
