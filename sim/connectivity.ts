@@ -1,6 +1,7 @@
 import { contactWidth, type ShipDesign } from "./blueprint.js";
 import { cos, min, sin } from "./math.js";
 import { ROCK_SEAM_THICKNESS, type ModuleSpec } from "./modules.js";
+import { NONE } from "./none.js";
 
 /**
  * Which modules of a hull hold which, and how well.
@@ -155,7 +156,7 @@ export function joints(design: ShipDesign): readonly Joint[] {
         }
     }
     // After the built welds, so a hull in one piece keeps its joints' order.
-    for (const seam of design.seams ?? []) {
+    for (const seam of design.seams ?? NONE) {
         const lo = min(seam.a, seam.b);
         const hi = seam.a < seam.b ? seam.b : seam.a;
         const thickness = min(seamThickness(design, lo), seamThickness(design, hi));

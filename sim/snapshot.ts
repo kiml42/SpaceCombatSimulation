@@ -16,6 +16,7 @@ import { cos, sin } from "./math.js";
 import * as shipRoute from "./shipRoute.js";
 import { fittingOf } from "./rebuild.js";
 import { warheadCone, type FragmentCone } from "./warheads.js";
+import { NONE } from "./none.js";
 
 const CONE: FragmentCone = { centre: 0, half: 0, reach: 0 };
 
@@ -1184,7 +1185,7 @@ export function copyDebris(debris: Debris, out: Snapshot): void {
 
 /** Ship `i`'s fighter bays on body `b`: how many each has stowed, holds of its own fighter, and how far open its door is. */
 function bayView(ships: Ships, bodies: Bodies, tick: number, i: number, b: number, design: ShipDesign, view: ShipView): void {
-    const orders = ships.launched[i]?.bays ?? [];
+    const orders = ships.launched[i]?.bays ?? NONE;
     // A bay that names no craft still has a door, which opens for whatever comes in to land.
     let bays = orders.length > 0;
     for (let m = 0; m < design.modules.length && !bays; m++) if (design.modules[m]!.spec.kind === "fighterBay") bays = true;
@@ -1222,7 +1223,7 @@ function bayView(ships: Ships, bodies: Bodies, tick: number, i: number, b: numbe
         long[m] = order.layout.long;
     }
     for (let m = 0; m < design.modules.length; m++) if (design.modules[m]!.spec.kind === "fighterBay") door[m] = ships.bayDoor(b, m);
-    for (const record of ships.stowed[i] ?? []) {
+    for (const record of ships.stowed[i] ?? NONE) {
         const m = at[record.bay] ?? -1;
         if (m >= 0) stowed[m] = stowed[m]! + 1;
     }

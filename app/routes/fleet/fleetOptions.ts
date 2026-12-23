@@ -8,10 +8,17 @@ export function optionValue(entry: LibraryEntry): string {
     return entry.key;
 }
 
-/** Its name, marked "(stock)" where a saved one shadows it, and "•" where it is the player's. */
-export function optionLabel(entry: LibraryEntry): string {
-    return entry.name + (entry.stock ? (entry.saved ? " (stock)" : "") : " •");
+/**
+ * Its name, marked "(stock)" where a saved one shadows it, and, in a list not
+ * grouped by category, "•" where it is the player's (`MINE_TITLE`). Grouped,
+ * its category already says whose it is.
+ */
+export function optionLabel(entry: LibraryEntry, grouped = false): string {
+    return entry.name + (entry.stock ? (entry.saved ? " (stock)" : "") : grouped ? "" : " •");
 }
+
+/** What a "•" after a name means, for its option's title. */
+export const MINE_TITLE = "• yours, saved in this browser";
 
 function reading<T>(name: string, read: () => T | null): T | null {
     try {
