@@ -166,7 +166,7 @@ const TARGETING_ROWS: readonly DoctrineRow[] = [
         field: "fireRange",
         label: "fires within",
         unit: "× its worthwhile range",
-        hint: "How far out it fires, as a multiple of how far its shot is worth taking: above 1 spends shells on long odds, below 1 saves them for a sure thing",
+        hint: "How far out it fires, as a multiple of how far its shots are worth taking, which is further for a gun firing many a second: above 1 spends shells on long odds, below 1 saves them for a sure thing",
         step: 0.1,
     },
     {

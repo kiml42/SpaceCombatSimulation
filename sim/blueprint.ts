@@ -31,6 +31,7 @@ import {
     mountAccel,
     TRAVERSE_TOP_RATE,
     fillOf,
+    firingPeriod,
     blockCentre,
     needsControl,
     type GunStats,
@@ -1168,8 +1169,24 @@ export function lethalRadius(gun: GunStats, targetRadius: number): number {
     return max(targetRadius, min(covered, burst.radius));
 }
 
+/** How long a gun may fire for each hit it expects, seconds, and still think the range worth it. */
+const SECONDS_A_HIT = 1;
+
+/**
+ * The least chance of a hit a gun fires at: enough for a hit every
+ * `SECONDS_A_HIT` at its rate of fire. One firing no faster than that wants
+ * every round to hit, as does any beam.
+ */
+export function chanceWanted(gun: GunStats): number {
+    return gun.type === GunType.Beam ? 1 : min(1, firingPeriod(gun) / SECONDS_A_HIT);
+}
+
 /**
  * How far this gun is worth shooting at something of that size, metres.
+ *
+ * Out to where the target can only just dodge clear every round is a hit. Past
+ * it the chance falls as the square of the range, as the room to dodge grows,
+ * so a gun content with a chance (`chanceWanted`) reaches further.
  *
  * A ship's reach is the best of these, and a mount's own reach is this — the
  * distinction is what lets a capital hold at artillery range while its
@@ -1182,7 +1199,7 @@ export function lethalRadius(gun: GunStats, targetRadius: number): number {
 export function reachAgainst(gun: GunStats, targetRadius: number): number {
     if (gun.plasmaReach > 0) return gun.plasmaReach * LANCE_WORTH;
     if (gun.type === GunType.Beam) return BEAM_REACH;
-    return gun.muzzleSpeed * sqrt((2 * lethalRadius(gun, targetRadius)) / EVASION_ACCEL);
+    return gun.muzzleSpeed * sqrt((2 * lethalRadius(gun, targetRadius)) / (EVASION_ACCEL * chanceWanted(gun)));
 }
 
 /**
