@@ -940,11 +940,17 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                     }),
                     entry("approach", "burnWeight", {
                         options: [
-                            { label: "Never", holds: (v) => !(v.approach.burnWeight > 0), sets: () => ({ burnWeight: 0 }) },
+                            // Never keeps its weight below zero, which the sim reads as never, so turning it back on
+                            // brings back the threshold it had.
+                            {
+                                label: "Never",
+                                holds: (v) => !(v.approach.burnWeight > 0),
+                                sets: (v) => ({ burnWeight: -Math.abs(v.approach.burnWeight) }),
+                            },
                             {
                                 label: "When it pays",
                                 holds: () => true,
-                                sets: () => ({ burnWeight: shipDefault("approach", "burnWeight") }),
+                                sets: (v) => ({ burnWeight: Math.abs(v.approach.burnWeight) || shipDefault("approach", "burnWeight") }),
                             },
                         ],
                     }),
