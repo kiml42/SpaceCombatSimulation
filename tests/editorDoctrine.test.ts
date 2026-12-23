@@ -408,6 +408,11 @@ describe("which way round a ship fights", () => {
         expect(burn.options![chosenOption(burn, values({ burnWeight: 0 }))]!.label).toBe("Never");
         expect(burn.options![chosenOption(burn, values({ burnWeight: 2 }))]!.label).toBe("When it pays");
         expect(burn.options![1]!.sets(values({ burnWeight: 0 }))).toEqual({ burnWeight: DEFAULT_DOCTRINE.approach.burnWeight });
+        // Off and on again keeps the threshold it had.
+        const off = burn.options![0]!.sets(values({ burnWeight: 1, rangeHold: 4 }));
+        expect(off).toEqual({ burnWeight: -1 });
+        expect(burn.options![chosenOption(burn, values(off))]!.label).toBe("Never");
+        expect(burn.options![1]!.sets(values(off))).toEqual({ burnWeight: 1 });
         expect(row("rangeHold").shown!(values({ burnWeight: 0 }), null)).toBe(false);
     });
 
