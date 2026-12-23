@@ -256,8 +256,9 @@ describe("a mount with a doctrine of its own", () => {
         expect(close.escortWeight).toBe(archetype.escortWeight);
         expect(design.doctrine.targeting.escortWeight).not.toBe(archetype.escortWeight);
         // And where it does have an opinion, it overrides: a close-in gun takes
-        // little interest in what the ship as a whole is fighting.
-        expect(close.focusWeight).toBeLessThan(archetype.focusWeight / 10);
+        // no interest in what the ship as a whole is fighting.
+        expect(close.focusWeight).toBe(0);
+        expect(archetype.focusWeight).toBeGreaterThan(0);
         // A mount with nothing to say is its archetype exactly — and that is not
         // its ship, which is the change: the gunship's nose gun holds the fleet
         // together through `focusWeight` rather than by inheriting the hull.
