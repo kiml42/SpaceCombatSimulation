@@ -96,8 +96,6 @@ export interface EngineSpec {
      * rather than compiled has to assume.
      */
     escaping?: number;
-    /** How hard it shakes the ship for its thrust, 1 for one with pumps, and absent for that (`scatter.ts`). */
-    roughness?: number;
     /**
      * Whether this engine burns at what it is pointed at, on its own account —
      * `ModuleSpec.weapon`, carried through so that flying a ship needs only its
