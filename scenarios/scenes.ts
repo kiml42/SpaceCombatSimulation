@@ -52,7 +52,7 @@ export const SCENES: readonly Scene[] = [
         create: (variant = 0) =>
             lit(
                 duel(SCENE_SEED, DUEL_VARIANTS[variant]),
-                [LIGHTS.daylight, LIGHTS.eclipse, LIGHTS.blueGiant, LIGHTS.redDwarf, LIGHTS.ice][variant]!,
+                [LIGHTS.daylight, LIGHTS.eclipse, LIGHTS.blueGiant, LIGHTS.redDwarf, LIGHTS.ice, LIGHTS.nebula][variant]!,
             ),
     },
     {
