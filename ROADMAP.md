@@ -656,8 +656,12 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
 
 **Scenario packs** (#837).
 
-**Multiplayer** is not a step, and nothing is being built for it — but nothing forecloses it either: the pure
+**Multiplayer** is not a step — but nothing forecloses it either: the pure
 sim, fixed timestep, explicit seeding and commands-in/snapshots-out contract _are_ the lockstep architecture.
+
+- **A skirmish can be played by two people, taking turns**
+  ([SCS-15](https://linear.app/space-combat-simulation/issue/SCS-15)), at one screen or by sending the skirmish
+  file back and forth: the second player takes the evolving enemy's place (DESIGN.md Status).
 
 - **Async fleet-vs-fleet is nearly free** and stays open: a fleet file (blueprints + doctrine + build
   priorities) plus a seed, run deterministically, produces a replay both sides can watch. No server, no
