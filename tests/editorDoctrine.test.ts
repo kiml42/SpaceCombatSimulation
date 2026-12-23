@@ -420,6 +420,9 @@ describe("which way round a ship fights", () => {
         const scale = row("rangeHold").scale!(values({ burnWeight: 2 }), null);
         expect(shownNumber(1, scale)).toBe("50");
         expect(storedNumber(25, scale)).toBe(0.5);
+        // On Never, against the weight turning it back on would bring.
+        expect(shownNumber(4, row("rangeHold").scale!(values({ burnWeight: -1 }), null))).toBe("400");
+        expect(shownNumber(1, row("rangeHold").scale!(values({ burnWeight: 0 }), null))).toBe("50");
     });
 });
 
