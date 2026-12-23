@@ -54,7 +54,7 @@
             "focusWeight": 0,
             "closingWeight": 50,
             "facingWeight": 60,
-            "sightWeight": 20,
+            "sightWeight": 200,
             "coreWeight": 20,
             "gunWeight": 160
           },

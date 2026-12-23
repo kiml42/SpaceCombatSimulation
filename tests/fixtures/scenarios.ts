@@ -413,8 +413,8 @@ export function torpedoesScenario(seed = 20260905, target?: Blueprint, launched?
     };
 }
 
-export function torpedoBoatScenario(seed = 20260905, craft?: Blueprint): ScenarioRun {
-    const run = torpedoBoat(seed, craft);
+export function torpedoBoatScenario(seed = 20260905, craft?: Blueprint, defender?: Blueprint): ScenarioRun {
+    const run = torpedoBoat(seed, craft, defender);
     return {
         step: () => run.step(),
         checksum: () =>
@@ -701,6 +701,8 @@ export const SCENARIOS = {
     torpedoesWarheadGunPlatform: { steps: 3_000, build: () => torpedoesScenario(20260905, GUN_PLATFORM, TORPEDO) },
     torpedoesShapedGunPlatform: { steps: 3_000, build: () => torpedoesScenario(20260905, GUN_PLATFORM, SHAPED_TORPEDO) },
     torpedoBoatTorpedoes: { steps: 9_000, build: () => torpedoBoatScenario(20260905, TORPEDO) },
+    torpedoBoatCiws: { steps: 9_000, build: () => torpedoBoatScenario(20260905, undefined, CIWS_GUNSHIP) },
+    torpedoBoatTorpedoesCiws: { steps: 9_000, build: () => torpedoBoatScenario(20260905, TORPEDO, CIWS_GUNSHIP) },
     disarm: { steps: 3_000, build: () => disarmScenario() },
     disarmBeams: { steps: 3_000, build: () => disarmScenario(20260905, BEAM_CORVETTE, 2) },
     disarmRails: { steps: 3_000, build: () => disarmScenario(20260905, RAIL_CORVETTE, 2) },

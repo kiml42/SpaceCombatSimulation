@@ -104,8 +104,9 @@ export const SCENES: readonly Scene[] = [
     },
     {
         name: "Torpedo Boat",
-        variants: ["KKVs", "Torpedoes"],
-        create: (variant = 0) => lit(torpedoBoat(SCENE_SEED, variant === 1 ? TORPEDO : undefined), LIGHTS.dusk),
+        variants: ["KKVs", "Torpedoes", "KKVs, CIWS Gunship", "Torpedoes, CIWS Gunship"],
+        create: (variant = 0) =>
+            lit(torpedoBoat(SCENE_SEED, variant % 2 === 1 ? TORPEDO : undefined, variant < 2 ? undefined : CIWS_GUNSHIP), LIGHTS.dusk),
     },
     {
         name: "Disarm",
