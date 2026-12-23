@@ -45,6 +45,11 @@ describe("the ship tutorial", () => {
         expect(two.fore).toBe(false);
     });
 
+    it("counts only engines behind the core with their flame aft", () => {
+        // On the side of the first engine's mount, flame out sideways: behind the core, but no push ahead.
+        expect(goals([CORE, AFT[0]!, engine(-2.25, 1.5, math.PI / 2)]).secondAft).toBe(false);
+    });
+
     it("places two behind before balancing them", () => {
         // Both to port of the middle: in place, but they turn it as they push.
         const narrow = (y: number) => ({ ...engine(-1.5, y, math.PI), width: 0.75 });
