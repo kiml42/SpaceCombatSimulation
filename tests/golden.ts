@@ -56,6 +56,10 @@ export const GOLDEN: Record<ScenarioName, string> = {
     lanceDuel: "d6d21668",
     // ships=5 inFlight=0 p.fired=0 p.hits=6 b.fired=30 b.hits=2614 contacts=119 bumps=0 rams=1 crashes=0 crippledCrashes=1 severed=3 culled=0 scrap=68.1t · 95.4 µs/step
     beamDuel: "05931ce7",
+    // ships=7 inFlight=19 p.fired=189 p.hits=367 b.fired=0 b.hits=0 contacts=277 bumps=3 rams=0 crashes=1 crippledCrashes=0 severed=5 culled=0 scrap=98.9t · 276.7 µs/step
+    farDuel: "324a0074",
+    // ships=3 inFlight=0 p.fired=129 p.hits=183 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=40.3t · 130.0 µs/step
+    farEvadingDuel: "affa1e42",
     // ships=2 inFlight=29 p.fired=82 p.hits=135 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=14.6t · 45.5 µs/step
     binary: "388f3d11",
     // ships=5 inFlight=0 p.fired=106 p.hits=159 b.fired=0 b.hits=0 contacts=78 bumps=0 rams=0 crashes=0 crippledCrashes=10 severed=7 culled=0 scrap=207.7t · 41.1 µs/step
@@ -68,6 +72,8 @@ export const GOLDEN: Record<ScenarioName, string> = {
     rivalMines: "5378e85e",
     // ships=22 inFlight=29 p.fired=56 p.hits=43 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=0.8t · 439.4 µs/step
     swarm: "fac4b19b",
+    // ships=22 inFlight=352 p.fired=388 p.hits=116 b.fired=0 b.hits=0 contacts=40 bumps=1 rams=0 crashes=0 crippledCrashes=0 severed=1 culled=1 scrap=5.0t · 533.0 µs/step
+    ciwsSwarm: "71ec0046",
     // ships=302 inFlight=254 p.fired=609 p.hits=716 b.fired=0 b.hits=0 contacts=45 bumps=0 rams=0 crashes=5 crippledCrashes=0 severed=1 culled=1 scrap=11.4t · 17325.5 µs/step
     superSwarm: "74da4aaa",
     // ships=10 inFlight=0 p.fired=0 p.hits=76 b.fired=5 b.hits=840 contacts=224 bumps=2 rams=2 crashes=3 crippledCrashes=0 severed=3 culled=0 scrap=22.9t · 84.4 µs/step
