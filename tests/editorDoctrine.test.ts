@@ -455,6 +455,8 @@ describe("how a ship escorts", () => {
         expect(yes.box).toBe(true);
         expect(describedValue(escort, values({}, 20), ship, 20)).toBe("yes, how keen 20");
         expect(yes.sets(values({}, 0)).escortWeight).toBeGreaterThan(0);
+        // A ship that already escorts keeps how keen it is.
+        expect(yes.sets(values({}, 120))).toEqual({ escortWeight: 120 });
     });
 
     it("keeps within the nearer of its range and cap, off the skin of a charge its own size", () => {
@@ -462,8 +464,11 @@ describe("how a ship escorts", () => {
             row("escortRadii").derived!(values(approach), on)!;
         expect(derived({ escortRadii: 8, escort: 0.15 }).value).toBe(240);
         expect(derived({ escortRadii: 8, escort: 0.1 }).value).toBe(200);
-        expect(derived({}).sets(300)).toEqual({ escortRadii: 10, escort: 0.15 });
-        expect(derived({}, { ...ship, reach: 0 }).sets(300)).toEqual({ escortRadii: 10 });
+        // The inside edge keeps its 120 m: half of 240, two fifths of 300.
+        expect(derived({}).sets(300)).toEqual({ escortRadii: 10, escort: 0.15, escortInner: 0.4 });
+        expect(derived({}, { ...ship, reach: 0 }).sets(300)).toEqual({ escortRadii: 10, escortInner: 0.4 });
+        expect(derived({ escortInner: 0 }).sets(300)).toEqual({ escortRadii: 10, escort: 0.15 });
+        expect(derived({}).sets(100).escortInner).toBe(1);
         expect(row("escort").shown!(values({}), ship)).toBe(false);
         expect(row("escort").shown!(values({}), null)).toBe(true);
     });
@@ -474,5 +479,8 @@ describe("how a ship escorts", () => {
         expect(shownNumber(1, row("guardRange").scale!(v, ship))).toBe("2000");
         expect(shownNumber(1, row("escortMinRadii").scale!(v, ship))).toBe("100");
         expect(row("escortCrowding").evolutionOnly).toBe(true);
+        // It screens that far beyond its station, which is 240 m off a charge its own size, and its own 30 m.
+        expect(row("guardRange").absolute!(v, ship)).toBe("an enemy within ≈ 2,270 m of its charge's skin");
+        expect(fieldRange("escortInner", () => []).max).toBe(1);
     });
 });

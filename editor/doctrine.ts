@@ -53,7 +53,8 @@ export function fieldRange(
     partner: (field: string) => readonly number[],
 ): { min: number | undefined; max: number | undefined } {
     let min = fieldMin(field);
-    let max = UNIT_FIELDS.includes(field) ? 1 : undefined;
+    // The sim reads an escort's inside edge past its outside as at it, so the box stops there.
+    let max = UNIT_FIELDS.includes(field) || field === "escortInner" ? 1 : undefined;
     for (const [lower, upper] of ORDERED_FIELDS) {
         const held = partner(field === lower ? upper : lower);
         if (held.length === 0) continue;
@@ -1036,7 +1037,10 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                             {
                                 label: "Yes",
                                 holds: () => true,
-                                sets: () => ({ escortWeight: ESCORT_WEIGHT_START }),
+                                // Kept where it already escorts, so a mixed selection in a battle keeps each ship's.
+                                sets: (v) => ({
+                                    escortWeight: v.targeting.escortWeight > 0 ? v.targeting.escortWeight : ESCORT_WEIGHT_START,
+                                }),
                                 box: true,
                                 boxLabel: "how keen",
                             },
@@ -1064,10 +1068,16 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                                 value: escortAt(v, ship),
                                 fields: ["escortRadii", "escort"],
                                 // The cap goes with it, as the same share of its reach, as a standoff's does.
-                                sets: (shown) =>
-                                    ship.reach > 0
-                                        ? { escortRadii: shown / ship.radius, escort: shown / ship.reach }
-                                        : { escortRadii: shown / ship.radius },
+                                sets: (shown) => {
+                                    // The inside edge is a share of this, so it is rescaled to keep its metres, up to this.
+                                    const was = escortAt(v, ship);
+                                    const inner =
+                                        shown > 0 && v.approach.escortInner > 0
+                                            ? { escortInner: Math.min(1, (v.approach.escortInner * was) / shown) }
+                                            : {};
+                                    const cap = ship.reach > 0 ? { escort: shown / ship.reach } : {};
+                                    return { escortRadii: shown / ship.radius, ...cap, ...inner };
+                                },
                             };
                         },
                         absolute: (v, ship) =>
@@ -1087,8 +1097,12 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                     }),
                     entry("approach", "guardRange", {
                         shown: escorts,
-                        scale: inMetres("m of its charge", (_v, ship) => ship.reach),
-                        absolute: (_v, ship) => (ship.reach > 0 ? null : "always screens: it has no guns"),
+                        // The sim screens within this beyond its station, from the charge's centre.
+                        scale: inMetres("m beyond where it keeps station", (_v, ship) => ship.reach),
+                        absolute: (v, ship) =>
+                            ship.reach > 0
+                                ? `an enemy within ≈ ${metres(v.approach.guardRange * ship.reach + escortAt(v, ship) + ship.radius)} of its charge's skin`
+                                : "always screens: it has no guns",
                     }),
                 ],
             },
