@@ -181,6 +181,8 @@ it("draws a battle with WebGL, leaving the 2D view clear", async () => {
         // Not the GPU driver's own notes, such as the stall reading the screenshot back causes.
         if ((message.type() === "error" || message.type() === "warning") && !driverNote(message.text())) problems.push(message.text());
     });
+    // No arcs, whose wash over the grid would change its colour.
+    await page.addInitScript(() => localStorage.setItem("scs2d.view.viewer", JSON.stringify({ arcs: "none" })));
     await page.goto(`${pathToFileURL(appPage).href}#/simulator`);
     const readout = page.getByLabel("Battle time");
     // Slower to start than Canvas2D in a browser without a GPU, which draws WebGL in software.
