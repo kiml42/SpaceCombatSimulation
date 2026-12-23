@@ -118,6 +118,7 @@ const TARGETING_ROWS: readonly DoctrineRow[] = [
     {
         field: "escortWeight",
         label: "escorts friends",
+        name: "escorting",
         hint: "Whether it covers a friend, and how firmly it holds by one against going after an enemy. It stays and fights from there while an enemy is in its reach of that station, and leaves to fight further off while none is; 0 escorts nobody",
         step: 20,
     },
@@ -197,6 +198,7 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "escortRadii",
         label: "keeps within",
+        name: "escort range",
         unit: "× the consort's radius",
         hint: "How close to sit to what it is covering, in multiples of that ship’s radius",
         step: 1,
@@ -204,6 +206,7 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "escortMinRadii",
         label: "covers friends at least",
+        name: "smallest covered",
         unit: "× its own radius",
         hint: "The smallest friend it will cover, in multiples of its own radius: 1 only what is at least its own size, 0 anything. A neutral objective is gone to whatever its size",
         step: 0.1,
@@ -217,6 +220,7 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "guardRange",
         label: "screens when an enemy is within",
+        name: "screening range",
         unit: "× its own reach, of its charge",
         hint: "How near its charge an enemy must be, as a share of its reach from there, for it to screen its charge first rather than fight first. Screening, it stations on its band where it would fight from; fighting, it keeps its range and closes on its charge only sideways",
         step: 0.1,
@@ -224,6 +228,7 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "escortInner",
         label: "no nearer than",
+        name: "escort inside",
         unit: "fraction of the band",
         hint: "The inside of the escort band, as a fraction of the way out from touching to its outside: 0 none, so keeping clear alone holds it off; 1 at the outside edge",
         step: 0.05,
