@@ -647,7 +647,12 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
 ### Not started — in order
 
 18. **Campaign** (#836) — last, because its screens would otherwise be built in plain DOM and then
-    rewritten in React.
+    rewritten in React. Its prologue is specified in [campaign/campaign.allium](campaign/campaign.allium)
+    ([SCS-201](https://linear.app/space-combat-simulation/issue/SCS-201)). What it needs that a battle cannot do yet:
+    a core with a robot's berth; a robot that crosses open space; the ship editor opened from a battle, held
+    to what is unlocked; moving to a place rather than an object; scripted steps, with losing and going back
+    to one; and the FTL probe, with its wave and jump. The player starts with only a core and an engine, so the
+    core's own stores must hold enough metal to build with and have room for what is stripped.
 
 **Scenario packs** (#837).
 
