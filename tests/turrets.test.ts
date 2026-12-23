@@ -770,9 +770,10 @@ describe("firing solution", () => {
         const settled = turrets.add(spec);
         const swinging = turrets.add(spec);
         turrets.rate[swinging] = 1;
+        // What it was tracking before says nothing about this target.
+        turrets.commandedRate[swinging] = -1;
         for (const t of [settled, swinging]) {
-            // Twice, as the lead is worked out with the tracking rate of the step before.
-            for (let k = 0; k < 2; k++) turrets.aimAt(bodies, t, 300, 0, 0, 60);
+            turrets.aimAt(bodies, t, 300, 0, 0, 60);
         }
         expect(turrets.commanded[swinging]).toBe(turrets.commanded[settled]);
 
@@ -785,6 +786,14 @@ describe("firing solution", () => {
         const vy = 500 * solution.dirY + solution.vy - 60;
         // How far off the target its round passes, from the mount, seen from the target.
         expect(Math.abs((300 * vy) / vx)).toBeLessThan(0.05);
+    });
+
+    it("turns as fast as a close target crosses, however long its barrel", () => {
+        const { bodies, index } = ship();
+        const turrets = new Turrets();
+        const t = turrets.add({ owner: index, x: 0, y: 0, maxRate: 5, maxAccel: 50, muzzleOffset: 3, muzzleSpeed: 1e6 });
+        for (let k = 0; k < 5; k++) turrets.aimAt(bodies, t, 15, 0, 0, 15);
+        expect(turrets.commandedRate[t]).toBeCloseTo(1, 4);
     });
 
     it("keeps outlets that turn in their own places side by side across the mount", () => {
