@@ -140,6 +140,15 @@ async function canvasCentre(p: Page): Promise<{ x: number; y: number }> {
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
+/** Where the middle of what a fit frames lands on screen, fitted with what is laid over the view now kept clear of. */
+async function fittedCentre(p: Page): Promise<{ x: number; y: number }> {
+    const box = await p.locator("#view").boundingBox();
+    if (box === null) throw new Error("the canvas has no box");
+    const size = await fittedSize(p, true);
+    const cssPerPx = box.width / size.width;
+    return { x: box.x + (size.open / 2) * cssPerPx, y: box.y + box.height / 2 };
+}
+
 /**
  * The canvas's size, pixels, as it was when the page fitted its view: with no
  * selection's column beside it, which where there is no room to lay it over
@@ -1257,7 +1266,7 @@ describe("the editor in a browser", () => {
         await newShip(page);
         await addModule(page, "structure");
         await page.keyboard.press("f");
-        const centre = await canvasCentre(page);
+        const centre = await fittedCentre(page);
         await page.keyboard.down("Alt");
         await page.mouse.move(centre.x, centre.y);
         await page.mouse.down();
@@ -1284,13 +1293,13 @@ describe("the editor in a browser", () => {
 
     it("sizes a module by a corner or an edge and turns it by its turn arrow", async () => {
         // A ship of one module, so the camera's fit puts that module's centre at
-        // the middle of the canvas and its handles can be worked out rather than
+        // the middle of what the selection's panel leaves of the canvas, and its handles can be worked out rather than
         // aimed at. Pixels per metre is measured here rather than assumed, since it
         // comes from a fit that depends on the canvas size.
         await newShip(page);
         await addModule(page, "structure");
         await page.keyboard.press("f");
-        const centre = await canvasCentre(page);
+        const centre = await fittedCentre(page);
 
         // Alt to escape the grid: a measuring drag that snapped would put the
         // error in the scale into every drag worked out from it, and how far out
@@ -1603,7 +1612,7 @@ describe("the editor in a browser", () => {
         await page.fill("#propBarrelCalibres", "10");
         await page.press("#propBarrelCalibres", "Enter");
         expect(await page.textContent("#barrelCalibresFigures")).toMatch(/barrel\s*3 m/);
-        await page.focus("#view");
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         await page.keyboard.press("f");
         // Fitted with the gun selected, so with its column open.
         const { at } = await framing(
