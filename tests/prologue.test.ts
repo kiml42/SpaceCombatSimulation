@@ -11,6 +11,8 @@ const LIMITS: Record<string, number> = {
     claiming_gun_derelict: 245,
     building_gun: 40,
     fighting_back: 70,
+    more_raiders: 200,
+    gunship: 240,
 };
 
 const STRIPPING = PROLOGUE_STEPS.findIndex((step) => step.name === "claiming_gun_derelict");
@@ -27,11 +29,13 @@ function playTo(run: Prologue, to: number): void {
 }
 
 describe("the prologue", () => {
-    it("plays itself from a bare core to the raider beaten", { timeout: 60_000 }, () => {
+    it("plays itself from a bare core, beating the raiders, to the gunship that is too much for it", { timeout: 60_000 }, () => {
         const run = prologue(1);
+        playTo(run, PROLOGUE_STEPS.length - 1);
+        expect(run.ships.hasControl(PLAYER)).toBe(true);
+        expect(run.ships.robots.on(run.world.bodies.indexOf(run.ships.body(PLAYER)))!.some((robot) => robot.companion)).toBe(true);
         playTo(run, PROLOGUE_STEPS.length);
-        expect(run.ships.hasControl(0)).toBe(true);
-        expect(run.ships.robots.on(run.world.bodies.indexOf(run.ships.body(0)))!.some((robot) => robot.companion)).toBe(true);
+        expect(run.ships.hasControl(PLAYER)).toBe(false);
         expect(run.totalProjectileHits).toBeGreaterThan(0);
     });
 

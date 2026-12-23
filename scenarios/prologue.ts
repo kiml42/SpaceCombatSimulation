@@ -9,16 +9,17 @@ import {
     type Doctrine,
     type ModuleSpec,
 } from "../sim/index.js";
-import { NO_TARGET, OrderCancelCondition } from "../sim/ships.js";
+import { OrderCancelCondition } from "../sim/ships.js";
 import type { Battle } from "./types.js";
 import { makeBattle } from "./battle.js";
+import { GUNSHIP } from "./blueprints.js";
 import { give, type Command, type Order } from "./commands.js";
 
 /**
  * The campaign's prologue (campaign/campaign.allium), playing itself: a
  * scripted player gives only the orders a player could, and waits for what
- * each step asks before the next. It ends with the raider beaten, until there
- * is an FTL probe to leave by (SCS-426).
+ * each step asks before the next. It ends with the ship lost to a gunship,
+ * until there is an FTL probe to leave by (SCS-426).
  *
  * Stand-ins, each until the issue named builds the real thing:
  * - a claw built from the core's own metal, for one robots cross to a derelict to take (SCS-423);
@@ -124,17 +125,15 @@ export interface Prologue extends Battle {
     playing: number;
     /** When each step reached so far was finished, in steps of the battle. */
     readonly finished: number[];
-    /** The raider, once it is here. */
-    raider: number;
     /** Steps the battle has run. */
     ran: number;
 }
 
 interface Step {
-    /** The spec's own name for it, but for `attacked`, which is played as its two halves. */
+    /** The spec's own name for it, but for `attacked` and `leaving`, each played as its two halves. */
     readonly name: string;
-    /** The raider, brought in as the step begins. */
-    readonly arrives?: Command & { readonly kind: "spawn" };
+    /** Who comes in as the step begins. */
+    readonly arrives?: readonly Command[];
     /** Whether building or stripping is the companion's job in it, done ahead of anything else and under fire. */
     readonly job?: true;
     readonly orders: (run: Prologue) => Command[];
@@ -145,11 +144,33 @@ const tell = (order: Order): Command => ({ kind: "order", ships: [PLAYER], order
 const build = (blueprint: Blueprint): Command => ({ kind: "remodel", ships: [PLAYER], blueprint });
 const built = (battle: Battle): boolean => !battle.ships.isRefitting(PLAYER);
 
+const arrive = (blueprint: Blueprint, x: number, y: number): Command => ({
+    kind: "spawn",
+    blueprint,
+    team: RAIDERS,
+    x,
+    y,
+    vx: 0,
+    vy: 0,
+    angle: math.PI,
+});
+/** The raiders still in the fight: the derelicts on their side have no working core. */
+const raiders = ({ ships }: Battle): number[] =>
+    ships.alive.flatMap((_, i) => (ships.teamOf(i) === RAIDERS && ships.isAlive(i) && ships.hasControl(i) ? [i] : []));
+const fight = (battle: Battle): Command[] =>
+    raiders(battle).map((target, k) => ({
+        kind: "order",
+        ships: [PLAYER],
+        order: { kind: "attack", target, cancelOn: OrderCancelCondition.CompleteDisable },
+        append: k > 0,
+    }));
+const beaten = (battle: Battle): boolean => raiders(battle).length === 0;
+
 /** Faster than a ship that can steer ever turns itself, rad/s. */
 const SPINNING = 1;
 const spin = ({ ships, world }: Battle): number => math.abs(world.bodies.angularVel[world.bodies.indexOf(ships.body(PLAYER))]!);
 
-/** The spec's steps, from the first engine to the raider beaten. */
+/** The spec's steps, from the first engine to the gunship. */
 export const PROLOGUE_STEPS: readonly Step[] = [
     { name: "first_engine", job: true, orders: () => [build(FIRST_ENGINE)], done: built },
     { name: "first_move", orders: () => [tell({ kind: "waypoint", target: CLAW_DERELICT })], done: (b) => spin(b) > SPINNING },
@@ -165,26 +186,22 @@ export const PROLOGUE_STEPS: readonly Step[] = [
     {
         name: "building_gun",
         job: true,
-        arrives: { kind: "spawn", blueprint: RAIDER_SHIP, team: RAIDERS, x: 2000, y: 660, vx: 0, vy: 0, angle: math.PI },
+        // Close enough to be shooting while the gun is built.
+        arrives: [arrive(RAIDER_SHIP, 2000, 660)],
         orders: () => [build(ARMED)],
         done: built,
     },
-    {
-        name: "fighting_back",
-        orders: ({ raider }) => [tell({ kind: "attack", target: raider, cancelOn: OrderCancelCondition.CompleteDisable })],
-        done: ({ ships, raider }) => raider !== NO_TARGET && !ships.hasControl(raider),
-    },
+    { name: "fighting_back", orders: fight, done: beaten },
+    { name: "more_raiders", arrives: [arrive(RAIDER_SHIP, 2000, 700), arrive(RAIDER_SHIP, 3500, -700)], orders: fight, done: beaten },
+    // Too strong to fight, and the time to run for the probe, once there is one (SCS-426). Until then it ends the scene.
+    { name: "gunship", arrives: [arrive(GUNSHIP, 3000, 0)], orders: fight, done: ({ ships }) => !ships.hasControl(PLAYER) },
 ];
 
 function begin(run: Prologue): void {
     const step = PROLOGUE_STEPS[run.playing];
     run.ships.scripted[PLAYER] = step?.job === true ? 1 : 0;
     if (step === undefined) return;
-    if (step.arrives !== undefined) {
-        give(run, step.arrives);
-        // The only enemy with a working core, whatever wreckage was numbered before it.
-        run.raider = run.ships.alive.findIndex((_, i) => run.ships.teamOf(i) === RAIDERS && run.ships.hasControl(i));
-    }
+    for (const command of step.arrives ?? []) give(run, command);
     for (const command of step.orders(run)) give(run, command);
 }
 
@@ -204,17 +221,19 @@ export function prologue(seed = 20261223): Prologue {
             });
         }
     });
-    const fight = battle.step;
+    const advance = battle.step;
     const run: Prologue = Object.assign(battle, {
         playing: 0,
         finished: [],
         ran: 0,
-        raider: NO_TARGET,
         // Through `this`, so a copy of the battle plays its own (`clone.ts`).
         step(this: Prologue): void {
-            fight.call(this);
+            advance.call(this);
             this.ran++;
-            if (!this.ships.isAlive(PLAYER) || PROLOGUE_STEPS[this.playing]?.done(this) !== true) return;
+            const step = PROLOGUE_STEPS[this.playing];
+            // Lost: only the gunship's step is over by it.
+            if (!this.ships.isAlive(PLAYER) && step?.name !== "gunship") return;
+            if (step?.done(this) !== true) return;
             this.finished.push(this.ran);
             this.playing++;
             begin(this);
