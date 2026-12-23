@@ -190,7 +190,7 @@ export const PROLOGUE_STEPS: readonly Step[] = [
         done: built,
     },
     { name: "fighting_back", orders: fight, done: beaten },
-    { name: "more_raiders", arrives: [arrive(RAIDER_SHIP, 2000, 700), arrive(RAIDER_SHIP, 2000, -700)], orders: fight, done: beaten },
+    { name: "more_raiders", arrives: [arrive(RAIDER_SHIP, 2000, 700), arrive(RAIDER_SHIP, 3500, -700)], orders: fight, done: beaten },
     // Too strong to fight, and the time to run for the probe, once there is one (SCS-426). Until then it ends the scene.
     { name: "gunship", arrives: [arrive(GUNSHIP, 3000, 0)], orders: fight, done: ({ ships }) => !ships.hasControl(PLAYER) },
 ];
