@@ -952,18 +952,21 @@ export function ShipPage() {
                     side={
                         inspecting && (
                             <Inspector id="selectionPanel" aria-label="Selected" data-folded={folded}>
-                                <FoldBar>
-                                    <Button
-                                        id="foldSelected"
-                                        variant="icon"
-                                        title={folded ? "Show what is selected" : "Fold away what is selected, to see more of the ship"}
-                                        aria-expanded={!folded}
-                                        aria-controls="selectionBody"
-                                        onClick={() => setFoldedOn(folded ? null : selected)}
-                                    >
-                                        {folded ? "‹" : "›"}
-                                    </Button>
-                                </FoldBar>
+                                {/* Not in the tutorial, which sits in this panel and keeps it open. */}
+                                {tourSteps === null && (
+                                    <FoldBar>
+                                        <Button
+                                            id="foldSelected"
+                                            variant="icon"
+                                            title={folded ? "Show what is selected" : "Fold away what is selected, to see more of the ship"}
+                                            aria-expanded={!folded}
+                                            aria-controls="selectionBody"
+                                            onClick={() => setFoldedOn(folded ? null : selected)}
+                                        >
+                                            {folded ? "‹" : "›"}
+                                        </Button>
+                                    </FoldBar>
+                                )}
                                 <div id="selectionBody" hidden={folded}>
                                     {/* With several picked, only what can be done to a set: a panel editing one of them would edit whichever came first. */}
                                     {doc.selections.length >= 2 && <SeveralSelected editing={editing} />}
