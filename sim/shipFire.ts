@@ -188,6 +188,8 @@ export function fire(
                 loaded = true;
                 if (volley) ships.bank[i]![t] = ships.bank[i]![t]! - volleyCharge(gun);
                 const fuse = design.modules[design.turrets[t]!.module]!.spec;
+                // What its rounds twist it by about its mount, applied once they have all left.
+                let twist = 0;
                 for (let r = 0; r < rounds; r++) {
                     if (volley && gun.barrelCount > 1) {
                         ships.turrets.firingSolution(bodies, ti, ships.solution, (r - (gun.barrelCount - 1) * 0.5) * gun.barrelSpacing);
@@ -243,8 +245,11 @@ export function fire(
                     impulseX += jx;
                     impulseY += jy;
                     angularImpulse += (ships.solution.x - bodies.x[bodyIdx]!) * jy - (ships.solution.y - bodies.y[bodyIdx]!) * jx;
+                    const beside = volley ? (r - (gun.barrelCount - 1) * 0.5) * gun.barrelSpacing : lateralOffset;
+                    twist += beside * impulse;
                     projectilesFired++;
                 }
+                if (twist !== 0) angularImpulse -= ships.turrets.twist(ti, twist);
 
                 // A battered mount loads slower, which is the whole of what damage
                 // does to a gun for now.

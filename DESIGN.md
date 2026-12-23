@@ -312,6 +312,11 @@ inside any one file is not contiguous.
   **A round also takes the swing of its barrel**, the muzzle's speed as its mount turns, so one fired while the gun
   is still coming round is thrown the way it is swinging. A gun's lead allows for the hull's turn and for the
   swing of following its target, and not for the rest, so a settled gun loses nothing by it.
+  **A shot off the mount's centre line twists the mount** (`Turrets.twist`): each barrel but a middle one kicks it round,
+  towards its own side. A brake passes four fifths of that to the hull at once, and the drive stops the rest, handing it on as it does,
+  so the hull gets the same in all. A small turret settles long before its next round; a Gunship's twin main gun only just
+  does, so a big gun with its barrels far apart fires from a barrel still settling, or waits. One barrel, or a rail
+  gun's whole volley at once, twists nothing.
   **A gun's reach is a property of the target as much as of the gun.** Against something that does not
   manoeuvre the solution is exact, scatter aside, and the round merely takes a while. What
   spoils it is the target changing velocity after the trigger, and the spread of where it might then be

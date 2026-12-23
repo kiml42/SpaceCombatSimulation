@@ -763,6 +763,23 @@ describe("firing solution", () => {
         expect(solution.vy).toBeCloseTo(-2, 9);
     });
 
+    it("is twisted by a shot off its centre line, and hands the hull the momentum as it stops", () => {
+        const { bodies, index } = ship();
+        const turrets = new Turrets();
+        const t = turrets.add({ owner: index, x: 0, y: 0, maxRate: 5, maxAccel: 0.5, inertia: 1000 });
+        const taken = turrets.twist(t, 500);
+        expect(taken).toBeGreaterThan(0);
+        expect(taken).toBeLessThan(500);
+        expect(turrets.rate[t]).toBeCloseTo(taken / 1000, 12);
+
+        const dt = 1 / 60;
+        const reaction = new Float64Array(bodies.capacity);
+        for (let s = 0; s < 600; s++) turrets.step(dt, bodies, reaction);
+        expect(turrets.bearing[t]).toBeCloseTo(0, 6);
+        expect(turrets.rate[t]).toBeCloseTo(0, 6);
+        expect(reaction[index]! * dt).toBeCloseTo(taken, 3);
+    });
+
     it("leads for the swing of following its target, and not for coming round to it", () => {
         const { bodies, index } = ship();
         const turrets = new Turrets();

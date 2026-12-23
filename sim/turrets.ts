@@ -49,6 +49,13 @@ import { abs, angleDelta, atan2, brakingRate, clamp, cos, normalizeAngle, PI, si
  */
 const ON_TARGET_FLOOR = 0.001;
 
+/**
+ * How much of a shot's twist a mount takes, its brake passing the rest to the
+ * hull. At this a Gunship's twin main gun just settles before its next round is
+ * loaded; at half it fires half as often.
+ */
+const TWIST_SHARE = 0.2;
+
 const NO_MASK: readonly number[] = [];
 
 /** Whether a bearing, radians from rest, falls in a `triggerMask`. */
@@ -824,6 +831,19 @@ export class Turrets {
                 }
             }
         }
+    }
+
+    /**
+     * Twist turret `i` by the angular momentum a shot off its centre line gives
+     * it about its mount, kg·m²/s. Returns what it took, which its drive hands
+     * to the hull as it stops the swing (`step`); the hull takes the rest now.
+     */
+    twist(i: number, momentum: number): number {
+        const inertia = this.inertia[i]!;
+        if (!(inertia > 0)) return 0;
+        const taken = momentum * TWIST_SHARE;
+        this.rate[i] = this.rate[i]! + taken / inertia;
+        return taken;
     }
 
     /** World bearing of the barrel. */
