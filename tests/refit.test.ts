@@ -149,6 +149,12 @@ describe("a refit planned in the editor", () => {
         doc.undo();
         expect(doc.refit).toBeNull();
     });
+
+    it("is not shown for a design opened blank, which has no ship to refit", () => {
+        const doc = new EditorDocument({ ...FROM, modules: [] });
+        doc.apply(FROM);
+        expect(doc.refit).toBeNull();
+    });
 });
 
 describe("a refit taking a tank down", () => {
