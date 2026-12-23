@@ -745,6 +745,48 @@ describe("firing solution", () => {
         expect(solution.y).toBeCloseTo(10, 9);
         expect(solution.bearing).toBeCloseTo(PI / 2, 9);
     });
+    it("carries the muzzle with a swinging barrel, and with the hull's turn, but not with both when they cancel", () => {
+        const { bodies, index } = ship();
+        const turrets = new Turrets();
+        const t = turrets.add({ owner: index, x: 10, y: 0, maxRate: 5, maxAccel: 50, muzzleOffset: 8 });
+        const solution = new FiringSolution();
+
+        turrets.rate[t] = 0.2;
+        turrets.firingSolution(bodies, t, solution);
+        expect(solution.vx).toBeCloseTo(0, 9);
+        expect(solution.vy).toBeCloseTo(1.6, 9);
+        expect(solution.swingVy).toBeCloseTo(1.6, 9);
+
+        // Held on a bearing while the hull turns under it: only the mount moves.
+        bodies.angularVel[index] = -0.2;
+        turrets.firingSolution(bodies, t, solution);
+        expect(solution.vy).toBeCloseTo(-2, 9);
+    });
+
+    it("leads for the swing of following its target, and not for coming round to it", () => {
+        const { bodies, index } = ship();
+        const turrets = new Turrets();
+        const spec = { owner: index, x: 0, y: 0, maxRate: 5, maxAccel: 50, muzzleOffset: 8, muzzleSpeed: 500 };
+        const settled = turrets.add(spec);
+        const swinging = turrets.add(spec);
+        turrets.rate[swinging] = 1;
+        for (const t of [settled, swinging]) {
+            // Twice, as the lead is worked out with the tracking rate of the step before.
+            for (let k = 0; k < 2; k++) turrets.aimAt(bodies, t, 300, 0, 0, 60);
+        }
+        expect(turrets.commanded[swinging]).toBe(turrets.commanded[settled]);
+
+        // Pointed where it was told and turning as fast as its target crosses, it hits.
+        turrets.bearing[settled] = turrets.commanded[settled]!;
+        turrets.rate[settled] = turrets.commandedRate[settled]!;
+        const solution = new FiringSolution();
+        turrets.firingSolution(bodies, settled, solution);
+        const vx = 500 * solution.dirX + solution.vx;
+        const vy = 500 * solution.dirY + solution.vy - 60;
+        // How far off the target its round passes, from the mount, seen from the target.
+        expect(Math.abs((300 * vy) / vx)).toBeLessThan(0.05);
+    });
+
     it("keeps outlets that turn in their own places side by side across the mount", () => {
         // A row of lenses, each on its own stalk: turning moves where each lens
         // points, not where it stands.

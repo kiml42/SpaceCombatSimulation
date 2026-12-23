@@ -142,13 +142,16 @@ export class FiringSolution {
     /** World bearing of the barrel, radians. */
     bearing = 0;
     /**
-     * Velocity of the muzzle *relative to the hull's centre of mass*, from the
-     * hull's rotation: `ω × r`. A mount out on a beam is travelling sideways
-     * whenever its ship is turning, and a round leaving it inherits that on top
-     * of the hull's own velocity.
+     * Velocity of the muzzle *relative to the hull's centre of mass*: the
+     * hull's rotation, `ω × r`, and the barrel's own swing. A mount out on a
+     * beam is travelling sideways whenever its ship is turning, and a round
+     * leaving it inherits that on top of the hull's own velocity.
      */
     vx = 0;
     vy = 0;
+    /** The part of that which is the barrel swinging on its mount. */
+    swingVx = 0;
+    swingVy = 0;
 }
 
 /** Where a shot must be aimed to meet its target, from `solveLead`. */
@@ -174,7 +177,8 @@ const LEAD: Lead = { x: 0, y: 0, t: 0, shooterVx: 0, shooterVy: 0 };
  *
  * What the shot is fired *from* is the muzzle, and on a turning ship the
  * muzzle is moving: the hull's velocity plus `ω × r` about the centre of
- * mass. Solving the lead from the hull's velocity instead biases every shot
+ * mass, the barrel's length of it turning at `turning` rather than ω, since a
+ * mount swings its barrel about. Solving the lead from the hull's velocity instead biases every shot
  * the same way rather than scattering them, because the mount's tangential
  * motion is the same on every trigger pull. The muzzle is placed from the
  * bearing the barrel holds *now* rather than the one being solved for, which
@@ -194,6 +198,7 @@ export function solveLead(
     targetVx: number,
     targetVy: number,
     out: Lead,
+    turning = bodies.angularVel[b]!,
 ): Lead {
     const angle = bodies.angle[b]!;
     const c = cos(angle);
@@ -203,10 +208,8 @@ export function solveLead(
     const dx = targetX - mx;
     const dy = targetY - my;
     const w = bodies.angularVel[b]!;
-    const muzzleX = mx + cos(barrel) * muzzleOffset;
-    const muzzleY = my + sin(barrel) * muzzleOffset;
-    const shooterVx = bodies.vx[b]! - w * (muzzleY - bodies.y[b]!);
-    const shooterVy = bodies.vy[b]! + w * (muzzleX - bodies.x[b]!);
+    const shooterVx = bodies.vx[b]! - w * (my - bodies.y[b]!) - turning * sin(barrel) * muzzleOffset;
+    const shooterVy = bodies.vy[b]! + w * (mx - bodies.x[b]!) + turning * cos(barrel) * muzzleOffset;
     let aimX = dx;
     let aimY = dy;
     // Negative muzzle speed marks a weapon that arrives instantaneously.
@@ -709,6 +712,9 @@ export class Turrets {
             targetVx,
             targetVy,
             LEAD,
+            // The rate it tracks at, rather than the rate it is swinging at: a gun
+            // allows for following its target, and not for still coming round to it.
+            bodies.angularVel[b]! + this.commandedRate[i]!,
         );
         const aimX = lead.x;
         const aimY = lead.y;
@@ -886,8 +892,14 @@ export class Turrets {
         // linear velocity, which throws the shot off across the line of fire by
         // the tangential speed the muzzle actually had.
         const w = bodies.angularVel[b]!;
-        out.vx = -w * (out.y - bodies.y[b]!);
-        out.vy = w * (out.x - bodies.x[b]!);
+        // The barrel's swing on its mount carries the muzzle too, so a round fired
+        // mid-swing is thrown the way the barrel is going.
+        const rate = this.rate[i]!;
+        const beside = this.outletsFixed[i] === 1 ? 0 : lateralOffset;
+        out.swingVx = -rate * (dirY * offset + acrossY * beside);
+        out.swingVy = rate * (dirX * offset + acrossX * beside);
+        out.vx = -w * (out.y - bodies.y[b]!) + out.swingVx;
+        out.vy = w * (out.x - bodies.x[b]!) + out.swingVy;
     }
 
     /**
