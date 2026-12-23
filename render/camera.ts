@@ -101,6 +101,28 @@ const FIT_MARGIN = 1.25;
 /** The ship editor's breathing room round a fitted ship: more than a battle's, to leave space to add to it. */
 export const EDITOR_FIT_MARGIN = 1.8;
 
+/** CSS pixels the ship editor keeps between what it shows and a panel laid over its view. */
+export const EDITOR_COVER_GAP = 16;
+
+/** The least share of the ship editor's view a fitted ship is kept to, however much is laid over the rest. */
+const LEAST_OPEN = 0.4;
+
+/**
+ * Pixels across the ship editor's view left of a panel laid over it whose left
+ * edge is `coverLeftPx` from the view's, with `gapPx` between; all of it with
+ * nothing laid over it.
+ */
+export function editorOpenWidth(widthPx: number, coverLeftPx: number | null, gapPx: number): number {
+    if (coverLeftPx === null) return widthPx;
+    return min(widthPx, max(coverLeftPx - gapPx, widthPx * LEAST_OPEN));
+}
+
+/** Snap the ship editor's view to fit `bounds` into the `openPx` of its width at its left. */
+export function fitEditor(camera: Camera, bounds: Bounds, widthPx: number, heightPx: number, openPx = widthPx): void {
+    frame(camera, bounds, openPx, heightPx, 1, EDITOR_FIT_MARGIN);
+    camera.x += (widthPx - openPx) / 2 / camera.scale;
+}
+
 /** Pixels per metre at which a snapshot's bounds fill a view, with a margin round them. */
 export function fitScale(snapshot: Bounds, widthPx: number, heightPx: number, margin = FIT_MARGIN): number {
     const spanX = max(snapshot.maxX - snapshot.minX, 1) * margin;

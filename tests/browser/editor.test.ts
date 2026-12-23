@@ -13,7 +13,7 @@ import { launchChromium, launchThrough, shownPixels, withoutView, type Pixels } 
 import { assemblyTurnArrow, ROTATE_ARM_PX } from "../../editor/handles.js";
 import { EditorDocument } from "../../editor/document.js";
 import { previewSnapshot } from "../../editor/preview.js";
-import { EDITOR_FIT_MARGIN, frame, type Camera } from "../../render/camera.js";
+import { EDITOR_COVER_GAP, EDITOR_FIT_MARGIN, editorOpenWidth, fitEditor, frame, type Camera } from "../../render/camera.js";
 import { CORVETTE } from "../../scenarios/blueprints.js";
 import { canShape, MODULE_KINDS, parseBlueprint, type Blueprint } from "../../sim/index.js";
 
@@ -147,16 +147,18 @@ async function canvasCentre(p: Page): Promise<{ x: number; y: number }> {
  * and leaves the view's left edge where it was; or as it is `now`, for a view
  * fitted while the column was open.
  */
-async function fittedSize(p: Page, now = false): Promise<{ width: number; height: number }> {
-    return p.evaluate((now) => {
+async function fittedSize(p: Page, now = false): Promise<{ width: number; height: number; open: number }> {
+    const size = await p.evaluate((now) => {
         const canvas = document.getElementById("view") as HTMLCanvasElement;
         const column = document.getElementById("selectionPanel");
         const ratio = canvas.width / canvas.getBoundingClientRect().width;
-        // Laid over the view, it takes nothing from it.
+        // Laid over the view, it takes nothing from it, but a view fitted while it is open is fitted left of it.
         const over = column !== null && canvas.parentElement!.contains(column);
         const beside = now || over ? 0 : (column?.getBoundingClientRect().width ?? 0);
-        return { width: canvas.width + Math.round(beside * ratio), height: canvas.height };
+        const coverLeft = now && over ? (column.getBoundingClientRect().left - canvas.getBoundingClientRect().left) * ratio : null;
+        return { width: canvas.width + Math.round(beside * ratio), height: canvas.height, coverLeft, ratio };
     }, now);
+    return { width: size.width, height: size.height, open: editorOpenWidth(size.width, size.coverLeft, EDITOR_COVER_GAP * size.ratio) };
 }
 
 /**
@@ -224,7 +226,7 @@ async function framing(
     const design = new EditorDocument(blueprint).view.design;
     if (design === null) throw new Error(`${blueprint.name} does not compile`);
     const camera: Camera = { x: 0, y: 0, scale: 1 };
-    frame(camera, previewSnapshot(design), size.width, size.height, 1, EDITOR_FIT_MARGIN);
+    fitEditor(camera, previewSnapshot(design), size.width, size.height, size.open);
     const cssPerPx = 1 / (await p.evaluate(() => window.devicePixelRatio || 1));
     return {
         at: (x, y) => ({
