@@ -184,6 +184,8 @@ describe("evasive manoeuvres", () => {
 
     it("carries a Rail Corvette clear of rounds from ten kilometres that hit one not evading", () => {
         const run = longRange(20260905, 0);
+        // No round strays: that is chance, and this is what evading is worth.
+        run.world.rng.nextRange = () => 0;
         const bodies = run.world.bodies;
         const hit = [false, false];
         for (let s = 0; s < 200 * 60; s++) {

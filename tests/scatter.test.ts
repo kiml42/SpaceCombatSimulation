@@ -1,19 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { compileBlueprint, Rng, Ships, World } from "../sim/index.js";
-import { moduleStats, PRESSURE_FED_ROUGHNESS } from "../sim/modules.js";
-import { engineShake, gunScatter, strayAngle } from "../sim/scatter.js";
+import { moduleStats } from "../sim/modules.js";
+import { gunScatter, strayAngle } from "../sim/scatter.js";
 import { DAMAGE_ENERGY_PER_KG } from "../sim/damage.js";
-import { CORVETTE, DINKY, GUNSHIP } from "../scenarios/blueprints.js";
+import { CORVETTE } from "../scenarios/blueprints.js";
 
 const corvette = compileBlueprint(CORVETTE);
-const gunship = compileBlueprint(GUNSHIP);
 
-function afloat(design = corvette) {
+function afloat() {
     const world = new World({ dt: 1 / 60, seed: 1 });
     const ships = new Ships();
-    ships.spawn(world, { design, x: 0, y: 0 });
+    ships.spawn(world, { design: corvette, x: 0, y: 0 });
     const b = world.bodies.indexOf(ships.bodyIds[0]!);
-    return { world, ships, b, shake: () => engineShake(ships, world.bodies, 0, b) };
+    return { ships, b };
 }
 
 describe("a gun's scatter", () => {
@@ -44,29 +43,8 @@ describe("a gun's scatter", () => {
     it("widens as the gun is damaged", () => {
         const { ships, b } = afloat();
         const mount = corvette.turrets[0]!;
-        expect(gunScatter(ships, b, mount, 0)).toBeCloseTo(mount.gun.scatter, 12);
+        expect(gunScatter(ships, b, mount)).toBeCloseTo(mount.gun.scatter, 12);
         ships.damage.absorb(b, mount.module, corvette.modules[mount.module]!.stats.hitPoints * DAMAGE_ENERGY_PER_KG * 0.5);
-        expect(gunScatter(ships, b, mount, 0)).toBeGreaterThan(mount.gun.scatter + 0.001);
-    });
-
-    it("widens as the ship's engines burn, less on a heavier ship", () => {
-        const light = afloat();
-        expect(light.shake()).toBe(0);
-        light.ships.throttles[0]!.fill(0.5);
-        const half = light.shake();
-        light.ships.throttles[0]!.fill(1);
-        expect(light.shake()).toBeCloseTo(2 * half, 12);
-        const mount = corvette.turrets[0]!;
-        expect(gunScatter(light.ships, light.b, mount, light.shake())).toBeGreaterThan(mount.gun.scatter);
-
-        const heavy = afloat(gunship);
-        heavy.ships.throttles[0]!.fill(1);
-        expect(heavy.shake()).toBeLessThan(light.shake());
-    });
-
-    it("shakes less from an engine too small for pumps", () => {
-        const roughness = compileBlueprint(DINKY).engines.map((engine) => engine.roughness);
-        expect(roughness).toContain(1);
-        expect(roughness).toContain(PRESSURE_FED_ROUGHNESS);
+        expect(gunScatter(ships, b, mount)).toBeGreaterThan(mount.gun.scatter + 0.001);
     });
 });
