@@ -1,6 +1,6 @@
 import { cos, sin } from "./math.js";
 import { DAMAGE_ENERGY_PER_KG } from "./damage.js";
-import { boxAngle, COMPLEXITY_WORK, isThick, moduleOutline, ROBOT_MASS, type ModuleSpec, type ModuleStats } from "./modules.js";
+import { boxAngle, COMPLEXITY_WORK, isThick, moduleOutline, type ModuleSpec, type ModuleStats } from "./modules.js";
 import { distanceToOutline, polygonArea, polygonMomentOfArea, triangleBounds } from "./shape.js";
 
 /**
@@ -15,7 +15,7 @@ export const SHELL_STEPS = 10;
 
 /** What a module's fittings weigh beyond the robots it berths, kg: what goes in once its walls are up. */
 export function fittingOf(stats: ModuleStats): number {
-    const kg = stats.fittingMass - stats.robots * ROBOT_MASS;
+    const kg = stats.fittingMass - stats.robotMass;
     return kg > 0 ? kg : 0;
 }
 

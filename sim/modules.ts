@@ -1359,6 +1359,12 @@ export const ROBOT_BERTH_VOLUME = 10;
 /** The companion's length and width against a repair robot's. */
 export const COMPANION_SCALE = 1.5;
 
+/** How much quicker than a repair robot the companion builds, mends and takes apart. */
+export const COMPANION_PACE = 5;
+
+/** What the companion weighs and carries, metal and charge, against a repair robot: its size, cubed. */
+export const COMPANION_BULK = COMPANION_SCALE * COMPANION_SCALE * COMPANION_SCALE;
+
 /** The square of its core's deck the companion's berth takes, metres a side. */
 export const COMPANION_BERTH = ROBOT_BERTH_PITCH * COMPANION_SCALE;
 
@@ -1425,6 +1431,16 @@ export function robotsKept(spec: ModuleSpec, stats: ModuleStats, moored: boolean
     if (!moored) return stats.robots;
     const kept = roundDown(stats.robots * (spec.robotsPerBerth ?? 1));
     return kept > stats.robots ? kept : stats.robots;
+}
+
+/** What a robot berthed in a module weighs, kg. */
+export function robotMassIn(spec: ModuleSpec): number {
+    return isCompanionCore(spec) ? COMPANION_BULK * ROBOT_MASS : ROBOT_MASS;
+}
+
+/** The most charge a robot berthed in a module carries, J. */
+export function robotChargeIn(spec: ModuleSpec): number {
+    return isCompanionCore(spec) ? COMPANION_BULK * ROBOT_CHARGE : ROBOT_CHARGE;
 }
 
 /** How many berths a robot bay, or the companion's core, has along its length and across its width. */
@@ -2209,6 +2225,8 @@ export interface ModuleStats {
     generation: number;
     /** Robots it berths. Zero unless it is a robot bay, or the companion's core. */
     robots: number;
+    /** What those robots weigh, kg. */
+    robotMass: number;
     /** The room behind those berths, m³ (`berthRate`). */
     berths: number;
     /** How intricate it is to make or mend (`complexityOf`), in units of `COMPLEXITY_WORK`. */
@@ -4378,7 +4396,7 @@ export function moduleStats(spec: ModuleSpec, touching = 0, bay?: BayVolumes): M
         if (isCompanionCore(spec)) {
             robots = 1;
             berths = min(interior, COMPANION_BERTH * COMPANION_BERTH * (inner / capacity));
-            fittingMass += berths * ROBOT_BAY_MASS_PER_VOLUME + robots * ROBOT_MASS;
+            fittingMass += berths * ROBOT_BAY_MASS_PER_VOLUME + COMPANION_BULK * ROBOT_MASS;
         }
         const layout = coreLayout(spec, interior - berths);
         coreHeld = layout;
@@ -4671,6 +4689,7 @@ export function moduleStats(spec: ModuleSpec, touching = 0, bay?: BayVolumes): M
         chargeRate,
         generation,
         robots,
+        robotMass: robots * robotMassIn(spec),
         berths,
         complexity: complexityOf(spec, coreHeld),
         controlRadius: controlRadius(computing),

@@ -4,13 +4,13 @@ import { prologue, PROLOGUE_STEPS, type Prologue } from "../scenarios/prologue.j
 
 /** Seconds each step may take, about a third over what it does. */
 const LIMITS: Record<string, number> = {
-    first_engine: 55,
-    first_move: 15,
-    redesigning: 270,
-    fitting_claw: 340,
-    claiming_gun_derelict: 900,
-    building_gun: 165,
-    fighting_back: 120,
+    first_engine: 11,
+    first_move: 14,
+    redesigning: 62,
+    fitting_claw: 75,
+    claiming_gun_derelict: 245,
+    building_gun: 40,
+    fighting_back: 70,
 };
 
 /** Play until step `to` begins, checking each before it is finished in time. */
@@ -29,6 +29,7 @@ describe("the prologue", () => {
         const run = prologue(1);
         playTo(run, PROLOGUE_STEPS.length);
         expect(run.ships.hasControl(0)).toBe(true);
+        expect(run.ships.robots.on(run.world.bodies.indexOf(run.ships.body(0)))!.some((robot) => robot.companion)).toBe(true);
         expect(run.totalProjectileHits).toBeGreaterThan(0);
     });
 

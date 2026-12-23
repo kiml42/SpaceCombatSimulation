@@ -11,7 +11,6 @@ import { give, type Command, type Order } from "./commands.js";
  * is an FTL probe to leave by (SCS-426).
  *
  * Stand-ins, each until the issue named builds the real thing:
- * - an ordinary robot, for the companion (SCS-422), too slow to build a gun under fire, so the raider waits for the gun;
  * - a claw built from the core's own metal, for one robots cross to a derelict to take (SCS-423);
  * - nothing locked, the script building in the story's order (SCS-420);
  * - derelicts and a raider made for this scene (SCS-421, SCS-425).
@@ -118,6 +117,8 @@ interface Step {
     readonly name: string;
     /** The raider, brought in as the step begins. */
     readonly arrives?: Command & { readonly kind: "spawn" };
+    /** Whether building or stripping is the companion's job in it, done ahead of anything else and under fire. */
+    readonly job?: true;
     readonly orders: (run: Prologue) => Command[];
     readonly done: (run: Prologue) => boolean;
 }
@@ -132,24 +133,26 @@ const spin = ({ ships, world }: Battle): number => math.abs(world.bodies.angular
 
 /** The spec's steps, from the first engine to the raider beaten. */
 export const PROLOGUE_STEPS: readonly Step[] = [
-    { name: "first_engine", orders: () => [build(FIRST_ENGINE)], done: built },
+    { name: "first_engine", job: true, orders: () => [build(FIRST_ENGINE)], done: built },
     { name: "first_move", orders: () => [tell({ kind: "waypoint", target: CLAW_DERELICT })], done: (b) => spin(b) > SPINNING },
     { name: "redesigning", orders: () => [build(REDESIGN)], done: (b) => built(b) && spin(b) < 0.1 },
     { name: "fitting_claw", orders: () => [build(CLAWED)], done: built },
     {
         name: "claiming_gun_derelict",
+        job: true,
         orders: () => [tell({ kind: "scavenge", target: GUN_DERELICT })],
         // It lets go once it has all it can take.
         done: ({ ships }) => ships.getCurrentOrder(PLAYER) === undefined,
     },
     {
         name: "building_gun",
+        job: true,
+        arrives: { kind: "spawn", blueprint: RAIDER_SHIP, team: RAIDERS, x: 2000, y: 660, vx: 0, vy: 0, angle: math.PI },
         orders: () => [build(ARMED)],
         done: built,
     },
     {
         name: "fighting_back",
-        arrives: { kind: "spawn", blueprint: RAIDER_SHIP, team: RAIDERS, x: 1500, y: 500, vx: 0, vy: 0, angle: math.PI },
         orders: ({ raider }) => [tell({ kind: "attack", target: raider, cancelOn: OrderCancelCondition.CompleteDisable })],
         done: ({ ships, raider }) => raider !== NO_TARGET && !ships.hasControl(raider),
     },
@@ -157,6 +160,7 @@ export const PROLOGUE_STEPS: readonly Step[] = [
 
 function begin(run: Prologue): void {
     const step = PROLOGUE_STEPS[run.playing];
+    run.ships.scripted[PLAYER] = step?.job === true ? 1 : 0;
     if (step === undefined) return;
     if (step.arrives !== undefined) {
         give(run, step.arrives);

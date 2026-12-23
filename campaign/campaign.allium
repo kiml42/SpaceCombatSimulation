@@ -119,6 +119,7 @@ entity KindUnlock {
 
 -- A main character: one of a kind, and never rebuilt. Always computer controlled.
 -- 1.5 times a repair robot's length and width, and 5 times as quick at building, taking apart and mending.
+-- It carries 3.4 times as much metal and charge, but starts a part on what a repair robot would.
 entity Companion {
     campaign: Campaign
     scripted_job: ScriptedJob?
@@ -428,6 +429,7 @@ rule CompanionFinishesJob {
 }
 
 -- Warier than a repair robot: inside the core it dies only if the core does.
+-- Enemies are attacking while an armed one can reach the ship, and for a few seconds after.
 rule CompanionHides {
     when: EnemiesAttack(ship)
     for companion in Companion where status = working:

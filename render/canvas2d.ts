@@ -57,6 +57,7 @@ import {
     berthGrid,
     berthsRobots,
     COMPANION_BERTH,
+    COMPANION_SCALE,
     isCompanionCore,
     edgeFade,
     DUD_INTEGRITY,
@@ -695,6 +696,84 @@ function drawRobot(
     };
     wing(-1, charge, CHARGE);
     wing(1, metal, METAL);
+    ctx.restore();
+}
+
+/** How far the companion goes for each swing of its legs, m. */
+const COMPANION_STEP = 0.5;
+
+/**
+ * The companion as a spider `size` long, facing `heading`: eight legs that
+ * step as it goes, a round body behind carrying its charge and metal as a
+ * robot's wing cases do, and a small one ahead with a pair of eyes.
+ */
+function drawCompanion(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    heading: number,
+    charge: number,
+    metal: number,
+    size: number,
+    shell: string,
+    head: string,
+): void {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(heading);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    // The legs, four a side, alternate ones swinging forward as it covers ground.
+    const front = size * 0.12;
+    const swing = Math.sin(((x + y) / COMPANION_STEP) * PI) * size * 0.05;
+    ctx.strokeStyle = shell;
+    ctx.lineWidth = size * 0.05;
+    ctx.beginPath();
+    for (let k = 0; k < 8; k++) {
+        const side = k < 4 ? -1 : 1;
+        const n = k % 4;
+        const along = (1.5 - n) * size * 0.07;
+        const foot = (1.5 - n) * size * 0.27 + ((n + (side > 0 ? 1 : 0)) % 2 === 0 ? swing : -swing);
+        ctx.moveTo(front + along, 0);
+        ctx.lineTo(front + along + (foot - along) * 0.45, side * size * 0.3);
+        ctx.lineTo(front + foot, side * size * 0.46);
+    }
+    ctx.stroke();
+    // The body behind and the one ahead.
+    const back = -size * 0.2;
+    const round = size * 0.24;
+    ctx.fillStyle = shell;
+    ctx.beginPath();
+    ctx.ellipse(back, 0, round * 1.15, round, 0, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(front, 0, size * 0.15, size * 0.13, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = head;
+    for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(front + size * 0.09, side * size * 0.055, size * 0.035, 0, TAU);
+        ctx.fill();
+    }
+    // What it has left, round each side of the body behind, filled from the waist.
+    ctx.lineWidth = size * 0.08;
+    for (const [side, share, fill] of [
+        [-1, charge, CHARGE],
+        [1, metal, METAL],
+    ] as const) {
+        const from = side * 0.35;
+        const to = side * (PI - ROBOT_WING_GAP);
+        const left = max(0, min(1, share));
+        ctx.strokeStyle = FUEL_TRACK;
+        ctx.beginPath();
+        ctx.arc(back, 0, round * 0.68, from, to, side < 0);
+        ctx.stroke();
+        if (!(left > 0)) continue;
+        ctx.strokeStyle = fill;
+        ctx.beginPath();
+        ctx.arc(back, 0, round * 0.68, from, from + (to - from) * left, side < 0);
+        ctx.stroke();
+    }
     ctx.restore();
 }
 
@@ -1412,7 +1491,10 @@ function drawHull(
                         ctx.beginPath();
                         ctx.arc(x, y, pad, 0, TAU);
                         ctx.stroke();
-                        if (state === BERTH_FILLING) {
+                        if (companions) {
+                            if (state !== BERTH_EMPTY)
+                                drawCompanion(ctx, x, y, 0, charge, metal, ROBOT_LENGTH * COMPANION_SCALE, colours.trim, colours.pivot);
+                        } else if (state === BERTH_FILLING) {
                             // Being filled: the robot itself, so its bars are seen filling.
                             drawRobot(ctx, x, y, 0, charge, metal, min(ROBOT_LENGTH, pad * 2.2), colours.trim, colours.pivot);
                         } else if (state === BERTH_HOME) {
@@ -1565,8 +1647,8 @@ function drawRobots(ctx: CanvasRenderingContext2D, ship: ShipView): void {
         ctx.fillStyle = colours.trim;
         ctx.beginPath();
         for (let r = 0; r + ROBOT_VIEW_STRIDE <= robots.length; r += ROBOT_VIEW_STRIDE) {
-            const half = ROBOT_LENGTH / 2;
-            ctx.rect(robots[r]! - half, robots[r + 1]! - half * 0.6, ROBOT_LENGTH, half * 1.2);
+            const half = (ROBOT_LENGTH / 2) * (robots[r + 5]! > 0 ? COMPANION_SCALE : 1);
+            ctx.rect(robots[r]! - half, robots[r + 1]! - half * 0.6, 2 * half, half * 1.2);
         }
         ctx.fill();
         ctx.restore();
@@ -1576,14 +1658,15 @@ function drawRobots(ctx: CanvasRenderingContext2D, ship: ShipView): void {
     ctx.translate(ship.x, ship.y);
     ctx.rotate(ship.angle);
     for (let r = 0; r + ROBOT_VIEW_STRIDE <= robots.length; r += ROBOT_VIEW_STRIDE) {
-        drawRobot(
+        const companion = robots[r + 5]! > 0;
+        (companion ? drawCompanion : drawRobot)(
             ctx,
             robots[r]!,
             robots[r + 1]!,
             robots[r + 2]!,
             robots[r + 3]!,
             robots[r + 4]!,
-            ROBOT_LENGTH,
+            companion ? ROBOT_LENGTH * COMPANION_SCALE : ROBOT_LENGTH,
             colours.trim,
             colours.pivot,
         );
@@ -2861,6 +2944,9 @@ function drawCoreLight(ctx: CanvasRenderingContext2D, design: ShipDesign, i: num
     ctx.restore();
 }
 
+/** How strongly the web is drawn, faint enough for the companion to stand out on it. */
+const WEB_ALPHA = 0.35;
+
 /**
  * The web that marks the player's core out from every other: a spoke from
  * its berth to each corner and the middle of each side, and two threads round them.
@@ -2870,7 +2956,7 @@ function drawWeb(ctx: CanvasRenderingContext2D, spec: ModuleSpec, pad: number, c
     const w = spec.width / 2;
     const small = min(l, w);
     ctx.save();
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = WEB_ALPHA;
     ctx.strokeStyle = colour;
     ctx.lineWidth = small * 0.035;
     ctx.beginPath();

@@ -4,10 +4,9 @@ import { DOCK_HOLD, JOINT_IMPULSE_PER_AREA, seamThickness, weldFactor } from "./
 import { DAMAGE_ENERGY_PER_KG, DamageEffect, DISASSEMBLY_WASTE } from "./damage.js";
 
 import { cos, exp, length, max, min, PI, sin, sqrt } from "./math.js";
-import { RobotMode } from "./robots.js";
+import { RobotMode, workRate } from "./robots.js";
 import { pushBearing } from "./helm.js";
 import type { World } from "./world.js";
-import { ROBOT_REPAIR_RATE } from "./modules.js";
 import * as shipRobots from "./shipRobots.js";
 import * as shipRebuild from "./shipRebuild.js";
 import * as shipSupply from "./shipSupply.js";
@@ -436,6 +435,23 @@ export function dangerNear(ships: Ships, bodies: Bodies, i: number, tb: number):
     return danger;
 }
 
+/** The body of the nearest armed enemy of ship `i` within its own reach of body `tb`, or -1. */
+export function nearestDanger(ships: Ships, bodies: Bodies, i: number, tb: number): number {
+    let near = -1;
+    let nearest = Infinity;
+    for (let e = 0; e < ships.alive.length; e++) {
+        if (ships.alive[e] === 0 || ships.derelict[e] === 1 || !ships.hostile(i, e) || ships.isDisarmed(e)) continue;
+        const eb = bodies.indexOf(ships.bodyIds[e]!);
+        if (eb < 0 || eb === tb) continue;
+        const away = length(bodies.x[eb]! - bodies.x[tb]!, bodies.y[eb]! - bodies.y[tb]!);
+        if (away < nearest && away <= ships.designs[e]!.reach + bodies.radius[tb]!) {
+            near = eb;
+            nearest = away;
+        }
+    }
+    return near;
+}
+
 /** Whether so few of fighter `i`'s main guns work that its doctrine's `repairArmed` sends it to be mended. */
 export function disarmed(ships: Ships, i: number, b: number): boolean {
     const repairArmed = ships.doctrines[i]!.approach.repairArmed;
@@ -821,9 +837,9 @@ export function pickSource(
     const jaws = design.modules[claw]!.spec.angle ?? 0;
     // Towards its jaws, the way it is pulled to go round with a spinning source.
     const toward = layout.maxThrustAlong(cos(jaws), sin(jaws)) / mass;
-    let robots = 0;
-    if (metalRoom > 0) for (const robot of ships.robots.on(b) ?? NONE) if (ships.pilotAt(b, robot.bay) === i) robots++;
-    const stripRate = (robots * ROBOT_REPAIR_RATE) / DAMAGE_ENERGY_PER_KG;
+    let hands = 0;
+    if (metalRoom > 0) for (const robot of ships.robots.on(b) ?? NONE) if (ships.pilotAt(b, robot.bay) === i) hands += workRate(robot);
+    const stripRate = hands / DAMAGE_ENERGY_PER_KG;
     const lift = shipFlight.pushAbility(ships, bodies, i, b);
     const spacing = approach.claimSpacing;
     if (spacing > 0) claimsOf(ships, bodies, i, spacing);
@@ -861,7 +877,7 @@ export function pickSource(
         // What its robots would bring home of it, less what taking it apart wastes.
         const metal =
             held !== null
-                ? robots > 0
+                ? hands > 0
                     ? held.ore
                     : 0
                 : metalRoom > 0 && strippableWreck(ships, t)
