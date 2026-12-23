@@ -1,4 +1,4 @@
-import { compileBlueprint, math, type Blueprint } from "../sim/index.js";
+import { compileBlueprint, DEFAULT_DOCTRINE, math, type Blueprint, type Placement } from "../sim/index.js";
 import type { Battle } from "./types.js";
 import { CROSSING, SIDE_WELL, makeBattle } from "./battle.js";
 import {
@@ -12,13 +12,16 @@ import {
     RAIL_GUNSHIP,
 } from "./blueprints.js";
 
-/** One weapon's version of the duel: two of `corvette` against one `gunship`. */
+/** One version of the duel: two of `corvette` against one `gunship`. */
 export interface DuelVariant {
     readonly name: string;
     readonly corvette: Blueprint;
     readonly gunship: Blueprint;
-    /** Crossing at range (see `CROSSING`), or head on and at rest 1.2 km apart. */
-    readonly opening: "crossing" | "headOn";
+    /**
+     * Crossing at range (see `CROSSING`); or head on and at rest, 1.2 km
+     * apart, or 4 km and in empty space.
+     */
+    readonly opening: "crossing" | "headOn" | "far";
 }
 
 export const GUN_DUEL: DuelVariant = { name: "Guns", corvette: CORVETTE, gunship: GUNSHIP, opening: "crossing" };
@@ -38,8 +41,40 @@ export const RAIL_DUEL: DuelVariant = { name: "Rail guns", corvette: RAIL_CORVET
  */
 export const LANCE_DUEL: DuelVariant = { name: "Lances", corvette: LANCE_CORVETTE, gunship: LANCE_GUNSHIP, opening: "headOn" };
 
+/** How far every gun in the long range duel fires, in multiples of its reach. */
+const FAR_FIRE = 3;
+
+/**
+ * The gun duel fought from 4 km, both sides holding there and firing far
+ * beyond their usual reach, with nothing to bend a round: what shows how
+ * accurate the guns are.
+ */
+export const FAR_DUEL: DuelVariant = {
+    name: "Guns, long range",
+    corvette: firingFar(CORVETTE),
+    gunship: firingFar(GUNSHIP),
+    opening: "far",
+};
+
+/** `blueprint` with every gun firing out to `FAR_FIRE`, and the ship holding its distance rather than closing. */
+function firingFar(blueprint: Blueprint): Blueprint {
+    const far = (entry: Placement): Placement =>
+        "kind" in entry && (entry.kind === "turret" || entry.kind === "hullGun")
+            ? { ...entry, targeting: { ...entry.targeting, fireRange: FAR_FIRE } }
+            : entry;
+    const doctrine = blueprint.doctrine ?? DEFAULT_DOCTRINE;
+    return {
+        ...blueprint,
+        modules: blueprint.modules.map(far),
+        assemblies: Object.fromEntries(
+            Object.entries(blueprint.assemblies ?? {}).map(([name, a]) => [name, { ...a, modules: a.modules.map(far) }]),
+        ),
+        doctrine: { ...doctrine, approach: { ...doctrine.approach, standoffRadii: 1000, standoff: 0.8 } },
+    };
+}
+
 /** The duel's variants, in the order a viewer lists them. */
-export const DUEL_VARIANTS: readonly DuelVariant[] = [GUN_DUEL, BEAM_DUEL, RAIL_DUEL, LANCE_DUEL];
+export const DUEL_VARIANTS: readonly DuelVariant[] = [GUN_DUEL, BEAM_DUEL, RAIL_DUEL, LANCE_DUEL, FAR_DUEL];
 
 /**
  * Two corvettes and a gunship closing on each other and opening fire, armed
@@ -61,14 +96,15 @@ export const DUEL_VARIANTS: readonly DuelVariant[] = [GUN_DUEL, BEAM_DUEL, RAIL_
  * and in a worker alike.
  */
 export function duel(seed = 20260905, variant: DuelVariant = GUN_DUEL): Battle {
-    return makeBattle({ seed, wells: [SIDE_WELL] }, (ships, world) => {
+    return makeBattle({ seed, wells: variant.opening === "far" ? [] : [SIDE_WELL] }, (ships, world) => {
         const corvette = compileBlueprint(variant.corvette);
         const gunship = compileBlueprint(variant.gunship);
 
-        if (variant.opening === "headOn") {
-            ships.spawn(world, { design: corvette, x: -600, y: -80, angle: 0, team: 0 });
-            ships.spawn(world, { design: corvette, x: -600, y: 80, angle: 0, team: 0 });
-            ships.spawn(world, { design: gunship, x: 600, y: 0, angle: math.PI, team: 1 });
+        if (variant.opening !== "crossing") {
+            const x = variant.opening === "far" ? 2000 : 600;
+            ships.spawn(world, { design: corvette, x: -x, y: -80, angle: 0, team: 0 });
+            ships.spawn(world, { design: corvette, x: -x, y: 80, angle: 0, team: 0 });
+            ships.spawn(world, { design: gunship, x, y: 0, angle: math.PI, team: 1 });
             return;
         }
 
