@@ -34,6 +34,8 @@ import {
 export interface DoctrineRow {
     readonly field: string;
     readonly label: string;
+    /** What it is called where it is a thing, as a run's charts and changes say "… raised"; the label where absent. */
+    readonly name?: string;
     /** What the number is measured in, on a line under the label; absent where it is a weight with no unit. */
     readonly unit?: string;
     /** What it does, for the box's tooltip. */
@@ -271,6 +273,7 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "responseTime",
         label: "corrects its course over",
+        name: "response time",
         unit: "seconds; shorter is sharper",
         hint: "How quickly it corrects its velocity, seconds: shorter asks its engines for more, and turns to burn more readily",
         step: 0.25,
@@ -303,6 +306,7 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "tolerance",
         label: "give or take",
+        name: "slack",
         unit: "± fraction of the range",
         hint: "How much closer or further than that is close enough, as a share of the range centre to centre: inside that band it stops pushing to get nearer or further",
         step: 0.05,
@@ -317,6 +321,7 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "approachSpeed",
         label: "closes at up to",
+        name: "closing speed",
         unit: "m/s",
         hint: "The fastest it will close the difference, metres per second",
         step: 10,
@@ -324,6 +329,7 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "accelerate",
         label: "speeds up on",
+        name: "push speeding up",
         unit: "fraction of its thrust that way",
         hint: "How much of its thrust towards the band to speed up with: 1 is all of it",
         step: 0.05,
@@ -331,6 +337,7 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "brake",
         label: "plans to stop on",
+        name: "push planned for stopping",
         unit: "fraction of its thrust the other way",
         hint: "How much of its thrust the other way to plan on stopping with: under all of it keeps a margin in hand",
         step: 0.05,
@@ -338,6 +345,7 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "ramRadii",
         label: "considers ramming within",
+        name: "ramming range",
         unit: "× the target's radius",
         hint: "How near the skin of the ship it is fighting has to be before it will ram it. Further off, it fights as it otherwise would; inside this, when its guns allow, it flies straight at it",
         step: 0.5,
@@ -345,6 +353,7 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "turnBias",
         label: "turns round for at least",
+        name: "turn cost",
         unit: "fraction more of its main guns, a half turn",
         hint: "Which way round it fights: it turns a half turn only to bring this share of its main guns more to bear, and less of a turn for less. 0 turns for any gain",
         step: 0.1,
@@ -352,12 +361,14 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "burnWeight",
         label: "turns its guns away to burn",
+        name: "turning to burn",
         hint: "Whether it turns its main engines along the way it wants to go, taking its guns off its target, when that gets it there sooner. Never turns when its guns-on thrust is enough, or to dodge what it cannot turn in time for",
         step: 0.5,
     },
     {
         field: "rangeHold",
         label: "when turning gains",
+        name: "guns held on",
         hint: "How much sooner turning has to make the change it wants, turn included, for it to take its guns off a target in range: more readily the further out of range it is",
         step: 0.5,
     },
@@ -530,6 +541,7 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "fleeArmed",
         label: "withdraws",
+        name: "withdrawing while armed",
         unit: "fraction of main guns working",
         hint: "When it withdraws, hiding or fleeing: never, once what it fights or works with is all gone, once it has lost some of it, or whenever an armed enemy is about. What it fights or works with is its main guns, its claws while out scavenging, its ports while delivering; with none at all it always withdraws",
         step: 0.05,
@@ -565,6 +577,7 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "evasionHold",
         label: "evades",
+        name: "evasion",
         unit: "flight times of the gun",
         hint: "Whether it dodges a gun aimed at it, pushing sideways one way and then the other within the room its passing speeds leave",
         step: 0.5,
@@ -572,6 +585,7 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "ramArmed",
         label: "rams",
+        name: "ramming while armed",
         unit: "fraction of main guns working",
         hint: "Whether it throws itself at what it is fighting: never, once its main guns are all gone, once it has lost some of them, or whenever it is close enough",
         step: 0.1,
@@ -980,7 +994,10 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                     entry("approach", "approachSpeed", {
                         absolute: (v, ship) => {
                             const push = v.approach.accelerate * ship.accelFore;
-                            return push > 0 ? `up to speed in ≈ ${Math.round(v.approach.approachSpeed / push)} s` : null;
+                            // Zero or less never closes at all.
+                            if (!(v.approach.approachSpeed > 0) || !(push > 0)) return null;
+                            const seconds = v.approach.approachSpeed / push;
+                            return `up to speed in ${seconds < 1 ? "under a second" : `≈ ${Math.round(seconds)} s`}`;
                         },
                     }),
                     entry("approach", "accelerate", {
@@ -1525,7 +1542,7 @@ export function doctrineNumberSections(keys: readonly string[]): DoctrineNumberS
                 const key = `${entry.half === "mount" ? "targeting" : entry.half}.${entry.field}`;
                 if (!wanted.has(key) || placed.has(key)) continue;
                 placed.add(key);
-                numbers.push({ key, label: entry.label, hint: entry.hint });
+                numbers.push({ key, label: entry.name ?? entry.label, hint: entry.hint });
             }
         }
         if (numbers.length > 0) out.push({ title: section.title, numbers });
@@ -1538,5 +1555,6 @@ export function doctrineNumberSections(keys: readonly string[]): DoctrineNumberS
 /** A doctrine number's label, `half.field` in, as the panel has it; the key itself where it has none. */
 export function doctrineNumberLabel(key: string): string {
     const field = key.slice(key.indexOf(".") + 1);
-    return ROW_OF.get(field)?.label ?? key;
+    const row = ROW_OF.get(field);
+    return row?.name ?? row?.label ?? key;
 }

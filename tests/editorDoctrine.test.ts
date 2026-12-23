@@ -160,6 +160,10 @@ describe("what the panel shows of a ship’s doctrine", () => {
         expect(shownNumber(1, row("accelerate").scale!(values({}), ship))).toBe("100");
         const closing = row("approachSpeed").absolute!(values({ approachSpeed: 60, accelerate: 1 }), ship);
         expect(closing).toBe(`up to speed in ≈ ${Math.round(60 / ship.accelFore)} s`);
+        expect(row("approachSpeed").absolute!(values({ approachSpeed: 0 }), ship)).toBeNull();
+        expect(row("approachSpeed").absolute!(values({ approachSpeed: 1, accelerate: 1 }), { ...ship, accelFore: 30 })).toBe(
+            "up to speed in under a second",
+        );
     });
 
     it("says how far a gun fires", () => {
