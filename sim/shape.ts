@@ -80,12 +80,17 @@ export function canShape(kind: ModuleKind): boolean {
     return kind === "structure" || kind === "tank" || kind === "hold" || kind === "kernel" || kind === "rock";
 }
 
+// Made once: `shapeOf` asks every step, of every shaped module a collision, round or pilot looks at.
+const KERNEL_CORNERS: readonly [number, number] = [KERNEL_MIN_CORNERS, KERNEL_MAX_CORNERS];
+const ROCK_CORNERS: readonly [number, number] = [TRIANGLE_CORNERS, MAX_CORNERS];
+const TRIANGLE_ONLY: readonly [number, number] = [TRIANGLE_CORNERS, TRIANGLE_CORNERS];
+
 /** How many corners a module of this kind may be given, as [fewest, most]. */
 export function cornersAllowed(kind: ModuleKind): readonly [number, number] {
-    if (kind === "kernel") return [KERNEL_MIN_CORNERS, KERNEL_MAX_CORNERS];
+    if (kind === "kernel") return KERNEL_CORNERS;
     // A wedge of rock: a triangle, or the quadrilateral between two rings.
-    if (kind === "rock") return [TRIANGLE_CORNERS, MAX_CORNERS];
-    return [TRIANGLE_CORNERS, TRIANGLE_CORNERS];
+    if (kind === "rock") return ROCK_CORNERS;
+    return TRIANGLE_ONLY;
 }
 
 /** The module's corners in its own frame, or null if it is the box it declares. */
