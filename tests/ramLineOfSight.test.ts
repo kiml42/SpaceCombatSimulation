@@ -106,6 +106,8 @@ it("rams the middle in the weapons layer, dropping to the hull layer only just b
     // No opinion about parts: the middle of the ship, which is deck.
     const run = rammingGunship(torpedoWith([0, 0, 0, 0]));
     const b = run.world.bodies;
+    // How it rams, not whether it gets past the guns.
+    run.ships.damage.protect(b.indexOf(run.ships.body(run.torpedo)));
     const window = compileBlueprint(KKV).doctrine.approach.ramCommit;
     let ramming = false;
     let committedAt = Infinity;
