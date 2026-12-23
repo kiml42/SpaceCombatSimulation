@@ -228,7 +228,8 @@ export function ShipProblems({
                     <p>{`${problems.length} problem${problems.length > 1 ? "s" : ""}`}</p>
                     <ul>
                         {problems.map((problem, i) => (
-                            <li key={problem}>
+                            // Two faults can read alike, two copies of a part overlapping two others.
+                            <li key={i}>
                                 {problem.charAt(0).toUpperCase() + problem.slice(1)}
                                 {problemModules[i]!.length > 0 && (
                                     <>
