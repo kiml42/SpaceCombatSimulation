@@ -182,10 +182,12 @@ export interface TimelineProps extends TimelineActions {
     readonly wide?: boolean;
     /** The enemy's line, where the skirmish names it. */
     readonly line?: string;
+    /** The players' names, in a two-player skirmish. */
+    readonly players?: readonly [string, string];
 }
 
 /** Every match of the skirmish, newest first: a box React mounts and leaves to `host/timeline.ts`. */
-export function Timeline({ history, leading, wide = false, line, watch, save, exportFleet }: TimelineProps) {
+export function Timeline({ history, leading, wide = false, line, players, watch, save, exportFleet }: TimelineProps) {
     const box = useRef<HTMLDivElement>(null);
     const engine = useRef<Engine | null>(null);
     const onWatch = useEffectEvent(watch);
@@ -200,7 +202,7 @@ export function Timeline({ history, leading, wide = false, line, watch, save, ex
             into.replaceChildren();
         };
     }, []);
-    useEffect(() => engine.current?.show(leading ?? history, leading !== null, line), [history, leading, line]);
+    useEffect(() => engine.current?.show(leading ?? history, leading !== null, line, players), [history, leading, line, players]);
 
     return <Box ref={box} id="timeline" className={wide ? "wide" : undefined} />;
 }
