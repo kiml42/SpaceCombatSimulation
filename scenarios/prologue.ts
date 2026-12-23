@@ -1,4 +1,14 @@
-import { compileBlueprint, DAMAGE_ENERGY_PER_KG, math, settleIds, topId, type Blueprint, type ModuleSpec } from "../sim/index.js";
+import {
+    compileBlueprint,
+    DAMAGE_ENERGY_PER_KG,
+    DEFAULT_DOCTRINE,
+    math,
+    settleIds,
+    topId,
+    type Blueprint,
+    type Doctrine,
+    type ModuleSpec,
+} from "../sim/index.js";
 import { NO_TARGET, OrderCancelCondition } from "../sim/ships.js";
 import type { Battle } from "./types.js";
 import { makeBattle } from "./battle.js";
@@ -49,22 +59,23 @@ function on(name: string, modules: readonly ModuleSpec[]): Blueprint {
 }
 
 const engine = (x: number, y: number, angle: number): ModuleSpec => ({ kind: "engine", x, y, angle, length: 0.5, width: 0.5, nozzle: 0.5 });
+/** Off to one side, so that it spins the ship as it pushes. */
+const LOPSIDED = engine(-2.25, -1.75, math.PI);
+/** Its opposite number, built before the bow pair as it is what stops the spin. */
+const COUNTER: ModuleSpec = { ...engine(-2.25, 1.75, math.PI), priority: 4 };
 /** A pair astern and a pair ahead, so it can turn either way without gathering speed. */
-const PAIRS = [engine(2.25, 1.75, 0), engine(2.25, -1.75, 0), engine(-2.25, 1.75, math.PI), engine(-2.25, -1.75, math.PI)];
-/** Pushing sideways, without which it cannot line its claw up. */
-const SIDES = [
-    engine(0.5, -2.25, -math.HALF_PI),
-    engine(-1.75, -2.25, -math.HALF_PI),
-    engine(1.75, 2.25, math.HALF_PI),
-    engine(-1.75, 2.25, math.HALF_PI),
-];
+const PAIRS = [LOPSIDED, COUNTER, engine(2.25, 1.75, 0), engine(2.25, -1.75, 0)];
+/** Pushing sideways through its middle, without which it cannot line its claw up. */
+const SIDES = [engine(0, -2.25, -math.HALF_PI), engine(0, 2.25, math.HALF_PI)];
 const CLAW: ModuleSpec = { kind: "claw", x: 2.5, y: 0, angle: 0, length: 1, width: 1 };
 const GUN: ModuleSpec = { kind: "hullGun", x: 1.25, y: -2.25, angle: 0, length: 1, width: 0.5 };
 
-const FIRST_ENGINE = on("First Engine", [engine(-2.25, -0.5, math.PI)]);
-const REDESIGN = on("Two Pairs", PAIRS);
-const CLAWED = on("Clawed", [...PAIRS, ...SIDES, CLAW]);
-const ARMED = on("Armed", [...PAIRS, ...SIDES, CLAW, GUN]);
+const FIRST_ENGINE = on("First Engine", [LOPSIDED]);
+/** Stops the spin that taking hold of a wreck starts, and strips the gun off one before the rest. */
+const STEADY: Doctrine = { ...DEFAULT_DOCTRINE, approach: { ...DEFAULT_DOCTRINE.approach, spinResist: 1, stripPriority: 2 } };
+const REDESIGN = { ...on("Two Pairs", PAIRS), doctrine: STEADY };
+const CLAWED = { ...on("Clawed", [...PAIRS, ...SIDES, CLAW]), doctrine: STEADY };
+const ARMED = { ...on("Armed", [...PAIRS, ...SIDES, CLAW, GUN]), doctrine: STEADY };
 
 const CLAW_WRECK: Blueprint = {
     name: "Claw Derelict",
@@ -72,6 +83,8 @@ const CLAW_WRECK: Blueprint = {
         { kind: "core", x: 0, y: 0, length: 1.5, width: 1.5 },
         { kind: "structure", x: 1.5, y: 0, length: 1.5, width: 1.5 },
         { kind: "claw", x: 2.75, y: 0, angle: 0, length: 1, width: 1 },
+        engine(-1, 0.5, math.PI),
+        engine(-1, -0.5, math.PI),
     ],
 };
 
@@ -81,11 +94,16 @@ const GUN_WRECK: Blueprint = {
     modules: [
         { kind: "core", x: 0, y: 0, length: 2, width: 2, fill: 0 },
         { kind: "structure", x: 1.75, y: 0, length: 1.5, width: 2 },
-        { kind: "hullGun", x: 3.25, y: 0, angle: 0, length: 1.5, width: 0.5 },
+        { kind: "hullGun", x: 3.25, y: 0, angle: 0, length: 1.5, width: 0.5, priority: 4 },
         { kind: "tank", x: -1.75, y: 0, length: 1.5, width: 2, fill: 0.5 },
         { kind: "hold", x: 0, y: 1.75, length: 2, width: 1.5, fill: 0 },
+        engine(-2.75, 0.6, math.PI),
+        engine(-2.75, -0.6, math.PI),
     ],
 };
+
+/** How much of a derelict's engines is shot away. */
+const ENGINE_WEAR = 0.8;
 
 /** Its gun is small and fires solid shot, as anything more strips a ship this size of its engines. */
 const RAIDER_SHIP: Blueprint = {
@@ -179,9 +197,11 @@ export function prologue(seed = 20261223): Prologue {
         ] as const) {
             const design = compileBlueprint(wreck);
             const derelict = ships.spawn(world, { design, x, y, angle: 2, team: RAIDERS });
-            const core = design.modules.findIndex((m) => m.spec.kind === "core");
             const body = world.bodies.indexOf(ships.body(derelict));
-            ships.damage.absorb(body, core, design.modules[core]!.stats.hitPoints * DAMAGE_ENERGY_PER_KG);
+            design.modules.forEach(({ spec, stats }, m) => {
+                const wear = spec.kind === "core" ? 1 : spec.kind === "engine" ? ENGINE_WEAR : 0;
+                if (wear > 0) ships.damage.absorb(body, m, wear * stats.hitPoints * DAMAGE_ENERGY_PER_KG);
+            });
         }
     });
     const fight = battle.step;

@@ -651,7 +651,7 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
     ([SCS-201](https://linear.app/space-combat-simulation/issue/SCS-201)). What it needs that a battle cannot do yet:
     a robot that crosses open space; the ship editor opened from a battle, held
     to what is unlocked; scripted steps, with losing and going back to one; and the FTL probe, with its wave
-    and jump. The Prologue scene (`scenarios/prologue.ts`) plays the level by itself as far as the raider beaten,
+    and jump. The Campaign 1 - Prologue scene (`scenarios/prologue.ts`) plays the level by itself as far as the raider beaten,
     with stand-ins for what is not built, listed there. Each piece built for the campaign replaces its stand-in,
     until the scene is an automated playthrough of the real level
     ([SCS-434](https://linear.app/space-combat-simulation/issue/SCS-434)).

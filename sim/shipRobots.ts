@@ -1106,8 +1106,9 @@ const seamOver = (u: number, v: number): boolean => over(u) || over(v);
  * Give a robot wreckage to take apart, once there is nothing to mend or
  * build and its bay's holds have room for what it brings home: a module
  * whose going leaves the rest held on, so a wreck comes off from its far
- * end inwards and never drifts free. Fewest robots already at it first, the
- * nearest of those. Says whether it found any.
+ * end inwards and never drifts free. Fewest robots already at it first, less
+ * what its priority counts for on a wreck (`stripPriority`), the nearest of
+ * those. Says whether it found any.
  */
 export function sendToStrip(
     ships: Ships,
@@ -1121,6 +1122,8 @@ export function sendToStrip(
     const metalRoom = ships.metal.pieceRoom(b, robot.bay) > ROBOT_SPENT || ships.refitting[owner] === 1 || ships.waitsOnWreck[owner] === 1;
     const fuelRoom = ships.fuel.pieceRoom(b, robot.bay) > ROBOT_SPENT;
     if (!(metalRoom || fuelRoom) || !(robot.cargo + robot.cargoFuel < loadOf(robot) - ROBOT_SPENT)) return false;
+    const prizes = max(0, ships.doctrines[owner]!.approach.stripPriority);
+    const own = prizes > 0 ? shipRebuild.ownPiece(ships, owner, b) : -1;
     let best = -1;
     let bestCrowd = Infinity;
     let bestDist = Infinity;
@@ -1141,6 +1144,9 @@ export function sendToStrip(
         }
         let crowd = 0;
         for (let k = 0; k < robots.length; k++) if (robots[k] !== robot && robots[k]!.target === m) crowd++;
+        // Not on its own hull, where a refit would take its guns and engines down first.
+        if (prizes > 0 && (ships.pilotAt(b, m) !== owner || (design.pieces?.[m] ?? 0) !== own))
+            crowd -= prizes * partPriority(design.modules[m]!.spec);
         if (crowd < bestCrowd || (crowd === bestCrowd && dist[m]! < bestDist)) {
             best = m;
             bestCrowd = crowd;

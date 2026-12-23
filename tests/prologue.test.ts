@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cloneBattle } from "../scenarios/clone.js";
-import { prologue, PROLOGUE_STEPS, type Prologue } from "../scenarios/prologue.js";
+import { GUN_DERELICT, PLAYER, prologue, PROLOGUE_STEPS, type Prologue } from "../scenarios/prologue.js";
 
 /** Seconds each step may take, about a third over what it does. */
 const LIMITS: Record<string, number> = {
@@ -12,6 +12,8 @@ const LIMITS: Record<string, number> = {
     building_gun: 40,
     fighting_back: 70,
 };
+
+const STRIPPING = PROLOGUE_STEPS.findIndex((step) => step.name === "claiming_gun_derelict");
 
 /** Play until step `to` begins, checking each before it is finished in time. */
 function playTo(run: Prologue, to: number): void {
@@ -31,6 +33,21 @@ describe("the prologue", () => {
         expect(run.ships.hasControl(0)).toBe(true);
         expect(run.ships.robots.on(run.world.bodies.indexOf(run.ships.body(0)))!.some((robot) => robot.companion)).toBe(true);
         expect(run.totalProjectileHits).toBeGreaterThan(0);
+    });
+
+    it("holds the gun derelict still, and strips its gun first", { timeout: 60_000 }, () => {
+        const run = prologue(1);
+        playTo(run, STRIPPING);
+        const body = (ship: number): number => run.world.bodies.indexOf(run.ships.body(ship));
+        const kinds = (): string[] => run.ships.currentStructure(PLAYER).modules.map((m) => m.spec.kind);
+        const limit = run.ran + LIMITS["claiming_gun_derelict"]! * 60;
+        while (body(PLAYER) !== body(GUN_DERELICT) && run.ran < limit) run.step();
+        expect(body(PLAYER)).toBe(body(GUN_DERELICT));
+        const parts = kinds().length;
+        while (kinds().includes("hullGun") && run.ran < limit) run.step();
+        // Down to its walls, with nothing else gone yet.
+        expect(kinds()).toHaveLength(parts);
+        expect(Math.abs(run.world.bodies.angularVel[body(PLAYER)]!)).toBeLessThan(0.05);
     });
 
     it("plays on in a copy as it does in the original", { timeout: 30_000 }, () => {

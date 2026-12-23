@@ -12,7 +12,7 @@ them in a second list beside the first, and the address names the one picked (`?
 | Robots: bays, berths, robots out on a hull                       | **Rival Mines** (two bays a ship, big on screen), Mending, Refitting                                                               |
 | Mining and ore into holds                                        | Mining (no fighting), Rival Mines                                                                                                  |
 | Building: pads, slipways, refits                                 | Factory (pad), Torpedo Boat (fighter bay, under fire), Shipyard (slipway), Refitting, Catamaran Refits, Pad Rebuild                |
-| The campaign's first level, playing itself from a bare core      | **Prologue** (about 6 minutes at 1x)                                                                                               |
+| The campaign's first level, playing itself from a bare core      | **Campaign 1 - Prologue** (about 6 minutes at 1x)                                                                                   |
 | Fighters launching, landing, rearming                            | Beam Carrier, Rearm, Pad Rebuild, Crippled Landing (damaged), Rock Landing (on a rock)                                             |
 | Docking, claws, ports, fuel and metal moving                     | Tanker (ports), Scavenge, Salvage Run (claws), Hooked (welded)                                                                     |
 | Beams on their own                                               | Duel: Beams                                                                                                                        |
