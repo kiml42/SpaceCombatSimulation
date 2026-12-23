@@ -316,7 +316,11 @@ inside any one file is not contiguous.
   once it is bigger. Setting the two equal gives the flight time worth taking, `√(2r/a)`, and the muzzle
   velocity turns it into a distance. A big ship is therefore worth shooting at from far further off than a
   small one — twice the radius is `√2` the range — which is why a fighter has to close and a capital does
-  not. **A bursting shell is measured against what its fragments cover rather than against the hull**, since
+  not. **A gun firing faster than a round a second settles for less than a sure hit** (`chanceWanted`): one hit a
+  second is enough, so one firing ten a second takes a chance in ten. Past the sure range the chance falls as the
+  square of the range, so it reaches further by the square root of its rate of fire, and its firing cone widens to
+  everywhere its rounds have that chance, past the edge of the hull if the target is evading, which may dodge into
+  the shot. A slower gun, or a beam, still waits for a sure hit. **A bursting shell is measured against what its fragments cover rather than against the hull**, since
   it need only arrive near the target: fragments radiate from the burst, so `m` away the `n` of them are
   spread round a circumference of `2πm`, and one still meets a target of radius `r` while the gaps between
   them are no wider than the `2(r+w)` it presents to a fragment `w` across — `m ≤ n(r+w)/π`. A shell split

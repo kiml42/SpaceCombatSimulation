@@ -2,6 +2,7 @@ import { Bodies } from "./bodies.js";
 import {
     aimRadiusOf,
     aspectAlong,
+    chanceWanted,
     EVASION_ACCEL,
     lethalRadius,
     radiusOf,
@@ -1310,6 +1311,25 @@ export function trainOne(ships: Ships, bodies: Bodies, i: number): void {
                 careful,
             );
         }
+        // Where it aims is settled by where a hit is sure; how near that it must be is by the chance it will take.
+        const chance = chanceWanted(mounts[t]!.gun);
+        if (chance < 1) {
+            slack = fireCone(
+                ships,
+                doctrine,
+                target,
+                part,
+                point,
+                ships.turrets.aimDx[ti]!,
+                ships.turrets.aimDy[ti]!,
+                flight,
+                lethalRadius(mounts[t]!.gun, point.size) - point.size,
+                scatter,
+                careful,
+                chance,
+                ships.evadePush[target] !== 0,
+            );
+        }
         ships.turrets.allowSlack(
             ti,
             slack,
@@ -1451,6 +1471,11 @@ export function aimPoint(
  * `flight`, so an aim on the edge at long range is a likely miss and the cone
  * narrows towards the middle as the flight grows. A burst `widens` it by that
  * many metres either side, and the weapon's own `scatter`, radians, narrows it.
+ *
+ * A gun content with less than a sure hit (`chanceWanted`) fires wherever its
+ * round has that `chance`, taking the target as likely to be anywhere it could
+ * have jinked to: so its cone widens with the flight instead, out past the hull
+ * of a target that is `evading`. A shot wide of one that is not is only wasted.
  */
 export function fireCone(
     ships: Ships,
@@ -1464,9 +1489,16 @@ export function fireCone(
     widens: number,
     scatter: number,
     careful: boolean,
+    chance = 1,
+    evading = false,
 ): number {
-    const margin = 0.5 * EVASION_ACCEL * flight * flight + scatter * length(aimX, aimY) - widens;
-    const cone = flight >= 0 && point.far - point.near > 2 * margin ? (point.far - point.near) / 2 - margin : 0;
+    const strays = 0.5 * EVASION_ACCEL * flight * flight + scatter * length(aimX, aimY);
+    const across = point.far - point.near;
+    let cone = 0;
+    if (flight >= 0 && across > 2 * (chance * strays - widens)) {
+        cone = across / 2 - ((2 * chance - 1) * strays - widens);
+        if (!evading) cone = min(cone, across / 2 + widens);
+    }
     return firingSlack(ships, doctrine, target, part, aimX, aimY, point.rx - point.middleX, point.ry - point.middleY, cone, careful);
 }
 

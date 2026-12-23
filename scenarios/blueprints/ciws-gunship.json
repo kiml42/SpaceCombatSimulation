@@ -47,7 +47,6 @@
           "fragments": 0,
           "main": false,
           "targeting": {
-            "fireRange": 3,
             "preferredMass": 0.1,
             "proximityWeight": 200,
             "armedWeight": 250,
