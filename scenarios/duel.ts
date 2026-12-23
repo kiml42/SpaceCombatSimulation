@@ -44,20 +44,34 @@ export const LANCE_DUEL: DuelVariant = { name: "Lances", corvette: LANCE_CORVETT
 /** How far every gun in the long range duel fires, in multiples of its reach. */
 const FAR_FIRE = 3;
 
+/** How fast, m/s, its ships slide sideways to dodge, where they do: the stock Corvette's. */
+const FAR_DODGE = 60;
+
 /**
  * The gun duel fought from 4 km, both sides holding there and firing far
- * beyond their usual reach, with nothing to bend a round: what shows how
- * accurate the guns are.
+ * beyond their usual reach, with nothing to bend a round. Nobody dodges, so
+ * what misses is the gun's.
  */
 export const FAR_DUEL: DuelVariant = {
     name: "Guns, long range",
-    corvette: firingFar(CORVETTE),
-    gunship: firingFar(GUNSHIP),
+    corvette: firingFar(CORVETTE, 0),
+    gunship: firingFar(GUNSHIP, 0),
     opening: "far",
 };
 
-/** `blueprint` with every gun firing out to `FAR_FIRE`, and the ship holding its distance without dodging, so a miss is the gun's. */
-function firingFar(blueprint: Blueprint): Blueprint {
+/** That duel with both sides dodging: how much a gun's scatter helps or hurts against a target that will not be where it is led. */
+export const FAR_EVADING_DUEL: DuelVariant = {
+    name: "Guns, long range, evading",
+    corvette: firingFar(CORVETTE, FAR_DODGE),
+    gunship: firingFar(GUNSHIP, FAR_DODGE),
+    opening: "far",
+};
+
+/**
+ * `blueprint` with every gun firing out to `FAR_FIRE`, and the ship holding its distance, sliding sideways at up to
+ * `dodge` m/s. It escorts nobody: drawn together, the corvettes would keep clear of each other rather than dodge.
+ */
+function firingFar(blueprint: Blueprint, dodge: number): Blueprint {
     const far = (entry: Placement): Placement =>
         "kind" in entry && (entry.kind === "turret" || entry.kind === "hullGun")
             ? { ...entry, targeting: { ...entry.targeting, fireRange: FAR_FIRE } }
@@ -69,12 +83,15 @@ function firingFar(blueprint: Blueprint): Blueprint {
         assemblies: Object.fromEntries(
             Object.entries(blueprint.assemblies ?? {}).map(([name, a]) => [name, { ...a, modules: a.modules.map(far) }]),
         ),
-        doctrine: { ...doctrine, approach: { ...doctrine.approach, standoffRadii: 1000, standoff: 0.8, tangentialMax: 0 } },
+        doctrine: {
+            targeting: { ...doctrine.targeting, escortWeight: 0 },
+            approach: { ...doctrine.approach, standoffRadii: 1000, standoff: 0.8, tangentialMax: dodge },
+        },
     };
 }
 
 /** The duel's variants, in the order a viewer lists them. */
-export const DUEL_VARIANTS: readonly DuelVariant[] = [GUN_DUEL, BEAM_DUEL, RAIL_DUEL, LANCE_DUEL, FAR_DUEL];
+export const DUEL_VARIANTS: readonly DuelVariant[] = [GUN_DUEL, BEAM_DUEL, RAIL_DUEL, LANCE_DUEL, FAR_DUEL, FAR_EVADING_DUEL];
 
 /**
  * Two corvettes and a gunship closing on each other and opening fire, armed
@@ -102,8 +119,9 @@ export function duel(seed = 20260905, variant: DuelVariant = GUN_DUEL): Battle {
 
         if (variant.opening !== "crossing") {
             const x = variant.opening === "far" ? 2000 : 600;
-            ships.spawn(world, { design: corvette, x: -x, y: -80, angle: 0, team: 0 });
-            ships.spawn(world, { design: corvette, x: -x, y: 80, angle: 0, team: 0 });
+            const y = variant.opening === "far" ? 250 : 80;
+            ships.spawn(world, { design: corvette, x: -x, y: -y, angle: 0, team: 0 });
+            ships.spawn(world, { design: corvette, x: -x, y, angle: 0, team: 0 });
             ships.spawn(world, { design: gunship, x, y: 0, angle: math.PI, team: 1 });
             return;
         }

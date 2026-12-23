@@ -1,7 +1,7 @@
 import { styled } from "@linaria/react";
 import { BudgetTable } from "~/features/skirmish/BudgetTable";
 import { CardHand } from "~/features/skirmish/Cards";
-import { canFight, fleetFault, overLimit, unreadyDesigns, type Skirmish } from "~/scenarios/skirmish";
+import { fleetFault, fleetReady, overLimit, unreadyDesigns, type Skirmish } from "~/scenarios/skirmish";
 
 const Note = styled.p`
     margin: 0.4rem 0 0;
@@ -18,7 +18,7 @@ export function skirmishBlock(skirmish: Skirmish, flies: boolean): string | null
 /** What of the skirmish's own rules stops a fleet that flies from fighting, its limits or its budget, or null if nothing does. */
 export function skirmishLimit(skirmish: Skirmish): string | null {
     const { hand: _, ...dealt } = skirmish;
-    if (canFight(dealt)) return null;
+    if (fleetReady(dealt)) return null;
     const limit = overLimit(skirmish);
     return limit !== null ? `The fleet has ${limit}.` : "Over budget: cut it down to fight.";
 }
