@@ -36,7 +36,8 @@ function flySolo(which: number): Outcome {
     const rounds = { main: 0, secondary: 0 };
     const fire = run.projectiles.fireFrom.bind(run.projectiles);
     run.projectiles.fireFrom = (...args: Parameters<typeof fire>) => {
-        const [, from, , , , , , , , , , , , module] = args;
+        const from = args[1];
+        const module = args[12];
         if (from === bodies.indexOf(run.ships.body(ship))) {
             const mount = run.ships.designs[ship]!.turrets.find((t) => t.module === module);
             if (mount?.main) rounds.main++;
@@ -65,8 +66,8 @@ describe("module ordering, one battle each", () => {
     it("fights a real battle, so the comparison is of something", () => {
         // Without this the rest would pass on three runs where nothing happened.
         for (const outcome of [control!, kinds!, assembled!]) {
-            expect(outcome.fired).toBeGreaterThan(50);
-            expect(outcome.hits).toBeGreaterThan(15);
+            expect(outcome.fired).toBeGreaterThan(100);
+            expect(outcome.hits).toBeGreaterThan(30);
             // Started at (-1800, -240): a ship that never manoeuvred could not be a
             // kilometre and a half from there. Distance rather than a crossing of
             // the origin, because how far it has to *close* is a consequence of how

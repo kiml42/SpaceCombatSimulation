@@ -16,7 +16,11 @@ import {
     World,
     type ShipDesign,
 } from "../sim/index.js";
-import { BEAM_CORVETTE, DINKY } from "../scenarios/blueprints.js";
+import { friendAlong } from "../sim/shipAim.js";
+import { BOTH_LAYERS } from "../sim/hull.js";
+import { MOST_STRAY } from "../sim/scatter.js";
+import { merge } from "../sim/shipWeld.js";
+import { BEAM_CORVETTE, DINKY, GUNSHIP } from "../scenarios/blueprints.js";
 import { TURRET_CORVETTE } from "./fixtures.js";
 import { column } from "../scenarios/column.js";
 
@@ -39,6 +43,7 @@ const DT = 1 / 60;
 const corvette = compileBlueprint(TURRET_CORVETTE);
 const beamCorvette = compileBlueprint(BEAM_CORVETTE);
 const dinky = compileBlueprint(DINKY);
+const gunship = compileBlueprint(GUNSHIP);
 
 interface Shot {
     rounds: number;
@@ -211,6 +216,45 @@ function shipOf(run: { ships: Ships; world: { bodies: { indexOf(id: BodyId): num
     }
     return -1;
 }
+
+/** Whether ship 0, at the origin, holds a shot along +x from (0, `y`) at `target`, spread by `scatter`. */
+function holds(world: World, ships: Ships, target: number, y: number, scatter: number): boolean {
+    const grid = new SpatialGrid(64);
+    grid.rebuild(world.bodies);
+    Object.assign(ships.solution, { x: 0, y, dirX: 1, dirY: 0, vx: 0, vy: 0 });
+    return friendAlong(ships, world.bodies, grid, 0, world.bodies.indexOf(ships.body(0)), 400, target, BOTH_LAYERS, scatter, 900);
+}
+
+describe("a friend beside the line", () => {
+    it("is given as much room as the gun scatters", () => {
+        const world = new World({ dt: DT, seed: 6 });
+        const ships = new Ships();
+        ships.spawn(world, { design: dinky, x: 0, y: 0, team: 0 });
+        const enemy = ships.spawn(world, { design: corvette, x: 850, y: 0, team: 1 });
+        ships.spawn(world, { design: dinky, x: 380, y: 8, team: 0 });
+        expect(holds(world, ships, enemy, 0, 0)).toBe(false);
+        expect(holds(world, ships, enemy, 0, 0.0005)).toBe(false);
+        expect(holds(world, ships, enemy, 0, 8 / 380 / MOST_STRAY)).toBe(true);
+    });
+
+    it("is looked for round the arc its hull turns through, when an enemy is hooked to it", () => {
+        const world = new World({ dt: DT, seed: 6 });
+        const ships = new Ships();
+        ships.spawn(world, { design: dinky, x: 0, y: 0, team: 0 });
+        const friend = ships.spawn(world, { design: gunship, x: 300, y: 0, team: 0 });
+        const clinger = ships.spawn(world, { design: dinky, x: 300, y: -(gunship.radius + dinky.radius) * 0.6, team: 1 });
+        merge(ships, world, friend, clinger, 0, 0);
+        const body = world.bodies.indexOf(ships.body(friend));
+        const above = (y: number) => holds(world, ships, clinger, world.bodies.y[body]! + y, 0);
+        const flight = 300 / 900;
+        const bow = gunship.radius * 0.51;
+        expect(above(bow)).toBe(false);
+        // A quarter turn brings the bow up into the line, and no further out than it is long.
+        world.bodies.angularVel[body] = Math.PI / 2 / flight;
+        expect(above(bow)).toBe(true);
+        expect(above(gunship.radius * 0.71)).toBe(false);
+    });
+});
 
 describe("a fleet in line ahead", () => {
     /**

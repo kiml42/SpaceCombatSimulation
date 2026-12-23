@@ -16,7 +16,7 @@ import { hooked as hookedScenario } from "../scenarios/hooked.js";
 import { capture, Snapshot } from "../sim/snapshot.js";
 import { CORVETTE, DINKY, GUNSHIP } from "../scenarios/blueprints.js";
 import type { World } from "../sim/world.js";
-import { detach } from "../sim/shipBreakup.js";
+import { detach, reshape } from "../sim/shipBreakup.js";
 import { merge } from "../sim/shipWeld.js";
 
 /**
@@ -553,7 +553,7 @@ describe("an enemy hooked to a friend", () => {
             if (ships.turretTarget[2]!.includes(1)) targeted = true;
             const consort = world.bodies.indexOf(ships.body(2));
             for (let h = 0; h < run.credit.count; h++) {
-                // Once the clinger breaks free it is shot at as any enemy is, strays and all.
+                // Once the clinger breaks free, shells burst at it again, and their fragments fly on.
                 if (run.credit.attacker[h] !== consort || ships.body(0) !== ships.body(1)) continue;
                 // The friend's own modules come first in the merged hull: the clinger's,
                 // once its core is gone, are the friend's to command but still its wreck.
@@ -651,5 +651,41 @@ describe("a welded design", () => {
         expect(joints(piece).filter((joint) => joint.seam === true)).toHaveLength(1);
         const lonely = subDesign(welded, welded.modules.map((_, m) => m).slice(1));
         expect(joints(lonely).filter((joint) => joint.seam === true)).toHaveLength(0);
+    });
+});
+
+describe("a mount still swinging", () => {
+    /** How fast each of a hull's mounts swings, by where it is listed. */
+    const swings = (ships: Ships, ship: number): number[] => [...ships.turretIndex[ship]!].map((t) => ships.turrets.rate[t]!);
+    const swing = (ships: Ships, ship: number, by: number): void => {
+        ships.turretIndex[ship]!.forEach((t, k) => (ships.turrets.rate[t] = by * (k + 1)));
+    };
+
+    it("goes on swinging through a weld and a break-up, so its hull is still handed the momentum", () => {
+        const gunship = compileBlueprint(GUNSHIP);
+        makeBattle({ seed: 1 }, (ships, world) => {
+            const a = ships.spawn(world, { design: gunship, x: 0, y: 0, team: 0 });
+            const b = ships.spawn(world, { design: gunship, x: 0, y: gunship.radius * 2, team: 0 });
+            swing(ships, a, 0.01);
+            swing(ships, b, -0.01);
+            const before = [...swings(ships, a), ...swings(ships, b)].sort();
+            merge(ships, world, a, b, 0, 0);
+            expect(swings(ships, a).sort()).toEqual(before);
+
+            const design = ships.currentStructure(a);
+            const kept = design.turrets
+                .map((t, k) => ({ module: t.module, rate: swings(ships, a)[k]! }))
+                .filter((t) => t.module < gunship.modules.length);
+            reshape(
+                ships,
+                world,
+                a,
+                design,
+                gunship.modules.map((_, m) => m),
+            );
+            const after = ships.currentStructure(a).turrets.map((t, k) => ({ module: t.module, rate: swings(ships, a)[k]! }));
+            expect(kept.length).toBeGreaterThan(0);
+            expect(after).toEqual(kept);
+        });
     });
 });

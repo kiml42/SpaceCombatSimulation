@@ -705,33 +705,15 @@ export class Turrets {
         sweepVx = targetVx,
         sweepVy = targetVy,
     ): number {
-        const b = this.owner[i];
-        const lead = solveLead(
-            bodies,
-            b,
-            this.mountX[i]!,
-            this.mountY[i]!,
-            normalizeAngle(this.bearing[i]! + bodies.angle[b]!),
-            this.muzzleOffset[i]!,
-            this.muzzleSpeed[i]!,
-            targetX,
-            targetY,
-            targetVx,
-            targetVy,
-            LEAD,
-            // The rate it tracks at, rather than the rate it is swinging at: a gun
-            // allows for following its target, and not for still coming round to it.
-            bodies.angularVel[b]! + this.commandedRate[i]!,
-        );
-        const aimX = lead.x;
-        const aimY = lead.y;
-        const t = lead.t;
-        const shooterVx = lead.shooterVx;
-        const shooterVy = lead.shooterVy;
+        const b = this.owner[i]!;
+        const barrel = normalizeAngle(this.bearing[i]! + bodies.angle[b]!);
+        // The lead as though the barrel were not swinging: enough to say how fast it must.
+        let lead = this.lead(bodies, i, barrel, targetX, targetY, targetVx, targetVy, 0);
 
         // Angular rate of the aim point about the mount: the transverse component
         // of relative velocity over range. This is the feed-forward term, and it is
         // what lets a turret hold a crossing target rather than trail behind it.
+        // Relative to the mount, not the muzzle, which this rate is what swings.
         //
         // It is taken from `sweepV` rather than from the velocity the lead was
         // solved with, because the two answer different questions. Where a thing
@@ -740,16 +722,41 @@ export class Turrets {
         // it is moving *at this instant*. They are the same for a ship and differ
         // for a point on a turning one — a part swinging round its hull sweeps
         // the sky at a rate that says nothing about where the hull will be.
-        const rvx = sweepVx - shooterVx;
-        const rvy = sweepVy - shooterVy;
-        const rangeSq = aimX * aimX + aimY * aimY;
-        const bearingRate = rangeSq > 0 ? (aimX * rvy - aimY * rvx) / rangeSq : 0;
+        const rvx = sweepVx - lead.shooterVx;
+        const rvy = sweepVy - lead.shooterVy;
+        const rangeSq = lead.x * lead.x + lead.y * lead.y;
+        const bearingRate = rangeSq > 0 ? (lead.x * rvy - lead.y * rvx) / rangeSq : 0;
+
+        // The rate it tracks at, rather than the rate it is swinging at: a gun
+        // allows for following its target, and not for still coming round to it.
+        if (lead.t > 0) lead = this.lead(bodies, i, barrel, targetX, targetY, targetVx, targetVy, bearingRate);
+        const aimX = lead.x;
+        const aimY = lead.y;
+        const t = lead.t;
 
         this.commandWorldBearing(bodies, i, atan2(aimY, aimX), bearingRate);
         this.aimDx[i] = aimX;
         this.aimDy[i] = aimY;
         this.aimTime[i] = t;
         return t;
+    }
+
+    /** The lead from turret `i`, its barrel on world bearing `barrel` and turning at `turning`, into `LEAD`. */
+    private lead(
+        bodies: Bodies,
+        i: number,
+        barrel: number,
+        targetX: number,
+        targetY: number,
+        targetVx: number,
+        targetVy: number,
+        turning: number,
+    ): Lead {
+        const x = this.mountX[i]!;
+        const y = this.mountY[i]!;
+        const muzzle = this.muzzleOffset[i]!;
+        const speed = this.muzzleSpeed[i]!;
+        return solveLead(bodies, this.owner[i]!, x, y, barrel, muzzle, speed, targetX, targetY, targetVx, targetVy, LEAD, turning);
     }
 
     /**

@@ -669,8 +669,11 @@ function crossesFriend(
             const flight = along / speed;
             const armX = ships.partAt.x - bodies.x[tb]!;
             const armY = ships.partAt.y - bodies.y[tb]!;
-            ox += (driftX - spin * armY) * flight;
-            oy += (driftY + spin * armX) * flight;
+            // Round the arc it turns through, not off along the tangent.
+            const c = cos(spin * flight) - 1;
+            const s = sin(spin * flight);
+            ox += driftX * flight + armX * c - armY * s;
+            oy += driftY * flight + armX * s + armY * c;
             along = ox * dx + oy * dy;
         }
         if (along < 0 || along > range) continue;
@@ -1014,8 +1017,9 @@ export function friendlyInTheWay(
 /**
  * Whether a friend's module is across the line `ships.solution` gives, out to
  * `range`, in `layers`: `friendlyInTheWay`'s test once it knows how far a shot
- * goes, and a warhead's. A friend sharing the target's body is given room for
- * the shot's `scatter`, radians, and looked for where a shot at `speed`, m/s, will meet it.
+ * goes, and a warhead's. Looked for down the barrel and as far to either side
+ * as the shot's `scatter`, radians, may take it; and one sharing the target's
+ * body, where a shot at `speed`, m/s, will meet it.
  */
 export function friendAlong(
     ships: Ships,
@@ -1034,11 +1038,37 @@ export function friendAlong(
     if (!(range > 0)) return false;
     // Clinging to a friend, a miss or a shell's spray lands on what lies behind: the friend must not.
     if (shared && clingsToFriend(ships, i, target, tb) && crossesFriend(ships, bodies, i, target, tb, range, scatter, speed)) return true;
+    const x = ships.solution.dirX * range;
+    const y = ships.solution.dirY * range;
+    if (friendAcross(ships, bodies, grid, i, bodyIdx, target, layers, x, y, true)) return true;
+    if (!(scatter > 0)) return false;
+    const c = cos(MOST_STRAY * scatter);
+    const s = sin(MOST_STRAY * scatter);
+    return (
+        friendAcross(ships, bodies, grid, i, bodyIdx, target, layers, x * c - y * s, x * s + y * c, false) ||
+        friendAcross(ships, bodies, grid, i, bodyIdx, target, layers, x * c + y * s, y * c - x * s, false)
+    );
+}
+
+/**
+ * Whether the first hull a shot going (`dx`, `dy`) from `ships.solution` meets, in `layers`, is a friend's, or
+ * a rock's where `rocks` count: a stray wasted on one does no harm.
+ */
+function friendAcross(
+    ships: Ships,
+    bodies: Bodies,
+    grid: SpatialGrid,
+    i: number,
+    bodyIdx: number,
+    target: number,
+    layers: number,
+    dx: number,
+    dy: number,
+    rocks: boolean,
+): boolean {
     const hit = ships.lineOfFire;
     // A friend is only in the way of what it would stop.
     ships.hulls.castFrom(layers, -1, -1);
-    const dx = ships.solution.dirX * range;
-    const dy = ships.solution.dirY * range;
     const found = grid.raycast(
         bodies,
         ships.solution.x,
@@ -1057,6 +1087,7 @@ export function friendAlong(
     const pilots = ships.pilots[hit.bodyIndex];
     const other = module >= 0 && pilots !== null && pilots !== undefined ? pilots[module]! : ships.shipAt(bodies, hit.bodyIndex);
     if (other < 0 || other === i || other === target || ships.alive[other] !== 1) return false;
+    if (!rocks && ships.team[other] === NEUTRAL_TEAM) return false;
     return ships.derelict[other] === 0 && !ships.hostile(i, other);
 }
 

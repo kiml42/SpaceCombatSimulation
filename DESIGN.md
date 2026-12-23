@@ -308,7 +308,7 @@ inside any one file is not contiguous.
   how hard the ship's engines shake it: 0.6 for each m/s² they push, half that from one too small for pumps, and
   rougher from a damaged one. So a big ship is steadier, and cutting the engines to shoot is a tactic. The shake
   goes into the shot and not the hull, which a flame's flutter would hardly move. A gun narrows its firing cone
-  by its scatter, and gives a friend an enemy is hooked to room for it. Beams, lances and warheads do not scatter.
+  by its scatter, and gives a friend beside its line of fire room for it. Beams, lances and warheads do not scatter.
   **A round also takes the swing of its barrel**, the muzzle's speed as its mount turns, so one fired while the gun
   is still coming round is thrown the way it is swinging. A gun's lead allows for the hull's turn and for the
   swing of following its target, and not for the rest, so a settled gun loses nothing by it.
