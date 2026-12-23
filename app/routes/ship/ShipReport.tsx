@@ -4,6 +4,7 @@ import { buildTime, designStats, megajoules, megawatts, type Envelopes } from "~
 import { inReachDesign, moduleOutline, radiansToDegrees, type Fleet, type ShipDesign } from "~/sim/index";
 import { outlook } from "~/editor/outlook";
 import { designWarnings, isIgnored } from "~/editor/warnings";
+import { Button } from "~/ui/buttons/Button";
 import { WarningList } from "~/ui/dialogs/WarningList";
 import { numbers } from "./shipFields";
 
@@ -203,13 +204,16 @@ export function ShipProblems({
     doc,
     envelope,
     onIgnore,
+    onSelect,
 }: {
     readonly doc: EditorDocument;
     readonly envelope: Envelopes | null;
     /** Ignore the warnings with these texts until they get worse, or stop ignoring them. */
     readonly onIgnore: (texts: readonly string[], ignore: boolean) => void;
+    /** Select these drawn modules, to see which a problem is about. */
+    readonly onSelect: (modules: readonly number[]) => void;
 }) {
-    const { problems, warnings, design } = doc.view;
+    const { problems, problemModules, warnings, design } = doc.view;
     const flagged = designWarnings(design, envelope, doc.view.faulty).map((warning) => ({
         key: warning.text,
         text: warning.text,
@@ -223,8 +227,18 @@ export function ShipProblems({
                 <Warn>
                     <p>{`${problems.length} problem${problems.length > 1 ? "s" : ""}`}</p>
                     <ul>
-                        {problems.map((problem) => (
-                            <li key={problem}>{problem}</li>
+                        {problems.map((problem, i) => (
+                            <li key={problem}>
+                                {problem.charAt(0).toUpperCase() + problem.slice(1)}
+                                {problemModules[i]!.length > 0 && (
+                                    <>
+                                        {" "}
+                                        <Button data-select-problem={i} onClick={() => onSelect(problemModules[i]!)}>
+                                            Select
+                                        </Button>
+                                    </>
+                                )}
+                            </li>
                         ))}
                     </ul>
                 </Warn>
