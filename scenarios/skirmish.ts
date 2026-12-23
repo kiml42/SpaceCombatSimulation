@@ -333,6 +333,11 @@ export function newSkirmish(
     };
 }
 
+/** Whether two players' names tell them apart: their ships are filed, and their turns named, by them. */
+export function distinctNames(first: string, second: string): boolean {
+    return first.trim().toLowerCase() !== second.trim().toLowerCase();
+}
+
 /** The name of whoever's turn it is, in a two-player skirmish; "You" in one against the evolving enemy. */
 export function playerName(skirmish: Skirmish): string {
     return skirmish.players === undefined ? "You" : skirmish.players.names[skirmish.players.turn];
@@ -967,6 +972,7 @@ export function parseSkirmish(value: unknown): Skirmish {
         const { names, turn, waiting, opening, blind, stay, placedAt, chose } = raw as Record<string, unknown>;
         if (!Array.isArray(names) || names.length !== 2 || names.some((n) => typeof n !== "string" || n.trim() === ""))
             fail("players.names must be two names");
+        if (!distinctNames((names as string[])[0]!, (names as string[])[1]!)) fail("players.names must be two different names");
         if (turn !== 0 && turn !== 1) fail("players.turn must be 0 or 1");
         if (typeof waiting !== "boolean") fail("players.waiting must be true or false");
         if (opening !== undefined && typeof opening !== "boolean") fail("players.opening must be true or false");

@@ -69,6 +69,7 @@ describe("a two-player skirmish", () => {
         expect(pickers).toEqual(["Ann", "Bob"]);
         expect(roundsInPlace(parseSkirmish(serialiseSkirmish(s)))).toBe(3);
         expect(() => parseSkirmish({ ...serialiseSkirmish(s), players: { ...s.players, stay: 2 } })).toThrow(/odd/);
+        expect(() => parseSkirmish({ ...serialiseSkirmish(s), players: { ...s.players, names: ["Ann", " ann"] } })).toThrow(/different/);
     });
 
     it("can start with both fleets empty: the first player builds an opening fleet, then hands it on to be beaten", () => {

@@ -5,7 +5,7 @@ import { useStorage } from "~/features/storage/StorageContext";
 import { useLibrary } from "~/features/storage/useLibrary";
 import { kg } from "~/editor/budget";
 import { buildTime } from "~/editor/stats";
-import { DEFAULT_SKIRMISH_SETTINGS, parseSkirmishSettings, type SkirmishSettings } from "~/scenarios/skirmish";
+import { DEFAULT_SKIRMISH_SETTINGS, distinctNames, parseSkirmishSettings, type SkirmishSettings } from "~/scenarios/skirmish";
 import { fleetHulls, type Budget, type Fleet, type ShipModuleKind } from "~/sim/index";
 import { ALL_TECH, isTech, KIND_NAMES, STARTING_TECH, toggled } from "~/skirmish/techTree";
 import { Button } from "~/ui/buttons/Button";
@@ -287,7 +287,10 @@ export function SetupScreen({ onEnemy, enemyCost, read, onStart, onImport }: Set
     // The enemy first chosen, shown alone as the screen opens, and again whether it is pictured changes.
     const shown = useEffectEvent(() => onEnemy(read(enemy), pictured));
     useEffect(() => shown(), [pictured]);
-    const players: [string, string] = [names[0].trim() || "Player 1", names[1].trim() || "Player 2"];
+    const first = names[0].trim() || "Player 1";
+    const second = names[1].trim() || "Player 2";
+    // Told apart, since each player's ships are filed and their turns named by it.
+    const players: [string, string] = [first, distinctNames(first, second) ? second : `${second} (2)`];
     // Each box's text, and what was put in it from the enemy's cost: a box still showing that follows the enemy.
     const [budget, setBudget] = useState<Record<keyof Budget, string>>({ metal: "", fuel: "", build: "" });
     const [followed, setFollowed] = useState<Record<keyof Budget, string>>({ metal: "", fuel: "", build: "" });

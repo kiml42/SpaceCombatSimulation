@@ -13,7 +13,8 @@ export interface Offer {
  * one, the player's own, and the stock ships only where its settings say;
  * each it cannot field yet locked, with why. One that cannot be read is
  * offered, for adding it to say why. Building blind, not the other player's
- * designs for this skirmish.
+ * designs for this skirmish, nor those of the fleet hidden filed by them under
+ * any name, so a renamed skirmish hides them too.
  */
 export function offeredShips(
     library: readonly LibraryEntry[],
@@ -22,9 +23,15 @@ export function offeredShips(
 ): Offer[] {
     if (skirmish === null) return library.map((entry) => ({ entry, locked: null }));
     const stock = settingsOf(skirmish).stockShips;
-    const hidden = isBlind(skirmish) ? skirmishCategory(skirmish, opponentName(skirmish)) : null;
+    const opponent = opponentName(skirmish);
+    const blind = isBlind(skirmish);
+    const hidden = blind ? skirmishCategory(skirmish, opponent) : null;
+    const theirs = (entry: LibraryEntry): boolean =>
+        blind &&
+        (entry.category === hidden ||
+            (entry.category?.endsWith(` · ${opponent}`) === true && Object.hasOwn(skirmish.enemy.designs, entry.name)));
     return library
-        .filter((entry) => (stock || !entry.stock) && (hidden === null || entry.category !== hidden))
+        .filter((entry) => (stock || !entry.stock) && !theirs(entry))
         .map((entry) => {
             let blueprint: Blueprint | null = null;
             try {

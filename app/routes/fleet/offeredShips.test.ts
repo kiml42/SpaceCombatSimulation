@@ -79,6 +79,21 @@ describe("the ships offered to a fleet", () => {
         expect(names({ ...duel, players: { ...duel.players, blind: true } })).toEqual(["Bob's", "Mine"]);
         expect(names(duel)).toEqual(["Ann's", "Bob's", "Mine"]);
     });
+
+    it("still leave out the hidden fleet's designs once the skirmish is renamed", () => {
+        const ships = library();
+        ships.save({ ...stock("Bare Core"), name: "Opener", category: "Duel · Ann" });
+        ships.save({ ...stock("Bare Core"), name: "Older", category: "Other · Ann" });
+        const base = skirmish(false);
+        const opening = { ...base.enemy, designs: { Opener: { ...stock("Bare Core"), name: "Opener" } } };
+        const renamed = {
+            ...base,
+            enemy: opening,
+            name: "Final",
+            players: { names: ["Ann", "Bob"] as const, turn: 1 as const, waiting: false, blind: true },
+        };
+        expect(offers(ships, renamed).map((o) => o.entry.name)).toEqual(["Mine", "Older"]);
+    });
 });
 
 describe("a skirmish's stock ships setting", () => {

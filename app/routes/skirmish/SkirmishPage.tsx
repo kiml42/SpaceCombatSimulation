@@ -468,6 +468,15 @@ function enemyAlone(enemy: Fleet): CustomBattle {
     return customBattle({ ...DEFAULT_SETUP, fleets: [NO_FLEET, enemy] });
 }
 
+/** Your fleet with nothing against it, or an empty field if it will not lay out. */
+function yoursAlone(player: Fleet): CustomBattle {
+    try {
+        return customBattle({ ...DEFAULT_SETUP, fleets: [player, NO_FLEET] });
+    } catch {
+        return customBattle({ ...DEFAULT_SETUP, fleets: [NO_FLEET, NO_FLEET] });
+    }
+}
+
 /** A round's battle, seen in the light its settings have wandered to, or else the one its seed draws, as bright as they say. */
 function roundOn(setup: BattleSetup, settings: SkirmishSettings): CustomBattle {
     const light = settings.lighting === undefined ? roundLight(setup.seed, settings.light) : lightOf(settings.lighting, settings.light);
@@ -645,11 +654,11 @@ export function SkirmishPage() {
         firstOut.current = new FirstOut(0);
         const fits = canFight(current);
         setFightable(fits);
-        if (fits && isBlind(current)) {
+        if (isBlind(current)) {
             // Your fleet alone until Fight: the round is set out, theirs and all, only as it starts.
             battle.current = null;
-            hidden.current = true;
-            showOn(on, customBattle({ ...DEFAULT_SETUP, fleets: [current.player, NO_FLEET] }), false);
+            hidden.current = fits;
+            showOn(on, yoursAlone(current.player), false);
         } else if (fits) {
             battle.current = roundOn(roundSetup(current), settingsOf(current));
             // Your round alone takes orders, and can be wound back.
@@ -795,6 +804,9 @@ export function SkirmishPage() {
             ...(current.players === undefined ? {} : { turn: current.players.turn }),
         });
         setRoundOver(true);
+        // Named by the turn it was flown on, which a win hands over at once.
+        const flown = current.players?.turn;
+        if (flown !== undefined) setShownEnemy((shown) => ({ ...shown, turn: flown }));
         const at = `at ${result.time.toFixed(0)} s${given.length === 0 ? "" : ", with orders"}`;
         if (result.winner === 0) {
             const going = won(current);
@@ -1235,6 +1247,8 @@ export function SkirmishPage() {
     // has run it stays begun, wound back to its start or not, until the round is shown afresh.
     if (!begun && (running || ticked > 0 || decided !== null)) setBegun(true);
     const started = begun || running || ticked > 0 || decided !== null;
+    // Building blind, said in place of "not ready", which it then says too.
+    const blindNote = skirmish !== null && isBlind(skirmish) && !waiting && !replaying && !started;
     const parsedSides = sides === "" ? [] : (JSON.parse(sides) as { name: string; ships: string; colour: string }[]);
 
     return (
@@ -1305,7 +1319,7 @@ export function SkirmishPage() {
                 <SkirmishHelp open={help.open && skirmish === null} onClose={help.close} />
                 <SkirmishRoundHelp open={roundHelp.open} onClose={roundHelp.close} />
                 <SkirmishLossHelp open={lossHelp.open} onClose={lossHelp.close} />
-                <SkirmishWinHelp open={winHelp.open} onClose={winHelp.close} opponent={skirmish === null ? null : opponentName(skirmish)} />
+                <SkirmishWinHelp open={winHelp.open} onClose={winHelp.close} opponent={sideName(1)} />
                 <SkirmishCardHelp open={cardHelp.open} onClose={cardHelp.close} />
                 {skirmish === null && (
                     <SetupScreen
@@ -1455,13 +1469,14 @@ export function SkirmishPage() {
                             {fleetProblem !== null && ` ${fleetProblem}`}
                         </NotReady>
                     )}
-                    {skirmish !== null && isBlind(skirmish) && !waiting && !replaying && !started && (
+                    {skirmish !== null && blindNote && (
                         <NotReady id="blindNote">
                             <strong>{`${opponentName(skirmish)}'s opening fleet is hidden.`}</strong>{" "}
                             {`You see it once you fight it: build what you think will beat it.`}
+                            {fleetProblem !== null && ` ${fleetProblem}`}
                         </NotReady>
                     )}
-                    {fleetProblem !== null && !opening && !answeringNow && !waiting && decided === null && !replaying && (
+                    {fleetProblem !== null && !blindNote && !opening && !answeringNow && !waiting && decided === null && !replaying && (
                         <NotReady id="notReady">
                             <strong>Not ready to fight.</strong> {fleetProblem}
                         </NotReady>
