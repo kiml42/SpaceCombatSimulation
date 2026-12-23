@@ -51,7 +51,7 @@
             "proximityWeight": 200,
             "armedWeight": 250,
             "mobileWeight": 100,
-            "focusWeight": 10,
+            "focusWeight": 0,
             "closingWeight": 150,
             "loyaltyWeight": 5,
             "facingWeight": 100,
@@ -59,9 +59,9 @@
             "engineWeight": 160,
             "gunWeight": 120,
             "coreWeight": 80,
-            "structureWeight": 20
+            "structureWeight": 0
           },
-          "notes": "Many narrow barrels rather than one wide one: the same bore budget spent on rate of fire instead of weight of shell. It goes after the smallest thing coming at it that it can see, a torpedo before anything, while the main battery fights its own weight class: a shell this light is wasted on a capital. It aims for the engines, but any hit will do. It barely minds what it was shooting at or what the ship as a whole is fighting, so it leaves a torpedo that has missed for the next one coming in, and each of the pair is free to take its own."
+          "notes": "Many narrow barrels rather than one wide one: the same bore budget spent on rate of fire instead of weight of shell. It goes after the smallest thing coming at it that it can see, a torpedo before anything, while the main battery fights its own weight class: a shell this light is wasted on a capital. It aims for the engines, but any hit will do. It barely minds what it was shooting at, and takes no interest in what the ship as a whole is fighting, so it leaves a torpedo that has missed for the next one coming in, and each of the pair is free to take its own."
         }
       ]
     },

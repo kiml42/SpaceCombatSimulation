@@ -44,7 +44,7 @@
             "proximityWeight": 200,
             "armedWeight": 250,
             "mobileWeight": 100,
-            "focusWeight": 10,
+            "focusWeight": 0,
             "closingWeight": 150,
             "loyaltyWeight": 5,
             "facingWeight": 100,
@@ -52,7 +52,7 @@
             "engineWeight": 160,
             "gunWeight": 120,
             "coreWeight": 80,
-            "structureWeight": 20
+            "structureWeight": 0
           }
         }
       ]
