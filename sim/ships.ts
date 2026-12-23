@@ -2608,7 +2608,7 @@ export class Ships {
                 this.demandTorque[i] = this.demandTorque[i]! * easing;
             }
             shipDecide.commitOne(this, bodies, i);
-            shipAim.trainOne(this, bodies, i);
+            shipAim.trainOne(this, dt, bodies, i);
             shipFire.reloadOne(this, dt, bodies, i);
         }
 

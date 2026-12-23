@@ -7,6 +7,7 @@ import {
     lethalRadius,
     radiusOf,
     reachAgainst,
+    SECONDS_A_HIT,
     type DesignTurret,
     type ShipDesign,
 } from "./blueprint.js";
@@ -1219,7 +1220,7 @@ export function turretRethinkTicks(world: World, t: number, design: ShipDesign):
 }
 
 /** Train each of this ship's turrets on what it is fighting, leading it. */
-export function trainOne(ships: Ships, bodies: Bodies, i: number): void {
+export function trainOne(ships: Ships, dt: number, bodies: Bodies, i: number): void {
     const indices = ships.turretIndex[i]!;
     const aiming = ships.turretAiming[i]!;
     const own = bodies.indexOf(ships.bodyIds[i]!);
@@ -1313,6 +1314,11 @@ export function trainOne(ships: Ships, bodies: Bodies, i: number): void {
         // Where it aims is settled by where a hit is sure; how near that it must be is by the chance it will take.
         const chance = chanceWanted(mounts[t]!.gun);
         if (chance < 1) {
+            const widens = lethalRadius(mounts[t]!.gun, point.size) - point.size;
+            const minds = (careful || refusesAnything(doctrine)) && part !== WHOLE_SHIP;
+            if (!minds && sweepAcross(ships, target, point, flight, widens, ships.now * dt + t * SWEEP_STAGGER)) {
+                flight = ships.turrets.aimAt(bodies, ti, point.x, point.y, bodies.vx[tb]!, bodies.vy[tb]!, point.sweepVx, point.sweepVy);
+            }
             slack = fireCone(
                 ships,
                 doctrine,
@@ -1322,7 +1328,7 @@ export function trainOne(ships: Ships, bodies: Bodies, i: number): void {
                 ships.turrets.aimDx[ti]!,
                 ships.turrets.aimDy[ti]!,
                 flight,
-                lethalRadius(mounts[t]!.gun, point.size) - point.size,
+                widens,
                 scatter,
                 careful,
                 chance,
@@ -1353,6 +1359,39 @@ function pullTowardsMiddle(bodies: Bodies, tb: number, point: AimPoint, by: numb
     point.sweepVy = bodies.vy[tb]! + spin * rx;
     point.rx = rx;
     point.ry = ry;
+}
+
+/** How far apart in time two mounts of a ship sweep their aim, seconds, so they do not all cover the same ground at once. */
+const SWEEP_STAGGER = 0.4;
+
+/**
+ * Swing `point` from side to side across all the ground an evading `target`
+ * could cover in `flight` seconds, a pass each `SECONDS_A_HIT`, and return
+ * whether there was any to: none while it cannot get clear of a shot at its
+ * middle, with a burst that `widens` it. One dodging hard is seldom where it is
+ * led, so rounds spread over where it may be hit it more often than rounds all
+ * sent there.
+ */
+export function sweepAcross(ships: Ships, target: number, point: AimPoint, flight: number, widens: number, time: number): boolean {
+    if (!(flight > 0)) return false;
+    // How hard it is seen to push, and no harder than a gun assumes, which is what its firing cone covers.
+    const dodge = 0.5 * min(abs(ships.evadePush[target]!), EVASION_ACCEL) * flight * flight;
+    const beyond = dodge - ((point.far - point.near) / 2 + widens);
+    if (!(beyond > 0)) return false;
+    const dx = point.x - ships.gunPoint.x;
+    const dy = point.y - ships.gunPoint.y;
+    const range = length(dx, dy);
+    if (!(range > 0)) return false;
+    const phase = (PI * time) / SECONDS_A_HIT;
+    const off = (beyond * sin(phase)) / range;
+    const speed = (beyond * cos(phase) * PI) / SECONDS_A_HIT / range;
+    point.x -= dy * off;
+    point.y += dx * off;
+    point.rx -= dy * off;
+    point.ry += dx * off;
+    point.sweepVx -= dy * speed;
+    point.sweepVy += dx * speed;
+    return true;
 }
 
 /** What a mount aims at on a target, from `aimPoint`: world coordinates and metres. */

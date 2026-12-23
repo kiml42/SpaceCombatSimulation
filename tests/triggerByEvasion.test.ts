@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { compileBlueprint, DAMAGE_ENERGY_PER_KG, DEFAULT_DOCTRINE, math, Ships } from "../sim/index.js";
 import { ASPECT_STEPS, aspectAlong, chanceWanted, EVASION_ACCEL, reachAgainst } from "../sim/blueprint.js";
-import { fireCone, type AimPoint } from "../sim/shipAim.js";
+import { fireCone, sweepAcross, type AimPoint } from "../sim/shipAim.js";
 import { WHOLE_SHIP } from "../sim/ships.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { CIWS_GUNSHIP, CORVETTE, RAIL_GUNSHIP } from "../scenarios/blueprints.js";
@@ -119,6 +119,30 @@ describe("a gun content with less than a sure hit", () => {
         expect(either(40, 0.1, false)).toBeCloseTo(10, 6);
         // Further than that chance reaches, it does not.
         expect(either(101, 0.1, true)).toBe(0);
+    });
+
+    /** How far to the side a gun aims at each tenth of a second, at a target 10 m in radius pushing sideways at `push` for a 4 s flight. */
+    function aims(push: number): number[] {
+        const ships = new Ships();
+        ships.evadePush.push(push);
+        return Array.from({ length: 21 }, (_, k) => {
+            const middle = { rx: 0, ry: 0, middleX: 0, middleY: 0 };
+            const point: AimPoint = { x: 2000, y: 0, sweepVx: 0, sweepVy: 0, ...middle, near: -10, far: 10, size: 10 };
+            sweepAcross(ships, 0, point, 4, 0, k / 10);
+            expect(point.ry).toBe(point.y);
+            return point.y;
+        });
+    }
+
+    it("spreads its rounds over all the ground an evading target could cover, either way alike", () => {
+        // Pushing at 5 m/s² for 4 s it could be 40 m off, and is hit from 30 m by a shot at its near edge.
+        const across = aims(-5);
+        expect(Math.max(...across)).toBeCloseTo(30, 6);
+        expect(Math.min(...across)).toBeCloseTo(-30, 6);
+    });
+
+    it("aims at the middle of one not evading, or that cannot get clear in time", () => {
+        for (const push of [0, 1]) for (const y of aims(push)) expect(y).toBe(0);
     });
 
     it("narrows to the middle as before where only a sure hit will do, evading or not", () => {
