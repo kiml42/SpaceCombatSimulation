@@ -1,0 +1,198 @@
+import { compileBlueprint, DAMAGE_ENERGY_PER_KG, math, settleIds, topId, type Blueprint, type ModuleSpec } from "../sim/index.js";
+import { NO_TARGET, OrderCancelCondition } from "../sim/ships.js";
+import type { Battle } from "./types.js";
+import { makeBattle } from "./battle.js";
+import { give, type Command, type Order } from "./commands.js";
+
+/**
+ * The campaign's prologue (campaign/campaign.allium), playing itself: a
+ * scripted player gives only the orders a player could, and waits for what
+ * each step asks before the next. It ends with the raider beaten, until there
+ * is an FTL probe to leave by (SCS-426).
+ *
+ * Stand-ins, each until the issue named builds the real thing:
+ * - an ordinary core and a robot bay, for the player's own core (SCS-414);
+ * - an ordinary robot, for the companion (SCS-422), too slow to build a gun under fire, so the raider waits for the gun;
+ * - a claw built from the core's own metal, for one robots cross to a derelict to take (SCS-423);
+ * - nothing locked, the script building in the story's order (SCS-420);
+ * - derelicts and a raider made for this scene (SCS-421, SCS-425).
+ */
+
+export const PLAYER = 0;
+export const CLAW_DERELICT = 1;
+export const GUN_DERELICT = 2;
+/** The derelicts are on their side too, since a claw takes nothing from a neutral but rock. */
+const RAIDERS = 1;
+
+/** Half full, for room to take in what is stripped. */
+const CORE: ModuleSpec = {
+    kind: "core",
+    x: 0,
+    y: 0,
+    length: 3,
+    width: 3,
+    fuelShare: 0.6,
+    holdShare: 0.2,
+    generatorShare: 0.1,
+    batteryShare: 0.1,
+    fill: 0.5,
+};
+
+const BARE = settleIds({ name: "Bare Core", modules: [CORE, { kind: "robotBay", x: 0, y: 2.5, length: 2, width: 2 }] });
+
+/** `modules` built on the bare core. Ids go by place in the list, so each design keeps what the last one built. */
+function on(name: string, modules: readonly ModuleSpec[]): Blueprint {
+    const next = topId(BARE) + 1;
+    return { ...BARE, name, modules: [...BARE.modules, ...modules.map((m, k) => ({ ...m, id: next + k }))] };
+}
+
+const engine = (x: number, y: number, angle: number): ModuleSpec => ({ kind: "engine", x, y, angle, length: 0.5, width: 0.5, nozzle: 0.5 });
+/** A pair astern and a pair ahead, so it can turn either way without gathering speed. */
+const PAIRS = [engine(1.75, 1.25, 0), engine(1.75, -1.25, 0), engine(-1.75, 1.25, math.PI), engine(-1.75, -1.25, math.PI)];
+/** Pushing sideways, without which it cannot line its claw up. */
+const SIDES = [
+    engine(0.25, -1.75, -math.HALF_PI),
+    engine(-1.25, -1.75, -math.HALF_PI),
+    engine(1.25, 1.75, math.HALF_PI),
+    engine(-1.25, 1.75, math.HALF_PI),
+];
+const CLAW: ModuleSpec = { kind: "claw", x: 2, y: 0, angle: 0, length: 1, width: 1 };
+const GUN: ModuleSpec = { kind: "hullGun", x: 1, y: -1.75, angle: 0, length: 1, width: 0.5 };
+
+const FIRST_ENGINE = on("First Engine", [engine(-1.75, -0.5, math.PI)]);
+const REDESIGN = on("Two Pairs", PAIRS);
+const CLAWED = on("Clawed", [...PAIRS, ...SIDES, CLAW]);
+const ARMED = on("Armed", [...PAIRS, ...SIDES, CLAW, GUN]);
+
+const CLAW_WRECK: Blueprint = {
+    name: "Claw Derelict",
+    modules: [
+        { kind: "core", x: 0, y: 0, length: 1.5, width: 1.5 },
+        { kind: "structure", x: 1.5, y: 0, length: 1.5, width: 1.5 },
+        { kind: "claw", x: 2.75, y: 0, angle: 0, length: 1, width: 1 },
+    ],
+};
+
+/** Heavy enough to grip: a lighter one is knocked tumbling before the claw closes on it. */
+const GUN_WRECK: Blueprint = {
+    name: "Gun Derelict",
+    modules: [
+        { kind: "core", x: 0, y: 0, length: 2, width: 2, fill: 0 },
+        { kind: "structure", x: 1.75, y: 0, length: 1.5, width: 2 },
+        { kind: "hullGun", x: 3.25, y: 0, angle: 0, length: 1.5, width: 0.5 },
+        { kind: "tank", x: -1.75, y: 0, length: 1.5, width: 2, fill: 0.5 },
+        { kind: "hold", x: 0, y: 1.75, length: 2, width: 1.5, fill: 0 },
+    ],
+};
+
+/** Its gun is small and fires solid shot, as anything more strips a ship this size of its engines. */
+const RAIDER_SHIP: Blueprint = {
+    name: "Raider",
+    modules: [
+        { kind: "core", x: 0, y: 0, length: 1.5, width: 1.5 },
+        { kind: "hullGun", x: 1, y: 0, angle: 0, length: 0.5, width: 0.1, fragments: 1 },
+        { kind: "engine", x: -1, y: 0.4, angle: math.PI, length: 0.5, width: 0.5, nozzle: 0.5 },
+        { kind: "engine", x: -1, y: -0.4, angle: math.PI, length: 0.5, width: 0.5, nozzle: 0.5 },
+        { kind: "engine", x: 1, y: 0.55, angle: 0, length: 0.5, width: 0.4, nozzle: 0.5 },
+        { kind: "engine", x: 1, y: -0.55, angle: 0, length: 0.5, width: 0.4, nozzle: 0.5 },
+    ],
+};
+
+/** Where the script has got to. Plain data, so that a copy of the battle plays on by itself. */
+export interface Prologue extends Battle {
+    /** The step being played, by its place in `PROLOGUE_STEPS`, or their number once it is over. */
+    playing: number;
+    /** When each step reached so far was finished, in steps of the battle. */
+    readonly finished: number[];
+    /** The raider, once it is here. */
+    raider: number;
+    /** Steps the battle has run. */
+    ran: number;
+}
+
+interface Step {
+    /** The spec's own name for it, but for `attacked`, which is played as its two halves. */
+    readonly name: string;
+    /** The raider, brought in as the step begins. */
+    readonly arrives?: Command & { readonly kind: "spawn" };
+    readonly orders: (run: Prologue) => Command[];
+    readonly done: (run: Prologue) => boolean;
+}
+
+const tell = (order: Order): Command => ({ kind: "order", ships: [PLAYER], order, append: false });
+const build = (blueprint: Blueprint): Command => ({ kind: "remodel", ships: [PLAYER], blueprint });
+const built = (battle: Battle): boolean => !battle.ships.isRefitting(PLAYER);
+
+/** Faster than a ship that can steer ever turns itself, rad/s. */
+const SPINNING = 1;
+const spin = ({ ships, world }: Battle): number => math.abs(world.bodies.angularVel[world.bodies.indexOf(ships.body(PLAYER))]!);
+
+/** The spec's steps, from the first engine to the raider beaten. */
+export const PROLOGUE_STEPS: readonly Step[] = [
+    { name: "first_engine", orders: () => [build(FIRST_ENGINE)], done: built },
+    { name: "first_move", orders: () => [tell({ kind: "waypoint", target: CLAW_DERELICT })], done: (b) => spin(b) > SPINNING },
+    { name: "redesigning", orders: () => [build(REDESIGN)], done: (b) => built(b) && spin(b) < 0.1 },
+    { name: "fitting_claw", orders: () => [build(CLAWED)], done: built },
+    {
+        name: "claiming_gun_derelict",
+        orders: () => [tell({ kind: "scavenge", target: GUN_DERELICT })],
+        // It lets go once it has all it can take.
+        done: ({ ships }) => ships.getCurrentOrder(PLAYER) === undefined,
+    },
+    {
+        name: "building_gun",
+        orders: () => [build(ARMED)],
+        done: built,
+    },
+    {
+        name: "fighting_back",
+        arrives: { kind: "spawn", blueprint: RAIDER_SHIP, team: RAIDERS, x: 1500, y: 500, vx: 0, vy: 0, angle: math.PI },
+        orders: ({ raider }) => [tell({ kind: "attack", target: raider, cancelOn: OrderCancelCondition.CompleteDisable })],
+        done: ({ ships, raider }) => raider !== NO_TARGET && !ships.hasControl(raider),
+    },
+];
+
+function begin(run: Prologue): void {
+    const step = PROLOGUE_STEPS[run.playing];
+    if (step === undefined) return;
+    if (step.arrives !== undefined) {
+        give(run, step.arrives);
+        // The only enemy with a working core, whatever wreckage was numbered before it.
+        run.raider = run.ships.alive.findIndex((_, i) => run.ships.teamOf(i) === RAIDERS && run.ships.hasControl(i));
+    }
+    for (const command of step.orders(run)) give(run, command);
+}
+
+export function prologue(seed = 20261223): Prologue {
+    const battle = makeBattle({ seed, projectiles: 64, beams: 16 }, (ships, world) => {
+        ships.spawn(world, { design: compileBlueprint(BARE), x: 0, y: 0, angle: 0, team: 0 });
+        for (const [x, y, wreck] of [
+            [300, 80, CLAW_WRECK],
+            [450, -60, GUN_WRECK],
+        ] as const) {
+            const design = compileBlueprint(wreck);
+            const derelict = ships.spawn(world, { design, x, y, angle: 2, team: RAIDERS });
+            const core = design.modules.findIndex((m) => m.spec.kind === "core");
+            const body = world.bodies.indexOf(ships.body(derelict));
+            ships.damage.absorb(body, core, design.modules[core]!.stats.hitPoints * DAMAGE_ENERGY_PER_KG);
+        }
+    });
+    const fight = battle.step;
+    const run: Prologue = Object.assign(battle, {
+        playing: 0,
+        finished: [],
+        ran: 0,
+        raider: NO_TARGET,
+        // Through `this`, so a copy of the battle plays its own (`clone.ts`).
+        step(this: Prologue): void {
+            fight.call(this);
+            this.ran++;
+            if (!this.ships.isAlive(PLAYER) || PROLOGUE_STEPS[this.playing]?.done(this) !== true) return;
+            this.finished.push(this.ran);
+            this.playing++;
+            begin(this);
+        },
+    });
+    begin(run);
+    return run;
+}

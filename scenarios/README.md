@@ -2,7 +2,7 @@
 
 The battles the Battle route lists (`SCENES` in `scenes.ts`), in its order: what is in each, and which to open
 to see or test a given part of the game. Counts are from the blueprints in `blueprints/` and `fleets/`. Keep this
-in step when a scene is added or changes what it shows. A scene with variants (Duel, Long Range, Swarm, Torpedoes, Crippled Landing, Rock Landing, Orbiting, Campaign Opening) offers
+in step when a scene is added or changes what it shows. A scene with variants (Duel, Long Range, Swarm, Torpedoes, Crippled Landing, Rock Landing, Orbiting) offers
 them in a second list beside the first, and the address names the one picked (`?scene=Swarm&variant=300 fighters`).
 
 ## Which scene for what
@@ -12,7 +12,7 @@ them in a second list beside the first, and the address names the one picked (`?
 | Robots: bays, berths, robots out on a hull                       | **Rival Mines** (two bays a ship, big on screen), Mending, Refitting                                                               |
 | Mining and ore into holds                                        | Mining (no fighting), Rival Mines                                                                                                  |
 | Building: pads, slipways, refits                                 | Factory (pad), Torpedo Boat (fighter bay, under fire), Shipyard (slipway), Refitting, Catamaran Refits, Pad Rebuild                |
-| A lone core building itself up, and a ship that can only spin    | **Campaign Opening** (First engine; then Redesign, Claw and Hull gun, each from the last's design)                                 |
+| The campaign's first level, playing itself from a bare core      | **Prologue** (about 24 minutes at 1x)                                                                                              |
 | Fighters launching, landing, rearming                            | Beam Carrier, Rearm, Pad Rebuild, Crippled Landing (damaged), Rock Landing (on a rock)                                             |
 | Docking, claws, ports, fuel and metal moving                     | Tanker (ports), Scavenge, Salvage Run (claws), Hooked (welded)                                                                     |
 | Beams on their own                                               | Duel: Beams                                                                                                                        |
