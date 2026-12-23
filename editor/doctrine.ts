@@ -935,6 +935,8 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                 title: "Which way round",
                 entries: [
                     entry("approach", "turnBias", {
+                        // Most ships point their mains one way, and the default does well: left to evolution.
+                        evolutionOnly: true,
                         shown: (_v, ship) => has(ship, armed),
                         scale: () => ({ factor: 100, unit: "% more of its main guns, a half turn", suffix: "%", digits: 0, step: 10 }),
                     }),
