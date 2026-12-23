@@ -1,17 +1,17 @@
-import { compileBlueprint, math } from "../sim/index.js";
+import { compileBlueprint, math, type Blueprint } from "../sim/index.js";
 import { type Battle } from "./types.js";
 import { CROSSING, makeBattle } from "./battle.js";
 import { DINKY, GUNSHIP } from "./blueprints.js";
 import { Rng } from "../sim/rng.js";
 
 /**
- * Many dinkies and one gunship closing on each other and opening fire.
+ * Many dinkies and two gunships closing on each other and opening fire.
  */
 
-export function swarm(seed = 20260905, fighterCount = 20): Battle {
+export function swarm(seed = 20260905, fighterCount = 20, target: Blueprint = GUNSHIP): Battle {
     return makeBattle({ seed }, (ships, world) => {
         const dinky = compileBlueprint(DINKY);
-        const gunship = compileBlueprint(GUNSHIP);
+        const gunship = compileBlueprint(target);
 
         ships.spawn(world, { design: gunship, ...CROSSING.east, team: 1 });
         ships.spawn(world, {

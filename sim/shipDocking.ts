@@ -23,6 +23,7 @@ import { HELD_LOWEST } from "./padField.js";
 import * as shipDecide from "./shipDecide.js";
 import { WELD_SETTLE } from "./shipWeld.js";
 import { URGE_REFERENCE, stoppingSpeed } from "./shipFlight.js";
+import { NONE } from "./none.js";
 
 /**
  * Coming aboard another hull: landing on a carrier's pad and parking there,
@@ -526,7 +527,7 @@ export function wayIn(
     const turn = bodies.angle[tb]! + approachTurn(host, pad);
     const same = ships.landingWayPad[i] === pad && ships.landingWayBody[i] === tb;
     const was = same ? ships.landingWay[i]! : NaN;
-    const compiled: readonly PadApproach[] = origin.design.approaches ?? [];
+    const compiled: readonly PadApproach[] = origin.design.approaches ?? NONE;
     let best = NaN;
     let soonest = Infinity;
     // Inside the circle, round the carrier means nothing: it keeps the way it is on, while still in front of it.
@@ -654,7 +655,7 @@ export function portFree(ships: Ships, bodies: Bodies, t: number, port: number):
     if (design.modules[port]?.spec.kind !== "port") return false;
     const tb = bodies.indexOf(ships.bodyIds[t]!);
     if (tb < 0 || !(ships.left(t, tb, port, DamageEffect.Grip) > 0)) return false;
-    for (const seam of design.seams ?? []) {
+    for (const seam of design.seams ?? NONE) {
         if (seam.dock === "port" && (seam.a === port || seam.b === port)) return false;
     }
     return true;

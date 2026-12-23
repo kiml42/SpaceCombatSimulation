@@ -378,6 +378,8 @@ describe("gunnery", () => {
         // what a round leaves with rather than about how well a turret tracks.
         train(r);
         bodies.angularVel[b] = spin;
+        // No round strays: that is chance, and this is what a round leaves with.
+        r.world.rng.nextRange = () => 0;
         // Before firing: recoil moves the hull, and what a round inherited is the
         // velocity the hull had when it left.
         const hullVx = bodies.vx[b]!;

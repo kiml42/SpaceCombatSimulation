@@ -302,14 +302,25 @@ inside any one file is not contiguous.
   shares one, since a friend hooked to it is no passer-by. **An enemy hooked to a friend is shot at
   carefully**: only with the barrel on the enemy's own part, never along a line that crosses the friend, behind
   the target or in front, and with shells fused for impact rather than to burst short over the friend.
+  **Rounds scatter** (`sim/scatter.ts`). Each leaves at a random angle off its barrel, a bell curve cut off at
+  three standard deviations. Its width is the gun's own scatter (`GunStats.scatter`: half a milliradian, plus one
+  for a 50-calibre barrel and more for a shorter one, so 1.5 m at 1 km), up to 8 more as the gun is shot up. A gun narrows its firing cone
+  by its scatter, and gives a friend beside its line of fire room for it. Beams, lances and warheads do not scatter.
+  **A round also takes the swing of its barrel**, the muzzle's speed as its mount turns, so one fired while the gun
+  is still coming round is thrown the way it is swinging. A gun's lead allows for the hull's turn and for the
+  swing of following its target, and not for the rest, so a settled gun loses nothing by it.
   **A gun's reach is a property of the target as much as of the gun.** Against something that does not
-  manoeuvre a shot is accurate at any range: the solution is exact and the round merely takes a while. What
+  manoeuvre the solution is exact, scatter aside, and the round merely takes a while. What
   spoils it is the target changing velocity after the trigger, and the spread of where it might then be
   grows as `½·a·t²` — so a shot is worth taking while that cloud is still smaller than the target and not
   once it is bigger. Setting the two equal gives the flight time worth taking, `√(2r/a)`, and the muzzle
   velocity turns it into a distance. A big ship is therefore worth shooting at from far further off than a
   small one — twice the radius is `√2` the range — which is why a fighter has to close and a capital does
-  not. **A bursting shell is measured against what its fragments cover rather than against the hull**, since
+  not. **A gun firing faster than a round a second settles for less than a sure hit** (`chanceWanted`): one hit a
+  second is enough, so one firing ten a second takes a chance in ten. Past the sure range the chance falls as the
+  square of the range, so it reaches further by the square root of its rate of fire, and its firing cone widens to
+  everywhere its rounds have that chance, past the edge of the hull if the target is evading, which may dodge into
+  the shot. A slower gun, or a beam, still waits for a sure hit. **A bursting shell is measured against what its fragments cover rather than against the hull**, since
   it need only arrive near the target: fragments radiate from the burst, so `m` away the `n` of them are
   spread round a circumference of `2πm`, and one still meets a target of radius `r` while the gaps between
   them are no wider than the `2(r+w)` it presents to a fragment `w` across — `m ≤ n(r+w)/π`. A shell split
@@ -1874,6 +1885,11 @@ so decisions are never under time pressure.
 | Orders          | Every order is _(target object, allowed distance range, allowed approach-angle range)_, mostly defaulted from doctrine — so issuing one collapses to picking a target. Fixed points in space rarely make sense; orders are relative to objects. A ship holds a **queue** of them and works through it in the order given, each carrying the condition that finishes it.                                                                                                                                                                             |
 | Scale rationale | Small numbers are a design requirement, not a technical limit: you must be able to attribute a battle outcome to a design change.                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
+**The campaign** (§8 step 18, not built) is story driven: the player is a core with one companion robot,
+starting with nothing but an engine and growing by salvage, since stripping a part goes towards unlocking its
+kind. Scenes are joined by FTL probes, which carry off everything in a circle of space exactly as it was. Its
+prologue is specified in [campaign/campaign.allium](campaign/campaign.allium).
+
 ---
 
 ## 3. World model
@@ -2327,9 +2343,9 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
     **Settled with the damage model: neither a step nor a smooth slide, but a list of responses.** A module
     carries the failure modes it is subject to, each saying how much of one capability survives at a given
     integrity — so an engine's thrust falls away and then cuts out with a third of the engine left, and a gun
-    loads slower and slower before it stops. A module goes on absorbing damage after its last response has
+    loads slower and slower, and scatters its rounds wider, before it stops. A module goes on absorbing damage after its last response has
     given out, because matter does not stop being matter. The list is the extension point: a jammed traverse,
-    a broken barrel, a magazine that cooks off and widening dispersion are all responses that have not been
+    a broken barrel and a magazine that cooks off are responses that have not been
     written yet, rather than code that has to be restructured to admit them (§12).
 
 - **No joints anywhere.** The joint solver was the cost centre, the main obstacle to determinism,

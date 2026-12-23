@@ -66,6 +66,8 @@ describe("evasive manoeuvres", () => {
         // A band narrow enough for a Gunship's push to cross its middle often, which it leans towards.
         const run = scene(2, 2000, 1);
         const ships = run.ships as unknown as Evading;
+        // Neither hurt, so the gun it evades is there the whole time.
+        for (const ship of [run.c, run.d]) run.ships.damage.protect(run.world.bodies.indexOf(run.ships.body(ship)));
         const sides: number[] = [];
         for (let s = 0; s < 60 * 60; s++) {
             run.step();
@@ -84,6 +86,8 @@ describe("evasive manoeuvres", () => {
         const run = scene(30, 2000, 1);
         const ships = run.ships as unknown as Evading;
         const bodies = run.world.bodies;
+        // Neither hurt, so its pilot flies it the whole time.
+        for (const ship of [run.c, run.d]) run.ships.damage.protect(bodies.indexOf(run.ships.body(ship)));
         let seen = 0;
         for (let s = 0; s < 30 * 60; s++) {
             run.step();
@@ -106,6 +110,8 @@ describe("evasive manoeuvres", () => {
         const run = scene(30, 2000, 1);
         const ships = run.ships as unknown as Evading;
         const bodies = run.world.bodies;
+        // Neither hurt, so its pilot flies it the whole time.
+        for (const ship of [run.c, run.d]) run.ships.damage.protect(bodies.indexOf(run.ships.body(ship)));
         let opposed = 0;
         for (let s = 0; s < 30 * 60; s++) {
             run.step();
@@ -182,6 +188,8 @@ describe("evasive manoeuvres", () => {
 
     it("carries a Rail Corvette clear of rounds from ten kilometres that hit one not evading", () => {
         const run = longRange(20260905, 0);
+        // No round strays: that is chance, and this is what evading is worth.
+        run.world.rng.nextRange = () => 0;
         const bodies = run.world.bodies;
         const hit = [false, false];
         for (let s = 0; s < 200 * 60; s++) {

@@ -222,7 +222,7 @@ export function makeBattle<Extra extends object = Record<never, never>>(
 
         step(): void {
             // What changes is read through `this`, so a copy of the battle steps its own (`clone.ts`).
-            const { credit, impacts, ships, world, collisions, grid, beams, beamHits, projectiles, hits } = this;
+            const { credit, impacts, ships, world, wells, collisions, grid, beams, beamHits, projectiles, hits } = this;
             // Filled by this step's collisions and hits, for whatever is scoring the battle.
             credit.clear();
             if (!impacts.log.watched) impacts.log.clear();

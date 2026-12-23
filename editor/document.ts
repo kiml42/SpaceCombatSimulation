@@ -199,12 +199,14 @@ export class EditorDocument {
 
     /**
      * What refitting a ship built to the design as it was opened to the design
-     * as it stands would do, or null when that would do nothing.
+     * as it stands would do, or null when that would do nothing, or when it was
+     * opened blank, with no ship to refit.
      */
     get refit(): RefitPlan | null {
         if (this.refitFor !== this.current) {
             this.refitFor = this.current;
-            const plan = refitPlan(this.refitFrom, this.current);
+            const blank = this.refitFrom.modules.length === 0;
+            const plan = blank ? null : refitPlan(this.refitFrom, this.current);
             this.refitShown = plan === null || (plan.built.length === 0 && plan.takenDown.length === 0) ? null : plan;
         }
         return this.refitShown;

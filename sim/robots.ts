@@ -2,6 +2,7 @@ import type { ShipDesign } from "./blueprint.js";
 import { joints } from "./connectivity.js";
 import { abs, cos, floor, imul, length, sin, sqrt } from "./math.js";
 import { moduleOutline, ROBOT_CHARGE, ROBOT_LOAD, ROBOT_MASS, ROBOT_REFILL_TIME, ROBOT_SPEED, robotSpeedOver } from "./modules.js";
+import { NONE } from "./none.js";
 
 /**
  * Robots that crawl a hull mending it (ROADMAP.md §8, repair stage 3).
@@ -132,7 +133,8 @@ export function walk(
     const { next, far, seamNext, seamFar } = graphOf(design);
     dist.fill(Infinity, 0, n);
     prev.fill(-1, 0, n);
-    const done = new Uint8Array(n);
+    if (done.length < n) done = new Uint8Array(n * 2);
+    else done.fill(0, 0, n);
     dist[from] = 0;
     // A hull is a few hundred modules at most, so a plain scan for the nearest beats a heap.
     for (;;) {
@@ -172,6 +174,9 @@ export function walk(
 
 const never = (): boolean => false;
 
+/** The modules `walk` has settled, kept between calls so walking allocates nothing once grown. */
+let done = new Uint8Array(16);
+
 /** Each module's neighbours across every joint, seams included. */
 const linked = new WeakMap<ShipDesign, readonly (readonly number[])[]>();
 
@@ -187,28 +192,49 @@ function linksOf(design: ShipDesign): readonly (readonly number[])[] {
     return links;
 }
 
+/** Each design's answers from `staysWhole`, by module: 1 yes, 0 no, -1 not yet asked. */
+const whole = new WeakMap<ShipDesign, Int8Array>();
+
 /** Whether the rest of a hull still holds together with module `m` gone. */
 export function staysWhole(design: ShipDesign, m: number): boolean {
     const n = design.modules.length;
     if (n < 2) return false;
+    let known = whole.get(design);
+    if (known === undefined) {
+        known = new Int8Array(n).fill(-1);
+        whole.set(design, known);
+    }
+    if (known[m]! < 0) known[m] = floodsAllBut(design, m) ? 1 : 0;
+    return known[m] === 1;
+}
+
+function floodsAllBut(design: ShipDesign, m: number): boolean {
+    const n = design.modules.length;
     const links = linksOf(design);
-    const seen = new Uint8Array(n);
+    if (seen.length < n) {
+        seen = new Uint8Array(n * 2);
+        queue = new Int32Array(n * 2);
+    } else seen.fill(0, 0, n);
     const start = m === 0 ? 1 : 0;
-    const queue = [start];
+    let size = 0;
+    queue[size++] = start;
     seen[start] = 1;
     seen[m] = 1;
     let reached = 1;
-    while (queue.length > 0) {
-        const u = queue.pop()!;
+    while (size > 0) {
+        const u = queue[--size]!;
         for (const v of links[u]!) {
             if (seen[v] === 1) continue;
             seen[v] = 1;
             reached++;
-            queue.push(v);
+            queue[size++] = v;
         }
     }
     return reached === n - 1;
 }
+
+let seen = new Uint8Array(16);
+let queue = new Int32Array(16);
 
 /** A module joined to `m`, the first of them; `m` itself if none is. */
 export function neighbourOf(design: ShipDesign, m: number): number {
@@ -507,7 +533,7 @@ export class Robots {
     /** Metal a body's robots are carrying home, kg: the body's until it is put in its holds. */
     cargoMass(bodyIndex: number): number {
         let kg = 0;
-        for (const robot of this.of[bodyIndex] ?? []) kg += robot.cargo + robot.cargoFuel;
+        for (const robot of this.of[bodyIndex] ?? NONE) kg += robot.cargo + robot.cargoFuel;
         return kg;
     }
 
