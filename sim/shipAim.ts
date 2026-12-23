@@ -30,7 +30,7 @@ import { overriddenMount, placementOf, type Targeting } from "./doctrine.js";
 import type { World } from "./world.js";
 import type { SpatialGrid } from "./index.js";
 import { MAX_BEAM_LENGTH } from "./beams.js";
-import { engineShake, gunScatter, MOST_STRAY } from "./scatter.js";
+import { gunScatter, MOST_STRAY } from "./scatter.js";
 import { type Order, type Ships, NEUTRAL_TEAM, NO_TARGET, WHOLE_SHIP, bearing } from "./ships.js";
 
 /**
@@ -1223,8 +1223,6 @@ export function trainOne(ships: Ships, bodies: Bodies, i: number): void {
     const aiming = ships.turretAiming[i]!;
     const own = bodies.indexOf(ships.bodyIds[i]!);
     const mounts = ships.designs[i]!.turrets;
-    // Worked out for the first gun with a target.
-    let shake = -1;
     for (let t = 0; t < indices.length; t++) {
         if (!ships.ownsAt(i, own, mounts[t]!.module)) continue;
         const ti = indices[t]!;
@@ -1277,11 +1275,7 @@ export function trainOne(ships: Ships, bodies: Bodies, i: number): void {
         let flight = ships.turrets.aimAt(bodies, ti, point.x, point.y, bodies.vx[tb]!, bodies.vy[tb]!, point.sweepVx, point.sweepVy);
         const careful = clingsToFriend(ships, i, target, tb);
         const doctrine = aimDoctrine(ships, i, mounts[t]!);
-        let scatter = 0;
-        if (mounts[t]!.gun.scatter > 0) {
-            if (shake < 0) shake = engineShake(ships, bodies, i, own);
-            scatter = gunScatter(ships, own, mounts[t]!, shake);
-        }
+        const scatter = mounts[t]!.gun.scatter > 0 ? gunScatter(ships, own, mounts[t]!) : 0;
         let slack = fireCone(
             ships,
             doctrine,

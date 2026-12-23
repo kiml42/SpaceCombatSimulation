@@ -26,7 +26,7 @@ import { BEAM_PLASMA, MAX_BEAM_LENGTH } from "./beams.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
 import * as shipAim from "./shipAim.js";
-import { engineShake, gunScatter, strayAngle } from "./scatter.js";
+import { gunScatter, strayAngle } from "./scatter.js";
 import { cos, sin } from "./math.js";
 import { type Ships, NO_TARGET, type FireReport } from "./ships.js";
 
@@ -100,8 +100,6 @@ export function fire(
         let impulseY = 0;
         let angularImpulse = 0;
         let loaded = false;
-        // Worked out for the first gun ready to fire.
-        let shake = -1;
 
         for (let t = 0; t < indices.length; t++) {
             let state = turretStates[t]!;
@@ -149,11 +147,7 @@ export function fire(
 
             ships.turrets.firingSolution(bodies, ti, ships.solution, lateralOffset);
 
-            let scatter = 0;
-            if (gun.scatter > 0) {
-                if (shake < 0) shake = engineShake(ships, bodies, i, bodyIdx);
-                scatter = gunScatter(ships, bodyIdx, design.turrets[t]!, shake);
-            }
+            const scatter = gun.scatter > 0 ? gunScatter(ships, bodyIdx, design.turrets[t]!) : 0;
 
             // A burst already committed is seen through: the emitter is lit and
             // there is nothing to hold. Discipline is about pulling the trigger.

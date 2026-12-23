@@ -92,7 +92,7 @@ export const ORDERINGS = [
  * One layout in a battle of its own, so three runs can be compared without the
  * ships ever sharing a world.
  */
-export function soloOrdering(which: number, seed = 1): OrderingBattle {
+export function soloOrdering(which: number, seed = 20260905): OrderingBattle {
     const entry = ORDERINGS[which];
     if (entry === undefined) throw new Error(`no ordering ${which}`);
     return battle([which], seed);
@@ -137,6 +137,9 @@ function battle(which: readonly number[], seed: number): OrderingBattle {
         // An order with no target holds heading and holds fire, and being *under*
         // an order is what keeps its doctrine out of it.
         ships.pushOrder(target, NO_TARGET, 0, 0, 0, OrderCancelCondition.None);
+
+        // Nor can it be hurt: how soon it died would decide how much there was to compare.
+        ships.damage.protect(world.bodies.indexOf(ships.body(target)));
 
         for (const contender of contenders) ships.pushOrder(contender.ship, target, 300, 500, 120);
 

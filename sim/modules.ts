@@ -244,9 +244,6 @@ export const BELL_MASS_PER_AREA = 50;
 /** A pressure-fed bell's mass as a share of a pumped one's: with no pump to drive coolant through it, it is bare sheet. */
 export const PRESSURE_FED_BELL = 0.6;
 
-/** How hard a pressure-fed engine shakes the ship for its thrust, against a pumped one: it has no turbines spinning. */
-export const PRESSURE_FED_ROUGHNESS = 0.5;
-
 /** The wall area of an engine's bells, m²: each a square-sectioned flare from its throat to its exit. */
 export function bellWallArea(geometry: EngineGeometry): number {
     const flare = (geometry.exitWidth - geometry.throatWidth) * 0.5;
@@ -2058,7 +2055,7 @@ export interface GunStats {
     muzzleSpeed: number;
     /** Kinetic energy of one round at the muzzle, joules. */
     muzzleEnergy: number;
-    /** How far its rounds stray from the barrel's line, undamaged and on a steady ship: one standard deviation, radians. Zero for a beam. */
+    /** How far its rounds stray from the barrel's line, undamaged: one standard deviation, radians. Zero for a beam. */
     scatter: number;
     /** beam power at the muzzle, watts. */
     beamPower: number;
