@@ -1,0 +1,251 @@
+{
+  "formatVersion": 4,
+  "name": "CIWS Gunship",
+  "category": "Stock",
+  "notes": "The Gunship with its beam turrets rebuilt as close-in weapons (CIWS): twelve narrow barrels each, firing solid rounds more than four times as fast. Made for fighters, where a stream of light rounds is worth more than a few heavy ones.",
+  "doctrine": {
+    "targeting": {
+      "loyaltyWeight": 60,
+      "facingWeight": 60,
+      "sightWeight": 20,
+      "escortWeight": 10
+    },
+    "approach": {
+      "escortRadii": 10,
+      "escort": 0.2,
+      "escortMinRadii": 0.9,
+      "separation": 400,
+      "tolerance": 0.3,
+      "ramRadii": 5
+    }
+  },
+  "assemblies": {
+    "outrigger": {
+      "notes": "An outrigger, holding a small fast-firing multi-barrelled gun clear of the spine. A gun flat against the hull has almost no traverse worth the mass it costs.",
+      "modules": [
+        {
+          "id": 13,
+          "kind": "structure",
+          "x": 0,
+          "y": -1,
+          "length": 8,
+          "width": 6,
+          "thick": true
+        },
+        {
+          "id": 14,
+          "kind": "turret",
+          "x": 0,
+          "y": 5,
+          "angle": 90,
+          "length": 6,
+          "width": 5,
+          "barrels": 12,
+          "bore": 2,
+          "barrelCalibres": 90,
+          "traverse": 110.00000000000001,
+          "fragments": 0,
+          "main": false,
+          "targeting": {
+            "fireRange": 3,
+            "preferredMass": 0.1,
+            "proximityWeight": 200,
+            "armedWeight": 250,
+            "mobileWeight": 100,
+            "focusWeight": 0,
+            "closingWeight": 50,
+            "facingWeight": 60,
+            "sightWeight": 20,
+            "coreWeight": 20,
+            "gunWeight": 160
+          },
+          "notes": "A bore twice what a mount this size usually carries, split twelve ways. Without it, twelve barrels would each be too narrow to hurt even a fighter. Its rounds are solid, as one this light has nothing to spare for fragments. It opens fire three times as far out as its reach: at this rate it need not wait for a sure hit. It goes after whatever is small, close and still dangerous, whatever the ship as a whole is fighting."
+        }
+      ]
+    },
+    "mainEngine": {
+      "notes": "One of the pair that drives the ship forward.",
+      "modules": [
+        {
+          "id": 15,
+          "kind": "engine",
+          "x": 2,
+          "y": -0.25,
+          "angle": 180,
+          "length": 4,
+          "width": 4.5,
+          "nozzle": 0.838,
+          "thick": true
+        }
+      ]
+    },
+    "lateral": {
+      "notes": "A manoeuvring engine pushing inboard, so its exhaust leaves into clear air rather than into the stub it is bolted to.",
+      "modules": [
+        {
+          "id": 16,
+          "kind": "engine",
+          "x": 0,
+          "y": -0.5,
+          "angle": 90,
+          "length": 1,
+          "width": 5,
+          "barrels": 2,
+          "nozzle": 0.4,
+          "thick": true
+        }
+      ]
+    },
+    "retro": {
+      "notes": "Braking thrust, pushing aft.",
+      "modules": [
+        {
+          "id": 17,
+          "kind": "engine",
+          "x": -0.75,
+          "y": 0,
+          "angle": 0,
+          "length": 1.5,
+          "width": 4,
+          "barrels": 2,
+          "nozzle": 0.75,
+          "thick": true
+        }
+      ]
+    },
+    "Engine Node": {
+      "modules": [
+        {
+          "id": 18,
+          "kind": "tank",
+          "x": -4.5,
+          "y": 0,
+          "length": 6,
+          "width": 4
+        },
+        {
+          "id": 19,
+          "use": "lateral",
+          "x": -4.5,
+          "y": -3,
+          "mirror": true
+        },
+        {
+          "id": 20,
+          "use": "retro",
+          "x": 0,
+          "y": 0
+        }
+      ]
+    }
+  },
+  "modules": [
+    {
+      "id": 1,
+      "kind": "structure",
+      "x": 6,
+      "y": 0,
+      "length": 8,
+      "width": 10,
+      "thick": true
+    },
+    {
+      "id": 2,
+      "kind": "core",
+      "x": 0,
+      "y": 0,
+      "length": 4,
+      "width": 10,
+      "reinforcement": 6,
+      "thick": true,
+      "notes": "A bay amidships, where the spine is thickest and everything else is in the way. Cutting the spine here is what would part the ship, so it is also the last place a shell reaches."
+    },
+    {
+      "id": 3,
+      "kind": "structure",
+      "x": -8.75,
+      "y": 0,
+      "length": 13.5,
+      "width": 10,
+      "thick": true
+    },
+    {
+      "id": 4,
+      "kind": "hullGun",
+      "x": 16.5,
+      "y": 0,
+      "angle": 0,
+      "length": 13,
+      "width": 8,
+      "barrels": 2,
+      "barrelCalibres": 50,
+      "fuse": 0.08,
+      "fragments": 4,
+      "burstSpeed": 300,
+      "thick": true,
+      "targeting": {
+        "loyaltyWeight": 30,
+        "focusWeight": 400,
+        "facingWeight": 100,
+        "sightWeight": 100,
+        "coreWeight": 150,
+        "fireRange": 1.6
+      },
+      "traverse": 6.54
+    },
+    {
+      "id": 5,
+      "use": "outrigger",
+      "x": 0,
+      "y": 9
+    },
+    {
+      "id": 6,
+      "use": "outrigger",
+      "x": 0,
+      "y": -9,
+      "mirror": true
+    },
+    {
+      "id": 7,
+      "use": "mainEngine",
+      "x": -19.5,
+      "y": 3
+    },
+    {
+      "id": 8,
+      "use": "mainEngine",
+      "x": -19.5,
+      "y": -3,
+      "mirror": true
+    },
+    {
+      "id": 9,
+      "use": "Engine Node",
+      "x": 17.5,
+      "y": 6,
+      "mirror": true
+    },
+    {
+      "id": 10,
+      "use": "Engine Node",
+      "x": 17.5,
+      "y": -6
+    },
+    {
+      "id": 11,
+      "use": "Engine Node",
+      "x": -16.5,
+      "y": -7,
+      "angle": -180,
+      "mirror": true
+    },
+    {
+      "id": 12,
+      "use": "Engine Node",
+      "x": -16.5,
+      "y": 7,
+      "angle": -180
+    }
+  ]
+}
