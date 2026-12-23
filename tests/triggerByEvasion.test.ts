@@ -91,64 +91,50 @@ describe("a gun content with less than a sure hit", () => {
     });
 
     /** How far either side of a target 10 m in radius it may fire, metres, after a flight in which that could dodge `dodge`. */
-    function either(dodge: number, chance: number, evading: boolean): number {
+    function either(dodge: number, chance: number, swerve: number): number {
         const range = 2000;
         const middle = { rx: 0, ry: 0, middleX: 0, middleY: 0 };
         const point: AimPoint = { x: range, y: 0, sweepVx: 0, sweepVy: 0, ...middle, near: -10, far: 10, size: 10 };
         const flight = Math.sqrt((2 * dodge) / EVASION_ACCEL);
-        const cone = fireCone(
-            new Ships(),
-            DEFAULT_DOCTRINE.targeting,
-            0,
-            WHOLE_SHIP,
-            point,
-            range,
-            0,
-            flight,
-            0,
-            0,
-            false,
-            chance,
-            evading,
-        );
+        const cone = fireCone(new Ships(), DEFAULT_DOCTRINE.targeting, 0, WHOLE_SHIP, point, range, 0, flight, 0, 0, false, chance, swerve);
         return range * Math.tan(cone);
     }
 
-    it("fires past the edge of a target that is evading, and only on the hull of one that is not", () => {
-        expect(either(40, 0.1, true)).toBeCloseTo(42, 6);
-        expect(either(40, 0.1, false)).toBeCloseTo(10, 6);
+    it("fires past the edge of a target by no more than it is seen to swerve, and only on the hull of one flying straight", () => {
+        expect(either(40, 0.1, EVASION_ACCEL)).toBeCloseTo(42, 6);
+        // Swerving a quarter as hard, a quarter as far: 10 m past its edge.
+        expect(either(40, 0.1, EVASION_ACCEL / 4)).toBeCloseTo(20, 6);
+        expect(either(40, 0.1, 0)).toBeCloseTo(10, 6);
         // Further than that chance reaches, it does not.
-        expect(either(101, 0.1, true)).toBe(0);
+        expect(either(101, 0.1, EVASION_ACCEL)).toBe(0);
     });
 
-    /** How far to the side a gun aims at each tenth of a second, at a target 10 m in radius pushing sideways at `push` for a 4 s flight. */
-    function aims(push: number): number[] {
-        const ships = new Ships();
-        ships.evadePush.push(push);
+    /** How far to the side a gun aims at each tenth of a second, at a target 10 m in radius swerving at `swerve` for a 4 s flight. */
+    function aims(swerve: number): number[] {
         return Array.from({ length: 21 }, (_, k) => {
             const middle = { rx: 0, ry: 0, middleX: 0, middleY: 0 };
             const point: AimPoint = { x: 2000, y: 0, sweepVx: 0, sweepVy: 0, ...middle, near: -10, far: 10, size: 10 };
-            sweepAcross(ships, 0, point, 4, 0, k / 10);
+            sweepAcross(new Ships(), swerve, point, 4, 0, k / 10);
             expect(point.ry).toBe(point.y);
             return point.y;
         });
     }
 
-    it("spreads its rounds over all the ground an evading target could cover, either way alike", () => {
-        // Pushing at 5 m/s² for 4 s it could be 40 m off, and is hit from 30 m by a shot at its near edge.
-        const across = aims(-5);
+    it("spreads its rounds over all the ground a swerving target could cover, either way alike", () => {
+        // Swerving at 5 m/s² for 4 s it could be 40 m off, and is hit from 30 m by a shot at its near edge.
+        const across = aims(5);
         expect(Math.max(...across)).toBeCloseTo(30, 6);
         expect(Math.min(...across)).toBeCloseTo(-30, 6);
     });
 
-    it("aims at the middle of one not evading, or that cannot get clear in time", () => {
-        for (const push of [0, 1]) for (const y of aims(push)) expect(y).toBe(0);
+    it("aims at the middle of one flying straight, or that cannot get clear in time", () => {
+        for (const swerve of [0, 1]) for (const y of aims(swerve)) expect(y).toBe(0);
     });
 
-    it("narrows to the middle as before where only a sure hit will do, evading or not", () => {
-        for (const evading of [true, false]) {
-            expect(either(4, 1, evading)).toBeCloseTo(6, 6);
-            expect(either(40, 1, evading)).toBe(0);
+    it("narrows to the middle as before where only a sure hit will do, swerving or not", () => {
+        for (const swerve of [EVASION_ACCEL, 0]) {
+            expect(either(4, 1, swerve)).toBeCloseTo(6, 6);
+            expect(either(40, 1, swerve)).toBe(0);
         }
     });
 });
