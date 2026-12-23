@@ -7,7 +7,7 @@ import { swarm } from "./swarm.js";
 import { torpedoes } from "./torpedoes.js";
 import { torpedoBoat } from "./torpedoBoat.js";
 import { DISARMERS, disarm } from "./disarm.js";
-import { BEAM_GUNSHIP, GUN_PLATFORM, KKV, SHAPED_TORPEDO, TORPEDO } from "./blueprints.js";
+import { BEAM_GUNSHIP, CIWS_GUNSHIP, GUN_PLATFORM, KKV, SHAPED_TORPEDO, TORPEDO } from "./blueprints.js";
 import { starWars } from "./starWars.js";
 import { standoff } from "./standoff.js";
 import { column } from "./column.js";
@@ -50,7 +50,10 @@ export const SCENES: readonly Scene[] = [
         name: "Duel",
         variants: DUEL_VARIANTS.map((v) => v.name),
         create: (variant = 0) =>
-            lit(duel(SCENE_SEED, DUEL_VARIANTS[variant]), [LIGHTS.daylight, LIGHTS.eclipse, LIGHTS.blueGiant, LIGHTS.redDwarf][variant]!),
+            lit(
+                duel(SCENE_SEED, DUEL_VARIANTS[variant]),
+                [LIGHTS.daylight, LIGHTS.eclipse, LIGHTS.blueGiant, LIGHTS.redDwarf, LIGHTS.ice][variant]!,
+            ),
     },
     {
         name: "Long Range",
@@ -74,8 +77,12 @@ export const SCENES: readonly Scene[] = [
     { name: "Star Wars", create: () => lit(starWars(SCENE_SEED), LIGHTS.noon) },
     {
         name: "Swarm",
-        variants: ["20 fighters", "300 fighters"],
-        create: (variant = 0) => (variant === 1 ? lit(swarm(SCENE_SEED, 300), LIGHTS.redDwarf) : lit(swarm(SCENE_SEED), LIGHTS.dusk)),
+        variants: ["20 fighters", "300 fighters", "20 fighters, CIWS Gunships", "300 fighters, CIWS Gunships"],
+        create: (variant = 0) =>
+            lit(
+                swarm(SCENE_SEED, variant % 2 === 1 ? 300 : 20, variant < 2 ? undefined : CIWS_GUNSHIP),
+                variant % 2 === 1 ? LIGHTS.redDwarf : LIGHTS.dusk,
+            ),
     },
     {
         name: "Torpedoes",
