@@ -413,7 +413,7 @@ inside any one file is not contiguous.
   number on it still fights sensibly — a beam turret after what is small and quick, a hull gun after
   something worth the shell. **A mount can carry targeting preferences of its own** on top of that, written
   beside it in the blueprint as only what it wants differently from its archetype, so the gunship's
-  eight-barrelled guns go after whatever is small, close and still dangerous while its bow gun fights its
+  side guns go after the smallest thing coming at them that they can see while its bow gun fights its
   own weight class. What ties a fleet's guns to the fight its ships have picked is one preference rather
   than inheritance — a mount would rather shoot at what its ship is fighting — and it is strongest on a
   hull weapon, which the hull has to be pointed at something anyway. Everything a mount asks is measured
