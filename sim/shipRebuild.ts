@@ -470,9 +470,10 @@ export function minable(design: ShipDesign, m: number, metalRoom: boolean, fuelR
  * Where taking module `m` of body `b` apart has got to: what it was whole,
  * how much of its walls stand, the face they go down towards, and the
  * metal the next step down holds, kg — its fittings, while it has any, and a
- * step of its walls, less what damage has shed of them.
+ * step of its walls, less what damage has shed of them. Filled into one shared
+ * answer, good until the next call.
  */
-export function stripStep(ships: Ships, b: number, design: ShipDesign, m: number): StripShape & { kg: number } {
+export function stripStep(ships: Ships, b: number, design: ShipDesign, m: number): StripStep {
     const module = design.modules[m]!;
     const shape = ships.stripShapes.get(module.spec);
     const stats = module.stats;
@@ -480,10 +481,43 @@ export function stripStep(ships: Ships, b: number, design: ShipDesign, m: number
     const kept = dry > 0 ? 1 - ships.damage.shedAt(b, m) / dry : 0;
     const whole = shape?.stats ?? stats;
     const fittings = shape === undefined ? fittingOf(stats) : 0;
-    const kg = (fittings + whole.structureMass / SHELL_STEPS) * (kept > 0 ? kept : 0);
-    if (shape !== undefined) return { ...shape, kg };
-    const face = faceToward(module.spec, design.modules[neighbourOf(design, m)]!.spec);
-    return { spec: module.spec, stats, face, share: 1, kg };
+    step.kg = (fittings + whole.structureMass / SHELL_STEPS) * (kept > 0 ? kept : 0);
+    if (shape !== undefined) {
+        step.spec = shape.spec;
+        step.stats = shape.stats;
+        step.face = shape.face;
+        step.share = shape.share;
+    } else {
+        step.spec = module.spec;
+        step.stats = stats;
+        step.face = faceOf(design, m);
+        step.share = 1;
+    }
+    return step;
+}
+
+/** `stripStep`'s answer. */
+export interface StripStep {
+    spec: ModuleSpec;
+    stats: ModuleStats;
+    face: number;
+    share: number;
+    kg: number;
+}
+
+const step: StripStep = { spec: undefined!, stats: undefined!, face: 0, share: 1, kg: 0 };
+
+/** Each design's whole modules' faces towards their first neighbour, by module; -1 not yet worked out. */
+const faces = new WeakMap<ShipDesign, Int32Array>();
+
+function faceOf(design: ShipDesign, m: number): number {
+    let known = faces.get(design);
+    if (known === undefined) {
+        known = new Int32Array(design.modules.length).fill(-1);
+        faces.set(design, known);
+    }
+    if (known[m]! < 0) known[m] = faceToward(design.modules[m]!.spec, design.modules[neighbourOf(design, m)]!.spec);
+    return known[m]!;
 }
 
 /**
@@ -505,16 +539,16 @@ export function stepDown(ships: Ships, world: World, b: number, m: number): void
         return;
     }
     if (!staysWhole(design, m)) return;
-    const step = stripStep(ships, b, design, m);
-    const share = step.share - 1 / SHELL_STEPS;
+    const { spec, stats, face, share: was, kg } = stripStep(ships, b, design, m);
+    const share = was - 1 / SHELL_STEPS;
     if (!(share > 1e-9)) {
         takeApart(ships, world, b, m);
         return;
     }
     shipBreakup.settleShed(ships, bodies);
-    const part = shellOf(step.spec, step.stats, step.face, share);
-    const next = rebuiltDesign(design, m, part.spec, part.stats, originOf(design, m), { share, face: step.face }, design.pieces?.[m] ?? 0);
-    ships.stripShapes.set(part.spec, { spec: step.spec, stats: step.stats, face: step.face, share });
+    const part = shellOf(spec, stats, face, share);
+    const next = rebuiltDesign(design, m, part.spec, part.stats, originOf(design, m), { share, face }, design.pieces?.[m] ?? 0);
+    ships.stripShapes.set(part.spec, { spec, stats, face, share });
 
     shipBreakup.momentum(ships, bodies);
     const beforeX = ships.momentumX;
@@ -526,7 +560,7 @@ export function stepDown(ships: Ships, world: World, b: number, m: number): void
     // destroyed under a robot working it: it takes its footing again.
     for (const robot of ships.robots.on(b) ?? []) if (robot.stoodOn === m) robot.stoodOn = -1;
     // What was taken off is already out of it, as fittings not in.
-    ships.damage.fit(b, m, step.kg);
+    ships.damage.fit(b, m, kg);
     shipBreakup.settleMass(ships, bodies, b);
     // Never more of it than there was: what the walls left had shed is lost.
     if (bodies.mass[b]! > mass) {

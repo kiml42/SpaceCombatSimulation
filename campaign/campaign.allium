@@ -1,0 +1,641 @@
+-- allium: 3
+-- campaign.allium
+
+-- Scope: the campaign's prologue, and the campaign rules it introduces
+-- Includes: the prologue's steps, losing and retrying, unlocking from salvage,
+--   the companion, FTL probes
+-- Excludes:
+--   - How ships fly, fight, grip, weld and are rebuilt (sim/, DESIGN.md)
+--   - The skirmish: its cards, tech tree, budget and adaptive enemy (skirmish/)
+--   - Every scene after the prologue, and what the companion says
+--   - A tether for the companion, and real limits on what sensors see: later ideas
+-- Reasons are in DECISIONS.md, 2026-12-23. Linear: SCS-201.
+
+------------------------------------------------------------
+-- External Entities
+------------------------------------------------------------
+
+-- A place in the galaxy where a scene is set.
+external entity Region {
+    name: String
+}
+
+external entity Module {
+    kind: ModuleKind
+    intact_share: Decimal            -- 1 undamaged, 0 destroyed
+    is_debris: Boolean               -- gone to a cloud of debris with little speed of its own
+}
+
+external entity Ship {
+    region: Region
+    modules: Set<Module>
+    built_kinds: Set<ModuleKind>     -- kinds standing whole on it now
+    turns_both_ways: Boolean         -- so it can hold a heading rather than spin
+    is_moving: Boolean
+    has_control: Boolean             -- a working core flies it; false makes it a wreck
+    can_fight: Boolean               -- false once it is out of the fight
+    is_stripped: Boolean             -- nothing of it is left to take apart
+    refit_target: Design?            -- what its robots are building it into
+}
+
+external entity Design {
+    kinds: Set<ModuleKind>
+    player_cores: Integer            -- how many of the player's special core it has
+}
+
+------------------------------------------------------------
+-- Contracts
+------------------------------------------------------------
+
+-- The pull an FTL probe puts on everything near it as it comes and goes.
+contract GravityWave {
+    pull_at: (probe: FtlProbe, distance_metres: Decimal, at: Timestamp) -> Decimal
+
+    @invariant Arrival
+        -- Before the probe arrives it pushes away from the centre, gently at first and
+        -- strongly by the end. As it arrives this flips to a brief, strong pull inwards, then stops.
+
+    @invariant Departure
+        -- A smaller wave: a pull inwards over the last seconds, then a kick outwards as it leaves.
+
+    @invariant CalmAboard
+        -- On departure nothing inside the circle feels any of it.
+
+    @invariant LikeGravity
+        -- Everything at one distance is accelerated alike, whatever its mass: ships,
+        -- wrecks, shells and debris. It fades with distance beyond the circle.
+
+    @invariant HarmlessItself
+        -- It does no damage. Being thrown into something does.
+}
+
+------------------------------------------------------------
+-- Enumerations
+------------------------------------------------------------
+
+enum ModuleKind {
+    -- The player's own core, unlike anything that can be built
+    player_core
+    | core | structure | tank | hold | generator | battery | robot_bay | engine
+    | hull_gun | hull_beam | turret | beam_turret | plasma_lance | rail_gun
+    | warhead | claw | port | pad | slipway | hangar
+}
+
+-- What the player is being asked to do, in order.
+enum Step {
+    waking | first_engine | first_move | redesigning | taking_claw | fitting_claw
+    | claiming_gun_derelict | attacked | scavenging | leaving
+}
+
+-- What the script has the companion do, ahead of everything else.
+enum ScriptedJob { build_first_engine | take_claw | strip_gun_derelict | build_gun }
+
+------------------------------------------------------------
+-- Entities and Variants
+------------------------------------------------------------
+
+entity Campaign {
+    player_ship: Ship
+    player_core: Module              -- holds the companion's berth, power, and fuel and metal of its own
+
+    companion: Companion? with campaign = this
+    unlocks: Set<KindUnlock> with campaign = this
+    unlocked_kinds: unlocks where is_unlocked -> kind
+
+    has_lost: player_core.intact_share = 0 or companion.status = destroyed
+    can_build(design): design.player_cores = 1
+        and design.kinds.all(k => k = player_core or k in unlocked_kinds)
+}
+
+-- How far the player has got towards building with one kind of module.
+entity KindUnlock {
+    campaign: Campaign
+    kind: ModuleKind
+    parts_needed: Integer            -- intact parts to strip; 0 is unlocked from the start
+    progress: Decimal
+
+    is_unlocked: progress >= parts_needed
+}
+
+-- A main character: one of a kind, and never rebuilt. Always computer controlled.
+entity Companion {
+    campaign: Campaign
+    scripted_job: ScriptedJob?
+    status: berthed | working | crossing | drifting | destroyed
+
+    transitions status {
+        berthed -> working
+        working -> berthed
+        working -> crossing
+        crossing -> working
+        crossing -> drifting
+        drifting -> berthed
+        berthed -> destroyed
+        working -> destroyed
+        crossing -> destroyed
+        drifting -> destroyed
+        terminal: destroyed
+    }
+}
+
+entity Prologue {
+    campaign: Campaign
+    region: Region
+    claw_derelict: Ship
+    gun_derelict: Ship
+    raider: Ship?
+    probe: FtlProbe?
+    step: Step
+    status: playing | lost | complete
+
+    transitions status {
+        playing -> lost
+        lost -> playing
+        playing -> complete
+        terminal: complete
+    }
+
+    checkpoints: Set<Checkpoint> with prologue = this
+
+    player_ship: campaign.player_ship
+    is_lost: status = playing and campaign.has_lost
+
+    -- Goals: what ends each step, read from the battle and never written to it
+    engine_built: step = first_engine and engine in player_ship.built_kinds
+    spin_seen: step = first_move and player_ship.is_moving and not player_ship.turns_both_ways
+    redesign_flies: step = redesigning and player_ship.turns_both_ways
+    claw_won: step = taking_claw and claw in campaign.unlocked_kinds
+    claw_fitted: step = fitting_claw and claw in player_ship.built_kinds
+    gun_derelict_stripped: step = claiming_gun_derelict and gun_derelict.is_stripped
+    raider_beaten: step = attacked and not raider.can_fight
+}
+
+-- Everything as it stood when a step began. Saved, so leaving and coming back resumes there.
+entity Checkpoint {
+    prologue: Prologue
+    step: Step
+}
+
+-- An ancient alien artifact that jumps round the galaxy on a fixed path and timetable,
+-- taking the circle of space around it along.
+entity FtlProbe {
+    region: Region
+    arrives_at: Timestamp
+    departs_at: Timestamp
+    aboard: Set<Ship>                -- what it brings with it, or carries away
+    status: arriving | present | travelling
+
+    transitions status {
+        arriving -> present
+        present -> travelling
+        travelling -> arriving
+    }
+
+    time_to_arrival: arrives_at - now
+    time_to_departure: departs_at - now
+}
+
+------------------------------------------------------------
+-- Config
+------------------------------------------------------------
+
+config {
+    -- No defaults: set by play-testing.
+    destroyed_part_worth: Decimal    -- what stripping a destroyed part counts for, between 0 and 1
+    core_parts_needed: Integer       -- enough that ordinary cores take a few scenes
+    default_parts_needed: Integer    -- for kinds the prologue does not give
+    jump_radius_metres: Decimal
+    arrival_warning: Duration        -- long enough to strip the raider in the prologue
+    probe_stay: Duration
+    most_miss_chance: Decimal        -- the companion jumps only below this
+}
+
+------------------------------------------------------------
+-- Rules: starting out
+------------------------------------------------------------
+
+rule CampaignBegins {
+    when: PlayerBeginsCampaign(player_ship, player_core, region, claw_derelict, gun_derelict)
+    requires: player_ship.built_kinds = { player_core }
+    requires: not claw_derelict.has_control and not gun_derelict.has_control
+    -- Their cores are badly damaged but not gone, so each gives a little towards ordinary cores
+    requires: claw_derelict.built_kinds = { structure, claw }
+    requires: gun_derelict.built_kinds = { structure, hull_gun, tank, hold }
+    ensures:
+        let campaign = Campaign.created(player_ship: player_ship, player_core: player_core)
+        Companion.created(campaign: campaign, status: berthed)
+        for kind in buildable_kinds():      -- black box: every kind but the player's own core
+            KindUnlock.created(
+                campaign: campaign,
+                kind: kind,
+                parts_needed: parts_needed(kind),
+                progress: 0
+            )
+        let prologue = Prologue.created(
+            campaign: campaign,
+            region: region,
+            claw_derelict: claw_derelict,
+            gun_derelict: gun_derelict,
+            step: waking,
+            status: playing
+        )
+        StepReached(prologue: prologue, next: waking)
+
+    @guidance
+        -- parts_needed: 0 for engine; 1 for claw, structure, hull_gun, tank and hold;
+        -- config.core_parts_needed for core; config.default_parts_needed for the rest,
+        -- until their own scenes are written.
+}
+
+------------------------------------------------------------
+-- Rules: the prologue's steps
+------------------------------------------------------------
+
+rule StepBegins {
+    when: StepReached(prologue, next)
+    ensures: prologue.step = next
+    ensures:
+        if not exists Checkpoint{prologue: prologue, step: next}:
+            Checkpoint.created(prologue: prologue, step: next)
+    ensures: BattleSaved(prologue: prologue, step: next)
+
+    @guidance
+        -- A step reached again after a retry replaces what was saved for it.
+}
+
+rule SensorsWake {
+    when: PlayerReadsOn(prologue)
+    requires: prologue.step = waking
+    ensures: StepReached(prologue: prologue, next: first_engine)
+    ensures: prologue.campaign.companion.scripted_job = build_first_engine
+
+    @guidance
+        -- The companion builds it off centre, so the ship can only spin.
+}
+
+rule FirstEngineBuilt {
+    when: prologue: Prologue.engine_built
+    ensures: StepReached(prologue: prologue, next: first_move)
+}
+
+rule FirstMoveSpins {
+    when: prologue: Prologue.spin_seen
+    ensures: StepReached(prologue: prologue, next: redesigning)
+}
+
+rule RedesignFlies {
+    when: prologue: Prologue.redesign_flies
+    ensures: StepReached(prologue: prologue, next: taking_claw)
+    ensures: prologue.campaign.companion.scripted_job = take_claw
+}
+
+rule ClawWon {
+    when: prologue: Prologue.claw_won
+    ensures: StepReached(prologue: prologue, next: fitting_claw)
+}
+
+rule ClawFitted {
+    when: prologue: Prologue.claw_fitted
+    ensures: StepReached(prologue: prologue, next: claiming_gun_derelict)
+    ensures: prologue.campaign.companion.scripted_job = strip_gun_derelict
+
+    @guidance
+        -- The player grips the derelict with the claw, which drains its fuel, and the
+        -- companion walks across. What is left of the first derelict is there for the taking.
+}
+
+-- The raider would take a long time to do real harm, so there is time to build a gun.
+rule RaiderAttacks {
+    when: prologue: Prologue.gun_derelict_stripped
+    ensures: StepReached(prologue: prologue, next: attacked)
+    ensures: prologue.raider = small_raider(prologue.region)   -- black box: core, engine and hull gun
+    ensures: prologue.campaign.companion.scripted_job = build_gun
+}
+
+rule RaiderBeaten {
+    when: prologue: Prologue.raider_beaten
+    ensures:
+        prologue.probe = FtlProbe.created(
+            region: prologue.region,
+            arrives_at: now + config.arrival_warning,
+            departs_at: now + config.arrival_warning + config.probe_stay,
+            aboard: {},
+            status: arriving
+        )
+        StepReached(prologue: prologue, next: scavenging)
+
+    @guidance
+        -- Only the prologue times a probe to suit the player. Later ones keep their timetable,
+        -- and may arrive with enemies aboard.
+}
+
+rule FleetCloses {
+    when: ProbeArrived(probe)
+    for prologue in Prologue where step = scavenging:
+        requires: prologue.probe = probe
+        ensures: StepReached(prologue: prologue, next: leaving)
+        ensures: EnemyFleetApproaches(prologue: prologue)
+
+    @guidance
+        -- Small enemies come first and attack. Larger ones, too strong to fight, close slowly
+        -- and launch them, and do not arrive before the probe leaves.
+}
+
+rule PlayerLeaves {
+    when: ProbeDeparted(probe)
+    for prologue in Prologue where step = leaving:
+        requires: prologue.probe = probe
+        requires: prologue.status = playing
+        ensures:
+            if prologue.player_ship in probe.aboard and companion_aboard(probe, prologue.campaign.companion):
+                prologue.status = complete
+            else:
+                prologue.status = lost
+}
+
+------------------------------------------------------------
+-- Rules: losing and retrying
+------------------------------------------------------------
+
+rule CoreOrCompanionLost {
+    when: prologue: Prologue.is_lost
+    requires: prologue.status = playing
+    ensures: prologue.status = lost
+}
+
+-- Offered at any time, not only on losing: a player can run out of fuel or metal, or
+-- ruin what the scene needs, and the companion suggests it when it can tell.
+rule PlayerRetries {
+    when: PlayerRetries(prologue, checkpoint)
+    requires: prologue.status != complete
+    requires: checkpoint in prologue.checkpoints
+    ensures: prologue.status = playing
+    ensures: BattleRestored(checkpoint: checkpoint)
+
+    @guidance
+        -- Puts back the battle, the companion and the unlocks as they were when that step began.
+}
+
+------------------------------------------------------------
+-- Rules: the player's ship
+------------------------------------------------------------
+
+rule PlayerOrdersMove {
+    when: PlayerOrdersMove(campaign, destination)
+    ensures: ShipOrderedTo(ship: campaign.player_ship, destination: destination)
+}
+
+-- A design that cannot fly straight is allowed: the companion comments, and offers another go.
+rule PlayerRedesignsShip {
+    when: PlayerRedesignsShip(campaign, design)
+    requires: campaign.can_build(design)
+    ensures: campaign.player_ship.refit_target = design
+}
+
+-- Any part of any wreck counts, and the skirmish's tech tree has no say.
+rule PartStripped {
+    when: RobotStripsPart(campaign, part)
+    let unlock = KindUnlock{campaign: campaign, kind: part.kind}
+    requires: exists unlock
+    ensures: unlock.progress = unlock.progress
+        + config.destroyed_part_worth
+        + (1 - config.destroyed_part_worth) * part.intact_share
+
+    @guidance
+        -- intact_share is as it was when stripping began.
+}
+
+------------------------------------------------------------
+-- Rules: the companion
+------------------------------------------------------------
+
+rule CompanionStartsWork {
+    when: CompanionHasWork(companion)
+    requires: companion.status = berthed
+    requires: companion.scripted_job != null or not enemies_attacking(companion.campaign.player_ship)
+    ensures: companion.status = working
+
+    @guidance
+        -- Its scripted job first, then mending and building as any repair robot does.
+        -- Under attack it works from the sheltered side where it can.
+}
+
+rule CompanionFinishesJob {
+    when: ScriptedJobDone(companion)
+    requires: companion.status = working
+    ensures: companion.scripted_job = null
+}
+
+-- Warier than a repair robot: inside the core it dies only if the core does.
+rule CompanionHides {
+    when: EnemiesAttack(ship)
+    for companion in Companion where status = working:
+        requires: companion.campaign.player_ship = ship
+        requires: companion.scripted_job = null
+        ensures: companion.status = berthed
+}
+
+rule CompanionGoesHome {
+    when: CompanionHasNoWork(companion)
+    requires: companion.status = working
+    ensures: companion.status = berthed
+}
+
+-- Otherwise it keeps to the ship and what is attached to it.
+rule CompanionJumps {
+    when: CompanionConsidersJump(companion, target)
+    requires: companion.status = working
+    requires: companion.scripted_job = take_claw
+    ensures:
+        if miss_chance(companion, target) <= config.most_miss_chance:
+            companion.status = crossing
+        else:
+            CompanionAsksForBetterApproach(companion: companion, target: target)
+
+    @guidance
+        -- It says whether the ship needs to be closer or slower.
+}
+
+rule CompanionLands {
+    when: CompanionLands(companion)
+    requires: companion.status = crossing
+    ensures: companion.status = working
+}
+
+-- The jump is physical, so it can still go wrong.
+rule CompanionMisses {
+    when: CompanionMisses(companion)
+    requires: companion.status = crossing
+    ensures: companion.status = drifting
+}
+
+rule CompanionRescued {
+    when: PlayerShipReaches(companion)
+    requires: companion.status = drifting
+    ensures: companion.status = berthed
+}
+
+rule CompanionDestroyed {
+    when: CompanionDestroyed(companion)
+    requires: companion.status in {berthed, working, crossing, drifting}
+    ensures: companion.status = destroyed
+}
+
+------------------------------------------------------------
+-- Rules: FTL probes
+------------------------------------------------------------
+
+-- Whatever the wave has not pushed clear is destroyed, so nothing overlaps what the probe brings.
+rule ProbeArrives {
+    when: probe: FtlProbe.arrives_at <= now
+    requires: probe.status = arriving
+    ensures: probe.status = present
+    ensures:
+        for module in modules_touching_circle(probe, config.jump_radius_metres):
+            module.is_debris = true
+    ensures: ProbeArrived(probe: probe)
+}
+
+-- It moves a volume of space: what is inside goes exactly as it was, whoever it belongs to,
+-- and a module across the edge is destroyed. A ship across the edge is cut in two.
+rule ProbeDeparts {
+    when: probe: FtlProbe.departs_at <= now
+    requires: probe.status = present
+    ensures: probe.status = travelling
+    ensures:
+        for module in modules_across_edge(probe, config.jump_radius_metres):
+            module.is_debris = true
+        probe.aboard = ships_within(probe, config.jump_radius_metres)
+    ensures: ProbeDeparted(probe: probe)
+
+    @guidance
+        -- A cut ship counts as the piece with its core. The journey takes time, and is a scene
+        -- of its own: to repair, refit, or fight whatever came along.
+}
+
+rule ProbeNearsNextStop {
+    when: ProbeNearsNextStop(probe, region, arrives_at, departs_at)
+    requires: probe.status = travelling
+    ensures: probe.status = arriving
+    ensures: probe.region = region
+    ensures: probe.arrives_at = arrives_at
+    ensures: probe.departs_at = departs_at
+}
+
+------------------------------------------------------------
+-- Invariants
+------------------------------------------------------------
+
+invariant OnlyUnlockedKindsAreBuilt {
+    for campaign in Campaign:
+        campaign.player_ship.refit_target != null
+            implies campaign.can_build(campaign.player_ship.refit_target)
+}
+
+invariant OneCompanion {
+    for a in Companion:
+        for b in Companion:
+            a != b implies a.campaign != b.campaign
+}
+
+------------------------------------------------------------
+-- Actor Declarations
+------------------------------------------------------------
+
+actor Player {
+    identified_by: Campaign where player_ship != null
+}
+
+-- The running battle, which reports what has happened in it.
+actor Battle {
+    identified_by: Prologue where status = playing
+}
+
+------------------------------------------------------------
+-- Surfaces
+------------------------------------------------------------
+
+surface CampaignStart {
+    provides:
+        PlayerBeginsCampaign(player_ship, player_core, region, claw_derelict, gun_derelict)
+}
+
+surface PrologueScreen {
+    facing player: Player
+    context prologue: Prologue where campaign = player
+
+    exposes:
+        prologue.step
+        prologue.status
+        for checkpoint in prologue.checkpoints:
+            checkpoint.step
+
+    provides:
+        PlayerReadsOn(prologue) when prologue.step = waking
+        PlayerRetries(prologue, checkpoint) when prologue.status != complete
+
+    @guarantee BlackUntilSensorsWork
+        -- While waking, the companion's words on a command prompt are all the player sees.
+        -- Then a small ring shows round the player's ship. It hides things from the player
+        -- only: nothing in the battle is limited by it.
+
+    @guarantee TalkingDoesNotPause
+        -- The battle runs on while the companion talks, but for a line that needs an answer.
+}
+
+surface ShipCommand {
+    facing player: Player
+
+    exposes:
+        player.player_ship.built_kinds
+        for unlock in player.unlocks:
+            unlock.kind
+            unlock.progress
+            unlock.parts_needed
+
+    provides:
+        PlayerOrdersMove(player, destination)
+        PlayerRedesignsShip(player, design)
+
+    @guarantee EditingPauses
+        -- The battle is paused for as long as the ship editor is open.
+
+    @guarantee PlayerCoreIsFixed
+        -- The editor cannot remove the player's core or add another.
+
+    @guarantee CompanionTakesNoOrders
+        -- Nothing here tells the companion what to do.
+}
+
+surface ProbeWarning {
+    facing player: Player
+    context probe: FtlProbe
+
+    exposes:
+        probe.time_to_arrival when probe.status = arriving
+        probe.time_to_departure when probe.status = present
+
+    contracts:
+        fulfils GravityWave
+
+    @guarantee CircleShown
+        -- The circle is drawn wherever the player is, from the arrival warning until the
+        -- probe leaves, and shows whether their ship is inside it, across its edge or outside.
+}
+
+surface BattleReports {
+    facing prologue: Battle
+
+    provides:
+        RobotStripsPart(prologue.campaign, part)
+        EnemiesAttack(prologue.player_ship)
+        CompanionHasWork(prologue.campaign.companion)
+        CompanionHasNoWork(prologue.campaign.companion)
+        ScriptedJobDone(prologue.campaign.companion)
+        CompanionConsidersJump(prologue.campaign.companion, target)
+        CompanionLands(prologue.campaign.companion)
+        CompanionMisses(prologue.campaign.companion)
+        PlayerShipReaches(prologue.campaign.companion)
+        CompanionDestroyed(prologue.campaign.companion)
+        ProbeNearsNextStop(prologue.probe, region, arrives_at, departs_at)
+}

@@ -499,14 +499,7 @@ export function sendOnRock(ships: Ships, b: number, cb: number, robots: Robot[],
     if (!(metalRoom || fuelRoom) || !(room > ROBOT_SPENT)) return false;
     const held = shipForage.heldRock(ships, ships.bodyStore!, owner);
     const { dist, prev } = walkScratch(ships, rd.modules.length);
-    walk(
-        rd,
-        robot.at,
-        dist,
-        prev,
-        (m) => onRock(ships, cb, m, owner),
-        (u, v) => onRock(ships, cb, u, owner) && onRock(ships, cb, v, owner),
-    );
+    walkRock(ships, rd, cb, owner, robot.at, dist, prev);
     let best = -1;
     let bestRate = -1;
     let bestCrowd = Infinity;
@@ -565,14 +558,7 @@ export function homeOnRock(ships: Ships, cb: number, robot: Robot, owner: number
     robot.path = null;
     if (entry < 0 || robot.at === entry) return;
     const { dist, prev } = walkScratch(ships, rd.modules.length);
-    walk(
-        rd,
-        robot.at,
-        dist,
-        prev,
-        (m) => onRock(ships, cb, m, owner),
-        (u, v) => onRock(ships, cb, u, owner) && onRock(ships, cb, v, owner),
-    );
+    walkRock(ships, rd, cb, owner, robot.at, dist, prev);
     const path = pathTo(prev, dist, entry);
     robot.path = path !== null && path.length > 1 ? path : null;
 }
@@ -1024,16 +1010,31 @@ export function walkFrom(
     dist: Float64Array,
     prev: Int32Array,
 ): void {
-    const over = (m: number): boolean => shipRebuild.wreckage(ships, owner, b, m) || shipRebuild.buildingFor(ships, owner, b, m);
-    walk(
-        design,
-        robot.at,
-        dist,
-        prev,
-        (m) => ships.ownsAt(owner, b, m) || over(m),
-        (u, v) => over(u) || over(v),
-    );
+    walkShips = ships;
+    walkBody = b;
+    walkOwner = owner;
+    walk(design, robot.at, dist, prev, ownedOrOver, seamOver);
 }
+
+/** `walk` over rock body `cb`'s steps a robot of `owner` may cross (`onRock`), into `dist` and `prev`. */
+function walkRock(ships: Ships, rd: ShipDesign, cb: number, owner: number, from: number, dist: Float64Array, prev: Int32Array): void {
+    walkShips = ships;
+    walkBody = cb;
+    walkOwner = owner;
+    walk(rd, from, dist, prev, rockCrossed, seamOnRock);
+}
+
+// What the walks below ask about, set before each so their tests are not closures made every step.
+let walkShips: Ships;
+let walkBody = 0;
+let walkOwner = 0;
+
+const rockCrossed = (m: number): boolean => onRock(walkShips, walkBody, m, walkOwner);
+const seamOnRock = (u: number, v: number): boolean => rockCrossed(u) && rockCrossed(v);
+const over = (m: number): boolean =>
+    shipRebuild.wreckage(walkShips, walkOwner, walkBody, m) || shipRebuild.buildingFor(walkShips, walkOwner, walkBody, m);
+const ownedOrOver = (m: number): boolean => walkShips.ownsAt(walkOwner, walkBody, m) || over(m);
+const seamOver = (u: number, v: number): boolean => over(u) || over(v);
 
 /**
  * Give a robot wreckage to take apart, once there is nothing to mend or
