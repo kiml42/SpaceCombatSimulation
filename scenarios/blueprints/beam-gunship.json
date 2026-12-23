@@ -45,7 +45,7 @@
             "armedWeight": 250,
             "mobileWeight": 100,
             "focusWeight": 0,
-            "closingWeight": 150,
+            "closingWeight": 300,
             "loyaltyWeight": 5,
             "facingWeight": 100,
             "sightWeight": 200,
