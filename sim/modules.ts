@@ -2604,15 +2604,17 @@ export function moduleOutline(spec: ModuleSpec, out: number[]): number {
     const angle = boxAngle(spec);
     const c = cos(angle);
     const s = sin(angle);
-    const mid = moduleCentre(spec);
+    // Its body's middle, as `moduleCentre` gives it, read here without making a point of it.
+    const midX = spec.x;
+    const midY = spec.y;
     const triangle = shapeOf(spec);
 
     if (triangle !== null) {
         for (let i = 0; i < triangle.length; i += 2) {
             const x = triangle[i]!;
             const y = triangle[i + 1]!;
-            out[i] = mid.x + x * c - y * s;
-            out[i + 1] = mid.y + x * s + y * c;
+            out[i] = midX + x * c - y * s;
+            out[i + 1] = midY + x * s + y * c;
         }
         out.length = triangle.length;
         return triangle.length / 2;
@@ -2627,8 +2629,8 @@ export function moduleOutline(spec: ModuleSpec, out: number[]): number {
     for (let i = 0; i < MAX_CORNERS; i++) {
         const dl = i < 2 ? hl : -hl;
         const dw = i === 0 || i === 3 ? -hw : hw;
-        out[i * 2] = mid.x + dl * c - dw * s;
-        out[i * 2 + 1] = mid.y + dl * s + dw * c;
+        out[i * 2] = midX + dl * c - dw * s;
+        out[i * 2 + 1] = midY + dl * s + dw * c;
     }
     out.length = MAX_CORNERS * 2;
     return MAX_CORNERS;

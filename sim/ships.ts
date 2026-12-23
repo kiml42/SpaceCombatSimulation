@@ -58,6 +58,7 @@ import * as shipOrders from "./shipOrders.js";
 import * as shipDecide from "./shipDecide.js";
 import * as shipFire from "./shipFire.js";
 import * as warheads from "./warheads.js";
+import { NONE } from "./none.js";
 
 /**
  * Ships: a compiled design bound to a body, flying itself and shooting.
@@ -1096,6 +1097,8 @@ export class Ships {
     readonly lineOfFire = new RayHit();
     /** The ships that are asteroids, and a flag by ship, as of step `rocksAt`. */
     readonly rockShips: number[] = [];
+    /** How many of `rockShips` are this step's: written by index, so its storage is kept from step to step. */
+    rockShipCount = 0;
     readonly rockFlag: number[] = [];
     rocksAt = -1;
     /** How deep the line `blockingRock` last looked along cuts the rock it named, nothing to one. */
@@ -1725,7 +1728,7 @@ export class Ships {
         if (ready !== null) {
             for (let m = 0; m < design.modules.length; m++)
                 if (design.modules[m]!.stats.charge > 0) this.power.setHeld(bodyIdx, m, ready.charge[m]!);
-            const robots = this.robots.on(bodyIdx) ?? [];
+            const robots = this.robots.on(bodyIdx) ?? NONE;
             for (let r = 0; r < robots.length && r < ready.robots.length; r++) robots[r]!.charge = ready.robots[r]!;
         }
         // Set out with stores part full, or more in its guns, it weighs only what it carries.
@@ -1903,7 +1906,7 @@ export class Ships {
         this.rockMetAt.push(-Infinity);
         this.mooredGripX.push(0);
         this.mooredGripY.push(0);
-        const builds = design.builds ?? [];
+        const builds = design.builds ?? NONE;
         this.broods.push(
             builds.length === 0
                 ? null
@@ -1955,7 +1958,7 @@ export class Ships {
                 at = this.dockAtPorts(world, i);
                 this.spawning--;
             }
-            const aboardList = design.aboard ?? [];
+            const aboardList = design.aboard ?? NONE;
             for (let a = 0; a < aboardList.length; a++) {
                 const aboard = aboardList[a]!;
                 if (at(aboard.pad) < 0) continue;
@@ -2306,7 +2309,7 @@ export class Ships {
                     ? craft.fighter && padHolds(craft, at)
                     : !craft.fighter &&
                       (craft.aboard?.length ?? 0) === 0 &&
-                      (craft.bays ?? []).every((bay) => bay.docked === 0) &&
+                      (craft.bays ?? NONE).every((bay) => bay.docked === 0) &&
                       slipwayHolds(craft, at);
             if (!fits) return false;
         }
@@ -3025,7 +3028,7 @@ export class Ships {
     /** Whether ship `i` is held by a slipway of body `b`: built, and doing nothing until it is let go. */
     onSlipway(i: number, b: number): boolean {
         const design = this.hullDesign[b];
-        for (const seam of design?.seams ?? []) {
+        for (const seam of design?.seams ?? NONE) {
             if (seam.dock === "slipway" && this.pilotAt(b, seam.b) === i) return true;
         }
         return false;

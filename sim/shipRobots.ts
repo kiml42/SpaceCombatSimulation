@@ -26,6 +26,7 @@ import * as shipRebuild from "./shipRebuild.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
 import * as shipForage from "./shipForage.js";
+import { NONE } from "./none.js";
 
 /**
  * Each hull's robots at their work: out from their bays to mend, rebuild or
@@ -823,14 +824,14 @@ export function rockStepped(ships: Ships, cb: number): boolean {
 
 /** Whether any robot of ship `f`'s, on body `b`, is out on its rock or on its way there. */
 export function anyAway(ships: Ships, b: number, f: number): boolean {
-    for (const robot of ships.robots.on(b) ?? [])
+    for (const robot of ships.robots.on(b) ?? NONE)
         if (ships.pilotAt(b, robot.bay) === f && (robot.away >= 0 || robot.bound >= 0)) return true;
     return false;
 }
 
 /** Call ship `f`'s robots on body `b` in off its rock, body `cb`: those out there walk back, those on their way turn round. */
 export function recallAway(ships: Ships, b: number, design: ShipDesign, f: number, cb: number): void {
-    for (const robot of ships.robots.on(b) ?? []) {
+    for (const robot of ships.robots.on(b) ?? NONE) {
         if (ships.pilotAt(b, robot.bay) !== f) continue;
         if (robot.bound >= 0) {
             robot.bound = -1;
