@@ -244,6 +244,9 @@ export const BELL_MASS_PER_AREA = 50;
 /** A pressure-fed bell's mass as a share of a pumped one's: with no pump to drive coolant through it, it is bare sheet. */
 export const PRESSURE_FED_BELL = 0.6;
 
+/** How hard a pressure-fed engine shakes the ship for its thrust, against a pumped one: it has no turbines spinning. */
+export const PRESSURE_FED_ROUGHNESS = 0.5;
+
 /** The wall area of an engine's bells, m²: each a square-sectioned flare from its throat to its exit. */
 export function bellWallArea(geometry: EngineGeometry): number {
     const flare = (geometry.exitWidth - geometry.throatWidth) * 0.5;
@@ -2055,6 +2058,8 @@ export interface GunStats {
     muzzleSpeed: number;
     /** Kinetic energy of one round at the muzzle, joules. */
     muzzleEnergy: number;
+    /** How far its rounds stray from the barrel's line, undamaged and on a steady ship: one standard deviation, radians. Zero for a beam. */
+    scatter: number;
     /** beam power at the muzzle, watts. */
     beamPower: number;
     /** Seconds spent reloading between shots: after a beam's burst, not including it, and between a rail gun's volleys. */
@@ -3274,6 +3279,16 @@ export function barrelCalibres(spec: ModuleSpec): number {
     return spec.kind === "railGun" ? DEFAULT_RAIL_BARREL_CALIBRES : BARREL_CALIBRES;
 }
 
+/** Scatter no length of barrel takes off, radians: play in the mount and the sights. */
+const MOUNT_SCATTER = 0.0005;
+/** Scatter a barrel of `BARREL_CALIBRES` adds, radians: in proportion to how short it is. */
+const BARREL_SCATTER = 0.001;
+
+/** How far a barrel this many calibres long lets its rounds stray, one standard deviation, radians. */
+function barrelScatter(calibres: number): number {
+    return calibres > 0 ? MOUNT_SCATTER + (BARREL_SCATTER * BARREL_CALIBRES) / calibres : 0;
+}
+
 /**
  * Kinetic energy a bore gives its round, joules: in proportion to the bore's
  * volume up to `BARREL_CALIBRES`, and past it `2√x − 1` of that for `x` times
@@ -3504,6 +3519,7 @@ export function hullGunStats(spec: ModuleSpec): GunStats {
         bankPower: 0,
         muzzleSpeed,
         muzzleEnergy,
+        scatter: barrelScatter(calibres),
         beamPower: 0,
         // One block loads every tube, so its depth is measured against the bore
         // they share rather than each tube's own.
@@ -3583,6 +3599,7 @@ function railGunStats(spec: ModuleSpec): GunStats {
         bankPower: RAIL_BANK_POWER_PER_VOLUME * blockLength * spec.width * depth,
         muzzleSpeed: roundMass > 0 ? sqrt((2 * muzzleEnergy) / roundMass) : 0,
         muzzleEnergy,
+        scatter: barrelScatter(railLength(calibre, blockLength, barrelLength) / calibre),
         beamPower: 0,
         // Between volleys of a salvo: its breech is simpler than a powder gun's,
         // so only the fixed part of loading counts.
@@ -3686,6 +3703,7 @@ export function hullBeamStats(spec: ModuleSpec): GunStats {
         bankPower: 0,
         muzzleSpeed: -1,
         muzzleEnergy: 0,
+        scatter: 0,
         beamPower: power,
         beamOnTime,
         cycleTime,
@@ -3736,6 +3754,7 @@ function lanceStats(spec: ModuleSpec): GunStats {
         bankPower: 0,
         muzzleSpeed: -1,
         muzzleEnergy: 0,
+        scatter: 0,
         beamPower: (bank + LANCE_FUEL_SHARE * thrown) / LANCE_PULSE,
         beamOnTime: LANCE_PULSE,
         cycleTime: bank / (RAIL_BANK_POWER_PER_VOLUME * base),
@@ -4717,6 +4736,7 @@ export function gunStats(
         bankPower: 0,
         muzzleSpeed,
         muzzleEnergy,
+        scatter: barrelScatter(calibres),
         beamPower: 0,
         cycleTime: turretCycleTime(calibre, ((mountLength * mountWidth) / (dome * dome)) * decks) / barrelCount,
         beamOnTime: 0,
@@ -4814,6 +4834,7 @@ export function beamGunStats(mountLength: number, mountWidth: number, barrelCoun
         bankPower: 0,
         muzzleSpeed: -1,
         muzzleEnergy: 0,
+        scatter: 0,
         beamPower: power,
         beamOnTime,
         cycleTime: beamOnTime / BEAM_DUTY_CYCLE,

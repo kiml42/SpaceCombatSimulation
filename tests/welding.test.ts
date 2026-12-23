@@ -553,7 +553,8 @@ describe("an enemy hooked to a friend", () => {
             if (ships.turretTarget[2]!.includes(1)) targeted = true;
             const consort = world.bodies.indexOf(ships.body(2));
             for (let h = 0; h < run.credit.count; h++) {
-                if (run.credit.attacker[h] !== consort) continue;
+                // Once the clinger breaks free it is shot at as any enemy is, strays and all.
+                if (run.credit.attacker[h] !== consort || ships.body(0) !== ships.body(1)) continue;
                 // The friend's own modules come first in the merged hull: the clinger's,
                 // once its core is gone, are the friend's to command but still its wreck.
                 const m = run.credit.module[h]!;

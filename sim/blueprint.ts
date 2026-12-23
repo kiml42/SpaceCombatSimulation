@@ -25,6 +25,8 @@ import {
     warheadReach,
     hullMountGeometry,
     engineGeometry,
+    isPressureFed,
+    PRESSURE_FED_ROUGHNESS,
     boxAngle,
     weldBox,
     depthBox,
@@ -3349,6 +3351,7 @@ function designFrom(
                 maxThrust: s.thrust,
                 module: modules.length - 1,
                 weapon: spec.weapon === true,
+                roughness: isPressureFed(engineGeometry(spec)) ? PRESSURE_FED_ROUGHNESS : 1,
             });
         } else if (isHullMount(spec.kind) && s.gun !== null) {
             const gun = s.gun;

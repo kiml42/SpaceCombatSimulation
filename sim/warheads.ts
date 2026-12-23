@@ -260,7 +260,7 @@ function trippedOneWay(
     ships.solution.y = TRIGGER.y;
     ships.solution.dirX = cos(TRIGGER.facing);
     ships.solution.dirY = sin(TRIGGER.facing);
-    return !shipAim.friendAlong(ships, bodies, grid, i, b, TRIGGER.reach, TRIGGER.target, TRIGGER.layers);
+    return !shipAim.friendAlong(ships, bodies, grid, i, b, TRIGGER.reach, TRIGGER.target, TRIGGER.layers, 0, 0);
 }
 
 /** Where and how a warhead would go off at what it is going for (`warheadTrigger`). */
@@ -353,7 +353,7 @@ export function warheadTrigger(ships: Ships, bodies: Bodies, i: number, b: numbe
         out.half = Infinity;
         out.centre = toward;
     } else {
-        const slack = shipAim.fireCone(ships, head.targeting, target, part, point, lead.x, lead.y, lead.t, spreads, careful);
+        const slack = shipAim.fireCone(ships, head.targeting, target, part, point, lead.x, lead.y, lead.t, spreads, 0, careful);
         // That cone is where its fragments go as the target sees them come; its nose is
         // what turns, and at a burst no faster than it closes, a turn of the nose moves them less.
         const sight = atan2(point.y - out.y, point.x - out.x);

@@ -302,8 +302,15 @@ inside any one file is not contiguous.
   shares one, since a friend hooked to it is no passer-by. **An enemy hooked to a friend is shot at
   carefully**: only with the barrel on the enemy's own part, never along a line that crosses the friend, behind
   the target or in front, and with shells fused for impact rather than to burst short over the friend.
+  **Rounds scatter** (`sim/scatter.ts`). Each leaves at a random angle off its barrel, a bell curve cut off at
+  three standard deviations. Its width is the gun's own scatter (`GunStats.scatter`: half a milliradian, plus one
+  for a 50-calibre barrel and more for a shorter one, so 1.5 m at 1 km), up to 8 more as the gun is shot up, combined with
+  how hard the ship's engines shake it: 0.6 for each m/s² they push, half that from one too small for pumps, and
+  rougher from a damaged one. So a big ship is steadier, and cutting the engines to shoot is a tactic. The shake
+  goes into the shot and not the hull, which a flame's flutter would hardly move. A gun narrows its firing cone
+  by its scatter, and gives a friend an enemy is hooked to room for it. Beams, lances and warheads do not scatter.
   **A gun's reach is a property of the target as much as of the gun.** Against something that does not
-  manoeuvre a shot is accurate at any range: the solution is exact and the round merely takes a while. What
+  manoeuvre the solution is exact, scatter aside, and the round merely takes a while. What
   spoils it is the target changing velocity after the trigger, and the spread of where it might then be
   grows as `½·a·t²` — so a shot is worth taking while that cloud is still smaller than the target and not
   once it is bigger. Setting the two equal gives the flight time worth taking, `√(2r/a)`, and the muzzle
@@ -2310,9 +2317,9 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
     **Settled with the damage model: neither a step nor a smooth slide, but a list of responses.** A module
     carries the failure modes it is subject to, each saying how much of one capability survives at a given
     integrity — so an engine's thrust falls away and then cuts out with a third of the engine left, and a gun
-    loads slower and slower before it stops. A module goes on absorbing damage after its last response has
+    loads slower and slower, and scatters its rounds wider, before it stops. A module goes on absorbing damage after its last response has
     given out, because matter does not stop being matter. The list is the extension point: a jammed traverse,
-    a broken barrel, a magazine that cooks off and widening dispersion are all responses that have not been
+    a broken barrel and a magazine that cooks off are responses that have not been
     written yet, rather than code that has to be restructured to admit them (§12).
 
 - **No joints anywhere.** The joint solver was the cost centre, the main obstacle to determinism,

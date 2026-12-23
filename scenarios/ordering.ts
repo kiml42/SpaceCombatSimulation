@@ -92,7 +92,7 @@ export const ORDERINGS = [
  * One layout in a battle of its own, so three runs can be compared without the
  * ships ever sharing a world.
  */
-export function soloOrdering(which: number, seed = 20260905): OrderingBattle {
+export function soloOrdering(which: number, seed = 1): OrderingBattle {
     const entry = ORDERINGS[which];
     if (entry === undefined) throw new Error(`no ordering ${which}`);
     return battle([which], seed);
