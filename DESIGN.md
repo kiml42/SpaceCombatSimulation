@@ -1761,7 +1761,7 @@ inside any one file is not contiguous.
   and put back by picking a preset. The screen leads with two presets, one for the enemy and the most ships a side, one for the
   battlefield (open space, an asteroid field, a small universe, a radiation field of fast mutation and wide draws), each showing
   the preset the settings match, its hint beneath, and _Custom_ only once they match none; a first visit starts on the first of
-  each. A skirmish left unnamed is named for them ("Small ships in an asteroid field"). _Start_ always goes on to the fleet
+  each. A skirmish left unnamed is named for them ("Small ships in an asteroid field"), or a two-player one for its players ("Ann vs Bob"). _Start_ always goes on to the fleet
   editor to build the player's fleet, within the budget it states. _Customise_ holds any enemy from the library, the budget and
   the limits; _Advanced settings_ holds the rest. _How a skirmish works_, just what it is and how to start one, opens over the screen the first
   time it is seen, and again from its ? button or the ? key; the first round shown, the first defeat, the first round won and the
@@ -1794,6 +1794,23 @@ inside any one file is not contiguous.
   the skirmish page as one deck, the last taken on top and the count on it, which opens to show every card, copies stacked, and in the timeline beside the match it came before. Both sides' limits — metal, fuel, build time, ships, cores a ship where limited, and spread — are shown
   side by side with what each fleet uses of them, on the skirmish page and in the fleet editor (`BudgetTable`). Step 5 is built; what is left of it is
   tuning its numbers (ROADMAP.md §12).
+  **A skirmish can be played by two people, taking turns** ([SCS-15](https://linear.app/space-combat-simulation/issue/SCS-15);
+  _Players_ on the setup screen, `Skirmish.players`): by default both build their own fleets, the fleet picked only
+  setting the budget: the first player builds an opening fleet with nothing to fight (`Players.opening`) and hands it
+  on once it fits (`openingBuilt`), and the second builds a fleet to beat it in round 1 blind (`Players.blind`): the
+  opening fleet is not shown, nor its cost, nor its designs in the library, until round 1 starts, so the second player
+  cannot copy it. Fought, it is seen: a loss or a draw leaves the second player answering it in the open. A file
+  carries the hidden fleet, so apart, blindness is on trust. Or, under
+  _Opening fleets_, the second player flies the fleet picked, in place of the evolving enemy, and the first builds to
+  beat it. A round won, the turn passes (`handOver`), and on the last round in a place the winner first picks
+  where the next is fought. A place lasts an odd number of rounds, three unless set (_Rounds in each place_,
+  `Players.stay`), so both players attack in it and the pick passes between them: they win rounds in turn, so an even
+  number would give every pick to one. The player it passes to is told where the other chose. When the turn passes,
+  the sides swap, each keeping its own cards and module kinds, and the other player must beat the winning fleet on the round's new seed, held to the same limits, the opening fleet's extra
+  ships included. The page covers the battle until the player whose turn it is starts it, so it can be played at one
+  screen, or by exporting the skirmish and sending the file, which is named for whose turn it is
+  (`Name-round-3-Bob.skirmish.json`), and importing it from the pause menu or the cover. Everything else — tries, cards
+  earned by losing, _Evolve my doctrine_, the history — works as against the enemy, each match labelled by who flew each side, and each player's ships are filed apart (`Duel · Bob`).
   See ROADMAP.md §8.
   §8 step 3 is done, withdrawal left open (ROADMAP.md §12), and step 7, two layers, is built. What a chooser is already facing (`facingWeight`) and whether anything is in the way
   (`sightWeight`) are weights, zero by default; a hull already fighting something judges facing along its
