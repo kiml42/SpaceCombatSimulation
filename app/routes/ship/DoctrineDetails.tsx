@@ -404,7 +404,7 @@ export function DoctrineDetails({
         const fireRange =
             spec.kind === "warhead"
                 ? (design?.warheads.find((head) => design.modules[head.module]!.index === index)?.reach ?? null)
-                : (moduleReadout(spec, doc.view.modules, index, design?.radius ?? 0).gun?.triggerRange ?? null);
+                : (moduleReadout(doc.view.modules[index] ?? spec, doc.view.modules, index, design?.radius ?? 0).gun?.triggerRange ?? null);
         return (
             <Doctrine id="mountDoctrine">
                 <header>

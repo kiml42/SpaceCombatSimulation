@@ -244,7 +244,12 @@ function weaponRows(gun: ModuleReadout["gun"], rounds: number | null): ReadoutRo
                       ? { name: "Energy a shot", value: `${numbers(gun.shotEnergy / 1e6, 1)} MJ`, more: true }
                       : { name: "Fuel a shot", value: `${numbers(gun.shotFuel, 1)} kg`, more: true },
               ];
-    out.push({ name: "Arc", under: "traverse", value: `${numbers(gun.arcRight, 0)}°R / ${numbers(gun.arcLeft, 0)}°L` });
+    out.push({
+        name: "Arc",
+        under: "traverse",
+        value: `${numbers(gun.arcRight, 0)}°R / ${numbers(gun.arcLeft, 0)}°L`,
+        title: "How far it can train to its right and to its left of where it faces, with what stands round it on the ship",
+    });
     if (gun.triggerRange != null) {
         out.push({ name: "Fires within", value: `${numbers(gun.triggerRange, 0)} m`, title: "Of what its doctrine wants" });
     }
@@ -416,7 +421,8 @@ export function ModulePanel({
         design !== null && design.modules[index]?.spec.kind === spec.kind
             ? (design.builds?.find((b) => b.pad === index)?.design ?? design.bays?.find((b) => b.bay === index)?.design ?? null)
             : null;
-    const readout = moduleReadout(spec, doc.view.modules, index, design?.radius ?? 0, builds);
+    // The module as drawn, not its placement: the readout measures it in the layout, which holds the drawn one.
+    const readout = moduleReadout(doc.view.modules[index] ?? spec, doc.view.modules, index, design?.radius ?? 0, builds);
     const rows = [
         ...readout.rows,
         ...weaponRows(readout.gun, design !== null && design.modules[index]?.spec.kind === spec.kind ? roundsAboard(design, index) : null),
