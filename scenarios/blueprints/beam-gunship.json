@@ -39,10 +39,20 @@
           "width": 6,
           "barrels": 1,
           "targeting": {
-            "focusWeight": 0,
-            "facingWeight": 50,
-            "sightWeight": 50,
-            "gunWeight": 200
+            "preferredMass": 0.0028,
+            "massWeight": 120,
+            "proximityWeight": 200,
+            "armedWeight": 250,
+            "mobileWeight": 100,
+            "focusWeight": 10,
+            "closingWeight": 150,
+            "loyaltyWeight": 5,
+            "facingWeight": 100,
+            "sightWeight": 200,
+            "engineWeight": 160,
+            "gunWeight": 120,
+            "coreWeight": 80,
+            "structureWeight": 20
           }
         }
       ]
