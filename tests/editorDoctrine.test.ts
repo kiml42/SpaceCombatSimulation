@@ -390,9 +390,8 @@ describe("which way round a ship fights", () => {
     });
     const row = (field: string): DoctrineEntry => sectionEntries(SHIP_SECTIONS).find((e) => e.field === field)!;
 
-    it("says what a half turn costs as a percentage of its main guns", () => {
-        const scale = row("turnBias").scale!(values({}), null);
-        expect(shownNumber(0.5, scale)).toBe("50");
+    it("leaves what a half turn costs to evolution", () => {
+        expect(row("turnBias").evolutionOnly).toBe(true);
     });
 
     it("turns to burn never, or when it pays", () => {
