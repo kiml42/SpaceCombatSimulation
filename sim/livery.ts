@@ -1,5 +1,6 @@
 import { degreesToRadians, radiansToDegrees } from "./math.js";
 import { unreadOf, writeUnread, type UnreadKeys } from "./unread.js";
+import { NONE } from "./none.js";
 
 /**
  * How a fleet is painted: a base colour, a highlight and a pattern of the
@@ -112,7 +113,7 @@ export function writtenLivery(of: { readonly livery?: Livery; readonly unreadLiv
 
 /** A warning for each part of a livery its file had that could not be read, and for one that could not be read at all. */
 export function liveryWarnings(of: { readonly livery?: Livery; readonly unreadLivery?: UnreadLivery }, out: string[]): void {
-    for (const problem of of.livery?.problems ?? []) out.push(problem);
+    for (const problem of of.livery?.problems ?? NONE) out.push(problem);
     if (of.unreadLivery !== undefined) {
         out.push(`${of.unreadLivery.problem}: kept as written, and drawn in side colours until another is set`);
     }
