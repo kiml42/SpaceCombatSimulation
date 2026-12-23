@@ -18,7 +18,7 @@ import {
     type Placement,
     type ShipDesign,
 } from "../sim/index.js";
-import { cloneBlueprint, instanceChain } from "./edit.js";
+import { cloneBlueprint, instanceChain, keepsCompanionCore } from "./edit.js";
 import { History } from "./history.js";
 import { isMirrorGroupInstance } from "./mirrorMode.js";
 
@@ -234,6 +234,7 @@ export class EditorDocument {
 
     /** Make a change, keeping the layout as it was on the undo stack. */
     apply(edited: Blueprint): void {
+        if (!keepsCompanionCore(this.current, edited)) return;
         const next = settleIds(edited, topId(this.current));
         this.history.apply(next);
         this.set(next);
@@ -247,6 +248,7 @@ export class EditorDocument {
      * at a time — technically a faithful history, and useless.
      */
     amend(edited: Blueprint): void {
+        if (!keepsCompanionCore(this.current, edited)) return;
         const next = settleIds(edited, topId(this.current));
         this.history.amend(next);
         this.set(next);

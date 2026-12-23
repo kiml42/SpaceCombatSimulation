@@ -46,6 +46,7 @@ import {
     MAX_TURNING,
     TRAVERSE_GEAR_FRACTION,
     readsRobotsPerBerth,
+    isCompanionCore,
     readsCraft,
     readsCraftAngle,
     readsDocked,
@@ -276,6 +277,9 @@ export interface ModulePanelProps {
     readonly onEditCraft: (craft: string) => void;
 }
 
+/** Why the player's core has no Duplicate, Mirror or Delete. */
+const ONE_OF_A_KIND = "Your own core is one of a kind: it can't be copied or deleted";
+
 /** The selected module: its kind, place, size and every setting its kind reads, what it comes to, and its doctrine. */
 /** What each of a core's stores is called on the panel, and what it is for, in `CORE_SHARE_KEYS` order. */
 const CORE_SHARE_LABELS = ["fuel share", "hold share", "generator share", "battery share"] as const;
@@ -303,6 +307,7 @@ export function ModulePanel({
     const path = doc.selection;
     const copies = doc.selectedModules().length;
     const fighter = doc.blueprint.fighter === true;
+    const oneOfAKind = isCompanionCore(spec);
     const step = editing.snapMetres();
 
     const update = (change: (placement: Placement) => Placement, continues = false): void => {
@@ -470,6 +475,7 @@ export function ModulePanel({
                 <label htmlFor="propKind">kind</label>
                 <select
                     id="propKind"
+                    disabled={oneOfAKind}
                     title="Swap this module for another kind in the same space. Becoming or ceasing to be an engine turns it round, so what faced outboard still does."
                     value={spec.kind}
                     onChange={(event) => {
@@ -1050,7 +1056,8 @@ export function ModulePanel({
             <Buttons>
                 <Button
                     id="propDuplicate"
-                    title="Make this a shared part and place a second copy"
+                    disabled={oneOfAKind}
+                    title={oneOfAKind ? ONE_OF_A_KIND : "Make this a shared part and place a second copy"}
                     onClick={() => {
                         if (origin === null) return;
                         placeCopy(duplicatePlacement(doc.blueprint, origin));
@@ -1060,10 +1067,13 @@ export function ModulePanel({
                 </Button>
                 <Button
                     id="propMirrorCopy"
+                    disabled={oneOfAKind}
                     title={
-                        joins
-                            ? "Put this module on the mirrored side, so a reflected copy follows it on the other side of the centre line"
-                            : "Make this a shared part and place a reflected copy on the other side of the centre line"
+                        oneOfAKind
+                            ? ONE_OF_A_KIND
+                            : joins
+                              ? "Put this module on the mirrored side, so a reflected copy follows it on the other side of the centre line"
+                              : "Make this a shared part and place a reflected copy on the other side of the centre line"
                     }
                     onClick={() => {
                         if (origin === null) return;
@@ -1095,7 +1105,7 @@ export function ModulePanel({
                 >
                     Select assembly
                 </Button>
-                <Button id="propDelete" onClick={onDelete}>
+                <Button id="propDelete" disabled={oneOfAKind} title={oneOfAKind ? ONE_OF_A_KIND : undefined} onClick={onDelete}>
                     Delete
                 </Button>
             </Buttons>

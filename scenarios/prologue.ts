@@ -11,7 +11,6 @@ import { give, type Command, type Order } from "./commands.js";
  * is an FTL probe to leave by (SCS-426).
  *
  * Stand-ins, each until the issue named builds the real thing:
- * - an ordinary core and a robot bay, for the player's own core (SCS-414);
  * - an ordinary robot, for the companion (SCS-422), too slow to build a gun under fire, so the raider waits for the gun;
  * - a claw built from the core's own metal, for one robots cross to a derelict to take (SCS-423);
  * - nothing locked, the script building in the story's order (SCS-420);
@@ -24,21 +23,25 @@ export const GUN_DERELICT = 2;
 /** The derelicts are on their side too, since a claw takes nothing from a neutral but rock. */
 const RAIDERS = 1;
 
-/** Half full, for room to take in what is stripped. */
-const CORE: ModuleSpec = {
-    kind: "core",
-    x: 0,
-    y: 0,
-    length: 3,
-    width: 3,
-    fuelShare: 0.6,
-    holdShare: 0.2,
-    generatorShare: 0.1,
-    batteryShare: 0.1,
-    fill: 0.5,
-};
-
-const BARE = settleIds({ name: "Bare Core", modules: [CORE, { kind: "robotBay", x: 0, y: 2.5, length: 2, width: 2 }] });
+/** The player's core. Half full, for room to take in what is stripped. */
+const BARE = settleIds({
+    name: "Bare Core",
+    modules: [
+        {
+            kind: "core",
+            companion: true,
+            x: 0,
+            y: 0,
+            length: 4,
+            width: 4,
+            fuelShare: 0.45,
+            holdShare: 0.27,
+            generatorShare: 0.1,
+            batteryShare: 0.18,
+            fill: 0.5,
+        },
+    ],
+});
 
 /** `modules` built on the bare core. Ids go by place in the list, so each design keeps what the last one built. */
 function on(name: string, modules: readonly ModuleSpec[]): Blueprint {
@@ -48,18 +51,18 @@ function on(name: string, modules: readonly ModuleSpec[]): Blueprint {
 
 const engine = (x: number, y: number, angle: number): ModuleSpec => ({ kind: "engine", x, y, angle, length: 0.5, width: 0.5, nozzle: 0.5 });
 /** A pair astern and a pair ahead, so it can turn either way without gathering speed. */
-const PAIRS = [engine(1.75, 1.25, 0), engine(1.75, -1.25, 0), engine(-1.75, 1.25, math.PI), engine(-1.75, -1.25, math.PI)];
+const PAIRS = [engine(2.25, 1.75, 0), engine(2.25, -1.75, 0), engine(-2.25, 1.75, math.PI), engine(-2.25, -1.75, math.PI)];
 /** Pushing sideways, without which it cannot line its claw up. */
 const SIDES = [
-    engine(0.25, -1.75, -math.HALF_PI),
-    engine(-1.25, -1.75, -math.HALF_PI),
-    engine(1.25, 1.75, math.HALF_PI),
-    engine(-1.25, 1.75, math.HALF_PI),
+    engine(0.5, -2.25, -math.HALF_PI),
+    engine(-1.75, -2.25, -math.HALF_PI),
+    engine(1.75, 2.25, math.HALF_PI),
+    engine(-1.75, 2.25, math.HALF_PI),
 ];
-const CLAW: ModuleSpec = { kind: "claw", x: 2, y: 0, angle: 0, length: 1, width: 1 };
-const GUN: ModuleSpec = { kind: "hullGun", x: 1, y: -1.75, angle: 0, length: 1, width: 0.5 };
+const CLAW: ModuleSpec = { kind: "claw", x: 2.5, y: 0, angle: 0, length: 1, width: 1 };
+const GUN: ModuleSpec = { kind: "hullGun", x: 1.25, y: -2.25, angle: 0, length: 1, width: 0.5 };
 
-const FIRST_ENGINE = on("First Engine", [engine(-1.75, -0.5, math.PI)]);
+const FIRST_ENGINE = on("First Engine", [engine(-2.25, -0.5, math.PI)]);
 const REDESIGN = on("Two Pairs", PAIRS);
 const CLAWED = on("Clawed", [...PAIRS, ...SIDES, CLAW]);
 const ARMED = on("Armed", [...PAIRS, ...SIDES, CLAW, GUN]);

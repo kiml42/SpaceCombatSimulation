@@ -36,6 +36,7 @@ import {
     resolveTargeting,
     type ModuleSpec,
     type Placement,
+    berthsRobots,
 } from "~/sim/index";
 import { Button } from "~/ui/buttons/Button";
 import { FieldLabel } from "~/ui/fields/FieldLabel";
@@ -385,8 +386,14 @@ export function DoctrineDetails({
             fighter: design.fighter,
             ports: count("port"),
             claws: count("claw"),
-            robots: count("robotBay"),
-            gives: count("robotBay") + count("slipway") + count("pad") + count("fighterBay") + count("port") > 0,
+            robots: design.modules.filter((module) => berthsRobots(module.spec)).length,
+            gives:
+                design.modules.filter((module) => berthsRobots(module.spec)).length +
+                    count("slipway") +
+                    count("pad") +
+                    count("fighterBay") +
+                    count("port") >
+                0,
         };
     };
     /** An empty box takes the statement back out, rather than writing a zero. */

@@ -6,10 +6,10 @@ import { prologue, PROLOGUE_STEPS, type Prologue } from "../scenarios/prologue.j
 const LIMITS: Record<string, number> = {
     first_engine: 55,
     first_move: 15,
-    redesigning: 280,
-    fitting_claw: 360,
-    claiming_gun_derelict: 950,
-    building_gun: 190,
+    redesigning: 270,
+    fitting_claw: 340,
+    claiming_gun_derelict: 900,
+    building_gun: 165,
     fighting_back: 120,
 };
 
