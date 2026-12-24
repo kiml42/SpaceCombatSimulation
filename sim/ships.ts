@@ -981,6 +981,11 @@ export class Ships {
     readonly builtAt: number[] = [];
     /** Whether each ship has been refitted to a design other than the one it set out as (`refit`). */
     readonly refitting: number[] = [];
+    /**
+     * Whether each ship's refit or scavenging is a job for its companion, 1 or 0: it
+     * does that before mending, and under fire. Set by the script playing the campaign.
+     */
+    readonly scripted: number[] = [];
     /** The port, by module of its ship's design, a ship is making for to refuel; -1 for none. */
     readonly dockPort: number[] = [];
     /** Which of its own ports it means to mate with it; -1 for none. */
@@ -1923,6 +1928,7 @@ export class Ships {
         this.clearingSince.push(0);
         this.builtAt.push(-1);
         this.refitting.push(0);
+        this.scripted.push(0);
         this.dockPort.push(-1);
         this.ownPort.push(-1);
         this.consort.push(NO_TARGET);
