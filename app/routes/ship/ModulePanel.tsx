@@ -252,7 +252,6 @@ function weaponRows(gun: ModuleReadout["gun"], rounds: number | null): ReadoutRo
     if (gun.triggerRange != null) {
         out.push({ name: "Fires within", value: `${numbers(gun.triggerRange, 0)} m`, title: "Of what its doctrine wants" });
     }
-    out.push({ name: "Looks every", value: `${numbers(gun.rethink, 2)} s`, title: "For a better target", under: "targetRate" });
     out.push({ name: "Half turn", value: `${numbers(gun.halfTurn)} s`, more: true, under: "turning" });
     return out;
 }
@@ -425,17 +424,10 @@ export function ModulePanel({
     const rows = [
         ...readout.rows,
         ...weaponRows(readout.gun, design !== null && design.modules[index]?.spec.kind === spec.kind ? roundsAboard(design, index) : null),
-        ...(spec.kind === "core" && design !== null
-            ? [
-                  {
-                      name: "Looks every",
-                      value: `${numbers(hullRethinkSeconds(design.mass, targetRateOf(spec)), 2)} s`,
-                      title: "For a better target for the ship. The quickest core still working sets it",
-                      under: "targetRate",
-                  },
-              ]
-            : []),
     ];
+    // Its interval between acquiring targets as usual, seconds: a core's by its ship, so unknown until that compiles.
+    const acquires =
+        readout.gun !== null ? readout.gun.rethink * targetRateOf(spec) : design !== null ? hullRethinkSeconds(design.mass) : null;
     // A figure goes under the setting that tunes it most directly, where the panel offers that setting; the rest are the
     // module's own, below. Settings are laid out first, so by the time the figures are, it is known which were taken.
     const placed = new Set<string>();
@@ -911,27 +903,27 @@ export function ModulePanel({
                     </>
                 )}
                 {readsTargetRate(spec.kind) && (
-                    <>
-                        <Field id="targetRateRow">
-                            <label htmlFor="propTargetRate">target checks</label>
-                            {box(
-                                "targetRate",
-                                {
-                                    step: 1,
-                                    min: 1,
-                                    max: MAX_TARGET_RATE,
-                                    title: `How many times as often as usual this ${spec.kind === "core" ? "core looks for a better target for its ship" : "weapon looks for a better target"}. More drops a target sooner once another matters more, such as a torpedo that has gone by, and takes longer to build and mend.`,
-                                },
-                                (rate) =>
-                                    update((placement) => {
-                                        const { targetRate: _, ...rest } = placement as ModuleSpec;
-                                        const whole = Math.min(MAX_TARGET_RATE, Math.max(1, Math.round(rate)));
-                                        return (whole === 1 ? rest : { ...rest, targetRate: whole }) as Placement;
-                                    }, true),
-                            )}
-                        </Field>
-                        {notes("targetRate")}
-                    </>
+                    <Field id="targetRateRow">
+                        <label htmlFor="propTargetRate">acquires every</label>
+                        <select
+                            id="propTargetRate"
+                            title={`How often this ${spec.kind === "core" ? "core picks what its ship fights; the quickest core still working counts" : "weapon picks what it shoots at"}. It cannot pick again sooner, even with its target lost or out of its arc. Each step quicker takes longer to build and mend.`}
+                            value={targetRateOf(spec)}
+                            onChange={(event) =>
+                                update((placement) => {
+                                    const { targetRate: _, ...rest } = placement as ModuleSpec;
+                                    const rate = Number(event.target.value);
+                                    return (rate === 1 ? rest : { ...rest, targetRate: rate }) as Placement;
+                                })
+                            }
+                        >
+                            {Array.from({ length: MAX_TARGET_RATE }, (_, k) => k + 1).map((rate) => (
+                                <option key={rate} value={rate}>
+                                    {acquires === null ? `usual ÷ ${rate}` : `${numbers(acquires / rate, 2)} s`}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
                 )}
                 {readsPriority(spec.kind) && (
                     <Field id="priorityRow">

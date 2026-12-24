@@ -145,7 +145,7 @@ export interface TurretReadout {
     arcRight: number;
     /** Seconds to train through half a turn from rest. */
     halfTurn: number;
-    /** Seconds between its looks for a better target. */
+    /** Seconds between its acquiring targets. */
     rethink: number;
     /**
      * How far it will fire at the enemy its doctrine wants, metres, as its

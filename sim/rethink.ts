@@ -3,8 +3,12 @@ import { slewTime, targetRateOf, type GunStats, type ModuleSpec } from "./module
 import type { TurretSpec } from "./turrets.js";
 
 /**
- * How often a ship and its mounts reconsider what they are fighting: the time
- * it takes each to act on the answer, over its core's or its own `targetRate`.
+ * The interval at which a ship and its mounts acquire targets: the time it
+ * takes each to act on the answer, over its core's or its own `targetRate`.
+ *
+ * **A limit of the hardware, not a choice.** Nothing about the fight shortens
+ * it, neither losing the target nor holding one it cannot fire on: if it were a
+ * choice, looking more often would always be the better one.
  */
 
 /**
@@ -16,8 +20,8 @@ import type { TurretSpec } from "./turrets.js";
  * a hull slow to point somewhere new.
  */
 const THINKING_MASS = 300_000;
-/** The quickest a ship or mount reconsiders at a `targetRate` of 1, seconds. */
-export const MIN_RETHINK = 0.25;
+/** The quickest a ship or mount acquires at a `targetRate` of 1, seconds. */
+const MIN_RETHINK = 0.25;
 /** The slowest, seconds: however heavy, it has not forgotten there is a battle on. */
 const MAX_RETHINK = 4;
 

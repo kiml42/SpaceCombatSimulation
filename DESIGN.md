@@ -401,11 +401,14 @@ inside any one file is not contiguous.
   to rest. The stock fighters attack at 20–60 m/s. So a ship with an enemy on each beam fights both, and a gun that cannot reach what its ship is
   fighting fights what it can instead of sitting pinned against the edge of its arc. A further preference, for what the ship as a whole
   is fighting, is what keeps a broadside concentrated without tying it together; an order given is still
-  obeyed by every mount that can train on it. How often a mount reconsiders is derived from the mount:
-  half a circle of traverse plus a firing cycle, which is what it costs to swing onto something new and
-  get a shot away. **A gun or a core can be built to look more often** (`targetRate`, a whole number from 1 to
-  `MAX_TARGET_RATE`, 8): a gun for itself, a core for its ship, where the quickest core still working counts.
-  Each step past 1 adds 1 to its complexity, so it takes longer to build and mend. **A weapon starts from its archetype rather than from its ship**: a turret, a beam
+  obeyed by every mount that can train on it. **A mount acquires targets at a fixed interval**, and so does the
+  core for its ship: for a mount half a circle of traverse plus a firing cycle, which is what it costs to
+  swing onto something new and get a shot away, and for a ship by its mass, each from 0.25 to 4 s. It is a
+  limit of the hardware rather than a choice, so nothing in the fight shortens it: a mount whose target is
+  gone, or out of its arc, waits for the next like any other. **A gun or a core can be built with a shorter
+  one** (`targetRate`, a whole number from 1 to `MAX_TARGET_RATE`, 8, that divides it; the editor lists the
+  intervals), the quickest core still working counting for the ship. Each step past 1 adds 1 to its
+  complexity, so it takes longer to build and mend. **A weapon starts from its archetype rather than from its ship**: a turret, a beam
   turret, a hull gun and a hull beam each have a doctrine of their own, so a ship drawn without a doctrine
   number on it still fights sensibly — a beam turret after what is small and quick, a hull gun after
   something worth the shell. **A mount can carry targeting preferences of its own** on top of that, written

@@ -25,7 +25,7 @@ import {
     type GunStats,
     type ModuleKind,
 } from "./modules.js";
-import { MIN_RETHINK, mountRethinkSeconds } from "./rethink.js";
+import { mountRethinkSeconds } from "./rethink.js";
 import { abs, atan2, angleDelta, cos, length, max, min, round, sin, sqrt } from "./math.js";
 import { overriddenMount, placementOf, type Targeting } from "./doctrine.js";
 import type { World } from "./world.js";
@@ -243,11 +243,6 @@ export function decideTurrets(ships: Ships, world: World, bodies: Bodies, i: num
                   ? ships.maskedChoice.ship
                   : ships.farChoice.ship;
         aims[t] = targets[t] === NO_TARGET ? WHOLE_SHIP : choosePart(ships, bodies, b, i, mount, layers, targets[t]!, gunX, gunY);
-        // Holding something it cannot fire on yet, it looks again soon: what it
-        // can fire on may turn up long before its own reconsidering would.
-        if (ships.choice.ship === NO_TARGET && targets[t] !== NO_TARGET) {
-            schedule[t] = min(schedule[t]!, world.tick + max(1, round(MIN_RETHINK / world.dt)));
-        }
     }
 }
 

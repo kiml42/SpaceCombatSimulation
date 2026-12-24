@@ -1943,8 +1943,8 @@ export interface ModuleSpec {
     batteryShare?: number;
 
     /**
-     * How many times as often as usual this part looks for a better target
-     * (`sim/rethink.ts`): a gun or beam for itself, a core for its ship. A whole
+     * What this part's usual interval between acquiring targets is divided by
+     * (`sim/rethink.ts`): a gun or beam's own, a core's its ship's. A whole
      * number from 1, the default, to `MAX_TARGET_RATE`, each step past the
      * first adding `TARGET_RATE_COMPLEXITY`.
      */

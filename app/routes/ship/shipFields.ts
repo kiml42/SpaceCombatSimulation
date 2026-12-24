@@ -14,7 +14,6 @@ import {
     DEFAULT_BURST_SPEED,
     DEFAULT_FRAGMENTS,
     drainPriorityOf,
-    targetRateOf,
     DEFAULT_WARHEAD_FRAGMENTS,
     warheadSpread,
     DEFAULT_FUSE,
@@ -165,7 +164,6 @@ export type ModuleNumberField =
     | "sealing"
     | "drainPriority"
     | "priority"
-    | "targetRate"
     | "fill"
     | "computing"
     | CoreShareKey
@@ -197,7 +195,6 @@ export function moduleField(spec: ModuleSpec, key: ModuleNumberField): number {
     if (key === "sealing") return tidy((spec.sealing ?? 0) * 1000);
     if (key === "drainPriority") return drainPriorityOf(spec);
     if (key === "priority") return partPriority(spec);
-    if (key === "targetRate") return targetRateOf(spec);
     // Per cent on the panel, a share in the layout.
     if (key === "fill") return tidy((spec.fill ?? 1) * 100);
     if (key === "computing") return tidy((spec.computing ?? CORE_COMPUTING_SHARE) * 100);

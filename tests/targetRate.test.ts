@@ -4,6 +4,7 @@ import {
     compileBlueprint,
     complexityOf,
     mountRethinkSeconds,
+    NO_TARGET,
     parseBlueprint,
     serialiseBlueprint,
     Ships,
@@ -16,6 +17,7 @@ import {
 } from "../sim/index.js";
 import { Rng } from "../sim/rng.js";
 import { mutate } from "../evolution/mutate.js";
+import { QUASAR } from "../scenarios/blueprints.js";
 import { TURRET_GUNSHIP } from "./fixtures.js";
 
 /** `blueprint` with `targetRate` on every module of the kinds given. */
@@ -89,6 +91,51 @@ describe("target rate", () => {
             return ships.targetRate(i);
         };
         expect(rateWithout()).toBe(1);
+    });
+
+    it("goes by the quickest core still working", () => {
+        const [first] = QUASAR.modules.filter((m) => "kind" in m && m.kind === "core");
+        const design = compileBlueprint({ ...QUASAR, modules: QUASAR.modules.map((m) => (m === first ? { ...m, targetRate: 4 } : m)) });
+        const world = new World({ dt: 1 / 60, seed: 5 });
+        const ships = new Ships();
+        const i = ships.spawn(world, { design, x: 0, y: 0 });
+        const b = world.bodies.indexOf(ships.body(i));
+        expect(ships.targetRate(i)).toBe(4);
+        ships.damage.absorb(
+            b,
+            design.cores.find((c) => targetRateOf(design.modules[c]!.spec) === 4)!,
+            1e15,
+        );
+        expect(ships.hasControl(i)).toBe(true);
+        expect(ships.targetRate(i)).toBe(1);
+    });
+
+    it("keeps a gun to its interval with its target lost, or with nothing it can fire on", () => {
+        const world = new World({ dt: 1 / 60, seed: 5 });
+        const ships = new Ships();
+        const design = compileBlueprint(TURRET_GUNSHIP);
+        const me = ships.spawn(world, { design, x: 0, y: 0, team: 0 });
+        // Far out of every gun's reach, so tracked and never fired on.
+        const first = ships.spawn(world, { design, x: 0, y: 30_000, team: 1 });
+        ships.spawn(world, { design, x: 0, y: 31_000, team: 1 });
+        const step = (): void => {
+            ships.command(1 / 60, world);
+            world.step();
+        };
+        for (let k = 0; k < 10; k++) step();
+        const due = ships.turretRethinkAt[me]![0]!;
+        const mount = design.turrets[0]!;
+        const interval = mountRethinkSeconds(design.modules[mount.module]!.spec, mount.mount, mount.gun) * 60;
+        expect(ships.turretTarget[me]![0]).toBe(first);
+        expect(due).toBeGreaterThan(interval - 1);
+        const b = world.bodies.indexOf(ships.body(first));
+        for (const core of design.cores) ships.damage.absorb(b, core, 1e15);
+        while (world.tick < due) {
+            step();
+            expect(ships.turretTarget[me]![0]).toBe(NO_TARGET);
+        }
+        step();
+        expect(ships.turretTarget[me]![0]).not.toBe(NO_TARGET);
     });
 
     it("is written to a file and read back, and refused outside 1 to 8", () => {

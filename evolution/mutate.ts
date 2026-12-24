@@ -1683,7 +1683,7 @@ function requicken(site: ModuleSite, rng: Rng): string | null {
     if (now === was) return null;
     if (now === 1) delete site.spec.targetRate;
     else site.spec.targetRate = now;
-    return `${site.where} ${site.spec.kind}: target checks ${was} → ${now}`;
+    return `${site.where} ${site.spec.kind}: acquisition rate ${was} → ${now}`;
 }
 
 /** Move a part one tier sooner or later in what its ship spends on, and mends, first. */
