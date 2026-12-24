@@ -1435,16 +1435,16 @@ function eachList(blueprint: MutableBlueprint, visit: (list: Placement[]) => voi
     for (const assembly of Object.values(blueprint.assemblies ?? {})) visit(assembly.modules);
 }
 
-/** Whether an edit leaves as many of the player's core as there were: it is neither removed nor copied. */
+/** Whether an edit leaves the player's core as it was, as a refit must (`refitPlan`): not changed, moved, removed or copied. */
 export function keepsCompanionCore(was: Blueprint, now: Blueprint): boolean {
     const written = (blueprint: Blueprint): boolean =>
         [blueprint.modules, ...Object.values(blueprint.assemblies ?? {}).map((a) => a.modules)].some((list) =>
             list.some((entry) => !isInstance(entry) && isCompanionCore(entry)),
         );
     if (!written(was) && !written(now)) return true;
-    const count = (blueprint: Blueprint): number => expandBlueprint(blueprint).filter(isCompanionCore).length;
+    const cores = (blueprint: Blueprint): string => JSON.stringify(expandBlueprint(blueprint).filter(isCompanionCore));
     try {
-        return count(was) === count(now);
+        return cores(was) === cores(now);
     } catch {
         // Not a layout that resolves: its faults say so.
         return true;
