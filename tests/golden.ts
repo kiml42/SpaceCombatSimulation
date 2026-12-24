@@ -94,6 +94,10 @@ export const GOLDEN: Record<ScenarioName, string> = {
     torpedoBoatCiws: "4972e155",
     // ships=13 inFlight=24 p.fired=481 p.hits=290 b.fired=0 b.hits=0 contacts=2 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=34.7t · 257.8 µs/step
     torpedoBoatTorpedoesCiws: "e5b0f759",
+    // ships=13 inFlight=0 p.fired=0 p.hits=50 b.fired=10 b.hits=629 contacts=19 bumps=0 rams=2 crashes=1 crippledCrashes=0 severed=1 culled=0 scrap=15.2t · 413.7 µs/step
+    torpedoBoatBeams: "63981731",
+    // ships=15 inFlight=0 p.fired=0 p.hits=237 b.fired=14 b.hits=443 contacts=2 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=20.7t · 233.9 µs/step
+    torpedoBoatTorpedoesBeams: "3049a19a",
     // ships=4 inFlight=12 p.fired=113 p.hits=228 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=26.9t · 66.1 µs/step
     disarm: "6b562df9",
     // ships=3 inFlight=0 p.fired=28 p.hits=35 b.fired=53 b.hits=2769 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=37.8t · 71.1 µs/step
