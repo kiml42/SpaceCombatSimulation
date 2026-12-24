@@ -247,6 +247,7 @@ export function ShipWorkbench({
                                         spec={placement}
                                         library={library}
                                         inFleet={inFleet}
+                                        allowed={allowed}
                                         envelope={engine?.envelope() ?? null}
                                         doctrineOpen={doctrineOpen}
                                         onDoctrineOpen={setDoctrineOpen}

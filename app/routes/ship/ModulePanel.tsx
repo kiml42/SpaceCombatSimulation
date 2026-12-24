@@ -84,7 +84,6 @@ import { Figures } from "./ShipReport";
 import { Buttons, Field } from "./shipLayout";
 import { asCraft, craftChoices, CRAFT_ANGLES, DEFAULTS, MODULE_GROUPS, moduleField, numbers, type ModuleNumberField } from "./shipFields";
 import type { ShipEditing } from "./shipEditing";
-import { playerTech } from "~/scenarios/skirmish";
 
 const { abs, PI } = math;
 
@@ -275,6 +274,8 @@ export interface ModulePanelProps {
     readonly onFolds: (folds: ModuleFolds) => void;
     readonly onDelete: () => void;
     /** Open what the selected pad or slipway builds, by its name, in the editor. */
+    /** The kinds it may be made into; every kind where null. */
+    readonly allowed: readonly ShipModuleKind[] | null;
     readonly onEditCraft: ((craft: string) => void) | undefined;
 }
 
@@ -293,6 +294,7 @@ export function ModulePanel({
     spec,
     library,
     inFleet,
+    allowed,
     envelope,
     doctrineOpen,
     onDoctrineOpen,
@@ -344,9 +346,8 @@ export function ModulePanel({
         }, true);
 
     // In a skirmish, only the kinds unlocked, and whatever this one is already.
-    const tech = inFleet?.skirmish === undefined ? null : playerTech(inFleet.skirmish);
     const kindOption = (kind: ModuleKind) =>
-        tech !== null && kind !== spec.kind && !tech.includes(kind as ShipModuleKind) ? null : (
+        allowed !== null && kind !== spec.kind && !allowed.includes(kind as ShipModuleKind) ? null : (
             <option key={kind} value={kind} disabled={fighter && fighterBarred(kind) !== null}>
                 {kindName(kind)}
             </option>

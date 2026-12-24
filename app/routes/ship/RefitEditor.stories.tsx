@@ -51,5 +51,9 @@ export const Locked: Story = {
         await expect(tile(canvasElement, "engine")).toBeEnabled();
         await expect(tile(canvasElement, "hullGun")).toBeDisabled();
         await expect(tile(canvasElement, "hullGun")).toHaveTextContent("🔒");
+        // Nor can one be had by turning a module into it.
+        await userEvent.click(tile(canvasElement, "engine"));
+        const kinds = await waitFor(() => within(canvasElement).getByLabelText("kind"));
+        await expect([...kinds.querySelectorAll("option")].map((option) => option.value)).toEqual(["engine"]);
     },
 };
