@@ -28,8 +28,8 @@ export interface SceneStep {
     readonly answer?: string;
     /** How far from their ship the player sees, m: 0 for nothing at all, and everything where not given. The battle itself knows nothing of it. */
     readonly sight?: number;
-    /** Ships to keep in view beside the player's. */
-    readonly shows?: readonly number[];
+    /** Ships it is about, by the simulation's index, to keep in view beside the player's and point out. */
+    readonly shows?: (seen: Snapshot) => readonly number[];
     /** The kinds the player may build with; without it they cannot redesign their ship. */
     readonly unlocked?: readonly ShipModuleKind[];
     readonly arrives?: readonly Arrival[];

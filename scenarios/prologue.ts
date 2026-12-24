@@ -180,6 +180,7 @@ const raider = (blueprint: Blueprint, x: number, y: number): Arrival => ({ bluep
 /** The raiders that can still fight: the derelicts on their side have no working core. */
 const raiders = (seen: Snapshot): ShipView[] =>
     seen.ships.slice(0, seen.shipCount).filter((ship) => ship.team === RAIDERS && ship.hasControl && ship.disarmed !== true);
+const hostile = (seen: Snapshot): readonly number[] => raiders(seen).map((ship) => ship.ship!);
 const fight: Orders = (_, seen) =>
     raiders(seen).map((ship, k) => ({
         kind: "order",
@@ -240,7 +241,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     },
     {
         name: "first_engine",
-        sight: 14,
+        sight: 3.6,
         says: ["There. A few metres of nothing, but it's our nothing.", "I'll build us an engine out of the metal you have left."],
         asks: "Wait while the companion builds an engine",
         job: true,
@@ -249,18 +250,17 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     },
     {
         name: "first_move",
-        shows: [CLAW_DERELICT],
+        shows: () => [CLAW_DERELICT],
         says: [
             "One engine! And I found the long-range sensors.",
-            "There are two wrecks out there. The nearer one might have something we can use.",
+            "There are two wrecks out there. I've ringed the nearer one. It might have something we can use.",
             "Take us over: right-click it, or hold a finger on it.",
         ],
-        asks: "Right-click the nearer wreck to go to it",
+        asks: "Right-click the ringed wreck to go to it",
         goal: (player) => spin(player) > SPINNING,
     },
     {
         name: "redesigning",
-        shows: [CLAW_DERELICT],
         unlocked: ENGINES,
         says: [
             "Ah. We're spinning.",
@@ -275,7 +275,6 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     },
     {
         name: "fitting_claw",
-        shows: [CLAW_DERELICT],
         unlocked: CLAWS,
         says: [
             "Look at that. Straight as you like.",
@@ -287,10 +286,10 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     },
     {
         name: "claiming_gun_derelict",
-        shows: [GUN_DERELICT],
+        shows: () => [GUN_DERELICT],
         unlocked: CLAWS,
         says: ["The further wreck has a gun on it.", "Right-click it. Once the claw has hold, I'll go across and take it apart."],
-        asks: "Right-click the further wreck to scavenge it",
+        asks: "Right-click the ringed wreck to scavenge it",
         job: true,
         goal: gunTaken,
     },
@@ -320,6 +319,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         unlocked: GUNS,
         says: ["It's loaded. Right-click the raider, or press Attack and click it.", "I'll be inside."],
         asks: "Attack the raider",
+        shows: hostile,
         goal: beaten,
     },
     {
@@ -342,7 +342,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         asks: "Wait while the companion mends your ship",
         goal: (player, seen) => whole(player) || closest(player, seen) < 1200,
     },
-    { name: "more_raiders", unlocked: GUNS, says: ["Here they come."], asks: "Beat both raiders", goal: beaten },
+    { name: "more_raiders", unlocked: GUNS, says: ["Here they come."], asks: "Beat both raiders", shows: hostile, goal: beaten },
     {
         // Too strong to fight, and the time to run for the probe, once there is one (SCS-426). Until then it ends the scene.
         name: "gunship",
@@ -352,6 +352,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
             "We can't beat that. I'd say run, but I don't know where to.",
         ],
         asks: "Last as long as you can",
+        shows: hostile,
         arrives: [...[-120, 120, 200].map((y) => raider(RAIDER_SHIP, 4940, y)), raider(SLOW_GUNSHIP, 5000, 0)],
         goal: "lost",
     },

@@ -10,7 +10,7 @@ const Panel = styled.section`
     flex-direction: column;
     gap: 0.6rem;
     width: min(30rem, calc(100% - 1.2rem));
-    max-height: 45%;
+    max-height: 60%;
     padding: 0.7rem 0.9rem;
     border: 1px solid var(--colour-border);
     border-radius: 6px;
@@ -18,6 +18,12 @@ const Panel = styled.section`
 
     > button {
         align-self: start;
+    }
+
+    /* Once there is something to look at, only the last of what it said, clear of the ship in the middle. */
+    &[data-aside="true"] {
+        width: min(24rem, calc(100% - 1.2rem));
+        max-height: min(13rem, 35%);
     }
 `;
 
@@ -92,7 +98,7 @@ export function Companion({ said, ask, answer, onAnswer }: CompanionProps) {
     });
 
     return (
-        <Panel id="companion" aria-label="Companion" onClick={() => typing && setLetters(length)}>
+        <Panel id="companion" data-aside={answer === undefined} aria-label="Companion" onClick={() => typing && setLetters(length)}>
             <Words ref={words} role="log" aria-label="What the companion says" tabIndex={0}>
                 {lines.map(({ line, typed }, i) =>
                     typed === "" ? null : (

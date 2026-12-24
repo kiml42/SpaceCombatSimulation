@@ -57,13 +57,26 @@ const Dark = styled.div`
     }
 `;
 
+/** Round a ship the step is about, placed each frame, as at this range it may be a few pixels across. */
+const Ringed = styled.div`
+    position: absolute;
+    transform: translate(-50%, -50%);
+    border: 2px dashed var(--colour-warning);
+    border-radius: 50%;
+    pointer-events: none;
+`;
+/** The least a ring's radius, CSS pixels. */
+const RING_PX = 16;
+
 /** Where the scene has got to, as plain data to be read ten times a second. */
 interface At {
     readonly step: number;
     readonly remark: string;
+    /** The ships it is about (`SceneStep.shows`). */
+    readonly shows: readonly number[];
     readonly ended: Ended | null;
 }
-const START: At = { step: 0, remark: "", ended: null };
+const START: At = { step: 0, remark: "", shows: [], ended: null };
 
 function whereAt(play: ScenePlay | null, seen: Snapshot | null): At {
     if (play === null || seen === null) return START;
@@ -71,7 +84,7 @@ function whereAt(play: ScenePlay | null, seen: Snapshot | null): At {
     const companion = player?.bayRobots?.some((n) => n > 0) === true;
     const ended = play.playing >= PROLOGUE.steps.length ? "over" : player === undefined ? "core" : companion ? null : "companion";
     const remark = player === undefined ? undefined : PROLOGUE.steps[play.playing]?.remarks?.(player, seen);
-    return { step: play.playing, remark: remark ?? "", ended };
+    return { step: play.playing, remark: remark ?? "", shows: PROLOGUE.steps[play.playing]?.shows?.(seen) ?? [], ended };
 }
 
 /** The campaign, begun again from its first words each time. */
@@ -86,6 +99,7 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
     const [speed, setSpeed] = useState({ speed: 1, auto: false });
     const shown = useRef<Snapshot | null>(null);
     const dark = useRef<HTMLDivElement>(null);
+    const rings = useRef<HTMLDivElement>(null);
     const [sight] = useState(() => new Sight());
     const navigate = useNavigate();
 
@@ -106,7 +120,8 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
     useEffect(() => {
         if (awake) view?.pick([PLAYER]);
     }, [view, awake]);
-    useEffect(() => view?.include(step?.shows ?? []), [view, step]);
+    const shows = JSON.stringify(at.shows);
+    useEffect(() => view?.include(JSON.parse(shows) as number[]), [view, shows]);
 
     const onView = (next: BattleView | null): void => {
         setView(next);
@@ -123,6 +138,16 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
         if (dark.current === null || view === null || play == null) return;
         const player = shipIn(seen, PLAYER);
         const wanted = PROLOGUE.steps[play.playing]?.sight;
+        for (const ring of rings.current?.children ?? []) {
+            const ship = shipIn(seen, Number((ring as HTMLElement).dataset["ship"]));
+            // One held in the claw is no longer something to go and find.
+            const hidden = ship === undefined || ship.body === player?.body;
+            (ring as HTMLElement).hidden = hidden;
+            if (hidden) continue;
+            const { left, top, scale } = view.placeOf(ship.x, ship.y);
+            const across = 2 * Math.max(RING_PX, ship.currentStructure.radius * scale + 6);
+            (ring as HTMLElement).style.cssText = `left: ${left}px; top: ${top}px; width: ${across}px; height: ${across}px`;
+        }
         sight.draw(dark.current, wanted, player === undefined ? null : view.placeOf(player.x, player.y));
     };
 
@@ -145,6 +170,11 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
                 <SpeedSelect view={view} speed={speed.speed} auto={speed.auto} onChange={setSpeed} />
             </Controls>
             <BattleCanvas id="view" onView={onView} onDrawn={onDrawn} onRunningChanged={setRunning}>
+                <div ref={rings}>
+                    {at.shows.map((ship) => (
+                        <Ringed key={ship} data-ship={ship} hidden />
+                    ))}
+                </div>
                 <Dark ref={dark} id="dark" data-blind={!awake} />
                 <Companion
                     said={talk.said}
