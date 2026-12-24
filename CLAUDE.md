@@ -78,6 +78,9 @@ one pull request each.
 **Watch every PR you open.** Straight after creating it, subscribe to its activity (`subscribe_pr_activity`)
 without asking, and fix what CI and review comments raise until it merges or closes.
 
+**Whenever anything wakes you on a PR, read its comments since you last looked.** Comments Claude posts, the
+scheduled review's among them, don't send a notification.
+
 **A comment from kiml42 reading just `RTM` (any case) authorises Claude to merge a PR**, once CI is green on the
 current head and there is no merge conflict. It may be a normal comment or a review comment. It approves the
 commits before it in the PR timeline, not later ones. Nothing else authorises a merge: not `RTM` from anyone else
