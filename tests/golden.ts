@@ -90,6 +90,14 @@ export const GOLDEN: Record<ScenarioName, string> = {
     torpedoesShapedGunPlatform: "a3a2001b",
     // ships=11 inFlight=0 p.fired=133 p.hits=499 b.fired=0 b.hits=0 contacts=75 bumps=1 rams=0 crashes=1 crippledCrashes=0 severed=1 culled=0 scrap=61.6t · 273.2 µs/step
     torpedoBoatTorpedoes: "ca4a6ce6",
+    // ships=16 inFlight=11 p.fired=599 p.hits=135 b.fired=0 b.hits=0 contacts=1 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=4.0t · 212.8 µs/step
+    torpedoBoatCiws: "3671a4b9",
+    // ships=14 inFlight=21 p.fired=453 p.hits=238 b.fired=0 b.hits=0 contacts=1 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=28.9t · 232.2 µs/step
+    torpedoBoatTorpedoesCiws: "9b6991b9",
+    // ships=13 inFlight=0 p.fired=0 p.hits=50 b.fired=10 b.hits=629 contacts=19 bumps=0 rams=2 crashes=1 crippledCrashes=0 severed=1 culled=0 scrap=15.2t · 231.6 µs/step
+    torpedoBoatBeams: "63981731",
+    // ships=15 inFlight=0 p.fired=0 p.hits=237 b.fired=14 b.hits=443 contacts=2 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=20.7t · 219.7 µs/step
+    torpedoBoatTorpedoesBeams: "3049a19a",
     // ships=4 inFlight=13 p.fired=134 p.hits=236 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=42.1t · 89.0 µs/step
     disarm: "8fef5f58",
     // ships=3 inFlight=0 p.fired=28 p.hits=38 b.fired=52 b.hits=2748 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=41.1t · 93.5 µs/step

@@ -284,11 +284,12 @@ inside any one file is not contiguous.
   reach. Reach is against what it will fire on: the whole ship, or the part it picked if its doctrine minds
   what it hits. The same distance bounds the check for a consort in the line of fire, since a friend beyond
   where the shot goes is in the way of nothing.
-  **A rock is in the way at any range.** A target behind an asteroid ranks with one out of the mount's arc,
-  tracked but not preferred, and a mount does not fire while a rock lies across its shot short of the target.
+  **A rock is in the way at any range.** How much a target behind an asteroid is worth less for being hidden is the
+  doctrine's `sightWeight`, and a mount does not fire while a rock lies across its shot short of the target.
   Checked against each rock's bounding circle rather than by a cast: there are few rocks, and a round spent
   on one is wasted however far down the line it is.
-  So, for the ship, is an enemy behind a rock: it goes for one in sight first.
+  For the ship, too, an enemy behind a rock is worth less by its `sightWeight`. Point defence wants that high, or it
+  watches a ship it cannot hit while torpedoes come in.
   **A ship whose target is behind an asteroid orbits it** (`orbitWeight`): round the short way towards the
   target, at its present distance, at the speed that holds that distance in the rock's pull, so it coasts round
   on a free orbit rather than burning to hold off; round a rock with no pull, at the speed it has. Blended with
