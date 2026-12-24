@@ -1,10 +1,17 @@
-import type { ShipView } from "../sim/index.js";
+import { originOf, type ShipView } from "../sim/index.js";
 
 /** How much is left of each part a ship in a battle is built to, 1 whole to 0 for wrecked or gone, by its key (`ShipDesign.keys`). */
 export function shipIntegrity(ship: ShipView): Map<string, number> {
     const now = ship.currentStructure;
-    const left = new Map(now.modules.map((module, m) => [now.keys?.[module.index], ship.integrity[m] ?? 0]));
-    return new Map(((ship.blueprint ?? now).keys ?? []).map((key) => [key, left.get(key) ?? 0]));
+    const keys = (ship.blueprint ?? now).keys ?? [];
+    const left = new Map<string, number>();
+    now.modules.forEach((_, m) => {
+        // A hull rebuilt or cut has no keys of its own: each part has those of the design it was compiled in.
+        const { design, module } = originOf(now, m);
+        // A part of an older design is coming down, whatever has its key in this one.
+        if (design.keys === keys) left.set(keys[design.modules[module]!.index]!, ship.integrity[m] ?? 0);
+    });
+    return new Map(keys.map((key) => [key, left.get(key) ?? 0]));
 }
 
 /** Show `view`, a design being edited, as damaged as `integrity` has it, but for the modules a refit would build. */
