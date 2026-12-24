@@ -1,0 +1,52 @@
+import { math, type ShipView } from "../sim/index.js";
+
+/** What a scene's goals ask of a ship. */
+
+/** Whether module `m` is built and not destroyed. */
+const works = ({ integrity, fitted }: ShipView, m: number): boolean => integrity[m]! > 0 && (fitted?.[m] ?? 1) >= 1;
+
+/** How many modules of `kind` it has built and not destroyed. */
+export const working = (ship: ShipView, kind: string): number =>
+    ship.currentStructure.modules.filter(({ spec }, m) => spec.kind === kind && works(ship, m)).length;
+
+/** How far apart the pushes that turn a ship must act, metres: less is an engine a little off true. */
+const LEAST_ARM = 0.1;
+
+/**
+ * Whether its working engines can turn it either way with their pushes
+ * cancelling, so that it gathers no speed. Any set of pushes that cancel is
+ * made up of opposite pairs and of threes, so only those are tried.
+ */
+export function turnsOnTheSpot(ship: ShipView): boolean {
+    const { engines, engineLayout } = ship.currentStructure;
+    const { wfx, wfy, wt } = engineLayout;
+    const on = engines.flatMap(({ module }, e) => (module === undefined || works(ship, module) ? [e] : []));
+    // Each engine's push as a direction, and the arm it acts at about the centre of mass.
+    const pushes = on.flatMap((e) => {
+        const force = math.sqrt(wfx[e]! * wfx[e]! + wfy[e]! * wfy[e]!);
+        return force > 0 ? [{ x: wfx[e]! / force, y: wfy[e]! / force, arm: wt[e]! / force }] : [];
+    });
+    let left = false;
+    let right = false;
+    const turns = (arm: number, force: number): void => {
+        left ||= arm > LEAST_ARM * force;
+        right ||= arm < -LEAST_ARM * force;
+    };
+    pushes.forEach((p, i) =>
+        pushes.slice(i + 1).forEach((q) => {
+            const cross = p.x * q.y - p.y * q.x;
+            if (math.abs(cross) < 1e-6) {
+                if (p.x * q.x + p.y * q.y < 0) turns(p.arm + q.arm, 1);
+                return;
+            }
+            for (const r of pushes) {
+                if (r === p || r === q) continue;
+                // How hard `p` and `q` push to cancel `r`.
+                const a = (q.x * r.y - q.y * r.x) / cross;
+                const b = (r.x * p.y - r.y * p.x) / cross;
+                if (a > 0 && b > 0) turns(a * p.arm + b * q.arm + r.arm, (a + b + 1) / 2);
+            }
+        }),
+    );
+    return left && right;
+}
