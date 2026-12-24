@@ -382,3 +382,37 @@ describe("the distance a ship holds at", () => {
         expect(DEFAULT_DOCTRINE.approach.bandFade).toBeGreaterThan(0);
     });
 });
+
+describe("which way round a ship fights", () => {
+    const values = (approach: Partial<Doctrine["approach"]>): DoctrineValues => ({
+        targeting: DEFAULT_DOCTRINE.targeting,
+        approach: { ...DEFAULT_DOCTRINE.approach, ...approach },
+    });
+    const row = (field: string): DoctrineEntry => sectionEntries(SHIP_SECTIONS).find((e) => e.field === field)!;
+
+    it("leaves what a half turn costs to evolution", () => {
+        expect(row("turnBias").evolutionOnly).toBe(true);
+    });
+
+    it("turns to burn never, or when it pays", () => {
+        const burn = row("burnWeight");
+        expect(burn.options![chosenOption(burn, values({ burnWeight: 0 }))]!.label).toBe("Never");
+        expect(burn.options![chosenOption(burn, values({ burnWeight: 2 }))]!.label).toBe("When it pays");
+        expect(burn.options![1]!.sets(values({ burnWeight: 0 }))).toEqual({ burnWeight: DEFAULT_DOCTRINE.approach.burnWeight });
+        // Off and on again keeps the threshold it had.
+        const off = burn.options![0]!.sets(values({ burnWeight: 1, rangeHold: 4 }));
+        expect(off).toEqual({ burnWeight: -1 });
+        expect(burn.options![chosenOption(burn, values(off))]!.label).toBe("Never");
+        expect(burn.options![1]!.sets(values(off))).toEqual({ burnWeight: 1 });
+        expect(row("rangeHold").shown!(values({ burnWeight: 0 }), null)).toBe(false);
+    });
+
+    it("says how much sooner turning must make the change, from the two weights together", () => {
+        const scale = row("rangeHold").scale!(values({ burnWeight: 2 }), null);
+        expect(shownNumber(1, scale)).toBe("50");
+        expect(storedNumber(25, scale)).toBe(0.5);
+        // On Never, against the weight turning it back on would bring.
+        expect(shownNumber(4, row("rangeHold").scale!(values({ burnWeight: -1 }), null))).toBe("400");
+        expect(shownNumber(1, row("rangeHold").scale!(values({ burnWeight: 0 }), null))).toBe("50");
+    });
+});

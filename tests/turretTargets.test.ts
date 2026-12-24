@@ -355,7 +355,8 @@ describe("the Gunships' side turrets", () => {
         const torpedo = compileBlueprint(KKV).mass;
         for (const blueprint of [GUNSHIP, CIWS_GUNSHIP, BEAM_GUNSHIP, LANCE_GUNSHIP, RAIL_GUNSHIP]) {
             const design = compileBlueprint(blueprint);
-            const sides = design.turrets.filter((mount) => !mount.main);
+            // One at each beam; the bow gun is on the centre line.
+            const sides = design.turrets.filter((mount) => Math.abs(mount.mount.y) > 1);
             expect(sides.length).toBe(2);
             for (const mount of sides) {
                 const wanted = mount.targeting.preferredMass * design.mass;

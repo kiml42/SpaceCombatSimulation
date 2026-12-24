@@ -365,7 +365,8 @@ export interface Approach {
      * of whatever turn it wants: at one, spinning `STEER_SPIN` asks for all the
      * torque it has that way, so a turn tops out there. Unlike the turn, the ask
      * is never clipped to what the layout can give, so a lopsided ship whose push
-     * would spin it further holds that push back instead. Zero lets it spin up.
+     * would spin it further holds that push back instead. Holding a wreck in its
+     * claw, it stops the two of them spinning. Zero lets it spin up.
      */
     readonly spinResist: number;
     /**
@@ -512,6 +513,13 @@ export interface Approach {
      * burns getting there.
      */
     readonly tripWeight: number;
+    /**
+     * How far a part's priority (`ModuleSpec.priority`) counts when its robots
+     * choose what to strip from a wreck, in robots already at it per step of
+     * priority: at two, they crowd onto a gun before starting on the plating.
+     * Zero spreads them out over whatever is nearest.
+     */
+    readonly stripPriority: number;
     /**
      * The share of a full load of fuel at or below which it goes to a friend to
      * be refuelled: a fighter to a pad it fits on, anything else with a port to
@@ -736,6 +744,7 @@ export const DEFAULT_DOCTRINE: Doctrine = {
         claimSpacing: 4,
         clawSpeed: 15,
         tripWeight: 10,
+        stripPriority: 0,
         refuelBelow: 0.25,
         rechargeBelow: 0.25,
         deliverFuelAbove: 0,
@@ -1004,6 +1013,7 @@ export const APPROACH_FIELDS: readonly (keyof Approach)[] = [
     "claimSpacing",
     "clawSpeed",
     "tripWeight",
+    "stripPriority",
     "rockMargin",
     "orbitWeight",
     "fuelReserve",
@@ -1048,6 +1058,7 @@ export const NON_NEGATIVE_FIELDS: readonly string[] = [
     "rockWeight",
     "claimSpacing",
     "tripWeight",
+    "stripPriority",
     "ramMass",
     "sortieRange",
     "aimedWeight",
