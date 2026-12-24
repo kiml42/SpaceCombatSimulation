@@ -176,10 +176,10 @@ describe("which changes measure as mattering to the round", () => {
     });
 
     it("finds the one change that wins the round among others that make no difference", { timeout: 120_000 }, () => {
-        // Closing faster wins for the slower Corvette, on the first of a few seeds it does; nudging the tolerance and
-        // sight does nothing much.
+        // Closing faster wins for the slower Corvette, on the first of a few seeds it does; how escorts
+        // guard makes no difference to a ship with nobody to escort.
         const from = corvette({ approachSpeed: 30 });
-        const offer = corvette({ approachSpeed: 70, tolerance: 0.61, guardRange: 1.01 });
+        const offer = corvette({ approachSpeed: 70, escortInner: 0.6, guardRange: 1.01 });
         const keys = changesBetween(from, offer).map((change) => change.key);
         const seed = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].find((each) => round(from, each).winner === 1 && round(offer, each).winner === 0);
         expect(seed).toBeDefined();

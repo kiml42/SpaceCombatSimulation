@@ -153,6 +153,7 @@ describe("what the panel shows of a ship’s doctrine", () => {
         expect(brake({ brake: 0.5, burnWeight: 2 })).toBe("keeps 50% in hand: ≈ 1.00 m/s² with its guns on, ≈ 2.50 turned onto its mains");
         expect(brake({ brake: 0.5, burnWeight: 0 })).toBe("keeps 50% in hand: ≈ 1.00 m/s² with its guns on");
         expect(brake({ brake: 1, burnWeight: 0 })).toBe("≈ 2.00 m/s² with its guns on");
+        expect(brake({ brake: 0.999, burnWeight: 0 })).toBe("≈ 2.00 m/s² with its guns on");
     });
 
     it("says its pushes as percentages of its thrust, and how soon it is up to speed", () => {

@@ -129,6 +129,8 @@ export interface TurretReadout {
     jetThrust: number;
     /** Muzzle velocity, m/s. */
     muzzleSpeed: number;
+    /** How far its rounds stray, one standard deviation, radians; zero for a beam (`GunStats.scatter`). */
+    scatter: number;
     /** Rounds per minute the mount can manage on its own: its loading, or its bank's charging. */
     roundsPerMinute: number;
     /**
@@ -398,6 +400,7 @@ export function designStats(design: ShipDesign, envelope: Envelopes): DesignStat
                 beamPower: gun.beamPower,
                 jetThrust: gun.jetThrust,
                 muzzleSpeed: gun.muzzleSpeed,
+                scatter: gun.scatter,
                 roundsPerMinute: firingPeriod(gun) > 0 ? 60 / firingPeriod(gun) : 0,
                 arcLeft: radiansToDegrees(mount.leftArc ?? math.PI),
                 arcRight: radiansToDegrees(mount.rightArc ?? math.PI),
@@ -815,6 +818,7 @@ export function moduleReadout(
                       beamPower: gun.beamPower,
                       jetThrust: gun.jetThrust,
                       muzzleSpeed: gun.muzzleSpeed,
+                      scatter: gun.scatter,
                       roundsPerMinute: rate,
                       ...(powerDraw(gun) > 0 && rate > 0 ? { sustainedPerMinute: rate * sustainedShare(layout) } : {}),
                       ...arcOf(layout, index, gun.barrelLength, barrelHalfWidth(gun)),

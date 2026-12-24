@@ -43,6 +43,7 @@ import { modulePlace } from "./shipDocking.js";
 import { URGE_REFERENCE, stoppingSpeed } from "./shipFlight.js";
 import { NO_TARGET, STEER, movable, type Ships, type Spot } from "./ships.js";
 import { WELD_SETTLE } from "./shipWeld.js";
+import { NONE } from "./none.js";
 
 /**
  * Fighter bays: a fighter flying in through a bay's door to be stowed, the
@@ -198,19 +199,19 @@ function launchIndex(ships: Ships, c: number, m: number): number {
  * its launch design gave it, or, naming none, round one of footprint `box`.
  */
 function layoutAt(ships: Ships, c: number, l: number, spec: ModuleSpec, box: Footprint): BayLayout | null {
-    for (const order of ships.launched[c]?.bays ?? []) if (order.bay === l) return order.layout;
+    for (const order of ships.launched[c]?.bays ?? NONE) if (order.bay === l) return order.layout;
     return bayLayout(box, spec);
 }
 
 /** The fighter ship `c`'s bay at launch index `l` was built round, or null if it names none. */
 function builtFor(ships: Ships, c: number, l: number): ShipDesign | null {
-    for (const order of ships.launched[c]?.bays ?? []) if (order.bay === l) return order.design;
+    for (const order of ships.launched[c]?.bays ?? NONE) if (order.bay === l) return order.design;
     return null;
 }
 
 /** How big ship `c`'s bay `m`, launch index `l`, has its workshop, m³: what its slots and catapult leave, or the whole of it laid out for no fighter. */
 function workshopAt(ships: Ships, c: number, l: number, m: number): number {
-    for (const order of ships.launched[c]?.bays ?? []) if (order.bay === l) return order.workshop;
+    for (const order of ships.launched[c]?.bays ?? NONE) if (order.bay === l) return order.workshop;
     return ships.designs[c]!.modules[m]!.stats.interior;
 }
 
@@ -1064,7 +1065,7 @@ export function bayCraftView(
     load: number[],
 ): void {
     craft.length = 0;
-    for (const record of ships.stowed[c] ?? []) {
+    for (const record of ships.stowed[c] ?? NONE) {
         const m = at[record.bay] ?? -1;
         if (m < 0) continue;
         const mended = record.work <= 0 || (record.stalled && !record.building && flies(record));
@@ -1297,13 +1298,13 @@ function fights(design: ShipDesign, override: DoctrineOverride | undefined): boo
 
 /** Whether ship `i` has a stowed fighter that can fight, for a battle's decision. */
 export function holdsArmed(ships: Ships, i: number): boolean {
-    for (const record of ships.stowed[i] ?? []) if (!record.building && fights(record.design, record.override)) return true;
+    for (const record of ships.stowed[i] ?? NONE) if (!record.building && fights(record.design, record.override)) return true;
     return false;
 }
 
 /** Whether ship `c` has a fighter bay that keeps any. */
 function keepsAny(ships: Ships, c: number): boolean {
-    for (const order of ships.launched[c]?.bays ?? []) if (order.keep > 0) return true;
+    for (const order of ships.launched[c]?.bays ?? NONE) if (order.keep > 0) return true;
     return false;
 }
 
@@ -1320,12 +1321,12 @@ function forget(ships: Ships, record: Stowed): void {
  * anchored.
  */
 function start(ships: Ships, c: number, cb: number, m: number, l: number): Stowed | null {
-    const orders = ships.launched[c]?.bays ?? [];
+    const orders = ships.launched[c]?.bays ?? NONE;
     let k = 0;
     while (k < orders.length && orders[k]!.bay !== l) k++;
     const order = orders[k];
     if (order === undefined || !(order.keep > 0)) return null;
-    for (const record of ships.stowed[c] ?? []) if (record.bay === l && record.building) return null;
+    for (const record of ships.stowed[c] ?? NONE) if (record.bay === l && record.building) return null;
     const design = ships.craftFor(c, l, order.design);
     if (bayRoom(ships, ships.bodyStore!, c, m, footprintOf(design)) <= 0) return null;
     if (fielded(ships, c, l) >= ships.keepFor(c, l, order.keep)) return null;
@@ -1381,7 +1382,7 @@ function fresh(ships: Ships, c: number, l: number, design: ShipDesign, whole: bo
 export function fielded(ships: Ships, c: number, l: number): number {
     let count = 0;
     for (let t = 0; t < ships.stowed.length; t++) {
-        for (const record of ships.stowed[t] ?? []) if (record.origin === c && record.originBay === l) count++;
+        for (const record of ships.stowed[t] ?? NONE) if (record.origin === c && record.originBay === l) count++;
     }
     for (let f = 0; f < ships.alive.length; f++) {
         if (ships.alive[f] === 0 || ships.bayOrigin[f] !== c || ships.bayOriginBay[f] !== l || !ships.hasControl(f)) continue;
@@ -1417,7 +1418,7 @@ export function setOut(ships: Ships, world: World, i: number, layout: ShipDesign
 
 /** Whether ship `i` could still put an armed fighter out of a bay that builds: under control, the bay working, and the metal for its core. */
 export function canBuildArmed(ships: Ships, i: number): boolean {
-    const orders = ships.launched[i]?.bays ?? [];
+    const orders = ships.launched[i]?.bays ?? NONE;
     if (orders.length === 0 || !ships.hasControl(i)) return false;
     const bodies = ships.bodyStore!;
     const b = bodies.indexOf(ships.bodyIds[i]!);
@@ -1438,7 +1439,7 @@ export function canBuildArmed(ships: Ships, i: number): boolean {
 export function stowedRecord(ships: Ships, i: number): Stowed | null {
     const c = ships.stowedAboard[i] ?? -1;
     if (c < 0) return null;
-    for (const record of ships.stowed[c] ?? []) if (record.was === i) return record;
+    for (const record of ships.stowed[c] ?? NONE) if (record.was === i) return record;
     return null;
 }
 

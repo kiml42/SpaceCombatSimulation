@@ -22,6 +22,7 @@ import * as shipFlight from "./shipFlight.js";
 import { CLAW_HEAT_RATE, CLAW_HEAT_ENERGY } from "./shipWeld.js";
 import { ROBOT_SPENT } from "./shipRobots.js";
 import { SHOCK_REACH } from "./shipBreakup.js";
+import { NONE } from "./none.js";
 
 /**
  * The most of its thrust towards its jaws a ship will spend being carried round
@@ -564,7 +565,7 @@ export function rebaseMoorings(ships: Ships, bodies: Bodies): void {
         if (fb < 0 || cb < 0) continue;
         poseMoored(ships, bodies, f, cb, fb, ships.rebasing[k + 1]!, ships.rebasing[k + 2]!);
         const held = heldRock(ships, bodies, f);
-        for (const robot of ships.robots.on(fb) ?? []) {
+        for (const robot of ships.robots.on(fb) ?? NONE) {
             if (robot.away < 0) continue;
             robot.away = ships.parkedOn[f]!;
             robot.awayDesign = ships.hullDesign[cb]!;
@@ -821,7 +822,7 @@ export function pickSource(
     // Towards its jaws, the way it is pulled to go round with a spinning source.
     const toward = layout.maxThrustAlong(cos(jaws), sin(jaws)) / mass;
     let robots = 0;
-    if (metalRoom > 0) for (const robot of ships.robots.on(b) ?? []) if (ships.pilotAt(b, robot.bay) === i) robots++;
+    if (metalRoom > 0) for (const robot of ships.robots.on(b) ?? NONE) if (ships.pilotAt(b, robot.bay) === i) robots++;
     const stripRate = (robots * ROBOT_REPAIR_RATE) / DAMAGE_ENERGY_PER_KG;
     const lift = shipFlight.pushAbility(ships, bodies, i, b);
     const spacing = approach.claimSpacing;

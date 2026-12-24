@@ -4,7 +4,16 @@ import { BLUEPRINTS } from "~/scenarios/blueprints";
 import { DINKY_PAIR, LINE_OF_BATTLE } from "~/scenarios/fleets";
 import { compileBlueprint, fleetHulls, fleetMass, serialiseFleet, shipFleet, type Blueprint } from "~/sim/index";
 import { DEFAULT_FIELDS, type Slot } from "./customSetup";
-import { KEPT_SHIPS, recalledSetup, rememberShipSetups, similarFleet, similarOpponent, testSetup } from "./shipSetups";
+import {
+    KEPT_SHIPS,
+    lopsidedNote,
+    recalledSetup,
+    rememberShipSetups,
+    sideMass,
+    similarFleet,
+    similarOpponent,
+    testSetup,
+} from "./shipSetups";
 
 const stock = (name: string): Blueprint => Object.values(BLUEPRINTS).find((blueprint) => blueprint.name === name)!;
 const side = (blueprint: Blueprint, label = "from the editor"): Slot => ({ fleet: shipFleet(blueprint), source: { kind: "other", label } });
@@ -71,4 +80,42 @@ test("a fleet tested fights the stock fleet or armed stock ship nearest its mass
     // The Dinky Pair would be nearest its own mass, but is itself.
     expect(similarFleet(DINKY_PAIR, fleetMass(fleetHulls(DINKY_PAIR)))?.fleet.name).not.toBe(DINKY_PAIR.name);
     expect(similarFleet(LINE_OF_BATTLE, fleetMass(fleetHulls(DINKY_PAIR)) * 2)?.source).toEqual({ kind: "fleet", name: DINKY_PAIR.name });
+});
+
+test("a lopsided setup names the heaviest side against the lightest, once one is twice another or more", () => {
+    expect(
+        lopsidedNote([
+            { name: "Wasp", mass: 48_000 },
+            { name: "Corvette", mass: 298_000 },
+        ]),
+    ).toBe("Corvette is 6.2× the mass of Wasp");
+    expect(
+        lopsidedNote([
+            { name: "A", mass: 1000 },
+            { name: "B", mass: 30_400 },
+            { name: "C", mass: 5000 },
+        ]),
+    ).toBe("B is 30× the mass of A");
+});
+
+test("a setup of sides near enough alike says nothing of being lopsided, nor one of a side alone or of a side with no mass", () => {
+    expect(
+        lopsidedNote([
+            { name: "A", mass: 100 },
+            { name: "B", mass: 190 },
+        ]),
+    ).toBeNull();
+    expect(lopsidedNote([{ name: "A", mass: 100 }])).toBeNull();
+    expect(
+        lopsidedNote([
+            { name: "A", mass: 100 },
+            { name: "B", mass: null },
+        ]),
+    ).toBeNull();
+});
+
+test("a side is weighed as it sets out, with no mass for one that does not compile", () => {
+    const corvette = stock("Corvette");
+    expect(sideMass(shipFleet(corvette))).toBeGreaterThan(0);
+    expect(sideMass({ name: "Broken", designs: {}, ships: [{ design: "Missing", x: 0, y: 0 }] })).toBeNull();
 });

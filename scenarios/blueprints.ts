@@ -6,6 +6,7 @@ import railGunshipFile from "./blueprints/rail-gunship.json" with { type: "json"
 import lanceCorvetteFile from "./blueprints/lance-corvette.json" with { type: "json" };
 import lanceGunshipFile from "./blueprints/lance-gunship.json" with { type: "json" };
 import gunshipFile from "./blueprints/gunship.json" with { type: "json" };
+import ciwsGunshipFile from "./blueprints/ciws-gunship.json" with { type: "json" };
 import beamGunshipFile from "./blueprints/beam-gunship.json" with { type: "json" };
 import gunPlatformFile from "./blueprints/gun-platform.json" with { type: "json" };
 import fractalFile from "./blueprints/fractal.json" with { type: "json" };
@@ -64,6 +65,8 @@ export const RAIL_GUNSHIP: Blueprint = parseBlueprint(railGunshipFile);
 export const LANCE_CORVETTE: Blueprint = parseBlueprint(lanceCorvetteFile);
 export const LANCE_GUNSHIP: Blueprint = parseBlueprint(lanceGunshipFile);
 export const GUNSHIP: Blueprint = parseBlueprint(gunshipFile);
+/** The Gunship with fast-firing side turrets, for fighters. */
+export const CIWS_GUNSHIP: Blueprint = parseBlueprint(ciwsGunshipFile);
 export const BEAM_GUNSHIP: Blueprint = parseBlueprint(beamGunshipFile);
 export const GUN_PLATFORM: Blueprint = parseBlueprint(gunPlatformFile);
 export const FRACTAL: Blueprint = parseBlueprint(fractalFile);
@@ -105,6 +108,7 @@ export const BLUEPRINTS = {
     railGunship: RAIL_GUNSHIP,
     lanceCorvette: LANCE_CORVETTE,
     lanceGunship: LANCE_GUNSHIP,
+    ciwsGunship: CIWS_GUNSHIP,
     beamGunship: BEAM_GUNSHIP,
     gunPlatform: GUN_PLATFORM,
     fractal: FRACTAL,

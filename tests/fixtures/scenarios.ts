@@ -12,8 +12,8 @@ import {
     type Blueprint,
     type WellSpec,
 } from "../../sim/index.js";
-import { BEAM_CORVETTE, GUN_PLATFORM, RAIL_CORVETTE, SHAPED_TORPEDO, TORPEDO } from "../../scenarios/blueprints.js";
-import { BEAM_DUEL, LANCE_DUEL, RAIL_DUEL, duel, type DuelVariant } from "../../scenarios/duel.js";
+import { BEAM_CORVETTE, CIWS_GUNSHIP, GUN_PLATFORM, RAIL_CORVETTE, SHAPED_TORPEDO, TORPEDO } from "../../scenarios/blueprints.js";
+import { BEAM_DUEL, FAR_DUEL, FAR_EVADING_DUEL, LANCE_DUEL, RAIL_DUEL, duel, type DuelVariant } from "../../scenarios/duel.js";
 import { binary } from "../../scenarios/binary.js";
 import { kernels } from "../../scenarios/kernels.js";
 import { asteroidField } from "../../scenarios/asteroidField.js";
@@ -433,8 +433,8 @@ export function disarmScenario(seed = 20260905, attacker?: Blueprint, count?: nu
     };
 }
 
-export function swarmScenario(seed = 20260905, corvetteCount = 20): ScenarioRun {
-    const run = swarm(seed, corvetteCount);
+export function swarmScenario(seed = 20260905, corvetteCount = 20, target?: Blueprint): ScenarioRun {
+    const run = swarm(seed, corvetteCount, target);
     return {
         step: () => run.step(),
         checksum: () =>
@@ -682,6 +682,8 @@ export const SCENARIOS = {
     armourLanceCorvettes: { steps: 3_000, build: () => armourScenario(3) },
     lanceDuel: { steps: 3_000, build: () => duelScenario(LANCE_DUEL) },
     beamDuel: { steps: 3_000, build: () => duelScenario(BEAM_DUEL) },
+    farDuel: { steps: 3_000, build: () => duelScenario(FAR_DUEL) },
+    farEvadingDuel: { steps: 3_000, build: () => duelScenario(FAR_EVADING_DUEL) },
     binary: { steps: 3_000, build: () => binaryScenario() },
     kernels: { steps: 6_000, build: () => kernelsScenario() },
     asteroidField: { steps: 6_000, build: () => asteroidFieldScenario() },
@@ -690,6 +692,7 @@ export const SCENARIOS = {
     // Long enough for both outposts to anchor and build a Dinky each, and for the first to reach the other side.
     rivalMines: { steps: 30_000, build: () => rivalMinesScenario() },
     swarm: { steps: 3_000, build: () => swarmScenario() },
+    ciwsSwarm: { steps: 3_000, build: () => swarmScenario(undefined, 20, CIWS_GUNSHIP) },
     superSwarm: { steps: 3_000, build: () => swarmScenario(undefined, 300) },
     torpedoes: { steps: 3_000, build: () => torpedoesScenario() },
     torpedoesWarhead: { steps: 3_000, build: () => torpedoesScenario(20260905, undefined, TORPEDO) },

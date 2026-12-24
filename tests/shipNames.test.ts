@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compileBlueprint, DAMAGE_ENERGY_PER_KG, Ships, World } from "../sim/index.js";
+import { compileBlueprint, joints, Ships, World } from "../sim/index.js";
 import { DINKY } from "../scenarios/blueprints.js";
 import { teamName } from "../render/teams.js";
 import { hooked } from "../scenarios/hooked.js";
@@ -19,12 +19,15 @@ describe("a ship's name", () => {
         const { ships } = run;
         const before = new Map<number, number>();
         for (let i = 0; i < ships.highWater; i++) if (ships.isAlive(i)) before.set(i, ships.serialOf(i));
-        // Broken a second in, where a shot would: module 18 holds pieces of the second
-        // corvette on, which come away.
+        // The first corvette's bow cut away, a second in.
         for (let s = 0; s < 60; s++) run.step();
         const body = run.world.bodies.indexOf(ships.body(0));
-        ships.damage.absorb(body, 18, ships.currentStructure(0).modules[18]!.stats.hitPoints * DAMAGE_ENERGY_PER_KG);
-        for (let s = 0; s < 3000 && run.totalSevered === 0; s++) run.step();
+        const design = ships.currentStructure(0);
+        const bow = design.modules.reduce((best, m, k) => (m.x > design.modules[best]!.x ? k : best), 0);
+        joints(design).forEach((joint, k) => {
+            if (joint.a === bow || joint.b === bow) ships.damage.cutWeld(body, k, joint.width * 2);
+        });
+        for (let s = 0; s < 60 && run.totalSevered === 0; s++) run.step();
         expect(run.totalSevered).toBeGreaterThan(0);
         // Every ship there now, pieces included, carries a number its side was already using.
         const used = new Map<number, Set<number>>();
@@ -33,10 +36,13 @@ describe("a ship's name", () => {
             if (!used.has(team)) used.set(team, new Set());
             used.get(team)!.add(serial);
         }
+        let pieces = 0;
         for (let i = 0; i < ships.highWater; i++) {
             if (!ships.isAlive(i) || before.has(i)) continue;
+            pieces++;
             expect(used.get(ships.teamOf(i))?.has(ships.serialOf(i))).toBe(true);
         }
+        expect(pieces).toBeGreaterThan(0);
     });
 
     it("is the side's colour", () => {
