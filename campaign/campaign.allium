@@ -438,6 +438,19 @@ rule CompanionHides {
         ensures: companion.status = berthed
 }
 
+-- The player's core never leaves it behind by choice, whatever job it is on. Being shot or knocked loose is no choice.
+rule PlayerShipLetsGo {
+    when: PlayerShipWouldLetGo(ship, held)
+    for companion in Companion where campaign.player_ship = ship:
+        if on_same_piece(companion, companion.campaign.player_core):
+            ensures: ShipsPart(ship: ship, held: held)
+        else:
+            ensures: CompanionCalledIn(companion: companion)
+
+    @guidance
+        -- Holds for anything it lets go of: a wreck, a rock, a dock or a slipway. It asks again until it can.
+}
+
 rule CompanionGoesHome {
     when: CompanionHasNoWork(companion)
     requires: companion.status = working

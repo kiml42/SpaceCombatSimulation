@@ -1137,7 +1137,7 @@ inside any one file is not contiguous.
   parked on either, and weighing on a rock that moves. Its robots walk to the claw and cross onto the rock to
   mine it, and back across with what they carry; the module the claw grips is left to hold it by. It lets go
   once neither its robots nor its claw can take any more, or it is given an order, waiting for robots out on the rock, or at once for
-  an armed enemy in reach. A blow beyond what its claw holds, the seam's strength the shock
+  an armed enemy in reach, waiting then only for the companion. A blow beyond what its claw holds, the seam's strength the shock
   spent with distance as through a weld, knocks it off, the excess its own. **Robots a ship leaves on its rock
   are stranded there**, with what they carry, rather than lost: a ship of their side moored to that rock with
   a robot berth free takes them aboard, the ship that left them first, and they walk to its claw and home. Only
@@ -1577,7 +1577,10 @@ inside any one file is not contiguous.
   zero for a claw, `dockDanger` for a pad or a port) — a pad once the fighter holds what it leaves with
   (`launchFuel`, below) — and while one is, no claw grips, no fighter lands and no
   port mates for it. Docking is with a friend and stealing fuel is from a wreck or an enemy, so the two are
-  wary by separate numbers, and by default only a claw is. **A claw also lets go of a hulk bearing down on
+  wary by separate numbers, and by default only a claw is. **No ship parts from another, nor from
+  a rock, while its companion is off its core's piece of hull**: whatever would have it let go, danger or an order,
+  it calls the companion in first, job or no job, and lets go once it is across. So does a slipway or a friend's
+  dock, and a refit leaves the claw it is moored by until then. Only being shot, torn or knocked loose leaves it behind. **A claw also lets go of a hulk bearing down on
   it**, one that will hit within its `avoidHorizon`, for a ship that keeps out of the way at all: anything
   under control keeps clear of it, but a hulk cannot, and dragging a wreck it cannot dodge. Closing on a
   source, it keeps clear of hulks and of nothing else.
