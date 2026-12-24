@@ -464,6 +464,7 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "stripPriority",
         label: "strips the best parts first by",
+        name: "stripping best parts first",
         unit: "robots per step of priority",
         hint: "How far a part's priority counts when its robots choose what to strip from a wreck: at 2, they crowd onto a gun before starting on the plating. 0 spreads them out over whatever is nearest",
         step: 0.5,

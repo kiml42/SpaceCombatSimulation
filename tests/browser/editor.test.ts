@@ -2120,6 +2120,11 @@ describe("the editor in a browser", () => {
         }));
 
     it("hands the ship being edited to a custom battle as a fleet of one, against an opponent", async () => {
+        // An earlier test may have fought the Corvette as another ship's opponent, which it would be given back.
+        await page.evaluate(() => {
+            window.localStorage.removeItem("scs2d.battle.shipSetups");
+            window.localStorage.removeItem("scs2d.battle.custom");
+        });
         await openShip(page, "Corvette");
         await launchThrough(page, "#battleLink");
         await page.waitForFunction(() => document.getElementById("custom")?.hidden === false);

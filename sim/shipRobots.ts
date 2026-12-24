@@ -9,6 +9,7 @@ import {
     ROBOT_BUILD_ENERGY,
     ROBOT_BUILD_TIME,
     berthRate,
+    isCompanionCore,
     robotsKept,
     ROBOT_CHARGE,
     ROBOT_LOAD,
@@ -903,6 +904,8 @@ export function sendToBuild(
                 [joint.b, joint.a],
             ] as const) {
                 const m = rebuild.at[against]!;
+                // One of a kind: gone, it stays gone.
+                if (isCompanionCore(launch.modules[l]!.spec)) continue;
                 if (rebuild.at[l]! >= 0 || m < 0 || !Number.isFinite(dist[m]!) || !ships.ownsAt(owner, b, m)) continue;
                 if (shipRebuild.wreckage(ships, owner, b, m) || !affords(ships, b, m, launch, l, robot)) continue;
                 if (design.modules[m]!.shell !== undefined || originOf(design, m).design !== compiled) continue;
