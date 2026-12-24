@@ -218,6 +218,8 @@ export const DAMAGE_RESPONSES: Readonly<Record<ModuleSpec["kind"], readonly Dama
         { effect: DamageEffect.Generation, remaining: fadesOutAt(THRUST_CUTOUT) },
         { effect: DamageEffect.Storage, remaining: (integrity) => (integrity > 0 ? integrity : 0) },
         { effect: DamageEffect.Discharge, remaining: fadesOutAt(THRUST_CUTOUT) },
+        // The companion's berth, where it has one.
+        { effect: DamageEffect.Tending, remaining: fadesOutAt(THRUST_CUTOUT) },
     ],
     engine: [{ effect: DamageEffect.Thrust, remaining: fadesOutAt(THRUST_CUTOUT) }],
     turret: GUN_RESPONSES,
