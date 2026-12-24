@@ -12,9 +12,15 @@ interface Hit {
 /**
  * Two armed ships that cannot reach each other, side 0 and side 1, plus a
  * wreck of side 1's (ship 2) with no control. Each ship fires at the times
- * given, and the hits given land; the battle is watched until `until`.
+ * given, and the hits given land; side 1's ship loses control at `felled`. `activity` watches until `until`.
  */
-function battle(fires: readonly (readonly number[])[], hits: readonly Hit[], until = 200): Decision | null {
+function battle(
+    fires: readonly (readonly number[])[],
+    hits: readonly Hit[],
+    until = 200,
+    felled = Infinity,
+    activity = new Activity(2),
+): Decision | null {
     const dt = 1;
     const world = { tick: 0, dt };
     const now = (): number => world.tick * dt;
@@ -26,7 +32,7 @@ function battle(fires: readonly (readonly number[])[], hits: readonly Hit[], unt
         highWater: 3,
         isAlive: () => true,
         teamOf: (i: number) => (i === 2 ? 1 : i),
-        hasControl: (i: number) => i !== 2,
+        hasControl: (i: number) => i === 0 || (i === 1 && now() < felled),
         isRamming: () => false,
         hasNoEngines: () => true,
         canShoot: (i: number) => i !== 2,
@@ -40,7 +46,6 @@ function battle(fires: readonly (readonly number[])[], hits: readonly Hit[], unt
         distanceBetween: () => 5000,
         nearestEnemy: () => 5000,
     };
-    const activity = new Activity(2);
     let decision: Decision | null = null;
     while (now() < until && decision === null) {
         world.tick++;
@@ -99,6 +104,16 @@ describe("what counts as fighting", () => {
                 [{ at: 50, attacker: 0, victim: 1 }],
             ),
         ).toMatchObject({ winner: 0, reason: "quiet", time: 60 });
+    });
+
+    it("is the hit that ends a ship, but none after it", () => {
+        const struck = (at: number): boolean => {
+            const activity = new Activity(2);
+            battle([], [{ at, attacker: 0, victim: 1 }], 10, 5, activity);
+            return activity.hasStruck(0);
+        };
+        expect(struck(5)).toBe(true);
+        expect(struck(6)).toBe(false);
     });
 });
 
