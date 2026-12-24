@@ -34,6 +34,7 @@ function rating(stats: ModuleStats, effect: DamageEffect): number {
         case DamageEffect.Discharge:
         case DamageEffect.Tending: // Mending is no part of it either, today: what it gives back is counted when it has.
         case DamageEffect.Fuze: // A warhead fires once, so it has no rate to count.
+        case DamageEffect.Accuracy: // Shooting straight is no rate either: it shows in what the gun hits.
             return 0;
     }
 }

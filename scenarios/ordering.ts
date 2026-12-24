@@ -138,6 +138,9 @@ function battle(which: readonly number[], seed: number): OrderingBattle {
         // an order is what keeps its doctrine out of it.
         ships.pushOrder(target, NO_TARGET, 0, 0, 0, OrderCancelCondition.None);
 
+        // Nor can it be hurt: how soon it died would decide how much there was to compare.
+        ships.damage.protect(world.bodies.indexOf(ships.body(target)));
+
         for (const contender of contenders) ships.pushOrder(contender.ship, target, 300, 500, 120);
 
         return { contenders, target };

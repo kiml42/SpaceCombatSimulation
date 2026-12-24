@@ -1,6 +1,7 @@
 import { styled } from "@linaria/react";
 import { Fragment, type ReactNode } from "react";
 import { kindName } from "~/editor/doctrine";
+import { COMPANION_CORE_KEPT } from "~/editor/document";
 import {
     dockFighter,
     duplicatePlacement,
@@ -46,6 +47,7 @@ import {
     MAX_TURNING,
     TRAVERSE_GEAR_FRACTION,
     readsRobotsPerBerth,
+    isCompanionCore,
     readsCraft,
     readsCraftAngle,
     readsDocked,
@@ -219,6 +221,16 @@ function weaponRows(gun: ModuleReadout["gun"], rounds: number | null): ReadoutRo
                   ...rateRows(gun, "rpm"),
                   ...(gun.muzzleSpeed > 0
                       ? [{ name: "Muzzle speed", under: "barrelCalibres", value: `${numbers(gun.muzzleSpeed, 0)} m/s` }]
+                      : []),
+                  ...(gun.scatter > 0
+                      ? [
+                            {
+                                name: "Scatter",
+                                under: "barrelCalibres",
+                                value: `±${numbers(gun.scatter * 1000, 1)} m at 1 km`,
+                                title: "About two rounds in three land this close to where it points. A longer barrel shoots straighter. Damage, and the ship's own engines burning, widen it",
+                            },
+                        ]
                       : []),
                   ...(gun.roundMass > 0 ? [{ name: "Shell", under: "bore", value: `${numbers(gun.roundMass, 1)} kg` }] : []),
                   ...(gun.roundMass > 0 && rounds !== null
@@ -442,6 +454,30 @@ export function ModulePanel({
         editing.endGesture();
         editing.refresh();
     };
+
+    /** What it comes to, less what its settings have shown, and its doctrine: called once those are laid out. */
+    const figures = () => (
+        <>
+            <Stats id="moduleStats">
+                <FigureRows rows={general().filter((row) => row.more !== true)} />
+                <More id="moduleMore" open={folds.figures} onToggle={(event) => onFolds({ ...folds, figures: event.currentTarget.open })}>
+                    <summary>More figures</summary>
+                    <FigureRows rows={general().filter((row) => row.more === true)} />
+                </More>
+            </Stats>
+            <DoctrineDetails editing={editing} spec={spec} envelope={envelope} open={doctrineOpen} onOpen={onDoctrineOpen} />
+        </>
+    );
+
+    if (isCompanionCore(spec)) {
+        return (
+            <section id="properties">
+                <h2>Selected module</h2>
+                <Linked id="oneOfAKind">{COMPANION_CORE_KEPT}</Linked>
+                {figures()}
+            </section>
+        );
+    }
 
     return (
         <section id="properties">
@@ -1029,14 +1065,7 @@ export function ModulePanel({
                     />
                 </Field>
             </More>
-            <Stats id="moduleStats">
-                <FigureRows rows={general().filter((row) => row.more !== true)} />
-                <More id="moduleMore" open={folds.figures} onToggle={(event) => onFolds({ ...folds, figures: event.currentTarget.open })}>
-                    <summary>More figures</summary>
-                    <FigureRows rows={general().filter((row) => row.more === true)} />
-                </More>
-            </Stats>
-            <DoctrineDetails editing={editing} spec={spec} envelope={envelope} open={doctrineOpen} onOpen={onDoctrineOpen} />
+            {figures()}
             <Buttons>
                 <Button
                     id="propDuplicate"

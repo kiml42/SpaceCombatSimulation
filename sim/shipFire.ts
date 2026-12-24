@@ -26,6 +26,8 @@ import { BEAM_PLASMA, MAX_BEAM_LENGTH } from "./beams.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
 import * as shipAim from "./shipAim.js";
+import { gunScatter, strayAngle } from "./scatter.js";
+import { cos, sin } from "./math.js";
 import { type Ships, NO_TARGET, type FireReport } from "./ships.js";
 
 /**
@@ -145,6 +147,8 @@ export function fire(
 
             ships.turrets.firingSolution(bodies, ti, ships.solution, lateralOffset);
 
+            const scatter = gun.scatter > 0 ? gunScatter(ships, bodyIdx, design.turrets[t]!) : 0;
+
             // A burst already committed is seen through: the emitter is lit and
             // there is nothing to hold. Discipline is about pulling the trigger.
             if (
@@ -159,6 +163,7 @@ export function fire(
                         target === NO_TARGET ? design.turrets[t]!.reach : ships.turrets.fireReach[ti]!,
                         target,
                         shipAim.mountLayers(ships, i, design.turrets[t]!),
+                        scatter,
                     )) ||
                 (target !== NO_TARGET && shipAim.rockInTheWay(ships, bodies, bodyIdx, target))
             ) {
@@ -181,13 +186,18 @@ export function fire(
                     if (volley && gun.barrelCount > 1) {
                         ships.turrets.firingSolution(bodies, ti, ships.solution, (r - (gun.barrelCount - 1) * 0.5) * gun.barrelSpacing);
                     }
+                    const stray = strayAngle(world.rng, scatter);
+                    const c = cos(stray);
+                    const s = sin(stray);
+                    const dirX = ships.solution.dirX * c - ships.solution.dirY * s;
+                    const dirY = ships.solution.dirX * s + ships.solution.dirY * c;
                     const round = projectiles.fireFrom(
                         bodies,
                         bodyIdx,
                         ships.solution.x,
                         ships.solution.y,
-                        ships.solution.dirX * gun.muzzleSpeed + ships.solution.vx,
-                        ships.solution.dirY * gun.muzzleSpeed + ships.solution.vy,
+                        dirX * gun.muzzleSpeed + ships.solution.vx,
+                        dirY * gun.muzzleSpeed + ships.solution.vy,
                         gun.calibre,
                         ROUND_FLIGHT_TIME,
                         gun.roundMass,
@@ -205,19 +215,7 @@ export function fire(
                     );
                     projectiles.launch[round] = gun.muzzleEnergy / gun.roundMass;
                     projectiles.rail[round] = volley ? 1 : 0;
-                    log?.push(
-                        ships.solution.x,
-                        ships.solution.y,
-                        gun.muzzleEnergy,
-                        IMPACT_MUZZLE,
-                        bodies,
-                        bodyIdx,
-                        0,
-                        0,
-                        0,
-                        ships.solution.dirX,
-                        ships.solution.dirY,
-                    );
+                    log?.push(ships.solution.x, ships.solution.y, gun.muzzleEnergy, IMPACT_MUZZLE, bodies, bodyIdx, 0, 0, 0, dirX, dirY);
 
                     // An impulse rather than a force: the round leaves within the step, so
                     // there is no interval to spread it over. A beam mount firing off the
@@ -227,14 +225,15 @@ export function fire(
                     // Only the muzzle velocity recoils. The round also leaves carrying the
                     // tangential velocity of the mount it sat on, but that is momentum it
                     // already had while attached rather than anything the gun gave it, so
-                    // the charge does not push back for it.
+                    // the charge does not push back for it. The barrel's swing is
+                    // motion the hull's momentum leaves out, so that does push back.
                     //
                     // The round was part of the hull's mass until it was loaded, so the
                     // hull's velocity it leaves with is momentum the hull no longer has.
                     // The propellant's gas pushes back too, and it leaves faster.
                     const impulse = (gun.roundMass + GAS_RECOIL * gun.propellant) * gun.muzzleSpeed;
-                    const jx = -ships.solution.dirX * impulse;
-                    const jy = -ships.solution.dirY * impulse;
+                    const jx = -dirX * impulse - ships.solution.swingVx * gun.roundMass;
+                    const jy = -dirY * impulse - ships.solution.swingVy * gun.roundMass;
                     impulseX += jx;
                     impulseY += jy;
                     angularImpulse += (ships.solution.x - bodies.x[bodyIdx]!) * jy - (ships.solution.y - bodies.y[bodyIdx]!) * jx;

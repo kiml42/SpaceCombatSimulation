@@ -8,6 +8,7 @@ import { bayDoor, bayWall, type ModuleSpec } from "./modules.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipFlight from "./shipFlight.js";
 import { NO_TARGET, type Ships } from "./ships.js";
+import { NONE } from "./none.js";
 
 /**
  * A pad's field: magnets that take hold of a fighter over the pad it is
@@ -308,7 +309,7 @@ function bayFrame(ships: Ships, bodies: Bodies, c: number, cb: number, m: number
 
 /** How bay `m` of `host` is laid out: round the fighter it names, else round `fighter`. */
 function layoutOf(host: ShipDesign, m: number, spec: ModuleSpec, fighter: ShipDesign): BayLayout | null {
-    for (const order of host.bays ?? []) if (order.bay === m) return order.layout;
+    for (const order of host.bays ?? NONE) if (order.bay === m) return order.layout;
     return bayLayout(footprintOf(fighter), spec);
 }
 

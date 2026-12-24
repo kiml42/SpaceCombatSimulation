@@ -142,6 +142,8 @@ export enum DamageEffect {
     Tending = 7,
     /** Whether a warhead's fuze can still set it off. */
     Fuze = 8,
+    /** How straight a gun shoots: what is gone widens its scatter (`scatter.ts`). */
+    Accuracy = 9,
 }
 
 /**
@@ -150,7 +152,7 @@ export enum DamageEffect {
  * A module declares the list of these it is subject to, and each says how much
  * of that capability survives at a given integrity. Keeping them as a list
  * rather than as branches in the damage code is what lets a module grow more
- * failure modes — a jammed traverse, a broken barrel, widening dispersion —
+ * failure modes — a jammed traverse, a broken barrel —
  * without the code that applies damage learning about any of them.
  */
 export interface DamageResponse {
@@ -184,6 +186,12 @@ const FIRE_RATE_CUTOUT = 0.15;
  */
 const CONTROL_CUTOUT = 0.4;
 
+/** A gun that throws rounds: it loads slower, and shoots less straight from the first dent. */
+const GUN_RESPONSES: readonly DamageResponse[] = [
+    { effect: DamageEffect.FireRate, remaining: fadesOutAt(FIRE_RATE_CUTOUT) },
+    { effect: DamageEffect.Accuracy, remaining: fadesOutAt(0) },
+];
+
 /** Integrity at or below which a warhead's fuze is dead: a dud, though it can still cook off. */
 export const DUD_INTEGRITY = 0.5;
 
@@ -210,13 +218,15 @@ export const DAMAGE_RESPONSES: Readonly<Record<ModuleSpec["kind"], readonly Dama
         { effect: DamageEffect.Generation, remaining: fadesOutAt(THRUST_CUTOUT) },
         { effect: DamageEffect.Storage, remaining: (integrity) => (integrity > 0 ? integrity : 0) },
         { effect: DamageEffect.Discharge, remaining: fadesOutAt(THRUST_CUTOUT) },
+        // The companion's berth, where it has one.
+        { effect: DamageEffect.Tending, remaining: fadesOutAt(THRUST_CUTOUT) },
     ],
     engine: [{ effect: DamageEffect.Thrust, remaining: fadesOutAt(THRUST_CUTOUT) }],
-    turret: [{ effect: DamageEffect.FireRate, remaining: fadesOutAt(FIRE_RATE_CUTOUT) }],
+    turret: GUN_RESPONSES,
     beamTurret: [{ effect: DamageEffect.FireRate, remaining: fadesOutAt(FIRE_RATE_CUTOUT) }],
     // A hull mount is a gun by another route, so it stops shooting the same way.
-    hullGun: [{ effect: DamageEffect.FireRate, remaining: fadesOutAt(FIRE_RATE_CUTOUT) }],
-    railGun: [{ effect: DamageEffect.FireRate, remaining: fadesOutAt(FIRE_RATE_CUTOUT) }],
+    hullGun: GUN_RESPONSES,
+    railGun: GUN_RESPONSES,
     hullBeam: [{ effect: DamageEffect.FireRate, remaining: fadesOutAt(FIRE_RATE_CUTOUT) }],
     plasmaLance: [{ effect: DamageEffect.FireRate, remaining: fadesOutAt(FIRE_RATE_CUTOUT) }],
     // Jaws and a pump are plumbing and machinery, and give out as an engine's do.

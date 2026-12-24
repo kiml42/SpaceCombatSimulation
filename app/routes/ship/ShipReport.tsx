@@ -223,6 +223,9 @@ export function ShipProblems({
     const ignored = flagged.length - live;
     return (
         <div id="problems">
+            <Warn id="refusal" role="status">
+                {doc.refusal !== null && <p>{doc.refusal}</p>}
+            </Warn>
             {problems.length > 0 ? (
                 <Warn>
                     <p>{`${problems.length} problem${problems.length > 1 ? "s" : ""}`}</p>

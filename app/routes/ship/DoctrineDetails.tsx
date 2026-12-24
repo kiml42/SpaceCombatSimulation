@@ -36,6 +36,7 @@ import {
     resolveTargeting,
     type ModuleSpec,
     type Placement,
+    berthsRobots,
 } from "~/sim/index";
 import { Button } from "~/ui/buttons/Button";
 import { FieldLabel } from "~/ui/fields/FieldLabel";
@@ -117,6 +118,11 @@ const Absolute = styled.span`
 
 const DoctrineField = styled(Field)`
     flex-wrap: wrap;
+
+    /* A choice is read whole: too wide beside its label, it goes under it. */
+    > select {
+        flex: 1 0 auto;
+    }
 `;
 
 /** Which sections are open, by `scope` and title, so the next module picked opens as this one was left. */
@@ -385,8 +391,14 @@ export function DoctrineDetails({
             fighter: design.fighter,
             ports: count("port"),
             claws: count("claw"),
-            robots: count("robotBay"),
-            gives: count("robotBay") + count("slipway") + count("pad") + count("fighterBay") + count("port") > 0,
+            robots: design.modules.filter((module) => berthsRobots(module.spec)).length,
+            gives:
+                design.modules.filter((module) => berthsRobots(module.spec)).length +
+                    count("slipway") +
+                    count("pad") +
+                    count("fighterBay") +
+                    count("port") >
+                0,
         };
     };
     /** An empty box takes the statement back out, rather than writing a zero. */

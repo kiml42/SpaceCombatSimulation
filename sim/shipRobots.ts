@@ -9,6 +9,7 @@ import {
     ROBOT_BUILD_ENERGY,
     ROBOT_BUILD_TIME,
     berthRate,
+    isCompanionCore,
     robotsKept,
     ROBOT_CHARGE,
     ROBOT_LOAD,
@@ -26,6 +27,7 @@ import * as shipRebuild from "./shipRebuild.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
 import * as shipForage from "./shipForage.js";
+import { NONE } from "./none.js";
 
 /**
  * Each hull's robots at their work: out from their bays to mend, rebuild or
@@ -823,14 +825,14 @@ export function rockStepped(ships: Ships, cb: number): boolean {
 
 /** Whether any robot of ship `f`'s, on body `b`, is out on its rock or on its way there. */
 export function anyAway(ships: Ships, b: number, f: number): boolean {
-    for (const robot of ships.robots.on(b) ?? [])
+    for (const robot of ships.robots.on(b) ?? NONE)
         if (ships.pilotAt(b, robot.bay) === f && (robot.away >= 0 || robot.bound >= 0)) return true;
     return false;
 }
 
 /** Call ship `f`'s robots on body `b` in off its rock, body `cb`: those out there walk back, those on their way turn round. */
 export function recallAway(ships: Ships, b: number, design: ShipDesign, f: number, cb: number): void {
-    for (const robot of ships.robots.on(b) ?? []) {
+    for (const robot of ships.robots.on(b) ?? NONE) {
         if (ships.pilotAt(b, robot.bay) !== f) continue;
         if (robot.bound >= 0) {
             robot.bound = -1;
@@ -902,6 +904,8 @@ export function sendToBuild(
                 [joint.b, joint.a],
             ] as const) {
                 const m = rebuild.at[against]!;
+                // One of a kind: gone, it stays gone.
+                if (isCompanionCore(launch.modules[l]!.spec)) continue;
                 if (rebuild.at[l]! >= 0 || m < 0 || !Number.isFinite(dist[m]!) || !ships.ownsAt(owner, b, m)) continue;
                 if (shipRebuild.wreckage(ships, owner, b, m) || !affords(ships, b, m, launch, l, robot)) continue;
                 if (design.modules[m]!.shell !== undefined || originOf(design, m).design !== compiled) continue;
@@ -1040,8 +1044,9 @@ const seamOver = (u: number, v: number): boolean => over(u) || over(v);
  * Give a robot wreckage to take apart, once there is nothing to mend or
  * build and its bay's holds have room for what it brings home: a module
  * whose going leaves the rest held on, so a wreck comes off from its far
- * end inwards and never drifts free. Fewest robots already at it first, the
- * nearest of those. Says whether it found any.
+ * end inwards and never drifts free. Fewest robots already at it first, less
+ * what its priority counts for on a wreck (`stripPriority`), the nearest of
+ * those. Says whether it found any.
  */
 export function sendToStrip(
     ships: Ships,
@@ -1055,6 +1060,8 @@ export function sendToStrip(
     const metalRoom = ships.metal.pieceRoom(b, robot.bay) > ROBOT_SPENT || ships.refitting[owner] === 1 || ships.waitsOnWreck[owner] === 1;
     const fuelRoom = ships.fuel.pieceRoom(b, robot.bay) > ROBOT_SPENT;
     if (!(metalRoom || fuelRoom) || !(robot.cargo + robot.cargoFuel < ROBOT_LOAD - ROBOT_SPENT)) return false;
+    const prizes = max(0, ships.doctrines[owner]!.approach.stripPriority);
+    const own = prizes > 0 ? shipRebuild.ownPiece(ships, owner, b) : -1;
     let best = -1;
     let bestCrowd = Infinity;
     let bestDist = Infinity;
@@ -1075,6 +1082,9 @@ export function sendToStrip(
         }
         let crowd = 0;
         for (let k = 0; k < robots.length; k++) if (robots[k] !== robot && robots[k]!.target === m) crowd++;
+        // Not on its own hull, where a refit would take its guns and engines down first.
+        if (prizes > 0 && (ships.pilotAt(b, m) !== owner || (design.pieces?.[m] ?? 0) !== own))
+            crowd -= prizes * partPriority(design.modules[m]!.spec);
         if (crowd < bestCrowd || (crowd === bestCrowd && dist[m]! < bestDist)) {
             best = m;
             bestCrowd = crowd;

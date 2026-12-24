@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { compileBlueprint, DAMAGE_ENERGY_PER_KG, math } from "../sim/index.js";
-import { ASPECT_STEPS, aspectAlong, reachAgainst } from "../sim/blueprint.js";
+import { compileBlueprint, DAMAGE_ENERGY_PER_KG, DEFAULT_DOCTRINE, math, Ships } from "../sim/index.js";
+import { ASPECT_STEPS, aspectAlong, chanceWanted, EVASION_ACCEL, reachAgainst } from "../sim/blueprint.js";
+import { fireCone, type AimPoint } from "../sim/shipAim.js";
+import { WHOLE_SHIP } from "../sim/ships.js";
 import { makeBattle } from "../scenarios/battle.js";
-import { CORVETTE, RAIL_GUNSHIP } from "../scenarios/blueprints.js";
+import { CIWS_GUNSHIP, CORVETTE, RAIL_GUNSHIP } from "../scenarios/blueprints.js";
 
 /**
  * A Rail Gunship firing at a corvette lying dead in space well off its bow, at `share` of
@@ -70,6 +72,60 @@ describe("a gun's trigger at long range", () => {
 
     it("still fires anywhere on the target close in", () => {
         expect(misses(0.2).length).toBeGreaterThan(0);
+    });
+});
+
+describe("a gun content with less than a sure hit", () => {
+    const ciws = compileBlueprint(CIWS_GUNSHIP).turrets.find((t) => t.gun.barrelCount === 12)!.gun;
+    const slow = compileBlueprint(CORVETTE).turrets[0]!.gun;
+
+    it("wants a hit a second, and one firing slower than that wants every round to hit", () => {
+        expect(chanceWanted(slow)).toBe(1);
+        expect(chanceWanted(ciws)).toBeCloseTo(0.097, 3);
+    });
+
+    it("reaches as far as the target can dodge all but that share of its rounds", () => {
+        const radius = 10;
+        const flight = reachAgainst(ciws, radius) / ciws.muzzleSpeed;
+        expect(radius / (0.5 * EVASION_ACCEL * flight * flight)).toBeCloseTo(chanceWanted(ciws), 9);
+    });
+
+    /** How far either side of a target 10 m in radius it may fire, metres, after a flight in which that could dodge `dodge`. */
+    function either(dodge: number, chance: number, evading: boolean): number {
+        const range = 2000;
+        const middle = { rx: 0, ry: 0, middleX: 0, middleY: 0 };
+        const point: AimPoint = { x: range, y: 0, sweepVx: 0, sweepVy: 0, ...middle, near: -10, far: 10, size: 10 };
+        const flight = Math.sqrt((2 * dodge) / EVASION_ACCEL);
+        const cone = fireCone(
+            new Ships(),
+            DEFAULT_DOCTRINE.targeting,
+            0,
+            WHOLE_SHIP,
+            point,
+            range,
+            0,
+            flight,
+            0,
+            0,
+            false,
+            chance,
+            evading,
+        );
+        return range * Math.tan(cone);
+    }
+
+    it("fires past the edge of a target that is evading, and only on the hull of one that is not", () => {
+        expect(either(40, 0.1, true)).toBeCloseTo(42, 6);
+        expect(either(40, 0.1, false)).toBeCloseTo(10, 6);
+        // Further than that chance reaches, it does not.
+        expect(either(101, 0.1, true)).toBe(0);
+    });
+
+    it("narrows to the middle as before where only a sure hit will do, evading or not", () => {
+        for (const evading of [true, false]) {
+            expect(either(4, 1, evading)).toBeCloseTo(6, 6);
+            expect(either(40, 1, evading)).toBe(0);
+        }
     });
 });
 

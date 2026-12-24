@@ -1,4 +1,5 @@
 import type { Bodies } from "./bodies.js";
+import { NONE } from "./none.js";
 import { footprintOf } from "./blueprint.js";
 import { length } from "./math.js";
 import { holdBand } from "./doctrine.js";
@@ -444,7 +445,7 @@ export function nextOrder(ships: Ships, i: number): void {
 
 /** This ship's orders, the current one first. */
 export function ordersOf(ships: Ships, i: number): readonly Readonly<Order>[] {
-    return ships.orders[i] ?? [];
+    return ships.orders[i] ?? NONE;
 }
 
 /**

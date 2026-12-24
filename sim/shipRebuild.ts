@@ -3,7 +3,7 @@ import { modulesOverlap, originOf, rebuiltDesign, sameOrigin, subDesign, type Sh
 import { DamageEffect, REPAIR_ENERGY_PER_JOULE, REPAIR_WASTE } from "./damage.js";
 import { faceToward, fittingOf, inFrame, SHELL_STEPS, shellOf } from "./rebuild.js";
 import { Claim, Resource } from "./supply.js";
-import { type ModuleSpec, type ModuleStats, ROBOT_REPAIR_RATE, partPriority } from "./modules.js";
+import { berthsRobots, type ModuleSpec, type ModuleStats, ROBOT_REPAIR_RATE, partPriority } from "./modules.js";
 import { abs, angleDelta, min } from "./math.js";
 import { neighbourOf, RobotMode, staysWhole } from "./robots.js";
 import type { World } from "./world.js";
@@ -13,6 +13,7 @@ import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
 import * as shipDocking from "./shipDocking.js";
 import { ROBOT_SPENT, workforce } from "./shipRobots.js";
+import { NONE } from "./none.js";
 
 /**
  * Rebuilding a hull to its launch design and taking wreckage apart, which is
@@ -50,8 +51,8 @@ function sameWalls(a: ModuleSpec, b: ModuleSpec): boolean {
     const near = (u: number, v: number): boolean => abs(u - v) <= 1e-6 * (1 + abs(u));
     if (!near(a.x, b.x) || !near(a.y, b.y) || !near(a.length, b.length) || !near(a.width, b.width)) return false;
     if (!(abs(angleDelta(a.angle ?? 0, b.angle ?? 0)) <= 1e-6)) return false;
-    const va = a.vertices ?? [];
-    const vb = b.vertices ?? [];
+    const va = a.vertices ?? NONE;
+    const vb = b.vertices ?? NONE;
     return va.length === vb.length && va.every((v, k) => near(v, vb[k]!));
 }
 
@@ -194,7 +195,7 @@ export function grow(ships: Ships, world: World, i: number, l: number, from: num
     bodies.vx[b] = bodies.vx[b]! + (beforeX - ships.momentumX) / movable(bodies.mass[b]!);
     bodies.vy[b] = bodies.vy[b]! + (beforeY - ships.momentumY) / movable(bodies.mass[b]!);
     // Robots about to start it are building it now, standing on it.
-    for (const robot of ships.robots.on(b) ?? []) {
+    for (const robot of ships.robots.on(b) ?? NONE) {
         if (robot.build === l && ships.pilotAt(b, robot.bay) === i) {
             robot.build = -1;
             robot.target = at;
@@ -255,7 +256,7 @@ export function regrow(
 export function buildingFor(ships: Ships, owner: number, b: number, m: number): boolean {
     const f = ships.pilotAt(b, m);
     if (f < 0 || f === owner || ships.unfinished[f] !== 1) return false;
-    for (const seam of ships.hullDesign[b]?.seams ?? []) {
+    for (const seam of ships.hullDesign[b]?.seams ?? NONE) {
         if (seam.dock === "slipway" && ships.pilotAt(b, seam.a) === owner && ships.pilotAt(b, seam.b) === f) return true;
     }
     return false;
@@ -305,7 +306,7 @@ export function ownPiece(ships: Ships, i: number, b: number): number {
 export function canStrip(ships: Ships, b: number, s: number, from: number, dt: number): boolean {
     const step = ROBOT_REPAIR_RATE * REPAIR_ENERGY_PER_JOULE * dt;
     let any = false;
-    for (const robot of ships.robots.on(b) ?? []) {
+    for (const robot of ships.robots.on(b) ?? NONE) {
         if (ships.pilotAt(b, robot.bay) !== s) continue;
         if (robot.charge >= step) return true;
         any = true;
@@ -336,7 +337,7 @@ export function anyPlainWreckage(ships: Ships, owner: number, b: number, design:
 /**
  * Whether ship `owner`'s refit is ready to take down core, bay or generator
  * `m`: nothing else of its own left to come down first, and for a core or a
- * bay, another of its kind built, fitted out and working, a bay with robots
+ * bay, another of its kind (or for a bay, the companion's core) built, fitted out and working, a bay with robots
  * of its own, so it is flown and worked on to the end.
  */
 export function due(ships: Ships, owner: number, b: number, design: ShipDesign, m: number): boolean {
@@ -345,9 +346,11 @@ export function due(ships: Ships, owner: number, b: number, design: ShipDesign, 
     if (kind === "generator") return true;
     const effect = kind === "core" ? DamageEffect.Control : DamageEffect.Tending;
     for (let k = 0; k < design.modules.length; k++) {
-        if (k === m || design.modules[k]!.spec.kind !== kind || design.modules[k]!.shell !== undefined) continue;
+        const spec = design.modules[k]!.spec;
+        // The companion's core works a hull as a robot bay does.
+        if (k === m || !(kind === "robotBay" ? berthsRobots(spec) : spec.kind === kind) || design.modules[k]!.shell !== undefined) continue;
         if (ships.pilotAt(b, k) !== owner || ships.damage.unbuiltAt(b, k) > 0 || !(ships.left(owner, b, k, effect) > 0)) continue;
-        if (kind === "robotBay" && !(ships.robots.on(b) ?? []).some((robot) => robot.bay === k)) continue;
+        if (kind === "robotBay" && !(ships.robots.on(b) ?? NONE).some((robot) => robot.bay === k)) continue;
         return true;
     }
     return false;
@@ -355,7 +358,7 @@ export function due(ships: Ships, owner: number, b: number, design: ShipDesign, 
 
 /** Whether ship `s` has robots of its own on body `b`. */
 export function hasRobots(ships: Ships, b: number, s: number): boolean {
-    for (const robot of ships.robots.on(b) ?? []) if (ships.pilotAt(b, robot.bay) === s) return true;
+    for (const robot of ships.robots.on(b) ?? NONE) if (ships.pilotAt(b, robot.bay) === s) return true;
     return false;
 }
 
@@ -558,7 +561,7 @@ export function stepDown(ships: Ships, world: World, b: number, m: number): void
     regrow(ships, world, p, b, design, next, m, p);
     // A smaller shell takes what damage it had as harder hit, but nothing was
     // destroyed under a robot working it: it takes its footing again.
-    for (const robot of ships.robots.on(b) ?? []) if (robot.stoodOn === m) robot.stoodOn = -1;
+    for (const robot of ships.robots.on(b) ?? NONE) if (robot.stoodOn === m) robot.stoodOn = -1;
     // What was taken off is already out of it, as fittings not in.
     ships.damage.fit(b, m, kg);
     shipBreakup.settleMass(ships, bodies, b);
@@ -593,7 +596,7 @@ export function takeApart(ships: Ships, world: World, b: number, m: number): voi
     // Every robot where it was and about what it was about, renumbered; one on
     // what is coming away steps onto what it was reached across.
     const step = neighbourOf(design, m);
-    for (const robot of ships.robots.on(b) ?? []) {
+    for (const robot of ships.robots.on(b) ?? NONE) {
         // Out on a rock, only its bay is this hull's.
         if (robot.away >= 0) {
             robot.bay = after(robot.bay);

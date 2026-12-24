@@ -541,9 +541,12 @@ describe("the editor in a browser", () => {
             expect(await page.isChecked("#propShape")).toBe(true);
         }));
 
-    it("says what a refit from the ship as it was opened would build, once it differs", () =>
+    it("says what a refit from the ship as it was opened would build, once it differs, but not for a new ship", () =>
         withoutView(page, async () => {
             await newShip(page);
+            await addModule(page, "core");
+            expect(await page.isVisible("#refitSection")).toBe(false);
+            await openShip(page, "Corvette");
             expect(await page.isVisible("#refitSection")).toBe(false);
             await addModule(page, "tank");
             expect(await page.isVisible("#refitSection")).toBe(true);
@@ -552,7 +555,7 @@ describe("the editor in a browser", () => {
 
     it("hides and shows the refit from the panel over the view, which has nothing to toggle until there is one", async () => {
         const picture = (): Promise<Pixels> => shownPicture(page);
-        await newShip(page);
+        await openShip(page, "Corvette");
         expect(await page.isDisabled("#showRefit")).toBe(true);
         await addModule(page, "tank");
         expect(await page.isDisabled("#showRefit")).toBe(false);
@@ -2117,6 +2120,11 @@ describe("the editor in a browser", () => {
         }));
 
     it("hands the ship being edited to a custom battle as a fleet of one, against an opponent", async () => {
+        // An earlier test may have fought the Corvette as another ship's opponent, which it would be given back.
+        await page.evaluate(() => {
+            window.localStorage.removeItem("scs2d.battle.shipSetups");
+            window.localStorage.removeItem("scs2d.battle.custom");
+        });
         await openShip(page, "Corvette");
         await launchThrough(page, "#battleLink");
         await page.waitForFunction(() => document.getElementById("custom")?.hidden === false);
