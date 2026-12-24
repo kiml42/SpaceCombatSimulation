@@ -40,13 +40,14 @@ import {
 import { StripLosses, type Strips } from "../render/fleetStrip.js";
 import type { Inset } from "../render/inset.js";
 import {
-    frame,
+    frameClear,
     jumpAnchors,
     moveAcrossJump,
     moveWithVisibleShips,
     selectionBounds,
     type Bounds,
     type Camera,
+    type Covered,
     type JumpAnchor,
 } from "../render/camera.js";
 import { boxed, clicked, sameDesign, shiftTile, shipViewAt, sideOf, stillThere, viewOf, wholeSide } from "../render/picking.js";
@@ -202,6 +203,8 @@ export interface BattleView {
     pick(ships: readonly number[]): void;
     /** Keep these ships framed too, by the simulation's index, while the view frames what is picked. */
     include(ships: readonly number[]): void;
+    /** Frame ships clear of what the page has laid over the view, CSS pixels in from each edge. */
+    setCovered(by: Covered): void;
     /** Where a point of the world is on the canvas as drawn, CSS pixels from its top left, and how many of those a metre is. */
     placeOf(x: number, y: number): { left: number; top: number; scale: number };
     /**
@@ -354,6 +357,8 @@ export function battleView(
     let autoFrame = true;
     /** Whether auto-framing takes in the picked ships, as Fit asks, rather than everything; so does picking, while fitted. */
     let framePicked = false;
+    /** What the page has laid over the view, CSS pixels. */
+    let covered: Covered = { left: 0, top: 0, right: 0, bottom: 0 };
     /** Ships framed with the picked ones. */
     let included: readonly number[] = [];
     let framed = false;
@@ -829,22 +834,29 @@ export function battleView(
         const laidOut = fleetStrips(view, canvas.width, canvas.height, ratio, losses);
         const tiles = strips ? laidOut : null;
         // Framed between the strips, which cover the view's edges.
-        const framedWidth = canvas.width - 2 * stripsWidth(tiles);
+        const edge = stripsWidth(tiles);
+        const clear: Covered = {
+            left: Math.max(edge, covered.left * ratio),
+            top: covered.top * ratio,
+            right: Math.max(edge, covered.right * ratio),
+            bottom: covered.bottom * ratio,
+        };
         moveWithVisibleShips(camera, view, simDt, canvas.width, canvas.height, picked);
         if (anchors !== null) moveAcrossJump(camera, anchors, view);
         if (autoFrame) {
             // A camera still fitted fits to what is picked; one moved by hand is left where it is.
             if (picked.length > 0) framePicked = true;
             if (!framed) {
-                frame(camera, view, framedWidth, canvas.height, 1);
+                frameClear(camera, view, canvas.width, canvas.height, clear, 1);
                 framed = true;
             }
             // Framed exactly across a jump, rather than eased there in real time.
-            frame(
+            frameClear(
                 camera,
                 (framePicked ? pickedBounds(view, [...picked, ...included]) : null) ?? view,
-                framedWidth,
+                canvas.width,
                 canvas.height,
+                clear,
                 jumped ? 1 : undefined,
             );
         }
@@ -1049,6 +1061,9 @@ export function battleView(
         },
         include(ships) {
             included = [...ships];
+        },
+        setCovered(by) {
+            covered = by;
         },
         placeOf(x, y) {
             const ratio = window.devicePixelRatio || 1;

@@ -117,11 +117,34 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
     const { refit, redesign } = useRefit(view, () => shown.current, step?.unlocked ?? null);
 
     const awake = step?.sight !== 0;
+    // Nothing to order while all there is to see is the ship itself.
+    const ordering = view !== null && step !== undefined && step.sight === undefined && at.ended === null;
     useEffect(() => {
         if (awake) view?.pick([PLAYER]);
     }, [view, awake]);
     const shows = JSON.stringify(at.shows);
     useEffect(() => view?.include(JSON.parse(shows) as number[]), [view, shows]);
+
+    // Clear of the companion's words, beside or below them, whichever leaves more, and of the orders.
+    useEffect(() => {
+        if (view === null || !awake) return;
+        const measure = (): void => {
+            const canvas = document.getElementById("view")!.getBoundingClientRect();
+            const words = document.getElementById("companion")!.getBoundingClientRect();
+            const bar = document.getElementById("orderBar")?.getBoundingClientRect();
+            const bottom = bar === undefined ? 0 : canvas.bottom - bar.top;
+            const left = words.right - canvas.left;
+            const top = words.bottom - canvas.top;
+            const beside = (canvas.width - left) * (canvas.height - bottom) > canvas.width * (canvas.height - bottom - top);
+            view.setCovered({ left: beside ? left : 0, top: beside ? 0 : top, right: 0, bottom });
+        };
+        const watched = new ResizeObserver(measure);
+        for (const id of ["view", "companion", "orderBar"]) {
+            const box = document.getElementById(id);
+            if (box !== null) watched.observe(box);
+        }
+        return () => watched.disconnect();
+    }, [view, awake, ordering]);
 
     const onView = (next: BattleView | null): void => {
         setView(next);
@@ -185,8 +208,7 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
                         view?.setRunning(true);
                     }}
                 />
-                {/* Nothing to order while all there is to see is the ship itself. */}
-                {view !== null && step !== undefined && step.sight === undefined && at.ended === null && (
+                {ordering && (
                     <OrderBar
                         view={view}
                         state={orders}
