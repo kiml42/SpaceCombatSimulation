@@ -422,16 +422,19 @@ export function outOfRounds(ships: Ships, i: number, b: number, own: number, bel
     return held < round || held <= below * (held + ships.metal.pieceRoom(b, own));
 }
 
+/** How far armed enemy `e` of ship `i` is from body `tb`, if that is within its own reach of it; else -1. */
+function threatens(ships: Ships, bodies: Bodies, i: number, e: number, tb: number): number {
+    if (ships.alive[e] === 0 || ships.derelict[e] === 1 || !ships.hostile(i, e) || ships.isDisarmed(e)) return -1;
+    const eb = bodies.indexOf(ships.bodyIds[e]!);
+    if (eb < 0 || eb === tb) return -1;
+    const away = length(bodies.x[eb]! - bodies.x[tb]!, bodies.y[eb]! - bodies.y[tb]!);
+    return away <= ships.designs[e]!.reach + bodies.radius[tb]! ? away : -1;
+}
+
 /** How many armed enemies of ship `i` are within their own reach of body `tb`. */
 export function dangerNear(ships: Ships, bodies: Bodies, i: number, tb: number): number {
     let danger = 0;
-    for (let e = 0; e < ships.alive.length; e++) {
-        if (ships.alive[e] === 0 || ships.derelict[e] === 1 || !ships.hostile(i, e) || ships.isDisarmed(e)) continue;
-        const eb = bodies.indexOf(ships.bodyIds[e]!);
-        if (eb < 0 || eb === tb) continue;
-        const reach = ships.designs[e]!.reach + bodies.radius[tb]!;
-        if (length(bodies.x[eb]! - bodies.x[tb]!, bodies.y[eb]! - bodies.y[tb]!) <= reach) danger++;
-    }
+    for (let e = 0; e < ships.alive.length; e++) if (threatens(ships, bodies, i, e, tb) >= 0) danger++;
     return danger;
 }
 
@@ -440,14 +443,10 @@ export function nearestDanger(ships: Ships, bodies: Bodies, i: number, tb: numbe
     let near = -1;
     let nearest = Infinity;
     for (let e = 0; e < ships.alive.length; e++) {
-        if (ships.alive[e] === 0 || ships.derelict[e] === 1 || !ships.hostile(i, e) || ships.isDisarmed(e)) continue;
-        const eb = bodies.indexOf(ships.bodyIds[e]!);
-        if (eb < 0 || eb === tb) continue;
-        const away = length(bodies.x[eb]! - bodies.x[tb]!, bodies.y[eb]! - bodies.y[tb]!);
-        if (away < nearest && away <= ships.designs[e]!.reach + bodies.radius[tb]!) {
-            near = eb;
-            nearest = away;
-        }
+        const away = threatens(ships, bodies, i, e, tb);
+        if (away < 0 || away >= nearest) continue;
+        near = bodies.indexOf(ships.bodyIds[e]!);
+        nearest = away;
     }
     return near;
 }

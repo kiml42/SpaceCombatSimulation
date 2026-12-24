@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { makeBattle } from "../scenarios/battle.js";
-import { compileBlueprint, DAMAGE_ENERGY_PER_KG, moduleStats, settleIds, type Blueprint, type ModuleSpec } from "../sim/index.js";
+import { SALVAGER } from "../scenarios/blueprints.js";
+import {
+    compileBlueprint,
+    DAMAGE_ENERGY_PER_KG,
+    DEFAULT_DOCTRINE,
+    moduleStats,
+    settleIds,
+    type Blueprint,
+    type ModuleSpec,
+} from "../sim/index.js";
 import { fittingOf } from "../sim/rebuild.js";
 import { chargeOf, loadOf, RobotMode, workRate, type Robot } from "../sim/robots.js";
 
@@ -9,6 +18,18 @@ const BLOCK: ModuleSpec = { kind: "structure", x: -4, y: 0, length: 4, width: 4 
 const BAY: ModuleSpec = { kind: "robotBay", x: 3, y: 0, length: 2, width: 2 };
 const SHIP: Blueprint = settleIds({ name: "Player", modules: [CORE, BLOCK] });
 const WITH_BAY: Blueprint = settleIds({ name: "Player and robots", modules: [CORE, BLOCK, BAY] });
+const LONG: Blueprint = settleIds({ name: "Long", modules: [CORE, BLOCK, { ...BLOCK, x: -8 }] });
+/** The stock Salvager, drawn out to take the player's core, and holding on to its rock whatever is near. */
+const MINER: Blueprint = settleIds({
+    ...SALVAGER,
+    doctrine: { ...DEFAULT_DOCTRINE, approach: { ...DEFAULT_DOCTRINE.approach, ...SALVAGER.doctrine?.approach, scavengeDanger: 0 } },
+    modules: SALVAGER.modules.map((m) => {
+        if ("kind" in m && m.kind === "core") return { ...CORE, x: -0.5 };
+        // Its side engines move out with the core's sides.
+        if (m.x > 0 && m.y !== 0) return { ...m, y: m.y + Math.sign(m.y) / 2 };
+        return m.x < 0 ? { ...m, x: m.x - 1 } : m;
+    }),
+});
 const ENEMY: Blueprint = {
     name: "Enemy",
     modules: [
@@ -17,8 +38,8 @@ const ENEMY: Blueprint = {
     ],
 };
 
-/** The player's ship, its block half broken, and an enemy with nothing to aim at it by, `off` metres ahead. */
-function scene(off: number, blueprint = SHIP) {
+/** The player's ship, module `broken` of it half broken, and an enemy with nothing to aim at it by, `off` metres ahead. */
+function scene(off: number, blueprint = SHIP, broken = 1) {
     const battle = makeBattle({ seed: 1, projectiles: 16, beams: 4 }, (ships, world) => {
         const player = ships.spawn(world, { design: compileBlueprint(blueprint), x: 0, y: 0, angle: 0, team: 0 });
         // Facing away, so it never fires.
@@ -28,8 +49,8 @@ function scene(off: number, blueprint = SHIP) {
     const { ships, world, player } = battle;
     const body = (): number => world.bodies.indexOf(ships.body(player));
     const hurt = (): void => {
-        const stats = ships.designs[player]!.modules[1]!.stats;
-        ships.damage.absorb(body(), 1, stats.hitPoints * DAMAGE_ENERGY_PER_KG * 0.5);
+        const stats = ships.designs[player]!.modules[broken]!.stats;
+        ships.damage.absorb(body(), broken, stats.hitPoints * DAMAGE_ENERGY_PER_KG * 0.5);
     };
     const companion = (): Robot | undefined => ships.robots.on(body())!.find((robot) => robot.companion);
     const run = (seconds: number): void => {
@@ -81,6 +102,40 @@ describe("the companion", () => {
         world.bodies.x[world.bodies.indexOf(ships.body(enemy))] = NEAR;
         run(10);
         expect(companion()!.mode).toBe(RobotMode.Berthed);
+    });
+
+    it("turns back when an enemy comes within reach while it is between two modules", () => {
+        const { ships, world, companion, enemy, run } = scene(FAR, LONG, 2);
+        while (!(companion()!.path !== null && companion()!.path!.length > companion()!.leg + 2 && companion()!.along > 0)) run(1 / 60);
+        world.bodies.x[world.bodies.indexOf(ships.body(enemy))] = NEAR;
+        const next = companion()!.path![companion()!.leg + 1]!;
+        run(1 / 60);
+        // It crosses to the next module, and no further.
+        expect(companion()!.path!.at(-1)).toBe(next);
+        run(10);
+        expect(companion()!.mode).toBe(RobotMode.Berthed);
+    });
+
+    it("comes in off the rock its ship is moored to when an enemy comes within reach", { timeout: 30_000 }, () => {
+        const map = { majors: 1, majorSize: 250, minors: 4, minorSize: 50, metal: 0.4, fuel: 0.3 };
+        const battle = makeBattle({ seed: 20260905, map, projectiles: 16, beams: 16 }, (s, w) => ({
+            miner: s.spawn(w, { design: compileBlueprint(MINER), x: -900, y: 0, angle: 0, team: 0 }),
+            enemy: s.spawn(w, { design: compileBlueprint(ENEMY), x: FAR, y: 0, angle: 0, team: 1 }),
+        }));
+        const { ships, world, miner, enemy } = battle;
+        const at = (ship: number): number => world.bodies.indexOf(ships.body(ship));
+        const companion = (): Robot => ships.robots.on(at(miner))!.find((robot) => robot.companion)!;
+        for (let t = 0; t < 300 * 60 && !(ships.isMoored(miner) && companion().away >= 0); t++) battle.step();
+        expect(companion().away).toBeGreaterThanOrEqual(0);
+        // Clear of the rock, on the miner's side of it.
+        const rock = at(companion().away);
+        const { x, y } = world.bodies;
+        x[at(enemy)] = 6 * x[at(miner)]! - 5 * x[rock]!;
+        y[at(enemy)] = 6 * y[at(miner)]! - 5 * y[rock]!;
+        for (let t = 0; t < 30 * 60 && companion().mode !== RobotMode.Berthed; t++) battle.step();
+        expect(companion().mode).toBe(RobotMode.Berthed);
+        expect(companion().away).toBe(-1);
+        expect(ships.isMoored(miner)).toBe(true);
     });
 
     it("carries on with a job under attack, on the side away from the enemy", () => {
