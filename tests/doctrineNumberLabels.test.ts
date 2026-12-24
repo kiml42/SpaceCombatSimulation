@@ -16,3 +16,11 @@ describe("the run's doctrine charts", () => {
         }
     });
 });
+
+describe("a doctrine number in a run's changes", () => {
+    it("is named as a thing where its label is said as a doing", () => {
+        expect(doctrineNumberLabel("approach.burnWeight")).toBe("turning to burn");
+        expect(doctrineNumberLabel("approach.ramRadii")).toBe("ramming range");
+        expect(doctrineNumberLabel("targeting.proximityWeight")).toBe("near");
+    });
+});
