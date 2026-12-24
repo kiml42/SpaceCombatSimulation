@@ -768,6 +768,8 @@ describe("the evolution route in a browser", () => {
         if (await page.isEnabled("#stop")) await page.click("#stop");
         await choose(page, "#founders", ["Dinky"]);
         await set(page, "generations", "1");
+        // Long enough that a slow runner cannot have played it out before it is paused below.
+        await set(page, "duration", "60");
         await page.click("#start");
         await page.waitForFunction(() => document.querySelectorAll("#matches tr:not(.pad)").length > 0);
         await page.selectOption("#mode", "battle");
@@ -803,6 +805,7 @@ describe("the evolution route in a browser", () => {
         // And space again sets it going.
         await page.keyboard.press("Space");
         expect(await page.textContent("#play")).toBe("Pause");
+        await set(page, "duration", "10");
         expect(problems).toEqual([]);
     }, 60_000);
 
