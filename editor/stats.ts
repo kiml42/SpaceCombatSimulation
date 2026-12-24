@@ -3,6 +3,7 @@ import {
     specificImpulse,
     readsSealing,
     robotsKept,
+    berthsRobots,
     fillOf,
     SEAL_REACH,
     SEAL_SPEED,
@@ -670,7 +671,7 @@ export function moduleReadout(
     }
     if (stats.charge > 0) add({ name: "Charge rate", value: megawatts(stats.chargeRate), title: "In or out" });
     if (stats.generation > 0) add({ name: "Generates", value: megawatts(stats.generation), ...(core ? { under: "generatorShare" } : {}) });
-    if (spec.kind === "robotBay") {
+    if (berthsRobots(spec)) {
         add({ name: "Robots", value: `${stats.robots}`, title: "Berthed" });
         const moored = robotsKept(spec, stats, true);
         if (moored > stats.robots) add({ name: "while moored", under: "robotsPerBerth", value: `${moored}`, sub: true });
