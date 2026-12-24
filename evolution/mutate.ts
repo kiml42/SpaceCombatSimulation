@@ -47,6 +47,9 @@ import {
     DEFAULT_BURST_SPEED,
     DEFAULT_FRAGMENTS,
     drainPriorityOf,
+    MAX_TARGET_RATE,
+    readsTargetRate,
+    targetRateOf,
     DEFAULT_WARHEAD_FRAGMENTS,
     warheadSpread,
     DEFAULT_FUSE,
@@ -838,6 +841,7 @@ type SwitchKnob =
               | "magnetic"
               | "ready"
               | "drainPriority"
+              | "targetRate"
               | "priority"
               | "shape"
               | "solid"
@@ -987,6 +991,7 @@ function switches(draft: Draft): SwitchKnob[] {
         if (readsMagnetic(spec.kind)) out.push({ at: "magnetic", site });
         if (readsReady(spec.kind)) out.push({ at: "ready", site });
         if (readsDrainPriority(spec.kind)) out.push({ at: "drainPriority", site });
+        if (readsTargetRate(spec.kind)) out.push({ at: "targetRate", site });
         if (readsPriority(spec.kind)) out.push({ at: "priority", site });
         // The outlet count divides a hull mount's opening between more of them,
         // and an engine's are counted by the same field a gun's barrels are.
@@ -1018,6 +1023,7 @@ function switchWeight(knob: SwitchKnob, { build }: MutationLimits): number {
         case "shape":
             return build.shape;
         case "barrels":
+        case "targetRate":
         case "thick":
         case "landingGear":
         case "magnetic":
@@ -1057,6 +1063,8 @@ function flip(knob: SwitchKnob, draft: Draft, rng: Rng, bounds: MutationLimits):
             return keepReady(knob.site);
         case "drainPriority":
             return reprioritise(knob.site, rng);
+        case "targetRate":
+            return requicken(knob.site, rng);
         case "priority":
             return rerank(knob.site, rng);
         case "barrels":
@@ -1664,6 +1672,18 @@ function reprioritise(site: ModuleSite, rng: Rng): string | null {
     const now = was + (rng.chance(0.5) ? 1 : -1);
     site.spec.drainPriority = now;
     return `${site.where} ${site.spec.kind}: drain priority ${was} → ${now}`;
+}
+
+/** Have a gun or core look for targets one step more or less often, which makes it harder or easier to build. */
+function requicken(site: ModuleSite, rng: Rng): string | null {
+    // Refitted earlier in the same mutation as a kind that chooses nothing.
+    if (!readsTargetRate(site.spec.kind)) return null;
+    const was = targetRateOf(site.spec);
+    const now = min(MAX_TARGET_RATE, max(1, was + (rng.chance(0.5) ? 1 : -1)));
+    if (now === was) return null;
+    if (now === 1) delete site.spec.targetRate;
+    else site.spec.targetRate = now;
+    return `${site.where} ${site.spec.kind}: target checks ${was} → ${now}`;
 }
 
 /** Move a part one tier sooner or later in what its ship spends on, and mends, first. */

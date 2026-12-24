@@ -403,7 +403,9 @@ inside any one file is not contiguous.
   is fighting, is what keeps a broadside concentrated without tying it together; an order given is still
   obeyed by every mount that can train on it. How often a mount reconsiders is derived from the mount:
   half a circle of traverse plus a firing cycle, which is what it costs to swing onto something new and
-  get a shot away. **A weapon starts from its archetype rather than from its ship**: a turret, a beam
+  get a shot away. **A gun or a core can be built to look more often** (`targetRate`, a whole number from 1 to
+  `MAX_TARGET_RATE`, 8): a gun for itself, a core for its ship, where the quickest core still working counts.
+  Each step past 1 adds 1 to its complexity, so it takes longer to build and mend. **A weapon starts from its archetype rather than from its ship**: a turret, a beam
   turret, a hull gun and a hull beam each have a doctrine of their own, so a ship drawn without a doctrine
   number on it still fights sensibly — a beam turret after what is small and quick, a hull gun after
   something worth the shell. **A mount can carry targeting preferences of its own** on top of that, written
@@ -1327,7 +1329,8 @@ inside any one file is not contiguous.
   **Every module has a complexity** (`complexityOf`), work over and above its mass that making or mending it
   takes, the same whatever its size, at `COMPLEXITY_WORK` a unit: structure, tanks and holds 1, a battery 2,
   claws, pads and ports 3, engines and hull weapons 4 (a pressure-fed engine 1), turrets 7, generators and robot bays 6, cores 8 to 16 by what they hold, with
-  2 more for a self-sealing lining and 1 for every barrel or nozzle past the first. Building a module spreads
+  2 more for a self-sealing lining, 1 for every barrel or nozzle past the first and 1 for every step of a gun's or
+  core's `targetRate` past the first. Building a module spreads
   it over every kilogram of walls and fittings (`buildWork`), and mending one over the damage that breaks it
   (`repairWork`), so it costs time and charge alike, in proportion. A Dinky's outrigger engine is almost all
   complexity and a Catamaran's main engine almost all mass, so small parts are slow to replace without large

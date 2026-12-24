@@ -51,6 +51,10 @@ import {
     readsDocked,
     readsDrainPriority,
     readsPriority,
+    readsTargetRate,
+    hullRethinkSeconds,
+    targetRateOf,
+    MAX_TARGET_RATE,
     defaultPriority,
     readsFill,
     readsFuse,
@@ -248,6 +252,7 @@ function weaponRows(gun: ModuleReadout["gun"], rounds: number | null): ReadoutRo
     if (gun.triggerRange != null) {
         out.push({ name: "Fires within", value: `${numbers(gun.triggerRange, 0)} m`, title: "Of what its doctrine wants" });
     }
+    out.push({ name: "Looks every", value: `${numbers(gun.rethink, 2)} s`, title: "For a better target", under: "targetRate" });
     out.push({ name: "Half turn", value: `${numbers(gun.halfTurn)} s`, more: true, under: "turning" });
     return out;
 }
@@ -420,6 +425,16 @@ export function ModulePanel({
     const rows = [
         ...readout.rows,
         ...weaponRows(readout.gun, design !== null && design.modules[index]?.spec.kind === spec.kind ? roundsAboard(design, index) : null),
+        ...(spec.kind === "core" && design !== null
+            ? [
+                  {
+                      name: "Looks every",
+                      value: `${numbers(hullRethinkSeconds(design.mass, targetRateOf(spec)), 2)} s`,
+                      title: "For a better target for the ship. The quickest core still working sets it",
+                      under: "targetRate",
+                  },
+              ]
+            : []),
     ];
     // A figure goes under the setting that tunes it most directly, where the panel offers that setting; the rest are the
     // module's own, below. Settings are laid out first, so by the time the figures are, it is known which were taken.
@@ -893,6 +908,29 @@ export function ModulePanel({
                             )}
                         </Field>
                         {notes("sealing")}
+                    </>
+                )}
+                {readsTargetRate(spec.kind) && (
+                    <>
+                        <Field id="targetRateRow">
+                            <label htmlFor="propTargetRate">target checks</label>
+                            {box(
+                                "targetRate",
+                                {
+                                    step: 1,
+                                    min: 1,
+                                    max: MAX_TARGET_RATE,
+                                    title: `How many times as often as usual this ${spec.kind === "core" ? "core looks for a better target for its ship" : "weapon looks for a better target"}. More drops a target sooner once another matters more, such as a torpedo that has gone by, and takes longer to build and mend.`,
+                                },
+                                (rate) =>
+                                    update((placement) => {
+                                        const { targetRate: _, ...rest } = placement as ModuleSpec;
+                                        const whole = Math.min(MAX_TARGET_RATE, Math.max(1, Math.round(rate)));
+                                        return (whole === 1 ? rest : { ...rest, targetRate: whole }) as Placement;
+                                    }, true),
+                            )}
+                        </Field>
+                        {notes("targetRate")}
                     </>
                 )}
                 {readsPriority(spec.kind) && (

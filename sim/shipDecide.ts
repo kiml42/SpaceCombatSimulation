@@ -60,7 +60,7 @@ export function decide(ships: Ships, world: World, bodies: Bodies, i: number): v
     if (world.tick < ships.rethinkAt[i]!) return;
 
     const design = ships.designs[i]!;
-    ships.rethinkAt[i] = world.tick + ships.rethinkTicks(world, design.mass);
+    ships.rethinkAt[i] = world.tick + ships.rethinkTicks(world, design.mass, ships.targetRate(i));
 
     // With no gun or engine that works, it can neither reach a fight nor
     // shoot one, so it stops looking until it is mended or refuelled.

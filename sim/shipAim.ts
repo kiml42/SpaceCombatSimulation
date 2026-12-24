@@ -20,13 +20,13 @@ import {
     isHullMount,
     mountGeometryOf,
     firesShells,
-    slewTime,
     type ModuleSpec,
     GunType,
     type GunStats,
     type ModuleKind,
 } from "./modules.js";
-import { abs, atan2, angleDelta, PI, clamp, cos, length, max, min, round, sin, sqrt } from "./math.js";
+import { MIN_RETHINK, mountRethinkSeconds } from "./rethink.js";
+import { abs, atan2, angleDelta, cos, length, max, min, round, sin, sqrt } from "./math.js";
 import { overriddenMount, placementOf, type Targeting } from "./doctrine.js";
 import type { World } from "./world.js";
 import type { SpatialGrid } from "./index.js";
@@ -38,20 +38,6 @@ import { type Order, type Ships, NEUTRAL_TEAM, NO_TARGET, WHOLE_SHIP, bearing } 
  * Turrets: what each mount picks to shoot at and which part of it, where it
  * aims to meet it, and whether a friend or a rock is in the way of the shot.
  */
-
-/**
- * How often a mount reconsiders: the time it would take to act on the answer.
- *
- * Half a circle of traverse plus one firing cycle — what it costs a mount to
- * swing onto something new and get a shot away. Deriving it that way is what
- * makes a close-in mount reconsider several times a second while an artillery
- * piece that takes six seconds to come round and load thinks about as often
- * as it can do anything about it. Choosing faster than you can act on the
- * choice is only a way of never finishing a slew.
- */
-const TURRET_MIN_RETHINK = 0.25;
-
-const TURRET_MAX_RETHINK = 4;
 
 /**
  * How far ahead of a gun's muzzle a friendly stops it firing, in seconds of
@@ -260,7 +246,7 @@ export function decideTurrets(ships: Ships, world: World, bodies: Bodies, i: num
         // Holding something it cannot fire on yet, it looks again soon: what it
         // can fire on may turn up long before its own reconsidering would.
         if (ships.choice.ship === NO_TARGET && targets[t] !== NO_TARGET) {
-            schedule[t] = world.tick + max(1, round(TURRET_MIN_RETHINK / world.dt));
+            schedule[t] = min(schedule[t]!, world.tick + max(1, round(MIN_RETHINK / world.dt)));
         }
     }
 }
@@ -1214,8 +1200,7 @@ export function noteRocks(ships: Ships, tick: number): void {
 /** How long this mount waits before reconsidering, in steps. */
 export function turretRethinkTicks(world: World, t: number, design: ShipDesign): number {
     const mount = design.turrets[t]!;
-    const sweep = slewTime(PI, mount.mount.maxRate, mount.mount.maxAccel);
-    const seconds = clamp(sweep + mount.gun.cycleTime, TURRET_MIN_RETHINK, TURRET_MAX_RETHINK);
+    const seconds = mountRethinkSeconds(design.modules[mount.module]!.spec, mount.mount, mount.gun);
     return max(1, round(seconds / world.dt));
 }
 

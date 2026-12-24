@@ -309,6 +309,10 @@ export {
     SLIPWAY_CLEAR_TIME,
     COMPLEXITY_WORK,
     LANDING_GEAR_COMPLEXITY,
+    MAX_TARGET_RATE,
+    TARGET_RATE_COMPLEXITY,
+    readsTargetRate,
+    targetRateOf,
     complexityOf,
     ROBOT_BERTH_VOLUME,
     ROBOT_BERTH_PITCH,
@@ -347,6 +351,7 @@ export {
     type ModuleStats,
     type EngineGeometry,
 } from "./modules.js";
+export { hullRethinkSeconds, mountRethinkSeconds } from "./rethink.js";
 export {
     BOTH_LAYERS,
     HULL_LAYER,

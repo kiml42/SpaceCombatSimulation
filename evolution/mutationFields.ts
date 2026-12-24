@@ -97,7 +97,7 @@ export const MUTATION_FIELDS: readonly MutationField[] = [
         label: "fittings",
         step: 0.5,
         value: DEFAULT_BUILD_WEIGHTS.fittings,
-        title: "How far barrel lengths and nozzles drift each generation, and how often barrels are added or taken away or a module made thick or thin.",
+        title: "How far barrel lengths and nozzles drift each generation, and how often barrels are added or taken away, a module is made thick or thin, or a gun or core looks for targets more or less often.",
     },
     {
         name: "buildTuning",
