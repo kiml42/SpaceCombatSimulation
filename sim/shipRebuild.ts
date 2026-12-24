@@ -3,7 +3,7 @@ import { modulesOverlap, originOf, rebuiltDesign, sameOrigin, subDesign, type Sh
 import { DamageEffect, REPAIR_ENERGY_PER_JOULE, REPAIR_WASTE } from "./damage.js";
 import { faceToward, fittingOf, inFrame, SHELL_STEPS, shellOf } from "./rebuild.js";
 import { Claim, Resource } from "./supply.js";
-import { type ModuleSpec, type ModuleStats, ROBOT_REPAIR_RATE, partPriority } from "./modules.js";
+import { berthsRobots, type ModuleSpec, type ModuleStats, ROBOT_REPAIR_RATE, partPriority } from "./modules.js";
 import { abs, angleDelta, min } from "./math.js";
 import { neighbourOf, RobotMode, staysWhole } from "./robots.js";
 import type { World } from "./world.js";
@@ -337,7 +337,7 @@ export function anyPlainWreckage(ships: Ships, owner: number, b: number, design:
 /**
  * Whether ship `owner`'s refit is ready to take down core, bay or generator
  * `m`: nothing else of its own left to come down first, and for a core or a
- * bay, another of its kind built, fitted out and working, a bay with robots
+ * bay, another of its kind (or for a bay, the companion's core) built, fitted out and working, a bay with robots
  * of its own, so it is flown and worked on to the end.
  */
 export function due(ships: Ships, owner: number, b: number, design: ShipDesign, m: number): boolean {
@@ -346,7 +346,9 @@ export function due(ships: Ships, owner: number, b: number, design: ShipDesign, 
     if (kind === "generator") return true;
     const effect = kind === "core" ? DamageEffect.Control : DamageEffect.Tending;
     for (let k = 0; k < design.modules.length; k++) {
-        if (k === m || design.modules[k]!.spec.kind !== kind || design.modules[k]!.shell !== undefined) continue;
+        const spec = design.modules[k]!.spec;
+        // The companion's core works a hull as a robot bay does.
+        if (k === m || !(kind === "robotBay" ? berthsRobots(spec) : spec.kind === kind) || design.modules[k]!.shell !== undefined) continue;
         if (ships.pilotAt(b, k) !== owner || ships.damage.unbuiltAt(b, k) > 0 || !(ships.left(owner, b, k, effect) > 0)) continue;
         if (kind === "robotBay" && !(ships.robots.on(b) ?? NONE).some((robot) => robot.bay === k)) continue;
         return true;
