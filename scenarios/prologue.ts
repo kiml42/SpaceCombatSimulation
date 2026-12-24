@@ -70,6 +70,8 @@ const PAIRS = [LOPSIDED, COUNTER, engine(2.25, 1.75, 0), engine(2.25, -1.75, 0)]
 const SIDES = [engine(0, -2.25, -math.HALF_PI), engine(0, 2.25, math.HALF_PI)];
 const CLAW: ModuleSpec = { kind: "claw", x: 2.5, y: 0, angle: 0, length: 1, width: 1 };
 const GUN: ModuleSpec = { kind: "hullGun", x: 1.25, y: -2.25, angle: 0, length: 1, width: 0.5 };
+/** On the other side, and as big as leaves metal enough for its rounds. */
+const BIG_GUN: ModuleSpec = { kind: "hullGun", x: 1.15, y: 2.4, angle: 0, length: 1.7, width: 0.8 };
 
 const FIRST_ENGINE = on("First Engine", [LOPSIDED]);
 /** Stops the spin that taking hold of a wreck starts, and strips the gun off one before the rest. */
@@ -77,6 +79,7 @@ const STEADY: Doctrine = { ...DEFAULT_DOCTRINE, approach: { ...DEFAULT_DOCTRINE.
 const REDESIGN = { ...on("Two Pairs", PAIRS), doctrine: STEADY };
 const CLAWED = { ...on("Clawed", [...PAIRS, ...SIDES, CLAW]), doctrine: STEADY };
 const ARMED = { ...on("Armed", [...PAIRS, ...SIDES, CLAW, GUN]), doctrine: STEADY };
+const TWO_GUNS = { ...on("Two Guns", [...PAIRS, ...SIDES, CLAW, GUN, BIG_GUN]), doctrine: STEADY };
 
 const CLAW_WRECK: Blueprint = {
     name: "Claw Derelict",
@@ -96,7 +99,7 @@ const GUN_WRECK: Blueprint = {
         { kind: "core", x: 0, y: 0, length: 2, width: 2, fill: 0 },
         { kind: "structure", x: 1.75, y: 0, length: 1.5, width: 2 },
         { kind: "hullGun", x: 3.25, y: 0, angle: 0, length: 1.5, width: 0.5, priority: 4 },
-        { kind: "tank", x: -1.75, y: 0, length: 1.5, width: 2, fill: 0.5 },
+        { kind: "tank", x: -1.75, y: 0, length: 1.5, width: 2, fill: 1 },
         { kind: "hold", x: 0, y: 1.75, length: 2, width: 1.5, fill: 0 },
         engine(-2.75, 0.6, math.PI),
         engine(-2.75, -0.6, math.PI),
@@ -119,6 +122,32 @@ const RAIDER_SHIP: Blueprint = {
     ],
 };
 
+/** Armoured all over, its gun and engines too, so that a small gun takes too long to stop it. */
+const HEAVY_RAIDER: Blueprint = {
+    name: "Heavy Raider",
+    modules: [
+        { kind: "core", x: 0, y: 0, length: 2, width: 2, reinforcement: 4 },
+        { kind: "structure", x: 1.5, y: 0, length: 1, width: 3, reinforcement: 6 },
+        { kind: "structure", x: 0, y: 1.25, length: 2, width: 0.5, reinforcement: 6 },
+        { kind: "structure", x: 0, y: -1.25, length: 2, width: 0.5, reinforcement: 6 },
+        { kind: "hullGun", x: 1.25, y: 1.7, angle: 0, length: 1.5, width: 0.4, fragments: 1, reinforcement: 8 },
+        { kind: "engine", x: -1.25, y: 0.5, angle: math.PI, length: 0.5, width: 0.8, nozzle: 0.5, reinforcement: 8 },
+        { kind: "engine", x: -1.25, y: -0.5, angle: math.PI, length: 0.5, width: 0.8, nozzle: 0.5, reinforcement: 8 },
+        { kind: "engine", x: 2.25, y: 1, angle: 0, length: 0.5, width: 0.5, nozzle: 0.5, reinforcement: 8 },
+        { kind: "engine", x: 2.25, y: -1, angle: 0, length: 0.5, width: 0.5, nozzle: 0.5, reinforcement: 8 },
+    ],
+};
+
+/** Closes slowly, so that the fighters it comes with are there first. */
+const SLOW_GUNSHIP: Blueprint = {
+    ...GUNSHIP,
+    doctrine: {
+        ...DEFAULT_DOCTRINE,
+        ...GUNSHIP.doctrine,
+        approach: { ...DEFAULT_DOCTRINE.approach, ...GUNSHIP.doctrine?.approach, approachSpeed: 15 },
+    },
+};
+
 /** Where the script has got to. Plain data, so that a copy of the battle plays on by itself. */
 export interface Prologue extends Battle {
     /** The step being played, by its place in `PROLOGUE_STEPS`, or their number once it is over. */
@@ -130,10 +159,10 @@ export interface Prologue extends Battle {
 }
 
 interface Step {
-    /** The spec's own name for it, but for `attacked` and `leaving`, each played as its two halves. */
+    /** The spec's own name for it, or for a part of its `claiming_gun_derelict`, `attacked` or `leaving`. */
     readonly name: string;
     /** Who comes in as the step begins. */
-    readonly arrives?: readonly Command[];
+    readonly arrives?: readonly ((run: Prologue) => Command)[];
     /** Whether building or stripping is the companion's job in it, done ahead of anything else and under fire. */
     readonly job?: true;
     readonly orders: (run: Prologue) => Command[];
@@ -144,19 +173,28 @@ const tell = (order: Order): Command => ({ kind: "order", ships: [PLAYER], order
 const build = (blueprint: Blueprint): Command => ({ kind: "remodel", ships: [PLAYER], blueprint });
 const built = (battle: Battle): boolean => !battle.ships.isRefitting(PLAYER);
 
-const arrive = (blueprint: Blueprint, x: number, y: number): Command => ({
-    kind: "spawn",
-    blueprint,
-    team: RAIDERS,
-    x,
-    y,
-    vx: 0,
-    vy: 0,
-    angle: math.PI,
-});
-/** The raiders still in the fight: the derelicts on their side have no working core. */
+/** A ship that comes in `x`, `y` metres from the player's, moving as it does, as a fight leaves the player anywhere. */
+const arrive =
+    (blueprint: Blueprint, x: number, y: number) =>
+    ({ ships, world }: Battle): Command => {
+        const b = world.bodies.indexOf(ships.body(PLAYER));
+        const { bodies } = world;
+        return {
+            kind: "spawn",
+            blueprint,
+            team: RAIDERS,
+            x: bodies.x[b]! + x,
+            y: bodies.y[b]! + y,
+            vx: bodies.vx[b]!,
+            vy: bodies.vy[b]!,
+            angle: math.PI,
+        };
+    };
+/** The raiders that can still fight: the derelicts on their side have no working core. */
 const raiders = ({ ships }: Battle): number[] =>
-    ships.alive.flatMap((_, i) => (ships.teamOf(i) === RAIDERS && ships.isAlive(i) && ships.hasControl(i) ? [i] : []));
+    ships.alive.flatMap((_, i) =>
+        ships.teamOf(i) === RAIDERS && ships.isAlive(i) && ships.hasControl(i) && !ships.isDisarmed(i) ? [i] : [],
+    );
 const fight = (battle: Battle): Command[] =>
     raiders(battle).map((target, k) => ({
         kind: "order",
@@ -165,6 +203,33 @@ const fight = (battle: Battle): Command[] =>
         append: k > 0,
     }));
 const beaten = (battle: Battle): boolean => raiders(battle).length === 0;
+
+/** Metal for both guns, and rounds for them, kg. */
+const ENOUGH_METAL = 13000;
+const metal = ({ ships, world }: Battle): number => ships.metal.left(world.bodies.indexOf(ships.body(PLAYER)));
+/** Whether the gun derelict's gun has been stripped off it. */
+const gunTaken = ({ ships, world }: Battle): boolean => {
+    const b = world.bodies.indexOf(ships.body(PLAYER));
+    return (
+        b === world.bodies.indexOf(ships.body(GUN_DERELICT)) &&
+        !ships.currentStructure(PLAYER).modules.some((m) => m.spec.kind === "hullGun")
+    );
+};
+
+/** Whether nothing on the player's ship needs mending. */
+const whole = ({ ships, world }: Battle): boolean => {
+    const b = world.bodies.indexOf(ships.body(PLAYER));
+    return ships.currentStructure(PLAYER).modules.every((_, m) => ships.damage.integrity(b, m) > 0.95);
+};
+/** How far off the nearest raider is, m. */
+const closest = (battle: Battle): number => {
+    const { bodies } = battle.world;
+    const b = bodies.indexOf(battle.ships.body(PLAYER));
+    return raiders(battle).reduce((near, i) => {
+        const e = bodies.indexOf(battle.ships.body(i));
+        return math.min(near, math.distance(bodies.x[b]!, bodies.y[b]!, bodies.x[e]!, bodies.y[e]!));
+    }, Infinity);
+};
 
 /** Faster than a ship that can steer ever turns itself, rad/s. */
 const SPINNING = 1;
@@ -180,28 +245,46 @@ export const PROLOGUE_STEPS: readonly Step[] = [
         name: "claiming_gun_derelict",
         job: true,
         orders: () => [tell({ kind: "scavenge", target: GUN_DERELICT })],
-        // It lets go once it has all it can take.
-        done: ({ ships }) => ships.getCurrentOrder(PLAYER) === undefined,
+        done: gunTaken,
+    },
+    {
+        // The gun alone would leave it without the metal to build one.
+        name: "stripping_on",
+        job: true,
+        arrives: [arrive(RAIDER_SHIP, 3000, 660)],
+        orders: () => [],
+        done: (run) => metal(run) >= ENOUGH_METAL || run.ships.getCurrentOrder(PLAYER) === undefined,
     },
     {
         name: "building_gun",
         job: true,
-        // Close enough to be shooting while the gun is built.
-        arrives: [arrive(RAIDER_SHIP, 2000, 660)],
-        orders: () => [build(ARMED)],
+        orders: () => [{ kind: "stop", ships: [PLAYER] }, build(ARMED)],
         done: built,
     },
     { name: "fighting_back", orders: fight, done: beaten },
-    { name: "more_raiders", arrives: [arrive(RAIDER_SHIP, 2000, 700), arrive(RAIDER_SHIP, 3500, -700)], orders: fight, done: beaten },
-    // Too strong to fight, and the time to run for the probe, once there is one (SCS-426). Until then it ends the scene.
-    { name: "gunship", arrives: [arrive(GUNSHIP, 3000, 0)], orders: fight, done: ({ ships }) => !ships.hasControl(PLAYER) },
+    {
+        name: "building_big_gun",
+        job: true,
+        arrives: [arrive(HEAVY_RAIDER, 5000, -300), arrive(RAIDER_SHIP, 5000, 700)],
+        orders: () => [build(TWO_GUNS)],
+        done: built,
+    },
+    { name: "mending", orders: () => [], done: (run) => whole(run) || closest(run) < 1200 },
+    { name: "more_raiders", orders: fight, done: beaten },
+    {
+        // Too strong to fight, and the time to run for the probe, once there is one (SCS-426). Until then it ends the scene.
+        name: "gunship",
+        arrives: [...[-120, 120, 200].map((y) => arrive(RAIDER_SHIP, 4940, y)), arrive(SLOW_GUNSHIP, 5000, 0)],
+        orders: fight,
+        done: ({ ships }) => !ships.hasControl(PLAYER),
+    },
 ];
 
 function begin(run: Prologue): void {
     const step = PROLOGUE_STEPS[run.playing];
     run.ships.scripted[PLAYER] = step?.job === true ? 1 : 0;
     if (step === undefined) return;
-    for (const command of step.arrives ?? []) give(run, command);
+    for (const comes of step.arrives ?? []) give(run, comes(run));
     for (const command of step.orders(run)) give(run, command);
 }
 
