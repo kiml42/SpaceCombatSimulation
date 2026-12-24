@@ -118,6 +118,11 @@ const Absolute = styled.span`
 
 const DoctrineField = styled(Field)`
     flex-wrap: wrap;
+
+    /* A choice is read whole: too wide beside its label, it goes under it. */
+    > select {
+        flex: 1 0 auto;
+    }
 `;
 
 /** Which sections are open, by `scope` and title, so the next module picked opens as this one was left. */
