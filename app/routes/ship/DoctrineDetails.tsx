@@ -277,12 +277,27 @@ export function DoctrineBoxes({
                                             }}
                                             onType={(typed) => {
                                                 const typedText = typed.trim();
-                                                if (typedText === "")
+                                                if (typedText === "") {
+                                                    // Its own fields go back to their defaults, and any other it rescales to as it was entered.
+                                                    const from = entered.current ?? values;
+                                                    const others = Object.keys(derived.sets(derived.value)).filter(
+                                                        (field) => !derived.fields.includes(field),
+                                                    );
                                                     onChoose?.(
-                                                        Object.fromEntries(derived.fields.map((field) => [field, fallback(of(field))])),
+                                                        {
+                                                            ...Object.fromEntries(
+                                                                others.map((field) => [
+                                                                    field,
+                                                                    (from.approach as unknown as Record<string, number>)[field]!,
+                                                                ]),
+                                                            ),
+                                                            ...Object.fromEntries(
+                                                                derived.fields.map((field) => [field, fallback(of(field))]),
+                                                            ),
+                                                        },
                                                         true,
                                                     );
-                                                else if (Number.isFinite(Number(typedText)) && Number(typedText) >= 0)
+                                                } else if (Number.isFinite(Number(typedText)) && Number(typedText) >= 0)
                                                     onChoose?.(
                                                         (row.derived?.(entered.current ?? values, context) ?? derived).sets(
                                                             Number(typedText),

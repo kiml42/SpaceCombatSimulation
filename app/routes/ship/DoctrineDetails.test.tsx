@@ -45,4 +45,15 @@ describe("a worked-out doctrine box", () => {
         expect(last!.approach.escortRadii).toBe(10);
         expect(last!.approach.escortInner).toBeCloseTo(0.4);
     });
+
+    it("puts back what it rescaled when emptied a key at a time", () => {
+        let last: DoctrineValues | null = null;
+        render(<Escort onValues={(values) => (last = values)} />);
+        const box = screen.getByLabelText(/keeps within/);
+        fireEvent.focus(box);
+        for (const typed of ["24", "2", ""]) fireEvent.change(box, { target: { value: typed } });
+        expect(last!.approach.escortRadii).toBe(DEFAULT_DOCTRINE.approach.escortRadii);
+        expect(last!.approach.escort).toBe(DEFAULT_DOCTRINE.approach.escort);
+        expect(last!.approach.escortInner).toBe(DEFAULT_DOCTRINE.approach.escortInner);
+    });
 });
