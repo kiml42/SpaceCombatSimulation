@@ -1,0 +1,124 @@
+import { capture, Snapshot, type Blueprint, type ShipView } from "../sim/index.js";
+import { give, type Command } from "../scenarios/commands.js";
+import type { Battle } from "../scenarios/types.js";
+
+/**
+ * A scene of the campaign: a battle, and the steps its story goes through.
+ *
+ * What ends a step is read from a snapshot, and what a step does goes in as
+ * commands, so a scene touches a battle only as a player's screen could. The
+ * same seed and the same commands play the same scene.
+ */
+export interface Scene {
+    /** The player's ship, which arrivals are placed from. */
+    readonly player: number;
+    readonly start: (seed: number) => Battle;
+    readonly steps: readonly SceneStep[];
+}
+
+export interface SceneStep {
+    readonly name: string;
+    /** What the companion says as it begins, line by line. */
+    readonly says?: readonly string[];
+    readonly arrives?: readonly Arrival[];
+    /** Whether building or stripping is the companion's job in it, done ahead of anything else and under fire. */
+    readonly job?: true;
+    /** What else happens as it begins, once who arrives is there. */
+    readonly begins?: Orders;
+    readonly goal: Goal;
+}
+
+/**
+ * What ends a step: something true of the battle while the player's ship is
+ * in it, the player reading on (the `readOn` command), or the player's ship
+ * losing control.
+ */
+export type Goal = ((player: ShipView, seen: Snapshot) => boolean) | "readOn" | "lost";
+
+export type Orders = (player: ShipView, seen: Snapshot) => readonly Command[];
+
+/** A ship that comes in `x`, `y` metres from the player's, moving as it does, as a fight leaves the player anywhere. */
+export interface Arrival {
+    readonly blueprint: Blueprint;
+    readonly team: number;
+    readonly x: number;
+    readonly y: number;
+    readonly angle: number;
+}
+
+/** A player's part, for a scene playing itself: the orders given as each step begins, by its name. */
+export type Script = Readonly<Record<string, Orders>>;
+
+/** A scene being played. Plain data, so that a copy of the battle plays on by itself. */
+export interface ScenePlay extends Battle {
+    /** The step being played, by its place in the scene's, or their number once it is over. */
+    playing: number;
+    /** When each step reached so far was finished, in steps of the battle. */
+    readonly finished: number[];
+    /** Steps the battle has run. */
+    ran: number;
+    /** Whether the player has read on since the step began. */
+    readOn: boolean;
+}
+
+/** Steps of the battle between looks at it for a goal: a snapshot costs about as much as a step. */
+const LOOK_EVERY = 6;
+
+/** Ship `ship` as a snapshot shows it; undefined once it is gone. */
+export const shipIn = (seen: Snapshot, ship: number): ShipView | undefined => {
+    for (let i = 0; i < seen.shipCount; i++) if (seen.ships[i]!.ship === ship) return seen.ships[i];
+    return undefined;
+};
+
+/** Play `scene` from its first step. */
+export function playScene(scene: Scene, seed: number, script: Script = {}): ScenePlay {
+    // Filled before every reading, so copies of the battle can share it.
+    const seen = new Snapshot();
+    const look = ({ world, ships, projectiles, beams, wells }: Battle): ShipView | undefined => {
+        capture(seen, world, ships, projectiles, beams, wells);
+        return shipIn(seen, scene.player);
+    };
+    const met = (goal: Goal, play: ScenePlay): boolean => {
+        if (goal === "readOn") return play.readOn && look(play) !== undefined;
+        if (play.ran % LOOK_EVERY !== 0) return false;
+        const player = look(play);
+        if (goal === "lost") return player?.hasControl !== true;
+        return player !== undefined && goal(player, seen);
+    };
+    const begin = (play: ScenePlay): void => {
+        const step = scene.steps[play.playing];
+        play.readOn = false;
+        give(play, { kind: "job", ships: [scene.player], on: step?.job === true });
+        const orders = step === undefined ? undefined : script[step.name];
+        if (step === undefined || (step.arrives ?? step.begins ?? orders) === undefined) return;
+        const at = look(play);
+        if (at === undefined) return;
+        const { x, y, vx, vy } = at;
+        for (const comes of step.arrives ?? []) give(play, { ...comes, kind: "spawn", x: x + comes.x, y: y + comes.y, vx, vy });
+        for (const told of [step.begins, orders]) {
+            const player = told === undefined ? undefined : look(play);
+            if (player !== undefined) for (const command of told!(player, seen)) give(play, command);
+        }
+    };
+
+    const battle = scene.start(seed);
+    const advance = battle.step;
+    const play: ScenePlay = Object.assign(battle, {
+        playing: 0,
+        finished: [],
+        ran: 0,
+        readOn: false,
+        // Through `this`, so a copy of the battle plays its own (`clone.ts`).
+        step(this: ScenePlay): void {
+            advance.call(this);
+            this.ran++;
+            const step = scene.steps[this.playing];
+            if (step === undefined || !met(step.goal, this)) return;
+            this.finished.push(this.ran);
+            this.playing++;
+            begin(this);
+        },
+    });
+    begin(play);
+    return play;
+}
