@@ -21,7 +21,16 @@ import { ARCS_KEY, draw, nextArcs, type Arcs } from "../render/canvas2d.js";
 import { sidesOf, withSides } from "../render/teams.js";
 import { BUILDER_LIGHT } from "../render/light.js";
 import { fromMiddle, layerUnder, panBetween, worldAt as worldUnder } from "../render/layerView.js";
-import { easeScale, EDITOR_FIT_MARGIN, fitScale, frame, snapStep, type Camera } from "../render/camera.js";
+import {
+    easeScale,
+    EDITOR_COVER_GAP,
+    EDITOR_FIT_MARGIN,
+    editorOpenWidth,
+    fitEditor,
+    fitScale,
+    snapStep,
+    type Camera,
+} from "../render/camera.js";
 import type { EditorDocument } from "./document.js";
 import {
     instanceHandle,
@@ -98,7 +107,7 @@ const { max } = math;
 /** How far a press on a module moves, pixels, before it is a drag onto the hull rather than a click. */
 const CLICK_SLOP_PX = 4;
 /** Kept between a selection panned clear and what covers the view, CSS pixels. */
-const REVEAL_MARGIN_PX = 16;
+const REVEAL_MARGIN_PX = EDITOR_COVER_GAP;
 /** The share of the way to a selection shown that each frame pans. */
 const PAN_EASE = 0.3;
 
@@ -553,8 +562,11 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             if (fitPending) {
                 // Measured now, as the page round it may have changed its size since.
                 resize();
-                // Snap rather than ease: a layout being fitted has no motion to follow.
-                frame(camera, snapshot, canvas.width, canvas.height, 1, EDITOR_FIT_MARGIN);
+                // Snap rather than ease: a layout being fitted has no motion to follow. Into what a panel
+                // laid over the view leaves of it, so nothing fitted is under the panel.
+                const ratio = pixelRatio();
+                const open = editorOpenWidth(canvas.width, covered === null ? null : covered.left * ratio, EDITOR_COVER_GAP * ratio);
+                fitEditor(camera, snapshot, canvas.width, canvas.height, open);
                 fitPending = false;
                 easeFit = false;
             } else if (easeFit) {
