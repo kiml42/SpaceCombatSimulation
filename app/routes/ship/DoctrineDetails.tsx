@@ -1,5 +1,5 @@
 import { styled } from "@linaria/react";
-import { Fragment } from "react";
+import { Fragment, useRef } from "react";
 import {
     chosenOption,
     describedValue,
@@ -34,6 +34,7 @@ import {
     inReachDesign,
     isWeaponMount,
     resolveTargeting,
+    SHIP_TARGETING_FIELDS,
     type ModuleSpec,
     type Placement,
     berthsRobots,
@@ -116,6 +117,9 @@ const Absolute = styled.span`
     font-size: var(--font-size-small);
 `;
 
+/** The fields a choice can set that are a ship's targeting, rather than its approach. */
+const TARGETING: ReadonlySet<string> = new Set(SHIP_TARGETING_FIELDS);
+
 const DoctrineField = styled(Field)`
     flex-wrap: wrap;
 
@@ -145,7 +149,7 @@ function partnerIn(values: DoctrineValues, row: DoctrineEntry): (field: string) 
     return (field) => (row.half === "approach" ? [(values.approach as unknown as Record<string, number>)[field]!] : []);
 }
 
-function DoctrineBoxes({
+export function DoctrineBoxes({
     scope,
     sections,
     values,
@@ -172,6 +176,8 @@ function DoctrineBoxes({
     readonly onChoose?: (sets: Readonly<Record<string, number>>, typing?: boolean) => void;
     readonly onStart: () => void;
 }) {
+    // A worked-out box sets its fields from the doctrine as it was entered, so each key starts from there, not from the last.
+    const entered = useRef<DoctrineValues | null>(null);
     /** What a box states, or undefined where it is left to the default. */
     const stated = (row: DoctrineEntry): number | undefined => {
         const value = held(row);
@@ -265,16 +271,39 @@ function DoctrineBoxes({
                                             stepFrom={Number(text)}
                                             data-stated={said}
                                             value={said ? text : ""}
-                                            onStart={onStart}
+                                            onStart={() => {
+                                                entered.current = values;
+                                                onStart();
+                                            }}
                                             onType={(typed) => {
                                                 const typedText = typed.trim();
-                                                if (typedText === "")
+                                                if (typedText === "") {
+                                                    // Its own fields go back to their defaults, and any other it rescales to as it was entered.
+                                                    const from = entered.current ?? values;
+                                                    const others = Object.keys(derived.sets(derived.value)).filter(
+                                                        (field) => !derived.fields.includes(field),
+                                                    );
                                                     onChoose?.(
-                                                        Object.fromEntries(derived.fields.map((field) => [field, fallback(of(field))])),
+                                                        {
+                                                            ...Object.fromEntries(
+                                                                others.map((field) => [
+                                                                    field,
+                                                                    (from.approach as unknown as Record<string, number>)[field]!,
+                                                                ]),
+                                                            ),
+                                                            ...Object.fromEntries(
+                                                                derived.fields.map((field) => [field, fallback(of(field))]),
+                                                            ),
+                                                        },
                                                         true,
                                                     );
-                                                else if (Number.isFinite(Number(typedText)) && Number(typedText) >= 0)
-                                                    onChoose?.(derived.sets(Number(typedText)), true);
+                                                } else if (Number.isFinite(Number(typedText)) && Number(typedText) >= 0)
+                                                    onChoose?.(
+                                                        (row.derived?.(entered.current ?? values, context) ?? derived).sets(
+                                                            Number(typedText),
+                                                        ),
+                                                        true,
+                                                    );
                                             }}
                                         />
                                         {readout}
@@ -322,7 +351,7 @@ function DoctrineBoxes({
                                         {options[option]?.box === true && (
                                             <DoctrineField title={row.hint}>
                                                 <FieldLabel htmlFor={id} unit={unit}>
-                                                    at or below
+                                                    {options[option]?.boxLabel ?? "at or below"}
                                                 </FieldLabel>
                                                 {input}
                                                 {readout}
@@ -514,7 +543,8 @@ export function DoctrineDetails({
                     onStart={editing.endGesture}
                     onChoose={(sets, typing) => {
                         let changed = doc.blueprint.doctrine;
-                        for (const [field, value] of Object.entries(sets)) changed = withShipField(changed, "approach", field, value);
+                        for (const [field, value] of Object.entries(sets))
+                            changed = withShipField(changed, TARGETING.has(field) ? "targeting" : "approach", field, value);
                         const next = { ...doc.blueprint };
                         if (changed === undefined) delete next.doctrine;
                         else next.doctrine = changed;
