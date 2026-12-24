@@ -22,13 +22,14 @@ import {
     isHullMount,
     mountGeometryOf,
     firesShells,
-    slewTime,
     type ModuleSpec,
     GunType,
     type GunStats,
     type ModuleKind,
+    targetRateOf,
 } from "./modules.js";
-import { abs, atan2, angleDelta, PI, clamp, cos, length, max, min, round, sin, sqrt } from "./math.js";
+import { mountRethinkSeconds, nextLook } from "./rethink.js";
+import { abs, angleDelta, atan2, cos, length, max, min, PI, sin, sqrt } from "./math.js";
 import { overriddenMount, placementOf, type Targeting } from "./doctrine.js";
 import type { World } from "./world.js";
 import type { SpatialGrid } from "./index.js";
@@ -40,20 +41,6 @@ import { type Order, type Ships, NEUTRAL_TEAM, NO_TARGET, WHOLE_SHIP, bearing } 
  * Turrets: what each mount picks to shoot at and which part of it, where it
  * aims to meet it, and whether a friend or a rock is in the way of the shot.
  */
-
-/**
- * How often a mount reconsiders: the time it would take to act on the answer.
- *
- * Half a circle of traverse plus one firing cycle — what it costs a mount to
- * swing onto something new and get a shot away. Deriving it that way is what
- * makes a close-in mount reconsider several times a second while an artillery
- * piece that takes six seconds to come round and load thinks about as often
- * as it can do anything about it. Choosing faster than you can act on the
- * choice is only a way of never finishing a slew.
- */
-const TURRET_MIN_RETHINK = 0.25;
-
-const TURRET_MAX_RETHINK = 4;
 
 /**
  * How far ahead of a gun's muzzle a friendly stops it firing, in seconds of
@@ -147,7 +134,8 @@ export function decideTurrets(ships: Ships, world: World, bodies: Bodies, i: num
         // A shell's fragments may land in either layer, so it can hurt a ship its own
         // layer would pass by.
         const hurts = firesShellsFrom(ships, i, mount) ? BOTH_LAYERS : layers;
-        schedule[t] = world.tick + turretRethinkTicks(world, t, design);
+        const usual = mountRethinkSeconds(mount.mount, mount.gun);
+        schedule[t] = nextLook(schedule[t]!, world.tick, usual, targetRateOf(design.modules[mount.module]!.spec), world.dt);
 
         if (!(ships.left(i, b, mount.module, DamageEffect.FireRate) > 0)) {
             targets[t] = NO_TARGET;
@@ -259,11 +247,6 @@ export function decideTurrets(ships: Ships, world: World, bodies: Bodies, i: num
                   ? ships.maskedChoice.ship
                   : ships.farChoice.ship;
         aims[t] = targets[t] === NO_TARGET ? WHOLE_SHIP : choosePart(ships, bodies, b, i, mount, layers, targets[t]!, gunX, gunY);
-        // Holding something it cannot fire on yet, it looks again soon: what it
-        // can fire on may turn up long before its own reconsidering would.
-        if (ships.choice.ship === NO_TARGET && targets[t] !== NO_TARGET) {
-            schedule[t] = world.tick + max(1, round(TURRET_MIN_RETHINK / world.dt));
-        }
     }
 }
 
@@ -1211,14 +1194,6 @@ export function noteRocks(ships: Ships, tick: number): void {
         if (rock) ships.rockShips[count++] = t;
     }
     ships.rockShipCount = count;
-}
-
-/** How long this mount waits before reconsidering, in steps. */
-export function turretRethinkTicks(world: World, t: number, design: ShipDesign): number {
-    const mount = design.turrets[t]!;
-    const sweep = slewTime(PI, mount.mount.maxRate, mount.mount.maxAccel);
-    const seconds = clamp(sweep + mount.gun.cycleTime, TURRET_MIN_RETHINK, TURRET_MAX_RETHINK);
-    return max(1, round(seconds / world.dt));
 }
 
 /** Train each of this ship's turrets on what it is fighting, leading it. */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { duel } from "../scenarios/duel.js";
 import { GunTally } from "../scenarios/debrief.js";
+import type { Battle } from "../scenarios/types.js";
 
 describe("a battle's debrief", () => {
     it("counts each gun's shots, hits and damage, and where each ship was hit", () => {
@@ -32,6 +33,33 @@ describe("a battle's debrief", () => {
         const gunship = red.report(run).guns[0]!;
         expect(gunship.shots).toBeGreaterThan(20);
         expect(gunship.hits).toBeLessThanOrEqual(gunship.shots * 1.5);
+    });
+
+    it("puts a hit where its module was, though the same step cut the ship in two", () => {
+        // The second module is hit and cut off, so it is not in the design the step ends with.
+        const whole = { name: "Whole", radius: 10, turrets: [], modules: [{ x: 5 }, { x: -5 }] };
+        const cut = { ...whole, modules: [{ x: 5 }] };
+        const credit = { count: 0, victim: [0], module: [1], energy: [100], attackerModule: [-1] };
+        const designs = [whole, whole];
+        const ships = {
+            highWater: 2,
+            designs,
+            turretStates: [[], []],
+            teamOf: (i: number) => i,
+            isAlive: () => true,
+            nameOf: (i: number) => `${i}`,
+            attackerOf: () => 1,
+            pilotAt: () => 0,
+        };
+        const world = { tick: 1 };
+        const battle = { ships, credit, world } as unknown as Battle;
+        const tally = new GunTally(0);
+        tally.observe(battle);
+        world.tick = 2;
+        credit.count = 1;
+        designs[0] = cut;
+        tally.observe(battle);
+        expect(tally.report(battle).hits).toMatchObject([{ taken: 100, fore: 0, aft: 1 }]);
     });
 
     it("counts a step taken again after a rewind once", () => {

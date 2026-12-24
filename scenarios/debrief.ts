@@ -1,4 +1,4 @@
-import { math, NEUTRAL_TEAM, TurretState } from "../sim/index.js";
+import { math, NEUTRAL_TEAM, TurretState, type ShipDesign } from "../sim/index.js";
 import { sidesOf, teamName } from "../render/teams.js";
 import type { Battle } from "./types.js";
 
@@ -68,6 +68,8 @@ export class GunTally {
     private readonly names = new Map<number, string>();
     private readonly states = new Map<string, number>();
     private readonly timers = new Map<string, number>();
+    /** Each ship's design as its last step left it, whose modules a step's credit numbers. */
+    private readonly designs = new Map<number, ShipDesign>();
     /** How to take back what each step added, so a step taken again after a rewind is not counted twice. */
     private readonly undo: { step: number; undo: () => void }[] = [];
     private lastStep = -1;
@@ -143,7 +145,8 @@ export class GunTally {
                 });
             }
             if (to === this.team) {
-                const design = ships.designs[victim] ?? null;
+                // As it was when it was hit: a ship cut in two in the same step has its modules numbered afresh.
+                const design = this.designs.get(victim) ?? ships.designs[victim] ?? null;
                 const module = design?.modules[credit.module[h]!];
                 let hull = this.hulls.get(victim);
                 if (hull === undefined) this.hulls.set(victim, (hull = { taken: 0, fore: 0, aft: 0 }));
@@ -159,6 +162,13 @@ export class GunTally {
                     },
                 });
             }
+        }
+        for (let i = 0; i < ships.highWater; i++) {
+            const now = ships.teamOf(i) === this.team ? ships.designs[i] : null;
+            const was = this.designs.get(i);
+            if (!now || now === was) continue;
+            this.designs.set(i, now);
+            this.undo.push({ step, undo: () => void (was === undefined ? this.designs.delete(i) : this.designs.set(i, was)) });
         }
     }
 
