@@ -1002,7 +1002,8 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                     entry("approach", "brake", {
                         scale: percent("its thrust the other way"),
                         absolute: (v, ship) => {
-                            const margin = v.approach.brake < 1 ? `keeps ${Math.round((1 - v.approach.brake) * 100)}% in hand: ` : "";
+                            const kept = Math.round((1 - v.approach.brake) * 100);
+                            const margin = kept > 0 ? `keeps ${kept}% in hand: ` : "";
                             const holding = `${margin}≈ ${(v.approach.brake * ship.brakeHolding).toFixed(2)} m/s² with its guns on`;
                             // A ship that turns to burn brakes on its mains too.
                             return v.approach.burnWeight > 0
