@@ -1893,7 +1893,7 @@ so decisions are never under time pressure.
 | Orders          | Every order is _(target object, allowed distance range, allowed approach-angle range)_, mostly defaulted from doctrine — so issuing one collapses to picking a target. Fixed points in space rarely make sense; orders are relative to objects. A ship holds a **queue** of them and works through it in the order given, each carrying the condition that finishes it.                                                                                                                                                                             |
 | Scale rationale | Small numbers are a design requirement, not a technical limit: you must be able to attribute a battle outcome to a design change.                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
-**The campaign** (§8 step 18, not built) is story driven: the player is a core with one companion robot,
+**The campaign** (§8 step 18, begun: its prologue plays as far as the gunship) is story driven: the player is a core with one companion robot,
 starting with nothing but an engine and growing by salvage, since stripping a part goes towards unlocking its
 kind. Scenes are joined by FTL probes, which carry off everything in a circle of space exactly as it was. Its
 prologue is specified in [campaign/campaign.allium](campaign/campaign.allium).

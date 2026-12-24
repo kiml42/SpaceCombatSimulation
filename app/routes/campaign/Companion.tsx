@@ -27,21 +27,20 @@ const Panel = styled.section`
     }
 `;
 
-const Words = styled.ol`
+const Words = styled.div`
     flex: 1;
     min-height: 0;
     margin: 0;
     padding: 0;
     overflow-y: auto;
-    list-style: none;
 
-    li {
-        margin-bottom: 0.35rem;
+    p {
+        margin: 0 0 0.35rem;
         color: var(--colour-ok);
         overflow-wrap: anywhere;
     }
 
-    li::before {
+    p::before {
         content: "> ";
     }
 `;
@@ -81,7 +80,7 @@ export function Companion({ said, ask, answer, onAnswer }: CompanionProps) {
     const length = said.reduce((sum, line) => sum + line.length, 0);
     const [letters, setLetters] = useState(() => (still() ? Infinity : 0));
     const typing = letters < length;
-    const words = useRef<HTMLOListElement>(null);
+    const words = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         if (!typing) return;
@@ -102,10 +101,10 @@ export function Companion({ said, ask, answer, onAnswer }: CompanionProps) {
             <Words ref={words} role="log" aria-label="What the companion says" tabIndex={0}>
                 {lines.map(({ line, typed }, i) =>
                     typed === "" ? null : (
-                        <li key={i}>
+                        <p key={i}>
                             <Whole>{line}</Whole>
                             <span aria-hidden="true">{typed}</span>
-                        </li>
+                        </p>
                     ),
                 )}
             </Words>

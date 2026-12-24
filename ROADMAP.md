@@ -651,7 +651,7 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
     ([SCS-201](https://linear.app/space-combat-simulation/issue/SCS-201)). What it needs that a battle cannot do yet:
     a robot that crosses open space; losing, and going back to a step; and the FTL probe, with its wave
     and jump. What plays a scene's steps is built (`campaign/scene.ts`): each has what is said, who arrives,
-    the companion's job and the goal it waits for. The ship editor opens over a battle on a ship in it (`RefitEditor`), and can be held to what is unlocked. The Campaign 1 - Prologue scene (`scenarios/prologue.ts`) plays the level by
+    the companion's job and the goal it waits for. The ship editor opens over a battle on a ship in it (`RefitEditor`), and can be held to what is unlocked. The campaign's screen (`app/routes/campaign/`), from the main menu, plays the prologue for a person as far as the gunship. The Campaign 1 - Prologue scene (`scenarios/prologue.ts`) plays the level by
     itself as far as the gunship the player will run from, with stand-ins for what is not built, listed there. Each piece built for the campaign replaces its stand-in,
     until the scene is an automated playthrough of the real level
     ([SCS-434](https://linear.app/space-combat-simulation/issue/SCS-434)).

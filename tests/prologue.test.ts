@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { cloneBattle } from "../scenarios/clone.js";
-import { playScene, type ScenePlay } from "../campaign/scene.js";
-import { GUN_DERELICT, PLAYER, PROLOGUE, prologue, PROLOGUE_STEPS } from "../scenarios/prologue.js";
+import { playScene, shipIn, type ScenePlay, type Script } from "../campaign/scene.js";
+import { blueprintOf, capture, settleIds, Snapshot, type ModuleSpec } from "../sim/index.js";
+import { CLAW_DERELICT, GUN_DERELICT, PLAYER, PROLOGUE, prologue, PROLOGUE_STEPS } from "../scenarios/prologue.js";
 
 /** Seconds each step may take, about a third over what it does. */
 const LIMITS: Record<string, number> = {
@@ -72,6 +73,33 @@ describe("the prologue", () => {
         const from = run.playing;
         for (let i = 0; i < 60; i++) run.step();
         expect(run.playing).toBe(from);
+    });
+
+    it("says when a redesign still cannot turn both ways, and waits for another", () => {
+        const at = PROLOGUE_STEPS.findIndex((step) => step.name === "redesigning");
+        // Both engines pushing the same way: it turns either way, but only by gathering speed.
+        const both: Script = {
+            waking: () => [{ kind: "readOn" }],
+            first_move: () => [{ kind: "order", ships: [PLAYER], order: { kind: "waypoint", target: CLAW_DERELICT }, append: false }],
+            redesigning: (player) => {
+                const from = settleIds(blueprintOf(player.blueprint!)!);
+                const engine = from.modules[1] as ModuleSpec;
+                const { id: _, ...twin } = { ...engine, y: -engine.y };
+                return [{ kind: "remodel", ships: [PLAYER], blueprint: { ...from, modules: [...from.modules, twin] } }];
+            },
+        };
+        const run = playScene(PROLOGUE, 1, both);
+        playTo(run, at);
+        const said: (string | undefined)[] = [];
+        for (let i = 0; i < 60 * 60 && !said.at(-1)?.includes("another go"); i++) {
+            run.step();
+            if (i % 6 !== 0) continue;
+            const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells);
+            said.push(PROLOGUE_STEPS[at]!.remarks!(shipIn(seen, PLAYER)!, seen));
+        }
+        expect(said).toContain("On it. Give me a minute.");
+        expect(said.at(-1)).toContain("another go");
+        expect(run.playing).toBe(at);
     });
 
     it("plays on in a copy as it does in the original", { timeout: 30_000 }, () => {
