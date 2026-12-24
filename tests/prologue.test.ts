@@ -5,6 +5,7 @@ import { GUN_DERELICT, PLAYER, PROLOGUE, prologue, PROLOGUE_STEPS } from "../sce
 
 /** Seconds each step may take, about a third over what it does. */
 const LIMITS: Record<string, number> = {
+    waking: 1,
     first_engine: 11,
     first_move: 14,
     redesigning: 62,
@@ -64,8 +65,8 @@ describe("the prologue", () => {
     });
 
     it.each(["redesigning", "fitting_claw", "building_gun", "building_big_gun"])("waits in %s for the player to build", (name) => {
-        const run = playScene(PROLOGUE, 1);
-        playTo(run, 1);
+        const run = playScene(PROLOGUE, 1, { waking: () => [{ kind: "readOn" }] });
+        playTo(run, 2);
         run.playing = PROLOGUE_STEPS.findIndex((step) => step.name === name);
         run.world.bodies.angularVel[run.world.bodies.indexOf(run.ships.body(PLAYER))] = 0;
         const from = run.playing;
@@ -75,11 +76,11 @@ describe("the prologue", () => {
 
     it("plays on in a copy as it does in the original", { timeout: 30_000 }, () => {
         const run = prologue(1);
-        playTo(run, 1);
+        playTo(run, 2);
         const copy = cloneBattle(run);
-        playTo(run, 3);
-        expect(copy.playing).toBe(1);
-        playTo(copy, 3);
+        playTo(run, 4);
+        expect(copy.playing).toBe(2);
+        playTo(copy, 4);
         expect(copy.finished).toEqual(run.finished);
     });
 });

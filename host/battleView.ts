@@ -200,6 +200,10 @@ export interface BattleView {
     readonly picked: readonly number[];
     /** Pick out these ships, by the simulation's index, and frame them. */
     pick(ships: readonly number[]): void;
+    /** Keep these ships framed too, by the simulation's index, while the view frames what is picked. */
+    include(ships: readonly number[]): void;
+    /** Where a point of the world is on the canvas as drawn, CSS pixels from its top left, and how many of those a metre is. */
+    placeOf(x: number, y: number): { left: number; top: number; scale: number };
     /**
      * Pick out and frame these ships as the page's suggestion rather than the
      * viewer's pick: Escape leaves it to the page. Gone once the viewer picks anything.
@@ -350,6 +354,8 @@ export function battleView(
     let autoFrame = true;
     /** Whether auto-framing takes in the picked ships, as Fit asks, rather than everything; so does picking, while fitted. */
     let framePicked = false;
+    /** Ships framed with the picked ones. */
+    let included: readonly number[] = [];
     let framed = false;
     let running = false;
     let speed = 1;
@@ -833,7 +839,13 @@ export function battleView(
                 framed = true;
             }
             // Framed exactly across a jump, rather than eased there in real time.
-            frame(camera, (framePicked ? pickedBounds(view, picked) : null) ?? view, framedWidth, canvas.height, jumped ? 1 : undefined);
+            frame(
+                camera,
+                (framePicked ? pickedBounds(view, [...picked, ...included]) : null) ?? view,
+                framedWidth,
+                canvas.height,
+                jumped ? 1 : undefined,
+            );
         }
 
         // Flashes fade on the battle's clock, so a paused battle holds them.
@@ -1033,6 +1045,14 @@ export function battleView(
             picked = [...ships];
             framePicked = picked.length > 0;
             if (framePicked) autoFrame = true;
+        },
+        include(ships) {
+            included = [...ships];
+        },
+        placeOf(x, y) {
+            const ratio = window.devicePixelRatio || 1;
+            const { px, py } = canvasAt(canvas, camera, x, y);
+            return { left: (canvas.width / 2 + px) / ratio, top: (canvas.height / 2 + py) / ratio, scale: camera.scale / ratio };
         },
         offer(ships) {
             picked = [...ships];

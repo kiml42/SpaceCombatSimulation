@@ -1,4 +1,4 @@
-import { capture, Snapshot, type Blueprint, type ShipView } from "../sim/index.js";
+import { capture, Snapshot, type Blueprint, type ShipModuleKind, type ShipView } from "../sim/index.js";
 import { give, type Command } from "../scenarios/commands.js";
 import type { Battle } from "../scenarios/types.js";
 
@@ -20,6 +20,18 @@ export interface SceneStep {
     readonly name: string;
     /** What the companion says as it begins, line by line. */
     readonly says?: readonly string[];
+    /** What it says of how the player is getting on, each time that changes; nothing where it has nothing to add. */
+    readonly remarks?: (player: ShipView, seen: Snapshot) => string | undefined;
+    /** What the player is asked to do, kept in view until the step is over. */
+    readonly asks?: string;
+    /** What the player answers to read on, where that ends the step. */
+    readonly answer?: string;
+    /** How far from their ship the player sees, m: 0 for nothing at all, and everything where not given. The battle itself knows nothing of it. */
+    readonly sight?: number;
+    /** Ships to keep in view beside the player's. */
+    readonly shows?: readonly number[];
+    /** The kinds the player may build with; without it they cannot redesign their ship. */
+    readonly unlocked?: readonly ShipModuleKind[];
     readonly arrives?: readonly Arrival[];
     /** Whether building or stripping is the companion's job in it, done ahead of anything else and under fire. */
     readonly job?: true;

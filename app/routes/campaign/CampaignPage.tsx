@@ -1,0 +1,173 @@
+import { styled } from "@linaria/react";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router";
+import { shipIn, type ScenePlay } from "~/campaign/scene";
+import { BattleCanvas } from "~/features/battle/BattleCanvas";
+import { LookFields } from "~/features/battle/LookFields";
+import { pauseView } from "~/features/battle/pauseView";
+import { SpeedSelect } from "~/features/battle/SpeedSelect";
+import { useSampled } from "~/features/battle/useSampled";
+import { PauseMenu } from "~/features/menu/PauseMenu";
+import { OrderBar } from "~/features/orders/OrderBar";
+import { useOrderState } from "~/features/orders/orderState";
+import type { BattleView } from "~/host/battleView";
+import { BATTLE_KEYS, ORDER_KEYS } from "~/host/keyHelp";
+import { Sight } from "~/host/sight";
+import { LIGHTS, lit } from "~/scenarios/lights";
+import { PLAYER, PROLOGUE, startPrologue } from "~/scenarios/prologue";
+import type { Snapshot } from "~/sim/index";
+import { Button } from "~/ui/buttons/Button";
+import { useRefit } from "../ship/useRefit";
+import { Companion } from "./Companion";
+import { Ending, type Ended } from "./Ending";
+
+const PAGE = "campaign";
+const OWN_SIDE = 0;
+
+const Main = styled.main`
+    display: flex;
+    flex-direction: column;
+`;
+
+const Controls = styled.div`
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    padding: 0.6rem 0.9rem;
+    border-bottom: 1px solid var(--colour-border);
+
+    label {
+        display: flex;
+        gap: 0.4rem;
+        align-items: center;
+        color: var(--colour-muted);
+    }
+`;
+
+/** Black beyond what the ship can see, set each frame by `Sight`. */
+const Dark = styled.div`
+    position: absolute;
+    inset: 0;
+    background: #000;
+    pointer-events: none;
+
+    &[data-blind="true"] {
+        pointer-events: auto;
+    }
+`;
+
+/** Where the scene has got to, as plain data to be read ten times a second. */
+interface At {
+    readonly step: number;
+    readonly remark: string;
+    readonly ended: Ended | null;
+}
+const START: At = { step: 0, remark: "", ended: null };
+
+function whereAt(play: ScenePlay | null, seen: Snapshot | null): At {
+    if (play === null || seen === null) return START;
+    const player = shipIn(seen, PLAYER);
+    const companion = player?.bayRobots?.some((n) => n > 0) === true;
+    const ended = play.playing >= PROLOGUE.steps.length ? "over" : player === undefined ? "core" : companion ? null : "companion";
+    const remark = player === undefined ? undefined : PROLOGUE.steps[play.playing]?.remarks?.(player, seen);
+    return { step: play.playing, remark: remark ?? "", ended };
+}
+
+/** The campaign, begun again from its first words each time. */
+export function CampaignPage() {
+    const [tries, setTries] = useState(0);
+    return <Prologue key={tries} onAgain={() => setTries((n) => n + 1)} />;
+}
+
+function Prologue({ onAgain }: { readonly onAgain: () => void }) {
+    const [view, setView] = useState<BattleView | null>(null);
+    const [running, setRunning] = useState(true);
+    const [speed, setSpeed] = useState({ speed: 1, auto: false });
+    const shown = useRef<Snapshot | null>(null);
+    const dark = useRef<HTMLDivElement>(null);
+    const [sight] = useState(() => new Sight());
+    const navigate = useNavigate();
+
+    const at = JSON.parse(useSampled(() => JSON.stringify(whereAt((view?.battle ?? null) as ScenePlay | null, shown.current)))) as At;
+    const step = PROLOGUE.steps[at.step];
+    // What it has said so far: each step's words as it is reached, and its remarks between.
+    const [talk, setTalk] = useState({ step: 0, remark: "", said: PROLOGUE.steps[0]!.says ?? [] });
+    if (at.step !== talk.step || at.remark !== talk.remark) {
+        const reached = PROLOGUE.steps.slice(talk.step + 1, at.step + 1).flatMap((each) => each.says ?? []);
+        const remark = at.remark === "" || at.remark === talk.remark ? [] : [at.remark];
+        setTalk({ step: at.step, remark: at.remark, said: [...talk.said, ...reached, ...remark] });
+    }
+
+    const orders = useOrderState(view, () => shown.current);
+    const { refit, redesign } = useRefit(view, () => shown.current, step?.unlocked ?? null);
+
+    const awake = step?.sight !== 0;
+    useEffect(() => {
+        if (awake) view?.pick([PLAYER]);
+    }, [view, awake]);
+    useEffect(() => view?.include(step?.shows ?? []), [view, step]);
+
+    const onView = (next: BattleView | null): void => {
+        setView(next);
+        // For the browser tests and anyone inspecting the page, as the Simulator has it.
+        Reflect.set(window, "viewer", next ?? undefined);
+        if (next === null) return;
+        next.keepView(PAGE);
+        next.allowOrders(OWN_SIDE);
+        next.show(lit(startPrologue(), LIGHTS.nebula), true, true);
+    };
+    const onDrawn = (seen: Snapshot): void => {
+        shown.current = seen;
+        const play = view?.battle as ScenePlay | null | undefined;
+        if (dark.current === null || view === null || play == null) return;
+        const player = shipIn(seen, PLAYER);
+        const wanted = PROLOGUE.steps[play.playing]?.sight;
+        sight.draw(dark.current, wanted, player === undefined ? null : view.placeOf(player.x, player.y));
+    };
+
+    return (
+        <Main>
+            <Controls>
+                <PauseMenu
+                    title="Paused"
+                    pause={pauseView(() => view)}
+                    actions={[{ id: "menuRestart", label: "Start the prologue again", onSelect: onAgain }]}
+                    settings={view === null ? undefined : <LookFields view={view} />}
+                    keys={[...BATTLE_KEYS, ...ORDER_KEYS]}
+                />
+                <Button id="play" onClick={() => view?.setRunning(!running)}>
+                    {running ? "Pause" : "Play"}
+                </Button>
+                <Button id="myShip" title="Pick your ship and show it" disabled={!awake} onClick={() => view?.pick([PLAYER])}>
+                    My ship
+                </Button>
+                <SpeedSelect view={view} speed={speed.speed} auto={speed.auto} onChange={setSpeed} />
+            </Controls>
+            <BattleCanvas id="view" onView={onView} onDrawn={onDrawn} onRunningChanged={setRunning}>
+                <Dark ref={dark} id="dark" data-blind={!awake} />
+                <Companion
+                    said={talk.said}
+                    ask={at.ended === null ? step?.asks : undefined}
+                    answer={step?.answer}
+                    onAnswer={() => {
+                        view?.issue({ kind: "readOn" });
+                        view?.setRunning(true);
+                    }}
+                />
+                {/* Nothing to order while all there is to see is the ship itself. */}
+                {view !== null && step !== undefined && step.sight === undefined && at.ended === null && (
+                    <OrderBar
+                        view={view}
+                        state={orders}
+                        shown={() => shown.current}
+                        remodels={false}
+                        {...(step.unlocked === undefined ? {} : { onRedesign: redesign })}
+                    />
+                )}
+                {at.ended !== null && <Ending ended={at.ended} onAgain={onAgain} onLeave={() => void navigate("/")} />}
+            </BattleCanvas>
+            {refit}
+        </Main>
+    );
+}
