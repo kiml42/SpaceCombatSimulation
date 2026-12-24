@@ -209,6 +209,41 @@ function comeIn(ships: Ships, bodies: Bodies, b: number, design: ShipDesign, rob
     robot.mode = RobotMode.Home;
 }
 
+/** Whether ship `f`, on body `b`, has its companion out on the rock it is moored to. */
+export function companionOnRock(ships: Ships, b: number, f: number): boolean {
+    for (const robot of ships.robots.on(b) ?? NONE)
+        if (robot.companion && robot.away >= 0 && ships.pilotAt(b, robot.bay) === f) return true;
+    return false;
+}
+
+/** Call ship `f`'s companion on body `b` in from wherever it is, job or no job. */
+export function callCompanion(ships: Ships, bodies: Bodies, b: number, design: ShipDesign, f: number): void {
+    for (const robot of ships.robots.on(b) ?? NONE)
+        if (robot.companion && ships.pilotAt(b, robot.bay) === f) comeIn(ships, bodies, b, design, robot, f);
+}
+
+/**
+ * Whether a dock of body `b` between ships `f` and `g` has to hold on for a
+ * companion of either: one off its core's piece of hull, which is called in.
+ * A core no longer working waits for nobody.
+ */
+export function awaitsCompanion(ships: Ships, bodies: Bodies, b: number, design: ShipDesign, f: number, g: number): boolean {
+    const pieces = design.pieces;
+    if (pieces === undefined) return false;
+    let waits = false;
+    for (const robot of ships.robots.on(b) ?? NONE) {
+        if (!robot.companion || robot.away >= 0) continue;
+        const owner = ships.pilotAt(b, robot.bay);
+        if (owner < 0 || (owner !== f && owner !== g) || !(ships.damage.remaining(b, robot.bay, DamageEffect.Control) > 0)) continue;
+        const home = pieces[robot.bay];
+        const next = robot.path !== null && robot.along > 0 ? (robot.path[robot.leg + 1] ?? robot.at) : robot.at;
+        if (pieces[robot.at] === home && pieces[next] === home) continue;
+        comeIn(ships, bodies, b, design, robot, owner);
+        waits = true;
+    }
+    return waits;
+}
+
 /** The module a robot is on: where it stands, or of the two its leg joins, the nearer. */
 export function robotOn(design: ShipDesign, robot: Robot): number {
     if (robot.path === null || robot.leg >= robot.path.length - 1) return robot.at;
