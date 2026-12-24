@@ -71,6 +71,8 @@ export interface ScenePlay extends Battle {
     ran: number;
     /** Whether the player has read on since the step began. */
     readOn: boolean;
+    /** What the player lost first, for good: a core at nothing may yet be patched, but not to fly again. Not in a step there to be lost. */
+    lost: Loss | null;
 }
 
 /** Steps of the battle between looks at it for a goal: a snapshot costs about as much as a step. */
@@ -82,8 +84,10 @@ export const shipIn = (seen: Snapshot, ship: number): ShipView | undefined => {
     return undefined;
 };
 
+export type Loss = "core" | "companion";
+
 /** Which of the two that must not be lost the player has: their own core, destroyed or cut away, or the companion. */
-export function lost(player: ShipView | undefined): "core" | "companion" | null {
+export function lossOf(player: ShipView | undefined): Loss | null {
     // Holding a wreck, its cores are on the same hull.
     const core = player?.currentStructure.modules.findIndex((m) => isCompanionCore(m.spec)) ?? -1;
     if (player === undefined || !((player.integrity[core] ?? 0) > 0)) return "core";
@@ -128,11 +132,14 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
         finished: [],
         ran: 0,
         readOn: false,
+        lost: null,
         // Through `this`, so a copy of the battle plays its own (`clone.ts`).
         step(this: ScenePlay): void {
             advance.call(this);
             this.ran++;
             const step = scene.steps[this.playing];
+            if (step !== undefined && step.goal !== "lost" && this.lost === null && this.ran % LOOK_EVERY === 0)
+                this.lost = lossOf(look(this));
             if (step === undefined || !met(step.goal, this)) return;
             this.finished.push(this.ran);
             this.playing++;

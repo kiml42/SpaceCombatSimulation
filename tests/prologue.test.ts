@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { cloneBattle } from "../scenarios/clone.js";
-import { lost, playScene, shipIn, type ScenePlay, type Script } from "../campaign/scene.js";
-import { blueprintOf, capture, settleIds, Snapshot, subDesign, type ModuleSpec, type ShipView } from "../sim/index.js";
+import { lossOf, playScene, shipIn, type ScenePlay, type Script } from "../campaign/scene.js";
+import {
+    blueprintOf,
+    capture,
+    DAMAGE_ENERGY_PER_KG,
+    isCompanionCore,
+    settleIds,
+    Snapshot,
+    subDesign,
+    type ModuleSpec,
+    type ShipView,
+} from "../sim/index.js";
 import { give } from "../scenarios/commands.js";
 import { CLAW_DERELICT, GUN_DERELICT, PLAYER, PROLOGUE, prologue, PROLOGUE_STEPS } from "../scenarios/prologue.js";
 
@@ -48,6 +58,7 @@ describe("the prologue", () => {
         expect(run.ships.hasControl(PLAYER)).toBe(true);
         expect(run.ships.robots.on(run.world.bodies.indexOf(run.ships.body(PLAYER)))!.some((robot) => robot.companion)).toBe(true);
         playTo(run, PROLOGUE_STEPS.length);
+        expect(run.lost).toBeNull();
         expect(run.ships.hasControl(PLAYER)).toBe(false);
         expect(run.totalProjectileHits).toBeGreaterThan(0);
     });
@@ -96,17 +107,33 @@ describe("the prologue", () => {
         const player = (): ShipView =>
             shipIn(capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells), PLAYER)!;
         const well = player();
-        expect(lost(well)).toBeNull();
-        expect(lost({ ...well, bayRobots: well.bayRobots!.map(() => 0) })).toBe("companion");
-        expect(lost(undefined)).toBe("core");
+        expect(lossOf(well)).toBeNull();
+        expect(lossOf({ ...well, bayRobots: well.bayRobots!.map(() => 0) })).toBe("companion");
+        expect(lossOf(undefined)).toBe("core");
         const core = well.currentStructure.modules.findIndex((m) => m.spec.kind === "core");
-        expect(lost({ ...well, integrity: well.integrity.map((left, m) => (m === core ? 0 : left)) })).toBe("core");
+        expect(lossOf({ ...well, integrity: well.integrity.map((left, m) => (m === core ? 0 : left)) })).toBe("core");
         const rest = subDesign(
             well.currentStructure,
             well.currentStructure.modules.map((_, m) => m).filter((m) => m !== core),
         );
         // Neither is on what is left: the core is what is said.
-        expect(lost({ ...well, currentStructure: rest, integrity: rest.modules.map(() => 1), bayRobots: [] })).toBe("core");
+        expect(lossOf({ ...well, currentStructure: rest, integrity: rest.modules.map(() => 1), bayRobots: [] })).toBe("core");
+    });
+
+    it("stays lost, though the companion patches up the core", () => {
+        const run = prologue(1);
+        playTo(run, STRIPPING);
+        expect(run.lost).toBeNull();
+        const b = run.world.bodies.indexOf(run.ships.body(PLAYER));
+        const core = run.ships.currentStructure(PLAYER).modules.findIndex((m) => isCompanionCore(m.spec));
+        run.ships.damage.absorb(b, core, run.ships.currentStructure(PLAYER).modules[core]!.stats.hitPoints * DAMAGE_ENERGY_PER_KG);
+        for (let i = 0; i < 6; i++) run.step();
+        expect(run.lost).toBe("core");
+        for (let i = 0; i < 60 * 10; i++) run.step();
+        const player = shipIn(capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells), PLAYER)!;
+        // Patched, which is what makes this worth holding to.
+        expect(lossOf(player)).not.toBe("core");
+        expect(run.lost).toBe("core");
     });
 
     it("says when a redesign still cannot turn both ways, and waits for another", () => {

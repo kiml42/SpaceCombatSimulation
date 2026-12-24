@@ -1,7 +1,7 @@
 import { styled } from "@linaria/react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { lost, shipIn, type ScenePlay } from "~/campaign/scene";
+import { shipIn, type ScenePlay } from "~/campaign/scene";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
 import { LookFields } from "~/features/battle/LookFields";
 import { pauseView } from "~/features/battle/pauseView";
@@ -82,8 +82,7 @@ function whereAt(play: ScenePlay | null, seen: Snapshot | null): At {
     if (play === null || seen === null) return START;
     const player = shipIn(seen, PLAYER);
     const step = PROLOGUE.steps[play.playing];
-    // The last fight is there to be lost, and ends the scene itself.
-    const ended = step === undefined ? "over" : step.goal === "lost" ? null : lost(player);
+    const ended = play.lost ?? (step === undefined ? "over" : null);
     const remark = player === undefined ? undefined : step?.remarks?.(player, seen);
     return { step: play.playing, remark: remark ?? "", shows: step?.shows?.(seen) ?? [], ended };
 }
