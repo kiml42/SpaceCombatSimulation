@@ -650,9 +650,11 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
     rewritten in React. Its prologue is specified in [campaign/campaign.allium](campaign/campaign.allium)
     ([SCS-201](https://linear.app/space-combat-simulation/issue/SCS-201)). What it needs that a battle cannot do yet:
     a core with a robot's berth; a robot that crosses open space; the ship editor opened from a battle, held
-    to what is unlocked; moving to a place rather than an object; scripted steps, with losing and going back
-    to one; and the FTL probe, with its wave and jump. The player starts with only a core and an engine, so the
-    core's own stores must hold enough metal to build with and have room for what is stripped.
+    to what is unlocked; scripted steps, with losing and going back to one; and the FTL probe, with its wave
+    and jump. The Campaign 1 - Prologue scene (`scenarios/prologue.ts`) plays the level by
+    itself as far as the gunship the player will run from, with stand-ins for what is not built, listed there. Each piece built for the campaign replaces its stand-in,
+    until the scene is an automated playthrough of the real level
+    ([SCS-434](https://linear.app/space-combat-simulation/issue/SCS-434)).
 
 **Scenario packs** (#837).
 
