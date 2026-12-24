@@ -46,6 +46,7 @@
           "traverse": 110.00000000000001,
           "fragments": 0,
           "main": false,
+          "targetRate": 4,
           "targeting": {
             "preferredMass": 0.0017,
             "massWeight": 120,
@@ -68,7 +69,7 @@
       ]
     },
     "mainEngine": {
-      "notes": "One of the pair that drives the ship forward.",
+      "notes": "One of the pair that drives the ship forward. It acquires targets every second, four times as often as usual, so it drops a torpedo that has gone by for the next one coming in.",
       "modules": [
         {
           "id": 15,
