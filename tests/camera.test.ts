@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { Snapshot, type ShipView } from "../sim/index.js";
 import {
     describeStep,
+    editorOpenWidth,
+    fitEditor,
     easeScale,
     fitScale,
     frame,
@@ -504,5 +506,34 @@ describe("the camera across a jump in time", () => {
         moveAcrossJump(camera, anchors, snapshotOf([at(100, 0, 1), at(0, 0, 2)]));
         // Ship 2 was out of shot and ship 3 is gone, so ship 1 alone carries it.
         expect(camera.x).toBeCloseTo(100, 9);
+    });
+});
+
+describe("fitting the ship editor's view", () => {
+    const bounds = { minX: -10, minY: -5, maxX: 10, maxY: 5 };
+
+    it("fits into the whole view with nothing laid over it", () => {
+        const camera = { x: 3, y: 3, scale: 1 };
+        fitEditor(camera, bounds, 1000, 500, editorOpenWidth(1000, null, 16));
+        expect(camera.x).toBeCloseTo(0, 9);
+        expect(camera.y).toBeCloseTo(0, 9);
+    });
+
+    it("fits left of a panel laid over the view, clear of it by the gap", () => {
+        const camera = { x: 0, y: 0, scale: 1 };
+        const open = editorOpenWidth(1000, 716, 16);
+        expect(open).toBe(700);
+        fitEditor(camera, bounds, 1000, 500, open);
+        // The ship's right edge, on screen, comes no nearer the panel than the gap.
+        const right = 500 + (bounds.maxX - camera.x) * camera.scale;
+        expect(right).toBeLessThanOrEqual(700);
+        // Centred in what is left: as far in from the view's left edge as from the gap.
+        const left = 500 + (bounds.minX - camera.x) * camera.scale;
+        expect(left).toBeCloseTo(700 - right, 9);
+    });
+
+    it("keeps to some of the view however much is laid over it", () => {
+        expect(editorOpenWidth(1000, 100, 16)).toBe(400);
+        expect(editorOpenWidth(1000, 2000, 16)).toBe(1000);
     });
 });

@@ -671,8 +671,9 @@ export function heldRock(ships: Ships, bodies: Bodies, f: number): number {
  * Work the rock moored ship `f` holds, and say whether it keeps hold: its
  * robots taking it apart while its holds have room, or its claw melting
  * the ice out. It lets go once neither can, or it is given an order, when
- * its robots are back; and at once if its claw can no longer grip, what it
- * held is gone, or an armed enemy is in reach, unless it is anchored to build.
+ * its robots are back; at once if its claw can no longer grip or what it
+ * held is gone; and, unless it is anchored to build, once an armed enemy is
+ * in reach, waiting only for its companion.
  */
 export function tendMoored(ships: Ships, world: World, f: number): boolean {
     const bodies = world.bodies;
@@ -685,7 +686,11 @@ export function tendMoored(ships: Ships, world: World, f: number): boolean {
     const held = heldRock(ships, bodies, f);
     if (held < 0) return false;
     if (ships.damage.isProtected(cb)) return true;
-    if (!ships.sentTo(f) && !shipBuild.wantsAnchor(ships, bodies, f) && shipSupply.threatened(ships, bodies, f, cb, false)) return false;
+    if (!ships.sentTo(f) && !shipBuild.wantsAnchor(ships, bodies, f) && shipSupply.threatened(ships, bodies, f, cb, false)) {
+        if (!shipRobots.companionOnRock(ships, fb, f)) return false;
+        shipRobots.callCompanion(ships, bodies, fb, ships.hullDesign[fb]!, f);
+        return true;
+    }
     // Given an order, it calls its robots in and goes as soon as they are back.
     const ordered = ships.sentAway(f);
     if (!ordered && shipRebuild.canStrip(ships, fb, f, claw, world.dt) && strippableAcross(ships, f, fb, claw, cb)) return true;

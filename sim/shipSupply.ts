@@ -16,6 +16,7 @@ import * as shipBreakup from "./shipBreakup.js";
 import * as shipForage from "./shipForage.js";
 import * as shipDocking from "./shipDocking.js";
 import * as shipBuild from "./shipBuild.js";
+import * as shipRobots from "./shipRobots.js";
 import { originTier } from "./shipRobots.js";
 
 /**
@@ -150,6 +151,8 @@ export function pump(ships: Ships, world: World): number {
                     }
                 }
             }
+            // Never without a companion still across it.
+            if (shipRobots.awaitsCompanion(ships, bodies, b, design, ships.pilotAt(b, seam.a), ships.pilotAt(b, seam.b))) continue;
             // Done: the dock lets go, which `sever` reads as the seam cut through.
             if (seam.dock === "slipway") {
                 // What it built holds its engines until it is clear (`pushOff`).

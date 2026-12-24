@@ -12,6 +12,7 @@ import { type Ships, movable, NO_TARGET } from "./ships.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
 import * as shipDocking from "./shipDocking.js";
+import * as shipRobots from "./shipRobots.js";
 import { ROBOT_SPENT, workforce } from "./shipRobots.js";
 import { NONE } from "./none.js";
 
@@ -252,10 +253,10 @@ export function regrow(
     for (const r of ships.ridersOf(bodies, b)) if (r !== p) ships.board(r, p);
 }
 
-/** Whether module `m` of body `b` is of a ship one of ship `owner`'s slipways is building. */
+/** Whether module `m` of body `b` is of a ship one of ship `owner`'s slipways is building, or has built and not yet let go. */
 export function buildingFor(ships: Ships, owner: number, b: number, m: number): boolean {
     const f = ships.pilotAt(b, m);
-    if (f < 0 || f === owner || ships.unfinished[f] !== 1) return false;
+    if (f < 0 || f === owner) return false;
     for (const seam of ships.hullDesign[b]?.seams ?? NONE) {
         if (seam.dock === "slipway" && ships.pilotAt(b, seam.a) === owner && ships.pilotAt(b, seam.b) === f) return true;
     }
@@ -362,8 +363,12 @@ export function hasRobots(ships: Ships, b: number, s: number): boolean {
     return false;
 }
 
-/** Whether module `m`, wreckage to ship `owner`, can come off: without cutting the rest loose, or refitted in place. */
+/**
+ * Whether module `m`, wreckage to ship `owner`, can come off: without cutting the rest loose, or refitted in place.
+ * Never the claw the ship is moored by while its companion is out on the rock.
+ */
 export function comesOff(ships: Ships, owner: number, b: number, design: ShipDesign, m: number): boolean {
+    if (ships.mooredClaw[owner] === m && ships.pilotAt(b, m) === owner && shipRobots.companionOnRock(ships, b, owner)) return false;
     return staysWhole(design, m) || swapFor(ships, owner, b, design, m) >= 0;
 }
 
