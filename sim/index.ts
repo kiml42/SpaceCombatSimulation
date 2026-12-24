@@ -253,6 +253,8 @@ export {
     berthsRobots,
     isCompanionCore,
     COMPANION_BERTH,
+    COMPANION_BULK,
+    COMPANION_PACE,
     COMPANION_SCALE,
     robotsKept,
     needsControl,

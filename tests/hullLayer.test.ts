@@ -38,7 +38,7 @@ describe("the Pixi hull layer", () => {
     const view = capture(new Snapshot(), battle.world, battle.ships, battle.projectiles, battle.beams);
     const ships = view.ships.slice(0, view.shipCount);
     // Far enough out to see every ship.
-    const camera = { x: 0, y: 0, scale: 0.0001 };
+    const camera = { x: 0, y: 0, scale: 1 };
     const count = (which: (fighter: boolean, thick: boolean) => boolean): number => {
         let n = 0;
         for (const ship of ships) {
@@ -53,7 +53,7 @@ describe("the Pixi hull layer", () => {
         return n;
     };
     const drawn = (layer: HullLayer, light: Light = DEFAULT_LIGHT): HullLayer => {
-        layer.update(view, camera, 1000, 1000, light);
+        layer.update(view, camera, 1e7, 1e7, light);
         return layer;
     };
 
@@ -274,7 +274,7 @@ describe("the Pixi hull layer", () => {
         const field = asteroidField();
         const seen = capture(new Snapshot(), field.world, field.ships, field.projectiles, field.beams);
         const layer = layerOf();
-        layer.update(seen, camera, 1000, 1000);
+        layer.update(seen, camera, 1e7, 1e7);
         let thin = 0;
         let thick = 0;
         let kernel = 0;
@@ -315,12 +315,19 @@ describe("the Pixi hull layer", () => {
         const pair = duel();
         const seen = capture(new Snapshot(), pair.world, pair.ships, pair.projectiles, pair.beams);
         const layer = layerOf();
-        layer.update(seen, { x: 500, y: -200, scale: 0.001 }, 1000, 1000);
+        layer.update(seen, { x: 500, y: -200, scale: 1 }, 1e6, 1e6);
         const fills: Graphics[] = layer.thin.shown();
         expect(new Set(fills.map((g) => g.context)).size).toBeLessThan(fills.length);
         const before = fills.map((g) => g.context);
-        layer.update(seen, { x: 500, y: -200, scale: 0.001 }, 1000, 1000);
+        layer.update(seen, { x: 500, y: -200, scale: 1 }, 1e6, 1e6);
         expect(layer.thin.shown().map((g) => g.context)).toEqual(before);
+    });
+
+    it("draws nothing of a ship too small to see", () => {
+        const layer = drawn(layerOf());
+        layer.update(view, { x: 0, y: 0, scale: 1e-4 }, 1000, 1000);
+        expect(layer.thin.shown().length).toBe(0);
+        expect(layer.thick.shown().length).toBe(0);
     });
 
     it("hides what is off screen, and reuses its fills when it comes back", () => {

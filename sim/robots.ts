@@ -1,7 +1,19 @@
 import type { ShipDesign } from "./blueprint.js";
 import { joints } from "./connectivity.js";
 import { abs, cos, floor, imul, length, sin, sqrt } from "./math.js";
-import { moduleOutline, ROBOT_CHARGE, ROBOT_LOAD, ROBOT_MASS, ROBOT_REFILL_TIME, ROBOT_SPEED, robotSpeedOver } from "./modules.js";
+import {
+    COMPANION_BULK,
+    COMPANION_PACE,
+    isCompanionCore,
+    moduleOutline,
+    ROBOT_CHARGE,
+    ROBOT_LOAD,
+    ROBOT_REFILL_TIME,
+    ROBOT_REPAIR_RATE,
+    ROBOT_SPEED,
+    robotMassIn,
+    robotSpeedOver,
+} from "./modules.js";
 import { NONE } from "./none.js";
 
 /**
@@ -15,8 +27,8 @@ import { NONE } from "./none.js";
  * this holds where each robot is and how it gets about.
  */
 
-/** How many numbers a snapshot gives each robot: x, y, heading, and the shares of its charge and metal left. */
-export const ROBOT_VIEW_STRIDE = 5;
+/** How many numbers a snapshot gives each robot: x, y, heading, the shares of its charge and metal left, and 1 for the companion. */
+export const ROBOT_VIEW_STRIDE = 6;
 
 export const enum RobotMode {
     /** In its bay, being refilled or waiting for work. */
@@ -78,8 +90,39 @@ export interface Robot {
     bound: number;
     /** Which of its body's robots it is, for the pace it keeps and where on a module it stands (`robotShare`). */
     tag: number;
+    /**
+     * Whether it is the campaign's companion (campaign/campaign.allium), which
+     * berths in the player's core: bigger, quicker, never rebuilt, and in
+     * hiding there while enemies are about unless its ship has a job for it
+     * (`Ships.scripted`).
+     */
+    readonly companion: boolean;
+    /** Seconds the companion stays wary once no armed enemy can reach its hull; nought while it is at ease. */
+    wary: number;
+    /**
+     * Which way the companion leans on what it works on, out of an enemy's
+     * sight: body frame, 1 long once it is there. Only for where it is drawn,
+     * since a robot is hit only with the module it is on.
+     */
+    shelterX: number;
+    shelterY: number;
     /** What it last brought home, as a share of a full load: drawn emptying out of it while it is refilled, nought once it is. */
     brought: number;
+}
+
+/** What a robot does of work, mending, building or taking apart, W. */
+export function workRate(robot: Robot): number {
+    return robot.companion ? COMPANION_PACE * ROBOT_REPAIR_RATE : ROBOT_REPAIR_RATE;
+}
+
+/** The most metal, or cargo, a robot carries, kg. */
+export function loadOf(robot: Robot): number {
+    return robot.companion ? COMPANION_BULK * ROBOT_LOAD : ROBOT_LOAD;
+}
+
+/** The most charge a robot carries, J. */
+export function chargeOf(robot: Robot): number {
+    return robot.companion ? COMPANION_BULK * ROBOT_CHARGE : ROBOT_CHARGE;
 }
 
 /** Where to go next across a design's welds, and its seams: each module's neighbours, and the distances to them. */
@@ -490,7 +533,7 @@ export class Robots {
             robots = [];
             for (let m = 0; m < design.modules.length; m++) {
                 const count = design.modules[m]!.stats.robots;
-                for (let r = 0; r < count; r++) robots.push(stocked(m, robots.length));
+                for (let r = 0; r < count; r++) robots.push(stocked(m, robots.length, isCompanionCore(design.modules[m]!.spec)));
             }
         }
         let berths = 0;
@@ -504,8 +547,8 @@ export class Robots {
             berths += count;
             let home = building[m]!.length;
             for (const robot of robots) if (robot.bay === m) home++;
-            missing += (count - home) * ROBOT_MASS;
-            missingSpin += (count - home) * ROBOT_MASS * spinOf(design, m);
+            missing += (count - home) * robotMassIn(design.modules[m]!.spec);
+            missingSpin += (count - home) * robotMassIn(design.modules[m]!.spec) * spinOf(design, m);
         }
         // A hull with bays keeps a list, empty or not, so a bay that has lost every robot still builds.
         this.of[bodyIndex] = berths > 0 || robots.length > 0 ? robots : null;
@@ -549,8 +592,9 @@ export class Robots {
         if (!robots || !design) return;
         const robot = robots[r]!;
         robots.splice(r, 1);
-        this.missing[bodyIndex] = (this.missing[bodyIndex] ?? 0) + ROBOT_MASS;
-        this.missingSpin[bodyIndex] = (this.missingSpin[bodyIndex] ?? 0) + ROBOT_MASS * spinOf(design, robot.bay);
+        const kg = robotMassIn(design.modules[robot.bay]!.spec);
+        this.missing[bodyIndex] = (this.missing[bodyIndex] ?? 0) + kg;
+        this.missingSpin[bodyIndex] = (this.missingSpin[bodyIndex] ?? 0) + kg * spinOf(design, robot.bay);
     }
 
     /** Take robot `robot` aboard a body, into bay `robot.bay`, which has a berth for it. */
@@ -559,8 +603,9 @@ export class Robots {
         const design = this.designs[bodyIndex];
         if (!robots || !design) return;
         robots.push(robot);
-        this.missing[bodyIndex] = (this.missing[bodyIndex] ?? 0) - ROBOT_MASS;
-        this.missingSpin[bodyIndex] = (this.missingSpin[bodyIndex] ?? 0) - ROBOT_MASS * spinOf(design, robot.bay);
+        const kg = robotMassIn(design.modules[robot.bay]!.spec);
+        this.missing[bodyIndex] = (this.missing[bodyIndex] ?? 0) - kg;
+        this.missingSpin[bodyIndex] = (this.missingSpin[bodyIndex] ?? 0) - kg * spinOf(design, robot.bay);
     }
 
     /** Start a robot in bay `bay` of a body, its metal paid and aboard from now. */
@@ -569,8 +614,9 @@ export class Robots {
         const design = this.designs[bodyIndex];
         if (!building || !design) return;
         building[bay]!.push(0);
-        this.missing[bodyIndex] = (this.missing[bodyIndex] ?? 0) - ROBOT_MASS;
-        this.missingSpin[bodyIndex] = (this.missingSpin[bodyIndex] ?? 0) - ROBOT_MASS * spinOf(design, bay);
+        const kg = robotMassIn(design.modules[bay]!.spec);
+        this.missing[bodyIndex] = (this.missing[bodyIndex] ?? 0) - kg;
+        this.missingSpin[bodyIndex] = (this.missingSpin[bodyIndex] ?? 0) - kg * spinOf(design, bay);
     }
 
     /**
@@ -585,8 +631,9 @@ export class Robots {
         let least = 0;
         for (let k = 1; k < making.length; k++) if (making[k]! < making[least]!) least = k;
         making.splice(least, 1);
-        this.missing[bodyIndex] = (this.missing[bodyIndex] ?? 0) + ROBOT_MASS;
-        this.missingSpin[bodyIndex] = (this.missingSpin[bodyIndex] ?? 0) + ROBOT_MASS * spinOf(design, bay);
+        const kg = robotMassIn(design.modules[bay]!.spec);
+        this.missing[bodyIndex] = (this.missing[bodyIndex] ?? 0) + kg;
+        this.missingSpin[bodyIndex] = (this.missingSpin[bodyIndex] ?? 0) + kg * spinOf(design, bay);
         return true;
     }
 
@@ -671,8 +718,12 @@ function spinOf(design: ShipDesign, m: number): number {
 }
 
 /** A robot in its bay, set out stocked as a ship sets out with its stores full. */
-function stocked(bay: number, tag: number): Robot {
+function stocked(bay: number, tag: number, companion = false): Robot {
     return {
+        companion,
+        wary: 0,
+        shelterX: 0,
+        shelterY: 0,
         bay,
         at: bay,
         mode: RobotMode.Berthed,
@@ -684,8 +735,8 @@ function stocked(bay: number, tag: number): Robot {
         path: null,
         leg: 0,
         along: 0,
-        metal: ROBOT_LOAD,
-        charge: ROBOT_CHARGE,
+        metal: companion ? COMPANION_BULK * ROBOT_LOAD : ROBOT_LOAD,
+        charge: companion ? COMPANION_BULK * ROBOT_CHARGE : ROBOT_CHARGE,
         refill: 0,
         idleAt: -1,
         stood: 1,
