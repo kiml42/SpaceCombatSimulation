@@ -153,6 +153,7 @@ import {
     LONG_ICON_OUTLINE,
     LONG_ICON_SCALE,
     SQUARE_ICON_HALF,
+    tooSmall,
 } from "./icons.js";
 
 const { cos, floor, sin, length, max, min, PI, sqrt, TAU } = math;
@@ -393,6 +394,8 @@ const ROBOT_LENGTH = 1.2;
 const ROBOT_WING_GAP = 0.22;
 /** Pixels long a robot is on screen before it is drawn in detail rather than as a dot. */
 const ROBOT_DETAIL_PX = 4;
+/** Pixels long on screen below which a robot is not drawn: a dot any smaller is only a smear of its colour. */
+const MIN_ROBOT_PX = 0.5;
 /** How round a tank's gauge is drawn at its ends, as a share of the tank's smaller side: enough to read as a tank. */
 const TANK_ROUNDING = 0.35;
 
@@ -1557,7 +1560,9 @@ function drawRobots(ctx: CanvasRenderingContext2D, ship: ShipView): void {
     if (robots.length === 0) return;
     const colours = shipColours(ship.team);
     const m = ctx.getTransform();
-    if (ROBOT_LENGTH * Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) < ROBOT_DETAIL_PX) {
+    const across = ROBOT_LENGTH * Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
+    if (across < MIN_ROBOT_PX) return;
+    if (across < ROBOT_DETAIL_PX) {
         // Too small for its wing cases to be told apart: a dot of its shell's colour.
         ctx.save();
         ctx.translate(ship.x, ship.y);
@@ -2658,8 +2663,9 @@ function layerAlpha(alpha: number, split: number): number {
  * Lights, so drawn with the scene's glows, over every hull and lighting it
  * rather than covering it.
  */
-function drawBurns(ctx: CanvasRenderingContext2D, snapshot: Snapshot): void {
+function drawBurns(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Camera): void {
     for (let i = 0; i < snapshot.shipCount; i++) {
+        if (tooSmall(plumeReach(snapshot.ships[i]!) / 2, camera.scale)) continue;
         eachNozzle(ctx, snapshot.ships[i]!, (engine, force, reach, across, landed, split) => {
             // What of this nozzle's power is landing, and roughly where: the core's
             // landing if it has one, otherwise wherever its edges met something.
@@ -3728,18 +3734,23 @@ function drawScene(
     shownBox.y = camera.y;
     shownBox.halfW = halfW;
     shownBox.halfH = halfH;
-    const shown = (ship: ShipView): boolean =>
+    const inView = (ship: ShipView): boolean =>
         arcsFor(ship.body, selected, arcs) !== "none" ||
         (Math.abs(ship.x - camera.x) - ship.currentStructure.radius <= halfW &&
             Math.abs(ship.y - camera.y) - ship.currentStructure.radius <= halfH);
+    // Nor is one too small to see, but for its icon.
+    const shown = (ship: ShipView): boolean =>
+        inView(ship) && (!tooSmall(ship.currentStructure.radius, camera.scale) || arcsFor(ship.body, selected, arcs) !== "none");
 
     // Every capital hull, then the robots crawling over them, then every
     // fighter, aboard a carrier or not: robots work on the deck, and a fighter
     // sits above it, so neither a capital spawned later nor a robot under a
     // landed fighter may be painted over what is on top.
-    // A ship out of view may still burn a plume reaching into it.
+    // A ship out of view, or too small, may still burn a plume that can be seen.
     const plumeShown = (ship: ShipView): boolean => {
-        const reach = ship.currentStructure.radius + plumeReach(ship);
+        const plume = plumeReach(ship);
+        if (tooSmall(plume / 2, camera.scale)) return false;
+        const reach = ship.currentStructure.radius + plume;
         return Math.abs(ship.x - camera.x) - reach <= halfW && Math.abs(ship.y - camera.y) - reach <= halfH;
     };
     for (let i = 0; i < snapshot.shipCount; i++) {
@@ -3801,14 +3812,14 @@ function drawScene(
     }
 
     drawDebris(ctx, snapshot, camera, light);
-    drawClouds(ctx, snapshot, light);
+    drawClouds(ctx, snapshot, camera, light);
 
     // Icons in a pass of their own, after every hull: an icon stands for the
     // ship as a whole, so it belongs over its neighbours rather than under
     // whichever of them happens to be drawn next.
     if (!cleanPicture.on) {
         for (let i = 0; i < snapshot.shipCount; i++) {
-            if (!shown(snapshot.ships[i]!)) continue;
+            if (!inView(snapshot.ships[i]!)) continue;
             if (markers.icons) drawIcon(ctx, snapshot.ships[i]!, camera.scale);
             if (markers.names) drawName(ctx, snapshot.ships[i]!, camera.scale);
         }
@@ -3817,7 +3828,7 @@ function drawScene(
         if (marked !== null) drawMarked(ctx, snapshot, marked, camera.scale);
         drawOrders(ctx, snapshot, selected, alsoSelected, camera.scale);
     }
-    drawBurns(ctx, snapshot);
+    drawBurns(ctx, snapshot, camera);
     drawProjectiles(ctx, snapshot, camera, teamShots);
     // Beams' glows under their cores, so their own light does not wash out
     // their colour; their emitters' glows and the flashes where they land over
@@ -5541,7 +5552,7 @@ function drawDebris(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: C
  * of white vapour out every way at once, as a leak's but all in one go,
  * thinning to nothing. One batch, laid over the debris.
  */
-function drawClouds(ctx: CanvasRenderingContext2D, snapshot: Snapshot, light: Light | undefined): void {
+function drawClouds(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Camera, light: Light | undefined): void {
     if (snapshot.cloudCount === 0) return;
     const batches = (ctx as Partial<{ particles: PixiCanvas["particles"] }>).particles;
     const image = sprite("halo", "#ffffff");
@@ -5558,6 +5569,7 @@ function drawClouds(ctx: CanvasRenderingContext2D, snapshot: Snapshot, light: Li
         cloud.size = snapshot.cloudSize[i]!;
         cloud.seed = snapshot.cloudSeed[i]!;
         eachCloudPuff(cloud, puff, (p) => {
+            if (tooSmall(Math.max(p.radius, p.length / 2), camera.scale)) return;
             if (!nearShown(p.x - p.radius, p.y - p.radius, p.x + p.radius, p.y + p.radius)) return;
             batch ??= batches.call(ctx, image, false);
             batch.add(p.x, p.y, p.dirX, p.dirY, p.length, 2 * p.radius, lightUp(tint, LEAK_RGB, p.x, p.y), p.alpha);
