@@ -216,10 +216,11 @@ const gunTaken = ({ ships, world }: Battle): boolean => {
     );
 };
 
-/** Whether nothing on the player's ship needs mending. */
+/** Whether the player's ship has every module of its two-gun design, and none needs mending. */
 const whole = ({ ships, world }: Battle): boolean => {
     const b = world.bodies.indexOf(ships.body(PLAYER));
-    return ships.currentStructure(PLAYER).modules.every((_, m) => ships.damage.integrity(b, m) > 0.95);
+    const { modules } = ships.currentStructure(PLAYER);
+    return modules.length === TWO_GUNS.modules.length && modules.every((_, m) => ships.damage.integrity(b, m) > 0.95);
 };
 /** How far off the nearest raider is, m. */
 const closest = (battle: Battle): number => {
