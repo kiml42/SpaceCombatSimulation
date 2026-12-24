@@ -50,7 +50,12 @@ const CLAWED: Blueprint = settleIds({
     },
     modules: [CORE, HOLD, { kind: "claw", x: 2.5, y: 0, angle: 0, length: 1, width: 1 }],
 });
-const CRAFT: Blueprint = { name: "Craft", modules: [{ kind: "core", x: 0, y: 0, length: 2, width: 2 }] };
+/** Ready to leave its slipway the moment it is built, taking nothing on. */
+const CRAFT: Blueprint = {
+    name: "Craft",
+    doctrine: { ...DEFAULT_DOCTRINE, approach: { ...DEFAULT_DOCTRINE.approach, launchFuel: 0, launchMetal: 0, launchCharge: 0 } },
+    modules: [{ kind: "core", x: 0, y: 0, length: 2, width: 2 }],
+};
 const YARD: Blueprint = settleIds({
     name: "Yard",
     modules: [CORE, { ...HOLD, fill: 1 }, { kind: "slipway", x: 4, y: 0, angle: 0, length: 4, width: 4, craft: CRAFT.name, keep: 1 }],
