@@ -30,7 +30,7 @@ external entity Ship {
     region: Region
     modules: Set<Module>
     built_kinds: Set<ModuleKind>     -- kinds standing whole on it now
-    turns_both_ways: Boolean         -- so it can hold a heading rather than spin
+    turns_on_the_spot: Boolean       -- either way, its engines' pushes cancelling: three can do it
     is_moving: Boolean
     has_control: Boolean             -- a working core flies it; false makes it a wreck
     can_fight: Boolean               -- false once it is out of the fight
@@ -118,6 +118,7 @@ entity KindUnlock {
 }
 
 -- A main character: one of a kind, and never rebuilt. Always computer controlled.
+-- 1.5 times a repair robot's length and width, and 5 times as quick at building, taking apart and mending.
 entity Companion {
     campaign: Campaign
     scripted_job: ScriptedJob?
@@ -162,8 +163,8 @@ entity Prologue {
 
     -- Goals: what ends each step, read from the battle and never written to it
     engine_built: step = first_engine and engine in player_ship.built_kinds
-    spin_seen: step = first_move and player_ship.is_moving and not player_ship.turns_both_ways
-    redesign_flies: step = redesigning and player_ship.turns_both_ways
+    spin_seen: step = first_move and player_ship.is_moving and not player_ship.turns_on_the_spot
+    redesign_flies: step = redesigning and player_ship.turns_on_the_spot
     claw_won: step = taking_claw and claw in campaign.unlocked_kinds
     claw_fitted: step = fitting_claw and claw in player_ship.built_kinds
     gun_derelict_stripped: step = claiming_gun_derelict and gun_derelict.is_stripped

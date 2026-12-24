@@ -1348,7 +1348,9 @@ inside any one file is not contiguous.
   shrinking towards the face it hangs by as a rebuilt one grows, until the last step takes what is left of it
   off the hull. A kilogram is the work of building it (`buildWork`), at a robot's rate and charge, and only a
   module whose going leaves the rest held on (`staysWhole`) is started, so a wreck comes apart from its far
-  end inwards and never drifts loose. What comes off goes into the robot, less `DISASSEMBLY_WASTE`, up to
+  end inwards and never drifts loose. Of those, the ship's robots spread out over the nearest, or, by its
+  doctrine's `stripPriority` (0 by default), crowd first onto the parts with the highest `priority`: a wreck's
+  gun before its plating. Its own hull, coming down in a refit, is not taken in that order. What comes off goes into the robot, less `DISASSEMBLY_WASTE`, up to
   `ROBOT_LOAD`; full, or short of charge, it carries it home and puts it in the holds on its bay's piece of
   hull, as far as they have room, and a robot goes out to strip only while they have some. What it carries
   is the hull's mass until then. The waste, and anything else a module held, are discarded. A ship with
@@ -2544,6 +2546,8 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
       engines that would feed the spin off. It caps a spin rather than stopping it — a hull with no torque the
       other way coasts at the rate it reached — and it caps a deliberate turn too: at 1, a turn tops out at
       `STEER_SPIN`. Zero lets it spin up, which suits a spinner; a turreted ship with even thrust wants it high.
+      Holding a wreck in its claw, a ship otherwise rests its engines, but with `spinResist` above zero it
+      turns the two of them against the spin the grip left them with. Not an asteroid, whose spin is the rock's.
       Off by default because any at all costs a crippled hull its landing: one steering by its push, every
       push a little turn, holds the push back and never settles on its pad.
     - **Three of the allocator's trade-offs are doctrine's** (`approach.offAxisCost`, 100,

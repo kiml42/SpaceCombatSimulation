@@ -12,6 +12,10 @@ import type { Ships } from "./ships.js";
  * fire can be asked about after the fact and pushes either way count alike
  * rather than cancelling out. The wells' pull is left out: a round falls with
  * it too.
+ *
+ * So a ship pushing steadily one way counts the same as one dodging both ways,
+ * and fire at it is spread evenly either side of where it would coast to, half
+ * of it on the side it is moving away from.
  */
 
 /** How long a push is remembered, seconds: a ship evading is still while it changes direction. */
