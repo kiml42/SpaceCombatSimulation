@@ -18,7 +18,7 @@ import {
     type Placement,
     type ShipDesign,
 } from "../sim/index.js";
-import { cloneBlueprint, instanceChain } from "./edit.js";
+import { cloneBlueprint, instanceChain, keepsCompanionCore } from "./edit.js";
 import { History } from "./history.js";
 import { isMirrorGroupInstance } from "./mirrorMode.js";
 
@@ -146,6 +146,9 @@ function derive(blueprint: Blueprint): Derived {
     }
 }
 
+/** Why the player's core can't be edited. */
+export const COMPANION_CORE_KEPT = "Your own core is one of a kind: it can't be changed, moved, copied or deleted";
+
 export class EditorDocument {
     private readonly history: History<Blueprint>;
     private derived: Derived;
@@ -174,6 +177,8 @@ export class EditorDocument {
      * the port one's frame was used would send it the wrong way.
      */
     private grabbed = 0;
+
+    private refused: string | null = null;
 
     /** Whether a module added goes into the mirror group (`addMirrored`), unless an assembly is selected. */
     private mirroring = false;
@@ -232,8 +237,20 @@ export class EditorDocument {
         return this.history.canRedo;
     }
 
+    /** Why the last edit was not made, or null when it was. */
+    get refusal(): string | null {
+        return this.refused;
+    }
+
+    private refuses(edited: Blueprint): boolean {
+        if (keepsCompanionCore(this.current, edited)) return false;
+        this.refused = COMPANION_CORE_KEPT;
+        return true;
+    }
+
     /** Make a change, keeping the layout as it was on the undo stack. */
     apply(edited: Blueprint): void {
+        if (this.refuses(edited)) return;
         const next = settleIds(edited, topId(this.current));
         this.history.apply(next);
         this.set(next);
@@ -247,6 +264,7 @@ export class EditorDocument {
      * at a time — technically a faithful history, and useless.
      */
     amend(edited: Blueprint): void {
+        if (this.refuses(edited)) return;
         const next = settleIds(edited, topId(this.current));
         this.history.amend(next);
         this.set(next);
@@ -655,6 +673,7 @@ export class EditorDocument {
     }
 
     private set(blueprint: Blueprint): void {
+        this.refused = null;
         this.derived = derive(blueprint);
         // A selection that no longer draws anything is gone, not merely stale.
         // Keeping it would leave the properties panel editing a placement the

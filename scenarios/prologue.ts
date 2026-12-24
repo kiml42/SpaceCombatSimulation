@@ -22,7 +22,6 @@ import { give, type Command, type Order } from "./commands.js";
  * until there is an FTL probe to leave by (SCS-426).
  *
  * Stand-ins, each until the issue named builds the real thing:
- * - an ordinary core and a robot bay, for the player's own core (SCS-414);
  * - an ordinary robot, for the companion (SCS-422), too slow to build a gun under fire, so the raider sets out from far off;
  * - a claw built from the core's own metal, for one robots cross to a derelict to take (SCS-423);
  * - nothing locked, the script building in the story's order (SCS-420);
@@ -35,24 +34,24 @@ export const GUN_DERELICT = 2;
 /** The derelicts are on their side too, since a claw takes nothing from a neutral but rock. */
 const RAIDERS = 1;
 
-/** Half full, for room to take in what is stripped. */
-const CORE: ModuleSpec = {
-    kind: "core",
-    x: 0,
-    y: 0,
-    length: 4,
-    width: 4,
-    fuelShare: 0.6,
-    holdShare: 0.2,
-    generatorShare: 0.1,
-    batteryShare: 0.1,
-    fill: 0.5,
-};
-
+/** The player's core. Half full, for room to take in what is stripped. */
 const BARE = settleIds({
     name: "Bare Core",
-    // Astern, so that it does not push the ship round when it goes ahead.
-    modules: [CORE, { kind: "robotBay", x: -3, y: 0, length: 2, width: 2 }],
+    modules: [
+        {
+            kind: "core",
+            companion: true,
+            x: 0,
+            y: 0,
+            length: 4,
+            width: 4,
+            fuelShare: 0.45,
+            holdShare: 0.27,
+            generatorShare: 0.1,
+            batteryShare: 0.18,
+            fill: 0.5,
+        },
+    ],
 });
 
 /** `modules` built on the bare core. Ids go by place in the list, so each design keeps what the last one built. */
@@ -69,7 +68,7 @@ const COUNTER: ModuleSpec = { ...engine(-2.25, 1.75, math.PI), priority: 4 };
 /** A pair astern and a pair ahead, so it can turn either way without gathering speed. */
 const PAIRS = [LOPSIDED, COUNTER, engine(2.25, 1.75, 0), engine(2.25, -1.75, 0)];
 /** Pushing sideways through its middle, without which it cannot line its claw up. */
-const SIDES = [engine(-0.5, -2.25, -math.HALF_PI), engine(-0.5, 2.25, math.HALF_PI)];
+const SIDES = [engine(0, -2.25, -math.HALF_PI), engine(0, 2.25, math.HALF_PI)];
 const CLAW: ModuleSpec = { kind: "claw", x: 2.5, y: 0, angle: 0, length: 1, width: 1 };
 const GUN: ModuleSpec = { kind: "hullGun", x: 1.25, y: -2.25, angle: 0, length: 1, width: 0.5 };
 
