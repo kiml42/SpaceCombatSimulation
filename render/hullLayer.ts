@@ -15,6 +15,7 @@ import {
     type Mounts,
 } from "./bevels.js";
 import { domeOutline, footprintOf, shapesOf } from "./blocks.js";
+import { tooSmall } from "./icons.js";
 import { engineLayout } from "./engineLayout.js";
 import { lightSlope } from "./shading.js";
 import type { Camera } from "./camera.js";
@@ -219,6 +220,7 @@ export class HullLayer {
         for (let s = 0; s < snapshot.shipCount; s++) {
             const ship = snapshot.ships[s]!;
             const design = ship.currentStructure;
+            if (tooSmall(design.radius, camera.scale)) continue;
             const dx = ship.x - camera.x;
             const dy = ship.y - camera.y;
             const rock = rockHeight(design.radius);

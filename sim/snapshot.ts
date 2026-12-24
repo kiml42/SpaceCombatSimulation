@@ -255,7 +255,7 @@ export interface ShipView {
     /**
      * Each robot out on the hull, `ROBOT_VIEW_STRIDE` numbers apiece: where it
      * is and which way it faces, body frame, and the share of its charge and of
-     * its metal left. Optional, so a view built by hand can leave it out.
+     * its metal left, and 1 for the companion. Optional, so a view built by hand can leave it out.
      */
     robots?: number[];
     /** How many robots are home in each module, in the design's module order. Optional, as `robots` is. */

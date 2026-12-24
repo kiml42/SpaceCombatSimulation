@@ -11,6 +11,8 @@ import {
     iconShape,
     isWreckage,
     LONG_ICON_OUTLINE,
+    SKIP_BELOW_PX,
+    tooSmall,
 } from "../render/icons.js";
 
 /**
@@ -52,6 +54,17 @@ describe("icon fade", () => {
         const scale = 0.5;
         expect(iconAlpha(5 * 2 * scale)).toBe(ICON_MAX_ALPHA);
         expect(iconAlpha(60 * 2 * scale)).toBe(0);
+    });
+});
+
+describe("skipping what is too small", () => {
+    it("skips only below the least size across", () => {
+        expect(tooSmall(SKIP_BELOW_PX / 2, 1)).toBe(false);
+        expect(tooSmall(SKIP_BELOW_PX / 2, 0.99)).toBe(true);
+    });
+
+    it("leaves a ship its icon, fully faded in", () => {
+        expect(iconAlpha(SKIP_BELOW_PX)).toBe(ICON_MAX_ALPHA);
     });
 });
 
