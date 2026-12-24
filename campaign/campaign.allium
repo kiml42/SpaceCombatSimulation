@@ -96,7 +96,7 @@ enum ScriptedJob { build_first_engine | take_claw | strip_gun_derelict | build_g
 
 entity Campaign {
     player_ship: Ship
-    player_core: Module              -- holds the companion's berth, power, and fuel and metal of its own
+    player_core: Module              -- 4 m square; holds the companion's berth, power, and fuel and metal of its own
 
     companion: Companion? with campaign = this
     unlocks: Set<KindUnlock> with campaign = this
