@@ -142,7 +142,7 @@ describe("what the panel shows of a ship’s doctrine", () => {
         expect(said("tolerance")).toBe(
             `holds ${Math.round(band.min - 60).toLocaleString("en-GB")} m–${Math.round(band.max - 60).toLocaleString("en-GB")} m from its skin`,
         );
-        expect(said("escortMinRadii")).toBe("covers friends of 30 m radius or more");
+        expect(said("escortMinRadii")).toBe("friends of 30 m radius or more");
         expect(said("ramRadii")).toBe("measured against a target of ≈ 800 t");
         expect(said("ramArmed")).toBe("with 2 of 4 guns working, or fewer");
         expect(said("accelerate")).toBe(`≈ ${(DEFAULT_DOCTRINE.approach.accelerate * 4).toFixed(2)} m/s² ahead`);
@@ -150,8 +150,21 @@ describe("what the panel shows of a ship’s doctrine", () => {
 
     it("says how hard it brakes both ways when it turns to burn, and one way when it does not", () => {
         const brake = (approach: Partial<Doctrine["approach"]>): string => row("brake").absolute!(values(approach), ship)!;
-        expect(brake({ brake: 0.5, burnWeight: 2 })).toBe("≈ 1.00 m/s² with its guns on, ≈ 2.50 turned onto its mains");
-        expect(brake({ brake: 0.5, burnWeight: 0 })).toBe("≈ 1.00 m/s² with its guns on");
+        expect(brake({ brake: 0.5, burnWeight: 2 })).toBe("keeps 50% in hand: ≈ 1.00 m/s² with its guns on, ≈ 2.50 turned onto its mains");
+        expect(brake({ brake: 0.5, burnWeight: 0 })).toBe("keeps 50% in hand: ≈ 1.00 m/s² with its guns on");
+        expect(brake({ brake: 1, burnWeight: 0 })).toBe("≈ 2.00 m/s² with its guns on");
+        expect(brake({ brake: 0.999, burnWeight: 0 })).toBe("≈ 2.00 m/s² with its guns on");
+    });
+
+    it("says its pushes as percentages of its thrust, and how soon it is up to speed", () => {
+        expect(shownNumber(0.8, row("brake").scale!(values({}), ship))).toBe("80");
+        expect(shownNumber(1, row("accelerate").scale!(values({}), ship))).toBe("100");
+        const closing = row("approachSpeed").absolute!(values({ approachSpeed: 60, accelerate: 1 }), ship);
+        expect(closing).toBe(`up to speed in ≈ ${Math.round(60 / ship.accelFore)} s`);
+        expect(row("approachSpeed").absolute!(values({ approachSpeed: 0 }), ship)).toBeNull();
+        expect(row("approachSpeed").absolute!(values({ approachSpeed: 1, accelerate: 1 }), { ...ship, accelFore: 30 })).toBe(
+            "up to speed in under a second",
+        );
     });
 
     it("says how far a gun fires", () => {
@@ -414,5 +427,60 @@ describe("which way round a ship fights", () => {
         // On Never, against the weight turning it back on would bring.
         expect(shownNumber(4, row("rangeHold").scale!(values({ burnWeight: -1 }), null))).toBe("400");
         expect(shownNumber(1, row("rangeHold").scale!(values({ burnWeight: 0 }), null))).toBe("50");
+    });
+});
+
+describe("how a ship escorts", () => {
+    // Its own radius 30 m, and its guns reach 2,000 m.
+    const ship: DoctrineContext = {
+        mass: 1000,
+        radius: 30,
+        reach: 2000,
+        accelFore: 2,
+        accelAft: 2,
+        brakeHolding: 2,
+        brakeTurned: 5,
+        guns: 1,
+    };
+    const values = (approach: Partial<Doctrine["approach"]>, escortWeight = 50): DoctrineValues => ({
+        targeting: { ...DEFAULT_DOCTRINE.targeting, escortWeight },
+        approach: { ...DEFAULT_DOCTRINE.approach, ...approach },
+    });
+    const row = (field: string): DoctrineEntry => sectionEntries(SHIP_SECTIONS).find((e) => e.field === field)!;
+
+    it("escorts never, or with how keen it is", () => {
+        const escort = row("escortWeight");
+        expect(escort.options![chosenOption(escort, values({}, 0))]!.label).toBe("Never");
+        const yes = escort.options![chosenOption(escort, values({}, 20))]!;
+        expect(yes.box).toBe(true);
+        expect(describedValue(escort, values({}, 20), ship, 20)).toBe("yes, how keen 20");
+        expect(yes.sets(values({}, 0)).escortWeight).toBeGreaterThan(0);
+        // A ship that already escorts keeps how keen it is.
+        expect(yes.sets(values({}, 120))).toEqual({ escortWeight: 120 });
+    });
+
+    it("keeps within the nearer of its range and cap, off the skin of a charge its own size", () => {
+        const derived = (approach: Partial<Doctrine["approach"]>, on: DoctrineContext = ship) =>
+            row("escortRadii").derived!(values(approach), on)!;
+        expect(derived({ escortRadii: 8, escort: 0.15 }).value).toBe(240);
+        expect(derived({ escortRadii: 8, escort: 0.1 }).value).toBe(200);
+        // The inside edge keeps its 120 m: half of 240, two fifths of 300.
+        expect(derived({}).sets(300)).toEqual({ escortRadii: 10, escort: 0.15, escortInner: 0.4 });
+        expect(derived({}, { ...ship, reach: 0 }).sets(300)).toEqual({ escortRadii: 10, escortInner: 0.4 });
+        expect(derived({ escortInner: 0 }).sets(300)).toEqual({ escortRadii: 10, escort: 0.15 });
+        expect(derived({}).sets(100).escortInner).toBe(1);
+        expect(row("escort").shown!(values({}), ship)).toBe(false);
+        expect(row("escort").shown!(values({}), null)).toBe(true);
+    });
+
+    it("says its inside edge and when it screens in metres, and the smallest it covers as a share of its size", () => {
+        const v = values({ escortRadii: 8, escort: 0.15, escortInner: 0.5, guardRange: 1, escortMinRadii: 1 });
+        expect(shownNumber(0.5, row("escortInner").scale!(v, ship))).toBe("120");
+        expect(shownNumber(1, row("guardRange").scale!(v, ship))).toBe("2000");
+        expect(shownNumber(1, row("escortMinRadii").scale!(v, ship))).toBe("100");
+        expect(row("escortCrowding").evolutionOnly).toBe(true);
+        // It screens that far beyond its station, which is 240 m off a charge its own size, and its own 30 m.
+        expect(row("guardRange").absolute!(v, ship)).toBe("an enemy within ≈ 2,270 m of its charge's skin");
+        expect(fieldRange("escortInner", () => []).max).toBe(1);
     });
 });

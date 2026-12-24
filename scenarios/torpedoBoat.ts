@@ -16,8 +16,9 @@ const ROCK_RADIUS = 800;
  * The boat has no gun, so its doctrine has it hide behind the rock, and the
  * Gunship has to come round it to shoot; the torpedoes are built out of its
  * sight. It starts where hiding puts it, so it does not burn for there at once.
+ * `defender` takes the Gunship's place.
  */
-export function torpedoBoat(seed = 20260905, craft?: Blueprint): Battle {
+export function torpedoBoat(seed = 20260905, craft?: Blueprint, defender: Blueprint = GUNSHIP): Battle {
     return makeBattle({ seed, projectiles: 512, beams: 16 }, (ships, world) => {
         const rock = asteroidBlueprint(
             "Rock",
@@ -30,7 +31,7 @@ export function torpedoBoat(seed = 20260905, craft?: Blueprint): Battle {
         const hidden = hidingDistance(boatDesign.radius, rockDesign.radius, boatDesign.doctrine.approach.separationRadii);
         ships.spawn(world, { design: rockDesign, x: 0, y: 0, team: NEUTRAL_TEAM });
         ships.spawn(world, { design: boatDesign, x: -hidden, y: 0, angle: math.PI, team: 0 });
-        ships.spawn(world, { design: compileBlueprint(GUNSHIP), x: 3000, y: 0, angle: math.PI, team: 1 });
+        ships.spawn(world, { design: compileBlueprint(defender), x: 3000, y: 0, angle: math.PI, team: 1 });
     });
 }
 
