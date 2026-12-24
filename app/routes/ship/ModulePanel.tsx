@@ -275,7 +275,7 @@ export interface ModulePanelProps {
     readonly onFolds: (folds: ModuleFolds) => void;
     readonly onDelete: () => void;
     /** Open what the selected pad or slipway builds, by its name, in the editor. */
-    readonly onEditCraft: (craft: string) => void;
+    readonly onEditCraft: ((craft: string) => void) | undefined;
 }
 
 /** The selected module: its kind, place, size and every setting its kind reads, what it comes to, and its doctrine. */
@@ -1149,7 +1149,7 @@ function CraftRows({
     /** The figures that go under a fighter bay's slots and its catapult. */
     readonly slotsNotes: ReactNode;
     readonly catapultNotes: ReactNode;
-    readonly onEdit: (craft: string) => void;
+    readonly onEdit: ((craft: string) => void) | undefined;
 }) {
     const { doc } = editing;
     const choices = craftChoices(doc.blueprint, spec.kind, library, inFleet);
@@ -1226,7 +1226,7 @@ function CraftRows({
                     ))}
                 </select>
             </Field>
-            {named && (
+            {named && onEdit !== undefined && (
                 <Buttons>
                     <Button
                         id="editCraft"
