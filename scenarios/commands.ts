@@ -84,7 +84,11 @@ export type Command =
           readonly vx: number;
           readonly vy: number;
           readonly angle: number;
-      };
+      }
+    /** Say whether each ship's companion has a job to do ahead of anything else (`Ships.scripted`): the campaign's script gives it. */
+    | { readonly kind: "job"; readonly ships: readonly number[]; readonly on: boolean }
+    /** Read on past what the companion has said, where a scene waits for that (campaign/scene.ts). */
+    | { readonly kind: "readOn" };
 
 export interface Logged {
     readonly step: number;
@@ -127,6 +131,14 @@ export function give(battle: Battle, command: Command): void {
     if (command.kind === "spawn") {
         const { blueprint, team, x, y, vx, vy, angle } = command;
         ships.spawn(battle.world, { design: compiled(blueprint), team, x, y, vx, vy, angle });
+        return;
+    }
+    if (command.kind === "job") {
+        for (const i of command.ships) if (ships.isAlive(i)) ships.scripted[i] = command.on ? 1 : 0;
+        return;
+    }
+    if (command.kind === "readOn") {
+        if (battle.readOn !== undefined) battle.readOn = true;
         return;
     }
     if (command.kind === "craft") {
@@ -201,6 +213,10 @@ export function parseLog(value: unknown): Logged[] {
             if (!whole(command["ship"]) || !whole(command["index"])) fail("a drop wants a ship and an index");
         } else if (command["kind"] === "stop") {
             if (!shipList(command["ships"])) fail("a stop wants ships");
+        } else if (command["kind"] === "job") {
+            if (!shipList(command["ships"]) || typeof command["on"] !== "boolean") fail("a job wants ships and on");
+        } else if (command["kind"] === "readOn") {
+            // Nothing more to say.
         } else if (command["kind"] === "doctrine") {
             const value = command["value"];
             if (!shipList(command["ships"]) || !isDoctrinePart(command["part"]) || typeof command["field"] !== "string") {

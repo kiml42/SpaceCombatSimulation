@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cloneBattle } from "../scenarios/clone.js";
-import { GUN_DERELICT, PLAYER, prologue, PROLOGUE_STEPS, type Prologue } from "../scenarios/prologue.js";
+import type { ScenePlay } from "../campaign/scene.js";
+import { GUN_DERELICT, PLAYER, prologue, PROLOGUE_STEPS } from "../scenarios/prologue.js";
 
 /** Seconds each step may take, about a third over what it does. */
 const LIMITS: Record<string, number> = {
@@ -21,7 +22,7 @@ const LIMITS: Record<string, number> = {
 const STRIPPING = PROLOGUE_STEPS.findIndex((step) => step.name === "claiming_gun_derelict");
 
 /** Play until step `to` begins, checking each before it is finished in time. */
-function playTo(run: Prologue, to: number): void {
+function playTo(run: ScenePlay, to: number): void {
     while (run.playing < to) {
         const { name } = PROLOGUE_STEPS[run.playing]!;
         const from = run.finished.at(-1) ?? 0;

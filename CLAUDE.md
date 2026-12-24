@@ -162,8 +162,9 @@ evolution/  breeding and running a generation; imports sim/, never the host,
 skirmish/   the skirmish's data and what reads it: the upgrade card deck
             (cards.json) and its rules (cards.ts), the tech tree (techTree.ts),
             and where a round may be fought next (destinations.ts)
-campaign/   the campaign's spec, in Allium (campaign.allium; `allium check` reads it,
-            from `cargo install allium-cli`)
+campaign/   the campaign: what plays a scene's steps (scene.ts), bound by the same
+            determinism rules, and its spec in Allium (campaign.allium; `allium
+            check` reads it, from `cargo install allium-cli`)
 benchmarks/ measuring tools, not part of the game: nothing imports from here
             (benchmarks/README.md)
 notes/      write-ups of investigations, with their measurements, linked from

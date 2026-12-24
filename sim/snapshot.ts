@@ -171,6 +171,8 @@ export interface ShipView {
     inBay?: boolean;
     vx: number;
     vy: number;
+    /** How fast it turns, rad/s. Optional, as a view built by hand has none. */
+    angularVel?: number;
     /** World bearing of each turret, in the design's turret order. */
     turretBearings: number[];
     /** Which of those turrets are on target and clear to shoot. */
@@ -372,6 +374,10 @@ export interface ShipView {
      * with the hulks; a ship built with neither stays in its colours.
      */
     isMissionKilled: boolean;
+    /** Whether it has no main weapon it can fire (`Ships.isDisarmed`). Optional, as a view built by hand has none. */
+    disarmed?: boolean;
+    /** Whether it is still being rebuilt to a design it was told to take on (`Ships.isRefitting`). Optional, as `disarmed` is. */
+    refitting?: boolean;
     /**
      * Which of its mounts are out, in the design's turret order. Read from the
      * gunnery rather than worked out from `integrity`, so that a gun drawn as
@@ -854,9 +860,12 @@ export function capture(
         else delete view.lowered;
         view.vx = bodies.vx[b]!;
         view.vy = bodies.vy[b]!;
+        view.angularVel = bodies.angularVel[b]!;
         view.hasControl = ships.hasControl(i);
         view.isDerelict = ships.isDerelict(i);
         view.isMissionKilled = ships.isMissionKilled(i);
+        view.disarmed = ships.isDisarmed(i);
+        view.refitting = ships.isRefitting(i);
         if (ships.isAsteroid(i)) ships.rockLeft(i, (view.rock ??= { rock: 0, ore: 0, ice: 0 }));
         else delete view.rock;
 
