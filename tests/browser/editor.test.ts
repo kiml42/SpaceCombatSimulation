@@ -13,7 +13,7 @@ import { launchChromium, launchThrough, shownPixels, withoutView, type Pixels } 
 import { assemblyTurnArrow, ROTATE_ARM_PX } from "../../editor/handles.js";
 import { EditorDocument } from "../../editor/document.js";
 import { previewSnapshot } from "../../editor/preview.js";
-import { EDITOR_FIT_MARGIN, frame, type Camera } from "../../render/camera.js";
+import { EDITOR_COVER_GAP, EDITOR_FIT_MARGIN, editorOpenWidth, fitEditor, frame, type Camera } from "../../render/camera.js";
 import { CORVETTE } from "../../scenarios/blueprints.js";
 import { canShape, MODULE_KINDS, parseBlueprint, type Blueprint } from "../../sim/index.js";
 
@@ -140,6 +140,15 @@ async function canvasCentre(p: Page): Promise<{ x: number; y: number }> {
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
+/** Where the middle of what a fit frames lands on screen, fitted with what is laid over the view now kept clear of. */
+async function fittedCentre(p: Page): Promise<{ x: number; y: number }> {
+    const box = await p.locator("#view").boundingBox();
+    if (box === null) throw new Error("the canvas has no box");
+    const size = await fittedSize(p, true);
+    const cssPerPx = box.width / size.width;
+    return { x: box.x + (size.open / 2) * cssPerPx, y: box.y + box.height / 2 };
+}
+
 /**
  * The canvas's size, pixels, as it was when the page fitted its view: with no
  * selection's column beside it, which where there is no room to lay it over
@@ -147,16 +156,18 @@ async function canvasCentre(p: Page): Promise<{ x: number; y: number }> {
  * and leaves the view's left edge where it was; or as it is `now`, for a view
  * fitted while the column was open.
  */
-async function fittedSize(p: Page, now = false): Promise<{ width: number; height: number }> {
-    return p.evaluate((now) => {
+async function fittedSize(p: Page, now = false): Promise<{ width: number; height: number; open: number }> {
+    const size = await p.evaluate((now) => {
         const canvas = document.getElementById("view") as HTMLCanvasElement;
         const column = document.getElementById("selectionPanel");
         const ratio = canvas.width / canvas.getBoundingClientRect().width;
-        // Laid over the view, it takes nothing from it.
+        // Laid over the view, it takes nothing from it, but a view fitted while it is open is fitted left of it.
         const over = column !== null && canvas.parentElement!.contains(column);
         const beside = now || over ? 0 : (column?.getBoundingClientRect().width ?? 0);
-        return { width: canvas.width + Math.round(beside * ratio), height: canvas.height };
+        const coverLeft = now && over ? (column.getBoundingClientRect().left - canvas.getBoundingClientRect().left) * ratio : null;
+        return { width: canvas.width + Math.round(beside * ratio), height: canvas.height, coverLeft, ratio };
     }, now);
+    return { width: size.width, height: size.height, open: editorOpenWidth(size.width, size.coverLeft, EDITOR_COVER_GAP * size.ratio) };
 }
 
 /**
@@ -224,7 +235,7 @@ async function framing(
     const design = new EditorDocument(blueprint).view.design;
     if (design === null) throw new Error(`${blueprint.name} does not compile`);
     const camera: Camera = { x: 0, y: 0, scale: 1 };
-    frame(camera, previewSnapshot(design), size.width, size.height, 1, EDITOR_FIT_MARGIN);
+    fitEditor(camera, previewSnapshot(design), size.width, size.height, size.open);
     const cssPerPx = 1 / (await p.evaluate(() => window.devicePixelRatio || 1));
     return {
         at: (x, y) => ({
@@ -1258,7 +1269,7 @@ describe("the editor in a browser", () => {
         await newShip(page);
         await addModule(page, "structure");
         await page.keyboard.press("f");
-        const centre = await canvasCentre(page);
+        const centre = await fittedCentre(page);
         await page.keyboard.down("Alt");
         await page.mouse.move(centre.x, centre.y);
         await page.mouse.down();
@@ -1285,13 +1296,13 @@ describe("the editor in a browser", () => {
 
     it("sizes a module by a corner or an edge and turns it by its turn arrow", async () => {
         // A ship of one module, so the camera's fit puts that module's centre at
-        // the middle of the canvas and its handles can be worked out rather than
+        // the middle of what the selection's panel leaves of the canvas, and its handles can be worked out rather than
         // aimed at. Pixels per metre is measured here rather than assumed, since it
         // comes from a fit that depends on the canvas size.
         await newShip(page);
         await addModule(page, "structure");
         await page.keyboard.press("f");
-        const centre = await canvasCentre(page);
+        const centre = await fittedCentre(page);
 
         // Alt to escape the grid: a measuring drag that snapped would put the
         // error in the scale into every drag worked out from it, and how far out
@@ -1604,7 +1615,7 @@ describe("the editor in a browser", () => {
         await page.fill("#propBarrelCalibres", "10");
         await page.press("#propBarrelCalibres", "Enter");
         expect(await page.textContent("#barrelCalibresFigures")).toMatch(/barrel\s*3 m/);
-        await page.focus("#view");
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         await page.keyboard.press("f");
         // Fitted with the gun selected, so with its column open.
         const { at } = await framing(
