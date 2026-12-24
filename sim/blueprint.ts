@@ -46,6 +46,8 @@ import {
     bayWorkshop,
     CATAPULT_RAIL_DEPTH,
     type BayVolumes,
+    berthsRobots,
+    isCompanionCore,
 } from "./modules.js";
 import {
     DEFAULT_DOCTRINE,
@@ -315,11 +317,16 @@ export function refitPlan(from: Blueprint, to: Blueprint): RefitPlan | null {
     for (let k = 0; k < now.length; k++) if (!kept.has(k)) built.push(k);
     const refused = !now.some((m) => m.kind === "core")
         ? "it has no core to be flown from"
-        : kept.size === 0
-          ? "it keeps nothing of the ship to build the rest against"
-          : null;
-    return { built, takenDown, refused, bay: now.some((m) => m.kind === "robotBay") };
+        : takenDown.some(isCompanionCore) || built.some((k) => isCompanionCore(now[k]!))
+          ? COMPANION_CORE_STAYS
+          : kept.size === 0
+            ? "it keeps nothing of the ship to build the rest against"
+            : null;
+    return { built, takenDown, refused, bay: now.some(berthsRobots) };
 }
+
+/** Why a refit that would take down the player's core, or build one, is refused. */
+export const COMPANION_CORE_STAYS = "your own core can't be taken down, changed or built";
 
 /**
  * How much of a ship built to `from` a refit to `to` would keep, as
@@ -337,7 +344,7 @@ export function refitShare(from: ShipDesign, to: ShipDesign): { kept: number; of
         to.modules.map((module) => ({ key: nowKeys[module.index], spec: module.spec })),
     );
     const kept = as.filter((k) => k >= 0).length;
-    return kept === 0 ? null : { kept, of: from.modules.length, bay: to.modules.some((m) => m.spec.kind === "robotBay") };
+    return kept === 0 ? null : { kept, of: from.modules.length, bay: to.modules.some((m) => berthsRobots(m.spec)) };
 }
 
 /**
@@ -1481,6 +1488,7 @@ function place(
         if (placement.computing !== undefined) spec.computing = placement.computing;
         for (const key of CORE_SHARE_KEYS) if (placement[key] !== undefined) spec[key] = placement[key];
         if (placement.landingGear !== undefined) spec.landingGear = placement.landingGear;
+        if (placement.companion !== undefined) spec.companion = placement.companion;
         if (placement.robotsPerBerth !== undefined) spec.robotsPerBerth = placement.robotsPerBerth;
         if (placement.craft !== undefined) spec.craft = placement.craft;
         if (placement.docked !== undefined) spec.docked = placement.docked;
@@ -2664,6 +2672,11 @@ function faultsWith(blueprint: Blueprint, crafts: Crafts): BlueprintFault[] {
         for (const targeting of targetingValueProblems(modules[i]!.targeting, "targeting")) {
             faults.push({ message: `${blueprint.name}, module ${i} — ${targeting}`, modules: [i] });
         }
+    }
+
+    const companions = modules.flatMap((spec, i) => (isCompanionCore(spec) ? [i] : []));
+    if (companions.length > 1) {
+        faults.push({ message: `${blueprint.name}: more than one of your own core, which is one of a kind`, modules: companions });
     }
 
     // Each outline drawn once, and a pair whose bounds are apart never tested:

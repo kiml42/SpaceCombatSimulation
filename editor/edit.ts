@@ -33,6 +33,8 @@ import {
     type PathStep,
     type ShipDesign,
     type Placement,
+    expandBlueprint,
+    isCompanionCore,
 } from "../sim/index.js";
 import { snapStep } from "../render/camera.js";
 
@@ -1431,6 +1433,22 @@ export function dissolveInstance(blueprint: Blueprint, path: ModulePath): { blue
 function eachList(blueprint: MutableBlueprint, visit: (list: Placement[]) => void): void {
     visit(blueprint.modules);
     for (const assembly of Object.values(blueprint.assemblies ?? {})) visit(assembly.modules);
+}
+
+/** Whether an edit leaves the player's core as it was, as a refit must (`refitPlan`): not changed, moved, removed or copied. */
+export function keepsCompanionCore(was: Blueprint, now: Blueprint): boolean {
+    const written = (blueprint: Blueprint): boolean =>
+        [blueprint.modules, ...Object.values(blueprint.assemblies ?? {}).map((a) => a.modules)].some((list) =>
+            list.some((entry) => !isInstance(entry) && isCompanionCore(entry)),
+        );
+    if (!written(was) && !written(now)) return true;
+    const cores = (blueprint: Blueprint): string => JSON.stringify(expandBlueprint(blueprint).filter(isCompanionCore));
+    try {
+        return cores(was) === cores(now);
+    } catch {
+        // Not a layout that resolves: its faults say so.
+        return true;
+    }
 }
 
 /** How many times a layout places a named assembly, counting every copy of a repeat. */

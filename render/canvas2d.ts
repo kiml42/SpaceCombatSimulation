@@ -55,6 +55,9 @@ import {
     METAL_DENSITY,
     type ModuleStats,
     berthGrid,
+    berthsRobots,
+    COMPANION_BERTH,
+    isCompanionCore,
     edgeFade,
     DUD_INTEGRITY,
 } from "../sim/index.js";
@@ -375,6 +378,9 @@ const GENERATOR_DISC = 0.55;
 
 /** How much of a berth's square its round pad fills across, as a radius. */
 const ROBOT_PAD = 0.38;
+
+/** The same of the companion's, which leaves room for its core's gauges round it. */
+const COMPANION_PAD = 0.32;
 
 /** How many numbers a snapshot gives each robot home: its bay, its charge and metal shares, and its berth. */
 const ROBOT_DOCK_STRIDE = 4;
@@ -1331,7 +1337,7 @@ function drawHull(
             }
             // A solid model has them as rods of its own.
             if (spec.kind === "warhead" && !solid) drawWarheadLines(ctx, spec, ship.angle + m.angle, light, fighters);
-            if (spec.kind === "robotBay") {
+            if (berthsRobots(spec)) {
                 // A round pad for each berth, all one size, spread evenly over the
                 // bay in the grid its berths make (`berthGrid`), dark once it can no
                 // longer tend its robots; a robot home sits on its pad.
@@ -1339,7 +1345,12 @@ function drawHull(
                 const { across, down } = berthGrid(spec);
                 const cellLength = spec.length / max(1, across);
                 const cellWidth = spec.width / max(1, down);
-                const pad = ROBOT_BERTH_PITCH * ROBOT_PAD;
+                const companions = isCompanionCore(spec);
+                const pad = companions ? COMPANION_BERTH * COMPANION_PAD : ROBOT_BERTH_PITCH * ROBOT_PAD;
+                if (companions)
+                    keep(ctx, `web ${idOf(spec)} ${idOf(colours)} ${working}`, () =>
+                        drawWeb(ctx, spec, pad, working ? colours.trim : FUEL_TRACK),
+                    );
                 // The robots home here, each on its own berth.
                 const docked = ship.docked ?? [];
                 const here: number[] = [];
@@ -2850,6 +2861,41 @@ function drawCoreLight(ctx: CanvasRenderingContext2D, design: ShipDesign, i: num
     ctx.restore();
 }
 
+/**
+ * The web that marks the player's core out from every other: a spoke from
+ * its berth to each corner and the middle of each side, and two threads round them.
+ */
+function drawWeb(ctx: CanvasRenderingContext2D, spec: ModuleSpec, pad: number, colour: string): void {
+    const l = spec.length / 2;
+    const w = spec.width / 2;
+    const small = min(l, w);
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = small * 0.035;
+    ctx.beginPath();
+    const spokes = [l, w, 0, w, -l, w, -l, 0, -l, -w, 0, -w, l, -w, l, 0];
+    for (let k = 0; k < spokes.length; k += 2) {
+        const x = spokes[k]!;
+        const y = spokes[k + 1]!;
+        const from = pad / sqrt(x * x + y * y);
+        ctx.moveTo(x * from, y * from);
+        ctx.lineTo(x * 0.94, y * 0.94);
+    }
+    for (const share of [0.7, 0.88]) {
+        for (let k = 0; k <= spokes.length; k += 2) {
+            // Sagging in at the corners, as a web does.
+            const pull = k % 4 === 0 ? share * 0.88 : share;
+            const x = spokes[k % spokes.length]! * pull;
+            const y = spokes[(k + 1) % spokes.length]! * pull;
+            if (k === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        }
+    }
+    ctx.stroke();
+    ctx.restore();
+}
+
 /** A pad's lights, across, as a share of its narrower side. */
 const PAD_LIGHT = 0.07;
 /** How bright a lit pad light is at the least, before how hard its field is working adds the rest. */
@@ -3337,6 +3383,8 @@ function drawName(ctx: CanvasRenderingContext2D, ship: ShipView, metresToPx: num
     const cores = ship.currentStructure.cores;
     for (let k = 0; k < cores.length; k++) {
         const core = cores[k]!;
+        // The companion's berth is where it would go.
+        if (isCompanionCore(ship.currentStructure.modules[core]!.spec)) continue;
         // Absent for a view built by hand, which is named after itself.
         const painted = ship.coreNames === undefined ? (ship.name ?? `${ship.serial}`) : ship.coreNames[k];
         // Null for another ship's on the same hull, which writes its own.
