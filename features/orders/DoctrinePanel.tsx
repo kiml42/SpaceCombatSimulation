@@ -401,7 +401,9 @@ function DoctrineBox({
                 </Row>
                 {box && (
                     <Row title={row.hint} data-told={says}>
-                        <FieldLabel unit={scale?.unit ?? row.unit}>at or below</FieldLabel>
+                        <FieldLabel unit={scale?.unit ?? row.unit}>
+                            {(option === undefined ? undefined : options[option]?.boxLabel) ?? "at or below"}
+                        </FieldLabel>
                         {input}
                     </Row>
                 )}
