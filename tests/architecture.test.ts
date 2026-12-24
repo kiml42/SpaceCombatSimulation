@@ -201,3 +201,12 @@ describe("the platform subset", () => {
         expect(touching.filter((name) => !script.includes(`tests/${name}`))).toEqual([]);
     });
 });
+
+describe("the decision log", () => {
+    it("holds every dated entry, none in the table of documents above it", () => {
+        const lines = readFileSync(fileURLToPath(new URL("../DECISIONS.md", import.meta.url)), "utf8").split(/\r?\n/);
+        const log = lines.findIndex((line) => /^\| Date +\| Change/.test(line));
+        expect(log).toBeGreaterThan(-1);
+        expect(lines.slice(0, log).filter((line) => /^\| \d{4}-\d{2}-\d{2} /.test(line))).toEqual([]);
+    });
+});

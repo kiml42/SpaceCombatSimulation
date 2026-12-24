@@ -2,7 +2,7 @@ import type { ShipDesign } from "./blueprint.js";
 import { billOf } from "./bill.js";
 import { REPAIR_ENERGY_PER_JOULE } from "./damage.js";
 import { max, min } from "./math.js";
-import { fillOf, PAD_REPAIR_PER_AREA, ROBOT_CHARGE, ROBOT_REFILL_TIME, ROBOT_REPAIR_RATE, shotCharge, shotFuel } from "./modules.js";
+import { fillOf, PAD_REPAIR_PER_AREA, robotChargeIn, ROBOT_REFILL_TIME, ROBOT_REPAIR_RATE, shotCharge, shotFuel } from "./modules.js";
 import { NONE } from "./none.js";
 
 /**
@@ -112,7 +112,10 @@ class Charging {
             const need = billOf(aboard.design).build * ROBOT_REPAIR_RATE * REPAIR_ENERGY_PER_JOULE;
             this.padLoad.push(this.add(need, rate, pieceOf(aboard.pad)));
         }
-        for (const bay of robotBays(design)) this.robotLoad.push(this.add(ROBOT_CHARGE, ROBOT_CHARGE / ROBOT_REFILL_TIME, pieceOf(bay)));
+        for (const bay of robotBays(design)) {
+            const need = robotChargeIn(design.modules[bay]!.spec);
+            this.robotLoad.push(this.add(need, need / ROBOT_REFILL_TIME, pieceOf(bay)));
+        }
         for (let m = 0; m < design.modules.length; m++) {
             const need = batteryOf(design, m);
             this.batteryLoad.push(need > 0 ? this.add(need, design.modules[m]!.stats.chargeRate, pieceOf(m)) : -1);
@@ -219,7 +222,8 @@ function readiedBy(design: ShipDesign, ready: Ready, full: boolean): Readied {
         reload[t] = share < 1 ? gun.cycleTime * (1 - share) : 0;
         primed[t] = share < 1 ? shotFuel(gun) * (1 - share) : 0;
     }
-    for (let r = 0; r < bays.length; r++) robots[r] = ROBOT_CHARGE * (charging === null ? 1 : charging.share(charging.robotLoad[r]!));
+    for (let r = 0; r < bays.length; r++)
+        robots[r] = robotChargeIn(design.modules[bays[r]!]!.spec) * (charging === null ? 1 : charging.share(charging.robotLoad[r]!));
     for (let m = 0; m < design.modules.length; m++) {
         const most = batteryOf(design, m);
         if (!(most > 0)) continue;

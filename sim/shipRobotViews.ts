@@ -1,7 +1,7 @@
 import type { ShipDesign } from "./blueprint.js";
-import { berthGrid, ROBOT_BUILD_TIME, ROBOT_CHARGE, ROBOT_LOAD, ROBOT_REFILL_TIME } from "./modules.js";
+import { berthGrid, ROBOT_BUILD_TIME, ROBOT_REFILL_TIME } from "./modules.js";
 import { atan2, cos, floor, length, max, min, sin } from "./math.js";
-import { doorBetween, legLength, RobotMode, type Robot } from "./robots.js";
+import { chargeOf, doorBetween, legLength, loadOf, RobotMode, type Robot } from "./robots.js";
 import * as wayStep from "./robots.js";
 import type { Ships } from "./ships.js";
 import * as shipForage from "./shipForage.js";
@@ -19,7 +19,7 @@ import { NONE } from "./none.js";
  */
 function robotLoad(robot: Robot): number {
     const fetching = robot.strip || robot.bound >= 0 || robot.away >= 0 || robot.cargo + robot.cargoFuel > 0;
-    return (fetching ? robot.cargo + robot.cargoFuel : robot.metal) / ROBOT_LOAD;
+    return (fetching ? robot.cargo + robot.cargoFuel : robot.metal) / loadOf(robot);
 }
 
 /** How far about where its claw grips a robot of a moored ship stands, as a share of its spot on the claw. */
@@ -55,8 +55,8 @@ export function robotsDocked(ships: Ships, i: number, out: number[]): void {
         if (robot.mode !== RobotMode.Berthed) continue;
         // Unloading what it fetched, its bar empties; topping up what it mends with, it fills.
         const left = robot.refill / ROBOT_REFILL_TIME;
-        const metal = robot.refill > 0 ? (robot.brought > 0 ? robot.brought * left : 1 - left) : robot.metal / ROBOT_LOAD;
-        out.push(robot.bay, robot.charge / ROBOT_CHARGE, metal, berthOf(robots, r));
+        const metal = robot.refill > 0 ? (robot.brought > 0 ? robot.brought * left : 1 - left) : robot.metal / loadOf(robot);
+        out.push(robot.bay, robot.charge / chargeOf(robot), metal, berthOf(robots, r));
     }
 }
 
@@ -86,7 +86,7 @@ export function robotsByBay(ships: Ships, i: number, bayRobots: number[], aboard
 /**
  * Each robot out on ship `i`'s hull, `ROBOT_VIEW_STRIDE` numbers apiece into
  * `out`: where it is and which way it faces, in its body's frame, and the
- * share of its charge and of its metal it has left. Nothing unless `i` is
+ * share of its charge and of its metal it has left, and 1 for the companion. Nothing unless `i` is
  * the ship that flies the body, so a hull two ships share shows its robots
  * once.
  */
@@ -115,8 +115,9 @@ export function robotViews(ships: Ships, i: number, out: number[]): void {
             module.x + ships.robotDx,
             module.y + ships.robotDy,
             heading,
-            robot.charge / ROBOT_CHARGE,
-            (robot.cargo + robot.cargoFuel) / ROBOT_LOAD,
+            robot.charge / chargeOf(robot),
+            (robot.cargo + robot.cargoFuel) / loadOf(robot),
+            robot.companion ? 1 : 0,
         );
     }
     for (let r = 0; r < robots.length; r++) {
@@ -127,11 +128,11 @@ export function robotViews(ships: Ships, i: number, out: number[]): void {
             continue;
         }
         const here = design.modules[robot.at]!;
-        const charge = robot.charge / ROBOT_CHARGE;
+        const charge = robot.charge / chargeOf(robot);
         // Taking wreckage apart, it fills with what it carries home.
         const metal = robotLoad(robot);
         const heading = robotPlace(ships, design, robots, r);
-        out.push(here.x + ships.robotDx, here.y + ships.robotDy, heading, charge, metal);
+        out.push(here.x + ships.robotDx, here.y + ships.robotDy, heading, charge, metal, robot.companion ? 1 : 0);
     }
 }
 
@@ -206,6 +207,7 @@ export function spotFor(ships: Ships, design: ShipDesign, m: number, robots: rea
     const atGrip = robot.away >= 0 && robot.away === ships.parkedOn[owner] && m === shipForage.heldRock(ships, bodies, owner);
     if (cb < 0 || hull < 0 || !(atClaw || atGrip)) {
         spotOn(ships, design, m, robot.tag);
+        if (robot.companion && robot.away < 0) shelter(ships, design, m, robot);
         return;
     }
     // The grip, in the hull's frame, by way of the world, with a little of its own spot on the claw about it.
@@ -250,6 +252,18 @@ export function berthSpot(ships: Ships, design: ShipDesign, m: number, robots: r
     const s = sin(angle);
     ships.spotX = along * c - side * s;
     ships.spotY = along * s + side * c;
+}
+
+/** How far out from the middle of a module the companion shelters, as a share of its smaller side. */
+const SHELTER_SHARE = 0.35;
+
+/** Move the companion's spot on module `m` round to the side it shelters on (`Robot.shelterX`). */
+function shelter(ships: Ships, design: ShipDesign, m: number, robot: Robot): void {
+    const spec = design.modules[m]!.spec;
+    const lean = min(1, length(robot.shelterX, robot.shelterY));
+    const out = SHELTER_SHARE * min(spec.length, spec.width);
+    ships.spotX = ships.spotX * (1 - lean) + robot.shelterX * out;
+    ships.spotY = ships.spotY * (1 - lean) + robot.shelterY * out;
 }
 
 /** Which of its bay's berths robot `r` has: its place among the robots of that bay aboard. */
@@ -308,5 +322,5 @@ export function awayView(ships: Ships, b: number, robots: readonly Robot[], r: n
     const c = cos(-bodies.angle[b]!);
     const s = sin(-bodies.angle[b]!);
     const metal = robotLoad(robot);
-    out.push(wx * c - wy * s, wx * s + wy * c, heading + turn, robot.charge / ROBOT_CHARGE, metal);
+    out.push(wx * c - wy * s, wx * s + wy * c, heading + turn, robot.charge / chargeOf(robot), metal, robot.companion ? 1 : 0);
 }

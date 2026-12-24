@@ -51,6 +51,17 @@ export const ICON_FADE_START_PX = 16;
 export const ICON_FADE_FULL_PX = 8;
 
 /**
+ * Pixels across on screen below which a thing is not drawn at all: a ship is
+ * its icon alone, and one without an icon, as wreckage is, cannot be seen.
+ */
+export const SKIP_BELOW_PX = 4;
+
+/** Whether something of `radius` metres is too small to draw at `metresToPx`. */
+export function tooSmall(radius: number, metresToPx: number): boolean {
+    return 2 * radius * metresToPx < SKIP_BELOW_PX;
+}
+
+/**
  * Below this mass, kg, a hulk is wreckage: no icon, and framed with the debris.
  * Under an intact Y-wing, so a broken-up fighter or a dead torpedo stops
  * cluttering the view while a crippled capital stays findable.
