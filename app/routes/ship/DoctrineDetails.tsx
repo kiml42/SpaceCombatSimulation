@@ -1,5 +1,5 @@
 import { styled } from "@linaria/react";
-import { Fragment } from "react";
+import { Fragment, useRef } from "react";
 import {
     chosenOption,
     describedValue,
@@ -148,7 +148,7 @@ function partnerIn(values: DoctrineValues, row: DoctrineEntry): (field: string) 
     return (field) => (row.half === "approach" ? [(values.approach as unknown as Record<string, number>)[field]!] : []);
 }
 
-function DoctrineBoxes({
+export function DoctrineBoxes({
     scope,
     sections,
     values,
@@ -175,6 +175,8 @@ function DoctrineBoxes({
     readonly onChoose?: (sets: Readonly<Record<string, number>>, typing?: boolean) => void;
     readonly onStart: () => void;
 }) {
+    // A worked-out box sets its fields from the doctrine as it was entered, so each key starts from there, not from the last.
+    const entered = useRef<DoctrineValues | null>(null);
     /** What a box states, or undefined where it is left to the default. */
     const stated = (row: DoctrineEntry): number | undefined => {
         const value = held(row);
@@ -268,7 +270,10 @@ function DoctrineBoxes({
                                             stepFrom={Number(text)}
                                             data-stated={said}
                                             value={said ? text : ""}
-                                            onStart={onStart}
+                                            onStart={() => {
+                                                entered.current = values;
+                                                onStart();
+                                            }}
                                             onType={(typed) => {
                                                 const typedText = typed.trim();
                                                 if (typedText === "")
@@ -277,7 +282,12 @@ function DoctrineBoxes({
                                                         true,
                                                     );
                                                 else if (Number.isFinite(Number(typedText)) && Number(typedText) >= 0)
-                                                    onChoose?.(derived.sets(Number(typedText)), true);
+                                                    onChoose?.(
+                                                        (row.derived?.(entered.current ?? values, context) ?? derived).sets(
+                                                            Number(typedText),
+                                                        ),
+                                                        true,
+                                                    );
                                             }}
                                         />
                                         {readout}
