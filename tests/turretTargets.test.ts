@@ -16,7 +16,7 @@ import {
     type Placement,
     type ShipDesign,
 } from "../sim/index.js";
-import { BEAM_GUNSHIP, DINKY, GUNSHIP } from "../scenarios/blueprints.js";
+import { BEAM_GUNSHIP, CIWS_GUNSHIP, DINKY, GUNSHIP, KKV, LANCE_GUNSHIP, RAIL_GUNSHIP } from "../scenarios/blueprints.js";
 import { TURRET_CORVETTE, TURRET_DINKY, TURRET_GUNSHIP } from "./fixtures.js";
 
 /**
@@ -252,10 +252,9 @@ describe("a mount with a doctrine of its own", () => {
         const close = design.turrets[PORT]!.targeting;
         expect(close.preferredMass).toBeLessThan(archetype.preferredMass);
         expect(close.proximityWeight).toBeGreaterThan(archetype.proximityWeight);
-        expect(close.massWeight).toBe(archetype.massWeight);
-        // Its archetype's, not its ship's: the gunship's hull is far more loyal.
-        expect(close.loyaltyWeight).toBe(archetype.loyaltyWeight);
-        expect(design.doctrine.targeting.loyaltyWeight).not.toBe(archetype.loyaltyWeight);
+        // Its archetype's, not its ship's: the gunship's hull keeps to its group.
+        expect(close.escortWeight).toBe(archetype.escortWeight);
+        expect(design.doctrine.targeting.escortWeight).not.toBe(archetype.escortWeight);
         // And where it does have an opinion, it overrides: a close-in gun takes
         // no interest in what the ship as a whole is fighting.
         expect(close.focusWeight).toBe(0);
@@ -347,5 +346,23 @@ describe("a mount with a doctrine of its own", () => {
         expect(s.aim(NOSE)).toBe(1);
         expect(s.aim(PORT)).toBe(2);
         expect(DEFAULT_DOCTRINE.targeting.preferredMass).toBe(1);
+    });
+});
+
+describe("the Gunships' side turrets", () => {
+    // `preferredMass` is a share of the ship's own mass, so a change to a hull moves it.
+    it("prefer what weighs about what a torpedo does", () => {
+        const torpedo = compileBlueprint(KKV).mass;
+        for (const blueprint of [GUNSHIP, CIWS_GUNSHIP, BEAM_GUNSHIP, LANCE_GUNSHIP, RAIL_GUNSHIP]) {
+            const design = compileBlueprint(blueprint);
+            // One at each beam; the bow gun is on the centre line.
+            const sides = design.turrets.filter((mount) => Math.abs(mount.mount.y) > 1);
+            expect(sides.length).toBe(2);
+            for (const mount of sides) {
+                const wanted = mount.targeting.preferredMass * design.mass;
+                expect(wanted / torpedo, blueprint.name).toBeGreaterThan(0.8);
+                expect(wanted / torpedo, blueprint.name).toBeLessThan(1.2);
+            }
+        }
     });
 });

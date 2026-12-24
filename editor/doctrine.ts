@@ -272,9 +272,10 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     },
     {
         field: "responseTime",
-        label: "responds in",
-        unit: "seconds",
-        hint: "How quickly it corrects its velocity, seconds: smaller asks its engines for more, and turns to burn more readily",
+        label: "corrects its course over",
+        name: "response time",
+        unit: "seconds; shorter is sharper",
+        hint: "How quickly it corrects its velocity, seconds: shorter asks its engines for more, and turns to burn more readily",
         step: 0.25,
     },
     {
@@ -319,7 +320,8 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     },
     {
         field: "approachSpeed",
-        label: "closing speed",
+        label: "closes at up to",
+        name: "closing speed",
         unit: "m/s",
         hint: "The fastest it will close the difference, metres per second",
         step: 10,
@@ -327,15 +329,17 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "accelerate",
         label: "speeds up on",
-        unit: "fraction of its thrust",
+        name: "push speeding up",
+        unit: "fraction of its thrust that way",
         hint: "How much of its thrust towards the band to speed up with: 1 is all of it",
         step: 0.05,
     },
     {
         field: "brake",
-        label: "brakes on",
-        unit: "fraction of its thrust",
-        hint: "How much of its thrust the other way to plan on stopping with: under 1 keeps a margin",
+        label: "plans to stop on",
+        name: "push planned for stopping",
+        unit: "fraction of its thrust the other way",
+        hint: "How much of its thrust the other way to plan on stopping with: under all of it keeps a margin in hand",
         step: 0.05,
     },
     {
@@ -983,13 +987,25 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                     entry("approach", "offAxisCost", { evolutionOnly: true }),
                     entry("approach", "acrossCost", { evolutionOnly: true }),
                     entry("approach", "usefulArm", { evolutionOnly: true }),
-                    entry("approach", "approachSpeed"),
+                    entry("approach", "approachSpeed", {
+                        absolute: (v, ship) => {
+                            const push = v.approach.accelerate * ship.accelFore;
+                            // Zero or less never closes at all.
+                            if (!(v.approach.approachSpeed > 0) || !(push > 0)) return null;
+                            const seconds = v.approach.approachSpeed / push;
+                            return `up to speed in ${seconds < 1 ? "under a second" : `≈ ${Math.round(seconds)} s`}`;
+                        },
+                    }),
                     entry("approach", "accelerate", {
+                        scale: percent("its thrust that way"),
                         absolute: (v, ship) => `≈ ${(v.approach.accelerate * ship.accelFore).toFixed(2)} m/s² ahead`,
                     }),
                     entry("approach", "brake", {
+                        scale: percent("its thrust the other way"),
                         absolute: (v, ship) => {
-                            const holding = `≈ ${(v.approach.brake * ship.brakeHolding).toFixed(2)} m/s² with its guns on`;
+                            const kept = Math.round((1 - v.approach.brake) * 100);
+                            const margin = kept > 0 ? `keeps ${kept}% in hand: ` : "";
+                            const holding = `${margin}≈ ${(v.approach.brake * ship.brakeHolding).toFixed(2)} m/s² with its guns on`;
                             // A ship that turns to burn brakes on its mains too.
                             return v.approach.burnWeight > 0
                                 ? `${holding}, ≈ ${(v.approach.brake * ship.brakeTurned).toFixed(2)} turned onto its mains`
