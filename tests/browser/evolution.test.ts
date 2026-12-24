@@ -771,6 +771,9 @@ describe("the evolution route in a browser", () => {
         await page.click("#start");
         await page.waitForFunction(() => document.querySelectorAll("#matches tr:not(.pad)").length > 0);
         await page.selectOption("#mode", "battle");
+        // Slow, or the match can be over before it is paused.
+        const speed = await page.inputValue("#speed");
+        await page.selectOption("#speed", "0.25");
         await page.click("#matches tr");
         await page.waitForFunction(() => /%/.test(document.getElementById("watching")?.textContent ?? ""));
 
@@ -803,6 +806,7 @@ describe("the evolution route in a browser", () => {
         // And space again sets it going.
         await page.keyboard.press("Space");
         expect(await page.textContent("#play")).toBe("Pause");
+        await page.selectOption("#speed", speed);
         expect(problems).toEqual([]);
     }, 60_000);
 
