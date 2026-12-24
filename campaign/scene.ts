@@ -1,4 +1,4 @@
-import { capture, Snapshot, type Blueprint, type ShipModuleKind, type ShipView } from "../sim/index.js";
+import { capture, isCompanionCore, Snapshot, type Blueprint, type ShipModuleKind, type ShipView } from "../sim/index.js";
 import { give, type Command } from "../scenarios/commands.js";
 import type { Battle } from "../scenarios/types.js";
 
@@ -81,6 +81,14 @@ export const shipIn = (seen: Snapshot, ship: number): ShipView | undefined => {
     for (let i = 0; i < seen.shipCount; i++) if (seen.ships[i]!.ship === ship) return seen.ships[i];
     return undefined;
 };
+
+/** Which of the two that must not be lost the player has: their own core, destroyed or cut away, or the companion. */
+export function lost(player: ShipView | undefined): "core" | "companion" | null {
+    // Holding a wreck, its cores are on the same hull.
+    const core = player?.currentStructure.modules.findIndex((m) => isCompanionCore(m.spec)) ?? -1;
+    if (player === undefined || !((player.integrity[core] ?? 0) > 0)) return "core";
+    return player.bayRobots?.some((n) => n > 0) === true ? null : "companion";
+}
 
 /** Play `scene` from its first step. */
 export function playScene(scene: Scene, seed: number, script: Script = {}): ScenePlay {

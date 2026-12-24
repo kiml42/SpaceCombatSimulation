@@ -1,7 +1,7 @@
 import { styled } from "@linaria/react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { shipIn, type ScenePlay } from "~/campaign/scene";
+import { lost, shipIn, type ScenePlay } from "~/campaign/scene";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
 import { LookFields } from "~/features/battle/LookFields";
 import { pauseView } from "~/features/battle/pauseView";
@@ -81,10 +81,11 @@ const START: At = { step: 0, remark: "", shows: [], ended: null };
 function whereAt(play: ScenePlay | null, seen: Snapshot | null): At {
     if (play === null || seen === null) return START;
     const player = shipIn(seen, PLAYER);
-    const companion = player?.bayRobots?.some((n) => n > 0) === true;
-    const ended = play.playing >= PROLOGUE.steps.length ? "over" : player === undefined ? "core" : companion ? null : "companion";
-    const remark = player === undefined ? undefined : PROLOGUE.steps[play.playing]?.remarks?.(player, seen);
-    return { step: play.playing, remark: remark ?? "", shows: PROLOGUE.steps[play.playing]?.shows?.(seen) ?? [], ended };
+    const step = PROLOGUE.steps[play.playing];
+    // The last fight is there to be lost, and ends the scene itself.
+    const ended = step === undefined ? "over" : step.goal === "lost" ? null : lost(player);
+    const remark = player === undefined ? undefined : step?.remarks?.(player, seen);
+    return { step: play.playing, remark: remark ?? "", shows: step?.shows?.(seen) ?? [], ended };
 }
 
 /** The campaign, begun again from its first words each time. */

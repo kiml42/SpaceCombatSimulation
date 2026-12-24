@@ -66,7 +66,7 @@ it("plays from waking in the dark to a ship that turns on the spot", async () =>
     });
     expect(await page.locator("#redesign").count()).toBe(0);
     await page.mouse.click(wreck.x, wreck.y, { button: "right" });
-    await reached(page, 3);
+    await reached(page, 4);
     // A wreck is gone to, or scavenged by a ship with a claw, rather than attacked.
     expect(await page.evaluate(() => (window as unknown as { viewer: Viewer }).viewer.orders.at(-1)!.command.order?.kind)).toBe("waypoint");
 
@@ -91,7 +91,7 @@ it("plays from waking in the dark to a ship that turns on the spot", async () =>
     }
     await page.click("#refitDone");
     await page.selectOption("#speed", "4");
-    await reached(page, 4);
+    await reached(page, 5);
     await page.waitForFunction(() => document.getElementById("ask")?.textContent?.includes("claw"));
     expect(problems).toEqual([]);
 }, 180_000);

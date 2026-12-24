@@ -91,10 +91,16 @@ const GUN: ModuleSpec = { kind: "hullGun", x: 1.25, y: -2.25, angle: 0, length: 
 /** On the other side, and as big as leaves metal enough for its rounds. */
 const BIG_GUN: ModuleSpec = { kind: "hullGun", x: 1.15, y: 2.4, angle: 0, length: 1.7, width: 0.8 };
 
-const FIRST_ENGINE = on("First Engine", [LOPSIDED]);
-/** The same, once spinning has been met: what every design the player makes of it starts with. */
-const LESSON_LEARNT = { ...FIRST_ENGINE, doctrine: STEADY };
 const steady = (name: string, modules: readonly ModuleSpec[]): Blueprint => ({ ...on(name, modules), doctrine: STEADY });
+/** Counting its one engine as no use to turn with, so that it stays put: a ship that turns only one way spins even with nowhere to go. */
+const FIRST_ENGINE = {
+    ...on("First Engine", [LOPSIDED]),
+    doctrine: { ...DEFAULT_DOCTRINE, approach: { ...DEFAULT_DOCTRINE.approach, usefulArm: 1 } },
+};
+/** The same, left to spin. */
+const LET_SPIN = on("First Engine", [LOPSIDED]);
+/** The same, once spinning has been met: what every design the player makes of it starts with. */
+const LESSON_LEARNT = steady("First Engine", [LOPSIDED]);
 const REDESIGN = steady("Two Pairs", PAIRS);
 const CLAWED = steady("Clawed", [...PAIRS, ...SIDES, CLAW]);
 const ARMED = steady("Armed", [...PAIRS, ...SIDES, CLAW, GUN]);
@@ -223,7 +229,7 @@ const judged = (player: ShipView): string | undefined => {
     return "Hm. That still can't turn both ways without wandering off. An engine at the front as well as the back would do it, each pushing off to one side. Want another go? Press Redesign.";
 };
 
-/** The spec's steps, as far as the gunship. Some are parts of its `claiming_gun_derelict`, `attacked` and `leaving`. */
+/** The spec's steps, as far as the gunship. Some are parts of its `first_move`, `claiming_gun_derelict`, `attacked` and `leaving`. */
 export const PROLOGUE_STEPS: readonly SceneStep[] = [
     {
         name: "waking",
@@ -257,6 +263,13 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
             "Take us over: right-click it, or hold a finger on it.",
         ],
         asks: "Right-click the ringed wreck to go to it",
+        goal: (player) => (player.orders?.length ?? 0) > 0,
+    },
+    {
+        name: "setting_off",
+        shows: () => [CLAW_DERELICT],
+        says: ["Here we go."],
+        begins: () => [build(LET_SPIN)],
         goal: (player) => spin(player) > SPINNING,
     },
     {
