@@ -64,12 +64,12 @@
             "structureWeight": 0,
             "fireRange": 1.5
           },
-          "notes": "A bore twice what a mount this size usually carries, split twelve ways. Without it, twelve barrels would each be too narrow to hurt even a fighter. Its rounds are solid, as one this light has nothing to spare for fragments. It opens fire several times as far out as its reach: at this rate it need not wait for a sure hit. It goes after the smallest thing coming at it that it can see, a torpedo before anything, whatever the ship as a whole is fighting."
+          "notes": "A bore twice what a mount this size usually carries, split twelve ways. Without it, twelve barrels would each be too narrow to hurt even a fighter. Its rounds are solid, as one this light has nothing to spare for fragments. It opens fire several times as far out as its reach: at this rate it need not wait for a sure hit. It goes after the smallest thing coming at it that it can see, a torpedo before anything, whatever the ship as a whole is fighting. It acquires targets every second, four times as often as usual, so it drops a torpedo that has gone by for the next one coming in."
         }
       ]
     },
     "mainEngine": {
-      "notes": "One of the pair that drives the ship forward. It acquires targets every second, four times as often as usual, so it drops a torpedo that has gone by for the next one coming in.",
+      "notes": "One of the pair that drives the ship forward.",
       "modules": [
         {
           "id": 15,
