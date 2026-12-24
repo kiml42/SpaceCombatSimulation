@@ -541,9 +541,12 @@ describe("the editor in a browser", () => {
             expect(await page.isChecked("#propShape")).toBe(true);
         }));
 
-    it("says what a refit from the ship as it was opened would build, once it differs", () =>
+    it("says what a refit from the ship as it was opened would build, once it differs, but not for a new ship", () =>
         withoutView(page, async () => {
             await newShip(page);
+            await addModule(page, "core");
+            expect(await page.isVisible("#refitSection")).toBe(false);
+            await openShip(page, "Corvette");
             expect(await page.isVisible("#refitSection")).toBe(false);
             await addModule(page, "tank");
             expect(await page.isVisible("#refitSection")).toBe(true);
@@ -552,7 +555,7 @@ describe("the editor in a browser", () => {
 
     it("hides and shows the refit from the panel over the view, which has nothing to toggle until there is one", async () => {
         const picture = (): Promise<Pixels> => shownPicture(page);
-        await newShip(page);
+        await openShip(page, "Corvette");
         expect(await page.isDisabled("#showRefit")).toBe(true);
         await addModule(page, "tank");
         expect(await page.isDisabled("#showRefit")).toBe(false);

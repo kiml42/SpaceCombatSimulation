@@ -220,6 +220,16 @@ function weaponRows(gun: ModuleReadout["gun"], rounds: number | null): ReadoutRo
                   ...(gun.muzzleSpeed > 0
                       ? [{ name: "Muzzle speed", under: "barrelCalibres", value: `${numbers(gun.muzzleSpeed, 0)} m/s` }]
                       : []),
+                  ...(gun.scatter > 0
+                      ? [
+                            {
+                                name: "Scatter",
+                                under: "barrelCalibres",
+                                value: `±${numbers(gun.scatter * 1000, 1)} m at 1 km`,
+                                title: "About two rounds in three land this close to where it points. A longer barrel shoots straighter. Damage, and the ship's own engines burning, widen it",
+                            },
+                        ]
+                      : []),
                   ...(gun.roundMass > 0 ? [{ name: "Shell", under: "bore", value: `${numbers(gun.roundMass, 1)} kg` }] : []),
                   ...(gun.roundMass > 0 && rounds !== null
                       ? [

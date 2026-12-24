@@ -489,6 +489,7 @@ const FLEET: readonly BlueprintName[] = [
     "lanceCorvette",
     "lanceGunship",
     "gunship",
+    "ciwsGunship",
     "beamGunship",
     "gunPlatform",
     "fractal",

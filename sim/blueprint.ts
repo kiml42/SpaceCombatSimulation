@@ -31,6 +31,7 @@ import {
     mountAccel,
     TRAVERSE_TOP_RATE,
     fillOf,
+    firingPeriod,
     blockCentre,
     needsControl,
     type GunStats,
@@ -61,6 +62,7 @@ import { HullPath, moduleLayers, OWN_LAYERS, WEAPONS_LAYER } from "./hull.js";
 import { exhaustObstruction, weaponPlumeReach, type PlumeSlice } from "./exhaust.js";
 import type { TurretSpec } from "./turrets.js";
 import { padApproaches, type PadApproach } from "./padApproach.js";
+import { NONE } from "./none.js";
 
 /**
  * Blueprints: a layout of modules, and what a ship built to it turns out to be.
@@ -608,7 +610,7 @@ export function originOf(design: ShipDesign, m: number): Compiled {
  */
 export function approachesOf(design: ShipDesign, m: number): PadApproach[] {
     const origin = originOf(design, m);
-    return (origin.design.approaches ?? []).filter((a) => a.pad === origin.module);
+    return (origin.design.approaches ?? NONE).filter((a) => a.pad === origin.module);
 }
 
 /** How far module `m` of `design` is turned from where its compiled design has it. */
@@ -1168,8 +1170,24 @@ export function lethalRadius(gun: GunStats, targetRadius: number): number {
     return max(targetRadius, min(covered, burst.radius));
 }
 
+/** How long a gun may fire for each hit it expects, seconds, and still think the range worth it. */
+const SECONDS_A_HIT = 1;
+
+/**
+ * The least chance of a hit a gun fires at: enough for a hit every
+ * `SECONDS_A_HIT` at its rate of fire. One firing no faster than that wants
+ * every round to hit, as does any beam.
+ */
+export function chanceWanted(gun: GunStats): number {
+    return gun.type === GunType.Beam ? 1 : min(1, firingPeriod(gun) / SECONDS_A_HIT);
+}
+
 /**
  * How far this gun is worth shooting at something of that size, metres.
+ *
+ * Out to where the target can only just dodge clear every round is a hit. Past
+ * it the chance falls as the square of the range, as the room to dodge grows,
+ * so a gun content with a chance (`chanceWanted`) reaches further.
  *
  * A ship's reach is the best of these, and a mount's own reach is this — the
  * distinction is what lets a capital hold at artillery range while its
@@ -1182,7 +1200,7 @@ export function lethalRadius(gun: GunStats, targetRadius: number): number {
 export function reachAgainst(gun: GunStats, targetRadius: number): number {
     if (gun.plasmaReach > 0) return gun.plasmaReach * LANCE_WORTH;
     if (gun.type === GunType.Beam) return BEAM_REACH;
-    return gun.muzzleSpeed * sqrt((2 * lethalRadius(gun, targetRadius)) / EVASION_ACCEL);
+    return gun.muzzleSpeed * sqrt((2 * lethalRadius(gun, targetRadius)) / (EVASION_ACCEL * chanceWanted(gun)));
 }
 
 /**
@@ -2263,7 +2281,7 @@ function slipwayCraft(crafts: Crafts, spec: ModuleSpec, layout: readonly ModuleS
     if (design === undefined) return `no ship named ${name} in the hangar`;
     if (typeof design === "string") return design;
     if (design.fighter) return `${name} is a fighter, which a pad builds`;
-    if ((design.aboard?.length ?? 0) > 0 || (design.bays ?? []).some((bay) => bay.docked > 0))
+    if ((design.aboard?.length ?? 0) > 0 || (design.bays ?? NONE).some((bay) => bay.docked > 0))
         return `${name} sets out with fighters docked, which a ship built in battle cannot`;
     return slipwayProblem(design, spec, layout) ?? design;
 }
@@ -2515,7 +2533,7 @@ function bayFighter(crafts: Crafts, spec: ModuleSpec, layout: readonly ModuleSpe
     if (design === undefined) return `no ship named ${name} in the hangar`;
     if (typeof design === "string") return design;
     // Any ship that fits, fighter or not; but nothing stowed in a bay carries anything of its own.
-    if ((design.aboard?.length ?? 0) > 0 || (design.bays ?? []).some((bay) => bay.docked > 0)) {
+    if ((design.aboard?.length ?? 0) > 0 || (design.bays ?? NONE).some((bay) => bay.docked > 0)) {
         return `${name} sets out carrying craft of its own, which a stowed ship may not`;
     }
     const fit = bayLayout(footprintOf(design), spec);
@@ -2585,8 +2603,8 @@ export function firstRounds(turrets: readonly DesignTurret[]): number {
 /** What a design costs a budget, kg: its launch mass and every fighter it sets out with, docked or stowed. */
 export function budgetMass(design: ShipDesign): number {
     let mass = design.launchMass;
-    for (const aboard of design.aboard ?? []) mass += aboard.design.launchMass;
-    for (const bay of design.bays ?? []) mass += bay.docked * bay.design.launchMass;
+    for (const aboard of design.aboard ?? NONE) mass += aboard.design.launchMass;
+    for (const bay of design.bays ?? NONE) mass += bay.docked * bay.design.launchMass;
     return mass;
 }
 
@@ -2989,13 +3007,13 @@ export function subDesign(design: ShipDesign, keep: readonly number[]): ShipDesi
         const at = new Map<number, number>();
         keep.forEach((module, k) => at.set(module, k));
         const seams: Seam[] = [];
-        for (const seam of design.seams ?? []) {
+        for (const seam of design.seams ?? NONE) {
             const a = at.get(seam.a);
             const b = at.get(seam.b);
             if (a !== undefined && b !== undefined) seams.push(renumbered(seam, a, b));
         }
         const pieces = keep.map((module) => design.pieces![module]!);
-        const fighterPieces = (design.fighterPieces ?? []).filter((piece) => pieces.includes(piece));
+        const fighterPieces = (design.fighterPieces ?? NONE).filter((piece) => pieces.includes(piece));
         joins = fighterPieces.length > 0 ? { pieces, seams, fighterPieces } : { pieces, seams };
     }
     // A piece of a fighter is still small enough to be one, and so is a piece
@@ -3082,7 +3100,7 @@ export function weldDesigns(
     const pieces = [...firstPieces, ...(second.pieces ?? second.modules.map(() => 0)).map((piece) => piece + offset)];
     const seams: Seam[] = [
         ...(first.seams ?? []),
-        ...(second.seams ?? []).map((seam) => renumbered(seam, seam.a + n, seam.b + n)),
+        ...(second.seams ?? NONE).map((seam) => renumbered(seam, seam.a + n, seam.b + n)),
         dock === null
             ? { a, b: b + n, width }
             : dock.at === "a"

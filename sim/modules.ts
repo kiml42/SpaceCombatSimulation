@@ -2055,6 +2055,8 @@ export interface GunStats {
     muzzleSpeed: number;
     /** Kinetic energy of one round at the muzzle, joules. */
     muzzleEnergy: number;
+    /** How far its rounds stray from the barrel's line, undamaged: one standard deviation, radians. Zero for a beam. */
+    scatter: number;
     /** beam power at the muzzle, watts. */
     beamPower: number;
     /** Seconds spent reloading between shots: after a beam's burst, not including it, and between a rail gun's volleys. */
@@ -2602,15 +2604,17 @@ export function moduleOutline(spec: ModuleSpec, out: number[]): number {
     const angle = boxAngle(spec);
     const c = cos(angle);
     const s = sin(angle);
-    const mid = moduleCentre(spec);
+    // Its body's middle, as `moduleCentre` gives it, read here without making a point of it.
+    const midX = spec.x;
+    const midY = spec.y;
     const triangle = shapeOf(spec);
 
     if (triangle !== null) {
         for (let i = 0; i < triangle.length; i += 2) {
             const x = triangle[i]!;
             const y = triangle[i + 1]!;
-            out[i] = mid.x + x * c - y * s;
-            out[i + 1] = mid.y + x * s + y * c;
+            out[i] = midX + x * c - y * s;
+            out[i + 1] = midY + x * s + y * c;
         }
         out.length = triangle.length;
         return triangle.length / 2;
@@ -2625,8 +2629,8 @@ export function moduleOutline(spec: ModuleSpec, out: number[]): number {
     for (let i = 0; i < MAX_CORNERS; i++) {
         const dl = i < 2 ? hl : -hl;
         const dw = i === 0 || i === 3 ? -hw : hw;
-        out[i * 2] = mid.x + dl * c - dw * s;
-        out[i * 2 + 1] = mid.y + dl * s + dw * c;
+        out[i * 2] = midX + dl * c - dw * s;
+        out[i * 2 + 1] = midY + dl * s + dw * c;
     }
     out.length = MAX_CORNERS * 2;
     return MAX_CORNERS;
@@ -3274,6 +3278,16 @@ export function barrelCalibres(spec: ModuleSpec): number {
     return spec.kind === "railGun" ? DEFAULT_RAIL_BARREL_CALIBRES : BARREL_CALIBRES;
 }
 
+/** Scatter no length of barrel takes off, radians: play in the mount and the sights. */
+const MOUNT_SCATTER = 0.0005;
+/** Scatter a barrel of `BARREL_CALIBRES` adds, radians: in proportion to how short it is. */
+const BARREL_SCATTER = 0.001;
+
+/** How far a barrel this many calibres long lets its rounds stray, one standard deviation, radians. */
+function barrelScatter(calibres: number): number {
+    return calibres > 0 ? MOUNT_SCATTER + (BARREL_SCATTER * BARREL_CALIBRES) / calibres : 0;
+}
+
 /**
  * Kinetic energy a bore gives its round, joules: in proportion to the bore's
  * volume up to `BARREL_CALIBRES`, and past it `2√x − 1` of that for `x` times
@@ -3504,6 +3518,7 @@ export function hullGunStats(spec: ModuleSpec): GunStats {
         bankPower: 0,
         muzzleSpeed,
         muzzleEnergy,
+        scatter: barrelScatter(calibres),
         beamPower: 0,
         // One block loads every tube, so its depth is measured against the bore
         // they share rather than each tube's own.
@@ -3583,6 +3598,7 @@ function railGunStats(spec: ModuleSpec): GunStats {
         bankPower: RAIL_BANK_POWER_PER_VOLUME * blockLength * spec.width * depth,
         muzzleSpeed: roundMass > 0 ? sqrt((2 * muzzleEnergy) / roundMass) : 0,
         muzzleEnergy,
+        scatter: barrelScatter(railLength(calibre, blockLength, barrelLength) / calibre),
         beamPower: 0,
         // Between volleys of a salvo: its breech is simpler than a powder gun's,
         // so only the fixed part of loading counts.
@@ -3686,6 +3702,7 @@ export function hullBeamStats(spec: ModuleSpec): GunStats {
         bankPower: 0,
         muzzleSpeed: -1,
         muzzleEnergy: 0,
+        scatter: 0,
         beamPower: power,
         beamOnTime,
         cycleTime,
@@ -3736,6 +3753,7 @@ function lanceStats(spec: ModuleSpec): GunStats {
         bankPower: 0,
         muzzleSpeed: -1,
         muzzleEnergy: 0,
+        scatter: 0,
         beamPower: (bank + LANCE_FUEL_SHARE * thrown) / LANCE_PULSE,
         beamOnTime: LANCE_PULSE,
         cycleTime: bank / (RAIL_BANK_POWER_PER_VOLUME * base),
@@ -4717,6 +4735,7 @@ export function gunStats(
         bankPower: 0,
         muzzleSpeed,
         muzzleEnergy,
+        scatter: barrelScatter(calibres),
         beamPower: 0,
         cycleTime: turretCycleTime(calibre, ((mountLength * mountWidth) / (dome * dome)) * decks) / barrelCount,
         beamOnTime: 0,
@@ -4814,6 +4833,7 @@ export function beamGunStats(mountLength: number, mountWidth: number, barrelCoun
         bankPower: 0,
         muzzleSpeed: -1,
         muzzleEnergy: 0,
+        scatter: 0,
         beamPower: power,
         beamOnTime,
         cycleTime: beamOnTime / BEAM_DUTY_CYCLE,

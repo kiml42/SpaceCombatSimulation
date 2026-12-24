@@ -168,7 +168,7 @@ const TARGETING_ROWS: readonly DoctrineRow[] = [
         field: "fireRange",
         label: "fires within",
         unit: "× its worthwhile range",
-        hint: "How far out it fires, as a multiple of how far its shot is worth taking: above 1 spends shells on long odds, below 1 saves them for a sure thing",
+        hint: "How far out it fires, as a multiple of how far its shots are worth taking, which is further for a gun firing many a second: above 1 spends shells on long odds, below 1 saves them for a sure thing",
         step: 0.1,
     },
     {
@@ -281,7 +281,7 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "spinResist",
         label: "resists spin",
-        hint: "How hard it refuses to spin faster, held back even when its push would spin it: at 1, a turn tops out at an eighth of a turn a second. 0 lets it spin up",
+        hint: "How hard it refuses to spin faster, held back even when its push would spin it: at 1, a turn tops out at an eighth of a turn a second. Holding a wreck in its claw, it stops the two of them spinning. 0 lets it spin up",
         step: 0.05,
     },
     {
@@ -454,6 +454,13 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
         unit: "seconds there per second taking",
         hint: "How many seconds of taking from a source a second spent getting to it is worth, choosing where to scavenge: above 1 it would sooner take a poorer source nearby than a richer one far off. 0 minds only the fuel the trip burns",
         step: 1,
+    },
+    {
+        field: "stripPriority",
+        label: "strips the best parts first by",
+        unit: "robots per step of priority",
+        hint: "How far a part's priority counts when its robots choose what to strip from a wreck: at 2, they crowd onto a gun before starting on the plating. 0 spreads them out over whatever is nearest",
+        step: 0.5,
     },
     {
         field: "rockWeight",
@@ -1226,6 +1233,7 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                     ...(["scavengeDanger", "rockWeight", "claimSpacing", "clawSpeed", "tripWeight"] as const).map((field) =>
                         entry("approach", field, { shown: scavenges }),
                     ),
+                    entry("approach", "stripPriority", { shown: (_v, ship) => has(ship, mines) }),
                 ],
             },
             {
