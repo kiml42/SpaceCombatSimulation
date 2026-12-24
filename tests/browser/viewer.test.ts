@@ -902,6 +902,8 @@ describe("the viewer in a browser", () => {
         const given = (await orders()).slice(before);
         expect(given.map((order) => order.command.kind)).toEqual(["remodel"]);
         await page.keyboard.press("Escape");
+        // Held, as the tests share the page: a battle still running has the camera still settling.
+        await page.click("#play");
     }, 60_000);
 
     it("adds a chosen ship for a chosen side where it is pressed, as fast as it is dragged", async () => {

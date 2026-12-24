@@ -3,6 +3,7 @@ import { shipIntegrity, wear } from "../editor/battleShip.js";
 import { EditorDocument } from "../editor/document.js";
 import { previewSnapshot } from "../editor/preview.js";
 import { duel } from "../scenarios/duel.js";
+import { hooked } from "../scenarios/hooked.js";
 import { refitting } from "../scenarios/mending.js";
 import type { Battle } from "../scenarios/types.js";
 import { DINKY } from "../scenarios/blueprints.js";
@@ -64,6 +65,25 @@ describe("a ship in a battle, for the editor", () => {
         expect(ship.currentStructure).not.toBe(design);
         expect(working).toBeGreaterThan(0);
         expect(shownWorking(ship)).toBe(working);
+    });
+
+    it("counts only its own parts while hooked to another of its design", () => {
+        const battle = hooked();
+        const both = (): ShipView[] => {
+            const { world, ships, projectiles, beams, wells } = battle;
+            return capture(new Snapshot(), world, ships, projectiles, beams, wells).ships.slice(0, 2);
+        };
+        while (both()[0]!.body !== both()[1]!.body && battle.world.tick < 60 * 120) battle.step();
+        const [a, b] = both() as [ShipView, ShipView];
+        expect(a.body).toBe(b.body);
+        expect(a.flownCore).not.toBe(b.flownCore);
+        expect(shownWorking(a) + shownWorking(b)).toBe(a.integrity.filter((left) => left > 0).length);
+        // A part lost by one is not made up for by the other's.
+        const lost = a.currentStructure.modules.findIndex(
+            (_, m) => a.currentStructure.pieces![m] === a.currentStructure.pieces![a.flownCore!] && m !== a.flownCore,
+        );
+        a.integrity[lost] = 0;
+        expect(shownWorking(a)).toBe(a.integrity.filter((left) => left > 0).length - shownWorking(b));
     });
 
     it("keeps that damage on the design in the editor, but for what is to be built", () => {
