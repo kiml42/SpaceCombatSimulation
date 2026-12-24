@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { duplicatePlacement, removeCopy } from "../editor/edit.js";
 import { EditorDocument } from "../editor/document.js";
+import { mutate } from "../evolution/mutate.js";
+import { Rng } from "../sim/rng.js";
 import { makeBattle } from "../scenarios/battle.js";
 import {
     blueprintFaults,
     COMPANION_CORE_STAYS,
+    DEFAULT_DOCTRINE,
     compileBlueprint,
     expandWithOrigins,
     moduleProblem,
@@ -56,6 +59,36 @@ describe("the player's core", () => {
         expect(doc.blueprint).toEqual(BARE);
         doc.apply(withModules(engine(-2.25, 0)));
         expect(doc.blueprint.modules).toHaveLength(2);
+    });
+
+    it("cannot be changed or moved in the editor, which says why until the next edit", () => {
+        for (const change of [{ length: 5 }, { reinforcement: 2 }, { fuelShare: 0.9 }, { x: 1 }]) {
+            const doc = new EditorDocument(BARE);
+            const edited = { ...doc.blueprint, modules: [{ ...doc.blueprint.modules[0]!, ...change } as ModuleSpec] };
+            expect(refitPlan(BARE, edited)!.refused).toBe(COMPANION_CORE_STAYS);
+            doc.apply(edited);
+            expect(doc.blueprint).toEqual(BARE);
+            expect(doc.refusal).toMatch(/one of a kind/);
+            doc.apply(withModules(engine(-2.25, 0)));
+            expect(doc.refusal).toBeNull();
+        }
+    });
+
+    it("is left alone by a change to the ship's doctrine", () => {
+        const doc = new EditorDocument(BARE);
+        doc.apply({ ...doc.blueprint, doctrine: { ...DEFAULT_DOCTRINE, approach: { ...DEFAULT_DOCTRINE.approach, spinResist: 1 } } });
+        expect(doc.refusal).toBeNull();
+        expect(doc.blueprint.doctrine?.approach?.spinResist).toBe(1);
+    });
+
+    it("breeds only ships with one", () => {
+        const rng = new Rng(3);
+        let ship = withModules(engine(-2.25, 0));
+        for (let k = 0; k < 60; k++) {
+            ship = mutate(ship, rng).blueprint;
+            expect(expandWithOrigins(ship).modules.filter((spec) => spec.companion === true).length).toBeLessThanOrEqual(1);
+            expect(blueprintFaults(ship)).toEqual([]);
+        }
     });
 
     it("is kept by a refit, which its companion builds", () => {
