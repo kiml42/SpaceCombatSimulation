@@ -273,9 +273,9 @@ export interface ModulePanelProps {
     readonly folds: ModuleFolds;
     readonly onFolds: (folds: ModuleFolds) => void;
     readonly onDelete: () => void;
-    /** Open what the selected pad or slipway builds, by its name, in the editor. */
     /** The kinds it may be made into; every kind where null. */
     readonly allowed: readonly ShipModuleKind[] | null;
+    /** Open what the selected pad or slipway builds, by its name, in the editor. */
     readonly onEditCraft: ((craft: string) => void) | undefined;
 }
 

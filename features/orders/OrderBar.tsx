@@ -249,7 +249,7 @@ export function OrderBar({ view, state, shown, doctrineOpen = false, onDoctrine,
                     <Button
                         id="redesign"
                         title="Change their design in the ship editor, with the battle paused, for their robots to build"
-                        disabled={state.designs.some((name) => name !== state.designs[0])}
+                        disabled={!state.oneDesign}
                         onClick={() => onRedesign(state.picked)}
                     >
                         Redesign
