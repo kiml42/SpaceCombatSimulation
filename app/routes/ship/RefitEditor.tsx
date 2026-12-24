@@ -1,5 +1,5 @@
 import { styled } from "@linaria/react";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { EditorDocument } from "~/editor/document";
 import { useLibrary } from "~/features/storage/useLibrary";
 import type { Blueprint, ShipModuleKind } from "~/sim/index";
@@ -67,7 +67,8 @@ export function RefitEditor({ blueprint, integrity, unlocked = null, onDone, onC
     // As opened, with the ids the document gave it.
     const [opened] = useState(() => doc.blueprint);
     const edits = useShipEditing(doc);
-    useEffect(() => {
+    // Before the drawing's own effects, which fit the ship to the room they find: none, in a dialog not yet open.
+    useLayoutEffect(() => {
         dialog.current?.showModal();
         // Not its first button, which is Cancel, and which a Space meant for the battle would press.
         dialog.current?.focus();
