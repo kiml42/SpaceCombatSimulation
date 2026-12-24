@@ -30,6 +30,8 @@ export const Default: Story = {
         await expect(canvasElement.querySelector("#refit")).toBeNull();
         await userEvent.click(tile(canvasElement, "structure"));
         await waitFor(() => expect(canvasElement.querySelector("#refit")).toHaveTextContent("1 built"));
+        // Fitted to the view, so what is added snaps by a fraction of a metre rather than hundreds.
+        await expect(Number(canvasElement.querySelector<HTMLInputElement>("#propX")!.step)).toBeLessThan(5);
         await userEvent.click(editor.getByRole("button", { name: "Done" }));
         await expect(args.onDone).toHaveBeenCalledWith(expect.objectContaining({ name: REFITTED.name }));
     },
