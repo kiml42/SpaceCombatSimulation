@@ -262,6 +262,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
         // Holding it in its claw, or sat on its pad: nothing to fly for while it drinks.
         if ((order.grapple || order.land) && tb === b) {
             ships.idle(i);
+            if (order.grapple && !ships.isAsteroid(target)) steadyHeld(ships, bodies, i, b);
             return;
         }
         const claw = order.grapple ? shipClaw.workingClaw(ships, i, b) : -1;
@@ -608,6 +609,22 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     ships.demandFx[i] = fx;
     ships.demandFy[i] = fy;
     ships.demandTorque[i] = torque;
+}
+
+/** Slower than this, rad/s, a ship holding a wreck leaves the spin be rather than burn fuel on the last of it. */
+const HELD_STILL = 0.01;
+
+/** Turn ship `i` against the spin of itself and the wreck in its claw, as hard as its doctrine's `spinResist` says. */
+function steadyHeld(ships: Ships, bodies: Bodies, i: number, b: number): void {
+    const approach = ships.doctrines[i]!.approach;
+    const spin = bodies.angularVel[b]!;
+    if (!(approach.spinResist > 0) || abs(spin) < HELD_STILL) return;
+    const layout = ships.layoutOf(i);
+    const torque = spinCheck(layout, spin, approach.spinResist, approach.usefulArm);
+    layout.allocate(0, 0, torque, ships.throttles[i]!, ships.allocation, approach.offAxisCost, approach.acrossCost);
+    ships.demandFx[i] = ships.allocation.fx;
+    ships.demandFy[i] = ships.allocation.fy;
+    ships.demandTorque[i] = ships.allocation.torque;
 }
 
 /** Where a ram goes for on the part it picked, in the target's frame (`shipAim.ramSpot`). */
