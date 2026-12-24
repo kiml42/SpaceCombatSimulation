@@ -24,9 +24,10 @@ import {
     GunType,
     type GunStats,
     type ModuleKind,
+    targetRateOf,
 } from "./modules.js";
-import { mountRethinkSeconds } from "./rethink.js";
-import { abs, atan2, angleDelta, cos, length, max, min, round, sin, sqrt } from "./math.js";
+import { mountRethinkSeconds, nextLook } from "./rethink.js";
+import { abs, atan2, angleDelta, cos, length, max, min, sin, sqrt } from "./math.js";
 import { overriddenMount, placementOf, type Targeting } from "./doctrine.js";
 import type { World } from "./world.js";
 import type { SpatialGrid } from "./index.js";
@@ -131,7 +132,8 @@ export function decideTurrets(ships: Ships, world: World, bodies: Bodies, i: num
         // A shell's fragments may land in either layer, so it can hurt a ship its own
         // layer would pass by.
         const hurts = firesShellsFrom(ships, i, mount) ? BOTH_LAYERS : layers;
-        schedule[t] = world.tick + turretRethinkTicks(world, t, design);
+        const usual = mountRethinkSeconds(mount.mount, mount.gun);
+        schedule[t] = nextLook(schedule[t]!, world.tick, usual, targetRateOf(design.modules[mount.module]!.spec), world.dt);
 
         if (!(ships.left(i, b, mount.module, DamageEffect.FireRate) > 0)) {
             targets[t] = NO_TARGET;
@@ -1190,13 +1192,6 @@ export function noteRocks(ships: Ships, tick: number): void {
         if (rock) ships.rockShips[count++] = t;
     }
     ships.rockShipCount = count;
-}
-
-/** How long this mount waits before reconsidering, in steps. */
-export function turretRethinkTicks(world: World, t: number, design: ShipDesign): number {
-    const mount = design.turrets[t]!;
-    const seconds = mountRethinkSeconds(design.modules[mount.module]!.spec, mount.mount, mount.gun);
-    return max(1, round(seconds / world.dt));
 }
 
 /** Train each of this ship's turrets on what it is fighting, leading it. */

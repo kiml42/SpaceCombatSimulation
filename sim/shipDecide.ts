@@ -1,3 +1,4 @@
+import { hullRethinkSeconds, nextLook } from "./rethink.js";
 import { Bodies } from "./bodies.js";
 import { bayHoldsBox, footprintOf, type Footprint, type ShipDesign } from "./blueprint.js";
 import { DamageEffect } from "./damage.js";
@@ -60,7 +61,7 @@ export function decide(ships: Ships, world: World, bodies: Bodies, i: number): v
     if (world.tick < ships.rethinkAt[i]!) return;
 
     const design = ships.designs[i]!;
-    ships.rethinkAt[i] = world.tick + ships.rethinkTicks(world, design.mass, ships.targetRate(i));
+    ships.rethinkAt[i] = nextLook(ships.rethinkAt[i]!, world.tick, hullRethinkSeconds(design.mass), ships.targetRate(i), world.dt);
 
     // With no gun or engine that works, it can neither reach a fight nor
     // shoot one, so it stops looking until it is mended or refuelled.

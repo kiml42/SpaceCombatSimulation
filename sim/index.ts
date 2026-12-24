@@ -355,7 +355,7 @@ export {
     type ModuleStats,
     type EngineGeometry,
 } from "./modules.js";
-export { hullRethinkSeconds, mountRethinkSeconds } from "./rethink.js";
+export { hullRethinkSeconds, mountRethinkSeconds, nextLook } from "./rethink.js";
 export {
     BOTH_LAYERS,
     HULL_LAYER,

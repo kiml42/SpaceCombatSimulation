@@ -3,7 +3,9 @@ import {
     blueprintProblem,
     compileBlueprint,
     complexityOf,
+    MAX_TARGET_RATE,
     mountRethinkSeconds,
+    nextLook,
     NO_TARGET,
     parseBlueprint,
     serialiseBlueprint,
@@ -61,13 +63,19 @@ describe("target rate", () => {
         expect(at("tank", 4)).toBe(at("tank"));
     });
 
-    it("has a mount reconsider that many times as often", () => {
-        const [slow, quick] = [1, 4].map((rate) => {
-            const design = compileBlueprint(quickened(TURRET_GUNSHIP, TURRETS, rate));
-            const mount = design.turrets[0]!;
-            return mountRethinkSeconds(design.modules[mount.module]!.spec, mount.mount, mount.gun);
+    it("looks more often at every rate, even with a few steps between looks", () => {
+        // The shortest usual interval: a fighter's core.
+        const counted = Array.from({ length: MAX_TARGET_RATE }, (_, k) => {
+            let count = 0;
+            let due = 0;
+            for (let tick = 0; tick < 6000; tick++) {
+                if (tick < due) continue;
+                count++;
+                due = nextLook(due, tick, 0.25, k + 1, 1 / 60);
+            }
+            return count;
         });
-        expect(quick).toBeCloseTo(slow! / 4, 9);
+        counted.forEach((count, k) => expect(count).toBeCloseTo(400 * (k + 1), -1));
     });
 
     it("speeds up a gun's own choice, and leaves its ship's alone", () => {
@@ -125,7 +133,7 @@ describe("target rate", () => {
         for (let k = 0; k < 10; k++) step();
         const due = ships.turretRethinkAt[me]![0]!;
         const mount = design.turrets[0]!;
-        const interval = mountRethinkSeconds(design.modules[mount.module]!.spec, mount.mount, mount.gun) * 60;
+        const interval = mountRethinkSeconds(mount.mount, mount.gun) * 60;
         expect(ships.turretTarget[me]![0]).toBe(first);
         expect(due).toBeGreaterThan(interval - 1);
         const b = world.bodies.indexOf(ships.body(first));

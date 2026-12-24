@@ -407,7 +407,8 @@ inside any one file is not contiguous.
   limit of the hardware rather than a choice, so nothing in the fight shortens it: a mount whose target is
   gone, or out of its arc, waits for the next like any other. **A gun or a core can be built with a shorter
   one** (`targetRate`, a whole number from 1 to `MAX_TARGET_RATE`, 8, that divides it; the editor lists the
-  intervals), the quickest core still working counting for the ship. Each step past 1 adds 1 to its
+  intervals), the quickest core still working counting for the ship. What is left of a step is carried over from one look to
+  the next (`nextLook`), so every rate is quicker on average even on a fighter, a few steps apart. Each step past 1 adds 1 to its
   complexity, so it takes longer to build and mend. **A weapon starts from its archetype rather than from its ship**: a turret, a beam
   turret, a hull gun and a hull beam each have a doctrine of their own, so a ship drawn without a doctrine
   number on it still fights sensibly — a beam turret after what is small and quick, a hull gun after

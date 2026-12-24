@@ -2371,10 +2371,10 @@ export class Ships {
         return fighting !== NO_TARGET && this.alive[fighting] === 1 ? fighting : NO_TARGET;
     }
 
-    /** How long a hull of this mass waits before reconsidering, in steps, `rate` its core's `targetRate`. */
-    rethinkTicks(world: World, mass: number, rate = 1): number {
+    /** How long a hull of this mass waits before reconsidering, in steps. */
+    rethinkTicks(world: World, mass: number): number {
         // At least one step, or a ship would decide twice in the same instant.
-        return max(1, round(hullRethinkSeconds(mass, rate) / world.dt));
+        return max(1, round(hullRethinkSeconds(mass) / world.dt));
     }
 
     /** How many times as often as usual ship `i` picks its fight: the most of any core still working on it. */

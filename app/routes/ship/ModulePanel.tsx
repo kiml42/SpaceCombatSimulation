@@ -428,8 +428,7 @@ export function ModulePanel({
         ...weaponRows(readout.gun, design !== null && design.modules[index]?.spec.kind === spec.kind ? roundsAboard(design, index) : null),
     ];
     // Its interval between acquiring targets as usual, seconds: a core's by its ship, so unknown until that compiles.
-    const acquires =
-        readout.gun !== null ? readout.gun.rethink * targetRateOf(spec) : design !== null ? hullRethinkSeconds(design.mass) : null;
+    const acquires = readout.gun !== null ? readout.gun.rethink : design !== null ? hullRethinkSeconds(design.mass) : null;
     // A figure goes under the setting that tunes it most directly, where the panel offers that setting; the rest are the
     // module's own, below. Settings are laid out first, so by the time the figures are, it is known which were taken.
     const placed = new Set<string>();
@@ -945,7 +944,7 @@ export function ModulePanel({
                         >
                             {Array.from({ length: MAX_TARGET_RATE }, (_, k) => k + 1).map((rate) => (
                                 <option key={rate} value={rate}>
-                                    {acquires === null ? `usual ÷ ${rate}` : `${numbers(acquires / rate, 2)} s`}
+                                    {acquires === null ? `usual ÷ ${rate}` : `${numbers(acquires / rate, acquires / rate < 0.1 ? 3 : 2)} s`}
                                 </option>
                             ))}
                         </select>
