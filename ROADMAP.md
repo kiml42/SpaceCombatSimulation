@@ -651,9 +651,10 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
     ([SCS-201](https://linear.app/space-combat-simulation/issue/SCS-201)). What it needs that a battle cannot do yet:
     a core with a robot's berth; a robot that crosses open space; the ship editor opened from a battle, held
     to what is unlocked; scripted steps, with losing and going back to one; and the FTL probe, with its wave
-    and jump. The opening itself works: in the Campaign Opening scene (`scenarios/campaignOpening.ts`) one robot
-    builds the first engine, a redesign, a claw and a hull gun from an 18 t metal store in a 3 m core, but takes
-    over ten minutes at it ([SCS-413](https://linear.app/space-combat-simulation/issue/SCS-413)).
+    and jump. The Campaign 1 - Prologue scene (`scenarios/prologue.ts`) plays the level by
+    itself as far as the gunship the player will run from, with stand-ins for what is not built, listed there. Each piece built for the campaign replaces its stand-in,
+    until the scene is an automated playthrough of the real level
+    ([SCS-434](https://linear.app/space-combat-simulation/issue/SCS-434)).
 
 **Scenario packs** (#837).
 

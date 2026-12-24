@@ -21,9 +21,9 @@ import { mining } from "./mining.js";
 import { rivalMines } from "./rivalMines.js";
 import { broadside } from "./broadside.js";
 import { hooked } from "./hooked.js";
+import { prologue } from "./prologue.js";
 import { salvageRun } from "./salvage.js";
 import { catamaranRefits, mending, refitting } from "./mending.js";
-import { campaignOpening, OPENING_BUILDS } from "./campaignOpening.js";
 import { scavenge } from "./scavenge.js";
 import { factory, padRebuild } from "./carrier.js";
 import { shipyard } from "./shipyard.js";
@@ -128,11 +128,7 @@ export const SCENES: readonly Scene[] = [
     { name: "Salvage Run", create: () => lit(salvageRun(SCENE_SEED), LIGHTS.redDwarf) },
     { name: "Mending", create: () => lit(mending(SCENE_SEED), LIGHTS.noon) },
     { name: "Refitting", create: () => lit(refitting(SCENE_SEED), LIGHTS.daylight) },
-    {
-        name: "Campaign Opening",
-        variants: OPENING_BUILDS,
-        create: (variant = 0) => lit(campaignOpening(SCENE_SEED, variant), LIGHTS.nebula),
-    },
+    { name: "Campaign 1 - Prologue", create: () => lit(prologue(SCENE_SEED), LIGHTS.nebula) },
     { name: "Catamaran Refits", create: () => lit(catamaranRefits(SCENE_SEED), LIGHTS.ice) },
     { name: "Scavenge", create: () => lit(scavenge(SCENE_SEED), LIGHTS.dusk) },
     { name: "Pad Rebuild", create: () => lit(padRebuild(SCENE_SEED), LIGHTS.noon) },
