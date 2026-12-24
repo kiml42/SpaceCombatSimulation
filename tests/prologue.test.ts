@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cloneBattle } from "../scenarios/clone.js";
-import type { ScenePlay } from "../campaign/scene.js";
-import { GUN_DERELICT, PLAYER, prologue, PROLOGUE_STEPS } from "../scenarios/prologue.js";
+import { playScene, type ScenePlay } from "../campaign/scene.js";
+import { GUN_DERELICT, PLAYER, PROLOGUE, prologue, PROLOGUE_STEPS } from "../scenarios/prologue.js";
 
 /** Seconds each step may take, about a third over what it does. */
 const LIMITS: Record<string, number> = {
@@ -61,6 +61,16 @@ describe("the prologue", () => {
         // Down to its walls, with nothing else gone yet.
         expect(kinds()).toHaveLength(parts);
         expect(Math.abs(run.world.bodies.angularVel[body(PLAYER)]!)).toBeLessThan(0.05);
+    });
+
+    it.each(["redesigning", "fitting_claw", "building_gun", "building_big_gun"])("waits in %s for the player to build", (name) => {
+        const run = playScene(PROLOGUE, 1);
+        playTo(run, 1);
+        run.playing = PROLOGUE_STEPS.findIndex((step) => step.name === name);
+        run.world.bodies.angularVel[run.world.bodies.indexOf(run.ships.body(PLAYER))] = 0;
+        const from = run.playing;
+        for (let i = 0; i < 60; i++) run.step();
+        expect(run.playing).toBe(from);
     });
 
     it("plays on in a copy as it does in the original", { timeout: 30_000 }, () => {

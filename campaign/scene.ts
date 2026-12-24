@@ -79,7 +79,7 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
         return shipIn(seen, scene.player);
     };
     const met = (goal: Goal, play: ScenePlay): boolean => {
-        if (goal === "readOn") return play.readOn;
+        if (goal === "readOn") return play.readOn && look(play) !== undefined;
         if (play.ran % LOOK_EVERY !== 0) return false;
         const player = look(play);
         if (goal === "lost") return player?.hasControl !== true;

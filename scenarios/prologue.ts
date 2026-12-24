@@ -27,6 +27,7 @@ import {
     type SceneStep,
     type Script,
 } from "../campaign/scene.js";
+import { turnsOnTheSpot, working } from "../campaign/ship.js";
 
 /**
  * The campaign's prologue (campaign/campaign.allium), playing itself: a
@@ -163,7 +164,11 @@ const SLOW_GUNSHIP: Blueprint = {
 
 const tell = (order: Order): Command => ({ kind: "order", ships: [PLAYER], order, append: false });
 const build = (blueprint: Blueprint): Command => ({ kind: "remodel", ships: [PLAYER], blueprint });
-const built = (player: ShipView): boolean => player.refitting !== true;
+/** Done building, with at least `count` working modules of `kind`: a ship told to build nothing is done too, and has none. */
+const has =
+    (kind: string, count = 1): Goal =>
+    (player) =>
+        player.refitting !== true && working(player, kind) >= count;
 
 /** A raider coming in facing the player. */
 const raider = (blueprint: Blueprint, x: number, y: number): Arrival => ({ blueprint, team: RAIDERS, x, y, angle: math.PI });
@@ -187,9 +192,8 @@ const metal = ({ currentStructure, metal }: ShipView): number =>
 const gunTaken: Goal = (player, seen) =>
     player.body === shipIn(seen, GUN_DERELICT)?.body && !player.currentStructure.modules.some((m) => m.spec.kind === "hullGun");
 
-/** Whether the player's ship has every module of its two-gun design, and none needs mending. */
-const whole = ({ currentStructure, integrity }: ShipView): boolean =>
-    currentStructure.modules.length === TWO_GUNS.modules.length && integrity.every((left) => left > 0.95);
+/** Whether the player's ship has every module of its design, and none needs mending. */
+const whole = ({ refitting, integrity }: ShipView): boolean => refitting !== true && integrity.every((left) => left > 0.95);
 /** How far off the nearest raider is, m. */
 const closest = (player: ShipView, seen: Snapshot): number =>
     raiders(seen).reduce((near, { x, y }) => math.min(near, math.distance(player.x, player.y, x, y)), Infinity);
@@ -200,10 +204,10 @@ const spin = (player: ShipView): number => math.abs(player.angularVel!);
 
 /** The spec's steps, from the first engine to the gunship. Some are parts of its `claiming_gun_derelict`, `attacked` and `leaving`. */
 export const PROLOGUE_STEPS: readonly SceneStep[] = [
-    { name: "first_engine", job: true, begins: () => [build(FIRST_ENGINE)], goal: built },
+    { name: "first_engine", job: true, begins: () => [build(FIRST_ENGINE)], goal: has("engine") },
     { name: "first_move", goal: (player) => spin(player) > SPINNING },
-    { name: "redesigning", goal: (player) => built(player) && spin(player) < 0.1 },
-    { name: "fitting_claw", goal: built },
+    { name: "redesigning", goal: (player) => player.refitting !== true && spin(player) < 0.1 && turnsOnTheSpot(player) },
+    { name: "fitting_claw", goal: has("claw") },
     { name: "claiming_gun_derelict", job: true, goal: gunTaken },
     {
         // The gun alone would leave it without the metal to build one.
@@ -212,13 +216,13 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         arrives: [raider(RAIDER_SHIP, 3000, 660)],
         goal: (player) => metal(player) >= ENOUGH_METAL || player.orders === undefined,
     },
-    { name: "building_gun", job: true, goal: built },
+    { name: "building_gun", job: true, goal: has("hullGun") },
     { name: "fighting_back", goal: beaten },
     {
         name: "building_big_gun",
         job: true,
         arrives: [raider(HEAVY_RAIDER, 5000, -300), raider(RAIDER_SHIP, 5000, 700)],
-        goal: built,
+        goal: has("hullGun", 2),
     },
     { name: "mending", goal: (player, seen) => whole(player) || closest(player, seen) < 1200 },
     { name: "more_raiders", goal: beaten },

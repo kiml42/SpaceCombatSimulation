@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { playScene, shipIn, type Scene, type ScenePlay, type Script } from "../campaign/scene.js";
+import { turnsOnTheSpot } from "../campaign/ship.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { CORVETTE } from "../scenarios/blueprints.js";
 import { cloneBattle } from "../scenarios/clone.js";
 import { give, parseLog } from "../scenarios/commands.js";
-import { checksumWorld, compileBlueprint, type ShipView, type Snapshot } from "../sim/index.js";
+import { capture, checksumWorld, compileBlueprint, Snapshot, type ModuleSpec, type ShipView } from "../sim/index.js";
 import { OrderCancelCondition } from "../sim/ships.js";
 
 const away = (player: ShipView, seen: Snapshot): number => {
@@ -117,8 +118,47 @@ describe("a scene", () => {
             return play.playing;
         };
         expect(lost("lost")).toBe(1);
-        const play = playScene({ player: 7, start, steps: [{ name: "only", goal: () => true }] }, 1);
-        expect(run(play, 12).playing).toBe(0);
+        for (const goal of [() => true, "readOn"] as const) {
+            const play = playScene({ player: 7, start, steps: [{ name: "only", goal }] }, 1);
+            give(play, { kind: "readOn" });
+            expect(run(play, 12).playing).toBe(0);
+        }
+    });
+});
+
+describe("a ship that turns on the spot", () => {
+    const engine = (x: number, y: number, angle: number): ModuleSpec => ({
+        kind: "engine",
+        x,
+        y,
+        angle,
+        length: 0.5,
+        width: 0.5,
+        nozzle: 0.5,
+    });
+    const turns = (...engines: ModuleSpec[]): boolean => {
+        const modules: ModuleSpec[] = [{ kind: "core", x: 0, y: 0, length: 4, width: 4 }, ...engines];
+        const { ships, world, projectiles, beams, wells } = makeBattle({ seed: 1 }, (s, w) => {
+            s.spawn(w, { design: compileBlueprint({ name: "Turner", modules }), x: 0, y: 0, angle: 0, team: 0 });
+        });
+        return turnsOnTheSpot(shipIn(capture(new Snapshot(), world, ships, projectiles, beams, wells), 0)!);
+    };
+    const [port, middle, starboard] = [1.75, 0, -1.75].map((y) => engine(-2.25, y, Math.PI)) as [ModuleSpec, ModuleSpec, ModuleSpec];
+
+    it("needs pushes that cancel, turning it each way", () => {
+        expect(turns()).toBe(false);
+        expect(turns(port)).toBe(false);
+        // Either way, but gathering speed.
+        expect(turns(port, starboard)).toBe(false);
+        // One way only.
+        expect(turns(port, engine(2.25, -1.75, 0))).toBe(false);
+        // Through its middle, so not at all.
+        expect(turns(middle, engine(2.25, 0, 0))).toBe(false);
+    });
+
+    it("can do it with three engines, or two pairs", () => {
+        expect(turns(port, starboard, engine(2.25, 0, 0))).toBe(true);
+        expect(turns(port, starboard, engine(2.25, 1.75, 0), engine(2.25, -1.75, 0))).toBe(true);
     });
 });
 
