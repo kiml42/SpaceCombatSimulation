@@ -53,6 +53,10 @@ import {
     readsDocked,
     readsDrainPriority,
     readsPriority,
+    readsTargetRate,
+    hullRethinkSeconds,
+    targetRateOf,
+    MAX_TARGET_RATE,
     defaultPriority,
     readsFill,
     readsFuse,
@@ -424,6 +428,8 @@ export function ModulePanel({
         ...readout.rows,
         ...weaponRows(readout.gun, design !== null && design.modules[index]?.spec.kind === spec.kind ? roundsAboard(design, index) : null),
     ];
+    // Its interval between acquiring targets as usual, seconds: a core's by its ship, so unknown until that compiles.
+    const acquires = readout.gun !== null ? readout.gun.rethink : design !== null ? hullRethinkSeconds(design.mass) : null;
     // A figure goes under the setting that tunes it most directly, where the panel offers that setting; the rest are the
     // module's own, below. Settings are laid out first, so by the time the figures are, it is known which were taken.
     const placed = new Set<string>();
@@ -921,6 +927,29 @@ export function ModulePanel({
                         </Field>
                         {notes("sealing")}
                     </>
+                )}
+                {readsTargetRate(spec.kind) && (
+                    <Field id="targetRateRow">
+                        <label htmlFor="propTargetRate">acquires every</label>
+                        <select
+                            id="propTargetRate"
+                            title={`How often this ${spec.kind === "core" ? "core picks what its ship fights; the quickest core still working counts" : "weapon picks what it shoots at"}. It cannot pick again sooner, even with its target lost or out of its arc. Each step quicker takes longer to build and mend.`}
+                            value={targetRateOf(spec)}
+                            onChange={(event) =>
+                                update((placement) => {
+                                    const { targetRate: _, ...rest } = placement as ModuleSpec;
+                                    const rate = Number(event.target.value);
+                                    return (rate === 1 ? rest : { ...rest, targetRate: rate }) as Placement;
+                                })
+                            }
+                        >
+                            {Array.from({ length: MAX_TARGET_RATE }, (_, k) => k + 1).map((rate) => (
+                                <option key={rate} value={rate}>
+                                    {acquires === null ? `usual ÷ ${rate}` : `${numbers(acquires / rate, acquires / rate < 0.1 ? 3 : 2)} s`}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
                 )}
                 {readsPriority(spec.kind) && (
                     <Field id="priorityRow">
