@@ -893,7 +893,7 @@ export function orderedFocus(ships: Ships, i: number): number {
 }
 
 function fights(given: Order | undefined): given is Order {
-    return given !== undefined && given.defend !== true && given.errand === undefined && given.flee !== true;
+    return given !== undefined && given.defend !== true && given.errand === undefined && given.flee !== true && given.recover !== true;
 }
 
 /** A mount's doctrine on ship `i`, with what the ship has been told over it. */
@@ -927,7 +927,10 @@ export function aimDoctrine(ships: Ships, i: number, mount: DesignTurret): Targe
 export function turretAim(ships: Ships, bodies: Bodies, i: number, t: number): number {
     const current = ships.designs[i]!.turrets[t]!.main ? ships.getCurrentOrder(i) : undefined;
     // A friend to defend, fetch from or hide behind is not a target.
-    const given = current?.defend === true || current?.errand !== undefined || current?.flee === true ? undefined : current;
+    const given =
+        current?.defend === true || current?.errand !== undefined || current?.flee === true || current?.recover === true
+            ? undefined
+            : current;
     let tracksGiven = false;
     if (given !== undefined && given.target !== NO_TARGET && ships.alive[given.target] === 1) {
         const tb = bodies.indexOf(ships.bodyIds[given.target]!);

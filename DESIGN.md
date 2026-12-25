@@ -1582,7 +1582,13 @@ inside any one file is not contiguous.
   wary by separate numbers, and by default only a claw is. **No ship parts from another, nor from
   a rock, while its companion is off its core's piece of hull**: whatever would have it let go, danger or an order,
   it calls the companion in first, job or no job, and lets go once it is across. So does a slipway or a friend's
-  dock, and a refit leaves the claw it is moored by until then. Only being shot, torn or knocked loose leaves it behind. **A claw also lets go of a hulk bearing down on
+  dock, and a refit leaves the claw it is moored by until then. Only being shot, torn or knocked loose leaves it behind.
+  **The companion crosses open space where the campaign gives it a part to fetch, and only then** (`sim/shipLeap.ts`): it
+  leaps for a wreck near its ship, takes that part off it and leaps back. It pushes off from the hull and cannot steer after, so the leap goes a
+  little wide, by more the further it is and the more the two hulls drift, and what it leaves and lands on is pushed by it. It leaves only when
+  a miss is under 1 in 500, and until then says whether its ship has to be closer or slower; laden, it leaps slower. If it misses it is adrift, and any part of
+  its own ship passing within 2 m picks it up, which is what the order to recover it flies for. In open space a
+  round or beam through it destroys it. While it has a part to fetch its ship lets no more than 0.3 m/s of drift be, where it would otherwise let 5 be. **A claw also lets go of a hulk bearing down on
   it**, one that will hit within its `avoidHorizon`, for a ship that keeps out of the way at all: anything
   under control keeps clear of it, but a hulk cannot, and dragging a wreck it cannot dodge. Closing on a
   source, it keeps clear of hulks and of nothing else.
@@ -1900,7 +1906,7 @@ so decisions are never under time pressure.
 | Orders          | Every order is _(target object, allowed distance range, allowed approach-angle range)_, mostly defaulted from doctrine — so issuing one collapses to picking a target. Fixed points in space rarely make sense; orders are relative to objects. A ship holds a **queue** of them and works through it in the order given, each carrying the condition that finishes it.                                                                                                                                                                             |
 | Scale rationale | Small numbers are a design requirement, not a technical limit: you must be able to attribute a battle outcome to a design change.                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
-**The campaign** (§8 step 18, begun: its prologue plays as far as the gunship) is story driven: the player is a core with one companion robot,
+**The campaign** (§8 step 18, begun: its prologue plays as far as the gunship, which is what the probe's countdown will answer) is story driven: the player is a core with one companion robot,
 starting with nothing but an engine and growing by salvage, since stripping a part goes towards unlocking its
 kind. Scenes are joined by FTL probes, which carry off everything in a circle of space exactly as it was. Its
 prologue is specified in [campaign/campaign.allium](campaign/campaign.allium).

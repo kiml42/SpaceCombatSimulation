@@ -15,6 +15,7 @@ import {
     ProjectileHits,
     Ships,
     SpatialGrid,
+    shoot,
     spendHulls,
     throwShrapnel,
     throwWreckage,
@@ -278,6 +279,7 @@ export function makeBattle<Extra extends object = Record<never, never>>(
             // A warhead those blows damaged may go off, and one they shattered does.
             this.totalCookOffs += ships.cookOff(world, projectiles, impacts.log);
             this.totalSevered += ships.sever(world, collisions.contacts, impacts.log);
+            shoot(ships, projectiles, beams, dt);
             // What broke off too small to keep goes on as shrapnel.
             throwShrapnel(ships, projectiles);
             this.totalCulled += ships.cull(world);

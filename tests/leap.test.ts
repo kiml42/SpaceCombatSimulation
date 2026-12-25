@@ -1,0 +1,152 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { lossOf, shipIn } from "../campaign/scene.js";
+import { cloneBattle } from "../scenarios/clone.js";
+import { give, parseLog } from "../scenarios/commands.js";
+import { leap, LEAPING, LEAPT_TO } from "../scenarios/leap.js";
+import { capture, Snapshot, type ShipView } from "../sim/index.js";
+import { NO_TARGET } from "../sim/ships.js";
+import { merge } from "../sim/shipWeld.js";
+import type { Battle } from "../scenarios/types.js";
+
+/** A round flying straight up the page. */
+const ROUND = { width: 0.16, ttl: 5, mass: 5, vx: 0, vy: 1500 };
+
+const see = (run: Battle, ship = LEAPING): ShipView =>
+    shipIn(capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells), ship)!;
+const kinds = (run: Battle, ship: number): string[] => run.ships.currentStructure(ship).modules.map((m) => m.spec.kind);
+const body = (run: Battle, ship: number): number => run.world.bodies.indexOf(run.ships.body(ship));
+
+/** Step until `done`, for `seconds` at the most; says whether it was. */
+function until(run: Battle, seconds: number, done: () => boolean): boolean {
+    for (let i = 0; i < seconds * 60 && !done(); i++) run.step();
+    return done();
+}
+const flying = (run: Battle) => (): boolean => run.ships.leapers[0]?.on === -1;
+const across = (run: Battle) => (): boolean => (run.ships.leapers[0]?.on ?? -1) >= 0;
+const home = (run: Battle) => (): boolean => run.ships.leapers.length === 0;
+
+describe("the companion's leap", () => {
+    /** On its way out, with the wreck ahead of it. */
+    let out: Battle;
+    beforeAll(() => {
+        out = leap();
+        expect(until(out, 90, flying(out))).toBe(true);
+    });
+
+    it("lands on the wreck, takes its claw and brings the metal home", () => {
+        const run = cloneBattle(out);
+        const held = (): number => run.ships.metal.pieceHeld(body(run, LEAPING), 0);
+        const before = held();
+        expect(until(run, 20, across(run))).toBe(true);
+        expect(run.ships.leapers[0]!.on).toBe(LEAPT_TO);
+        // Off its ship, it is not lost.
+        expect(lossOf(see(run))).toBeNull();
+        expect(see(run).leap?.at).toBe("across");
+        expect(until(run, 60, home(run))).toBe(true);
+        expect(kinds(run, LEAPT_TO)).toEqual(["core", "structure", "engine", "engine"]);
+        expect(until(run, 20, () => see(run).berthed!.some((n) => n > 0))).toBe(true);
+        for (let i = 0; i < 60; i++) run.step();
+        expect(held() - before).toBeGreaterThan(1000);
+        expect(see(run).leap).toBeUndefined();
+        // Nothing left to go for.
+        expect(until(run, 10, flying(run))).toBe(false);
+    });
+
+    it("stays aboard with no job to do, whatever is near", () => {
+        const run = leap();
+        give(run, { kind: "job", ships: [LEAPING], on: true });
+        expect(until(run, 60, flying(run))).toBe(false);
+        expect(see(run).leap).toBeUndefined();
+    });
+
+    it("asks for its ship to be closer, or slower, and stays until it is", () => {
+        const run = leap(1, 60);
+        give(run, { kind: "stop", ships: [LEAPING] });
+        expect(until(run, 20, () => see(run).leap?.asks === "closer")).toBe(true);
+        expect(until(run, 20, flying(run))).toBe(false);
+        const { bodies } = run.world;
+        bodies.x[body(run, LEAPING)] = bodies.x[body(run, LEAPT_TO)]! - 18;
+        bodies.vy[body(run, LEAPT_TO)] = 1.5;
+        run.step();
+        expect(see(run).leap?.asks).toBe("slower");
+        bodies.vy[body(run, LEAPT_TO)] = 0;
+        expect(until(run, 20, flying(run))).toBe(true);
+    });
+
+    it("pushes what it leaves back, and what it lands on along", () => {
+        const run = cloneBattle(out);
+        const { bodies } = run.world;
+        const { vx, x } = run.ships.leapers[0]!;
+        expect(vx * (bodies.x[body(run, LEAPT_TO)]! - x)).toBeGreaterThan(0);
+        const { kg } = run.ships.leapers[0]!;
+        const b = body(run, LEAPT_TO);
+        const mass = bodies.mass[b]!;
+        // As of the step before it lands, since the ship's exhaust reaches the wreck too.
+        let was = 0;
+        const landed = until(run, 20, () => {
+            if (across(run)()) return true;
+            was = bodies.vx[b]!;
+            return false;
+        });
+        expect(landed).toBe(true);
+        expect(bodies.mass[b]).toBeCloseTo(mass + kg, 0);
+        expect(bodies.mass[b]! * bodies.vx[b]!).toBeCloseTo(mass * was + kg * vx, 0);
+    });
+
+    // Thrown off its line by an angle, and its ship sent for it after a while adrift: some lie across the ship's bow,
+    // where it has to turn to stop its drift or it circles for ever.
+    it.each([
+        [0.3, 0],
+        [-0.9, 20],
+        [1.6, 5],
+        [2.6, 20],
+    ])("drifts if it misses, thrown off by %f rad, and is fetched when its ship is sent for it %i s later", (off, wait) => {
+        const run = cloneBattle(out);
+        const lost = run.ships.leapers[0]!;
+        const { vx, vy } = lost;
+        lost.vx = vx * Math.cos(off) - vy * Math.sin(off);
+        lost.vy = vx * Math.sin(off) + vy * Math.cos(off);
+        expect(until(run, 60, () => lost.adrift)).toBe(true);
+        for (let i = 0; i < wait * 60; i++) run.step();
+        expect(see(run).leap?.at).toBe("adrift");
+        expect(lossOf(see(run))).toBeNull();
+        give(run, { kind: "order", ships: [LEAPING], order: { kind: "recover", target: NO_TARGET }, append: false });
+        expect(see(run).orders?.map((o) => o.kind)).toEqual(["recover"]);
+        expect(until(run, 60, home(run))).toBe(true);
+        run.step();
+        expect(see(run).orders).toBeUndefined();
+        expect(lossOf(see(run))).toBeNull();
+    });
+
+    it("is destroyed by a round in open space, and with it the scene's companion", () => {
+        const run = cloneBattle(out);
+        // Clear of both hulls.
+        for (let i = 0; i < 150; i++) run.step();
+        const { x, y } = run.ships.leapers[0]!;
+        run.projectiles.spawn({ ...ROUND, x: x + 1, y: y - 20 });
+        run.step();
+        expect(run.ships.leapers).toHaveLength(1);
+        run.projectiles.spawn({ ...ROUND, x: run.ships.leapers[0]!.x, y: y - 20 });
+        run.step();
+        expect(run.ships.leapers).toHaveLength(0);
+        expect(lossOf(see(run))).toBe("companion");
+    });
+
+    it("walks home if its ship takes hold of what it is on", () => {
+        const run = cloneBattle(out);
+        expect(until(run, 20, across(run))).toBe(true);
+        merge(run.ships, run.world, LEAPING, LEAPT_TO, 0, 0);
+        run.step();
+        expect(home(run)()).toBe(true);
+        expect(until(run, 60, () => see(run).berthed!.some((n) => n > 0))).toBe(true);
+    });
+
+    it("is read back from a log", () => {
+        const log = [
+            { step: 0, command: { kind: "job", ships: [0], on: true, fetch: { from: 1, kind: "claw" } } },
+            { step: 1, command: { kind: "order", ships: [0], order: { kind: "recover", target: -1 }, append: false } },
+        ];
+        expect(parseLog(log)).toEqual(log);
+        expect(() => parseLog([{ step: 0, command: { kind: "job", ships: [0], on: true, fetch: { from: "x" } } }])).toThrow(/fetch/);
+    });
+});

@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 import type { Browser, Page } from "playwright";
 import { launchChromium } from "./launch.js";
 
-/** The campaign's opening clicked through as a player would, from the main menu to a ship that turns on the spot. */
+/** The campaign's opening clicked through as a player would, from the main menu to the companion bringing a claw back from a wreck. */
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const menu = `${pathToFileURL(join(root, "dist", "index.html")).href}#/`;
@@ -33,9 +33,9 @@ afterAll(async () => browser?.close());
 
 /** Wait for the scene to reach step `n`. */
 const reached = (page: Page, n: number): Promise<unknown> =>
-    page.waitForFunction((to) => ((window as unknown as { viewer: Viewer }).viewer.battle?.playing ?? 0) >= to, n, { timeout: 60_000 });
+    page.waitForFunction((to) => ((window as unknown as { viewer: Viewer }).viewer.battle?.playing ?? 0) >= to, n, { timeout: 120_000 });
 
-it("plays from waking in the dark to a ship that turns on the spot", async () => {
+it("plays from waking in the dark to the companion bringing back a claw", async () => {
     const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
     const problems: string[] = [];
     page.on("pageerror", (error) => problems.push(error.message));
@@ -92,6 +92,9 @@ it("plays from waking in the dark to a ship that turns on the spot", async () =>
     await page.click("#refitDone");
     await page.selectOption("#speed", "4");
     await reached(page, 5);
-    await page.waitForFunction(() => document.getElementById("ask")?.textContent?.includes("claw"));
+    // Held close to the wreck, the companion leaps across for its claw, and is not lost while it is away.
+    await page.waitForFunction(() => document.getElementById("ask")?.textContent?.includes("jump across"));
+    await reached(page, 6);
+    await page.waitForFunction(() => document.getElementById("ask")?.textContent?.includes("Redesign your ship with a claw"));
     expect(problems).toEqual([]);
-}, 180_000);
+}, 300_000);

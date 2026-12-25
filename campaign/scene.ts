@@ -1,4 +1,4 @@
-import { capture, isCompanionCore, Snapshot, type Blueprint, type ShipModuleKind, type ShipView } from "../sim/index.js";
+import { capture, type Fetch, isCompanionCore, Snapshot, type Blueprint, type ShipModuleKind, type ShipView } from "../sim/index.js";
 import { give, type Command } from "../scenarios/commands.js";
 import type { Battle } from "../scenarios/types.js";
 
@@ -35,6 +35,8 @@ export interface SceneStep {
     readonly arrives?: readonly Arrival[];
     /** Whether building or stripping is the companion's job in it, done ahead of anything else and under fire. */
     readonly job?: true;
+    /** What the companion leaps across to a wreck for, its job in it. */
+    readonly fetch?: Fetch;
     /** What else happens as it begins, once who arrives is there. */
     readonly begins?: Orders;
     readonly goal: Goal;
@@ -112,7 +114,12 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
     const begin = (play: ScenePlay): void => {
         const step = scene.steps[play.playing];
         play.readOn = false;
-        give(play, { kind: "job", ships: [scene.player], on: step?.job === true });
+        give(play, {
+            kind: "job",
+            ships: [scene.player],
+            on: step?.job === true || step?.fetch !== undefined,
+            ...(step?.fetch === undefined ? {} : { fetch: step.fetch }),
+        });
         const orders = step === undefined ? undefined : script[step.name];
         if (step === undefined || (step.arrives ?? step.begins ?? orders) === undefined) return;
         const at = look(play);

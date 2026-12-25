@@ -24,6 +24,8 @@ import { type Ships, repairTier } from "./ships.js";
 import * as shipRebuild from "./shipRebuild.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
+import type { Rng } from "./rng.js";
+import * as shipLeap from "./shipLeap.js";
 import * as shipForage from "./shipForage.js";
 import { NONE } from "./none.js";
 
@@ -134,7 +136,9 @@ export function tend(ships: Ships, world: World): void {
                 mended = true;
                 continue;
             }
-            if (tendOne(ships, b, design, robots, robot, owner, dt)) mended = true;
+            if (tendOne(ships, b, design, robots, robot, owner, dt, world.rng)) mended = true;
+            // Off on a leap, it is one of the hull's robots no longer.
+            if (robots[r] !== robot) r--;
         }
         if (buildRobots(ships, b, design, robots, dt)) mended = true;
         if (mended) {
@@ -149,6 +153,7 @@ export function tend(ships: Ships, world: World): void {
         }
     }
     tendStranded(ships, bodies);
+    shipLeap.tendLeapers(ships, world);
     // Rock robots from moored ships have taken a step of, which has none of its own.
     while (ships.rockSteps.length > 0) {
         const m = ships.rockSteps.pop()!;
@@ -324,7 +329,20 @@ export function buildRobots(ships: Ships, b: number, design: ShipDesign, robots:
 }
 
 /** One robot's step. Says whether it mended anything. */
-export function tendOne(ships: Ships, b: number, design: ShipDesign, robots: Robot[], robot: Robot, owner: number, dt: number): boolean {
+export function tendOne(
+    ships: Ships,
+    b: number,
+    design: ShipDesign,
+    robots: Robot[],
+    robot: Robot,
+    owner: number,
+    dt: number,
+    rng: Rng,
+): boolean {
+    if (robot.companion) {
+        ships.leapAsks[owner] = shipLeap.LeapAsks.Nothing;
+        if (shipLeap.findsFeet(robot, dt)) return false;
+    }
     if (robot.mode === RobotMode.Berthed) {
         // A working bay refills it, and tops its charge up from its piece of
         // hull, reserves and all, each step it waits.
@@ -383,6 +401,7 @@ export function tendOne(ships: Ships, b: number, design: ShipDesign, robots: Rob
         }
         // Nothing on its own hull: over to the rock its ship is moored to, if it has room for any.
         if (robot.target < 0) sendAcross(ships, b, design, robot, owner);
+        if (robot.target < 0 && robot.companion) shipLeap.sendLeaping(ships, b, design, robot, owner);
         return unloaded;
     }
     if (robot.mode === RobotMode.Out || robot.mode === RobotMode.Home) {
@@ -408,6 +427,10 @@ export function tendOne(ships: Ships, b: number, design: ShipDesign, robots: Rob
         } else {
             robot.mode = RobotMode.Working;
         }
+        return false;
+    }
+    if (robot.bound >= 0 && robot.bound === ships.fetching[owner]?.from) {
+        shipLeap.atThePad(ships, b, design, robots, robot, owner, rng);
         return false;
     }
     if (robot.bound >= 0) {
@@ -1118,7 +1141,15 @@ export function walkFrom(
 }
 
 /** `walk` over rock body `cb`'s steps a robot of `owner` may cross (`onRock`), into `dist` and `prev`. */
-function walkRock(ships: Ships, rd: ShipDesign, cb: number, owner: number, from: number, dist: Float64Array, prev: Int32Array): void {
+export function walkRock(
+    ships: Ships,
+    rd: ShipDesign,
+    cb: number,
+    owner: number,
+    from: number,
+    dist: Float64Array,
+    prev: Int32Array,
+): void {
     walkShips = ships;
     walkBody = cb;
     walkOwner = owner;

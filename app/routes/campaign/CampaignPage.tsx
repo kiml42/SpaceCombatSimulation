@@ -74,9 +74,11 @@ interface At {
     readonly remark: string;
     /** The ships it is about (`SceneStep.shows`). */
     readonly shows: readonly number[];
+    /** Whether the companion is adrift, to be pointed out too. */
+    readonly adrift: boolean;
     readonly ended: Ended | null;
 }
-const START: At = { step: 0, remark: "", shows: [], ended: null };
+const START: At = { step: 0, remark: "", shows: [], adrift: false, ended: null };
 
 function whereAt(play: ScenePlay | null, seen: Snapshot | null): At {
     if (play === null || seen === null) return START;
@@ -84,7 +86,8 @@ function whereAt(play: ScenePlay | null, seen: Snapshot | null): At {
     const step = PROLOGUE.steps[play.playing];
     const ended = play.lost ?? (step === undefined ? "over" : null);
     const remark = player === undefined ? undefined : step?.remarks?.(player, seen);
-    return { step: play.playing, remark: remark ?? "", shows: step?.shows?.(seen) ?? [], ended };
+    const adrift = player?.leap?.at === "adrift";
+    return { step: play.playing, remark: remark ?? "", shows: step?.shows?.(seen) ?? [], adrift, ended };
 }
 
 /** The campaign, begun again from its first words each time. */
@@ -107,7 +110,8 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
     const step = PROLOGUE.steps[at.step];
     // What it has said so far: each step's words as it is reached, and its remarks between.
     const [talk, setTalk] = useState({ step: 0, remark: "", said: PROLOGUE.steps[0]!.says ?? [] });
-    if (at.step !== talk.step || at.remark !== talk.remark) {
+    // Its last remark stands while it has nothing to say, so it is not made again after a pause.
+    if (at.step !== talk.step || (at.remark !== "" && at.remark !== talk.remark)) {
         const reached = PROLOGUE.steps.slice(talk.step + 1, at.step + 1).flatMap((each) => each.says ?? []);
         const remark = at.remark === "" || at.remark === talk.remark ? [] : [at.remark];
         setTalk({ step: at.step, remark: at.remark, said: [...talk.said, ...reached, ...remark] });
@@ -162,7 +166,16 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
         const player = shipIn(seen, PLAYER);
         const wanted = PROLOGUE.steps[play.playing]?.sight;
         for (const ring of rings.current?.children ?? []) {
-            const ship = shipIn(seen, Number((ring as HTMLElement).dataset["ship"]));
+            const of = (ring as HTMLElement).dataset["ship"];
+            if (of === undefined) {
+                const leap = player?.leap;
+                (ring as HTMLElement).hidden = leap?.at !== "adrift";
+                if (leap === undefined) continue;
+                const { left, top } = view.placeOf(leap.x, leap.y);
+                (ring as HTMLElement).style.cssText = `left: ${left}px; top: ${top}px; width: ${2 * RING_PX}px; height: ${2 * RING_PX}px`;
+                continue;
+            }
+            const ship = shipIn(seen, Number(of));
             // One held in the claw is no longer something to go and find.
             const hidden = ship === undefined || ship.body === player?.body;
             (ring as HTMLElement).hidden = hidden;
@@ -197,6 +210,7 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
                     {at.shows.map((ship) => (
                         <Ringed key={ship} data-ship={ship} hidden />
                     ))}
+                    {at.adrift && <Ringed id="adrift" hidden />}
                 </div>
                 <Dark ref={dark} id="dark" data-blind={!awake} />
                 <Companion
