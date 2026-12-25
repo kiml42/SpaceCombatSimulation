@@ -668,17 +668,15 @@ function leapHome(ships: Ships, world: World, b: number, rd: ShipDesign, leaper:
 }
 
 /** Destroy each companion in open space that a round or a beam went through this step. */
-export function shoot(ships: Ships, projectiles: Projectiles, beams: Beams, dt: number): void {
+export function shoot(ships: Ships, projectiles: Projectiles, beams: Beams): void {
     for (let k = ships.leapers.length - 1; k >= 0; k--) {
         const { on, x, y } = ships.leapers[k]!;
         if (on >= 0) continue;
         let hit = false;
-        for (let i = 0; i < projectiles.highWater && !hit; i++) {
-            if (projectiles.alive[i] === 0) continue;
-            const px = projectiles.x[i]!;
-            const py = projectiles.y[i]!;
-            hit = passes(px - projectiles.vx[i]! * dt, py - projectiles.vy[i]! * dt, px, py, x, y);
-        }
+        // By the paths flown rather than the rounds left, since one that went on into a hull is gone by now.
+        const { path } = projectiles;
+        for (let i = 0; i < 4 * projectiles.pathCount && !hit; i += 4)
+            hit = passes(path[i]!, path[i + 1]!, path[i + 2]!, path[i + 3]!, x, y);
         for (let i = 0; i < beams.highWater && !hit; i++)
             hit = beams.alive[i] !== 0 && passes(beams.startX[i]!, beams.startY[i]!, beams.endX[i]!, beams.endY[i]!, x, y);
         if (hit) ships.leapers.splice(k, 1);

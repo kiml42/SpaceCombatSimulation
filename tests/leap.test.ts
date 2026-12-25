@@ -132,6 +132,36 @@ describe("the companion's leap", () => {
         expect(lossOf(see(run))).toBe("companion");
     });
 
+    describe("close to the wreck", () => {
+        /** Fire at the companion from `back` metres off, on the wreck's side of it if negative, and say whether it lives. */
+        const survives = (back: number, muzzle: number, mass: number): boolean => {
+            const run = cloneBattle(out);
+            const { bodies } = run.world;
+            const b = body(run, LEAPT_TO);
+            const off = (): number => {
+                const { x, y } = run.ships.leapers[0]!;
+                return Math.hypot(bodies.x[b]! - x, bodies.y[b]! - y);
+            };
+            expect(until(run, 20, () => off() < 5)).toBe(true);
+            const { x, y } = run.ships.leapers[0]!;
+            const ux = (bodies.x[b]! - x) / off();
+            const uy = (bodies.y[b]! - y) / off();
+            const speed = muzzle * Math.sign(back);
+            run.projectiles.spawn({ ...ROUND, mass, x: x - ux * back, y: y - uy * back, vx: ux * speed, vy: uy * speed });
+            for (let i = 0; i < 6; i++) run.step();
+            expect(run.totalProjectileHits).toBeGreaterThan(0);
+            return run.ships.leapers.length > 0;
+        };
+
+        it("is destroyed by a round that goes on into the hull behind it, wherever in a step that falls", () => {
+            for (let i = 0; i < 12; i++) expect(survives(8, 300 + i * 110, 5)).toBe(false);
+        });
+
+        it("is covered by a hull that stops the round first", () => {
+            for (let i = 0; i < 12; i++) expect(survives(-12, 300 + i * 110, 0.02)).toBe(true);
+        });
+    });
+
     it("walks home if its ship takes hold of what it is on", () => {
         const run = cloneBattle(out);
         expect(until(run, 20, across(run))).toBe(true);
