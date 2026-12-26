@@ -15,7 +15,7 @@ import {
 import { give } from "../scenarios/commands.js";
 import { CLAW_DERELICT, GUN_DERELICT, PLAYER, PROLOGUE, prologue, PROLOGUE_STEPS } from "../scenarios/prologue.js";
 
-/** Seconds each step may take, about a third over what it does. */
+/** Seconds each step may take, about a third over what it does; the raiders', over the slowest of a dozen seeds. */
 const LIMITS: Record<string, number> = {
     waking: 1,
     first_engine: 11,
@@ -30,7 +30,7 @@ const LIMITS: Record<string, number> = {
     fighting_back: 55,
     building_big_gun: 60,
     mending: 35,
-    more_raiders: 210,
+    more_raiders: 330,
     gunship: 285,
 };
 

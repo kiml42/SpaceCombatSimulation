@@ -70,6 +70,11 @@ export function patternTile(livery: Livery, colour: string): HTMLCanvasElement |
     return tile;
 }
 
+/** Have the tile for `livery` in `colour` made again when it is next wanted. */
+export function forgetPatternTile(livery: Livery, colour: string): void {
+    tiles.delete(tileKey(livery, colour));
+}
+
 function makeTile(livery: Livery, colour: string): HTMLCanvasElement | OffscreenCanvas | null {
     const { width: w, height: h } = shapeOf(livery);
     const canvas =
