@@ -20,6 +20,17 @@ describe("putting a new module on the ship", () => {
         expect(math.normalizeAngle(engine.angle! - PI)).toBeCloseTo(0, 9);
     });
 
+    it("puts a second clicked engine beside the first, flame aft, hanging past the core's corner where its back is full", () => {
+        const engine = { kind: "engine", x: 0, y: 0, angle: 0, length: 0.8, width: 1.6 } as const;
+        let doc = new EditorDocument(ship([core]));
+        doc = new EditorDocument(arriveOnHull(arrival(doc, engine)!, 0.1, 0.1)!);
+        const placed = drawn(arriveOnHull(arrival(doc, engine)!, 0.1, 0.1)!).filter((m) => m.kind === "engine");
+        expect(placed).toHaveLength(2);
+        for (const m of placed) expect(math.normalizeAngle(m.angle! - PI)).toBeCloseTo(0, 9);
+        expect(placed[1]!.x).toBeCloseTo(placed[0]!.x, 9);
+        expect(Math.abs(placed[1]!.y - placed[0]!.y)).toBeCloseTo(1.6, 9);
+    });
+
     it("puts a clicked gun at the bow, barrel forward", () => {
         const doc = new EditorDocument(ship([core]));
         const arrived = arrival(doc, { kind: "hullGun", x: 0, y: 0, angle: PI, length: 2, width: 2, barrels: 1 })!;

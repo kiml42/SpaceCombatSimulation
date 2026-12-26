@@ -164,7 +164,7 @@ export function ShipWorkbench({
     drawing,
     children,
 }: ShipWorkbenchProps) {
-    const { editing, engine, setEngine, changed, refresh, deleteSelected, arriving, add, carry } = edits;
+    const { editing, engine, setEngine, changed, mirror, deleteSelected, arriving, add, carry } = edits;
     const { doc } = editing;
     const [doctrineOpen, setDoctrineOpen] = useState<DoctrineOpen>(() => new Set());
     const [folds, setFolds] = useState<ModuleFolds>({ settings: false, figures: false });
@@ -193,10 +193,7 @@ export function ShipWorkbench({
                         allowed={allowed}
                         known={known}
                         mirror={doc.mirrorMode}
-                        onMirror={(on) => {
-                            doc.setMirrorMode(on);
-                            refresh();
-                        }}
+                        onMirror={mirror}
                         suggest={suggest}
                     />
                 </Palette>

@@ -3,7 +3,16 @@ import { expandWithOrigins, type Blueprint, type ModuleSpec } from "../sim/index
 import { parseBlueprint, serialiseBlueprint } from "../sim/blueprintFile.js";
 import { EditorDocument } from "../editor/document.js";
 import { movePlacement, positionHandle, removeCopy, takeOutOfAssembly } from "../editor/edit.js";
-import { addMirrored, centred, joinMirror, mirrorGroup, mirrorSide, sortPlaced, sortSelection } from "../editor/mirrorMode.js";
+import {
+    addMirrored,
+    centred,
+    joinMirror,
+    mirrorGroup,
+    mirrorSelection,
+    mirrorSide,
+    sortPlaced,
+    sortSelection,
+} from "../editor/mirrorMode.js";
 import { arrival, arriveAt, settled } from "../editor/placing.js";
 
 const core: ModuleSpec = { kind: "core", x: 0, y: 0, length: 3, width: 3 };
@@ -137,6 +146,21 @@ describe("mirror mode", () => {
         expect(ys(joined.blueprint)).toEqual([0, 3, -3]);
         expect(mirrorSide(joined.blueprint, joined.path)).toBe("right");
         expect(sortPlaced(loose, [{ index: 1, copy: 0 }], false).blueprint).toBe(loose);
+    });
+
+    it("mirrors what is selected as one undo step, keeping it selected, where nothing is in the way", () => {
+        const doc = new EditorDocument(ship([core, block(4, -3), block(0, 6), block(0, -6), block(4, 0.8), block(8, 0)]));
+        doc.select([{ index: 1, copy: 0 }]);
+        expect(mirrorSelection(doc)).toBe(true);
+        expect(ys(doc.blueprint).sort((a, b) => a - b)).toEqual([-6, -3, 0, 0, 0.8, 3, 6]);
+        expect(mirrorSide(doc.blueprint, doc.selection!)).toBe("right");
+        doc.undo();
+        expect(ys(doc.blueprint)).toEqual([0, -3, 6, -6, 0.8, 0]);
+        // One has a module where its reflection would go, one runs into its own reflection, and one is on the centreline.
+        for (const index of [2, 4, 5]) {
+            doc.select([{ index, copy: 0 }]);
+            expect(mirrorSelection(doc)).toBe(false);
+        }
     });
 
     it("sorts the selection after a drag, in the same undo step, keeping it selected", () => {
