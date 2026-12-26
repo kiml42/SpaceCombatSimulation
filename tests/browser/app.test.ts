@@ -444,6 +444,10 @@ it("gives orders, tells doctrine and adds ships on the Battle route", async () =
 it("fills the screen from a battle or an editor, and never at the main menu", async () => {
     const page = await browser.newPage();
     const full = () => page.evaluate(() => document.fullscreenElement !== null);
+    // Each screen's help opens by itself the first time, over the button.
+    await page.addInitScript(() => {
+        for (const screen of ["simulator", "skirmish", "fleet"]) localStorage.setItem(`scs2d.help.${screen}`, "seen");
+    });
     await page.goto(pathToFileURL(appPage).href);
     await page.getByRole("heading", { name: "Space Combat Simulation" }).waitFor();
     expect(await page.getByRole("button", { name: "Full screen" }).count()).toBe(0);
