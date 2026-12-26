@@ -56,7 +56,7 @@ import { holdOnPads } from "./padField.js";
 import * as shipBuild from "./shipBuild.js";
 import * as shipFlight from "./shipFlight.js";
 import * as shipAim from "./shipAim.js";
-import { watchSwerves } from "./swerve.js";
+import { watchPushes } from "./swerve.js";
 import * as shipOrders from "./shipOrders.js";
 import * as shipDecide from "./shipDecide.js";
 import * as shipFire from "./shipFire.js";
@@ -831,10 +831,9 @@ export class Ships {
     /** Each ship's velocity a step ago, m/s, as watched from outside; NaN before it has been seen (`swerve.ts`). */
     readonly seenVx: number[] = [];
     readonly seenVy: number[] = [];
-    /** The mean square of the acceleration each has been seen to make, by direction, m²/s⁴ (`swerve.ts`). */
-    readonly swerveXx: number[] = [];
-    readonly swerveXy: number[] = [];
-    readonly swerveYy: number[] = [];
+    /** The acceleration each is seen to be making, m/s² (`swerve.ts`). */
+    readonly pushX: number[] = [];
+    readonly pushY: number[] = [];
     /** The step each chooses which way to push next at (`evade`). */
     readonly evadeUntil: number[] = [];
     /** The ship each is evading, or -1 (`evade`). */
@@ -1852,9 +1851,8 @@ export class Ships {
         this.evadePush.push(0);
         this.seenVx.push(NaN);
         this.seenVy.push(NaN);
-        this.swerveXx.push(0);
-        this.swerveXy.push(0);
-        this.swerveYy.push(0);
+        this.pushX.push(0);
+        this.pushY.push(0);
         this.evadeUntil.push(0);
         this.evadeFrom.push(-1);
         this.evadeSide.push(0);
@@ -2582,7 +2580,7 @@ export class Ships {
         this.bodyStore = bodies;
         this.now = world.tick;
         shipAim.noteRocks(this, world.tick);
-        watchSwerves(this, bodies, dt);
+        watchPushes(this, bodies, dt);
 
         // What every body's generators make this step, for what draws on it below.
         for (let i = 0; i < this.alive.length; i++) {
@@ -2642,7 +2640,7 @@ export class Ships {
                 this.demandTorque[i] = this.demandTorque[i]! * easing;
             }
             shipDecide.commitOne(this, bodies, i);
-            shipAim.trainOne(this, dt, bodies, i);
+            shipAim.trainOne(this, bodies, i);
             shipFire.reloadOne(this, dt, bodies, i);
         }
 
