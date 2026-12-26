@@ -83,6 +83,7 @@ import { cylinderShade, domeShade, lightSlope, sphereShade } from "./shading.js"
 import { engineLayout } from "./engineLayout.js";
 import { gridStep, type Camera } from "./camera.js";
 import {
+    armFills,
     fillAlpha,
     fillColour,
     isFighterModule,
@@ -124,7 +125,8 @@ import {
     type StripTile,
 } from "./fleetStrip.js";
 import { fighterColours, markerOf, NEUTRAL, shipColours, teamLivery, teamName } from "./teams.js";
-import { armKnuckles, armLinks, clawFront, openArm } from "./clawArms.js";
+import { armKnuckles, armLinks, clawFront } from "./clawArms.js";
+import { clawPose, hasArms, poseClawsIn, type ClawPose } from "./clawPose.js";
 import { RESOURCE_COLOURS } from "./resources.js";
 import { tilePattern } from "./tilePattern.js";
 import { forgetPatternTile, patternColour, patternTile, patternTransform, tileKey } from "./livery.js";
@@ -1340,19 +1342,24 @@ function drawHull(
             shadePort(ctx, spec, ship.angle + m.angle, light, rgba(fillColour(spec, colours)), fighters);
             ctx.restore();
         }
-        if (spec.kind === "claw" && light !== undefined && !solid) {
-            inLight(ctx, light);
-            shadeClaw(
-                ctx,
-                spec,
-                ship.angle + m.angle,
-                light,
-                drawnMounts(design, i).round,
-                working ? openArm(spec) : null,
-                rgba(fillColour(spec, colours)),
-                fighters || m.weaponsLayer,
-            );
-            ctx.restore();
+        if (spec.kind === "claw" && !solid) {
+            // Too small to make out, its arms are not worth posing.
+            const pose = hasArms(ship, i, metresToPx) ? clawPose(ship, i) : null;
+            if (light !== undefined) inLight(ctx, light);
+            if (pose !== null) fillArms(ctx, spec, pose);
+            if (light !== undefined) {
+                shadeClaw(
+                    ctx,
+                    spec,
+                    ship.angle + m.angle,
+                    light,
+                    drawnMounts(design, i).round,
+                    pose,
+                    rgba(fillColour(spec, colours)),
+                    fighters || m.weaponsLayer,
+                );
+                ctx.restore();
+            }
         }
         if (spec.kind === "pad") {
             // Its landing square is drawn with its fill (`fillModule`); its lights, lit by its field, here.
@@ -2378,14 +2385,32 @@ function shadePort(
     rounded?.tube(m, l - collar, 0, collar, w * PORT_COLLAR_WIDTH, 1, colour, 1, thick ? "thick" : "deck");
 }
 
-/** A claw's block shaded as round across where it is, and its arms, posed as `arm`, each length of them as a tapered rod. */
+const armShapes: Fill[] = [];
+
+/** A claw's two arms seen from above, posed as `pose`, in their own colours. */
+function fillArms(ctx: CanvasRenderingContext2D, spec: ModuleSpec, pose: ClawPose): void {
+    armShapes.length = 0;
+    armFills(spec, pose.plus, 1, armShapes);
+    armFills(spec, pose.minus, -1, armShapes);
+    for (const fill of armShapes) {
+        const points = fill.points;
+        ctx.fillStyle = fill.colour;
+        ctx.beginPath();
+        ctx.moveTo(points[0]!, points[1]!);
+        for (let v = 2; v < points.length; v += 2) ctx.lineTo(points[v]!, points[v + 1]!);
+        ctx.closePath();
+        ctx.fill();
+    }
+}
+
+/** A claw's block shaded as round across where it is, and its arms, posed as `pose`, each length of them as a tapered rod. */
 function shadeClaw(
     ctx: CanvasRenderingContext2D,
     spec: ModuleSpec,
     angle: number,
     light: Light,
     round: boolean,
-    arm: readonly number[] | null,
+    pose: ClawPose | null,
     colour: readonly number[],
     thick: boolean,
 ): void {
@@ -2398,8 +2423,9 @@ function shadeClaw(
         if (image !== null) ctx.drawImage(image, -l, -spec.width / 2, front + l, spec.width);
         rounded?.tube(ctx.getTransform(), -l, 0, front + l, spec.width / 2, 1, colour, 1, level);
     }
-    if (arm === null) return;
+    if (pose === null) return;
     for (const side of [1, -1]) {
+        const arm = side > 0 ? pose.plus : pose.minus;
         armLinks(spec, arm, (x0, r0, x1, r1, thick0, thick1) => {
             const turn = Math.atan2(side * (r1 - r0), x1 - x0);
             const long = Math.hypot(x1 - x0, r1 - r0);
@@ -3654,6 +3680,7 @@ export function draw(
     const last = lastSeen.get(ctx);
     if (last === undefined) field.clear();
     else field.set(last.lights, last.camera, last.widthPx, last.heightPx);
+    poseClawsIn(snapshot);
     seenLights.clear();
     seenRounded.clear();
     rounded = seenRounded;

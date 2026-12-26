@@ -1,4 +1,4 @@
-import { armKnuckles, armLinks, clawFront, openArm } from "./clawArms.js";
+import { armKnuckles, armLinks, clawFront } from "./clawArms.js";
 import {
     bayDoor,
     bayWall,
@@ -428,13 +428,8 @@ export function moduleFills(
             });
         }
     } else if (spec.kind === "claw") {
-        // The pump aft, and an arm reaching out of its bow face near each side.
-        const front = clawFront(spec);
-        box(-l, -w, front, w);
-        if (integrity > 0) {
-            armFills(spec, openArm(spec), front, 1, out);
-            armFills(spec, openArm(spec), front, -1, out);
-        }
+        // Its block: its arms move, so are drawn over it each frame (`armFills`).
+        box(-l, -w, clawFront(spec), w);
     } else {
         // A shaped module's corners as authored, which is what the simulation
         // weighs, shoots at and welds.
@@ -445,8 +440,9 @@ export function moduleFills(
     for (const points of mounts) out.push({ colour, points: points as number[] });
 }
 
-/** A claw's arm posed as `arm` on the `side` of it at +y or -y, 1 or -1, as convex polygons: its links, then its knuckles over them. */
-function armFills(spec: ModuleSpec, arm: readonly number[], front: number, side: number, out: Fill[]): void {
+/** Add to `out` a claw's arm posed as `arm` on the `side` of it at +y or -y, 1 or -1, as convex polygons: its links, then its knuckles over them. */
+export function armFills(spec: ModuleSpec, arm: ArrayLike<number>, side: number, out: Fill[]): void {
+    const front = clawFront(spec);
     armLinks(spec, arm, (x0, r0, x1, r1, thick0, thick1) => {
         const dx = x1 - x0;
         const dy = side * (r1 - r0);
