@@ -92,20 +92,9 @@ export interface Robot {
     tag: number;
     /**
      * Whether it is the campaign's companion (campaign/campaign.allium), which
-     * berths in the player's core: bigger, quicker, never rebuilt, and in
-     * hiding there while enemies are about unless its ship has a job for it
-     * (`Ships.scripted`).
+     * berths in the player's core: bigger, quicker and never rebuilt.
      */
     readonly companion: boolean;
-    /** Seconds the companion stays wary once no armed enemy can reach its hull; nought while it is at ease. */
-    wary: number;
-    /**
-     * Which way the companion leans on what it works on, out of an enemy's
-     * sight: body frame, 1 long once it is there. Only for where it is drawn,
-     * since a robot is hit only with the module it is on.
-     */
-    shelterX: number;
-    shelterY: number;
     /** Where the companion came down from a leap, from its spot on the module it landed on, until it has stepped over there, m, body frame. */
     offX: number;
     offY: number;
@@ -724,9 +713,6 @@ function spinOf(design: ShipDesign, m: number): number {
 function stocked(bay: number, tag: number, companion = false): Robot {
     return {
         companion,
-        wary: 0,
-        shelterX: 0,
-        shelterY: 0,
         offX: 0,
         offY: 0,
         bay,

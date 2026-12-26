@@ -124,7 +124,6 @@ entity KindUnlock {
 entity Companion {
     campaign: Campaign
     scripted_job: ScriptedJob?
-    ordered_refit: Boolean           -- the player has redesigned the ship, and it is not yet built
     status: berthed | working | crossing | drifting | destroyed
 
     transitions status {
@@ -417,30 +416,17 @@ rule PartStripped {
 rule CompanionStartsWork {
     when: CompanionHasWork(companion)
     requires: companion.status = berthed
-    requires: companion.scripted_job != null or companion.ordered_refit
-        or not enemies_attacking(companion.campaign.player_ship)
     ensures: companion.status = working
 
     @guidance
-        -- Its scripted job first, then mending and building as any repair robot does.
-        -- Under attack with only a refit the player ordered, it builds and strips for that and mends nothing.
-        -- Under attack it works from the sheltered side where it can.
+        -- Its scripted job first, then a refit the player ordered, then mending as any repair robot does.
+        -- Under attack or not: it never hides, so it always does what the player last saw it do.
 }
 
 rule CompanionFinishesJob {
     when: ScriptedJobDone(companion)
     requires: companion.status = working
     ensures: companion.scripted_job = null
-}
-
--- Warier than a repair robot: inside the core it dies only if the core does.
--- Enemies are attacking while an armed one can reach the ship, and for a few seconds after.
-rule CompanionHides {
-    when: EnemiesAttack(ship)
-    for companion in Companion where status = working:
-        requires: companion.campaign.player_ship = ship
-        requires: companion.scripted_job = null and not companion.ordered_refit
-        ensures: companion.status = berthed
 }
 
 -- The player's core never leaves it behind by choice, whatever job it is on. Being shot or knocked loose is no choice.
@@ -649,7 +635,6 @@ surface BattleReports {
 
     provides:
         RobotStripsPart(prologue.campaign, part)
-        EnemiesAttack(prologue.player_ship)
         CompanionHasWork(prologue.campaign.companion)
         CompanionHasNoWork(prologue.campaign.companion)
         ScriptedJobDone(prologue.campaign.companion)
