@@ -191,7 +191,7 @@ export class EditorDocument {
     /**
      * The design as it was opened: what a ship already built to it would be
      * refitted from (`refitPlan`), if the design were saved as it now stands,
-     * and what an earlier refit has left on it.
+     * and what an earlier refit has left on it. A ship may be missing some of it (`missing`).
      */
     private refitFrom: Blueprint;
     /** The keys (`moduleKeys`) of the parts it was opened with left on, in that order. */
@@ -199,8 +199,15 @@ export class EditorDocument {
     private refitFor: Blueprint | null = null;
     private refitShown: RefitPlan | null = null;
 
-    /** `leftOn` is what a ship part way through a refit to `blueprint` has yet to take down. */
-    constructor(blueprint: Blueprint, leftOn: readonly ModuleSpec[] = []) {
+    /**
+     * For a ship in a battle, `leftOn` is what an earlier refit to `blueprint`
+     * has yet to take down, and `missing` the keys of what is not built on it.
+     */
+    constructor(
+        blueprint: Blueprint,
+        leftOn: readonly ModuleSpec[] = [],
+        private readonly missing: ReadonlySet<string> = new Set(),
+    ) {
         this.history = new History(settleIds(cloneBlueprint(blueprint)));
         this.derived = derive(this.history.current);
         const opened = this.history.current;
@@ -234,7 +241,7 @@ export class EditorDocument {
         if (this.refitFor !== this.current) {
             this.refitFor = this.current;
             const blank = this.refitFrom.modules.length === 0;
-            const plan = blank ? null : refitPlan(this.refitFrom, this.current);
+            const plan = blank ? null : refitPlan(this.refitFrom, this.current, this.missing);
             this.refitShown = plan === null || (plan.built.length === 0 && plan.takenDown.length === 0) ? null : plan;
         }
         return this.refitShown;

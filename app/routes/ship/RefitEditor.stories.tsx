@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, mocked, userEvent, waitFor, within } from "storybook/test";
 import { ObservedStorage, memoryStore } from "~/features/storage/observedStorage";
 import { StorageProvider } from "~/features/storage/StorageProvider";
-import { comingDown, heldBattle, shipIntegrity } from "~/editor/battleShip";
+import { comingDown, heldBattle, shipIntegrity, stillToBuild } from "~/editor/battleShip";
 import { Flashes } from "~/render/flashes";
 import { fromFrame, toFrame } from "~/render/frame";
 import { sidesOf } from "~/render/teams";
@@ -51,10 +51,12 @@ export const Untouched: Story = {
     },
 };
 
-/** Left as it was with a part of it gone, it is sent back to have that built. */
+/** Left as it was with a part of it gone, that is shown as to be built, and it is sent back to have it built. */
 export const PartGone: Story = {
-    args: { integrity: new Map([["1", 0]]) },
+    args: { integrity: new Map([["1", 0]]), missing: new Set(["1"]) },
     play: async ({ args, canvasElement }) => {
+        await expect(canvasElement.querySelector("#refit")).toHaveTextContent("1 built (green), 0 taken down");
+        await expect(canvasElement.querySelector("#refitDamage")).toBeNull();
         await userEvent.click(within(canvasElement).getByRole("button", { name: "Done" }));
         await expect(args.onDone).toHaveBeenCalledOnce();
     },
@@ -87,11 +89,11 @@ export const InABattle: Story = {
 
 /** Part way through a refit, a module still to come down is kept by clicking it. */
 export const PartWayThrough: Story = {
-    args: { ...InABattle.args, leftOn: comingDown(ship), onSwing: fn(() => Promise.resolve()) },
+    args: { ...InABattle.args, leftOn: comingDown(ship), missing: stillToBuild(ship), onSwing: fn(() => Promise.resolve()) },
     play: async ({ args, canvasElement }) => {
         await waitFor(() => expect(canvasElement.querySelector("#refitEditor")).toHaveAttribute("data-away", "false"));
         const refit = canvasElement.querySelector("#refit")!;
-        await expect(refit).toHaveTextContent("2 taken down");
+        await expect(refit).toHaveTextContent("2 built (green), 2 taken down");
         // Where the engine is on the page, by where the battle's view was told to have the ship.
         const seat = mocked(args.onSwing!).mock.calls[0]![0]!;
         const engine = moduleCentre(comingDown(ship).find(({ part }) => part.kind === "engine")!.part);

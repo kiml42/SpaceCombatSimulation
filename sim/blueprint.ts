@@ -275,6 +275,8 @@ export function settleIds(blueprint: Blueprint, above = 0): Blueprint {
  * so the same module of two versions of a design has the same key, and the
  * copies of one written module have keys of their own. In expansion order.
  */
+const NOTHING_MISSING: ReadonlySet<string> = new Set();
+
 /** What refitting a ship built to one design to another would do (`refitPlan`). */
 export interface RefitPlan {
     /** Modules of the new design's expanded layout that would be built, by index. */
@@ -293,9 +295,10 @@ export interface RefitPlan {
  * What a ship built to `from` would do refitted to `to`, as `Ships.refit`
  * matches them: a module of the one with the same key in the other, laid out
  * the same, is kept, the rest of `to` built, the rest of `from` taken down.
+ * What the ship is missing of `from`, by key, is neither kept nor taken down.
  * Null where either cannot be laid out.
  */
-export function refitPlan(from: Blueprint, to: Blueprint): RefitPlan | null {
+export function refitPlan(from: Blueprint, to: Blueprint, missing: ReadonlySet<string> = NOTHING_MISSING): RefitPlan | null {
     let was: ModuleSpec[];
     let now: ModuleSpec[];
     let wasKeys: string[];
@@ -314,7 +317,11 @@ export function refitPlan(from: Blueprint, to: Blueprint): RefitPlan | null {
         was.map((spec, m) => ({ key: wasKeys[m], spec })),
         now.map((spec, k) => ({ key: nowKeys[k], spec })),
     );
-    as.forEach((k, m) => (k >= 0 ? kept.add(k) : takenDownFrom.push(m)));
+    as.forEach((k, m) => {
+        if (missing.has(wasKeys[m]!)) return;
+        if (k >= 0) kept.add(k);
+        else takenDownFrom.push(m);
+    });
     const takenDown = takenDownFrom.map((m) => was[m]!);
     const built: number[] = [];
     for (let k = 0; k < now.length; k++) if (!kept.has(k)) built.push(k);

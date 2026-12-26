@@ -12,21 +12,33 @@ function ownParts(ship: ShipView): (m: number) => boolean {
     return (m) => own === undefined || pieces![m] === own;
 }
 
-/** How much is left of each part a ship in a battle is built to, 1 whole to 0 for wrecked or gone, by its key (`ShipDesign.keys`). */
-export function shipIntegrity(ship: ShipView): Map<string, number> {
+/** Each part a ship in a battle is built to, by its key (`ShipDesign.keys`), with where it is on the hull, or -1 for not there. */
+function builtTo(ship: ShipView): Map<string, number> {
     const now = ship.currentStructure;
     const keys = (ship.blueprint ?? now).keys ?? [];
     // Another it is joined to may be of the same design.
     const own = ownParts(ship);
-    const left = new Map<string, number>();
+    const at = new Map<string, number>(keys.map((key) => [key, -1]));
     now.modules.forEach((_, m) => {
         if (!own(m)) return;
         // A hull rebuilt or cut has no keys of its own: each part has those of the design it was compiled in.
         const { design, module } = originOf(now, m);
         // A part of an older design is coming down, whatever has its key in this one.
-        if (design.keys === keys) left.set(keys[design.modules[module]!.index]!, ship.integrity[m] ?? 0);
+        if (design.keys === keys) at.set(keys[design.modules[module]!.index]!, m);
     });
-    return new Map(keys.map((key) => [key, left.get(key) ?? 0]));
+    return at;
+}
+
+/** How much is left of each part a ship in a battle is built to, 1 whole to 0 for wrecked or gone, by its key. */
+export function shipIntegrity(ship: ShipView): Map<string, number> {
+    return new Map([...builtTo(ship)].map(([key, m]) => [key, m < 0 ? 0 : (ship.integrity[m] ?? 0)]));
+}
+
+/** The keys of the parts a ship in a battle is built to that its robots have still to build: gone, or only part built. */
+export function stillToBuild(ship: ShipView): Set<string> {
+    const { modules } = ship.currentStructure;
+    const unbuilt = (m: number): boolean => m < 0 || modules[m]!.shell !== undefined || (ship.fitted?.[m] ?? 1) < 1;
+    return new Set([...builtTo(ship)].filter(([, m]) => unbuilt(m)).map(([key]) => key));
 }
 
 /** A part still on a ship that the design it is being built to leaves out. */
