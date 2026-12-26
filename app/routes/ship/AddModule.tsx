@@ -83,8 +83,8 @@ export interface AddModuleProps {
     readonly suggest?: ShipModuleKind | null;
     /** The kinds that may be added, the rest hidden: a skirmish's unlocked modules. Every kind where null. */
     readonly allowed?: readonly ShipModuleKind[] | null;
-    /** Show the rest as locked instead. */
-    readonly showLocked?: boolean;
+    /** Those of the rest to show as locked instead: ones the player knows of, but cannot build yet. */
+    readonly known?: readonly ShipModuleKind[];
     /** Whether mirror mode is on: what is added gains a reflected copy across the centre line. */
     readonly mirror?: boolean;
     readonly onMirror?: (on: boolean) => void;
@@ -147,12 +147,12 @@ export function AddModule({
     arriving,
     suggest = null,
     allowed = null,
-    showLocked = false,
+    known = [],
     mirror = false,
     onMirror,
 }: AddModuleProps) {
     const locked = (kind: ShipModuleKind): boolean => allowed !== null && !allowed.includes(kind);
-    const shown = (kind: ShipModuleKind): boolean => showLocked || !locked(kind);
+    const shown = (kind: ShipModuleKind): boolean => !locked(kind) || known.includes(kind);
     const groups = [CORE_GROUP, ...MODULE_GROUPS]
         .map((group) => ({ ...group, kinds: withTriangles(group.kinds.filter(({ kind }) => shown(kind))) }))
         .filter((group) => group.kinds.length > 0);

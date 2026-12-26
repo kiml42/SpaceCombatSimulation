@@ -67,8 +67,10 @@ export interface RefitEditorProps {
     readonly blueprint: Blueprint;
     /** How much is left of each of its parts, by key (`shipIntegrity`). */
     readonly integrity: ReadonlyMap<string, number>;
-    /** The kinds it may be given, the rest shown as locked; every kind where null. */
+    /** The kinds it may be given; every kind where null. */
     readonly unlocked?: readonly ShipModuleKind[] | null;
+    /** The kinds it may not that are shown as locked, rather than left out. */
+    readonly known?: readonly ShipModuleKind[];
     /** The battle it is in, drawn round it; on its own without. */
     readonly battle?: HeldBattle;
     /** Swing the battle's view to where this shows the ship, or back with null (`BattleView.swing`). */
@@ -78,7 +80,7 @@ export interface RefitEditorProps {
 }
 
 /** The ship editor over a battle, on a ship in it: what it is redesigned to is for its robots to build. */
-export function RefitEditor({ blueprint, integrity, unlocked = null, battle, onSwing, onDone, onCancel }: RefitEditorProps) {
+export function RefitEditor({ blueprint, integrity, unlocked = null, known = [], battle, onSwing, onDone, onCancel }: RefitEditorProps) {
     const dialog = useRef<HTMLDialogElement>(null);
     const { ships: library } = useLibrary();
     const [doc] = useState(() => new EditorDocument(blueprint));
@@ -171,7 +173,7 @@ export function RefitEditor({ blueprint, integrity, unlocked = null, battle, onS
                     Done
                 </Button>
             </Bar>
-            <ShipWorkbench edits={edits} library={library} allowed={unlocked} showLocked drawing={{ id: "refitView", refit }}>
+            <ShipWorkbench edits={edits} library={library} allowed={unlocked} known={known} drawing={{ id: "refitView", refit }}>
                 <section>
                     <h2>Problems</h2>
                     <ShipProblems

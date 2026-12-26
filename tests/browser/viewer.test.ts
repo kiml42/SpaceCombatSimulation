@@ -164,8 +164,7 @@ describe("the viewer in a browser", () => {
 
     it("advances on its own", async () => {
         const before = await step(page);
-        await page.waitForTimeout(400);
-        expect(await step(page)).toBeGreaterThan(before);
+        await expect.poll(() => step(page), { timeout: 15_000 }).toBeGreaterThan(before);
     });
 
     it("pauses, and stays paused", () =>
@@ -734,7 +733,7 @@ describe("the viewer in a browser", () => {
         await page.keyboard.press("Escape");
         await painted(page);
         expect(await page.isHidden("#orderBar")).toBe(true);
-    }, 60_000);
+    });
 
     it("shows what is in an asteroid picked out, and mines it on a right-click or with G", async () => {
         await page.selectOption("#scene", { label: "Mining" });
@@ -771,7 +770,7 @@ describe("the viewer in a browser", () => {
         await click(3, false);
         expect(await last()).toMatchObject({ command: { ships: [0, 1], order: { kind: "scavenge", target: 3 } } });
         await page.keyboard.press("Escape");
-    }, 60_000);
+    });
 
     it("docks anywhere with Enter, and tells doctrine from a panel beside the orders", async () => {
         await page.selectOption("#scene", { label: "Duel" });
@@ -823,7 +822,7 @@ describe("the viewer in a browser", () => {
         await painted(page);
         expect(await page.isHidden("#doctrinePanel")).toBe(true);
         await page.keyboard.press("Escape");
-    }, 60_000);
+    });
 
     it(
         "shows what a ship is built to, and remodels it only on Remodel",

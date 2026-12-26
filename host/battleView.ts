@@ -205,6 +205,8 @@ export interface BattleView {
     pick(ships: readonly number[]): void;
     /** Keep these ships framed too, by the simulation's index, while the view frames what is picked. */
     include(ships: readonly number[]): void;
+    /** Frame these ships, by the simulation's index, while none is picked, rather than everything. */
+    frameOn(ships: readonly number[]): void;
     /** Frame ships clear of what the page has laid over the view, CSS pixels in from each edge. */
     setCovered(by: Covered): void;
     /** Where a point of the world is on the canvas as drawn, CSS pixels from its top left, and how many of those a metre is. */
@@ -379,6 +381,8 @@ export function battleView(
     let covered: Covered = { left: 0, top: 0, right: 0, bottom: 0 };
     /** Ships framed with the picked ones. */
     let included: readonly number[] = [];
+    /** Ships framed while none is picked (`frameOn`). */
+    let home: readonly number[] = [];
     let framed = false;
     let running = false;
     let speed = 1;
@@ -898,11 +902,12 @@ export function battleView(
             right: Math.max(edge, covered.right * ratio),
             bottom: covered.bottom * ratio,
         };
-        moveWithVisibleShips(camera, view, simDt, canvas.width, canvas.height, picked);
+        const followed = picked.length > 0 ? picked : home;
+        moveWithVisibleShips(camera, view, simDt, canvas.width, canvas.height, followed);
         if (anchors !== null) moveAcrossJump(camera, anchors, view);
         if (autoFrame) {
             // A camera still fitted fits to what is picked; one moved by hand is left where it is.
-            if (picked.length > 0) framePicked = true;
+            if (followed.length > 0) framePicked = true;
             if (!framed) {
                 frameClear(camera, view, canvas.width, canvas.height, clear, 1);
                 framed = true;
@@ -910,7 +915,7 @@ export function battleView(
             // Framed exactly across a jump, rather than eased there in real time.
             frameClear(
                 camera,
-                (framePicked ? pickedBounds(view, [...picked, ...included]) : null) ?? view,
+                (framePicked ? pickedBounds(view, [...followed, ...included]) : null) ?? view,
                 canvas.width,
                 canvas.height,
                 clear,
@@ -1124,6 +1129,9 @@ export function battleView(
         },
         include(ships) {
             included = [...ships];
+        },
+        frameOn(ships) {
+            home = [...ships];
         },
         setCovered(by) {
             covered = by;

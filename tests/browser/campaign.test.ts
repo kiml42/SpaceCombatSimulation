@@ -56,6 +56,19 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
 
     // Sent to the ringed wreck, it spins.
     await page.waitForSelector("[data-ship]:not([hidden])");
+    // With nothing picked, the view stays on the ship.
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(1000);
+    const [ship, room] = await page.evaluate(() => {
+        const { battle, placeOf } = (window as unknown as { viewer: Viewer }).viewer;
+        const { bodies } = battle!.world;
+        const b = bodies.indexOf(battle!.ships.body(0));
+        const view = document.getElementById("view")!.getBoundingClientRect();
+        return [placeOf(bodies.x[b]!, bodies.y[b]!), { width: view.width, height: view.height }] as const;
+    });
+    expect(ship.left > 0 && ship.left < room.width && ship.top > 0 && ship.top < room.height).toBe(true);
+    await page.click("#myShip");
+    await page.waitForTimeout(1000);
     const wreck = await page.evaluate(() => {
         const { battle, placeOf } = (window as unknown as { viewer: Viewer }).viewer;
         const { bodies } = battle!.world;
@@ -73,7 +86,8 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     // Given three engines of the player's own, held to engines, it stops.
     await page.click("#redesign");
     await page.waitForSelector("#refitView");
-    expect(await page.isDisabled('#refitEditor [data-add="claw"]')).toBe(true);
+    // Nor told of what it has never had one of.
+    expect(await page.locator('#refitEditor [data-add="claw"]').count()).toBe(0);
     for (const [x, y, angle] of [
         [-2.25, 1.75, 180],
         [2.25, 1.75, 0],

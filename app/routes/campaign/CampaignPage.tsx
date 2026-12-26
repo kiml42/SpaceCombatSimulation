@@ -125,7 +125,10 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
     // Nothing to order while all there is to see is the ship itself.
     const ordering = view !== null && step !== undefined && step.sight === undefined && at.ended === null;
     useEffect(() => {
-        if (awake) view?.pick([PLAYER]);
+        if (!awake) return;
+        // Whatever is picked: framing everything would show what the player has yet to find.
+        view?.frameOn([PLAYER]);
+        view?.pick([PLAYER]);
     }, [view, awake]);
     const shows = JSON.stringify(at.shows);
     useEffect(() => view?.include(JSON.parse(shows) as number[]), [view, shows]);
@@ -204,6 +207,9 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
                 </Button>
                 <Button id="myShip" title="Pick your ship and show it" disabled={!awake} onClick={() => view?.pick([PLAYER])}>
                     My ship
+                </Button>
+                <Button id="fit" title="Show what is picked again, or your ship" disabled={!awake} onClick={() => view?.fit()}>
+                    Fit
                 </Button>
                 <SpeedSelect view={view} speed={speed.speed} auto={speed.auto} onChange={setSpeed} />
             </Controls>
