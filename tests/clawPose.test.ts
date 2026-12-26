@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { clawReach, compileBlueprint, type ModuleSpec, type ShipView } from "../sim/index.js";
 import { armThickness, clawFront, openArm } from "../render/clawArms.js";
 import { type Battle, bendTo, clawPose, poseClawsIn, surfaceAhead } from "../render/clawPose.js";
+import { shipIn } from "../render/frame.js";
 import { previewSnapshot } from "../editor/preview.js";
 
 const CLAW = 1;
@@ -116,5 +117,23 @@ describe("a claw's arms in a battle", () => {
             clawPose(grabber, CLAW);
         }
         expect(clawPose(grabber, CLAW).plus[spread.length - 1]).toBeLessThan(moved);
+    });
+
+    it("move as smoothly in a view turned with a ship, whose ships are copied afresh each frame", () => {
+        const grabber = ship(3);
+        const target = wall(FRONT + 6);
+        const turned = { x: 3, y: 4, angle: 0.7 };
+        const frame = (time: number): number[] => {
+            const ships = [grabber, target].map((each) => shipIn(turned, each));
+            poseClawsIn({ ships, shipCount: 2, time });
+            return [...clawPose(ships[0]!, CLAW).plus];
+        };
+        const spread = frame(0);
+        target.x -= 4.5;
+        const moved = frame(1 / 60);
+        const settled = frame(5);
+        const last = spread.length - 1;
+        expect(moved[last]).toBeLessThan(spread[last]!);
+        expect(moved[last]).toBeGreaterThan(settled[last]!);
     });
 });

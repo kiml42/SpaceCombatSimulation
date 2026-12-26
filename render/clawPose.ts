@@ -46,12 +46,25 @@ interface Held extends ClawPose {
     readonly points: Float64Array;
 }
 
-/** A ship's view in the battle it is in, and its claws by module. */
+/** The battle a ship's view is in, and its claws by module. */
 interface Posed {
     readonly snapshot: Battle;
+    readonly state: State;
+}
+
+interface State {
     /** Which ship the view was last of: views are used again for others. */
     body: number;
     readonly claws: Map<number, Held>;
+}
+
+/** Each view's claws, by the view it was copied from if it was. */
+const states = new WeakMap<ShipView, State>();
+const originals = new WeakMap<ShipView, ShipView>();
+
+/** Have `copy`, a view of `ship` in another frame, go on holding its arms as `ship`'s last view did. */
+export function sameClaws(copy: ShipView, ship: ShipView): void {
+    if (hasClaw(ship.currentStructure)) originals.set(copy, originals.get(ship) ?? ship);
 }
 
 const posed = new WeakMap<ShipView, Posed>();
@@ -68,12 +81,14 @@ export function poseClawsIn(snapshot: Battle): void {
     for (let s = 0; s < snapshot.shipCount; s++) {
         const ship = snapshot.ships[s]!;
         if (!hasClaw(ship.currentStructure)) continue;
-        const kept = posed.get(ship);
-        if (kept === undefined) posed.set(ship, { snapshot, body: ship.body, claws: new Map() });
-        else if (kept.body !== ship.body) {
-            kept.body = ship.body;
-            kept.claws.clear();
+        const original = originals.get(ship) ?? ship;
+        let state = states.get(original);
+        if (state === undefined) states.set(original, (state = { body: ship.body, claws: new Map() }));
+        else if (state.body !== ship.body) {
+            state.body = ship.body;
+            state.claws.clear();
         }
+        if (posed.get(ship)?.snapshot !== snapshot) posed.set(ship, { snapshot, state });
     }
 }
 
@@ -85,7 +100,8 @@ export function clawPose(ship: ShipView, i: number): ClawPose {
     const all = posed.get(ship);
     if (all === undefined) return openPose(spec);
     const time = all.snapshot.time;
-    let held = all.claws.get(i);
+    const claws = all.state.claws;
+    let held = claws.get(i);
     if (held !== undefined && held.time === time) return held;
     const joints = openArm(spec).length;
     const elapsed = held === undefined ? NaN : time - held.time;
@@ -97,7 +113,7 @@ export function clawPose(ship: ShipView, i: number): ClawPose {
             upright: new Float64Array(joints),
             points: new Float64Array(6).fill(NaN),
         };
-        all.claws.set(i, held);
+        claws.set(i, held);
     }
     held.time = time;
     // Time gone back, or on by a jump, puts them straight where they should be.

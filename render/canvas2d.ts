@@ -1346,7 +1346,7 @@ function drawHull(
             // Too small to make out, its arms are not worth posing.
             const pose = hasArms(ship, i, metresToPx) ? clawPose(ship, i) : null;
             if (light !== undefined) inLight(ctx, light);
-            if (pose !== null) fillArms(ctx, spec, pose);
+            if (pose !== null) fillArms(ctx, spec, pose, light === undefined);
             if (light !== undefined) {
                 shadeClaw(
                     ctx,
@@ -2387,11 +2387,11 @@ function shadePort(
 
 const armShapes: Fill[] = [];
 
-/** A claw's two arms seen from above, posed as `pose`, in their own colours. */
-function fillArms(ctx: CanvasRenderingContext2D, spec: ModuleSpec, pose: ClawPose): void {
+/** A claw's two arms seen from above, posed as `pose`, in their own colours, `knuckled` or left for `shadeClaw` to add its knuckles. */
+function fillArms(ctx: CanvasRenderingContext2D, spec: ModuleSpec, pose: ClawPose, knuckled: boolean): void {
     armShapes.length = 0;
-    armFills(spec, pose.plus, 1, armShapes);
-    armFills(spec, pose.minus, -1, armShapes);
+    armFills(spec, pose.plus, 1, armShapes, knuckled);
+    armFills(spec, pose.minus, -1, armShapes, knuckled);
     for (const fill of armShapes) {
         const points = fill.points;
         ctx.fillStyle = fill.colour;
@@ -2437,7 +2437,7 @@ function shadeClaw(
             rounded?.tube(ctx.getTransform(), 0, 0, long, thick0, thick1 / thick0, CLAW_ARM_RGB, 1, level);
             ctx.restore();
         });
-        // Its knuckles again, over the links' shading.
+        // Its knuckles, over the links' shading.
         armKnuckles(spec, arm, (x, r, radius) => {
             const image = sphereShade(light.from - angle, across, up, -1, 1);
             ctx.fillStyle = CLAW_KNUCKLE;

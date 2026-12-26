@@ -440,8 +440,8 @@ export function moduleFills(
     for (const points of mounts) out.push({ colour, points: points as number[] });
 }
 
-/** Add to `out` a claw's arm posed as `arm` on the `side` of it at +y or -y, 1 or -1, as convex polygons: its links, then its knuckles over them. */
-export function armFills(spec: ModuleSpec, arm: ArrayLike<number>, side: number, out: Fill[]): void {
+/** Add to `out` a claw's arm posed as `arm` on the `side` of it at +y or -y, 1 or -1, as convex polygons: its links, then its knuckles over them unless not `knuckled`. */
+export function armFills(spec: ModuleSpec, arm: ArrayLike<number>, side: number, out: Fill[], knuckled = true): void {
     const front = clawFront(spec);
     armLinks(spec, arm, (x0, r0, x1, r1, thick0, thick1) => {
         const dx = x1 - x0;
@@ -455,6 +455,7 @@ export function armFills(spec: ModuleSpec, arm: ArrayLike<number>, side: number,
         points.push(ax + nx * thick0, ay + ny * thick0);
         out.push({ colour: CLAW_ARM, points });
     });
+    if (!knuckled) return;
     armKnuckles(spec, arm, (x, r, radius) => {
         const points: number[] = [];
         for (let k = 0; k < KNUCKLE_CORNERS; k++) {
