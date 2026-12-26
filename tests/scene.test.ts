@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { playScene, shipIn, type Scene, type ScenePlay, type Script } from "../campaign/scene.js";
+import { BEATEN_AFTER, playScene, shipIn, type Scene, type ScenePlay, type Script } from "../campaign/scene.js";
 import { turnsOnTheSpot } from "../campaign/ship.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { CORVETTE } from "../scenarios/blueprints.js";
 import { cloneBattle } from "../scenarios/clone.js";
 import { give, parseLog } from "../scenarios/commands.js";
 import { capture, checksumWorld, compileBlueprint, Snapshot, type ModuleSpec, type ShipView } from "../sim/index.js";
+import { PROLOGUE } from "../scenarios/prologue.js";
+import { DAMAGE_ENERGY_PER_KG } from "../sim/damage.js";
 import { OrderCancelCondition } from "../sim/ships.js";
 
 const away = (player: ShipView, seen: Snapshot): number => {
@@ -123,6 +125,44 @@ describe("a scene", () => {
             give(play, { kind: "readOn" });
             expect(run(play, 12).playing).toBe(0);
         }
+    });
+});
+
+describe("a ship out of control", () => {
+    /** The prologue's bare core, with a corvette far enough off never to reach it, or none. */
+    const alone = (enemy: boolean): ScenePlay => {
+        const arrives = enemy ? [{ blueprint: CORVETTE, team: 1, x: 200_000, y: 0, angle: 0 }] : [];
+        return playScene({ player: 0, start: PROLOGUE.start, steps: [{ name: "only", arrives, goal: () => false }] }, 1);
+    };
+    /** Run for `seconds` with its core held at about a quarter of its strength, too little to fly on. */
+    const down = (play: ScenePlay, seconds: number): ScenePlay => {
+        const { damage } = play.ships;
+        const b = play.world.bodies.indexOf(play.ships.body(0));
+        const { hitPoints } = play.ships.currentStructure(0).modules[0]!.stats;
+        for (let i = 0; i < seconds * 60; i++) {
+            const over = damage.integrity(b, 0) - 0.25;
+            if (over > 0) damage.absorb(b, 0, over * hitPoints * DAMAGE_ENERGY_PER_KG);
+            play.step();
+        }
+        return play;
+    };
+
+    it("is beaten after a minute with an enemy about, and not before", () => {
+        const play = down(alone(true), BEATEN_AFTER - 1);
+        expect(play.lost).toBeNull();
+        expect(down(play, 2).lost).toBe("ship");
+    });
+
+    it("is given its minute again once the companion has it flying", () => {
+        const play = down(alone(true), 10);
+        for (let i = 0; i < 60 * (BEATEN_AFTER - 11) && !play.ships.hasControl(0); i++) play.step();
+        expect(play.ships.hasControl(0)).toBe(true);
+        run(play, 6);
+        expect(down(play, BEATEN_AFTER - 5).lost).toBeNull();
+    });
+
+    it("is not beaten with nobody there to beat it", () => {
+        expect(down(alone(false), BEATEN_AFTER + 30).lost).toBeNull();
     });
 });
 

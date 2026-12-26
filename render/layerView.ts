@@ -3,7 +3,7 @@ import type { Camera } from "./camera.js";
 import type { Light } from "./light.js";
 import { pixiView } from "./pixiView.js";
 import { threeView } from "./three/threeView.js";
-import { EDITOR_ANGLE, setViewAngle, Swing, viewAngle, type ViewAngle } from "./three/viewAngle.js";
+import { EDITOR_ANGLE, leaning, setViewAngle, Swing, viewAngle, type ViewAngle } from "./three/viewAngle.js";
 
 /**
  * What draws a battle on a canvas of its own: Pixi (render/pixiView.ts) in 2D,
@@ -129,9 +129,14 @@ export function setRendererChoice(choice: RendererChoice): void {
  * A view drawn with `choice`, on `canvas`: an editor's, in 3D, from a fixed
  * angle rather than the one the menu sets; either swung by `swing`, if given.
  */
-export function viewOf(canvas: HTMLCanvasElement, choice: RendererChoice = rendererChoice(), editor = false, swing?: Swing): LayerView {
+export function viewOf(
+    canvas: HTMLCanvasElement,
+    choice: RendererChoice = rendererChoice(),
+    editor = false,
+    swing?: Swing,
+    set = (): ViewAngle => (editor ? EDITOR_ANGLE : viewAngle()),
+): LayerView {
     if (choice === "pixi") return pixiView(canvas) as unknown as LayerView;
-    const set = (): ViewAngle => (editor ? EDITOR_ANGLE : viewAngle());
     return threeView(canvas, swing === undefined ? set : () => swing.shown(set()));
 }
 
@@ -148,8 +153,11 @@ export function layerUnder(
     readonly view: LayerView;
     readonly canvas: HTMLCanvasElement;
     onChange(redraw: () => void): void;
+    /** In 3D, see it from `share` of the way from its own angle to an editor's, 0 to 1. */
+    lean(share: number): void;
     remove(): void;
 } {
+    let leant = editor ? 1 : 0;
     const redraws: (() => void)[] = [];
     // An editor draws only when asked, so is asked each time its swing moves.
     const swing = new Swing(editor ? () => redraws.forEach((redraw) => redraw()) : undefined);
@@ -161,7 +169,7 @@ export function layerUnder(
         canvas.height = over.height;
         over.style.position = "relative";
         over.before(canvas);
-        return { view: viewOf(canvas, choice, editor, swing), canvas };
+        return { view: viewOf(canvas, choice, editor, swing, () => leaning(viewAngle(), EDITOR_ANGLE, leant)), canvas };
     };
     let made = make(rendererChoice());
     under.set(over, () => made.view);
@@ -254,6 +262,9 @@ export function layerUnder(
         },
         onChange(redraw) {
             redraws.push(redraw);
+        },
+        lean(share) {
+            leant = share;
         },
         remove() {
             window.removeEventListener(EVENT, swap);

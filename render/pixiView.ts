@@ -12,7 +12,7 @@ import {
     type WebGLRenderer,
 } from "pixi.js";
 import type { Snapshot } from "../sim/index.js";
-import { BACKGROUND, GRID, gridSegments, Segments, WELL, wellSegments } from "./backdrop.js";
+import { BACKGROUND, gridColour, gridSegments, Segments, WELL, wellSegments } from "./backdrop.js";
 import type { Camera } from "./camera.js";
 import { HullLayer } from "./hullLayer.js";
 import type { Light } from "./light.js";
@@ -224,7 +224,7 @@ export function pixiView(canvas: HTMLCanvasElement, clear = false): PixiView {
             // Markers for the player, not the battle: left out of a picture of it alone.
             if (!cleanPicture.on && markers.grid) {
                 gridSegments(segments, camera, widthPx, heightPx);
-                stroke(GRID);
+                stroke(gridColour(camera));
                 segments.clear();
                 wellSegments(segments, snapshot, camera);
                 stroke(WELL);

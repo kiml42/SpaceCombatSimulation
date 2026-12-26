@@ -23,6 +23,7 @@ import { broadside } from "./broadside.js";
 import { hooked } from "./hooked.js";
 import { prologue } from "./prologue.js";
 import { salvageRun } from "./salvage.js";
+import { leap } from "./leap.js";
 import { catamaranRefits, mending, refitting } from "./mending.js";
 import { scavenge } from "./scavenge.js";
 import { factory, padRebuild } from "./carrier.js";
@@ -137,6 +138,7 @@ export const SCENES: readonly Scene[] = [
     { name: "Mending", create: () => lit(mending(SCENE_SEED), LIGHTS.noon) },
     { name: "Refitting", create: () => lit(refitting(SCENE_SEED), LIGHTS.daylight) },
     { name: "Campaign 1 - Prologue", create: () => lit(prologue(SCENE_SEED), LIGHTS.nebula) },
+    { name: "Companion's Leap", create: () => lit(leap(SCENE_SEED), LIGHTS.nebula) },
     { name: "Catamaran Refits", create: () => lit(catamaranRefits(SCENE_SEED), LIGHTS.ice) },
     { name: "Scavenge", create: () => lit(scavenge(SCENE_SEED), LIGHTS.dusk) },
     { name: "Pad Rebuild", create: () => lit(padRebuild(SCENE_SEED), LIGHTS.noon) },

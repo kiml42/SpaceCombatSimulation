@@ -123,8 +123,20 @@ import {
 } from "./fleetStrip.js";
 import { fighterColours, markerOf, NEUTRAL, shipColours, teamLivery, teamName } from "./teams.js";
 import { RESOURCE_COLOURS } from "./resources.js";
-import { patternColour, patternTile, patternTransform, tileKey } from "./livery.js";
-import { SOOT, SOOT_ALPHA, turretWearLie, turretWearTransform, wearLevel, wearSeed, wearShows, wearTile, wearTransform } from "./wear.js";
+import { tilePattern } from "./tilePattern.js";
+import { forgetPatternTile, patternColour, patternTile, patternTransform, tileKey } from "./livery.js";
+import {
+    forgetWearTile,
+    SOOT,
+    SOOT_ALPHA,
+    turretWearLie,
+    turretWearTransform,
+    wearLevel,
+    wearSeed,
+    wearShows,
+    wearTile,
+    wearTransform,
+} from "./wear.js";
 
 export { teamColour } from "./teams.js";
 import { beamAlpha, BEAM_GLOW_ALPHA, flooredFade, legibleWidth, plumeAlpha, tracerAlpha } from "./strokes.js";
@@ -2362,8 +2374,11 @@ function patternOf(
     if (livery === undefined || livery.pattern === "none") return null;
     const t = patternTransform(livery, design, i);
     return (colour) => {
-        const tile = patternTile(livery, colour);
-        const pattern = tile === null ? null : ctx.createPattern(tile as HTMLCanvasElement, "repeat");
+        const pattern = tilePattern(
+            ctx,
+            () => patternTile(livery, colour),
+            () => forgetPatternTile(livery, colour),
+        );
         pattern?.setTransform({ a: t.a, b: t.b, c: t.c, d: t.d, e: t.e, f: t.f });
         return pattern ?? null;
     };
@@ -2465,8 +2480,7 @@ function wearDome(ctx: CanvasRenderingContext2D, ship: ShipView, module: number,
     const integrity = ship.integrity?.[module] ?? 1;
     const level = wearLevel(integrity);
     if (level === 0) return;
-    const tile = wearTile(level);
-    if (tile === null) return;
+    if (wearTile(level) === null) return;
     const burnt = integrity <= 0;
     const built = originOf(design, module).design.radius;
     const lie = turretWearLie(design, module, wearSeed(ship));
@@ -2478,7 +2492,7 @@ function wearDome(ctx: CanvasRenderingContext2D, ship: ShipView, module: number,
             ctx.fillStyle = SOOT_FILL;
             ctx.fill();
         }
-        const pattern = ctx.createPattern(tile as HTMLCanvasElement, "repeat");
+        const pattern = wearFill(ctx, level);
         if (pattern === null) return;
         pattern.setTransform(turretWearTransform(built, lie));
         ctx.fillStyle = pattern;
@@ -2486,10 +2500,18 @@ function wearDome(ctx: CanvasRenderingContext2D, ship: ShipView, module: number,
     });
 }
 
+/** Wear `level`'s tile repeated, in its own pixels, or null with nothing to draw one on. */
+function wearFill(ctx: CanvasRenderingContext2D, level: number): CanvasPattern | null {
+    return tilePattern(
+        ctx,
+        () => wearTile(level),
+        () => forgetWearTile(level),
+    );
+}
+
 /** Wear `level` laid on module `i` (`render/wear.ts`), or null for none. */
 function wearPattern(ctx: CanvasRenderingContext2D, design: ShipDesign, i: number, level: number, seed: number): CanvasPattern | null {
-    const tile = level > 0 ? wearTile(level) : null;
-    const pattern = tile === null ? null : ctx.createPattern(tile as HTMLCanvasElement, "repeat");
+    const pattern = level > 0 ? wearFill(ctx, level) : null;
     if (pattern === null) return null;
     const t = wearTransform(design, i, seed);
     pattern.setTransform({ a: t.a, b: t.b, c: t.c, d: t.d, e: t.e, f: t.f });
@@ -3788,7 +3810,7 @@ function drawScene(
 ): void {
     inScene = true;
     lights.clear();
-    poses.record(snapshot);
+    poses.record(snapshot, camera.frame);
     ctx.setTransform(1, 0, 0, 1, left, top);
     if (!underneath) {
         ctx.fillStyle = BACKGROUND;
@@ -5129,6 +5151,7 @@ const ORDER_COLOURS = {
     deliver: "#5fd6c8",
     flee: "#f2e35b",
     hide: "#b8c4cf",
+    recover: "#7ee07a",
 } as const;
 
 /**
@@ -5525,7 +5548,7 @@ function drawThrown(ctx: CanvasRenderingContext2D, snapshot: Snapshot, flashes: 
     let batch: ReturnType<PixiCanvas["particles"]> | null = null;
     for (let i = 0; i < flashes.count; i++) {
         const kind = flashes.kind[i]!;
-        const seed = seedOf(flashes.x[i]!, flashes.y[i]!, flashes.energy[i]!, kind, flashes.born[i]!);
+        const seed = seedOf(flashes.seedX[i]!, flashes.seedY[i]!, flashes.energy[i]!, kind, flashes.born[i]!);
         const n = sparkCount(kind, flashes.energy[i]!, seed);
         if (n === 0) continue;
         const lift = flashLift(snapshot, flashes, i);
@@ -5557,7 +5580,7 @@ function drawThrown(ctx: CanvasRenderingContext2D, snapshot: Snapshot, flashes: 
         const n = bitCount(flashes.kind[i]!, flashes.energy[i]!);
         if (n === 0) continue;
         const lift = flashLift(snapshot, flashes, i);
-        const seed = seedOf(flashes.x[i]!, flashes.y[i]!, flashes.energy[i]!, flashes.kind[i]!, flashes.born[i]!);
+        const seed = seedOf(flashes.seedX[i]!, flashes.seedY[i]!, flashes.energy[i]!, flashes.kind[i]!, flashes.born[i]!);
         for (let j = 0; j < n; j++) {
             if (!bit(flashes, i, j, seed, flashes.age[i]!, broken)) continue;
             if (broken.length < pixel) continue;

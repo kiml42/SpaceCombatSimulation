@@ -884,6 +884,15 @@ describe("the viewer in a browser", () => {
         await page.waitForSelector("#refitView");
         await painted(page);
         const held = await step(page);
+        await page.waitForSelector('#refitEditor[data-away="false"]');
+        // The battle's view swung to have the ship where the editor does.
+        const at = await page.evaluate(() => {
+            const { viewer } = window as unknown as {
+                viewer: { placeOf(x: number, y: number): { scale: number }; camera: { scale: number } };
+            };
+            return { swung: viewer.placeOf(0, 0).scale, own: viewer.camera.scale / window.devicePixelRatio };
+        });
+        expect(at.swung).not.toBeCloseTo(at.own, 3);
         // The battle's keys do nothing under it.
         await page.keyboard.press(" ");
         await page.keyboard.press("Escape");

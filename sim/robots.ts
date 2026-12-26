@@ -106,6 +106,9 @@ export interface Robot {
      */
     shelterX: number;
     shelterY: number;
+    /** Where the companion came down from a leap, from its spot on the module it landed on, until it has stepped over there, m, body frame. */
+    offX: number;
+    offY: number;
     /** What it last brought home, as a share of a full load: drawn emptying out of it while it is refilled, nought once it is. */
     brought: number;
 }
@@ -724,6 +727,8 @@ function stocked(bay: number, tag: number, companion = false): Robot {
         wary: 0,
         shelterX: 0,
         shelterY: 0,
+        offX: 0,
+        offY: 0,
         bay,
         at: bay,
         mode: RobotMode.Berthed,

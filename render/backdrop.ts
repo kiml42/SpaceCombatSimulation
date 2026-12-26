@@ -1,5 +1,6 @@
 import type { Snapshot } from "../sim/index.js";
 import { gridStep, type Camera } from "./camera.js";
+import { fromFrame, turned, type Frame } from "./frame.js";
 
 /**
  * What a battle is drawn over — the field, the grid and the wells — as line
@@ -51,6 +52,10 @@ export class Segments {
 
 /** The grid lines over a `widthPx` by `heightPx` view, as `drawGrid` in canvas2d.ts lays them. */
 export function gridSegments(out: Segments, camera: Camera, widthPx: number, heightPx: number): void {
+    if (camera.frame !== undefined && camera.worldGrid !== undefined) {
+        worldGridSegments(out, camera, camera.frame, Math.hypot(widthPx, heightPx));
+        return;
+    }
     const step = gridStep(camera.scale);
     const halfW = widthPx / 2 / camera.scale;
     const halfH = heightPx / 2 / camera.scale;
@@ -60,6 +65,30 @@ export function gridSegments(out: Segments, camera: Camera, widthPx: number, hei
     const y1 = camera.y + halfH;
     for (let x = x0; x <= x1; x += step) out.add(x - camera.x, y0 - camera.y, x - camera.x, y1 - camera.y);
     for (let y = y0; y <= y1; y += step) out.add(x0 - camera.x, y - camera.y, x1 - camera.x, y - camera.y);
+}
+
+/** The world's own grid, over a picture in `frame`: the square of it that takes in a view `acrossPx` corner to corner. */
+function worldGridSegments(out: Segments, camera: Camera, frame: Frame, acrossPx: number): void {
+    const { x, y } = fromFrame(frame, camera.x, camera.y);
+    const from = out.count;
+    gridSegments(out, { x, y, scale: camera.scale }, acrossPx, acrossPx);
+    for (let k = from * 4; k < out.count * 4; k += 2) {
+        const at = turned(frame, out.data[k]!, out.data[k + 1]!);
+        out.data[k] = at.x;
+        out.data[k + 1] = at.y;
+    }
+}
+
+/** The grid's colour through `camera`, faded into the background as the world's gives way to a frame's own. */
+export function gridColour(camera: Camera): string {
+    const share = camera.worldGrid ?? 1;
+    const channel = (k: number): string => {
+        const [from, to] = [BACKGROUND, GRID].map((hex) => Number.parseInt(hex.slice(k, k + 2), 16)) as [number, number];
+        return Math.round(from + (to - from) * share)
+            .toString(16)
+            .padStart(2, "0");
+    };
+    return `#${channel(1)}${channel(3)}${channel(5)}`;
 }
 
 /** Each well's rings and centre cross, as `drawWells` in canvas2d.ts draws them. */

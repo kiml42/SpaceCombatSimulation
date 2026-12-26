@@ -18,7 +18,7 @@ import {
     type Placement,
     type ShipDesign,
 } from "../sim/index.js";
-import { cloneBlueprint, instanceChain, keepsCompanionCore } from "./edit.js";
+import { cloneBlueprint, instanceChain, keepsCompanionCore, moduleAt } from "./edit.js";
 import { History } from "./history.js";
 import { isMirrorGroupInstance } from "./mirrorMode.js";
 
@@ -190,16 +190,39 @@ export class EditorDocument {
     // saved can be matched module by module to what it was edited from.
     /**
      * The design as it was opened: what a ship already built to it would be
-     * refitted from (`refitPlan`), if the design were saved as it now stands.
+     * refitted from (`refitPlan`), if the design were saved as it now stands,
+     * and what an earlier refit has left on it.
      */
     private refitFrom: Blueprint;
+    /** The keys (`moduleKeys`) of the parts it was opened with left on, in that order. */
+    readonly leftOnKeys: readonly string[];
     private refitFor: Blueprint | null = null;
     private refitShown: RefitPlan | null = null;
 
-    constructor(blueprint: Blueprint) {
+    /** `leftOn` is what a ship part way through a refit to `blueprint` has yet to take down. */
+    constructor(blueprint: Blueprint, leftOn: readonly ModuleSpec[] = []) {
         this.history = new History(settleIds(cloneBlueprint(blueprint)));
         this.derived = derive(this.history.current);
-        this.refitFrom = this.history.current;
+        const opened = this.history.current;
+        this.refitFrom = settleIds({ ...opened, modules: [...opened.modules, ...leftOn] }, topId(opened));
+        this.leftOnKeys = this.refitFrom.modules.slice(opened.modules.length).map((part) => String(part.id));
+    }
+
+    /** The part a refit would take down at a point, as an index into `refit.takenDown`; -1 for none. */
+    takenDownAt(x: number, y: number): number {
+        return moduleAt(this.refit?.takenDown ?? [], x, y);
+    }
+
+    /** Keep a part a refit would take down after all, and select it. */
+    keep(index: number): void {
+        const m = this.refit?.takenDownFrom[index];
+        if (m === undefined) return;
+        const { modules, origins } = expandWithOrigins(this.refitFrom);
+        const [step, ...inside] = origins[m]!.path;
+        // One written in the layout itself goes back as written, under the id it had; one out of an assembly on its own.
+        const part = inside.length === 0 ? this.refitFrom.modules[step!.index]! : modules[m]!;
+        this.apply({ ...this.current, modules: [...this.current.modules, part] });
+        this.select([{ index: this.current.modules.length - 1, copy: 0 }]);
     }
 
     /**
@@ -251,7 +274,7 @@ export class EditorDocument {
     /** Make a change, keeping the layout as it was on the undo stack. */
     apply(edited: Blueprint): void {
         if (this.refuses(edited)) return;
-        const next = settleIds(edited, topId(this.current));
+        const next = settleIds(edited, Math.max(topId(this.current), topId(this.refitFrom)));
         this.history.apply(next);
         this.set(next);
     }
@@ -265,7 +288,7 @@ export class EditorDocument {
      */
     amend(edited: Blueprint): void {
         if (this.refuses(edited)) return;
-        const next = settleIds(edited, topId(this.current));
+        const next = settleIds(edited, Math.max(topId(this.current), topId(this.refitFrom)));
         this.history.amend(next);
         this.set(next);
     }

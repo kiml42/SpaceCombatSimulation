@@ -7,6 +7,7 @@ import {
     easeScale,
     fitScale,
     frame,
+    frameClear,
     gridStep,
     jumpAnchors,
     moveAcrossJump,
@@ -535,5 +536,23 @@ describe("fitting the ship editor's view", () => {
     it("keeps to some of the view however much is laid over it", () => {
         expect(editorOpenWidth(1000, 100, 16)).toBe(400);
         expect(editorOpenWidth(1000, 2000, 16)).toBe(1000);
+    });
+});
+
+describe("framing clear of what is laid over the view", () => {
+    it("keeps the whole of what is framed in the part left clear", () => {
+        const camera = { x: 0, y: 0, scale: 1, vx: 0, vy: 0 };
+        const bounds = { minX: 300, maxX: 500, minY: -60, maxY: 40 };
+        const covered = { left: 400, top: 30, right: 50, bottom: 90 };
+        for (let i = 0; i < 400; i++) frameClear(camera, bounds, 1000, 640, covered);
+        const x = (at: number): number => 500 + (at - camera.x) * camera.scale;
+        const y = (at: number): number => 320 - (at - camera.y) * camera.scale;
+        expect(x(bounds.minX)).toBeGreaterThan(400);
+        expect(x(bounds.maxX)).toBeLessThan(950);
+        expect(y(bounds.maxY)).toBeGreaterThan(30);
+        expect(y(bounds.minY)).toBeLessThan(550);
+        // In the middle of it.
+        expect((x(bounds.minX) + x(bounds.maxX)) / 2).toBeCloseTo(675, 0);
+        expect((y(bounds.minY) + y(bounds.maxY)) / 2).toBeCloseTo(290, 0);
     });
 });

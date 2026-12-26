@@ -8,6 +8,7 @@ import {
     type Blueprint,
     type Doctrine,
     type ModuleSpec,
+    type ShipModuleKind,
     type ShipView,
     type Snapshot,
 } from "../sim/index.js";
@@ -36,8 +37,7 @@ import { turnsOnTheSpot, working } from "../campaign/ship.js";
  * until there is an FTL probe to leave by (SCS-426).
  *
  * Stand-ins, each until the issue named builds the real thing:
- * - a claw built from the core's own metal, for one robots cross to a derelict to take (SCS-423);
- * - nothing locked, the script building in the story's order (SCS-420);
+ * - kinds unlocked by the step, for ones unlocked by stripping parts of them (SCS-420);
  * - derelicts and a raider made for this scene (SCS-421, SCS-425).
  */
 
@@ -46,6 +46,9 @@ export const CLAW_DERELICT = 1;
 export const GUN_DERELICT = 2;
 /** The derelicts are on their side too, since a claw takes nothing from a neutral but rock. */
 const RAIDERS = 1;
+
+/** Stops the spin that taking hold of a wreck starts, and strips the gun off one before the rest. */
+const STEADY: Doctrine = { ...DEFAULT_DOCTRINE, approach: { ...DEFAULT_DOCTRINE.approach, spinResist: 1, stripPriority: 2 } };
 
 /** The player's core. Half full, for room to take in what is stripped. */
 const BARE = settleIds({
@@ -87,15 +90,22 @@ const GUN: ModuleSpec = { kind: "hullGun", x: 1.25, y: -2.25, angle: 0, length: 
 /** On the other side, and as big as leaves metal enough for its rounds. */
 const BIG_GUN: ModuleSpec = { kind: "hullGun", x: 1.15, y: 2.4, angle: 0, length: 1.7, width: 0.8 };
 
-const FIRST_ENGINE = on("First Engine", [LOPSIDED]);
-/** Stops the spin that taking hold of a wreck starts, and strips the gun off one before the rest. */
-const STEADY: Doctrine = { ...DEFAULT_DOCTRINE, approach: { ...DEFAULT_DOCTRINE.approach, spinResist: 1, stripPriority: 2 } };
-const REDESIGN = { ...on("Two Pairs", PAIRS), doctrine: STEADY };
-const CLAWED = { ...on("Clawed", [...PAIRS, ...SIDES, CLAW]), doctrine: STEADY };
-const ARMED = { ...on("Armed", [...PAIRS, ...SIDES, CLAW, GUN]), doctrine: STEADY };
-const TWO_GUNS = { ...on("Two Guns", [...PAIRS, ...SIDES, CLAW, GUN, BIG_GUN]), doctrine: STEADY };
+const steady = (name: string, modules: readonly ModuleSpec[]): Blueprint => ({ ...on(name, modules), doctrine: STEADY });
+/** Counting its one engine as no use to turn with, so that it stays put: a ship that turns only one way spins even with nowhere to go. */
+const FIRST_ENGINE = {
+    ...on("First Engine", [LOPSIDED]),
+    doctrine: { ...DEFAULT_DOCTRINE, approach: { ...DEFAULT_DOCTRINE.approach, usefulArm: 1 } },
+};
+/** The same, left to spin. */
+const LET_SPIN = on("First Engine", [LOPSIDED]);
+/** The same, once spinning has been met: what every design the player makes of it starts with. */
+const LESSON_LEARNT = steady("First Engine", [LOPSIDED]);
+export const REDESIGN = steady("Two Pairs", PAIRS);
+const CLAWED = steady("Clawed", [...PAIRS, ...SIDES, CLAW]);
+const ARMED = steady("Armed", [...PAIRS, ...SIDES, CLAW, GUN]);
+const TWO_GUNS = steady("Two Guns", [...PAIRS, ...SIDES, CLAW, GUN, BIG_GUN]);
 
-const CLAW_WRECK: Blueprint = {
+export const CLAW_WRECK: Blueprint = {
     name: "Claw Derelict",
     modules: [
         { kind: "core", x: 0, y: 0, length: 1.5, width: 1.5 },
@@ -175,6 +185,7 @@ const raider = (blueprint: Blueprint, x: number, y: number): Arrival => ({ bluep
 /** The raiders that can still fight: the derelicts on their side have no working core. */
 const raiders = (seen: Snapshot): ShipView[] =>
     seen.ships.slice(0, seen.shipCount).filter((ship) => ship.team === RAIDERS && ship.hasControl && ship.disarmed !== true);
+const hostile = (seen: Snapshot): readonly number[] => raiders(seen).map((ship) => ship.ship!);
 const fight: Orders = (_, seen) =>
     raiders(seen).map((ship, k) => ({
         kind: "order",
@@ -192,6 +203,12 @@ const metal = ({ currentStructure, metal }: ShipView): number =>
 const gunTaken: Goal = (player, seen) =>
     player.body === shipIn(seen, GUN_DERELICT)?.body && !player.currentStructure.modules.some((m) => m.spec.kind === "hullGun");
 
+/** Whether the companion has the claw derelict's claw, and is home with it. */
+const clawTaken: Goal = (player, seen) =>
+    player.leap === undefined &&
+    player.aboard?.some((n) => n > 0) === true &&
+    shipIn(seen, CLAW_DERELICT)?.currentStructure.modules.some((m) => m.spec.kind === "claw") !== true;
+
 /** Whether the player's ship has every module of its design, and none needs mending. */
 const whole = ({ refitting, integrity }: ShipView): boolean => refitting !== true && integrity.every((left) => left > 0.95);
 /** How far off the nearest raider is, m. */
@@ -200,35 +217,191 @@ const closest = (player: ShipView, seen: Snapshot): number =>
 
 /** Faster than a ship that can steer ever turns itself, rad/s. */
 const SPINNING = 1;
+/** Slower than anyone would call spinning, rad/s. */
+const STILL = 0.1;
 const spin = (player: ShipView): number => math.abs(player.angularVel!);
 
-/** The spec's steps, from the first engine to the gunship. Some are parts of its `claiming_gun_derelict`, `attacked` and `leaving`. */
+/** What the player may build with, growing as the story reaches it. */
+const ENGINES: readonly ShipModuleKind[] = ["engine"];
+const CLAWS: readonly ShipModuleKind[] = [...ENGINES, "structure", "claw"];
+const GUNS: readonly ShipModuleKind[] = [...CLAWS, "hullGun", "tank", "hold"];
+
+/** What the companion makes of a redesign that is to turn on the spot. */
+const judged = (player: ShipView): string | undefined => {
+    if (player.refitting === true) return "On it. Give me a minute.";
+    if (turnsOnTheSpot(player)) return spin(player) < STILL ? undefined : "That'll do it. Just let it stop the spin.";
+    if (working(player, "engine") < 2) return undefined;
+    return "Hm. That still can't turn both ways without wandering off. An engine at the front as well as the back would do it, each pushing off to one side. Want another go? Press Redesign.";
+};
+
+/** Slower than this past the wreck, a ship told to hold by it is as near still as it will get, m/s. */
+const SETTLED = 0.5;
+/** How the companion's leap is going, and what it needs of the ship; only once, while the ship is seeing to that. */
+const leaping = (player: ShipView, seen: Snapshot): string | undefined => {
+    const { leap, orders } = player;
+    if (leap === undefined) return undefined;
+    if (leap.at === "flying") return "Jumping!";
+    if (leap.at === "adrift") return "I missed. I missed! Come and get me: right-click me, and be quick about it.";
+    if (leap.asks === undefined) return undefined;
+    const back = leap.at === "across";
+    const wreck = shipIn(seen, CLAW_DERELICT);
+    const drift = wreck === undefined ? 0 : math.distance(player.vx, player.vy, wreck.vx, wreck.vy);
+    if (orders?.[0]?.kind === "waypoint" && orders[0].target === wreck?.body && drift > SETTLED)
+        return back ? "Got it. I'll jump back as soon as we're still." : "Steady. I'll jump as soon as we're close and still.";
+    if (leap.asks === "closer") return back ? "Got it. Come a bit closer, and I'll jump back." : "Too far for me. Closer, please.";
+    return back ? "Got it. Hold still by the wreck, and I'll jump back." : "Close enough, but we're moving too much. Hold still by it.";
+};
+
+/** The spec's steps, as far as the gunship. Some are parts of its `first_move`, `claiming_gun_derelict`, `attacked` and `leaving`. */
 export const PROLOGUE_STEPS: readonly SceneStep[] = [
-    { name: "first_engine", job: true, begins: () => [build(FIRST_ENGINE)], goal: has("engine") },
-    { name: "first_move", goal: (player) => spin(player) > SPINNING },
-    { name: "redesigning", goal: (player) => player.refitting !== true && spin(player) < 0.1 && turnsOnTheSpot(player) },
-    { name: "fitting_claw", goal: has("claw") },
-    { name: "claiming_gun_derelict", job: true, goal: gunTaken },
+    {
+        name: "waking",
+        sight: 0,
+        says: [
+            "core restart: attempt 41",
+            "core restart: attempt 42",
+            "Oh. Hello. I'd nearly stopped counting.",
+            "The sensors are out, so this prompt is all either of us gets for now.",
+            "It's you, a core, and me, a robot. There used to be a lot more ship.",
+            "I can get the short-range sensors going, if you're ready.",
+        ],
+        answer: "I'm ready",
+        goal: "readOn",
+    },
+    {
+        name: "first_engine",
+        sight: 3.6,
+        says: ["There. A few metres of nothing, but it's our nothing.", "I'll build us an engine out of the metal you have left."],
+        asks: "Wait while the companion builds an engine",
+        job: true,
+        begins: () => [build(FIRST_ENGINE)],
+        goal: has("engine"),
+    },
+    {
+        name: "first_move",
+        shows: () => [CLAW_DERELICT],
+        says: [
+            "One engine! And I found the long-range sensors.",
+            "There are two wrecks out there. I've ringed the nearer one. It might have something we can use.",
+            "Take us over: right-click it, or hold a finger on it.",
+        ],
+        asks: "Right-click the ringed wreck to go to it",
+        goal: (player) => (player.orders?.length ?? 0) > 0,
+    },
+    {
+        name: "setting_off",
+        shows: () => [CLAW_DERELICT],
+        says: ["Here we go."],
+        begins: () => [build(LET_SPIN)],
+        goal: (player) => spin(player) > SPINNING,
+    },
+    {
+        name: "redesigning",
+        unlocked: ENGINES,
+        says: [
+            "Ah. We're spinning.",
+            "I put the engine off to one side, didn't I. I'm good at building. Designing, it turns out, less so.",
+            "You design it and I'll build it. Press Redesign, down at the bottom.",
+            "It needs to turn both ways without drifting off, so engines that push opposite ways, front and back.",
+        ],
+        begins: () => [build(LESSON_LEARNT)],
+        remarks: judged,
+        asks: "Redesign your ship so that it can turn both ways on the spot",
+        goal: (player) => player.refitting !== true && spin(player) < STILL && turnsOnTheSpot(player),
+    },
+    {
+        name: "taking_claw",
+        unlocked: ENGINES,
+        shows: () => [CLAW_DERELICT],
+        says: [
+            "Look at that. Straight as you like.",
+            "Now, that wreck has a claw on it, and I'd like it to be ours.",
+            "It's a jump, with nothing to hold on to on the way. Bring us in close and hold still, and I'll go.",
+        ],
+        remarks: leaping,
+        asks: "Right-click the ringed wreck to hold close to it, so the companion can jump across and take its claw",
+        fetch: { from: CLAW_DERELICT, kind: "claw" },
+        goal: clawTaken,
+    },
+    {
+        name: "fitting_claw",
+        unlocked: CLAWS,
+        says: [
+            "One claw, slightly used. Design a claw onto the front and I'll make one.",
+            "Put an engine on each side too, pushing sideways, or it'll never line up.",
+        ],
+        asks: "Redesign your ship with a claw at the front, and an engine on each side pushing sideways",
+        goal: has("claw"),
+    },
+    {
+        name: "claiming_gun_derelict",
+        shows: () => [GUN_DERELICT],
+        unlocked: CLAWS,
+        says: ["The further wreck has a gun on it.", "Right-click it. Once the claw has hold, I'll go across and take it apart."],
+        asks: "Right-click the ringed wreck to scavenge it",
+        job: true,
+        goal: gunTaken,
+    },
     {
         // The gun alone would leave it without the metal to build one.
         name: "stripping_on",
+        unlocked: CLAWS,
+        says: [
+            "That's the gun off, and I think I see how it works.",
+            "Company, 3 km out, and not the friendly sort. Hold on here while I get the metal for a gun of our own.",
+        ],
+        asks: "Stay on the wreck until there is metal enough for a gun",
         job: true,
         arrives: [raider(RAIDER_SHIP, 3000, 660)],
         goal: (player) => metal(player) >= ENOUGH_METAL || player.orders === undefined,
     },
-    { name: "building_gun", job: true, goal: has("hullGun") },
-    { name: "fighting_back", goal: beaten },
+    {
+        name: "building_gun",
+        unlocked: GUNS,
+        says: ["That's plenty. Press Stop to let go of the wreck, then design a hull gun on. Quickly, please."],
+        asks: "Press Stop, then redesign your ship with a hull gun pointing forwards",
+        job: true,
+        goal: has("hullGun"),
+    },
+    {
+        name: "fighting_back",
+        unlocked: GUNS,
+        says: ["It's loaded. Right-click the raider, or press Attack and click it.", "I'll be inside."],
+        asks: "Attack the raider",
+        shows: hostile,
+        goal: beaten,
+    },
     {
         name: "building_big_gun",
+        unlocked: GUNS,
+        says: [
+            "We won! I didn't expect that. I didn't say so at the time.",
+            "Two more coming. One's armoured all over, and our gun won't get through that.",
+            "Design a second, bigger one on the other side.",
+        ],
+        asks: "Redesign your ship with a second hull gun, bigger than the first",
         job: true,
         arrives: [raider(HEAVY_RAIDER, 5000, -300), raider(RAIDER_SHIP, 5000, 700)],
         goal: has("hullGun", 2),
     },
-    { name: "mending", goal: (player, seen) => whole(player) || closest(player, seen) < 1200 },
-    { name: "more_raiders", goal: beaten },
+    {
+        name: "mending",
+        unlocked: GUNS,
+        says: ["Good. Let me patch us up while they're on their way."],
+        asks: "Wait while the companion mends your ship",
+        goal: (player, seen) => whole(player) || closest(player, seen) < 1200,
+    },
+    { name: "more_raiders", unlocked: GUNS, says: ["Here they come."], asks: "Beat both raiders", shows: hostile, goal: beaten },
     {
         // Too strong to fight, and the time to run for the probe, once there is one (SCS-426). Until then it ends the scene.
         name: "gunship",
+        unlocked: GUNS,
+        says: [
+            "That's not a raider. That's a gunship, and it's brought friends.",
+            "We can't beat that. I'd say run, but I don't know where to.",
+        ],
+        asks: "Last as long as you can",
+        shows: hostile,
         arrives: [...[-120, 120, 200].map((y) => raider(RAIDER_SHIP, 4940, y)), raider(SLOW_GUNSHIP, 5000, 0)],
         goal: "lost",
     },
@@ -236,8 +409,10 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
 
 /** What the scripted player does. */
 const PLAYTHROUGH: Script = {
+    waking: () => [{ kind: "readOn" }],
     first_move: () => [tell({ kind: "waypoint", target: CLAW_DERELICT })],
     redesigning: () => [build(REDESIGN)],
+    taking_claw: () => [tell({ kind: "waypoint", target: CLAW_DERELICT })],
     fitting_claw: () => [build(CLAWED)],
     claiming_gun_derelict: () => [tell({ kind: "scavenge", target: GUN_DERELICT })],
     building_gun: () => [{ kind: "stop", ships: [PLAYER] }, build(ARMED)],
@@ -267,4 +442,10 @@ function start(seed: number): Battle {
 
 export const PROLOGUE: Scene = { player: PLAYER, start, steps: PROLOGUE_STEPS };
 
-export const prologue = (seed = 20261223): ScenePlay => playScene(PROLOGUE, seed, PLAYTHROUGH);
+const SEED = 20261223;
+
+/** For a person to play. */
+export const startPrologue = (seed = SEED): ScenePlay => playScene(PROLOGUE, seed);
+
+/** Playing itself. */
+export const prologue = (seed = SEED): ScenePlay => playScene(PROLOGUE, seed, PLAYTHROUGH);
