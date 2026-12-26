@@ -1699,7 +1699,9 @@ inside any one file is not contiguous.
   speed over doctrine's if told; a waypoint, to go close to anything and stay there, or, queued one after another, a route
   passed on from goal by goal, which evolution gives every ship for the course of a race; dock, scavenge and deliver; and Flee (W, or Enter for every enemy), running
   from every armed enemy, from one, or hiding behind a friend or wreck until told otherwise. Doctrine, build
-  counts and remodelling are settings beside them, from a doctrine panel and a design picker. Under doctrine
+  counts and remodelling are settings beside them, from a doctrine panel and a design picker. _Redesign_ edits a ship
+  where it is: the battle is held, its view swings round to have the ship square on, and the ship editor comes up
+  with the battle still drawn round the design. Under doctrine
   a ship withdraws at `fleeArmed` of what it fights or works with, or with nothing to fight or work with
   while an armed enemy is about, hiding within `hideRange` or fleeing. The skirmish's rounds take orders
   too, for the player's ships, and can be wound back; its enemy still answers the fleet as doctrine flies

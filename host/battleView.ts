@@ -62,6 +62,8 @@ import { BattleEvents, type BattleEvent } from "../scenarios/battleEvents.js";
 import { modalOpen } from "./modal.js";
 import { viewGestures } from "./viewGestures.js";
 import { DEFAULT_LIGHT } from "../render/light.js";
+import { flashesIn, lightIn, snapshotIn, toFrame } from "../render/frame.js";
+import { eased, SWING_S, swungTo, type Seat, type Swung } from "../render/swing.js";
 import { sidesOf, STOCK, teamName, withSides, type Sides } from "../render/teams.js";
 import { canvasAt, fromMiddle, layerUnder, worldAt as worldUnder, type LayerView } from "../render/layerView.js";
 import { loadView, saveView, type ViewSettings } from "./viewSettings.js";
@@ -250,6 +252,19 @@ export interface BattleView {
      */
     place(placing: { blueprint: Blueprint; team: () => number; ended?: () => void } | null): void;
     readonly placing: boolean;
+    /** What is flashing in the battle as last drawn. */
+    readonly flashes: Flashes;
+    /**
+     * Swing the view round to show the battle as `seat` has it, at once if `now`, or back to its own camera with
+     * null; done once it is there. What is drawn over the battle for the player goes meanwhile. The clicks and
+     * `camera` are still the view's own, so whatever is swung to should cover it.
+     */
+    swing(seat: Seat | null, now?: boolean): Promise<void>;
+}
+
+/** Whether the viewer has asked for no needless movement. */
+function stillView(): boolean {
+    return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 /** The ring and line a ship being placed is drawn as. */
@@ -389,6 +404,30 @@ export function battleView(
     const shaken = (now: number): Camera => {
         const { x, y } = drama.offset(now);
         return x === 0 && y === 0 ? camera : { ...camera, x: camera.x + x / camera.scale, y: camera.y - y / camera.scale };
+    };
+    /** Where the view is swung to, or back from, and how far. */
+    let seat: Seat | null = null;
+    let swungShare = 0;
+    let swingingTo = 0;
+    let swungDone: (() => void) | null = null;
+    /** The view as it is swung now, or null while it is not. */
+    const swungNow = (): Swung | null => {
+        if (seat === null || swungShare === 0) return null;
+        const rect = canvas.getBoundingClientRect();
+        const middle = { left: rect.left + rect.width / 2, top: rect.top + rect.height / 2 };
+        return swungTo(camera, seat, middle, window.devicePixelRatio || 1, eased(swungShare));
+    };
+    const stepSwing = (elapsed: number): void => {
+        if (swungShare !== swingingTo) {
+            const step = elapsed / SWING_S;
+            swungShare = swingingTo > swungShare ? Math.min(1, swungShare + step) : Math.max(0, swungShare - step);
+        }
+        // Told on the frame after, so what it was swung to is on screen.
+        else if (swungDone !== null) {
+            swungDone();
+            swungDone = null;
+        }
+        stacked.lean(eased(swungShare));
     };
     let strips = true;
     let paths: Paths = "target";
@@ -772,6 +811,7 @@ export function battleView(
         if (last === 0) last = now;
         const elapsed = Math.min((now - last) / 1000, 0.25);
         last = now;
+        stepSwing(elapsed);
         if (battle === null) return;
 
         // A seek is a jump, not time passing: the camera is carried across it, not run on over it.
@@ -926,45 +966,51 @@ export function battleView(
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         // Nothing until Pixi has started.
-        const seen = shaken(now);
+        const swung = swungNow();
+        const seen = swung?.camera ?? shaken(now);
+        const scene = swung === null ? view : snapshotIn(swung.frame, view);
+        const flashing = swung === null ? flashes : flashesIn(swung.frame, flashes);
+        const light = swung === null ? battle.light : lightIn(swung.frame, battle.light ?? DEFAULT_LIGHT);
         // A clip is of the battle alone: none of what is drawn over it for the player.
         const clean = clip !== null;
         cleanPicture.on = clean;
-        const pixi = layer.ready ? layer.begin(view, seen, canvas.width, canvas.height, battle.light) : null;
+        const pixi = layer.ready ? layer.begin(scene, seen, canvas.width, canvas.height, light) : null;
         // Pixi's context draws as a canvas does (render/pixiCanvas.ts).
         const into = pixi as unknown as CanvasRenderingContext2D;
         if (pixi !== null)
             draw(
                 into,
-                view,
+                scene,
                 seen,
                 canvas.width,
                 canvas.height,
-                flashes,
+                flashing,
                 clean ? "none" : shipArcs(arcs),
                 teamShots,
                 clean ? -1 : selected,
                 clean ? [] : also,
                 clean ? null : marked,
                 true,
-                battle.light ?? DEFAULT_LIGHT,
+                light ?? DEFAULT_LIGHT,
                 clean ? NO_PARTS : parts,
                 clean ? "off" : paths,
             );
         if (pixi !== null && arcs === "threat" && !clean) {
             // The player's own side where it has one: picking an enemy to look at does not change whose guns are a threat.
             const side = ownSide ?? viewOf(view, picked[0] ?? -1)?.team ?? 0;
-            drawPlanning(into, view, seen, canvas.width, canvas.height, side, ratio);
+            drawPlanning(into, scene, seen, canvas.width, canvas.height, side, ratio);
         }
         if (pixi !== null && !clean) {
             const bodies = picked.map((i) => viewOf(view, i)?.body ?? -1);
-            drawPaths(into, view, seen, canvas.width, canvas.height, bodies, paths, ratio);
+            drawPaths(into, scene, seen, canvas.width, canvas.height, bodies, paths, ratio);
         }
         if (tiles !== null) drawFleetStrips(stripCtx, view, tiles, selected, also, ratio, flashes, shipArcs(arcs), teamShots, stripCache);
         else stripCache.begin(stripCtx, null);
-        const insets = closeUps(view, camera, canvas.width, canvas.height, selected, ratio, tiles, also, closeUpScale);
+        stripCanvas.style.opacity = swung === null ? "" : `${1 - eased(swungShare)}`;
+        const insets =
+            swung !== null ? [] : closeUps(view, camera, canvas.width, canvas.height, selected, ratio, tiles, also, closeUpScale);
         if (pixi !== null) {
-            if (!clean) {
+            if (!clean && swung === null) {
                 drawCloseUps(into, view, insets, selected, ratio, flashes, shipArcs(arcs), teamShots, marked, also);
                 drawTargetRange(into, view, seen, canvas.width, canvas.height, selected, insets, ratio);
             }
@@ -1092,8 +1138,11 @@ export function battleView(
         },
         placeOf(x, y) {
             const ratio = window.devicePixelRatio || 1;
-            const { px, py } = canvasAt(canvas, camera, x, y);
-            return { left: (canvas.width / 2 + px) / ratio, top: (canvas.height / 2 + py) / ratio, scale: camera.scale / ratio };
+            const swung = swungNow();
+            const through = swung?.camera ?? camera;
+            const at = swung === null ? { x, y } : toFrame(swung.frame, x, y);
+            const { px, py } = canvasAt(canvas, through, at.x, at.y);
+            return { left: (canvas.width / 2 + px) / ratio, top: (canvas.height / 2 + py) / ratio, scale: through.scale / ratio };
         },
         offer(ships) {
             picked = [...ships];
@@ -1220,6 +1269,17 @@ export function battleView(
             stripCanvas.remove();
             battle = null;
             rewind = null;
+            swungDone?.();
+        },
+        get flashes() {
+            return flashes;
+        },
+        swing(to, now = false) {
+            if (to !== null) seat = to;
+            swingingTo = to === null ? 0 : 1;
+            if (now || stillView()) swungShare = swingingTo;
+            swungDone?.();
+            return new Promise((done) => (swungDone = done));
         },
         camera,
         get fps() {

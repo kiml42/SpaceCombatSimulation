@@ -3810,7 +3810,7 @@ function drawScene(
 ): void {
     inScene = true;
     lights.clear();
-    poses.record(snapshot);
+    poses.record(snapshot, camera.frame);
     ctx.setTransform(1, 0, 0, 1, left, top);
     if (!underneath) {
         ctx.fillStyle = BACKGROUND;
@@ -5548,7 +5548,7 @@ function drawThrown(ctx: CanvasRenderingContext2D, snapshot: Snapshot, flashes: 
     let batch: ReturnType<PixiCanvas["particles"]> | null = null;
     for (let i = 0; i < flashes.count; i++) {
         const kind = flashes.kind[i]!;
-        const seed = seedOf(flashes.x[i]!, flashes.y[i]!, flashes.energy[i]!, kind, flashes.born[i]!);
+        const seed = seedOf(flashes.seedX[i]!, flashes.seedY[i]!, flashes.energy[i]!, kind, flashes.born[i]!);
         const n = sparkCount(kind, flashes.energy[i]!, seed);
         if (n === 0) continue;
         const lift = flashLift(snapshot, flashes, i);
@@ -5580,7 +5580,7 @@ function drawThrown(ctx: CanvasRenderingContext2D, snapshot: Snapshot, flashes: 
         const n = bitCount(flashes.kind[i]!, flashes.energy[i]!);
         if (n === 0) continue;
         const lift = flashLift(snapshot, flashes, i);
-        const seed = seedOf(flashes.x[i]!, flashes.y[i]!, flashes.energy[i]!, flashes.kind[i]!, flashes.born[i]!);
+        const seed = seedOf(flashes.seedX[i]!, flashes.seedY[i]!, flashes.energy[i]!, flashes.kind[i]!, flashes.born[i]!);
         for (let j = 0; j < n; j++) {
             if (!bit(flashes, i, j, seed, flashes.age[i]!, broken)) continue;
             if (broken.length < pixel) continue;
