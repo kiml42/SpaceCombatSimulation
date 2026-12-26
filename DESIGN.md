@@ -1914,7 +1914,8 @@ so decisions are never under time pressure.
 **The campaign** (§8 step 18, begun: its prologue plays as far as the gunship, where the probe's countdown will start) is story driven: the player is a core with one companion robot,
 starting with nothing but an engine and growing by salvage, since stripping a part goes towards unlocking its
 kind. The player loses with their own core,
-the companion, or a ship out of control for a minute with an enemy still about. Scenes are joined by FTL probes, which carry off everything in a circle of space exactly as it was. Its
+the companion, or a ship out of control for a minute with an enemy still about, and can wind the battle back at any time, to the start of any
+step or between them. Scenes are joined by FTL probes, which carry off everything in a circle of space exactly as it was. Its
 prologue is specified in [campaign/campaign.allium](campaign/campaign.allium).
 
 ---

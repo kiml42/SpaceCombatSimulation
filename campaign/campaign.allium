@@ -378,6 +378,7 @@ rule PlayerRetries {
 
     @guidance
         -- Puts back the battle, the companion and the unlocks as they were when that step began.
+        -- Each is marked on the battle's timeline, which can also be wound back to between them.
 }
 
 ------------------------------------------------------------
