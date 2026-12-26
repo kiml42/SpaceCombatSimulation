@@ -1,4 +1,13 @@
-import { capture, type Fetch, isCompanionCore, Snapshot, type Blueprint, type ShipModuleKind, type ShipView } from "../sim/index.js";
+import {
+    capture,
+    type Fetch,
+    isCompanionCore,
+    NEUTRAL_TEAM,
+    Snapshot,
+    type Blueprint,
+    type ShipModuleKind,
+    type ShipView,
+} from "../sim/index.js";
 import { give, type Command } from "../scenarios/commands.js";
 import type { Battle } from "../scenarios/types.js";
 
@@ -75,10 +84,19 @@ export interface ScenePlay extends Battle {
     readOn: boolean;
     /** What the player lost first, for good: a core at nothing may yet be patched, but not to fly again. Not in a step there to be lost. */
     lost: Loss | null;
+    /** Steps in a row the player's ship has been out of control with an enemy able to fight still about. */
+    down: number;
 }
 
 /** Steps of the battle between looks at it for a goal: a snapshot costs about as much as a step. */
 const LOOK_EVERY = 6;
+/**
+ * Out of control for this long with an enemy still about, the player's ship is
+ * beaten, seconds. The enemy stops firing at a ship that is out of control, so
+ * neither its core nor the companion need ever go. The companion may get it
+ * going again within a minute, and more slowly than that has only put off losing.
+ */
+export const BEATEN_AFTER = 60;
 
 /** Ship `ship` as a snapshot shows it; undefined once it is gone. */
 export const shipIn = (seen: Snapshot, ship: number): ShipView | undefined => {
@@ -86,9 +104,19 @@ export const shipIn = (seen: Snapshot, ship: number): ShipView | undefined => {
     return undefined;
 };
 
-export type Loss = "core" | "companion";
+export type Loss = "core" | "companion" | "ship";
 
-/** Which of the two that must not be lost the player has: their own core, destroyed or cut away, or the companion. */
+/** Whether the player's ship is out of control with an enemy able to fight about. */
+function isDown(player: ShipView | undefined, seen: Snapshot): boolean {
+    if (player === undefined || player.hasControl) return false;
+    for (let i = 0; i < seen.shipCount; i++) {
+        const { team, hasControl, disarmed } = seen.ships[i]!;
+        if (team !== player.team && team !== NEUTRAL_TEAM && hasControl && disarmed !== true) return true;
+    }
+    return false;
+}
+
+/** Which of the two that must never be lost the player has: their own core, destroyed or cut away, or the companion. */
 export function lossOf(player: ShipView | undefined): Loss | null {
     // Holding a wreck, its cores are on the same hull.
     const core = player?.currentStructure.modules.findIndex((m) => isCompanionCore(m.spec)) ?? -1;
@@ -140,13 +168,17 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
         ran: 0,
         readOn: false,
         lost: null,
+        down: 0,
         // Through `this`, so a copy of the battle plays its own (`clone.ts`).
         step(this: ScenePlay): void {
             advance.call(this);
             this.ran++;
             const step = scene.steps[this.playing];
-            if (step !== undefined && step.goal !== "lost" && this.lost === null && this.ran % LOOK_EVERY === 0)
-                this.lost = lossOf(look(this));
+            if (step !== undefined && step.goal !== "lost" && this.lost === null && this.ran % LOOK_EVERY === 0) {
+                const player = look(this);
+                this.down = isDown(player, seen) ? this.down + LOOK_EVERY : 0;
+                this.lost = lossOf(player) ?? (this.down * this.dt >= BEATEN_AFTER ? "ship" : null);
+            }
             if (step === undefined || !met(step.goal, this)) return;
             this.finished.push(this.ran);
             this.playing++;
