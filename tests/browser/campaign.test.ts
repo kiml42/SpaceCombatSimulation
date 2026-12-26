@@ -14,6 +14,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const menu = `${pathToFileURL(join(root, "dist", "index.html")).href}#/`;
 
 interface Viewer {
+    readonly at: number;
     readonly orders: readonly { readonly command: { readonly order?: { readonly kind: string } } }[];
     readonly battle: {
         readonly playing: number;
@@ -133,4 +134,65 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     // What was said before it is there at once, and only once.
     expect((await page.textContent('#companion [role="log"]'))!.split("Here we go.").length).toBe(3);
     expect(problems).toEqual([]);
+}, 300_000);
+
+it("carries on where it was left, and in the newest tab", async () => {
+    const context = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+    // Two pages of one browser need a context, which has not the launcher's quiet help.
+    await context.addInitScript(() => location.protocol === "file:" && localStorage.setItem("scs2d.help.welcome", "seen"));
+    const problems: string[] = [];
+    context.on("weberror", (error) => problems.push(error.error().message));
+    const at = (page: Page): Promise<number> => page.evaluate(() => (window as unknown as { viewer: Viewer }).viewer.at);
+    const first = await context.newPage();
+    await first.goto(menu);
+    expect(await first.locator("#newCampaign").count()).toBe(0);
+    await first.click('a[href="#/campaign"]');
+    await first.waitForSelector("#companion");
+    await first.click("#companion");
+    await first.click("#answer");
+    await reached(first, 2);
+
+    // Left for the menu, it is saved on the way, and found held where it was.
+    await first.click("#play");
+    const left = await at(first);
+    await first.click("#menuButton");
+    await first.click("#mainMenu");
+    await first.waitForSelector("#newCampaign");
+    await first.click('a[href="#/campaign"]');
+    await first.waitForSelector("#play");
+    expect(await at(first)).toBe(left);
+    expect(await first.textContent("#play")).toBe("Play");
+    await first.waitForFunction(() => document.getElementById("ask")?.textContent === "Right-click the ringed wreck to go to it");
+    // Its first step is there to be wound back to.
+    await first.hover('#scrubEvents > button[aria-label*="builds an engine"]');
+
+    // Closed and opened again, the same.
+    await first.reload();
+    await first.waitForSelector("#play");
+    expect(await at(first)).toBe(left);
+
+    // Opened in another tab, it goes on there.
+    const second = await context.newPage();
+    await second.goto(`${menu}campaign`);
+    await second.waitForSelector("#play");
+    expect(await at(second)).toBe(left);
+    await first.waitForSelector("#aside");
+    await second.click("#play");
+    await second.waitForFunction((was) => (window as unknown as { viewer: Viewer }).viewer.at > was + 60, left);
+
+    // And taken back, with what was done there.
+    await first.click("#aside button:has-text('Play here')");
+    await second.waitForSelector("#aside");
+    await first.waitForSelector("#play");
+    expect(await at(first)).toBeGreaterThan(left + 60);
+
+    // Started afresh only once asked.
+    await first.click("#menuButton");
+    await first.click("#mainMenu");
+    await first.click("#newCampaign");
+    await first.click("#confirmCampaign");
+    await first.waitForSelector("#answer", { state: "attached" });
+    expect(await at(first)).toBeLessThan(left);
+    expect(problems).toEqual([]);
+    await context.close();
 }, 300_000);

@@ -443,6 +443,9 @@ function start(seed: number): Battle {
     });
 }
 
+/** What it is called in a save: never renamed. */
+export const PROLOGUE_NAME = "prologue";
+
 export const PROLOGUE: Scene = { player: PLAYER, start, steps: PROLOGUE_STEPS };
 
 const SEED = 20261223;

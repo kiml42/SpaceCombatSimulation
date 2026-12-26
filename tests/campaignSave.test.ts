@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import { SceneSaver, type Saveable, type SavedCampaign } from "../campaign/save.js";
+import type { ScenePlay } from "../campaign/scene.js";
+import { BattleFileError } from "../scenarios/battleFile.js";
+import { PROLOGUE, PROLOGUE_NAME, prologue, startPrologue } from "../scenarios/prologue.js";
+import { Rewind } from "../scenarios/rewind.js";
+import type { Battle } from "../scenarios/types.js";
+import { checksumWorld } from "../sim/checksum.js";
+
+/** Playing itself, so that there is something to save. */
+const SCENE: Saveable = { name: PROLOGUE_NAME, steps: PROLOGUE.steps, start: () => prologue() };
+const begins = (battle: Battle): boolean => {
+    const { finished, ran } = battle as ScenePlay;
+    return finished.at(-1) === ran;
+};
+const played = (to: string): Rewind => {
+    const rewind = new Rewind(prologue(), undefined, [], undefined, begins);
+    while (PROLOGUE.steps[(rewind.battle as ScenePlay).playing]!.name !== to) rewind.step();
+    rewind.seek(rewind.at + 100);
+    return rewind;
+};
+const save = (rewind: Rewind, saver = new SceneSaver(SCENE, "this")): Promise<SavedCampaign> =>
+    saver.write({ start: rewind.start, begun: rewind.pinned, at: rewind.at, battle: rewind.battle, orders: rewind.orders });
+const resumed = async (saved: SavedCampaign, saver = new SceneSaver(SCENE, "this")): Promise<Rewind> => {
+    const { play, from, orders } = await saver.read(saved);
+    return new Rewind(play, undefined, orders, undefined, begins, from);
+};
+const at = (rewind: Rewind, step: number): number => {
+    rewind.seek(step);
+    return checksumWorld(rewind.battle.world);
+};
+
+describe("a saved campaign", () => {
+    it("goes on from where it was left, and winds back to each step begun", async () => {
+        const left = played("taking_claw");
+        const back = await resumed(await save(left));
+        expect(back.at).toBe(left.at);
+        expect(checksumWorld(back.battle.world)).toBe(checksumWorld(left.battle.world));
+        expect(back.pinned.map(({ step }) => step)).toEqual(left.pinned.map(({ step }) => step));
+        const further = left.at + 600;
+        for (const step of [further, left.pinned[1]!.step, 0, further]) expect(at(back, step)).toBe(at(left, step));
+    });
+
+    it("gives the orders given again when wound back, as it would have", async () => {
+        const left = new Rewind(startPrologue(), undefined, [], undefined, begins);
+        left.seek(50);
+        left.issue({ kind: "readOn" });
+        left.seek(700);
+        const scene = { ...SCENE, start: () => startPrologue() };
+        const saver = new SceneSaver(scene, "this");
+        const back = await resumed(await save(left, saver), saver);
+        expect(at(back, 40)).toBe(at(left, 40));
+        expect(at(back, 650)).toBe(at(left, 650));
+        expect((back.battle as ScenePlay).playing).toBeGreaterThan(0);
+    });
+
+    it("drops the orders, and steps begun after where it was left, once the game has changed", async () => {
+        const left = played("taking_claw");
+        left.issue({ kind: "stop", ships: [0] });
+        const steps = left.pinned.map(({ step }) => step);
+        left.seek(steps[2]! + 10);
+        const back = await resumed(await save(left), new SceneSaver(SCENE, "the next"));
+        expect(back.orders).toEqual([]);
+        expect(back.pinned.map(({ step }) => step)).toEqual(steps.slice(0, 3));
+        expect(back.at).toBe(left.at);
+    });
+
+    it("finds its step by name where the scene has gained and lost some", async () => {
+        const left = played("taking_claw");
+        const steps = PROLOGUE.steps.filter(({ name }) => name !== "setting_off");
+        const changed: Saveable = { ...SCENE, steps: [{ name: "before_it_all" }, { name: "and_then" }, ...steps] };
+        const { play } = await new SceneSaver(changed, "the next").read(await save(left));
+        expect(changed.steps[play.playing]!.name).toBe("taking_claw");
+        expect(play.finished.length).toBe(play.playing);
+        expect(play.finished.at(-1)).toBe((left.battle as ScenePlay).finished.at(-1));
+    });
+
+    it("cannot be loaded for a scene there is not", async () => {
+        const saved = await save(new Rewind(prologue()));
+        await expect(new SceneSaver(SCENE, "this").read({ ...saved, scene: "epilogue" })).rejects.toThrow(BattleFileError);
+    });
+});
