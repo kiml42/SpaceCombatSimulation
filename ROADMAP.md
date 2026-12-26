@@ -649,8 +649,8 @@ closed there, labelled `moved-to-linear`, with a comment linking its Linear issu
 18. **Campaign** (#836) — last, because its screens would otherwise be built in plain DOM and then
     rewritten in React. Its prologue is specified in [campaign/campaign.allium](campaign/campaign.allium)
     ([SCS-201](https://linear.app/space-combat-simulation/issue/SCS-201)). What it needs that a battle cannot do yet:
-    unlocking a kind by stripping parts of it; losing, and going back to a step; and the FTL probe's wave and
-    looks. Its coming and going is built (`sim/probe.ts`). What plays a scene's steps is built (`campaign/scene.ts`): each has what is said, who arrives,
+    unlocking a kind by stripping parts of it; saving and carrying on ([SCS-451](https://linear.app/space-combat-simulation/issue/SCS-451), [SCS-452](https://linear.app/space-combat-simulation/issue/SCS-452), [SCS-453](https://linear.app/space-combat-simulation/issue/SCS-453)), then going on from scene to scene ([SCS-454](https://linear.app/space-combat-simulation/issue/SCS-454)); and the FTL probe's wave
+    and looks. Its coming and going is built (`sim/probe.ts`). What plays a scene's steps is built (`campaign/scene.ts`): each has what is said, who arrives,
     the companion's job and the goal it waits for. The ship editor opens over a battle on a ship in it (`RefitEditor`), and can be held to what is unlocked. The campaign's screen (`app/routes/campaign/`), from the main menu, plays the prologue for a person as far as the gunship. The Campaign 1 - Prologue scene (`scenarios/prologue.ts`) plays the level by
     itself as far as the gunship the player will run from, with stand-ins for what is not built, listed there. Each piece built for the campaign replaces its stand-in,
     until the scene is an automated playthrough of the real level
