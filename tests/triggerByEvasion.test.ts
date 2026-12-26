@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { compileBlueprint, DAMAGE_ENERGY_PER_KG, DEFAULT_DOCTRINE, math, Ships } from "../sim/index.js";
 import { ASPECT_STEPS, aspectAlong, chanceWanted, EVASION_ACCEL, reachAgainst } from "../sim/blueprint.js";
-import { fireCone, sweepAcross, type AimPoint } from "../sim/shipAim.js";
+import { fireCone, leadPush, type AimPoint } from "../sim/shipAim.js";
 import { WHOLE_SHIP } from "../sim/ships.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { CIWS_GUNSHIP, CORVETTE, RAIL_GUNSHIP } from "../scenarios/blueprints.js";
@@ -90,45 +90,24 @@ describe("a gun content with less than a sure hit", () => {
         expect(radius / (0.5 * EVASION_ACCEL * flight * flight)).toBeCloseTo(chanceWanted(ciws), 9);
     });
 
-    /** How far either side of a target 10 m in radius it may fire, metres, after a flight in which that could dodge `dodge`. */
+    /** How far either side of a target 10 m in radius, seen to push at `swerve`, it may fire, metres, after a flight in which that could dodge `dodge`. */
     function either(dodge: number, chance: number, swerve: number): number {
         const range = 2000;
         const middle = { rx: 0, ry: 0, middleX: 0, middleY: 0 };
         const point: AimPoint = { x: range, y: 0, sweepVx: 0, sweepVy: 0, ...middle, near: -10, far: 10, size: 10 };
         const flight = Math.sqrt((2 * dodge) / EVASION_ACCEL);
-        const cone = fireCone(new Ships(), DEFAULT_DOCTRINE.targeting, 0, WHOLE_SHIP, point, range, 0, flight, 0, 0, false, chance, swerve);
+        const ground = 0.25 * swerve * flight * flight;
+        const cone = fireCone(new Ships(), DEFAULT_DOCTRINE.targeting, 0, WHOLE_SHIP, point, range, 0, flight, 0, 0, false, chance, ground);
         return range * Math.tan(cone);
     }
 
-    it("fires past the edge of a target by no more than it is seen to swerve, and only on the hull of one flying straight", () => {
-        expect(either(40, 0.1, EVASION_ACCEL)).toBeCloseTo(42, 6);
-        // Swerving a quarter as hard, a quarter as far: 10 m past its edge.
-        expect(either(40, 0.1, EVASION_ACCEL / 4)).toBeCloseTo(20, 6);
+    it("fires past the edge of a target by no more than half what its push could carry it, and only on the hull of one flying straight", () => {
+        expect(either(40, 0.1, EVASION_ACCEL)).toBeCloseTo(30, 6);
+        // Pushing a quarter as hard, a quarter as far: 5 m past its edge.
+        expect(either(40, 0.1, EVASION_ACCEL / 4)).toBeCloseTo(15, 6);
         expect(either(40, 0.1, 0)).toBeCloseTo(10, 6);
         // Further than that chance reaches, it does not.
         expect(either(101, 0.1, EVASION_ACCEL)).toBe(0);
-    });
-
-    /** How far to the side a gun aims at each tenth of a second, at a target 10 m in radius swerving at `swerve` for a 4 s flight. */
-    function aims(swerve: number): number[] {
-        return Array.from({ length: 21 }, (_, k) => {
-            const middle = { rx: 0, ry: 0, middleX: 0, middleY: 0 };
-            const point: AimPoint = { x: 2000, y: 0, sweepVx: 0, sweepVy: 0, ...middle, near: -10, far: 10, size: 10 };
-            sweepAcross(new Ships(), swerve, point, 4, 0, k / 10);
-            expect(point.ry).toBe(point.y);
-            return point.y;
-        });
-    }
-
-    it("spreads its rounds over all the ground a swerving target could cover, either way alike", () => {
-        // Swerving at 5 m/s² for 4 s it could be 40 m off, and is hit from 30 m by a shot at its near edge.
-        const across = aims(5);
-        expect(Math.max(...across)).toBeCloseTo(30, 6);
-        expect(Math.min(...across)).toBeCloseTo(-30, 6);
-    });
-
-    it("aims at the middle of one flying straight, or that cannot get clear in time", () => {
-        for (const swerve of [0, 1]) for (const y of aims(swerve)) expect(y).toBe(0);
     });
 
     it("narrows to the middle as before where only a sure hit will do, swerving or not", () => {
@@ -136,6 +115,59 @@ describe("a gun content with less than a sure hit", () => {
             expect(either(4, 1, swerve)).toBeCloseTo(6, 6);
             expect(either(40, 1, swerve)).toBe(0);
         }
+    });
+});
+
+describe("a gun's lead on a ship that is pushing", () => {
+    it("moves the ship and the point on it together, across the line of fire", () => {
+        const point: AimPoint = {
+            x: 0,
+            y: 2000,
+            sweepVx: 0,
+            sweepVy: 0,
+            rx: 3,
+            ry: 0,
+            middleX: 0,
+            middleY: 0,
+            near: -10,
+            far: 10,
+            size: 10,
+        };
+        leadPush(new Ships(), point, 12);
+        expect(point.x).toBeCloseTo(-12, 6);
+        expect(point.y).toBeCloseTo(2000, 6);
+        expect(point.rx).toBe(3);
+    });
+
+    /** How far to the left of a corvette 1.5 km ahead a CIWS Gunship's turrets aim, metres, having watched it push sideways at `push` for a second. */
+    function ahead(push: number): number {
+        const run = makeBattle({ seed: 1, wells: [] }, (ships, world) => ({
+            gunship: ships.spawn(world, { design: compileBlueprint(CIWS_GUNSHIP), x: 0, y: 0, angle: 0, team: 0 }),
+            corvette: ships.spawn(world, { design: compileBlueprint(CORVETTE), x: 1500, y: 0, angle: 0, team: 1 }),
+        }));
+        const bodies = run.world.bodies;
+        const at = bodies.indexOf(run.ships.body(run.corvette));
+        const own = bodies.indexOf(run.ships.body(run.gunship));
+        for (let s = 0; s < 60; s++) {
+            run.step();
+            bodies.x[own] = bodies.y[own] = bodies.vx[own] = bodies.vy[own] = bodies.angle[own] = bodies.angularVel[own] = 0;
+            bodies.x[at] = 1500;
+            bodies.y[at] = bodies.vx[at] = bodies.angle[at] = bodies.angularVel[at] = 0;
+            bodies.vy[at] = (push * (s + 1)) / 60;
+        }
+        const turrets = run.ships.turrets;
+        const t = run.ships.designs[run.gunship]!.turrets.findIndex((m) => m.gun.barrelCount === 12);
+        const ti = run.ships.turretIndex[run.gunship]![t]!;
+        const flight = turrets.aimTime[ti]!;
+        expect(flight).toBeGreaterThan(1);
+        // Beyond what its speed alone accounts for, as a share of what its push would add.
+        return (turrets.aimDy[ti]! - bodies.vy[at]! * flight) / (0.5 * flight * flight);
+    }
+
+    it("counts on three quarters of the push, either way", () => {
+        const still = ahead(0);
+        expect((ahead(4) - still) / 4).toBeCloseTo(0.75, 1);
+        expect((ahead(-4) - still) / -4).toBeCloseTo(0.75, 1);
     });
 });
 
