@@ -106,6 +106,9 @@ const FIT_MARGIN = 1.25;
 /** The ship editor's breathing room round a fitted ship: more than a battle's, to leave space to add to it. */
 export const EDITOR_FIT_MARGIN = 1.8;
 
+/** The ship editor's breathing room round modules it is asked to show: room to see what is round them too. */
+export const EDITOR_SHOW_MARGIN = 3;
+
 /** CSS pixels the ship editor keeps between what it shows and a panel laid over its view. */
 export const EDITOR_COVER_GAP = 16;
 
@@ -143,8 +146,15 @@ export function editorOpenWidth(widthPx: number, coverLeftPx: number | null, gap
 }
 
 /** Snap the ship editor's view to fit `bounds` into the `openPx` of its width at its left. */
-export function fitEditor(camera: Camera, bounds: Bounds, widthPx: number, heightPx: number, openPx = widthPx): void {
-    frame(camera, bounds, openPx, heightPx, 1, EDITOR_FIT_MARGIN);
+export function fitEditor(
+    camera: Camera,
+    bounds: Bounds,
+    widthPx: number,
+    heightPx: number,
+    openPx = widthPx,
+    margin = EDITOR_FIT_MARGIN,
+): void {
+    frame(camera, bounds, openPx, heightPx, 1, margin);
     camera.x += (widthPx - openPx) / 2 / camera.scale;
 }
 

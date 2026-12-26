@@ -719,10 +719,7 @@ export function ShipPage() {
                         doc={doc}
                         envelope={engine?.envelope() ?? null}
                         onIgnore={ignoreWarnings}
-                        onSelect={(modules) => {
-                            doc.selectModules(modules);
-                            refresh();
-                        }}
+                        onShow={(modules) => engine?.show(modules)}
                     />
                 </section>
                 {skirmishNow !== null && <SkirmishBudget skirmish={skirmishNow} flies={broken === undefined} enemy={false} />}

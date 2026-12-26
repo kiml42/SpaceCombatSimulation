@@ -204,14 +204,14 @@ export function ShipProblems({
     doc,
     envelope,
     onIgnore,
-    onSelect,
+    onShow,
 }: {
     readonly doc: EditorDocument;
     readonly envelope: Envelopes | null;
     /** Ignore the warnings with these texts until they get worse, or stop ignoring them. */
     readonly onIgnore: (texts: readonly string[], ignore: boolean) => void;
-    /** Select these drawn modules, to see which a problem is about. */
-    readonly onSelect: (modules: readonly number[]) => void;
+    /** Move the view to these drawn modules, which their problem highlights, to see which it is about. */
+    readonly onShow: (modules: readonly number[]) => void;
 }) {
     const { problems, problemModules, warnings, design } = doc.view;
     const flagged = designWarnings(design, envelope, doc.view.faulty).map((warning) => ({
@@ -237,8 +237,13 @@ export function ShipProblems({
                                 {problemModules[i]!.length > 0 && (
                                     <>
                                         {" "}
-                                        <Button data-select-problem={i} onClick={() => onSelect(problemModules[i]!)}>
-                                            Select
+                                        <Button
+                                            data-show-problem={i}
+                                            title="Move the view to what this is about, which is highlighted"
+                                            aria-label={`Show where: ${problem}`}
+                                            onClick={() => onShow(problemModules[i]!)}
+                                        >
+                                            Show
                                         </Button>
                                     </>
                                 )}

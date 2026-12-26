@@ -342,15 +342,6 @@ export class EditorDocument {
         this.pick(path ?? null);
     }
 
-    /** Select the placements that drew these modules, each once, the first of them grabbed. */
-    selectModules(indices: readonly number[]): void {
-        this.selectModule(indices[0] ?? -1);
-        for (const index of indices.slice(1)) {
-            const path = this.derived.origins[index]?.path;
-            if (path !== undefined && !this.selected.some((each) => samePlacement(each, path))) this.toggleModule(index);
-        }
-    }
-
     /**
      * Add the placement that drew module `index` to the selection, or take it
      * out again if it is already there.

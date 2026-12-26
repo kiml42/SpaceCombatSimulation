@@ -201,10 +201,7 @@ export function RefitEditor({
                         doc={doc}
                         envelope={edits.engine?.envelope() ?? null}
                         onIgnore={(texts, ignore) => edits.ignoreWarnings(texts, ignore)}
-                        onSelect={(modules) => {
-                            doc.selectModules(modules);
-                            edits.refresh();
-                        }}
+                        onShow={(modules) => edits.engine?.show(modules)}
                     />
                 </section>
                 <ShipRefit doc={doc} />

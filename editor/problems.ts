@@ -10,8 +10,9 @@ export interface Problem {
 /**
  * A fault as the editor says it. A fault names modules by their index in the
  * layout, which the editor never shows, and starts with the ship's name, which
- * a one-ship editor needs no telling; here each module is named by its kind,
- * with where it is when the ship has more than one of that kind.
+ * a one-ship editor needs no telling; here each module is named by its kind:
+ * "the turret" where the ship has one, "an engine" where it has several. Where
+ * they are is the drawing's to show, not a figure for the player to read.
  */
 export function sayFault(fault: BlueprintFault, shipName: string, modules: readonly ModuleSpec[]): Problem {
     let text = fault.message;
@@ -21,27 +22,31 @@ export function sayFault(fault: BlueprintFault, shipName: string, modules: reado
             break;
         }
     }
+    // Only the reference a fault opens with: what follows may quote another layout's
+    // fault, a pad's or a slipway's craft, whose module numbers are not this ship's.
     const indices = new Set(fault.modules);
-    text = text.replace(/\bmodules? (\d+(?:(?:, | and )\d+)*)/g, (whole, list: string) => {
+    text = text.replace(/^modules? (\d+(?:(?:, | and )\d+)*)/, (whole, list: string) => {
         const named = list.split(/, | and /).map(Number);
         if (!named.every((i) => indices.has(i) && modules[i] !== undefined)) return whole;
-        return listed(named.map((i) => nameOf(modules, i)));
+        return listed(namesOf(modules, named));
     });
     return { text, modules: fault.modules };
 }
 
-/** The module `i` of `modules` in words: its kind, and its position if it is not the only one of its kind. */
-function nameOf(modules: readonly ModuleSpec[], i: number): string {
-    const spec = modules[i]!;
-    const name = `the ${kindName(spec.kind)}`;
-    const alone = modules.every((other, k) => k === i || other.kind !== spec.kind);
-    // Its position as the selected module's panel gives it, under that name, so the two can be matched.
-    return alone ? name : `${name} at position (${metres(spec.x)}, ${metres(spec.y)})`;
-}
-
-function metres(value: number): string {
-    const rounded = Math.round(value * 10) / 10;
-    return `${rounded === 0 ? 0 : rounded}`;
+/**
+ * The modules `named` of `modules` in words, by kind: "the" one the ship has
+ * only one of, "a" or "an" one of several, and "another" a second of those.
+ */
+function namesOf(modules: readonly ModuleSpec[], named: readonly number[]): string[] {
+    const said = new Set<string>();
+    return named.map((i) => {
+        const kind = kindName(modules[i]!.kind);
+        const alone = modules.every((other, k) => k === i || other.kind !== modules[i]!.kind);
+        if (alone) return `the ${kind}`;
+        const again = said.has(kind);
+        said.add(kind);
+        return again ? `another ${kind}` : `${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind}`;
+    });
 }
 
 function listed(names: readonly string[]): string {

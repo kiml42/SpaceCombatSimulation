@@ -27,6 +27,7 @@ import {
     easeScale,
     EDITOR_COVER_GAP,
     EDITOR_FIT_MARGIN,
+    EDITOR_SHOW_MARGIN,
     editorOpenWidth,
     fitEditor,
     fitScale,
@@ -170,6 +171,8 @@ export interface ShipCanvas {
     changed(): void;
     /** Frame the ship at once, at the next draw. */
     fit(): void;
+    /** Move the view to frame these drawn modules, clear of what is laid over it. */
+    show(modules: readonly number[]): void;
     /** Another ship opened: ease from this one's scale to its, so switching shows which is bigger. */
     easeToNext(): void;
     cycleArcs(): void;
@@ -363,6 +366,8 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     let soundTime = 0;
     let soundDesign: ShipDesign | null = null;
     let fitPending = true;
+    /** Drawn modules to frame on the next paint (`show`), or null. */
+    let showPending: readonly number[] | null = null;
     let arcs: Arcs = "trigger";
     let showRefit = refitting !== undefined;
     let easeFit = false;
@@ -589,6 +594,17 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
                 fitEditor(camera, snapshot, canvas.width, canvas.height, open);
                 fitPending = false;
                 easeFit = false;
+            } else if (showPending !== null) {
+                const bounds = modulesBounds(showPending);
+                showPending = null;
+                if (bounds !== null) {
+                    resize();
+                    const ratio = pixelRatio();
+                    const open = editorOpenWidth(canvas.width, covered === null ? null : covered.left * ratio, EDITOR_COVER_GAP * ratio);
+                    fitEditor(camera, bounds, canvas.width, canvas.height, open, EDITOR_SHOW_MARGIN);
+                    panTo = null;
+                    easeFit = false;
+                }
             } else if (easeFit) {
                 const want = fitScale(snapshot, canvas.width, canvas.height, EDITOR_FIT_MARGIN);
                 camera.x = (snapshot.minX + snapshot.maxX) / 2;
@@ -1134,6 +1150,24 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         if (canvas.style.cursor !== cursor) canvas.style.cursor = cursor;
     };
 
+    /** The bounds of these drawn modules' outlines, or null if none of them is drawn. */
+    const modulesBounds = (indices: readonly number[]): { minX: number; minY: number; maxX: number; maxY: number } | null => {
+        const bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+        const corners: number[] = [];
+        for (const i of indices) {
+            const spec = doc.view.modules[i];
+            if (spec === undefined) continue;
+            const count = moduleOutline(spec, corners);
+            for (let k = 0; k < count; k++) {
+                bounds.minX = Math.min(bounds.minX, corners[k * 2]!);
+                bounds.maxX = Math.max(bounds.maxX, corners[k * 2]!);
+                bounds.minY = Math.min(bounds.minY, corners[k * 2 + 1]!);
+                bounds.maxY = Math.max(bounds.maxY, corners[k * 2 + 1]!);
+            }
+        }
+        return bounds.minX <= bounds.maxX ? bounds : null;
+    };
+
     /** Pan a selection newly made out from under what is laid over the view, where there is room beside it. */
     const reveal = (): void => {
         const key = JSON.stringify(doc.selections);
@@ -1402,6 +1436,10 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         changed: redraw,
         fit: () => {
             fitPending = true;
+            redraw();
+        },
+        show: (modules: readonly number[]) => {
+            showPending = modules;
             redraw();
         },
         easeToNext: () => {
