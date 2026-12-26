@@ -1178,7 +1178,7 @@ export function lethalRadius(gun: GunStats, targetRadius: number): number {
 }
 
 /** How long a gun may fire for each hit it expects, seconds, and still think the range worth it. */
-const SECONDS_A_HIT = 1;
+export const SECONDS_A_HIT = 1;
 
 /**
  * The least chance of a hit a gun fires at: enough for a hit every
