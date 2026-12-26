@@ -230,7 +230,7 @@ it("draws fleet pictures with the shared WebGL renderer, once it has started", a
     expect(await page.locator("canvas[aria-hidden]:not(#strips)").count()).toBe(0);
     expect(problems).toEqual([]);
     await page.close();
-}, 60_000);
+});
 
 it("draws a design as an icon on a transparent background, and hands over a favicon", async () => {
     const page = await browser.newPage({ acceptDownloads: true });
@@ -254,7 +254,7 @@ it("draws a design as an icon on a transparent background, and hands over a favi
     expect(download.suggestedFilename()).toMatch(/\.ico$/);
     expect(problems).toEqual([]);
     await page.close();
-}, 60_000);
+});
 
 it.each(["ship", "fleet"])(
     "draws the %s editor with WebGL, handles and all, leaving its 2D canvas clear",
@@ -439,7 +439,7 @@ it("gives orders, tells doctrine and adds ships on the Battle route", async () =
     await expect.poll(() => page.getByRole("dialog", { name: "Using the Simulator" }).isVisible()).toBe(true);
     await page.keyboard.press("Escape");
     expect(problems).toEqual([]);
-}, 90_000);
+});
 
 it("fills the screen from a battle or an editor, and never at the main menu", async () => {
     const page = await browser.newPage();
@@ -470,7 +470,7 @@ it("fills the screen from a battle or an editor, and never at the main menu", as
     await page.getByRole("button", { name: "Main menu" }).click();
     await page.getByRole("heading", { name: "Space Combat Simulation" }).waitFor();
     await expect.poll(full).toBe(false);
-}, 60_000);
+});
 
 it("fits a phone's width on every screen with a battle or an editor", async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
@@ -480,4 +480,4 @@ it("fits a phone's width on every screen with a battle or an editor", async () =
         await page.locator("#fullScreen").waitFor();
         expect(await page.evaluate(() => document.documentElement.scrollWidth), route).toBe(390);
     }
-}, 60_000);
+});
