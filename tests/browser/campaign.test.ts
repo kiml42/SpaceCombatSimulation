@@ -16,6 +16,7 @@ const menu = `${pathToFileURL(join(root, "dist", "index.html")).href}#/`;
 interface Viewer {
     readonly orders: readonly { readonly command: { readonly order?: { readonly kind: string } } }[];
     readonly battle: { readonly playing: number; readonly ships: { body(ship: number): unknown }; readonly world: World } | null;
+    readonly camera: { readonly scale: number };
     placeOf(x: number, y: number): { left: number; top: number };
 }
 interface World {
@@ -65,6 +66,13 @@ it("plays from waking in the dark to a ship that turns on the spot", async () =>
         return { x: view.left + left, y: view.top + top };
     });
     expect(await page.locator("#redesign").count()).toBe(0);
+    // With nothing picked, the view stays on the ship.
+    const scale = (): Promise<number> => page.evaluate(() => (window as unknown as { viewer: Viewer }).viewer.camera.scale);
+    const framed = await scale();
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(500);
+    expect(Math.abs((await scale()) / framed - 1)).toBeLessThan(0.2);
+    await page.click("#myShip");
     await page.mouse.click(wreck.x, wreck.y, { button: "right" });
     await reached(page, 4);
     // A wreck is gone to, or scavenged by a ship with a claw, rather than attacked.
@@ -73,7 +81,8 @@ it("plays from waking in the dark to a ship that turns on the spot", async () =>
     // Given three engines of the player's own, held to engines, it stops.
     await page.click("#redesign");
     await page.waitForSelector("#refitView");
-    expect(await page.isDisabled('#refitEditor [data-add="claw"]')).toBe(true);
+    // Nor told of what it has never had one of.
+    expect(await page.locator('#refitEditor [data-add="claw"]').count()).toBe(0);
     for (const [x, y, angle] of [
         [-2.25, 1.75, 180],
         [2.25, 1.75, 0],
