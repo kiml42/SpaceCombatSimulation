@@ -9,7 +9,8 @@ import { mining } from "../scenarios/mining.js";
 import { probe, PROBE_STOP, ProbeCast } from "../scenarios/probe.js";
 import type { Battle } from "../scenarios/types.js";
 import { checksumWorld } from "../sim/checksum.js";
-import { compileBlueprint, ProbeState, type Blueprint, type ModuleSpec } from "../sim/index.js";
+import { capture, compileBlueprint, ProbeState, Snapshot, type Blueprint, type ModuleSpec } from "../sim/index.js";
+import { snapshotIn } from "../render/frame.js";
 import { moduleOutline } from "../sim/modules.js";
 
 const run = (battle: Battle, steps: number): void => {
@@ -243,4 +244,43 @@ describe("a probe in the middle of a battle", () => {
             expect(cuts).toBeGreaterThan(0);
         });
     }
+});
+
+describe("a snapshot of a probe's stop", () => {
+    const seen = (battle: Battle): Snapshot =>
+        capture(new Snapshot(), battle.world, battle.ships, battle.projectiles, battle.beams, battle.wells, undefined, battle.probe);
+    const probes = (snapshot: Snapshot): number =>
+        snapshot.ships.slice(0, snapshot.shipCount).filter((ship) => ship.probe === true && ship.rock === undefined).length;
+
+    it("counts down to its coming, then to its leaving, then shows nothing", () => {
+        const battle = probe();
+        const { comesIn, stays, radius } = PROBE_STOP;
+        run(battle, 60);
+        const coming = seen(battle);
+        expect(coming.probe).toMatchObject({ coming: true, body: -1, radius });
+        expect(coming.probe!.seconds).toBeCloseTo(comesIn - 1, 1);
+        expect(probes(coming)).toBe(0);
+
+        run(battle, comesIn * 60);
+        const here = seen(battle);
+        expect(here.probe!.coming).toBe(false);
+        expect(here.probe!.seconds).toBeCloseTo(stays - 1, 1);
+        expect(probes(here)).toBe(1);
+        const ship = here.ships.find((each) => each.probe === true)!;
+        expect(here.probe!.body).toBe(ship.body);
+        expect([here.probe!.x, here.probe!.y]).toEqual([ship.x, ship.y]);
+
+        // Seen in a turned frame, the circle stays round the probe.
+        const turned = snapshotIn({ x: 300, y: -40, angle: 2 }, here);
+        const inFrame = turned.ships.find((each) => each.probe === true)!;
+        expect(turned.probe!.x).toBeCloseTo(inFrame.x);
+        expect(turned.probe!.y).toBeCloseTo(inFrame.y);
+
+        run(battle, stays * 60);
+        expect(seen(battle).probe).toBeNull();
+        expect(probes(seen(battle))).toBe(0);
+        // It goes on with what it carries off, with no circle there.
+        expect(seen(battle.carried!).probe).toBeNull();
+        expect(probes(seen(battle.carried!))).toBe(1);
+    });
 });

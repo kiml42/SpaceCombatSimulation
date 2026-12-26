@@ -21,6 +21,7 @@ import {
     drawCloseUps,
     drawFleetStrips,
     StripCache,
+    drawProbeCountdown,
     drawTargetRange,
     fleetStrips,
     nextArcs,
@@ -895,7 +896,7 @@ export function battleView(
                 )
                     drama.blast(log.energy[k]!, selectedRadius, ratio, now);
         }
-        const view = capture(snapshot, battle.world, battle.ships, battle.projectiles, battle.beams, battle.wells, log);
+        const view = capture(snapshot, battle.world, battle.ships, battle.projectiles, battle.beams, battle.wells, log, battle.probe);
         sound.drained();
         const simDt = !jumped && view.time > lastSimTime ? view.time - lastSimTime : 0;
         lastSimTime = view.time;
@@ -1017,13 +1018,17 @@ export function battleView(
         if (tiles !== null) drawFleetStrips(stripCtx, view, tiles, selected, also, ratio, flashes, shipArcs(arcs), teamShots, stripCache);
         else stripCache.begin(stripCtx, null);
         stripCanvas.style.opacity = swung === null ? "" : `${1 - eased(swungShare)}`;
+        const toProbe = scene.probe === null ? null : canvasAt(canvas, seen, scene.probe.x, scene.probe.y);
+        const probeAt = toProbe === null ? undefined : { x: canvas.width / 2 + toProbe.px, y: canvas.height / 2 + toProbe.py };
         const insets =
-            swung !== null ? [] : closeUps(view, camera, canvas.width, canvas.height, selected, ratio, tiles, also, closeUpScale);
+            swung !== null ? [] : closeUps(view, camera, canvas.width, canvas.height, selected, ratio, tiles, also, closeUpScale, probeAt);
         if (pixi !== null) {
             if (!clean && swung === null) {
                 drawCloseUps(into, view, insets, selected, ratio, flashes, shipArcs(arcs), teamShots, marked, also);
                 drawTargetRange(into, view, seen, canvas.width, canvas.height, selected, insets, ratio);
             }
+            if (!clean && probeAt !== undefined)
+                drawProbeCountdown(into, scene, probeAt, seen.scale, canvas.width, canvas.height, insets, ratio);
             layer.end();
         }
         cleanPicture.on = false;

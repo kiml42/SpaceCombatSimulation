@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { closeUps } from "../render/canvas2d.js";
 import { parseView } from "../host/viewSettings.js";
-import { Snapshot, type ShipView } from "../sim/index.js";
+import type { Inset } from "../render/inset.js";
+import { probeCountdown } from "../render/probe.js";
+import { type ProbeView, Snapshot, type ShipView } from "../sim/index.js";
 
 // Every ship far off screen, so each one asked for gets a close-up.
 const CAMERA = { x: 0, y: 0, scale: 0.01 };
@@ -46,6 +48,54 @@ describe("close-ups", () => {
 
     it("show nothing for several picked ships with different targets", () => {
         expect(shown(snapshot, -1, [1, 2, 3])).toEqual([]);
+    });
+});
+
+describe("the FTL probe's close-up", () => {
+    const WIDE = { x: 0, y: 0, scale: 1 };
+    const coming = { x: 5000, y: 0, vx: 4, vy: 0, radius: 120, coming: true, seconds: 10, body: -1 };
+    const here = { ...coming, coming: false, body: 7 };
+    const withProbe = (probe: ProbeView, ships: Parameters<typeof picture>[0] = []): Snapshot => {
+        const snapshot = picture(ships);
+        snapshot.probe = probe;
+        return snapshot;
+    };
+
+    it("is shown with nothing picked, whenever the probe is off screen", () => {
+        expect(closeUps(withProbe(here), WIDE, 1000, 600, -1)).toMatchObject([{ body: 7, probe: true, camera: { x: 5000 } }]);
+        expect(closeUps(withProbe({ ...here, x: 100 }), WIDE, 1000, 600, -1)).toEqual([]);
+    });
+
+    it("shows the whole circle until the probe comes", () => {
+        const [inset] = closeUps(withProbe(coming), WIDE, 1000, 600, -1);
+        expect(inset).toMatchObject({ body: -1, probe: true });
+        expect(inset!.size / inset!.camera.scale).toBeGreaterThanOrEqual(240);
+    });
+
+    it("goes by where the probe is on the view, however the view is turned", () => {
+        expect(closeUps(withProbe(here), WIDE, 1000, 600, -1, 1, null, [], 1, { x: 500, y: 300 })).toEqual([]);
+    });
+
+    it("keeps clear of a picked ship's", () => {
+        const insets = closeUps(withProbe(here, [{ body: 1, fighting: -1, x: 6000 }]), WIDE, 1000, 600, 1);
+        expect(insets.map((inset) => inset.body)).toEqual([7, 1]);
+        const [a, b] = insets as [Inset, Inset];
+        expect(a.y + a.size <= b.y || b.y + b.size <= a.y || a.x + a.size <= b.x || b.x + b.size <= a.x).toBe(true);
+    });
+
+    it("is not shown twice when the probe is picked", () => {
+        const snapshot = withProbe(here, [{ body: 7, fighting: -1, x: 5000 }]);
+        snapshot.ships[0]!.probe = true;
+        expect(closeUps(snapshot, WIDE, 1000, 600, 7).map((inset) => inset.body)).toEqual([7]);
+    });
+});
+
+describe("the FTL probe's countdown", () => {
+    const probe = { x: 0, y: 0, vx: 0, vy: 0, radius: 120, coming: true, seconds: 9.2, body: -1 };
+    it("counts whole seconds down to its coming, then to its leaving", () => {
+        expect(probeCountdown(probe)).toBe("FTL probe arrives in 0:10");
+        expect(probeCountdown({ ...probe, seconds: 60 + 1e-9 })).toBe("FTL probe arrives in 1:00");
+        expect(probeCountdown({ ...probe, coming: false, seconds: 65 })).toBe("FTL probe leaves in 1:05");
     });
 });
 

@@ -113,6 +113,10 @@ export function snapshotIn(frame: Frame, seen: Snapshot): Snapshot {
         const way = turned(frame, well.vx ?? 0, well.vy ?? 0);
         return { ...well, ...toFrame(frame, well.x, well.y), vx: way.x, vy: way.y };
     });
+    if (seen.probe !== null) {
+        const way = turned(frame, seen.probe.vx, seen.probe.vy);
+        out.probe = { ...seen.probe, ...toFrame(frame, seen.probe.x, seen.probe.y), vx: way.x, vy: way.y };
+    }
     // Those that landed this step are kept after those still flying.
     const rounds = seen.projectileCount + seen.spentProjectileCount;
     [out.projectileX, out.projectileY] = pairs(frame, seen.projectileX, seen.projectileY, rounds, toFrame);

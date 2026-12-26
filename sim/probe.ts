@@ -44,7 +44,7 @@ export interface ProbeVisit {
 }
 
 /** How far across the middle the artifact itself is, m. */
-const PROBE_RADIUS = 6;
+export const PROBE_RADIUS = 6;
 const PROBE_DESIGN = compileBlueprint(bareKernel("FTL probe", kernelOutline(PROBE_RADIUS, [1, 1, 1, 1, 1, 1])));
 
 /** Where a module is against the circle. */
@@ -60,7 +60,7 @@ export class FtlProbe {
     /** The steps of the battle it comes and leaves at. */
     comesAt = 0;
     leavesAt = 0;
-    /** The ship it is, by index, while it is here, or -1. */
+    /** The ship it is, by index, or -1 while it is not in this battle: in one it carried off, it still is. */
     ship = -1;
     /** The middle of its circle, which its body rides as an asteroid's kernel does its well. */
     readonly middle = { x: 0, y: 0, vx: 0, vy: 0, gm: 0 };
@@ -139,6 +139,7 @@ export function takeAway(ships: Ships, world: World, projectiles: Projectiles, d
         if ((sideOf(bodies, b, design, max(0, kernel), i, probe) === Side.Inside) !== inside) continue;
         countGone(ships, bodies, b);
         forgetHull(ships, world, b);
+        if (i === probe.ship) probe.ship = -1;
     }
     for (let i = 0; i < projectiles.highWater; i++) {
         if (projectiles.alive[i] === 1 && probe.holds(projectiles.x[i]!, projectiles.y[i]!) === inside) projectiles.kill(i);

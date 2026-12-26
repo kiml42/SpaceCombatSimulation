@@ -67,7 +67,9 @@ import { WEAR_TILE, wearLevel, wearSeed, wearTile, wearTransform } from "../wear
 import { boundsOf } from "../hullLayer.js";
 import { holeMarkWidth, leakHoleShapes, scratchShows } from "../leakHoles.js";
 import { MIN_SCAR_PX, scarShapes, scarWidth, type ScarShape } from "../scars.js";
+import { BAR } from "../probe.js";
 import { DynamicLights } from "./dynamicLights.js";
+import { Probe3D } from "./probe3d.js";
 import { triangulate } from "./threeCanvas.js";
 
 /**
@@ -1229,6 +1231,8 @@ export class Ships3D {
         }),
     );
     private readonly barrelMaterial = this.dynamic.light(new MeshLambertMaterial({ color: BARREL }));
+    private readonly probeMaterial = this.dynamic.light(new MeshLambertMaterial({ color: BAR }));
+    private readonly probe = new Probe3D(this.probeMaterial);
     private readonly unitBarrel = new CylinderGeometry(0.5, 0.5, 1, 8, 1);
     /** Hangars' door leaves, posed each frame as their doors swing, each a box in its hull's colour. */
     private leaves: InstancedMesh;
@@ -1252,7 +1256,7 @@ export class Ships3D {
         this.sun.shadow.mapSize.set(2048, 2048);
         this.sun.shadow.bias = -0.0005;
         this.sun.shadow.normalBias = 0.02;
-        this.scene.add(this.sun, this.sun.target, this.ambient, this.ships);
+        this.scene.add(this.sun, this.sun.target, this.ambient, this.ships, this.probe.group);
         this.barrels = this.makeBarrels(256);
         this.leaves = this.makeLeaves(64);
     }
@@ -1330,9 +1334,14 @@ export class Ships3D {
         let barrels = 0;
         let leaves = 0;
         const ends: number[] = [];
+        this.probe.group.visible = false;
         for (let s = 0; s < snapshot.shipCount; s++) {
             const ship = snapshot.ships[s]!;
             const design = ship.currentStructure;
+            if (ship.probe === true) {
+                this.probe.place(ship.x - camera.x, ship.y - camera.y, snapshot.time, camera.scale);
+                continue;
+            }
             if (tooSmall(design.radius, camera.scale)) continue;
             const dx = ship.x - camera.x;
             const dy = ship.y - camera.y;
@@ -1573,6 +1582,8 @@ export class Ships3D {
         this.unitLeaf.dispose();
         this.material.dispose();
         this.unitBarrel.dispose();
+        this.probe.dispose();
+        this.probeMaterial.dispose();
         this.dynamic.dispose();
         this.barrelMaterial.dispose();
         for (const material of [...this.patternMaterials.values(), ...this.wearMaterials.values()]) {

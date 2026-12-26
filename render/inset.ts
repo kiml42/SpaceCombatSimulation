@@ -24,6 +24,8 @@ export interface Inset extends InsetRect {
     readonly camera: Camera;
     /** Screen bearing from the window's centre to its ship, radians, y down; null when it covers the ship. */
     readonly toward: number | null;
+    /** Whether it is of the FTL probe, or where that will come, when `body` is -1. */
+    readonly probe?: boolean;
 }
 
 /** The part of the view windows are kept to, canvas pixels: all of it unless something covers its edges. */
@@ -43,6 +45,8 @@ export interface InsetShip {
     readonly vy: number;
     /** Hull radius, m. */
     readonly radius: number;
+    /** Where it is on the view, canvas pixels from the top left, where that is not simply where `camera` puts it. */
+    readonly at?: { readonly x: number; readonly y: number };
 }
 
 export interface InsetSettings {
@@ -88,7 +92,7 @@ export function insetFor(
     area: InsetArea = { left: 0, top: 0, right: widthPx, bottom: heightPx },
 ): Inset | null {
     const { zoom, least, most, margin, smallest, gain } = settings;
-    const at = onScreen(camera, widthPx, heightPx, ship.x, ship.y);
+    const at = ship.at ?? onScreen(camera, widthPx, heightPx, ship.x, ship.y);
     const off = at.x < area.left || at.x > area.right || at.y < area.top || at.y > area.bottom;
     const drawn = 2 * ship.radius * camera.scale;
     if (!off && drawn >= smallest) return null;
@@ -142,7 +146,7 @@ export function separate(
 
 /**
  * The windows for the selected ship and what it is fighting, each only where
- * it is needed, the second moved off the first where they would overlap.
+ * it is needed, each moved off those before it, and off `placed`, where they would overlap.
  */
 export function insetsFor(
     ships: readonly InsetShip[],
@@ -151,12 +155,13 @@ export function insetsFor(
     heightPx: number,
     settings: InsetSettings,
     area: InsetArea = { left: 0, top: 0, right: widthPx, bottom: heightPx },
+    placed: readonly Inset[] = [],
 ): Inset[] {
-    const insets: Inset[] = [];
+    const insets: Inset[] = [...placed];
     for (const ship of ships) {
         const inset = insetFor(ship, camera, widthPx, heightPx, settings, area);
         if (inset === null) continue;
-        for (const placed of insets) separate(placed, inset, widthPx, heightPx, settings.margin, area);
+        for (const before of insets) separate(before, inset, widthPx, heightPx, settings.margin, area);
         insets.push(inset);
     }
     return insets;
