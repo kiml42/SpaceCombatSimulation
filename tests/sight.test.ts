@@ -57,4 +57,12 @@ describe("how far the player sees", () => {
         sight.draw(dark, 5, { left: -1600, top: 300, scale: 400 });
         expect(edge(dark)).toBeCloseTo(2000, 0);
     });
+
+    it("shows everything if the ship goes while it is opening out", () => {
+        const dark = pane();
+        const sight = settled(dark);
+        for (let i = 0; i < 5; i++) sight.draw(dark, undefined, { left: 400, top: 300, scale: 2 });
+        sight.draw(dark, undefined, null);
+        expect(dark.hidden).toBe(true);
+    });
 });

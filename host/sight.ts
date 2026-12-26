@@ -31,7 +31,7 @@ export class Sight {
                 this.reach = from + (metres - from) * (reduced() ? 1 : EASE);
                 if (Math.abs(metres - this.reach) * place.scale < 1) this.reach = metres;
             }
-        }
+        } else if (metres === undefined) this.reach = Infinity;
         const edge = this.reach * (place?.scale ?? 0);
         const seen = this.reach === Infinity;
         const background =
