@@ -20,6 +20,7 @@ import { PLAYER, PROLOGUE, startPrologue } from "~/scenarios/prologue";
 import type { Snapshot } from "~/sim/index";
 import { Button } from "~/ui/buttons/Button";
 import { useRefit } from "../ship/useRefit";
+import { checkpointOf, type Checkpoint } from "./checkpoints";
 import { Companion } from "./Companion";
 import { Ending, type Ended } from "./Ending";
 import { GoBack, type Reached } from "./GoBack";
@@ -95,12 +96,6 @@ function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): 
 
 /** What the companion says before step `step`. */
 const saidBy = (step: number): string[] => PROLOGUE.steps.slice(0, step).flatMap((each) => each.says ?? []);
-
-/** The battle as it stood when a step of it began: a copy, never played itself. */
-interface Checkpoint {
-    readonly step: number;
-    readonly play: ScenePlay;
-}
 
 /** The campaign: begun again, from its first words or the start of a step, each time it is gone back in. */
 export function CampaignPage() {
@@ -191,11 +186,14 @@ function Prologue({ kept, onBegin }: { readonly kept: readonly Checkpoint[]; rea
         const play = view?.battle as ScenePlay | null | undefined;
         if (dark.current === null || view === null || play == null) return;
         if (play.playing !== playing.current) {
+            const now = play.playing;
             // One reached again, after the battle was wound back, takes the place of what was kept of it and after.
-            const began = play.playing > playing.current && PROLOGUE.steps[play.playing]?.asks !== undefined;
-            const copy = began ? [{ step: play.playing, play: cloneBattle(play) }] : [];
-            playing.current = play.playing;
-            setCheckpoints((all) => [...all.filter((each) => each.step < play.playing || (!began && each.step === play.playing)), ...copy]);
+            const copy = checkpointOf(play, playing.current);
+            playing.current = now;
+            setCheckpoints((all) => [
+                ...all.filter((each) => each.step < now || (copy === null && each.step === now)),
+                ...(copy === null ? [] : [copy]),
+            ]);
         }
         const player = shipIn(seen, PLAYER);
         const wanted = PROLOGUE.steps[play.playing]?.sight;
