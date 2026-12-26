@@ -100,6 +100,51 @@ describe("rewind", () => {
         expect(taken).toBe(4);
     });
 
+    it("keeps a step it is told to pin, however old, exactly, and through an order given there", () => {
+        const rewind = new Rewind(duel(), undefined, [], undefined, (battle) => battle.world.tick === 77 || battle.world.tick === 131);
+        rewind.seek(3000);
+        expect(rewind.pinned.map(({ step }) => step)).toEqual([77, 131]);
+        expect(rewind.snap(80)).toBe(77);
+        rewind.seek(77);
+        expect(checksumWorld(rewind.battle.world)).toBe(stepped(77));
+        rewind.issue({ kind: "stop", ships: [0] });
+        // The battle goes another way from there: what was pinned after it is gone, until it is reached again.
+        expect(rewind.pinned.map(({ step }) => step)).toEqual([77]);
+        rewind.seek(200);
+        expect(rewind.pinned.map(({ step }) => step)).toEqual([77, 131]);
+    });
+
+    it("keeps the last few seconds of a small battle close together, though one copy was slow", () => {
+        // A clock on which steps take 0.1 ms and copies 3 ms, but for a slow second one.
+        let time = 0;
+        let copies = 0;
+        const battle = duel();
+        const rewind = new Rewind(
+            battle,
+            () => time,
+            [],
+            () => {
+                time += ++copies === 2 ? 100 : 3;
+                return undefined;
+            },
+        );
+        const step = battle.step.bind(battle);
+        battle.step = () => {
+            time += 0.1;
+            step();
+        };
+        rewind.seek(60 * 120);
+        const kept = rewind.kept;
+        expect(rewind.reached - kept.at(-1)!).toBeLessThanOrEqual(180);
+        expect(kept.at(-1)! - kept.at(-2)!).toBeLessThanOrEqual(180);
+    }, 30_000);
+
+    it("stops thinning once only what is pinned is left, though it holds too much", () => {
+        const rewind = new Rewind(duel(), undefined, [], undefined, () => true);
+        rewind.seek(200);
+        expect(rewind.pinned).toHaveLength(200);
+    }, 10_000);
+
     it("goes forward without rebuilding, and back to the furthest step reached", () => {
         const rewind = new Rewind(duel());
         rewind.seek(50);

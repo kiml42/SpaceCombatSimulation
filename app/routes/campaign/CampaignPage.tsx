@@ -1,11 +1,13 @@
 import { styled } from "@linaria/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { shipIn, type ScenePlay } from "~/campaign/scene";
 import { FullScreenButton } from "~/features/fullScreen/FullScreenButton";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
 import { LookFields } from "~/features/battle/LookFields";
 import { pauseView } from "~/features/battle/pauseView";
+import { Playback } from "~/features/battle/Playback";
+import { Scrub, type Marked } from "~/features/battle/Scrub";
 import { SpeedSelect } from "~/features/battle/SpeedSelect";
 import { useSampled } from "~/features/battle/useSampled";
 import { PauseMenu } from "~/features/menu/PauseMenu";
@@ -14,16 +16,14 @@ import { useOrderState } from "~/features/orders/orderState";
 import type { BattleView } from "~/host/battleView";
 import { BATTLE_KEYS, ORDER_KEYS } from "~/host/keyHelp";
 import { Sight } from "~/host/sight";
-import { cloneBattle } from "~/scenarios/clone";
 import { LIGHTS, lit } from "~/scenarios/lights";
 import { PLAYER, PROLOGUE, startPrologue } from "~/scenarios/prologue";
+import type { Battle } from "~/scenarios/types";
 import type { Snapshot } from "~/sim/index";
 import { Button } from "~/ui/buttons/Button";
 import { useRefit } from "../ship/useRefit";
-import { checkpointOf, type Checkpoint } from "./checkpoints";
 import { Companion } from "./Companion";
 import { Ending, type Ended } from "./Ending";
-import { GoBack, type Reached } from "./GoBack";
 
 const PAGE = "campaign";
 const OWN_SIDE = 0;
@@ -83,9 +83,9 @@ interface At {
     readonly ended: Ended | null;
 }
 
-/** Where the scene is, or `first`, the step it begins at, until it is on screen. */
-function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): At {
-    if (play === null || seen === null) return { step: first, remark: "", shows: [], adrift: false, ended: null };
+/** Where the scene is: at its first step until it is on screen. */
+function whereAt(play: ScenePlay | null, seen: Snapshot | null): At {
+    if (play === null || seen === null) return { step: 0, remark: "", shows: [], adrift: false, ended: null };
     const player = shipIn(seen, PLAYER);
     const step = PROLOGUE.steps[play.playing];
     const ended = play.lost ?? (step === undefined ? "over" : null);
@@ -97,19 +97,31 @@ function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): 
 /** What the companion says before step `step`. */
 const saidBy = (step: number): string[] => PROLOGUE.steps.slice(0, step).flatMap((each) => each.says ?? []);
 
-/** The campaign: begun again, from its first words or the start of a step, each time it is gone back in. */
+/** Whether `battle`, the scene played, is just beginning a step with something for the player to do, and not already lost. */
+const begins = (battle: Battle): boolean => {
+    const play = battle as ScenePlay;
+    // The battle plays on behind the ending.
+    return play.lost === null && play.finished.at(-1) === play.ran && PROLOGUE.steps[play.playing]?.asks !== undefined;
+};
+
+/** Each step begun so far, for the timeline, by what it asks. */
+const stepsBegun = (view: BattleView): Marked[] =>
+    view.pinned.map(({ step, battle }) => ({
+        kind: "step",
+        step,
+        time: step * battle.dt,
+        team: -1,
+        ship: -1,
+        text: PROLOGUE.steps[(battle as ScenePlay).playing]!.asks!,
+    }));
+
+/** The campaign, begun again from its first words each time it is started again. */
 export function CampaignPage() {
-    const [from, setFrom] = useState<{ tries: number; kept: readonly Checkpoint[] }>({ tries: 0, kept: [] });
-    return <Prologue key={from.tries} kept={from.kept} onBegin={(kept) => setFrom({ tries: from.tries + 1, kept })} />;
+    const [tries, setTries] = useState(0);
+    return <Prologue key={tries} onAgain={() => setTries(tries + 1)} />;
 }
 
-/** The scene from the start of the last step `kept`, or from the beginning; `onBegin` begins it again from there. */
-function Prologue({ kept, onBegin }: { readonly kept: readonly Checkpoint[]; readonly onBegin: (kept: readonly Checkpoint[]) => void }) {
-    const from = kept.at(-1);
-    const first = from?.step ?? 0;
-    const [checkpoints, setCheckpoints] = useState(kept);
-    /** The step playing when last drawn. */
-    const playing = useRef(first);
+function Prologue({ onAgain }: { readonly onAgain: () => void }) {
     const [view, setView] = useState<BattleView | null>(null);
     const [running, setRunning] = useState(true);
     const [speed, setSpeed] = useState({ speed: 1, auto: false });
@@ -119,21 +131,18 @@ function Prologue({ kept, onBegin }: { readonly kept: readonly Checkpoint[]; rea
     const [sight] = useState(() => new Sight());
     const navigate = useNavigate();
 
-    const at = JSON.parse(
-        useSampled(() => JSON.stringify(whereAt((view?.battle ?? null) as ScenePlay | null, shown.current, first))),
-    ) as At;
+    const at = JSON.parse(useSampled(() => JSON.stringify(whereAt((view?.battle ?? null) as ScenePlay | null, shown.current)))) as At;
     const step = PROLOGUE.steps[at.step];
     // What it has said so far: each step's words as it is reached, and its remarks between.
-    const [talk, setTalk] = useState({
-        step: first,
-        remark: "",
-        said: saidBy(first + 1),
-    });
+    const [talk, setTalk] = useState({ step: 0, remark: "", said: saidBy(1), before: 0, wound: 0 });
     // Its last remark stands while it has nothing to say, so it is not made again after a pause.
-    if (at.step !== talk.step || (at.remark !== "" && at.remark !== talk.remark)) {
+    if (at.step < talk.step) {
+        // Wound back, it has said only what it had by then.
+        setTalk({ step: at.step, remark: "", said: saidBy(at.step + 1), before: saidBy(at.step).length, wound: talk.wound + 1 });
+    } else if (at.step !== talk.step || (at.remark !== "" && at.remark !== talk.remark)) {
         const reached = PROLOGUE.steps.slice(talk.step + 1, at.step + 1).flatMap((each) => each.says ?? []);
         const remark = at.remark === "" || at.remark === talk.remark ? [] : [at.remark];
-        setTalk({ step: at.step, remark: at.remark, said: [...talk.said, ...reached, ...remark] });
+        setTalk({ ...talk, step: at.step, remark: at.remark, said: [...talk.said, ...reached, ...remark] });
     }
 
     const orders = useOrderState(view, () => shown.current);
@@ -179,22 +188,12 @@ function Prologue({ kept, onBegin }: { readonly kept: readonly Checkpoint[]; rea
         if (next === null) return;
         next.keepView(PAGE);
         next.allowOrders(OWN_SIDE);
-        next.show(from === undefined ? lit(startPrologue(), LIGHTS.nebula) : cloneBattle(from.play), true, true);
+        next.show(lit(startPrologue(), LIGHTS.nebula), true, true, [], undefined, begins);
     };
     const onDrawn = (seen: Snapshot): void => {
         shown.current = seen;
         const play = view?.battle as ScenePlay | null | undefined;
         if (dark.current === null || view === null || play == null) return;
-        if (play.playing !== playing.current) {
-            const now = play.playing;
-            // One reached again, after the battle was wound back, takes the place of what was kept of it and after.
-            const copy = checkpointOf(play, playing.current);
-            playing.current = now;
-            setCheckpoints((all) => [
-                ...all.filter((each) => each.step < now || (copy === null && each.step === now)),
-                ...(copy === null ? [] : [copy]),
-            ]);
-        }
         const player = shipIn(seen, PLAYER);
         const wanted = PROLOGUE.steps[play.playing]?.sight;
         for (const ring of rings.current?.children ?? []) {
@@ -219,13 +218,6 @@ function Prologue({ kept, onBegin }: { readonly kept: readonly Checkpoint[]; rea
         sight.draw(dark.current, wanted, player === undefined ? null : view.placeOf(player.x, player.y));
     };
 
-    const reached = useMemo<Reached[]>(
-        () => checkpoints.map((each) => ({ step: each.step, asks: PROLOGUE.steps[each.step]!.asks! })),
-        [checkpoints],
-    );
-    const goBack = (to: number): void => onBegin(checkpoints.filter((each) => each.step <= to));
-    const onAgain = (): void => onBegin([]);
-
     return (
         <Main>
             <Controls>
@@ -235,9 +227,7 @@ function Prologue({ kept, onBegin }: { readonly kept: readonly Checkpoint[]; rea
                     actions={[{ id: "menuRestart", label: "Start the prologue again", onSelect: onAgain }]}
                     settings={view === null ? undefined : <LookFields view={view} />}
                     keys={[...BATTLE_KEYS, ...ORDER_KEYS]}
-                >
-                    <GoBack reached={reached} onGoBack={goBack} />
-                </PauseMenu>
+                />
                 <FullScreenButton />
                 <Button id="play" onClick={() => view?.setRunning(!running)}>
                     {running ? "Pause" : "Play"}
@@ -248,7 +238,10 @@ function Prologue({ kept, onBegin }: { readonly kept: readonly Checkpoint[]; rea
                 <Button id="fit" title="Show what is picked again, or your ship" disabled={!awake} onClick={() => view?.fit()}>
                     Fit
                 </Button>
-                <SpeedSelect view={view} speed={speed.speed} auto={speed.auto} onChange={setSpeed} />
+                <Playback>
+                    <Scrub view={view} starts={stepsBegun} />
+                    <SpeedSelect view={view} speed={speed.speed} auto={speed.auto} onChange={setSpeed} />
+                </Playback>
             </Controls>
             <BattleCanvas id="view" onView={onView} onDrawn={onDrawn} onRunningChanged={setRunning}>
                 <div ref={rings}>
@@ -259,8 +252,9 @@ function Prologue({ kept, onBegin }: { readonly kept: readonly Checkpoint[]; rea
                 </div>
                 <Dark ref={dark} id="dark" data-blind={!awake} />
                 <Companion
+                    key={talk.wound}
                     said={talk.said}
-                    before={saidBy(first).length}
+                    before={talk.before}
                     ask={at.ended === null ? step?.asks : undefined}
                     answer={step?.answer}
                     onAnswer={() => {
@@ -277,11 +271,7 @@ function Prologue({ kept, onBegin }: { readonly kept: readonly Checkpoint[]; rea
                         {...(step.unlocked === undefined ? {} : { onRedesign: redesign })}
                     />
                 )}
-                {at.ended !== null && (
-                    <Ending ended={at.ended} onAgain={onAgain} onLeave={() => void navigate("/")}>
-                        <GoBack reached={reached} onGoBack={goBack} />
-                    </Ending>
-                )}
+                {at.ended !== null && <Ending ended={at.ended} onAgain={onAgain} onLeave={() => void navigate("/")} />}
             </BattleCanvas>
             {refit}
         </Main>

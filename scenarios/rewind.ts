@@ -7,6 +7,8 @@ import type { Battle } from "./types.js";
 const EVERY = 30;
 /** The share of stepping time copying may take, when there is a clock to tell. */
 const COPY_SHARE = 0.02;
+/** The least a step counts as taking for that, ms: a small battle steps far faster than it is played, so has time to spare. */
+const LEAST_STEP = 1;
 /**
  * How far apart checkpoints may be, as a share of how far back they are, so
  * the last few seconds stay precise and a minute back is good to a few.
@@ -32,7 +34,8 @@ const BYTES = 50e6;
  * stepping, since a big battle is slow to copy. Older ones are thinned out,
  * so they grow sparser with age, and more so when they hold too much. Where
  * they fall changes nothing but where a scrub bar can land and how long a
- * step back takes.
+ * step back takes. One at a step it is told to `pin` is never thinned out, so
+ * that it can always be gone back to exactly.
  *
  * A viewer can keep something of its own with each checkpoint, such as the
  * flashes on screen there, which no amount of stepping on from it rebuilds.
@@ -45,7 +48,7 @@ export class Rewind<Kept = undefined> {
     reached = 0;
     private every = EVERY;
     /** Copies never stepped, by the step each was taken at, in order. */
-    private readonly checkpoints = new Map<number, { battle: Battle; bytes: number; kept: Kept | undefined }>();
+    private readonly checkpoints = new Map<number, { battle: Battle; bytes: number; kept: Kept | undefined; pinned: boolean }>();
     private bytes = 0;
     private last = 0;
     private spread = SPREAD;
@@ -57,13 +60,15 @@ export class Rewind<Kept = undefined> {
     /**
      * `battle` at its first step; `now` a clock in milliseconds, if checkpoints
      * are to be paced by cost; `log` the orders it was given, from a link;
-     * `keepAlso` what the viewer holds with each checkpoint, as it is taken.
+     * `keepAlso` what the viewer holds with each checkpoint, as it is taken;
+     * `pin` whether to keep the battle as it stands for good.
      */
     constructor(
         battle: Battle,
         private readonly now?: () => number,
         log: readonly Logged[] = [],
         private readonly keepAlso?: (battle: Battle) => Kept,
+        private readonly pin?: (battle: Battle) => boolean,
     ) {
         this.battle = battle;
         for (const { step, command } of log) this.record(step, command);
@@ -87,7 +92,7 @@ export class Rewind<Kept = undefined> {
         if (here !== undefined) {
             const { copy, bytes } = sizedClone(this.battle);
             this.bytes += bytes - here.bytes;
-            this.checkpoints.set(this.at, { battle: copy, bytes, kept: here.kept });
+            this.checkpoints.set(this.at, { ...here, battle: copy, bytes });
         }
         this.last = this.lastKept();
     }
@@ -122,7 +127,9 @@ export class Rewind<Kept = undefined> {
         this.at++;
         this.giveAt(this.at);
         if (this.at > this.reached) this.reached = this.at;
-        if (this.at - this.last >= this.every && this.at > this.lastKept()) this.keep();
+        if (this.at <= this.lastKept()) return;
+        const pinned = this.pin?.(this.battle) === true;
+        if (pinned || this.at - this.last >= this.every) this.keep(pinned);
     }
 
     /**
@@ -169,13 +176,13 @@ export class Rewind<Kept = undefined> {
         return latest;
     }
 
-    private keep(): void {
+    private keep(pinned = false): void {
         const start = this.now?.();
         const { copy, bytes } = sizedClone(this.battle);
-        const kept = { battle: copy, bytes, kept: this.keepAlso?.(this.battle) };
+        const kept = { battle: copy, bytes, kept: this.keepAlso?.(this.battle), pinned };
         if (start !== undefined && this.stepCost > 0) {
-            const spacing = ceil((this.now!() - start) / (COPY_SHARE * this.stepCost));
-            if (spacing > this.every) this.every = spacing;
+            // From this copy alone, so that one slow by chance does not hold the rest apart.
+            this.every = max(EVERY, ceil((this.now!() - start) / (COPY_SHARE * max(LEAST_STEP, this.stepCost))));
         }
         this.checkpoints.set(this.at, kept);
         this.bytes += kept.bytes;
@@ -185,13 +192,14 @@ export class Rewind<Kept = undefined> {
             const size = this.checkpoints.size;
             this.spread *= 1.5;
             this.thin();
-            if (this.checkpoints.size === size && size <= 2) break;
+            // Down to the first, the latest and the pinned, there is nothing more to drop.
+            if (this.checkpoints.size === size && size <= 2 + this.pinned.length) break;
         }
     }
 
     /**
      * Drop each checkpoint whose going leaves a gap no wider than `spread` of
-     * its age, keeping the first and the latest.
+     * its age, keeping the first, the latest and any pinned.
      */
     private thin(): void {
         const steps = [...this.checkpoints.keys()];
@@ -199,11 +207,17 @@ export class Rewind<Kept = undefined> {
         let newer = latest;
         for (let i = steps.length - 2; i > 0; i--) {
             const step = steps[i]!;
-            if (newer - steps[i - 1]! <= this.spread * (latest - step)) {
-                this.bytes -= this.checkpoints.get(step)!.bytes;
+            const { bytes, pinned } = this.checkpoints.get(step)!;
+            if (!pinned && newer - steps[i - 1]! <= this.spread * (latest - step)) {
+                this.bytes -= bytes;
                 this.checkpoints.delete(step);
             } else newer = step;
         }
+    }
+
+    /** The battle as it stood at each step pinned, oldest first: copies, to be read and never stepped. */
+    get pinned(): { readonly step: number; readonly battle: Battle }[] {
+        return [...this.checkpoints].filter(([, { pinned }]) => pinned).map(([step, { battle }]) => ({ step, battle }));
     }
 
     /** The steps a checkpoint is held at, oldest first. */

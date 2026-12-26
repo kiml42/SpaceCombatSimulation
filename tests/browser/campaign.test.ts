@@ -119,10 +119,12 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     await page.waitForFunction(() => document.getElementById("ask")?.textContent?.includes("Redesign your ship with a claw"));
 
     // Gone back to the redesign, the step is as it began: the one engine again, and nothing said twice.
-    await page.click("#menuButton");
-    await page.selectOption("dialog[open] select:has(option[value='4'])", "4");
-    await page.click("#goBack");
-    await reached(page, 4);
+    // On the timeline, by what it asked, whichever mark on the bar has it.
+    const asked = "Redesign your ship so that it can turn both ways on the spot";
+    await page.hover(`#scrubEvents > button[aria-label*="${asked}"]`);
+    await page.click(`#scrubEvents li button:has-text("${asked}")`);
+    await page.waitForFunction(() => (window as unknown as { viewer: Viewer }).viewer.battle?.playing === 4);
+    await page.waitForFunction((words) => document.getElementById("ask")?.textContent === words, asked);
     const engines = await page.evaluate(() => {
         const { ships } = (window as unknown as { viewer: Viewer }).viewer.battle!;
         return ships.currentStructure(0).modules.filter((module) => module.spec.kind === "engine").length;
