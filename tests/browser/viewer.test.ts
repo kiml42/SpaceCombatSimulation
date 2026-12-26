@@ -990,7 +990,8 @@ describe("the viewer in a browser", () => {
             await page.reload();
             await advanced(page);
             await painted(page);
-            expect(await page.locator("canvas[aria-hidden]:not(#strips)").count()).toBe(1);
+            // three.js's canvas, as nothing else marks its own.
+            expect(await page.locator('canvas[aria-hidden][data-engine^="three.js"]').count()).toBe(1);
             // Shaded models over the grid, as the 2D view's hulls are.
             expect(await distinctColours(page)).toBeGreaterThan(4);
         } finally {
