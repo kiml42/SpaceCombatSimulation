@@ -6,12 +6,15 @@ import { arrival, arriveAt, arriveOnHull, settled, type Arrival } from "~/editor
 import type { ShipCanvas as Engine } from "~/editor/shipCanvas";
 import { SNAP_WITHIN_PIXELS } from "~/editor/snapping";
 import { designWarnings, ignoring, type DesignWarning } from "~/editor/warnings";
+import { useStorage } from "~/features/storage/StorageContext";
 import { cornerCut, shapeModule, type Blueprint, type ModuleSpec, type ShipModuleKind } from "~/sim/index";
 import type { ShipEditing } from "./shipEditing";
 import { DEFAULTS } from "./shipFields";
 
 /** How far a press in Add a module moves, pixels, before it carries the module rather than clicking it. */
 const CARRY_SLOP_PX = 4;
+/** Whether mirror mode was last left on, for the next ship opened. */
+const MIRROR_KEY = "scs2d.mirrorMode";
 
 /** A ship's document being edited, its drawing, and what the page round them does to it. */
 export interface ShipEdits {
@@ -25,6 +28,8 @@ export interface ShipEdits {
     readonly refresh: () => void;
     /** Go on with another ship. */
     readonly reopen: (blueprint: Blueprint) => void;
+    /** Turn mirror mode on or off, for this ship and any opened after it. */
+    readonly mirror: (on: boolean) => void;
     readonly undo: () => void;
     readonly redo: () => void;
     readonly deleteSelected: () => void;
@@ -42,6 +47,9 @@ export function useShipEditing(doc: EditorDocument, filed: (blueprint: Blueprint
     // The document is changed in place; this is what re-renders the panels when it is.
     const [, changed] = useReducer((n: number) => n + 1, 0);
     const [engine, setEngine] = useState<Engine | null>(null);
+    const storage = useStorage();
+    // Before the first render reads it.
+    useState(() => doc.setMirrorMode(storage.getItem(MIRROR_KEY) === "on"));
     // Whether the next edit continues the last: a drag or a held arrow key is one undo step, not hundreds.
     const gesture = useRef(false);
 
@@ -74,6 +82,12 @@ export function useShipEditing(doc: EditorDocument, filed: (blueprint: Blueprint
         doc.replace(filed(blueprint));
         engine?.easeToNext();
         gesture.current = false;
+        refresh();
+    };
+
+    const mirror = (on: boolean): void => {
+        doc.setMirrorMode(on);
+        storage.setItem(MIRROR_KEY, on ? "on" : "off");
         refresh();
     };
 
@@ -211,6 +225,7 @@ export function useShipEditing(doc: EditorDocument, filed: (blueprint: Blueprint
         changed,
         refresh,
         reopen,
+        mirror,
         undo,
         redo,
         deleteSelected,
