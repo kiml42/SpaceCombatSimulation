@@ -457,6 +457,7 @@ export {
     blueprintProblem,
     blueprintProblems,
     compileBlueprint,
+    blueprintOf,
     nominalReach,
     reachAgainst,
     lethalRadius,

@@ -871,6 +871,40 @@ describe("the viewer in a browser", () => {
         60_000,
     );
 
+    it("redesigns a ship in the ship editor with the battle held, and sends the design back", async () => {
+        await page.selectOption("#scene", { label: "Refitting" });
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        if ((await page.textContent("#play")) === "Play") await page.click("#play");
+        await page.keyboard.press("a");
+        await painted(page);
+        const orders = (): Promise<{ command: { kind: string; blueprint?: { modules: unknown[] } } }[]> =>
+            page.evaluate(() => (window as unknown as { viewer: { orders: [] } }).viewer.orders);
+        const before = (await orders()).length;
+        await page.click("#redesign");
+        await page.waitForSelector("#refitView");
+        await painted(page);
+        const held = await step(page);
+        // The battle's keys do nothing under it.
+        await page.keyboard.press(" ");
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+        await painted(page);
+        expect(await step(page)).toBe(held);
+        expect(await page.isVisible("#refitEditor")).toBe(true);
+        expect(await page.isVisible("#refitView")).toBe(true);
+
+        await page.click('#refitEditor [data-add="structure"]');
+        await page.waitForSelector("#refit");
+        await page.click("#refitDone");
+        await advanced(page, held);
+        expect(await page.locator("#refitEditor").count()).toBe(0);
+        const given = (await orders()).slice(before);
+        expect(given.map((order) => order.command.kind)).toEqual(["remodel"]);
+        await page.keyboard.press("Escape");
+        // Held, as the tests share the page: a battle still running has the camera still settling.
+        await page.click("#play");
+    }, 60_000);
+
     it("adds a chosen ship for a chosen side where it is pressed, as fast as it is dragged", async () => {
         await page.selectOption("#scene", { label: "Duel" });
         if ((await page.textContent("#play")) === "Pause") await page.click("#play");

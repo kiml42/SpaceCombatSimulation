@@ -1,5 +1,6 @@
 import { styled } from "@linaria/react";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { modalOpen } from "~/host/modal";
 import { useStorage } from "~/features/storage/StorageContext";
 import { Button } from "~/ui/buttons/Button";
 
@@ -195,7 +196,7 @@ export function useHelp(seenKey: string, { enabled = true, auto = true, key = tr
         const onKey = (event: KeyboardEvent): void => {
             const focus = document.activeElement;
             const typing = focus instanceof HTMLInputElement || focus instanceof HTMLTextAreaElement || focus instanceof HTMLSelectElement;
-            if (event.key === "?" && !typing) show();
+            if (event.key === "?" && !typing && !modalOpen()) show();
         };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);

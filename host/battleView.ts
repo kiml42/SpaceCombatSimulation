@@ -58,6 +58,7 @@ import { BACKGROUND } from "../render/backdrop.js";
 import { Drama } from "../render/drama.js";
 import { Rewind } from "../scenarios/rewind.js";
 import { BattleEvents, type BattleEvent } from "../scenarios/battleEvents.js";
+import { modalOpen } from "./modal.js";
 import { viewGestures } from "./viewGestures.js";
 import { DEFAULT_LIGHT } from "../render/light.js";
 import { sidesOf, STOCK, teamName, withSides, type Sides } from "../render/teams.js";
@@ -640,6 +641,7 @@ export function battleView(
     };
 
     const onKey = (event: KeyboardEvent): void => {
+        if (modalOpen()) return;
         // Typing in a field is not a command; a list or a slider still answers to Space.
         const focus = document.activeElement;
         if ((focus instanceof HTMLInputElement && focus.type !== "range") || focus instanceof HTMLTextAreaElement) return;

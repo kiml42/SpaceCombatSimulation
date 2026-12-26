@@ -1,0 +1,101 @@
+import { describe, expect, it } from "vitest";
+import { shipIntegrity, wear } from "../editor/battleShip.js";
+import { EditorDocument } from "../editor/document.js";
+import { previewSnapshot } from "../editor/preview.js";
+import { duel } from "../scenarios/duel.js";
+import { hooked } from "../scenarios/hooked.js";
+import { refitting } from "../scenarios/mending.js";
+import type { Battle } from "../scenarios/types.js";
+import { DINKY } from "../scenarios/blueprints.js";
+import { blueprintOf, capture, compileBlueprint, Snapshot, type ShipView } from "../sim/index.js";
+import { twinOf } from "../sim/blueprint.js";
+
+const view = (over: Partial<ShipView> = {}): ShipView => {
+    const seen = previewSnapshot(compileBlueprint(DINKY), new Snapshot()).ships[0]!;
+    return { ...seen, integrity: [...seen.integrity], ...over };
+};
+
+/** The one ship of `battle` as it stands, and how many of its parts work. */
+const seen = (battle: Battle): { ship: ShipView; working: number } => {
+    const { world, ships, projectiles, beams, wells } = battle;
+    const ship = capture(new Snapshot(), world, ships, projectiles, beams, wells).ships[0]!;
+    return { ship, working: ship.integrity.filter((left) => left > 0).length };
+};
+const shownWorking = (ship: ShipView): number => [...shipIntegrity(ship).values()].filter((left) => left > 0).length;
+
+describe("a ship in a battle, for the editor", () => {
+    it("says what blueprint a design was compiled from, and its twin", () => {
+        const design = compileBlueprint(DINKY);
+        expect(blueprintOf(design)).toBe(DINKY);
+        expect(blueprintOf(twinOf(design))).toBe(DINKY);
+    });
+
+    it("gives its parts' damage by key, with what is gone at 0", () => {
+        const ship = view();
+        const whole = ship.currentStructure;
+        ship.integrity[0] = 0.25;
+        const lost = { ...ship.currentStructure, modules: ship.currentStructure.modules.slice(0, -1) };
+        const left = shipIntegrity({ ...ship, blueprint: whole, currentStructure: lost });
+        expect(left.size).toBe(whole.keys!.length);
+        expect(left.get(whole.keys![whole.modules[0]!.index]!)).toBe(0.25);
+        expect(left.get(whole.keys![whole.modules.at(-1)!.index]!)).toBe(0);
+    });
+
+    it("still knows its parts once it has been refitted, and leaves out one coming down", () => {
+        const battle = refitting();
+        const start = seen(battle);
+        expect(start.ship.currentStructure.keys).toBeUndefined();
+        // The old engine, and the old fin, whose key the tank taking its place has.
+        expect(shownWorking(start.ship)).toBe(start.working - 2);
+        while (seen(battle).ship.refitting === true && battle.world.tick < 60 * 240) for (let i = 0; i < 60; i++) battle.step();
+        const { ship, working } = seen(battle);
+        expect(ship.refitting).not.toBe(true);
+        expect(working).toBe(ship.blueprint!.modules.length);
+        expect(shownWorking(ship)).toBe(working);
+    });
+
+    it("knows which are left of a ship that has lost some", () => {
+        const battle = duel();
+        const { ships, world } = battle;
+        const body = world.bodies.indexOf(ships.body(0));
+        const design = ships.currentStructure(0);
+        ships.damage.absorb(body, design.modules.length - 1, 1e15);
+        for (let i = 0; i < 60; i++) battle.step();
+        const { ship, working } = seen(battle);
+        expect(ship.currentStructure).not.toBe(design);
+        expect(working).toBeGreaterThan(0);
+        expect(shownWorking(ship)).toBe(working);
+    });
+
+    it("counts only its own parts while hooked to another of its design", () => {
+        const battle = hooked();
+        const both = (): ShipView[] => {
+            const { world, ships, projectiles, beams, wells } = battle;
+            return capture(new Snapshot(), world, ships, projectiles, beams, wells).ships.slice(0, 2);
+        };
+        while (both()[0]!.body !== both()[1]!.body && battle.world.tick < 60 * 120) battle.step();
+        const [a, b] = both() as [ShipView, ShipView];
+        expect(a.body).toBe(b.body);
+        expect(a.flownCore).not.toBe(b.flownCore);
+        expect(shownWorking(a) + shownWorking(b)).toBe(a.integrity.filter((left) => left > 0).length);
+        // A part lost by one is not made up for by the other's.
+        const lost = a.currentStructure.modules.findIndex(
+            (_, m) => a.currentStructure.pieces![m] === a.currentStructure.pieces![a.flownCore!] && m !== a.flownCore,
+        );
+        a.integrity[lost] = 0;
+        expect(shownWorking(a)).toBe(a.integrity.filter((left) => left > 0).length - shownWorking(b));
+    });
+
+    it("keeps that damage on the design in the editor, but for what is to be built", () => {
+        const ship = view();
+        ship.integrity[0] = 0.25;
+        ship.integrity[1] = 0.5;
+        const left = shipIntegrity(ship);
+        // The document gives every module an id, which must not lose them.
+        const design = new EditorDocument(DINKY).view.design!;
+        const drawn = previewSnapshot(design, new Snapshot()).ships[0]!;
+        wear(drawn, left, [1]);
+        expect(drawn.integrity[0]).toBe(0.25);
+        expect(drawn.integrity[1]).toBe(1);
+    });
+});

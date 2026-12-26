@@ -88,7 +88,6 @@ import { Figures } from "./ShipReport";
 import { Buttons, Field } from "./shipLayout";
 import { asCraft, craftChoices, CRAFT_ANGLES, DEFAULTS, MODULE_GROUPS, moduleField, numbers, type ModuleNumberField } from "./shipFields";
 import type { ShipEditing } from "./shipEditing";
-import { playerTech } from "~/scenarios/skirmish";
 
 const { abs, PI } = math;
 
@@ -278,8 +277,10 @@ export interface ModulePanelProps {
     readonly folds: ModuleFolds;
     readonly onFolds: (folds: ModuleFolds) => void;
     readonly onDelete: () => void;
+    /** The kinds it may be made into; every kind where null. */
+    readonly allowed: readonly ShipModuleKind[] | null;
     /** Open what the selected pad or slipway builds, by its name, in the editor. */
-    readonly onEditCraft: (craft: string) => void;
+    readonly onEditCraft: ((craft: string) => void) | undefined;
 }
 
 /** The selected module: its kind, place, size and every setting its kind reads, what it comes to, and its doctrine. */
@@ -297,6 +298,7 @@ export function ModulePanel({
     spec,
     library,
     inFleet,
+    allowed,
     envelope,
     doctrineOpen,
     onDoctrineOpen,
@@ -348,9 +350,8 @@ export function ModulePanel({
         }, true);
 
     // In a skirmish, only the kinds unlocked, and whatever this one is already.
-    const tech = inFleet?.skirmish === undefined ? null : playerTech(inFleet.skirmish);
     const kindOption = (kind: ModuleKind) =>
-        tech !== null && kind !== spec.kind && !tech.includes(kind as ShipModuleKind) ? null : (
+        allowed !== null && kind !== spec.kind && !allowed.includes(kind as ShipModuleKind) ? null : (
             <option key={kind} value={kind} disabled={fighter && fighterBarred(kind) !== null}>
                 {kindName(kind)}
             </option>
@@ -1178,7 +1179,7 @@ function CraftRows({
     /** The figures that go under a fighter bay's slots and its catapult. */
     readonly slotsNotes: ReactNode;
     readonly catapultNotes: ReactNode;
-    readonly onEdit: (craft: string) => void;
+    readonly onEdit: ((craft: string) => void) | undefined;
 }) {
     const { doc } = editing;
     const choices = craftChoices(doc.blueprint, spec.kind, library, inFleet);
@@ -1255,7 +1256,7 @@ function CraftRows({
                     ))}
                 </select>
             </Field>
-            {named && (
+            {named && onEdit !== undefined && (
                 <Buttons>
                     <Button
                         id="editCraft"
