@@ -157,6 +157,8 @@ export function RefitEditor({
 
     const problem = doc.view.problems[0] ?? doc.refit?.refused ?? null;
     const damaged = [...integrity.values()].some((left) => left < 1);
+    // Sent back as it was, it is still to be built where parts of it are gone.
+    const missing = [...integrity.values()].some((left) => left === 0);
 
     return (
         <Dialog
@@ -189,7 +191,7 @@ export function RefitEditor({
                     variant="primary"
                     title={problem === null ? "Back to the battle, for its robots to build this" : `Fix the design first: ${problem}`}
                     disabled={problem !== null}
-                    onClick={() => leave(() => (doc.blueprint === opened ? onCancel() : onDone(doc.blueprint)))}
+                    onClick={() => leave(() => (doc.blueprint === opened && !missing ? onCancel() : onDone(doc.blueprint)))}
                 >
                     Done
                 </Button>

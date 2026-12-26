@@ -293,6 +293,21 @@ describe("the companion", () => {
         expect(ships.damage.absorbedAt(body(), 1)).toBe(0);
     });
 
+    it("builds a refit it is told to under attack, and mends nothing until the enemy has gone", () => {
+        const { ships, world, player, body, companion, run } = scene(NEAR);
+        const longer = compileBlueprint({ ...SHIP, modules: [...SHIP.modules, { ...BLOCK, id: 9, x: -7, length: 2 }] });
+        expect(ships.refit(world, player, longer)).toBeNull();
+        for (let t = 0; t < 120; t++) {
+            // Its core holds too little metal to build it all.
+            ships.metal.add(body(), 0, Infinity);
+            run(1);
+        }
+        expect(ships.isRefitting(player)).toBe(false);
+        expect(ships.damage.absorbedAt(body(), 1)).toBeGreaterThan(0);
+        expect(companion()!.mode).toBe(RobotMode.Berthed);
+        expect(ships.ordered[player]).toBe(0);
+    });
+
     it("is never rebuilt, though a robot bay's robots are", () => {
         const { ships, body, companion, run } = scene(FAR, WITH_BAY);
         while (ships.robots.on(body())!.length > 0) ships.robots.lose(body(), 0);

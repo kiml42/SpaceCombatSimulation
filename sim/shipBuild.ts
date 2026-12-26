@@ -106,6 +106,7 @@ export function refit(ships: Ships, world: World, i: number, to: ShipDesign): st
     ships.couldFight[i] = to.turrets.some((t) => t.main) || to.engines.length > 0 ? 1 : 0;
     buildsFor(ships, i, to);
     ships.refitting[i] = 1;
+    ships.ordered[i] = 1;
     return null;
 }
 

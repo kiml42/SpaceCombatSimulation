@@ -124,6 +124,7 @@ entity KindUnlock {
 entity Companion {
     campaign: Campaign
     scripted_job: ScriptedJob?
+    ordered_refit: Boolean           -- the player has redesigned the ship, and it is not yet built
     status: berthed | working | crossing | drifting | destroyed
 
     transitions status {
@@ -415,11 +416,13 @@ rule PartStripped {
 rule CompanionStartsWork {
     when: CompanionHasWork(companion)
     requires: companion.status = berthed
-    requires: companion.scripted_job != null or not enemies_attacking(companion.campaign.player_ship)
+    requires: companion.scripted_job != null or companion.ordered_refit
+        or not enemies_attacking(companion.campaign.player_ship)
     ensures: companion.status = working
 
     @guidance
         -- Its scripted job first, then mending and building as any repair robot does.
+        -- Under attack with only a refit the player ordered, it builds and strips for that and mends nothing.
         -- Under attack it works from the sheltered side where it can.
 }
 
@@ -435,7 +438,7 @@ rule CompanionHides {
     when: EnemiesAttack(ship)
     for companion in Companion where status = working:
         requires: companion.campaign.player_ship = ship
-        requires: companion.scripted_job = null
+        requires: companion.scripted_job = null and not companion.ordered_refit
         ensures: companion.status = berthed
 }
 

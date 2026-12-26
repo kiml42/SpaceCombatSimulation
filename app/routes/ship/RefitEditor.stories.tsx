@@ -51,6 +51,15 @@ export const Untouched: Story = {
     },
 };
 
+/** Left as it was with a part of it gone, it is sent back to have that built. */
+export const PartGone: Story = {
+    args: { integrity: new Map([["1", 0]]) },
+    play: async ({ args, canvasElement }) => {
+        await userEvent.click(within(canvasElement).getByRole("button", { name: "Done" }));
+        await expect(args.onDone).toHaveBeenCalledOnce();
+    },
+};
+
 const battle = refitting();
 const seen = capture(new Snapshot(), battle.world, battle.ships, battle.projectiles, battle.beams, battle.wells);
 const ship = seen.ships[0]!;
