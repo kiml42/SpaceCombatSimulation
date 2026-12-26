@@ -18,6 +18,8 @@ it("opens the next ship in mirror mode if the last was left in it", () => {
     expect(first.doc.mirrorMode).toBe(false);
     act(() => first.edits.current.mirror(true));
     expect(first.doc.mirrorMode).toBe(true);
+    // Nothing was selected, so the ship is as it was.
+    expect(first.doc.blueprint.assemblies).toEqual(DINKY.assemblies);
     const second = open();
     expect(second.doc.mirrorMode).toBe(true);
     act(() => second.edits.current.mirror(false));

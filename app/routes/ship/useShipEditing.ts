@@ -2,6 +2,7 @@ import { useReducer, useRef, useState, type PointerEvent as ReactPointerEvent } 
 import type { EditorDocument } from "~/editor/document";
 import { arrivingModule, removeCopy, removeInstance } from "~/editor/edit";
 import { HULL_SNAP_PIXELS } from "~/editor/hullSnap";
+import { mirrorSelection } from "~/editor/mirrorMode";
 import { arrival, arriveAt, arriveOnHull, settled, type Arrival } from "~/editor/placing";
 import type { ShipCanvas as Engine } from "~/editor/shipCanvas";
 import { SNAP_WITHIN_PIXELS } from "~/editor/snapping";
@@ -28,7 +29,7 @@ export interface ShipEdits {
     readonly refresh: () => void;
     /** Go on with another ship. */
     readonly reopen: (blueprint: Blueprint) => void;
-    /** Turn mirror mode on or off, for this ship and any opened after it. */
+    /** Turn mirror mode on or off, for this ship and any opened after it: on, what is selected is mirrored too, where it can be. */
     readonly mirror: (on: boolean) => void;
     readonly undo: () => void;
     readonly redo: () => void;
@@ -87,6 +88,8 @@ export function useShipEditing(doc: EditorDocument, filed: (blueprint: Blueprint
 
     const mirror = (on: boolean): void => {
         doc.setMirrorMode(on);
+        if (on) mirrorSelection(doc);
+        gesture.current = false;
         storage.setItem(MIRROR_KEY, on ? "on" : "off");
         refresh();
     };
