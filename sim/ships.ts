@@ -981,6 +981,8 @@ export class Ships {
      * does that before mending, and under fire. Set by the script playing the campaign.
      */
     readonly scripted: number[] = [];
+    /** Whether each ship was told to refit and that is not yet done, 1 or 0: its companion builds it under fire, but mends nothing there. */
+    readonly ordered: number[] = [];
     /** What each ship's companion is to leap across to a wreck and take, or null (`shipLeap.ts`). */
     readonly fetching: (Fetch | null)[] = [];
     /** What each ship's companion needs of it before it can leap. */
@@ -1934,6 +1936,7 @@ export class Ships {
         this.builtAt.push(-1);
         this.refitting.push(0);
         this.scripted.push(0);
+        this.ordered.push(0);
         this.fetching.push(null);
         this.leapAsks.push(0);
         this.dockPort.push(-1);

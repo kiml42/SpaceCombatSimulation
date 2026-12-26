@@ -100,7 +100,7 @@ export function tend(ships: Ships, world: World): void {
             // Out on the rock its ship is moored to, it works there.
             if (robot.away >= 0) {
                 const owner = ships.pilotAt(b, robot.bay);
-                if (hides(ships, robot, owner)) comeIn(ships, bodies, b, design, robot, owner);
+                if (hides(ships, b, design, robot, owner)) comeIn(ships, bodies, b, design, robot, owner);
                 const kept = tendAway(ships, bodies, b, design, robot, owner, dt);
                 if (kept === -2) {
                     ships.robots.lose(b, r--);
@@ -127,7 +127,7 @@ export function tend(ships: Ships, world: World): void {
             robot.stood = left;
             const owner = ships.pilotAt(b, robot.bay);
             if (owner < 0) continue;
-            if (hides(ships, robot, owner)) comeIn(ships, bodies, b, design, robot, owner);
+            if (hides(ships, b, design, robot, owner)) comeIn(ships, bodies, b, design, robot, owner);
             // Home to a bay a refit is about to take down: taken apart, its metal to the holds.
             if (robot.mode === RobotMode.Berthed && shipRebuild.due(ships, owner, b, design, robot.bay)) {
                 ships.metal.add(b, robot.bay, ROBOT_MASS + robot.cargo);
@@ -170,8 +170,12 @@ const COMPANION_LEAN = 1.5;
 /** The companion on body `b` looking out for armed enemies that can reach its hull, and which side of it is out of their sight. */
 function watch(ships: Ships, bodies: Bodies, b: number, robot: Robot, dt: number): void {
     const owner = ships.pilotAt(b, robot.bay);
+    if (owner >= 0 && ships.ordered[owner] === 1 && !ships.isRefitting(owner)) ships.ordered[owner] = 0;
     const enemy = owner < 0 ? -1 : shipForage.nearestDanger(ships, bodies, owner, b);
+    const was = robot.wary;
     robot.wary = enemy >= 0 ? COMPANION_WARY : robot.wary > dt ? robot.wary - dt : 0;
+    // Out of danger there is mending to look for, which it had left alone.
+    if (was > 0 && robot.wary === 0) robot.idleAt = -1;
     let x = 0;
     let y = 0;
     if (enemy >= 0) {
@@ -188,9 +192,19 @@ function watch(ships: Ships, bodies: Bodies, b: number, robot: Robot, dt: number
     robot.shelterY += (y - robot.shelterY) * step;
 }
 
-/** Whether a robot of ship `owner` keeps to its core out of danger: the companion, wary, with no job to do. */
-function hides(ships: Ships, robot: Robot, owner: number): boolean {
-    return robot.companion && robot.wary > 0 && !(owner >= 0 && ships.scripted[owner] === 1);
+/** Whether a robot of ship `owner` keeps to its core out of danger: the companion, wary, with no job to do, or mending on the way to one. */
+function hides(ships: Ships, b: number, design: ShipDesign, robot: Robot, owner: number): boolean {
+    if (!robot.companion || !(robot.wary > 0)) return false;
+    if (owner < 0) return true;
+    if (ships.scripted[owner] === 1) return false;
+    return ships.ordered[owner] !== 1 || mends(ships, b, design, robot);
+}
+
+/** Whether what a robot is out for is mending, rather than building or stripping. */
+function mends(ships: Ships, b: number, design: ShipDesign, robot: Robot): boolean {
+    const m = robot.target;
+    if (m < 0 || robot.away >= 0 || robot.build >= 0 || robot.strip) return false;
+    return design.modules[m]!.shell === undefined && !(ships.damage.unbuiltAt(b, m) > 0);
 }
 
 /** Send the companion home from wherever it is, if it is not home or on its way. */
@@ -391,7 +405,7 @@ export function tendOne(
             // Waits to be full while its piece of hull has the charge to fill it.
             if (robot.refill > 0 || (robot.charge < chargeOf(robot) - 1 && spare > want)) return unloaded;
         }
-        if (hides(ships, robot, owner)) return unloaded;
+        if (hides(ships, b, design, robot, owner)) return unloaded;
         // It goes on what it carries, whether its bay can still refill it or not.
         if (!(robot.metal > ROBOT_SPENT) || !(robot.charge >= workRate(robot) * REPAIR_ENERGY_PER_JOULE * dt)) return unloaded;
         // Nothing has been hit, nor metal come aboard, since it last looked and found nothing to do.
@@ -1065,11 +1079,13 @@ export function sendOut(ships: Ships, b: number, design: ShipDesign, robots: Rob
     robot.build = -1;
     robot.strip = false;
     // The companion's job comes before mending.
-    const job = robot.companion && ships.scripted[owner] === 1;
+    const job = robot.companion && (ships.scripted[owner] === 1 || (ships.ordered[owner] === 1 && robot.wary > 0));
+    // Under fire it comes out for what it was told to build, and not to mend.
+    const mending = !(robot.companion && robot.wary > 0 && ships.scripted[owner] !== 1);
     const found =
         job && (sendToBuild(ships, b, design, robots, robot, owner, dist) || sendToStrip(ships, b, design, robots, robot, owner, dist));
     if (found) best = robot.target;
-    for (let m = found ? n : 0; m < n; m++) {
+    for (let m = found || !mending ? n : 0; m < n; m++) {
         if (!Number.isFinite(dist[m]!) || !(ships.damage.absorbedAt(b, m) > 0) || !ships.ownsAt(owner, b, m)) continue;
         if (shipRebuild.wreckage(ships, owner, b, m)) continue;
         // Nothing to mend it with: no sense walking there.

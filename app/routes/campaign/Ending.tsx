@@ -1,4 +1,5 @@
 import { styled } from "@linaria/react";
+import type { ReactNode } from "react";
 import { Button } from "~/ui/buttons/Button";
 
 const Card = styled.section`
@@ -22,8 +23,9 @@ const Card = styled.section`
         margin: 0 0 1rem;
     }
 
-    div {
+    > div:last-child {
         display: flex;
+        margin-top: 1rem;
         gap: 0.5rem;
         justify-content: flex-end;
     }
@@ -46,18 +48,25 @@ const WORDS: Readonly<Record<Ended, { readonly title: string; readonly text: str
     },
 };
 
+export interface EndingProps {
+    readonly ended: Ended;
+    readonly onAgain: () => void;
+    readonly onLeave: () => void;
+    /** What else there is to do about it. */
+    readonly children?: ReactNode;
+}
+
 /** Said over the battle once the scene has ended, with where to go from there. */
-export function Ending({ ended, onAgain, onLeave }: { readonly ended: Ended; readonly onAgain: () => void; readonly onLeave: () => void }) {
+export function Ending({ ended, onAgain, onLeave, children }: EndingProps) {
     const { title, text } = WORDS[ended];
     return (
         <Card id="ending" aria-labelledby="endingTitle">
             <h2 id="endingTitle">{title}</h2>
             <p>{text}</p>
+            {children}
             <div>
                 <Button onClick={onLeave}>Main menu</Button>
-                <Button variant="primary" onClick={onAgain}>
-                    Start again
-                </Button>
+                <Button onClick={onAgain}>Start again</Button>
             </div>
         </Card>
     );
