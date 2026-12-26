@@ -4,6 +4,8 @@ import { atan2, cos, floor, length, max, min, sin } from "./math.js";
 import { chargeOf, doorBetween, legLength, loadOf, RobotMode, type Robot } from "./robots.js";
 import * as wayStep from "./robots.js";
 import type { Ships } from "./ships.js";
+import type { Leaper } from "./shipLeap.js";
+import * as shipRobots from "./shipRobots.js";
 import * as shipForage from "./shipForage.js";
 import { NONE } from "./none.js";
 
@@ -79,6 +81,12 @@ export function robotsByBay(ships: Ships, i: number, bayRobots: number[], aboard
         bayRobots[robot.bay] = (bayRobots[robot.bay] ?? 0) + 1;
         if (robot.away < 0) aboard[robot.bay] = (aboard[robot.bay] ?? 0) + 1;
     }
+    // Off its ship, the companion is still its ship's.
+    for (let k = 0; k < ships.leapers.length; k++) {
+        if (ships.leapers[k]!.home !== i) continue;
+        const bay = shipRobots.freeBerth(ships, ships.bodyStore!, i, true);
+        if (bay >= 0) bayRobots[bay]!++;
+    }
     const making = ships.robots.buildingOn(b);
     if (making !== null) for (let m = 0; m < making.length; m++) for (const done of making[m]!) builds.push(m, done / ROBOT_BUILD_TIME);
 }
@@ -134,6 +142,7 @@ export function robotViews(ships: Ships, i: number, out: number[]): void {
         const heading = robotPlace(ships, design, robots, r);
         out.push(here.x + ships.robotDx, here.y + ships.robotDy, heading, charge, metal, robot.companion ? 1 : 0);
     }
+    for (let k = 0; k < ships.leapers.length; k++) if (ships.leapers[k]!.home === i) leaperView(ships, b, ships.leapers[k]!, out);
 }
 
 /**
@@ -179,8 +188,10 @@ export function robotPlace(ships: Ships, design: ShipDesign, robots: readonly Ro
         ships.robotDy = doorY + (toY - doorY) * share;
         return atan2(toY - doorY, toX - doorX);
     }
-    ships.robotDx = fromX;
-    ships.robotDy = fromY;
+    ships.robotDx = fromX + robot.offX;
+    ships.robotDy = fromY + robot.offY;
+    // Just landed, facing where it steps to.
+    if (robot.offX !== 0 || robot.offY !== 0) return atan2(-robot.offY, -robot.offX);
     // Facing in to the middle of the module it is working on.
     return atan2(-fromY, -fromX);
 }
@@ -324,3 +335,22 @@ export function awayView(ships: Ships, b: number, robots: readonly Robot[], r: n
     const metal = robotLoad(robot);
     out.push(wx * c - wy * s, wx * s + wy * c, heading + turn, robot.charge / chargeOf(robot), metal, robot.companion ? 1 : 0);
 }
+
+/** `robotViews` for a companion off its ship, put in the frame of its ship's body `b`. */
+function leaperView(ships: Ships, b: number, leaper: Leaper, out: number[]): void {
+    const { robot } = leaper;
+    if (leaper.on >= 0) {
+        ONE[0] = robot;
+        awayView(ships, b, ONE, 0, out);
+        return;
+    }
+    const bodies = ships.bodyStore!;
+    const c = cos(bodies.angle[b]!);
+    const s = sin(bodies.angle[b]!);
+    const dx = leaper.x - bodies.x[b]!;
+    const dy = leaper.y - bodies.y[b]!;
+    const load = (robot.cargo + robot.cargoFuel) / loadOf(robot);
+    out.push(dx * c + dy * s, dy * c - dx * s, leaper.angle - bodies.angle[b]!, robot.charge / chargeOf(robot), load, 1);
+}
+/** Scratch: the one robot being drawn, where a list of them is wanted. */
+const ONE: Robot[] = [];

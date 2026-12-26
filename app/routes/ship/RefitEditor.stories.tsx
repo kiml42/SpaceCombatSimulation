@@ -1,8 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, mocked, userEvent, waitFor, within } from "storybook/test";
 import { ObservedStorage, memoryStore } from "~/features/storage/observedStorage";
 import { StorageProvider } from "~/features/storage/StorageProvider";
-import { REFITTED } from "~/scenarios/mending";
+import { comingDown, heldBattle, shipIntegrity } from "~/editor/battleShip";
+import { Flashes } from "~/render/flashes";
+import { fromFrame, toFrame } from "~/render/frame";
+import { sidesOf } from "~/render/teams";
+import { REFITTED, refitting } from "~/scenarios/mending";
+import { capture, moduleCentre, Snapshot } from "~/sim/index";
 import { RefitEditor } from "./RefitEditor";
 
 const meta = {
@@ -46,13 +51,62 @@ export const Untouched: Story = {
     },
 };
 
-/** Held to what is unlocked, with the rest there to be seen. */
+const battle = refitting();
+const seen = capture(new Snapshot(), battle.world, battle.ships, battle.projectiles, battle.beams, battle.wells);
+const ship = seen.ships[0]!;
+
+/** In a battle, whose view swings to where this has the ship before it comes up, and back once it is done with. */
+export const InABattle: Story = {
+    args: {
+        integrity: shipIntegrity(ship),
+        battle: heldBattle(seen, ship, { flashes: new Flashes(), light: undefined, sides: sidesOf([]), moving: { x: 0, y: 0 } }),
+        onSwing: fn(() => Promise.resolve()),
+    },
+    play: async ({ args, canvasElement }) => {
+        const dialog = canvasElement.querySelector<HTMLElement>("#refitEditor")!;
+        await waitFor(() => expect(dialog).toHaveAttribute("data-away", "false"));
+        const swings = mocked(args.onSwing!).mock.calls;
+        await expect(swings).toHaveLength(1);
+        const seat = swings[0]![0];
+        await expect(seat!.scale).toBeGreaterThan(0);
+        await userEvent.click(within(canvasElement).getByRole("button", { name: "Cancel" }));
+        await expect(dialog).toHaveAttribute("data-away", "true");
+        await waitFor(() => expect(args.onCancel).toHaveBeenCalledOnce());
+        await expect(swings.slice(1)).toEqual([[seat, true], [null]]);
+    },
+};
+
+/** Part way through a refit, a module still to come down is kept by clicking it. */
+export const PartWayThrough: Story = {
+    args: { ...InABattle.args, leftOn: comingDown(ship), onSwing: fn(() => Promise.resolve()) },
+    play: async ({ args, canvasElement }) => {
+        await waitFor(() => expect(canvasElement.querySelector("#refitEditor")).toHaveAttribute("data-away", "false"));
+        const refit = canvasElement.querySelector("#refit")!;
+        await expect(refit).toHaveTextContent("2 taken down");
+        // Where the engine is on the page, by where the battle's view was told to have the ship.
+        const seat = mocked(args.onSwing!).mock.calls[0]![0]!;
+        const engine = moduleCentre(comingDown(ship).find(({ part }) => part.kind === "engine")!.part);
+        const at = fromFrame(args.battle!.frame, engine.x, engine.y);
+        const across = toFrame(seat, at.x, at.y);
+        const view = canvasElement.querySelector("#refitView")!;
+        // A pointer that isn't real can't be captured.
+        view.setPointerCapture = () => {};
+        const press = { clientX: seat.left + across.x * seat.scale, clientY: seat.top - across.y * seat.scale };
+        await userEvent.pointer([{ keys: "[MouseLeft]", target: view, coords: press }]);
+        await waitFor(() => expect(refit).toHaveTextContent("1 taken down"));
+        await userEvent.click(within(canvasElement).getByRole("button", { name: "Undo" }));
+        await waitFor(() => expect(refit).toHaveTextContent("2 taken down"));
+    },
+};
+
+/** Held to what is unlocked, with what is known of but locked there to be seen, and the rest left out. */
 export const Locked: Story = {
-    args: { unlocked: ["engine"] },
+    args: { unlocked: ["engine"], known: ["hullGun"] },
     play: async ({ canvasElement }) => {
         await expect(tile(canvasElement, "engine")).toBeEnabled();
         await expect(tile(canvasElement, "hullGun")).toBeDisabled();
         await expect(tile(canvasElement, "hullGun")).toHaveTextContent("🔒");
+        await expect(tile(canvasElement, "claw")).toBeNull();
         // Nor can one be had by turning a module into it.
         await userEvent.click(tile(canvasElement, "engine"));
         const kinds = await waitFor(() => within(canvasElement).getByLabelText("kind"));

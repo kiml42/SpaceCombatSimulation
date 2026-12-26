@@ -40,13 +40,14 @@ import {
 import { StripLosses, type Strips } from "../render/fleetStrip.js";
 import type { Inset } from "../render/inset.js";
 import {
-    frame,
+    frameClear,
     jumpAnchors,
     moveAcrossJump,
     moveWithVisibleShips,
     selectionBounds,
     type Bounds,
     type Camera,
+    type Covered,
     type JumpAnchor,
 } from "../render/camera.js";
 import { boxed, clicked, sameDesign, shiftTile, shipViewAt, sideOf, stillThere, viewOf, wholeSide } from "../render/picking.js";
@@ -61,6 +62,8 @@ import { BattleEvents, type BattleEvent } from "../scenarios/battleEvents.js";
 import { modalOpen } from "./modal.js";
 import { viewGestures } from "./viewGestures.js";
 import { DEFAULT_LIGHT } from "../render/light.js";
+import { flashesIn, lightIn, snapshotIn, toFrame } from "../render/frame.js";
+import { eased, SWING_S, swungTo, type Seat, type Swung } from "../render/swing.js";
 import { sidesOf, STOCK, teamName, withSides, type Sides } from "../render/teams.js";
 import { canvasAt, fromMiddle, layerUnder, worldAt as worldUnder, type LayerView } from "../render/layerView.js";
 import { loadView, saveView, type ViewSettings } from "./viewSettings.js";
@@ -200,6 +203,14 @@ export interface BattleView {
     readonly picked: readonly number[];
     /** Pick out these ships, by the simulation's index, and frame them. */
     pick(ships: readonly number[]): void;
+    /** Keep these ships framed too, by the simulation's index, while the view frames what is picked. */
+    include(ships: readonly number[]): void;
+    /** Frame these ships, by the simulation's index, while none is picked, rather than everything. */
+    frameOn(ships: readonly number[]): void;
+    /** Frame ships clear of what the page has laid over the view, CSS pixels in from each edge. */
+    setCovered(by: Covered): void;
+    /** Where a point of the world is on the canvas as drawn, CSS pixels from its top left, and how many of those a metre is. */
+    placeOf(x: number, y: number): { left: number; top: number; scale: number };
     /**
      * Pick out and frame these ships as the page's suggestion rather than the
      * viewer's pick: Escape leaves it to the page. Gone once the viewer picks anything.
@@ -241,6 +252,19 @@ export interface BattleView {
      */
     place(placing: { blueprint: Blueprint; team: () => number; ended?: () => void } | null): void;
     readonly placing: boolean;
+    /** What is flashing in the battle as last drawn. */
+    readonly flashes: Flashes;
+    /**
+     * Swing the view round to show the battle as `seat` has it, at once if `now`, or back to its own camera with
+     * null; done once it is there. What is drawn over the battle for the player goes meanwhile. The clicks and
+     * `camera` are still the view's own, so whatever is swung to should cover it.
+     */
+    swing(seat: Seat | null, now?: boolean): Promise<void>;
+}
+
+/** Whether the viewer has asked for no needless movement. */
+function stillView(): boolean {
+    return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 /** The ring and line a ship being placed is drawn as. */
@@ -266,6 +290,9 @@ interface Kept {
     readonly flashes: Flashes;
     readonly watched: unknown;
 }
+
+/** How near a companion adrift a right-click counts as on it, m. */
+const ADRIFT_REACH = 2;
 
 /** What a click on a ship can be armed to tell the selection. */
 export type Verb = "attack" | "defend" | "waypoint" | "ram" | "dock" | "scavenge" | "deliver" | "flee";
@@ -350,6 +377,12 @@ export function battleView(
     let autoFrame = true;
     /** Whether auto-framing takes in the picked ships, as Fit asks, rather than everything; so does picking, while fitted. */
     let framePicked = false;
+    /** What the page has laid over the view, CSS pixels. */
+    let covered: Covered = { left: 0, top: 0, right: 0, bottom: 0 };
+    /** Ships framed with the picked ones. */
+    let included: readonly number[] = [];
+    /** Ships framed while none is picked (`frameOn`). */
+    let home: readonly number[] = [];
     let framed = false;
     let running = false;
     let speed = 1;
@@ -371,6 +404,30 @@ export function battleView(
     const shaken = (now: number): Camera => {
         const { x, y } = drama.offset(now);
         return x === 0 && y === 0 ? camera : { ...camera, x: camera.x + x / camera.scale, y: camera.y - y / camera.scale };
+    };
+    /** Where the view is swung to, or back from, and how far. */
+    let seat: Seat | null = null;
+    let swungShare = 0;
+    let swingingTo = 0;
+    let swungDone: (() => void) | null = null;
+    /** The view as it is swung now, or null while it is not. */
+    const swungNow = (): Swung | null => {
+        if (seat === null || swungShare === 0) return null;
+        const rect = canvas.getBoundingClientRect();
+        const middle = { left: rect.left + rect.width / 2, top: rect.top + rect.height / 2 };
+        return swungTo(camera, seat, middle, window.devicePixelRatio || 1, eased(swungShare));
+    };
+    const stepSwing = (elapsed: number): void => {
+        if (swungShare !== swingingTo) {
+            const step = elapsed / SWING_S;
+            swungShare = swingingTo > swungShare ? Math.min(1, swungShare + step) : Math.max(0, swungShare - step);
+        }
+        // Told on the frame after, so what it was swung to is on screen.
+        else if (swungDone !== null) {
+            swungDone();
+            swungDone = null;
+        }
+        stacked.lean(eased(swungShare));
     };
     let strips = true;
     let paths: Paths = "target";
@@ -499,6 +556,20 @@ export function battleView(
             commanded(x, y, reach, queue) {
                 const ship = shipViewAt(snapshot, x, y, reach);
                 const side = orderSide(snapshot);
+                // A companion adrift is nobody's ship, but its own can go for it.
+                const adrift = snapshot.ships
+                    .slice(0, snapshot.shipCount)
+                    .find(
+                        ({ ship: i, leap }) =>
+                            leap?.at === "adrift" &&
+                            picked.includes(i!) &&
+                            Math.hypot(leap.x - x, leap.y - y) <= Math.max(reach, ADRIFT_REACH),
+                    );
+                if (adrift !== undefined && side !== null && ordersAllowed) {
+                    issue({ kind: "order", ships: [adrift.ship!], order: { kind: "recover", target: NO_TARGET }, append: false });
+                    armed = null;
+                    return;
+                }
                 if (ship === null || side === null) return;
                 // An armed verb first: on a Mac, Ctrl and a click arrive as a right-click.
                 if (armed !== null) {
@@ -506,9 +577,10 @@ export function battleView(
                     armed = null;
                     return;
                 }
-                // An asteroid or a wreck is mined by those with a claw, and gone to by
+                // An asteroid or a wreck, an enemy with nothing flying it among them, is mined by those with a claw, and gone to by
                 // the rest, as is anything else on no side.
-                if (ship.rock !== undefined || ship.isDerelict) {
+                const wreck = ship.isDerelict || (!ship.hasControl && ship.team !== side && ship.team !== NEUTRAL_TEAM);
+                if (ship.rock !== undefined || wreck) {
                     order("scavenge", ship, queue, armedCancel);
                     order("waypoint", ship, queue, armedCancel, (i) => !hasClaw(viewOf(snapshot, i)));
                 } else if (ship.team === NEUTRAL_TEAM) order("waypoint", ship, queue, armedCancel);
@@ -739,6 +811,7 @@ export function battleView(
         if (last === 0) last = now;
         const elapsed = Math.min((now - last) / 1000, 0.25);
         last = now;
+        stepSwing(elapsed);
         if (battle === null) return;
 
         // A seek is a jump, not time passing: the camera is carried across it, not run on over it.
@@ -822,18 +895,32 @@ export function battleView(
         const laidOut = fleetStrips(view, canvas.width, canvas.height, ratio, losses);
         const tiles = strips ? laidOut : null;
         // Framed between the strips, which cover the view's edges.
-        const framedWidth = canvas.width - 2 * stripsWidth(tiles);
-        moveWithVisibleShips(camera, view, simDt, canvas.width, canvas.height, picked);
+        const edge = stripsWidth(tiles);
+        const clear: Covered = {
+            left: Math.max(edge, covered.left * ratio),
+            top: covered.top * ratio,
+            right: Math.max(edge, covered.right * ratio),
+            bottom: covered.bottom * ratio,
+        };
+        const followed = picked.length > 0 ? picked : home;
+        moveWithVisibleShips(camera, view, simDt, canvas.width, canvas.height, followed);
         if (anchors !== null) moveAcrossJump(camera, anchors, view);
         if (autoFrame) {
             // A camera still fitted fits to what is picked; one moved by hand is left where it is.
-            if (picked.length > 0) framePicked = true;
+            if (followed.length > 0) framePicked = true;
             if (!framed) {
-                frame(camera, view, framedWidth, canvas.height, 1);
+                frameClear(camera, view, canvas.width, canvas.height, clear, 1);
                 framed = true;
             }
             // Framed exactly across a jump, rather than eased there in real time.
-            frame(camera, (framePicked ? pickedBounds(view, picked) : null) ?? view, framedWidth, canvas.height, jumped ? 1 : undefined);
+            frameClear(
+                camera,
+                (framePicked ? pickedBounds(view, [...followed, ...included]) : null) ?? view,
+                canvas.width,
+                canvas.height,
+                clear,
+                jumped ? 1 : undefined,
+            );
         }
 
         // Flashes fade on the battle's clock, so a paused battle holds them.
@@ -879,45 +966,51 @@ export function battleView(
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         // Nothing until Pixi has started.
-        const seen = shaken(now);
+        const swung = swungNow();
+        const seen = swung?.camera ?? shaken(now);
+        const scene = swung === null ? view : snapshotIn(swung.frame, view);
+        const flashing = swung === null ? flashes : flashesIn(swung.frame, flashes);
+        const light = swung === null ? battle.light : lightIn(swung.frame, battle.light ?? DEFAULT_LIGHT);
         // A clip is of the battle alone: none of what is drawn over it for the player.
         const clean = clip !== null;
         cleanPicture.on = clean;
-        const pixi = layer.ready ? layer.begin(view, seen, canvas.width, canvas.height, battle.light) : null;
+        const pixi = layer.ready ? layer.begin(scene, seen, canvas.width, canvas.height, light) : null;
         // Pixi's context draws as a canvas does (render/pixiCanvas.ts).
         const into = pixi as unknown as CanvasRenderingContext2D;
         if (pixi !== null)
             draw(
                 into,
-                view,
+                scene,
                 seen,
                 canvas.width,
                 canvas.height,
-                flashes,
+                flashing,
                 clean ? "none" : shipArcs(arcs),
                 teamShots,
                 clean ? -1 : selected,
                 clean ? [] : also,
                 clean ? null : marked,
                 true,
-                battle.light ?? DEFAULT_LIGHT,
+                light ?? DEFAULT_LIGHT,
                 clean ? NO_PARTS : parts,
                 clean ? "off" : paths,
             );
         if (pixi !== null && arcs === "threat" && !clean) {
             // The player's own side where it has one: picking an enemy to look at does not change whose guns are a threat.
             const side = ownSide ?? viewOf(view, picked[0] ?? -1)?.team ?? 0;
-            drawPlanning(into, view, seen, canvas.width, canvas.height, side, ratio);
+            drawPlanning(into, scene, seen, canvas.width, canvas.height, side, ratio);
         }
         if (pixi !== null && !clean) {
             const bodies = picked.map((i) => viewOf(view, i)?.body ?? -1);
-            drawPaths(into, view, seen, canvas.width, canvas.height, bodies, paths, ratio);
+            drawPaths(into, scene, seen, canvas.width, canvas.height, bodies, paths, ratio);
         }
         if (tiles !== null) drawFleetStrips(stripCtx, view, tiles, selected, also, ratio, flashes, shipArcs(arcs), teamShots, stripCache);
         else stripCache.begin(stripCtx, null);
-        const insets = closeUps(view, camera, canvas.width, canvas.height, selected, ratio, tiles, also, closeUpScale);
+        stripCanvas.style.opacity = swung === null ? "" : `${1 - eased(swungShare)}`;
+        const insets =
+            swung !== null ? [] : closeUps(view, camera, canvas.width, canvas.height, selected, ratio, tiles, also, closeUpScale);
         if (pixi !== null) {
-            if (!clean) {
+            if (!clean && swung === null) {
                 drawCloseUps(into, view, insets, selected, ratio, flashes, shipArcs(arcs), teamShots, marked, also);
                 drawTargetRange(into, view, seen, canvas.width, canvas.height, selected, insets, ratio);
             }
@@ -1033,6 +1126,23 @@ export function battleView(
             picked = [...ships];
             framePicked = picked.length > 0;
             if (framePicked) autoFrame = true;
+        },
+        include(ships) {
+            included = [...ships];
+        },
+        frameOn(ships) {
+            home = [...ships];
+        },
+        setCovered(by) {
+            covered = by;
+        },
+        placeOf(x, y) {
+            const ratio = window.devicePixelRatio || 1;
+            const swung = swungNow();
+            const through = swung?.camera ?? camera;
+            const at = swung === null ? { x, y } : toFrame(swung.frame, x, y);
+            const { px, py } = canvasAt(canvas, through, at.x, at.y);
+            return { left: (canvas.width / 2 + px) / ratio, top: (canvas.height / 2 + py) / ratio, scale: through.scale / ratio };
         },
         offer(ships) {
             picked = [...ships];
@@ -1159,6 +1269,17 @@ export function battleView(
             stripCanvas.remove();
             battle = null;
             rewind = null;
+            swungDone?.();
+        },
+        get flashes() {
+            return flashes;
+        },
+        swing(to, now = false) {
+            if (to !== null) seat = to;
+            swingingTo = to === null ? 0 : 1;
+            if (now || stillView()) swungShare = swingingTo;
+            swungDone?.();
+            return new Promise((done) => (swungDone = done));
         },
         camera,
         get fps() {

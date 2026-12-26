@@ -21,6 +21,12 @@ export const DEFAULT_ANGLE: ViewAngle = { tilt: 0, turn: 0, fov: 50 };
 /** What the editors are seen from: a little tilted, through a long lens, so depth shows without leaning far. */
 export const EDITOR_ANGLE: ViewAngle = { tilt: 25, turn: 0, fov: 12 };
 
+/** `from` turned `share` of the way to `to`. */
+export function leaning(from: ViewAngle, to: ViewAngle, share: number): ViewAngle {
+    const mix = (a: number, b: number): number => a + (b - a) * share;
+    return { tilt: mix(from.tilt, to.tilt), turn: mix(from.turn, to.turn), fov: mix(from.fov, to.fov) };
+}
+
 const KEY = "scs2d.viewAngle";
 const EVENT = "scs2d-view-angle";
 

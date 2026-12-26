@@ -32,6 +32,7 @@ import { armour } from "../../scenarios/armour.js";
 import { soloOrdering } from "../../scenarios/ordering.js";
 import { hooked } from "../../scenarios/hooked.js";
 import { salvageRun } from "../../scenarios/salvage.js";
+import { leap } from "../../scenarios/leap.js";
 import { catamaranRefits, mending, refitting } from "../../scenarios/mending.js";
 import { scavenge } from "../../scenarios/scavenge.js";
 import { factory, padRebuild } from "../../scenarios/carrier.js";
@@ -530,6 +531,16 @@ export function hookedScenario(seed = 20260929): ScenarioRun {
     };
 }
 
+export function leapScenario(seed = 20261225): ScenarioRun {
+    const run = leap(seed);
+    return {
+        step: () => run.step(),
+        checksum: () =>
+            checksumDamage(run.ships.damage, checksumBeams(run.beams, checksumProjectiles(run.projectiles, checksumWorld(run.world)))),
+        describe: () => describeBattle(run),
+    };
+}
+
 export function mendingScenario(seed = 20261013): ScenarioRun {
     const run = mending(seed);
     return {
@@ -727,6 +738,8 @@ export const SCENARIOS = {
     broadside: { steps: 3_000, build: () => broadsideScenario() },
     // Long enough for the Salvager to fly out, grip the corvette, drink and start taking it apart.
     salvageRun: { steps: 14_400, build: () => salvageRunScenario() },
+    // Long enough for the companion to be back with the claw.
+    leap: { steps: 5_400, build: () => leapScenario() },
     // Long enough for the robots to mend everything and come home.
     mending: { steps: 15_600, build: () => mendingScenario() },
     // Long enough for the new fin to go up, the engine to come down, and the old fin to be refitted as the tank.

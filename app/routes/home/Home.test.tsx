@@ -16,6 +16,11 @@ test("offers to continue the skirmish kept, by name, with a new one beneath", ()
     expect(onNew).toHaveBeenCalledOnce();
 });
 
+test("offers the campaign", () => {
+    render(<MainMenu current={null} onNewSkirmish={() => {}} />);
+    expect(screen.getByRole("link", { name: /^Campaign/ })).toHaveAttribute("href", "#/campaign");
+});
+
 test("links the sandbox and the rest", () => {
     render(<MainMenu current={null} onNewSkirmish={() => {}} />);
     const sandbox = screen.getByRole("region", { name: "Sandbox" });

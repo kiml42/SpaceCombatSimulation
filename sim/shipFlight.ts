@@ -30,6 +30,7 @@ import { bayDoor, bayDoorLeaves, bayWall, moduleOutline, SLIPWAY_CLEAR_TIME } fr
 import { distanceToOutline, shapeOf } from "./shape.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
+import * as shipLeap from "./shipLeap.js";
 import * as shipForage from "./shipForage.js";
 import * as shipClaw from "./shipClaw.js";
 import * as shipDocking from "./shipDocking.js";
@@ -159,6 +160,11 @@ function moduleSizes(design: ShipDesign): Float64Array {
  * (§2), not the pilot's; it only turns them into a demand wrench for the
  * allocator. There is no evasion, approach angle or propellant budget.
  */
+/** The most drift a ship lets be while its companion has a leap to make, m/s. */
+const STILL_FOR_LEAP = 0.3;
+/** Where a companion adrift is, for the ship going to fetch it. */
+const ADRIFT: Spot = { x: 0, y: 0, vx: 0, vy: 0, radius: 0 };
+
 /** How long a fighter a pad's field has taken hold of takes to hand itself over, easing its engines off, seconds. */
 const HANDOFF_TIME = 0.5;
 
@@ -255,6 +261,19 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
         if (flee(ships, bodies, i, b, order!)) {
             ships.intent = STEER;
             ships.steerFree = true;
+        }
+        avoid(ships, bodies, i, b, NO_TARGET, NO_TARGET);
+    } else if (order?.recover === true) {
+        // Right up to it, so that its hull comes within reach.
+        const adrift = shipLeap.leaperOf(ships, i);
+        if (adrift !== undefined) {
+            ADRIFT.x = adrift.x;
+            ADRIFT.y = adrift.y;
+            ADRIFT.vx = adrift.vx;
+            ADRIFT.vy = adrift.vy;
+            hold(ships, bodies, i, b, ADRIFT, 0, 1, order.approachSpeed, URGE_REFERENCE);
+            // Turned to stop what drift across the way it has, or it would circle it.
+            ships.intent = STEER;
         }
         avoid(ships, bodies, i, b, NO_TARGET, NO_TARGET);
     } else if (order !== undefined && target !== NO_TARGET && ships.alive[target] === 1) {
@@ -414,6 +433,8 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     // order to hold its heading. Small corrections it leaves to its other
     // engines, so a craft on station does not weave.
     if (fighting < 0 && ships.intent === FACE && order === undefined) ships.intent = STEER;
+    // Its companion leaps only between hulls all but still, so it turns for a drift it would otherwise let be.
+    if (ships.intent === STEER && shipLeap.leaping(ships, i)) ships.steerSlack = min(ships.steerSlack, STILL_FOR_LEAP);
 
     // Getting out of a rock's way, once that is most of what it wants, is a
     // matter of where it goes rather than which way it faces: held on target,

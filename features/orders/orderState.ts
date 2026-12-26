@@ -53,9 +53,11 @@ export function describe(order: OrderView, shown: Snapshot, sides?: Sides): stri
     let named =
         order.kind === "flee"
             ? "every enemy"
-            : order.kind === "dock" || order.kind === "scavenge" || order.kind === "deliver"
-              ? "nearest"
-              : "gone";
+            : order.kind === "recover"
+              ? "companion"
+              : order.kind === "dock" || order.kind === "scavenge" || order.kind === "deliver"
+                ? "nearest"
+                : "gone";
     for (let i = 0; i < shown.shipCount; i++) {
         const target = shown.ships[i]!;
         if (target.body === order.target)

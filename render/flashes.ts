@@ -221,6 +221,8 @@ const FIELDS = [
     ["hullAngle", Float64Array],
     ["hullVx", Float64Array],
     ["hullVy", Float64Array],
+    ["seedX", Float64Array],
+    ["seedY", Float64Array],
 ] as const;
 
 type Field = (typeof FIELDS)[number][0];
@@ -270,6 +272,9 @@ export class Flashes {
     hullAngle = new Float64Array(64);
     hullVx = new Float64Array(64);
     hullVy = new Float64Array(64);
+    /** Where it happened, whatever frame it is since drawn in: what it throws off is drawn at random from it. */
+    seedX = new Float64Array(64);
+    seedY = new Float64Array(64);
     /**
      * When it happened, on `now`: what tells apart events alike in all else, as
      * a beam's every step on the same spot is, so each throws its own sparks.
@@ -340,6 +345,8 @@ export class Flashes {
         this.hullAngle[i] = hullAngle;
         this.hullVx[i] = hullVx;
         this.hullVy[i] = hullVy;
+        this.seedX[i] = x;
+        this.seedY[i] = y;
         this.born[i] = this.now;
     }
 
@@ -372,6 +379,13 @@ export class Flashes {
         out.count = this.count;
         out.now = this.now;
         return out;
+    }
+
+    /** Take on another's flashes as well as its own. */
+    append(from: Flashes): void {
+        while (this.x.length < this.count + from.count) this.grow();
+        for (const [name] of FIELDS) this[name].set(from[name].subarray(0, from.count), this.count);
+        this.count += from.count;
     }
 
     /** Take on another's flashes, as they are. */

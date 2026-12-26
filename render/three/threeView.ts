@@ -22,7 +22,7 @@ import {
     type Camera as ThreeCamera,
 } from "three";
 import type { Snapshot } from "../../sim/index.js";
-import { BACKGROUND, GRID, gridSegments, Segments, WELL, wellSegments } from "../backdrop.js";
+import { BACKGROUND, GRID, gridColour, gridSegments, Segments, WELL, wellSegments } from "../backdrop.js";
 import type { Camera } from "../camera.js";
 import type { Light } from "../light.js";
 import { seenLights } from "../canvas2d.js";
@@ -127,13 +127,14 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
             const seen = deckSeen(deckProjection(eye, widthPx, heightPx), widthPx, heightPx, Math.max(widthPx, heightPx) / scale);
             segments.clear();
             // The grid over all of it, laid as the 2D view's would be over a view that size.
-            const middle = { x: view.x + (seen.minX + seen.maxX) / 2, y: view.y + (seen.minY + seen.maxY) / 2, scale };
+            const middle = { ...view, x: view.x + (seen.minX + seen.maxX) / 2, y: view.y + (seen.minY + seen.maxY) / 2 };
             gridSegments(segments, middle, (seen.maxX - seen.minX) * scale, (seen.maxY - seen.minY) * scale);
             for (let k = 0; k < segments.count * 4; k += 2) {
                 segments.data[k] = segments.data[k]! + middle.x - view.x;
                 segments.data[k + 1] = segments.data[k + 1]! + middle.y - view.y;
             }
             grid.set(segments);
+            grid.colour(gridColour(view));
             segments.clear();
             wellSegments(segments, snapshot, view);
             wells.set(segments);
@@ -425,13 +426,15 @@ function deckSeen(projection: Projection, widthPx: number, heightPx: number, mos
 }
 
 /** Lines a pixel wide, as Pixi's `pixelLine` strokes are: what WebGL draws a line as. */
-function lineLayer(colour: string): { lines: LineSegments; set(segments: Segments): void } {
+function lineLayer(colour: string): { lines: LineSegments; set(segments: Segments): void; colour(as: string): void } {
     const geometry = new BufferGeometry();
-    const lines = new LineSegments(geometry, new LineBasicMaterial({ color: colour, depthTest: false, depthWrite: false }));
+    const material = new LineBasicMaterial({ color: colour, depthTest: false, depthWrite: false });
+    const lines = new LineSegments(geometry, material);
     lines.frustumCulled = false;
     let room = 0;
     return {
         lines,
+        colour: (as) => void material.color.set(as),
         set(segments) {
             const n = segments.count;
             if (n > room) {
