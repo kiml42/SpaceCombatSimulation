@@ -482,6 +482,7 @@ export {
     COMPANION_CORE_STAYS,
     refitShare,
     type RefitPlan,
+    type Unbuilt,
     modulesOverlap,
     placementAt,
     samePlacement,

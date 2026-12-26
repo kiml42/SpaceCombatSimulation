@@ -269,13 +269,10 @@ export function settleIds(blueprint: Blueprint, above = 0): Blueprint {
     return { ...blueprint, modules, assemblies };
 }
 
-/**
- * Each module of the expanded layout's lasting name: the ids of the
- * placements down its path, and which copy of each instance it came through,
- * so the same module of two versions of a design has the same key, and the
- * copies of one written module have keys of their own. In expansion order.
- */
-const NOTHING_MISSING: ReadonlySet<string> = new Set();
+/** The parts a ship has still to have built, by key: not on it at all, or only part built. */
+export type Unbuilt = ReadonlyMap<string, "gone" | "part built">;
+
+const NOTHING_UNBUILT: Unbuilt = new Map();
 
 /** What refitting a ship built to one design to another would do (`refitPlan`). */
 export interface RefitPlan {
@@ -295,10 +292,11 @@ export interface RefitPlan {
  * What a ship built to `from` would do refitted to `to`, as `Ships.refit`
  * matches them: a module of the one with the same key in the other, laid out
  * the same, is kept, the rest of `to` built, the rest of `from` taken down.
- * What the ship is missing of `from`, by key, is neither kept nor taken down.
+ * What the ship has `unbuilt` of `from` is still to be built, not kept, and
+ * taken down if left out only where some of it is up.
  * Null where either cannot be laid out.
  */
-export function refitPlan(from: Blueprint, to: Blueprint, missing: ReadonlySet<string> = NOTHING_MISSING): RefitPlan | null {
+export function refitPlan(from: Blueprint, to: Blueprint, unbuilt: Unbuilt = NOTHING_UNBUILT): RefitPlan | null {
     let was: ModuleSpec[];
     let now: ModuleSpec[];
     let wasKeys: string[];
@@ -318,9 +316,10 @@ export function refitPlan(from: Blueprint, to: Blueprint, missing: ReadonlySet<s
         now.map((spec, k) => ({ key: nowKeys[k], spec })),
     );
     as.forEach((k, m) => {
-        if (missing.has(wasKeys[m]!)) return;
-        if (k >= 0) kept.add(k);
-        else takenDownFrom.push(m);
+        const state = unbuilt.get(wasKeys[m]!);
+        if (k < 0) {
+            if (state !== "gone") takenDownFrom.push(m);
+        } else if (state === undefined) kept.add(k);
     });
     const takenDown = takenDownFrom.map((m) => was[m]!);
     const built: number[] = [];
@@ -401,6 +400,12 @@ export function topId(blueprint: Blueprint): number {
     return top;
 }
 
+/**
+ * Each module of the expanded layout's lasting name: the ids of the
+ * placements down its path, and which copy of each instance it came through,
+ * so the same module of two versions of a design has the same key, and the
+ * copies of one written module have keys of their own. In expansion order.
+ */
 export function moduleKeys(written: Blueprint): string[] {
     // A file with no ids reads as one given them in order, as its first edit would give them.
     const blueprint = settleIds(written);

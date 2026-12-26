@@ -2,7 +2,16 @@ import type { Flashes } from "../render/flashes.js";
 import { flashesIn, lightIn, snapshotIn, turned, type Frame, type Point } from "../render/frame.js";
 import { DEFAULT_LIGHT, type Light } from "../render/light.js";
 import type { Sides } from "../render/teams.js";
-import { blueprintOf, expandWithOrigins, moduleCentre, originOf, Snapshot, type ModuleSpec, type ShipView } from "../sim/index.js";
+import {
+    blueprintOf,
+    expandWithOrigins,
+    moduleCentre,
+    originOf,
+    Snapshot,
+    type ModuleSpec,
+    type ShipView,
+    type Unbuilt,
+} from "../sim/index.js";
 import { moduleAt } from "./edit.js";
 
 /** Whether module `m` of `ship`'s hull is one of its own: another ship or a wreck joined to it shares its hull. */
@@ -34,11 +43,15 @@ export function shipIntegrity(ship: ShipView): Map<string, number> {
     return new Map([...builtTo(ship)].map(([key, m]) => [key, m < 0 ? 0 : (ship.integrity[m] ?? 0)]));
 }
 
-/** The keys of the parts a ship in a battle is built to that its robots have still to build: gone, or only part built. */
-export function stillToBuild(ship: ShipView): Set<string> {
+/** The parts a ship in a battle is built to that its robots have still to build. */
+export function stillToBuild(ship: ShipView): Unbuilt {
     const { modules } = ship.currentStructure;
-    const unbuilt = (m: number): boolean => m < 0 || modules[m]!.shell !== undefined || (ship.fitted?.[m] ?? 1) < 1;
-    return new Set([...builtTo(ship)].filter(([, m]) => unbuilt(m)).map(([key]) => key));
+    const unbuilt = new Map<string, "gone" | "part built">();
+    for (const [key, m] of builtTo(ship)) {
+        if (m < 0) unbuilt.set(key, "gone");
+        else if (modules[m]!.shell !== undefined || (ship.fitted?.[m] ?? 1) < 1) unbuilt.set(key, "part built");
+    }
+    return unbuilt;
 }
 
 /** A part still on a ship that the design it is being built to leaves out. */

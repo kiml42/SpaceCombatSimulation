@@ -4,7 +4,7 @@ import type { ComingDown, HeldBattle } from "~/editor/battleShip";
 import { EditorDocument } from "~/editor/document";
 import { useLibrary } from "~/features/storage/useLibrary";
 import type { Seat } from "~/render/swing";
-import type { Blueprint, ShipModuleKind } from "~/sim/index";
+import type { Blueprint, ShipModuleKind, Unbuilt } from "~/sim/index";
 import { Button } from "~/ui/buttons/Button";
 import { ShipProblems, ShipRefit, ShipStats } from "./ShipReport";
 import { Note, ShipWorkbench } from "./ShipWorkbench";
@@ -69,8 +69,8 @@ export interface RefitEditorProps {
     readonly integrity: ReadonlyMap<string, number>;
     /** What an earlier refit has still to take off it, which it can keep after all. */
     readonly leftOn?: readonly ComingDown[];
-    /** The keys of its parts still to be built (`stillToBuild`). */
-    readonly missing?: ReadonlySet<string>;
+    /** Its parts still to be built (`stillToBuild`). */
+    readonly unbuilt?: Unbuilt;
     /** The kinds it may be given; every kind where null. */
     readonly unlocked?: readonly ShipModuleKind[] | null;
     /** The kinds it may not that are shown as locked, rather than left out. */
@@ -88,7 +88,7 @@ export function RefitEditor({
     blueprint,
     integrity,
     leftOn = [],
-    missing,
+    unbuilt,
     unlocked = null,
     known = [],
     battle,
@@ -103,7 +103,7 @@ export function RefitEditor({
             new EditorDocument(
                 blueprint,
                 leftOn.map(({ part }) => part),
-                missing,
+                unbuilt,
             ),
     );
     const [refit] = useState(() => ({
@@ -160,9 +160,9 @@ export function RefitEditor({
     };
 
     const problem = doc.view.problems[0] ?? doc.refit?.refused ?? null;
-    const damaged = [...integrity].some(([key, left]) => left < 1 && missing?.has(key) !== true);
-    // Sent back as it was, it is still to be built where parts of it are missing.
-    const unbuilt = (missing?.size ?? 0) > 0;
+    const damaged = [...integrity].some(([key, left]) => left < 1 && unbuilt?.has(key) !== true);
+    // Sent back as it was, it is still to be built where any of it is not.
+    const building = (unbuilt?.size ?? 0) > 0;
 
     return (
         <Dialog
@@ -195,7 +195,7 @@ export function RefitEditor({
                     variant="primary"
                     title={problem === null ? "Back to the battle, for its robots to build this" : `Fix the design first: ${problem}`}
                     disabled={problem !== null}
-                    onClick={() => leave(() => (doc.blueprint === opened && !unbuilt ? onCancel() : onDone(doc.blueprint)))}
+                    onClick={() => leave(() => (doc.blueprint === opened && !building ? onCancel() : onDone(doc.blueprint)))}
                 >
                     Done
                 </Button>

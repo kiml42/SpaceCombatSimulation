@@ -53,7 +53,7 @@ export const Untouched: Story = {
 
 /** Left as it was with a part of it gone, that is shown as to be built, and it is sent back to have it built. */
 export const PartGone: Story = {
-    args: { integrity: new Map([["1", 0]]), missing: new Set(["1"]) },
+    args: { integrity: new Map([["1", 0]]), unbuilt: new Map([["1", "gone"]]) },
     play: async ({ args, canvasElement }) => {
         await expect(canvasElement.querySelector("#refit")).toHaveTextContent("1 built (green), 0 taken down");
         await expect(canvasElement.querySelector("#refitDamage")).toBeNull();
@@ -89,7 +89,7 @@ export const InABattle: Story = {
 
 /** Part way through a refit, a module still to come down is kept by clicking it. */
 export const PartWayThrough: Story = {
-    args: { ...InABattle.args, leftOn: comingDown(ship), missing: stillToBuild(ship), onSwing: fn(() => Promise.resolve()) },
+    args: { ...InABattle.args, leftOn: comingDown(ship), unbuilt: stillToBuild(ship), onSwing: fn(() => Promise.resolve()) },
     play: async ({ args, canvasElement }) => {
         await waitFor(() => expect(canvasElement.querySelector("#refitEditor")).toHaveAttribute("data-away", "false"));
         const refit = canvasElement.querySelector("#refit")!;
