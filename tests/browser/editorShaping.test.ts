@@ -30,7 +30,7 @@ import {
     openEditor,
 } from "./editorPage.js";
 
-/** The rest of the ship editor's browser tests (`editor.test.ts`): sizing, shaping, snapping and saving. Apart so the two run side by side. */
+/** The rest of the ship editor's browser tests (`editor.test.ts`): sizing, shaping, snapping and saving. Apart so CI can run the two on different runners. */
 
 let browser: Browser;
 let page: Page;

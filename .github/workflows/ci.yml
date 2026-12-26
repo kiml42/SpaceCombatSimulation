@@ -141,12 +141,24 @@ jobs:
       - run: pnpm test:platform
 
   viewer:
-    name: Viewer (browser)
+    name: Viewer (${{ matrix.part }})
     runs-on: ubuntu-latest
-    # One row only. These drive a real browser to check that each page loads,
-    # draws and responds to its controls — none of which varies by OS or Node
-    # version, so the matrix the test job needs would buy nothing here and
-    # would pay for a browser download five times over.
+    # Split over runners, since files side by side on one starve each other
+    # (vitest.browser.config.ts). One OS and Node version only: these drive a
+    # real browser to check that each page loads, draws and responds to its
+    # controls, none of which varies by either.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: stories
+            args: --project storybook
+          - part: pages 1/3
+            args: --project pages --shard=1/3
+          - part: pages 2/3
+            args: --project pages --shard=2/3
+          - part: pages 3/3
+            args: --project pages --shard=3/3
     steps:
       - uses: actions/checkout@v7
 
@@ -172,7 +184,7 @@ jobs:
       # second engine would double the install for no coverage worth having.
       - run: pnpm exec playwright install --with-deps chromium
 
-      - run: pnpm test:browser
+      - run: pnpm test:browser ${{ matrix.args }}
 
   # The Pages build and deploy are separate jobs, as in GitHub's own Pages
   # workflows. Deploying straight after uploading in the same job failed

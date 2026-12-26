@@ -6,8 +6,7 @@ import { promisify } from "node:util";
 
 /**
  * Builds the app once, before any page test, so they test what `pnpm build`
- * produces rather than a stale artefact. Not in each file: they run side by
- * side, and one rebuilding would take the page from under the others.
+ * produces rather than a stale artefact.
  */
 export default async function build(): Promise<void> {
     const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
