@@ -120,6 +120,17 @@ describe("a battle held round a ship being redesigned", () => {
     const hold = (seen: Snapshot, i: number) =>
         heldBattle(seen, seen.ships[i]!, { flashes: new Flashes(), light: undefined, sides: sidesOf([]), moving: { x: 0, y: 0 } });
 
+    it("keeps a wreck with no core in view, though it shares the ship's hull", () => {
+        const seen = joined();
+        const ship = seen.ships[0]!;
+        const { pieces, cores } = ship.currentStructure;
+        const own = pieces![ship.flownCore!];
+        // As a ship alone aboard has it: every part of the hull its to draw.
+        const alone = { ...ship.currentStructure, cores: cores.filter((core) => pieces![core] === own) };
+        seen.ships[0] = { ...ship, currentStructure: alone, drawn: pieces!.map(() => true) };
+        expect(hold(seen, 0).seen.ships[0]!.drawn).toEqual(pieces!.map((piece) => piece !== own));
+    });
+
     it("has every part of the ship where its design has it, joined to another or not", () => {
         for (const seen of [fighting(), joined()]) {
             for (const ship of seen.ships.slice(0, seen.shipCount)) {

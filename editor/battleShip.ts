@@ -4,15 +4,11 @@ import { DEFAULT_LIGHT, type Light } from "../render/light.js";
 import type { Sides } from "../render/teams.js";
 import { originOf, Snapshot, type ShipView } from "../sim/index.js";
 
-/** Whether module `m` of `ship`'s hull is one of its own: joined to another ship, the two share a hull. */
+/** Whether module `m` of `ship`'s hull is one of its own: another ship or a wreck joined to it shares its hull. */
 function ownParts(ship: ShipView): (m: number) => boolean {
-    const now = ship.currentStructure;
-    const pieces = now.pieces;
+    const { pieces } = ship.currentStructure;
     const own = pieces?.[ship.flownCore ?? -1];
-    const others = new Set<number | undefined>(
-        own === undefined ? [] : now.cores.map((core) => pieces![core]).filter((piece) => piece !== own),
-    );
-    return (m) => !others.has(pieces?.[m]);
+    return (m) => own === undefined || pieces![m] === own;
 }
 
 /** How much is left of each part a ship in a battle is built to, 1 whole to 0 for wrecked or gone, by its key (`ShipDesign.keys`). */
