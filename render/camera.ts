@@ -1,4 +1,5 @@
 import { math, type ShipView, type Snapshot } from "../sim/index.js";
+import type { Frame } from "./frame.js";
 import { isHulk, isWreckage } from "./icons.js";
 
 const { abs, max, min } = math;
@@ -31,6 +32,10 @@ export interface Camera {
     vy?: number;
     /** How far the view is turned anticlockwise, radians: a bearing of `−turn` points right. None when absent. */
     turn?: number;
+    /** Where the frame its picture is in lies in the world, for one put into a frame of its own (`snapshotIn`). */
+    frame?: Frame;
+    /** How strongly the world's grid is drawn over a picture in a `frame`, 0 to 1; the frame's own where absent. */
+    worldGrid?: number;
 }
 
 /** What framing reads of a picture: the box everything in it fits inside. */

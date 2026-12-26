@@ -1,12 +1,17 @@
 import { styled } from "@linaria/react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import type { HeldBattle } from "~/editor/battleShip";
 import { EditorDocument } from "~/editor/document";
 import { useLibrary } from "~/features/storage/useLibrary";
+import type { Seat } from "~/render/swing";
 import type { Blueprint, ShipModuleKind } from "~/sim/index";
 import { Button } from "~/ui/buttons/Button";
 import { ShipProblems, ShipRefit, ShipStats } from "./ShipReport";
 import { Note, ShipWorkbench } from "./ShipWorkbench";
 import { useShipEditing } from "./useShipEditing";
+
+/** How long the editor takes to come up over the battle once it is swung to, and to go, seconds. */
+const FADE_S = 0.25;
 
 const Dialog = styled.dialog`
     width: 100%;
@@ -17,6 +22,16 @@ const Dialog = styled.dialog`
     border: none;
     background: var(--colour-background);
     color: var(--colour-text);
+    transition: opacity ${FADE_S}s;
+
+    /* The battle behind it, while its view swings to where this has the ship and back. */
+    &[data-away="true"] {
+        opacity: 0;
+    }
+
+    &::backdrop {
+        background: none;
+    }
 
     &:focus {
         outline: none;
@@ -54,16 +69,23 @@ export interface RefitEditorProps {
     readonly integrity: ReadonlyMap<string, number>;
     /** The kinds it may be given, the rest shown as locked; every kind where null. */
     readonly unlocked?: readonly ShipModuleKind[] | null;
+    /** The battle it is in, drawn round it; on its own without. */
+    readonly battle?: HeldBattle;
+    /** Swing the battle's view to where this shows the ship, or back with null (`BattleView.swing`). */
+    readonly onSwing?: (seat: Seat | null, now?: boolean) => Promise<void>;
     readonly onDone: (blueprint: Blueprint) => void;
     readonly onCancel: () => void;
 }
 
 /** The ship editor over a battle, on a ship in it: what it is redesigned to is for its robots to build. */
-export function RefitEditor({ blueprint, integrity, unlocked = null, onDone, onCancel }: RefitEditorProps) {
+export function RefitEditor({ blueprint, integrity, unlocked = null, battle, onSwing, onDone, onCancel }: RefitEditorProps) {
     const dialog = useRef<HTMLDialogElement>(null);
     const { ships: library } = useLibrary();
     const [doc] = useState(() => new EditorDocument(blueprint));
-    const [refit] = useState(() => ({ integrity }));
+    const [refit] = useState(() => ({ integrity, battle }));
+    /** Whether the battle is what is seen: before its view has swung to the ship, and once this is done with. */
+    const [away, setAway] = useState(onSwing !== undefined);
+    const leaving = useRef(false);
     // As opened, with the ids the document gave it.
     const [opened] = useState(() => doc.blueprint);
     const edits = useShipEditing(doc);
@@ -74,6 +96,42 @@ export function RefitEditor({ blueprint, integrity, unlocked = null, onDone, onC
         dialog.current?.focus();
     }, []);
 
+    const { engine } = edits;
+    const swing = useEffectEvent((seat: Seat | null, now?: boolean) => onSwing?.(seat, now) ?? Promise.resolve());
+    useEffect(() => {
+        if (engine === null) return;
+        let gone = false;
+        void engine.drawn
+            .then(() => (gone ? undefined : swing(engine.seat())))
+            .then(() => {
+                if (!gone && !leaving.current) setAway(false);
+            });
+        return () => {
+            gone = true;
+        };
+    }, [engine]);
+
+    /** Back to the battle, from wherever the view has got to, and then `done`. */
+    const leave = (done: () => void): void => {
+        if (leaving.current) return;
+        leaving.current = true;
+        if (onSwing === undefined) {
+            done();
+            return;
+        }
+        const seat = away ? null : (engine?.seat() ?? null);
+        setAway(true);
+        void (async () => {
+            if (seat !== null) {
+                // The battle put where this has it, before this goes.
+                await onSwing(seat, true);
+                await new Promise((faded) => setTimeout(faded, FADE_S * 1000));
+            }
+            await onSwing(null);
+            done();
+        })();
+    };
+
     const problem = doc.view.problems[0] ?? doc.refit?.refused ?? null;
     const damaged = [...integrity.values()].some((left) => left < 1);
 
@@ -82,13 +140,14 @@ export function RefitEditor({ blueprint, integrity, unlocked = null, onDone, onC
             ref={dialog}
             id="refitEditor"
             tabIndex={-1}
+            data-away={away}
             aria-labelledby="refitTitle"
             // Escape lets go of what is selected, as in the ship editor, rather than throwing the work away.
             // Taken at the key: a dialog closes on a second Escape however its cancel is answered.
             onKeyDown={(event) => {
                 if (event.key === "Escape") event.preventDefault();
             }}
-            onClose={onCancel}
+            onClose={() => leave(onCancel)}
         >
             <Bar>
                 <h2 id="refitTitle">{`Redesigning ${blueprint.name}`}</h2>
@@ -99,7 +158,7 @@ export function RefitEditor({ blueprint, integrity, unlocked = null, onDone, onC
                 <Button id="refitRedo" disabled={!doc.canRedo} onClick={edits.redo}>
                     Redo
                 </Button>
-                <Button id="refitCancel" title="Back to the battle, leaving the ship as it is" onClick={onCancel}>
+                <Button id="refitCancel" title="Back to the battle, leaving the ship as it is" onClick={() => leave(onCancel)}>
                     Cancel
                 </Button>
                 <Button
@@ -107,7 +166,7 @@ export function RefitEditor({ blueprint, integrity, unlocked = null, onDone, onC
                     variant="primary"
                     title={problem === null ? "Back to the battle, for its robots to build this" : `Fix the design first: ${problem}`}
                     disabled={problem !== null}
-                    onClick={() => (doc.blueprint === opened ? onCancel() : onDone(doc.blueprint))}
+                    onClick={() => leave(() => (doc.blueprint === opened ? onCancel() : onDone(doc.blueprint)))}
                 >
                     Done
                 </Button>

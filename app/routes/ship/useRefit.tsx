@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { shipIntegrity } from "~/editor/battleShip";
+import { heldBattle, shipIntegrity, type HeldBattle } from "~/editor/battleShip";
 import { pauseView } from "~/features/battle/pauseView";
 import type { BattleView } from "~/host/battleView";
 import { viewOf } from "~/render/picking";
@@ -11,6 +11,7 @@ interface Refitting {
     readonly ships: readonly number[];
     readonly blueprint: Blueprint;
     readonly integrity: ReadonlyMap<string, number>;
+    readonly battle: HeldBattle;
     readonly carryOn: () => void;
 }
 
@@ -26,8 +27,11 @@ export function useRefit(
         const at = shown();
         const ship = at === null || ships[0] === undefined ? null : viewOf(at, ships[0]);
         const blueprint = ship === null ? undefined : blueprintOf(ship.blueprint ?? ship.currentStructure);
-        if (ship === null || blueprint === undefined) return;
-        setOpen({ ships: [...ships], blueprint, integrity: shipIntegrity(ship), carryOn: pauseView(() => view)() });
+        if (at === null || ship === null || blueprint === undefined || view === null) return;
+        const { flashes, sides, camera } = view;
+        const moving = { x: camera.vx ?? 0, y: camera.vy ?? 0 };
+        const battle = heldBattle(at, ship, { flashes, light: view.battle?.light, sides, moving });
+        setOpen({ ships: [...ships], blueprint, integrity: shipIntegrity(ship), battle, carryOn: pauseView(() => view)() });
     };
     const close = (): void => {
         setOpen(null);
@@ -38,6 +42,8 @@ export function useRefit(
             blueprint={open.blueprint}
             integrity={open.integrity}
             unlocked={unlocked}
+            battle={open.battle}
+            onSwing={(seat, now) => view?.swing(seat, now) ?? Promise.resolve()}
             onDone={(blueprint) => {
                 view?.issue({ kind: "remodel", ships: open.ships, blueprint });
                 close();

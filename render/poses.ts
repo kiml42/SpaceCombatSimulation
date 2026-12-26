@@ -1,4 +1,5 @@
 import type { Snapshot } from "../sim/index.js";
+import { toFrame, turned, type Frame } from "./frame.js";
 import type { Pose } from "./vapour.js";
 
 /** How many poses a ship keeps: enough frames for the longest-lived vapour (`LEAK_LINGER`). */
@@ -16,9 +17,14 @@ const KEPT_FOR = 4;
 export class Poses {
     private readonly ships = new Map<number, Track>();
     private now = -Infinity;
+    /** The frame the picture last recorded was in, which `at` gives poses in; the world's where undefined. */
+    private frame: Frame | undefined;
 
     /** Note where every leaking ship is in this picture, once per moment however many times it is drawn. */
-    record(snapshot: Snapshot): void {
+    record(snapshot: Snapshot, frame?: Frame): void {
+        this.frame = frame;
+        // Kept as the world has them.
+        if (frame !== undefined) return;
         const t = snapshot.time;
         if (t === this.now) return;
         if (t < this.now) for (const track of this.ships.values()) track.cut(t);
@@ -40,7 +46,17 @@ export class Poses {
     /** Where a ship was `ago` seconds before the picture last recorded, into `into`; false if it has none kept. */
     at(body: number, serial: number, ago: number, into: Pose): boolean {
         const track = this.ships.get(keyOf(body, serial));
-        return track !== undefined && track.at(this.now - ago, into);
+        if (track === undefined || !track.at(this.now - ago, into)) return false;
+        const frame = this.frame;
+        if (frame === undefined) return true;
+        const at = toFrame(frame, into.x, into.y);
+        const way = turned(frame, into.vx, into.vy);
+        into.x = at.x;
+        into.y = at.y;
+        into.angle -= frame.angle;
+        into.vx = way.x;
+        into.vy = way.y;
+        return true;
     }
 }
 
