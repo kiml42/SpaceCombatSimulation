@@ -131,6 +131,11 @@ export function wearTile(level: number): HTMLCanvasElement | OffscreenCanvas | n
     return tile;
 }
 
+/** Have the tile for wear `level` made again when it is next wanted. */
+export function forgetWearTile(level: number): void {
+    tiles.delete(level);
+}
+
 /**
  * From a wear tile's texels to module `m`'s own frame: laid in the frame of
  * the design it was built in, `WEAR_OF_RADIUS` of that design's radius across,
