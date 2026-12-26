@@ -87,6 +87,12 @@ export class CampaignStore {
         return this.inTurn(() => this.keep.clear().catch(() => undefined));
     }
 
+    /** Keep `campaign` in place of what there is. Fails where the browser refuses it. */
+    async replace(campaign: SavedCampaign): Promise<void> {
+        await this.takeOver();
+        return this.inTurn(() => this.keep.save(campaign));
+    }
+
     private async takeOver(): Promise<void> {
         const other = this.tabs.getItem(TAB_KEY);
         this.mark(TAB_KEY, this.id);

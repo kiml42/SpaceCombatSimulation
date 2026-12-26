@@ -1,6 +1,8 @@
 import { styled } from "@linaria/react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
+import type { SavedCampaign } from "~/campaign/save";
+import { CampaignFileError, parseCampaign } from "~/campaign/saveFile";
 import { useCampaignStore } from "~/features/campaign/CampaignStoreContext";
 import { useNeverFullScreen } from "~/features/fullScreen/fullScreen";
 import { useHelp } from "~/features/help/Help";
@@ -9,6 +11,9 @@ import { downloadSkirmish, skirmishStatus, skirmishTitle } from "~/features/skir
 import { useSkirmish } from "~/features/skirmish/SkirmishProvider";
 import { useStorage } from "~/features/storage/StorageContext";
 import { ConfirmDialog } from "~/ui/dialogs/ConfirmDialog";
+import { Button } from "~/ui/buttons/Button";
+import { Modal } from "~/ui/dialogs/Modal";
+import { saver } from "../campaign/saver";
 import { keptSettings } from "../skirmish/SetupScreen";
 import { DemoBattle } from "./DemoBattle";
 import { WELCOME_HELP_KEY, WelcomeHelp } from "./WelcomeHelp";
@@ -114,6 +119,12 @@ const Secondary = styled.button`
     }
 `;
 
+const Row = styled.div`
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+`;
+
 const Heading = styled.h2`
     margin: 0 0 0.6rem;
     color: var(--colour-muted);
@@ -180,12 +191,15 @@ export interface MainMenuProps {
     readonly onNewSkirmish: () => void;
     /** Start the campaign over, where there is one to carry on with. */
     readonly onNewCampaign?: (() => void) | undefined;
+    /** Carry on with a campaign from a file, where it can be read. */
+    readonly onImportCampaign?: (file: File) => void;
     /** Drawn behind the menu, as a battle playing out might be. */
     readonly backdrop?: ReactNode;
 }
 
 /** The game's front page: the skirmish first, then the campaign, the sandbox, then the rest. */
-export function MainMenu({ current, onNewSkirmish, onNewCampaign, backdrop }: MainMenuProps) {
+export function MainMenu({ current, onNewSkirmish, onNewCampaign, onImportCampaign, backdrop }: MainMenuProps) {
+    const file = useRef<HTMLInputElement>(null);
     return (
         <Main>
             {backdrop !== undefined && <Backdrop aria-hidden="true">{backdrop}</Backdrop>}
@@ -221,11 +235,29 @@ export function MainMenu({ current, onNewSkirmish, onNewCampaign, backdrop }: Ma
                                 : "Carry on from where you left off, in the prologue"}
                         </span>
                     </Big>
-                    {onNewCampaign !== undefined && (
-                        <Secondary id="newCampaign" type="button" onClick={onNewCampaign}>
-                            New campaign
+                    <Row>
+                        {onNewCampaign !== undefined && (
+                            <Secondary id="newCampaign" type="button" onClick={onNewCampaign}>
+                                New campaign
+                            </Secondary>
+                        )}
+                        <Secondary type="button" title="Carry on with a campaign exported to a file" onClick={() => file.current?.click()}>
+                            Import
                         </Secondary>
-                    )}
+                        <input
+                            ref={file}
+                            id="campaignFile"
+                            type="file"
+                            accept=".json"
+                            hidden
+                            onChange={(event) => {
+                                const [picked] = event.target.files ?? [];
+                                // So the same file can be picked again.
+                                event.target.value = "";
+                                if (picked !== undefined) onImportCampaign?.(picked);
+                            }}
+                        />
+                    </Row>
                 </Play>
                 <section aria-labelledby="sandboxHeading">
                     <Heading id="sandboxHeading">Sandbox</Heading>
@@ -262,6 +294,9 @@ export function Home() {
     const campaign = useCampaignStore();
     const [hasCampaign, setHasCampaign] = useState(false);
     const [askingCampaign, setAskingCampaign] = useState(false);
+    /** One read from a file, while asked whether it may replace the one there is. */
+    const [offered, setOffered] = useState<SavedCampaign | null>(null);
+    const [problem, setProblem] = useState<string | null>(null);
     useEffect(() => {
         let gone = false;
         void campaign.load().then((kept) => !gone && setHasCampaign(kept !== null));
@@ -272,14 +307,66 @@ export function Home() {
     const welcome = useHelp(WELCOME_HELP_KEY, { auto: skirmish === null });
     const current = skirmish === null ? null : { title: skirmishTitle(skirmish), status: skirmishStatus(skirmish, skirmishes.history) };
 
+    const carryOnWith = async (imported: SavedCampaign): Promise<void> => {
+        setOffered(null);
+        try {
+            await campaign.replace(imported);
+            void navigate("/campaign");
+        } catch {
+            setProblem("This browser's storage is full or turned off, so there is nowhere to keep it.");
+        }
+    };
+    const importCampaign = async (file: File): Promise<void> => {
+        try {
+            const imported = parseCampaign(await file.text());
+            // Before anything is replaced by it.
+            await saver().read(imported);
+            if (hasCampaign) setOffered(imported);
+            else await carryOnWith(imported);
+        } catch (error) {
+            console.error("The campaign could not be imported.", error);
+            setProblem(
+                error instanceof CampaignFileError
+                    ? `${file.name} can't be imported: ${error.message}.`
+                    : `${file.name} can't be loaded. It may be damaged, or the game may have changed too much since it was exported.`,
+            );
+        }
+    };
+
     return (
         <>
             <MainMenu
                 current={current}
                 onNewSkirmish={() => setAsking(true)}
                 onNewCampaign={hasCampaign ? () => setAskingCampaign(true) : undefined}
+                onImportCampaign={(file) => void importCampaign(file)}
                 backdrop={<DemoBattle />}
             />
+            <Modal
+                open={problem !== null}
+                title="The campaign was not imported"
+                onCancel={() => setProblem(null)}
+                actions={
+                    <Button autoFocus onClick={() => setProblem(null)}>
+                        OK
+                    </Button>
+                }
+            >
+                <p>{problem}</p>
+            </Modal>
+            <ConfirmDialog
+                open={offered !== null}
+                title="Replace your campaign?"
+                confirmLabel="Import"
+                confirmId="confirmImport"
+                onConfirm={() => void carryOnWith(offered!)}
+                onCancel={() => setOffered(null)}
+            >
+                <p>
+                    The one you have will be lost, with everything you have done in it. Export it to a file first, from its menu, to keep
+                    it.
+                </p>
+            </ConfirmDialog>
             <ConfirmDialog
                 open={askingCampaign}
                 title="Start a new campaign?"
@@ -291,7 +378,10 @@ export function Home() {
                 }}
                 onCancel={() => setAskingCampaign(false)}
             >
-                <p>The one you have will be lost, with everything you have done in it.</p>
+                <p>
+                    The one you have will be lost, with everything you have done in it. Export it to a file first, from its menu, to keep
+                    it.
+                </p>
             </ConfirmDialog>
             <WelcomeHelp open={welcome.open} onClose={welcome.close} />
             {current !== null && (

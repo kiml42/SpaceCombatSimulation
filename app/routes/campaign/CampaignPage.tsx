@@ -26,7 +26,8 @@ import { useRefit } from "../ship/useRefit";
 import { Card } from "./Card";
 import { Companion } from "./Companion";
 import { Ending, type Ended } from "./Ending";
-import { newPrologue, useCampaign, type OpenCampaign } from "./useCampaign";
+import { newPrologue } from "./saver";
+import { useCampaign, type OpenCampaign } from "./useCampaign";
 
 const PAGE = "campaign";
 const OWN_SIDE = 0;
@@ -119,6 +120,10 @@ const stepsBegun = (view: BattleView): Marked[] =>
     }));
 
 const NotSaving = styled.span`
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
     color: var(--colour-warning);
 `;
 
@@ -152,6 +157,7 @@ export function CampaignPage() {
                     actions={
                         <>
                             {leave}
+                            <Button onClick={campaign.exportFile}>Export to a file</Button>
                             <Button onClick={campaign.startAfresh}>New campaign</Button>
                         </>
                     }
@@ -281,7 +287,15 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                 <PauseMenu
                     title="Paused"
                     pause={pauseView(() => view)}
-                    actions={[{ id: "menuRestart", label: "New campaign", onSelect: onAgain }]}
+                    actions={[
+                        {
+                            id: "menuExport",
+                            label: "Export to a file",
+                            title: "Import, on the main menu, carries on with it",
+                            onSelect: campaign.exportFile,
+                        },
+                        { id: "menuRestart", label: "New campaign", onSelect: onAgain },
+                    ]}
                     settings={view === null ? undefined : <LookFields view={view} />}
                     keys={[...BATTLE_KEYS, ...ORDER_KEYS]}
                 />
@@ -302,6 +316,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                 {!campaign.saving && (
                     <NotSaving id="notSaving" role="status">
                         Your progress isn't being saved: this browser's storage is full or turned off.
+                        <Button onClick={campaign.exportFile}>Export to a file</Button>
                     </NotSaving>
                 )}
             </Controls>
@@ -350,7 +365,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                     asking?.();
                 }}
             >
-                <p>This one will be lost, with everything you have done in it.</p>
+                <p>This one will be lost, with everything you have done in it. Export it to a file first, from the menu, to keep it.</p>
             </ConfirmDialog>
         </Main>
     );

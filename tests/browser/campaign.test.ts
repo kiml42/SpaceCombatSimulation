@@ -185,6 +185,14 @@ it("carries on where it was left, and in the newest tab", async () => {
     await second.waitForSelector("#aside");
     await first.waitForSelector("#play");
     expect(await at(first)).toBeGreaterThan(left + 60);
+    expect(await first.textContent("#play")).toBe("Play");
+
+    // Exported to a file, to come back to.
+    const kept = await at(first);
+    await first.click("#menuButton");
+    const downloading = first.waitForEvent("download");
+    await first.click("#menuExport");
+    const file = await (await downloading).path();
 
     // Started afresh only once asked.
     await first.click("#menuButton");
@@ -193,6 +201,17 @@ it("carries on where it was left, and in the newest tab", async () => {
     await first.click("#confirmCampaign");
     await first.waitForSelector("#answer", { state: "attached" });
     expect(await at(first)).toBeLessThan(left);
+
+    // And back to the one exported, once asked again; what is not one changes nothing.
+    await first.click("#menuButton");
+    await first.click("#mainMenu");
+    await first.waitForSelector("#newCampaign");
+    await first.setInputFiles("#campaignFile", { name: "fleet.json", mimeType: "application/json", buffer: Buffer.from("{}") });
+    await first.click("dialog[open] button:has-text('OK')");
+    await first.setInputFiles("#campaignFile", file);
+    await first.click("#confirmImport");
+    await first.waitForSelector("#play");
+    expect(await at(first)).toBe(kept);
     expect(problems).toEqual([]);
     await context.close();
 }, 300_000);
