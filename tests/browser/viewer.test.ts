@@ -5,11 +5,8 @@
 // `document` should still be a compile error.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { promisify } from "node:util";
 import type { Browser, Page } from "playwright";
 import { launchChromium, shownPixels, withoutView } from "./launch.js";
 import { serialiseBlueprint } from "../../sim/index.js";
@@ -115,15 +112,6 @@ async function brightest(p: Page): Promise<{ x: number; y: number }> {
 }
 
 beforeAll(async () => {
-    // Build first, so these test what `pnpm build` actually produces rather
-    // than a stale artefact someone forgot to regenerate.
-    if (process.platform === "win32") {
-        await promisify(execFile)("cmd.exe", ["/c", "npx", "vite", "build"], { cwd: root });
-    } else {
-        await promisify(execFile)("npx", ["vite", "build"], { cwd: root });
-    }
-    expect(existsSync(appPage)).toBe(true);
-
     browser = await launchChromium();
     page = await browser.newPage({ viewport: { width: 1000, height: 620 } });
     page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));

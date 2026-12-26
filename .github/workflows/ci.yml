@@ -44,11 +44,15 @@ jobs:
       # The React app: ESLint, including the import boundaries, and Stylelint.
       - run: pnpm lint
 
-  # The whole suite, once. Named as the matrix row it replaced, so the check
-  # names stay as they were.
+  # The whole suite, once, split over two runners. Vitest splits by file, not by
+  # time, so compare the two jobs' times before adding a third.
   test:
-    name: Test (ubuntu-latest, Node 26)
+    name: Test (ubuntu-latest, Node 26, ${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7
 
@@ -76,10 +80,10 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: node_modules/.vite/vitest
-          key: vitest-results-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: vitest-results-
+          key: vitest-results-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: vitest-results-${{ matrix.shard }}-
 
-      - run: pnpm test
+      - run: pnpm test --shard=${{ matrix.shard }}/2
 
   # Everywhere else, only what can differ between platforms: the golden
   # checksums and the tests that touch the host (`pnpm test:platform`;

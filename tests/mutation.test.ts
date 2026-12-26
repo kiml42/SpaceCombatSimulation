@@ -178,7 +178,8 @@ describe("mutation", () => {
         expect(grew).toBe(true);
     });
 
-    // Ten lines of 800 generations, about 25 s on a desktop. Geometry and switch
+    // Ten lines of 200 generations: 800 pooled to the same ratio at several times
+    // the cost, since a line's ships grow as it goes. Geometry and switch
     // edits are off: they are not counted here, and each one costs a layout
     // check that grows with the ship, which made three lines with them take
     // 8–28 minutes on CI.
@@ -194,14 +195,14 @@ describe("mutation", () => {
         // it gains one erodes until it cannot shoot, and nothing stops it. Above
         // one a lineage grows, which the mass budget already bounds, so the upper
         // bound only has to catch a runaway. Single lines from these seeds read
-        // 1.24–1.95, and 1.53 pooled.
+        // 1.15–2.14, and 1.57 pooled.
         let added = 0;
         let removed = 0;
         const budget = compileDraft(GUNSHIP).mass * 2;
         for (let seed = 37; seed <= 46; seed++) {
             const rng = new Rng(seed);
             let held: Blueprint = GUNSHIP;
-            for (let i = 0; i < 800; i++) {
+            for (let i = 0; i < 200; i++) {
                 // Without thrusters, which only ever add, and on purpose (`addThrusters`).
                 const child = mutate(held, rng, {
                     budget: { ...NO_BUDGET, metal: budget },
@@ -222,7 +223,6 @@ describe("mutation", () => {
         expect(added / removed).toBeLessThan(2.5);
     });
 
-    // Over 20 s on a desktop, and slower on a busy runner.
     it("delivers the structural generations it draws", { timeout: 120_000 }, () => {
         // Structural edits are refused far more often than changes to a number,
         // so a candidate that bundled the two would deliver them at a fraction of
@@ -239,10 +239,10 @@ describe("mutation", () => {
         const budget = compileDraft(CORVETTE).mass * 2;
         let structural = 0;
         let generations = 0;
-        for (const seed of [41, 42, 43]) {
+        for (const seed of [41, 42, 43, 44, 45, 46, 47, 48, 49, 50]) {
             const rng = new Rng(seed);
             let held: Blueprint = CORVETTE;
-            for (let i = 0; i < 200; i++) {
+            for (let i = 0; i < 60; i++) {
                 const child = mutate(held, rng, { structural: 1, thrusters: 0, budget: { ...NO_BUDGET, metal: budget } });
                 held = child.blueprint;
                 generations++;

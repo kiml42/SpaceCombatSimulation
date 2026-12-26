@@ -27,8 +27,10 @@ export default defineConfig({
                     // Several times what each takes on a fast machine: CI's slowest runners take three times as long.
                     testTimeout: 90_000,
                     hookTimeout: 120_000,
-                    // One page shared across the file, so they must not run in parallel.
-                    fileParallelism: false,
+                    // Built once before them all, not by each file, so they can run side by side.
+                    globalSetup: ["tests/browser/build.ts"],
+                    // Drawing in software, a file keeps between one and two cores busy: three fill CI's four.
+                    maxWorkers: 3,
                     // A page draws nothing until WebGL has started, slowly where it is drawn in software.
                     expect: { poll: { timeout: 10_000 } },
                 },
