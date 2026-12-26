@@ -15,7 +15,14 @@ const menu = `${pathToFileURL(join(root, "dist", "index.html")).href}#/`;
 
 interface Viewer {
     readonly orders: readonly { readonly command: { readonly order?: { readonly kind: string } } }[];
-    readonly battle: { readonly playing: number; readonly ships: { body(ship: number): unknown }; readonly world: World } | null;
+    readonly battle: {
+        readonly playing: number;
+        readonly ships: {
+            body(ship: number): unknown;
+            currentStructure(ship: number): { readonly modules: readonly { readonly spec: { readonly kind: string } }[] };
+        };
+        readonly world: World;
+    } | null;
     placeOf(x: number, y: number): { left: number; top: number };
 }
 interface World {
@@ -110,5 +117,18 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     await page.waitForFunction(() => document.getElementById("ask")?.textContent?.includes("jump across"));
     await reached(page, 6);
     await page.waitForFunction(() => document.getElementById("ask")?.textContent?.includes("Redesign your ship with a claw"));
+
+    // Gone back to the redesign, the step is as it began: the one engine again, and nothing said twice.
+    await page.click("#menuButton");
+    await page.selectOption("dialog[open] select:has(option[value='4'])", "4");
+    await page.click("#goBack");
+    await reached(page, 4);
+    const engines = await page.evaluate(() => {
+        const { ships } = (window as unknown as { viewer: Viewer }).viewer.battle!;
+        return ships.currentStructure(0).modules.filter((module) => module.spec.kind === "engine").length;
+    });
+    expect(engines).toBe(1);
+    // What was said before it is there at once, and only once.
+    expect((await page.textContent('#companion [role="log"]'))!.split("Here we go.").length).toBe(3);
     expect(problems).toEqual([]);
 }, 300_000);

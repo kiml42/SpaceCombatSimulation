@@ -35,6 +35,14 @@ export const Waking: Story = {
     },
 };
 
+/** Gone back to a step, what was said by then is there already. */
+export const GoneBack: Story = {
+    args: { said: [...waking.says!, ...redesigning.says!], before: waking.says!.length, ask: redesigning.asks! },
+    play: async ({ canvasElement }) => {
+        await expect(within(canvasElement).getByRole("log")).toHaveTextContent(waking.says!.at(-1)!);
+    },
+};
+
 /** What it asks for stays in view under what it says, however long that has got. */
 export const Asking: Story = {
     args: { said: [...waking.says!, ...redesigning.says!, ...redesigning.says!, ...redesigning.says!], ask: redesigning.asks! },

@@ -68,6 +68,8 @@ const still = (): boolean => typeof matchMedia === "function" && matchMedia("(pr
 export interface CompanionProps {
     /** All it has said, oldest first: what is added is typed out after the rest. */
     readonly said: readonly string[];
+    /** How many of those lines were said before now, and so not typed out. */
+    readonly before?: number;
     /** What the player is being asked to do. */
     readonly ask?: string | undefined;
     /** What the player can answer once it has finished typing, where it waits for one. */
@@ -76,9 +78,9 @@ export interface CompanionProps {
 }
 
 /** What the companion says, typed as at a command prompt, over what it is asking for. A click has it finish at once. */
-export function Companion({ said, ask, answer, onAnswer }: CompanionProps) {
+export function Companion({ said, before: old = 0, ask, answer, onAnswer }: CompanionProps) {
     const length = said.reduce((sum, line) => sum + line.length, 0);
-    const [letters, setLetters] = useState(() => (still() ? Infinity : 0));
+    const [letters, setLetters] = useState(() => (still() ? Infinity : said.slice(0, old).reduce((sum, line) => sum + line.length, 0)));
     const typing = letters < length;
     const words = useRef<HTMLDivElement>(null);
 
