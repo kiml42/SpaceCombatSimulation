@@ -440,3 +440,44 @@ it("gives orders, tells doctrine and adds ships on the Battle route", async () =
     await page.keyboard.press("Escape");
     expect(problems).toEqual([]);
 }, 90_000);
+
+it("fills the screen from a battle or an editor, and never at the main menu", async () => {
+    const page = await browser.newPage();
+    const full = () => page.evaluate(() => document.fullscreenElement !== null);
+    // Each screen's help opens by itself the first time, over the button. Marked seen on every load, the ship editor's
+    // too: what `launch.ts` marks just before it reloads the page can be lost.
+    await page.addInitScript(() => {
+        for (const screen of ["simulator", "skirmish", "fleet", "ship"]) localStorage.setItem(`scs2d.help.${screen}`, "seen");
+    });
+    await page.goto(pathToFileURL(appPage).href);
+    await page.getByRole("heading", { name: "Space Combat Simulation" }).waitFor();
+    expect(await page.getByRole("button", { name: "Full screen" }).count()).toBe(0);
+
+    for (const route of ["simulator", "skirmish", "fleet", "ship"]) {
+        await page.evaluate((to) => (location.hash = `#/${to}`), route);
+        await page.getByRole("button", { name: "Full screen", exact: true }).click();
+        await page.getByRole("button", { name: "Leave full screen" }).click();
+        await expect.poll(full).toBe(false);
+    }
+
+    // It lasts from one screen to the next, and ends at the main menu.
+    await page.getByRole("button", { name: "Full screen", exact: true }).click();
+    await expect.poll(full).toBe(true);
+    await page.evaluate(() => (location.hash = "#/simulator"));
+    await page.locator("#play").waitFor();
+    expect(await full()).toBe(true);
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+    await page.getByRole("button", { name: "Main menu" }).click();
+    await page.getByRole("heading", { name: "Space Combat Simulation" }).waitFor();
+    await expect.poll(full).toBe(false);
+}, 60_000);
+
+it("fits a phone's width on every screen with a battle or an editor", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
+    await page.goto(pathToFileURL(appPage).href);
+    for (const route of ["simulator", "skirmish", "fleet", "ship"]) {
+        await page.evaluate((to) => (location.hash = `#/${to}`), route);
+        await page.locator("#fullScreen").waitFor();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), route).toBe(390);
+    }
+}, 60_000);
