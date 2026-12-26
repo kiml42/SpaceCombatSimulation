@@ -21,7 +21,7 @@ import {
     type ModuleSpec,
 } from "../sim/index.js";
 import { DEFAULT_BUILD_WEIGHTS, DEFAULT_KINDS, mutate, shipScale, SWITCH_ON, type DoctrineWeights } from "../evolution/mutate.js";
-import { BARE_CORE, CATAMARAN, CORVETTE, DINKY, GUNSHIP } from "../scenarios/blueprints.js";
+import { BARE_CORE, CATAMARAN, CORVETTE, DINKY, GUNSHIP, SALVAGER } from "../scenarios/blueprints.js";
 
 /**
  * How one blueprint becomes another.
@@ -315,6 +315,22 @@ describe("mutation", () => {
                 expect(calibres).toBeLessThanOrEqual(MAX_BARREL_CALIBRES);
             }
         }
+    });
+
+    it("lengthens and shortens a claw's arms", { timeout: 30_000 }, () => {
+        const rng = new Rng(59);
+        let held: Blueprint = SALVAGER;
+        const seen: number[] = [];
+        for (let i = 0; i < 1500 && seen.length < 3; i++) {
+            const child = mutate(held, rng);
+            held = child.blueprint;
+            for (const edit of child.edits) {
+                const m = / claw: reach [\d.]+ → ([\d.]+) m/.exec(edit);
+                if (m !== null) seen.push(Number(m[1]));
+            }
+        }
+        expect(seen.length).toBeGreaterThan(0);
+        for (const reach of seen) expect(reach).toBeGreaterThan(0);
     });
 
     it("finds a weight whose own default is zero", () => {

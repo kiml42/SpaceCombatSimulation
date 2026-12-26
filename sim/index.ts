@@ -290,6 +290,10 @@ export {
     TRAVERSE_POWER_PER_KG,
     TRAVERSE_TOP_RATE,
     CLAW_MASS_PER_AREA,
+    CLAW_REACH_SHARE,
+    clawReach,
+    MAX_CLAW_REACH,
+    readsReach,
     CLAW_PUMP_PER_METRE,
     PAD_MASS_PER_AREA,
     PAD_PUMP_PER_METRE,
@@ -445,7 +449,7 @@ export {
 } from "./doctrine.js";
 export { Choice, cohesionUrge, look, score, visibility, type Candidate } from "./targeting.js";
 export { JOINT_IMPULSE_PER_AREA, DOCK_HOLD, cuts, components, joints, weldFactor, type Cut, type Joint } from "./connectivity.js";
-export { Collisions, Contacts, RESTITUTION, findContacts, resolveContacts } from "./collision.js";
+export { CLAW_GRIP_DEPTH, Collisions, Contacts, RESTITUTION, findContacts, resolveContacts } from "./collision.js";
 export { BUMP_SHARE, CRASH_SHARE, ContactGrades, ENCOUNTER_GAP } from "./contactGrades.js";
 export {
     ATTACHMENT_TOLERANCE,

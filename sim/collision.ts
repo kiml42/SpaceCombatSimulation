@@ -11,6 +11,7 @@ import {
     isHullBeam,
     isHullMount,
     lensDiscRadius,
+    clawReach,
     mountGeometryOf,
     type ModuleSpec,
 } from "./modules.js";
@@ -73,19 +74,22 @@ export const ROCK_SINK_SHARE = 0.5;
 export const ROCK_FRICTION = 0.6;
 
 /**
- * A claw meeting something square on stabs into it: pushed back by a spring,
- * per metre of the claw's width `CLAW_STIFFNESS` newtons for each metre in and
- * `CLAW_DAMPING` for each metre a second closing, no harder than the spring at
- * `CLAW_DEPTH` of its length in, where it stops hard. Sideways it gives nothing.
+ * A claw's arms give: they sink into whatever they meet, and only its block
+ * stops hard. Meeting something square on they stab in, pushing back evenly
+ * enough to stop it `CLAW_GRIP_DEPTH` of their reach in, but no harder than
+ * `CLAW_STRENGTH` newtons per metre of the claw's width; sideways they hold.
+ * Met any other way they drag, as rock does (`ROCK_DAMPING`).
  */
-export const CLAW_STIFFNESS = 1.5e6;
-export const CLAW_DAMPING = 4.5e5;
-export const CLAW_DEPTH = 0.5;
+export const CLAW_STRENGTH = 1.5e6;
+export const CLAW_GRIP_DEPTH = 0.5;
+
+/** How slowly a claw's arms must be sinking in, m/s, to have stopped as deep as they will go. */
+export const CLAW_STILL = 0.1;
 
 /** Cosine of how far off its bow a claw can meet something and still close on it: 45°. */
 export const CLAW_ALIGN = 0.7071067811865476;
 
-/** What a contact's claw is doing: nothing, stabbing in from `a` or from `b`, or going in too fast to stop short of its full depth. */
+/** What a contact's claw is doing: nothing, stabbing in from `a` or from `b`, or going in too fast for its arms to stop short of its block. */
 export const enum Stab {
     None = 0,
     A = 1,
@@ -104,6 +108,10 @@ export const enum Stab {
 export const OUTLET_A = 1;
 /** `Contacts.outlet`: body `b`'s side is. */
 export const OUTLET_B = 2;
+/** `Contacts.outlet`: body `a`'s side of the contact is on a claw's arms, which `OUTLET_A` is set for too. */
+export const ARMS_A = 4;
+/** `Contacts.outlet`: body `b`'s side is. */
+export const ARMS_B = 8;
 
 export class Contacts {
     /** The two bodies, always with `a` the lower index. */
@@ -130,7 +138,7 @@ export class Contacts {
     impulse = new Float64Array(64);
     /** What the claw at the contact is doing (`Stab`), if one met it. */
     stab = new Uint8Array(64);
-    /** Which side met a hull mount's barrel or lens rather than its block: `OUTLET_A`, `OUTLET_B`, both or neither. */
+    /** Which side met a barrel, a lens or a claw's arms rather than a block: `OUTLET_A`, `OUTLET_B`, `ARMS_A`, `ARMS_B`. */
     outlet = new Uint8Array(64);
     /**
      * How far `b` overshot `a` this step, metres, for a pair met partway
@@ -264,6 +272,8 @@ interface Box {
     seams: number;
     /** A part of a hull mount's block (a pillbox's rounded front, a platform), rather than a barrel or lens. */
     block: boolean;
+    /** A claw's arms, which give (`CLAW_STRENGTH`). */
+    arms: boolean;
 }
 
 /** Fill `out` with a module's outline in the world, given its body's pose. */
@@ -325,6 +335,7 @@ function boxesOf(design: ShipDesign, bx: number, by: number, angle: number, out:
                 round: false,
                 seams: 0,
                 block: false,
+                arms: false,
             });
         }
         boxOf(design, m, bx, by, angle, out[m]!);
@@ -333,7 +344,8 @@ function boxesOf(design: ShipDesign, bx: number, by: number, angle: number, out:
 
 /**
  * What of each hull mount stands out of its block, as it is drawn: a gun's
- * barrels where they point now, a beam's lenses on their discs and stalks.
+ * barrels where they point now, a beam's lenses on their discs and stalks;
+ * and a claw's arms, as the box they reach over.
  * Module `m`'s are `boxes[first[m]]` up to `boxes[first[m + 1]]`.
  */
 interface Parts {
@@ -348,6 +360,7 @@ function partAt(out: Parts, k: number): Box {
     box.round = false;
     box.seams = 0;
     box.block = false;
+    box.arms = false;
     return box;
 }
 
@@ -388,6 +401,21 @@ function partsOf(design: ShipDesign, body: number, angle: number, hulls: HullDes
             k = bayDoorParts(spec, boxes[m]!, hulls === null ? 0 : (hulls.bayDoor?.(body, m) ?? 0), out, k);
             bayWalls(spec, boxes[m]!, out, k);
             k += 2;
+            continue;
+        }
+        if (spec.kind === "claw") {
+            const block = boxes[m]!;
+            const half = clawReach(spec) * 0.5;
+            if (hulls?.armsGone?.(body, m) !== true) {
+                const arms = partAt(out, k++);
+                const front = block.halfLength - half;
+                boxPart(arms, block.x + block.ux * front, block.y + block.uy * front, block.ux, block.uy, half, block.halfWidth);
+                arms.arms = true;
+            }
+            block.x -= block.ux * half;
+            block.y -= block.uy * half;
+            block.halfLength -= half;
+            block.radius = sqrt(block.halfLength * block.halfLength + block.halfWidth * block.halfWidth);
             continue;
         }
         if (!isHullMount(spec.kind)) continue;
@@ -707,6 +735,7 @@ const blankBox = (): Box => ({
     round: false,
     seams: 0,
     block: false,
+    arms: false,
 });
 const partsA: Parts = { boxes: [], first: new Int32Array(64) };
 const partsB: Parts = { boxes: [], first: new Int32Array(64) };
@@ -825,6 +854,32 @@ function overlap(a: Box, b: Box): number {
     axes[0] = bestX;
     axes[1] = bestY;
     return best;
+}
+
+/**
+ * `overlap` of a pair one of which is a claw's arms, measured along the arms
+ * where the other came in from their open end: they go in deeper than the
+ * shallowest way out, which may be sideways and would turn the claw aside.
+ */
+function armsOverlap(a: Box, b: Box): number {
+    const depth = overlap(a, b);
+    if (!(depth > 0)) return 0;
+    const claw = a.arms ? a : b;
+    const other = a.arms ? b : a;
+    const way = a.arms ? 1 : -1;
+    if (way * (axes[0]! * claw.ux + axes[1]! * claw.uy) >= CLAW_ALIGN) return depth;
+    let near: number;
+    if (other.round) near = other.x * claw.ux + other.y * claw.uy - other.radius;
+    else {
+        project(other, claw.ux, claw.uy, spanB);
+        near = spanB.lo;
+    }
+    const from = near - (claw.x * claw.ux + claw.y * claw.uy);
+    // Beside them, or reaching back past where they start.
+    if (from < -claw.halfLength) return depth;
+    axes[0] = way * claw.ux;
+    axes[1] = way * claw.uy;
+    return claw.halfLength - from;
 }
 
 /** A module's dome, into `out`: a circle at the centre of the box it stands on. */
@@ -965,7 +1020,9 @@ function circleAgainst(c: Box, o: Box): number {
 }
 
 /**
- * Find every pair of hulls that are overlapping, one contact per pair.
+ * Find every pair of hulls that are overlapping: one contact per pair, and
+ * another where a claw's arms are in the other hull, since they give and what
+ * else has met does not.
  *
  * **Each body against its neighbours along x** (`sweep`), per §4, then the
  * bounding circles, taken in body order whatever the sort did, so the
@@ -1049,6 +1106,7 @@ export function findContacts(bodies: Bodies, hulls: HullDesigns, out: Contacts, 
         partsOf(designB, j, bodies.angle[j]!, hulls, boxesB, partsB);
 
         found.depth = 0;
+        gripped.depth = 0;
         met.when = 1;
 
         for (let ma = 0; ma < designA.modules.length; ma++) {
@@ -1077,6 +1135,14 @@ export function findContacts(bodies: Bodies, hulls: HullDesigns, out: Contacts, 
                         const corners = boxA.radius + boxB.radius;
                         if (!closestApproach(boxB.x - boxA.x, boxB.y - boxA.y, moveX, moveY, corners)) continue;
 
+                        // A claw's arms give, so never stand in for what has met hard, and are never swept.
+                        if (boxA.arms || boxB.arms) {
+                            const arms = (boxA.arms ? OUTLET_A | ARMS_A : 0) | (boxB.arms ? OUTLET_B | ARMS_B : 0);
+                            const outletA = pa < firstA || boxA.block ? 0 : OUTLET_A;
+                            const outletB = pb < firstB || boxB.block ? 0 : OUTLET_B;
+                            consider(gripped, armsOverlap(boxA, boxB), boxA, boxB, ma, mb, arms | outletA | outletB);
+                            continue;
+                        }
                         const outlet = (pa < firstA || boxA.block ? 0 : OUTLET_A) | (pb < firstB || boxB.block ? 0 : OUTLET_B);
                         const half = 0.5 * min(thinOf(boxA), thinOf(boxB));
                         if (consider(found, overlap(boxA, boxB), boxA, boxB, ma, mb, outlet)) found.half = half;
@@ -1122,6 +1188,11 @@ export function findContacts(bodies: Bodies, hulls: HullDesigns, out: Contacts, 
                 out.rewindY[out.count - 1] = moveY * (1 - met.when);
             }
         }
+        if (gripped.depth > 0) {
+            const arms = gripped;
+            out.push(i, j, arms.x, arms.y, arms.nx, arms.ny, arms.depth, arms.moduleA, arms.moduleB);
+            out.outlet[out.count - 1] = arms.outlet;
+        }
     }
 }
 
@@ -1143,6 +1214,8 @@ interface Found {
 const blankFound = (): Found => ({ depth: 0, x: 0, y: 0, nx: 0, ny: 0, moduleA: -1, moduleB: -1, outlet: 0, when: 1, half: 0 });
 /** The deepest overlap where the hulls ended the step. */
 const found = blankFound();
+/** The deepest a claw's arms are in the other hull. */
+const gripped = blankFound();
 /** The earliest a fast pair touched partway through it. */
 const met = blankFound();
 const sweptB = blankBox();
@@ -1302,6 +1375,7 @@ export function moduleOverlapsHull(
             round: false,
             seams: 0,
             block: false,
+            arms: false,
         });
     }
     boxOf(design, m, bx, by, angle, lone[0]!);
@@ -1369,6 +1443,51 @@ export function resolveContacts(bodies: Bodies, contacts: Contacts, hulls?: Hull
         // Two immovable objects. Neither can give, so nothing happens to either.
         if (!(invMassSum > 0)) continue;
 
+        const outlet = contacts.outlet[k]!;
+        if ((outlet & (ARMS_A | ARMS_B)) !== 0) {
+            if (hulls === undefined || !(dt > 0)) continue;
+            const specA = hulls.designOf(contacts.a[k]!)?.modules[contacts.moduleA[k]!]?.spec;
+            const specB = hulls.designOf(contacts.b[k]!)?.modules[contacts.moduleB[k]!]?.spec;
+            const clawA = (outlet & ARMS_A) !== 0 && facing(bodies, contacts.a[k]!, specA?.angle ?? 0, nx, ny) >= CLAW_ALIGN;
+            const clawB = !clawA && (outlet & ARMS_B) !== 0 && facing(bodies, contacts.b[k]!, specB?.angle ?? 0, -nx, -ny) >= CLAW_ALIGN;
+            const claw = clawA ? specA : clawB ? specB : undefined;
+            const closing = vn < 0 ? -vn : 0;
+            contacts.closing[k] = closing;
+            // No more than stops it: arms never throw anything back.
+            const stop = closing / invMassSum;
+            if (claw === undefined) {
+                if (!(closing > 0)) continue;
+                const impulse = min(ROCK_DAMPING * closing * dt, stop);
+                contacts.impulse[k] = impulse;
+                push(bodies, a, b, impulse * nx, impulse * ny, crossA * impulse, crossB * impulse);
+                rub(bodies, a, b, nx, ny, rax, ray, rbx, rby, impulse, depth);
+                continue;
+            }
+            // Drawing back out.
+            if (vn > CLAW_STILL) continue;
+            const reach = clawReach(claw);
+            const strength = CLAW_STRENGTH * claw.width;
+            const energy = 0.5 * closing * stop;
+            contacts.stab[k] = energy > strength * (reach - depth) ? Stab.Stopped : clawA ? Stab.A : Stab.B;
+            const left = CLAW_GRIP_DEPTH * reach - depth;
+            const force = left > 0 ? min(strength, energy / left) : strength;
+            const impulse = min(force * dt, stop);
+            contacts.impulse[k] = impulse;
+            push(bodies, a, b, impulse * nx, impulse * ny, crossA * impulse, crossB * impulse);
+            // Stiff sideways: what slides across the arms is stopped.
+            const tx = -ny;
+            const ty = nx;
+            const vt = (vbx - vax) * tx + (vby - vay) * ty;
+            const tA = rax * ty - ray * tx;
+            const tB = rbx * ty - rby * tx;
+            const invTSum = bodies.invMass[a]! + bodies.invMass[b]! + tA * tA * bodies.invInertia[a]! + tB * tB * bodies.invInertia[b]!;
+            if (invTSum > 0) {
+                const jt = -vt / invTSum;
+                push(bodies, a, b, jt * tx, jt * ty, tA * jt, tB * jt);
+            }
+            continue;
+        }
+
         // A hull whose half of what a bounce would lose is more than all of it can
         // stand is not bounced: it is destroyed, and goes on as rounds (`spendHulls`).
         if (vn < 0 && hulls?.toughness !== undefined) {
@@ -1381,49 +1500,14 @@ export function resolveContacts(bodies: Bodies, contacts: Contacts, hulls?: Hull
             }
         }
 
-        // What met: a claw square on stabs in, and rock gives.
+        // Rock gives.
         let give = 0;
         let rough = false;
         if (hulls !== undefined && dt > 0) {
             const specA = hulls.designOf(contacts.a[k]!)?.modules[contacts.moduleA[k]!]?.spec;
             const specB = hulls.designOf(contacts.b[k]!)?.modules[contacts.moduleB[k]!]?.spec;
             rough = isGround(specA) || isGround(specB);
-            const clawA = specA?.kind === "claw" && facing(bodies, contacts.a[k]!, specA.angle ?? 0, nx, ny) >= CLAW_ALIGN;
-            const clawB = !clawA && specB?.kind === "claw" && facing(bodies, contacts.b[k]!, specB.angle ?? 0, -nx, -ny) >= CLAW_ALIGN;
-            const claw = clawA ? specA : clawB ? specB : undefined;
-            if (claw !== undefined) {
-                const reach = CLAW_DEPTH * claw.length;
-                // It yields no harder than its spring at full depth, so what it cannot
-                // stop in the depth it has left drives it in to the stop, met hard there.
-                const hardest = CLAW_STIFFNESS * claw.width * reach;
-                const force = min(hardest, (CLAW_STIFFNESS * depth - CLAW_DAMPING * vn) * claw.width);
-                const stops = vn >= 0 || (0.5 * vn * vn) / invMassSum <= 0.5 * (max(0, force) + hardest) * (reach - depth);
-                if (depth < reach) {
-                    // One it cannot stop goes on in to the stop, and glances.
-                    contacts.stab[k] = !stops ? Stab.Stopped : clawA ? Stab.A : Stab.B;
-                    contacts.closing[k] = vn < 0 ? -vn : 0;
-                    // Out along the normal no harder than would stop it and lift it clear in a step: a light hull is not flung.
-                    const most = (max(0, -vn) + depth / dt) / invMassSum;
-                    const impulse = min(max(0, force * dt), most);
-                    contacts.impulse[k] = impulse;
-                    push(bodies, a, b, impulse * nx, impulse * ny, crossA * impulse, crossB * impulse);
-                    // Stiff sideways: what slides across the jaws is stopped.
-                    const tx = -ny;
-                    const ty = nx;
-                    const vt = (vbx - vax) * tx + (vby - vay) * ty;
-                    const tA = rax * ty - ray * tx;
-                    const tB = rbx * ty - rby * tx;
-                    const invTSum =
-                        bodies.invMass[a]! + bodies.invMass[b]! + tA * tA * bodies.invInertia[a]! + tB * tB * bodies.invInertia[b]!;
-                    if (invTSum > 0) {
-                        const jt = -vt / invTSum;
-                        push(bodies, a, b, jt * tx, jt * ty, tA * jt, tB * jt);
-                    }
-                    continue;
-                }
-                contacts.stab[k] = Stab.Stopped;
-                give = reach;
-            } else if (specA?.kind === "rock" || specB?.kind === "rock") {
+            if (specA?.kind === "rock" || specB?.kind === "rock") {
                 if (vn >= 0) continue;
                 contacts.closing[k] = -vn;
                 const sink = min(ROCK_SINK, ROCK_SINK_SHARE * min(thinnest(specA), thinnest(specB)));
@@ -1468,9 +1552,10 @@ function isGround(spec: ModuleSpec | undefined): boolean {
     return spec?.kind === "rock" || spec?.kind === "kernel";
 }
 
-/** A module's thinnest extent, metres, and no bound for none. */
+/** A module's thinnest extent, metres, a claw's its block's, and no bound for none. */
 function thinnest(spec: ModuleSpec | undefined): number {
-    return spec === undefined ? Infinity : min(spec.length, spec.width);
+    if (spec === undefined) return Infinity;
+    return min(spec.kind === "claw" ? spec.length - clawReach(spec) : spec.length, spec.width);
 }
 
 /**

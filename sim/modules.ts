@@ -1194,6 +1194,12 @@ export const CORE_MASS_PER_AREA = 150;
  */
 export const CLAW_MASS_PER_AREA = 250;
 
+/** How far a claw's arms reach where it does not say, as a share of its width. */
+export const CLAW_REACH_SHARE = 0.5;
+
+/** The furthest a claw's arms may reach, metres. */
+export const MAX_CLAW_REACH = 50;
+
 /**
  * What a claw pumps per metre of its jaw, kg/s. Its jaw is its bow face, so a
  * wider claw grips more and pumps faster.
@@ -1777,6 +1783,13 @@ export interface ModuleSpec {
     barrelCalibres?: number;
 
     /**
+     * How far a claw's arms reach out of its block, metres; `clawReach` gives
+     * the default when unsaid. Longer arms sink further in before they close,
+     * so take a heavier or faster ship, and weigh more. A claw only.
+     */
+    reach?: number;
+
+    /**
      * A multiple of the bore its archetype's rule gives a gun, from a turret's
      * dome or a hull mount's face: 1 when unsaid, up to `MAX_BORE`. More bore
      * is a heavier shell, a heavier barrel and a slower load, so it is a trade
@@ -2352,6 +2365,10 @@ export function moduleProblem(spec: ModuleSpec): string | null {
             return `${spec.kind}: barrel must be ${rail ? "at least" : "more than"} 0 and at most ${MAX_BARREL_CALIBRES} calibres, got ${spec.barrelCalibres}`;
         }
     }
+    if (spec.reach !== undefined && !(spec.reach > 0 && spec.reach <= MAX_CLAW_REACH)) {
+        // Dormant on a kind that does not read it, as a barrel's length is: only the range.
+        return `${spec.kind}: reach must be more than 0 and at most ${MAX_CLAW_REACH} m, got ${spec.reach}`;
+    }
     if (spec.bore !== undefined && !(spec.bore > 0 && spec.bore <= MAX_BORE)) {
         // Dormant on a kind that does not read it, as a barrel's length is: only the range.
         return `${spec.kind}: bore must be more than 0 and at most ${MAX_BORE} times its archetype's, got ${spec.bore}`;
@@ -2471,10 +2488,10 @@ export function moduleRadius(spec: ModuleSpec): number {
     return sqrt(spec.length * spec.length + spec.width * spec.width) / 2;
 }
 
-/** Whether a kind has something reaching out of its block: a bell or a barrel. */
+/** Whether a kind has something reaching out of its block: a bell, a barrel or a claw's arms. */
 function protrudes(kind: ModuleKind): boolean {
     // A plasma lance's prongs are the whole of it, with nothing out past them.
-    return kind === "engine" || (isHullMount(kind) && kind !== "plasmaLance");
+    return kind === "engine" || kind === "claw" || (isHullMount(kind) && kind !== "plasmaLance");
 }
 
 /** How long an engine's bell is, metres: so many exit widths. */
@@ -2512,7 +2529,7 @@ export function bodySpec(spec: ModuleSpec): ModuleSpec {
             body: true,
         };
     }
-    const barrel = hullBarrelLength(spec);
+    const barrel = spec.kind === "claw" ? clawReach(spec) : hullBarrelLength(spec);
     const angle = spec.angle ?? 0;
     return {
         ...spec,
@@ -3291,16 +3308,18 @@ const mountGeometries = new WeakMap<ModuleSpec, HullMountGeometry>();
 /**
  * How far along its own axis from its centre a shot meant for a module is aimed,
  * metres: a hull weapon's block, the front of its box being barrels or lenses
- * with sky between them (`hullMountAlong`); anything else, its centre.
+ * with sky between them (`hullMountAlong`); a claw's block, since shots pass
+ * between its arms; anything else, its centre.
  */
 export function aimOffset(spec: ModuleSpec): number {
+    if (spec.kind === "claw") return -0.5 * clawReach(spec);
     return isHullMount(spec.kind) ? -0.5 * mountGeometryOf(spec).reach : 0;
 }
 
 /** How far either side of where it is aimed (`aimOffset`) a shot still meets a module, metres. */
 export function aimRadius(spec: ModuleSpec): number {
-    if (!isHullMount(spec.kind)) return moduleRadius(spec);
-    const block = mountGeometryOf(spec).blockLength;
+    if (!isHullMount(spec.kind) && spec.kind !== "claw") return moduleRadius(spec);
+    const block = spec.kind === "claw" ? bodySpec(spec).length - clawReach(spec) : mountGeometryOf(spec).blockLength;
     return 0.5 * sqrt(block * block + spec.width * spec.width);
 }
 
@@ -3335,6 +3354,16 @@ export function isHullMount(kind: ModuleKind): boolean {
  */
 export function readsNozzle(kind: ModuleKind): boolean {
     return kind === "engine";
+}
+
+/** Whether `reach` means anything on this kind: a claw, whose arms it is. */
+export function readsReach(kind: ModuleKind): boolean {
+    return kind === "claw";
+}
+
+/** How far a claw's arms reach out of its block, metres: what it says, or `CLAW_REACH_SHARE` of its width. */
+export function clawReach(spec: ModuleSpec): number {
+    return spec.reach ?? CLAW_REACH_SHARE * spec.width;
 }
 
 /** Whether `barrelCalibres` means anything on this kind: a gun with a barrel. */
@@ -3490,7 +3519,8 @@ export function moduleThickness(spec: ModuleSpec, touching = 0): number {
 
 function acrossOf(spec: ModuleSpec): number {
     if (spec.kind === "engine") return spec.width / (spec.barrels ?? 1);
-    if (isHullMount(spec.kind)) return spec.width;
+    // A claw's block is a cylinder along its arms, as deep as it is wide.
+    if (isHullMount(spec.kind) || spec.kind === "claw") return spec.width;
     const triangle = shapeOf(spec);
     // The narrowest way through a triangle, which is what the box's smaller side
     // is for a box: a long thin wedge is a thin module however far it reaches.
@@ -3541,13 +3571,13 @@ export function weldBox(spec: ModuleSpec): ModuleSpec {
     spec = bodySpec(spec);
     if (spec.kind === "engine") return engineMachinery(spec);
     if (spec.kind === "slipway") return withoutFace(spec);
-    if (!isHullMount(spec.kind)) return spec;
-    const { blockLength, reach } = hullMountGeometry(spec);
+    if (!isHullMount(spec.kind) && spec.kind !== "claw") return spec;
+    const reach = spec.kind === "claw" ? clawReach(spec) : hullMountGeometry(spec).reach;
     const angle = spec.angle ?? 0;
     const back = reach * 0.5;
     return {
         ...spec,
-        length: blockLength,
+        length: spec.length - reach,
         x: spec.x - cos(angle) * back,
         y: spec.y - sin(angle) * back,
     };
@@ -4451,7 +4481,8 @@ export function moduleStats(spec: ModuleSpec, touching = 0, bay?: BayVolumes): M
     } else if (spec.kind === "fighterBay") {
         fittingMass = BAY_WORKSHOP_MASS_PER_VOLUME * bayWorkshop(interior, bay) + CATAPULT_DENSITY * (bay?.rail ?? 0);
     } else if (spec.kind === "claw") {
-        // Jaws on the bow face and a pump behind them, priced by the floor they fill.
+        // Its arms and the pump behind them, walls and all, weigh what a box over the
+        // whole of it would: its block and its reach together.
         fittingMass = CLAW_MASS_PER_AREA * capacity;
     } else if (spec.kind === "tank") {
         // A box whose whole interior is fuel. It packs the box as the box formula

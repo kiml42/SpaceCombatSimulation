@@ -217,7 +217,7 @@ export const MUTATION_FIELDS: readonly MutationField[] = [
         label: "claws",
         step: 1,
         value: DEFAULT_KINDS.claw,
-        title: "Odds that a new or refitted module is a claw: jaws and a pump on the bow, which drink from wrecks for a doctrine that refuels.",
+        title: "Odds that a new or refitted module is a claw: arms and a pump on the bow, which drink from wrecks for a doctrine that refuels.",
     },
     {
         name: "kindWarhead",
