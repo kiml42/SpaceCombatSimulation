@@ -112,9 +112,21 @@ describe("module ordering, one battle each", () => {
         expect(kinds!.firedMain + kinds!.firedSecondary).toBe(kinds!.fired);
         expect(kinds!.firedMain).toBe(control!.firedMain);
         expect(Math.abs(kinds!.firedSecondary - control!.firedSecondary)).toBeLessThanOrEqual(control!.firedSecondary * 0.1);
-        // Hits to within a tenth too, for the same stagger, and since each round
-        // fired leaves the ship lighter by its own grams.
-        expect(Math.abs(kinds!.hits - control!.hits)).toBeLessThanOrEqual(control!.hits * 0.1);
+    });
+
+    it("hits as often over several battles, whatever the order", () => {
+        // In one battle the stagger moves a hit or several either way by chance,
+        // so only a total says whether one order shoots better than another.
+        const hits = [0, 0];
+        for (let seed = 1; seed <= 8; seed++) {
+            for (const which of [0, 1]) {
+                const run = soloOrdering(which, seed);
+                for (let step = 0; step < STEPS; step++) run.step();
+                hits[which]! += run.totalProjectileHits;
+            }
+        }
+        expect(hits[0]).toBeGreaterThan(200);
+        expect(Math.abs(hits[1]! - hits[0]!)).toBeLessThanOrEqual(hits[0]! * 0.05);
     });
 });
 
