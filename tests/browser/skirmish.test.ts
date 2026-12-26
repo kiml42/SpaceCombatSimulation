@@ -285,18 +285,30 @@ describe("the skirmish in a browser", () => {
             expect(await page.textContent("#fight")).toBe("Resume");
             expect(await page.isDisabled("#fight")).toBe(false);
             await page.click("#fight");
-            await page.waitForFunction(() => /t [1-9]/.test(document.getElementById("readout")?.textContent ?? ""));
+            expect(await page.textContent("#play")).toBe("Pause");
+            // Held at once for the next test: a round can be over in ten seconds.
+            await page.click("#play");
             expect(await page.textContent("#sides")).toContain("You");
             expect(problems).toEqual([]);
         }));
 
     it("takes orders for your ships alone, and winds back", async () => {
         // The round from the last test, paused part way.
-        if ((await page.textContent("#play")) === "Pause") await page.click("#play");
+        expect(await page.textContent("#play")).toBe("Resume");
         const canvas = (await page.locator("#view").boundingBox())!;
         type Viewer = { screenOf(i: number): { x: number; y: number }; orders: unknown[] };
         const click = async (ship: number, button: "left" | "right" = "left"): Promise<void> => {
-            const p = await page.evaluate((i) => (window as unknown as { viewer: Viewer }).viewer.screenOf(i), ship);
+            // Once the camera has settled, or a slow click lands where the ship was.
+            const p = await page.evaluate(async (i) => {
+                const { viewer } = window as unknown as { viewer: Viewer };
+                for (let still = 0, last = viewer.screenOf(i); ;) {
+                    await new Promise(requestAnimationFrame);
+                    const now = viewer.screenOf(i);
+                    still = Math.hypot(now.x - last.x, now.y - last.y) < 0.1 ? still + 1 : 0;
+                    if (still === 5) return now;
+                    last = now;
+                }
+            }, ship);
             await page.mouse.click(canvas.x + p.x, canvas.y + p.y, { button });
             await page.waitForTimeout(600);
         };
