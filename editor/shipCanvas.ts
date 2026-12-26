@@ -92,6 +92,7 @@ import {
     type SnapField,
 } from "./snapping.js";
 import { attackRosette as measureAttack, gunsBearing, landOnSelf, lightSelfBurning, previewSnapshot } from "./preview.js";
+import { wear } from "./battleShip.js";
 import type { Aim } from "./demonstrate.js";
 import { burnFigures, burnThrottles, burnTurn, envelopes, pointedThrust, type Envelopes } from "./stats.js";
 
@@ -147,7 +148,7 @@ export interface ShipCanvas {
     setCovered(box: DiagramBox | null): void;
     /** The firing arcs drawn. The editor is where a mount's arcs are decided, so it starts showing them all. */
     readonly arcs: Arcs;
-    /** Whether a refit's built and taken-down modules are marked. Off until toggled. */
+    /** Whether a refit's built and taken-down modules are marked: off until toggled, but for a ship in a battle. */
     readonly showRefit: boolean;
     /**
      * The grid an edit snaps to, metres: a tenth of the grid on screen, so it
@@ -176,6 +177,12 @@ export interface ShipCanvas {
     /** How far down the canvas the rosettes' tops are, CSS pixels, as it is laid out now: what lies above them is clear of them. */
     rosettesTop(): number;
     dispose(): void;
+}
+
+/** A ship in a battle, whose refit is being drawn. */
+export interface Refitting {
+    /** How much is left of each part it is built to, by key (`shipIntegrity`), drawn as the battle has it. */
+    readonly integrity: ReadonlyMap<string, number>;
 }
 
 export interface ShipCanvasHooks {
@@ -301,7 +308,7 @@ type Drag =
           moved: boolean;
       };
 
-export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks: ShipCanvasHooks): ShipCanvas {
+export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks: ShipCanvasHooks, refitting?: Refitting): ShipCanvas {
     const ctx = canvas.getContext("2d");
     if (ctx === null) throw new Error("no 2d context");
     // Drawn with Pixi underneath, as the battle is.
@@ -345,8 +352,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     let soundDesign: ShipDesign | null = null;
     let fitPending = true;
     let arcs: Arcs = "trigger";
-    // Off until asked for: nothing opens the editor to refit a ship yet.
-    let showRefit = false;
+    let showRefit = refitting !== undefined;
     let easeFit = false;
     /** What is laid over the view, CSS pixels from its top left, which a new selection is panned out from under. */
     let covered: DiagramBox | null = null;
@@ -557,6 +563,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         const scale = camera.scale;
         if (view.design !== null) {
             previewSnapshot(view.design, snapshot, true);
+            if (refitting !== undefined) wear(snapshot.ships[0]!, refitting.integrity, doc.refit?.built ?? []);
             // Its fighters on their pads too, which wear its livery.
             if (dressed) for (let i = 0; i < snapshot.shipCount; i++) snapshot.ships[i]!.team = 0;
             if (fitPending) {

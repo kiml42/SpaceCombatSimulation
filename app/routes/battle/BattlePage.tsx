@@ -30,6 +30,8 @@ import { CUSTOM, sceneIndex, sceneParam, variantIndex, variantParam } from "./sc
 import { DEFAULT_FIELDS, fieldsOf, setupOf, slotsOf, type SetupFields, type Slot } from "./custom/customSetup";
 import { AddShip } from "./orders/AddShip";
 import { AsteroidCard } from "~/features/battle/AsteroidCard";
+import { modalOpen } from "~/host/modal";
+import { useRefit } from "../ship/useRefit";
 import { canRecordClips, saveClip } from "~/host/clip";
 import { MotionKey, useMotionRows } from "~/features/battle/MotionKey";
 import { DOCTRINE_KEY, DoctrinePanel } from "~/features/orders/DoctrinePanel";
@@ -158,12 +160,15 @@ export function BattlePage() {
     const [doctrineOpen, setDoctrineOpen] = useState(false);
     const help = useHelp(SIMULATOR_HELP_KEY, { auto: false });
 
+    const { refit, redesign } = useRefit(view, () => shown.current);
+
     // P opens or closes the picked ships' doctrine, as the button does.
     useEffect(() => {
         const toggle = (event: KeyboardEvent): void => {
             const focus = document.activeElement;
             if (focus instanceof HTMLInputElement || focus instanceof HTMLTextAreaElement || event.ctrlKey || event.metaKey || event.altKey)
                 return;
+            if (modalOpen()) return;
             if (event.key.toLowerCase() === DOCTRINE_KEY && view !== null && view.picked.length > 0) setDoctrineOpen((open) => !open);
         };
         window.addEventListener("keydown", toggle);
@@ -425,6 +430,7 @@ export function BattlePage() {
                             shown={() => shown.current}
                             doctrineOpen={doctrineOpen}
                             onDoctrine={() => setDoctrineOpen((open) => !open)}
+                            onRedesign={redesign}
                         />
                     )}
                 </BattleCanvas>
@@ -441,6 +447,7 @@ export function BattlePage() {
                     />
                 )}
             </Body>
+            {refit}
             <SimulatorHelp open={help.open} onClose={help.close} small={small} />
         </Main>
     );

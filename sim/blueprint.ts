@@ -2277,6 +2277,8 @@ export function twinOf(design: ShipDesign): ShipDesign {
     let twin = twins.get(design);
     if (twin === undefined) {
         twin = { ...design };
+        const from = sources.get(design);
+        if (from !== undefined) sources.set(twin, from);
         twins.set(design, twin);
     }
     return twin;
@@ -2769,6 +2771,12 @@ export function blueprintProblem(blueprint: Blueprint): string | null {
     return blueprintProblems(blueprint)[0] ?? null;
 }
 
+/** What each design was compiled from. */
+const sources = new WeakMap<ShipDesign, Blueprint>();
+
+/** The blueprint `design` was compiled from, to edit a ship in a battle by; undefined for one a battle has made of another. */
+export const blueprintOf = (design: ShipDesign): Blueprint | undefined => sources.get(design);
+
 /** Derive everything a ship built to this blueprint is. Throws if it could not be built. */
 export function compileBlueprint(blueprint: Blueprint): ShipDesign {
     // One set for both, so what checking compiled is not compiled again.
@@ -2848,6 +2856,7 @@ function compileWith(blueprint: Blueprint, crafts: Crafts): ShipDesign {
     // Its pads before its slipways: whether it sets out with fighters aboard is
     // what a slipway building it asks.
     const out: { -readonly [K in keyof ShipDesign]: ShipDesign[K] } = { ...design, keys: moduleKeys(blueprint) };
+    sources.set(out, blueprint);
     if (crafts.holds(blueprint)) crafts.begin(blueprint.name, out);
     const aboard: Aboard[] = [];
     const builds: PadBuild[] = [];

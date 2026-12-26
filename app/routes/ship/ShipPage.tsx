@@ -1,14 +1,11 @@
 import { styled } from "@linaria/react";
-import { useEffect, useEffectEvent, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useStorage } from "~/features/storage/StorageContext";
 import { useLibrary } from "~/features/storage/useLibrary";
 import { useSkirmish } from "~/features/skirmish/SkirmishProvider";
 import { EditorDocument } from "~/editor/document";
-import { arrivingModule, removeCopy, removeInstance, renameShip } from "~/editor/edit";
-import { HULL_SNAP_PIXELS } from "~/editor/hullSnap";
-import { arrival, arriveAt, arriveOnHull, settled, type Arrival } from "~/editor/placing";
-import { SNAP_WITHIN_PIXELS } from "~/editor/snapping";
+import { renameShip } from "~/editor/edit";
 import { replacedName } from "~/editor/fleetEdit";
 import { backToFleet, wearingFleets, withLivery } from "~/editor/livery";
 import { LiveryPanel } from "~/features/livery/LiveryPanel";
@@ -24,31 +21,24 @@ import {
 } from "~/editor/handoff";
 import { draftOf, keepDraft, sameShip } from "~/editor/draft";
 import { emptyBlueprint, MY_SHIPS, nextName, toFileText, unusedName } from "~/editor/library";
-import { ANGLE_SNAP_DEGREES, type ShipCanvas as Engine } from "~/editor/shipCanvas";
+import { ANGLE_SNAP_DEGREES } from "~/editor/shipCanvas";
 import type { KeyRow } from "~/host/keyHelp";
-import { ARC_LABELS, ARC_TITLES, arcKeyOf } from "~/render/canvas2d";
-import { previewSnapshot } from "~/editor/preview";
-import { ColourKey } from "~/ui/keys/ColourKey";
 import { inSkirmish, isBlind, playerTech, roundRange, settingsOf } from "~/scenarios/skirmish";
 import {
     blueprintFaults,
-    cornerCut,
     fighterProblem,
     fleetBlueprint,
     joinHangars,
     parseBlueprint,
     placementAt,
-    shapeModule,
     withFleetFighters,
-    type AssemblyInstance,
     type Blueprint,
     type ModulePath,
-    type ModuleSpec,
     type ShipModuleKind,
 } from "~/sim/index";
-import { Button, ToggleButton } from "~/ui/buttons/Button";
+import { Button } from "~/ui/buttons/Button";
 import { LaunchDialog } from "~/ui/dialogs/LaunchDialog";
-import { designWarnings, ignoring, isIgnored } from "~/editor/warnings";
+import { isIgnored } from "~/editor/warnings";
 import { FullScreenButton } from "~/features/fullScreen/FullScreenButton";
 import { PauseMenu, type MenuAction, type PauseMenuHandle } from "~/features/menu/PauseMenu";
 import { useHelp } from "~/features/help/Help";
@@ -68,13 +58,9 @@ import { fromLibrary } from "../fleet/fleetOptions";
 import { LibraryOptions } from "../fleet/LibraryOptions";
 import { backBlock, SidebarTitle, SkirmishBudget } from "../fleet/SkirmishCard";
 import { budgetUsed } from "~/features/skirmish/BudgetTable";
-import { AddModule } from "./AddModule";
-import { AssemblyPanel, SeveralSelected } from "./AssemblyPanels";
-import type { DoctrineOpen } from "./DoctrineDetails";
-import { ModulePanel, type ModuleFolds } from "./ModulePanel";
-import { ShipCanvas } from "./ShipCanvas";
-import type { ShipEditing } from "./shipEditing";
-import { DEFAULTS, isModuleSpec, sentence } from "./shipFields";
+import { Note, ShipWorkbench } from "./ShipWorkbench";
+import { useShipEditing } from "./useShipEditing";
+import { isModuleSpec, sentence } from "./shipFields";
 import { Field } from "./shipLayout";
 import { ShipProblems, ShipRefit, ShipStats } from "./ShipReport";
 
@@ -140,120 +126,8 @@ const Back = styled.a`
     text-decoration: none;
 `;
 
-const Body = styled.div`
-    display: flex;
-    flex: 1;
-    min-height: 0;
-
-    @media (width <= 800px) {
-        flex-direction: column;
-    }
-`;
-
-// Along the canvas's foot, below the readouts drawn on it.
-const Overlays = styled.div`
-    display: flex;
-    gap: 0.4rem;
-    align-items: center;
-    padding: 0.35rem;
-    border: 1px solid var(--colour-border);
-    border-radius: 6px;
-    background: #0b0f16cc;
-`;
-
-const Panel = styled.aside`
-    width: 17rem;
-    max-width: 45vw;
-    padding: 0.7rem 0.9rem 2rem;
-    overflow-y: auto;
-    border-left: 1px solid var(--colour-border);
-
-    h2 {
-        margin: 1.2rem 0 0.4rem;
-        color: var(--colour-muted);
-        font-size: var(--font-size-small);
-        font-weight: 400;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-    }
-
-    > section:first-child h2 {
-        margin-top: 0;
-    }
-
-    textarea {
-        width: 100%;
-        min-height: 3.2rem;
-        resize: vertical;
-    }
-
-    label[data-warn="true"] {
-        color: var(--colour-warning);
-    }
-
-    @media (width <= 800px) {
-        width: auto;
-        max-width: none;
-        border-top: 1px solid var(--colour-border);
-        border-left: none;
-    }
-`;
-
-/** How far a press in Add a module moves, pixels, before it carries the module rather than clicking it. */
-const CARRY_SLOP_PX = 4;
-
 /** Weapons a tutorial may suggest, the likeliest first. */
 const WEAPON_KINDS: readonly ShipModuleKind[] = ["turret", "hullGun", "beamTurret", "hullBeam", "railGun", "plasmaLance"];
-
-/** The modules to add, alone on the other side of the view from the ship and what is selected on it. */
-const Sidebar = styled.div`
-    display: flex;
-    flex-direction: column;
-    width: 17rem;
-    max-width: 45vw;
-    min-height: 0;
-    border-right: 1px solid var(--colour-border);
-
-    @media (width <= 800px) {
-        width: auto;
-        max-width: none;
-        border-right: none;
-        border-bottom: 1px solid var(--colour-border);
-    }
-`;
-
-const Palette = styled(Panel)`
-    flex: 1;
-    width: auto;
-    max-width: none;
-    min-height: 0;
-    border-left: none;
-
-    @media (width <= 800px) {
-        border-top: none;
-    }
-`;
-
-/** What is selected, beside the design as a whole, folding away to a strip to leave the view more room. */
-const Inspector = styled(Panel)`
-    &[data-folded="true"] {
-        width: 2.4rem;
-        padding-inline: 0.3rem;
-        overflow: hidden;
-    }
-
-    @media (width <= 800px) {
-        &[data-folded="true"] {
-            width: auto;
-        }
-    }
-`;
-
-/** Beside the selection's own heading, rather than a heading of its own. */
-const FoldBar = styled.div`
-    float: right;
-    margin-left: 0.4rem;
-`;
 
 const Warning = styled.p`
     margin: 0.4rem 0 0;
@@ -266,11 +140,6 @@ const Naming = styled.section`
         width: 100%;
         margin-bottom: 0.4rem;
     }
-`;
-
-const Note = styled.p`
-    margin: 0.4rem 0 0;
-    color: var(--colour-muted);
 `;
 
 function problemOf(error: unknown): string {
@@ -338,15 +207,9 @@ export function ShipPage() {
         if (select !== null && placementAt(made.blueprint, select) !== null) made.select(select);
         return made;
     });
-    // The document is changed in place; this is what re-renders the panels when it is.
-    const [, changed] = useReducer((n: number) => n + 1, 0);
-    const [engine, setEngine] = useState<Engine | null>(null);
-    const [doctrineOpen, setDoctrineOpen] = useState<DoctrineOpen>(() => new Set());
-    const [folds, setFolds] = useState<ModuleFolds>({ settings: false, figures: false });
     const [liveryOpen, setLiveryOpen] = useState(false);
-    const [foldedOn, setFoldedOn] = useState<string | null>(null);
-    // Whether the next edit continues the last: a drag or a held arrow key is one undo step, not hundreds.
-    const gesture = useRef(false);
+    const edits = useShipEditing(doc, filed);
+    const { engine, editing, refresh, reopen } = edits;
     const menu = useRef<PauseMenuHandle>(null);
     // A first ship from nothing goes straight into the tutorial; anything else is offered it first.
     const [startsBlank] = useState(() => doc.view.modules.length === 0);
@@ -364,38 +227,6 @@ export function ShipPage() {
             // Not remembered: it starts again next time.
         }
     }, [toured, storage]);
-
-    const refresh = (): void => {
-        changed();
-        engine?.changed();
-    };
-    const editing: ShipEditing = {
-        doc,
-        change: (next, continues = false) => {
-            if (next === null) return;
-            if (continues && gesture.current) doc.amend(filed(next));
-            else doc.apply(filed(next));
-            gesture.current = continues;
-            refresh();
-        },
-        refresh,
-        endGesture: () => {
-            gesture.current = false;
-        },
-        snapMetres: () => engine?.snapMetres() ?? 0.5,
-    };
-    const deleteSelected = (): void => {
-        const assembly = doc.selectedAssemblyPath();
-        if (assembly !== null) return editing.change(removeInstance(doc.blueprint, assembly));
-        const origin = doc.selectedOrigin();
-        if (origin !== null) editing.change(removeCopy(doc.blueprint, origin));
-    };
-    const reopen = (blueprint: Blueprint): void => {
-        doc.replace(filed(blueprint));
-        engine?.easeToNext();
-        gesture.current = false;
-        refresh();
-    };
 
     // Leaving for another route keeps the work in the library, in case it was not saved; a reload
     // finds it in the draft. Revert is how changes are thrown away. Only work done since the page
@@ -445,110 +276,6 @@ export function ShipPage() {
     });
     useEffect(() => named(), [key]);
 
-    /** A module of this kind as it arrives, sized for the ship (`sizedToShip`), as a triangle cut from that box where asked. */
-    const arriving = (kind: ShipModuleKind, triangle = false): ModuleSpec => {
-        const box = arrivingBox(kind);
-        return triangle ? (shapeModule(box, cornerCut(box)) ?? box) : box;
-    };
-    const arrivingBox = (kind: ShipModuleKind): ModuleSpec => {
-        const spec: ModuleSpec = { ...DEFAULTS[kind], x: 0, y: 0 };
-        // The first module of a new ship is where it starts, at the size it starts at: the view is still the last ship's.
-        if ((doc.blueprint.modules ?? []).length === 0) return spec;
-        return arrivingModule(
-            spec,
-            engine?.visible() ?? { x: 0, y: 0, width: 100, height: 100 },
-            editing.snapMetres(),
-            doc.view.modules,
-            doc.lastPicked(kind),
-        );
-    };
-
-    /** Clicked in the list: on the hull wherever its kind goes, or where it arrives on a ship with no hull yet. */
-    const add = (kind: ShipModuleKind, triangle: boolean): void => {
-        if (carried.current) return;
-        const arrived = arrival(doc, arriving(kind, triangle));
-        if (arrived === null) return;
-        const placed = settled(
-            arrived,
-            arriveOnHull(arrived, SNAP_WITHIN_PIXELS / (engine?.cssScale() ?? 1), editing.snapMetres()) ?? arrived.blueprint,
-        );
-        doc.apply(placed.blueprint);
-        doc.selectAt(placed.drawn, placed.path);
-        gesture.current = false;
-        refresh();
-    };
-
-    // Set while a module carried in from the list is let go of, so the click that follows adds no second one.
-    const carried = useRef(false);
-
-    /**
-     * Pressed in the list: a drag carries the module onto the drawing, snapping
-     * onto the hull as it goes, and a press that goes nowhere is a click. Off
-     * the drawing it is not on the ship, and let go of there it is not added.
-     */
-    const carry = (kind: ShipModuleKind, triangle: boolean, pressed: ReactPointerEvent<HTMLElement>): void => {
-        if (pressed.button !== 0 || engine === null) return;
-        const { clientX: x0, clientY: y0 } = pressed;
-        const before = doc.selections.slice();
-        const putBack = (): void => {
-            doc.withdraw();
-            doc.select(null);
-            for (const path of before) doc.togglePath(path);
-        };
-        let arrived: Arrival | null = null;
-        let started = false;
-        let shown = false;
-        const move = (event: PointerEvent): void => {
-            if (!started) {
-                if (Math.hypot(event.clientX - x0, event.clientY - y0) < CARRY_SLOP_PX) return;
-                started = true;
-                arrived = arrival(doc, arriving(kind, triangle));
-            }
-            if (arrived === null) return;
-            const at = engine.pointAt(event.clientX, event.clientY);
-            if (at === null) {
-                if (!shown) return;
-                putBack();
-                shown = false;
-            } else {
-                const scale = engine.cssScale();
-                const next = settled(
-                    arrived,
-                    arriveAt(
-                        arrived,
-                        at.x,
-                        at.y,
-                        HULL_SNAP_PIXELS / scale,
-                        SNAP_WITHIN_PIXELS / scale,
-                        editing.snapMetres(),
-                        event.altKey || !engine.snapsToHull(arrived.spec),
-                    ),
-                );
-                if (shown) doc.amend(next.blueprint);
-                else doc.apply(next.blueprint);
-                shown = true;
-                doc.selectAt(next.drawn, next.path);
-            }
-            refresh();
-        };
-        const end = (cancelled: boolean): void => {
-            window.removeEventListener("pointermove", move);
-            window.removeEventListener("pointerup", up);
-            window.removeEventListener("pointercancel", cancel);
-            if (!started) return;
-            if (cancelled && shown) putBack();
-            gesture.current = false;
-            carried.current = true;
-            window.setTimeout(() => (carried.current = false));
-            refresh();
-        };
-        const up = (): void => end(false);
-        const cancel = (): void => end(true);
-        window.addEventListener("pointermove", move);
-        window.addEventListener("pointerup", up);
-        window.addEventListener("pointercancel", cancel);
-    };
-
     const entries = library.list();
     // Names are a category's own: a new ship or a copy goes under the player's.
     // Read when called, so a name saved since this render, as by Save and leave, counts.
@@ -575,21 +302,10 @@ export function ShipPage() {
         window.alert(`Fix the design first: ${broken}`);
         return true;
     };
-    const shipWarnings = () => designWarnings(doc.view.design, engine?.envelope() ?? null, doc.view.faulty);
-    const ignoreWarnings = (texts: readonly string[], ignore: boolean): void =>
-        editing.change(
-            ignoring(
-                doc.blueprint,
-                shipWarnings().filter((warning) => texts.includes(warning.text)),
-                ignore,
-            ),
-        );
+    const { warnings: shipWarnings, ignoreWarnings } = edits;
     // Launched on with warnings it does not ignore only once asked: where it is going, and what it asked about.
     const [launching, setLaunching] = useState<{ readonly to: LaunchTo; readonly asked: readonly string[] } | null>(null);
 
-    const placement = doc.selections.length < 2 ? doc.selectedPlacement : null;
-    const into = doc.selectedAssemblyPath();
-    const target = into === null ? null : doc.selectedPlacement;
     const asked = blueprint.fighter === true;
     const design = doc.view.design;
     const notFighter = asked && design !== null && !design.fighter ? fighterProblem(design.modules.map((m) => m.spec)) : null;
@@ -601,7 +317,6 @@ export function ShipPage() {
             : notFighter !== null
               ? `Flies as an ordinary ship: ${notFighter}.`
               : "A strike craft: no turrets, robot bay, claw, pad, port or slipway, and nothing thick. It flies in the weapons layer, and drops into the hull layer as well only when its doctrine commits it to ram.";
-    const panelKey = JSON.stringify(doc.selection);
 
     const exportShip = (): void => {
         const url = URL.createObjectURL(new Blob([toFileText(doc.blueprint)], { type: "application/json" }));
@@ -616,7 +331,7 @@ export function ShipPage() {
         const filed = library.save(doc.blueprint);
         if (filed === doc.blueprint) return;
         doc.apply(filed);
-        gesture.current = false;
+        editing.endGesture();
         refresh();
     };
     const newShip = (): void => menu.current?.leave(() => reopen(emptyBlueprint(unusedName("New ship", taken()))));
@@ -633,7 +348,7 @@ export function ShipPage() {
             ),
         );
         engine?.easeToNext();
-        gesture.current = false;
+        editing.endGesture();
         refresh();
     };
     // On the undo stack too, so undo brings the changes back.
@@ -657,7 +372,7 @@ export function ShipPage() {
                       title: "Start a copy of this ship under a new name",
                       onSelect: () => {
                           doc.replace(library.filed(renameShip(doc.blueprint, unusedName(nextName(name), taken()))));
-                          gesture.current = false;
+                          editing.endGesture();
                           refresh();
                       },
                   },
@@ -688,11 +403,6 @@ export function ShipPage() {
                   budget: skirmishNow === null ? null : budgetUsed(skirmishNow),
               });
     const tourSuggests = tourSteps === null ? null : tutorialSuggests(tourSteps[tour!], weapon);
-    // Shown only with something selected, or in the tutorial, which sits in it, and open there.
-    const inspecting = doc.selections.length > 0 || tourSteps !== null;
-    // Folded on what was selected when folded, so picking something else folds it out again.
-    const selected = JSON.stringify(doc.selections);
-    const folded = foldedOn === selected && tourSteps === null;
     // Built each render, so a launch answered in the dialog takes what was ignored there with it.
     const launches: Record<LaunchTo, () => void> = {
         simulator: () => void navigate(battleRoute(shipFleet(doc.blueprint), true)),
@@ -840,26 +550,10 @@ export function ShipPage() {
                     }}
                 />
                 <Grow />
-                <Button
-                    id="undo"
-                    disabled={!doc.canUndo}
-                    onClick={() => {
-                        doc.undo();
-                        gesture.current = false;
-                        refresh();
-                    }}
-                >
+                <Button id="undo" disabled={!doc.canUndo} onClick={edits.undo}>
                     Undo
                 </Button>
-                <Button
-                    id="redo"
-                    disabled={!doc.canRedo}
-                    onClick={() => {
-                        doc.redo();
-                        gesture.current = false;
-                        refresh();
-                    }}
-                >
+                <Button id="redo" disabled={!doc.canRedo} onClick={edits.redo}>
                     Redo
                 </Button>
                 {/* In a skirmish, the way into battle is back through it. */}
@@ -920,272 +614,161 @@ export function ShipPage() {
                     </Back>
                 )}
             </Bar>
-            <Body>
-                <Sidebar id="shipSidebar">
-                    {/* Into a selected assembly, where one is. */}
-                    <Palette id="partPalette" aria-label="Add a module">
-                        <AddModule
-                            into={target !== null && !isModuleSpec(target) ? (target as AssemblyInstance).use : null}
-                            fighter={asked}
-                            onAdd={add}
-                            onPress={carry}
-                            arriving={arriving}
-                            allowed={tech}
-                            mirror={doc.mirrorMode}
-                            onMirror={(on) => {
-                                doc.setMirrorMode(on);
-                                refresh();
-                            }}
-                            suggest={tourSteps === null ? (doc.blueprint.modules.length === 0 ? "core" : null) : tourSuggests}
-                        />
-                    </Palette>
-                </Sidebar>
-                <ShipCanvas
-                    doc={doc}
-                    onEngine={setEngine}
-                    changed={changed}
-                    gestureEnded={() => {
-                        gesture.current = false;
-                    }}
-                    deleteSelected={deleteSelected}
-                    zoomed={changed}
-                    viewChanged={changed}
-                    // What is selected, apart from the design as a whole, so it is clear which a setting belongs to.
-                    side={
-                        inspecting && (
-                            <Inspector id="selectionPanel" aria-label="Selected" data-folded={folded}>
-                                {/* Not in the tutorial, which sits in this panel and keeps it open. */}
-                                {tourSteps === null && (
-                                    <FoldBar>
-                                        <Button
-                                            id="foldSelected"
-                                            variant="icon"
-                                            title={folded ? "Show what is selected" : "Fold away what is selected, to see more of the ship"}
-                                            aria-expanded={!folded}
-                                            aria-controls="selectionBody"
-                                            onClick={() => setFoldedOn(folded ? null : selected)}
-                                        >
-                                            {folded ? "‹" : "›"}
-                                        </Button>
-                                    </FoldBar>
-                                )}
-                                <div id="selectionBody" hidden={folded}>
-                                    {/* With several picked, only what can be done to a set: a panel editing one of them would edit whichever came first. */}
-                                    {doc.selections.length >= 2 && <SeveralSelected editing={editing} />}
-                                    {placement !== null && !isModuleSpec(placement) && (
-                                        <AssemblyPanel
-                                            key={panelKey}
-                                            editing={editing}
-                                            instance={placement as AssemblyInstance}
-                                            onDelete={deleteSelected}
-                                        />
-                                    )}
-                                    {placement !== null && isModuleSpec(placement) && (
-                                        <ModulePanel
-                                            key={panelKey}
-                                            editing={editing}
-                                            spec={placement}
-                                            library={library}
-                                            inFleet={inFleet}
-                                            envelope={engine?.envelope() ?? null}
-                                            doctrineOpen={doctrineOpen}
-                                            onDoctrineOpen={setDoctrineOpen}
-                                            folds={folds}
-                                            onFolds={setFolds}
-                                            onDelete={deleteSelected}
-                                            onEditCraft={editCraft}
-                                        />
-                                    )}
-
-                                    {doc.selections.length === 0 && (
-                                        <Note id="nothingSelected">Select a module on the drawing to change it.</Note>
-                                    )}
-                                </div>
-                            </Inspector>
-                        )
-                    }
-                >
-                    <Overlays role="toolbar" aria-label="What the view shows">
-                        <ToggleButton
-                            id="showRefit"
-                            title="Show what refitting to the design this was opened from would build and take down"
-                            disabled={doc.refit === null}
-                            pressed={engine?.showRefit ?? false}
-                            onPressedChange={() => {
-                                engine?.toggleRefit();
-                                changed();
-                            }}
-                        >
-                            Refit
-                        </ToggleButton>
-                        <Button
-                            id="cycleArcs"
-                            title={ARC_TITLES[engine?.arcs ?? "trigger"]}
-                            onClick={() => {
-                                engine?.cycleArcs();
-                                changed();
-                            }}
-                        >
-                            {ARC_LABELS[engine?.arcs ?? "trigger"]}
-                        </Button>
-                        <ColourKey
-                            aria-label="Arcs key"
-                            entries={design === null ? [] : arcKeyOf(engine?.arcs ?? "trigger", previewSnapshot(design))}
-                        />
-                    </Overlays>
-                </ShipCanvas>
-                <Panel>
-                    {inFleet !== null && inFleet.alone !== true && (
-                        <SidebarTitle id="inFleetTitle">
-                            {inFleet.skirmish === undefined ? `In ${inFleet.fleet.name}` : `Skirmish — round ${inFleet.skirmish.round}`}
-                        </SidebarTitle>
-                    )}
-                    {inFleet !== null && inFleet.skirmish === undefined && inFleet.alone !== true && (
-                        <Note id="inFleetNote">Back to fleet takes this design back to every ship of it in the fleet.</Note>
-                    )}
-                    {mothership !== null && (
-                        <section id="builtOn">
-                            <h2>{`Built on ${mothership.design}`}</h2>
-                            <Note>
-                                {spot !== null && isModuleSpec(spot)
-                                    ? `Its ${spotKind} is ${spot.length.toFixed(1)} × ${spot.width.toFixed(1)} m.`
-                                    : `Its ${spotKind} is gone.`}
-                            </Note>
-                            {builtOn.map((warning) => (
-                                <Warning
-                                    key={warning}
-                                >{`${sentence(warning)}: change this design, or go up to ${mothership.design} and change its ${spotKind}.`}</Warning>
-                            ))}
-                        </section>
-                    )}
-                    <Naming>
-                        <h2>
-                            <label htmlFor="shipName">Design name</label>
-                        </h2>
-                        <LiveText
-                            id="shipName"
-                            title="The design's name, which is its identity"
-                            value={name}
-                            onStart={editing.endGesture}
-                            onType={(typed) => {
-                                const next = typed.trim();
-                                if (next !== "") editing.change(renameShip(doc.blueprint, next), true);
-                            }}
-                        />
-                        <h2>
-                            <label htmlFor="shipCategory">Category</label>
-                        </h2>
-                        <LiveText
-                            id="shipCategory"
-                            list="shipCategories"
-                            disabled={inFleet?.skirmish !== undefined}
-                            title={
-                                inFleet?.skirmish === undefined
-                                    ? "What it is grouped under wherever ships are chosen. With its name, what it is known by: two ships can share a name in different categories"
-                                    : "Filed under the skirmish it is made for"
-                            }
-                            placeholder={MY_SHIPS}
-                            value={blueprint.category ?? ""}
-                            onStart={editing.endGesture}
-                            onType={(typed) => {
-                                const text = typed.trim();
-                                const next = { ...doc.blueprint };
-                                if (text === "") delete next.category;
-                                else next.category = text;
-                                editing.change(next, true);
-                            }}
-                        />
-                        <datalist id="shipCategories">
-                            {[...new Set([MY_SHIPS, ...entries.flatMap((entry) => entry.category ?? [])])]
-                                .filter((category) => !reserved.has(category))
-                                .sort()
-                                .map((category) => (
-                                    <option key={category} value={category} />
-                                ))}
-                        </datalist>
-                        {inFleet === null && reserved.has(blueprint.category ?? "") && (!listed || reverts) && (
-                            <Note id="reservedCategory">{`${blueprint.category} is for the game's own ships: saved, this goes under ${MY_SHIPS}.`}</Note>
-                        )}
-                        <Field>
-                            <label htmlFor="shipFighter" id="shipFighterLabel" data-warn={notFighter !== null} title={fighterTitle}>
-                                fighter
-                            </label>
-                            <input
-                                id="shipFighter"
-                                type="checkbox"
-                                title={fighterTitle}
-                                disabled={barred !== null}
-                                checked={asked}
-                                onChange={(event) => {
-                                    const next = { ...doc.blueprint };
-                                    if (event.target.checked) next.fighter = true;
-                                    else delete next.fighter;
-                                    editing.change(next);
-                                }}
-                            />
-                        </Field>
-                    </Naming>
-                    <section>
-                        <h2>Problems</h2>
-                        <ShipProblems doc={doc} envelope={engine?.envelope() ?? null} onIgnore={ignoreWarnings} />
+            <ShipWorkbench
+                edits={edits}
+                library={library}
+                inFleet={inFleet}
+                allowed={tech}
+                suggest={tourSteps === null ? (doc.blueprint.modules.length === 0 ? "core" : null) : tourSuggests}
+                touring={tourSteps !== null}
+                onEditCraft={editCraft}
+            >
+                {inFleet !== null && inFleet.alone !== true && (
+                    <SidebarTitle id="inFleetTitle">
+                        {inFleet.skirmish === undefined ? `In ${inFleet.fleet.name}` : `Skirmish — round ${inFleet.skirmish.round}`}
+                    </SidebarTitle>
+                )}
+                {inFleet !== null && inFleet.skirmish === undefined && inFleet.alone !== true && (
+                    <Note id="inFleetNote">Back to fleet takes this design back to every ship of it in the fleet.</Note>
+                )}
+                {mothership !== null && (
+                    <section id="builtOn">
+                        <h2>{`Built on ${mothership.design}`}</h2>
+                        <Note>
+                            {spot !== null && isModuleSpec(spot)
+                                ? `Its ${spotKind} is ${spot.length.toFixed(1)} × ${spot.width.toFixed(1)} m.`
+                                : `Its ${spotKind} is gone.`}
+                        </Note>
+                        {builtOn.map((warning) => (
+                            <Warning
+                                key={warning}
+                            >{`${sentence(warning)}: change this design, or go up to ${mothership.design} and change its ${spotKind}.`}</Warning>
+                        ))}
                     </section>
-                    {skirmishNow !== null && <SkirmishBudget skirmish={skirmishNow} flies={broken === undefined} enemy={false} />}
-                    <section>
-                        <h2>What it works out to</h2>
-                        <ShipStats
-                            doc={doc}
-                            envelope={engine?.envelope() ?? null}
-                            against={
-                                inFleet?.skirmish === undefined || isBlind(inFleet.skirmish)
-                                    ? null
-                                    : {
-                                          enemy: inFleet.skirmish.enemy,
-                                          range: roundRange(
-                                              inFleet.skirmish.player,
-                                              inFleet.skirmish.enemy,
-                                              settingsOf(inFleet.skirmish).gap,
-                                          ),
-                                      }
-                            }
-                        />
-                    </section>
-                    <ShipRefit doc={doc} />
-                    <LiveryPanel
-                        livery={blueprint.livery}
-                        whose={inFleet === null ? "this ship's" : "the fleet's"}
-                        note={
-                            inFleet === null
-                                ? "Worn flying alone. In a fleet, the fleet's livery is worn instead."
-                                : `Worn by every ship in ${inFleet.fleet.name}, and taken back to it with this design.`
-                        }
-                        open={liveryOpen}
-                        onOpen={setLiveryOpen}
-                        onChange={(livery, continues) => {
-                            const next = withLivery(doc.blueprint, livery);
-                            editing.change(next, continues);
+                )}
+                <Naming>
+                    <h2>
+                        <label htmlFor="shipName">Design name</label>
+                    </h2>
+                    <LiveText
+                        id="shipName"
+                        title="The design's name, which is its identity"
+                        value={name}
+                        onStart={editing.endGesture}
+                        onType={(typed) => {
+                            const next = typed.trim();
+                            if (next !== "") editing.change(renameShip(doc.blueprint, next), true);
                         }}
-                        onEnd={editing.endGesture}
                     />
-                    <section>
-                        <h2>Ship notes</h2>
-                        <LiveText
-                            id="shipNotes"
-                            aria-label="Ship notes"
-                            multiline
-                            placeholder="why the ship is shaped this way"
-                            value={blueprint.notes ?? ""}
-                            onStart={editing.endGesture}
-                            onType={(typed) => {
-                                const text = typed.trim();
+                    <h2>
+                        <label htmlFor="shipCategory">Category</label>
+                    </h2>
+                    <LiveText
+                        id="shipCategory"
+                        list="shipCategories"
+                        disabled={inFleet?.skirmish !== undefined}
+                        title={
+                            inFleet?.skirmish === undefined
+                                ? "What it is grouped under wherever ships are chosen. With its name, what it is known by: two ships can share a name in different categories"
+                                : "Filed under the skirmish it is made for"
+                        }
+                        placeholder={MY_SHIPS}
+                        value={blueprint.category ?? ""}
+                        onStart={editing.endGesture}
+                        onType={(typed) => {
+                            const text = typed.trim();
+                            const next = { ...doc.blueprint };
+                            if (text === "") delete next.category;
+                            else next.category = text;
+                            editing.change(next, true);
+                        }}
+                    />
+                    <datalist id="shipCategories">
+                        {[...new Set([MY_SHIPS, ...entries.flatMap((entry) => entry.category ?? [])])]
+                            .filter((category) => !reserved.has(category))
+                            .sort()
+                            .map((category) => (
+                                <option key={category} value={category} />
+                            ))}
+                    </datalist>
+                    {inFleet === null && reserved.has(blueprint.category ?? "") && (!listed || reverts) && (
+                        <Note id="reservedCategory">{`${blueprint.category} is for the game's own ships: saved, this goes under ${MY_SHIPS}.`}</Note>
+                    )}
+                    <Field>
+                        <label htmlFor="shipFighter" id="shipFighterLabel" data-warn={notFighter !== null} title={fighterTitle}>
+                            fighter
+                        </label>
+                        <input
+                            id="shipFighter"
+                            type="checkbox"
+                            title={fighterTitle}
+                            disabled={barred !== null}
+                            checked={asked}
+                            onChange={(event) => {
                                 const next = { ...doc.blueprint };
-                                if (text === "") delete next.notes;
-                                else next.notes = text;
-                                editing.change(next, true);
+                                if (event.target.checked) next.fighter = true;
+                                else delete next.fighter;
+                                editing.change(next);
                             }}
                         />
-                    </section>
-                </Panel>
-            </Body>
+                    </Field>
+                </Naming>
+                <section>
+                    <h2>Problems</h2>
+                    <ShipProblems doc={doc} envelope={engine?.envelope() ?? null} onIgnore={ignoreWarnings} />
+                </section>
+                {skirmishNow !== null && <SkirmishBudget skirmish={skirmishNow} flies={broken === undefined} enemy={false} />}
+                <section>
+                    <h2>What it works out to</h2>
+                    <ShipStats
+                        doc={doc}
+                        envelope={engine?.envelope() ?? null}
+                        against={
+                            inFleet?.skirmish === undefined || isBlind(inFleet.skirmish)
+                                ? null
+                                : {
+                                      enemy: inFleet.skirmish.enemy,
+                                      range: roundRange(inFleet.skirmish.player, inFleet.skirmish.enemy, settingsOf(inFleet.skirmish).gap),
+                                  }
+                        }
+                    />
+                </section>
+                <ShipRefit doc={doc} />
+                <LiveryPanel
+                    livery={blueprint.livery}
+                    whose={inFleet === null ? "this ship's" : "the fleet's"}
+                    note={
+                        inFleet === null
+                            ? "Worn flying alone. In a fleet, the fleet's livery is worn instead."
+                            : `Worn by every ship in ${inFleet.fleet.name}, and taken back to it with this design.`
+                    }
+                    open={liveryOpen}
+                    onOpen={setLiveryOpen}
+                    onChange={(livery, continues) => {
+                        const next = withLivery(doc.blueprint, livery);
+                        editing.change(next, continues);
+                    }}
+                    onEnd={editing.endGesture}
+                />
+                <section>
+                    <h2>Ship notes</h2>
+                    <LiveText
+                        id="shipNotes"
+                        aria-label="Ship notes"
+                        multiline
+                        placeholder="why the ship is shaped this way"
+                        value={blueprint.notes ?? ""}
+                        onStart={editing.endGesture}
+                        onType={(typed) => {
+                            const text = typed.trim();
+                            const next = { ...doc.blueprint };
+                            if (text === "") delete next.notes;
+                            else next.notes = text;
+                            editing.change(next, true);
+                        }}
+                    />
+                </section>
+            </ShipWorkbench>
             <ShipHelp
                 open={help.open}
                 onClose={help.close}

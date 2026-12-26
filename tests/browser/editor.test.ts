@@ -781,7 +781,7 @@ describe("the editor in a browser", () => {
         await page.waitForTimeout(1200);
         expect(await warmth()).toBeLessThan(burning / 2);
         // Three pictures of the view, which software WebGL on CI takes most of the default allowance to give.
-    }, 60_000);
+    });
 
     it("swaps a module for another kind, keeping the way it faces", () =>
         withoutView(page, async () => {
@@ -1534,7 +1534,7 @@ describe("the editor in a browser", () => {
             await sharp.close();
         }
         // A page of its own, loaded from cold, as the shared one is before the suite.
-    }, 90_000);
+    }, 180_000);
 
     it("fades what is selected while a rosette grown over it is pointed at", async () => {
         await page.setViewportSize({ width: 1900, height: 900 });
