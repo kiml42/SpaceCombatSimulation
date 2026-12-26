@@ -322,8 +322,12 @@ inside any one file is not contiguous.
   not. **A gun firing faster than a round a second settles for less than a sure hit** (`chanceWanted`): one hit a
   second is enough, so one firing ten a second takes a chance in ten. Past the sure range the chance falls as the
   square of the range, so it reaches further by the square root of its rate of fire, and its firing cone widens to
-  everywhere its rounds have that chance, past the edge of the hull if the target is evading, which may dodge into
-  the shot. A slower gun, or a beam, still waits for a sure hit. **A bursting shell is measured against what its fragments cover rather than against the hull**, since
+  everywhere its rounds have that chance, past the edge of the hull only as far as the target could swerve. A slower
+  gun, or a beam, still waits for a sure hit. Such a gun also **spreads its fire** (`sweepAcross`): where a target
+  could swerve clear of a shot at its middle by the time it lands, the barrel swings from side to side over all the
+  ground it could cover, a pass a second, unless the gun's doctrine minds which part it hits. **How hard a target
+  swerves is what can be seen of it** (`sim/swerve.ts`), not what it intends: how its velocity has been changing over the
+  last second or so, across the line of fire, less the pull of gravity, which bends the round too. **A bursting shell is measured against what its fragments cover rather than against the hull**, since
   it need only arrive near the target: fragments radiate from the burst, so `m` away the `n` of them are
   spread round a circumference of `2πm`, and one still meets a target of radius `r` while the gaps between
   them are no wider than the `2(r+w)` it presents to a fragment `w` across — `m ≤ n(r+w)/π`. A shell split
