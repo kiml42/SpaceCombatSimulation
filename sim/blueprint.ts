@@ -1178,7 +1178,7 @@ export function lethalRadius(gun: GunStats, targetRadius: number): number {
 }
 
 /** How long a gun may fire for each hit it expects, seconds, and still think the range worth it. */
-const SECONDS_A_HIT = 1;
+export const SECONDS_A_HIT = 1;
 
 /**
  * The least chance of a hit a gun fires at: enough for a hit every
@@ -1488,6 +1488,7 @@ function place(
         if (placement.computing !== undefined) spec.computing = placement.computing;
         for (const key of CORE_SHARE_KEYS) if (placement[key] !== undefined) spec[key] = placement[key];
         if (placement.landingGear !== undefined) spec.landingGear = placement.landingGear;
+        if (placement.targetRate !== undefined) spec.targetRate = placement.targetRate;
         if (placement.companion !== undefined) spec.companion = placement.companion;
         if (placement.robotsPerBerth !== undefined) spec.robotsPerBerth = placement.robotsPerBerth;
         if (placement.craft !== undefined) spec.craft = placement.craft;

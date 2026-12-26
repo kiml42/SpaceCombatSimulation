@@ -21,6 +21,7 @@ import {
     readsBarrelCalibres,
     readsNozzle,
     readsSealing,
+    readsTargetRate,
     readsDrainPriority,
     readsPriority,
     readsFill,
@@ -152,6 +153,7 @@ const MODULE_KEYS: readonly string[] = [
     "holdShare",
     "generatorShare",
     "batteryShare",
+    "targetRate",
     "robotsPerBerth",
     "craft",
     "fighter",
@@ -361,6 +363,7 @@ function moduleShapeProblem(value: Record<string, unknown>, where: string): stri
         optionalNumberProblem(value["holdShare"], `${where}: holdShare`) ??
         optionalNumberProblem(value["generatorShare"], `${where}: generatorShare`) ??
         optionalNumberProblem(value["batteryShare"], `${where}: batteryShare`) ??
+        optionalNumberProblem(value["targetRate"], `${where}: targetRate`) ??
         optionalNumberProblem(value["robotsPerBerth"], `${where}: robotsPerBerth`) ??
         optionalNumberProblem(value["slots"], `${where}: slots`) ??
         optionalNumberProblem(value["catapult"], `${where}: catapult`) ??
@@ -409,6 +412,7 @@ function moduleReads(kind: ModuleKind): readonly string[] {
         if (key === "fill") return readsFill(kind);
         if (key === "computing" || key === "landingGear" || key === "companion" || (CORE_SHARE_KEYS as readonly string[]).includes(key))
             return readsComputing(kind);
+        if (key === "targetRate") return readsTargetRate(kind);
         if (key === "robotsPerBerth") return readsRobotsPerBerth(kind);
         if (key === "craft" || key === "fighter" || key === "keep" || key === "buildAnchored") return readsCraft(kind);
         if (key === "docked") return readsDocked(kind);
@@ -695,6 +699,7 @@ function toPlacements(raws: unknown[], version: number): Placement[] {
         if (read("computing")) spec.computing = raw["computing"] as number;
         for (const key of CORE_SHARE_KEYS) if (read(key)) spec[key] = raw[key] as number;
         if (read("landingGear")) spec.landingGear = raw["landingGear"] as boolean;
+        if (read("targetRate")) spec.targetRate = raw["targetRate"] as number;
         if (read("companion")) spec.companion = raw["companion"] as boolean;
         if (read("robotsPerBerth")) spec.robotsPerBerth = raw["robotsPerBerth"] as number;
         if (read("fighter")) spec.craft = raw["fighter"] as string;
@@ -936,6 +941,7 @@ function serialisePlacement(placement: Placement): Record<string, unknown> {
     if (placement.computing !== undefined && readsComputing(placement.kind)) raw["computing"] = placement.computing;
     for (const key of CORE_SHARE_KEYS) if (placement[key] !== undefined && readsComputing(placement.kind)) raw[key] = placement[key];
     if (placement.landingGear !== undefined && readsComputing(placement.kind)) raw["landingGear"] = placement.landingGear;
+    if (placement.targetRate !== undefined && readsTargetRate(placement.kind)) raw["targetRate"] = placement.targetRate;
     if (placement.companion !== undefined && readsComputing(placement.kind)) raw["companion"] = placement.companion;
     if (placement.robotsPerBerth !== undefined && readsRobotsPerBerth(placement.kind)) raw["robotsPerBerth"] = placement.robotsPerBerth;
     if (readsCraft(placement.kind)) {

@@ -31,6 +31,7 @@ import { SelectionPanel } from "./SelectionPanel";
 import { backBlock, SkirmishBudget, SkirmishCards, skirmishLimit, SkirmishTitle } from "./SkirmishCard";
 import { Button } from "~/ui/buttons/Button";
 import { useHelp } from "~/features/help/Help";
+import { FullScreenButton } from "~/features/fullScreen/FullScreenButton";
 import { PauseMenu, type PauseMenuHandle } from "~/features/menu/PauseMenu";
 
 const KEYS: readonly KeyRow[] = [
@@ -485,6 +486,7 @@ export function FleetPage() {
                         </MenuField>
                     )}
                 </PauseMenu>
+                <FullScreenButton />
                 {skirmish === null && (
                     <select
                         id="fleet"

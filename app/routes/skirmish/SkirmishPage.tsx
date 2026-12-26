@@ -8,6 +8,7 @@ import { pauseView } from "~/features/battle/pauseView";
 import { Playback } from "~/features/battle/Playback";
 import { useHelp } from "~/features/help/Help";
 import { BackToMenu } from "~/features/menu/BackToMenu";
+import { FullScreenButton } from "~/features/fullScreen/FullScreenButton";
 import { PauseMenu } from "~/features/menu/PauseMenu";
 import { Scrub } from "~/features/battle/Scrub";
 import { useSampled } from "~/features/battle/useSampled";
@@ -1292,6 +1293,7 @@ export function SkirmishPage() {
                         notes={NOTES}
                     />
                 )}
+                <FullScreenButton />
                 {skirmish !== null && (
                     <>
                         {started && (

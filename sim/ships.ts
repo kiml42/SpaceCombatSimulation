@@ -10,12 +10,13 @@ import { Fuel, fillsFrom, LEAK_HOLE_CALIBRES, leakChance } from "./fuel.js";
 import { Charge } from "./charge.js";
 import { Metal } from "./metal.js";
 import { Supply } from "./supply.js";
-import { SEAL_REACH, SEAL_SPEED, partPriority } from "./modules.js";
+import { SEAL_REACH, SEAL_SPEED, partPriority, targetRateOf } from "./modules.js";
 import type { Rng } from "./rng.js";
 import { geometryOf, landedIndex, landedLength, plumeLayers, Plumes, weaponPlumeReach } from "./exhaust.js";
 import { Choice } from "./targeting.js";
 import { shotCharge, shotFuel, shotMetal, volleyCharge, type ModuleSpec } from "./modules.js";
-import { atan2, clamp, cos, floor, length, max, min, round, sin } from "./math.js";
+import { atan2, cos, floor, length, max, min, round, sin } from "./math.js";
+import { hullRethinkSeconds } from "./rethink.js";
 import { Projectiles } from "./projectiles.js";
 import type { Store } from "./store.js";
 import { Robots, type Robot } from "./robots.js";
@@ -54,6 +55,7 @@ import { holdOnPads } from "./padField.js";
 import * as shipBuild from "./shipBuild.js";
 import * as shipFlight from "./shipFlight.js";
 import * as shipAim from "./shipAim.js";
+import { watchSwerves } from "./swerve.js";
 import * as shipOrders from "./shipOrders.js";
 import * as shipDecide from "./shipDecide.js";
 import * as shipFire from "./shipFire.js";
@@ -138,22 +140,6 @@ function spot(): Spot {
 export const FACE = 0;
 export const STEER = 1;
 /** No order, or an order whose target has gone. */
-/**
- * How much hull it takes to be worth a second of thinking, kilograms.
- *
- * How often a ship reconsiders what it is fighting is *derived* rather than
- * configured, because it is not really a preference: a fighter can bring
- * itself round in a moment and should change its mind about as often, and a
- * capital that takes half a minute to come about gains nothing by
- * reconsidering four times a second. Mass stands in for that, being what
- * makes a hull slow to point somewhere new.
- */
-const THINKING_MASS = 300_000;
-/** However light it is, a ship is not re-picking every step. */
-const MIN_RETHINK = 0.25;
-/** However heavy it is, a ship has not forgotten there is a battle on. */
-const MAX_RETHINK = 4;
-
 /**
  * A ship lying against an asteroid at under `REST_SPEED` m/s, where they touch,
  * for `REST_TIME` seconds lodges on it, flown or not: stuck, it would otherwise
@@ -839,6 +825,13 @@ export class Ships {
     readonly dodgingFrom: number[] = [];
     /** How hard each pushes across the line of an enemy gun aimed at it, m/s²; signed (`evade`). */
     readonly evadePush: number[] = [];
+    /** Each ship's velocity a step ago, m/s, as watched from outside; NaN before it has been seen (`swerve.ts`). */
+    readonly seenVx: number[] = [];
+    readonly seenVy: number[] = [];
+    /** The mean square of the acceleration each has been seen to make, by direction, m²/s⁴ (`swerve.ts`). */
+    readonly swerveXx: number[] = [];
+    readonly swerveXy: number[] = [];
+    readonly swerveYy: number[] = [];
     /** The step each chooses which way to push next at (`evade`). */
     readonly evadeUntil: number[] = [];
     /** The ship each is evading, or -1 (`evade`). */
@@ -1848,6 +1841,11 @@ export class Ships {
         this.handoff.push(0);
         this.dodgingFrom.push(-1);
         this.evadePush.push(0);
+        this.seenVx.push(NaN);
+        this.seenVy.push(NaN);
+        this.swerveXx.push(0);
+        this.swerveXy.push(0);
+        this.swerveYy.push(0);
         this.evadeUntil.push(0);
         this.evadeFrom.push(-1);
         this.evadeSide.push(0);
@@ -2394,9 +2392,20 @@ export class Ships {
 
     /** How long a hull of this mass waits before reconsidering, in steps. */
     rethinkTicks(world: World, mass: number): number {
-        const seconds = clamp(mass / THINKING_MASS, MIN_RETHINK, MAX_RETHINK);
         // At least one step, or a ship would decide twice in the same instant.
-        return max(1, round(seconds / world.dt));
+        return max(1, round(hullRethinkSeconds(mass) / world.dt));
+    }
+
+    /** How many times as often as usual ship `i` picks its fight: the most of any core still working on it. */
+    targetRate(i: number): number {
+        const design = this.designs[i]!;
+        const b = this.bodyStore === null ? -1 : this.bodyStore.indexOf(this.bodyIds[i]!);
+        let best = 1;
+        for (const core of design.cores) {
+            const rate = targetRateOf(design.modules[core]!.spec);
+            if (rate > best && b >= 0 && this.left(i, b, core, DamageEffect.Control) > 0) best = rate;
+        }
+        return best;
     }
 
     pushOrder(
@@ -2558,6 +2567,7 @@ export class Ships {
         this.bodyStore = bodies;
         this.now = world.tick;
         shipAim.noteRocks(this, world.tick);
+        watchSwerves(this, bodies, dt);
 
         // What every body's generators make this step, for what draws on it below.
         for (let i = 0; i < this.alive.length; i++) {
@@ -2617,7 +2627,7 @@ export class Ships {
                 this.demandTorque[i] = this.demandTorque[i]! * easing;
             }
             shipDecide.commitOne(this, bodies, i);
-            shipAim.trainOne(this, bodies, i);
+            shipAim.trainOne(this, dt, bodies, i);
             shipFire.reloadOne(this, dt, bodies, i);
         }
 

@@ -48,6 +48,7 @@ import {
     engineSize,
     mountAccel,
     slewTime,
+    mountRethinkSeconds,
     TRAVERSE_TOP_RATE,
     defaultTargeting,
     nominalReach,
@@ -145,6 +146,8 @@ export interface TurretReadout {
     arcRight: number;
     /** Seconds to train through half a turn from rest. */
     halfTurn: number;
+    /** Seconds between its acquiring targets, at a `targetRate` of 1. */
+    rethink: number;
     /**
      * How far it will fire at the enemy its doctrine wants, metres, as its
      * firing wedge is drawn: null where the ship's size is not known.
@@ -406,6 +409,7 @@ export function designStats(design: ShipDesign, envelope: Envelopes): DesignStat
                 arcLeft: radiansToDegrees(mount.leftArc ?? math.PI),
                 arcRight: radiansToDegrees(mount.rightArc ?? math.PI),
                 halfTurn: slewTime(math.PI, mount.maxRate ?? 0, mount.maxAccel ?? 0),
+                rethink: mountRethinkSeconds(mount, gun),
             };
         }),
     };
@@ -824,6 +828,7 @@ export function moduleReadout(
                       ...(powerDraw(gun) > 0 && rate > 0 ? { sustainedPerMinute: rate * sustainedShare(layout) } : {}),
                       ...arcOf(layout, index, gun.barrelLength, barrelHalfWidth(gun)),
                       halfTurn: slewTime(math.PI, TRAVERSE_TOP_RATE, mountAccel(spec, stats)),
+                      rethink: mountRethinkSeconds({ maxRate: TRAVERSE_TOP_RATE, maxAccel: mountAccel(spec, stats) }, gun),
                       // Against what its doctrine goes after, which is sized from the
                       // ship carrying it, so it needs the ship.
                       triggerRange: shipRadius > 0 ? fireRangeOf(spec, gun, shipRadius) : null,

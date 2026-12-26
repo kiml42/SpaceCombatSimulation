@@ -19,6 +19,8 @@ describe("the Torpedo Boat scene", () => {
         const after = new Set<number>();
         for (let s = 0; s < 150 * 60; s++) {
             battle.step();
+            // A torpedo may end the Gunship, and the scene with it, but not early on.
+            if (s >= 60 * 60 && !ships.hasControl(gunship)) break;
             // From each ship's first look round, which it is given a moment to take.
             if (s >= 60) {
                 expect(ships.doingOf(gunship)).toEqual({ kind: "attack", target: boat });
