@@ -16,7 +16,6 @@ const menu = `${pathToFileURL(join(root, "dist", "index.html")).href}#/`;
 interface Viewer {
     readonly orders: readonly { readonly command: { readonly order?: { readonly kind: string } } }[];
     readonly battle: { readonly playing: number; readonly ships: { body(ship: number): unknown }; readonly world: World } | null;
-    readonly camera: { readonly scale: number };
     placeOf(x: number, y: number): { left: number; top: number };
 }
 interface World {
@@ -57,6 +56,19 @@ it("plays from waking in the dark to a ship that turns on the spot", async () =>
 
     // Sent to the ringed wreck, it spins.
     await page.waitForSelector("[data-ship]:not([hidden])");
+    // With nothing picked, the view stays on the ship.
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(1000);
+    const [ship, room] = await page.evaluate(() => {
+        const { battle, placeOf } = (window as unknown as { viewer: Viewer }).viewer;
+        const { bodies } = battle!.world;
+        const b = bodies.indexOf(battle!.ships.body(0));
+        const view = document.getElementById("view")!.getBoundingClientRect();
+        return [placeOf(bodies.x[b]!, bodies.y[b]!), { width: view.width, height: view.height }] as const;
+    });
+    expect(ship.left > 0 && ship.left < room.width && ship.top > 0 && ship.top < room.height).toBe(true);
+    await page.click("#myShip");
+    await page.waitForTimeout(1000);
     const wreck = await page.evaluate(() => {
         const { battle, placeOf } = (window as unknown as { viewer: Viewer }).viewer;
         const { bodies } = battle!.world;
@@ -66,13 +78,6 @@ it("plays from waking in the dark to a ship that turns on the spot", async () =>
         return { x: view.left + left, y: view.top + top };
     });
     expect(await page.locator("#redesign").count()).toBe(0);
-    // With nothing picked, the view stays on the ship.
-    const scale = (): Promise<number> => page.evaluate(() => (window as unknown as { viewer: Viewer }).viewer.camera.scale);
-    const framed = await scale();
-    await page.keyboard.press("Escape");
-    await page.waitForTimeout(500);
-    expect(Math.abs((await scale()) / framed - 1)).toBeLessThan(0.2);
-    await page.click("#myShip");
     await page.mouse.click(wreck.x, wreck.y, { button: "right" });
     await reached(page, 4);
     // A wreck is gone to, or scavenged by a ship with a claw, rather than attacked.
