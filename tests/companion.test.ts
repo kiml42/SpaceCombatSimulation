@@ -293,6 +293,35 @@ describe("the companion", () => {
         expect(ships.damage.absorbedAt(body(), 1)).toBe(0);
     });
 
+    it("builds a refit it is told to under attack, and mends nothing until the enemy has gone", () => {
+        const { ships, world, player, body, companion, run } = scene(NEAR);
+        const longer = compileBlueprint({ ...SHIP, modules: [...SHIP.modules, { ...BLOCK, id: 9, x: -7, length: 2 }] });
+        expect(ships.refit(world, player, longer)).toBeNull();
+        for (let t = 0; t < 120; t++) {
+            // Its core holds too little metal to build it all.
+            ships.metal.add(body(), 0, Infinity);
+            run(1);
+        }
+        expect(ships.isRefitting(player)).toBe(false);
+        expect(ships.damage.absorbedAt(body(), 1)).toBeGreaterThan(0);
+        expect(companion()!.mode).toBe(RobotMode.Berthed);
+        expect(ships.ordered[player]).toBe(0);
+    });
+
+    it("mends once the enemy has gone, though the refit it was building had stalled for want of metal", () => {
+        const { ships, world, player, enemy, body, companion, run } = scene(NEAR);
+        const longer = compileBlueprint({ ...SHIP, modules: [...SHIP.modules, { ...BLOCK, id: 9, x: -7, length: 2 }] });
+        expect(ships.refit(world, player, longer)).toBeNull();
+        run(120);
+        expect(ships.isRefitting(player)).toBe(true);
+        expect(companion()!.mode).toBe(RobotMode.Berthed);
+        const hurt = ships.damage.absorbedAt(body(), 1);
+        expect(hurt).toBeGreaterThan(0);
+        world.bodies.x[world.bodies.indexOf(ships.body(enemy))]! += FAR;
+        run(120);
+        expect(ships.damage.absorbedAt(body(), 1)).toBeLessThan(hurt);
+    });
+
     it("is never rebuilt, though a robot bay's robots are", () => {
         const { ships, body, companion, run } = scene(FAR, WITH_BAY);
         while (ships.robots.on(body())!.length > 0) ships.robots.lose(body(), 0);

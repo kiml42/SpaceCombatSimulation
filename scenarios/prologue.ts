@@ -366,7 +366,10 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     {
         name: "fighting_back",
         unlocked: GUNS,
-        says: ["It's loaded. Right-click the raider, or press Attack and click it.", "I'll be inside."],
+        says: [
+            "It's loaded. Right-click the raider, or press Attack and click it.",
+            "I'll be inside. If we need something built, redesign us and I'll come out and do it, shooting or not.",
+        ],
         asks: "Attack the raider",
         shows: hostile,
         goal: beaten,

@@ -169,7 +169,8 @@ inside any one file is not contiguous.
   differs from what it was when opened, it tints green what a ship built to it as opened would have built
   if refitted to it, draws dashed where they stood what it would take down, and says how many of each, and
   whether it could be refitted at all, or never finished for want of a robot bay (`refitPlan`, matched as
-  `Ships.refit` matches). A panel in the
+  `Ships.refit` matches). Redesigning a ship in a battle, it goes from the ship as it is: a part ordered but not
+  yet built, or shot off, is one it would build. A panel in the
   view's bottom left says what the view draws over the ship: the refit, shown or hidden — hidden to begin
   with — and which firing
   arcs, cycled as A cycles them.
