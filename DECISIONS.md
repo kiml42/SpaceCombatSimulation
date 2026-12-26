@@ -17,6 +17,7 @@ inside any one file is not contiguous.
 
 | File                             | Holds                                                            | Read it when                                |
 | -------------------------------- | ---------------------------------------------------------------- | ------------------------------------------- |
+| 2026-12-26 | **The main menu is never in full screen, and full screen otherwise lasts from one screen to the next** ([#1456](https://github.com/kiml42/SpaceCombatSimulation/pull/1456)). From the author, who asked for a full screen button on the battle view and the editors. The main menu leaves full screen however it is reached, and offers no button. The whole page fills the screen rather than the battle's canvas, so going from an editor to a battle keeps it and dialogs still show. Escape stays the game's where the browser allows it, opening the menu or letting a ship go, and is held to leave full screen; elsewhere it leaves at once. A page cannot end the browser's own full screen (F11), so the main menu does not leave that. |
 | **[DESIGN.md](DESIGN.md)**       | Status, §§1–7 and 9–11 — what the game is, how it works, and why | Deciding how something should behave        |
 | **[ROADMAP.md](ROADMAP.md)**     | §8 build order; §12 points at the open questions, now issues     | Picking up work, or deferring a decision    |
 | **[DECISIONS.md](DECISIONS.md)** | The Decision Log                                                 | Asking why something ended up the way it is |
