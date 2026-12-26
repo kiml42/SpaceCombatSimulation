@@ -471,3 +471,13 @@ it("fills the screen from a battle or an editor, and never at the main menu", as
     await page.getByRole("heading", { name: "Space Combat Simulation" }).waitFor();
     await expect.poll(full).toBe(false);
 }, 60_000);
+
+it("fits a phone's width on every screen with a battle or an editor", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
+    await page.goto(pathToFileURL(appPage).href);
+    for (const route of ["simulator", "skirmish", "fleet", "ship"]) {
+        await page.evaluate((to) => (location.hash = `#/${to}`), route);
+        await page.locator("#fullScreen").waitFor();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), route).toBe(390);
+    }
+}, 60_000);

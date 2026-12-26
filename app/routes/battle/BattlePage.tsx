@@ -57,6 +57,8 @@ const Main = styled.main`
 `;
 
 const Controls = styled.div`
+    /* Holds the speed's hidden label, which would otherwise widen the page rather than scroll with the bar. */
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
