@@ -21,6 +21,7 @@ import { mining } from "./mining.js";
 import { rivalMines } from "./rivalMines.js";
 import { broadside } from "./broadside.js";
 import { hooked } from "./hooked.js";
+import { probe } from "./probe.js";
 import { prologue } from "./prologue.js";
 import { salvageRun } from "./salvage.js";
 import { leap } from "./leap.js";
@@ -139,6 +140,7 @@ export const SCENES: readonly Scene[] = [
     { name: "Refitting", create: () => lit(refitting(SCENE_SEED), LIGHTS.daylight) },
     { name: "Campaign 1 - Prologue", create: () => lit(prologue(SCENE_SEED), LIGHTS.nebula) },
     { name: "Companion's Leap", create: () => lit(leap(SCENE_SEED), LIGHTS.nebula) },
+    { name: "FTL Probe", create: () => lit(probe(SCENE_SEED), LIGHTS.nebula) },
     { name: "Catamaran Refits", create: () => lit(catamaranRefits(SCENE_SEED), LIGHTS.ice) },
     { name: "Scavenge", create: () => lit(scavenge(SCENE_SEED), LIGHTS.dusk) },
     { name: "Pad Rebuild", create: () => lit(padRebuild(SCENE_SEED), LIGHTS.noon) },

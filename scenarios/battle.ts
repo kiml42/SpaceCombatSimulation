@@ -8,6 +8,7 @@ import {
     Collisions,
     ContactGrades,
     Credit,
+    FtlProbe,
     gravityWell,
     Impacts,
     math,
@@ -17,6 +18,7 @@ import {
     SpatialGrid,
     shoot,
     spendHulls,
+    takeAway,
     throwShrapnel,
     throwWreckage,
     World,
@@ -29,6 +31,7 @@ import {
     type Rails,
     type WellSpec,
 } from "../sim/index.js";
+import { cloneBattle } from "./clone.js";
 import type { Battle } from "./types.js";
 
 /**
@@ -146,6 +149,9 @@ export function makeBattle<Extra extends object = Record<never, never>>(
     if (mapRails !== null) world.addForceProvider(mapRails);
     for (const well of wells) world.addForceProvider(gravityWell(well));
 
+    // Before the ships, which ride it.
+    const probe = new FtlProbe();
+    world.addForceProvider(probe);
     const ships = new Ships();
     ships.wells = wells;
     world.addForceProvider(ships.forceProvider());
@@ -220,6 +226,8 @@ export function makeBattle<Extra extends object = Record<never, never>>(
         totalCookOffs: 0,
         totalWelded: 0,
         totalCulled: 0,
+        probe,
+        carried: null,
 
         step(): void {
             // What changes is read through `this`, so a copy of the battle steps its own (`clone.ts`).
@@ -287,8 +295,28 @@ export function makeBattle<Extra extends object = Record<never, never>>(
             // A hull a collision destroyed outright goes on into what it met, as rounds: last, so
             // nothing made later in the step takes its body's place while its contact is still read.
             spendHulls(ships, world, projectiles, collisions.contacts);
+            this.probe.arrive(ships, world, projectiles);
+            if (this.probe.leaves(ships, world)) this.carried = carryOff(this, basic);
         },
     };
+    // As it steps by itself, without what a scene has added to it.
+    const basic = run.step;
 
     return run;
+}
+
+/** Take what is in the probe's circle out of `battle`, and return it as a battle of its own, with no wells, stepped by `step`. */
+function carryOff(battle: Battle, step: () => void): Battle {
+    const carried = cloneBattle(battle);
+    carried.step = step;
+    (carried.wells as WellSpec[]).length = 0;
+    carried.world.keepForceProviders([carried.probe, carried.ships.forceProvider()]);
+    for (const [each, inside] of [
+        [carried, false],
+        [battle, true],
+    ] as const) {
+        takeAway(each.ships, each.world, each.projectiles, each.ships.debris, each.probe, inside);
+        each.beams.clear();
+    }
+    return carried;
 }

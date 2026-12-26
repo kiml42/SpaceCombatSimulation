@@ -297,14 +297,7 @@ export function shatter(ships: Ships, world: World, log?: ImpactLog): number {
         }
         // Nothing left of it.
         for (const m of shattered) discardModule(ships, world, i, design, m);
-        ships.damage.forget(b);
-        ships.fuel.forget(b);
-        ships.metal.forget(b);
-        ships.power.forget(b);
-        ships.robots.forget(b);
-        ships.shipByBody[b] = -1;
-        ships.remove(i);
-        world.destroy(ships.bodyIds[i]!);
+        forgetHull(ships, world, b);
     }
     ships.shatterBlows.clear();
     ships.thrown.clear();
@@ -498,26 +491,37 @@ export function cull(ships: Ships, world: World): number {
         const away = length(bodies.x[b]! - area.x, bodies.y[b]! - area.y) > reach;
         if (!away && !(looking && loose(ships, world, i, b))) continue;
 
-        const mass = bodies.mass[b]!;
         // A loose piece goes where it can be seen, so it breaks up rather than vanishing.
         if (!away) for (let m = 0; m < design.modules.length; m++) breakUpModule(ships, bodies, i, b, design, m, false);
-        ships.discarded += mass;
-        ships.discardedPx += mass * bodies.vx[b]!;
-        ships.discardedPy += mass * bodies.vy[b]!;
-        ships.discardedL +=
-            bodies.inertia[b]! * bodies.angularVel[b]! + mass * (bodies.x[b]! * bodies.vy[b]! - bodies.y[b]! * bodies.vx[b]!);
-        ships.damage.forget(b);
-        ships.fuel.forget(b);
-        ships.metal.forget(b);
-        ships.power.forget(b);
-        ships.robots.forget(b);
-        ships.shipByBody[b] = -1;
-        ships.remove(i);
-        world.destroy(ships.bodyIds[i]!);
+        countGone(ships, bodies, b);
+        forgetHull(ships, world, b);
         dropped++;
     }
 
     return dropped;
+}
+
+/** Count all of body `b` as discarded, moving as it is. */
+export function countGone(ships: Ships, bodies: Bodies, b: number): void {
+    const mass = bodies.mass[b]!;
+    ships.discarded += mass;
+    ships.discardedPx += mass * bodies.vx[b]!;
+    ships.discardedPy += mass * bodies.vy[b]!;
+    ships.discardedL += bodies.inertia[b]! * bodies.angularVel[b]! + mass * (bodies.x[b]! * bodies.vy[b]! - bodies.y[b]! * bodies.vx[b]!);
+}
+
+/** Take body `b` out of the world, with every ship riding it. */
+export function forgetHull(ships: Ships, world: World, b: number): void {
+    const riders = ships.ridersOf(world.bodies, b);
+    const id = ships.bodyIds[riders[0]!]!;
+    ships.damage.forget(b);
+    ships.fuel.forget(b);
+    ships.metal.forget(b);
+    ships.power.forget(b);
+    ships.robots.forget(b);
+    ships.shipByBody[b] = -1;
+    for (const r of riders) ships.remove(r);
+    world.destroy(id);
 }
 
 /**

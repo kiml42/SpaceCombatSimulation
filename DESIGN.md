@@ -1916,8 +1916,15 @@ so decisions are never under time pressure.
 starting with nothing but an engine and growing by salvage, since stripping a part goes towards unlocking its
 kind. The player loses with their own core,
 the companion, or a ship out of control for a minute with an enemy still about, and can wind the battle back at any time, to the start of any
-step or between them. Scenes are joined by FTL probes, which carry off everything in a circle of space exactly as it was. Its
-prologue is specified in [campaign/campaign.allium](campaign/campaign.allium).
+step or between them. Scenes are joined by FTL probes, which carry off everything in a circle of space exactly as it was.
+
+**An FTL probe** (`sim/probe.ts`) stops at a battle for a time fixed when it is first seen coming, as is its place, which
+may drift. As it comes, every module in or across its circle is destroyed. As it leaves, every module across the edge is,
+which cuts a hull there in two, and what is inside goes with it whoever it belongs to: `Battle.carried` is that part of
+the battle, which plays on by itself and is what the next scene starts from. The artifact is a body nothing damages or
+moves, so ships are sent to it as to an asteroid. An asteroid's kernel is out of its reach, though the rock round it is not.
+
+The campaign's prologue is specified in [campaign/campaign.allium](campaign/campaign.allium).
 
 ---
 

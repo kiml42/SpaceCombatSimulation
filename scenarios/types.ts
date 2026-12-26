@@ -13,6 +13,7 @@ import type {
     ContactGrades,
     Credit,
     Livery,
+    FtlProbe,
 } from "../sim/index.js";
 
 /**
@@ -81,6 +82,10 @@ export interface Battle {
     totalWelded: number;
     /** Wreckage the world stopped tracking, as pieces let go. */
     totalCulled: number;
+    /** The FTL probe coming to the battle, here or gone. */
+    readonly probe: FtlProbe;
+    /** What it carried off with it as it left, as a battle that plays on by itself, away from everything else; null until then. */
+    carried: Battle | null;
     /** Whether the player has read on since a scene's step began; absent outside a scene (campaign/scene.ts). */
     readOn?: boolean;
     step(): void;
