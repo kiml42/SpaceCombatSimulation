@@ -14,6 +14,7 @@ import { BOTH_LAYERS, OWN_LAYERS } from "./hull.js";
 import { fixed } from "./fixed.js";
 import type { Contacts } from "./collision.js";
 import { type Ships, NO_TARGET, WHOLE_SHIP } from "./ships.js";
+import * as shipLeap from "./shipLeap.js";
 import * as shipForage from "./shipForage.js";
 import * as shipDocking from "./shipDocking.js";
 import * as shipBay from "./shipBay.js";
@@ -1370,7 +1371,8 @@ export function settleMass(ships: Ships, bodies: Bodies, b: number): void {
             ships.damage.shedMass(b) -
             ships.robots.missingMass(b) -
             ships.damage.unbuiltMass(b) +
-            ships.robots.cargoMass(b),
+            ships.robots.cargoMass(b) +
+            shipLeap.massOn(ships, bodies, b),
     );
     bodies.setInertia(
         id,

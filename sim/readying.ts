@@ -2,7 +2,8 @@ import type { ShipDesign } from "./blueprint.js";
 import { billOf } from "./bill.js";
 import { REPAIR_ENERGY_PER_JOULE } from "./damage.js";
 import { max, min } from "./math.js";
-import { fillOf, PAD_REPAIR_PER_AREA, ROBOT_CHARGE, ROBOT_REFILL_TIME, ROBOT_REPAIR_RATE, shotCharge, shotFuel } from "./modules.js";
+import { fillOf, PAD_REPAIR_PER_AREA, robotChargeIn, ROBOT_REFILL_TIME, ROBOT_REPAIR_RATE, shotCharge, shotFuel } from "./modules.js";
+import { NONE } from "./none.js";
 
 /**
  * Readying a fleet in the time its build leaves before a battle.
@@ -105,13 +106,16 @@ class Charging {
             }
         }
         // A pad builds its fighter at the rate and price it mends at.
-        for (const aboard of design.aboard ?? []) {
+        for (const aboard of design.aboard ?? NONE) {
             const deck = design.modules[aboard.pad]!.spec;
             const rate = PAD_REPAIR_PER_AREA * deck.length * deck.width * REPAIR_ENERGY_PER_JOULE;
             const need = billOf(aboard.design).build * ROBOT_REPAIR_RATE * REPAIR_ENERGY_PER_JOULE;
             this.padLoad.push(this.add(need, rate, pieceOf(aboard.pad)));
         }
-        for (const bay of robotBays(design)) this.robotLoad.push(this.add(ROBOT_CHARGE, ROBOT_CHARGE / ROBOT_REFILL_TIME, pieceOf(bay)));
+        for (const bay of robotBays(design)) {
+            const need = robotChargeIn(design.modules[bay]!.spec);
+            this.robotLoad.push(this.add(need, need / ROBOT_REFILL_TIME, pieceOf(bay)));
+        }
         for (let m = 0; m < design.modules.length; m++) {
             const need = batteryOf(design, m);
             this.batteryLoad.push(need > 0 ? this.add(need, design.modules[m]!.stats.chargeRate, pieceOf(m)) : -1);
@@ -218,7 +222,8 @@ function readiedBy(design: ShipDesign, ready: Ready, full: boolean): Readied {
         reload[t] = share < 1 ? gun.cycleTime * (1 - share) : 0;
         primed[t] = share < 1 ? shotFuel(gun) * (1 - share) : 0;
     }
-    for (let r = 0; r < bays.length; r++) robots[r] = ROBOT_CHARGE * (charging === null ? 1 : charging.share(charging.robotLoad[r]!));
+    for (let r = 0; r < bays.length; r++)
+        robots[r] = robotChargeIn(design.modules[bays[r]!]!.spec) * (charging === null ? 1 : charging.share(charging.robotLoad[r]!));
     for (let m = 0; m < design.modules.length; m++) {
         const most = batteryOf(design, m);
         if (!(most > 0)) continue;
@@ -254,7 +259,7 @@ export function readyingTime(design: ShipDesign): number {
         if (time !== Infinity && time > most) most = time;
     }
     // A fighter once its pad has built it, if it ever does.
-    (design.aboard ?? []).forEach((aboard, k) => {
+    (design.aboard ?? NONE).forEach((aboard, k) => {
         const built = charging.done[charging.padLoad[k]!]!;
         if (built !== Infinity) most = max(most, built + readyingTime(aboard.design));
     });
@@ -300,7 +305,7 @@ export function schedule(designs: readonly ShipDesign[], yard: Yard): Ready[] {
     designs.forEach((design, i) => {
         room += batteryRoom(design, spares[i]!);
         const fighters = readied(design, { spare: spares[i]!, yard: 0 }).fighters;
-        (design.aboard ?? []).forEach((aboard, k) => {
+        (design.aboard ?? NONE).forEach((aboard, k) => {
             if (fighters[k]! >= 0) room += batteryRoom(aboard.design, fighters[k]!);
         });
     });
@@ -322,7 +327,7 @@ function asReady(got: Readied, best: Readied): boolean {
 function bestOf(design: ShipDesign): { own: Readied; aboard: Readied[] } {
     return {
         own: readiedBy(design, { spare: Infinity, yard: 1 }, false),
-        aboard: (design.aboard ?? []).map((aboard) => readiedBy(aboard.design, { spare: Infinity, yard: 1 }, false)),
+        aboard: (design.aboard ?? NONE).map((aboard) => readiedBy(aboard.design, { spare: Infinity, yard: 1 }, false)),
     };
 }
 
@@ -330,7 +335,7 @@ function bestOf(design: ShipDesign): { own: Readied; aboard: Readied[] } {
 function readyAsCould(design: ShipDesign, ready: Ready, best: { own: Readied; aboard: Readied[] }): boolean {
     const got = readiedBy(design, ready, false);
     if (!asReady(got, best.own)) return false;
-    return (design.aboard ?? []).every((aboard, k) => {
+    return (design.aboard ?? NONE).every((aboard, k) => {
         if (best.own.fighters[k]! < 0) return true;
         const spare = got.fighters[k]!;
         return spare >= 0 && asReady(readiedBy(aboard.design, { spare, yard: ready.yard }, false), best.aboard[k]!);

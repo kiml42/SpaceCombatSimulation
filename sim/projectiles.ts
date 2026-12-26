@@ -615,6 +615,7 @@ export class Projectiles {
         bursting.length = 0;
         this.burstCount = 0;
         this.spentCount = 0;
+        this.pathCount = 0;
 
         for (let i = 0; i < this.highWater; i++) {
             if (this.alive[i] === 0 || this.pending[i] === 1 || this.inside[i] !== NOT_INSIDE) continue;
@@ -650,6 +651,20 @@ export class Projectiles {
     }
 
     private readonly bursting: number[] = [];
+
+    /** Whether to keep the `path`s flown each step, for what is in open space but is no body to be cast against. */
+    tracing = false;
+    /** Each stretch of open space a round flew this step, up to what it met, as x0, y0, x1, y1. */
+    path: number[] = [];
+    pathCount = 0;
+
+    private trace(x0: number, y0: number, x1: number, y1: number): void {
+        const at = 4 * this.pathCount++;
+        this.path[at] = x0;
+        this.path[at + 1] = y0;
+        this.path[at + 2] = x1;
+        this.path[at + 3] = y1;
+    }
 
     /**
      * Rounds that flew this step and then expired or burst, as they were at the
@@ -862,6 +877,7 @@ export class Projectiles {
             hulls?.reset();
             this.x[i] = x0 + dx;
             this.y[i] = y0 + dy;
+            if (this.tracing) this.trace(x0, y0, x0 + dx, y0 + dy);
             return false;
         }
 
@@ -895,6 +911,7 @@ export class Projectiles {
         // deliberately left alive: see the note at the top of this file.
         this.x[i] = hit.x;
         this.y[i] = hit.y;
+        if (this.tracing) this.trace(x0, y0, hit.x, hit.y);
         this.pending[i] = 1;
         this.pendingCount++;
         hits.push(i, bi, t0 + hit.t * span, hit.x, hit.y, nx, ny, module);

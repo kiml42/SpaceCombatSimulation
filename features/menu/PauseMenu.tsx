@@ -4,6 +4,7 @@ import { useNavigate } from "react-router";
 import { HelpButton, type PageHelp } from "~/features/help/Help";
 import { Button } from "~/ui/buttons/Button";
 import { KeyTable, type KeyRow } from "~/ui/dialogs/KeyTable";
+import { modalOpen } from "~/host/modal";
 import { RendererField } from "./RendererField";
 
 const Dialog = styled.dialog`
@@ -157,7 +158,7 @@ export function PauseMenu({ ref, title, pause, actions = [], settings, keys, not
 
     useEffect(() => {
         const onKey = (event: KeyboardEvent): void => {
-            if (typing()) return;
+            if (typing() || modalOpen()) return;
             if (event.key === "?") {
                 if (!helped) openByKey(keys === undefined ? "main" : "keys");
             }

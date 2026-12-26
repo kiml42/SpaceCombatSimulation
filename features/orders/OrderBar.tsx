@@ -112,8 +112,13 @@ export interface OrderBarProps {
     readonly view: BattleView;
     readonly state: OrderState;
     readonly shown: () => Snapshot | null;
-    readonly doctrineOpen: boolean;
-    readonly onDoctrine: () => void;
+    readonly doctrineOpen?: boolean;
+    /** Open or close their doctrine; not offered without it. */
+    readonly onDoctrine?: () => void;
+    /** Whether they may be remodelled to a design in the library. */
+    readonly remodels?: boolean;
+    /** Open the ship editor on the picked ships; not offered without it. */
+    readonly onRedesign?: (ships: readonly number[]) => void;
 }
 
 /**
@@ -121,7 +126,7 @@ export interface OrderBarProps {
  * finishes on, how far off and how fast to hold, Stop, the doctrine, a remodel, and for one ship what it
  * has been told, each order with a ✕ to take it back.
  */
-export function OrderBar({ view, state, shown, doctrineOpen, onDoctrine }: OrderBarProps) {
+export function OrderBar({ view, state, shown, doctrineOpen = false, onDoctrine, remodels: remodelled = true, onRedesign }: OrderBarProps) {
     const [finish, setFinish] = useState(OrderCancelCondition.CompleteDisable);
     const [distance, setDistance] = useState("");
     const [speed, setSpeed] = useState("");
@@ -221,21 +226,35 @@ export function OrderBar({ view, state, shown, doctrineOpen, onDoctrine }: Order
                     m/s
                 </label>
                 {!small && stop}
-                <ToggleButton
-                    id="doctrine"
-                    title="How they fight, over what their designs say (P)"
-                    pressed={doctrineOpen}
-                    onPressedChange={onDoctrine}
-                >
-                    Doctrine
-                </ToggleButton>
+                {onDoctrine !== undefined && (
+                    <ToggleButton
+                        id="doctrine"
+                        title="How they fight, over what their designs say (P)"
+                        pressed={doctrineOpen}
+                        onPressedChange={onDoctrine}
+                    >
+                        Doctrine
+                    </ToggleButton>
+                )}
                 {/* Put back to what they are whenever the picking changes. */}
-                <RemodelPicker
-                    key={JSON.stringify([state.picked, state.designs, state.hasRobots])}
-                    view={view}
-                    state={state}
-                    shown={shown}
-                />
+                {remodelled && (
+                    <RemodelPicker
+                        key={JSON.stringify([state.picked, state.designs, state.hasRobots])}
+                        view={view}
+                        state={state}
+                        shown={shown}
+                    />
+                )}
+                {onRedesign !== undefined && state.hasRobots && (
+                    <Button
+                        id="redesign"
+                        title="Change their design in the ship editor, with the battle paused, for their robots to build"
+                        disabled={!state.oneDesign}
+                        onClick={() => onRedesign(state.picked)}
+                    >
+                        Redesign
+                    </Button>
+                )}
             </MoreMenu>
             {small && stop}
             {armed !== null && <Warn>{`click a ship to ${armed} · Ctrl to queue · Esc${optional ? " · or" : ""}`}</Warn>}

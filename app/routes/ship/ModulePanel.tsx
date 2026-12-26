@@ -1,6 +1,7 @@
 import { styled } from "@linaria/react";
 import { Fragment, type ReactNode } from "react";
 import { kindName } from "~/editor/doctrine";
+import { COMPANION_CORE_KEPT } from "~/editor/document";
 import {
     dockFighter,
     duplicatePlacement,
@@ -46,11 +47,16 @@ import {
     MAX_TURNING,
     TRAVERSE_GEAR_FRACTION,
     readsRobotsPerBerth,
+    isCompanionCore,
     readsCraft,
     readsCraftAngle,
     readsDocked,
     readsDrainPriority,
     readsPriority,
+    readsTargetRate,
+    hullRethinkSeconds,
+    targetRateOf,
+    MAX_TARGET_RATE,
     defaultPriority,
     readsFill,
     readsFuse,
@@ -82,7 +88,6 @@ import { Figures } from "./ShipReport";
 import { Buttons, Field } from "./shipLayout";
 import { asCraft, craftChoices, CRAFT_ANGLES, DEFAULTS, MODULE_GROUPS, moduleField, numbers, type ModuleNumberField } from "./shipFields";
 import type { ShipEditing } from "./shipEditing";
-import { playerTech } from "~/scenarios/skirmish";
 
 const { abs, PI } = math;
 
@@ -244,7 +249,12 @@ function weaponRows(gun: ModuleReadout["gun"], rounds: number | null): ReadoutRo
                       ? { name: "Energy a shot", value: `${numbers(gun.shotEnergy / 1e6, 1)} MJ`, more: true }
                       : { name: "Fuel a shot", value: `${numbers(gun.shotFuel, 1)} kg`, more: true },
               ];
-    out.push({ name: "Arc", under: "traverse", value: `${numbers(gun.arcRight, 0)}°R / ${numbers(gun.arcLeft, 0)}°L` });
+    out.push({
+        name: "Arc",
+        under: "traverse",
+        value: `${numbers(gun.arcRight, 0)}°R / ${numbers(gun.arcLeft, 0)}°L`,
+        title: "How far it can train to its right and to its left of where it faces, with what stands round it on the ship",
+    });
     if (gun.triggerRange != null) {
         out.push({ name: "Fires within", value: `${numbers(gun.triggerRange, 0)} m`, title: "Of what its doctrine wants" });
     }
@@ -272,8 +282,10 @@ export interface ModulePanelProps {
     readonly folds: ModuleFolds;
     readonly onFolds: (folds: ModuleFolds) => void;
     readonly onDelete: () => void;
+    /** The kinds it may be made into; every kind where null. */
+    readonly allowed: readonly ShipModuleKind[] | null;
     /** Open what the selected pad or slipway builds, by its name, in the editor. */
-    readonly onEditCraft: (craft: string) => void;
+    readonly onEditCraft: ((craft: string) => void) | undefined;
 }
 
 /** The selected module: its kind, place, size and every setting its kind reads, what it comes to, and its doctrine. */
@@ -291,6 +303,7 @@ export function ModulePanel({
     spec,
     library,
     inFleet,
+    allowed,
     envelope,
     doctrineOpen,
     onDoctrineOpen,
@@ -342,9 +355,8 @@ export function ModulePanel({
         }, true);
 
     // In a skirmish, only the kinds unlocked, and whatever this one is already.
-    const tech = inFleet?.skirmish === undefined ? null : playerTech(inFleet.skirmish);
     const kindOption = (kind: ModuleKind) =>
-        tech !== null && kind !== spec.kind && !tech.includes(kind as ShipModuleKind) ? null : (
+        allowed !== null && kind !== spec.kind && !allowed.includes(kind as ShipModuleKind) ? null : (
             <option key={kind} value={kind} disabled={fighter && fighterBarred(kind) !== null}>
                 {kindName(kind)}
             </option>
@@ -416,11 +428,14 @@ export function ModulePanel({
         design !== null && design.modules[index]?.spec.kind === spec.kind
             ? (design.builds?.find((b) => b.pad === index)?.design ?? design.bays?.find((b) => b.bay === index)?.design ?? null)
             : null;
-    const readout = moduleReadout(spec, doc.view.modules, index, design?.radius ?? 0, builds);
+    // The module as drawn, not its placement: the readout measures it in the layout, which holds the drawn one.
+    const readout = moduleReadout(doc.view.modules[index] ?? spec, doc.view.modules, index, design?.radius ?? 0, builds);
     const rows = [
         ...readout.rows,
         ...weaponRows(readout.gun, design !== null && design.modules[index]?.spec.kind === spec.kind ? roundsAboard(design, index) : null),
     ];
+    // Its interval between acquiring targets as usual, seconds: a core's by its ship, so unknown until that compiles.
+    const acquires = readout.gun !== null ? readout.gun.rethink : design !== null ? hullRethinkSeconds(design.mass) : null;
     // A figure goes under the setting that tunes it most directly, where the panel offers that setting; the rest are the
     // module's own, below. Settings are laid out first, so by the time the figures are, it is known which were taken.
     const placed = new Set<string>();
@@ -452,6 +467,30 @@ export function ModulePanel({
         editing.endGesture();
         editing.refresh();
     };
+
+    /** What it comes to, less what its settings have shown, and its doctrine: called once those are laid out. */
+    const figures = () => (
+        <>
+            <Stats id="moduleStats">
+                <FigureRows rows={general().filter((row) => row.more !== true)} />
+                <More id="moduleMore" open={folds.figures} onToggle={(event) => onFolds({ ...folds, figures: event.currentTarget.open })}>
+                    <summary>More figures</summary>
+                    <FigureRows rows={general().filter((row) => row.more === true)} />
+                </More>
+            </Stats>
+            <DoctrineDetails editing={editing} spec={spec} envelope={envelope} open={doctrineOpen} onOpen={onDoctrineOpen} />
+        </>
+    );
+
+    if (isCompanionCore(spec)) {
+        return (
+            <section id="properties">
+                <h2>Selected module</h2>
+                <Linked id="oneOfAKind">{COMPANION_CORE_KEPT}</Linked>
+                {figures()}
+            </section>
+        );
+    }
 
     return (
         <section id="properties">
@@ -895,6 +934,29 @@ export function ModulePanel({
                         {notes("sealing")}
                     </>
                 )}
+                {readsTargetRate(spec.kind) && (
+                    <Field id="targetRateRow">
+                        <label htmlFor="propTargetRate">acquires every</label>
+                        <select
+                            id="propTargetRate"
+                            title={`How often this ${spec.kind === "core" ? "core picks what its ship fights; the quickest core still working counts" : "weapon picks what it shoots at"}. It cannot pick again sooner, even with its target lost or out of its arc. Each step quicker takes longer to build and mend.`}
+                            value={targetRateOf(spec)}
+                            onChange={(event) =>
+                                update((placement) => {
+                                    const { targetRate: _, ...rest } = placement as ModuleSpec;
+                                    const rate = Number(event.target.value);
+                                    return (rate === 1 ? rest : { ...rest, targetRate: rate }) as Placement;
+                                })
+                            }
+                        >
+                            {Array.from({ length: MAX_TARGET_RATE }, (_, k) => k + 1).map((rate) => (
+                                <option key={rate} value={rate}>
+                                    {acquires === null ? `usual ÷ ${rate}` : `${numbers(acquires / rate, acquires / rate < 0.1 ? 3 : 2)} s`}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
+                )}
                 {readsPriority(spec.kind) && (
                     <Field id="priorityRow">
                         <label htmlFor="propPriority">priority</label>
@@ -1039,14 +1101,7 @@ export function ModulePanel({
                     />
                 </Field>
             </More>
-            <Stats id="moduleStats">
-                <FigureRows rows={general().filter((row) => row.more !== true)} />
-                <More id="moduleMore" open={folds.figures} onToggle={(event) => onFolds({ ...folds, figures: event.currentTarget.open })}>
-                    <summary>More figures</summary>
-                    <FigureRows rows={general().filter((row) => row.more === true)} />
-                </More>
-            </Stats>
-            <DoctrineDetails editing={editing} spec={spec} envelope={envelope} open={doctrineOpen} onOpen={onDoctrineOpen} />
+            {figures()}
             <Buttons>
                 <Button
                     id="propDuplicate"
@@ -1130,7 +1185,7 @@ function CraftRows({
     /** The figures that go under a fighter bay's slots and its catapult. */
     readonly slotsNotes: ReactNode;
     readonly catapultNotes: ReactNode;
-    readonly onEdit: (craft: string) => void;
+    readonly onEdit: ((craft: string) => void) | undefined;
 }) {
     const { doc } = editing;
     const choices = craftChoices(doc.blueprint, spec.kind, library, inFleet);
@@ -1207,7 +1262,7 @@ function CraftRows({
                     ))}
                 </select>
             </Field>
-            {named && (
+            {named && onEdit !== undefined && (
                 <Buttons>
                     <Button
                         id="editCraft"

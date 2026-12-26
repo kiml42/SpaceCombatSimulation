@@ -303,7 +303,7 @@ function DoctrineBox({
     /** Tells one ship, for a choice that sets each ship's fields from what it holds. */
     readonly onIssueTo: (ship: number, field: string, value: number) => void;
 }) {
-    const value = shared(ships.flatMap((ship) => valuesOf(ship, part, row))) ?? undefined;
+    const stored = shared(ships.flatMap((ship) => valuesOf(ship, part, row))) ?? undefined;
     const says = ships.some((ship) => told(ship.override, part, row));
     // Never past what any of the ships holds for its partner, so no band is crossed.
     const range = fieldRange(row.field, (field) =>
@@ -316,7 +316,24 @@ function DoctrineBox({
               )
             : [];
     // What is shown against no ship in particular: a percentage, but never metres, which differ from ship to ship.
-    const scale = doctrines[0] === undefined ? null : (row.scale?.(doctrines[0].values, null) ?? null);
+    // A scale can depend on a ship's other fields, so each ship's number is shown and set through its own.
+    const scales = doctrines.map(({ values }) => row.scale?.(values, null) ?? null);
+    const scale = scales[0] ?? null;
+    const own = doctrines.length > 0 && doctrines.length === ships.length;
+    const shown = own
+        ? (shared(
+              doctrines.flatMap(({ values }, n) => {
+                  const held = (values[row.half as "targeting" | "approach"] as unknown as Record<string, number>)[row.field];
+                  return held === undefined ? [] : [Number(shownNumber(held, scales[n] ?? null))];
+              }),
+          ) ?? undefined)
+        : stored === undefined
+          ? undefined
+          : Number(shownNumber(stored, scale));
+    const issueShown = (typed: string): void => {
+        if (typed === "" || !own) return onIssue(row.field, typed === "" ? null : storedNumber(Number(typed), scale));
+        doctrines.forEach(({ ship }, n) => onIssueTo(ship, row.field, storedNumber(Number(typed), scales[n] ?? null)));
+    };
     const option = row.options === undefined ? -1 : (shared(doctrines.map(({ values }) => chosenOption(row, values))) ?? undefined);
     const box = option !== undefined && row.options?.[option]?.box === true;
     const reset = says && (
@@ -334,10 +351,10 @@ function DoctrineBox({
         <CommitBox
             label={row.label}
             field={row.field}
-            value={value === undefined ? undefined : Number(shownNumber(value, scale))}
+            value={shown}
             step={scale?.step ?? row.step}
             {...shownRange(range, scale)}
-            onCommit={(typed) => onIssue(row.field, typed === "" ? null : storedNumber(Number(typed), scale))}
+            onCommit={issueShown}
         />
     );
     if (row.toggle !== undefined) {
@@ -350,7 +367,7 @@ function DoctrineBox({
                     type="checkbox"
                     aria-label={row.label}
                     data-field={row.field}
-                    checked={value !== undefined && value > 0}
+                    checked={stored !== undefined && stored > 0}
                     onChange={(event) => onIssue(row.field, event.target.checked ? on : 0)}
                 />
             </Row>
@@ -384,7 +401,9 @@ function DoctrineBox({
                 </Row>
                 {box && (
                     <Row title={row.hint} data-told={says}>
-                        <FieldLabel unit={scale?.unit ?? row.unit}>at or below</FieldLabel>
+                        <FieldLabel unit={scale?.unit ?? row.unit}>
+                            {(option === undefined ? undefined : options[option]?.boxLabel) ?? "at or below"}
+                        </FieldLabel>
                         {input}
                     </Row>
                 )}

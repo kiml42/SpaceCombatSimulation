@@ -83,6 +83,8 @@ export interface AddModuleProps {
     readonly suggest?: ShipModuleKind | null;
     /** The kinds that may be added, the rest hidden: a skirmish's unlocked modules. Every kind where null. */
     readonly allowed?: readonly ShipModuleKind[] | null;
+    /** Those of the rest to show as locked instead: ones the player knows of, but cannot build yet. */
+    readonly known?: readonly ShipModuleKind[];
     /** Whether mirror mode is on: what is added gains a reflected copy across the centre line. */
     readonly mirror?: boolean;
     readonly onMirror?: (on: boolean) => void;
@@ -94,6 +96,9 @@ function sizeOf(spec: ModuleSpec): string {
     const side = (metres: number): string => String(Number(metres.toFixed(metres >= 100 ? 0 : metres >= 10 ? 1 : 2)));
     return `${side(spec.length)}×${side(spec.width)} m`;
 }
+
+/** Why a kind that may not be added is not. */
+const LOCKED = "not unlocked yet: strip parts of this kind from wrecks to learn how to build it";
 
 /** The core first, alone and unheaded: a ship has to have one, so it is the first thing to know about. */
 const CORE_GROUP = {
@@ -142,10 +147,12 @@ export function AddModule({
     arriving,
     suggest = null,
     allowed = null,
+    known = [],
     mirror = false,
     onMirror,
 }: AddModuleProps) {
-    const shown = (kind: ShipModuleKind): boolean => allowed === null || allowed.includes(kind);
+    const locked = (kind: ShipModuleKind): boolean => allowed !== null && !allowed.includes(kind);
+    const shown = (kind: ShipModuleKind): boolean => !locked(kind) || known.includes(kind);
     const groups = [CORE_GROUP, ...MODULE_GROUPS]
         .map((group) => ({ ...group, kinds: withTriangles(group.kinds.filter(({ kind }) => shown(kind))) }))
         .filter((group) => group.kinds.length > 0);
@@ -180,11 +187,12 @@ export function AddModule({
                         const { kind, triangle, label, title } = tile;
                         const key = tileKey(tile);
                         const spec = specs.get(key)!;
-                        const barred = fighter ? fighterBarred(kind) : null;
+                        const barred = locked(kind) ? LOCKED : fighter ? fighterBarred(kind) : null;
                         return (
                             <Button
                                 key={key}
                                 data-add={key}
+                                data-locked={locked(kind) || undefined}
                                 title={barred !== null ? `${sentence(barred)}.` : title}
                                 variant={kind === suggest && !triangle ? "primary" : "plain"}
                                 disabled={barred !== null}
@@ -192,7 +200,7 @@ export function AddModule({
                                 onPointerDown={(event) => onPress?.(kind, triangle, event)}
                             >
                                 <PartThumb spec={spec} scale={thumbScale(spec, largest)} />
-                                <Name>{label}</Name>
+                                <Name>{locked(kind) ? `🔒 ${label}` : label}</Name>
                                 <Size>{sizeOf(spec)}</Size>
                             </Button>
                         );

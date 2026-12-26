@@ -175,7 +175,8 @@ export const Battle: Story = {
     args: { path: "/simulator" },
     play: async ({ canvas }) => {
         const readout = canvas.getByLabelText("Battle time");
-        await waitFor(() => expect(readout).toHaveTextContent(/step [1-9]/));
+        // Starting the renderer and drawing the first frame can take over a second without graphics hardware.
+        await waitFor(() => expect(readout).toHaveTextContent(/step [1-9]/), { timeout: 15_000 });
         await userEvent.click(canvas.getByRole("button", { name: "Pause" }));
         await expect(canvas.getByRole("button", { name: "Play" })).toBeVisible();
         await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Scenario" }), "Swarm");

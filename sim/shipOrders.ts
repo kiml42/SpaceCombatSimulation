@@ -1,7 +1,9 @@
 import type { Bodies } from "./bodies.js";
+import { NONE } from "./none.js";
 import { footprintOf } from "./blueprint.js";
 import { length } from "./math.js";
 import { holdBand } from "./doctrine.js";
+import * as shipLeap from "./shipLeap.js";
 import * as shipForage from "./shipForage.js";
 import * as shipFlight from "./shipFlight.js";
 import * as shipAim from "./shipAim.js";
@@ -39,7 +41,9 @@ export function heldOrder(ships: Ships, i: number): Readonly<Order> | undefined 
 
 /** Whether a ship flying `order` stays with a consort: not while it flees, rams, or closes on a pad, port or source. */
 export function escorts(order: Readonly<Order> | undefined): boolean {
-    return order === undefined || !(order.flee === true || order.ram || order.grapple || order.land || order.dock);
+    return (
+        order === undefined || !(order.recover === true || order.flee === true || order.ram || order.grapple || order.land || order.dock)
+    );
 }
 
 /** `escorts(effectiveOrder(ships, i))`, without writing the standing order, so the view can ask. */
@@ -394,6 +398,24 @@ export function pushFlee(ships: Ships, i: number, target: number): boolean {
     return true;
 }
 
+/** Send ship `i` for its companion, adrift, over whatever it was told before. */
+export function pushRecover(ships: Ships, i: number): void {
+    if (shipLeap.leaperOf(ships, i)?.adrift !== true) return;
+    clearOrder(ships, i);
+    ships.orders[i]!.push({
+        target: NO_TARGET,
+        minRange: 0,
+        maxRange: 0,
+        approachSpeed: ships.doctrines[i]!.approach.approachSpeed,
+        cancelOn: OrderCancelCondition.None,
+        ram: false,
+        grapple: false,
+        land: false,
+        dock: false,
+        recover: true,
+    });
+}
+
 export function pushErrand(ships: Ships, i: number, errand: Errand, target: number): boolean {
     ships.orders[i]!.push({
         target,
@@ -444,7 +466,7 @@ export function nextOrder(ships: Ships, i: number): void {
 
 /** This ship's orders, the current one first. */
 export function ordersOf(ships: Ships, i: number): readonly Readonly<Order>[] {
-    return ships.orders[i] ?? [];
+    return ships.orders[i] ?? NONE;
 }
 
 /**
@@ -460,7 +482,7 @@ export function removeInvalidOrders(ships: Ships, i: number): void {
     if (orders === undefined) return;
     const kept: Order[] = [];
     for (const order of orders) {
-        if (!orderFinished(ships, order)) kept.push(order);
+        if (order.recover === true ? shipLeap.leaperOf(ships, i)?.adrift === true : !orderFinished(ships, order)) kept.push(order);
     }
     ships.orders[i] = kept;
     if (kept[0] === orders[0]) return;

@@ -1,4 +1,5 @@
 import { math, type ShipView, type Snapshot } from "../sim/index.js";
+import type { Frame } from "./frame.js";
 import { isHulk, isWreckage } from "./icons.js";
 
 const { abs, max, min } = math;
@@ -31,6 +32,10 @@ export interface Camera {
     vy?: number;
     /** How far the view is turned anticlockwise, radians: a bearing of `−turn` points right. None when absent. */
     turn?: number;
+    /** Where the frame its picture is in lies in the world, for one put into a frame of its own (`snapshotIn`). */
+    frame?: Frame;
+    /** How strongly the world's grid is drawn over a picture in a `frame`, 0 to 1; the frame's own where absent. */
+    worldGrid?: number;
 }
 
 /** What framing reads of a picture: the box everything in it fits inside. */
@@ -100,6 +105,48 @@ const FIT_MARGIN = 1.25;
 
 /** The ship editor's breathing room round a fitted ship: more than a battle's, to leave space to add to it. */
 export const EDITOR_FIT_MARGIN = 1.8;
+
+/** CSS pixels the ship editor keeps between what it shows and a panel laid over its view. */
+export const EDITOR_COVER_GAP = 16;
+
+/** What is laid over a view's edges, pixels in from each. */
+export interface Covered {
+    readonly left: number;
+    readonly top: number;
+    readonly right: number;
+    readonly bottom: number;
+}
+
+/** `frame`, into what `covered` leaves of the view. */
+export function frameClear(camera: Camera, bounds: Bounds, widthPx: number, heightPx: number, covered: Covered, ease?: number): void {
+    const width = max(widthPx - covered.left - covered.right, 1);
+    const height = max(heightPx - covered.top - covered.bottom, 1);
+    const scale = fitScale(bounds, width, height);
+    // The middle of what is left, from the middle of the view. Up is positive in the world, and down on the screen.
+    const x = (covered.left - covered.right) / 2 / scale;
+    const y = (covered.top - covered.bottom) / 2 / scale;
+    const moved = { minX: bounds.minX - x, maxX: bounds.maxX - x, minY: bounds.minY + y, maxY: bounds.maxY + y };
+    frame(camera, moved, width, height, ease);
+}
+
+/** The least share of the ship editor's view a fitted ship is kept to, however much is laid over the rest. */
+const LEAST_OPEN = 0.4;
+
+/**
+ * Pixels across the ship editor's view left of a panel laid over it whose left
+ * edge is `coverLeftPx` from the view's, with `gapPx` between; all of it with
+ * nothing laid over it.
+ */
+export function editorOpenWidth(widthPx: number, coverLeftPx: number | null, gapPx: number): number {
+    if (coverLeftPx === null) return widthPx;
+    return min(widthPx, max(coverLeftPx - gapPx, widthPx * LEAST_OPEN));
+}
+
+/** Snap the ship editor's view to fit `bounds` into the `openPx` of its width at its left. */
+export function fitEditor(camera: Camera, bounds: Bounds, widthPx: number, heightPx: number, openPx = widthPx): void {
+    frame(camera, bounds, openPx, heightPx, 1, EDITOR_FIT_MARGIN);
+    camera.x += (widthPx - openPx) / 2 / camera.scale;
+}
 
 /** Pixels per metre at which a snapshot's bounds fill a view, with a margin round them. */
 export function fitScale(snapshot: Bounds, widthPx: number, heightPx: number, margin = FIT_MARGIN): number {

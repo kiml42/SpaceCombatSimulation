@@ -24,9 +24,8 @@ export default defineConfig({
                 test: {
                     name: "pages",
                     include: ["tests/browser/**/*.test.ts"],
-                    // Generous, because the first run builds the bundle and launches
-                    // Chromium; the tests themselves take a couple of seconds.
-                    testTimeout: 30_000,
+                    // Several times what each takes on a fast machine: CI's slowest runners take three times as long.
+                    testTimeout: 90_000,
                     hookTimeout: 120_000,
                     // One page shared across the file, so they must not run in parallel.
                     fileParallelism: false,

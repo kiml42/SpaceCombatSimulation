@@ -1,6 +1,7 @@
 import { compileBlueprint, type Blueprint, type ShipDesign } from "../sim/blueprint.js";
 import { parseBlueprint, serialiseBlueprint } from "../sim/blueprintFile.js";
 import { isDoctrinePart, type DoctrinePart } from "../sim/doctrine.js";
+import type { Fetch } from "../sim/shipLeap.js";
 import { NO_TARGET, OrderCancelCondition } from "../sim/ships.js";
 import type { Battle } from "./types.js";
 
@@ -49,7 +50,9 @@ export type Order =
      * enemy for `NO_TARGET`, from `target` if an enemy, or hiding behind it if a
      * friend or a wreck. Ends only when told.
      */
-    | { readonly kind: "flee"; readonly target: number };
+    | { readonly kind: "flee"; readonly target: number }
+    /** Fetch its own companion, adrift. */
+    | { readonly kind: "recover"; readonly target: number };
 
 export type Command =
     /** The same order to each ship, replacing its queue, or after it if `append`. */
@@ -84,7 +87,14 @@ export type Command =
           readonly vx: number;
           readonly vy: number;
           readonly angle: number;
-      };
+      }
+    /**
+     * Say whether each ship's companion has a job to do ahead of anything else (`Ships.scripted`), and what it is to leap
+     * across to a wreck for (`Ships.fetching`): the campaign's script gives it.
+     */
+    | { readonly kind: "job"; readonly ships: readonly number[]; readonly on: boolean; readonly fetch?: Fetch }
+    /** Read on past what the companion has said, where a scene waits for that (campaign/scene.ts). */
+    | { readonly kind: "readOn" };
 
 export interface Logged {
     readonly step: number;
@@ -129,12 +139,28 @@ export function give(battle: Battle, command: Command): void {
         ships.spawn(battle.world, { design: compiled(blueprint), team, x, y, vx, vy, angle });
         return;
     }
+    if (command.kind === "job") {
+        for (const i of command.ships) {
+            if (!ships.isAlive(i)) continue;
+            ships.scripted[i] = command.on ? 1 : 0;
+            ships.fetching[i] = command.on ? (command.fetch ?? null) : null;
+        }
+        return;
+    }
+    if (command.kind === "readOn") {
+        if (battle.readOn !== undefined) battle.readOn = true;
+        return;
+    }
     if (command.kind === "craft") {
         const craft = command.blueprint === null ? null : compiled(command.blueprint);
         for (const i of command.ships) if (ships.isAlive(i)) ships.setCraft(i, command.slot, craft);
         return;
     }
     const order = command.order;
+    if (order.kind === "recover") {
+        for (const i of command.ships) if (ships.isAlive(i)) ships.pushRecover(i);
+        return;
+    }
     if (order.kind === "flee") {
         if (order.target !== NO_TARGET && !ships.isAlive(order.target)) return;
         for (const i of command.ships) if (ships.isAlive(i)) ships.pushFlee(i, order.target);
@@ -180,9 +206,9 @@ function compiled(blueprint: Blueprint): ShipDesign {
     return design;
 }
 
-const KINDS = new Set(["attack", "defend", "waypoint", "ram", "dock", "scavenge", "deliver", "flee"]);
+const KINDS = new Set(["attack", "defend", "waypoint", "ram", "dock", "scavenge", "deliver", "flee", "recover"]);
 /** Orders whose target may be `NO_TARGET`. */
-const ANYWHERE = new Set(["dock", "scavenge", "deliver", "flee"]);
+const ANYWHERE = new Set(["dock", "scavenge", "deliver", "flee", "recover"]);
 const CANCELS = new Set(Object.values(OrderCancelCondition).filter((v) => typeof v === "number"));
 
 /** A log read back from a file or a link. Throws on one it cannot read. */
@@ -201,6 +227,12 @@ export function parseLog(value: unknown): Logged[] {
             if (!whole(command["ship"]) || !whole(command["index"])) fail("a drop wants a ship and an index");
         } else if (command["kind"] === "stop") {
             if (!shipList(command["ships"])) fail("a stop wants ships");
+        } else if (command["kind"] === "job") {
+            if (!shipList(command["ships"]) || typeof command["on"] !== "boolean") fail("a job wants ships and on");
+            const fetch = command["fetch"] as { from?: unknown; kind?: unknown } | undefined;
+            if (fetch !== undefined && (!whole(fetch?.from) || typeof fetch.kind !== "string")) fail("a fetch wants a ship and a kind");
+        } else if (command["kind"] === "readOn") {
+            // Nothing more to say.
         } else if (command["kind"] === "doctrine") {
             const value = command["value"];
             if (!shipList(command["ships"]) || !isDoctrinePart(command["part"]) || typeof command["field"] !== "string") {

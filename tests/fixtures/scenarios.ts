@@ -12,7 +12,15 @@ import {
     type Blueprint,
     type WellSpec,
 } from "../../sim/index.js";
-import { BEAM_CORVETTE, CIWS_GUNSHIP, GUN_PLATFORM, RAIL_CORVETTE, SHAPED_TORPEDO, TORPEDO } from "../../scenarios/blueprints.js";
+import {
+    BEAM_CORVETTE,
+    BEAM_GUNSHIP,
+    CIWS_GUNSHIP,
+    GUN_PLATFORM,
+    RAIL_CORVETTE,
+    SHAPED_TORPEDO,
+    TORPEDO,
+} from "../../scenarios/blueprints.js";
 import { BEAM_DUEL, FAR_DUEL, FAR_EVADING_DUEL, LANCE_DUEL, RAIL_DUEL, duel, type DuelVariant } from "../../scenarios/duel.js";
 import { binary } from "../../scenarios/binary.js";
 import { kernels } from "../../scenarios/kernels.js";
@@ -24,6 +32,7 @@ import { armour } from "../../scenarios/armour.js";
 import { soloOrdering } from "../../scenarios/ordering.js";
 import { hooked } from "../../scenarios/hooked.js";
 import { salvageRun } from "../../scenarios/salvage.js";
+import { leap } from "../../scenarios/leap.js";
 import { catamaranRefits, mending, refitting } from "../../scenarios/mending.js";
 import { scavenge } from "../../scenarios/scavenge.js";
 import { factory, padRebuild } from "../../scenarios/carrier.js";
@@ -413,8 +422,8 @@ export function torpedoesScenario(seed = 20260905, target?: Blueprint, launched?
     };
 }
 
-export function torpedoBoatScenario(seed = 20260905, craft?: Blueprint): ScenarioRun {
-    const run = torpedoBoat(seed, craft);
+export function torpedoBoatScenario(seed = 20260905, craft?: Blueprint, defender?: Blueprint): ScenarioRun {
+    const run = torpedoBoat(seed, craft, defender);
     return {
         step: () => run.step(),
         checksum: () =>
@@ -514,6 +523,16 @@ export function columnScenario(seed = 20260905): ScenarioRun {
 
 export function hookedScenario(seed = 20260929): ScenarioRun {
     const run = hooked(seed);
+    return {
+        step: () => run.step(),
+        checksum: () =>
+            checksumDamage(run.ships.damage, checksumBeams(run.beams, checksumProjectiles(run.projectiles, checksumWorld(run.world)))),
+        describe: () => describeBattle(run),
+    };
+}
+
+export function leapScenario(seed = 20261225): ScenarioRun {
+    const run = leap(seed);
     return {
         step: () => run.step(),
         checksum: () =>
@@ -701,6 +720,10 @@ export const SCENARIOS = {
     torpedoesWarheadGunPlatform: { steps: 3_000, build: () => torpedoesScenario(20260905, GUN_PLATFORM, TORPEDO) },
     torpedoesShapedGunPlatform: { steps: 3_000, build: () => torpedoesScenario(20260905, GUN_PLATFORM, SHAPED_TORPEDO) },
     torpedoBoatTorpedoes: { steps: 9_000, build: () => torpedoBoatScenario(20260905, TORPEDO) },
+    torpedoBoatCiws: { steps: 9_000, build: () => torpedoBoatScenario(20260905, undefined, CIWS_GUNSHIP) },
+    torpedoBoatTorpedoesCiws: { steps: 9_000, build: () => torpedoBoatScenario(20260905, TORPEDO, CIWS_GUNSHIP) },
+    torpedoBoatBeams: { steps: 9_000, build: () => torpedoBoatScenario(20260905, undefined, BEAM_GUNSHIP) },
+    torpedoBoatTorpedoesBeams: { steps: 9_000, build: () => torpedoBoatScenario(20260905, TORPEDO, BEAM_GUNSHIP) },
     disarm: { steps: 3_000, build: () => disarmScenario() },
     disarmBeams: { steps: 3_000, build: () => disarmScenario(20260905, BEAM_CORVETTE, 2) },
     disarmRails: { steps: 3_000, build: () => disarmScenario(20260905, RAIL_CORVETTE, 2) },
@@ -715,6 +738,8 @@ export const SCENARIOS = {
     broadside: { steps: 3_000, build: () => broadsideScenario() },
     // Long enough for the Salvager to fly out, grip the corvette, drink and start taking it apart.
     salvageRun: { steps: 14_400, build: () => salvageRunScenario() },
+    // Long enough for the companion to be back with the claw.
+    leap: { steps: 5_400, build: () => leapScenario() },
     // Long enough for the robots to mend everything and come home.
     mending: { steps: 15_600, build: () => mendingScenario() },
     // Long enough for the new fin to go up, the engine to come down, and the old fin to be refitted as the tank.

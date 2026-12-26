@@ -4,10 +4,9 @@ import { DOCK_HOLD, JOINT_IMPULSE_PER_AREA, seamThickness, weldFactor } from "./
 import { DAMAGE_ENERGY_PER_KG, DamageEffect, DISASSEMBLY_WASTE } from "./damage.js";
 
 import { cos, exp, length, max, min, PI, sin, sqrt } from "./math.js";
-import { RobotMode } from "./robots.js";
+import { RobotMode, workRate } from "./robots.js";
 import { pushBearing } from "./helm.js";
 import type { World } from "./world.js";
-import { ROBOT_REPAIR_RATE } from "./modules.js";
 import * as shipRobots from "./shipRobots.js";
 import * as shipRebuild from "./shipRebuild.js";
 import * as shipSupply from "./shipSupply.js";
@@ -22,6 +21,7 @@ import * as shipFlight from "./shipFlight.js";
 import { CLAW_HEAT_RATE, CLAW_HEAT_ENERGY } from "./shipWeld.js";
 import { ROBOT_SPENT } from "./shipRobots.js";
 import { SHOCK_REACH } from "./shipBreakup.js";
+import { NONE } from "./none.js";
 
 /**
  * The most of its thrust towards its jaws a ship will spend being carried round
@@ -422,17 +422,33 @@ export function outOfRounds(ships: Ships, i: number, b: number, own: number, bel
     return held < round || held <= below * (held + ships.metal.pieceRoom(b, own));
 }
 
+/** How far armed enemy `e` of ship `i` is from body `tb`, if that is within its own reach of it; else -1. */
+function threatens(ships: Ships, bodies: Bodies, i: number, e: number, tb: number): number {
+    if (ships.alive[e] === 0 || ships.derelict[e] === 1 || !ships.hostile(i, e) || ships.isDisarmed(e)) return -1;
+    const eb = bodies.indexOf(ships.bodyIds[e]!);
+    if (eb < 0 || eb === tb) return -1;
+    const away = length(bodies.x[eb]! - bodies.x[tb]!, bodies.y[eb]! - bodies.y[tb]!);
+    return away <= ships.designs[e]!.reach + bodies.radius[tb]! ? away : -1;
+}
+
 /** How many armed enemies of ship `i` are within their own reach of body `tb`. */
 export function dangerNear(ships: Ships, bodies: Bodies, i: number, tb: number): number {
     let danger = 0;
-    for (let e = 0; e < ships.alive.length; e++) {
-        if (ships.alive[e] === 0 || ships.derelict[e] === 1 || !ships.hostile(i, e) || ships.isDisarmed(e)) continue;
-        const eb = bodies.indexOf(ships.bodyIds[e]!);
-        if (eb < 0 || eb === tb) continue;
-        const reach = ships.designs[e]!.reach + bodies.radius[tb]!;
-        if (length(bodies.x[eb]! - bodies.x[tb]!, bodies.y[eb]! - bodies.y[tb]!) <= reach) danger++;
-    }
+    for (let e = 0; e < ships.alive.length; e++) if (threatens(ships, bodies, i, e, tb) >= 0) danger++;
     return danger;
+}
+
+/** The body of the nearest armed enemy of ship `i` within its own reach of body `tb`, or -1. */
+export function nearestDanger(ships: Ships, bodies: Bodies, i: number, tb: number): number {
+    let near = -1;
+    let nearest = Infinity;
+    for (let e = 0; e < ships.alive.length; e++) {
+        const away = threatens(ships, bodies, i, e, tb);
+        if (away < 0 || away >= nearest) continue;
+        near = bodies.indexOf(ships.bodyIds[e]!);
+        nearest = away;
+    }
+    return near;
 }
 
 /** Whether so few of fighter `i`'s main guns work that its doctrine's `repairArmed` sends it to be mended. */
@@ -564,7 +580,7 @@ export function rebaseMoorings(ships: Ships, bodies: Bodies): void {
         if (fb < 0 || cb < 0) continue;
         poseMoored(ships, bodies, f, cb, fb, ships.rebasing[k + 1]!, ships.rebasing[k + 2]!);
         const held = heldRock(ships, bodies, f);
-        for (const robot of ships.robots.on(fb) ?? []) {
+        for (const robot of ships.robots.on(fb) ?? NONE) {
             if (robot.away < 0) continue;
             robot.away = ships.parkedOn[f]!;
             robot.awayDesign = ships.hullDesign[cb]!;
@@ -655,8 +671,9 @@ export function heldRock(ships: Ships, bodies: Bodies, f: number): number {
  * Work the rock moored ship `f` holds, and say whether it keeps hold: its
  * robots taking it apart while its holds have room, or its claw melting
  * the ice out. It lets go once neither can, or it is given an order, when
- * its robots are back; and at once if its claw can no longer grip, what it
- * held is gone, or an armed enemy is in reach, unless it is anchored to build.
+ * its robots are back; at once if its claw can no longer grip or what it
+ * held is gone; and, unless it is anchored to build, once an armed enemy is
+ * in reach, waiting only for its companion.
  */
 export function tendMoored(ships: Ships, world: World, f: number): boolean {
     const bodies = world.bodies;
@@ -669,7 +686,11 @@ export function tendMoored(ships: Ships, world: World, f: number): boolean {
     const held = heldRock(ships, bodies, f);
     if (held < 0) return false;
     if (ships.damage.isProtected(cb)) return true;
-    if (!ships.sentTo(f) && !shipBuild.wantsAnchor(ships, bodies, f) && shipSupply.threatened(ships, bodies, f, cb, false)) return false;
+    if (!ships.sentTo(f) && !shipBuild.wantsAnchor(ships, bodies, f) && shipSupply.threatened(ships, bodies, f, cb, false)) {
+        if (!shipRobots.companionOnRock(ships, fb, f)) return false;
+        shipRobots.callCompanion(ships, bodies, fb, ships.hullDesign[fb]!, f);
+        return true;
+    }
     // Given an order, it calls its robots in and goes as soon as they are back.
     const ordered = ships.sentAway(f);
     if (!ordered && shipRebuild.canStrip(ships, fb, f, claw, world.dt) && strippableAcross(ships, f, fb, claw, cb)) return true;
@@ -820,9 +841,9 @@ export function pickSource(
     const jaws = design.modules[claw]!.spec.angle ?? 0;
     // Towards its jaws, the way it is pulled to go round with a spinning source.
     const toward = layout.maxThrustAlong(cos(jaws), sin(jaws)) / mass;
-    let robots = 0;
-    if (metalRoom > 0) for (const robot of ships.robots.on(b) ?? []) if (ships.pilotAt(b, robot.bay) === i) robots++;
-    const stripRate = (robots * ROBOT_REPAIR_RATE) / DAMAGE_ENERGY_PER_KG;
+    let hands = 0;
+    if (metalRoom > 0) for (const robot of ships.robots.on(b) ?? NONE) if (ships.pilotAt(b, robot.bay) === i) hands += workRate(robot);
+    const stripRate = hands / DAMAGE_ENERGY_PER_KG;
     const lift = shipFlight.pushAbility(ships, bodies, i, b);
     const spacing = approach.claimSpacing;
     if (spacing > 0) claimsOf(ships, bodies, i, spacing);
@@ -860,7 +881,7 @@ export function pickSource(
         // What its robots would bring home of it, less what taking it apart wastes.
         const metal =
             held !== null
-                ? robots > 0
+                ? hands > 0
                     ? held.ore
                     : 0
                 : metalRoom > 0 && strippableWreck(ships, t)

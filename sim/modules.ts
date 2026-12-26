@@ -365,6 +365,19 @@ export function drainPriorityOf(spec: ModuleSpec): number {
     return spec.drainPriority ?? (spec.kind === "warhead" ? WARHEAD_DRAIN_PRIORITY : 0);
 }
 
+/** The most times as often a gun or core may be built to look for a target. */
+export const MAX_TARGET_RATE = 8;
+
+/** Whether `targetRate` means anything on this kind: what chooses targets, a weapon mount for itself and a core for its ship. */
+export function readsTargetRate(kind: ModuleKind): boolean {
+    return kind === "core" || isWeaponMount(kind);
+}
+
+/** How many times as often as usual this part looks for a target (`ModuleSpec.targetRate`); 1 for one that never does. */
+export function targetRateOf(spec: ModuleSpec): number {
+    return readsTargetRate(spec.kind) ? (spec.targetRate ?? 1) : 1;
+}
+
 /**
  * How soon a part of each kind is served from its ship's stores, and mended,
  * when it states no `priority`: engines, weapons and cores first, then robot
@@ -446,6 +459,16 @@ export function readsRobotsPerBerth(kind: ModuleKind): boolean {
 /** Whether `turning` means anything on this kind: a turret, whose ring and drive are its own. */
 export function readsTurning(kind: ModuleKind): boolean {
     return kind === "turret" || kind === "beamTurret";
+}
+
+/** Whether a module is the player's core in the campaign (`ModuleSpec.companion`). */
+export function isCompanionCore(spec: ModuleSpec): boolean {
+    return spec.kind === "core" && spec.companion === true;
+}
+
+/** Whether robots berth in a module: a robot bay, or the companion's core. */
+export function berthsRobots(spec: ModuleSpec): boolean {
+    return spec.kind === "robotBay" || isCompanionCore(spec);
 }
 
 /** Whether `computing` means anything on this kind. */
@@ -1346,6 +1369,18 @@ export const ROBOT_BERTH_PITCH = 2;
  */
 export const ROBOT_BERTH_VOLUME = 10;
 
+/** The companion's length and width against a repair robot's. */
+export const COMPANION_SCALE = 1.5;
+
+/** How much quicker than a repair robot the companion builds, mends and takes apart. */
+export const COMPANION_PACE = 5;
+
+/** What the companion weighs and carries, metal and charge, against a repair robot: its size, cubed. */
+export const COMPANION_BULK = COMPANION_SCALE * COMPANION_SCALE * COMPANION_SCALE;
+
+/** The square of its core's deck the companion's berth takes, metres a side. */
+export const COMPANION_BERTH = ROBOT_BERTH_PITCH * COMPANION_SCALE;
+
 /** What a robot weighs, kg, counted in its bay's fittings. */
 export const ROBOT_MASS = 300;
 
@@ -1411,8 +1446,19 @@ export function robotsKept(spec: ModuleSpec, stats: ModuleStats, moored: boolean
     return kept > stats.robots ? kept : stats.robots;
 }
 
-/** How many berths a robot bay has along its length and across its width. */
+/** What a robot berthed in a module weighs, kg. */
+export function robotMassIn(spec: ModuleSpec): number {
+    return isCompanionCore(spec) ? COMPANION_BULK * ROBOT_MASS : ROBOT_MASS;
+}
+
+/** The most charge a robot berthed in a module carries, J. */
+export function robotChargeIn(spec: ModuleSpec): number {
+    return isCompanionCore(spec) ? COMPANION_BULK * ROBOT_CHARGE : ROBOT_CHARGE;
+}
+
+/** How many berths a robot bay, or the companion's core, has along its length and across its width. */
 export function berthGrid(spec: ModuleSpec): { across: number; down: number } {
+    if (isCompanionCore(spec)) return { across: 1, down: 1 };
     return { across: roundDown(spec.length / ROBOT_BERTH_PITCH), down: roundDown(spec.width / ROBOT_BERTH_PITCH) };
 }
 
@@ -1421,7 +1467,7 @@ export function berthGrid(spec: ModuleSpec): { across: number; down: number } {
  * interior behind each berth over `ROBOT_BERTH_VOLUME`. Nought for no berths.
  */
 export function berthRate(stats: ModuleStats): number {
-    return stats.robots > 0 ? stats.interior / stats.robots / ROBOT_BERTH_VOLUME : 0;
+    return stats.robots > 0 ? stats.berths / stats.robots / ROBOT_BERTH_VOLUME : 0;
 }
 
 /**
@@ -1928,6 +1974,22 @@ export interface ModuleSpec {
     holdShare?: number;
     generatorShare?: number;
     batteryShare?: number;
+
+    /**
+     * What this part's usual interval between acquiring targets is divided by
+     * (`sim/rethink.ts`): a gun or beam's own, a core's its ship's. A whole
+     * number from 1, the default, to `MAX_TARGET_RATE`, each step past the
+     * first adding `TARGET_RATE_COMPLEXITY`.
+     */
+    targetRate?: number;
+    /**
+     * Whether this is the player's core in the campaign (campaign/campaign.allium):
+     * one of a kind, with the companion's berth in the middle of it, taking the
+     * room of `COMPANION_BERTH`. A ship has one at most, and a refit neither
+     * takes it down nor builds one. Not a knob of evolution's, since nothing
+     * else may be built with one (DECISIONS.md). A core only.
+     */
+    companion?: boolean;
     /**
      * How many robots a robot bay keeps for each of its berths while its ship
      * is moored to a rock, at least one, and one when absent (`robotsKept`).
@@ -2182,8 +2244,12 @@ export interface ModuleStats {
     chargeRate: number;
     /** What it makes, W. Zero unless it is a generator or a core. */
     generation: number;
-    /** Robots it berths. Zero unless it is a robot bay. */
+    /** Robots it berths. Zero unless it is a robot bay, or the companion's core. */
     robots: number;
+    /** What those robots weigh, kg. */
+    robotMass: number;
+    /** The room behind those berths, m³ (`berthRate`). */
+    berths: number;
     /** How intricate it is to make or mend (`complexityOf`), in units of `COMPLEXITY_WORK`. */
     complexity: number;
     /** How far a core controls modules from its centre, metres (`controlRadius`); zero for anything else. */
@@ -2215,6 +2281,9 @@ export function moduleProblem(spec: ModuleSpec): string | null {
     }
     if (spec.kind === "fighterBay" && !(min(spec.length, spec.width) > DECK_HEIGHT)) {
         return `hangar: must be more than a deck (${DECK_HEIGHT} m) across both ways, for fighters to fly into`;
+    }
+    if (isCompanionCore(spec) && !(min(spec.length, spec.width) >= COMPANION_BERTH + 2 * BASE_WALL_THICKNESS * (spec.reinforcement ?? 1))) {
+        return `core: too small for the companion's berth, which is ${COMPANION_BERTH} m across`;
     }
     if (spec.vertices !== undefined) {
         // Not dormant the way a bell is: a shape nothing reads is a module drawn
@@ -2328,6 +2397,12 @@ export function moduleProblem(spec: ModuleSpec): string | null {
     }
     if (spec.drainPriority !== undefined && !Number.isInteger(spec.drainPriority)) {
         return `${spec.kind}: drain priority must be a whole number, got ${spec.drainPriority}`;
+    }
+    if (
+        spec.targetRate !== undefined &&
+        !(Number.isInteger(spec.targetRate) && spec.targetRate >= 1 && spec.targetRate <= MAX_TARGET_RATE)
+    ) {
+        return `${spec.kind}: target rate must be a whole number from 1 to ${MAX_TARGET_RATE}, got ${spec.targetRate}`;
     }
     if (spec.spread !== undefined && !(spec.spread >= 0 && spec.spread <= TAU)) {
         return `${spec.kind}: spread must be from 0 to a full turn, got ${spec.spread}`;
@@ -2604,15 +2679,17 @@ export function moduleOutline(spec: ModuleSpec, out: number[]): number {
     const angle = boxAngle(spec);
     const c = cos(angle);
     const s = sin(angle);
-    const mid = moduleCentre(spec);
+    // Its body's middle, as `moduleCentre` gives it, read here without making a point of it.
+    const midX = spec.x;
+    const midY = spec.y;
     const triangle = shapeOf(spec);
 
     if (triangle !== null) {
         for (let i = 0; i < triangle.length; i += 2) {
             const x = triangle[i]!;
             const y = triangle[i + 1]!;
-            out[i] = mid.x + x * c - y * s;
-            out[i + 1] = mid.y + x * s + y * c;
+            out[i] = midX + x * c - y * s;
+            out[i + 1] = midY + x * s + y * c;
         }
         out.length = triangle.length;
         return triangle.length / 2;
@@ -2627,8 +2704,8 @@ export function moduleOutline(spec: ModuleSpec, out: number[]): number {
     for (let i = 0; i < MAX_CORNERS; i++) {
         const dl = i < 2 ? hl : -hl;
         const dw = i === 0 || i === 3 ? -hw : hw;
-        out[i * 2] = mid.x + dl * c - dw * s;
-        out[i * 2 + 1] = mid.y + dl * s + dw * c;
+        out[i * 2] = midX + dl * c - dw * s;
+        out[i * 2 + 1] = midY + dl * s + dw * c;
     }
     out.length = MAX_CORNERS * 2;
     return MAX_CORNERS;
@@ -4226,11 +4303,15 @@ const LINING_COMPLEXITY = 2;
 /** What each nozzle or barrel past the first adds. */
 const OUTLET_COMPLEXITY = 1;
 
+/** What each step of a gun's or core's `targetRate` past the first adds. */
+export const TARGET_RATE_COMPLEXITY = 1;
+
 /**
  * How intricate a module is to make or mend, in units of `COMPLEXITY_WORK`:
  * its kind's, a pressure-fed engine's, or a core's by the stores it holds
  * (`layout`, all of them if not given) less its landing gear if it has none,
- * plus a self-sealing lining and every outlet past the first.
+ * plus a self-sealing lining, every outlet past the first and every step of
+ * its `targetRate` past the first.
  */
 export function complexityOf(spec: ModuleSpec, layout?: CoreLayout): number {
     let units = spec.kind === "engine" && isPressureFed(engineGeometry(spec)) ? PRESSURE_FED_COMPLEXITY : KIND_COMPLEXITY[spec.kind];
@@ -4238,10 +4319,12 @@ export function complexityOf(spec: ModuleSpec, layout?: CoreLayout): number {
         const held = [layout.fuel, layout.hold, layout.generator, layout.battery];
         units = CORE_COMPUTING_COMPLEXITY;
         for (let k = 0; k < 4; k++) if (held[k]! > 0) units += CORE_PART_COMPLEXITY[k]!;
+        if (isCompanionCore(spec)) units += KIND_COMPLEXITY.robotBay;
     }
     if (spec.kind === "core" && spec.landingGear === false) units -= LANDING_GEAR_COMPLEXITY;
     if (liningOf(spec) > 0) units += LINING_COMPLEXITY;
     if (countsOutlets(spec.kind)) units += ((spec.barrels ?? 1) - 1) * OUTLET_COMPLEXITY;
+    units += (targetRateOf(spec) - 1) * TARGET_RATE_COMPLEXITY;
     return units;
 }
 
@@ -4317,6 +4400,7 @@ export function moduleStats(spec: ModuleSpec, touching = 0, bay?: BayVolumes): M
     let chargeRate = 0;
     let generation = 0;
     let robots = 0;
+    let berths = 0;
     let computing = 0;
     let coreHeld: CoreLayout | undefined;
     let gun: GunStats | null = null;
@@ -4341,7 +4425,12 @@ export function moduleStats(spec: ModuleSpec, touching = 0, bay?: BayVolumes): M
         // and the fragility of a small one are the whole of what stops a ship
         // carrying five of them.
         fittingMass = max(CORE_MINIMUM_FITTING_MASS, CORE_MASS_PER_AREA * capacity) + liningMass;
-        const layout = coreLayout(spec, interior);
+        if (isCompanionCore(spec)) {
+            robots = 1;
+            berths = min(interior, COMPANION_BERTH * COMPANION_BERTH * (inner / capacity));
+            fittingMass += berths * ROBOT_BAY_MASS_PER_VOLUME + COMPANION_BULK * ROBOT_MASS;
+        }
+        const layout = coreLayout(spec, interior - berths);
         coreHeld = layout;
         computing = layout.computing;
         fuel = layout.fuel * FUEL_DENSITY;
@@ -4385,6 +4474,7 @@ export function moduleStats(spec: ModuleSpec, touching = 0, bay?: BayVolumes): M
     } else if (spec.kind === "robotBay") {
         const grid = berthGrid(spec);
         robots = grid.across * grid.down;
+        berths = interior;
         fittingMass = interior * ROBOT_BAY_MASS_PER_VOLUME + robots * ROBOT_MASS;
     } else if (engine !== null) {
         // Thrust comes out of the nozzle, so it scales with the exit area: each
@@ -4631,6 +4721,8 @@ export function moduleStats(spec: ModuleSpec, touching = 0, bay?: BayVolumes): M
         chargeRate,
         generation,
         robots,
+        robotMass: robots * robotMassIn(spec),
+        berths,
         complexity: complexityOf(spec, coreHeld),
         controlRadius: controlRadius(computing),
     };

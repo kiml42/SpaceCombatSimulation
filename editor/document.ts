@@ -18,7 +18,7 @@ import {
     type Placement,
     type ShipDesign,
 } from "../sim/index.js";
-import { cloneBlueprint, instanceChain } from "./edit.js";
+import { cloneBlueprint, instanceChain, keepsCompanionCore, moduleAt } from "./edit.js";
 import { History } from "./history.js";
 import { isMirrorGroupInstance } from "./mirrorMode.js";
 
@@ -146,6 +146,9 @@ function derive(blueprint: Blueprint): Derived {
     }
 }
 
+/** Why the player's core can't be edited. */
+export const COMPANION_CORE_KEPT = "Your own core is one of a kind: it can't be changed, moved, copied or deleted";
+
 export class EditorDocument {
     private readonly history: History<Blueprint>;
     private derived: Derived;
@@ -175,6 +178,8 @@ export class EditorDocument {
      */
     private grabbed = 0;
 
+    private refused: string | null = null;
+
     /** Whether a module added goes into the mirror group (`addMirrored`), unless an assembly is selected. */
     private mirroring = false;
 
@@ -185,16 +190,39 @@ export class EditorDocument {
     // saved can be matched module by module to what it was edited from.
     /**
      * The design as it was opened: what a ship already built to it would be
-     * refitted from (`refitPlan`), if the design were saved as it now stands.
+     * refitted from (`refitPlan`), if the design were saved as it now stands,
+     * and what an earlier refit has left on it.
      */
     private refitFrom: Blueprint;
+    /** The keys (`moduleKeys`) of the parts it was opened with left on, in that order. */
+    readonly leftOnKeys: readonly string[];
     private refitFor: Blueprint | null = null;
     private refitShown: RefitPlan | null = null;
 
-    constructor(blueprint: Blueprint) {
+    /** `leftOn` is what a ship part way through a refit to `blueprint` has yet to take down. */
+    constructor(blueprint: Blueprint, leftOn: readonly ModuleSpec[] = []) {
         this.history = new History(settleIds(cloneBlueprint(blueprint)));
         this.derived = derive(this.history.current);
-        this.refitFrom = this.history.current;
+        const opened = this.history.current;
+        this.refitFrom = settleIds({ ...opened, modules: [...opened.modules, ...leftOn] }, topId(opened));
+        this.leftOnKeys = this.refitFrom.modules.slice(opened.modules.length).map((part) => String(part.id));
+    }
+
+    /** The part a refit would take down at a point, as an index into `refit.takenDown`; -1 for none. */
+    takenDownAt(x: number, y: number): number {
+        return moduleAt(this.refit?.takenDown ?? [], x, y);
+    }
+
+    /** Keep a part a refit would take down after all, and select it. */
+    keep(index: number): void {
+        const m = this.refit?.takenDownFrom[index];
+        if (m === undefined) return;
+        const { modules, origins } = expandWithOrigins(this.refitFrom);
+        const [step, ...inside] = origins[m]!.path;
+        // One written in the layout itself goes back as written, under the id it had; one out of an assembly on its own.
+        const part = inside.length === 0 ? this.refitFrom.modules[step!.index]! : modules[m]!;
+        this.apply({ ...this.current, modules: [...this.current.modules, part] });
+        this.select([{ index: this.current.modules.length - 1, copy: 0 }]);
     }
 
     /**
@@ -232,9 +260,21 @@ export class EditorDocument {
         return this.history.canRedo;
     }
 
+    /** Why the last edit was not made, or null when it was. */
+    get refusal(): string | null {
+        return this.refused;
+    }
+
+    private refuses(edited: Blueprint): boolean {
+        if (keepsCompanionCore(this.current, edited)) return false;
+        this.refused = COMPANION_CORE_KEPT;
+        return true;
+    }
+
     /** Make a change, keeping the layout as it was on the undo stack. */
     apply(edited: Blueprint): void {
-        const next = settleIds(edited, topId(this.current));
+        if (this.refuses(edited)) return;
+        const next = settleIds(edited, Math.max(topId(this.current), topId(this.refitFrom)));
         this.history.apply(next);
         this.set(next);
     }
@@ -247,7 +287,8 @@ export class EditorDocument {
      * at a time — technically a faithful history, and useless.
      */
     amend(edited: Blueprint): void {
-        const next = settleIds(edited, topId(this.current));
+        if (this.refuses(edited)) return;
+        const next = settleIds(edited, Math.max(topId(this.current), topId(this.refitFrom)));
         this.history.amend(next);
         this.set(next);
     }
@@ -655,6 +696,7 @@ export class EditorDocument {
     }
 
     private set(blueprint: Blueprint): void {
+        this.refused = null;
         this.derived = derive(blueprint);
         // A selection that no longer draws anything is gone, not merely stale.
         // Keeping it would leave the properties panel editing a placement the

@@ -18,10 +18,21 @@ import {
 import { HULL_SNAP_PIXELS, hullSpot, movedTo, snapsToHull } from "./hullSnap.js";
 import { sortSelection } from "./mirrorMode.js";
 import { ARCS_KEY, draw, nextArcs, type Arcs } from "../render/canvas2d.js";
+import { fromFrame } from "../render/frame.js";
+import type { Seat } from "../render/swing.js";
 import { sidesOf, withSides } from "../render/teams.js";
 import { BUILDER_LIGHT } from "../render/light.js";
 import { fromMiddle, layerUnder, panBetween, worldAt as worldUnder } from "../render/layerView.js";
-import { easeScale, EDITOR_FIT_MARGIN, fitScale, frame, snapStep, type Camera } from "../render/camera.js";
+import {
+    easeScale,
+    EDITOR_COVER_GAP,
+    EDITOR_FIT_MARGIN,
+    editorOpenWidth,
+    fitEditor,
+    fitScale,
+    snapStep,
+    type Camera,
+} from "../render/camera.js";
 import type { EditorDocument } from "./document.js";
 import {
     instanceHandle,
@@ -83,6 +94,7 @@ import {
     type SnapField,
 } from "./snapping.js";
 import { attackRosette as measureAttack, gunsBearing, landOnSelf, lightSelfBurning, previewSnapshot } from "./preview.js";
+import { amidBattle, wear, type HeldBattle } from "./battleShip.js";
 import type { Aim } from "./demonstrate.js";
 import { burnFigures, burnThrottles, burnTurn, envelopes, pointedThrust, type Envelopes } from "./stats.js";
 
@@ -98,7 +110,7 @@ const { max } = math;
 /** How far a press on a module moves, pixels, before it is a drag onto the hull rather than a click. */
 const CLICK_SLOP_PX = 4;
 /** Kept between a selection panned clear and what covers the view, CSS pixels. */
-const REVEAL_MARGIN_PX = 16;
+const REVEAL_MARGIN_PX = EDITOR_COVER_GAP;
 /** The share of the way to a selection shown that each frame pans. */
 const PAN_EASE = 0.3;
 
@@ -138,7 +150,7 @@ export interface ShipCanvas {
     setCovered(box: DiagramBox | null): void;
     /** The firing arcs drawn. The editor is where a mount's arcs are decided, so it starts showing them all. */
     readonly arcs: Arcs;
-    /** Whether a refit's built and taken-down modules are marked. Off until toggled. */
+    /** Whether a refit's built and taken-down modules are marked: off until toggled, but for a ship in a battle. */
     readonly showRefit: boolean;
     /**
      * The grid an edit snaps to, metres: a tenth of the grid on screen, so it
@@ -166,7 +178,19 @@ export interface ShipCanvas {
     setBottomInset(px: number): void;
     /** How far down the canvas the rosettes' tops are, CSS pixels, as it is laid out now: what lies above them is clear of them. */
     rosettesTop(): number;
+    /** Once it has first been drawn, or cannot be. */
+    readonly drawn: Promise<unknown>;
+    /** How it shows the battle its ship is in, for the battle's own view to be swung to match; null with no battle. */
+    seat(): Seat | null;
     dispose(): void;
+}
+
+/** A ship in a battle, whose refit is being drawn. */
+export interface Refitting {
+    /** How much is left of each part it is built to, by key (`shipIntegrity`), drawn as the battle has it. */
+    readonly integrity: ReadonlyMap<string, number>;
+    /** The battle it is in, held, drawn round it; on its own without. */
+    readonly battle?: HeldBattle | undefined;
 }
 
 export interface ShipCanvasHooks {
@@ -214,6 +238,8 @@ type Drag =
           y: number;
           /** Whether releasing without having panned clears the selection. */
           deselect: boolean;
+          /** The part a refit would take down that was pressed, for a click to keep; -1 for none. */
+          keep: number;
       }
     | {
           kind: "module";
@@ -292,7 +318,7 @@ type Drag =
           moved: boolean;
       };
 
-export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks: ShipCanvasHooks): ShipCanvas {
+export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks: ShipCanvasHooks, refitting?: Refitting): ShipCanvas {
     const ctx = canvas.getContext("2d");
     if (ctx === null) throw new Error("no 2d context");
     // Drawn with Pixi underneath, as the battle is.
@@ -328,6 +354,8 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     let guides: readonly number[] = [];
     /** The angles the rest of the design is drawn at, which a facing may land on. */
     const anglesNow = (): number[] => drawnAngles(doc.view.modules, (i) => doc.covers(i));
+    const held = refitting?.battle;
+    if (held !== undefined) Object.assign(camera, { frame: held.frame, vx: held.moving.x, vy: held.moving.y });
     const snapshot = new Snapshot();
     const demonstration = new Demonstration();
     // The selected engine or gun heard as a battle's picked ship would hear it, on the same setting (`M`).
@@ -336,8 +364,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     let soundDesign: ShipDesign | null = null;
     let fitPending = true;
     let arcs: Arcs = "trigger";
-    // Off until asked for: nothing opens the editor to refit a ship yet.
-    let showRefit = false;
+    let showRefit = refitting !== undefined;
     let easeFit = false;
     /** What is laid over the view, CSS pixels from its top left, which a new selection is panned out from under. */
     let covered: DiagramBox | null = null;
@@ -532,7 +559,8 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     const render = (): void => {
         turning = false;
         const livery = doc.blueprint.livery;
-        withSides(sidesOf([livery]), () => paint(livery !== undefined));
+        // In a battle, in its side's colours, as it is there.
+        withSides(held?.sides ?? sidesOf([livery]), () => paint(livery !== undefined));
         placeDiagram();
         const grown = thrustExpanded || attackExpanded;
         if (grown !== grownShown) {
@@ -548,13 +576,17 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         const scale = camera.scale;
         if (view.design !== null) {
             previewSnapshot(view.design, snapshot, true);
+            if (refitting !== undefined) wear(snapshot.ships[0]!, refitting.integrity, doc.refit?.built ?? []);
             // Its fighters on their pads too, which wear its livery.
             if (dressed) for (let i = 0; i < snapshot.shipCount; i++) snapshot.ships[i]!.team = 0;
             if (fitPending) {
                 // Measured now, as the page round it may have changed its size since.
                 resize();
-                // Snap rather than ease: a layout being fitted has no motion to follow.
-                frame(camera, snapshot, canvas.width, canvas.height, 1, EDITOR_FIT_MARGIN);
+                // Snap rather than ease: a layout being fitted has no motion to follow. Into what a panel
+                // laid over the view leaves of it, so nothing fitted is under the panel.
+                const ratio = pixelRatio();
+                const open = editorOpenWidth(canvas.width, covered === null ? null : covered.left * ratio, EDITOR_COVER_GAP * ratio);
+                fitEditor(camera, snapshot, canvas.width, canvas.height, open);
                 fitPending = false;
                 easeFit = false;
             } else if (easeFit) {
@@ -615,25 +647,18 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         // Nothing until Pixi has started, which draws it then.
-        const pixi = stacked.view.ready ? stacked.view.begin(snapshot, camera, canvas.width, canvas.height, BUILDER_LIGHT) : null;
+        const light = held?.light ?? BUILDER_LIGHT;
+        const scene = held === undefined ? snapshot : amidBattle(snapshot, held);
+        let flashes = demonstration.flashes;
+        if (held !== undefined) {
+            flashes = held.flashes.copy();
+            flashes.append(demonstration.flashes);
+        }
+        const pixi = stacked.view.ready ? stacked.view.begin(scene, camera, canvas.width, canvas.height, light) : null;
         if (pixi !== null) {
             // Pixi's context draws as a canvas does (render/pixiCanvas.ts).
             const into = pixi as unknown as CanvasRenderingContext2D;
-            draw(
-                into,
-                snapshot,
-                camera,
-                canvas.width,
-                canvas.height,
-                demonstration.flashes,
-                arcs,
-                false,
-                -1,
-                [],
-                null,
-                true,
-                BUILDER_LIGHT,
-            );
+            draw(into, scene, camera, canvas.width, canvas.height, flashes, arcs, false, -1, [], null, true, light);
             drawOverlay(
                 into,
                 {
@@ -1031,7 +1056,9 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         // Panning leaves the selection alone; only a plain click on empty space
         // clears it, and that is decided on release.
         if (hit < 0 || event.button === 1 || event.shiftKey) {
-            drag = { kind: "pan", x: event.clientX, y: event.clientY, deselect: hit < 0 && event.button === 0 && !event.shiftKey };
+            const deselect = hit < 0 && event.button === 0 && !event.shiftKey;
+            const keep = deselect && refitting !== undefined && showRefit ? doc.takenDownAt(world.x, world.y) : -1;
+            drag = { kind: "pan", x: event.clientX, y: event.clientY, deselect, keep };
             return;
         }
         // Pressing on something the selection already covers leaves the selection
@@ -1184,7 +1211,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             const from = fromMiddle(canvas, drag.x, drag.y);
             const to = fromMiddle(canvas, event.clientX, event.clientY);
             panBetween(canvas, camera, from.px, from.py, to.px, to.py);
-            drag = { kind: "pan", x: event.clientX, y: event.clientY, deselect: false };
+            drag = { kind: "pan", x: event.clientX, y: event.clientY, deselect: false, keep: -1 };
             easeFit = false;
             panTo = null;
             render();
@@ -1252,7 +1279,8 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             changed();
         }
         if (drag !== null && drag.kind === "pan" && drag.deselect) {
-            doc.select(null);
+            if (drag.keep >= 0) doc.keep(drag.keep);
+            else doc.select(null);
             changed();
         }
         // Dropped on the other side of the centreline, or onto it or off it in mirror mode.
@@ -1349,7 +1377,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     });
     resized.observe(canvas);
     // Drawn once Pixi has started.
-    void stacked.view.started.then((started) => started && render());
+    const drawn = stacked.view.started.then((started) => started && render());
     stacked.onChange(render);
 
     return {
@@ -1399,6 +1427,13 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         rosettesTop: () => {
             const rect = canvas.getBoundingClientRect();
             return envelopeBox(rect.width, max(1, rect.height - bottomInsetCss), false).top;
+        },
+        drawn,
+        seat: () => {
+            if (held === undefined) return null;
+            const rect = canvas.getBoundingClientRect();
+            const middle = { left: rect.left + rect.width / 2, top: rect.top + rect.height / 2 };
+            return { ...fromFrame(held.frame, camera.x, camera.y), angle: held.frame.angle, scale: camera.scale / pixelRatio(), ...middle };
         },
         dispose: () => {
             disposed = true;

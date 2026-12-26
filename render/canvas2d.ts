@@ -55,6 +55,10 @@ import {
     METAL_DENSITY,
     type ModuleStats,
     berthGrid,
+    berthsRobots,
+    COMPANION_BERTH,
+    COMPANION_SCALE,
+    isCompanionCore,
     edgeFade,
     DUD_INTEGRITY,
 } from "../sim/index.js";
@@ -119,8 +123,20 @@ import {
 } from "./fleetStrip.js";
 import { fighterColours, markerOf, NEUTRAL, shipColours, teamLivery, teamName } from "./teams.js";
 import { RESOURCE_COLOURS } from "./resources.js";
-import { patternColour, patternTile, patternTransform, tileKey } from "./livery.js";
-import { SOOT, SOOT_ALPHA, turretWearLie, turretWearTransform, wearLevel, wearSeed, wearShows, wearTile, wearTransform } from "./wear.js";
+import { tilePattern } from "./tilePattern.js";
+import { forgetPatternTile, patternColour, patternTile, patternTransform, tileKey } from "./livery.js";
+import {
+    forgetWearTile,
+    SOOT,
+    SOOT_ALPHA,
+    turretWearLie,
+    turretWearTransform,
+    wearLevel,
+    wearSeed,
+    wearShows,
+    wearTile,
+    wearTransform,
+} from "./wear.js";
 
 export { teamColour } from "./teams.js";
 import { beamAlpha, BEAM_GLOW_ALPHA, flooredFade, legibleWidth, plumeAlpha, tracerAlpha } from "./strokes.js";
@@ -150,6 +166,7 @@ import {
     LONG_ICON_OUTLINE,
     LONG_ICON_SCALE,
     SQUARE_ICON_HALF,
+    tooSmall,
 } from "./icons.js";
 
 const { cos, floor, sin, length, max, min, PI, sqrt, TAU } = math;
@@ -376,6 +393,9 @@ const GENERATOR_DISC = 0.55;
 /** How much of a berth's square its round pad fills across, as a radius. */
 const ROBOT_PAD = 0.38;
 
+/** The same of the companion's, which leaves room for its core's gauges round it. */
+const COMPANION_PAD = 0.32;
+
 /** How many numbers a snapshot gives each robot home: its bay, its charge and metal shares, and its berth. */
 const ROBOT_DOCK_STRIDE = 4;
 /** Fuller than this a robot home is drawn as a filled pad rather than as itself. */
@@ -387,6 +407,8 @@ const ROBOT_LENGTH = 1.2;
 const ROBOT_WING_GAP = 0.22;
 /** Pixels long a robot is on screen before it is drawn in detail rather than as a dot. */
 const ROBOT_DETAIL_PX = 4;
+/** Pixels long on screen below which a robot is not drawn: a dot any smaller is only a smear of its colour. */
+const MIN_ROBOT_PX = 0.5;
 /** How round a tank's gauge is drawn at its ends, as a share of the tank's smaller side: enough to read as a tank. */
 const TANK_ROUNDING = 0.35;
 
@@ -689,6 +711,84 @@ function drawRobot(
     };
     wing(-1, charge, CHARGE);
     wing(1, metal, METAL);
+    ctx.restore();
+}
+
+/** How far the companion goes for each swing of its legs, m. */
+const COMPANION_STEP = 0.5;
+
+/**
+ * The companion as a spider `size` long, facing `heading`: eight legs that
+ * step as it goes, a round body behind carrying its charge and metal as a
+ * robot's wing cases do, and a small one ahead with a pair of eyes.
+ */
+function drawCompanion(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    heading: number,
+    charge: number,
+    metal: number,
+    size: number,
+    shell: string,
+    head: string,
+): void {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(heading);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    // The legs, four a side, alternate ones swinging forward as it covers ground.
+    const front = size * 0.12;
+    const swing = Math.sin(((x + y) / COMPANION_STEP) * PI) * size * 0.05;
+    ctx.strokeStyle = shell;
+    ctx.lineWidth = size * 0.05;
+    ctx.beginPath();
+    for (let k = 0; k < 8; k++) {
+        const side = k < 4 ? -1 : 1;
+        const n = k % 4;
+        const along = (1.5 - n) * size * 0.07;
+        const foot = (1.5 - n) * size * 0.27 + ((n + (side > 0 ? 1 : 0)) % 2 === 0 ? swing : -swing);
+        ctx.moveTo(front + along, 0);
+        ctx.lineTo(front + along + (foot - along) * 0.45, side * size * 0.3);
+        ctx.lineTo(front + foot, side * size * 0.46);
+    }
+    ctx.stroke();
+    // The body behind and the one ahead.
+    const back = -size * 0.2;
+    const round = size * 0.24;
+    ctx.fillStyle = shell;
+    ctx.beginPath();
+    ctx.ellipse(back, 0, round * 1.15, round, 0, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(front, 0, size * 0.15, size * 0.13, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = head;
+    for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(front + size * 0.09, side * size * 0.055, size * 0.035, 0, TAU);
+        ctx.fill();
+    }
+    // What it has left, round each side of the body behind, filled from the waist.
+    ctx.lineWidth = size * 0.08;
+    for (const [side, share, fill] of [
+        [-1, charge, CHARGE],
+        [1, metal, METAL],
+    ] as const) {
+        const from = side * 0.35;
+        const to = side * (PI - ROBOT_WING_GAP);
+        const left = max(0, min(1, share));
+        ctx.strokeStyle = FUEL_TRACK;
+        ctx.beginPath();
+        ctx.arc(back, 0, round * 0.68, from, to, side < 0);
+        ctx.stroke();
+        if (!(left > 0)) continue;
+        ctx.strokeStyle = fill;
+        ctx.beginPath();
+        ctx.arc(back, 0, round * 0.68, from, from + (to - from) * left, side < 0);
+        ctx.stroke();
+    }
     ctx.restore();
 }
 
@@ -1331,7 +1431,7 @@ function drawHull(
             }
             // A solid model has them as rods of its own.
             if (spec.kind === "warhead" && !solid) drawWarheadLines(ctx, spec, ship.angle + m.angle, light, fighters);
-            if (spec.kind === "robotBay") {
+            if (berthsRobots(spec)) {
                 // A round pad for each berth, all one size, spread evenly over the
                 // bay in the grid its berths make (`berthGrid`), dark once it can no
                 // longer tend its robots; a robot home sits on its pad.
@@ -1339,7 +1439,12 @@ function drawHull(
                 const { across, down } = berthGrid(spec);
                 const cellLength = spec.length / max(1, across);
                 const cellWidth = spec.width / max(1, down);
-                const pad = ROBOT_BERTH_PITCH * ROBOT_PAD;
+                const companions = isCompanionCore(spec);
+                const pad = companions ? COMPANION_BERTH * COMPANION_PAD : ROBOT_BERTH_PITCH * ROBOT_PAD;
+                if (companions)
+                    keep(ctx, `web ${idOf(spec)} ${idOf(colours)} ${working}`, () =>
+                        drawWeb(ctx, spec, pad, working ? colours.trim : FUEL_TRACK),
+                    );
                 // The robots home here, each on its own berth.
                 const docked = ship.docked ?? [];
                 const here: number[] = [];
@@ -1401,7 +1506,10 @@ function drawHull(
                         ctx.beginPath();
                         ctx.arc(x, y, pad, 0, TAU);
                         ctx.stroke();
-                        if (state === BERTH_FILLING) {
+                        if (companions) {
+                            if (state !== BERTH_EMPTY)
+                                drawCompanion(ctx, x, y, 0, charge, metal, ROBOT_LENGTH * COMPANION_SCALE, colours.trim, colours.pivot);
+                        } else if (state === BERTH_FILLING) {
                             // Being filled: the robot itself, so its bars are seen filling.
                             drawRobot(ctx, x, y, 0, charge, metal, min(ROBOT_LENGTH, pad * 2.2), colours.trim, colours.pivot);
                         } else if (state === BERTH_HOME) {
@@ -1546,7 +1654,9 @@ function drawRobots(ctx: CanvasRenderingContext2D, ship: ShipView): void {
     if (robots.length === 0) return;
     const colours = shipColours(ship.team);
     const m = ctx.getTransform();
-    if (ROBOT_LENGTH * Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) < ROBOT_DETAIL_PX) {
+    const across = ROBOT_LENGTH * Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
+    if (across < MIN_ROBOT_PX) return;
+    if (across < ROBOT_DETAIL_PX) {
         // Too small for its wing cases to be told apart: a dot of its shell's colour.
         ctx.save();
         ctx.translate(ship.x, ship.y);
@@ -1554,8 +1664,8 @@ function drawRobots(ctx: CanvasRenderingContext2D, ship: ShipView): void {
         ctx.fillStyle = colours.trim;
         ctx.beginPath();
         for (let r = 0; r + ROBOT_VIEW_STRIDE <= robots.length; r += ROBOT_VIEW_STRIDE) {
-            const half = ROBOT_LENGTH / 2;
-            ctx.rect(robots[r]! - half, robots[r + 1]! - half * 0.6, ROBOT_LENGTH, half * 1.2);
+            const half = (ROBOT_LENGTH / 2) * (robots[r + 5]! > 0 ? COMPANION_SCALE : 1);
+            ctx.rect(robots[r]! - half, robots[r + 1]! - half * 0.6, 2 * half, half * 1.2);
         }
         ctx.fill();
         ctx.restore();
@@ -1565,14 +1675,15 @@ function drawRobots(ctx: CanvasRenderingContext2D, ship: ShipView): void {
     ctx.translate(ship.x, ship.y);
     ctx.rotate(ship.angle);
     for (let r = 0; r + ROBOT_VIEW_STRIDE <= robots.length; r += ROBOT_VIEW_STRIDE) {
-        drawRobot(
+        const companion = robots[r + 5]! > 0;
+        (companion ? drawCompanion : drawRobot)(
             ctx,
             robots[r]!,
             robots[r + 1]!,
             robots[r + 2]!,
             robots[r + 3]!,
             robots[r + 4]!,
-            ROBOT_LENGTH,
+            companion ? ROBOT_LENGTH * COMPANION_SCALE : ROBOT_LENGTH,
             colours.trim,
             colours.pivot,
         );
@@ -2263,8 +2374,11 @@ function patternOf(
     if (livery === undefined || livery.pattern === "none") return null;
     const t = patternTransform(livery, design, i);
     return (colour) => {
-        const tile = patternTile(livery, colour);
-        const pattern = tile === null ? null : ctx.createPattern(tile as HTMLCanvasElement, "repeat");
+        const pattern = tilePattern(
+            ctx,
+            () => patternTile(livery, colour),
+            () => forgetPatternTile(livery, colour),
+        );
         pattern?.setTransform({ a: t.a, b: t.b, c: t.c, d: t.d, e: t.e, f: t.f });
         return pattern ?? null;
     };
@@ -2366,8 +2480,7 @@ function wearDome(ctx: CanvasRenderingContext2D, ship: ShipView, module: number,
     const integrity = ship.integrity?.[module] ?? 1;
     const level = wearLevel(integrity);
     if (level === 0) return;
-    const tile = wearTile(level);
-    if (tile === null) return;
+    if (wearTile(level) === null) return;
     const burnt = integrity <= 0;
     const built = originOf(design, module).design.radius;
     const lie = turretWearLie(design, module, wearSeed(ship));
@@ -2379,7 +2492,7 @@ function wearDome(ctx: CanvasRenderingContext2D, ship: ShipView, module: number,
             ctx.fillStyle = SOOT_FILL;
             ctx.fill();
         }
-        const pattern = ctx.createPattern(tile as HTMLCanvasElement, "repeat");
+        const pattern = wearFill(ctx, level);
         if (pattern === null) return;
         pattern.setTransform(turretWearTransform(built, lie));
         ctx.fillStyle = pattern;
@@ -2387,10 +2500,18 @@ function wearDome(ctx: CanvasRenderingContext2D, ship: ShipView, module: number,
     });
 }
 
+/** Wear `level`'s tile repeated, in its own pixels, or null with nothing to draw one on. */
+function wearFill(ctx: CanvasRenderingContext2D, level: number): CanvasPattern | null {
+    return tilePattern(
+        ctx,
+        () => wearTile(level),
+        () => forgetWearTile(level),
+    );
+}
+
 /** Wear `level` laid on module `i` (`render/wear.ts`), or null for none. */
 function wearPattern(ctx: CanvasRenderingContext2D, design: ShipDesign, i: number, level: number, seed: number): CanvasPattern | null {
-    const tile = level > 0 ? wearTile(level) : null;
-    const pattern = tile === null ? null : ctx.createPattern(tile as HTMLCanvasElement, "repeat");
+    const pattern = level > 0 ? wearFill(ctx, level) : null;
     if (pattern === null) return null;
     const t = wearTransform(design, i, seed);
     pattern.setTransform({ a: t.a, b: t.b, c: t.c, d: t.d, e: t.e, f: t.f });
@@ -2647,8 +2768,9 @@ function layerAlpha(alpha: number, split: number): number {
  * Lights, so drawn with the scene's glows, over every hull and lighting it
  * rather than covering it.
  */
-function drawBurns(ctx: CanvasRenderingContext2D, snapshot: Snapshot): void {
+function drawBurns(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Camera): void {
     for (let i = 0; i < snapshot.shipCount; i++) {
+        if (tooSmall(plumeReach(snapshot.ships[i]!) / 2, camera.scale)) continue;
         eachNozzle(ctx, snapshot.ships[i]!, (engine, force, reach, across, landed, split) => {
             // What of this nozzle's power is landing, and roughly where: the core's
             // landing if it has one, otherwise wherever its edges met something.
@@ -2847,6 +2969,44 @@ function drawCoreLight(ctx: CanvasRenderingContext2D, design: ShipDesign, i: num
     ctx.beginPath();
     ctx.arc(-along / 2 + inset + (disc > 0 ? disc + inset : 0) + r, middle, r, 0, TAU);
     ctx.fill();
+    ctx.restore();
+}
+
+/** How strongly the web is drawn, faint enough for the companion to stand out on it. */
+const WEB_ALPHA = 0.35;
+
+/**
+ * The web that marks the player's core out from every other: a spoke from
+ * its berth to each corner and the middle of each side, and two threads round them.
+ */
+function drawWeb(ctx: CanvasRenderingContext2D, spec: ModuleSpec, pad: number, colour: string): void {
+    const l = spec.length / 2;
+    const w = spec.width / 2;
+    const small = min(l, w);
+    ctx.save();
+    ctx.globalAlpha = WEB_ALPHA;
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = small * 0.035;
+    ctx.beginPath();
+    const spokes = [l, w, 0, w, -l, w, -l, 0, -l, -w, 0, -w, l, -w, l, 0];
+    for (let k = 0; k < spokes.length; k += 2) {
+        const x = spokes[k]!;
+        const y = spokes[k + 1]!;
+        const from = pad / sqrt(x * x + y * y);
+        ctx.moveTo(x * from, y * from);
+        ctx.lineTo(x * 0.94, y * 0.94);
+    }
+    for (const share of [0.7, 0.88]) {
+        for (let k = 0; k <= spokes.length; k += 2) {
+            // Sagging in at the corners, as a web does.
+            const pull = k % 4 === 0 ? share * 0.88 : share;
+            const x = spokes[k % spokes.length]! * pull;
+            const y = spokes[(k + 1) % spokes.length]! * pull;
+            if (k === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        }
+    }
+    ctx.stroke();
     ctx.restore();
 }
 
@@ -3337,6 +3497,8 @@ function drawName(ctx: CanvasRenderingContext2D, ship: ShipView, metresToPx: num
     const cores = ship.currentStructure.cores;
     for (let k = 0; k < cores.length; k++) {
         const core = cores[k]!;
+        // The companion's berth is where it would go.
+        if (isCompanionCore(ship.currentStructure.modules[core]!.spec)) continue;
         // Absent for a view built by hand, which is named after itself.
         const painted = ship.coreNames === undefined ? (ship.name ?? `${ship.serial}`) : ship.coreNames[k];
         // Null for another ship's on the same hull, which writes its own.
@@ -3648,7 +3810,7 @@ function drawScene(
 ): void {
     inScene = true;
     lights.clear();
-    poses.record(snapshot);
+    poses.record(snapshot, camera.frame);
     ctx.setTransform(1, 0, 0, 1, left, top);
     if (!underneath) {
         ctx.fillStyle = BACKGROUND;
@@ -3680,18 +3842,23 @@ function drawScene(
     shownBox.y = camera.y;
     shownBox.halfW = halfW;
     shownBox.halfH = halfH;
-    const shown = (ship: ShipView): boolean =>
+    const inView = (ship: ShipView): boolean =>
         arcsFor(ship.body, selected, arcs) !== "none" ||
         (Math.abs(ship.x - camera.x) - ship.currentStructure.radius <= halfW &&
             Math.abs(ship.y - camera.y) - ship.currentStructure.radius <= halfH);
+    // Nor is one too small to see, but for its icon.
+    const shown = (ship: ShipView): boolean =>
+        inView(ship) && (!tooSmall(ship.currentStructure.radius, camera.scale) || arcsFor(ship.body, selected, arcs) !== "none");
 
     // Every capital hull, then the robots crawling over them, then every
     // fighter, aboard a carrier or not: robots work on the deck, and a fighter
     // sits above it, so neither a capital spawned later nor a robot under a
     // landed fighter may be painted over what is on top.
-    // A ship out of view may still burn a plume reaching into it.
+    // A ship out of view, or too small, may still burn a plume that can be seen.
     const plumeShown = (ship: ShipView): boolean => {
-        const reach = ship.currentStructure.radius + plumeReach(ship);
+        const plume = plumeReach(ship);
+        if (tooSmall(plume / 2, camera.scale)) return false;
+        const reach = ship.currentStructure.radius + plume;
         return Math.abs(ship.x - camera.x) - reach <= halfW && Math.abs(ship.y - camera.y) - reach <= halfH;
     };
     for (let i = 0; i < snapshot.shipCount; i++) {
@@ -3753,14 +3920,14 @@ function drawScene(
     }
 
     drawDebris(ctx, snapshot, camera, light);
-    drawClouds(ctx, snapshot, light);
+    drawClouds(ctx, snapshot, camera, light);
 
     // Icons in a pass of their own, after every hull: an icon stands for the
     // ship as a whole, so it belongs over its neighbours rather than under
     // whichever of them happens to be drawn next.
     if (!cleanPicture.on) {
         for (let i = 0; i < snapshot.shipCount; i++) {
-            if (!shown(snapshot.ships[i]!)) continue;
+            if (!inView(snapshot.ships[i]!)) continue;
             if (markers.icons) drawIcon(ctx, snapshot.ships[i]!, camera.scale);
             if (markers.names) drawName(ctx, snapshot.ships[i]!, camera.scale);
         }
@@ -3769,7 +3936,7 @@ function drawScene(
         if (marked !== null) drawMarked(ctx, snapshot, marked, camera.scale);
         drawOrders(ctx, snapshot, selected, alsoSelected, camera.scale);
     }
-    drawBurns(ctx, snapshot);
+    drawBurns(ctx, snapshot, camera);
     drawProjectiles(ctx, snapshot, camera, teamShots);
     // Beams' glows under their cores, so their own light does not wash out
     // their colour; their emitters' glows and the flashes where they land over
@@ -4984,6 +5151,7 @@ const ORDER_COLOURS = {
     deliver: "#5fd6c8",
     flee: "#f2e35b",
     hide: "#b8c4cf",
+    recover: "#7ee07a",
 } as const;
 
 /**
@@ -5380,7 +5548,7 @@ function drawThrown(ctx: CanvasRenderingContext2D, snapshot: Snapshot, flashes: 
     let batch: ReturnType<PixiCanvas["particles"]> | null = null;
     for (let i = 0; i < flashes.count; i++) {
         const kind = flashes.kind[i]!;
-        const seed = seedOf(flashes.x[i]!, flashes.y[i]!, flashes.energy[i]!, kind, flashes.born[i]!);
+        const seed = seedOf(flashes.seedX[i]!, flashes.seedY[i]!, flashes.energy[i]!, kind, flashes.born[i]!);
         const n = sparkCount(kind, flashes.energy[i]!, seed);
         if (n === 0) continue;
         const lift = flashLift(snapshot, flashes, i);
@@ -5412,7 +5580,7 @@ function drawThrown(ctx: CanvasRenderingContext2D, snapshot: Snapshot, flashes: 
         const n = bitCount(flashes.kind[i]!, flashes.energy[i]!);
         if (n === 0) continue;
         const lift = flashLift(snapshot, flashes, i);
-        const seed = seedOf(flashes.x[i]!, flashes.y[i]!, flashes.energy[i]!, flashes.kind[i]!, flashes.born[i]!);
+        const seed = seedOf(flashes.seedX[i]!, flashes.seedY[i]!, flashes.energy[i]!, flashes.kind[i]!, flashes.born[i]!);
         for (let j = 0; j < n; j++) {
             if (!bit(flashes, i, j, seed, flashes.age[i]!, broken)) continue;
             if (broken.length < pixel) continue;
@@ -5493,7 +5661,7 @@ function drawDebris(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: C
  * of white vapour out every way at once, as a leak's but all in one go,
  * thinning to nothing. One batch, laid over the debris.
  */
-function drawClouds(ctx: CanvasRenderingContext2D, snapshot: Snapshot, light: Light | undefined): void {
+function drawClouds(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Camera, light: Light | undefined): void {
     if (snapshot.cloudCount === 0) return;
     const batches = (ctx as Partial<{ particles: PixiCanvas["particles"] }>).particles;
     const image = sprite("halo", "#ffffff");
@@ -5510,6 +5678,7 @@ function drawClouds(ctx: CanvasRenderingContext2D, snapshot: Snapshot, light: Li
         cloud.size = snapshot.cloudSize[i]!;
         cloud.seed = snapshot.cloudSeed[i]!;
         eachCloudPuff(cloud, puff, (p) => {
+            if (tooSmall(Math.max(p.radius, p.length / 2), camera.scale)) return;
             if (!nearShown(p.x - p.radius, p.y - p.radius, p.x + p.radius, p.y + p.radius)) return;
             batch ??= batches.call(ctx, image, false);
             batch.add(p.x, p.y, p.dirX, p.dirY, p.length, 2 * p.radius, lightUp(tint, LEAK_RGB, p.x, p.y), p.alpha);

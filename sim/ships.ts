@@ -10,12 +10,13 @@ import { Fuel, fillsFrom, LEAK_HOLE_CALIBRES, leakChance } from "./fuel.js";
 import { Charge } from "./charge.js";
 import { Metal } from "./metal.js";
 import { Supply } from "./supply.js";
-import { SEAL_REACH, SEAL_SPEED, partPriority } from "./modules.js";
+import { SEAL_REACH, SEAL_SPEED, partPriority, targetRateOf } from "./modules.js";
 import type { Rng } from "./rng.js";
 import { geometryOf, landedIndex, landedLength, plumeLayers, Plumes, weaponPlumeReach } from "./exhaust.js";
 import { Choice } from "./targeting.js";
 import { shotCharge, shotFuel, shotMetal, volleyCharge, type ModuleSpec } from "./modules.js";
-import { atan2, clamp, cos, floor, length, max, min, round, sin } from "./math.js";
+import { atan2, cos, floor, length, max, min, round, sin } from "./math.js";
+import { hullRethinkSeconds } from "./rethink.js";
 import { Projectiles } from "./projectiles.js";
 import type { Store } from "./store.js";
 import { Robots, type Robot } from "./robots.js";
@@ -47,6 +48,7 @@ import * as shipWeld from "./shipWeld.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
 import * as shipForage from "./shipForage.js";
+import type { Fetch, LeapAsks, Leaper } from "./shipLeap.js";
 import * as shipDocking from "./shipDocking.js";
 import * as shipBay from "./shipBay.js";
 import type { Stowed } from "./shipBay.js";
@@ -54,10 +56,12 @@ import { holdOnPads } from "./padField.js";
 import * as shipBuild from "./shipBuild.js";
 import * as shipFlight from "./shipFlight.js";
 import * as shipAim from "./shipAim.js";
+import { watchPushes } from "./swerve.js";
 import * as shipOrders from "./shipOrders.js";
 import * as shipDecide from "./shipDecide.js";
 import * as shipFire from "./shipFire.js";
 import * as warheads from "./warheads.js";
+import { NONE } from "./none.js";
 
 /**
  * Ships: a compiled design bound to a body, flying itself and shooting.
@@ -137,22 +141,6 @@ function spot(): Spot {
 export const FACE = 0;
 export const STEER = 1;
 /** No order, or an order whose target has gone. */
-/**
- * How much hull it takes to be worth a second of thinking, kilograms.
- *
- * How often a ship reconsiders what it is fighting is *derived* rather than
- * configured, because it is not really a preference: a fighter can bring
- * itself round in a moment and should change its mind about as often, and a
- * capital that takes half a minute to come about gains nothing by
- * reconsidering four times a second. Mass stands in for that, being what
- * makes a hull slow to point somewhere new.
- */
-const THINKING_MASS = 300_000;
-/** However light it is, a ship is not re-picking every step. */
-const MIN_RETHINK = 0.25;
-/** However heavy it is, a ship has not forgotten there is a battle on. */
-const MAX_RETHINK = 4;
-
 /**
  * A ship lying against an asteroid at under `REST_SPEED` m/s, where they touch,
  * for `REST_TIME` seconds lodges on it, flown or not: stuck, it would otherwise
@@ -311,6 +299,8 @@ export interface Order {
     flee?: boolean;
     /** Fleeing, `target` is cover to hide behind rather than an enemy to run from: decided when told. */
     hide?: boolean;
+    /** Go to its companion, adrift, and take it aboard, for `NO_TARGET`. Ends once it is adrift no longer. */
+    recover?: boolean;
     /**
      * Told how far off to hold, metres from the target's skin, over what
      * doctrine says: an attack's standoff, or a defence's station. Without it
@@ -838,6 +828,12 @@ export class Ships {
     readonly dodgingFrom: number[] = [];
     /** How hard each pushes across the line of an enemy gun aimed at it, m/s²; signed (`evade`). */
     readonly evadePush: number[] = [];
+    /** Each ship's velocity a step ago, m/s, as watched from outside; NaN before it has been seen (`swerve.ts`). */
+    readonly seenVx: number[] = [];
+    readonly seenVy: number[] = [];
+    /** The acceleration each is seen to be making, m/s² (`swerve.ts`). */
+    readonly pushX: number[] = [];
+    readonly pushY: number[] = [];
     /** The step each chooses which way to push next at (`evade`). */
     readonly evadeUntil: number[] = [];
     /** The ship each is evading, or -1 (`evade`). */
@@ -980,6 +976,17 @@ export class Ships {
     readonly builtAt: number[] = [];
     /** Whether each ship has been refitted to a design other than the one it set out as (`refit`). */
     readonly refitting: number[] = [];
+    /**
+     * Whether each ship's refit or scavenging is a job for its companion, 1 or 0: it
+     * does that before mending, and under fire. Set by the script playing the campaign.
+     */
+    readonly scripted: number[] = [];
+    /** What each ship's companion is to leap across to a wreck and take, or null (`shipLeap.ts`). */
+    readonly fetching: (Fetch | null)[] = [];
+    /** What each ship's companion needs of it before it can leap. */
+    readonly leapAsks: LeapAsks[] = [];
+    /** The companions off their ships. */
+    readonly leapers: Leaper[] = [];
     /** The port, by module of its ship's design, a ship is making for to refuel; -1 for none. */
     readonly dockPort: number[] = [];
     /** Which of its own ports it means to mate with it; -1 for none. */
@@ -1096,6 +1103,8 @@ export class Ships {
     readonly lineOfFire = new RayHit();
     /** The ships that are asteroids, and a flag by ship, as of step `rocksAt`. */
     readonly rockShips: number[] = [];
+    /** How many of `rockShips` are this step's: written by index, so its storage is kept from step to step. */
+    rockShipCount = 0;
     readonly rockFlag: number[] = [];
     rocksAt = -1;
     /** How deep the line `blockingRock` last looked along cuts the rock it named, nothing to one. */
@@ -1725,7 +1734,7 @@ export class Ships {
         if (ready !== null) {
             for (let m = 0; m < design.modules.length; m++)
                 if (design.modules[m]!.stats.charge > 0) this.power.setHeld(bodyIdx, m, ready.charge[m]!);
-            const robots = this.robots.on(bodyIdx) ?? [];
+            const robots = this.robots.on(bodyIdx) ?? NONE;
             for (let r = 0; r < robots.length && r < ready.robots.length; r++) robots[r]!.charge = ready.robots[r]!;
         }
         // Set out with stores part full, or more in its guns, it weighs only what it carries.
@@ -1840,6 +1849,10 @@ export class Ships {
         this.handoff.push(0);
         this.dodgingFrom.push(-1);
         this.evadePush.push(0);
+        this.seenVx.push(NaN);
+        this.seenVy.push(NaN);
+        this.pushX.push(0);
+        this.pushY.push(0);
         this.evadeUntil.push(0);
         this.evadeFrom.push(-1);
         this.evadeSide.push(0);
@@ -1903,7 +1916,7 @@ export class Ships {
         this.rockMetAt.push(-Infinity);
         this.mooredGripX.push(0);
         this.mooredGripY.push(0);
-        const builds = design.builds ?? [];
+        const builds = design.builds ?? NONE;
         this.broods.push(
             builds.length === 0
                 ? null
@@ -1920,6 +1933,9 @@ export class Ships {
         this.clearingSince.push(0);
         this.builtAt.push(-1);
         this.refitting.push(0);
+        this.scripted.push(0);
+        this.fetching.push(null);
+        this.leapAsks.push(0);
         this.dockPort.push(-1);
         this.ownPort.push(-1);
         this.consort.push(NO_TARGET);
@@ -1955,7 +1971,7 @@ export class Ships {
                 at = this.dockAtPorts(world, i);
                 this.spawning--;
             }
-            const aboardList = design.aboard ?? [];
+            const aboardList = design.aboard ?? NONE;
             for (let a = 0; a < aboardList.length; a++) {
                 const aboard = aboardList[a]!;
                 if (at(aboard.pad) < 0) continue;
@@ -2306,7 +2322,7 @@ export class Ships {
                     ? craft.fighter && padHolds(craft, at)
                     : !craft.fighter &&
                       (craft.aboard?.length ?? 0) === 0 &&
-                      (craft.bays ?? []).every((bay) => bay.docked === 0) &&
+                      (craft.bays ?? NONE).every((bay) => bay.docked === 0) &&
                       slipwayHolds(craft, at);
             if (!fits) return false;
         }
@@ -2385,9 +2401,20 @@ export class Ships {
 
     /** How long a hull of this mass waits before reconsidering, in steps. */
     rethinkTicks(world: World, mass: number): number {
-        const seconds = clamp(mass / THINKING_MASS, MIN_RETHINK, MAX_RETHINK);
         // At least one step, or a ship would decide twice in the same instant.
-        return max(1, round(seconds / world.dt));
+        return max(1, round(hullRethinkSeconds(mass) / world.dt));
+    }
+
+    /** How many times as often as usual ship `i` picks its fight: the most of any core still working on it. */
+    targetRate(i: number): number {
+        const design = this.designs[i]!;
+        const b = this.bodyStore === null ? -1 : this.bodyStore.indexOf(this.bodyIds[i]!);
+        let best = 1;
+        for (const core of design.cores) {
+            const rate = targetRateOf(design.modules[core]!.spec);
+            if (rate > best && b >= 0 && this.left(i, b, core, DamageEffect.Control) > 0) best = rate;
+        }
+        return best;
     }
 
     pushOrder(
@@ -2446,6 +2473,10 @@ export class Ships {
 
     pushFlee(i: number, target: number): boolean {
         return shipOrders.pushFlee(this, i, target);
+    }
+
+    pushRecover(i: number): void {
+        shipOrders.pushRecover(this, i);
     }
 
     dropOrder(i: number, n: number): void {
@@ -2549,6 +2580,7 @@ export class Ships {
         this.bodyStore = bodies;
         this.now = world.tick;
         shipAim.noteRocks(this, world.tick);
+        watchPushes(this, bodies, dt);
 
         // What every body's generators make this step, for what draws on it below.
         for (let i = 0; i < this.alive.length; i++) {
@@ -3025,7 +3057,7 @@ export class Ships {
     /** Whether ship `i` is held by a slipway of body `b`: built, and doing nothing until it is let go. */
     onSlipway(i: number, b: number): boolean {
         const design = this.hullDesign[b];
-        for (const seam of design?.seams ?? []) {
+        for (const seam of design?.seams ?? NONE) {
             if (seam.dock === "slipway" && this.pilotAt(b, seam.b) === i) return true;
         }
         return false;

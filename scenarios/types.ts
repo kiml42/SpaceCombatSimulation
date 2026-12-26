@@ -81,5 +81,7 @@ export interface Battle {
     totalWelded: number;
     /** Wreckage the world stopped tracking, as pieces let go. */
     totalCulled: number;
+    /** Whether the player has read on since a scene's step began; absent outside a scene (campaign/scene.ts). */
+    readOn?: boolean;
     step(): void;
 }

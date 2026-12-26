@@ -34,6 +34,8 @@ import {
 export interface DoctrineRow {
     readonly field: string;
     readonly label: string;
+    /** What it is called where it is a thing, as a run's charts and changes say "… raised"; the label where absent. */
+    readonly name?: string;
     /** What the number is measured in, on a line under the label; absent where it is a weight with no unit. */
     readonly unit?: string;
     /** What it does, for the box's tooltip. */
@@ -51,7 +53,8 @@ export function fieldRange(
     partner: (field: string) => readonly number[],
 ): { min: number | undefined; max: number | undefined } {
     let min = fieldMin(field);
-    let max = UNIT_FIELDS.includes(field) ? 1 : undefined;
+    // The sim reads an escort's inside edge past its outside as at it, so the box stops there.
+    let max = UNIT_FIELDS.includes(field) || field === "escortInner" ? 1 : undefined;
     for (const [lower, upper] of ORDERED_FIELDS) {
         const held = partner(field === lower ? upper : lower);
         if (held.length === 0) continue;
@@ -115,8 +118,9 @@ const TARGETING_ROWS: readonly DoctrineRow[] = [
     },
     {
         field: "escortWeight",
-        label: "escort",
-        hint: "How firmly it holds by a consort. It stays and fights from there while an enemy is in its reach of that station, and leaves to fight further off while none is; 0 escorts nobody",
+        label: "escorts friends",
+        name: "escorting",
+        hint: "Whether it covers a friend, and how firmly it holds by one against going after an enemy. It stays and fights from there while an enemy is in its reach of that station, and leaves to fight further off while none is; 0 escorts nobody",
         step: 20,
     },
     {
@@ -166,7 +170,7 @@ const TARGETING_ROWS: readonly DoctrineRow[] = [
         field: "fireRange",
         label: "fires within",
         unit: "× its worthwhile range",
-        hint: "How far out it fires, as a multiple of how far its shot is worth taking: above 1 spends shells on long odds, below 1 saves them for a sure thing",
+        hint: "How far out it fires, as a multiple of how far its shots are worth taking, which is further for a gun firing many a second: above 1 spends shells on long odds, below 1 saves them for a sure thing",
         step: 0.1,
     },
     {
@@ -194,14 +198,16 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     },
     {
         field: "escortRadii",
-        label: "escort range",
+        label: "keeps within",
+        name: "escort range",
         unit: "× the consort's radius",
         hint: "How close to sit to what it is covering, in multiples of that ship’s radius",
         step: 1,
     },
     {
         field: "escortMinRadii",
-        label: "smallest covered",
+        label: "covers friends at least",
+        name: "smallest covered",
         unit: "× its own radius",
         hint: "The smallest friend it will cover, in multiples of its own radius: 1 only what is at least its own size, 0 anything. A neutral objective is gone to whatever its size",
         step: 0.1,
@@ -214,14 +220,16 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     },
     {
         field: "guardRange",
-        label: "screens within",
-        unit: "× its own reach",
+        label: "screens when an enemy is within",
+        name: "screening range",
+        unit: "× its own reach, of its charge",
         hint: "How near its charge an enemy must be, as a share of its reach from there, for it to screen its charge first rather than fight first. Screening, it stations on its band where it would fight from; fighting, it keeps its range and closes on its charge only sideways",
         step: 0.1,
     },
     {
         field: "escortInner",
-        label: "escort inside",
+        label: "no nearer than",
+        name: "escort inside",
         unit: "fraction of the band",
         hint: "The inside of the escort band, as a fraction of the way out from touching to its outside: 0 none, so keeping clear alone holds it off; 1 at the outside edge",
         step: 0.05,
@@ -270,15 +278,16 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     },
     {
         field: "responseTime",
-        label: "responds in",
-        unit: "seconds",
-        hint: "How quickly it corrects its velocity, seconds: smaller asks its engines for more, and turns to burn more readily",
+        label: "corrects its course over",
+        name: "response time",
+        unit: "seconds; shorter is sharper",
+        hint: "How quickly it corrects its velocity, seconds: shorter asks its engines for more, and turns to burn more readily",
         step: 0.25,
     },
     {
         field: "spinResist",
         label: "resists spin",
-        hint: "How hard it refuses to spin faster, held back even when its push would spin it: at 1, a turn tops out at an eighth of a turn a second. 0 lets it spin up",
+        hint: "How hard it refuses to spin faster, held back even when its push would spin it: at 1, a turn tops out at an eighth of a turn a second. Holding a wreck in its claw, it stops the two of them spinning. 0 lets it spin up",
         step: 0.05,
     },
     {
@@ -303,6 +312,7 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "tolerance",
         label: "give or take",
+        name: "slack",
         unit: "± fraction of the range",
         hint: "How much closer or further than that is close enough, as a share of the range centre to centre: inside that band it stops pushing to get nearer or further",
         step: 0.05,
@@ -316,7 +326,8 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     },
     {
         field: "approachSpeed",
-        label: "closing speed",
+        label: "closes at up to",
+        name: "closing speed",
         unit: "m/s",
         hint: "The fastest it will close the difference, metres per second",
         step: 10,
@@ -324,41 +335,47 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "accelerate",
         label: "speeds up on",
-        unit: "fraction of its thrust",
+        name: "push speeding up",
+        unit: "fraction of its thrust that way",
         hint: "How much of its thrust towards the band to speed up with: 1 is all of it",
         step: 0.05,
     },
     {
         field: "brake",
-        label: "brakes on",
-        unit: "fraction of its thrust",
-        hint: "How much of its thrust the other way to plan on stopping with: under 1 keeps a margin",
+        label: "plans to stop on",
+        name: "push planned for stopping",
+        unit: "fraction of its thrust the other way",
+        hint: "How much of its thrust the other way to plan on stopping with: under all of it keeps a margin in hand",
         step: 0.05,
     },
     {
         field: "ramRadii",
         label: "considers ramming within",
+        name: "ramming range",
         unit: "× the target's radius",
         hint: "How near the skin of the ship it is fighting has to be before it will ram it. Further off, it fights as it otherwise would; inside this, when its guns allow, it flies straight at it",
         step: 0.5,
     },
     {
         field: "turnBias",
-        label: "turn cost",
-        unit: "fraction of its main guns",
-        hint: "What a half turn costs in choosing which way round to fight, as a share of its main guns: at 0.5 a half turn has to bring half its main guns more to bear",
+        label: "turns round for at least",
+        name: "turn cost",
+        unit: "fraction more of its main guns, a half turn",
+        hint: "Which way round it fights: it turns a half turn only to bring this share of its main guns more to bear, and less of a turn for less. 0 turns for any gain",
         step: 0.1,
     },
     {
         field: "burnWeight",
-        label: "turns to burn",
-        hint: "How much it would rather turn its main engines along the way it wants to go than keep its guns on target, for each share of the change it wants the turn would make sooner, turn included. Never turns when its guns-on thrust is enough, or to dodge what it cannot turn in time for. 0 never turns from its guns",
+        label: "turns its guns away to burn",
+        name: "turning to burn",
+        hint: "Whether it turns its main engines along the way it wants to go, taking its guns off its target, when that gets it there sooner. Never turns when its guns-on thrust is enough, or to dodge what it cannot turn in time for",
         step: 0.5,
     },
     {
         field: "rangeHold",
-        label: "holds guns on",
-        hint: "How much it would rather keep its guns on target: all of it inside the band it holds, falling away the further out it is",
+        label: "when turning gains",
+        name: "guns held on",
+        hint: "How much sooner turning has to make the change it wants, turn included, for it to take its guns off a target in range: more readily the further out of range it is",
         step: 0.5,
     },
     {
@@ -443,6 +460,14 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
         unit: "seconds there per second taking",
         hint: "How many seconds of taking from a source a second spent getting to it is worth, choosing where to scavenge: above 1 it would sooner take a poorer source nearby than a richer one far off. 0 minds only the fuel the trip burns",
         step: 1,
+    },
+    {
+        field: "stripPriority",
+        label: "strips the best parts first by",
+        name: "stripping best parts first",
+        unit: "robots per step of priority",
+        hint: "How far a part's priority counts when its robots choose what to strip from a wreck: at 2, they crowd onto a gun before starting on the plating. 0 spreads them out over whatever is nearest",
+        step: 0.5,
     },
     {
         field: "rockWeight",
@@ -530,6 +555,7 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "fleeArmed",
         label: "withdraws",
+        name: "withdrawing while armed",
         unit: "fraction of main guns working",
         hint: "When it withdraws, hiding or fleeing: never, once what it fights or works with is all gone, once it has lost some of it, or whenever an armed enemy is about. What it fights or works with is its main guns, its claws while out scavenging, its ports while delivering; with none at all it always withdraws",
         step: 0.05,
@@ -565,6 +591,7 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "evasionHold",
         label: "evades",
+        name: "evasion",
         unit: "flight times of the gun",
         hint: "Whether it dodges a gun aimed at it, pushing sideways one way and then the other within the room its passing speeds leave",
         step: 0.5,
@@ -572,6 +599,7 @@ const APPROACH_ROWS: readonly DoctrineRow[] = [
     {
         field: "ramArmed",
         label: "rams",
+        name: "ramming while armed",
         unit: "fraction of main guns working",
         hint: "Whether it throws itself at what it is fighting: never, once its main guns are all gone, once it has lost some of them, or whenever it is close enough",
         step: 0.1,
@@ -689,6 +717,8 @@ export interface DoctrineOption {
     readonly sets: (values: DoctrineValues) => Readonly<Record<string, number>>;
     /** Whether the row's own box is shown beside it while it is chosen. */
     readonly box?: boolean;
+    /** What that box is labelled; "at or below" where absent. */
+    readonly boxLabel?: string;
 }
 
 /** A stored number as its box shows it. */
@@ -724,7 +754,7 @@ export function describedValue(row: DoctrineEntry, values: DoctrineValues, ship:
     if (option !== undefined && option.box !== true) return option.label.toLowerCase();
     const scale = row.scale?.(values, ship) ?? null;
     const number = `${shownNumber(value, scale)}${scale?.suffix ?? ""}`;
-    return option === undefined ? number : `${option.label.toLowerCase()}, at or below ${number}`;
+    return option === undefined ? number : `${option.label.toLowerCase()}, ${option.boxLabel ?? "at or below"} ${number}`;
 }
 
 /** Boxes that go together, under a heading of their own. */
@@ -832,6 +862,18 @@ function heldAt(values: DoctrineValues, ship: DoctrineContext): number {
     return band.min - enemyRadius(values, ship);
 }
 
+/** Whether it ever escorts. */
+const escorts = (values: DoctrineValues): boolean => values.targeting.escortWeight > 0;
+
+/** How keen on escorting a ship that never has been starts. */
+const ESCORT_WEIGHT_START = 50;
+
+/** How far off the skin of a charge its own size it keeps within: the nearer of its escort range and cap. */
+function escortAt(values: DoctrineValues, ship: DoctrineContext): number {
+    const wanted = values.approach.escortRadii * ship.radius;
+    return ship.reach > 0 ? Math.min(wanted, values.approach.escort * ship.reach) : wanted;
+}
+
 const preferences = (half: DoctrineEntry["half"], fields: readonly string[]): DoctrineEntry[] => fields.map((field) => entry(half, field));
 
 /**
@@ -920,9 +962,41 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
             {
                 title: "Which way round",
                 entries: [
-                    entry("approach", "turnBias", { shown: (_v, ship) => has(ship, armed) }),
-                    entry("approach", "burnWeight"),
-                    entry("approach", "rangeHold", { shown: (v, ship) => v.approach.burnWeight > 0 && has(ship, armed) }),
+                    entry("approach", "turnBias", {
+                        // Most ships point their mains one way, and the default does well: left to evolution.
+                        evolutionOnly: true,
+                        shown: (_v, ship) => has(ship, armed),
+                        scale: () => ({ factor: 100, unit: "% more of its main guns, a half turn", suffix: "%", digits: 0, step: 10 }),
+                    }),
+                    entry("approach", "burnWeight", {
+                        options: [
+                            // Never keeps its weight below zero, which the sim reads as never, so turning it back on
+                            // brings back the threshold it had.
+                            {
+                                label: "Never",
+                                holds: (v) => !(v.approach.burnWeight > 0),
+                                sets: (v) => ({ burnWeight: -Math.abs(v.approach.burnWeight) }),
+                            },
+                            {
+                                label: "When it pays",
+                                holds: () => true,
+                                sets: (v) => ({ burnWeight: Math.abs(v.approach.burnWeight) || shipDefault("approach", "burnWeight") }),
+                            },
+                        ],
+                    }),
+                    entry("approach", "rangeHold", {
+                        shown: (v, ship) => v.approach.burnWeight > 0 && has(ship, armed),
+                        // Only the two together matter: it turns where burnWeight × gain beats rangeHold, so this is the gain.
+                        // Measured against the weight When it pays would bring back, so a ship on Never has one too.
+                        scale: (v) => ({
+                            factor: 100 / (Math.abs(v.approach.burnWeight) || shipDefault("approach", "burnWeight")),
+                            unit: "% of the change it wants, made sooner",
+                            suffix: "%",
+                            digits: 0,
+                            step: 10,
+                        }),
+                        absolute: () => "while its target is in range; more readily the further out it is",
+                    }),
                 ],
             },
             {
@@ -933,13 +1007,25 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                     entry("approach", "offAxisCost", { evolutionOnly: true }),
                     entry("approach", "acrossCost", { evolutionOnly: true }),
                     entry("approach", "usefulArm", { evolutionOnly: true }),
-                    entry("approach", "approachSpeed"),
+                    entry("approach", "approachSpeed", {
+                        absolute: (v, ship) => {
+                            const push = v.approach.accelerate * ship.accelFore;
+                            // Zero or less never closes at all.
+                            if (!(v.approach.approachSpeed > 0) || !(push > 0)) return null;
+                            const seconds = v.approach.approachSpeed / push;
+                            return `up to speed in ${seconds < 1 ? "under a second" : `≈ ${Math.round(seconds)} s`}`;
+                        },
+                    }),
                     entry("approach", "accelerate", {
+                        scale: percent("its thrust that way"),
                         absolute: (v, ship) => `≈ ${(v.approach.accelerate * ship.accelFore).toFixed(2)} m/s² ahead`,
                     }),
                     entry("approach", "brake", {
+                        scale: percent("its thrust the other way"),
                         absolute: (v, ship) => {
-                            const holding = `≈ ${(v.approach.brake * ship.brakeHolding).toFixed(2)} m/s² with its guns on`;
+                            const kept = Math.round((1 - v.approach.brake) * 100);
+                            const margin = kept > 0 ? `keeps ${kept}% in hand: ` : "";
+                            const holding = `${margin}≈ ${(v.approach.brake * ship.brakeHolding).toFixed(2)} m/s² with its guns on`;
                             // A ship that turns to burn brakes on its mains too.
                             return v.approach.burnWeight > 0
                                 ? `${holding}, ≈ ${(v.approach.brake * ship.brakeTurned).toFixed(2)} turned onto its mains`
@@ -956,35 +1042,79 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
             {
                 title: "Escorting",
                 entries: [
-                    entry("targeting", "escortWeight"),
-                    ...(["escortMinRadii", "escortCrowding", "escortRadii", "escort", "escortInner", "guardRange"] as const).map((field) =>
-                        entry("approach", field, {
-                            // Nothing about escorting matters to a ship that never escorts.
-                            shown: (v) => v.targeting.escortWeight > 0,
-                            absolute: (v, ship) =>
-                                field === "escortCrowding"
-                                    ? v.approach.escortCrowding > 0
-                                        ? `each other escort counts ${v.approach.escortCrowding} against a friend`
-                                        : "goes with the crowd"
-                                    : field === "escortMinRadii"
-                                      ? v.approach.escortMinRadii > 0
-                                          ? `covers friends of ${metres(v.approach.escortMinRadii * ship.radius)} radius or more`
-                                          : "covers friends of any size"
-                                      : field === "escortRadii"
-                                        ? `${metres(v.approach.escortRadii * ship.radius)} off the skin of a consort its own size`
-                                        : field === "guardRange"
-                                          ? ship.reach > 0
-                                              ? `screens while an enemy is within ${metres(v.approach.guardRange * ship.reach)} of its charge`
-                                              : "always screens: it has no guns"
-                                          : field === "escortInner"
-                                            ? v.approach.escortInner > 0
-                                                ? `${Math.round(Math.min(1, v.approach.escortInner) * 100)}% of the way out across its band`
-                                                : "no inside edge: as close as keeping clear lets it"
-                                            : ship.reach > 0
-                                              ? `no further than ${metres(v.approach.escort * ship.reach)}`
-                                              : "no cap: it has no guns",
-                        }),
-                    ),
+                    entry("targeting", "escortWeight", {
+                        options: [
+                            { label: "Never", holds: (v) => !(v.targeting.escortWeight > 0), sets: () => ({ escortWeight: 0 }) },
+                            {
+                                label: "Yes",
+                                holds: () => true,
+                                // Kept where it already escorts, so a mixed selection in a battle keeps each ship's.
+                                sets: (v) => ({
+                                    escortWeight: v.targeting.escortWeight > 0 ? v.targeting.escortWeight : ESCORT_WEIGHT_START,
+                                }),
+                                box: true,
+                                boxLabel: "how keen",
+                            },
+                        ],
+                    }),
+                    entry("approach", "escortMinRadii", {
+                        shown: escorts,
+                        scale: () => ({ factor: 100, unit: "% of its own size", suffix: "%", digits: 0, step: 10 }),
+                        absolute: (v, ship) =>
+                            v.approach.escortMinRadii > 0
+                                ? `friends of ${metres(v.approach.escortMinRadii * ship.radius)} radius or more`
+                                : "friends of any size",
+                    }),
+                    entry("approach", "escortCrowding", { shown: escorts, evolutionOnly: true }),
+                    entry("approach", "escortRadii", {
+                        shown: escorts,
+                        derived: (v, ship) => {
+                            if (ship === null || !(ship.radius > 0)) return null;
+                            return {
+                                label: "keeps within",
+                                unit: "m of its charge's skin",
+                                suffix: " m",
+                                digits: 0,
+                                step: 10,
+                                value: escortAt(v, ship),
+                                fields: ["escortRadii", "escort"],
+                                // The cap goes with it, as the same share of its reach, as a standoff's does.
+                                sets: (shown) => {
+                                    // The inside edge is a share of this, so it is rescaled to keep its metres, up to this.
+                                    const was = escortAt(v, ship);
+                                    const inner =
+                                        shown > 0 && v.approach.escortInner > 0
+                                            ? { escortInner: Math.min(1, (v.approach.escortInner * was) / shown) }
+                                            : {};
+                                    const cap = ship.reach > 0 ? { escort: shown / ship.reach } : {};
+                                    return { escortRadii: shown / ship.radius, ...cap, ...inner };
+                                },
+                            };
+                        },
+                        absolute: (v, ship) =>
+                            ship.reach > 0
+                                ? `of a charge its own size: nearer a smaller one, and at most ${Math.round(v.approach.escort * 100)}% of its reach off a bigger one`
+                                : "of a charge its own size: nearer a smaller one, further off a bigger one",
+                    }),
+                    entry("approach", "escort", {
+                        // Where the ship is known, the distance it keeps within says this for it.
+                        shown: (v, ship) => escorts(v) && ship == null,
+                    }),
+                    entry("approach", "escortInner", {
+                        shown: escorts,
+                        // A share of the way out to where it keeps within, which is what the sim stores.
+                        scale: inMetres("m from its charge's skin", escortAt),
+                        absolute: (v) => (v.approach.escortInner > 0 ? null : "no inside edge: as close as keeping clear lets it"),
+                    }),
+                    entry("approach", "guardRange", {
+                        shown: escorts,
+                        // The sim screens within this beyond its station, from the charge's centre.
+                        scale: inMetres("m beyond where it keeps station", (_v, ship) => ship.reach),
+                        absolute: (v, ship) =>
+                            ship.reach > 0
+                                ? `an enemy within ≈ ${metres(v.approach.guardRange * ship.reach + escortAt(v, ship) + ship.radius)} of its charge's skin`
+                                : "always screens: it has no guns",
+                    }),
                 ],
             },
         ],
@@ -1169,6 +1299,7 @@ export const SHIP_SECTIONS: readonly DoctrineSection[] = [
                     ...(["scavengeDanger", "rockWeight", "claimSpacing", "clawSpeed", "tripWeight"] as const).map((field) =>
                         entry("approach", field, { shown: scavenges }),
                     ),
+                    entry("approach", "stripPriority", { shown: (_v, ship) => has(ship, mines) }),
                 ],
             },
             {
@@ -1442,7 +1573,7 @@ export function doctrineNumberSections(keys: readonly string[]): DoctrineNumberS
                 const key = `${entry.half === "mount" ? "targeting" : entry.half}.${entry.field}`;
                 if (!wanted.has(key) || placed.has(key)) continue;
                 placed.add(key);
-                numbers.push({ key, label: entry.label, hint: entry.hint });
+                numbers.push({ key, label: entry.name ?? entry.label, hint: entry.hint });
             }
         }
         if (numbers.length > 0) out.push({ title: section.title, numbers });
@@ -1455,5 +1586,6 @@ export function doctrineNumberSections(keys: readonly string[]): DoctrineNumberS
 /** A doctrine number's label, `half.field` in, as the panel has it; the key itself where it has none. */
 export function doctrineNumberLabel(key: string): string {
     const field = key.slice(key.indexOf(".") + 1);
-    return ROW_OF.get(field)?.label ?? key;
+    const row = ROW_OF.get(field);
+    return row?.name ?? row?.label ?? key;
 }

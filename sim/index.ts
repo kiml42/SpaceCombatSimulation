@@ -250,6 +250,12 @@ export {
     readsComputing,
     readsTurning,
     readsRobotsPerBerth,
+    berthsRobots,
+    isCompanionCore,
+    COMPANION_BERTH,
+    COMPANION_BULK,
+    COMPANION_PACE,
+    COMPANION_SCALE,
     robotsKept,
     needsControl,
     controlRadius,
@@ -309,6 +315,10 @@ export {
     SLIPWAY_CLEAR_TIME,
     COMPLEXITY_WORK,
     LANDING_GEAR_COMPLEXITY,
+    MAX_TARGET_RATE,
+    TARGET_RATE_COMPLEXITY,
+    readsTargetRate,
+    targetRateOf,
     complexityOf,
     ROBOT_BERTH_VOLUME,
     ROBOT_BERTH_PITCH,
@@ -347,6 +357,7 @@ export {
     type ModuleStats,
     type EngineGeometry,
 } from "./modules.js";
+export { hullRethinkSeconds, mountRethinkSeconds, nextLook } from "./rethink.js";
 export {
     BOTH_LAYERS,
     HULL_LAYER,
@@ -446,6 +457,7 @@ export {
     blueprintProblem,
     blueprintProblems,
     compileBlueprint,
+    blueprintOf,
     nominalReach,
     reachAgainst,
     lethalRadius,
@@ -467,6 +479,7 @@ export {
     topId,
     moduleKeys,
     refitPlan,
+    COMPANION_CORE_STAYS,
     refitShare,
     type RefitPlan,
     modulesOverlap,
@@ -664,3 +677,4 @@ export {
     type Stowed,
 } from "./shipBay.js";
 export { BAY_FIELD_REACH } from "./padField.js";
+export { shoot, type Fetch } from "./shipLeap.js";

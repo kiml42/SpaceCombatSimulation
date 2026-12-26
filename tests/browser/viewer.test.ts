@@ -164,8 +164,7 @@ describe("the viewer in a browser", () => {
 
     it("advances on its own", async () => {
         const before = await step(page);
-        await page.waitForTimeout(400);
-        expect(await step(page)).toBeGreaterThan(before);
+        await expect.poll(() => step(page), { timeout: 15_000 }).toBeGreaterThan(before);
     });
 
     it("pauses, and stays paused", () =>
@@ -734,7 +733,7 @@ describe("the viewer in a browser", () => {
         await page.keyboard.press("Escape");
         await painted(page);
         expect(await page.isHidden("#orderBar")).toBe(true);
-    }, 60_000);
+    });
 
     it("shows what is in an asteroid picked out, and mines it on a right-click or with G", async () => {
         await page.selectOption("#scene", { label: "Mining" });
@@ -771,7 +770,7 @@ describe("the viewer in a browser", () => {
         await click(3, false);
         expect(await last()).toMatchObject({ command: { ships: [0, 1], order: { kind: "scavenge", target: 3 } } });
         await page.keyboard.press("Escape");
-    }, 60_000);
+    });
 
     it("docks anywhere with Enter, and tells doctrine from a panel beside the orders", async () => {
         await page.selectOption("#scene", { label: "Duel" });
@@ -823,7 +822,7 @@ describe("the viewer in a browser", () => {
         await painted(page);
         expect(await page.isHidden("#doctrinePanel")).toBe(true);
         await page.keyboard.press("Escape");
-    }, 60_000);
+    });
 
     it(
         "shows what a ship is built to, and remodels it only on Remodel",
@@ -871,6 +870,49 @@ describe("the viewer in a browser", () => {
             }),
         60_000,
     );
+
+    it("redesigns a ship in the ship editor with the battle held, and sends the design back", async () => {
+        await page.selectOption("#scene", { label: "Refitting" });
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        if ((await page.textContent("#play")) === "Play") await page.click("#play");
+        await page.keyboard.press("a");
+        await painted(page);
+        const orders = (): Promise<{ command: { kind: string; blueprint?: { modules: unknown[] } } }[]> =>
+            page.evaluate(() => (window as unknown as { viewer: { orders: [] } }).viewer.orders);
+        const before = (await orders()).length;
+        await page.click("#redesign");
+        await page.waitForSelector("#refitView");
+        await painted(page);
+        const held = await step(page);
+        await page.waitForSelector('#refitEditor[data-away="false"]');
+        // The battle's view swung to have the ship where the editor does.
+        const at = await page.evaluate(() => {
+            const { viewer } = window as unknown as {
+                viewer: { placeOf(x: number, y: number): { scale: number }; camera: { scale: number } };
+            };
+            return { swung: viewer.placeOf(0, 0).scale, own: viewer.camera.scale / window.devicePixelRatio };
+        });
+        expect(at.swung).not.toBeCloseTo(at.own, 3);
+        // The battle's keys do nothing under it.
+        await page.keyboard.press(" ");
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+        await painted(page);
+        expect(await step(page)).toBe(held);
+        expect(await page.isVisible("#refitEditor")).toBe(true);
+        expect(await page.isVisible("#refitView")).toBe(true);
+
+        await page.click('#refitEditor [data-add="structure"]');
+        await page.waitForSelector("#refit");
+        await page.click("#refitDone");
+        await advanced(page, held);
+        expect(await page.locator("#refitEditor").count()).toBe(0);
+        const given = (await orders()).slice(before);
+        expect(given.map((order) => order.command.kind)).toEqual(["remodel"]);
+        await page.keyboard.press("Escape");
+        // Held, as the tests share the page: a battle still running has the camera still settling.
+        await page.click("#play");
+    }, 60_000);
 
     it("adds a chosen ship for a chosen side where it is pressed, as fast as it is dragged", async () => {
         await page.selectOption("#scene", { label: "Duel" });

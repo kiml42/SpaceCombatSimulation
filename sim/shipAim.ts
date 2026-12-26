@@ -2,6 +2,7 @@ import { Bodies } from "./bodies.js";
 import {
     aimRadiusOf,
     aspectAlong,
+    chanceWanted,
     EVASION_ACCEL,
     lethalRadius,
     radiusOf,
@@ -12,6 +13,7 @@ import {
 import { BOTH_LAYERS, HULL_LAYER, moduleLayers, OWN_LAYERS, WEAPONS_LAYER } from "./hull.js";
 import { DamageEffect } from "./damage.js";
 import { lookFrom, score, visibility } from "./targeting.js";
+import { pushAcross } from "./swerve.js";
 import {
     aimOffset,
     BOTH_LAYERS_CALIBRE,
@@ -19,13 +21,14 @@ import {
     isHullMount,
     mountGeometryOf,
     firesShells,
-    slewTime,
     type ModuleSpec,
     GunType,
     type GunStats,
     type ModuleKind,
+    targetRateOf,
 } from "./modules.js";
-import { abs, atan2, angleDelta, PI, clamp, cos, length, max, min, round, sin, sqrt } from "./math.js";
+import { mountRethinkSeconds, nextLook } from "./rethink.js";
+import { abs, angleDelta, atan2, cos, length, max, min, sin, sqrt } from "./math.js";
 import { overriddenMount, placementOf, type Targeting } from "./doctrine.js";
 import type { World } from "./world.js";
 import type { SpatialGrid } from "./index.js";
@@ -37,20 +40,6 @@ import { type Order, type Ships, NEUTRAL_TEAM, NO_TARGET, WHOLE_SHIP, bearing } 
  * Turrets: what each mount picks to shoot at and which part of it, where it
  * aims to meet it, and whether a friend or a rock is in the way of the shot.
  */
-
-/**
- * How often a mount reconsiders: the time it would take to act on the answer.
- *
- * Half a circle of traverse plus one firing cycle — what it costs a mount to
- * swing onto something new and get a shot away. Deriving it that way is what
- * makes a close-in mount reconsider several times a second while an artillery
- * piece that takes six seconds to come round and load thinks about as often
- * as it can do anything about it. Choosing faster than you can act on the
- * choice is only a way of never finishing a slew.
- */
-const TURRET_MIN_RETHINK = 0.25;
-
-const TURRET_MAX_RETHINK = 4;
 
 /**
  * How far ahead of a gun's muzzle a friendly stops it firing, in seconds of
@@ -144,7 +133,8 @@ export function decideTurrets(ships: Ships, world: World, bodies: Bodies, i: num
         // A shell's fragments may land in either layer, so it can hurt a ship its own
         // layer would pass by.
         const hurts = firesShellsFrom(ships, i, mount) ? BOTH_LAYERS : layers;
-        schedule[t] = world.tick + turretRethinkTicks(world, t, design);
+        const usual = mountRethinkSeconds(mount.mount, mount.gun);
+        schedule[t] = nextLook(schedule[t]!, world.tick, usual, targetRateOf(design.modules[mount.module]!.spec), world.dt);
 
         if (!(ships.left(i, b, mount.module, DamageEffect.FireRate) > 0)) {
             targets[t] = NO_TARGET;
@@ -256,11 +246,6 @@ export function decideTurrets(ships: Ships, world: World, bodies: Bodies, i: num
                   ? ships.maskedChoice.ship
                   : ships.farChoice.ship;
         aims[t] = targets[t] === NO_TARGET ? WHOLE_SHIP : choosePart(ships, bodies, b, i, mount, layers, targets[t]!, gunX, gunY);
-        // Holding something it cannot fire on yet, it looks again soon: what it
-        // can fire on may turn up long before its own reconsidering would.
-        if (ships.choice.ship === NO_TARGET && targets[t] !== NO_TARGET) {
-            schedule[t] = world.tick + max(1, round(TURRET_MIN_RETHINK / world.dt));
-        }
     }
 }
 
@@ -909,7 +894,7 @@ export function orderedFocus(ships: Ships, i: number): number {
 }
 
 function fights(given: Order | undefined): given is Order {
-    return given !== undefined && given.defend !== true && given.errand === undefined && given.flee !== true;
+    return given !== undefined && given.defend !== true && given.errand === undefined && given.flee !== true && given.recover !== true;
 }
 
 /** A mount's doctrine on ship `i`, with what the ship has been told over it. */
@@ -943,7 +928,10 @@ export function aimDoctrine(ships: Ships, i: number, mount: DesignTurret): Targe
 export function turretAim(ships: Ships, bodies: Bodies, i: number, t: number): number {
     const current = ships.designs[i]!.turrets[t]!.main ? ships.getCurrentOrder(i) : undefined;
     // A friend to defend, fetch from or hide behind is not a target.
-    const given = current?.defend === true || current?.errand !== undefined || current?.flee === true ? undefined : current;
+    const given =
+        current?.defend === true || current?.errand !== undefined || current?.flee === true || current?.recover === true
+            ? undefined
+            : current;
     let tracksGiven = false;
     if (given !== undefined && given.target !== NO_TARGET && ships.alive[given.target] === 1) {
         const tb = bodies.indexOf(ships.bodyIds[given.target]!);
@@ -1145,7 +1133,7 @@ export function blockingRock(
     const lengthSq = dx * dx + dy * dy;
     if (!(lengthSq > 0)) return -1;
     let deepest = -1;
-    for (let k = 0; k < ships.rockShips.length; k++) {
+    for (let k = 0; k < ships.rockShipCount; k++) {
         const rock = ships.rockShips[k]!;
         if (ships.alive[rock] === 0) continue;
         const rb = bodies.indexOf(ships.bodyIds[rock]!);
@@ -1201,20 +1189,13 @@ export function friendBetween(ships: Ships, bodies: Bodies, i: number, b: number
 export function noteRocks(ships: Ships, tick: number): void {
     if (ships.rocksAt === tick) return;
     ships.rocksAt = tick;
-    ships.rockShips.length = 0;
+    let count = 0;
     for (let t = 0; t < ships.alive.length; t++) {
         const rock = ships.alive[t] !== 0 && ships.isAsteroid(t);
         ships.rockFlag[t] = rock ? 1 : 0;
-        if (rock) ships.rockShips.push(t);
+        if (rock) ships.rockShips[count++] = t;
     }
-}
-
-/** How long this mount waits before reconsidering, in steps. */
-export function turretRethinkTicks(world: World, t: number, design: ShipDesign): number {
-    const mount = design.turrets[t]!;
-    const sweep = slewTime(PI, mount.mount.maxRate, mount.mount.maxAccel);
-    const seconds = clamp(sweep + mount.gun.cycleTime, TURRET_MIN_RETHINK, TURRET_MAX_RETHINK);
-    return max(1, round(seconds / world.dt));
+    ships.rockShipCount = count;
 }
 
 /** Train each of this ship's turrets on what it is fighting, leading it. */
@@ -1275,6 +1256,14 @@ export function trainOne(ships: Ships, bodies: Bodies, i: number): void {
         let flight = ships.turrets.aimAt(bodies, ti, point.x, point.y, bodies.vx[tb]!, bodies.vy[tb]!, point.sweepVx, point.sweepVy);
         const careful = clingsToFriend(ships, i, target, tb);
         const doctrine = aimDoctrine(ships, i, mounts[t]!);
+        // Where its push would carry it by the time the shot lands, were it kept up.
+        const line = length(ships.turrets.aimDx[ti]!, ships.turrets.aimDy[ti]!);
+        const push = line > 0 ? pushAcross(ships, target, ships.turrets.aimDx[ti]! / line, ships.turrets.aimDy[ti]! / line) : 0;
+        const carried = flight > 0 ? 0.5 * push * flight * flight : 0;
+        if (carried !== 0) {
+            leadPush(ships, point, carried * PUSH_KEPT);
+            flight = ships.turrets.aimAt(bodies, ti, point.x, point.y, bodies.vx[tb]!, bodies.vy[tb]!, point.sweepVx, point.sweepVy);
+        }
         const scatter = mounts[t]!.gun.scatter > 0 ? gunScatter(ships, own, mounts[t]!) : 0;
         let slack = fireCone(
             ships,
@@ -1309,6 +1298,25 @@ export function trainOne(ships: Ships, bodies: Bodies, i: number): void {
                 careful,
             );
         }
+        // Where it aims is settled by where a hit is sure; how near that it must be is by the chance it will take.
+        const chance = chanceWanted(mounts[t]!.gun);
+        if (chance < 1) {
+            slack = fireCone(
+                ships,
+                doctrine,
+                target,
+                part,
+                point,
+                ships.turrets.aimDx[ti]!,
+                ships.turrets.aimDy[ti]!,
+                flight,
+                lethalRadius(mounts[t]!.gun, point.size) - point.size,
+                scatter,
+                careful,
+                chance,
+                abs(carried) / 2,
+            );
+        }
         ships.turrets.allowSlack(
             ti,
             slack,
@@ -1333,6 +1341,23 @@ function pullTowardsMiddle(bodies: Bodies, tb: number, point: AimPoint, by: numb
     point.sweepVy = bodies.vy[tb]! + spin * rx;
     point.rx = rx;
     point.ry = ry;
+}
+
+/**
+ * How much of a target's push a gun counts on it keeping up while the round
+ * flies: ships in battle, evading or not, kept up 0.7 to 0.9 of it over 2 s,
+ * and less over longer (DECISIONS.md 2026-12-26).
+ */
+const PUSH_KEPT = 0.75;
+
+/** Move `point` and the ship about it `by` metres to the left of the line of fire: how far its push is taken to carry it. */
+export function leadPush(ships: Ships, point: AimPoint, by: number): void {
+    const dx = point.x - ships.gunPoint.x;
+    const dy = point.y - ships.gunPoint.y;
+    const range = length(dx, dy);
+    if (!(range > 0)) return;
+    point.x -= (dy * by) / range;
+    point.y += (dx * by) / range;
 }
 
 /** What a mount aims at on a target, from `aimPoint`: world coordinates and metres. */
@@ -1450,6 +1475,12 @@ export function aimPoint(
  * `flight`, so an aim on the edge at long range is a likely miss and the cone
  * narrows towards the middle as the flight grows. A burst `widens` it by that
  * many metres either side, and the weapon's own `scatter`, radians, narrows it.
+ *
+ * A gun content with less than a sure hit (`chanceWanted`) fires wherever its
+ * round has that `chance`, taking the target as likely to be anywhere it could
+ * have jinked to: so its cone widens with the flight instead. It runs past the
+ * hull by no more than `either` metres, half the ground its push could carry it
+ * over: a shot wide of one flying straight is only wasted.
  */
 export function fireCone(
     ships: Ships,
@@ -1463,9 +1494,16 @@ export function fireCone(
     widens: number,
     scatter: number,
     careful: boolean,
+    chance = 1,
+    either = 0,
 ): number {
-    const margin = 0.5 * EVASION_ACCEL * flight * flight + scatter * length(aimX, aimY) - widens;
-    const cone = flight >= 0 && point.far - point.near > 2 * margin ? (point.far - point.near) / 2 - margin : 0;
+    const strays = 0.5 * EVASION_ACCEL * flight * flight + scatter * length(aimX, aimY);
+    const across = point.far - point.near;
+    let cone = 0;
+    if (flight >= 0 && across > 2 * (chance * strays - widens)) {
+        cone = across / 2 - ((2 * chance - 1) * strays - widens);
+        cone = min(cone, across / 2 + widens + either);
+    }
     return firingSlack(ships, doctrine, target, part, aimX, aimY, point.rx - point.middleX, point.ry - point.middleY, cone, careful);
 }
 

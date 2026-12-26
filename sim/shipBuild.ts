@@ -12,6 +12,7 @@ import {
     subDesign,
     weldDesigns,
     type ShipDesign,
+    COMPANION_CORE_STAYS,
 } from "./blueprint.js";
 import { components } from "./connectivity.js";
 import { HULL_LAYER, WEAPONS_LAYER } from "./hull.js";
@@ -19,7 +20,7 @@ import { DamageEffect, REPAIR_ENERGY_PER_JOULE, REPAIR_WASTE, repairWork } from 
 import { buildWork, faceNearest, fittingOf, SHELL_STEPS, shellOf } from "./rebuild.js";
 import { printedCraft, printFrame, printLength, SLIPWAY_STEP, type Print } from "./slipway.js";
 import { Claim, Resource } from "./supply.js";
-import { moduleOutline, type ModuleSpec, PAD_REPAIR_PER_AREA, SLIPWAY_BUILD_PER_METRE, SLIPWAY_PUSH } from "./modules.js";
+import { isCompanionCore, moduleOutline, type ModuleSpec, PAD_REPAIR_PER_AREA, SLIPWAY_BUILD_PER_METRE, SLIPWAY_PUSH } from "./modules.js";
 import { geometryOf, plumeLayers, plumeRays } from "./exhaust.js";
 import { abs, cos, min, sin } from "./math.js";
 import { overriddenDoctrine } from "./doctrine.js";
@@ -33,6 +34,7 @@ import * as shipBreakup from "./shipBreakup.js";
 import * as shipClaw from "./shipClaw.js";
 import * as shipDocking from "./shipDocking.js";
 import { type Ships, yardFor, repairTier, movable } from "./ships.js";
+import { NONE } from "./none.js";
 
 /**
  * Building ships: refits to a new design, carriers laying fighters down on their
@@ -49,7 +51,7 @@ import { type Ships, yardFor, repairTier, movable } from "./ships.js";
  * hull is in the way. Its cores, robot bays and generators come down last
  * and go up first, and never the last of its cores or bays, so it is flown
  * and worked on throughout. Refused, saying why, when `to` keeps nothing of
- * the ship to build the rest against.
+ * the ship to build the rest against, or not the player's core just as it is.
  */
 export function refit(ships: Ships, world: World, i: number, to: ShipDesign): string | null {
     const bodies = world.bodies;
@@ -70,6 +72,12 @@ export function refit(ships: Ships, world: World, i: number, to: ShipDesign): st
         }),
         to.modules.map((module) => ({ key: keys[module.index], spec: module.spec })),
     );
+    const stays = new Set(as);
+    if (
+        design.modules.some((module, m) => ships.ownsAt(i, b, m) && isCompanionCore(module.spec) && as[m]! < 0) ||
+        to.modules.some((module, k) => isCompanionCore(module.spec) && !stays.has(k))
+    )
+        return COMPANION_CORE_STAYS;
     let kept = 0;
     const origins = as.map((k) => {
         if (k < 0) return null;
@@ -91,7 +99,7 @@ export function refit(ships: Ships, world: World, i: number, to: ShipDesign): st
     ships.launched[i] = to;
     ships.rebuilds[i] = null;
     // What its robots were building is numbered by the design it no longer has.
-    for (const robot of ships.robots.on(b) ?? []) if (ships.pilotAt(b, robot.bay) === i) robot.build = -1;
+    for (const robot of ships.robots.on(b) ?? NONE) if (ships.pilotAt(b, robot.bay) === i) robot.build = -1;
     ships.ownDoctrines[i] = to.doctrine;
     ships.doctrines[i] = overriddenDoctrine(to.doctrine, ships.overrides[i]);
     ships.mountDoctrines[i] = null;
@@ -106,7 +114,7 @@ export function refit(ships: Ships, world: World, i: number, to: ShipDesign): st
  * it was launched as, not the slice of it a slipway or pad began with.
  */
 export function buildsFor(ships: Ships, i: number, design: ShipDesign): void {
-    const builds = design.builds ?? [];
+    const builds = design.builds ?? NONE;
     ships.broods[i] =
         builds.length === 0
             ? null
@@ -745,8 +753,8 @@ function fights(craft: ShipDesign): boolean {
  * ship's first slice.
  */
 export function canBuildArmed(ships: Ships, i: number): boolean {
-    const builds = ships.launched[i]?.builds ?? [];
-    const yards = ships.launched[i]?.yards ?? [];
+    const builds = ships.launched[i]?.builds ?? NONE;
+    const yards = ships.launched[i]?.yards ?? NONE;
     if ((builds.length === 0 && yards.length === 0) || !ships.hasControl(i)) return false;
     const bodies = ships.bodyStore!;
     const b = bodies.indexOf(ships.bodyIds[i]!);
@@ -761,7 +769,7 @@ export function canBuildArmed(ships: Ships, i: number): boolean {
         const berth = ships.launched[i]!.modules[order.slipway]!.spec;
         const first = printedCraft(craft, berth, min(printLength(craft, berth), SLIPWAY_STEP));
         let kg = 0;
-        for (const module of first?.design.modules ?? []) kg += module.stats.structureMass;
+        for (const module of first?.design.modules ?? NONE) kg += module.stats.structureMass;
         if (ships.metal.pieceHeld(b, slipway) >= kg * (1 + REPAIR_WASTE)) return true;
     }
     for (const order of builds) {
@@ -807,7 +815,7 @@ export function mayBuild(ships: Ships, i: number, b: number, spec: ModuleSpec): 
     if (spec.buildAnchored !== true || shipClaw.workingClaw(ships, i, b) < 0) return true;
     // Moored to a rock, or holding a wreck in its claw.
     if (ships.mooredClaw[i]! >= 0) return true;
-    for (const seam of ships.hullDesign[b]?.seams ?? []) {
+    for (const seam of ships.hullDesign[b]?.seams ?? NONE) {
         if (seam.dock === "claw" && ships.pilotAt(b, seam.a) === i) return true;
     }
     return false;
@@ -822,14 +830,14 @@ export function wantsAnchor(ships: Ships, bodies: Bodies, i: number): boolean {
     const launched = ships.launched[i];
     if (launched === undefined || !ships.hasControl(i)) return false;
     const yard = ships.yards[i];
-    const yards = launched.yards ?? [];
+    const yards = launched.yards ?? NONE;
     for (let k = 0; yard !== null && yard !== undefined && k < yards.length; k++) {
         const order = yards[k]!;
         if (launched.modules[order.slipway]!.spec.buildAnchored !== true) continue;
         if (yard.building[k]! >= 0 || fielded(ships, bodies, i, yard.ships[k]!) < ships.keepFor(i, order.slipway, order.keep)) return true;
     }
     const brood = ships.broods[i];
-    const builds = launched.builds ?? [];
+    const builds = launched.builds ?? NONE;
     for (let k = 0; brood !== null && brood !== undefined && k < builds.length; k++) {
         const order = builds[k]!;
         if (launched.modules[order.pad]!.spec.buildAnchored !== true) continue;

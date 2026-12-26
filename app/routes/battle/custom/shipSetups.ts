@@ -168,3 +168,36 @@ export function testSetup(
     }
     return { slots: opponent === null ? [slot] : [slot, opponent], fields };
 }
+
+/** A side's mass, kg, as a fleet's is reckoned for matching; null for one that does not compile. */
+export function sideMass(fleet: Fleet): number | null {
+    try {
+        return fleetMass(fleetHulls(fleet));
+    } catch {
+        return null;
+    }
+}
+
+/** How many times heavier one side may be than another before the setup says so. */
+export const LOPSIDED = 2;
+
+/**
+ * A word on a fight between sides of very different mass, the heaviest against
+ * the lightest, or null where none is `LOPSIDED` times another: so a first
+ * ship set against a stock one six times its mass is not left to take the
+ * loss as its design's fault.
+ */
+export function lopsidedNote(sides: readonly { readonly name: string; readonly mass: number | null }[]): string | null {
+    const known = sides.filter((side): side is { name: string; mass: number } => side.mass !== null && side.mass > 0);
+    if (known.length < 2) return null;
+    let heavy = known[0]!;
+    let light = known[0]!;
+    for (const side of known) {
+        if (side.mass > heavy.mass) heavy = side;
+        if (side.mass < light.mass) light = side;
+    }
+    const ratio = heavy.mass / light.mass;
+    if (ratio < LOPSIDED) return null;
+    const times = ratio < 10 ? Math.round(ratio * 10) / 10 : Math.round(ratio);
+    return `${heavy.name} is ${times}× the mass of ${light.name}`;
+}

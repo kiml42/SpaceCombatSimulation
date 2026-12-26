@@ -1,11 +1,12 @@
 import { styled } from "@linaria/react";
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { shipFleet } from "~/editor/handoff";
 import { openedByCategory } from "~/editor/library";
 import { useLibrary } from "~/features/storage/useLibrary";
 import { sidesOf, teamColour } from "~/render/teams";
 import { fleetWarnings, parseBlueprint, parseFleet, type Fleet } from "~/sim/index";
 import type { Slot } from "./customSetup";
+import { lopsidedNote, sideMass } from "./shipSetups";
 import { Button } from "~/ui/buttons/Button";
 import { EditButton } from "~/ui/buttons/EditButton";
 
@@ -20,6 +21,20 @@ const Row = styled.div`
         min-width: 0;
     }
 `;
+
+const Mass = styled.span`
+    flex: none;
+    min-width: 4.5em;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: var(--colour-muted);
+`;
+
+// en-US for its M for millions: en-GB writes m, which reads as metres.
+const COMPACT = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 3 });
+
+/** A side's mass in tonnes, short enough to sit beside its name: 298 t, 21.2M t. */
+const tonnes = (kg: number | null): string => (kg === null ? "" : `${COMPACT.format(kg / 1000)} t`);
 
 const Swatch = styled.span`
     flex: none;
@@ -96,6 +111,9 @@ export function FleetSlots({ slots, onChange, onEdit, onProblem }: FleetSlotsPro
     };
 
     const sides = sidesOf(slots.map((slot) => slot.fleet.livery));
+    // Compiled once a setup, not once a render.
+    const masses = useMemo(() => slots.map((slot) => sideMass(slot.fleet)), [slots]);
+    const lopsided = lopsidedNote(slots.map((slot, i) => ({ name: slot.fleet.name, mass: masses[i] ?? null })));
     const fleetNames = names(fleets.list());
     const shipGroups = openedByCategory(ships.list());
     return (
@@ -122,6 +140,9 @@ export function FleetSlots({ slots, onChange, onEdit, onProblem }: FleetSlotsPro
                             </optgroup>
                         ))}
                     </select>
+                    <Mass className="sideMass" title="What the side weighs as it sets out, every ship of it">
+                        {tonnes(masses[i] ?? null)}
+                    </Mass>
                     <EditButton
                         label={`Edit side ${i + 1}`}
                         title={`Open it in the ${slot.source.kind === "ship" ? "ship" : "fleet"} editor; its Test in Simulator link brings it back here, with the rest of this setup`}
@@ -137,6 +158,11 @@ export function FleetSlots({ slots, onChange, onEdit, onProblem }: FleetSlotsPro
                     </Button>
                 </Row>
             ))}
+            {lopsided !== null && (
+                <p id="lopsided" role="note">
+                    {`${lopsided}: a lopsided fight.`}
+                </p>
+            )}
             <Button id="addFleet" title="Another side: a fleet or a single ship, chosen from its list" onClick={add}>
                 Add fleet
             </Button>{" "}
