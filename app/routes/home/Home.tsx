@@ -1,6 +1,7 @@
 import { styled } from "@linaria/react";
 import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
+import { useNeverFullScreen } from "~/features/fullScreen/fullScreen";
 import { useHelp } from "~/features/help/Help";
 import { AbandonDialog } from "~/features/skirmish/AbandonDialog";
 import { downloadSkirmish, skirmishStatus, skirmishTitle } from "~/features/skirmish/skirmishFile";
@@ -234,6 +235,7 @@ export function MainMenu({ current, onNewSkirmish, backdrop }: MainMenuProps) {
 
 /** The main menu, offering the skirmish kept in storage. */
 export function Home() {
+    useNeverFullScreen();
     const skirmishes = useSkirmish();
     const storage = useStorage();
     const navigate = useNavigate();
