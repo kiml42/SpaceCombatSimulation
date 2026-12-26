@@ -3,13 +3,13 @@
 
 -- Scope: the campaign's prologue, and the campaign rules it introduces
 -- Includes: the prologue's steps, losing and retrying, unlocking from salvage,
---   the companion, FTL probes
+--   the companion, FTL probes, saving and carrying on
 -- Excludes:
 --   - How ships fly, fight, grip, weld and are rebuilt (sim/, DESIGN.md)
 --   - The skirmish: its cards, tech tree, budget and adaptive enemy (skirmish/)
 --   - Every scene after the prologue, and what the companion says
 --   - A tether for the companion, and real limits on what sensors see: later ideas
--- Reasons are in DECISIONS.md, 2026-12-23. Linear: SCS-201.
+-- Reasons are in DECISIONS.md, 2026-12-23, and for saving 2026-12-26. Linear: SCS-201.
 
 ------------------------------------------------------------
 -- External Entities
@@ -173,10 +173,26 @@ entity Prologue {
     raider_beaten: step = attacked and not raider.can_fight
 }
 
--- Everything as it stood when a step began. Saved, so leaving and coming back resumes there.
+-- Everything as it stood when a step began.
 entity Checkpoint {
     prologue: Prologue
     step: Step
+}
+
+-- The campaign as the browser keeps it, or as a file holds it: the start of each step of the
+-- scene being played, where the player is now, the orders they gave, and the start of every
+-- scene reached. Each is the whole battle written out, never a seed to replay.
+entity SavedCampaign {
+    campaign: Campaign
+    saved_at: Timestamp
+    is_readable: Boolean             -- false where the game has changed too much since to load it
+}
+
+-- A browser tab with the campaign open.
+entity CampaignTab {
+    campaign: Campaign
+    is_set_aside: Boolean            -- while another tab plays it
+    is_saving: Boolean               -- false once a save has failed, until one works
 }
 
 -- An ancient alien artifact that jumps round the galaxy on a fixed path and timetable,
@@ -203,6 +219,8 @@ entity FtlProbe {
 ------------------------------------------------------------
 
 config {
+    save_every: Duration = 10.seconds
+
     -- No defaults: set by play-testing.
     destroyed_part_worth: Decimal    -- what stripping a destroyed part counts for, between 0 and 1
     core_parts_needed: Integer       -- enough that ordinary cores take a few scenes
@@ -381,6 +399,85 @@ rule PlayerRetries {
 }
 
 ------------------------------------------------------------
+-- Rules: saving and carrying on
+------------------------------------------------------------
+
+-- Besides each step's start (StepBegins). There is nothing for the player to press.
+rule CampaignSaved {
+    when: SaveDue(tab)
+    requires: not tab.is_set_aside
+    ensures: CampaignWritten(tab: tab)
+
+    @guidance
+        -- Due every config.save_every while the battle runs, and as the tab is hidden, left or set aside.
+}
+
+rule SaveWorks {
+    when: SaveWorked(tab)
+    ensures: tab.is_saving = true
+    ensures:
+        if exists SavedCampaign{campaign: tab.campaign}:
+            SavedCampaign{campaign: tab.campaign}.saved_at = now
+        else:
+            SavedCampaign.created(campaign: tab.campaign, saved_at: now, is_readable: true)
+}
+
+-- Storage can be full, or refused. The game plays on.
+rule SaveFails {
+    when: SaveFailed(tab)
+    ensures: tab.is_saving = false
+}
+
+rule PlayerCarriesOn {
+    when: PlayerCarriesOn(saved)
+    requires: saved.is_readable
+    ensures: CampaignTab.created(campaign: saved.campaign, is_set_aside: false, is_saving: true)
+    ensures: BattleResumed(saved: saved)
+
+    @guidance
+        -- Paused, where they left off, with every step's start still on the timeline. The finer
+        -- points between build up again. A save from an older game has what is new filled in,
+        -- and its orders dropped, as they may no longer fit.
+}
+
+rule PlayerStartsAfresh {
+    when: PlayerStartsAfresh(saved)
+    ensures: not exists saved
+}
+
+-- The newest tab has the campaign, so that a forgotten one never stands in the way.
+rule AnotherTabTakesOver {
+    when: tab: CampaignTab.created
+    for other in CampaignTab where not is_set_aside:
+        if other != tab:
+            ensures: SaveDue(tab: other)
+            ensures: other.is_set_aside = true
+}
+
+rule PlayerPlaysHere {
+    when: PlayerPlaysHere(tab)
+    requires: tab.is_set_aside
+    for other in CampaignTab where not is_set_aside:
+        ensures: SaveDue(tab: other)
+        ensures: other.is_set_aside = true
+    ensures: tab.is_set_aside = false
+    ensures: BattleResumed(saved: SavedCampaign{campaign: tab.campaign})
+}
+
+rule PlayerExports {
+    when: PlayerExports(tab)
+    ensures: FileWritten(campaign: tab.campaign)
+}
+
+rule PlayerImports {
+    when: PlayerImports(file)
+    ensures:
+        for saved in SavedCampaign:
+            not exists saved
+        CampaignReadFrom(file: file)
+}
+
+------------------------------------------------------------
 -- Rules: the player's ship
 ------------------------------------------------------------
 
@@ -545,6 +642,13 @@ invariant OneCompanion {
             a != b implies a.campaign != b.campaign
 }
 
+-- One campaign in progress. A file covers keeping another.
+invariant OneSavedCampaign {
+    for a in SavedCampaign:
+        for b in SavedCampaign:
+            a = b
+}
+
 ------------------------------------------------------------
 -- Actor Declarations
 ------------------------------------------------------------
@@ -565,6 +669,56 @@ actor Battle {
 surface CampaignStart {
     provides:
         PlayerBeginsCampaign(player_ship, player_core, region, claw_derelict, gun_derelict)
+}
+
+-- The main menu.
+surface CampaignMenu {
+    facing player: Player
+    context saved: SavedCampaign where campaign = player
+
+    exposes:
+        saved.is_readable
+
+    provides:
+        PlayerCarriesOn(saved) when saved.is_readable
+        PlayerStartsAfresh(saved)
+        PlayerImports(file)
+
+    @guarantee CarryingOnComesFirst
+        -- Campaign itself carries on. Import and New campaign are smaller, beneath it, and
+        -- New campaign shows only when there is one to replace.
+
+    @guarantee AsksBeforeReplacing
+        -- Starting afresh and importing both ask first where there is a campaign to lose.
+
+    @guarantee UnreadableIsKept
+        -- A save that cannot be loaded says so, and is kept until the player starts afresh.
+}
+
+surface CampaignSaving {
+    facing player: Player
+    context tab: CampaignTab where campaign = player
+
+    exposes:
+        tab.is_set_aside
+        tab.is_saving
+
+    provides:
+        PlayerExports(tab)
+        PlayerPlaysHere(tab) when tab.is_set_aside
+
+    @guarantee FailureIsShown
+        -- While saving fails a notice stays up, with a button to export to a file.
+}
+
+-- The browser, which says when a save is due and how it went.
+surface BrowserReports {
+    context tab: CampaignTab
+
+    provides:
+        SaveDue(tab)
+        SaveWorked(tab)
+        SaveFailed(tab)
 }
 
 surface PrologueScreen {
