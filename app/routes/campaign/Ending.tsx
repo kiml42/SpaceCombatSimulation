@@ -29,8 +29,8 @@ const Card = styled.section`
     }
 `;
 
-/** How the scene ended: played as far as it goes, or lost with the player's core or companion. */
-export type Ended = "over" | "core" | "companion";
+/** How the scene ended: played as far as it goes, or lost with the player's core, companion or ship. */
+export type Ended = "over" | "core" | "companion" | "ship";
 
 const WORDS: Readonly<Record<Ended, { readonly title: string; readonly text: string }>> = {
     // Until there is an FTL probe to leave by (SCS-426).
@@ -40,6 +40,10 @@ const WORDS: Readonly<Record<Ended, { readonly title: string; readonly text: str
     },
     core: { title: "Your core is gone", text: "There is nothing left for the companion to rebuild." },
     companion: { title: "Your companion is gone", text: "Nobody is left to build or mend anything, and there isn't another one." },
+    ship: {
+        title: "Your ship is beaten",
+        text: "It's out of control, and the companion can't get it going again with the enemy still about.",
+    },
 };
 
 /** Said over the battle once the scene has ended, with where to go from there. */
