@@ -218,7 +218,6 @@ export function spotFor(ships: Ships, design: ShipDesign, m: number, robots: rea
     const atGrip = robot.away >= 0 && robot.away === ships.parkedOn[owner] && m === shipForage.heldRock(ships, bodies, owner);
     if (cb < 0 || hull < 0 || !(atClaw || atGrip)) {
         spotOn(ships, design, m, robot.tag);
-        if (robot.companion && robot.away < 0) shelter(ships, design, m, robot);
         return;
     }
     // The grip, in the hull's frame, by way of the world, with a little of its own spot on the claw about it.
@@ -263,18 +262,6 @@ export function berthSpot(ships: Ships, design: ShipDesign, m: number, robots: r
     const s = sin(angle);
     ships.spotX = along * c - side * s;
     ships.spotY = along * s + side * c;
-}
-
-/** How far out from the middle of a module the companion shelters, as a share of its smaller side. */
-const SHELTER_SHARE = 0.35;
-
-/** Move the companion's spot on module `m` round to the side it shelters on (`Robot.shelterX`). */
-function shelter(ships: Ships, design: ShipDesign, m: number, robot: Robot): void {
-    const spec = design.modules[m]!.spec;
-    const lean = min(1, length(robot.shelterX, robot.shelterY));
-    const out = SHELTER_SHARE * min(spec.length, spec.width);
-    ships.spotX = ships.spotX * (1 - lean) + robot.shelterX * out;
-    ships.spotY = ships.spotY * (1 - lean) + robot.shelterY * out;
 }
 
 /** Which of its bay's berths robot `r` has: its place among the robots of that bay aboard. */
