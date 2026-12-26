@@ -85,6 +85,9 @@ const Said = styled.ol`
     }
 `;
 
+/** Something marked along the bar, as an event is. */
+export type Marked = Pick<BattleEvent, "step" | "time" | "team" | "ship" | "text"> & { readonly kind: string };
+
 /** Events this close along the bar, as a share of it, are one mark: they happened as good as together. */
 const TOGETHER = 0.01;
 /** How far before an event a click winds the battle, s: enough to see it coming. */
@@ -93,8 +96,8 @@ const LEAD = 2;
 const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
 /** `events`, in step order, gathered into marks of those as good as together on a bar of `reached` steps. */
-function gathered(events: readonly BattleEvent[], reached: number): BattleEvent[][] {
-    const marks: BattleEvent[][] = [];
+function gathered(events: readonly Marked[], reached: number): Marked[][] {
+    const marks: Marked[][] = [];
     for (const event of events) {
         const last = marks.at(-1);
         if (last !== undefined && (event.step - last[0]!.step) / reached <= TOGETHER) last.push(event);
@@ -107,12 +110,15 @@ function gathered(events: readonly BattleEvent[], reached: number): BattleEvent[
  * Winds the battle back or on, with what decided it marked under it: pointed
  * at, a mark says what happened there, and a click on that winds back to just
  * before it. Held, it pauses the battle, and the thumb stays where it is dragged.
+ * `starts`, where a page has them, are marked instead: what the player was set to do
+ * from each on, which a click winds back to exactly.
  */
-export function Scrub({ view }: { readonly view: BattleView | null }) {
+export function Scrub({ view, starts }: { readonly view: BattleView | null; readonly starts?: (view: BattleView) => readonly Marked[] }) {
+    const marked = (): readonly Marked[] => (view === null ? [] : (starts?.(view) ?? view.events));
     const reached = useSampled(() => view?.reached ?? 0);
     const at = useSampled(() => view?.at ?? 0);
     // Re-drawn as events come, and as a wind back and an order forget some.
-    useSampled(() => view?.events.length ?? 0);
+    useSampled(() => marked().length);
     const [dragged, setDragged] = useState<number | null>(null);
     const [shown, setShown] = useState<number | null>(null);
     const resume = useRef(false);
@@ -133,11 +139,11 @@ export function Scrub({ view }: { readonly view: BattleView | null }) {
         view === null || reached === 0
             ? []
             : gathered(
-                  view.events.filter((event) => event.step <= reached),
+                  marked().filter((event) => event.step <= reached),
                   reached,
               );
     const open = shown !== null ? marks[shown] : undefined;
-    const where = (event: BattleEvent): string => `${(100 * event.step) / reached}%`;
+    const where = (event: Marked): string => `${(100 * event.step) / reached}%`;
     return (
         <Track>
             <input
@@ -176,7 +182,7 @@ export function Scrub({ view }: { readonly view: BattleView | null }) {
                 ))}
                 {open !== undefined && view !== null && (
                     <Said
-                        aria-label="What happened here"
+                        aria-label={starts === undefined ? "What happened here" : "What began here"}
                         // From its mark towards the middle of the bar, so it stays on screen at either end.
                         style={
                             open[0]!.step / reached < 0.5
@@ -188,9 +194,10 @@ export function Scrub({ view }: { readonly view: BattleView | null }) {
                             <li key={`${event.step}:${i}`}>
                                 <button
                                     type="button"
-                                    title="Wind back to just before this"
+                                    title={starts === undefined ? "Wind back to just before this" : "Wind back to the start of this"}
                                     onClick={() => {
-                                        view.seek(Math.max(0, event.step - Math.round(LEAD / (view.battle?.dt ?? 1 / 60))));
+                                        const lead = starts === undefined ? Math.round(LEAD / (view.battle?.dt ?? 1 / 60)) : 0;
+                                        view.seek(Math.max(0, event.step - lead));
                                         if (event.ship >= 0) view.pick([event.ship]);
                                         setShown(null);
                                     }}

@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from "react";
-import { comingDown, heldBattle, shipIntegrity, type ComingDown, type HeldBattle } from "~/editor/battleShip";
+import { comingDown, heldBattle, shipIntegrity, stillToBuild, type ComingDown, type HeldBattle } from "~/editor/battleShip";
 import { pauseView } from "~/features/battle/pauseView";
 import type { BattleView } from "~/host/battleView";
 import { viewOf } from "~/render/picking";
-import { blueprintOf, type Blueprint, type ShipModuleKind, type Snapshot } from "~/sim/index";
+import { blueprintOf, type Blueprint, type ShipModuleKind, type Snapshot, type Unbuilt } from "~/sim/index";
 import { RefitEditor } from "./RefitEditor";
 
 /** The ships being redesigned, and what they are built to. */
@@ -12,6 +12,7 @@ interface Refitting {
     readonly blueprint: Blueprint;
     readonly integrity: ReadonlyMap<string, number>;
     readonly leftOn: readonly ComingDown[];
+    readonly unbuilt: Unbuilt;
     readonly battle: HeldBattle;
     readonly carryOn: () => void;
 }
@@ -32,8 +33,8 @@ export function useRefit(
         const { flashes, sides, camera } = view;
         const moving = { x: camera.vx ?? 0, y: camera.vy ?? 0 };
         const battle = heldBattle(at, ship, { flashes, light: view.battle?.light, sides, moving });
-        const [integrity, leftOn] = [shipIntegrity(ship), comingDown(ship)];
-        setOpen({ ships: [...ships], blueprint, integrity, leftOn, battle, carryOn: pauseView(() => view)() });
+        const [integrity, leftOn, unbuilt] = [shipIntegrity(ship), comingDown(ship), stillToBuild(ship)];
+        setOpen({ ships: [...ships], blueprint, integrity, leftOn, unbuilt, battle, carryOn: pauseView(() => view)() });
     };
     const close = (): void => {
         setOpen(null);
@@ -44,6 +45,7 @@ export function useRefit(
             blueprint={open.blueprint}
             integrity={open.integrity}
             leftOn={open.leftOn}
+            unbuilt={open.unbuilt}
             unlocked={unlocked}
             battle={open.battle}
             onSwing={(seat, now) => view?.swing(seat, now) ?? Promise.resolve()}
