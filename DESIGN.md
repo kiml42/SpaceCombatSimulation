@@ -1919,7 +1919,10 @@ so decisions are never under time pressure.
 starting with nothing but an engine and growing by salvage, since stripping a part goes towards unlocking its
 kind. The player loses with their own core,
 the companion, or a ship out of control for a minute with an enemy still about, and can wind the battle back at any time, to the start of any
-step or between them. Scenes are joined by FTL probes, which carry off everything in a circle of space exactly as it was. Its
+step or between them. Scenes are joined by FTL probes, which carry off everything in a circle of space exactly as it was,
+and the next scene starts from that. There is one campaign in progress. It saves itself as each step begins and every
+few seconds, each save being the whole battle written out, so the player always carries on where they left off
+and can go back to the start of any scene they have reached. Its
 prologue is specified in [campaign/campaign.allium](campaign/campaign.allium).
 
 ---
@@ -2795,6 +2798,11 @@ TypeScript throughout. Four layers, one contract: **commands in, snapshots out.*
 - **Browser storage can be evicted** — by storage pressure, privacy settings, or the user clearing
   site data. Call `navigator.storage.persist()`, keep an "export database" action prominent, and
   prompt after long runs. Anything you'd be upset to lose must end up as a file on disk.
+- **A campaign save is the whole battle written out,** never a seed and the orders to replay, which any change to how
+  battles play out would break. It is kept in IndexedDB, and exports to a file. A save from an older version loads
+  with whatever is new filled in, and old saves kept as test files show when a change stops that.
+- **A ship keeps its own copy of the design it was built to,** so editing a design never changes ships already built.
+  Renaming a design makes it a new one, and old versions are neither numbered nor listed.
 - **No server** until there's a concrete reason. A static site never rots and costs nothing to keep
   alive through dormant periods.
 
@@ -2963,4 +2971,6 @@ Recorded so they aren't reopened without new information.
 | An escort's fight and its charge weighed together as two wants  | Against an enemy moving away from its charge, the blend settles halfway and the escort trails at half the enemy's speed, staying with neither: in Beam Carrier the Dinky Beams fell further behind a crippled ship they had plenty of fuel to catch. It stays or goes by whether an enemy is in its own reach of its station (`shipDecide.guard`). |
 | Real-time PvP                                                   | Incompatible with pause-to-think.                                                                                                                                                                                                                                                                                                                  |
 | A backend server                                                | Hosting, auth and sync are ongoing work and cost for a project that goes quiet; a static site never rots.                                                                                                                                                                                                                                          |
+| Campaign saves replayed from a seed and the orders               | Tiny, but 12 s to load after 12 minutes of play, and broken by any change to how battles play out: 8 of 43 merges to the simulation in 11 days.                                                                                                                                                                                                                                                                                                    |
+| Numbered design revisions, or ids apart from names              | Numbers would forbid renaming a design in service; ids would move every lookup by name. Each ship carrying its own copy needs neither, at the cost of not being able to look up an old version.                                                                                                                                                                                                                                                    |
 | Campaign first                                                  | Needs progression and campaign-only mechanisms as well as authoring — scripted missions, pacing, narrative — the least-proven discipline. Skirmish is a complete loop and a better environment for the adaptive enemy anyway (hundreds of battles, not fifteen).                                                                                   |
