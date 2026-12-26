@@ -9,7 +9,7 @@ const Panel = styled.section`
     display: flex;
     flex-direction: column;
     gap: 0.6rem;
-    width: min(30rem, calc(100% - 1.2rem));
+    width: min(30rem, calc(100% - var(--strips-left, 0px) - 1.2rem));
     max-height: 60%;
     padding: 0.7rem 0.9rem;
     border: 1px solid var(--colour-border);
@@ -22,7 +22,7 @@ const Panel = styled.section`
 
     /* Once there is something to look at, only the last of what it said, clear of the ship in the middle. */
     &[data-aside="true"] {
-        width: min(24rem, calc(100% - 1.2rem));
+        width: min(24rem, calc(100% - var(--strips-left, 0px) - 1.2rem));
         max-height: min(13rem, 35%);
     }
 `;

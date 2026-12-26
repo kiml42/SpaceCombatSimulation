@@ -475,9 +475,13 @@ it("fills the screen from a battle or an editor, and never at the main menu", as
 it("fits a phone's width on every screen with a battle or an editor", async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
     await page.goto(pathToFileURL(appPage).href);
-    for (const route of ["simulator", "skirmish", "fleet", "ship"]) {
+    for (const route of ["simulator", "campaign", "skirmish", "fleet", "ship"]) {
+        // By way of the main menu, which has no such button, so the one waited for is this screen's.
+        await page.evaluate(() => (location.hash = "#/"));
+        await page.locator("#fullScreen").waitFor({ state: "detached" });
         await page.evaluate((to) => (location.hash = `#/${to}`), route);
         await page.locator("#fullScreen").waitFor();
+        await page.waitForTimeout(500); // for what is placed once the view is up
         expect(await page.evaluate(() => document.documentElement.scrollWidth), route).toBe(390);
     }
 }, 60_000);
