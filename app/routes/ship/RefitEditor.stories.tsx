@@ -2,11 +2,12 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, mocked, userEvent, waitFor, within } from "storybook/test";
 import { ObservedStorage, memoryStore } from "~/features/storage/observedStorage";
 import { StorageProvider } from "~/features/storage/StorageProvider";
-import { heldBattle, shipIntegrity } from "~/editor/battleShip";
+import { comingDown, heldBattle, shipIntegrity } from "~/editor/battleShip";
 import { Flashes } from "~/render/flashes";
+import { fromFrame, toFrame } from "~/render/frame";
 import { sidesOf } from "~/render/teams";
 import { REFITTED, refitting } from "~/scenarios/mending";
-import { capture, Snapshot } from "~/sim/index";
+import { capture, moduleCentre, Snapshot } from "~/sim/index";
 import { RefitEditor } from "./RefitEditor";
 
 const meta = {
@@ -72,6 +73,29 @@ export const InABattle: Story = {
         await expect(dialog).toHaveAttribute("data-away", "true");
         await waitFor(() => expect(args.onCancel).toHaveBeenCalledOnce());
         await expect(swings.slice(1)).toEqual([[seat, true], [null]]);
+    },
+};
+
+/** Part way through a refit, a module still to come down is kept by clicking it. */
+export const PartWayThrough: Story = {
+    args: { ...InABattle.args, leftOn: comingDown(ship), onSwing: fn(() => Promise.resolve()) },
+    play: async ({ args, canvasElement }) => {
+        await waitFor(() => expect(canvasElement.querySelector("#refitEditor")).toHaveAttribute("data-away", "false"));
+        const refit = canvasElement.querySelector("#refit")!;
+        await expect(refit).toHaveTextContent("2 taken down");
+        // Where the engine is on the page, by where the battle's view was told to have the ship.
+        const seat = mocked(args.onSwing!).mock.calls[0]![0]!;
+        const engine = moduleCentre(comingDown(ship).find(({ part }) => part.kind === "engine")!.part);
+        const at = fromFrame(args.battle!.frame, engine.x, engine.y);
+        const across = toFrame(seat, at.x, at.y);
+        const view = canvasElement.querySelector("#refitView")!;
+        // A pointer that isn't real can't be captured.
+        view.setPointerCapture = () => {};
+        const press = { clientX: seat.left + across.x * seat.scale, clientY: seat.top - across.y * seat.scale };
+        await userEvent.pointer([{ keys: "[MouseLeft]", target: view, coords: press }]);
+        await waitFor(() => expect(refit).toHaveTextContent("1 taken down"));
+        await userEvent.click(within(canvasElement).getByRole("button", { name: "Undo" }));
+        await waitFor(() => expect(refit).toHaveTextContent("2 taken down"));
     },
 };
 

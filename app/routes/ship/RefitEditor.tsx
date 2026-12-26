@@ -1,6 +1,6 @@
 import { styled } from "@linaria/react";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import type { HeldBattle } from "~/editor/battleShip";
+import type { ComingDown, HeldBattle } from "~/editor/battleShip";
 import { EditorDocument } from "~/editor/document";
 import { useLibrary } from "~/features/storage/useLibrary";
 import type { Seat } from "~/render/swing";
@@ -67,6 +67,8 @@ export interface RefitEditorProps {
     readonly blueprint: Blueprint;
     /** How much is left of each of its parts, by key (`shipIntegrity`). */
     readonly integrity: ReadonlyMap<string, number>;
+    /** What an earlier refit has still to take off it, which it can keep after all. */
+    readonly leftOn?: readonly ComingDown[];
     /** The kinds it may be given; every kind where null. */
     readonly unlocked?: readonly ShipModuleKind[] | null;
     /** The kinds it may not that are shown as locked, rather than left out. */
@@ -80,11 +82,30 @@ export interface RefitEditorProps {
 }
 
 /** The ship editor over a battle, on a ship in it: what it is redesigned to is for its robots to build. */
-export function RefitEditor({ blueprint, integrity, unlocked = null, known = [], battle, onSwing, onDone, onCancel }: RefitEditorProps) {
+export function RefitEditor({
+    blueprint,
+    integrity,
+    leftOn = [],
+    unlocked = null,
+    known = [],
+    battle,
+    onSwing,
+    onDone,
+    onCancel,
+}: RefitEditorProps) {
     const dialog = useRef<HTMLDialogElement>(null);
     const { ships: library } = useLibrary();
-    const [doc] = useState(() => new EditorDocument(blueprint));
-    const [refit] = useState(() => ({ integrity, battle }));
+    const [doc] = useState(
+        () =>
+            new EditorDocument(
+                blueprint,
+                leftOn.map(({ part }) => part),
+            ),
+    );
+    const [refit] = useState(() => ({
+        integrity: new Map([...integrity, ...doc.leftOnKeys.map((key, i) => [key, leftOn[i]!.left] as const)]),
+        battle,
+    }));
     /** Whether the battle is what is seen: before its view has swung to the ship, and once this is done with. */
     const [away, setAway] = useState(onSwing !== undefined);
     const leaving = useRef(false);
@@ -183,6 +204,7 @@ export function RefitEditor({ blueprint, integrity, unlocked = null, known = [],
                     />
                 </section>
                 <ShipRefit doc={doc} />
+                {(doc.refit?.takenDown.length ?? 0) > 0 && <Note id="refitKeep">Click a dashed module to keep it after all.</Note>}
                 {damaged && (
                     <Note id="refitDamage">
                         Drawn as it is in the battle, damage and unbuilt parts included. Its robots mend it as they build.

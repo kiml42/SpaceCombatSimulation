@@ -238,6 +238,8 @@ type Drag =
           y: number;
           /** Whether releasing without having panned clears the selection. */
           deselect: boolean;
+          /** The part a refit would take down that was pressed, for a click to keep; -1 for none. */
+          keep: number;
       }
     | {
           kind: "module";
@@ -1054,7 +1056,9 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         // Panning leaves the selection alone; only a plain click on empty space
         // clears it, and that is decided on release.
         if (hit < 0 || event.button === 1 || event.shiftKey) {
-            drag = { kind: "pan", x: event.clientX, y: event.clientY, deselect: hit < 0 && event.button === 0 && !event.shiftKey };
+            const deselect = hit < 0 && event.button === 0 && !event.shiftKey;
+            const keep = deselect && refitting !== undefined && showRefit ? doc.takenDownAt(world.x, world.y) : -1;
+            drag = { kind: "pan", x: event.clientX, y: event.clientY, deselect, keep };
             return;
         }
         // Pressing on something the selection already covers leaves the selection
@@ -1207,7 +1211,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             const from = fromMiddle(canvas, drag.x, drag.y);
             const to = fromMiddle(canvas, event.clientX, event.clientY);
             panBetween(canvas, camera, from.px, from.py, to.px, to.py);
-            drag = { kind: "pan", x: event.clientX, y: event.clientY, deselect: false };
+            drag = { kind: "pan", x: event.clientX, y: event.clientY, deselect: false, keep: -1 };
             easeFit = false;
             panTo = null;
             render();
@@ -1275,7 +1279,8 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             changed();
         }
         if (drag !== null && drag.kind === "pan" && drag.deselect) {
-            doc.select(null);
+            if (drag.keep >= 0) doc.keep(drag.keep);
+            else doc.select(null);
             changed();
         }
         // Dropped on the other side of the centreline, or onto it or off it in mirror mode.

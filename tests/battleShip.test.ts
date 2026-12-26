@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { shipIntegrity, wear } from "../editor/battleShip.js";
+import { comingDown, heldBattle, shipIntegrity, wear } from "../editor/battleShip.js";
 import { EditorDocument } from "../editor/document.js";
 import { previewSnapshot } from "../editor/preview.js";
 import { duel } from "../scenarios/duel.js";
 import { hooked } from "../scenarios/hooked.js";
-import { refitting } from "../scenarios/mending.js";
+import { Flashes } from "../render/flashes.js";
+import { sidesOf } from "../render/teams.js";
+import { REFITTED, refitting } from "../scenarios/mending.js";
 import type { Battle } from "../scenarios/types.js";
 import { DINKY } from "../scenarios/blueprints.js";
-import { blueprintOf, capture, compileBlueprint, Snapshot, type ShipView } from "../sim/index.js";
+import { blueprintOf, capture, compileBlueprint, moduleCentre, refitPlan, Snapshot, type ShipView } from "../sim/index.js";
 import { twinOf } from "../sim/blueprint.js";
 
 const view = (over: Partial<ShipView> = {}): ShipView => {
@@ -52,6 +54,47 @@ describe("a ship in a battle, for the editor", () => {
         expect(ship.refitting).not.toBe(true);
         expect(working).toBe(ship.blueprint!.modules.length);
         expect(shownWorking(ship)).toBe(working);
+    });
+
+    it("knows what a refit part way through has still to take down, which it can keep after all", () => {
+        const battle = refitting();
+        const { ship } = seen(battle);
+        const left = comingDown(ship);
+        expect(left.map(({ part }) => part.kind).sort()).toEqual(["engine", "structure"]);
+        const doc = new EditorDocument(
+            REFITTED,
+            left.map(({ part }) => part),
+        );
+        expect(doc.refit!.built).toEqual([]);
+        expect(doc.refit!.takenDown.map((part) => part.kind).sort()).toEqual(["engine", "structure"]);
+        const at = moduleCentre(doc.refit!.takenDown.find((part) => part.kind === "engine")!);
+        doc.keep(doc.takenDownAt(at.x, at.y));
+        expect(doc.refit!.takenDown.map((part) => part.kind)).toEqual(["structure"]);
+        expect(doc.selectedModules()).toEqual([doc.view.modules.length - 1]);
+        // Its robots then leave the engine where it is.
+        expect(battle.ships.refit(battle.world, 0, compileBlueprint(doc.blueprint))).toBeNull();
+        expect(comingDown(seen(battle).ship).map(({ part }) => part.kind)).toEqual(["structure"]);
+        doc.undo();
+        expect(doc.refit!.takenDown).toHaveLength(2);
+    });
+
+    it("gives a part added no id that one still to come down has", () => {
+        const doc = new EditorDocument(
+            REFITTED,
+            comingDown(seen(refitting()).ship).map(({ part }) => part),
+        );
+        doc.apply({ ...doc.blueprint, modules: [...doc.blueprint.modules, { kind: "tank", x: 60, y: 0, length: 3, width: 3 }] });
+        expect(doc.leftOnKeys).not.toContain(String(doc.blueprint.modules.at(-1)!.id));
+        expect(refitPlan(REFITTED, REFITTED)!.takenDownFrom).toEqual([]);
+    });
+
+    it("shows a part still to come down, but for one its replacement is drawn in place of", () => {
+        const { world, ships, projectiles, beams, wells } = refitting();
+        const all = capture(new Snapshot(), world, ships, projectiles, beams, wells);
+        const ship = all.ships[0]!;
+        const { drawn } = heldBattle(all, ship, { flashes: new Flashes(), light: undefined, sides: sidesOf([]), moving: { x: 0, y: 0 } })
+            .seen.ships[0]!;
+        expect(ship.currentStructure.modules.filter((_, m) => drawn![m]).map((module) => module.spec.kind)).toEqual(["engine"]);
     });
 
     it("knows which are left of a ship that has lost some", () => {

@@ -2,7 +2,8 @@ import type { Flashes } from "../render/flashes.js";
 import { flashesIn, lightIn, snapshotIn, turned, type Frame, type Point } from "../render/frame.js";
 import { DEFAULT_LIGHT, type Light } from "../render/light.js";
 import type { Sides } from "../render/teams.js";
-import { originOf, Snapshot, type ShipView } from "../sim/index.js";
+import { blueprintOf, expandWithOrigins, moduleCentre, originOf, Snapshot, type ModuleSpec, type ShipView } from "../sim/index.js";
+import { moduleAt } from "./edit.js";
 
 /** Whether module `m` of `ship`'s hull is one of its own: another ship or a wreck joined to it shares its hull. */
 function ownParts(ship: ShipView): (m: number) => boolean {
@@ -26,6 +27,31 @@ export function shipIntegrity(ship: ShipView): Map<string, number> {
         if (design.keys === keys) left.set(keys[design.modules[module]!.index]!, ship.integrity[m] ?? 0);
     });
     return new Map(keys.map((key) => [key, left.get(key) ?? 0]));
+}
+
+/** A part still on a ship that the design it is being built to leaves out. */
+export interface ComingDown {
+    /** As a layout writes it. */
+    readonly part: ModuleSpec;
+    /** How much is left of it, 1 whole to 0 for wrecked. */
+    readonly left: number;
+}
+
+/** What a ship in a battle part way through a refit has still to take down. */
+export function comingDown(ship: ShipView): ComingDown[] {
+    const now = ship.currentStructure;
+    const keys = (ship.blueprint ?? now).keys;
+    const own = ownParts(ship);
+    const parts: ComingDown[] = [];
+    now.modules.forEach((_, m) => {
+        const { design, module } = originOf(now, m);
+        if (!own(m) || design.keys === keys) return;
+        const blueprint = blueprintOf(design);
+        // From its own layout, to the last bit: a refit keeps only what is laid out the same.
+        const part = blueprint && expandWithOrigins(blueprint).modules[design.modules[module]!.index];
+        if (part !== undefined) parts.push({ part, left: ship.integrity[m] ?? 0 });
+    });
+    return parts;
 }
 
 /** Show `view`, a design being edited, as damaged as `integrity` has it, but for the modules a refit would build. */
@@ -67,7 +93,7 @@ export function designFrame(ship: ShipView): Frame {
 /** A battle held while a ship in it is redesigned, as seen from the frame that ship's blueprint is laid out in. */
 export interface HeldBattle {
     readonly frame: Frame;
-    /** All of it but the ship's own hull, which its design is drawn in place of. */
+    /** All of it but the parts of the ship its design is drawn in place of. */
     readonly seen: Snapshot;
     readonly flashes: Flashes;
     readonly light: Light;
@@ -87,6 +113,14 @@ export function heldBattle(
     const out = snapshotIn(frame, seen);
     const own = ownParts(ship);
     const hull = ship.currentStructure;
+    const built = ship.blueprint ?? hull;
+    const parts = built.modules.map((module) => module.spec);
+    /** Whether part `m` is an older design's, coming down with nothing of this one's to go in its place. */
+    const stays = (m: number): boolean => {
+        const { design, module } = originOf(hull, m);
+        const middle = moduleCentre(design.modules[module]!.spec);
+        return design.keys !== built.keys && moduleAt(parts, middle.x, middle.y) < 0;
+    };
     out.ships.forEach((view, i) => {
         // Only the design being drawn shows where it can fire.
         delete view.turretTrigger;
@@ -95,7 +129,7 @@ export function heldBattle(
         delete view.warheadCones;
         if (seen.ships[i] !== ship) return;
         // A wreck joined to it may be its to draw; its own parts, icon and names give way to the design's.
-        view.drawn = hull.modules.map((_, m) => !own(m) && view.drawn?.[m] !== false);
+        view.drawn = hull.modules.map((_, m) => (!own(m) || stays(m)) && view.drawn?.[m] !== false);
         view.riding = true;
         view.coreNames = hull.cores.map(() => null);
     });

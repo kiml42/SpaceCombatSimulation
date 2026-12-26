@@ -281,6 +281,8 @@ export interface RefitPlan {
     readonly built: readonly number[];
     /** Modules of the old design's expanded layout that would be taken down, as laid out there. */
     readonly takenDown: readonly ModuleSpec[];
+    /** Where each of those is in that layout. */
+    readonly takenDownFrom: readonly number[];
     /** Why a ship could not be refitted to it at all (`Ships.refit`), or null. */
     readonly refused: string | null;
     /** Whether the new design has a robot bay, without which a refit to it is never finished. */
@@ -307,12 +309,13 @@ export function refitPlan(from: Blueprint, to: Blueprint): RefitPlan | null {
         return null;
     }
     const kept = new Set<number>();
-    const takenDown: ModuleSpec[] = [];
+    const takenDownFrom: number[] = [];
     const as = keptAs(
         was.map((spec, m) => ({ key: wasKeys[m], spec })),
         now.map((spec, k) => ({ key: nowKeys[k], spec })),
     );
-    as.forEach((k, m) => (k >= 0 ? kept.add(k) : takenDown.push(was[m]!)));
+    as.forEach((k, m) => (k >= 0 ? kept.add(k) : takenDownFrom.push(m)));
+    const takenDown = takenDownFrom.map((m) => was[m]!);
     const built: number[] = [];
     for (let k = 0; k < now.length; k++) if (!kept.has(k)) built.push(k);
     const refused = !now.some((m) => m.kind === "core")
@@ -322,7 +325,7 @@ export function refitPlan(from: Blueprint, to: Blueprint): RefitPlan | null {
           : kept.size === 0
             ? "it keeps nothing of the ship to build the rest against"
             : null;
-    return { built, takenDown, refused, bay: now.some(berthsRobots) };
+    return { built, takenDown, takenDownFrom, refused, bay: now.some(berthsRobots) };
 }
 
 /** Why a refit that would take down the player's core, or build one, is refused. */
