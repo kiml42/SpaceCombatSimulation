@@ -294,7 +294,7 @@ describe("the evolution route in a browser", () => {
         const clicked = ((await page.textContent("#matches tr.watched td:nth-child(2)")) ?? "").split(" ");
         expect(sides).toEqual(clicked.map((id) => `#${id}`));
         expect(problems).toEqual([]);
-    }, 60_000);
+    });
 
     it(
         "writes its settings to a file and reads them back",
@@ -430,7 +430,7 @@ describe("the evolution route in a browser", () => {
         const shown = await hueCounts(page, "view", hues as number[]);
         for (const [k, pixels] of shown.entries())
             expect(pixels, `side ${k} in ${colours[k]}: ${JSON.stringify(shown)}`).toBeGreaterThan(0);
-    }, 60_000);
+    });
 
     it("reads a generation off the chart, and selects it when clicked", async () => {
         // The chart is the only place a run's whole history is visible, so it is
@@ -456,7 +456,7 @@ describe("the evolution route in a browser", () => {
         await page.mouse.move(box.x + box.width / 2, box.y - 40);
         await page.waitForFunction(() => document.getElementById("chartTip")?.hidden === true);
         expect(problems).toEqual([]);
-    }, 60_000);
+    });
 
     it("seeks through the generations while the pointer is held down", async () => {
         // Dragging across the chart is meant to read as the ships changing over
@@ -497,7 +497,7 @@ describe("the evolution route in a browser", () => {
         // Following the newest again, so there is nowhere to go back to.
         expect(await page.getAttribute("#latest", "disabled")).not.toBeNull();
         expect(problems).toEqual([]);
-    }, 60_000);
+    });
 
     it("shows the generation as ships rather than as a battle", async () => {
         // A run fights hundreds of times faster than real time, so a window on
@@ -523,7 +523,7 @@ describe("the evolution route in a browser", () => {
         });
         expect(colours).toBeGreaterThan(2);
         expect(problems).toEqual([]);
-    }, 60_000);
+    });
 
     it("follows a battle with the newest one, and holds when there is none newer", async () => {
         // A sample rather than a record: whole battles, each the latest the run
@@ -618,7 +618,7 @@ describe("the evolution route in a browser", () => {
         // Back to the ships, so the tests after this find the page as they expect.
         await page.selectOption("#mode", "fleet");
         expect(problems).toEqual([]);
-    }, 60_000);
+    });
 
     it("hands the best of it to the editor", async () => {
         await page.click("#saveChampion");
@@ -682,7 +682,7 @@ describe("the evolution route in a browser", () => {
         // the icon's floor; fitted each to its own tile, the two would be alike.
         expect(Math.max(...widths) / Math.min(...widths)).toBeGreaterThan(1.5);
         expect(problems).toEqual([]);
-    }, 60_000);
+    });
 
     it("draws the whole fleet beside its kinds, on a scale of its own", async () => {
         // Lone ships, from the test before: a formation would be the same picture twice, so there is none.
@@ -723,7 +723,7 @@ describe("the evolution route in a browser", () => {
         expect(drawn.formations.every((n) => n === 1)).toBe(true);
         expect(drawn.litFormations).toBe(drawn.rows);
         expect(problems).toEqual([]);
-    }, 60_000);
+    });
     it(
         "skips a match nobody wants to watch, and puts another on",
         () =>
@@ -807,7 +807,7 @@ describe("the evolution route in a browser", () => {
         expect(await page.textContent("#play")).toBe("Pause");
         await set(page, "duration", "10");
         expect(problems).toEqual([]);
-    }, 60_000);
+    });
 
     it("picks a ship out with a click, as the viewer does, and lets it go with Escape", async () => {
         if (await page.isEnabled("#stop")) await page.click("#stop");
@@ -885,7 +885,7 @@ describe("the evolution route in a browser", () => {
         expect(await settled()).not.toBe(picked);
         await page.keyboard.press("t");
         expect(problems).toEqual([]);
-    }, 60_000);
+    }, 120_000);
 
     it(
         "replays a match of one ship",

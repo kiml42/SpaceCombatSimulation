@@ -46,13 +46,14 @@ export const Untouched: Story = {
     },
 };
 
-/** Held to what is unlocked, with the rest there to be seen. */
+/** Held to what is unlocked, with what is known of but locked there to be seen, and the rest left out. */
 export const Locked: Story = {
-    args: { unlocked: ["engine"] },
+    args: { unlocked: ["engine"], known: ["hullGun"] },
     play: async ({ canvasElement }) => {
         await expect(tile(canvasElement, "engine")).toBeEnabled();
         await expect(tile(canvasElement, "hullGun")).toBeDisabled();
         await expect(tile(canvasElement, "hullGun")).toHaveTextContent("🔒");
+        await expect(tile(canvasElement, "claw")).toBeNull();
         // Nor can one be had by turning a module into it.
         await userEvent.click(tile(canvasElement, "engine"));
         const kinds = await waitFor(() => within(canvasElement).getByLabelText("kind"));
