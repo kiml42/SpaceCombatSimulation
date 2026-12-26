@@ -40,13 +40,14 @@ import {
 import { StripLosses, type Strips } from "../render/fleetStrip.js";
 import type { Inset } from "../render/inset.js";
 import {
-    frame,
+    frameClear,
     jumpAnchors,
     moveAcrossJump,
     moveWithVisibleShips,
     selectionBounds,
     type Bounds,
     type Camera,
+    type Covered,
     type JumpAnchor,
 } from "../render/camera.js";
 import { boxed, clicked, sameDesign, shiftTile, shipViewAt, sideOf, stillThere, viewOf, wholeSide } from "../render/picking.js";
@@ -200,6 +201,14 @@ export interface BattleView {
     readonly picked: readonly number[];
     /** Pick out these ships, by the simulation's index, and frame them. */
     pick(ships: readonly number[]): void;
+    /** Keep these ships framed too, by the simulation's index, while the view frames what is picked. */
+    include(ships: readonly number[]): void;
+    /** Frame these ships, by the simulation's index, while none is picked, rather than everything. */
+    frameOn(ships: readonly number[]): void;
+    /** Frame ships clear of what the page has laid over the view, CSS pixels in from each edge. */
+    setCovered(by: Covered): void;
+    /** Where a point of the world is on the canvas as drawn, CSS pixels from its top left, and how many of those a metre is. */
+    placeOf(x: number, y: number): { left: number; top: number; scale: number };
     /**
      * Pick out and frame these ships as the page's suggestion rather than the
      * viewer's pick: Escape leaves it to the page. Gone once the viewer picks anything.
@@ -350,6 +359,12 @@ export function battleView(
     let autoFrame = true;
     /** Whether auto-framing takes in the picked ships, as Fit asks, rather than everything; so does picking, while fitted. */
     let framePicked = false;
+    /** What the page has laid over the view, CSS pixels. */
+    let covered: Covered = { left: 0, top: 0, right: 0, bottom: 0 };
+    /** Ships framed with the picked ones. */
+    let included: readonly number[] = [];
+    /** Ships framed while none is picked (`frameOn`). */
+    let home: readonly number[] = [];
     let framed = false;
     let running = false;
     let speed = 1;
@@ -506,9 +521,10 @@ export function battleView(
                     armed = null;
                     return;
                 }
-                // An asteroid or a wreck is mined by those with a claw, and gone to by
+                // An asteroid or a wreck, an enemy with nothing flying it among them, is mined by those with a claw, and gone to by
                 // the rest, as is anything else on no side.
-                if (ship.rock !== undefined || ship.isDerelict) {
+                const wreck = ship.isDerelict || (!ship.hasControl && ship.team !== side && ship.team !== NEUTRAL_TEAM);
+                if (ship.rock !== undefined || wreck) {
                     order("scavenge", ship, queue, armedCancel);
                     order("waypoint", ship, queue, armedCancel, (i) => !hasClaw(viewOf(snapshot, i)));
                 } else if (ship.team === NEUTRAL_TEAM) order("waypoint", ship, queue, armedCancel);
@@ -822,18 +838,32 @@ export function battleView(
         const laidOut = fleetStrips(view, canvas.width, canvas.height, ratio, losses);
         const tiles = strips ? laidOut : null;
         // Framed between the strips, which cover the view's edges.
-        const framedWidth = canvas.width - 2 * stripsWidth(tiles);
-        moveWithVisibleShips(camera, view, simDt, canvas.width, canvas.height, picked);
+        const edge = stripsWidth(tiles);
+        const clear: Covered = {
+            left: Math.max(edge, covered.left * ratio),
+            top: covered.top * ratio,
+            right: Math.max(edge, covered.right * ratio),
+            bottom: covered.bottom * ratio,
+        };
+        const followed = picked.length > 0 ? picked : home;
+        moveWithVisibleShips(camera, view, simDt, canvas.width, canvas.height, followed);
         if (anchors !== null) moveAcrossJump(camera, anchors, view);
         if (autoFrame) {
             // A camera still fitted fits to what is picked; one moved by hand is left where it is.
-            if (picked.length > 0) framePicked = true;
+            if (followed.length > 0) framePicked = true;
             if (!framed) {
-                frame(camera, view, framedWidth, canvas.height, 1);
+                frameClear(camera, view, canvas.width, canvas.height, clear, 1);
                 framed = true;
             }
             // Framed exactly across a jump, rather than eased there in real time.
-            frame(camera, (framePicked ? pickedBounds(view, picked) : null) ?? view, framedWidth, canvas.height, jumped ? 1 : undefined);
+            frameClear(
+                camera,
+                (framePicked ? pickedBounds(view, [...followed, ...included]) : null) ?? view,
+                canvas.width,
+                canvas.height,
+                clear,
+                jumped ? 1 : undefined,
+            );
         }
 
         // Flashes fade on the battle's clock, so a paused battle holds them.
@@ -1033,6 +1063,20 @@ export function battleView(
             picked = [...ships];
             framePicked = picked.length > 0;
             if (framePicked) autoFrame = true;
+        },
+        include(ships) {
+            included = [...ships];
+        },
+        frameOn(ships) {
+            home = [...ships];
+        },
+        setCovered(by) {
+            covered = by;
+        },
+        placeOf(x, y) {
+            const ratio = window.devicePixelRatio || 1;
+            const { px, py } = canvasAt(canvas, camera, x, y);
+            return { left: (canvas.width / 2 + px) / ratio, top: (canvas.height / 2 + py) / ratio, scale: camera.scale / ratio };
         },
         offer(ships) {
             picked = [...ships];

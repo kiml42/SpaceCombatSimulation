@@ -1,0 +1,111 @@
+/// <reference lib="dom" />
+
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { execFile } from "node:child_process";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { promisify } from "node:util";
+import type { Browser, Page } from "playwright";
+import { launchChromium } from "./launch.js";
+
+/** The campaign's opening clicked through as a player would, from the main menu to a ship that turns on the spot. */
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const menu = `${pathToFileURL(join(root, "dist", "index.html")).href}#/`;
+
+interface Viewer {
+    readonly orders: readonly { readonly command: { readonly order?: { readonly kind: string } } }[];
+    readonly battle: { readonly playing: number; readonly ships: { body(ship: number): unknown }; readonly world: World } | null;
+    placeOf(x: number, y: number): { left: number; top: number };
+}
+interface World {
+    readonly bodies: { readonly x: Float64Array; readonly y: Float64Array; indexOf(body: unknown): number };
+}
+
+let browser: Browser;
+
+beforeAll(async () => {
+    const [command, args] = process.platform === "win32" ? ["cmd.exe", ["/c", "npx"]] : ["npx", []];
+    await promisify(execFile)(command as string, [...(args as string[]), "vite", "build"], { cwd: root });
+    browser = await launchChromium();
+});
+afterAll(async () => browser?.close());
+
+/** Wait for the scene to reach step `n`. */
+const reached = (page: Page, n: number): Promise<unknown> =>
+    page.waitForFunction((to) => ((window as unknown as { viewer: Viewer }).viewer.battle?.playing ?? 0) >= to, n, { timeout: 60_000 });
+
+it("plays from waking in the dark to a ship that turns on the spot", async () => {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    const problems: string[] = [];
+    page.on("pageerror", (error) => problems.push(error.message));
+    await page.goto(menu);
+    await page.click('a[href="#/campaign"]');
+
+    // Nothing to be seen or ordered until the companion is answered.
+    await page.waitForSelector("#companion");
+    expect(await page.evaluate(() => document.getElementById("dark")!.style.background)).toMatch(/^(rgb\(0, 0, 0\)|#000)/);
+    expect(await page.locator("#orderBar").count()).toBe(0);
+    await page.click("#companion");
+    await page.click("#answer");
+    await reached(page, 1);
+    // Then a ring round the ship, and once there is an engine, everything.
+    await page.waitForFunction(() => document.getElementById("dark")!.style.background.startsWith("radial-gradient"));
+    await reached(page, 2);
+    await page.waitForFunction(() => document.getElementById("dark")!.hidden);
+
+    // Sent to the ringed wreck, it spins.
+    await page.waitForSelector("[data-ship]:not([hidden])");
+    // With nothing picked, the view stays on the ship.
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(1000);
+    const [ship, room] = await page.evaluate(() => {
+        const { battle, placeOf } = (window as unknown as { viewer: Viewer }).viewer;
+        const { bodies } = battle!.world;
+        const b = bodies.indexOf(battle!.ships.body(0));
+        const view = document.getElementById("view")!.getBoundingClientRect();
+        return [placeOf(bodies.x[b]!, bodies.y[b]!), { width: view.width, height: view.height }] as const;
+    });
+    expect(ship.left > 0 && ship.left < room.width && ship.top > 0 && ship.top < room.height).toBe(true);
+    await page.click("#myShip");
+    await page.waitForTimeout(1000);
+    const wreck = await page.evaluate(() => {
+        const { battle, placeOf } = (window as unknown as { viewer: Viewer }).viewer;
+        const { bodies } = battle!.world;
+        const b = bodies.indexOf(battle!.ships.body(1));
+        const { left, top } = placeOf(bodies.x[b]!, bodies.y[b]!);
+        const view = document.getElementById("view")!.getBoundingClientRect();
+        return { x: view.left + left, y: view.top + top };
+    });
+    expect(await page.locator("#redesign").count()).toBe(0);
+    await page.mouse.click(wreck.x, wreck.y, { button: "right" });
+    await reached(page, 4);
+    // A wreck is gone to, or scavenged by a ship with a claw, rather than attacked.
+    expect(await page.evaluate(() => (window as unknown as { viewer: Viewer }).viewer.orders.at(-1)!.command.order?.kind)).toBe("waypoint");
+
+    // Given three engines of the player's own, held to engines, it stops.
+    await page.click("#redesign");
+    await page.waitForSelector("#refitView");
+    // Nor told of what it has never had one of.
+    expect(await page.locator('#refitEditor [data-add="claw"]').count()).toBe(0);
+    for (const [x, y, angle] of [
+        [-2.25, 1.75, 180],
+        [2.25, 1.75, 0],
+        [2.25, -1.75, 0],
+    ] as const) {
+        await page.click('#refitEditor [data-add="engine"]');
+        for (const [id, value] of [
+            ["propAngle", angle],
+            ["propX", x],
+            ["propY", y],
+        ] as const) {
+            await page.fill(`#${id}`, String(value));
+            await page.press(`#${id}`, "Tab");
+        }
+    }
+    await page.click("#refitDone");
+    await page.selectOption("#speed", "4");
+    await reached(page, 5);
+    await page.waitForFunction(() => document.getElementById("ask")?.textContent?.includes("claw"));
+    expect(problems).toEqual([]);
+}, 180_000);

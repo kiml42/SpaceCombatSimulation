@@ -1,6 +1,7 @@
 import { Navigate, useLocation, type RouteObject } from "react-router";
 import { Shell } from "./Shell";
 import { BattlePage } from "./routes/battle/BattlePage";
+import { CampaignPage } from "./routes/campaign/CampaignPage";
 import { EffectsPage } from "./routes/effects/EffectsPage";
 import { EvolutionPage } from "./routes/evolution/EvolutionPage";
 import { FleetPage } from "./routes/fleet/FleetPage";
@@ -34,6 +35,7 @@ export const ROUTES: RouteObject[] = [
             { path: "battle", element: <ToSimulator /> },
             { path: "fleet", element: <FleetPage /> },
             { path: "ship", element: <ShipRoute /> },
+            { path: "campaign", element: <CampaignPage /> },
             { path: "skirmish", element: <SkirmishRoute /> },
             { path: "evolution", element: <EvolutionPage /> },
             { path: "library", element: <LibraryPage /> },

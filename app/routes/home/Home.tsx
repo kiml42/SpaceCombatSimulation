@@ -180,7 +180,7 @@ export interface MainMenuProps {
     readonly backdrop?: ReactNode;
 }
 
-/** The game's front page: the skirmish first, then the sandbox, then the rest. */
+/** The game's front page: the skirmish first, then the campaign, the sandbox, then the rest. */
 export function MainMenu({ current, onNewSkirmish, backdrop }: MainMenuProps) {
     return (
         <Main>
@@ -207,6 +207,12 @@ export function MainMenu({ current, onNewSkirmish, backdrop }: MainMenuProps) {
                             </Secondary>
                         </>
                     )}
+                </Play>
+                <Play aria-label="Campaign">
+                    <Big href="#/campaign">
+                        <strong>Campaign</strong>
+                        <span>Wake as a lone core with one robot, and build a ship from wrecks. Unfinished: the prologue so far</span>
+                    </Big>
                 </Play>
                 <section aria-labelledby="sandboxHeading">
                     <Heading id="sandboxHeading">Sandbox</Heading>

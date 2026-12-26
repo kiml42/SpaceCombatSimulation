@@ -34,6 +34,7 @@ external entity Ship {
     is_moving: Boolean
     has_control: Boolean             -- a working core flies it; false makes it a wreck
     can_fight: Boolean               -- false once it is out of the fight
+    is_beaten: Boolean               -- out of control for a minute with an enemy that can fight still about
     is_stripped: Boolean             -- nothing of it is left to take apart
     refit_target: Design?            -- what its robots are building it into
 }
@@ -102,7 +103,7 @@ entity Campaign {
     unlocks: Set<KindUnlock> with campaign = this
     unlocked_kinds: unlocks where is_unlocked -> kind
 
-    has_lost: player_core.intact_share = 0 or companion.status = destroyed
+    has_lost: player_core.intact_share = 0 or companion.status = destroyed or player_ship.is_beaten
     can_build(design): design.player_cores = 1
         and design.kinds.all(k => k = player_core or k in unlocked_kinds)
 }
