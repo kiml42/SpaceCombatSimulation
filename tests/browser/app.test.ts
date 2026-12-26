@@ -444,9 +444,10 @@ it("gives orders, tells doctrine and adds ships on the Battle route", async () =
 it("fills the screen from a battle or an editor, and never at the main menu", async () => {
     const page = await browser.newPage();
     const full = () => page.evaluate(() => document.fullscreenElement !== null);
-    // Each screen's help opens by itself the first time, over the button.
+    // Each screen's help opens by itself the first time, over the button. Marked seen on every load, the ship editor's
+    // too: what `launch.ts` marks just before it reloads the page can be lost.
     await page.addInitScript(() => {
-        for (const screen of ["simulator", "skirmish", "fleet"]) localStorage.setItem(`scs2d.help.${screen}`, "seen");
+        for (const screen of ["simulator", "skirmish", "fleet", "ship"]) localStorage.setItem(`scs2d.help.${screen}`, "seen");
     });
     await page.goto(pathToFileURL(appPage).href);
     await page.getByRole("heading", { name: "Space Combat Simulation" }).waitFor();
