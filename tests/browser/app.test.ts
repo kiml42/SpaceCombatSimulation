@@ -440,3 +440,29 @@ it("gives orders, tells doctrine and adds ships on the Battle route", async () =
     await page.keyboard.press("Escape");
     expect(problems).toEqual([]);
 }, 90_000);
+
+it("fills the screen from a battle or an editor, and never at the main menu", async () => {
+    const page = await browser.newPage();
+    const full = () => page.evaluate(() => document.fullscreenElement !== null);
+    await page.goto(pathToFileURL(appPage).href);
+    await page.getByRole("heading", { name: "Space Combat Simulation" }).waitFor();
+    expect(await page.getByRole("button", { name: "Full screen" }).count()).toBe(0);
+
+    for (const route of ["simulator", "skirmish", "fleet", "ship"]) {
+        await page.evaluate((to) => (location.hash = `#/${to}`), route);
+        await page.getByRole("button", { name: "Full screen", exact: true }).click();
+        await page.getByRole("button", { name: "Leave full screen" }).click();
+        await expect.poll(full).toBe(false);
+    }
+
+    // It lasts from one screen to the next, and ends at the main menu.
+    await page.getByRole("button", { name: "Full screen", exact: true }).click();
+    await expect.poll(full).toBe(true);
+    await page.evaluate(() => (location.hash = "#/simulator"));
+    await page.locator("#play").waitFor();
+    expect(await full()).toBe(true);
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+    await page.getByRole("button", { name: "Main menu" }).click();
+    await page.getByRole("heading", { name: "Space Combat Simulation" }).waitFor();
+    await expect.poll(full).toBe(false);
+}, 60_000);

@@ -49,6 +49,7 @@ import {
 import { Button, ToggleButton } from "~/ui/buttons/Button";
 import { LaunchDialog } from "~/ui/dialogs/LaunchDialog";
 import { designWarnings, ignoring, isIgnored } from "~/editor/warnings";
+import { FullScreenButton } from "~/features/fullScreen/FullScreenButton";
 import { PauseMenu, type MenuAction, type PauseMenuHandle } from "~/features/menu/PauseMenu";
 import { useHelp } from "~/features/help/Help";
 import { Tour } from "~/features/help/Tour";
@@ -777,6 +778,7 @@ export function ShipPage() {
                     unsaved={inFleet === null && (!listed || reverts) ? { what: name, save } : null}
                     help={{ label: SHIP_HELP_LABEL, show: help.show }}
                 />
+                <FullScreenButton />
                 {inFleet === null && (
                     <select
                         id="ship"
