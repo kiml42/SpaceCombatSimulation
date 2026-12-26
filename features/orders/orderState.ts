@@ -4,7 +4,7 @@ import type { BattleView, Verb } from "~/host/battleView";
 import { teamName, type Sides } from "~/render/teams";
 import { viewOf } from "~/render/picking";
 import { Income } from "~/render/income";
-import type { OrderView, Snapshot } from "~/sim/index";
+import { blueprintOf, type OrderView, type ShipDesign, type ShipView, type Snapshot } from "~/sim/index";
 
 /** What the order controls show, read off the battle: plain data, so it can be compared as text. */
 export interface OrderState {
@@ -23,6 +23,8 @@ export interface OrderState {
     } | null;
     /** What the picked ships are built to, and whether all have robots to rebuild themselves. */
     readonly designs: readonly string[];
+    /** Whether those are one design, not only one name. */
+    readonly oneDesign: boolean;
     readonly hasRobots: boolean;
     /** The approach speed they share, as the hold speed's placeholder. */
     readonly speed: string;
@@ -38,6 +40,7 @@ export const NO_ORDERS: OrderState = {
     armed: null,
     queue: null,
     designs: [],
+    oneDesign: false,
     hasRobots: false,
     speed: "doctrine",
     asteroid: null,
@@ -92,6 +95,16 @@ function asteroidText(body: number, time: number, rock: { rock: number; ore: num
     return perMinute > 0 ? `${left} · mined out in ~${roughly((rock.rock / perMinute) * 60)}` : left;
 }
 
+const builtTo = (ship: ShipView): ShipDesign => ship.blueprint ?? ship.currentStructure;
+
+const texts = new WeakMap<ShipDesign, string>();
+/** A design's blueprint as text, to compare it by: a design redesigned in a battle keeps its name. */
+function written(design: ShipDesign): string {
+    let text = texts.get(design);
+    if (text === undefined) texts.set(design, (text = JSON.stringify(blueprintOf(design) ?? design.name)));
+    return text;
+}
+
 export function orderState(view: BattleView, shown: Snapshot): OrderState {
     const picked = [...view.picked];
     const ships = picked.map((i) => viewOf(shown, i)).filter((ship) => ship !== null);
@@ -112,7 +125,8 @@ export function orderState(view: BattleView, shown: Snapshot): OrderState {
                       held: !one.hasControl,
                       mendable: (one.bayRobots ?? []).some((n) => n > 0),
                   },
-        designs: ships.map((ship) => (ship.blueprint ?? ship.currentStructure).name),
+        designs: ships.map((ship) => builtTo(ship).name),
+        oneDesign: ships.length > 0 && ships.every((ship) => written(builtTo(ship)) === written(builtTo(ships[0]!))),
         hasRobots: ships.length > 0 && ships.every((ship) => (ship.bayRobots ?? []).some((n) => n > 0)),
         speed: speeds.length > 0 && speeds.every((v) => v !== undefined && v === speeds[0]) ? String(speeds[0]) : "doctrine",
         asteroid: asteroid?.rock === undefined ? null : asteroidText(asteroid.body, shown.time, asteroid.rock),

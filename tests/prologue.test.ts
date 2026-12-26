@@ -1,24 +1,28 @@
 import { describe, expect, it } from "vitest";
 import { cloneBattle } from "../scenarios/clone.js";
-import { GUN_DERELICT, PLAYER, prologue, PROLOGUE_STEPS, type Prologue } from "../scenarios/prologue.js";
+import { playScene, type ScenePlay } from "../campaign/scene.js";
+import { GUN_DERELICT, PLAYER, PROLOGUE, prologue, PROLOGUE_STEPS } from "../scenarios/prologue.js";
 
 /** Seconds each step may take, about a third over what it does. */
 const LIMITS: Record<string, number> = {
-    first_engine: 55,
-    first_move: 15,
-    redesigning: 180,
-    fitting_claw: 250,
-    claiming_gun_derelict: 1100,
-    building_gun: 190,
-    fighting_back: 120,
-    more_raiders: 200,
-    gunship: 240,
+    first_engine: 11,
+    first_move: 14,
+    redesigning: 62,
+    fitting_claw: 75,
+    claiming_gun_derelict: 75,
+    stripping_on: 115,
+    building_gun: 40,
+    fighting_back: 55,
+    building_big_gun: 60,
+    mending: 35,
+    more_raiders: 210,
+    gunship: 285,
 };
 
 const STRIPPING = PROLOGUE_STEPS.findIndex((step) => step.name === "claiming_gun_derelict");
 
 /** Play until step `to` begins, checking each before it is finished in time. */
-function playTo(run: Prologue, to: number): void {
+function playTo(run: ScenePlay, to: number): void {
     while (run.playing < to) {
         const { name } = PROLOGUE_STEPS[run.playing]!;
         const from = run.finished.at(-1) ?? 0;
@@ -31,8 +35,14 @@ function playTo(run: Prologue, to: number): void {
 describe("the prologue", () => {
     it("plays itself from a bare core, beating the raiders, to the gunship that is too much for it", { timeout: 60_000 }, () => {
         const run = prologue(1);
+        playTo(
+            run,
+            PROLOGUE_STEPS.findIndex((step) => step.name === "more_raiders"),
+        );
+        expect(run.ships.currentStructure(PLAYER).modules.filter((m) => m.spec.kind === "hullGun")).toHaveLength(2);
         playTo(run, PROLOGUE_STEPS.length - 1);
         expect(run.ships.hasControl(PLAYER)).toBe(true);
+        expect(run.ships.robots.on(run.world.bodies.indexOf(run.ships.body(PLAYER)))!.some((robot) => robot.companion)).toBe(true);
         playTo(run, PROLOGUE_STEPS.length);
         expect(run.ships.hasControl(PLAYER)).toBe(false);
         expect(run.totalProjectileHits).toBeGreaterThan(0);
@@ -51,6 +61,16 @@ describe("the prologue", () => {
         // Down to its walls, with nothing else gone yet.
         expect(kinds()).toHaveLength(parts);
         expect(Math.abs(run.world.bodies.angularVel[body(PLAYER)]!)).toBeLessThan(0.05);
+    });
+
+    it.each(["redesigning", "fitting_claw", "building_gun", "building_big_gun"])("waits in %s for the player to build", (name) => {
+        const run = playScene(PROLOGUE, 1);
+        playTo(run, 1);
+        run.playing = PROLOGUE_STEPS.findIndex((step) => step.name === name);
+        run.world.bodies.angularVel[run.world.bodies.indexOf(run.ships.body(PLAYER))] = 0;
+        const from = run.playing;
+        for (let i = 0; i < 60; i++) run.step();
+        expect(run.playing).toBe(from);
     });
 
     it("plays on in a copy as it does in the original", { timeout: 30_000 }, () => {

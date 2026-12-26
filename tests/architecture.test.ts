@@ -17,10 +17,11 @@ import { describe, expect, it } from "vitest";
 
 /**
  * The trees these rules cover. `scenarios/` is in because a scenario feeds a
- * golden checksum, and `evolution/` because a run has to be reproducible from
- * its seed to be worth recording — so both are bound by determinism exactly as
- * `sim/` is. They are separate roots because one rule, the import rule, applies
- * only to `sim/`: both of these are *meant* to import the simulation.
+ * golden checksum, `evolution/` because a run has to be reproducible from its
+ * seed to be worth recording, and `campaign/` because a scene has to play the
+ * same again when retried — so all are bound by determinism exactly as `sim/`
+ * is. They are separate roots because one rule, the import rule, applies only
+ * to `sim/`: the rest are *meant* to import the simulation.
  *
  * Each file carries the root it came from rather than being matched against
  * its path. Path matching is how this went wrong before: `path.includes('/sim/')`
@@ -30,6 +31,7 @@ import { describe, expect, it } from "vitest";
 const ROOTS = [
     { label: "sim", dir: fileURLToPath(new URL("../sim", import.meta.url)) },
     { label: "scenarios", dir: fileURLToPath(new URL("../scenarios", import.meta.url)) },
+    { label: "campaign", dir: fileURLToPath(new URL("../campaign", import.meta.url)) },
     { label: "evolution", dir: fileURLToPath(new URL("../evolution", import.meta.url)) },
 ] as const;
 
@@ -199,5 +201,14 @@ describe("the platform subset", () => {
             .filter((name) => HOST.test(stripComments(readFileSync(join(TESTS, name), "utf8"))));
         expect(touching).toContain("architecture.test.ts");
         expect(touching.filter((name) => !script.includes(`tests/${name}`))).toEqual([]);
+    });
+});
+
+describe("the decision log", () => {
+    it("holds every dated entry, none in the table of documents above it", () => {
+        const lines = readFileSync(fileURLToPath(new URL("../DECISIONS.md", import.meta.url)), "utf8").split(/\r?\n/);
+        const log = lines.findIndex((line) => /^\| Date +\| Change/.test(line));
+        expect(log).toBeGreaterThan(-1);
+        expect(lines.slice(0, log).filter((line) => /^\| \d{4}-\d{2}-\d{2} /.test(line))).toEqual([]);
     });
 });

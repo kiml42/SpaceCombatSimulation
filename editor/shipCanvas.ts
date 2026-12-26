@@ -21,7 +21,16 @@ import { ARCS_KEY, draw, nextArcs, type Arcs } from "../render/canvas2d.js";
 import { sidesOf, withSides } from "../render/teams.js";
 import { BUILDER_LIGHT } from "../render/light.js";
 import { fromMiddle, layerUnder, panBetween, worldAt as worldUnder } from "../render/layerView.js";
-import { easeScale, EDITOR_FIT_MARGIN, fitScale, frame, snapStep, type Camera } from "../render/camera.js";
+import {
+    easeScale,
+    EDITOR_COVER_GAP,
+    EDITOR_FIT_MARGIN,
+    editorOpenWidth,
+    fitEditor,
+    fitScale,
+    snapStep,
+    type Camera,
+} from "../render/camera.js";
 import type { EditorDocument } from "./document.js";
 import {
     instanceHandle,
@@ -83,6 +92,7 @@ import {
     type SnapField,
 } from "./snapping.js";
 import { attackRosette as measureAttack, gunsBearing, landOnSelf, lightSelfBurning, previewSnapshot } from "./preview.js";
+import { wear } from "./battleShip.js";
 import type { Aim } from "./demonstrate.js";
 import { burnFigures, burnThrottles, burnTurn, envelopes, pointedThrust, type Envelopes } from "./stats.js";
 
@@ -98,7 +108,7 @@ const { max } = math;
 /** How far a press on a module moves, pixels, before it is a drag onto the hull rather than a click. */
 const CLICK_SLOP_PX = 4;
 /** Kept between a selection panned clear and what covers the view, CSS pixels. */
-const REVEAL_MARGIN_PX = 16;
+const REVEAL_MARGIN_PX = EDITOR_COVER_GAP;
 /** The share of the way to a selection shown that each frame pans. */
 const PAN_EASE = 0.3;
 
@@ -138,7 +148,7 @@ export interface ShipCanvas {
     setCovered(box: DiagramBox | null): void;
     /** The firing arcs drawn. The editor is where a mount's arcs are decided, so it starts showing them all. */
     readonly arcs: Arcs;
-    /** Whether a refit's built and taken-down modules are marked. Off until toggled. */
+    /** Whether a refit's built and taken-down modules are marked: off until toggled, but for a ship in a battle. */
     readonly showRefit: boolean;
     /**
      * The grid an edit snaps to, metres: a tenth of the grid on screen, so it
@@ -167,6 +177,12 @@ export interface ShipCanvas {
     /** How far down the canvas the rosettes' tops are, CSS pixels, as it is laid out now: what lies above them is clear of them. */
     rosettesTop(): number;
     dispose(): void;
+}
+
+/** A ship in a battle, whose refit is being drawn. */
+export interface Refitting {
+    /** How much is left of each part it is built to, by key (`shipIntegrity`), drawn as the battle has it. */
+    readonly integrity: ReadonlyMap<string, number>;
 }
 
 export interface ShipCanvasHooks {
@@ -292,7 +308,7 @@ type Drag =
           moved: boolean;
       };
 
-export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks: ShipCanvasHooks): ShipCanvas {
+export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks: ShipCanvasHooks, refitting?: Refitting): ShipCanvas {
     const ctx = canvas.getContext("2d");
     if (ctx === null) throw new Error("no 2d context");
     // Drawn with Pixi underneath, as the battle is.
@@ -336,8 +352,7 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
     let soundDesign: ShipDesign | null = null;
     let fitPending = true;
     let arcs: Arcs = "trigger";
-    // Off until asked for: nothing opens the editor to refit a ship yet.
-    let showRefit = false;
+    let showRefit = refitting !== undefined;
     let easeFit = false;
     /** What is laid over the view, CSS pixels from its top left, which a new selection is panned out from under. */
     let covered: DiagramBox | null = null;
@@ -548,13 +563,17 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
         const scale = camera.scale;
         if (view.design !== null) {
             previewSnapshot(view.design, snapshot, true);
+            if (refitting !== undefined) wear(snapshot.ships[0]!, refitting.integrity, doc.refit?.built ?? []);
             // Its fighters on their pads too, which wear its livery.
             if (dressed) for (let i = 0; i < snapshot.shipCount; i++) snapshot.ships[i]!.team = 0;
             if (fitPending) {
                 // Measured now, as the page round it may have changed its size since.
                 resize();
-                // Snap rather than ease: a layout being fitted has no motion to follow.
-                frame(camera, snapshot, canvas.width, canvas.height, 1, EDITOR_FIT_MARGIN);
+                // Snap rather than ease: a layout being fitted has no motion to follow. Into what a panel
+                // laid over the view leaves of it, so nothing fitted is under the panel.
+                const ratio = pixelRatio();
+                const open = editorOpenWidth(canvas.width, covered === null ? null : covered.left * ratio, EDITOR_COVER_GAP * ratio);
+                fitEditor(camera, snapshot, canvas.width, canvas.height, open);
                 fitPending = false;
                 easeFit = false;
             } else if (easeFit) {

@@ -114,6 +114,8 @@ export interface OrderBarProps {
     readonly shown: () => Snapshot | null;
     readonly doctrineOpen: boolean;
     readonly onDoctrine: () => void;
+    /** Open the ship editor on the picked ships; not offered without it. */
+    readonly onRedesign?: (ships: readonly number[]) => void;
 }
 
 /**
@@ -121,7 +123,7 @@ export interface OrderBarProps {
  * finishes on, how far off and how fast to hold, Stop, the doctrine, a remodel, and for one ship what it
  * has been told, each order with a ✕ to take it back.
  */
-export function OrderBar({ view, state, shown, doctrineOpen, onDoctrine }: OrderBarProps) {
+export function OrderBar({ view, state, shown, doctrineOpen, onDoctrine, onRedesign }: OrderBarProps) {
     const [finish, setFinish] = useState(OrderCancelCondition.CompleteDisable);
     const [distance, setDistance] = useState("");
     const [speed, setSpeed] = useState("");
@@ -236,6 +238,16 @@ export function OrderBar({ view, state, shown, doctrineOpen, onDoctrine }: Order
                     state={state}
                     shown={shown}
                 />
+                {onRedesign !== undefined && state.hasRobots && (
+                    <Button
+                        id="redesign"
+                        title="Change their design in the ship editor, with the battle paused, for their robots to build"
+                        disabled={!state.oneDesign}
+                        onClick={() => onRedesign(state.picked)}
+                    >
+                        Redesign
+                    </Button>
+                )}
             </MoreMenu>
             {small && stop}
             {armed !== null && <Warn>{`click a ship to ${armed} · Ctrl to queue · Esc${optional ? " · or" : ""}`}</Warn>}

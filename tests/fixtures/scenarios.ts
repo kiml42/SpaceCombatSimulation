@@ -12,7 +12,15 @@ import {
     type Blueprint,
     type WellSpec,
 } from "../../sim/index.js";
-import { BEAM_CORVETTE, CIWS_GUNSHIP, GUN_PLATFORM, RAIL_CORVETTE, SHAPED_TORPEDO, TORPEDO } from "../../scenarios/blueprints.js";
+import {
+    BEAM_CORVETTE,
+    BEAM_GUNSHIP,
+    CIWS_GUNSHIP,
+    GUN_PLATFORM,
+    RAIL_CORVETTE,
+    SHAPED_TORPEDO,
+    TORPEDO,
+} from "../../scenarios/blueprints.js";
 import { BEAM_DUEL, FAR_DUEL, FAR_EVADING_DUEL, LANCE_DUEL, RAIL_DUEL, duel, type DuelVariant } from "../../scenarios/duel.js";
 import { binary } from "../../scenarios/binary.js";
 import { kernels } from "../../scenarios/kernels.js";
@@ -413,8 +421,8 @@ export function torpedoesScenario(seed = 20260905, target?: Blueprint, launched?
     };
 }
 
-export function torpedoBoatScenario(seed = 20260905, craft?: Blueprint): ScenarioRun {
-    const run = torpedoBoat(seed, craft);
+export function torpedoBoatScenario(seed = 20260905, craft?: Blueprint, defender?: Blueprint): ScenarioRun {
+    const run = torpedoBoat(seed, craft, defender);
     return {
         step: () => run.step(),
         checksum: () =>
@@ -701,6 +709,10 @@ export const SCENARIOS = {
     torpedoesWarheadGunPlatform: { steps: 3_000, build: () => torpedoesScenario(20260905, GUN_PLATFORM, TORPEDO) },
     torpedoesShapedGunPlatform: { steps: 3_000, build: () => torpedoesScenario(20260905, GUN_PLATFORM, SHAPED_TORPEDO) },
     torpedoBoatTorpedoes: { steps: 9_000, build: () => torpedoBoatScenario(20260905, TORPEDO) },
+    torpedoBoatCiws: { steps: 9_000, build: () => torpedoBoatScenario(20260905, undefined, CIWS_GUNSHIP) },
+    torpedoBoatTorpedoesCiws: { steps: 9_000, build: () => torpedoBoatScenario(20260905, TORPEDO, CIWS_GUNSHIP) },
+    torpedoBoatBeams: { steps: 9_000, build: () => torpedoBoatScenario(20260905, undefined, BEAM_GUNSHIP) },
+    torpedoBoatTorpedoesBeams: { steps: 9_000, build: () => torpedoBoatScenario(20260905, TORPEDO, BEAM_GUNSHIP) },
     disarm: { steps: 3_000, build: () => disarmScenario() },
     disarmBeams: { steps: 3_000, build: () => disarmScenario(20260905, BEAM_CORVETTE, 2) },
     disarmRails: { steps: 3_000, build: () => disarmScenario(20260905, RAIL_CORVETTE, 2) },

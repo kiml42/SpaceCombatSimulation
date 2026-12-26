@@ -181,6 +181,8 @@ it("draws a battle with WebGL, leaving the 2D view clear", async () => {
         // Not the GPU driver's own notes, such as the stall reading the screenshot back causes.
         if ((message.type() === "error" || message.type() === "warning") && !driverNote(message.text())) problems.push(message.text());
     });
+    // No arcs, whose wash over the grid would change its colour.
+    await page.addInitScript(() => localStorage.setItem("scs2d.view.viewer", JSON.stringify({ arcs: "none" })));
     await page.goto(`${pathToFileURL(appPage).href}#/simulator`);
     const readout = page.getByLabel("Battle time");
     // Slower to start than Canvas2D in a browser without a GPU, which draws WebGL in software.
@@ -228,7 +230,7 @@ it("draws fleet pictures with the shared WebGL renderer, once it has started", a
     expect(await page.locator("canvas[aria-hidden]:not(#strips)").count()).toBe(0);
     expect(problems).toEqual([]);
     await page.close();
-}, 60_000);
+});
 
 it("draws a design as an icon on a transparent background, and hands over a favicon", async () => {
     const page = await browser.newPage({ acceptDownloads: true });
@@ -252,7 +254,7 @@ it("draws a design as an icon on a transparent background, and hands over a favi
     expect(download.suggestedFilename()).toMatch(/\.ico$/);
     expect(problems).toEqual([]);
     await page.close();
-}, 60_000);
+});
 
 it.each(["ship", "fleet"])(
     "draws the %s editor with WebGL, handles and all, leaving its 2D canvas clear",
@@ -437,4 +439,45 @@ it("gives orders, tells doctrine and adds ships on the Battle route", async () =
     await expect.poll(() => page.getByRole("dialog", { name: "Using the Simulator" }).isVisible()).toBe(true);
     await page.keyboard.press("Escape");
     expect(problems).toEqual([]);
-}, 90_000);
+});
+
+it("fills the screen from a battle or an editor, and never at the main menu", async () => {
+    const page = await browser.newPage();
+    const full = () => page.evaluate(() => document.fullscreenElement !== null);
+    // Each screen's help opens by itself the first time, over the button. Marked seen on every load, the ship editor's
+    // too: what `launch.ts` marks just before it reloads the page can be lost.
+    await page.addInitScript(() => {
+        for (const screen of ["simulator", "skirmish", "fleet", "ship"]) localStorage.setItem(`scs2d.help.${screen}`, "seen");
+    });
+    await page.goto(pathToFileURL(appPage).href);
+    await page.getByRole("heading", { name: "Space Combat Simulation" }).waitFor();
+    expect(await page.getByRole("button", { name: "Full screen" }).count()).toBe(0);
+
+    for (const route of ["simulator", "skirmish", "fleet", "ship"]) {
+        await page.evaluate((to) => (location.hash = `#/${to}`), route);
+        await page.getByRole("button", { name: "Full screen", exact: true }).click();
+        await page.getByRole("button", { name: "Leave full screen" }).click();
+        await expect.poll(full).toBe(false);
+    }
+
+    // It lasts from one screen to the next, and ends at the main menu.
+    await page.getByRole("button", { name: "Full screen", exact: true }).click();
+    await expect.poll(full).toBe(true);
+    await page.evaluate(() => (location.hash = "#/simulator"));
+    await page.locator("#play").waitFor();
+    expect(await full()).toBe(true);
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+    await page.getByRole("button", { name: "Main menu" }).click();
+    await page.getByRole("heading", { name: "Space Combat Simulation" }).waitFor();
+    await expect.poll(full).toBe(false);
+});
+
+it("fits a phone's width on every screen with a battle or an editor", async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
+    await page.goto(pathToFileURL(appPage).href);
+    for (const route of ["simulator", "skirmish", "fleet", "ship"]) {
+        await page.evaluate((to) => (location.hash = `#/${to}`), route);
+        await page.locator("#fullScreen").waitFor();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), route).toBe(390);
+    }
+});

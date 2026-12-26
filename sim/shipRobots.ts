@@ -11,15 +11,13 @@ import {
     berthRate,
     isCompanionCore,
     robotsKept,
-    ROBOT_CHARGE,
     ROBOT_LOAD,
     ROBOT_MASS,
     ROBOT_REFILL_TIME,
-    ROBOT_REPAIR_RATE,
     partPriority,
 } from "./modules.js";
-import { ceil, length, max, min } from "./math.js";
-import { crawl, legLength, pathTo, RobotMode, walk, walkTime, type Robot } from "./robots.js";
+import { ceil, cos, length, max, min, sin } from "./math.js";
+import { chargeOf, crawl, legLength, loadOf, pathTo, RobotMode, walk, walkTime, workRate, type Robot } from "./robots.js";
 import type { World } from "./world.js";
 import * as shipRobotViews from "./shipRobotViews.js";
 import { type Ships, repairTier } from "./ships.js";
@@ -96,9 +94,11 @@ export function tend(ships: Ships, world: World): void {
         let mended = false;
         for (let r = 0; r < robots.length; r++) {
             const robot = robots[r]!;
+            if (robot.companion) watch(ships, bodies, b, robot, dt);
             // Out on the rock its ship is moored to, it works there.
             if (robot.away >= 0) {
                 const owner = ships.pilotAt(b, robot.bay);
+                if (hides(ships, robot, owner)) comeIn(ships, bodies, b, design, robot, owner);
                 const kept = tendAway(ships, bodies, b, design, robot, owner, dt);
                 if (kept === -2) {
                     ships.robots.lose(b, r--);
@@ -125,6 +125,7 @@ export function tend(ships: Ships, world: World): void {
             robot.stood = left;
             const owner = ships.pilotAt(b, robot.bay);
             if (owner < 0) continue;
+            if (hides(ships, robot, owner)) comeIn(ships, bodies, b, design, robot, owner);
             // Home to a bay a refit is about to take down: taken apart, its metal to the holds.
             if (robot.mode === RobotMode.Berthed && shipRebuild.due(ships, owner, b, design, robot.bay)) {
                 ships.metal.add(b, robot.bay, ROBOT_MASS + robot.cargo);
@@ -154,6 +155,93 @@ export function tend(ships: Ships, world: World): void {
         const rb = ships.rockSteps.pop()!;
         if (bodies.alive[rb] === 1) shipRebuild.stepDown(ships, world, rb, m);
     }
+}
+
+/** How long the companion stays in once no armed enemy can reach its hull, s. */
+const COMPANION_WARY = 5;
+/** How quickly it moves round to the sheltered side of what it works on, a second. */
+const COMPANION_LEAN = 1.5;
+
+/** The companion on body `b` looking out for armed enemies that can reach its hull, and which side of it is out of their sight. */
+function watch(ships: Ships, bodies: Bodies, b: number, robot: Robot, dt: number): void {
+    const owner = ships.pilotAt(b, robot.bay);
+    const enemy = owner < 0 ? -1 : shipForage.nearestDanger(ships, bodies, owner, b);
+    robot.wary = enemy >= 0 ? COMPANION_WARY : robot.wary > dt ? robot.wary - dt : 0;
+    let x = 0;
+    let y = 0;
+    if (enemy >= 0) {
+        const dx = bodies.x[b]! - bodies.x[enemy]!;
+        const dy = bodies.y[b]! - bodies.y[enemy]!;
+        const d = length(dx, dy);
+        const c = cos(bodies.angle[b]!);
+        const s = sin(bodies.angle[b]!);
+        x = d > 0 ? (dx * c + dy * s) / d : 0;
+        y = d > 0 ? (dy * c - dx * s) / d : 0;
+    }
+    const step = min(1, COMPANION_LEAN * dt);
+    robot.shelterX += (x - robot.shelterX) * step;
+    robot.shelterY += (y - robot.shelterY) * step;
+}
+
+/** Whether a robot of ship `owner` keeps to its core out of danger: the companion, wary, with no job to do. */
+function hides(ships: Ships, robot: Robot, owner: number): boolean {
+    return robot.companion && robot.wary > 0 && !(owner >= 0 && ships.scripted[owner] === 1);
+}
+
+/** Send the companion home from wherever it is, if it is not home or on its way. */
+function comeIn(ships: Ships, bodies: Bodies, b: number, design: ShipDesign, robot: Robot, owner: number): void {
+    if (robot.mode === RobotMode.Berthed || robot.mode === RobotMode.Home) return;
+    if (robot.away >= 0) {
+        const cb = owner < 0 || ships.parkedOn[owner] !== robot.away ? -1 : ships.carrierBodyOf(bodies, owner);
+        if (cb >= 0 && ships.hullDesign[cb] === robot.awayDesign) homeOnRock(ships, cb, robot, owner);
+        return;
+    }
+    // Between two modules, it turns back once it is across.
+    if (robot.path !== null && robot.along > 0) {
+        if (robot.path.length > robot.leg + 2) robot.path = robot.path.slice(0, robot.leg + 2);
+        return;
+    }
+    robot.bound = -1;
+    robot.target = -1;
+    robot.build = -1;
+    robot.strip = false;
+    route(ships, b, design, robot, owner, robot.bay);
+    robot.mode = RobotMode.Home;
+}
+
+/** Whether ship `f`, on body `b`, has its companion out on the rock it is moored to. */
+export function companionOnRock(ships: Ships, b: number, f: number): boolean {
+    for (const robot of ships.robots.on(b) ?? NONE)
+        if (robot.companion && robot.away >= 0 && ships.pilotAt(b, robot.bay) === f) return true;
+    return false;
+}
+
+/** Call ship `f`'s companion on body `b` in from wherever it is, job or no job. */
+export function callCompanion(ships: Ships, bodies: Bodies, b: number, design: ShipDesign, f: number): void {
+    for (const robot of ships.robots.on(b) ?? NONE)
+        if (robot.companion && ships.pilotAt(b, robot.bay) === f) comeIn(ships, bodies, b, design, robot, f);
+}
+
+/**
+ * Whether a dock of body `b` between ships `f` and `g` has to hold on for a
+ * companion of either: one off its core's piece of hull, which is called in.
+ * A core no longer working waits for nobody.
+ */
+export function awaitsCompanion(ships: Ships, bodies: Bodies, b: number, design: ShipDesign, f: number, g: number): boolean {
+    const pieces = design.pieces;
+    if (pieces === undefined) return false;
+    let waits = false;
+    for (const robot of ships.robots.on(b) ?? NONE) {
+        if (!robot.companion || robot.away >= 0) continue;
+        const owner = ships.pilotAt(b, robot.bay);
+        if (owner < 0 || (owner !== f && owner !== g) || !(ships.damage.remaining(b, robot.bay, DamageEffect.Control) > 0)) continue;
+        const home = pieces[robot.bay];
+        const next = robot.path !== null && robot.along > 0 ? (robot.path[robot.leg + 1] ?? robot.at) : robot.at;
+        if (pieces[robot.at] === home && pieces[next] === home) continue;
+        comeIn(ships, bodies, b, design, robot, owner);
+        waits = true;
+    }
+    return waits;
 }
 
 /** The module a robot is on: where it stands, or of the two its leg joins, the nearer. */
@@ -186,6 +274,8 @@ export function buildRobots(ships: Ships, b: number, design: ShipDesign, robots:
         const berths = design.modules[m]!.stats.robots;
         const owner = ships.pilotAt(b, m);
         if (!(berths > 0) || owner < 0) continue;
+        // Lost, the companion stays lost.
+        if (isCompanionCore(design.modules[m]!.spec)) continue;
         // One a refit is taking down builds no more.
         if (ships.refitting[owner] === 1 && shipRebuild.wreckage(ships, owner, b, m)) continue;
         const working = ships.left(owner, b, m, DamageEffect.Tending);
@@ -241,7 +331,7 @@ export function tendOne(ships: Ships, b: number, design: ShipDesign, robots: Rob
         const working = ships.left(owner, b, robot.bay, DamageEffect.Tending) * berthRate(design.modules[robot.bay]!.stats);
         // What it brought home goes into the holds, as far as they have room.
         let unloaded = false;
-        if (robot.cargo + robot.cargoFuel > 0) robot.brought = (robot.cargo + robot.cargoFuel) / ROBOT_LOAD;
+        if (robot.cargo + robot.cargoFuel > 0) robot.brought = (robot.cargo + robot.cargoFuel) / loadOf(robot);
         if (robot.cargoFuel > 0) {
             const put = ships.fuel.add(b, robot.bay, robot.cargoFuel);
             robot.cargoFuel = put < robot.cargoFuel ? robot.cargoFuel - put : 0;
@@ -267,24 +357,25 @@ export function tendOne(ships: Ships, b: number, design: ShipDesign, robots: Rob
                 robot.refill -= dt * working;
                 if (!(robot.refill > 0)) {
                     robot.refill = 0;
-                    robot.metal = ROBOT_LOAD;
+                    robot.metal = loadOf(robot);
                     robot.brought = 0;
                 }
             }
             // Charged as it is filled, as fast as there is charge to give over
             // what the ship keeps for its engines and weapons.
-            const want = min(ROBOT_CHARGE - robot.charge, (ROBOT_CHARGE / ROBOT_REFILL_TIME) * dt * working);
-            const spare = shipSupply.allowed(ships, Resource.Charge, b, robot.bay, Claim.Robots, ROBOT_CHARGE - robot.charge);
+            const want = min(chargeOf(robot) - robot.charge, (chargeOf(robot) / ROBOT_REFILL_TIME) * dt * working);
+            const spare = shipSupply.allowed(ships, Resource.Charge, b, robot.bay, Claim.Robots, chargeOf(robot) - robot.charge);
             if (want > 0 && spare > 0) {
                 const got = ships.power.drain(b, robot.bay, want < spare ? want : spare);
                 shipSupply.took(ships, Resource.Charge, b, robot.bay, Claim.Robots, got);
                 robot.charge += got;
             }
             // Waits to be full while its piece of hull has the charge to fill it.
-            if (robot.refill > 0 || (robot.charge < ROBOT_CHARGE - 1 && spare > want)) return unloaded;
+            if (robot.refill > 0 || (robot.charge < chargeOf(robot) - 1 && spare > want)) return unloaded;
         }
+        if (hides(ships, robot, owner)) return unloaded;
         // It goes on what it carries, whether its bay can still refill it or not.
-        if (!(robot.metal > ROBOT_SPENT) || !(robot.charge >= ROBOT_REPAIR_RATE * REPAIR_ENERGY_PER_JOULE * dt)) return unloaded;
+        if (!(robot.metal > ROBOT_SPENT) || !(robot.charge >= workRate(robot) * REPAIR_ENERGY_PER_JOULE * dt)) return unloaded;
         // Nothing has been hit, nor metal come aboard, since it last looked and found nothing to do.
         if (robot.idleAt !== idleKey(ships, b, robot.bay)) {
             sendOut(ships, b, design, robots, robot, owner);
@@ -336,7 +427,7 @@ export function tendOne(ships: Ships, b: number, design: ShipDesign, robots: Rob
         return false;
     }
     const work = repairWork(design.modules[m]!.stats);
-    const step = (ROBOT_REPAIR_RATE * dt) / work;
+    const step = (workRate(robot) * dt) / work;
     let undo = min(step, robot.charge / (work * REPAIR_ENERGY_PER_JOULE));
     // Short of charge for a full step's work: this is its last.
     let short = undo < step;
@@ -382,7 +473,7 @@ export function buildOne(ships: Ships, b: number, design: ShipDesign, robots: Ro
     const origin = rebuild === null ? null : originOf(ships.launched[owner]!, l);
     const whole = origin === null ? design.modules[m]!.stats : origin.design.modules[origin.module]!.stats;
     const work = buildWork(whole);
-    const step = (ROBOT_REPAIR_RATE / work) * dt;
+    const step = (workRate(robot) / work) * dt;
     const charge = work * REPAIR_ENERGY_PER_JOULE;
     const waste = 1 + REPAIR_WASTE;
     let kg = min(step, min(robot.charge / charge, robot.metal / waste));
@@ -497,7 +588,7 @@ export function sendOnRock(ships: Ships, b: number, cb: number, robots: Robot[],
     const rd = ships.hullDesign[cb]!;
     const metalRoom = ships.metal.pieceRoom(b, robot.bay) > ROBOT_SPENT;
     const fuelRoom = ships.fuel.pieceRoom(b, robot.bay) > ROBOT_SPENT;
-    const room = ROBOT_LOAD - robot.cargo - robot.cargoFuel;
+    const room = loadOf(robot) - robot.cargo - robot.cargoFuel;
     if (!(metalRoom || fuelRoom) || !(room > ROBOT_SPENT)) return false;
     const held = shipForage.heldRock(ships, ships.bodyStore!, owner);
     const { dist, prev } = walkScratch(ships, rd.modules.length);
@@ -521,7 +612,7 @@ export function sendOnRock(ships: Ships, b: number, cb: number, robots: Robot[],
         const work = buildWork(step.stats);
         let kg = robot.charge / (work * REPAIR_ENERGY_PER_JOULE * MINING_POWER);
         if (kept > 0) kg = min(kg, room / kept);
-        const time = 2 * walkTime(rd, prev, m, robot.tag) + (kg * work) / ROBOT_REPAIR_RATE;
+        const time = 2 * walkTime(rd, prev, m, robot.tag) + (kg * work) / workRate(robot);
         const rate = time > 0 ? (kg * kept) / time : 0;
         let crowd = 0;
         for (let k = 0; k < robots.length; k++)
@@ -529,7 +620,7 @@ export function sendOnRock(ships: Ships, b: number, cb: number, robots: Robot[],
         // Wreckage comes first only while it wants more hands than it has: as
         // many loads as there is left of it, and one at least.
         const left = (step.kg - ships.damage.unbuiltAt(cb, m)) * (kept > 0 ? kept : 1);
-        const wreck = rd.modules[m]!.spec.kind !== "rock" && crowd < max(1, ceil(left / ROBOT_LOAD));
+        const wreck = rd.modules[m]!.spec.kind !== "rock" && crowd < max(1, ceil(left / loadOf(robot)));
         if (wreck !== bestWreck ? wreck : rate > bestRate || (rate === bestRate && crowd < bestCrowd)) {
             best = m;
             bestRate = rate;
@@ -698,7 +789,7 @@ export function tendStranded(ships: Ships, bodies: Bodies): void {
             const f = ships.parkedShips[p]!;
             if (ships.mooredClaw[f]! < 0 || ships.team[f] !== team || !ships.hasControl(f) || ships.carrierBodyOf(bodies, f) !== cb)
                 continue;
-            const berth = freeBerth(ships, bodies, f);
+            const berth = freeBerth(ships, bodies, f, robot.companion);
             if (berth < 0) continue;
             if (taker < 0 || f === home) {
                 taker = f;
@@ -732,15 +823,15 @@ export function makeRoomFor(ships: Ships, fb: number, f: number, bay: number): v
     }
 }
 
-/** A robot bay of ship `f`'s short of the robots it keeps (`robotsKept`), or -1. */
-export function freeBerth(ships: Ships, bodies: Bodies, f: number): number {
+/** A robot bay of ship `f`'s short of the robots it keeps (`robotsKept`), or for the companion its core, or -1. */
+export function freeBerth(ships: Ships, bodies: Bodies, f: number, companion: boolean): number {
     const fb = bodies.indexOf(ships.bodyIds[f]!);
     const design = fb < 0 ? null : ships.hullDesign[fb];
     const robots = ships.robots.on(fb);
     if (design === null || design === undefined || robots === null) return -1;
     for (let m = 0; m < design.modules.length; m++) {
         const berths = design.modules[m]!.stats.robots;
-        if (!(berths > 0) || ships.pilotAt(fb, m) !== f) continue;
+        if (!(berths > 0) || ships.pilotAt(fb, m) !== f || isCompanionCore(design.modules[m]!.spec) !== companion) continue;
         // Not counting those it is building: one it takes aboard takes the place of one of them.
         let assigned = 0;
         for (let r = 0; r < robots.length; r++) if (robots[r]!.bay === m) assigned++;
@@ -774,7 +865,7 @@ export function mineRock(ships: Ships, b: number, cb: number, rd: ShipDesign, ro
         if (!sendOnRock(ships, b, cb, ships.robots.on(b)!, robot, owner)) homeOnRock(ships, cb, robot, owner);
         return false;
     }
-    const room = ROBOT_LOAD - robot.cargo - robot.cargoFuel;
+    const room = loadOf(robot) - robot.cargo - robot.cargoFuel;
     if (!(room > ROBOT_SPENT)) {
         homeOnRock(ships, cb, robot, owner);
         return false;
@@ -788,8 +879,8 @@ export function mineRock(ships: Ships, b: number, cb: number, rd: ShipDesign, ro
     const work = buildWork(step.stats);
     const per = work * REPAIR_ENERGY_PER_JOULE * MINING_POWER;
     const done = ships.damage.unbuiltAt(cb, m);
-    let kg = min((ROBOT_REPAIR_RATE / work) * dt, robot.charge / per);
-    const short = kg < (ROBOT_REPAIR_RATE / work) * dt;
+    let kg = min((workRate(robot) / work) * dt, robot.charge / per);
+    const short = kg < (workRate(robot) / work) * dt;
     const yieldPerKg = (ore + ice) * (1 - DISASSEMBLY_WASTE);
     kg = min(kg, yieldPerKg > 0 ? room / yieldPerKg : Infinity, step.kg - done);
     if (kg > 0) {
@@ -802,7 +893,7 @@ export function mineRock(ships: Ships, b: number, cb: number, rd: ShipDesign, ro
         shipBreakup.settleMass(ships, ships.bodyStore!, cb);
     }
     if (done + (kg > 0 ? kg : 0) >= step.kg - ROBOT_SPENT && !rockStepped(ships, cb)) ships.rockSteps.push(cb, m);
-    if (short || !(ROBOT_LOAD - robot.cargo - robot.cargoFuel > ROBOT_SPENT)) homeOnRock(ships, cb, robot, owner);
+    if (short || !(loadOf(robot) - robot.cargo - robot.cargoFuel > ROBOT_SPENT)) homeOnRock(ships, cb, robot, owner);
     return kg > 0;
 }
 
@@ -928,7 +1019,8 @@ export function sendToBuild(
  * the work wants less. A robot short of it goes mining instead.
  */
 export function affords(ships: Ships, b: number, m: number, of: ShipDesign, part: number, robot: Robot, needs = Infinity): boolean {
-    const trip = min(robot.metal, needs);
+    // The companion starts on what an ordinary robot would, rather than wait for its bigger load.
+    const trip = min(robot.metal, ROBOT_LOAD, needs);
     if (!(trip > ROBOT_SPENT)) return true;
     return shipSupply.allowed(ships, Resource.Metal, b, m, Claim.Mend, 0, partPriority(of.modules[part]!.spec)) >= trip;
 }
@@ -947,7 +1039,14 @@ export function sendOut(ships: Ships, b: number, design: ShipDesign, robots: Rob
     let bestTier = Infinity;
     let bestCrowd = Infinity;
     let bestDist = Infinity;
-    for (let m = 0; m < n; m++) {
+    robot.build = -1;
+    robot.strip = false;
+    // The companion's job comes before mending.
+    const job = robot.companion && ships.scripted[owner] === 1;
+    const found =
+        job && (sendToBuild(ships, b, design, robots, robot, owner, dist) || sendToStrip(ships, b, design, robots, robot, owner, dist));
+    if (found) best = robot.target;
+    for (let m = found ? n : 0; m < n; m++) {
         if (!Number.isFinite(dist[m]!) || !(ships.damage.absorbedAt(b, m) > 0) || !ships.ownsAt(owner, b, m)) continue;
         if (shipRebuild.wreckage(ships, owner, b, m)) continue;
         // Nothing to mend it with: no sense walking there.
@@ -965,8 +1064,6 @@ export function sendOut(ships: Ships, b: number, design: ShipDesign, robots: Rob
             bestDist = dist[m]!;
         }
     }
-    robot.build = -1;
-    robot.strip = false;
     if (best < 0 && sendToBuild(ships, b, design, robots, robot, owner, dist)) best = robot.target;
     if (best < 0 && sendToStrip(ships, b, design, robots, robot, owner, dist)) best = robot.target;
     if (best < 0) {
@@ -1059,7 +1156,7 @@ export function sendToStrip(
 ): boolean {
     const metalRoom = ships.metal.pieceRoom(b, robot.bay) > ROBOT_SPENT || ships.refitting[owner] === 1 || ships.waitsOnWreck[owner] === 1;
     const fuelRoom = ships.fuel.pieceRoom(b, robot.bay) > ROBOT_SPENT;
-    if (!(metalRoom || fuelRoom) || !(robot.cargo + robot.cargoFuel < ROBOT_LOAD - ROBOT_SPENT)) return false;
+    if (!(metalRoom || fuelRoom) || !(robot.cargo + robot.cargoFuel < loadOf(robot) - ROBOT_SPENT)) return false;
     const prizes = max(0, ships.doctrines[owner]!.approach.stripPriority);
     const own = prizes > 0 ? shipRebuild.ownPiece(ships, owner, b) : -1;
     let best = -1;
@@ -1116,12 +1213,12 @@ export function stripOne(ships: Ships, b: number, design: ShipDesign, robots: Ro
         sendOut(ships, b, design, robots, robot, owner);
         return false;
     }
-    const room = ROBOT_LOAD - robot.cargo - robot.cargoFuel;
+    const room = loadOf(robot) - robot.cargo - robot.cargoFuel;
     if (!(room > ROBOT_SPENT)) {
         sendHome(ships, b, design, robot, owner, robot.bay);
         return false;
     }
-    const lift = (ROBOT_REPAIR_RATE / DAMAGE_ENERGY_PER_KG) * dt;
+    const lift = (workRate(robot) / DAMAGE_ENERGY_PER_KG) * dt;
     // On its own piece of hull, what the module holds is its ship's: poured
     // into the rest of its stores before any of it comes down, and the rest
     // of the piece's metal left where it is.
@@ -1147,9 +1244,9 @@ export function stripOne(ships: Ships, b: number, design: ShipDesign, robots: Ro
     const ice = rock && ships.fuel.pieceRoom(b, robot.bay) > ROBOT_SPENT ? (spec.ice ?? 0) : 0;
     const per = work * REPAIR_ENERGY_PER_JOULE * (rock ? MINING_POWER : 1);
     const done = ships.damage.unbuiltAt(b, m);
-    let kg = min((ROBOT_REPAIR_RATE / work) * dt, robot.charge / per);
+    let kg = min((workRate(robot) / work) * dt, robot.charge / per);
     // Short of charge for a full step's work: this is its last.
-    const short = kg < (ROBOT_REPAIR_RATE / work) * dt;
+    const short = kg < (workRate(robot) / work) * dt;
     const yieldPerKg = (ore + ice) * (1 - DISASSEMBLY_WASTE);
     kg = min(kg, yieldPerKg > 0 ? room / yieldPerKg : Infinity, step.kg - done);
     if (kg > 0) {
@@ -1161,7 +1258,7 @@ export function stripOne(ships: Ships, b: number, design: ShipDesign, robots: Ro
         ships.gatheredFuel[owner]! += kg * ice * (1 - DISASSEMBLY_WASTE);
     }
     if (done + (kg > 0 ? kg : 0) >= step.kg - ROBOT_SPENT) ships.stripped[b] = m;
-    if (short || !(ROBOT_LOAD - robot.cargo - robot.cargoFuel > ROBOT_SPENT)) sendHome(ships, b, design, robot, owner, robot.bay);
+    if (short || !(loadOf(robot) - robot.cargo - robot.cargoFuel > ROBOT_SPENT)) sendHome(ships, b, design, robot, owner, robot.bay);
     return kg > 0;
 }
 

@@ -18,7 +18,7 @@ import * as math from "../sim/math.js";
  * building a fighter is busy, though it is not firing: otherwise a carrier
  * with no gun of its own would be out before its first fighter was. Only a
  * real attack counts: fire, or a collision by a ship under control, landing on
- * another side's ship still under control. Wreckage drifting into something
+ * another side's ship under control until it landed. Wreckage drifting into something
  * is not fighting, nor is anything hitting a wreck. The side that goes quiet
  * first is out; sides that last fought on the same step go quiet together, a
  * draw. A stalemate where both keep fighting ends at `TIME_CAP`.
@@ -160,6 +160,8 @@ export class Activity {
     private closing = new Closing();
     /** Per ship this step: whether it landed a hit, which starts its approach again. */
     private landed = new Uint8Array(0);
+    /** Whether each ship was under control when last looked at, so the hit that ends one still counts. */
+    private flown = new Uint8Array(0);
     private now = 0;
     private decision: Decision | null = null;
 
@@ -188,6 +190,7 @@ export class Activity {
         out.able.set(this.able);
         out.struck.set(this.struck);
         out.closing = this.closing.copy();
+        out.flown = this.flown.slice();
         out.landed = this.landed.slice();
         out.now = this.now;
         out.decision = this.decision;
@@ -228,6 +231,11 @@ export class Activity {
         const tick = world.tick;
         if (this.landed.length < ships.highWater) this.landed = new Uint8Array(ships.highWater * 2);
         else this.landed.fill(0);
+        if (this.flown.length < ships.highWater) {
+            const flown = new Uint8Array(ships.highWater * 2);
+            flown.set(this.flown);
+            this.flown = flown;
+        }
         for (let h = 0; h < credit.count; h++) {
             const attacker = ships.attackerOf(credit, h);
             const victim = ships.pilotAt(credit.victim[h]!, credit.module[h]!);
@@ -236,8 +244,8 @@ export class Activity {
             if (team === NEUTRAL_TEAM || team >= this.sides) continue;
             // A collision is an attack only from a ship under control: wreckage drifting into something is not fighting.
             if (credit.attackerModule[h]! >= 0 && !(ships.isAlive(attacker) && ships.hasControl(attacker))) continue;
-            // Only on another side's ship still under control: not its own, an asteroid, a wreck or a loose piece.
-            if (victim < 0 || !ships.isAlive(victim) || !ships.hasControl(victim)) continue;
+            // Only on another side's ship under control until this step: not its own, an asteroid, a wreck or a loose piece.
+            if (victim < 0 || (this.flown[victim] === 0 && !(ships.isAlive(victim) && ships.hasControl(victim)))) continue;
             if (ships.teamOf(victim) === team || ships.teamOf(victim) === NEUTRAL_TEAM) continue;
             this.lastActive[team] = now;
             this.fired[team] = 1;
@@ -246,6 +254,7 @@ export class Activity {
         }
         this.able.fill(0);
         for (let i = 0; i < ships.highWater; i++) {
+            this.flown[i] = ships.isAlive(i) && ships.hasControl(i) ? 1 : 0;
             if (!ships.isAlive(i)) {
                 this.closing.clear(i);
                 continue;

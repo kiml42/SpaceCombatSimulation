@@ -1,7 +1,7 @@
 import { styled } from "@linaria/react";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import type { EditorDocument } from "~/editor/document";
-import { shipCanvas, type DiagramBox, type ShipCanvas as Engine, type ShipCanvasHooks } from "~/editor/shipCanvas";
+import { shipCanvas, type DiagramBox, type Refitting, type ShipCanvas as Engine, type ShipCanvasHooks } from "~/editor/shipCanvas";
 
 const Stage = styled.div`
     display: flex;
@@ -96,6 +96,9 @@ const place = (anchor: HTMLDivElement | null, box: DiagramBox | undefined): void
 };
 
 export interface ShipCanvasProps extends ShipCanvasHooks {
+    readonly id?: string;
+    /** The ship in a battle this design is a refit of, settled when it is mounted. */
+    readonly refit?: Refitting;
     readonly doc: EditorDocument;
     /** The engine once it exists, and null once it is gone. */
     readonly onEngine: (engine: Engine | null) => void;
@@ -109,7 +112,19 @@ export interface ShipCanvasProps extends ShipCanvasHooks {
 }
 
 /** The ship drawn, and the pointer and keys on it: a canvas React mounts and leaves to `shipCanvas`. */
-export function ShipCanvas({ doc, onEngine, changed, gestureEnded, deleteSelected, zoomed, viewChanged, children, side }: ShipCanvasProps) {
+export function ShipCanvas({
+    id = "view",
+    refit,
+    doc,
+    onEngine,
+    changed,
+    gestureEnded,
+    deleteSelected,
+    zoomed,
+    viewChanged,
+    children,
+    side,
+}: ShipCanvasProps) {
     const canvas = useRef<HTMLCanvasElement>(null);
     const foot = useRef<HTMLDivElement>(null);
     const diagram = useRef<HTMLDivElement>(null);
@@ -128,18 +143,23 @@ export function ShipCanvas({ doc, onEngine, changed, gestureEnded, deleteSelecte
     const onViewChanged = useEffectEvent(() => viewChanged?.());
 
     useEffect(() => {
-        const engine = shipCanvas(canvas.current!, doc, {
-            changed: onChanged,
-            gestureEnded: onGestureEnded,
-            deleteSelected: onDelete,
-            zoomed: onZoomed,
-            viewChanged: onViewChanged,
-            diagramMoved: (boxes) => {
-                place(diagram.current, boxes?.shown);
-                place(grown.current, boxes?.grown);
+        const engine = shipCanvas(
+            canvas.current!,
+            doc,
+            {
+                changed: onChanged,
+                gestureEnded: onGestureEnded,
+                deleteSelected: onDelete,
+                zoomed: onZoomed,
+                viewChanged: onViewChanged,
+                diagramMoved: (boxes) => {
+                    place(diagram.current, boxes?.shown);
+                    place(grown.current, boxes?.grown);
+                },
+                rosetteGrown: setFaded,
             },
-            rosetteGrown: setFaded,
-        });
+            refit,
+        );
         engineRef.current = engine;
         created(engine);
         // From the canvas's bottom to the top of what is over its foot, kept as either resizes.
@@ -163,6 +183,8 @@ export function ShipCanvas({ doc, onEngine, changed, gestureEnded, deleteSelecte
             engineRef.current = null;
             created(null);
         };
+        // The refit is settled for as long as the drawing lives.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [doc]);
 
     const over = overRoom >= LEAST_OVER_PX && !narrow && side != null && side !== false;
@@ -190,7 +212,7 @@ export function ShipCanvas({ doc, onEngine, changed, gestureEnded, deleteSelecte
     return (
         <Stage>
             <View>
-                <Canvas ref={canvas} id="view" aria-label="Ship" />
+                <Canvas ref={canvas} id={id} aria-label="Ship" />
                 <Anchor ref={diagram} id="thrustDiagram" aria-hidden />
                 <Anchor ref={grown} id="thrustDiagramGrown" aria-hidden />
                 <Foot ref={foot}>{children}</Foot>
