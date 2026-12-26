@@ -172,7 +172,10 @@ function watch(ships: Ships, bodies: Bodies, b: number, robot: Robot, dt: number
     const owner = ships.pilotAt(b, robot.bay);
     if (owner >= 0 && ships.ordered[owner] === 1 && !ships.isRefitting(owner)) ships.ordered[owner] = 0;
     const enemy = owner < 0 ? -1 : shipForage.nearestDanger(ships, bodies, owner, b);
+    const was = robot.wary;
     robot.wary = enemy >= 0 ? COMPANION_WARY : robot.wary > dt ? robot.wary - dt : 0;
+    // Out of danger there is mending to look for, which it had left alone.
+    if (was > 0 && robot.wary === 0) robot.idleAt = -1;
     let x = 0;
     let y = 0;
     if (enemy >= 0) {
