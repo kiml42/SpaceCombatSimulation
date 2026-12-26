@@ -977,6 +977,20 @@ describe("the viewer in a browser", () => {
         expect(gridPixels).toBeGreaterThan(200);
     });
 
+    it("draws the battle in 3D when that renderer is chosen", async () => {
+        await page.evaluate(() => localStorage.setItem("scs2d.renderer", "three-3d"));
+        try {
+            await page.reload();
+            await advanced(page);
+            await painted(page);
+            expect(await page.locator("canvas[aria-hidden]:not(#strips)").count()).toBe(1);
+            // Shaded models over the grid, as the 2D view's hulls are.
+            expect(await distinctColours(page)).toBeGreaterThan(4);
+        } finally {
+            await page.evaluate(() => localStorage.removeItem("scs2d.renderer"));
+        }
+    });
+
     it("reports no errors after all of that", () => {
         expect(problems).toEqual([]);
     });
