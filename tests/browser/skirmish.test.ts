@@ -558,7 +558,7 @@ describe("the skirmish in a browser", () => {
         expect(problems).toEqual([]);
         // Away, so the next skirmish handed over in an address loads afresh rather than as a change of hash.
         await page.goto("about:blank");
-    }, 90_000);
+    });
 
     it("gives the history the battle's room while the search is not watched", async () => {
         // Bare cores take a long while to answer a Gunship, so the search is still going throughout.
@@ -580,7 +580,7 @@ describe("the skirmish in a browser", () => {
         expect(await page.isVisible("#history")).toBe(false);
         expect(problems).toEqual([]);
         await page.goto("about:blank");
-    }, 60_000);
+    });
 
     it("offers where to fight next over the round won, saying what each would change", async () => {
         const skirmish = { ...won(newSkirmish(shipFleet(CORVETTE), shipFleet(CORVETTE), 25)), ways: ["further", "rocks", "headOn"] };
