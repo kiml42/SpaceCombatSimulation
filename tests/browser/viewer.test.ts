@@ -483,7 +483,10 @@ describe("the viewer in a browser", () => {
     it("shows a picked ship and its target close up when they are too small to read", async () => {
         await page.click("#reset");
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-        if ((await page.textContent("#play")) !== "Play") await page.keyboard.press("Space");
+        // Played until every ship has chosen a target: before that a picked ship has only its own window.
+        if ((await page.textContent("#play")) === "Play") await page.keyboard.press("Space");
+        await advanced(page, 10);
+        await page.keyboard.press("Space");
         // Without the fleets down the edges, or the picked ship's path, which are lit pixels of their own.
         await page.keyboard.press("t");
         for (let i = 0; i < 3; i++) await page.keyboard.press("v");
@@ -510,11 +513,15 @@ describe("the viewer in a browser", () => {
         const far = await grid();
         const window = await (async () => {
             const { data, width } = await shownPixels(page.locator("#view"), true);
-            // The first lit pixel, reading down, is the top of the upper window's frame. Well inside it, as
-            // that top can sit just under the view's buttons, which would take a click at its edge.
-            let first = 0;
-            while (first < data.length / 4 && data[first * 4]! + data[first * 4 + 1]! + data[first * 4 + 2]! <= 200) first++;
-            return { x: (first % width) + 20, y: Math.floor(first / width) + 40 };
+            // The first unbroken line reading down, longer than any in a label, is the top of the picked ship's
+            // window. Well inside it, as that top can sit just under the view's buttons, which would take a click.
+            let run = 0;
+            let k = 0;
+            while (run < 40 && k < data.length / 4) {
+                run = k % width !== 0 && data[k * 4]! + data[k * 4 + 1]! + data[k * 4 + 2]! > 200 ? run + 1 : 0;
+                k++;
+            }
+            return { x: (k % width) - 20, y: Math.floor(k / width) + 25 };
         })();
         await page.mouse.click(box.x + window.x, box.y + window.y);
         await page.waitForFunction(

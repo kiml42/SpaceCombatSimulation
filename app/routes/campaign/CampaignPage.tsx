@@ -6,6 +6,8 @@ import { FullScreenButton } from "~/features/fullScreen/FullScreenButton";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
 import { LookFields } from "~/features/battle/LookFields";
 import { pauseView } from "~/features/battle/pauseView";
+import { Playback } from "~/features/battle/Playback";
+import { Scrub, type Marked } from "~/features/battle/Scrub";
 import { SpeedSelect } from "~/features/battle/SpeedSelect";
 import { useSampled } from "~/features/battle/useSampled";
 import { PauseMenu } from "~/features/menu/PauseMenu";
@@ -16,6 +18,7 @@ import { BATTLE_KEYS, ORDER_KEYS } from "~/host/keyHelp";
 import { Sight } from "~/host/sight";
 import { LIGHTS, lit } from "~/scenarios/lights";
 import { PLAYER, PROLOGUE, startPrologue } from "~/scenarios/prologue";
+import type { Battle } from "~/scenarios/types";
 import type { Snapshot } from "~/sim/index";
 import { Button } from "~/ui/buttons/Button";
 import { useRefit } from "../ship/useRefit";
@@ -79,10 +82,10 @@ interface At {
     readonly adrift: boolean;
     readonly ended: Ended | null;
 }
-const START: At = { step: 0, remark: "", shows: [], adrift: false, ended: null };
 
+/** Where the scene is: at its first step until it is on screen. */
 function whereAt(play: ScenePlay | null, seen: Snapshot | null): At {
-    if (play === null || seen === null) return START;
+    if (play === null || seen === null) return { step: 0, remark: "", shows: [], adrift: false, ended: null };
     const player = shipIn(seen, PLAYER);
     const step = PROLOGUE.steps[play.playing];
     const ended = play.lost ?? (step === undefined ? "over" : null);
@@ -91,10 +94,31 @@ function whereAt(play: ScenePlay | null, seen: Snapshot | null): At {
     return { step: play.playing, remark: remark ?? "", shows: step?.shows?.(seen) ?? [], adrift, ended };
 }
 
-/** The campaign, begun again from its first words each time. */
+/** What the companion says before step `step`. */
+const saidBy = (step: number): string[] => PROLOGUE.steps.slice(0, step).flatMap((each) => each.says ?? []);
+
+/** Whether `battle`, the scene played, is just beginning a step with something for the player to do, and not already lost. */
+const begins = (battle: Battle): boolean => {
+    const play = battle as ScenePlay;
+    // The battle plays on behind the ending.
+    return play.lost === null && play.finished.at(-1) === play.ran && PROLOGUE.steps[play.playing]?.asks !== undefined;
+};
+
+/** Each step begun so far, for the timeline, by what it asks. */
+const stepsBegun = (view: BattleView): Marked[] =>
+    view.pinned.map(({ step, battle }) => ({
+        kind: "step",
+        step,
+        time: step * battle.dt,
+        team: -1,
+        ship: -1,
+        text: PROLOGUE.steps[(battle as ScenePlay).playing]!.asks!,
+    }));
+
+/** The campaign, begun again from its first words each time it is started again. */
 export function CampaignPage() {
     const [tries, setTries] = useState(0);
-    return <Prologue key={tries} onAgain={() => setTries((n) => n + 1)} />;
+    return <Prologue key={tries} onAgain={() => setTries(tries + 1)} />;
 }
 
 function Prologue({ onAgain }: { readonly onAgain: () => void }) {
@@ -110,12 +134,15 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
     const at = JSON.parse(useSampled(() => JSON.stringify(whereAt((view?.battle ?? null) as ScenePlay | null, shown.current)))) as At;
     const step = PROLOGUE.steps[at.step];
     // What it has said so far: each step's words as it is reached, and its remarks between.
-    const [talk, setTalk] = useState({ step: 0, remark: "", said: PROLOGUE.steps[0]!.says ?? [] });
+    const [talk, setTalk] = useState({ step: 0, remark: "", said: saidBy(1), before: 0, wound: 0 });
     // Its last remark stands while it has nothing to say, so it is not made again after a pause.
-    if (at.step !== talk.step || (at.remark !== "" && at.remark !== talk.remark)) {
+    if (at.step < talk.step) {
+        // Wound back, it has said only what it had by then.
+        setTalk({ step: at.step, remark: "", said: saidBy(at.step + 1), before: saidBy(at.step).length, wound: talk.wound + 1 });
+    } else if (at.step !== talk.step || (at.remark !== "" && at.remark !== talk.remark)) {
         const reached = PROLOGUE.steps.slice(talk.step + 1, at.step + 1).flatMap((each) => each.says ?? []);
         const remark = at.remark === "" || at.remark === talk.remark ? [] : [at.remark];
-        setTalk({ step: at.step, remark: at.remark, said: [...talk.said, ...reached, ...remark] });
+        setTalk({ ...talk, step: at.step, remark: at.remark, said: [...talk.said, ...reached, ...remark] });
     }
 
     const orders = useOrderState(view, () => shown.current);
@@ -161,7 +188,7 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
         if (next === null) return;
         next.keepView(PAGE);
         next.allowOrders(OWN_SIDE);
-        next.show(lit(startPrologue(), LIGHTS.nebula), true, true);
+        next.show(lit(startPrologue(), LIGHTS.nebula), true, true, [], undefined, begins);
     };
     const onDrawn = (seen: Snapshot): void => {
         shown.current = seen;
@@ -211,7 +238,10 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
                 <Button id="fit" title="Show what is picked again, or your ship" disabled={!awake} onClick={() => view?.fit()}>
                     Fit
                 </Button>
-                <SpeedSelect view={view} speed={speed.speed} auto={speed.auto} onChange={setSpeed} />
+                <Playback>
+                    <Scrub view={view} starts={stepsBegun} />
+                    <SpeedSelect view={view} speed={speed.speed} auto={speed.auto} onChange={setSpeed} />
+                </Playback>
             </Controls>
             <BattleCanvas id="view" onView={onView} onDrawn={onDrawn} onRunningChanged={setRunning}>
                 <div ref={rings}>
@@ -222,7 +252,9 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
                 </div>
                 <Dark ref={dark} id="dark" data-blind={!awake} />
                 <Companion
+                    key={talk.wound}
                     said={talk.said}
+                    before={talk.before}
                     ask={at.ended === null ? step?.asks : undefined}
                     answer={step?.answer}
                     onAnswer={() => {

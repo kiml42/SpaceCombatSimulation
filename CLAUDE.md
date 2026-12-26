@@ -81,6 +81,16 @@ without asking, and fix what CI and review comments raise until it merges or clo
 **Whenever anything wakes you on a PR, read its comments since you last looked.** Comments Claude posts, the
 scheduled review's among them, don't send a notification.
 
+**Time your check-in to follow the scheduled review.** The scheduled task `SCS PR Review` reviews every open PR once a
+day, then watches for new commits for up to two hours. While a PR you are watching has changes it has not reviewed (no
+`Automated review by Claude of commit` comment names the head, and more than a merge has arrived since the last one
+that does), look the task up with `list_triggers` and set your next `send_later` check-in:
+
+- **It last fired under two hours ago:** 20 minutes from now.
+- **Otherwise:** 30 minutes after its `next_run_at`.
+
+Move the one check-in you already keep rather than adding another. If it finds no review, set it by the same rule again.
+
 **A comment from kiml42 reading just `RTM` (any case) authorises Claude to merge a PR**, once CI is green on the
 current head and there is no merge conflict. It may be a normal comment or a review comment. It approves the
 commits before it in the PR timeline, not later ones. Nothing else authorises a merge: not `RTM` from anyone else
