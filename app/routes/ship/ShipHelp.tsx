@@ -108,6 +108,9 @@ export interface ShipTutorialOptions {
     readonly budget?: BudgetUsed | null;
 }
 
+/** How near straight aft an engine's flame must point to count as pushing ahead: within about 25°. */
+const AFT_COS = -0.9;
+
 const percent = (share: number): string => `${Math.round(share * 100)}%`;
 
 /**
@@ -124,7 +127,8 @@ export function shipTutorial(
     const core = modules.find((spec) => spec.kind === "core");
     const engines = modules.filter((spec) => spec.kind === "engine");
     const clear = doc.view.problems.length === 0;
-    const aft = core === undefined ? [] : engines.filter((engine) => engine.x < core.x);
+    // Behind the core with its flame aft, so it pushes the ship ahead: not one on a side, pushing it sideways.
+    const aft = core === undefined ? [] : engines.filter((engine) => engine.x < core.x && math.cos(engine.angle ?? 0) < AFT_COS);
     // An engine either side of the middle: not one on the centre line, which turns it the other way by a sliver.
     const port = design?.engineLayout.maxTorque(1) ?? 0;
     const starboard = design?.engineLayout.maxTorque(-1) ?? 0;
@@ -162,7 +166,7 @@ export function shipTutorial(
         {
             id: "secondAft",
             title: "Add a second engine behind the core",
-            body: <p>Add another, and drag it onto the back of the core beside the first.</p>,
+            body: <p>Click Engine again: it goes beside the first, hanging past the corner of the core if there is no room on its back.</p>,
             targets: ['[data-add="engine"]'],
             inside: BOX,
             goal: { label: "Two engines are behind the core", done: aft.length >= 2 && clear },
