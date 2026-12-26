@@ -37,7 +37,6 @@ import { turnsOnTheSpot, working } from "../campaign/ship.js";
  * until there is an FTL probe to leave by (SCS-426).
  *
  * Stand-ins, each until the issue named builds the real thing:
- * - a claw built from the core's own metal, for one robots cross to a derelict to take (SCS-423);
  * - kinds unlocked by the step, for ones unlocked by stripping parts of them (SCS-420);
  * - derelicts and a raider made for this scene (SCS-421, SCS-425).
  */
@@ -101,12 +100,12 @@ const FIRST_ENGINE = {
 const LET_SPIN = on("First Engine", [LOPSIDED]);
 /** The same, once spinning has been met: what every design the player makes of it starts with. */
 const LESSON_LEARNT = steady("First Engine", [LOPSIDED]);
-const REDESIGN = steady("Two Pairs", PAIRS);
+export const REDESIGN = steady("Two Pairs", PAIRS);
 const CLAWED = steady("Clawed", [...PAIRS, ...SIDES, CLAW]);
 const ARMED = steady("Armed", [...PAIRS, ...SIDES, CLAW, GUN]);
 const TWO_GUNS = steady("Two Guns", [...PAIRS, ...SIDES, CLAW, GUN, BIG_GUN]);
 
-const CLAW_WRECK: Blueprint = {
+export const CLAW_WRECK: Blueprint = {
     name: "Claw Derelict",
     modules: [
         { kind: "core", x: 0, y: 0, length: 1.5, width: 1.5 },
@@ -204,6 +203,12 @@ const metal = ({ currentStructure, metal }: ShipView): number =>
 const gunTaken: Goal = (player, seen) =>
     player.body === shipIn(seen, GUN_DERELICT)?.body && !player.currentStructure.modules.some((m) => m.spec.kind === "hullGun");
 
+/** Whether the companion has the claw derelict's claw, and is home with it. */
+const clawTaken: Goal = (player, seen) =>
+    player.leap === undefined &&
+    player.aboard?.some((n) => n > 0) === true &&
+    shipIn(seen, CLAW_DERELICT)?.currentStructure.modules.some((m) => m.spec.kind === "claw") !== true;
+
 /** Whether the player's ship has every module of its design, and none needs mending. */
 const whole = ({ refitting, integrity }: ShipView): boolean => refitting !== true && integrity.every((left) => left > 0.95);
 /** How far off the nearest raider is, m. */
@@ -227,6 +232,24 @@ const judged = (player: ShipView): string | undefined => {
     if (turnsOnTheSpot(player)) return spin(player) < STILL ? undefined : "That'll do it. Just let it stop the spin.";
     if (working(player, "engine") < 2) return undefined;
     return "Hm. That still can't turn both ways without wandering off. An engine at the front as well as the back would do it, each pushing off to one side. Want another go? Press Redesign.";
+};
+
+/** Slower than this past the wreck, a ship told to hold by it is as near still as it will get, m/s. */
+const SETTLED = 0.5;
+/** How the companion's leap is going, and what it needs of the ship; only once, while the ship is seeing to that. */
+const leaping = (player: ShipView, seen: Snapshot): string | undefined => {
+    const { leap, orders } = player;
+    if (leap === undefined) return undefined;
+    if (leap.at === "flying") return "Jumping!";
+    if (leap.at === "adrift") return "I missed. I missed! Come and get me: right-click me, and be quick about it.";
+    if (leap.asks === undefined) return undefined;
+    const back = leap.at === "across";
+    const wreck = shipIn(seen, CLAW_DERELICT);
+    const drift = wreck === undefined ? 0 : math.distance(player.vx, player.vy, wreck.vx, wreck.vy);
+    if (orders?.[0]?.kind === "waypoint" && orders[0].target === wreck?.body && drift > SETTLED)
+        return back ? "Got it. I'll jump back as soon as we're still." : "Steady. I'll jump as soon as we're close and still.";
+    if (leap.asks === "closer") return back ? "Got it. Come a bit closer, and I'll jump back." : "Too far for me. Closer, please.";
+    return back ? "Got it. Hold still by the wreck, and I'll jump back." : "Close enough, but we're moving too much. Hold still by it.";
 };
 
 /** The spec's steps, as far as the gunship. Some are parts of its `first_move`, `claiming_gun_derelict`, `attacked` and `leaving`. */
@@ -287,11 +310,24 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         goal: (player) => player.refitting !== true && spin(player) < STILL && turnsOnTheSpot(player),
     },
     {
+        name: "taking_claw",
+        unlocked: ENGINES,
+        shows: () => [CLAW_DERELICT],
+        says: [
+            "Look at that. Straight as you like.",
+            "Now, that wreck has a claw on it, and I'd like it to be ours.",
+            "It's a jump, with nothing to hold on to on the way. Bring us in close and hold still, and I'll go.",
+        ],
+        remarks: leaping,
+        asks: "Right-click the ringed wreck to hold close to it, so the companion can jump across and take its claw",
+        fetch: { from: CLAW_DERELICT, kind: "claw" },
+        goal: clawTaken,
+    },
+    {
         name: "fitting_claw",
         unlocked: CLAWS,
         says: [
-            "Look at that. Straight as you like.",
-            "Now for something to grab wrecks with. Design a claw onto the front and I'll make one.",
+            "One claw, slightly used. Design a claw onto the front and I'll make one.",
             "Put an engine on each side too, pushing sideways, or it'll never line up.",
         ],
         asks: "Redesign your ship with a claw at the front, and an engine on each side pushing sideways",
@@ -376,6 +412,7 @@ const PLAYTHROUGH: Script = {
     waking: () => [{ kind: "readOn" }],
     first_move: () => [tell({ kind: "waypoint", target: CLAW_DERELICT })],
     redesigning: () => [build(REDESIGN)],
+    taking_claw: () => [tell({ kind: "waypoint", target: CLAW_DERELICT })],
     fitting_claw: () => [build(CLAWED)],
     claiming_gun_derelict: () => [tell({ kind: "scavenge", target: GUN_DERELICT })],
     building_gun: () => [{ kind: "stop", ships: [PLAYER] }, build(ARMED)],

@@ -677,3 +677,4 @@ export {
     type Stowed,
 } from "./shipBay.js";
 export { BAY_FIELD_REACH } from "./padField.js";
+export { shoot, type Fetch } from "./shipLeap.js";

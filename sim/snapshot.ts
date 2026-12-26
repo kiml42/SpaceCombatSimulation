@@ -1,3 +1,4 @@
+import { LeapAsks, leaperOf } from "./shipLeap.js";
 import type { Bodies } from "./bodies.js";
 import { originOf, type ShipDesign } from "./blueprint.js";
 import type { WellSpec } from "./gravity.js";
@@ -53,12 +54,20 @@ function venting(leak: { rate: number; age: number; lastOut: number }): boolean 
 
 /** An order as drawn: what it is, and the body of what it is given against. */
 export interface OrderView {
-    kind: "attack" | "defend" | "waypoint" | "ram" | "dock" | "scavenge" | "deliver" | "flee" | "hide";
+    kind: "attack" | "defend" | "waypoint" | "ram" | "dock" | "scavenge" | "deliver" | "flee" | "hide" | "recover";
     /** The body it is against or making for, or -1 for none yet. */
     target: number;
     /** How far off it was told to hold, and how fast to close, where told rather than doctrine's. */
     distance?: number;
     speed?: number;
+}
+
+/** A companion that crosses open space (`shipLeap.ts`): where it has got to, what it needs of its ship, and where it is, world frame. */
+export interface LeapView {
+    at: "aboard" | "flying" | "across" | "adrift";
+    asks?: "closer" | "slower";
+    x: number;
+    y: number;
 }
 
 /** One ship: which design to draw, where it is, and how its turrets are trained. */
@@ -260,6 +269,8 @@ export interface ShipView {
      * its metal left, and 1 for the companion. Optional, so a view built by hand can leave it out.
      */
     robots?: number[];
+    /** Its companion on a leap, or wanting something of it before one; absent otherwise. */
+    leap?: LeapView;
     /** How many robots are home in each module, in the design's module order. Optional, as `robots` is. */
     berthed?: number[];
     /** Each robot home, four numbers apiece: its bay, the share of its charge and of its metal it has, and its berth. Optional. */
@@ -819,17 +830,19 @@ export function capture(
             for (const order of given) {
                 const kind =
                     order.errand ??
-                    (order.flee === true
-                        ? order.hide === true
-                            ? "hide"
-                            : "flee"
-                        : order.waypoint === true
-                          ? "waypoint"
-                          : order.defend === true
-                            ? "defend"
-                            : order.ram
-                              ? "ram"
-                              : "attack");
+                    (order.recover === true
+                        ? "recover"
+                        : order.flee === true
+                          ? order.hide === true
+                              ? "hide"
+                              : "flee"
+                          : order.waypoint === true
+                            ? "waypoint"
+                            : order.defend === true
+                              ? "defend"
+                              : order.ram
+                                ? "ram"
+                                : "attack");
                 // Docking anywhere, where doctrine has chosen to go.
                 const target = order.errand !== undefined && order.target < 0 && order === given[0] ? ships.errandTarget(i) : order.target;
                 const shown: OrderView = { kind, target: ships.isAlive(target) ? bodies.indexOf(ships.body(target)) : -1 };
@@ -920,6 +933,14 @@ export function capture(
 
         const rays = ships.landedRays(i);
         ships.robotViews(i, (view.robots ??= []));
+        const leaper = leaperOf(ships, i);
+        const asks = ships.leapAsks[i]!;
+        if (leaper === undefined && asks === LeapAsks.Nothing) delete view.leap;
+        else {
+            const at = leaper === undefined ? "aboard" : leaper.on >= 0 ? "across" : leaper.adrift ? "adrift" : "flying";
+            view.leap = { at, x: leaper?.x ?? view.x, y: leaper?.y ?? view.y };
+            if (asks !== LeapAsks.Nothing) view.leap.asks = asks === LeapAsks.Closer ? "closer" : "slower";
+        }
         ships.robotsBerthed(i, (view.berthed ??= []));
         ships.robotsDocked(i, (view.docked ??= []));
         ships.robotsByBay(i, (view.bayRobots ??= []), (view.aboard ??= []), (view.builds ??= []));

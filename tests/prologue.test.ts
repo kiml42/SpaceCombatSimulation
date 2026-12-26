@@ -22,6 +22,7 @@ const LIMITS: Record<string, number> = {
     first_move: 1,
     setting_off: 14,
     redesigning: 62,
+    taking_claw: 110,
     fitting_claw: 75,
     claiming_gun_derelict: 75,
     stripping_on: 115,

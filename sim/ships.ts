@@ -48,6 +48,7 @@ import * as shipWeld from "./shipWeld.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
 import * as shipForage from "./shipForage.js";
+import type { Fetch, LeapAsks, Leaper } from "./shipLeap.js";
 import * as shipDocking from "./shipDocking.js";
 import * as shipBay from "./shipBay.js";
 import type { Stowed } from "./shipBay.js";
@@ -298,6 +299,8 @@ export interface Order {
     flee?: boolean;
     /** Fleeing, `target` is cover to hide behind rather than an enemy to run from: decided when told. */
     hide?: boolean;
+    /** Go to its companion, adrift, and take it aboard, for `NO_TARGET`. Ends once it is adrift no longer. */
+    recover?: boolean;
     /**
      * Told how far off to hold, metres from the target's skin, over what
      * doctrine says: an attack's standoff, or a defence's station. Without it
@@ -979,6 +982,12 @@ export class Ships {
      * does that before mending, and under fire. Set by the script playing the campaign.
      */
     readonly scripted: number[] = [];
+    /** What each ship's companion is to leap across to a wreck and take, or null (`shipLeap.ts`). */
+    readonly fetching: (Fetch | null)[] = [];
+    /** What each ship's companion needs of it before it can leap. */
+    readonly leapAsks: LeapAsks[] = [];
+    /** The companions off their ships. */
+    readonly leapers: Leaper[] = [];
     /** The port, by module of its ship's design, a ship is making for to refuel; -1 for none. */
     readonly dockPort: number[] = [];
     /** Which of its own ports it means to mate with it; -1 for none. */
@@ -1927,6 +1936,8 @@ export class Ships {
         this.builtAt.push(-1);
         this.refitting.push(0);
         this.scripted.push(0);
+        this.fetching.push(null);
+        this.leapAsks.push(0);
         this.dockPort.push(-1);
         this.ownPort.push(-1);
         this.consort.push(NO_TARGET);
@@ -2464,6 +2475,10 @@ export class Ships {
 
     pushFlee(i: number, target: number): boolean {
         return shipOrders.pushFlee(this, i, target);
+    }
+
+    pushRecover(i: number): void {
+        shipOrders.pushRecover(this, i);
     }
 
     dropOrder(i: number, n: number): void {

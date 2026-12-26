@@ -91,6 +91,9 @@ sees. Code may keep its own names (`BattlePage`, `Blueprint`, `battleRoute`); th
 | **Campaign** | The story mode, from the main menu: the player is a core with one companion, building a ship from wrecks | story, career |
 | **sensors**, in the campaign | What the player sees by: black without them, a ring round the ship with the **short-range** ones, everything with the **long-range** ones | fog of war |
 | **ringed** wreck or ship | What the companion is talking about, with a dashed ring round it on the view | highlighted, target |
+| **jump**, of the companion | Its crossing of open space to a wreck and back; the code calls it a leap, since a **jump** is also what an FTL probe does | hop, flight, spacewalk |
+| **adrift**, of the companion | In open space with nothing to push off from, until its ship comes for it | lost, floating |
+| **recover** | The order to go to a companion adrift and take it aboard | rescue, pick up |
 | **FTL probe**                      | The alien artifact that jumps from place to place and takes along whatever is in its **circle**                                                                                                                                                                                                                                                                | jump gate, warp drive                        |
 
 ## How to write them

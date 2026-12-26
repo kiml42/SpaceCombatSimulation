@@ -5129,6 +5129,7 @@ const ORDER_COLOURS = {
     deliver: "#5fd6c8",
     flee: "#f2e35b",
     hide: "#b8c4cf",
+    recover: "#7ee07a",
 } as const;
 
 /**

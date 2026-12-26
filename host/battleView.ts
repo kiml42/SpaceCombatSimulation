@@ -276,6 +276,9 @@ interface Kept {
     readonly watched: unknown;
 }
 
+/** How near a companion adrift a right-click counts as on it, m. */
+const ADRIFT_REACH = 2;
+
 /** What a click on a ship can be armed to tell the selection. */
 export type Verb = "attack" | "defend" | "waypoint" | "ram" | "dock" | "scavenge" | "deliver" | "flee";
 
@@ -514,6 +517,20 @@ export function battleView(
             commanded(x, y, reach, queue) {
                 const ship = shipViewAt(snapshot, x, y, reach);
                 const side = orderSide(snapshot);
+                // A companion adrift is nobody's ship, but its own can go for it.
+                const adrift = snapshot.ships
+                    .slice(0, snapshot.shipCount)
+                    .find(
+                        ({ ship: i, leap }) =>
+                            leap?.at === "adrift" &&
+                            picked.includes(i!) &&
+                            Math.hypot(leap.x - x, leap.y - y) <= Math.max(reach, ADRIFT_REACH),
+                    );
+                if (adrift !== undefined && side !== null && ordersAllowed) {
+                    issue({ kind: "order", ships: [adrift.ship!], order: { kind: "recover", target: NO_TARGET }, append: false });
+                    armed = null;
+                    return;
+                }
                 if (ship === null || side === null) return;
                 // An armed verb first: on a Mac, Ctrl and a click arrive as a right-click.
                 if (armed !== null) {
