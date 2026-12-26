@@ -30,12 +30,13 @@ export function sayFault(fault: BlueprintFault, shipName: string, modules: reado
     return { text, modules: fault.modules };
 }
 
-/** The module `i` of `modules` in words: its kind, and where it is if it is not the only one of its kind. */
+/** The module `i` of `modules` in words: its kind, and its position if it is not the only one of its kind. */
 function nameOf(modules: readonly ModuleSpec[], i: number): string {
     const spec = modules[i]!;
     const name = `the ${kindName(spec.kind)}`;
     const alone = modules.every((other, k) => k === i || other.kind !== spec.kind);
-    return alone ? name : `${name} at ${metres(spec.x)}, ${metres(spec.y)}`;
+    // Its position as the selected module's panel gives it, under that name, so the two can be matched.
+    return alone ? name : `${name} at position (${metres(spec.x)}, ${metres(spec.y)})`;
 }
 
 function metres(value: number): string {

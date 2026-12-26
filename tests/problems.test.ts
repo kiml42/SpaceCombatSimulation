@@ -10,7 +10,7 @@ describe("a layout's problems, as the editor says them", () => {
     it("names modules by their kind, and by where they are where the ship has more than one of that kind", () => {
         const modules = [core, engine(-1.9, 0), engine(-2.34, 1.2)];
         const said = sayFault({ message: "New ship: modules 1 and 2 overlap", modules: [1, 2] }, "New ship", modules);
-        expect(said).toEqual({ text: "the engine at -1.9, 0 and the engine at -2.3, 1.2 overlap", modules: [1, 2] });
+        expect(said).toEqual({ text: "the engine at position (-1.9, 0) and the engine at position (-2.3, 1.2) overlap", modules: [1, 2] });
         const alone = sayFault(
             { message: "New ship: module 0 touches nothing — every module must be attached", modules: [0] },
             "New ship",
@@ -31,7 +31,7 @@ describe("a layout's problems, as the editor says them", () => {
         const blueprint = { name: "Test", modules: [core, engine(-1.9, 0), engine(-1.9, 0.4)] } as Blueprint;
         const doc = new EditorDocument(blueprint);
         const i = doc.view.problems.findIndex((p) => /overlap/.test(p));
-        expect(doc.view.problems[i]).toMatch(/^the engine at .+ and the engine at .+ overlap$/);
+        expect(doc.view.problems[i]).toMatch(/^the engine at position \(.+\) and the engine at position \(.+\) overlap$/);
         expect(doc.view.problemModules[i]).toEqual([1, 2]);
         doc.selectModules(doc.view.problemModules[i]!);
         expect(doc.selections).toHaveLength(2);
