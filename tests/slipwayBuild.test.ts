@@ -242,7 +242,8 @@ describe("a slipway", () => {
         const h = run.ships.spawn(run.world, {
             design: leech,
             x: bodies.x[yb]! + bow + leech.radius + 1,
-            y: bodies.y[yb]!,
+            // To one side of the bow's claw, whose arms would hold it off.
+            y: bodies.y[yb]! + 2.6,
             vx: -0.4,
             team: 1,
         });
