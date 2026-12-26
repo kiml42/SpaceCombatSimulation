@@ -715,7 +715,12 @@ export function ShipPage() {
                 </Naming>
                 <section>
                     <h2>Problems</h2>
-                    <ShipProblems doc={doc} envelope={engine?.envelope() ?? null} onIgnore={ignoreWarnings} />
+                    <ShipProblems
+                        doc={doc}
+                        envelope={engine?.envelope() ?? null}
+                        onIgnore={ignoreWarnings}
+                        onShow={(modules) => engine?.show(modules)}
+                    />
                 </section>
                 {skirmishNow !== null && <SkirmishBudget skirmish={skirmishNow} flies={broken === undefined} enemy={false} />}
                 <section>

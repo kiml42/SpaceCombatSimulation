@@ -4,6 +4,7 @@ import { buildTime, designStats, megajoules, megawatts, type Envelopes } from "~
 import { inReachDesign, moduleOutline, radiansToDegrees, type Fleet, type ShipDesign } from "~/sim/index";
 import { outlook } from "~/editor/outlook";
 import { designWarnings, isIgnored } from "~/editor/warnings";
+import { Button } from "~/ui/buttons/Button";
 import { WarningList } from "~/ui/dialogs/WarningList";
 import { numbers } from "./shipFields";
 
@@ -203,13 +204,16 @@ export function ShipProblems({
     doc,
     envelope,
     onIgnore,
+    onShow,
 }: {
     readonly doc: EditorDocument;
     readonly envelope: Envelopes | null;
     /** Ignore the warnings with these texts until they get worse, or stop ignoring them. */
     readonly onIgnore: (texts: readonly string[], ignore: boolean) => void;
+    /** Move the view to these drawn modules, which their problem highlights, to see which it is about. */
+    readonly onShow: (modules: readonly number[]) => void;
 }) {
-    const { problems, warnings, design } = doc.view;
+    const { problems, problemModules, warnings, design } = doc.view;
     const flagged = designWarnings(design, envelope, doc.view.faulty).map((warning) => ({
         key: warning.text,
         text: warning.text,
@@ -226,8 +230,24 @@ export function ShipProblems({
                 <Warn>
                     <p>{`${problems.length} problem${problems.length > 1 ? "s" : ""}`}</p>
                     <ul>
-                        {problems.map((problem) => (
-                            <li key={problem}>{problem}</li>
+                        {problems.map((problem, i) => (
+                            // Two faults can read alike, two copies of a part overlapping two others.
+                            <li key={i}>
+                                {problem.charAt(0).toUpperCase() + problem.slice(1)}
+                                {problemModules[i]!.length > 0 && (
+                                    <>
+                                        {" "}
+                                        <Button
+                                            data-show-problem={i}
+                                            title="Move the view to what this is about, which is highlighted"
+                                            aria-label={`Show where: ${problem}`}
+                                            onClick={() => onShow(problemModules[i]!)}
+                                        >
+                                            Show
+                                        </Button>
+                                    </>
+                                )}
+                            </li>
                         ))}
                     </ul>
                 </Warn>

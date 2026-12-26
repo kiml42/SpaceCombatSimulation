@@ -1234,7 +1234,7 @@ describe("the handling warnings", () => {
         const core = { kind: "core", x: 12, y: 0, length: 4, width: 4 } as const;
         const buried = { kind: "engine", x: 12, y: 0, angle: math.PI, length: 1, width: 1 } as const;
         const blueprint = ship({ modules: [hull, core, stern(2, 2), stern(-2, 2), buried] });
-        expect(new EditorDocument(blueprint).view.problems.some((p) => /modules \d+ and \d+ overlap/.test(p))).toBe(true);
+        expect(new EditorDocument(blueprint).view.problems.some((p) => / overlap$/.test(p) && !/modules? \d/.test(p))).toBe(true);
         expect(flagged(blueprint).filter((w) => "exhaustBlocked" in w.measures)).not.toEqual([]);
         expect(checked(blueprint).filter((w) => "exhaustBlocked" in w.measures)).toEqual([]);
     });

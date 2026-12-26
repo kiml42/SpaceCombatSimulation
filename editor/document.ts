@@ -18,6 +18,7 @@ import {
     type Placement,
     type ShipDesign,
 } from "../sim/index.js";
+import { sayFault } from "./problems.js";
 import { cloneBlueprint, instanceChain, keepsCompanionCore, moduleAt } from "./edit.js";
 import { History } from "./history.js";
 import { isMirrorGroupInstance } from "./mirrorMode.js";
@@ -78,8 +79,10 @@ export interface Derived {
     design: ShipDesign | null;
     /** Why there is no design, when there is none and that is wrong; null for an empty layout too. */
     underivable: string | null;
-    /** Everything wrong with the layout, shown rather than enforced. */
+    /** Everything wrong with the layout, shown rather than enforced, in the editor's words (`sayFault`). */
     problems: readonly string[];
+    /** The drawn modules each of `problems` is about, by the same index: none for the layout as a whole. */
+    problemModules: readonly (readonly number[])[];
     /**
      * Keys its file carried that nothing reads (`blueprintWarnings`): kept as
      * written and saved back, so a typo is shown rather than refused or lost.
@@ -106,10 +109,10 @@ function faultyModules(faults: readonly BlueprintFault[], count: number): number
 
 function derive(blueprint: Blueprint): Derived {
     const faults = blueprintFaults(blueprint);
-    const problems = faults.map((fault) => fault.message);
     const warnings = blueprintWarnings(blueprint);
     let modules: readonly ModuleSpec[] = [];
     let origins: readonly ModuleOrigin[] = [];
+    let expanded = true;
     try {
         const expansion = expandWithOrigins(blueprint);
         modules = expansion.modules;
@@ -117,19 +120,17 @@ function derive(blueprint: Blueprint): Derived {
     } catch {
         // Already reported: an expansion that throws is the first thing
         // `blueprintFaults` complains about.
-        return {
-            modules,
-            origins,
-            design: null,
-            underivable: problems[0] ?? null,
-            problems,
-            warnings,
-            faulty: [],
-        };
+        expanded = false;
+    }
+    const said = faults.map((fault) => sayFault(fault, blueprint.name, modules));
+    const problems = said.map((problem) => problem.text);
+    const problemModules = said.map((problem) => problem.modules);
+    if (!expanded) {
+        return { modules, origins, design: null, underivable: problems[0] ?? null, problems, problemModules, warnings, faulty: [] };
     }
     const faulty = faultyModules(faults, modules.length);
     // Nothing to measure, which is not a fault: its problems say what it needs first.
-    if (modules.length === 0) return { modules, origins, design: null, underivable: null, problems, warnings, faulty };
+    if (modules.length === 0) return { modules, origins, design: null, underivable: null, problems, problemModules, warnings, faulty };
     try {
         return {
             modules,
@@ -137,12 +138,13 @@ function derive(blueprint: Blueprint): Derived {
             design: compileDraft(blueprint),
             underivable: null,
             problems,
+            problemModules,
             warnings,
             faulty,
         };
     } catch (error) {
         const why = error instanceof Error ? error.message : String(error);
-        return { modules, origins, design: null, underivable: why, problems, warnings, faulty };
+        return { modules, origins, design: null, underivable: why, problems, problemModules, warnings, faulty };
     }
 }
 
