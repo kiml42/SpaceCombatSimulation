@@ -1,5 +1,6 @@
 import { parseBattleSetup, serialiseBattleSetup, type BattleSetup } from "./customBattle.js";
 import { readLog, writeLog, type Logged } from "./commands.js";
+import { pipe } from "./pipe.js";
 
 /**
  * A custom battle carried whole in a link: the battle file, deflated and
@@ -29,11 +30,6 @@ export async function linkedBattle(hash: string): Promise<{ setup: BattleSetup; 
     const unpacked = await pipe(fromBase64Url(hash.slice(KEY.length)), new DecompressionStream("deflate-raw"));
     const { orders, designs, ...file } = JSON.parse(new TextDecoder().decode(unpacked)) as Record<string, unknown>;
     return { setup: parseBattleSetup(file), orders: orders === undefined ? [] : readLog(orders, designs) };
-}
-
-async function pipe(bytes: Uint8Array, through: CompressionStream | DecompressionStream): Promise<Uint8Array> {
-    const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(through);
-    return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
 function toBase64Url(bytes: Uint8Array): string {
