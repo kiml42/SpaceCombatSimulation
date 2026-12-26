@@ -199,7 +199,9 @@ it("carries on where it was left, and in the newest tab", async () => {
     await first.click("#mainMenu");
     await first.click("#newCampaign");
     await first.click("#confirmCampaign");
-    await first.waitForSelector("#answer", { state: "attached" });
+    // Shown at once: typed out, a slow machine takes most of a minute over it.
+    await first.click("#companion");
+    await first.waitForSelector("#answer");
     expect(await at(first)).toBeLessThan(left);
 
     // And back to the one exported, once asked again; what is not one changes nothing.
