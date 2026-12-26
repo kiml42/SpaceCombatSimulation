@@ -365,6 +365,19 @@ export function drainPriorityOf(spec: ModuleSpec): number {
     return spec.drainPriority ?? (spec.kind === "warhead" ? WARHEAD_DRAIN_PRIORITY : 0);
 }
 
+/** The most times as often a gun or core may be built to look for a target. */
+export const MAX_TARGET_RATE = 8;
+
+/** Whether `targetRate` means anything on this kind: what chooses targets, a weapon mount for itself and a core for its ship. */
+export function readsTargetRate(kind: ModuleKind): boolean {
+    return kind === "core" || isWeaponMount(kind);
+}
+
+/** How many times as often as usual this part looks for a target (`ModuleSpec.targetRate`); 1 for one that never does. */
+export function targetRateOf(spec: ModuleSpec): number {
+    return readsTargetRate(spec.kind) ? (spec.targetRate ?? 1) : 1;
+}
+
 /**
  * How soon a part of each kind is served from its ship's stores, and mended,
  * when it states no `priority`: engines, weapons and cores first, then robot
@@ -1961,6 +1974,14 @@ export interface ModuleSpec {
     holdShare?: number;
     generatorShare?: number;
     batteryShare?: number;
+
+    /**
+     * What this part's usual interval between acquiring targets is divided by
+     * (`sim/rethink.ts`): a gun or beam's own, a core's its ship's. A whole
+     * number from 1, the default, to `MAX_TARGET_RATE`, each step past the
+     * first adding `TARGET_RATE_COMPLEXITY`.
+     */
+    targetRate?: number;
     /**
      * Whether this is the player's core in the campaign (campaign/campaign.allium):
      * one of a kind, with the companion's berth in the middle of it, taking the
@@ -2376,6 +2397,12 @@ export function moduleProblem(spec: ModuleSpec): string | null {
     }
     if (spec.drainPriority !== undefined && !Number.isInteger(spec.drainPriority)) {
         return `${spec.kind}: drain priority must be a whole number, got ${spec.drainPriority}`;
+    }
+    if (
+        spec.targetRate !== undefined &&
+        !(Number.isInteger(spec.targetRate) && spec.targetRate >= 1 && spec.targetRate <= MAX_TARGET_RATE)
+    ) {
+        return `${spec.kind}: target rate must be a whole number from 1 to ${MAX_TARGET_RATE}, got ${spec.targetRate}`;
     }
     if (spec.spread !== undefined && !(spec.spread >= 0 && spec.spread <= TAU)) {
         return `${spec.kind}: spread must be from 0 to a full turn, got ${spec.spread}`;
@@ -4276,11 +4303,15 @@ const LINING_COMPLEXITY = 2;
 /** What each nozzle or barrel past the first adds. */
 const OUTLET_COMPLEXITY = 1;
 
+/** What each step of a gun's or core's `targetRate` past the first adds. */
+export const TARGET_RATE_COMPLEXITY = 1;
+
 /**
  * How intricate a module is to make or mend, in units of `COMPLEXITY_WORK`:
  * its kind's, a pressure-fed engine's, or a core's by the stores it holds
  * (`layout`, all of them if not given) less its landing gear if it has none,
- * plus a self-sealing lining and every outlet past the first.
+ * plus a self-sealing lining, every outlet past the first and every step of
+ * its `targetRate` past the first.
  */
 export function complexityOf(spec: ModuleSpec, layout?: CoreLayout): number {
     let units = spec.kind === "engine" && isPressureFed(engineGeometry(spec)) ? PRESSURE_FED_COMPLEXITY : KIND_COMPLEXITY[spec.kind];
@@ -4293,6 +4324,7 @@ export function complexityOf(spec: ModuleSpec, layout?: CoreLayout): number {
     if (spec.kind === "core" && spec.landingGear === false) units -= LANDING_GEAR_COMPLEXITY;
     if (liningOf(spec) > 0) units += LINING_COMPLEXITY;
     if (countsOutlets(spec.kind)) units += ((spec.barrels ?? 1) - 1) * OUTLET_COMPLEXITY;
+    units += (targetRateOf(spec) - 1) * TARGET_RATE_COMPLEXITY;
     return units;
 }
 

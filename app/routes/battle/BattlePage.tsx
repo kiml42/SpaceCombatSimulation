@@ -6,6 +6,7 @@ import { SpeedSelect } from "~/features/battle/SpeedSelect";
 import { LookFields } from "~/features/battle/LookFields";
 import { pauseView } from "~/features/battle/pauseView";
 import { Playback } from "~/features/battle/Playback";
+import { FullScreenButton } from "~/features/fullScreen/FullScreenButton";
 import { PauseMenu } from "~/features/menu/PauseMenu";
 import { useSampled } from "~/features/battle/useSampled";
 import { useStorage } from "~/features/storage/StorageContext";
@@ -321,6 +322,7 @@ export function BattlePage() {
                     notes={NOTES}
                     help={{ label: SIMULATOR_HELP_LABEL, show: help.show }}
                 />
+                <FullScreenButton />
                 <Button id="play" onClick={() => view?.setRunning(!running)}>
                     {running ? "Pause" : "Play"}
                 </Button>
