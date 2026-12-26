@@ -515,7 +515,8 @@ describe("the editor in a browser", () => {
         expect(module).not.toMatch(/Calibre/);
         // Armour under reinforce, and the arc under traverse.
         expect(await page.textContent("#reinforcementFigures")).toMatch(/armour\s*\d+ mm/);
-        expect(await page.textContent("#traverseFigures")).toMatch(/arc\s*[\d.]+°R/);
+        // What the ship leaves it, measured in the layout: more than nothing each way for a gun at the bow.
+        expect(await page.textContent("#traverseFigures")).toMatch(/arc\s*[1-9][\d.]*°R \/ [1-9][\d.]*°L/);
         expect(module).not.toMatch(/Armour|Arc/);
         // One figure a row; what tunes it is under More.
         expect(module).toMatch(/Rate\s*[\d.]+ rpm/);

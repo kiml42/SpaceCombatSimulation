@@ -1,6 +1,7 @@
 import {
     blockCentre,
     expandWithOrigins,
+    math,
     moduleOutline,
     samePlacement,
     type Blueprint,
@@ -147,12 +148,15 @@ export function arriveOnHull(arrived: Arrival, within: number, step: number): Bl
     let minY = Infinity;
     let maxX = -Infinity;
     let maxY = -Infinity;
+    // The back of the hull, not of the engines already on it.
+    let hullX = Infinity;
     const outline: number[] = [];
     for (const module of others) {
         const corners = moduleOutline(module, outline);
         for (let k = 0; k < corners; k++) {
             const px = outline[k * 2]!;
             const py = outline[k * 2 + 1]!;
+            if (module.kind !== "engine" && px < hullX) hullX = px;
             if (px < minX) minX = px;
             if (px > maxX) maxX = px;
             if (py < minY) minY = py;
@@ -161,6 +165,14 @@ export function arriveOnHull(arrived: Arrival, within: number, step: number): Bl
     }
     const midX = (minX + maxX) / 2;
     const midY = (minY + maxY) / 2;
+    const reach = maxX - minX + maxY - minY;
+    if (spec.kind === "engine") {
+        // Flame aft against the back of the hull, hanging past a corner where the back is full, before any other way round.
+        const back = Number.isFinite(hullX) ? hullX : minX;
+        const aft = hullSpot(others, { ...spec, angle: math.PI }, back, midY, { reach, within, step, keepFacing: true });
+        if (aft !== null && math.abs(math.normalizeAngle(aft.angle - math.PI)) < 1e-6)
+            return movedTo(arrived.blueprint, arrived.origin, spec, aft);
+    }
     const target =
         spec.kind === "engine"
             ? { x: minX, y: midY }
@@ -170,7 +182,6 @@ export function arriveOnHull(arrived: Arrival, within: number, step: number): Bl
                 ? { x: midX, y: maxY }
                 : { x: midX, y: minY };
     // Anywhere on the ship will do, the nearest face to where its kind goes first.
-    const reach = maxX - minX + maxY - minY;
     const spot = hullSpot(others, spec, target.x, target.y, { reach, within, step });
     return spot === null ? null : movedTo(arrived.blueprint, arrived.origin, spec, spot);
 }
