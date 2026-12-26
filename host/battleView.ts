@@ -149,9 +149,17 @@ export interface BattleView {
      * Show this battle from its start, running or held, and if `rewindable`,
      * able to be wound back and given `orders`, as a link carries them. A
      * step is `advance` where something else steps the battle, as a match
-     * scoring it does.
+     * scoring it does. Wherever `pin` says to as it is wound on, it can always
+     * be wound back to exactly there (`pinned`).
      */
-    show(battle: Battle, running: boolean, rewindable?: boolean, orders?: readonly Logged[], advance?: () => void): void;
+    show(
+        battle: Battle,
+        running: boolean,
+        rewindable?: boolean,
+        orders?: readonly Logged[],
+        advance?: () => void,
+        pin?: (battle: Battle) => boolean,
+    ): void;
     /** The battle on show, which winding back replaces. */
     readonly battle: Battle | null;
     /** Its sides' colours and names, from their liveries. */
@@ -159,6 +167,8 @@ export interface BattleView {
     /** Steps taken, and the furthest reached. */
     readonly at: number;
     readonly reached: number;
+    /** The battle as it stood at each step pinned, oldest first: only to be read. */
+    readonly pinned: readonly { readonly step: number; readonly battle: Battle }[];
     /** Go to the checkpoint nearest a step, or the furthest reached, if the battle can be wound back. */
     seek(step: number): void;
     /**
@@ -1058,7 +1068,7 @@ export function battleView(
     frameRequest = window.requestAnimationFrame(tick);
 
     return {
-        show(next, run, rewindable = false, orders = [], stepper) {
+        show(next, run, rewindable = false, orders = [], stepper, pin) {
             endClip();
             battle = next;
             sides = sidesOf(next.liveries);
@@ -1070,7 +1080,7 @@ export function battleView(
             // Cleared first, so the first checkpoint keeps none of the last battle's.
             flashes.clear();
             flashesAt = 0;
-            rewind = rewindable ? new Rewind(next, () => performance.now(), orders, keepNow) : null;
+            rewind = rewindable ? new Rewind(next, () => performance.now(), orders, keepNow, pin) : null;
             seeking = -1;
             framed = false;
             autoFrame = true;
@@ -1090,6 +1100,9 @@ export function battleView(
         },
         get reached() {
             return rewind?.reached ?? battle?.world.tick ?? 0;
+        },
+        get pinned() {
+            return rewind?.pinned ?? [];
         },
         seek(target) {
             if (rewind !== null) seeking = rewind.snap(target);
