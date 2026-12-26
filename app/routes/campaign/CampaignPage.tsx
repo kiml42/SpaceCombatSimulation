@@ -2,6 +2,7 @@ import { styled } from "@linaria/react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { shipIn, type ScenePlay } from "~/campaign/scene";
+import { FullScreenButton } from "~/features/fullScreen/FullScreenButton";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
 import { LookFields } from "~/features/battle/LookFields";
 import { pauseView } from "~/features/battle/pauseView";
@@ -184,6 +185,7 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
                     settings={view === null ? undefined : <LookFields view={view} />}
                     keys={[...BATTLE_KEYS, ...ORDER_KEYS]}
                 />
+                <FullScreenButton />
                 <Button id="play" onClick={() => view?.setRunning(!running)}>
                     {running ? "Pause" : "Play"}
                 </Button>
