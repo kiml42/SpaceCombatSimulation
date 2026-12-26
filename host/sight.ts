@@ -10,18 +10,23 @@ const reduced = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").ma
  * limited by it.
  */
 export class Sight {
-    /** How far out the black begins, CSS pixels. */
-    private edge = 0;
+    /** How far from the ship the black begins, m, so that it stays put as the view zooms. */
+    private reach = 0;
     private drawn = "";
 
     /** Show on `dark`, laid over the view, `metres` round `place`: nothing at 0, or everything where undefined. */
     draw(dark: HTMLElement, metres: number | undefined, place: { left: number; top: number; scale: number } | null): void {
-        const all = Math.hypot(dark.clientWidth, dark.clientHeight);
-        const wanted = metres === undefined ? all : place === null ? 0 : Math.min(all, metres * place.scale);
-        this.edge += (wanted - this.edge) * (reduced() ? 1 : EASE);
-        if (Math.abs(wanted - this.edge) < 1) this.edge = wanted;
-        const seen = metres === undefined && this.edge === wanted;
-        const { edge } = this;
+        // To the corner of the view furthest from the ship, wherever the view has gone.
+        const all =
+            place === null
+                ? 0
+                : Math.hypot(Math.max(place.left, dark.clientWidth - place.left), Math.max(place.top, dark.clientHeight - place.top)) /
+                  place.scale;
+        const wanted = Math.min(all, metres ?? all);
+        this.reach = Math.min(all, this.reach + (wanted - this.reach) * (reduced() ? 1 : EASE));
+        if (Math.abs(wanted - this.reach) * (place?.scale ?? 0) < 1) this.reach = wanted;
+        const edge = this.reach * (place?.scale ?? 0);
+        const seen = metres === undefined && this.reach === wanted;
         const background =
             edge < 1 || place === null
                 ? "#000"
