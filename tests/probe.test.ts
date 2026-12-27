@@ -14,6 +14,7 @@ import { capture, compileBlueprint, ProbeState, Snapshot, type Blueprint, type M
 import { snapshotIn } from "../render/frame.js";
 import { JUMP_FLASH, jumpFlash } from "../render/probe.js";
 import { moduleOutline } from "../sim/modules.js";
+import type { Leaper } from "../sim/shipLeap.js";
 
 const run = (battle: Battle, steps: number): void => {
     for (let n = 0; n < steps; n++) battle.step();
@@ -243,32 +244,60 @@ describe("a probe's gravity wave", () => {
     };
     const speed = (battle: Battle, i: number): number => battle.world.bodies.vx[battle.world.bodies.indexOf(battle.ships.body(i))]!;
 
-    it("pushes outwards harder and harder until it comes, then pulls hard, leaving little of the speed it gave", () => {
-        const battle = loose([30, 110, 260]);
+    it("pushes outwards harder and harder until it comes, then pulls hard, taking back much of the speed it gave", () => {
+        const battle = loose([30, 110, 260], { comesIn: 11 });
         run(battle, 60);
         expect(speed(battle, 1)).toBe(0);
         const gained: number[] = [];
         for (let s = 0; s < 5; s++) {
             const was = speed(battle, 1);
-            run(battle, 60 - (s === 4 ? 1 : 0));
+            run(battle, 60);
             gained.push(speed(battle, 1) - was);
         }
         expect(gained).toEqual([...gained].sort((a, b) => a - b));
+        run(battle, 5 * 60 - 1);
         const thrown = speed(battle, 1);
-        expect(thrown).toBeGreaterThan(8);
-        // Strongest at the edge, less in the middle and further off.
+        expect(thrown).toBeGreaterThan(20);
+        // Less in the middle and further off.
         expect(speed(battle, 0)).toBeLessThan(thrown);
         expect(speed(battle, 2)).toBeLessThan(thrown / 2);
         expect(speed(battle, 2)).toBeGreaterThan(0);
         run(battle, 60);
-        for (const i of [1, 2]) {
-            // Still outwards, so none of it falls into the empty circle.
-            expect(speed(battle, i)).toBeGreaterThan(-0.5);
-            expect(speed(battle, i)).toBeLessThan(thrown / 3);
-        }
         const settled = speed(battle, 1);
+        // Still outwards, so it does not fall into the empty circle.
+        expect(settled).toBeGreaterThan(0);
+        expect(settled).toBeLessThan(0.7 * thrown);
         run(battle, 30);
         expect(speed(battle, 1)).toBe(settled);
+    });
+
+    it("throws clear all but what is near the middle", () => {
+        const battle = loose([30, 60, 80, 100], { comesIn: 11 });
+        run(battle, 11 * 60 + 1);
+        expect([0, 1, 2, 3].map((i) => battle.ships.isAlive(i))).toEqual([false, true, true, true]);
+        run(battle, 5 * 60);
+        // Nor do any fall back in.
+        for (const { least } of corners(battle)) expect(least).toBeGreaterThan(100);
+    });
+
+    it("glows from the middle as hard as it pushes, until it comes", () => {
+        const battle = loose([], { comesIn: 11 });
+        const seen = new Snapshot();
+        const building = (): number =>
+            capture(seen, battle.world, battle.ships, battle.projectiles, battle.beams, [], undefined, battle.probe).probe!.building;
+        run(battle, 30);
+        expect(building()).toBe(0);
+        const steps = [];
+        for (let s = 0; s < 10; s++) {
+            run(battle, 60);
+            steps.push(building());
+        }
+        expect(steps).toEqual([...steps].sort((a, b) => a - b));
+        expect(steps[0]).toBeGreaterThan(0);
+        expect(steps.at(-1)).toBeGreaterThan(0.85);
+        expect(steps.at(-1)).toBeLessThan(1);
+        run(battle, 60);
+        expect(building()).toBe(0);
     });
 
     it("pulls as it is about to leave, then kicks outwards, and is not felt inside", () => {
@@ -311,6 +340,22 @@ describe("a probe's gravity wave", () => {
         const now = speeds();
         expect(now).toHaveLength(before.length);
         now.forEach((vx, k) => expect(vx - before[k]!).toBeGreaterThan(5));
+    });
+
+    it("keeps count of the momentum it gives a robot leaping between hulls", () => {
+        const battle = loose([5000]);
+        const { ships, probe: coming, projectiles } = battle;
+        const leaper = { robot: { cargo: 20, cargoFuel: 0 }, kg: 1000, on: -1, x: 60, y: 80, vx: 0, vy: 0 } as Leaper;
+        run(battle, 5 * 60);
+        ships.leapers.push(leaper);
+        const from = [ships.discardedPx, ships.discardedPy, ships.discardedL];
+        coming.sweep(ships, projectiles, 1 / 60);
+        ships.leapers.pop();
+        expect(leaper.vx).toBeGreaterThan(0);
+        expect(ships.discardedPx - from[0]!).toBeCloseTo(1020 * leaper.vx, 9);
+        expect(ships.discardedPy - from[1]!).toBeCloseTo(1020 * leaper.vy, 9);
+        // Straight out from the middle, so it turns nothing about it.
+        expect(ships.discardedL - from[2]!).toBeCloseTo(0, 9);
     });
 
     it("is ridden out by a pilot it is too strong for, not fought", () => {

@@ -424,7 +424,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     leadAx += HOLD.x;
     leadAy += HOLD.y;
     // Thrown about by an FTL probe's wave harder than it could push, it lets it, rather than burn its tanks dry
-    // against it: most of the speed the wave gives, it soon takes back.
+    // against it: much of the speed the wave gives, it soon takes back.
     if (waveAbove(ships, bodies, i, b)) {
         wantVx = bodies.vx[b]!;
         wantVy = bodies.vy[b]!;

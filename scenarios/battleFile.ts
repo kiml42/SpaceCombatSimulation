@@ -406,7 +406,10 @@ function rebuilt({ kinds, nodes, sources }: BattleFile, buffers: Uint8Array, for
         const value = made[id] as Fields;
         for (const key of gained.get(node[1]) ?? []) if (!(key in value)) value[key] = filled(value, node[1], key, form);
     }
-    return made[0] as Battle;
+    const battle = made[0] as Battle;
+    // From before ships knew of their battle's probe, they were given a new one of their own.
+    for (const each of [battle, battle.carried]) if (each) each.ships.probe = each.probe;
+    return battle;
 }
 
 /** The prototype of what is called `type`: a class's, or a plain object's for one called by where it was found. */
