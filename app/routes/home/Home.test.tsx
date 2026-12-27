@@ -19,6 +19,15 @@ test("offers to continue the skirmish kept, by name, with a new one beneath", ()
 test("offers the campaign", () => {
     render(<MainMenu current={null} onNewSkirmish={() => {}} />);
     expect(screen.getByRole("link", { name: /^Campaign/ })).toHaveAttribute("href", "#/campaign");
+    expect(screen.queryByRole("button", { name: "New campaign" })).toBeNull();
+});
+
+test("offers a new campaign only beneath one to carry on with", () => {
+    const onNew = vi.fn();
+    render(<MainMenu current={null} onNewSkirmish={() => {}} onNewCampaign={onNew} />);
+    expect(screen.getByRole("link", { name: /^Campaign/ })).toHaveTextContent("Carry on from where you left off");
+    fireEvent.click(screen.getByRole("button", { name: "New campaign" }));
+    expect(onNew).toHaveBeenCalledOnce();
 });
 
 test("links the sandbox and the rest", () => {
