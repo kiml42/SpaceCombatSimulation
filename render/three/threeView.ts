@@ -269,7 +269,7 @@ class ToneMapped {
  * straight down, far enough off that at no tilt the deck fills the view as
  * the 2D view's does.
  */
-function look(eye: PerspectiveCamera, at: ViewAngle, halfW: number, halfH: number): PerspectiveCamera {
+export function look(eye: PerspectiveCamera, at: ViewAngle, halfW: number, halfH: number): PerspectiveCamera {
     const fov = (Math.max(5, Math.min(120, at.fov)) * Math.PI) / 180;
     const tilt = (at.tilt * Math.PI) / 180;
     const turn = (at.turn * Math.PI) / 180;
@@ -310,7 +310,14 @@ export function deckProjection(eye: PerspectiveCamera, widthPx: number, heightPx
             return { x: eye.position.x + ray.x * t, y: eye.position.y + ray.y * t };
         },
         toCanvas(x, y) {
-            point.set(x, y, DECK_TOP).project(eye);
+            point.set(x, y, DECK_TOP).applyMatrix4(eye.matrixWorldInverse);
+            if (point.z > -eye.near) {
+                // Behind the eye, where projecting it would mirror it onto the view: off the edge it is towards instead.
+                const { x: right, y: up } = point;
+                const out = 2 / Math.max((2 * Math.abs(right)) / widthPx, (2 * Math.abs(up)) / heightPx, 1e-9);
+                return { px: right * out, py: -up * out };
+            }
+            point.applyMatrix4(eye.projectionMatrix);
             return { px: (point.x * widthPx) / 2, py: (-point.y * heightPx) / 2 };
         },
     };

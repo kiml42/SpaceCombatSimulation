@@ -167,11 +167,15 @@ export function insetsFor(
     return insets;
 }
 
-/** The body whose window holds a canvas point, or -1; the window placed last is on top. */
+/** What `insetAt` finds at the close-up of where the FTL probe will come, which has no body yet. */
+export const PROBE_COMING = -2;
+
+/** The body whose window holds a canvas point, `PROBE_COMING`, or -1 for no window; the window placed last is on top. */
 export function insetAt(insets: readonly Inset[], x: number, y: number): number {
     for (let i = insets.length - 1; i >= 0; i--) {
         const inset = insets[i]!;
-        if (x >= inset.x && x <= inset.x + inset.size && y >= inset.y && y <= inset.y + inset.size) return inset.body;
+        if (x >= inset.x && x <= inset.x + inset.size && y >= inset.y && y <= inset.y + inset.size)
+            return inset.body < 0 ? PROBE_COMING : inset.body;
     }
     return -1;
 }
@@ -217,7 +221,7 @@ export function labelAlong(
 /**
  * A `w` by `h` label just outside a window, on the side facing `toward` (a
  * screen bearing, y down), `gap` clear of it — where a line from the window
- * to what it points at would leave it. Kept in the view; where that would
+ * to what it points at would leave it. Kept in the view, or `area` of it; where that would
  * cover the window or one of `others`, the next side round towards `toward`.
  */
 export function labelBeside(
@@ -229,13 +233,14 @@ export function labelBeside(
     widthPx: number,
     heightPx: number,
     others: readonly InsetRect[] = [],
+    area: InsetArea = { left: 0, top: 0, right: widthPx, bottom: heightPx },
 ): LabelAt {
     const half = box.size / 2;
     const cx = box.x + half;
     const cy = box.y + half;
     const keep = (at: LabelAt): LabelAt => ({
-        x: clamp(at.x, w / 2, widthPx - w / 2),
-        y: clamp(at.y, h / 2, heightPx - h / 2),
+        x: clamp(at.x, area.left + w / 2, area.right - w / 2),
+        y: clamp(at.y, area.top + h / 2, area.bottom - h / 2),
     });
     const covers = (at: LabelAt, r: InsetRect): boolean =>
         at.x + w / 2 > r.x && at.x - w / 2 < r.x + r.size && at.y + h / 2 > r.y && at.y - h / 2 < r.y + r.size;

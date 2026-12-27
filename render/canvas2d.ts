@@ -3960,7 +3960,8 @@ function drawScene(
     if (!cleanPicture.on) {
         for (let i = 0; i < snapshot.shipCount; i++) {
             if (!inView(snapshot.ships[i]!)) continue;
-            if (markers.icons) drawIcon(ctx, snapshot.ships[i]!, camera.scale);
+            // The FTL probe is never too small to see.
+            if (markers.icons && snapshot.ships[i]!.probe !== true) drawIcon(ctx, snapshot.ships[i]!, camera.scale);
             if (markers.names) drawName(ctx, snapshot.ships[i]!, camera.scale);
         }
         for (const body of alsoSelected) if (body !== selected) drawRing(ctx, snapshot, body, camera.scale);
@@ -4022,8 +4023,11 @@ const CLOSE_UP_POINTER_PX = 9;
  * Where the selected ship and what it is fighting get close-ups: each where
  * the view shows it off screen or too small to read. With `also` picked out
  * too, none of them gets one, and what they are fighting only if it is the
- * same for all of them. The FTL probe, or where it will come, always gets one while it is off screen: `probeAt` is
- * where it is on the canvas, if that is not simply where `camera` puts it. `ratio` is canvas pixels per CSS pixel, and `scale` one of `CLOSE_UP_SCALES`.
+ * same for all of them. The FTL probe, or where it will come, always gets one
+ * while it is off screen. `ratio` is canvas pixels per CSS pixel, and `scale`
+ * one of `CLOSE_UP_SCALES`. They keep to `clear`, the part of the view nothing
+ * covers. `place` says where a world point is on the canvas, where that is not
+ * simply where `camera` puts it.
  */
 export function closeUps(
     snapshot: Snapshot,
@@ -4032,10 +4036,10 @@ export function closeUps(
     heightPx: number,
     selected: number,
     ratio = 1,
-    strips: Strips | null = null,
+    clear: InsetArea | null = null,
     also: readonly number[] = [],
     scale = 1,
-    probeAt?: { readonly x: number; readonly y: number },
+    place?: (x: number, y: number) => { readonly x: number; readonly y: number },
 ): Inset[] {
     const picked = [selected, ...also.filter((body) => body !== selected)]
         .map((body) => shipByBody(snapshot, body))
@@ -4045,8 +4049,9 @@ export function closeUps(
     const shared = targets.size === 1 ? shipByBody(snapshot, picked[0]!.fighting ?? -1) : null;
     const ships: InsetShip[] = (picked.length === 1 ? [picked[0]!, shared] : [shared])
         .filter((s): s is ShipView => s !== null && s.probe !== true)
-        .map((s) => ({ body: s.body, x: s.x, y: s.y, vx: s.vx, vy: s.vy, radius: s.currentStructure.radius }));
-    const area: InsetArea = { left: strips?.left.width ?? 0, top: 0, right: widthPx - (strips?.right.width ?? 0), bottom: heightPx };
+        .map((s) => ({ body: s.body, x: s.x, y: s.y, vx: s.vx, vy: s.vy, radius: s.currentStructure.radius }))
+        .map((s) => (place === undefined ? s : { ...s, at: place(s.x, s.y) }));
+    const area = clear ?? { left: 0, top: 0, right: widthPx, bottom: heightPx };
     // Scaled together, so two close-ups stay to scale with each other: kept to the view, then sized as chosen.
     const fit = scale * Math.min(1, (CLOSE_UP_SHARE * Math.min(area.right - area.left, heightPx)) / (CLOSE_UP_MAX_PX * ratio));
     const settings = {
@@ -4061,7 +4066,7 @@ export function closeUps(
     if (snapshot.probe !== null) {
         const { body, x, y, vx, vy, coming, radius } = snapshot.probe;
         // Until it comes there is only its circle to see.
-        const shown = { body, x, y, vx, vy, radius: coming ? radius : PROBE_RADIUS, ...(probeAt && { at: probeAt }) };
+        const shown = { body, x, y, vx, vy, radius: coming ? radius : PROBE_RADIUS, ...(place && { at: place(x, y) }) };
         const size = CLOSE_UP_PROBE_PX * ratio * fit;
         const inset = insetFor(shown, camera, widthPx, heightPx, { ...settings, least: size, most: size, smallest: 0 }, area);
         if (inset !== null) placed.push({ ...inset, probe: true });
@@ -4071,7 +4076,7 @@ export function closeUps(
 
 /**
  * The ship whose tile or close-up is under a world point the main view was
- * tapped at, or -1: picking it from there frames it, wherever it is. They are
+ * tapped at, `PROBE_COMING`, or -1 for none: picking it from there frames it, wherever it is. They are
  * drawn over the view, so a tap on one is a tap on it.
  */
 export function overlayAt(
@@ -4086,7 +4091,7 @@ export function overlayAt(
     const px = widthPx / 2 + (x - camera.x) * camera.scale;
     const py = heightPx / 2 - (y - camera.y) * camera.scale;
     const inset = insetAt(insets, px, py);
-    if (inset >= 0) return inset;
+    if (inset !== -1) return inset;
     return strips === null ? -1 : stripTileAt(strips, px, py);
 }
 
@@ -4102,7 +4107,7 @@ export function overlayTileAt(
 ): StripTile | null {
     const px = widthPx / 2 + (x - camera.x) * camera.scale;
     const py = heightPx / 2 - (y - camera.y) * camera.scale;
-    if (strips === null || insetAt(insets, px, py) >= 0) return null;
+    if (strips === null || insetAt(insets, px, py) !== -1) return null;
     return stripTileUnder(strips, px, py);
 }
 
@@ -4238,7 +4243,7 @@ export function drawTargetRange(
 
 /**
  * The time until the FTL probe comes or leaves, upright beside where it is
- * on the canvas, `at`, or beside its close-up where it has one.
+ * on the canvas, `at`, or beside its close-up where it has one, within `area`.
  */
 export function drawProbeCountdown(
     ctx: CanvasRenderingContext2D,
@@ -4249,6 +4254,7 @@ export function drawProbeCountdown(
     heightPx: number,
     insets: readonly Inset[],
     ratio: number,
+    area: InsetArea,
 ): void {
     if (snapshot.probe === null) return;
     const box = insets.find((inset) => inset.probe === true);
@@ -4267,14 +4273,14 @@ export function drawProbeCountdown(
     const h = size + 2 * pad;
     const reach = PROBE_RADIUS * probeScale(metresToPx) * metresToPx;
     // Beside it on the right, or the left where that would run off the view.
-    const right = at.x + reach + gap + w <= widthPx;
+    const right = at.x + reach + gap + w <= area.right;
     const others = insets.filter((inset) => inset !== box);
     const label: LabelAt =
         box !== undefined
-            ? labelBeside(box, PI / 2, w, h, gap, widthPx, heightPx, others)
+            ? labelBeside(box, PI / 2, w, h, gap, widthPx, heightPx, others, area)
             : {
-                  x: Math.max(w / 2, right ? at.x + reach + gap + w / 2 : at.x - reach - gap - w / 2),
-                  y: Math.min(Math.max(at.y, h / 2), heightPx - h / 2),
+                  x: Math.max(area.left + w / 2, right ? at.x + reach + gap + w / 2 : at.x - reach - gap - w / 2),
+                  y: Math.min(Math.max(at.y, area.top + h / 2), area.bottom - h / 2),
               };
     ctx.fillStyle = BACKGROUND;
     ctx.fillRect(label.x - w / 2, label.y - h / 2, w, h);

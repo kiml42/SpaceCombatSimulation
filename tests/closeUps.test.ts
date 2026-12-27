@@ -73,7 +73,14 @@ describe("the FTL probe's close-up", () => {
     });
 
     it("goes by where the probe is on the view, however the view is turned", () => {
-        expect(closeUps(withProbe(here), WIDE, 1000, 600, -1, 1, null, [], 1, { x: 500, y: 300 })).toEqual([]);
+        expect(closeUps(withProbe(here), WIDE, 1000, 600, -1, 1, null, [], 1, () => ({ x: 500, y: 300 }))).toEqual([]);
+    });
+
+    it("keeps to the part of the view nothing covers", () => {
+        const clear = { left: 90, top: 0, right: 910, bottom: 520 };
+        const [inset] = closeUps(withProbe({ ...here, y: -5000 }), WIDE, 1000, 600, -1, 1, clear);
+        expect(inset!.x + inset!.size).toBeLessThan(910);
+        expect(inset!.y + inset!.size).toBeLessThan(520);
     });
 
     it("keeps clear of a picked ship's", () => {
