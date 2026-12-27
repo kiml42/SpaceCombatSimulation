@@ -9,14 +9,12 @@ import {
     HEAD_FACETS,
     legOf,
     LEGS,
-    legPlace,
-    NESTLED_HEIGHT,
     newPose,
     place,
     stand,
-    STANDING_HEIGHT,
     type Facet,
 } from "../render/companion.js";
+import { legPlace, NESTLED_HEIGHT, STANDING_HEIGHT } from "../sim/index.js";
 import { litShade, shadowOutline } from "../render/companionPaint.js";
 import { DEFAULT_LIGHT } from "../render/light.js";
 
