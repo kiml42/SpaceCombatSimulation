@@ -14,6 +14,7 @@ import { useSampled } from "~/features/battle/useSampled";
 import { PauseMenu } from "~/features/menu/PauseMenu";
 import { OrderBar } from "~/features/orders/OrderBar";
 import { useOrderState } from "~/features/orders/orderState";
+import { ExportKept } from "~/features/campaign/ExportKept";
 import type { BattleView } from "~/host/battleView";
 import { BATTLE_KEYS, ORDER_KEYS } from "~/host/keyHelp";
 import { Sight } from "~/host/sight";
@@ -22,6 +23,7 @@ import type { Battle } from "~/scenarios/types";
 import type { Snapshot } from "~/sim/index";
 import { Button } from "~/ui/buttons/Button";
 import { ConfirmDialog } from "~/ui/dialogs/ConfirmDialog";
+import { Modal } from "~/ui/dialogs/Modal";
 import { useRefit } from "../ship/useRefit";
 import { Card } from "./Card";
 import { Companion } from "./Companion";
@@ -110,14 +112,11 @@ const begins = (battle: Battle): boolean => {
 
 /** Each step begun so far, for the timeline, by what it asks. */
 const stepsBegun = (view: BattleView): Marked[] =>
-    view.pinned.map(({ step, battle }) => ({
-        kind: "step",
-        step,
-        time: step * battle.dt,
-        team: -1,
-        ship: -1,
-        text: PROLOGUE.steps[(battle as ScenePlay).playing]!.asks!,
-    }));
+    view.pinned.flatMap(({ step, battle }) => {
+        const text = PROLOGUE.steps[(battle as ScenePlay).playing]?.asks;
+        // From a save, a step may ask nothing now that once did.
+        return text === undefined ? [] : [{ kind: "step", step, time: step * battle.dt, team: -1, ship: -1, text }];
+    });
 
 const NotSaving = styled.span`
     display: flex;
@@ -143,11 +142,26 @@ export function CampaignPage() {
                     actions={
                         <>
                             {leave}
-                            <Button onClick={campaign.playHere}>Play here</Button>
+                            <Button onClick={campaign.openAgain}>Play here</Button>
                         </>
                     }
                 >
                     <p>It was saved as the other tab opened it, and goes on there.</p>
+                </Card>
+            )}
+            {opened.state === "failed" && (
+                <Card
+                    id="failed"
+                    title="Your campaign couldn't be read"
+                    actions={
+                        <>
+                            {leave}
+                            <Button onClick={campaign.startAfresh}>New campaign</Button>
+                            <Button onClick={campaign.openAgain}>Try again</Button>
+                        </>
+                    }
+                >
+                    <p>This browser didn't hand over what it has saved. It is kept until you start a new one.</p>
                 </Card>
             )}
             {opened.state === "unreadable" && (
@@ -157,7 +171,7 @@ export function CampaignPage() {
                     actions={
                         <>
                             {leave}
-                            <Button onClick={campaign.exportFile}>Export to a file</Button>
+                            <ExportKept />
                             <Button onClick={campaign.startAfresh}>New campaign</Button>
                         </>
                     }
@@ -172,6 +186,13 @@ export function CampaignPage() {
 function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; readonly loaded: Loaded | null }) {
     const first = loaded?.play.playing ?? 0;
     const { follow, saveNow } = campaign;
+    const [exportFailed, setExportFailed] = useState(false);
+    const exportFile = (): void => {
+        campaign.exportFile().catch((error: unknown) => {
+            console.error("The campaign could not be exported.", error);
+            setExportFailed(true);
+        });
+    };
     /** How to carry on, while asked whether to start again. */
     const [asking, setAsking] = useState<(() => void) | null>(null);
     const [view, setView] = useState<BattleView | null>(null);
@@ -211,7 +232,8 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
         view?.frameOn([PLAYER]);
         view?.pick([PLAYER]);
     }, [view, awake]);
-    useEffect(() => saveNow(), [saveNow, at.step]);
+    // As each step begins, and as it is paused, as someone about to leave might.
+    useEffect(() => saveNow(), [saveNow, at.step, running]);
     const shows = JSON.stringify(at.shows);
     useEffect(() => view?.include(JSON.parse(shows) as number[]), [view, shows]);
 
@@ -292,7 +314,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                             id: "menuExport",
                             label: "Export to a file",
                             title: "Import, on the main menu, carries on with it",
-                            onSelect: campaign.exportFile,
+                            onSelect: exportFile,
                         },
                         { id: "menuRestart", label: "New campaign", onSelect: onAgain },
                     ]}
@@ -316,7 +338,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                 {!campaign.saving && (
                     <NotSaving id="notSaving" role="status">
                         Your progress isn't being saved: this browser's storage is full or turned off.
-                        <Button onClick={campaign.exportFile}>Export to a file</Button>
+                        <Button onClick={exportFile}>Export to a file</Button>
                     </NotSaving>
                 )}
             </Controls>
@@ -351,6 +373,18 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                 {at.ended !== null && <Ending ended={at.ended} onAgain={onAgain} onLeave={() => void navigate("/")} />}
             </BattleCanvas>
             {refit}
+            <Modal
+                open={exportFailed}
+                title="The campaign was not exported"
+                onCancel={() => setExportFailed(false)}
+                actions={
+                    <Button autoFocus onClick={() => setExportFailed(false)}>
+                        OK
+                    </Button>
+                }
+            >
+                <p>Something in the battle couldn't be written to a file. That is a fault in the game, not in your browser.</p>
+            </Modal>
             <ConfirmDialog
                 open={asking !== null}
                 title="Start a new campaign?"
@@ -365,7 +399,8 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                     asking?.();
                 }}
             >
-                <p>This one will be lost, with everything you have done in it. Export it to a file first, from the menu, to keep it.</p>
+                <p>This one will be lost, with everything you have done in it, unless you export it first.</p>
+                <Button onClick={exportFile}>Export to a file</Button>
             </ConfirmDialog>
         </Main>
     );

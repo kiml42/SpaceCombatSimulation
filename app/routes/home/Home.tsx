@@ -4,6 +4,8 @@ import { useNavigate } from "react-router";
 import type { SavedCampaign } from "~/campaign/save";
 import { CampaignFileError, parseCampaign } from "~/campaign/saveFile";
 import { useCampaignStore } from "~/features/campaign/CampaignStoreContext";
+import { ExportKept } from "~/features/campaign/ExportKept";
+import { NowhereToKeep } from "~/features/campaign/keep";
 import { useNeverFullScreen } from "~/features/fullScreen/fullScreen";
 import { useHelp } from "~/features/help/Help";
 import { AbandonDialog } from "~/features/skirmish/AbandonDialog";
@@ -299,7 +301,11 @@ export function Home() {
     const [problem, setProblem] = useState<string | null>(null);
     useEffect(() => {
         let gone = false;
-        void campaign.load().then((kept) => !gone && setHasCampaign(kept !== null));
+        void campaign.load().then(
+            (kept) => !gone && setHasCampaign(kept !== null),
+            // It says so itself, once opened.
+            () => undefined,
+        );
         return () => void (gone = true);
     }, [campaign]);
     const { skirmish } = skirmishes;
@@ -321,7 +327,12 @@ export function Home() {
             const imported = parseCampaign(await file.text());
             // Before anything is replaced by it.
             await saver().read(imported);
-            if (hasCampaign) setOffered(imported);
+            // Looked for again, as another tab may have begun one since. One that cannot be read may be there too.
+            const isOneKept = await campaign.load().then(
+                (kept) => kept !== null,
+                (error: unknown) => !(error instanceof NowhereToKeep),
+            );
+            if (isOneKept) setOffered(imported);
             else await carryOnWith(imported);
         } catch (error) {
             console.error("The campaign could not be imported.", error);
@@ -362,10 +373,8 @@ export function Home() {
                 onConfirm={() => void carryOnWith(offered!)}
                 onCancel={() => setOffered(null)}
             >
-                <p>
-                    The one you have will be lost, with everything you have done in it. Export it to a file first, from its menu, to keep
-                    it.
-                </p>
+                <p>The one you have will be lost, with everything you have done in it, unless you export it first.</p>
+                <ExportKept />
             </ConfirmDialog>
             <ConfirmDialog
                 open={askingCampaign}
@@ -378,10 +387,8 @@ export function Home() {
                 }}
                 onCancel={() => setAskingCampaign(false)}
             >
-                <p>
-                    The one you have will be lost, with everything you have done in it. Export it to a file first, from its menu, to keep
-                    it.
-                </p>
+                <p>The one you have will be lost, with everything you have done in it, unless you export it first.</p>
+                <ExportKept />
             </ConfirmDialog>
             <WelcomeHelp open={welcome.open} onClose={welcome.close} />
             {current !== null && (

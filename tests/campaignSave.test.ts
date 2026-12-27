@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SceneSaver, type Saveable, type SavedCampaign } from "../campaign/save.js";
-import type { ScenePlay } from "../campaign/scene.js";
 import { CampaignFileError, parseCampaign, serialiseCampaign } from "../campaign/saveFile.js";
+import { playScene, type ScenePlay } from "../campaign/scene.js";
 import { BattleFileError } from "../scenarios/battleFile.js";
 import { PROLOGUE, PROLOGUE_NAME, prologue, REDESIGN, startPrologue } from "../scenarios/prologue.js";
 import { Rewind } from "../scenarios/rewind.js";
@@ -74,6 +74,32 @@ describe("a saved campaign", () => {
         expect(changed.steps[play.playing]!.name).toBe("taking_claw");
         expect(play.finished.length).toBe(play.playing);
         expect(play.finished.at(-1)).toBe((left.battle as ScenePlay).finished.at(-1));
+    });
+
+    it("begins the next step where the one it was at has gone, and cannot go back to that", async () => {
+        const scene = { ...SCENE, start: () => startPrologue() };
+        const left = new Rewind(prologue(), undefined, [], undefined, begins);
+        while (PROLOGUE.steps[(left.battle as ScenePlay).playing]!.name !== "redesigning") left.step();
+        left.seek(left.at + 100);
+        expect(left.battle.ships.fetching[0]).toBeFalsy();
+        // Played by a scene without it, whose own steps are what begins.
+        const steps = PROLOGUE.steps.filter(({ name }) => name !== "redesigning");
+        const changed: Saveable = { ...scene, steps, start: () => playScene({ ...PROLOGUE, steps }, 1) };
+        const { play, from } = await new SceneSaver(changed, "the next").read(await save(left));
+        expect(steps[play.playing]!.name).toBe("taking_claw");
+        expect(play.ships.fetching[0]).toBeTruthy();
+        expect(from.kept.map(({ step }) => step)).toEqual([0, ...left.pinned.slice(0, -1).map(({ step }) => step)]);
+    });
+
+    it("cannot be loaded with none of its steps left to play, unless it had been played to the end", async () => {
+        const left = played("taking_claw");
+        const steps = PROLOGUE.steps.slice(0, 3);
+        const shorter = new SceneSaver({ ...SCENE, steps }, "an older");
+        await expect(shorter.read(await save(left))).rejects.toThrow(BattleFileError);
+        const over = left.battle as ScenePlay;
+        over.finished.push(...PROLOGUE.steps.slice(over.playing).map(() => over.ran));
+        over.playing = PROLOGUE.steps.length;
+        expect((await shorter.read(await save(left))).play.playing).toBe(steps.length);
     });
 
     it("cannot be loaded for a scene there is not", async () => {

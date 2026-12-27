@@ -87,16 +87,26 @@ export class SceneSaver {
         return file;
     }
 
-    /** Throws a `BattleFileError` where this game can no longer play it. */
+    /**
+     * Throws a `BattleFileError` where this game can no longer play it. The
+     * start of a step there no longer is cannot be gone back to.
+     */
     async read(saved: SavedCampaign): Promise<Loaded> {
         if (saved.scene !== this.scene.name) throw new BattleFileError(`there is no scene called ${saved.scene}`);
         const same = saved.game === this.game;
-        const play = await this.battle(saved, saved.now);
+        const now = await this.battle(saved, saved.now);
+        if (now === "past") throw new BattleFileError("this game has none of the steps it was at, or any after");
+        const { play } = now;
+        if (!now.isSameStep) play.begin();
         const kept: { step: number; battle: Battle }[] = [];
         for (const each of saved.begun) {
-            // What came after is no longer what would, without the orders.
+            // What came after is no longer what would, without the orders. What came before is kept even once
+            // wound back past, as the way to where the player was.
             if (!same && each.at > saved.now.at) continue;
-            kept.push({ step: each.at, battle: await this.battle(saved, each) });
+            const begun = await this.battle(saved, each);
+            if (begun === "past" || (each.at > 0 && !begun.isSameStep)) continue;
+            if (!begun.isSameStep) begun.play.begin();
+            kept.push({ step: each.at, battle: begun.play });
         }
         if (kept[0]?.step !== 0) throw new BattleFileError("the scene's start is missing");
         const { orders, designs } = saved.orders as { orders: unknown; designs?: unknown };
@@ -104,14 +114,19 @@ export class SceneSaver {
         return { play, from: { at: saved.now.at, kept }, orders: same ? readLog(orders, designs) : [] };
     }
 
-    private async battle({ steps }: SavedCampaign, { battle }: SavedBattle): Promise<ScenePlay> {
+    /** `battle`, at the step it was or if that has gone the next there is; "past" where there is none. */
+    private async battle(
+        { steps }: SavedCampaign,
+        { battle }: SavedBattle,
+    ): Promise<{ readonly play: ScenePlay; readonly isSameStep: boolean } | "past"> {
         const play = (await readBattle(battle, this.form)) as ScenePlay;
         const names = this.scene.steps.map(({ name }) => name);
-        // The step it was at, or the first after it that there still is.
         const left = steps.slice(play.playing).map((name) => names.indexOf(name));
-        const playing = left.find((step) => step >= 0) ?? names.length;
+        // None left where it had been played to its end, which it still has.
+        const playing = left.length === 0 ? names.length : left.find((step) => step >= 0);
+        if (playing === undefined) return "past";
         let before = 0;
         const finished = names.slice(0, playing).map((name) => (before = play.finished[steps.indexOf(name)] ?? before));
-        return Object.assign(play, { playing, finished });
+        return { play: Object.assign(play, { playing, finished }), isSameStep: left.length === 0 || left[0] === playing };
     }
 }

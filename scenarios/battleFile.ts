@@ -1,6 +1,6 @@
 import { AttackArcs, AttackRegion } from "../sim/attack.js";
 import { Beams, BeamHits } from "../sim/beams.js";
-import { blueprintOf, compiledFrom, type Blueprint, type ShipDesign } from "../sim/blueprint.js";
+import { blueprintOf, blueprintProblem, compileBlueprint, compiledFrom, type Blueprint, type ShipDesign } from "../sim/blueprint.js";
 import { Bodies } from "../sim/bodies.js";
 import { Charge } from "../sim/charge.js";
 import { Collisions, Contacts } from "../sim/collision.js";
@@ -39,6 +39,11 @@ import type { Battle } from "./types.js";
  * `BattleForm`, taken from a new battle of the same scene: its functions, and
  * what each kind of object holds. The form written beside a battle is what
  * tells a field added since, which is filled in, from one never there.
+ *
+ * Only what the form has can be filled in. A field added to something a new
+ * battle has none of, such as an order or a leak, comes back undefined, and
+ * something new that has to be wired up, such as a force provider, is missing.
+ * Either needs reading older battles its own way here.
  */
 
 /** Raised for a file that is not a battle this version of the game can read. */
@@ -109,10 +114,10 @@ const DESIGN = "Design";
 
 type Fields = Record<string, unknown>;
 
-/** What a kind of object holds: `every` the fields all those met had, and `first` one of them. */
+/** What a kind of object holds: `every` the fields all those met had, and `all` of them. */
 interface Kind {
     readonly every: Set<string>;
-    readonly first: Fields;
+    readonly all: Fields[];
 }
 
 export interface BattleForm {
@@ -125,8 +130,11 @@ export function formOf(battle: Battle): BattleForm {
     walk(battle, (type, value) => {
         const keys = Object.keys(value);
         const known = kinds.get(type);
-        if (known === undefined) kinds.set(type, { every: new Set(keys), first: value });
-        else for (const key of known.every) if (!(key in value)) known.every.delete(key);
+        if (known === undefined) kinds.set(type, { every: new Set(keys), all: [value] });
+        else {
+            for (const key of known.every) if (!(key in value)) known.every.delete(key);
+            known.all.push(value);
+        }
     });
     return { kinds };
 }
@@ -365,10 +373,19 @@ function rebuilt({ kinds, nodes, sources }: BattleFile, buffers: Uint8Array, for
         else if (node[0] === "set") for (const item of node[1]) (value as Set<unknown>).add(read(item));
         else if (node[0] === "object") for (const key in node[2]) (value as Fields)[key] = read(node[2][key]!);
     }
-    for (const [id, node] of nodes.entries()) {
-        if (node[0] === "object") fillIn(made[id] as Fields, node[1], kinds[node[1]], form);
+    const gained = gainedSince(kinds, form);
+    for (const [design, blueprint] of sources) {
+        const compiled = read(design) as ShipDesign;
+        const source = read(blueprint) as Blueprint;
+        compiledFrom(compiled, source);
+        // What a design has gained follows from its blueprint, unless this game can no longer build it.
+        if (gained.size > 0 && blueprintProblem(source) === null) graft(compiled, compileBlueprint(source));
     }
-    for (const [design, blueprint] of sources) compiledFrom(read(design) as ShipDesign, read(blueprint) as Blueprint);
+    for (const [id, node] of nodes.entries()) {
+        if (node[0] !== "object") continue;
+        const value = made[id] as Fields;
+        for (const key of gained.get(node[1]) ?? []) if (!(key in value)) value[key] = filled(value, node[1], key, form);
+    }
     return made[0] as Battle;
 }
 
@@ -384,47 +401,111 @@ function prototypeOf(type: string): object {
 /** The function a new battle has at `path`, such as `Fuel.capacityOf`. */
 function functionIn(form: BattleForm, path: string): unknown {
     const dot = path.lastIndexOf(".");
-    const found = form.kinds.get(path.slice(0, dot))?.first[path.slice(dot + 1)];
+    const found = form.kinds.get(path.slice(0, dot))?.all[0]![path.slice(dot + 1)];
     return typeof found === "function" ? found : undefined;
 }
 
-/** Give `value` each field that its kind has gained since the game that wrote it, whose fields were `had`. */
-function fillIn(value: Fields, type: string, had: readonly string[] | undefined, form: BattleForm): void {
-    const kind = form.kinds.get(type);
-    if (kind === undefined || had === undefined) return;
-    for (const key of kind.every) {
-        if (key in value || had.includes(key)) continue;
-        const isPlain = !(type in CLASSES) && type !== BATTLE;
-        value[key] = isPlain ? blank(kind.first[key]) : asNew(kind.first, key, value);
+/** The fields each kind has gained since the game that wrote a battle, whose fields were `had`. */
+function gainedSince(had: BattleFile["kinds"], form: BattleForm): ReadonlyMap<string, readonly string[]> {
+    const gained = new Map<string, readonly string[]>();
+    for (const [type, { every }] of form.kinds) {
+        const before = had[type];
+        const keys = before === undefined ? [] : [...every].filter((key) => !before.includes(key));
+        if (keys.length > 0) gained.set(type, keys);
+    }
+    return gained;
+}
+
+/** Give `value` what `like`, the same design compiled by this game, has that it has not, and so on for all it holds. */
+function graft(value: object, like: object, seen = new Set<object>()): void {
+    if (seen.has(value) || ArrayBuffer.isView(value)) return;
+    seen.add(value);
+    for (const [key, theirs] of Object.entries(like)) {
+        const ours = (value as Fields)[key];
+        if (!(key in value)) (value as Fields)[key] = theirs;
+        else if (typeof ours === "object" && ours !== null && typeof theirs === "object" && theirs !== null) graft(ours, theirs, seen);
     }
 }
 
-/** Nothing, of the sort `like` is. */
-function blank(like: unknown): unknown {
-    if (typeof like === "number") return 0;
-    if (typeof like === "boolean") return false;
-    if (typeof like === "string") return "";
-    return Array.isArray(like) ? [] : null;
+/**
+ * Fill in a field `value` has not, its kind having gained it since: with what
+ * a new battle has, sized to what `value` holds. Throws a `BattleFileError`
+ * where that cannot be told, as a battle that loads wrong breaks as it plays.
+ */
+function filled(value: Fields, type: string, key: string, { kinds }: BattleForm): unknown {
+    const { all } = kinds.get(type)!;
+    const fresh = all[0]![key];
+    if (typeof fresh === "function") return fresh;
+    const lists = all.map((each) => listOf(each[key]));
+    if (lists.every((list) => list !== null)) {
+        // Worked out from its design's modules, as of which way each engine pushes: no other ship's will do.
+        if (type === DESIGN || type === "EngineLayout") throw new BattleFileError(`there is no blueprint to work out ${type}.${key} from`);
+        // A list of what is yet to happen, as anything with an entry for each ship or body has some.
+        if (lists.every((list) => list.length === 0)) return copyOf(fresh);
+        const beside = Object.keys(all[0]!).filter((other) => other in value && all.every((each) => listOf(each[other]) !== null));
+        const length = lengthOf(
+            `${type}.${key}`,
+            lists.map((list) => list.length),
+            beside.map((other) => ({ fresh: all.map((each) => listOf(each[other])!.length), saved: listOf(value[other])?.length ?? 0 })),
+        );
+        const items = lists.flatMap((list) => (Array.isArray(list) ? list : []));
+        const inner = items.map(listOf);
+        // An entry for each ship or body, itself a list, as of its modules or engines.
+        if (items.length > 0 && inner.every((list) => list !== null)) {
+            const alike = beside.filter((other) =>
+                all.every((each, n) => {
+                    const theirs = listOf(each[other])!;
+                    return theirs.length === lists[n]!.length && Array.from(theirs).every((item) => listOf(item) !== null);
+                }),
+            );
+            return Array.from({ length }, (_, i) => {
+                const size = lengthOf(
+                    `${type}.${key}[]`,
+                    inner.map((list) => list.length),
+                    alike.map((other) => ({
+                        fresh: all.flatMap((each) => Array.from(listOf(each[other])!, (item) => listOf(item)!.length)),
+                        saved: listOf(listOf(value[other])?.[i])?.length ?? 0,
+                    })),
+                );
+                return listLike(inner, size);
+            });
+        }
+        return listLike(lists, length);
+    }
+    if (type in CLASSES || type === BATTLE) return copyOf(fresh);
+    if (typeof fresh === "number") return 0;
+    if (typeof fresh === "boolean") return false;
+    if (typeof fresh === "string") return "";
+    if (fresh === null) return null;
+    throw new BattleFileError(`there is nothing to fill in ${type}.${key} with`);
 }
 
 /**
- * What a new battle's `first` holds as `key`, for `value` to hold. One with an
- * entry for each ship or body is as long as others of `value`'s that are, each
- * entry as it is for one just made.
+ * How long a list is to be, those a new battle has being as long as `fresh`:
+ * as long as the lists beside it that are always as long as it there. The
+ * longest of those, as one too long is only not read to its end.
  */
-function asNew(first: Fields, key: string, value: Fields): unknown {
-    const fresh = first[key];
-    if (typeof fresh === "function") return fresh;
-    const list = listOf(fresh);
-    if (list === null || list.length === 0) return copyOf(fresh);
-    const alike = Object.keys(first).find((other) => other in value && listOf(first[other])?.length === list.length);
-    const length = (alike === undefined ? null : listOf(value[alike]))?.length ?? list.length;
-    if (Array.isArray(fresh)) return Array.from({ length }, () => copyOf(fresh[0]));
-    return new (fresh as View & { constructor: new (length: number) => View }).constructor(length).fill(list[0] as number);
+function lengthOf(what: string, fresh: readonly number[], beside: readonly { fresh: readonly number[]; saved: number }[]): number {
+    const alike = beside.filter((other) => other.fresh.length === fresh.length && other.fresh.every((length, i) => length === fresh[i]));
+    if (alike.length > 0) return alike.reduce((most, { saved }) => (saved > most ? saved : most), 0);
+    if (fresh.every((length) => length === fresh[0])) return fresh[0] ?? 0;
+    throw new BattleFileError(`there is nothing to say how long ${what} is to be`);
 }
 
-const listOf = (value: unknown): { readonly length: number; readonly [i: number]: unknown } | null =>
-    Array.isArray(value) || VIEWS.some((of) => value instanceof of) ? (value as unknown[]) : null;
+/** A list like those in `lists`, `length` long, each entry as the first of any is. */
+function listLike(lists: readonly (List | null)[], length: number): unknown {
+    const like = lists.find((list) => list !== null && list.length > 0) ?? lists[0]!;
+    if (Array.isArray(like)) {
+        if (length > 0 && like.length === 0) throw new BattleFileError("there is nothing to fill a list in with");
+        return Array.from({ length }, () => copyOf(like[0]));
+    }
+    const { constructor } = like as unknown as { constructor: new (length: number) => View };
+    return new constructor(length).fill((like[0] as number | undefined) ?? 0);
+}
+
+type List = { readonly length: number; readonly [i: number]: unknown };
+
+const listOf = (value: unknown): List | null => (Array.isArray(value) || VIEWS.some((of) => value instanceof of) ? (value as List) : null);
 
 /** A copy, so that two battles read by one form share nothing. */
 const copyOf = (value: unknown): unknown => cloneBattle({ value } as unknown as Battle & { value: unknown }).value;
