@@ -117,6 +117,9 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     // Gone back to the redesign, the step is as it began: the one engine again, and nothing said twice.
     // On the timeline, by what it asked, whichever mark on the bar has it.
     const asked = "Redesign your ship so that it can turn both ways on the spot";
+    // Paused, as the marks slide along the bar while the battle runs, and a hover waits for one to keep still.
+    await page.click("#play");
+    expect(await page.textContent("#play")).toBe("Play");
     await page.hover(`#scrubEvents > button[aria-label*="${asked}"]`);
     await page.click(`#scrubEvents li button:has-text("${asked}")`);
     await page.waitForFunction(() => (window as unknown as { viewer: Viewer }).viewer.battle?.playing === 4);
