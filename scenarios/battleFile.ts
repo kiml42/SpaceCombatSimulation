@@ -436,10 +436,12 @@ function filled(value: Fields, type: string, key: string, { kinds }: BattleForm)
     const { all } = kinds.get(type)!;
     const fresh = all[0]![key];
     if (typeof fresh === "function") return fresh;
+    // Worked out from a design's own modules, as a gun's rate of fire or which way an engine pushes is: no other's will do.
+    if (type === DESIGN || type.startsWith(`${DESIGN}.`) || type === "EngineLayout") {
+        throw new BattleFileError(`there is no blueprint to work out ${type}.${key} from`);
+    }
     const lists = all.map((each) => listOf(each[key]));
     if (lists.every((list) => list !== null)) {
-        // Worked out from its design's modules, as of which way each engine pushes: no other ship's will do.
-        if (type === DESIGN || type === "EngineLayout") throw new BattleFileError(`there is no blueprint to work out ${type}.${key} from`);
         // A list of what is yet to happen, as anything with an entry for each ship or body has some.
         if (lists.every((list) => list.length === 0)) return copyOf(fresh);
         const beside = Object.keys(all[0]!).filter((other) => other in value && all.every((each) => listOf(each[other]) !== null));
@@ -477,7 +479,7 @@ function filled(value: Fields, type: string, key: string, { kinds }: BattleForm)
         }
         return listLike(lists, length);
     }
-    if (type !== "EngineLayout" && (type in CLASSES || type === BATTLE)) return copyOf(fresh);
+    if (type in CLASSES || type === BATTLE) return copyOf(fresh);
     // Whatever all of them have, as a doctrine's new number at its default is.
     if (all.every((each) => isSame(each[key], fresh))) return copyOf(fresh);
     throw new BattleFileError(`there is nothing to fill in ${type}.${key} with`);
