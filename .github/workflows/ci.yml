@@ -5,13 +5,18 @@ name: CI
 on:
   push:
     branches: [master]
+  # Not for a change to documents alone, but for the one a test reads. Master
+  # runs whatever changed: its run cancels the one before, whose work might not
+  # be published yet.
   pull_request:
     branches: [master]
+    paths: ["**", "!**.md", "DECISIONS.md"]
   workflow_dispatch:
 
-# A new push supersedes the previous run on the same branch.
+# A new push supersedes the previous run on the same branch, and a pull request
+# one started by hand on its branch, which github.ref would tell apart.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.head.label || format('{0}:{1}', github.repository_owner, github.ref_name) }}
   cancel-in-progress: true
 
 jobs:
@@ -88,35 +93,18 @@ jobs:
   # Everywhere else, only what can differ between platforms: the golden
   # checksums and the tests that touch the host (`pnpm test:platform`;
   # architecture.test.ts fails if a test touching the host is left out).
-  platform:
-    name: Test (${{ matrix.os }}, Node ${{ matrix.node }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      # A deliberately sparse matrix: the rest of the Node axis on Linux, and
-      # one Windows row. No macOS row: see DECISIONS.md, 2026-11-04.
-      #
-      # Why several Node versions: the golden tests pin exact checksums, so
-      # passing them on three V8 versions is what actually verifies the
-      # hand-written transcendental functions are doing their job. A row that
-      # passes on one Node and fails on another means determinism has broken
-      # across engine versions — the failure mode that ruled out an engine's
-      # built-in physics in DESIGN.md §11.
-      #
-      # Why Windows, given it is x64 like Linux and so adds little on the
-      # determinism axis: development happens on Windows, and the test and
-      # tooling code is OS-sensitive (node:path separators in
-      # architecture.test.ts, git line-ending conversion). This row catches a
-      # break in one direction or the other.
-      #
-      matrix:
-        include:
-          - os: ubuntu-latest
-            node: 22
-          - os: ubuntu-latest
-            node: 24
-          - os: windows-latest
-            node: 26
+  # No macOS row: see DECISIONS.md, 2026-11-04.
+  #
+  # Why several Node versions: the golden tests pin exact checksums, so
+  # passing them on three V8 versions is what actually verifies the
+  # hand-written transcendental functions are doing their job. One that
+  # passes on one Node and fails on another means determinism has broken
+  # across engine versions — the failure mode that ruled out an engine's
+  # built-in physics in DESIGN.md §11. Both in one job, as together they take
+  # no longer than the whole suite does, and runners are what CI waits for.
+  older-node:
+    name: Test (ubuntu-latest, Node 22 and 24)
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
@@ -127,7 +115,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.node }}
+          node-version: 22
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
 
@@ -136,7 +124,49 @@ jobs:
       # The hardware this job got, to compare slow runs against.
       - run: node .github/runner-info.mjs
         env:
-          JOB_LABEL: ${{ github.job }} ${{ matrix.os || runner.os }} ${{ matrix.node }}
+          JOB_LABEL: ${{ github.job }}
+
+      - name: Node 22
+        run: node --version && pnpm test:platform
+
+      - uses: actions/setup-node@v7
+        if: ${{ !cancelled() }}
+        with:
+          node-version: 24
+
+      # Whether or not Node 22 passed, as which of them fail is the clue.
+      - name: Node 24
+        if: ${{ !cancelled() }}
+        run: node --version && pnpm test:platform
+
+  # Why Windows, given it is x64 like Linux and so adds little on the
+  # determinism axis: development happens on Windows, and the test and
+  # tooling code is OS-sensitive (node:path separators in
+  # architecture.test.ts, git line-ending conversion). This catches a
+  # break in one direction or the other.
+  windows:
+    name: Test (windows-latest, Node 26)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # The version comes from `packageManager` in package.json.
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: package.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      # The hardware this job got, to compare slow runs against.
+      - run: node .github/runner-info.mjs
+        env:
+          JOB_LABEL: ${{ github.job }}
 
       - run: pnpm test:platform
 
@@ -182,7 +212,8 @@ jobs:
 
       # Chromium only: the pages are a canvas and a handful of controls, and a
       # second engine would double the install for no coverage worth having.
-      - run: pnpm exec playwright install --with-deps chromium
+      # Its headless build alone, which is all the tests launch.
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
 
       - run: pnpm test:browser ${{ matrix.args }}
 
@@ -230,7 +261,7 @@ jobs:
     # Only once everything else is green: the published page is the one people
     # are handed, so it must never be a build that failed its own tests.
     if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
-    needs: [typecheck, test, platform, viewer, pages-build]
+    needs: [typecheck, test, older-node, windows, viewer, pages-build]
     runs-on: ubuntu-latest
 
     permissions:
