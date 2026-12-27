@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeBattle } from "../scenarios/battle.js";
-import { CORVETTE } from "../scenarios/blueprints.js";
+import { CORVETTE, GUN_PLATFORM } from "../scenarios/blueprints.js";
 import { beamCarrier } from "../scenarios/beamCarrier.js";
 import { cloneBattle } from "../scenarios/clone.js";
 import { give, parseLog, type Command } from "../scenarios/commands.js";
@@ -139,7 +139,9 @@ describe("an FTL probe", () => {
         expect(stateOf(carried, ProbeCast.Traveller)).toEqual(stateOf(without, ProbeCast.Traveller));
         expect(carried.ships.isAlive(carried.probe.ship)).toBe(true);
         expect(carried.ships.isAlive(ProbeCast.Clipped)).toBe(false);
-        expect(stateOf(battle, ProbeCast.Clipped)).toEqual(stateOf(without, ProbeCast.Clipped));
+        // Whatever its wave does to where it is.
+        const left = (each: Battle): unknown => ({ ...(stateOf(each, ProbeCast.Clipped) as object), at: null });
+        expect(left(battle)).toEqual(left(without));
         // The hulk across the edge is in both, less what was on it.
         const straddler = (each: Battle): number => corners(each).filter(({ ship }) => each.ships.nameOf(ship) === "4").length;
         expect(straddler(battle)).toBeGreaterThan(0);
@@ -229,6 +231,106 @@ describe("an FTL probe", () => {
     });
 });
 
+describe("a probe's gravity wave", () => {
+    /** Blocks at these distances from the circle's middle, with nobody flying them. */
+    const loose = (outs: readonly number[], over: Parameters<typeof visit>[0] = {}): Battle => {
+        const battle = makeBattle({ seed: 1, pilots: false }, (ships, world) => {
+            const design = compileBlueprint({ name: "Core", modules: [SPAR.modules[0]!] });
+            for (const out of outs) ships.spawn(world, { design, x: out, y: 0 });
+        });
+        give(battle, visit({ comesIn: 6, stays: 6, ...over }));
+        return battle;
+    };
+    const speed = (battle: Battle, i: number): number => battle.world.bodies.vx[battle.world.bodies.indexOf(battle.ships.body(i))]!;
+
+    it("pushes outwards harder and harder until it comes, then pulls hard, leaving little of the speed it gave", () => {
+        const battle = loose([30, 110, 260]);
+        run(battle, 60);
+        expect(speed(battle, 1)).toBe(0);
+        const gained: number[] = [];
+        for (let s = 0; s < 5; s++) {
+            const was = speed(battle, 1);
+            run(battle, 60 - (s === 4 ? 1 : 0));
+            gained.push(speed(battle, 1) - was);
+        }
+        expect(gained).toEqual([...gained].sort((a, b) => a - b));
+        const thrown = speed(battle, 1);
+        expect(thrown).toBeGreaterThan(8);
+        // Strongest at the edge, less in the middle and further off.
+        expect(speed(battle, 0)).toBeLessThan(thrown);
+        expect(speed(battle, 2)).toBeLessThan(thrown / 2);
+        expect(speed(battle, 2)).toBeGreaterThan(0);
+        run(battle, 60);
+        for (const i of [1, 2]) {
+            // Still outwards, so none of it falls into the empty circle.
+            expect(speed(battle, i)).toBeGreaterThan(-0.5);
+            expect(speed(battle, i)).toBeLessThan(thrown / 3);
+        }
+        const settled = speed(battle, 1);
+        run(battle, 30);
+        expect(speed(battle, 1)).toBe(settled);
+    });
+
+    it("pulls as it is about to leave, then kicks outwards, and is not felt inside", () => {
+        const battle = loose([5000, 5000]);
+        run(battle, 7 * 60);
+        const { ships, world } = battle;
+        const put = (i: number, x: number): void => {
+            const b = world.bodies.indexOf(ships.body(i));
+            world.bodies.x[b] = x;
+            world.bodies.vx[b] = 0;
+        };
+        put(0, 60);
+        put(1, 140);
+        run(battle, battle.probe.leavesAt - world.tick - 1);
+        const pulled = speed(battle, 1);
+        expect(pulled).toBeLessThan(-2);
+        expect(speed(battle, 0)).toBe(0);
+        run(battle, 60);
+        expect(speed(battle, 1)).toBeGreaterThan(0);
+        const carried = battle.carried!;
+        run(carried, 60);
+        expect(speed(carried, 0)).toBe(0);
+    });
+
+    it("throws rounds and debris as it does hulls", () => {
+        const battle = loose([5000]);
+        const { projectiles, impacts } = battle;
+        const { debris } = battle.ships;
+        impacts.log.watched = true;
+        battle.step();
+        debris.emit([136, 50, 144, 50, 144, 58, 136, 58], 4, 0, 0, 0, 140, 54);
+        debris.vent(140, -50, 0, 0, 100, 1, 8);
+        const round = projectiles.spawn({ x: 140, y: 0, vx: 0, vy: 0, width: 0.1, ttl: 60 });
+        const speeds = (): number[] => [projectiles.vx[round]!, ...debris.vx.slice(0, debris.count)];
+        const before = speeds();
+        // A cloud lasts only a few seconds.
+        run(battle, 3 * 60);
+        expect(debris.cloudVx[0]!).toBeGreaterThan(0.3);
+        run(battle, 2 * 60 + 50);
+        const now = speeds();
+        expect(now).toHaveLength(before.length);
+        now.forEach((vx, k) => expect(vx - before[k]!).toBeGreaterThan(5));
+    });
+
+    it("is ridden out by a pilot it is too strong for, not fought", () => {
+        const battle = makeBattle({ seed: 1 }, (ships, world) => {
+            ships.spawn(world, { design: compileBlueprint(GUN_PLATFORM), x: 160, y: 0, team: 0 });
+        });
+        give(battle, visit({ comesIn: 6, stays: 60 }));
+        const { ships, world } = battle;
+        const held = (): number => {
+            const b = world.bodies.indexOf(ships.body(0));
+            return ships.currentStructure(0).modules.reduce((sum, _, m) => sum + ships.fuel.held(b, m), 0);
+        };
+        run(battle, 4 * 60);
+        const from = held();
+        run(battle, 2 * 60 + 30);
+        // Turning, at most.
+        expect(from - held()).toBeLessThan(3);
+    });
+});
+
 describe("what a probe carried off", () => {
     it("drifts on together, the probe with it", () => {
         const battle = makeBattle({ seed: 1, pilots: false }, (ships, world) => {
@@ -239,7 +341,9 @@ describe("what a probe carried off", () => {
         const { ships, world } = battle;
         world.bodies.x[world.bodies.indexOf(ships.body(0))] = 5000;
         run(battle, 6);
-        world.bodies.x[world.bodies.indexOf(ships.body(0))] = 60;
+        const b = world.bodies.indexOf(ships.body(0));
+        world.bodies.x[b] = 60;
+        world.bodies.vx[b] = 4;
         run(battle, 6);
         const carried = battle.carried!;
         const at = (ship: number): number => carried.world.bodies.x[carried.world.bodies.indexOf(carried.ships.body(ship))]!;
