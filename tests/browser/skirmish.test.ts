@@ -317,12 +317,13 @@ describe("the skirmish in a browser", () => {
         const orders = (): Promise<unknown[]> => page.evaluate(() => (window as unknown as { viewer: Viewer }).viewer.orders);
         // Ship 0 is yours, ship 1 the enemy's.
         await click(0);
-        expect(await page.isVisible("#orderBar")).toBe(true);
+        // It follows the ship being picked, by most of a second on a slow machine.
+        await page.waitForSelector("#orderBar");
         await click(1, "right");
         expect(await orders()).toHaveLength(1);
         await page.keyboard.press("Escape");
         await click(1);
-        expect(await page.isHidden("#orderBar")).toBe(true);
+        await page.waitForSelector("#orderBar", { state: "hidden" });
         expect(Number(await page.getAttribute("#scrub", "max"))).toBeGreaterThan(0);
         await page.keyboard.press("Escape");
         expect(problems).toEqual([]);

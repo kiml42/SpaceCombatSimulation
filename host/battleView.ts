@@ -57,7 +57,7 @@ import { drawPaths, drawPlanning, nextPaths, PATHS_KEY, type Paths } from "../re
 import { canRecordClips, CLIP_FPS, ClipRecorder } from "./clip.js";
 import { BACKGROUND } from "../render/backdrop.js";
 import { Drama } from "../render/drama.js";
-import { Rewind } from "../scenarios/rewind.js";
+import { Rewind, type Resumed } from "../scenarios/rewind.js";
 import { BattleEvents, type BattleEvent } from "../scenarios/battleEvents.js";
 import { modalOpen } from "./modal.js";
 import { viewGestures } from "./viewGestures.js";
@@ -150,7 +150,8 @@ export interface BattleView {
      * able to be wound back and given `orders`, as a link carries them. A
      * step is `advance` where something else steps the battle, as a match
      * scoring it does. Wherever `pin` says to as it is wound on, it can always
-     * be wound back to exactly there (`pinned`).
+     * be wound back to exactly there (`pinned`). It goes on `from` where it
+     * was saved, if it was.
      */
     show(
         battle: Battle,
@@ -159,6 +160,7 @@ export interface BattleView {
         orders?: readonly Logged[],
         advance?: () => void,
         pin?: (battle: Battle) => boolean,
+        from?: Resumed,
     ): void;
     /** The battle on show, which winding back replaces. */
     readonly battle: Battle | null;
@@ -167,6 +169,8 @@ export interface BattleView {
     /** Steps taken, and the furthest reached. */
     readonly at: number;
     readonly reached: number;
+    /** The battle as it stood at the start, if it can be wound back: only to be read. */
+    readonly start: Battle | null;
     /** The battle as it stood at each step pinned, oldest first: only to be read. */
     readonly pinned: readonly { readonly step: number; readonly battle: Battle }[];
     /** Go to the checkpoint nearest a step, or the furthest reached, if the battle can be wound back. */
@@ -1068,7 +1072,7 @@ export function battleView(
     frameRequest = window.requestAnimationFrame(tick);
 
     return {
-        show(next, run, rewindable = false, orders = [], stepper, pin) {
+        show(next, run, rewindable = false, orders = [], stepper, pin, from) {
             endClip();
             battle = next;
             sides = sidesOf(next.liveries);
@@ -1080,7 +1084,7 @@ export function battleView(
             // Cleared first, so the first checkpoint keeps none of the last battle's.
             flashes.clear();
             flashesAt = 0;
-            rewind = rewindable ? new Rewind(next, () => performance.now(), orders, keepNow, pin) : null;
+            rewind = rewindable ? new Rewind(next, () => performance.now(), orders, keepNow, pin, from) : null;
             seeking = -1;
             framed = false;
             autoFrame = true;
@@ -1100,6 +1104,9 @@ export function battleView(
         },
         get reached() {
             return rewind?.reached ?? battle?.world.tick ?? 0;
+        },
+        get start() {
+            return rewind?.start ?? null;
         },
         get pinned() {
             return rewind?.pinned ?? [];
