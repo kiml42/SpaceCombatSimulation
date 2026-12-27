@@ -1600,9 +1600,11 @@ inside any one file is not contiguous.
   body tipped nose down and its hands either side of two short points under its eyes, which weld what it builds or mends and cut
   what it takes apart, with light and sparks (`render/companionWork.ts`). It shuffles round to another side of the job every few seconds.
   **The companion crosses open space where the campaign gives it a part to fetch, and only then** (`sim/shipLeap.ts`): it
-  leaps for a wreck near its ship, takes that part off it and leaps back. It pushes off from the hull and cannot steer after, so the leap goes a
+  leaps for a wreck near its ship, takes that part off it and leaps back. It walks to the edge nearest its mark, sets its feet, draws back, rocks
+  forward once as if to go and thinks better of it, then springs (`sim/companionJump.ts`), its ship neither turning nor burning until it is off.
+  It pushes off from the hull, unevenly, which leaves it turning at about 55° a second, and cannot steer after, so the leap goes a
   little wide, by more the further it is and the more the two hulls drift, and what it leaves and lands on is pushed by it. It leaves only when
-  a miss is under 1 in 500, and until then says whether its ship has to be closer or slower; laden, it leaps slower. If it misses it is adrift, and any part of
+  a miss is under 1 in 500, and until then says whether its ship has to be closer or slower; laden, it leaps slower. If it misses it scrabbles for a hold, then curls up, uncurling to reach for its ship when that comes near. It is then adrift, and any part of
   its own ship passing within 2 m picks it up, which is what the order to recover it flies for. In open space a
   round or beam through it destroys it. While it has a part to fetch its ship lets no more than 0.3 m/s of drift be, where it would otherwise let 5 be. **A claw also lets go of a hulk bearing down on
   it**, one that will hit within its `avoidHorizon`, for a ship that keeps out of the way at all: anything
