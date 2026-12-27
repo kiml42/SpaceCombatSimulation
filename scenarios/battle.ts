@@ -117,7 +117,7 @@ export interface BattleOptions {
 const MAP_LOOK_AHEAD = 10;
 
 /** A force provider put in its place before it is known: the map's rails, drawn after the ships. */
-class Later {
+export class Later {
     provider: ForceProvider | null = null;
 
     applyForces(world: World): void {

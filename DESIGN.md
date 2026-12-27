@@ -2809,7 +2809,8 @@ TypeScript throughout. Four layers, one contract: **commands in, snapshots out.*
   prompt after long runs. Anything you'd be upset to lose must end up as a file on disk.
 - **A campaign save is the whole battle written out,** never a seed and the orders to replay, which any change to how
   battles play out would break. It is kept in IndexedDB, and exports to a file. A save from an older version loads
-  with whatever is new filled in, and old saves kept as test files show when a change stops that.
+  with whatever is new filled in, and old saves kept as test files show when a change stops that. One from an older
+  blueprint format is refused until it is given an upgrade, since the figures its ships hold may mean something else now.
 - **A ship keeps its own copy of the design it was built to,** so editing a design never changes ships already built.
   Renaming a design makes it a new one, and old versions are neither numbered nor listed.
 - **No server** until there's a concrete reason. A static site never rots and costs nothing to keep

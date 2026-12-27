@@ -40,7 +40,7 @@ interface Into {
 const shared = new WeakSet<object>();
 
 /** A `ShipDesign`, by what only a compiled design carries. */
-function isDesign(value: object): boolean {
+export function isDesign(value: object): boolean {
     return "engineLayout" in value && "modules" in value && "launchMass" in value;
 }
 

@@ -464,6 +464,7 @@ export {
     blueprintProblems,
     compileBlueprint,
     blueprintOf,
+    compiledFrom,
     nominalReach,
     reachAgainst,
     lethalRadius,
