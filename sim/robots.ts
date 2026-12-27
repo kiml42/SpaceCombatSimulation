@@ -754,7 +754,7 @@ export class Robots {
         for (const robot of robots) {
             const bay = moduleOf(robot.bay);
             let at = robot.away >= 0 ? bay : moduleOf(robot.at);
-            if (at < 0 && design !== null && design !== undefined) {
+            if (bay >= 0 && at < 0 && design !== null && design !== undefined) {
                 // Its part has gone, but not what it stood on to work on it.
                 const on = robotOn(design, robot);
                 if (on === footholdOf(design, robot.at, roomToStand(robot))) at = moduleOf(on);
