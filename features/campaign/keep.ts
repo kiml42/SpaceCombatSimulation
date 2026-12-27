@@ -7,6 +7,9 @@ export interface Keep {
     clear(): Promise<void>;
 }
 
+/** Raised where the browser will not open its database at all, as in some private windows: nothing can be kept or read. */
+export class NowhereToKeep extends Error {}
+
 const DATABASE = "scs2d.campaign";
 const STORE = "campaign";
 /** The one campaign's key. */
@@ -31,7 +34,7 @@ export function browserKeep(): Keep {
             request.onerror = () => reject(request.error ?? new Error("the browser's database would not open"));
         }).catch((error: unknown) => {
             opened = null;
-            throw error;
+            throw new NowhereToKeep("the browser's database would not open", { cause: error });
         }));
     const within = async <T>(mode: IDBTransactionMode, act: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
         const transaction = (await open()).transaction(STORE, mode);

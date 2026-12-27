@@ -109,14 +109,11 @@ const begins = (battle: Battle): boolean => {
 
 /** Each step begun so far, for the timeline, by what it asks. */
 const stepsBegun = (view: BattleView): Marked[] =>
-    view.pinned.map(({ step, battle }) => ({
-        kind: "step",
-        step,
-        time: step * battle.dt,
-        team: -1,
-        ship: -1,
-        text: PROLOGUE.steps[(battle as ScenePlay).playing]!.asks!,
-    }));
+    view.pinned.flatMap(({ step, battle }) => {
+        const text = PROLOGUE.steps[(battle as ScenePlay).playing]?.asks;
+        // From a save, a step may ask nothing now that once did.
+        return text === undefined ? [] : [{ kind: "step", step, time: step * battle.dt, team: -1, ship: -1, text }];
+    });
 
 const NotSaving = styled.span`
     color: var(--colour-warning);
@@ -138,11 +135,26 @@ export function CampaignPage() {
                     actions={
                         <>
                             {leave}
-                            <Button onClick={campaign.playHere}>Play here</Button>
+                            <Button onClick={campaign.openAgain}>Play here</Button>
                         </>
                     }
                 >
                     <p>It was saved as the other tab opened it, and goes on there.</p>
+                </Card>
+            )}
+            {opened.state === "failed" && (
+                <Card
+                    id="failed"
+                    title="Your campaign couldn't be read"
+                    actions={
+                        <>
+                            {leave}
+                            <Button onClick={campaign.startAfresh}>New campaign</Button>
+                            <Button onClick={campaign.openAgain}>Try again</Button>
+                        </>
+                    }
+                >
+                    <p>This browser didn't hand over what it has saved. It is kept until you start a new one.</p>
                 </Card>
             )}
             {opened.state === "unreadable" && (
@@ -205,7 +217,8 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
         view?.frameOn([PLAYER]);
         view?.pick([PLAYER]);
     }, [view, awake]);
-    useEffect(() => saveNow(), [saveNow, at.step]);
+    // As each step begins, and as it is paused, as someone about to leave might.
+    useEffect(() => saveNow(), [saveNow, at.step, running]);
     const shows = JSON.stringify(at.shows);
     useEffect(() => view?.include(JSON.parse(shows) as number[]), [view, shows]);
 

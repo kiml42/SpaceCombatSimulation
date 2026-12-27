@@ -23,6 +23,8 @@ export type Opened =
     | { readonly state: "playing"; readonly loaded: Loaded | null }
     /** What was saved is kept, but this game cannot play it. */
     | { readonly state: "unreadable" }
+    /** There may be one saved, but the browser would not say. */
+    | { readonly state: "failed" }
     /** Another tab has it. */
     | { readonly state: "aside" };
 
@@ -37,8 +39,8 @@ export interface OpenCampaign {
     readonly saveNow: () => void;
     /** Throw away what is saved, and start from the first words. */
     readonly startAfresh: () => void;
-    /** Take it back from another tab. */
-    readonly playHere: () => void;
+    /** Open it again: from another tab, or after failing to. */
+    readonly openAgain: () => void;
 }
 
 /** The campaign in progress: opened in this tab, and saved as it is played (campaign/campaign.allium). */
@@ -50,9 +52,17 @@ export function useCampaign(): OpenCampaign {
     const view = useRef<BattleView | null>(null);
     const saveNow = useRef<() => void>(() => undefined);
     const discard = useRef(false);
+    // Nothing is shown until what is saved has been read again: what was last loaded would be saved over it.
+    const again = useCallback((): void => {
+        setOpened({ state: "opening" });
+        setSaving(true);
+        setOpening((n) => n + 1);
+    }, []);
 
     useEffect(() => {
+        // Left, or set aside, it shows nothing it was still loading.
         let gone = false;
+        let aside = false;
         // What was last saved, to save nothing twice.
         let last = "";
         discard.current = false;
@@ -70,6 +80,7 @@ export function useCampaign(): OpenCampaign {
             lastSave: written,
             onSetAside: () => {
                 view.current = null;
+                aside = true;
                 if (!gone) setOpened({ state: "aside" });
             },
             onSaving: (works) => {
@@ -84,14 +95,21 @@ export function useCampaign(): OpenCampaign {
         saveNow.current = save;
 
         void (async () => {
-            const kept = await store.open(holder);
+            let kept: SavedCampaign | null | "aside";
+            try {
+                kept = await store.open(holder);
+            } catch (error) {
+                console.error("The saved campaign could not be read.", error);
+                if (!gone) setOpened({ state: "failed" });
+                return;
+            }
             if (gone || kept === "aside") return;
             try {
                 const loaded = kept === null ? null : await saver().read(kept);
-                if (!gone) setOpened({ state: "playing", loaded });
+                if (!gone && !aside) setOpened({ state: "playing", loaded });
             } catch (error) {
                 console.error("The campaign could not be loaded.", error);
-                if (!gone) setOpened({ state: "unreadable" });
+                if (!gone && !aside) setOpened({ state: "unreadable" });
             }
         })();
 
@@ -105,7 +123,7 @@ export function useCampaign(): OpenCampaign {
         };
         // Brought back whole by the browser, having let go: opened again, as any other tab would.
         const onBack = (event: PageTransitionEvent): void => {
-            if (event.persisted) setOpening((n) => n + 1);
+            if (event.persisted) again();
         };
         document.addEventListener("visibilitychange", onHidden);
         window.addEventListener("pagehide", onLeave);
@@ -119,13 +137,8 @@ export function useCampaign(): OpenCampaign {
             onLeave();
             view.current = null;
         };
-    }, [store, opening]);
+    }, [store, opening, again]);
 
-    const again = (): void => {
-        setOpened({ state: "opening" });
-        setSaving(true);
-        setOpening((n) => n + 1);
-    };
     return {
         opened,
         opening,
@@ -139,6 +152,6 @@ export function useCampaign(): OpenCampaign {
             discard.current = true;
             void store.clear().then(again);
         },
-        playHere: again,
+        openAgain: again,
     };
 }

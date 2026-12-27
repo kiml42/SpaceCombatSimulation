@@ -264,7 +264,11 @@ export function Home() {
     const [askingCampaign, setAskingCampaign] = useState(false);
     useEffect(() => {
         let gone = false;
-        void campaign.load().then((kept) => !gone && setHasCampaign(kept !== null));
+        void campaign.load().then(
+            (kept) => !gone && setHasCampaign(kept !== null),
+            // It says so itself, once opened.
+            () => undefined,
+        );
         return () => void (gone = true);
     }, [campaign]);
     const { skirmish } = skirmishes;

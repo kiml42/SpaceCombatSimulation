@@ -1,5 +1,5 @@
 import type { SavedCampaign } from "~/campaign/save";
-import type { Keep } from "./keep";
+import { NowhereToKeep, type Keep } from "./keep";
 import type { Tabs } from "./tabs";
 
 /** How long the tab that has the campaign is given to save it and let go, ms: in the background on a slow machine it can take seconds. */
@@ -10,20 +10,28 @@ export interface Holder {
     /** Save now, as another tab is taking over: what there is to save, or null for nothing new. */
     readonly lastSave: () => Promise<SavedCampaign> | null;
     readonly onSetAside: () => void;
-    /** Whether saving is working, told each time it changes. */
+    /** Whether saving is working: told of every failure, and when it works again. */
     readonly onSaving: (works: boolean) => void;
 }
 
 /** A holder's turn with the campaign. */
 interface Turn {
     readonly holder: Holder;
+    /** When it asked for it, which sorts after any that asked before. */
+    readonly when: string;
     /** Set once it has the campaign. */
     letGo: (() => void) | null;
     /** Whether another tab has asked for it, or taken it. */
     isOver: boolean;
     isLost: boolean;
     isSaving: boolean;
+    /** Whether there is nowhere to read one from, so that saving, were it to work later, might write over one unseen. */
+    isUnkept: boolean;
 }
+
+let asks = 0;
+/** Now, as text that sorts by when it is: of the same moment, in order within a tab and by chance between two. */
+const now = (): string => [Date.now(), ++asks].map((n) => String(n).padStart(16, "0")).join(" ") + ` ${Math.random()}`;
 
 /**
  * The one campaign in progress, and which tab has it. The newest tab to open
@@ -40,33 +48,51 @@ export class CampaignStore {
         private readonly keep: Keep,
         private readonly tabs: Tabs,
     ) {
-        tabs.onAsked(() => {
-            if (this.turn !== null) this.setAside(this.turn);
+        tabs.onAsked((when) => {
+            if (this.turn === null) return;
+            if (when > this.turn.when) this.setAside(this.turn);
+            // Asked before this tab was, it gives way in its turn, rather than wait.
+            else tabs.ask(this.turn.when);
         });
     }
 
-    /** What is kept, once anything being saved has been. Null for none, or where the browser refuses. */
+    /** What is kept, once anything being saved has been: null for none, and an error where it could not be read, as there may be one. */
     load(): Promise<SavedCampaign | null> {
-        return this.inTurn(() => this.keep.load().catch(() => null));
+        return this.inTurn(() => this.keep.load());
     }
 
     /**
      * Take the campaign for `holder`, from any other tab that has it, and
-     * return what is kept; or "aside" if by then it has gone elsewhere.
+     * return what is kept; or "aside" if by then it has gone elsewhere. Where
+     * the browser keeps nothing it is null, and the campaign plays on unsaved.
      */
     async open(holder: Holder): Promise<SavedCampaign | null | "aside"> {
-        const turn: Turn = { holder, letGo: null, isOver: false, isLost: false, isSaving: true };
+        const turn: Turn = { holder, when: now(), letGo: null, isOver: false, isLost: false, isSaving: true, isUnkept: false };
         this.turn = turn;
-        const letGo = await this.take(() => {
-            turn.isLost = true;
-            this.setAside(turn);
+        const letGo = await this.take(turn.when, {
+            onLost: () => {
+                turn.isLost = true;
+                this.setAside(turn);
+            },
+            isOver: () => turn.isOver,
         });
         if (turn.isOver) {
             letGo();
             return "aside";
         }
         turn.letGo = letGo;
-        return this.load();
+        try {
+            const kept = await this.load();
+            // It may have been asked for while that was read.
+            return turn.isOver ? "aside" : kept;
+        } catch (error) {
+            if (turn.isOver) return "aside";
+            if (!(error instanceof NowhereToKeep)) throw error;
+            turn.isUnkept = true;
+            turn.isSaving = false;
+            holder.onSaving(false);
+            return null;
+        }
     }
 
     /** Let go of it, its page having been left, once what it was saving has been. */
@@ -95,7 +121,7 @@ export class CampaignStore {
     /** Do `act` with the campaign in this tab's hands. */
     private async change(act: () => Promise<void>): Promise<void> {
         if (this.turn !== null && this.turn.letGo !== null) return this.inTurn(act);
-        const letGo = await this.take(() => undefined);
+        const letGo = await this.take(now(), { onLost: () => undefined, isOver: () => false });
         try {
             await this.inTurn(act);
         } finally {
@@ -103,11 +129,12 @@ export class CampaignStore {
         }
     }
 
-    private async take(onLost: () => void): Promise<() => void> {
+    private async take(when: string, turn: { readonly onLost: () => void; readonly isOver: () => boolean }): Promise<() => void> {
         const force = new AbortController();
-        const timer = setTimeout(() => force.abort(), SAVES_IN);
-        const taking = this.tabs.take(onLost, force.signal);
-        this.tabs.ask();
+        // Given up meanwhile to a newer tab, it is not taken from that one.
+        const timer = setTimeout(() => turn.isOver() || force.abort(), SAVES_IN);
+        const taking = this.tabs.take(turn.onLost, force.signal);
+        this.tabs.ask(when);
         try {
             return await taking;
         } finally {
@@ -121,14 +148,14 @@ export class CampaignStore {
             try {
                 const written = await campaign;
                 // Taken from it meanwhile, it would write over what the other tab has gone on to do.
-                if (turn.isLost) return;
+                if (turn.isLost || turn.isUnkept) return;
                 await this.keep.save(written);
                 this.askToLast();
             } catch (error) {
                 console.error("The campaign could not be saved.", error);
                 works = false;
             }
-            if (works === turn.isSaving) return;
+            if (works && turn.isSaving) return;
             turn.isSaving = works;
             turn.holder.onSaving(works);
         });

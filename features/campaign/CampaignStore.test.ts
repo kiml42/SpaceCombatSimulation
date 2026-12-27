@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import type { SavedCampaign } from "~/campaign/save";
 import { CampaignStore, type Holder } from "./CampaignStore";
-import { memoryKeep, type Keep } from "./keep";
+import { memoryKeep, NowhereToKeep, type Keep } from "./keep";
 import { memoryTabs } from "./tabs";
 
 const saved = (at: number): SavedCampaign => ({
@@ -82,6 +82,46 @@ describe("the campaign kept", () => {
         expect(holders.map(({ onSetAside }) => vi.mocked(onSetAside).mock.calls.length)).toEqual([1, 1, 0]);
     });
 
+    test("is given up by a tab asked while it is still reading it", async () => {
+        const keep = memoryKeep(saved(1));
+        const tab = memoryTabs();
+        const second = new CampaignStore(keep, tab());
+        const two = holder();
+        let opened: Promise<unknown> | null = null;
+        const slow: Keep = {
+            ...keep,
+            load: async () => {
+                opened = second.open(two);
+                await new Promise((resolve) => setTimeout(resolve, 20));
+                return keep.load();
+            },
+        };
+        const one = holder();
+        expect(await new CampaignStore(slow, tab()).open(one)).toBe("aside");
+        expect(one.onSetAside).toHaveBeenCalledOnce();
+        await opened;
+        expect(two.onSetAside).not.toHaveBeenCalled();
+    });
+
+    test("is not taken back by a tab that gave way while it waited", async () => {
+        vi.useFakeTimers();
+        const tab = memoryTabs();
+        const keep = memoryKeep(saved(1));
+        const stuck = { ...holder(), lastSave: () => new Promise<SavedCampaign>(() => undefined) };
+        const [one, two, three] = [tab(), tab(), tab()].map((each) => new CampaignStore(keep, each));
+        await one!.open(stuck);
+        const waiting = holder();
+        void two!.open(waiting);
+        await vi.advanceTimersByTimeAsync(5_000);
+        const last = holder();
+        const opened = three!.open(last);
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(waiting.onSetAside).toHaveBeenCalledOnce();
+        expect(atOf(await opened)).toBe(1);
+        expect(last.onSetAside).not.toHaveBeenCalled();
+        vi.useRealTimers();
+    });
+
     test("is saved as its page is left, before another has it", async () => {
         const [first, second] = twoTabs(memoryKeep());
         const one = holder();
@@ -101,6 +141,23 @@ describe("the campaign kept", () => {
         expect(await second.load()).toBeNull();
     });
 
+    test("is not taken for none where it cannot be read", async () => {
+        const keep = memoryKeep(saved(3));
+        const [store] = twoTabs({ ...keep, load: () => Promise.reject(new Error("not now")) });
+        await expect(store.open(holder())).rejects.toThrow("not now");
+        await expect(store.load()).rejects.toThrow("not now");
+    });
+
+    test("plays on where nothing can be kept, and never writes over one it could not see", async () => {
+        const keep = memoryKeep(saved(3));
+        const [store] = twoTabs({ ...keep, load: () => Promise.reject(new NowhereToKeep()) });
+        const mine = holder();
+        expect(await store.open(mine)).toBeNull();
+        expect(mine.onSaving).toHaveBeenCalledWith(false);
+        await store.save(mine, Promise.resolve(saved(9)));
+        expect((await keep.load())?.now.at).toBe(3);
+    });
+
     test("says when saving fails, and when it works again", async () => {
         const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
         const keep = memoryKeep();
@@ -110,10 +167,10 @@ describe("the campaign kept", () => {
         await store.open(mine);
         await store.save(mine, Promise.resolve(saved(1)));
         await store.save(mine, Promise.resolve(saved(2)));
-        expect(vi.mocked(mine.onSaving).mock.calls).toEqual([[false]]);
+        expect(vi.mocked(mine.onSaving).mock.calls).toEqual([[false], [false]]);
         full = false;
         await store.save(mine, Promise.resolve(saved(3)));
-        expect(vi.mocked(mine.onSaving).mock.calls).toEqual([[false], [true]]);
+        expect(vi.mocked(mine.onSaving).mock.calls).toEqual([[false], [false], [true]]);
         expect(error).toHaveBeenCalledTimes(2);
         error.mockRestore();
     });

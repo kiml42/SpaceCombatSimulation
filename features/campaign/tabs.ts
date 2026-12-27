@@ -5,10 +5,10 @@ export interface Tabs {
      * it from a tab that will not, which is told by its `onLost`.
      */
     take(onLost: () => void, force?: AbortSignal): Promise<() => void>;
-    /** Ask whichever tab has it to let go. */
-    ask(): void;
-    /** Call `asked` whenever another tab asks. */
-    onAsked(asked: () => void): void;
+    /** Ask whichever tab has it, or is waiting for it, to give way; `when` settles which of two that ask at once is the newer. */
+    ask(when: string): void;
+    /** Call `asked` whenever another tab asks, with its `when`. */
+    onAsked(asked: (when: string) => void): void;
 }
 
 const NAME = "scs2d.campaign";
@@ -45,8 +45,8 @@ export function browserTabs(): Tabs {
                 });
             });
         },
-        ask: () => channel?.postMessage("asked"),
-        onAsked: (asked) => channel?.addEventListener("message", asked),
+        ask: (when) => channel?.postMessage(when),
+        onAsked: (asked) => channel?.addEventListener("message", (event) => asked(String(event.data))),
     };
 }
 
@@ -54,7 +54,7 @@ export function browserTabs(): Tabs {
 export function memoryTabs(): () => Tabs {
     let holding: { readonly lost: () => void } | null = null;
     const waiting: { readonly lost: () => void; readonly given: (letGo: () => void) => void }[] = [];
-    const askers: { readonly tab: object; readonly asked: () => void }[] = [];
+    const askers: { readonly tab: object; readonly asked: (when: string) => void }[] = [];
     const give = (): void => {
         const next = waiting.shift();
         if (next === undefined) return void (holding = null);
@@ -79,8 +79,8 @@ export function memoryTabs(): () => Tabs {
                         was?.lost();
                     });
                 }),
-            ask: () => {
-                for (const each of askers) if (each.tab !== tab) queueMicrotask(each.asked);
+            ask: (when) => {
+                for (const each of askers) if (each.tab !== tab) queueMicrotask(() => each.asked(when));
             },
             onAsked: (asked) => void askers.push({ tab, asked }),
         };
