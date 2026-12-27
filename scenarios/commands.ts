@@ -1,6 +1,7 @@
 import { compileBlueprint, type Blueprint, type ShipDesign } from "../sim/blueprint.js";
 import { parseBlueprint, serialiseBlueprint } from "../sim/blueprintFile.js";
 import { isDoctrinePart, type DoctrinePart } from "../sim/doctrine.js";
+import type { ProbeVisit } from "../sim/probe.js";
 import type { Fetch } from "../sim/shipLeap.js";
 import { NO_TARGET, OrderCancelCondition } from "../sim/ships.js";
 import type { Battle } from "./types.js";
@@ -93,6 +94,8 @@ export type Command =
      * across to a wreck for (`Ships.fetching`): the campaign's script gives it.
      */
     | { readonly kind: "job"; readonly ships: readonly number[]; readonly on: boolean; readonly fetch?: Fetch }
+    /** An FTL probe is coming, where and when it says (`FtlProbe.expect`), taking no notice of one already coming or here. */
+    | ({ readonly kind: "probe" } & ProbeVisit)
     /** Read on past what the companion has said, where a scene waits for that (campaign/scene.ts). */
     | { readonly kind: "readOn" };
 
@@ -145,6 +148,10 @@ export function give(battle: Battle, command: Command): void {
             ships.scripted[i] = command.on ? 1 : 0;
             ships.fetching[i] = command.on ? (command.fetch ?? null) : null;
         }
+        return;
+    }
+    if (command.kind === "probe") {
+        battle.probe.expect(battle.world, command);
         return;
     }
     if (command.kind === "readOn") {
@@ -231,6 +238,12 @@ export function parseLog(value: unknown): Logged[] {
             if (!shipList(command["ships"]) || typeof command["on"] !== "boolean") fail("a job wants ships and on");
             const fetch = command["fetch"] as { from?: unknown; kind?: unknown } | undefined;
             if (fetch !== undefined && (!whole(fetch?.from) || typeof fetch.kind !== "string")) fail("a fetch wants a ship and a kind");
+        } else if (command["kind"] === "probe") {
+            const number = (k: string): boolean => typeof command[k] === "number" && Number.isFinite(command[k]);
+            const some = (k: string): boolean => number(k) && (command[k] as number) > 0;
+            if (!["x", "y", "vx", "vy"].every(number) || !["radius", "comesIn", "stays"].every(some)) {
+                fail("a probe wants a place, a velocity, a radius and its times");
+            }
         } else if (command["kind"] === "readOn") {
             // Nothing more to say.
         } else if (command["kind"] === "doctrine") {

@@ -1,12 +1,14 @@
 import { styled } from "@linaria/react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
+import { useCampaignStore } from "~/features/campaign/CampaignStoreContext";
 import { useNeverFullScreen } from "~/features/fullScreen/fullScreen";
 import { useHelp } from "~/features/help/Help";
 import { AbandonDialog } from "~/features/skirmish/AbandonDialog";
 import { downloadSkirmish, skirmishStatus, skirmishTitle } from "~/features/skirmish/skirmishFile";
 import { useSkirmish } from "~/features/skirmish/SkirmishProvider";
 import { useStorage } from "~/features/storage/StorageContext";
+import { ConfirmDialog } from "~/ui/dialogs/ConfirmDialog";
 import { keptSettings } from "../skirmish/SetupScreen";
 import { DemoBattle } from "./DemoBattle";
 import { WELCOME_HELP_KEY, WelcomeHelp } from "./WelcomeHelp";
@@ -176,12 +178,14 @@ export interface Continuing {
 export interface MainMenuProps {
     readonly current: Continuing | null;
     readonly onNewSkirmish: () => void;
+    /** Start the campaign over, where there is one to carry on with. */
+    readonly onNewCampaign?: (() => void) | undefined;
     /** Drawn behind the menu, as a battle playing out might be. */
     readonly backdrop?: ReactNode;
 }
 
 /** The game's front page: the skirmish first, then the campaign, the sandbox, then the rest. */
-export function MainMenu({ current, onNewSkirmish, backdrop }: MainMenuProps) {
+export function MainMenu({ current, onNewSkirmish, onNewCampaign, backdrop }: MainMenuProps) {
     return (
         <Main>
             {backdrop !== undefined && <Backdrop aria-hidden="true">{backdrop}</Backdrop>}
@@ -211,8 +215,17 @@ export function MainMenu({ current, onNewSkirmish, backdrop }: MainMenuProps) {
                 <Play aria-label="Campaign">
                     <Big href="#/campaign">
                         <strong>Campaign</strong>
-                        <span>Wake as a lone core with one robot, and build a ship from wrecks. Unfinished: the prologue so far</span>
+                        <span>
+                            {onNewCampaign === undefined
+                                ? "Wake as a lone core with one robot, and build a ship from wrecks. Unfinished: the prologue so far"
+                                : "Carry on from where you left off, in the prologue"}
+                        </span>
                     </Big>
+                    {onNewCampaign !== undefined && (
+                        <Secondary id="newCampaign" type="button" onClick={onNewCampaign}>
+                            New campaign
+                        </Secondary>
+                    )}
                 </Play>
                 <section aria-labelledby="sandboxHeading">
                     <Heading id="sandboxHeading">Sandbox</Heading>
@@ -239,13 +252,25 @@ export function MainMenu({ current, onNewSkirmish, backdrop }: MainMenuProps) {
     );
 }
 
-/** The main menu, offering the skirmish kept in storage. */
+/** The main menu, offering the skirmish and the campaign kept in storage. */
 export function Home() {
     useNeverFullScreen();
     const skirmishes = useSkirmish();
     const storage = useStorage();
     const navigate = useNavigate();
     const [asking, setAsking] = useState(false);
+    const campaign = useCampaignStore();
+    const [hasCampaign, setHasCampaign] = useState(false);
+    const [askingCampaign, setAskingCampaign] = useState(false);
+    useEffect(() => {
+        let gone = false;
+        void campaign.load().then(
+            (kept) => !gone && setHasCampaign(kept !== null),
+            // It says so itself, once opened.
+            () => undefined,
+        );
+        return () => void (gone = true);
+    }, [campaign]);
     const { skirmish } = skirmishes;
     // Not over a skirmish already under way: whoever started it has played before.
     const welcome = useHelp(WELCOME_HELP_KEY, { auto: skirmish === null });
@@ -253,7 +278,25 @@ export function Home() {
 
     return (
         <>
-            <MainMenu current={current} onNewSkirmish={() => setAsking(true)} backdrop={<DemoBattle />} />
+            <MainMenu
+                current={current}
+                onNewSkirmish={() => setAsking(true)}
+                onNewCampaign={hasCampaign ? () => setAskingCampaign(true) : undefined}
+                backdrop={<DemoBattle />}
+            />
+            <ConfirmDialog
+                open={askingCampaign}
+                title="Start a new campaign?"
+                confirmLabel="New campaign"
+                confirmId="confirmCampaign"
+                onConfirm={() => {
+                    setAskingCampaign(false);
+                    void campaign.clear().then(() => navigate("/campaign"));
+                }}
+                onCancel={() => setAskingCampaign(false)}
+            >
+                <p>The one you have will be lost, with everything you have done in it.</p>
+            </ConfirmDialog>
             <WelcomeHelp open={welcome.open} onClose={welcome.close} />
             {current !== null && (
                 <AbandonDialog
