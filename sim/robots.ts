@@ -14,6 +14,7 @@ import {
     robotMassIn,
     robotSpeedOver,
 } from "./modules.js";
+import { newBody, type CompanionBody } from "./companionBody.js";
 import { NONE } from "./none.js";
 
 /**
@@ -95,6 +96,8 @@ export interface Robot {
      * berths in the player's core: bigger, quicker and never rebuilt.
      */
     readonly companion: boolean;
+    /** The companion's body and feet; null for any other robot. */
+    readonly body: CompanionBody | null;
     /** Where the companion came down from a leap, from its spot on the module it landed on, until it has stepped over there, m, body frame. */
     offX: number;
     offY: number;
@@ -511,6 +514,8 @@ export class Robots {
     /** The mass of the robots each body's bays are short of, kg, and its moment of inertia, kg·m². */
     private readonly missing: number[] = [];
     private readonly missingSpin: number[] = [];
+    /** How many companions have ever been aboard anything: none in most battles, which then need not look for any. */
+    companions = 0;
 
     /**
      * A hull's robots: those `carried` over to it, or for a fresh one every bay
@@ -525,7 +530,9 @@ export class Robots {
             robots = [];
             for (let m = 0; m < design.modules.length; m++) {
                 const count = design.modules[m]!.stats.robots;
-                for (let r = 0; r < count; r++) robots.push(stocked(m, robots.length, isCompanionCore(design.modules[m]!.spec)));
+                const companion = isCompanionCore(design.modules[m]!.spec);
+                if (companion) this.companions += count;
+                for (let r = 0; r < count; r++) robots.push(stocked(m, robots.length, companion));
             }
         }
         let berths = 0;
@@ -713,6 +720,7 @@ function spinOf(design: ShipDesign, m: number): number {
 function stocked(bay: number, tag: number, companion = false): Robot {
     return {
         companion,
+        body: companion ? newBody() : null,
         offX: 0,
         offY: 0,
         bay,
