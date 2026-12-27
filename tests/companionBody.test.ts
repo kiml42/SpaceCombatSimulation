@@ -8,6 +8,7 @@ import { capture, COMPANION_LEGS, COMPANION_VIEW_STRIDE, compileBlueprint, type 
 import {
     companionHeight,
     CompanionTask,
+    Foot,
     HIP_AHEAD,
     HIP_APART,
     HIP_ASIDE,
@@ -89,6 +90,16 @@ describe("the companion's feet", () => {
         });
     });
 
+    it("leave where there is no longer hull", () => {
+        const body = newBody();
+        body.folded = 0;
+        for (let i = 0; i < 60; i++) walkTo(body, DECK, 0, 0, 0, DT);
+        for (let i = 0; i < 60; i++) walkTo(body, PLANK, 0, 0, 0, DT);
+        for (let k = 0; k < COMPANION_LEGS; k++)
+            if (body.doing[k] === Foot.Planted) expect(Math.abs(body.feet[3 * k + 1]!)).toBeLessThanOrEqual(0.5);
+        expect([...body.doing].filter((d) => d === Foot.Planted).length).toBeGreaterThanOrEqual(4);
+    });
+
     it("lie still once it stands still", () => {
         const body = newBody();
         body.folded = 0;
@@ -159,6 +170,22 @@ describe("the companion at work", () => {
         }
         expect(tasks).toEqual(new Set([CompanionTask.None, CompanionTask.Weld]));
         expect(robot.body!.tilt).toBeGreaterThan(0.05);
+    });
+
+    it("keeps at a job as each stage of it comes off, moving no faster than it can", () => {
+        const battle = leap();
+        while (!((battle.ships.leapers[0]?.on ?? -1) >= 0)) battle.step();
+        const at = battle.ships.leapers[0]!.robot.body!;
+        let longest = 0;
+        let was = { height: at.height, working: 0 };
+        for (let i = 0; i < 60 * 20 && battle.ships.leapers[0]!.on >= 0; i++) {
+            battle.step();
+            longest = Math.max(longest, at.working);
+            if (at.working > 0 && was.working > 0) expect(Math.abs(at.height - was.height)).toBeLessThan(0.05);
+            was = { height: at.height, working: at.working };
+        }
+        // Long enough to have shuffled round to another side of it.
+        expect(longest).toBeGreaterThan(2.6);
     });
 });
 

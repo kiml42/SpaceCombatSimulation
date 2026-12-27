@@ -1,6 +1,7 @@
 import type { Bodies } from "./bodies.js";
 import type { ShipDesign } from "./blueprint.js";
 import {
+    BETWEEN_STAGES,
     CompanionTask,
     nearestOn,
     recover,
@@ -132,6 +133,12 @@ function tendBody(ships: Ships, bodies: Bodies, b: number, design: ShipDesign, r
         if (body.job !== job) body.working = 0;
         body.job = job;
         workAt(body, design, x, y, from, room, robot.strip ? CompanionTask.Cut : CompanionTask.Weld, dt);
+        body.between = 0;
+        return;
+    }
+    // Between one stage of a job and the next it has nothing to do for a step or two: it stays as it is.
+    if (robot.path === null && !home && body.working > 0 && !body.edging && body.between < BETWEEN_STAGES) {
+        body.between += dt;
         return;
     }
     straighten(body, dt);

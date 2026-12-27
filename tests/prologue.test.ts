@@ -50,7 +50,7 @@ function playTo(run: ScenePlay, to: number): void {
 describe("the prologue", () => {
     it("plays itself from a bare core, beating the raiders, to the gunship that is too much for it", { timeout: 60_000 }, () => {
         // A fight it usually wins: the last wave beats the scripted ship on about one seed in eight, and
-        // on about as many the first derelict comes to rest in the way of the gun, which is then never finished (SCS-NNN).
+        // on about as many the first derelict comes to rest in the way of the gun, which is then never finished.
         const run = prologue(4);
         playTo(
             run,

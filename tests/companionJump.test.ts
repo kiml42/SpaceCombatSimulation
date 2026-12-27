@@ -29,7 +29,7 @@ describe("the companion's jump", () => {
 
     it("goes from the edge of its hull", () => {
         const { x, y } = body(set);
-        // Its core is 4 m square, and it stands 0.45 m short of the side.
+        // Its core is 4 m square, and it stands 0.8 m short of the side.
         expect(Math.max(Math.abs(x), Math.abs(y))).toBeGreaterThan(1.1);
     });
 
@@ -50,6 +50,33 @@ describe("the companion's jump", () => {
         const peaks = back.filter((v, k) => k > 0 && k < back.length - 1 && v > back[k - 1]! && v >= back[k + 1]! && v > 0.3);
         expect(peaks.length).toBeGreaterThanOrEqual(2);
         expect(Math.min(...back.slice(30, 60))).toBeLessThan(0.3);
+    });
+
+    it("is off from where it stood, not somewhere else on its hull", () => {
+        const run = cloneBattle(set);
+        const { bodies } = run.world;
+        const at = body(run);
+        // Where it is in the world, whichever frame its body is in.
+        const place = (): [number, number] => {
+            if (at.frame < 0) return [at.x, at.y];
+            const angle = bodies.angle[at.frame]!;
+            const [c, s] = [Math.cos(angle), Math.sin(angle)];
+            return [bodies.x[at.frame]! + at.x * c - at.y * s, bodies.y[at.frame]! + at.x * s + at.y * c];
+        };
+        let was = place();
+        for (let after = 0; after < 10; after += run.ships.leapers.length) {
+            run.step();
+            const now = place();
+            expect(Math.hypot(now[0] - was[0], now[1] - was[1])).toBeLessThan(0.15);
+            was = now;
+        }
+    });
+
+    it("gets away from a wreck that turns under it as it winds up", () => {
+        // Turning at 0.53 rad/s, which had it start again for ever while it judged the leap as things stood.
+        const run = leap(5096, 82.6);
+        until(run, 90, () => (run.ships.leapers[0]?.on ?? -1) >= 0);
+        until(run, 40, () => run.ships.leapers.length === 0 || leaper(run).on < 0);
     });
 
     it("has its ship hold still under it", () => {

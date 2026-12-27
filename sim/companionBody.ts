@@ -80,10 +80,11 @@ const WORKING_HEIGHT = 0.57;
 export const WORKING_TILT = 0.52;
 export const WORKS_AHEAD = 0.6;
 const LEANING_TIME = 0.35;
-/** Shuffling round to another side of the job: how high it stands to, how often it does, s, and how far round, radians, in turn. */
-const SHUFFLING_HEIGHT = 0.8;
+/** Shuffling round to another side of the job: how often it does, s, and how far round, radians, in turn. */
 const SHUFFLES_EVERY = 2.6;
 const ROUND_THE_JOB = [0, 0.75, 1.3, 0.45, -0.35];
+/** How long with nothing to do it takes to think it is done with a job, s. */
+export const BETWEEN_STAGES = 0.1;
 /** How fast it goes round, rad/s, and how near it must be to set to work again, radians. */
 const SHUFFLING = 1.3;
 const THERE = 0.05;
@@ -134,6 +135,8 @@ export interface CompanionBody {
     leaning: number;
     task: CompanionTask;
     working: number;
+    /** How long it has had nothing to do since, s. */
+    between: number;
     /** Which job that is, by the modules it is on and building, and which way it faced it when it came to it. */
     job: number;
     faced: number;
@@ -178,6 +181,7 @@ export function newBody(): CompanionBody {
         leaning: 0,
         task: CompanionTask.None,
         working: 0,
+        between: 0,
         job: -1,
         faced: 0,
         winding: 0,
@@ -633,6 +637,8 @@ function behind(body: CompanionBody, design: ShipDesign, k: number): number {
     footRest(k, body.x, body.y, body.heading, body.folded, body.leaning);
     const up = body.doing[k] === Foot.Up;
     if (!up && (stretched(body, k) || strayed(body, k))) return STRIDE + STEPS_ALONG;
+    // The hull it stood on gone from under it.
+    if (!up && !hullAt(design, feet[3 * k]!, feet[3 * k + 1]!)) return Infinity;
     // Near enough to where it would be with hull all round: no need to look for any.
     if (!up && length(REST.x - feet[3 * k]!, REST.y - feet[3 * k + 1]!) <= STEPS_ALONG) return 0;
     if (!footing(body, design, k, body.x, body.y)) return up ? 0 : Infinity;
@@ -695,7 +701,6 @@ export function workAt(
     if (!there) dropHands(body);
     // Round the job at arm's length, always facing it.
     walkTo(body, design, x - WORKS_AHEAD * cos(heading), y - WORKS_AHEAD * sin(heading), heading, dt);
-    if (!there) body.height = max(body.height, min(SHUFFLING_HEIGHT, companionHeight(body.folded)));
     const t = body.working;
     // In bursts, as anyone welds.
     body.task = there && body.leaning > 0.9 && sin(3.1 * t) + sin(7.7 * t) > -0.5 ? task : CompanionTask.None;
@@ -749,6 +754,8 @@ export function hullAt(design: ShipDesign, x: number, y: number, inside = 0, roo
  */
 const SETTING = 0.4;
 const DRAWING_BACK = 0.45;
+/** How near to the way it goes it must face to have set its feet, radians. */
+const SQUARE = 0.05;
 const ROCKS_AT = 0.55;
 const ROCKING = 0.55;
 const WINDING = SETTING + 1.25;
@@ -765,11 +772,22 @@ const DRAWN_HEIGHT = 0.4;
  * it stood, its feet still on the hull.
  */
 export function winds(body: CompanionBody, aim: number, speed: number, dt: number): boolean {
-    body.winding += dt;
     body.aim = aim;
     body.springs = speed;
-    return body.winding >= WINDING + springTime(speed);
+    // Its feet are set only once it faces the way it goes, with every leg clear of the next.
+    const set = body.winding + dt < SETTING || body.winding >= SETTING || squared(body);
+    if (set) body.winding += dt;
+    return windsIn(body, speed) <= 0;
 }
+
+function squared(body: CompanionBody): boolean {
+    if (abs(normalizeAngle(body.aim - body.heading)) > SQUARE) return false;
+    for (let k = 0; k < COMPANION_LEGS; k++) if (body.doing[k] === Foot.Planted && strayed(body, k)) return false;
+    return true;
+}
+
+/** How long until it springs, wound up as far as it is, s. */
+export const windsIn = (body: CompanionBody, speed: number): number => WINDING + springTime(speed) - body.winding;
 
 /** How long it takes to come up to `speed` evenly from drawn back to where it stood, s. */
 const springTime = (speed: number): number => (2 * DRAWS_BACK) / speed;
@@ -819,8 +837,15 @@ export function recover(body: CompanionBody, design: ShipDesign, x: number, y: n
     body.y = y;
     body.height += (HANGING_HEIGHT + 0.1 * sin(15 * since) * (1 - since / HANGS_FOR) - body.height) * min(1, 16 * dt);
     const near = min(1, 14 * dt);
+    let holding = 0;
+    for (let k = 0; k < COMPANION_LEGS; k++) if (doing[k] === Foot.Gripping) holding++;
     for (let k = 0; k < COMPANION_LEGS; k++) {
-        if (doing[k] === Foot.Gripping) continue;
+        if (doing[k] === Foot.Gripping) {
+            // One hold is enough to hang by, and two that cross are one too many.
+            if (holding === 1 || !tangled(body, k)) continue;
+            doing[k] = Foot.Up;
+            holding--;
+        }
         footRest(k, x, y, body.heading, 0);
         // Thrown on the way it was going, and settling back.
         const on = 0.7 * (1 - since / HANGS_FOR);
