@@ -1,15 +1,11 @@
 import type { SavedCampaign } from "~/campaign/save";
-import type { ObservedStorage } from "~/features/storage/observedStorage";
 import type { Keep } from "./keep";
+import type { Tabs } from "./tabs";
 
-/** Which tab has the campaign, in the storage every tab is told of changes to. */
-const TAB_KEY = "scs2d.campaign.tab";
-/** The tab that has last let go of it, having saved. */
-const LEFT_KEY = "scs2d.campaign.left";
-/** How long a tab is given to save and let go before it is taken to be gone, ms. */
-const PATIENCE = 1500;
+/** How long the tab that has the campaign is given to save it and let go, ms: in the background on a slow machine it can take seconds. */
+const SAVES_IN = 20_000;
 
-/** What a tab with the campaign open is told. */
+/** A page with the campaign open, and what it is told. */
 export interface Holder {
     /** Save now, as another tab is taking over: what there is to save, or null for nothing new. */
     readonly lastSave: () => Promise<SavedCampaign> | null;
@@ -18,26 +14,34 @@ export interface Holder {
     readonly onSaving: (works: boolean) => void;
 }
 
+/** A holder's turn with the campaign. */
+interface Turn {
+    readonly holder: Holder;
+    /** Set once it has the campaign. */
+    letGo: (() => void) | null;
+    /** Whether another tab has asked for it, or taken it. */
+    isOver: boolean;
+    isLost: boolean;
+    isSaving: boolean;
+}
+
 /**
  * The one campaign in progress, and which tab has it. The newest tab to open
  * it takes over: the one that had it saves, lets go, and is told so. A tab
- * writes only while it has the campaign, so neither undoes the other.
+ * reads and writes only while it has the campaign, so neither undoes the other.
  */
 export class CampaignStore {
-    private readonly id = Math.random().toString(36).slice(2);
-    private holder: Holder | null = null;
-    private saving = true;
+    private turn: Turn | null = null;
     private askedToLast = false;
     /** Everything done to what is kept, one at a time and in order. */
     private queue: Promise<unknown> = Promise.resolve();
 
     constructor(
         private readonly keep: Keep,
-        private readonly tabs: ObservedStorage,
+        private readonly tabs: Tabs,
     ) {
-        tabs.subscribe(() => {
-            const tab = tabs.getItem(TAB_KEY);
-            if (this.holder !== null && tab !== null && tab !== this.id) void this.setAside(tab);
+        tabs.onAsked(() => {
+            if (this.turn !== null) this.setAside(this.turn);
         });
     }
 
@@ -46,96 +50,109 @@ export class CampaignStore {
         return this.inTurn(() => this.keep.load().catch(() => null));
     }
 
-    /** Take the campaign for this tab, from any other that has it, and return what is kept. */
-    async open(holder: Holder): Promise<SavedCampaign | null> {
-        this.holder = holder;
-        this.saving = true;
-        await this.takeOver();
+    /**
+     * Take the campaign for `holder`, from any other tab that has it, and
+     * return what is kept; or "aside" if by then it has gone elsewhere.
+     */
+    async open(holder: Holder): Promise<SavedCampaign | null | "aside"> {
+        const turn: Turn = { holder, letGo: null, isOver: false, isLost: false, isSaving: true };
+        this.turn = turn;
+        const letGo = await this.take(() => {
+            turn.isLost = true;
+            this.setAside(turn);
+        });
+        if (turn.isOver) {
+            letGo();
+            return "aside";
+        }
+        turn.letGo = letGo;
         return this.load();
     }
 
-    /** Let go of it: the page has been left, or closed. At once, as a page being closed waits for nothing. */
+    /** Let go of it, its page having been left, once what it was saving has been. */
     close(holder: Holder): void {
-        if (this.holder !== holder) return;
-        this.holder = null;
-        if (this.tabs.getItem(TAB_KEY) === this.id) this.tabs.removeItem(TAB_KEY);
+        const turn = this.turn;
+        if (turn?.holder !== holder) return;
+        this.turn = null;
+        this.end(turn);
     }
 
     save(holder: Holder, campaign: Promise<SavedCampaign>): Promise<void> {
-        // Asked for by a page since left, it is still kept, unless another tab has the campaign by now.
-        const isOurs = (): boolean => [null, this.id].includes(this.tabs.getItem(TAB_KEY));
+        const turn = this.turn;
+        return turn?.holder === holder ? this.saveFor(turn, campaign) : Promise.resolve();
+    }
+
+    /** Throw away what is kept, and what another tab has of it. */
+    clear(): Promise<void> {
+        return this.change(() => this.keep.clear().catch(() => undefined));
+    }
+
+    /** Keep `campaign` in place of what there is. Fails where the browser refuses it. */
+    replace(campaign: SavedCampaign): Promise<void> {
+        return this.change(() => this.keep.save(campaign));
+    }
+
+    /** Do `act` with the campaign in this tab's hands. */
+    private async change(act: () => Promise<void>): Promise<void> {
+        if (this.turn !== null && this.turn.letGo !== null) return this.inTurn(act);
+        const letGo = await this.take(() => undefined);
+        try {
+            await this.inTurn(act);
+        } finally {
+            letGo();
+        }
+    }
+
+    private async take(onLost: () => void): Promise<() => void> {
+        const force = new AbortController();
+        const timer = setTimeout(() => force.abort(), SAVES_IN);
+        const taking = this.tabs.take(onLost, force.signal);
+        this.tabs.ask();
+        try {
+            return await taking;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    private saveFor(turn: Turn, campaign: Promise<SavedCampaign>): Promise<void> {
         return this.inTurn(async () => {
             let works = true;
             try {
                 const written = await campaign;
-                if (!isOurs()) return;
+                // Taken from it meanwhile, it would write over what the other tab has gone on to do.
+                if (turn.isLost) return;
                 await this.keep.save(written);
                 this.askToLast();
             } catch (error) {
                 console.error("The campaign could not be saved.", error);
                 works = false;
             }
-            if (works === this.saving) return;
-            this.saving = works;
-            holder.onSaving(works);
+            if (works === turn.isSaving) return;
+            turn.isSaving = works;
+            turn.holder.onSaving(works);
         });
     }
 
-    /** Throw away what is kept, and what another tab has of it. */
-    async clear(): Promise<void> {
-        await this.takeOver();
-        return this.inTurn(() => this.keep.clear().catch(() => undefined));
+    private setAside(turn: Turn): void {
+        if (turn.isOver) return;
+        if (this.turn === turn) this.turn = null;
+        const last = turn.isLost || turn.letGo === null ? null : turn.holder.lastSave();
+        turn.holder.onSetAside();
+        if (last !== null) void this.saveFor(turn, last);
+        this.end(turn);
     }
 
-    private async takeOver(): Promise<void> {
-        const other = this.tabs.getItem(TAB_KEY);
-        this.mark(TAB_KEY, this.id);
-        if (other !== null && other !== this.id) await this.leftBy(other);
+    private end(turn: Turn): void {
+        turn.isOver = true;
+        const { letGo } = turn;
+        if (letGo !== null) void this.inTurn(() => Promise.resolve(letGo()));
     }
 
     private inTurn<T>(act: () => Promise<T>): Promise<T> {
         const done = this.queue.then(act);
         this.queue = done.catch(() => undefined);
         return done;
-    }
-
-    private async setAside(by: string): Promise<void> {
-        const holder = this.holder!;
-        this.holder = null;
-        const last = holder.lastSave();
-        holder.onSetAside();
-        try {
-            if (last !== null) {
-                const written = await last;
-                await this.inTurn(() => this.keep.save(written));
-            }
-        } catch (error) {
-            console.error("The campaign could not be saved.", error);
-        }
-        // Said last, as the other tab loads once it is.
-        this.mark(LEFT_KEY, `${this.id} ${by}`);
-    }
-
-    /** Once tab `other` has saved and let go, or has had long enough to. */
-    private leftBy(other: string): Promise<void> {
-        const left = `${other} ${this.id}`;
-        return new Promise((resolve) => {
-            const done = (): void => {
-                clearTimeout(timer);
-                stop();
-                resolve();
-            };
-            const stop = this.tabs.subscribe(() => this.tabs.getItem(LEFT_KEY) === left && done());
-            const timer = setTimeout(done, PATIENCE);
-        });
-    }
-
-    private mark(key: string, value: string): void {
-        try {
-            this.tabs.setItem(key, value);
-        } catch {
-            // Storage full or refused: other tabs are not told, and saving most likely fails too.
-        }
     }
 
     /** Ask the browser, the first time there is something to lose, not to clear it to make room. */
