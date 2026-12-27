@@ -101,6 +101,11 @@ A pull request that changes only documents, other than `DECISIONS.md`, has no CI
 A clean merge of `master` after the `RTM` keeps it. Any other push after it, including a resolved conflict, voids
 it: say so in a comment listing what changed, so kiml42 can look again and comment `RTM` anew.
 
+`DECISIONS.md` merges by keeping both sides' rows (`merge=union` in `.gitattributes`), which counts as a clean merge
+and keeps the `RTM`. GitHub may still report a conflict there: merge `master` locally and push. Git never reports a
+conflict in that file, so read its diff after merging: if both sides edited the same row, both versions are there, and
+choosing between them is resolving a conflict.
+
 Merge `master` into a PR's branch only when it is worth a CI run:
 
 - **It conflicts with `master`:** merge to resolve the conflicts.

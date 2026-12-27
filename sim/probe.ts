@@ -16,7 +16,7 @@ import type { World } from "./world.js";
  * place, taking along the circle of space around it.
  *
  * Both times are fixed when it is first seen coming. Whatever is in the circle
- * as it arrives, or across its edge, is destroyed. As it leaves, what is
+ * as it arrives, or across its edge, is gone without a trace. As it leaves, what is
  * across the edge is destroyed, which cuts a hull there in two, and what is
  * inside goes with it as it stands (`takeAway`).
  *
@@ -110,7 +110,13 @@ export class FtlProbe {
     arrive(ships: Ships, world: World, projectiles: Projectiles): void {
         if (this.state !== ProbeState.Coming || world.tick < this.comesAt) return;
         this.state = ProbeState.Here;
+        // Whatever was in it leaves no debris, and what was already there goes too.
+        const { debris } = ships;
+        const { watched } = debris;
+        debris.watched = false;
         cut(ships, world, this, true);
+        debris.watched = watched;
+        debris.drop((x, y) => this.holds(x, y));
         for (let i = 0; i < projectiles.highWater; i++) {
             if (projectiles.alive[i] === 1 && this.holds(projectiles.x[i]!, projectiles.y[i]!)) projectiles.kill(i);
         }
@@ -127,6 +133,12 @@ export class FtlProbe {
         this.state = ProbeState.Gone;
         cut(ships, world, this, false);
         return true;
+    }
+
+    /** Seconds since it last came or left, or -1 before it has. */
+    sinceJump(world: World): number {
+        if (this.state === ProbeState.Here) return (world.tick - this.comesAt) * world.dt;
+        return this.state === ProbeState.Gone ? (world.tick - this.leavesAt) * world.dt : -1;
     }
 
     /** Whether a point is in its circle. */
