@@ -75,10 +75,11 @@ const WORKING_HEIGHT = 0.57;
 export const WORKING_TILT = 0.52;
 export const WORKS_AHEAD = 0.6;
 const LEANING_TIME = 0.35;
-/** Shuffling round to another side of the job: how high it stands to, how often it does, s, and how far round, radians, in turn. */
-const SHUFFLING_HEIGHT = 0.8;
+/** Shuffling round to another side of the job: how often it does, s, and how far round, radians, in turn. */
 const SHUFFLES_EVERY = 2.6;
 const ROUND_THE_JOB = [0, 0.75, 1.3, 0.45, -0.35];
+/** How long with nothing to do it takes to think it is done with a job, s. */
+const BETWEEN_STAGES = 0.1;
 /** How fast it goes round, rad/s, and how near it must be to set to work again, radians. */
 const SHUFFLING = 1.3;
 const THERE = 0.05;
@@ -123,6 +124,8 @@ export interface CompanionBody {
     leaning: number;
     task: CompanionTask;
     working: number;
+    /** How long it has had nothing to do since, s. */
+    between: number;
     /** Which job that is, by the modules it is on and building, and which way it faced it when it came to it. */
     job: number;
     faced: number;
@@ -148,6 +151,7 @@ export function newBody(): CompanionBody {
         leaning: 0,
         task: CompanionTask.None,
         working: 0,
+        between: 0,
         job: -1,
         faced: 0,
         feet: new Float64Array(3 * COMPANION_LEGS),
@@ -497,7 +501,13 @@ function tendBody(ships: Ships, bodies: Bodies, b: number, design: ShipDesign, r
         const job = robot.at + design.modules.length * (robot.build + 1);
         if (body.job !== job) body.working = 0;
         body.job = job;
+        body.between = 0;
         workAt(body, design, x, y, robot.strip ? CompanionTask.Cut : CompanionTask.Weld, dt);
+        return;
+    }
+    // Between one stage of a job and the next it has nothing to do for a step or two: it stays as it is.
+    if (robot.path === null && !home && body.working > 0 && body.between < BETWEEN_STAGES) {
+        body.between += dt;
         return;
     }
     straighten(body, dt);
@@ -549,7 +559,6 @@ function workAt(body: CompanionBody, design: ShipDesign, x: number, y: number, t
     if (!there) dropHands(body);
     // Round the job at arm's length, always facing it.
     walkTo(body, design, x - WORKS_AHEAD * cos(heading), y - WORKS_AHEAD * sin(heading), heading, dt);
-    if (!there) body.height = max(body.height, min(SHUFFLING_HEIGHT, companionHeight(body.folded)));
     const t = body.working;
     // In bursts, as anyone welds.
     body.task = there && body.leaning > 0.9 && sin(3.1 * t) + sin(7.7 * t) > -0.5 ? task : CompanionTask.None;
