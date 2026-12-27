@@ -375,6 +375,19 @@ describe("mutation", () => {
         expect(reachAt(100)).toBe(MAX_CLAW_REACH);
     });
 
+    it("scales a ship whose claw has a part across its bow, its arms only stubs", () => {
+        const ship = parseBlueprint({
+            formatVersion: 4,
+            name: "Stubs",
+            modules: [
+                { kind: "core", x: 0, y: 0, length: 3, width: 3 },
+                { kind: "claw", x: 2.5, y: 0, angle: 0, length: 2, width: 2 },
+                { kind: "tank", x: 5.5, y: 0, length: 4, width: 3 },
+            ],
+        });
+        for (const factor of [0.5, 0.9, 1, 1.1, 2]) expect(blueprintProblem(scaledBlueprint(ship, factor)!)).toBeNull();
+    });
+
     it("can reach a hull weapon, by adding one and by refitting into one", { timeout: 30_000 }, () => {
         // A kind nothing ever builds is a kind that is not in the game, and there
         // are four lists an archetype has to appear in before a run can have one.
