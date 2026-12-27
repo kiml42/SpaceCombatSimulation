@@ -292,6 +292,7 @@ export {
     CLAW_MASS_PER_AREA,
     CLAW_REACH_SHARE,
     clawReach,
+    LEAST_CLAW_REACH,
     MAX_CLAW_REACH,
     readsReach,
     CLAW_PUMP_PER_METRE,
@@ -553,6 +554,7 @@ export { padApproaches, type PadApproach } from "./padApproach.js";
 export { pushNeighbours, sharedFace, shiftSeam, withFaceMoved, type FaceOf, type SharedFace } from "./push.js";
 export {
     BLUEPRINT_FORMAT_VERSION,
+    upgradeHeld,
     blueprintFileProblem,
     blueprintWarnings,
     degreesToRadians,

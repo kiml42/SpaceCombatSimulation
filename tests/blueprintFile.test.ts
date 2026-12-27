@@ -372,6 +372,30 @@ describe("rejecting a file that arrived from somewhere else", () => {
         expect((parseBlueprint(again).modules as ModuleSpec[])[0]).toMatchObject({ x: 2, length: 1, reach: 1 });
     });
 
+    it("keeps a format 4 claw's block long where something was welded to its jaws", () => {
+        const read = (x: number, y = 1.75): ModuleSpec[] => {
+            const old = parseBlueprint(
+                file({
+                    formatVersion: 4,
+                    modules: [
+                        { kind: "core", x: 0, y: 0, length: 3, width: 3 },
+                        { kind: "claw", x: 2.5, y: 0, angle: 0, length: 2, width: 2 },
+                        { kind: "tank", x, y, length: 0.9, width: 1.5 },
+                    ],
+                }),
+            );
+            expect(blueprintProblem(old)).toBeNull();
+            return old.modules as ModuleSpec[];
+        };
+        // Beside its jaws, then beside its pump.
+        const claw = read(3.05)[1]!;
+        expect(claw).toMatchObject({ x: 2.45, length: 1.9, reach: 0.1 });
+        expect(bodySpec(claw).x).toBeCloseTo(2.5, 9);
+        expect(read(2)[1]).toMatchObject({ x: 2, length: 1, reach: 1 });
+        // Across its bow, where it could never close.
+        expect(read(3.95, 0)[1]).toMatchObject({ length: 1.996, reach: 0.004 });
+    });
+
     it("reads format 2, where an engine was placed by its mounting face, as the same engine placed by its middle", () => {
         const old = parseBlueprint(
             file({

@@ -20,7 +20,7 @@ import {
     HullPath,
     type ModuleSpec,
 } from "../sim/index.js";
-import { ARMS_A, ARMS_B } from "../sim/collision.js";
+import { ARMS_A, ARMS_B, Stab } from "../sim/collision.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { CORVETTE } from "../scenarios/blueprints.js";
 import type { World } from "../sim/world.js";
@@ -270,6 +270,29 @@ describe("a claw's arms", () => {
 
     it("cannot stop a fast one, whose block meets it hard", () => {
         expect(sink(30).hard).toBe(true);
+    });
+
+    it.each([0.5, 5, 20, 60])("drag on what crosses them at %s m/s, and never close on it", (speed) => {
+        const plate = compileBlueprint({ name: "Plate", modules: [{ kind: "core", x: 0, y: 0, length: 4, width: 4 }] });
+        const front = claw.x + claw.spec.length / 2;
+        for (const deep of [0.1, 0.5, 0.9]) {
+            const run = makeBattle({ seed: 1, pilots: false }, (ships, world) => {
+                const a = ships.spawn(world, { design, x: 0, y: 0, angle: 0 });
+                const b = ships.spawn(world, { design: plate, x: front - deep + 2, y: -3.1, angle: 0, vy: speed, team: 1 });
+                wreck(ships, world, b);
+                return { a, b };
+            });
+            let met = false;
+            for (let s = 0; s < 60; s++) {
+                run.step();
+                const contacts = run.collisions.contacts;
+                for (let k = 0; k < contacts.count; k++) {
+                    met = true;
+                    expect(contacts.stab[k]).toBe(Stab.None);
+                }
+            }
+            expect(met).toBe(true);
+        }
     });
 
     it("are gone with the claw", () => {

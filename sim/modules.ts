@@ -1197,6 +1197,9 @@ export const CLAW_MASS_PER_AREA = 250;
 /** How far a claw's arms reach where it does not say, as a share of its width. */
 export const CLAW_REACH_SHARE = 0.5;
 
+/** The shortest arms anything but a hand gives a claw, metres. */
+export const LEAST_CLAW_REACH = 0.1;
+
 /** The furthest a claw's arms may reach, metres. */
 export const MAX_CLAW_REACH = 50;
 

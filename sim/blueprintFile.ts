@@ -1,5 +1,6 @@
 import { cos, degreesToRadians, radiansToDegrees, round, sin } from "./math.js";
 import {
+    blueprintFaults,
     isInstance,
     settleIds,
     type Assembly,
@@ -10,6 +11,7 @@ import {
 } from "./blueprint.js";
 import {
     BARREL_OUTER_CALIBRES,
+    LEAST_CLAW_REACH,
     boxAngle,
     countsOutlets,
     hullMountGeometry,
@@ -299,14 +301,62 @@ function blockFromWhole(spec: ModuleSpec): void {
 }
 
 /** A claw of format 4 or before as its block, with arms where its jaws were: the same body, weighing the same. */
-function clawFromWhole(spec: ModuleSpec): void {
-    if (spec.kind !== "claw") return;
-    const reach = tidy(spec.length * 0.5);
+function clawFromWhole(spec: ModuleSpec, reach = tidy(spec.length * 0.5)): void {
     const angle = spec.angle ?? 0;
     spec.length = tidy(spec.length - reach);
     spec.x = tidy(spec.x - cos(angle) * reach * 0.5) + 0;
     spec.y = tidy(spec.y - sin(angle) * reach * 0.5) + 0;
     spec.reach = reach;
+}
+
+/**
+ * Arms short enough to run into what is welded across a claw's bow without
+ * overlapping it, metres: they hold nothing, but nor did jaws with a part in them.
+ */
+const STUB_REACH = 0.004;
+
+/**
+ * Every claw of format 4 or before in a layout as its block and arms. One with
+ * something welded to its jaws, which arms do not hold, keeps as long a block
+ * as holds it, with shorter arms.
+ */
+function clawsFromWhole(blueprint: Blueprint): void {
+    const claws: ModuleSpec[] = [];
+    for (const list of [blueprint.modules, ...Object.values(blueprint.assemblies ?? {}).map((a) => a.modules)]) {
+        for (const placement of list) {
+            if (!isInstance(placement) && placement.kind === "claw" && placement.reach === undefined) claws.push(placement);
+        }
+    }
+    if (claws.length === 0) return;
+    const whole = claws.map((claw) => ({ x: claw.x, y: claw.y, length: claw.length }));
+    for (const claw of claws) clawFromWhole(claw);
+    let faults = looseModules(blueprint);
+    for (let k = 0; k < claws.length && faults > 0; k++) {
+        const claw = claws[k]!;
+        for (const reach of [LEAST_CLAW_REACH, STUB_REACH]) {
+            const { x, y, length, reach: before } = claw;
+            if (!(whole[k]!.length > 2 * reach)) continue;
+            clawFromWhole(Object.assign(claw, whole[k]), reach);
+            const left = looseModules(blueprint);
+            if (left < faults) faults = left;
+            else Object.assign(claw, { x, y, length, reach: before });
+        }
+    }
+}
+
+/** How many modules a layout's faults are about, each fault one more. */
+function looseModules(blueprint: Blueprint): number {
+    return blueprintFaults(blueprint).reduce((sum, fault) => sum + 1 + fault.modules.length, 0);
+}
+
+/**
+ * Bring a layout kept as the simulation holds it, rather than as a file, and
+ * its hangar up to this format, in place. From format 4 on.
+ */
+export function upgradeHeld(blueprint: Blueprint, version: number): void {
+    if (version > WHOLE_CLAW_FORMAT) return;
+    clawsFromWhole(blueprint);
+    for (const craft of Object.values(blueprint.hangar ?? {})) upgradeHeld(craft, version);
 }
 
 /**
@@ -649,7 +699,9 @@ function toBlueprint(file: Record<string, unknown>): Blueprint {
     }
 
     // A file from before placements had ids, or one edited by hand, is given them here.
-    return settleIds(blueprint);
+    const settled = settleIds(blueprint);
+    if (version <= WHOLE_CLAW_FORMAT) clawsFromWhole(settled);
+    return settled;
 }
 
 function toPlacements(raws: unknown[], version: number): Placement[] {
@@ -745,7 +797,6 @@ function toPlacements(raws: unknown[], version: number): Placement[] {
         if (version === WHOLE_LENGTH_FORMAT) blockFromWhole(spec);
         if (version <= ENGINE_FACE_FORMAT) middleFromFace(spec);
         if (version <= GEOMETRY_ARC_FORMAT) arcFromGeometry(spec);
-        if (version <= WHOLE_CLAW_FORMAT) clawFromWhole(spec);
         const unread = unreadOf(raw, legacy ? [...reads, "nozzle"] : reads);
         if (unread !== undefined) spec.unread = unread;
         if (read("vertices")) {
