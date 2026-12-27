@@ -440,9 +440,10 @@ export function moduleFills(
     for (const points of mounts) out.push({ colour, points: points as number[] });
 }
 
-/** Add to `out` a claw's arm posed as `arm` on the `side` of it at +y or -y, 1 or -1, as convex polygons: its links, then its knuckles over them unless not `knuckled`. */
+/** Add to `out` a claw's arm posed as `arm` on the `side` of it at +y or -y, 1 or -1, as convex polygons: its links, then its knuckles over them unless not `knuckled`, its shoulder cut off at its block. */
 export function armFills(spec: ModuleSpec, arm: ArrayLike<number>, side: number, out: Fill[], knuckled = true): void {
     const front = clawFront(spec);
+    let shoulder = true;
     armLinks(spec, arm, (x0, r0, x1, r1, thick0, thick1) => {
         const dx = x1 - x0;
         const dy = side * (r1 - r0);
@@ -453,17 +454,26 @@ export function armFills(spec: ModuleSpec, arm: ArrayLike<number>, side: number,
         const points = [ax - nx * thick0, ay - ny * thick0, bx - nx * thick1, by - ny * thick1];
         if (thick1 > 0) points.push(bx + nx * thick1, by + ny * thick1);
         points.push(ax + nx * thick0, ay + ny * thick0);
-        out.push({ colour: CLAW_ARM, points });
+        out.push({ colour: CLAW_ARM, points: shoulder ? aheadOf(front, points) : points });
+        shoulder = false;
     });
     if (!knuckled) return;
+    shoulder = true;
     armKnuckles(spec, arm, (x, r, radius) => {
         const points: number[] = [];
         for (let k = 0; k < KNUCKLE_CORNERS; k++) {
             const a = (k * 2 * Math.PI) / KNUCKLE_CORNERS;
             points.push(front + x + radius * Math.cos(a), side * r + radius * Math.sin(a));
         }
-        out.push({ colour: CLAW_KNUCKLE, points });
+        out.push({ colour: CLAW_KNUCKLE, points: shoulder ? aheadOf(front, points) : points });
+        shoulder = false;
     });
+}
+
+/** An outline cut off at `front`, x and y in turn: what is behind it drawn in to it. */
+function aheadOf(front: number, points: number[]): number[] {
+    for (let k = 0; k < points.length; k += 2) points[k] = Math.max(front, points[k]!);
+    return points;
 }
 
 const NO_MOUNTS: readonly (readonly number[])[] = [];

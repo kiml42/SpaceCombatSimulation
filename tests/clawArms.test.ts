@@ -49,6 +49,8 @@ describe("a claw's arms as drawn", () => {
             for (const fill of arm) {
                 const ys = fill.points.filter((_, k) => k % 2 === 1);
                 expect(ys.every((y) => y * side > 0)).toBe(true);
+                // Its shoulder is sunk into the block, which hides that much of it.
+                expect(Math.min(...fill.points.filter((_, k) => k % 2 === 0))).toBeGreaterThanOrEqual(clawFront(spec));
             }
         }
     });
