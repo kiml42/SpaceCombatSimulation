@@ -1,15 +1,15 @@
-import { NEUTRAL_TEAM } from "../sim/index.js";
+import { NEUTRAL_TEAM, ProbeState } from "../sim/index.js";
 import { canFight } from "./decision.js";
 import type { Battle } from "./types.js";
 
 /**
  * The moments that decide a battle, picked out as it is fought so a long one
  * can be read at a glance: the first shot, a core out, a capital lost, a
- * warhead cooking off, a ram, a side's last gun gone. Only read from the
- * battle, never written to it.
+ * warhead cooking off, a ram, a side's last gun gone, an FTL probe coming or
+ * leaving. Only read from the battle, never written to it.
  */
 
-export type BattleEventKind = "firstShot" | "coreOut" | "capitalLost" | "cookOff" | "ram" | "lastGun";
+export type BattleEventKind = "firstShot" | "coreOut" | "capitalLost" | "cookOff" | "ram" | "lastGun" | "probe";
 
 export interface BattleEvent {
     readonly kind: BattleEventKind;
@@ -82,6 +82,10 @@ export class BattleEvents {
         this.rams = battle.contactGrades.rams;
         if (battle.totalCookOffs > this.cookOffs) add("cookOff", -1, -1, "A warhead cooked off");
         this.cookOffs = battle.totalCookOffs;
+
+        const { probe } = battle;
+        if (probe.state === ProbeState.Here && step === probe.comesAt) add("probe", -1, -1, "The FTL probe arrived");
+        if (probe.state === ProbeState.Gone && step === probe.leavesAt) add("probe", -1, -1, "The FTL probe left");
 
         const armed = new Set<number>();
         for (let i = 0; i < ships.highWater; i++) {

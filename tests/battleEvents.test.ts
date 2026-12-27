@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { duel } from "../scenarios/duel.js";
+import { cloneBattle } from "../scenarios/clone.js";
+import { probe } from "../scenarios/probe.js";
 import { BattleEvents } from "../scenarios/battleEvents.js";
 
 const named = (team: number, ship: number): string => (ship < 0 ? `Side ${team}` : `Ship ${ship}`);
@@ -32,6 +34,25 @@ describe("a battle's events", () => {
         events.truncate(first.step);
         expect(events.events.every((event) => event.step <= first.step)).toBe(true);
         expect(events.events.length).toBeGreaterThan(0);
+    });
+
+    it.each([false, true])("marks an FTL probe coming and leaving, once each, going with it: %s", (along) => {
+        const battle = probe(undefined, along);
+        const events = new BattleEvents(named);
+        const start = cloneBattle(battle);
+        const { comesAt, leavesAt } = battle.probe;
+        // Fought, then wound back to the start and fought again.
+        for (const run of [battle, start]) {
+            for (let t = 0; t < leavesAt + 5; t++) {
+                run.step();
+                events.observe(run);
+            }
+        }
+        const marks = events.events.filter((event) => event.kind === "probe");
+        expect(marks.map(({ step, text }) => [step, text])).toEqual([
+            [comesAt, "The FTL probe arrived"],
+            [leavesAt, "The FTL probe left"],
+        ]);
     });
 
     it("records the first shot again when wound back to before it", () => {
