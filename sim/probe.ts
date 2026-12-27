@@ -7,6 +7,7 @@ import { cos, length, max, min, round, sin } from "./math.js";
 import { moduleOutline } from "./modules.js";
 import type { Projectiles } from "./projectiles.js";
 import { anchorOf, breakApart, breakUp, countGone, discardModule, forgetHull, settleShed } from "./shipBreakup.js";
+import { holdMoorings, splitMoorings } from "./shipForage.js";
 import { NEUTRAL_TEAM, type Ships } from "./ships.js";
 import type { World } from "./world.js";
 
@@ -54,42 +55,55 @@ const enum Side {
     Outside = 2,
 }
 
+/** The middle of a probe's circle, drifting from where it was at the start of step `from`. Its body rides it as an asteroid's kernel does its well. */
+interface Middle {
+    x: number;
+    y: number;
+    readonly vx: number;
+    readonly vy: number;
+    readonly gm: 0;
+    readonly fromX: number;
+    readonly fromY: number;
+    readonly from: number;
+}
+
+function drift(middle: Middle, world: World): void {
+    const t = world.forcesAt - middle.from * world.dt;
+    middle.x = middle.fromX + middle.vx * t;
+    middle.y = middle.fromY + middle.vy * t;
+}
+
 export class FtlProbe {
     state: ProbeState = ProbeState.None;
     radius = 0;
     /** The steps of the battle it comes and leaves at. */
     comesAt = 0;
     leavesAt = 0;
-    /** The ship it is, by index, while it is here, or -1. */
+    /** The ship it is, by index, or -1 while it is not in this battle: in one it carried off, it still is. */
     ship = -1;
-    /** The middle of its circle, which its body rides as an asteroid's kernel does its well. */
-    readonly middle = { x: 0, y: 0, vx: 0, vy: 0, gm: 0 };
-    private fromX = 0;
-    private fromY = 0;
-    private from = 0;
+    middle: Middle = { x: 0, y: 0, vx: 0, vy: 0, gm: 0, fromX: 0, fromY: 0, from: 0 };
+    /** Those of probes still in the battle from before this one. */
+    private readonly before: Middle[] = [];
 
     /** Say where and when it is to come; passed over while one is coming or here, whose times are fixed. */
     expect(world: World, visit: ProbeVisit): void {
         if (this.state === ProbeState.Coming || this.state === ProbeState.Here) return;
         this.state = ProbeState.Coming;
         this.radius = visit.radius;
-        this.from = world.tick;
         this.comesAt = world.tick + max(1, round(visit.comesIn / world.dt));
         this.leavesAt = this.comesAt + max(1, round(visit.stays / world.dt));
-        this.fromX = visit.x;
-        this.fromY = visit.y;
-        this.middle.x = visit.x;
-        this.middle.y = visit.y;
-        this.middle.vx = visit.vx;
-        this.middle.vy = visit.vy;
+        // One that brought this battle here drifts on as it was.
+        if (this.ship >= 0) this.before.push(this.middle);
+        this.ship = -1;
+        const { x, y, vx, vy } = visit;
+        this.middle = { x, y, vx, vy, gm: 0, fromX: x, fromY: y, from: world.tick };
     }
 
     /** Where its circle has got to: ahead of the ships, since its own body rides the middle of it. */
     applyForces(world: World): void {
-        if (this.state !== ProbeState.Coming && this.state !== ProbeState.Here) return;
-        const t = world.forcesAt - this.from * world.dt;
-        this.middle.x = this.fromX + this.middle.vx * t;
-        this.middle.y = this.fromY + this.middle.vy * t;
+        if (this.state === ProbeState.None) return;
+        drift(this.middle, world);
+        for (let k = 0; k < this.before.length; k++) drift(this.before[k]!, world);
     }
 
     /** At the end of a step, arrive if it is time to. */
@@ -139,6 +153,7 @@ export function takeAway(ships: Ships, world: World, projectiles: Projectiles, d
         if ((sideOf(bodies, b, design, max(0, kernel), i, probe) === Side.Inside) !== inside) continue;
         countGone(ships, bodies, b);
         forgetHull(ships, world, b);
+        if (i === probe.ship) probe.ship = -1;
     }
     for (let i = 0; i < projectiles.highWater; i++) {
         if (projectiles.alive[i] === 1 && probe.holds(projectiles.x[i]!, projectiles.y[i]!) === inside) projectiles.kill(i);
@@ -191,7 +206,11 @@ function cutHull(ships: Ships, world: World, i: number, b: number, probe: FtlPro
         (joint) => goes(joint.a) || goes(joint.b) || sides[joint.a] !== sides[joint.b] || through(joint.a, joint.b, joint.width),
     ).filter((part) => !part.every(goes));
     if (parts.length > 0) {
+        // What is moored to a rock stays on the piece it grips.
+        const made = ships.alive.length;
+        holdMoorings(ships, bodies, i, i);
         breakUp(ships, world, i, design, parts, gone);
+        splitMoorings(ships, bodies, i, made);
         return;
     }
     for (const m of gone) discardModule(ships, world, i, design, m);

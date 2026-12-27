@@ -197,6 +197,63 @@ describe("an FTL probe", () => {
     });
 });
 
+describe("what a probe carried off", () => {
+    it("drifts on together, the probe with it", () => {
+        const battle = makeBattle({ seed: 1, pilots: false }, (ships, world) => {
+            ships.spawn(world, { design: compileBlueprint(SPAR), x: 60, y: 0, vx: 4, vy: 0 });
+        });
+        give(battle, visit({ x: 0, y: 0, vx: 4, vy: 0, comesIn: 0.1, stays: 0.1 }));
+        // Put there once it has come, so it is not destroyed.
+        const { ships, world } = battle;
+        world.bodies.x[world.bodies.indexOf(ships.body(0))] = 5000;
+        run(battle, 6);
+        world.bodies.x[world.bodies.indexOf(ships.body(0))] = 60;
+        run(battle, 6);
+        const carried = battle.carried!;
+        const at = (ship: number): number => carried.world.bodies.x[carried.world.bodies.indexOf(carried.ships.body(ship))]!;
+        const first = carried.probe.ship;
+        const gap = at(0) - at(first);
+        const from = at(first);
+        run(carried, 600);
+        expect(at(first) - from).toBeCloseTo(40, 6);
+        expect(at(0) - at(first)).toBeCloseTo(gap, 6);
+        // Nor is it moved by the next one's coming.
+        give(carried, visit({ x: 3000, y: 0, vx: 0, comesIn: 5 }));
+        run(carried, 60);
+        expect(at(first) - from).toBeCloseTo(44, 6);
+    });
+
+    // The whole rock, off its kernel, and part of it.
+    it.each([400, 60])("keeps its miners on their rock with their robots, %d m round one", (radius) => {
+        const battle = mining();
+        const { ships, world } = battle;
+        const out = (each: Battle, f: number): number =>
+            (each.ships.robots.on(each.world.bodies.indexOf(each.ships.body(f))) ?? []).filter((robot) => robot.away >= 0).length;
+        const miner = (): number | undefined => battle.miners.find((f) => ships.mooredClaw[f]! >= 0 && out(battle, f) > 0);
+        for (let k = 0; k < 200 && miner() === undefined; k++) run(battle, 60);
+        const f = miner()!;
+        const b = world.bodies.indexOf(ships.body(f));
+        const rock = world.bodies.indexOf(ships.body(ships.parkedOn[f]!));
+        const on = radius === 400 ? rock : b;
+        const { x, y, vx, vy } = world.bodies;
+        give(battle, visit({ x: x[on]!, y: y[on]!, vx: vx[on]!, vy: vy[on]!, radius, comesIn: 1 / 60, stays: 1 / 60 }));
+        battle.probe.state = ProbeState.Here;
+        battle.probe.leavesAt = world.tick + 1;
+        const robots = out(battle, f);
+        run(battle, 1);
+        const carried = battle.carried!;
+        const mass = (): number => carried.world.bodies.mass[carried.world.bodies.indexOf(carried.ships.body(f))]!;
+        const before = mass();
+        run(carried, 1);
+        expect(carried.ships.mooredClaw[f]).toBeGreaterThanOrEqual(0);
+        expect(carried.ships.isAlive(carried.ships.parkedOn[f]!)).toBe(true);
+        expect(out(carried, f)).toBe(robots);
+        expect(mass()).toBeCloseTo(before, 0);
+        run(carried, 600);
+        expect(carried.ships.mooredClaw[f]).toBeGreaterThanOrEqual(0);
+    });
+});
+
 describe("a probe in the middle of a battle", () => {
     const BATTLES: Record<string, [make: () => Battle, seconds: number]> = {
         "two ships hooked together": [() => hooked(), 20],
