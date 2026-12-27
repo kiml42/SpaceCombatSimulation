@@ -9,6 +9,7 @@ import { moduleOutline } from "./modules.js";
 import type { Projectiles } from "./projectiles.js";
 import { anchorOf, breakApart, breakUp, countGone, discardModule, forgetHull, settleShed } from "./shipBreakup.js";
 import { holdMoorings, splitMoorings } from "./shipForage.js";
+import { pushLeaper } from "./shipLeap.js";
 import { NEUTRAL_TEAM, type Ships } from "./ships.js";
 import type { World } from "./world.js";
 
@@ -23,7 +24,7 @@ import type { World } from "./world.js";
  *
  * A wave of gravity goes with both (`waveAt`), and does no damage itself. Before
  * it comes, a push away from the circle builds, then flips to a short, strong
- * pull as it appears, which takes back most of the speed the push gave. As it
+ * pull as it appears, which takes back about half the speed the push gave. As it
  * leaves, a gentler pull builds, then a kick outwards, on what is outside only.
  *
  * It is a body like an asteroid's kernel, which nothing damages or moves, so
@@ -61,7 +62,7 @@ interface Wave {
     readonly flips: number;
     readonly over: number;
 }
-const COMING_WAVE: Wave = { builds: 5, to: 12, flips: -40, over: 0.5 };
+const COMING_WAVE: Wave = { builds: 10, to: 15, flips: -75, over: 0.5 };
 const LEAVING_WAVE: Wave = { builds: 4, to: -7, flips: 30, over: 0.5 };
 
 /** The push outwards at the circle's edge `after` seconds after a jump, or before it if less than 0, m/s². */
@@ -196,6 +197,11 @@ export class FtlProbe implements PushField {
         return this.state === ProbeState.Gone ? (world.tick - this.leavesAt) * world.dt : -1;
     }
 
+    /** How hard the push ahead of its coming is now, as a share of the most it builds to. */
+    building(world: World): number {
+        return this.state === ProbeState.Coming ? waveAt(COMING_WAVE, (world.tick - this.comesAt) * world.dt) / COMING_WAVE.to : 0;
+    }
+
     /** Its wave's push over a step on what is no body: rounds, debris, and robots leaping between hulls. */
     sweep(ships: Ships, projectiles: Projectiles, dt: number): void {
         if (this.wave === 0) return;
@@ -204,8 +210,7 @@ export class FtlProbe implements PushField {
         for (const leaper of ships.leapers) {
             if (leaper.on >= 0) continue;
             this.pushAt(leaper.x, leaper.y);
-            leaper.vx += this.pushX * dt;
-            leaper.vy += this.pushY * dt;
+            pushLeaper(ships, leaper, this.pushX * dt, this.pushY * dt);
         }
     }
 

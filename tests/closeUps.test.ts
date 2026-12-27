@@ -54,7 +54,7 @@ describe("close-ups", () => {
 
 describe("the FTL probe's close-up", () => {
     const WIDE = { x: 0, y: 0, scale: 1 };
-    const coming = { x: 5000, y: 0, vx: 4, vy: 0, radius: 120, coming: true, seconds: 10, body: -1 };
+    const coming = { x: 5000, y: 0, vx: 4, vy: 0, radius: 120, coming: true, building: 0, seconds: 10, body: -1 };
     const here = { ...coming, coming: false, body: 7 };
     const withProbe = (probe: ProbeView, ships: Parameters<typeof picture>[0] = []): Snapshot => {
         const snapshot = picture(ships);
@@ -108,7 +108,7 @@ describe("the FTL probe's close-up", () => {
 });
 
 describe("the FTL probe's countdown", () => {
-    const probe = { x: 0, y: 0, vx: 0, vy: 0, radius: 120, coming: true, seconds: 9.2, body: -1 };
+    const probe = { x: 0, y: 0, vx: 0, vy: 0, radius: 120, coming: true, building: 0, seconds: 9.2, body: -1 };
     it("counts whole seconds down to its coming, then to its leaving", () => {
         expect(probeCountdown(probe)).toBe("FTL probe arrives in 0:10");
         expect(probeCountdown({ ...probe, seconds: 60 + 1e-9 })).toBe("FTL probe arrives in 1:00");

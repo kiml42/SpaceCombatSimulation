@@ -35,6 +35,14 @@ Priorities:
      in the comment, and skip a PR whose head you've already reviewed.
    - End each review with a short summary: what the PR does, its risks, and whether it looks ready for `RTM`.
    - Merge `master` into any PR that conflicts with it, following the rules in CLAUDE.md.
+   - Look for probable duplicate rows in DECISIONS.md. Git keeps both sides' rows when it merges, so two versions of one
+     entry can both survive. Compare every pair of rows with a script (shared words, issue IDs, the bold summary), as they
+     may not be next to each other, then read the closest pairs.
+     - Fix a pair only if both rows are the same entry, copied or reworded. Two decisions on one subject, or a decision
+       and the one that replaced it, both stay, however alike they look.
+     - Keep the version edited last, going by `git log -S`, and carry over anything only the other one says.
+     - Put all the fixes in one PR that quotes both versions of each pair. If you can't tell which version is right,
+       leave both and list them in the run's summary.
 1. Update dependencies of the project to latest stable versions. Put each major version bump with breaking changes in its own PR.
 2. Pick up issues that are already well defined from linear favouring the most unambiguous, and highest priority
 3. If you run out of well defined issues to work on, look for ones that you can make a good educated guess about how to approach. It's fine if they end up needing some changes later.
