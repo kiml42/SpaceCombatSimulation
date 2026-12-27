@@ -73,6 +73,18 @@ export function fly(ships: Ships, bodies: Bodies, leaper: Leaper, body: Companio
             steps[5 * k + 1] = PLANTED[2 * k + 1]!;
         }
     }
+    if (Number.isNaN(body.x)) {
+        // In flight from before it had a body, so there is nowhere for it to have been.
+        body.x = leaper.x;
+        body.y = leaper.y;
+        body.heading = leaper.angle;
+        for (let k = 0; k < COMPANION_LEGS; k++) {
+            footRest(k, body.x, body.y, body.heading, 0);
+            doing[k] = Foot.Up;
+            feet[3 * k] = REST.x;
+            feet[3 * k + 1] = REST.y;
+        }
+    }
     const dx = leaper.x - body.x;
     const dy = leaper.y - body.y;
     // Its legs are carried along and round with it.
