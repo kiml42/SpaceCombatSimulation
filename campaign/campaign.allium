@@ -464,13 +464,16 @@ rule PlayerPlaysHere {
     ensures: BattleResumed(saved: SavedCampaign{campaign: tab.campaign})
 }
 
+-- Offered wherever it is about to be lost too, and for a save that cannot be loaded.
 rule PlayerExports {
-    when: PlayerExports(tab)
-    ensures: FileWritten(campaign: tab.campaign)
+    when: PlayerExports(campaign)
+    ensures: FileWritten(campaign: campaign)
 }
 
 rule PlayerImports {
     when: PlayerImports(file)
+    -- Black box: read right through, with a step this game has still to play. Any other is refused, and changes nothing.
+    requires: can_be_played(file)
     ensures:
         for saved in SavedCampaign:
             not exists saved
@@ -683,6 +686,7 @@ surface CampaignMenu {
     provides:
         PlayerCarriesOn(saved) when saved.is_readable
         PlayerStartsAfresh(saved)
+        PlayerExports(saved.campaign)
         PlayerImports(file)
 
     @guarantee CarryingOnComesFirst
@@ -693,7 +697,8 @@ surface CampaignMenu {
         -- Starting afresh and importing both ask first where there is a campaign to lose.
 
     @guarantee UnreadableIsKept
-        -- A save that cannot be loaded says so, and is kept until the player starts afresh.
+        -- A save that cannot be loaded, or that the browser will not hand over, says so, and is
+        -- kept until the player starts afresh. It is never taken for there being none.
 }
 
 surface CampaignSaving {
@@ -705,7 +710,7 @@ surface CampaignSaving {
         tab.is_saving
 
     provides:
-        PlayerExports(tab)
+        PlayerExports(tab.campaign)
         PlayerPlaysHere(tab) when tab.is_set_aside
 
     @guarantee FailureIsShown
