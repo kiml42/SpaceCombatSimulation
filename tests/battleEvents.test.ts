@@ -55,6 +55,17 @@ describe("a battle's events", () => {
         ]);
     });
 
+    it("still marks an FTL probe that came before the battle was loaded", () => {
+        const battle = probe();
+        const marks = (): number[] => new BattleEvents(named, battle).events.map(({ step }) => step);
+        const { comesAt, leavesAt } = battle.probe;
+        expect(marks()).toEqual([]);
+        for (let t = 0; t < comesAt + 5; t++) battle.step();
+        expect(marks()).toEqual([comesAt]);
+        while (battle.world.tick <= leavesAt) battle.step();
+        expect(marks()).toEqual([comesAt, leavesAt]);
+    });
+
     it("records the first shot again when wound back to before it", () => {
         const run = duel(1);
         const events = new BattleEvents(named);
