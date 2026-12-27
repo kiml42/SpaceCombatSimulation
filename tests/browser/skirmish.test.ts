@@ -1,12 +1,9 @@
 /// <reference lib="dom" />
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { promisify } from "node:util";
 import type { Browser, Page } from "playwright";
 import { launchChromium, launchThrough, withoutView } from "./launch.js";
 import { shipFleet, type Blueprint } from "../../sim/index.js";
@@ -40,13 +37,6 @@ const answering = (skirmish: Skirmish): Skirmish => {
 const problems: string[] = [];
 
 beforeAll(async () => {
-    if (process.platform === "win32") {
-        await promisify(execFile)("cmd.exe", ["/c", "npx", "vite", "build"], { cwd: root });
-    } else {
-        await promisify(execFile)("npx", ["vite", "build"], { cwd: root });
-    }
-    expect(existsSync(appPage)).toBe(true);
-
     browser = await launchChromium();
     page = await browser.newPage({ viewport: { width: 1200, height: 700 } });
     page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
@@ -279,15 +269,27 @@ describe("the skirmish in a browser", () => {
             expect(await page.textContent("#fight")).toBe("Fighting…");
             expect(await page.isDisabled("#fight")).toBe(true);
             expect(await page.textContent("#play")).toBe("Pause");
-            // Paused once it has moved, or there is nothing yet to resume.
-            await page.waitForFunction(() => /t [1-9]/.test(document.getElementById("readout")?.textContent ?? ""));
-            await page.click("#play");
+            // Paused once it has moved, or there is nothing yet to resume, and in the same breath: a slow click can come
+            // after the round is over.
+            await page.waitForFunction(() => {
+                if (!/t [1-9]/.test(document.getElementById("readout")?.textContent ?? "")) return false;
+                document.getElementById("play")!.click();
+                return true;
+            });
             expect(await page.textContent("#fight")).toBe("Resume");
             expect(await page.isDisabled("#fight")).toBe(false);
-            await page.click("#fight");
-            expect(await page.textContent("#play")).toBe("Pause");
-            // Held at once for the next test: a round can be over in ten seconds.
-            await page.click("#play");
+            // Resumed, then held at once for the next test, for the same reason.
+            const resumed = await page.evaluate(() => {
+                document.getElementById("fight")!.click();
+                return new Promise<string | null>((done) =>
+                    requestAnimationFrame(() => {
+                        const play = document.getElementById("play")!;
+                        done(play.textContent);
+                        play.click();
+                    }),
+                );
+            });
+            expect(resumed).toBe("Pause");
             expect(await page.textContent("#sides")).toContain("You");
             expect(problems).toEqual([]);
         }));

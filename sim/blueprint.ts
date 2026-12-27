@@ -1048,8 +1048,9 @@ export function triggerMask(
 
     for (let i = 0; i < modules.length; i++) {
         if (i === index) continue;
-        const other = modules[i]!;
-        if (!blocks(other, i)) continue;
+        if (!blocks(modules[i]!, i)) continue;
+        // A shot passes between a claw's arms, so only its block is in the way.
+        const other = modules[i]!.kind === "claw" ? weldBox(modules[i]!) : modules[i]!;
         // Standing inside it: nowhere is clear.
         const distance = distanceToModule(other, from.x, from.y);
         if (distance === 0) return [-PI, PI];
@@ -1482,6 +1483,7 @@ function place(
         if (placement.barrels !== undefined) spec.barrels = placement.barrels;
         if (placement.nozzle !== undefined) spec.nozzle = placement.nozzle;
         if (placement.barrelCalibres !== undefined) spec.barrelCalibres = placement.barrelCalibres;
+        if (placement.reach !== undefined) spec.reach = placement.reach;
         if (placement.bore !== undefined) spec.bore = placement.bore;
         if (placement.traverse !== undefined) spec.traverse = placement.traverse;
         if (placement.turning !== undefined) spec.turning = placement.turning;

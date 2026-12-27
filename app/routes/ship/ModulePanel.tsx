@@ -33,6 +33,7 @@ import {
     isHullMount,
     math,
     MAX_BORE,
+    MAX_CLAW_REACH,
     MODULE_KINDS,
     moduleProblem,
     padHolds,
@@ -66,6 +67,7 @@ import {
     DEFAULT_WARHEAD_FRAGMENTS,
     readsThick,
     readsMagnetic,
+    readsReach,
     readsReady,
     refitModule,
     shapeModule,
@@ -631,6 +633,24 @@ export function ModulePanel({
                         )}
                     </Field>
                     {notes("barrelCalibres")}
+                </>
+            )}
+            {readsReach(spec.kind) && (
+                <>
+                    <Field id="reachRow">
+                        <label htmlFor="propReach">reach m</label>
+                        {box(
+                            "reach",
+                            {
+                                step: 0.1,
+                                min: 0.1,
+                                max: MAX_CLAW_REACH,
+                                title: "How far the arms reach out beyond the block that length and width size. They sink into what they meet, and the claw closes once they are halfway in or have stopped. Longer arms stop a heavier or faster ship before its block hits, and weigh more. Shots pass between them.",
+                            },
+                            (reach) => patch({ reach }),
+                        )}
+                    </Field>
+                    {notes("reach")}
                 </>
             )}
             {isHullMount(spec.kind) && spec.kind !== "railGun" && spec.kind !== "plasmaLance" && (

@@ -85,7 +85,7 @@ const COUNTER: ModuleSpec = { ...engine(-2.25, 1.75, math.PI), priority: 4 };
 const PAIRS = [LOPSIDED, COUNTER, engine(2.25, 1.75, 0), engine(2.25, -1.75, 0)];
 /** Pushing sideways through its middle, without which it cannot line its claw up. */
 const SIDES = [engine(0, -2.25, -math.HALF_PI), engine(0, 2.25, math.HALF_PI)];
-const CLAW: ModuleSpec = { kind: "claw", x: 2.5, y: 0, angle: 0, length: 1, width: 1 };
+const CLAW: ModuleSpec = { kind: "claw", x: 2.25, y: 0, angle: 0, length: 0.5, width: 1 };
 const GUN: ModuleSpec = { kind: "hullGun", x: 1.25, y: -2.25, angle: 0, length: 1, width: 0.5 };
 /** On the other side, and as big as leaves metal enough for its rounds. */
 const BIG_GUN: ModuleSpec = { kind: "hullGun", x: 1.15, y: 2.4, angle: 0, length: 1.7, width: 0.8 };
@@ -110,7 +110,7 @@ export const CLAW_WRECK: Blueprint = {
     modules: [
         { kind: "core", x: 0, y: 0, length: 1.5, width: 1.5 },
         { kind: "structure", x: 1.5, y: 0, length: 1.5, width: 1.5 },
-        { kind: "claw", x: 2.75, y: 0, angle: 0, length: 1, width: 1 },
+        { kind: "claw", x: 2.5, y: 0, angle: 0, length: 0.5, width: 1 },
         engine(-1, 0.5, math.PI),
         engine(-1, -0.5, math.PI),
     ],

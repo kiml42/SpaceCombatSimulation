@@ -96,6 +96,8 @@ current head and there is no merge conflict. It may be a normal comment or a rev
 commits before it in the PR timeline, not later ones. Nothing else authorises a merge: not `RTM` from anyone else
 or inside a longer comment, not a label or reaction (neither wakes a session), not GitHub auto-merge.
 
+A pull request that changes only documents, other than `DECISIONS.md`, has no CI to wait for: `RTM` is enough.
+
 A clean merge of `master` after the `RTM` keeps it. Any other push after it, including a resolved conflict, voids
 it: say so in a comment listing what changed, so kiml42 can look again and comment `RTM` anew.
 

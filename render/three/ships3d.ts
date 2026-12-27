@@ -57,9 +57,12 @@ import {
     paintedSide,
     ringBars,
     ringThickness,
+    CLAW_ARM,
+    CLAW_KNUCKLE,
     warheadLines,
     type Fill,
 } from "../moduleFills.js";
+import { armKnuckles, armLinks, clawFront, openArm } from "../clawArms.js";
 import { parseColour } from "../pixiCanvas.js";
 import { fighterColours, shipColours, teamLivery } from "../teams.js";
 import { patternColour, patternTile, patternTransform, tileKey, type Affine } from "../livery.js";
@@ -446,6 +449,35 @@ class Builder {
         }
     }
 
+    /** A rod from `from` to `to`, `r0` and `r1` thick either side of its middle at its ends, with `sides` flats round it shaded as round. */
+    rod(from: readonly number[], to: readonly number[], r0: number, r1: number, sides: number, rgb: readonly number[]): void {
+        const d = [to[0]! - from[0]!, to[1]! - from[1]!, to[2]! - from[2]!];
+        const long = Math.hypot(d[0]!, d[1]!, d[2]!);
+        if (!(long > 0)) return;
+        const [ux, uy, uz] = [d[0]! / long, d[1]! / long, d[2]! / long];
+        // Any way across it, and the way across both.
+        const flat = Math.hypot(ux, uy);
+        const p = flat > 0.1 ? [-uy / flat, ux / flat, 0] : [1, 0, 0];
+        const q = [uy * p[2]! - uz * p[1]!, uz * p[0]! - ux * p[2]!, ux * p[1]! - uy * p[0]!];
+        const out = (k: number, j: number): number =>
+            Math.cos((k / sides) * 2 * Math.PI) * p[j]! + Math.sin((k / sides) * 2 * Math.PI) * q[j]!;
+        const put = (end: readonly number[], r: number, k: number): void => {
+            const [nx, ny, nz] = [out(k, 0), out(k, 1), out(k, 2)];
+            this.vertex(end[0]! + nx * r, end[1]! + ny * r, end[2]! + nz * r, nx, ny, nz, rgb[0]!, rgb[1]!, rgb[2]!);
+        };
+        const rim = (end: readonly number[], r: number, k: number): number[] => [0, 1, 2].map((j) => end[j]! + out(k, j) * r);
+        for (let k = 0; k < sides; k++) {
+            put(from, r0, k);
+            put(to, r1, k + 1);
+            put(to, r1, k);
+            put(from, r0, k);
+            put(from, r0, k + 1);
+            put(to, r1, k + 1);
+            this.tri(from, rim(from, r0, k + 1), rim(from, r0, k), rgb);
+            if (r1 > 0) this.tri(to, rim(to, r1, k), rim(to, r1, k + 1), rgb);
+        }
+    }
+
     /** A disc `r` across at `x`, round `y`, `z`, `squash` as deep as it is wide, facing -x. */
     disc(x: number, y: number, z: number, r: number, squash: number, rgb: readonly number[]): void {
         for (let k = 0; k < ROUND; k++) {
@@ -706,6 +738,19 @@ export function build(ship: ShipView): { model: BufferGeometry; worn: Map<number
                 fills.slice(1).forEach((fill) => b.prism(fill.points, half - STACK, half + STACK, shade(rgbOf(fill.colour))));
                 return;
             }
+            if (spec.kind === "claw") {
+                const w = spec.width / 2;
+                const front = clawFront(spec);
+                const squash = Math.min(1, half / w);
+                // Its block, a cylinder along its arms, with a block across it where something beside it holds it.
+                if (only <= 0) {
+                    const rgb = shade(rgbOf(fills[0]!.colour));
+                    b.lying(-spec.length / 2, front, 0, 0, w, w, squash, rgb);
+                    if (!drawnMounts(design, i).round) b.prism(fills[0]!.points, -half / 2, half / 2, rgb);
+                }
+                if (only < 0 && integrity > 0) clawArms(b, spec, front, squash);
+                return;
+            }
             if (spec.kind === "fighterBay") {
                 hangarShell(b, design, i, half, only, (k) => shade(rgbOf(fills[k]!.colour)));
                 return;
@@ -778,6 +823,32 @@ export function build(ship: ShipView): { model: BufferGeometry; worn: Map<number
     for (const [level, b] of wear) worn.set(level, b.geometry());
     const patterned = [...patterns].map(([key, { builder, tile }]) => ({ geometry: builder.geometry(), key, tile }));
     return { model: base.geometry(), worn, patterned };
+}
+
+/** A claw's arms, spaced evenly round the rim of its block, the two seen from above among them. */
+const CLAW_ARMS = 4;
+/** Corners round an arm's links and knuckles. */
+const ARM_ROUND = 8;
+
+/** A claw's arms held open, each in its own plane through the claw's axis, `squash` as far up as out. */
+function clawArms(b: Builder, spec: ModuleSpec, front: number, squash: number): void {
+    const arm = openArm(spec);
+    const steel = rgbOf(CLAW_ARM);
+    const knuckle = rgbOf(CLAW_KNUCKLE);
+    for (let k = 0; k < CLAW_ARMS; k++) {
+        const a = (k * 2 * Math.PI) / CLAW_ARMS;
+        const oy = Math.cos(a);
+        const oz = Math.sin(a) * squash;
+        armLinks(spec, arm, (x0, r0, x1, r1, thick0, thick1) =>
+            b.rod([front + x0, r0 * oy, r0 * oz], [front + x1, r1 * oy, r1 * oz], thick0, thick1, ARM_ROUND, steel),
+        );
+        // A hinge pin across the plane the arm moves in.
+        const n = Math.hypot(oy, oz) || 1;
+        armKnuckles(spec, arm, (x, r, radius) => {
+            const [px, py] = [(-oz / n) * radius, (oy / n) * radius];
+            b.rod([front + x, r * oy - px, r * oz - py], [front + x, r * oy + px, r * oz + py], radius, radius, ARM_ROUND, knuckle);
+        });
+    }
 }
 
 /** Steps round each of a rod's round ends. */
@@ -1209,10 +1280,14 @@ function marks(ship: ShipView, band: number): BufferGeometry | null {
     return geometry;
 }
 
+/** What is added to a body to tell the next ship drawn on it from the first: more than any body. */
+const NEXT_ON_BODY = 2 ** 40;
+
 export class Ships3D {
     readonly scene = new Scene();
     private readonly dynamic = new DynamicLights();
     private readonly material = this.dynamic.light(new MeshLambertMaterial({ vertexColors: true }));
+    /** Each ship's model, by its body, and `NEXT_ON_BODY` more for each ship on the same one. */
     private readonly kept = new Map<number, Kept>();
     private readonly sun = new DirectionalLight(0xffffff, 1);
     private readonly ambient = new AmbientLight(0xffffff, 1);
@@ -1338,9 +1413,12 @@ export class Ships3D {
             const dy = ship.y - camera.y;
             const reach = design.radius * 1.5 + 10;
             if (dx + reach < seen.minX || dx - reach > seen.maxX || dy + reach < seen.minY || dy - reach > seen.maxY) continue;
-            shown.add(ship.body);
+            // Ships joined together share a body, and each is a model of its own.
+            let slot = ship.body;
+            while (shown.has(slot)) slot += NEXT_ON_BODY;
+            shown.add(slot);
             const key = keyOf(ship);
-            let kept = this.kept.get(ship.body);
+            let kept = this.kept.get(slot);
             if (kept === undefined || kept.key !== key) {
                 if (kept === undefined) {
                     const model = new Mesh(undefined, this.material);
@@ -1350,7 +1428,7 @@ export class Ships3D {
                     group.add(model);
                     this.ships.add(group);
                     kept = { key, group, model, worn: [], marks: null, marksKey: "", lift: liftOf(ship), liftAt: snapshot.time };
-                    this.kept.set(ship.body, kept);
+                    this.kept.set(slot, kept);
                 }
                 this.fill(kept, ship);
                 kept.key = key;
@@ -1418,15 +1496,16 @@ export class Ships3D {
         this.leaves.count = leaves;
         this.leaves.instanceMatrix.needsUpdate = true;
         if (this.leaves.instanceColor !== null) this.leaves.instanceColor.needsUpdate = true;
-        for (const [body, kept] of this.kept) {
-            if (shown.has(body)) continue;
+        for (const [slot, kept] of this.kept) {
+            if (shown.has(slot)) continue;
+            const body = slot % NEXT_ON_BODY;
             // Out of view: hidden, and let go once its ship is gone.
             kept.group.visible = false;
             if (!snapshot.ships.slice(0, snapshot.shipCount).some((ship) => ship.body === body)) {
                 this.empty(kept);
                 this.unmark(kept);
                 this.ships.remove(kept.group);
-                this.kept.delete(body);
+                this.kept.delete(slot);
             }
         }
     }

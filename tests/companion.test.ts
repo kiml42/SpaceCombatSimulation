@@ -47,7 +47,7 @@ const CLAWED: Blueprint = settleIds({
         ...DEFAULT_DOCTRINE,
         approach: { ...DEFAULT_DOCTRINE.approach, scavengeDanger: 1, scavengeMetalBelow: 1 },
     },
-    modules: [CORE, HOLD, { kind: "claw", x: 2.5, y: 0, angle: 0, length: 1, width: 1 }],
+    modules: [CORE, HOLD, { kind: "claw", x: 2.25, y: 0, angle: 0, length: 0.5, width: 1 }],
 });
 /** Ready to leave its slipway the moment it is built, taking nothing on. */
 const CRAFT: Blueprint = {

@@ -327,8 +327,8 @@ describe("rejecting a file that arrived from somewhere else", () => {
     });
 
     it("refuses a format version it does not understand", () => {
-        expect(blueprintFileProblem(file({ formatVersion: 5 }))).toMatch(/formatVersion must be 1 to 4/);
-        expect(blueprintFileProblem(file({ formatVersion: undefined }))).toMatch(/formatVersion must be 1 to 4/);
+        expect(blueprintFileProblem(file({ formatVersion: 6 }))).toMatch(/formatVersion must be 1 to 5/);
+        expect(blueprintFileProblem(file({ formatVersion: undefined }))).toMatch(/formatVersion must be 1 to 5/);
     });
 
     it("reads format 1, where a length ran over the bell or barrel, as the same body", () => {
@@ -351,6 +351,49 @@ describe("rejecting a file that arrived from somewhere else", () => {
         expect(bodySpec(engine!).length).toBeCloseTo(4, 3);
         // And it is written back in the current format.
         expect(serialiseBlueprint(old)["formatVersion"]).toBe(BLUEPRINT_FORMAT_VERSION);
+    });
+
+    it("reads format 4, where a claw's length ran over its jaws, as the same body weighing the same", () => {
+        const old = parseBlueprint(
+            file({
+                formatVersion: 4,
+                modules: [
+                    { kind: "claw", x: 2.5, y: 0, angle: 0, length: 2, width: 2 },
+                    { kind: "claw", x: 0, y: 4, angle: 90, length: 3, width: 2 },
+                ],
+            }),
+        );
+        const [bow, side] = old.modules as ModuleSpec[];
+        expect(bow).toMatchObject({ x: 2, y: 0, length: 1, reach: 1 });
+        expect(side).toMatchObject({ x: 0, y: 3.25, length: 1.5, reach: 1.5 });
+        expect(bodySpec(bow!)).toMatchObject({ x: 2.5, y: 0, length: 2, width: 2 });
+        const again = serialiseBlueprint(old);
+        expect(again["formatVersion"]).toBe(BLUEPRINT_FORMAT_VERSION);
+        expect((parseBlueprint(again).modules as ModuleSpec[])[0]).toMatchObject({ x: 2, length: 1, reach: 1 });
+    });
+
+    it("keeps a format 4 claw's block long where something was welded to its jaws", () => {
+        const read = (x: number, y = 1.75): ModuleSpec[] => {
+            const old = parseBlueprint(
+                file({
+                    formatVersion: 4,
+                    modules: [
+                        { kind: "core", x: 0, y: 0, length: 3, width: 3 },
+                        { kind: "claw", x: 2.5, y: 0, angle: 0, length: 2, width: 2 },
+                        { kind: "tank", x, y, length: 0.9, width: 1.5 },
+                    ],
+                }),
+            );
+            expect(blueprintProblem(old)).toBeNull();
+            return old.modules as ModuleSpec[];
+        };
+        // Beside its jaws, then beside its pump.
+        const claw = read(3.05)[1]!;
+        expect(claw).toMatchObject({ x: 2.45, length: 1.9, reach: 0.1 });
+        expect(bodySpec(claw).x).toBeCloseTo(2.5, 9);
+        expect(read(2)[1]).toMatchObject({ x: 2, length: 1, reach: 1 });
+        // Across its bow, where it could never close.
+        expect(read(3.95, 0)[1]).toMatchObject({ length: 1.996, reach: 0.004 });
     });
 
     it("reads format 2, where an engine was placed by its mounting face, as the same engine placed by its middle", () => {
