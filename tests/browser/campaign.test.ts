@@ -1,10 +1,8 @@
 /// <reference lib="dom" />
 
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { execFile } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { promisify } from "node:util";
 import type { Browser, Page } from "playwright";
 import { launchChromium } from "./launch.js";
 
@@ -32,8 +30,6 @@ interface World {
 let browser: Browser;
 
 beforeAll(async () => {
-    const [command, args] = process.platform === "win32" ? ["cmd.exe", ["/c", "npx"]] : ["npx", []];
-    await promisify(execFile)(command as string, [...(args as string[]), "vite", "build"], { cwd: root });
     browser = await launchChromium();
 });
 afterAll(async () => browser?.close());
