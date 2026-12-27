@@ -1590,6 +1590,10 @@ inside any one file is not contiguous.
   a rock, while its companion is off its core's piece of hull**: whatever would have it let go, danger or an order,
   it calls the companion in first, job or no job, and lets go once it is across. So does a slipway or a friend's
   dock, and a refit leaves the claw it is moored by until then. Only being shot, torn or knocked loose leaves it behind.
+  **The companion is a construction robot that happens to look like a spider** (`render/companion.ts`): a small head, a bulbous
+  abdomen that is its metal store and battery, and eight long thin legs for next to no gravity, the front two shorter as they are its
+  hands. Its gauges are cells in flat panels round its abdomen, charge on its left and metal on its right. It stands 1 m off the hull to
+  its middle, its shadow falling well clear, and folds down onto its pad whenever it is home.
   **The companion crosses open space where the campaign gives it a part to fetch, and only then** (`sim/shipLeap.ts`): it
   leaps for a wreck near its ship, takes that part off it and leaps back. It pushes off from the hull and cannot steer after, so the leap goes a
   little wide, by more the further it is and the more the two hulls drift, and what it leaves and lands on is pushed by it. It leaves only when
