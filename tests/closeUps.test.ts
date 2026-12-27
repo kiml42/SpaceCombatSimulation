@@ -3,7 +3,7 @@ import { closeUps, openArea } from "../render/canvas2d.js";
 import { parseView } from "../host/viewSettings.js";
 import type { StripColumn } from "../render/fleetStrip.js";
 import type { Inset } from "../render/inset.js";
-import { probeCountdown } from "../render/probe.js";
+import { drawProbe, probeCountdown, probeTurn } from "../render/probe.js";
 import { type ProbeView, Snapshot, type ShipView } from "../sim/index.js";
 
 // Every ship far off screen, so each one asked for gets a close-up.
@@ -163,5 +163,27 @@ describe("a ship on screen", () => {
 
     it("is not, however small, where it is big enough to make out", () => {
         expect(framed(1, 8)).toBe(false);
+    });
+});
+
+describe("the FTL probe from above", () => {
+    /** How far round the first corner of each shape it fills is, in the order drawn. */
+    const turns = (time: number): number[] => {
+        const out: number[] = [];
+        let corner = 0;
+        const calls: Record<string, (x: number, y: number) => void> = {
+            moveTo: (x, y) => (corner = Math.atan2(y, x)),
+            fill: () => out.push(corner),
+        };
+        const ctx = new Proxy({}, { get: (_, name) => calls[String(name)] ?? ((): void => {}), set: () => true });
+        drawProbe(ctx as CanvasRenderingContext2D, 0, 0, time, 10);
+        return out;
+    };
+
+    it("shows its bottom pyramid under its top one, turned as far the other way", () => {
+        const [under, over, ...rest] = turns(0.5);
+        expect(under).toBeCloseTo(-probeTurn(0.5));
+        expect(over).toBeCloseTo(probeTurn(0.5));
+        expect(rest).toEqual([]);
     });
 });

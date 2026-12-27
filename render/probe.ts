@@ -7,8 +7,9 @@ import type { Light } from "./light.js";
  * How an FTL probe looks: two square pyramids base to base with a sphere
  * between them, one pointing straight up and the other straight down, each of
  * grey bars along its edges with glowing white faces between them, and turning
- * opposite ways. From above only the top one shows, which is what is drawn
- * here; render/three/probe3d.ts models it all. And the circle it takes, and how
+ * opposite ways. From above that is the top one, with the corners of the
+ * other's base out past its sides as they turn, which is what is drawn here;
+ * render/three/probe3d.ts models it all. And the circle it takes, and how
  * long until it comes or goes.
  */
 
@@ -21,6 +22,9 @@ export const PROBE_GLOW = 0.35;
 export const BAR = "#7d8288";
 /** The bars along the two of a pyramid's edges away from the light. */
 const BAR_SHADED = "#565b61";
+/** The same of the bottom pyramid's, from above: a shade darker, under the other. */
+const UNDER_BAR = "#4a4e54";
+const UNDER_BAR_SHADED = "#34383d";
 /** How wide a bar is, m. */
 export const BAR_WIDTH = 0.8;
 /** How fast each pyramid turns, rad/s. */
@@ -41,17 +45,29 @@ export function probeTurn(time: number): number {
     return (time * SPIN) % (2 * Math.PI);
 }
 
-/** The probe from straight above: its top pyramid, point towards the viewer. */
+/** The probe from straight above: its top pyramid, point towards the viewer, over the base of its bottom one. */
 export function drawProbe(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, metresToPx: number, light?: Light): void {
-    const turn = probeTurn(time);
     const size = probeScale(metresToPx);
-    // To the bars' middles, so their outsides are as far out as the hull reaches.
-    const reach = PROBE_RADIUS - BAR_WIDTH / 2;
-    const corner = (k: number): [number, number] => [reach * Math.cos((k * Math.PI) / 2), reach * Math.sin((k * Math.PI) / 2)];
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(size, size);
-    ctx.rotate(turn);
+    ctx.lineWidth = BAR_WIDTH;
+    ctx.lineCap = "round";
+    const turn = probeTurn(time);
+    const from = light?.from ?? Math.PI / 2;
+    drawPyramid(ctx, -turn, from, false);
+    drawPyramid(ctx, turn, from, true);
+    ctx.restore();
+}
+
+/** One pyramid from above, `turn` round and lit `from` that way: its base, with the edges up to its point if that is `up`. */
+function drawPyramid(ctx: CanvasRenderingContext2D, turn: number, from: number, up: boolean): void {
+    // To the bars' middles, so their outsides are as far out as the hull reaches.
+    const reach = PROBE_RADIUS - BAR_WIDTH / 2;
+    const corner = (k: number): [number, number] => [
+        reach * Math.cos(turn + (k * Math.PI) / 2),
+        reach * Math.sin(turn + (k * Math.PI) / 2),
+    ];
     ctx.fillStyle = PROBE_WHITE;
     ctx.beginPath();
     for (let k = 0; k < 4; k++) {
@@ -60,19 +76,16 @@ export function drawProbe(ctx: CanvasRenderingContext2D, x: number, y: number, t
     }
     ctx.closePath();
     ctx.fill();
-    ctx.lineWidth = BAR_WIDTH;
-    ctx.lineCap = "round";
-    const from = (light?.from ?? Math.PI / 2) - turn;
     const bar = (a: [number, number], b: [number, number], facing: number): void => {
-        ctx.strokeStyle = Math.cos(facing - from) >= 0 ? BAR : BAR_SHADED;
+        const lit = Math.cos(turn + facing - from) >= 0;
+        ctx.strokeStyle = up ? (lit ? BAR : BAR_SHADED) : lit ? UNDER_BAR : UNDER_BAR_SHADED;
         ctx.beginPath();
         ctx.moveTo(...a);
         ctx.lineTo(...b);
         ctx.stroke();
     };
     for (let k = 0; k < 4; k++) bar(corner(k), corner(k + 1), ((k + 0.5) * Math.PI) / 2);
-    for (let k = 0; k < 4; k++) bar(corner(k), [0, 0], (k * Math.PI) / 2);
-    ctx.restore();
+    if (up) for (let k = 0; k < 4; k++) bar(corner(k), [0, 0], (k * Math.PI) / 2);
 }
 
 /** The circle a probe destroys and carries off, with a cross in the middle until it comes. */
