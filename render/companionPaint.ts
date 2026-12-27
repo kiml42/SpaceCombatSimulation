@@ -43,7 +43,7 @@ export interface CompanionColours {
 export const LEG_COLOUR = "#53657a";
 export const JOINT_COLOUR = "#8296ab";
 export const EYE_COLOUR = "#0d1626";
-const GLINT = "#ffffff";
+export const GLINT_COLOUR = "#ffffff";
 
 /** Pixels a metre below which its panels, joints and gauges are too small to tell apart, and it is drawn as plain shapes. */
 const DETAIL_PX = 14;
@@ -62,20 +62,24 @@ const leg = new Float64Array(9);
 
 /** `colour` as lit by `light`, on a surface facing (`nx`, `ny`, `nz`): as it is where that is straight up, as the flat hull is. */
 export function litShade(colour: string, light: Light, nx: number, ny: number, nz: number): string {
+    const lit = litColour(colour, light, nx, ny, nz);
+    return `#${lit.map((c) => Math.round(c).toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** The same, as three numbers from 0 to 255. */
+export function litColour(colour: string, light: Light, nx: number, ny: number, nz: number): [number, number, number] {
     const { across, up } = lightSlope(light);
     const taken = Math.max(0, (nx * Math.cos(light.from) + ny * Math.sin(light.from)) * across + nz * up);
     const [r, g, b] = rgba(colour);
     const [lr, lg, lb] = rgba(light.colour);
-    const shade = (c: number, l: number): string => {
+    const shade = (c: number, l: number): number => {
         const seen =
             taken <= up
                 ? c * (DARKEST + (1 - DARKEST) * (taken / up))
                 : c + (255 - c) * BRIGHTEST * ((taken - up) / Math.max(1e-6, 1 - up));
-        return Math.round(seen * (1 - TINTED + (TINTED * l) / 255))
-            .toString(16)
-            .padStart(2, "0");
+        return seen * (1 - TINTED + (TINTED * l) / 255);
     };
-    return `#${shade(r, lr)}${shade(g, lg)}${shade(b, lb)}`;
+    return [shade(r, lr), shade(g, lg), shade(b, lb)];
 }
 
 /** Paint the companion as `pose` holds it, in the world's frame, `charge` and `metal` its shares left, `metresToPx` across the screen. */
@@ -101,7 +105,8 @@ export function paintCompanion(
             place(pose, eye[0], eye[1], eye[2], at);
             dot(ctx, at[0]!, at[1]!, r, EYE_COLOUR);
             // A glint on the side the light comes from.
-            if (detailed) dot(ctx, at[0]! + 0.35 * r * Math.cos(light.from), at[1]! + 0.35 * r * Math.sin(light.from), 0.28 * r, GLINT);
+            if (detailed)
+                dot(ctx, at[0]! + 0.35 * r * Math.cos(light.from), at[1]! + 0.35 * r * Math.sin(light.from), 0.28 * r, GLINT_COLOUR);
         }
     }
     paintShell(ctx, pose, ABDOMEN, ABDOMEN_FACETS, colours.shell, detailed, light);
@@ -212,7 +217,9 @@ function paintFacet(ctx: CanvasRenderingContext2D, pose: CompanionPose, facet: F
 
 /**
  * The companion's shadow, on every hull of `ships` near it and nowhere else,
- * so it falls away over open space: further from it the higher it stands.
+ * so it falls away over open space: further from it the higher it stands. Where
+ * the models cast shadows of their own, only what those lack, laid on each
+ * module at the height `raise` sets.
  */
 export function paintCompanionShadow(
     ctx: CanvasRenderingContext2D,
@@ -220,47 +227,66 @@ export function paintCompanionShadow(
     ships: readonly ShipView[],
     count: number,
     light: Light = DEFAULT_LIGHT,
+    raise: ((ship: ShipView, module: number) => void) | null = null,
 ): void {
     const slant = light.slant ?? 1;
     const dx = -slant * Math.cos(light.from);
     const dy = -slant * Math.sin(light.from);
     const body = shadowOutline(pose, dx, dy);
     const [r, g, b] = shadowTint(light);
-    const dark = Math.max(LEAST_SHADOW, 1 - (r + g + b) / 3);
+    const own = 1 - (r + g + b) / 3;
+    const dark = raise !== null ? 1 - (1 - LEAST_SHADOW) / (1 - own) : Math.max(LEAST_SHADOW, own);
+    if (!(dark > 0.01)) return;
     // Everywhere it or its shadow could be, for the outside of the body's shadow.
     const reach = 3 + (pose.height + 1) * slant;
     for (let i = 0; i < count; i++) {
         const ship = ships[i]!;
         const design = ship.currentStructure;
         if (Math.hypot(ship.x - pose.x, ship.y - pose.y) > design.radius + reach) continue;
-        ctx.save();
-        if (!clipToHull(ctx, ship, pose.x, pose.y, reach)) {
-            ctx.restore();
-            continue;
-        }
-        ctx.fillStyle = ctx.strokeStyle = `rgba(0, 0, 0, ${dark})`;
-        ctx.beginPath();
-        outline(ctx, body);
-        ctx.fill();
-        // The legs' outside the body's, so nowhere is darkened twice.
-        ctx.beginPath();
-        ctx.rect(pose.x - 2 * reach, pose.y - 2 * reach, 4 * reach, 4 * reach);
-        outline(ctx, body);
-        ctx.clip("evenodd");
-        ctx.lineWidth = LEG_WIDTH;
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        for (let k = 0; k < LEGS; k++) {
-            legOf(pose, k, leg);
-            ctx.beginPath();
-            for (let j = 0; j < 9; j += 3) {
-                const up = Math.max(0, leg[j + 2]!);
-                if (j === 0) ctx.moveTo(leg[j]! + dx * up, leg[j + 1]! + dy * up);
-                else ctx.lineTo(leg[j]! + dx * up, leg[j + 1]! + dy * up);
+        const lay = (only: number): void => {
+            ctx.save();
+            if (raise !== null) raise(ship, only);
+            if (clipToHull(ctx, ship, pose.x, pose.y, reach, only)) {
+                fillShadow(ctx, pose, body, dx, dy, dark, reach);
             }
-            ctx.stroke();
+            ctx.restore();
+        };
+        if (raise === null) lay(-1);
+        else for (let m = 0; m < design.modules.length; m++) lay(m);
+    }
+}
+
+/** Its shadow, `body` its shells' outline, wherever the context is clipped to. */
+function fillShadow(
+    ctx: CanvasRenderingContext2D,
+    pose: CompanionPose,
+    body: readonly number[],
+    dx: number,
+    dy: number,
+    dark: number,
+    reach: number,
+): void {
+    ctx.fillStyle = ctx.strokeStyle = `rgba(0, 0, 0, ${dark})`;
+    ctx.beginPath();
+    outline(ctx, body);
+    ctx.fill();
+    // The legs' outside the body's, so nowhere is darkened twice.
+    ctx.beginPath();
+    ctx.rect(pose.x - 2 * reach, pose.y - 2 * reach, 4 * reach, 4 * reach);
+    outline(ctx, body);
+    ctx.clip("evenodd");
+    ctx.lineWidth = LEG_WIDTH;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (let k = 0; k < LEGS; k++) {
+        legOf(pose, k, leg);
+        ctx.beginPath();
+        for (let j = 0; j < 9; j += 3) {
+            const up = Math.max(0, leg[j + 2]!);
+            if (j === 0) ctx.moveTo(leg[j]! + dx * up, leg[j + 1]! + dy * up);
+            else ctx.lineTo(leg[j]! + dx * up, leg[j + 1]! + dy * up);
         }
-        ctx.restore();
+        ctx.stroke();
     }
 }
 
@@ -270,8 +296,8 @@ function outline(ctx: CanvasRenderingContext2D, points: readonly number[]): void
     ctx.closePath();
 }
 
-/** Clip to the modules of `ship` within `reach` of (`x`, `y`). Says whether there are any. */
-function clipToHull(ctx: CanvasRenderingContext2D, ship: ShipView, x: number, y: number, reach: number): boolean {
+/** Clip to the modules of `ship` within `reach` of (`x`, `y`), or to module `only` of it. Says whether there are any. */
+function clipToHull(ctx: CanvasRenderingContext2D, ship: ShipView, x: number, y: number, reach: number, only: number): boolean {
     const design = ship.currentStructure;
     if ((ship.ghost ?? 1) < 1) return false;
     const c = Math.cos(ship.angle);
@@ -279,7 +305,7 @@ function clipToHull(ctx: CanvasRenderingContext2D, ship: ShipView, x: number, y:
     let any = false;
     ctx.beginPath();
     for (let m = 0; m < design.modules.length; m++) {
-        if (ship.drawn?.[m] === false || isFighterModule(design, m)) continue;
+        if ((only >= 0 && m !== only) || ship.drawn?.[m] === false || isFighterModule(design, m)) continue;
         const module = design.modules[m]!;
         const mx = ship.x + module.x * c - module.y * s;
         const my = ship.y + module.x * s + module.y * c;

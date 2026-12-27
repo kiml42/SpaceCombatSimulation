@@ -80,8 +80,8 @@ import {
     MIN_BEVEL_LIT,
     MIN_BEVEL_PX,
 } from "./bevels.js";
-import { LEGS, legPlace, legSide, newPose, stand } from "./companion.js";
-import { paintCompanion, paintCompanionShadow } from "./companionPaint.js";
+import { COMPANION_MIN_PX, companionsOf } from "./companionPoses.js";
+import { paintCompanion, paintCompanionShadow, type CompanionColours } from "./companionPaint.js";
 import { cylinderShade, domeShade, lightSlope, sphereShade } from "./shading.js";
 import { engineLayout } from "./engineLayout.js";
 import { gridStep, type Camera } from "./camera.js";
@@ -735,55 +735,24 @@ function drawRobot(
     ctx.restore();
 }
 
-/** The companion being drawn, and how far it goes for each swing of its legs, m. */
-const companionPose = newPose();
-const COMPANION_STEP = 0.5;
-/** How far its feet swing, m: a stop-gap until the simulation says where each one is planted (SCS-460). */
-const COMPANION_SWING = 0.1;
-/** How far ahead of the middle of its pad it settles, m, as its abdomen is the longer end. */
-const COMPANION_SETTLES = 0.2;
+/** What the companion of `team` is painted in, in either view. */
+export function companionColours(team: number): CompanionColours {
+    return { shell: shipColours(team).trim, charge: CHARGE, metal: METAL, empty: FUEL_TRACK };
+}
 
 /**
  * The companions of `ship`, one out working and one home in its berth, over
- * every capital hull with their shadows on whichever are under them.
+ * every capital hull with their shadows on whichever are under them. Where
+ * ships are solid models so are they, and only what their shadows lack is drawn.
  */
 function drawCompanions(ctx: CanvasRenderingContext2D, snapshot: Snapshot, ship: ShipView, metresToPx: number, light?: Light): void {
-    const c = cos(ship.angle);
-    const s = sin(ship.angle);
-    const { trim } = shipColours(ship.team);
-    const colours = { shell: trim, charge: CHARGE, metal: METAL, empty: FUEL_TRACK };
-    const paint = (x: number, y: number, heading: number, charge: number, metal: number, home: boolean): void => {
-        const pose = stand(companionPose, ship.x + x * c - y * s, ship.y + x * s + y * c, ship.angle + heading, home ? 1 : 0);
-        if (!home) {
-            // Alternate feet swinging forward as it covers ground.
-            const swing = Math.sin(((x + y) / COMPANION_STEP) * PI) * COMPANION_SWING;
-            for (let k = 0; k < LEGS; k++) {
-                const way = (legPlace(k) + (legSide(k) > 0 ? 1 : 0)) % 2 === 0 ? swing : -swing;
-                pose.feet[3 * k]! += way * cos(pose.heading);
-                pose.feet[3 * k + 1]! += way * sin(pose.heading);
-            }
-        }
-        paintCompanionShadow(ctx, pose, snapshot.ships, snapshot.shipCount, light);
-        paintCompanion(ctx, pose, charge, metal, colours, metresToPx, light);
-    };
-    const robots = ship.robots ?? [];
-    for (let r = 0; r + ROBOT_VIEW_STRIDE <= robots.length; r += ROBOT_VIEW_STRIDE)
-        if (robots[r + 5]! > 0) paint(robots[r]!, robots[r + 1]!, robots[r + 2]!, robots[r + 3]!, robots[r + 4]!, false);
-    const docked = ship.docked ?? [];
-    for (let r = 0; r + ROBOT_DOCK_STRIDE <= docked.length; r += ROBOT_DOCK_STRIDE) {
-        const bay = docked[r]!;
-        const module = ship.currentStructure.modules[bay];
-        if (module === undefined || !isCompanionCore(module.spec) || ship.drawn?.[bay] === false) continue;
-        const ahead = COMPANION_SETTLES;
-        paint(
-            module.x + ahead * cos(module.angle),
-            module.y + ahead * sin(module.angle),
-            module.angle,
-            docked[r + 1]!,
-            docked[r + 2]!,
-            true,
-        );
-    }
+    const colours = companionColours(ship.team);
+    const raise = solid ? (on: ShipView, m: number): void => fx?.on(fx.moduleTop(on, m) + ON_TOP) : null;
+    companionsOf(ship, (pose, charge, metal) => {
+        paintCompanionShadow(ctx, pose, snapshot.ships, snapshot.shipCount, light, raise);
+        fx?.flat();
+        if (!solid) paintCompanion(ctx, pose, charge, metal, colours, metresToPx, light);
+    });
 }
 
 /**
@@ -3977,7 +3946,7 @@ function drawScene(
         const ship = snapshot.ships[i]!;
         if (!robotsShown(ship, camera.x, camera.y, halfW, halfH)) continue;
         drawRobots(ctx, ship);
-        if (ROBOT_LENGTH * camera.scale >= ROBOT_DETAIL_PX) drawCompanions(ctx, snapshot, ship, camera.scale, light);
+        if (camera.scale >= COMPANION_MIN_PX) drawCompanions(ctx, snapshot, ship, camera.scale, light);
     }
     // A hangar's field, over its own deck and under the ships it moves.
     for (let i = 0; i < snapshot.shipCount; i++) {

@@ -610,7 +610,9 @@ export class ThreeCanvas {
             this.state.clips = [...this.state.clips, { inside: false, polys: [convexHullOrder(shapes[1]!)] }];
             return;
         }
-        const box = shapes.length === 1 && this.state.clips.length === 0 && this.recorder === null ? screenRect(shapes[0]!) : null;
+        // What stands at a height of its own is seen at the camera's angle, where a box on the screen is not the same box.
+        const box =
+            shapes.length === 1 && this.state.clips.length === 0 && this.recorder === null && !behindNow ? screenRect(shapes[0]!) : null;
         if (box !== null) {
             const was = this.state.scissor;
             this.state.scissor =
