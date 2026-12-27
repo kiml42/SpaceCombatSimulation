@@ -611,6 +611,52 @@ export function rebaseMoorings(ships: Ships, bodies: Bodies): void {
     ships.rebasingStranded.length = 0;
 }
 
+/**
+ * Move each ship `holdMoorings` noted on asteroid `i`, which has just come
+ * apart, to the piece its claw grips: `i` itself or one of the ships from
+ * `made` on. One that grips none of them stays with `i`, to let go.
+ */
+export function splitMoorings(ships: Ships, bodies: Bodies, i: number, made: number): void {
+    for (let k = 0; k < ships.rebasing.length; k += 3) {
+        const f = ships.rebasing[k]!;
+        ships.parkedOn[f] = pieceAt(ships, bodies, i, made, ships.rebasing[k + 1]!, ships.rebasing[k + 2]!);
+    }
+    for (let k = 0; k < ships.rebasingStranded.length; k += 3) {
+        const { robot } = ships.stranded[ships.rebasingStranded[k]!]!;
+        robot.away = pieceAt(ships, bodies, i, made, ships.rebasingStranded[k + 1]!, ships.rebasingStranded[k + 2]!);
+    }
+    if (ships.rebasing.length > 0) {
+        for (let p = i; p < ships.alive.length; p = p < made ? made : p + 1) {
+            const b = bodies.indexOf(ships.bodyIds[p]!);
+            if (b >= 0) shipBreakup.settleMass(ships, bodies, b);
+        }
+    }
+    rebaseMoorings(ships, bodies);
+}
+
+/** Which of `i` and the ships from `made` on has the module nearest a world point, within reach of it, or `i` if none has. */
+function pieceAt(ships: Ships, bodies: Bodies, i: number, made: number, x: number, y: number): number {
+    let best = i;
+    let nearest = Infinity;
+    for (let p = i; p < ships.alive.length; p = p < made ? made : p + 1) {
+        const b = bodies.indexOf(ships.bodyIds[p]!);
+        const rd = b < 0 ? null : ships.hullDesign[b];
+        if (rd === null || rd === undefined) continue;
+        const c = cos(bodies.angle[b]!);
+        const s = sin(bodies.angle[b]!);
+        const lx = (x - bodies.x[b]!) * c + (y - bodies.y[b]!) * s;
+        const ly = (y - bodies.y[b]!) * c - (x - bodies.x[b]!) * s;
+        for (const module of rd.modules) {
+            const gap = length(module.x - lx, module.y - ly);
+            if (gap <= max(module.spec.length, module.spec.width) && gap < nearest) {
+                nearest = gap;
+                best = p;
+            }
+        }
+    }
+    return best;
+}
+
 /** Put moored ship `f` where it sits on its rock, moving with it. */
 export function pinMoored(ships: Ships, bodies: Bodies, f: number): void {
     const fb = bodies.indexOf(ships.bodyIds[f]!);
