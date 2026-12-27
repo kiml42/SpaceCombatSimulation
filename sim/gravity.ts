@@ -66,7 +66,7 @@ export function gravityWell(spec: WellSpec): ForceProvider {
     return new GravityWell(spec);
 }
 
-class GravityWell {
+export class GravityWell {
     constructor(readonly spec: WellSpec) {}
 
     applyForces(world: World): void {
