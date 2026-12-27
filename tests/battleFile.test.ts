@@ -95,6 +95,27 @@ describe("a battle file", () => {
         await expect(without(at("more_raiders"), "EngineLayout", "dirX", layouts)).rejects.toThrow(BattleFileError);
     });
 
+    it("gives a doctrine number added since to a ship whatever its design was built from, or refuses the battle", async () => {
+        const doctrines = ({ ships }: ScenePlay): { approach: Record<string, number> }[] =>
+            (ships as unknown as { doctrines: { approach: Record<string, number> }[] }).doctrines;
+        const approaches = (of: ScenePlay): object[] => [
+            ...doctrines(of).map(({ approach }) => approach),
+            ...designs(of).flatMap((design) => (design.doctrine === undefined ? [] : [design.doctrine.approach])),
+        ];
+        const play = at("more_raiders");
+        expect(sourceOf(play.ships.designs[PLAYER]!)).toBeUndefined();
+        const back = await without(play, "Ships.doctrines[].approach", "claimSpacing", approaches);
+        expect(doctrines(back).map(({ approach }) => approach["claimSpacing"])).toEqual(
+            doctrines(play).map(({ approach }) => approach["claimSpacing"]),
+        );
+        expect(doctrines(back)[PLAYER]!.approach["claimSpacing"]).toBeGreaterThan(0);
+    });
+
+    it("refuses a list that too few ships have one of to say what it goes by", async () => {
+        const old = without(at("fitting_claw"), "Robots", "building", ({ ships }) => [ships.robots]);
+        await expect(old).rejects.toThrow(BattleFileError);
+    });
+
     it("refuses one it cannot fill in, rather than let it break as it plays", async () => {
         const play = at("more_raiders");
         // As long as nothing else is.
