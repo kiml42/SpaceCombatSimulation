@@ -3,12 +3,9 @@
 // browser, so this file needs DOM types even though it executes in Node.
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { promisify } from "node:util";
 import type { Browser, Page } from "playwright";
 import { launchChromium, shownPixels, withoutView } from "./launch.js";
 import { DEFAULT_KINDS } from "../../evolution/mutate.js";
@@ -110,13 +107,6 @@ async function press(p: Page, selector: string): Promise<void> {
 }
 
 beforeAll(async () => {
-    if (process.platform === "win32") {
-        await promisify(execFile)("cmd.exe", ["/c", "npx", "vite", "build"], { cwd: root });
-    } else {
-        await promisify(execFile)("npx", ["vite", "build"], { cwd: root });
-    }
-    expect(existsSync(appPage)).toBe(true);
-
     browser = await launchChromium();
     page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
     page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
