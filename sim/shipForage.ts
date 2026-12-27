@@ -540,13 +540,13 @@ export function poseMoored(ships: Ships, bodies: Bodies, f: number, cb: number, 
     return true;
 }
 
-/** Where each ship moored to asteroid `i` or `j` grips, in the world, before the two become one. */
-export function holdMoorings(ships: Ships, bodies: Bodies, i: number, j: number): void {
+/** Where each ship moored to one of `rocks` grips, in the world, before they become one or come apart. */
+export function holdMoorings(ships: Ships, bodies: Bodies, rocks: readonly number[]): void {
     ships.rebasing.length = 0;
     ships.rebasingStranded.length = 0;
     for (let k = 0; k < ships.stranded.length; k++) {
         const robot = ships.stranded[k]!.robot;
-        if (robot.away !== i && robot.away !== j) continue;
+        if (!rocks.includes(robot.away)) continue;
         const cb = bodies.indexOf(ships.bodyIds[robot.away]!);
         const here = robot.awayDesign?.modules[robot.at];
         if (cb < 0 || here === undefined) continue;
@@ -556,7 +556,7 @@ export function holdMoorings(ships: Ships, bodies: Bodies, i: number, j: number)
     }
     for (let k = 0; k < ships.parkedShips.length; k++) {
         const f = ships.parkedShips[k]!;
-        if (ships.mooredClaw[f]! < 0 || (ships.parkedOn[f] !== i && ships.parkedOn[f] !== j)) continue;
+        if (ships.mooredClaw[f]! < 0 || !rocks.includes(ships.parkedOn[f]!)) continue;
         const cb = ships.carrierBodyOf(bodies, f);
         const rd = cb < 0 ? null : ships.hullDesign[cb];
         if (rd === null || rd === undefined) continue;
@@ -612,21 +612,24 @@ export function rebaseMoorings(ships: Ships, bodies: Bodies): void {
 }
 
 /**
- * Move each ship `holdMoorings` noted on asteroid `i`, which has just come
- * apart, to the piece its claw grips: `i` itself or one of the ships from
- * `made` on. One that grips none of them stays with `i`, to let go.
+ * Move each ship `holdMoorings` noted, now the hull they were on has come
+ * apart, to the piece its claw grips: one of `pieces`, by ship, which are
+ * those that rode the hull and those made of it. One that grips none of
+ * them stays where it was, to let go.
  */
-export function splitMoorings(ships: Ships, bodies: Bodies, i: number, made: number): void {
+export function splitMoorings(ships: Ships, bodies: Bodies, pieces: readonly number[]): void {
     for (let k = 0; k < ships.rebasing.length; k += 3) {
         const f = ships.rebasing[k]!;
-        ships.parkedOn[f] = pieceAt(ships, bodies, i, made, ships.rebasing[k + 1]!, ships.rebasing[k + 2]!);
+        const piece = pieceAt(ships, bodies, pieces, ships.rebasing[k + 1]!, ships.rebasing[k + 2]!);
+        if (piece >= 0) ships.parkedOn[f] = piece;
     }
     for (let k = 0; k < ships.rebasingStranded.length; k += 3) {
         const { robot } = ships.stranded[ships.rebasingStranded[k]!]!;
-        robot.away = pieceAt(ships, bodies, i, made, ships.rebasingStranded[k + 1]!, ships.rebasingStranded[k + 2]!);
+        const piece = pieceAt(ships, bodies, pieces, ships.rebasingStranded[k + 1]!, ships.rebasingStranded[k + 2]!);
+        if (piece >= 0) robot.away = piece;
     }
     if (ships.rebasing.length > 0) {
-        for (let p = i; p < ships.alive.length; p = p < made ? made : p + 1) {
+        for (const p of pieces) {
             const b = bodies.indexOf(ships.bodyIds[p]!);
             if (b >= 0) shipBreakup.settleMass(ships, bodies, b);
         }
@@ -634,11 +637,11 @@ export function splitMoorings(ships: Ships, bodies: Bodies, i: number, made: num
     rebaseMoorings(ships, bodies);
 }
 
-/** Which of `i` and the ships from `made` on has the module nearest a world point, within reach of it, or `i` if none has. */
-function pieceAt(ships: Ships, bodies: Bodies, i: number, made: number, x: number, y: number): number {
-    let best = i;
+/** The ship whose hull, of those `pieces` are on, has the module nearest a world point, within reach of it, or -1. */
+function pieceAt(ships: Ships, bodies: Bodies, pieces: readonly number[], x: number, y: number): number {
+    let best = -1;
     let nearest = Infinity;
-    for (let p = i; p < ships.alive.length; p = p < made ? made : p + 1) {
+    for (const p of pieces) {
         const b = bodies.indexOf(ships.bodyIds[p]!);
         const rd = b < 0 ? null : ships.hullDesign[b];
         if (rd === null || rd === undefined) continue;
@@ -650,7 +653,8 @@ function pieceAt(ships: Ships, bodies: Bodies, i: number, made: number, x: numbe
             const gap = length(module.x - lx, module.y - ly);
             if (gap <= max(module.spec.length, module.spec.width) && gap < nearest) {
                 nearest = gap;
-                best = p;
+                // The rock's own ship, not a wreck that rides it.
+                best = ships.shipByBody[b]!;
             }
         }
     }

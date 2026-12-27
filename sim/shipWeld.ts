@@ -182,7 +182,7 @@ export function weld(ships: Ships, world: World, contacts: Contacts): number {
               ? ships.isAsteroid(j)
               : pinnedB || (!pinnedA && ships.derelict[i] === 1 && ships.derelict[j] === 0);
         // Whatever is moored to either rock stays where it is on the one they make.
-        if (rubble) shipForage.holdMoorings(ships, bodies, i, j);
+        if (rubble) shipForage.holdMoorings(ships, bodies, [i, j]);
         const dock: DockAt | null = port
             ? { at: swap ? "b" : "a", kind: "port" }
             : claw === null

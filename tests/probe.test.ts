@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeBattle } from "../scenarios/battle.js";
+import { CORVETTE } from "../scenarios/blueprints.js";
 import { beamCarrier } from "../scenarios/beamCarrier.js";
 import { cloneBattle } from "../scenarios/clone.js";
 import { give, parseLog, type Command } from "../scenarios/commands.js";
@@ -223,19 +224,48 @@ describe("what a probe carried off", () => {
         expect(at(first) - from).toBeCloseTo(44, 6);
     });
 
-    // The whole rock, off its kernel, and part of it.
-    it.each([400, 60])("keeps its miners on their rock with their robots, %d m round one", (radius) => {
+    // A whole rock; part of one; and one that leaves its kernel behind, with a wreck lodged on it.
+    it.each([
+        [400, "", false],
+        [60, "", false],
+        [450, ", a wreck lodged on it", true],
+    ])("keeps its miners on their rock with their robots, %d m round one%s", (radius, _, wrecked) => {
         const battle = mining();
         const { ships, world } = battle;
         const out = (each: Battle, f: number): number =>
             (each.ships.robots.on(each.world.bodies.indexOf(each.ships.body(f))) ?? []).filter((robot) => robot.away >= 0).length;
+        if (wrecked) {
+            // The one that comes apart: a rock on its kernel.
+            const major = ships.designs.findIndex((design) => design!.modules.some((m) => m.spec.kind === "kernel"));
+            const order = { kind: "scavenge", target: major } as const;
+            give(battle, { kind: "order", ships: battle.miners, order, append: false });
+        }
         const miner = (): number | undefined => battle.miners.find((f) => ships.mooredClaw[f]! >= 0 && out(battle, f) > 0);
         for (let k = 0; k < 200 && miner() === undefined; k++) run(battle, 60);
         const f = miner()!;
         const b = world.bodies.indexOf(ships.body(f));
         const rock = world.bodies.indexOf(ships.body(ships.parkedOn[f]!));
-        const on = radius === 400 ? rock : b;
+        const on = radius === 60 ? b : rock;
         const { x, y, vx, vy } = world.bodies;
+        if (wrecked) {
+            // Drifting onto the far side from the miner, with no core working.
+            const angle = Math.atan2(y[rock]! - y[b]!, x[rock]! - x[b]!);
+            const away = world.bodies.radius[rock]! + 25;
+            const design = compileBlueprint(CORVETTE);
+            const wreck = ships.spawn(world, {
+                design,
+                x: x[rock]! + away * Math.cos(angle),
+                y: y[rock]! + away * Math.sin(angle),
+                vx: vx[rock]! - 3 * Math.cos(angle),
+                vy: vy[rock]! - 3 * Math.sin(angle),
+                team: 0,
+            });
+            for (const core of design.cores) ships.damage.absorb(world.bodies.indexOf(ships.body(wreck)), core, 1e15);
+            const lodged = (): boolean => ships.body(wreck) === ships.body(ships.parkedOn[f]!);
+            for (let k = 0; k < 60 && !lodged(); k++) run(battle, 60);
+            expect(lodged()).toBe(true);
+            expect(ships.designs[ships.parkedOn[f]!]!.modules.some((m) => m.spec.kind === "kernel")).toBe(true);
+        }
         give(battle, visit({ x: x[on]!, y: y[on]!, vx: vx[on]!, vy: vy[on]!, radius, comesIn: 1 / 60, stays: 1 / 60 }));
         battle.probe.state = ProbeState.Here;
         battle.probe.leavesAt = world.tick + 1;
@@ -247,6 +277,7 @@ describe("what a probe carried off", () => {
         run(carried, 1);
         expect(carried.ships.mooredClaw[f]).toBeGreaterThanOrEqual(0);
         expect(carried.ships.isAlive(carried.ships.parkedOn[f]!)).toBe(true);
+        expect(carried.ships.isAsteroid(carried.ships.parkedOn[f]!)).toBe(true);
         expect(out(carried, f)).toBe(robots);
         expect(mass()).toBeCloseTo(before, 0);
         run(carried, 600);
