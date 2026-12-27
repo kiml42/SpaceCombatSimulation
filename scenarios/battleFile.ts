@@ -448,36 +448,52 @@ function filled(value: Fields, type: string, key: string, { kinds }: BattleForm)
             lists.map((list) => list.length),
             beside.map((other) => ({ fresh: all.map((each) => listOf(each[other])!.length), saved: listOf(value[other])?.length ?? 0 })),
         );
-        const items = lists.flatMap((list) => (Array.isArray(list) ? list : []));
-        const inner = items.map(listOf);
-        // An entry for each ship or body, itself a list, as of its modules or engines.
-        if (items.length > 0 && inner.every((list) => list !== null)) {
+        const items = lists.flatMap((list) => (Array.isArray(list) ? (list as unknown[]) : []));
+        // An entry for each ship or body, itself a list, as of its modules or engines, or null for one that has none.
+        if (items.some((item) => listOf(item) !== null) && items.every(isListOrNull)) {
             const alike = beside.filter((other) =>
                 all.every((each, n) => {
                     const theirs = listOf(each[other])!;
-                    return theirs.length === lists[n]!.length && Array.from(theirs).every((item) => listOf(item) !== null);
+                    return theirs.length === lists[n]!.length && Array.from(theirs).every(isListOrNull);
                 }),
             );
+            const sizes = items.map(sizeOf);
+            // One ship's alone, of a module, a bay or whatever else it has one of, does not say which it goes by.
+            if (sizes.includes(NONE) && new Set(sizes).size < 3) {
+                throw new BattleFileError(`there is nothing to say how long ${type}.${key}[] is to be`);
+            }
+            const inner = items.map(listOf);
             return Array.from({ length }, (_, i) => {
                 const size = lengthOf(
                     `${type}.${key}[]`,
-                    inner.map((list) => list.length),
+                    sizes,
                     alike.map((other) => ({
-                        fresh: all.flatMap((each) => Array.from(listOf(each[other])!, (item) => listOf(item)!.length)),
-                        saved: listOf(listOf(value[other])?.[i])?.length ?? 0,
+                        fresh: all.flatMap((each) => Array.from(listOf(each[other])!, sizeOf)),
+                        saved: sizeOf(listOf(value[other])?.[i]),
                     })),
                 );
-                return listLike(inner, size);
+                return size === NONE ? null : listLike(inner, size);
             });
         }
         return listLike(lists, length);
     }
-    if (type in CLASSES || type === BATTLE) return copyOf(fresh);
-    if (typeof fresh === "number") return 0;
-    if (typeof fresh === "boolean") return false;
-    if (typeof fresh === "string") return "";
-    if (fresh === null) return null;
+    if (type !== "EngineLayout" && (type in CLASSES || type === BATTLE)) return copyOf(fresh);
+    // Whatever all of them have, as a doctrine's new number at its default is.
+    if (all.every((each) => isSame(each[key], fresh))) return copyOf(fresh);
     throw new BattleFileError(`there is nothing to fill in ${type}.${key} with`);
+}
+
+/** How long a list is, or `NONE` for null in place of one. */
+const NONE = -1;
+const sizeOf = (item: unknown): number => (item === null ? NONE : (listOf(item)?.length ?? 0));
+const isListOrNull = (item: unknown): boolean => item === null || listOf(item) !== null;
+
+/** Whether two values hold the same all through. */
+function isSame(a: unknown, b: unknown): boolean {
+    if (Object.is(a, b)) return true;
+    if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every((key) => key in b && isSame((a as Fields)[key], (b as Fields)[key]));
 }
 
 /**
@@ -487,7 +503,7 @@ function filled(value: Fields, type: string, key: string, { kinds }: BattleForm)
  */
 function lengthOf(what: string, fresh: readonly number[], beside: readonly { fresh: readonly number[]; saved: number }[]): number {
     const alike = beside.filter((other) => other.fresh.length === fresh.length && other.fresh.every((length, i) => length === fresh[i]));
-    if (alike.length > 0) return alike.reduce((most, { saved }) => (saved > most ? saved : most), 0);
+    if (alike.length > 0) return alike.reduce((most, { saved }) => (saved > most ? saved : most), NONE);
     if (fresh.every((length) => length === fresh[0])) return fresh[0] ?? 0;
     throw new BattleFileError(`there is nothing to say how long ${what} is to be`);
 }
