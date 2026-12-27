@@ -1461,7 +1461,11 @@ function scaleList(list: PlacementList, factor: number): boolean {
         }
         placement.length = by(placement.length);
         placement.width = by(placement.width);
-        if (placement.reach !== undefined) placement.reach = clamp(by(placement.reach), LEAST_CLAW_REACH, MAX_CLAW_REACH);
+        if (placement.reach !== undefined) {
+            const reach = placement.reach;
+            // Stubs (`clawsFromWhole`) grow into what is across the claw's bow if they grow at all.
+            placement.reach = reach < LEAST_CLAW_REACH ? min(reach, by(reach)) : clamp(by(reach), LEAST_CLAW_REACH, MAX_CLAW_REACH);
+        }
     }
     return true;
 }
