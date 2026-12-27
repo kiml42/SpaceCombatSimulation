@@ -15,6 +15,7 @@ import { Fuel } from "../sim/fuel.js";
 import { GravityWell } from "../sim/gravity.js";
 import { HullPath, Hulls } from "../sim/hull.js";
 import { Metal } from "../sim/metal.js";
+import { FtlProbe } from "../sim/probe.js";
 import { ProjectileHits, Projectiles } from "../sim/projectiles.js";
 import { Railway } from "../sim/rails.js";
 import { Rng } from "../sim/rng.js";
@@ -71,6 +72,7 @@ const CLASSES: Readonly<Record<string, { readonly prototype: object }>> = {
     Debris,
     EngineLayout,
     FiringSolution,
+    FtlProbe,
     Fuel,
     GravityWell,
     HullPath,
@@ -146,6 +148,8 @@ export function formOf(battle: Battle): BattleForm {
  */
 function typeOf(value: object, path: string): string {
     if (isDesign(value)) return DESIGN;
+    // What a probe carried off is a battle too.
+    if (path === `${BATTLE}.carried`) return BATTLE;
     const prototype = Object.getPrototypeOf(value) as object | null;
     if (prototype === Object.prototype || prototype === null) return path;
     const name = NAMES.get(prototype);
@@ -216,6 +220,10 @@ export async function writeBattle(battle: Battle, form: BattleForm): Promise<Uin
     const weak: [WeakMap<object, unknown>, [Written, Written][], string][] = [];
     const buffers: Uint8Array[] = [];
     let at = 0;
+    // By which they are, as a battle carried off steps by one of its own battle's others.
+    const functions = new Map(
+        Object.entries(battle).flatMap(([key, value]) => (typeof value === "function" ? [[value as unknown, `${BATTLE}.${key}`]] : [])),
+    );
 
     const write = (value: unknown, path: string): Written => {
         if (typeof value === "number") {
@@ -225,8 +233,9 @@ export async function writeBattle(battle: Battle, form: BattleForm): Promise<Uin
         if (value === undefined) return [];
         if (typeof value === "string" || typeof value === "boolean" || value === null) return value;
         if (typeof value === "function") {
-            if (functionIn(form, path) === undefined) throw new Error(`battleFile: ${path} is a function a new battle has none of`);
-            return [0, path];
+            const named = functions.get(value) ?? path;
+            if (functionIn(form, named) === undefined) throw new Error(`battleFile: ${path} is a function a new battle has none of`);
+            return [0, named];
         }
         if (typeof value !== "object") throw new Error(`battleFile: cannot write ${path}, a ${typeof value}`);
         let id = ids.get(value);

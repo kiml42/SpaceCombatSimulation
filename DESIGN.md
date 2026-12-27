@@ -1922,8 +1922,15 @@ the companion, or a ship out of control for a minute with an enemy still about, 
 step or between them. Scenes are joined by FTL probes, which carry off everything in a circle of space exactly as it was,
 and the next scene starts from that. There is one campaign in progress. It saves itself as each step begins and every
 few seconds, each save being the whole battle written out, so the player always carries on where they left off
-and can go back to the start of any scene they have reached. Its
-prologue is specified in [campaign/campaign.allium](campaign/campaign.allium).
+and can go back to the start of any scene they have reached.
+
+**An FTL probe** (`sim/probe.ts`) stops at a battle for a time fixed when it is first seen coming, as is its place, which
+may drift. As it comes, every module in or across its circle is destroyed. As it leaves, every module across the edge is,
+which cuts a hull there in two, and what is inside goes with it whoever it belongs to: `Battle.carried` is that part of
+the battle, which plays on by itself and is what the next scene starts from. The artifact is a body nothing damages or
+moves, so ships are sent to it as to an asteroid. An asteroid's kernel is out of its reach, though the rock round it is not.
+
+The campaign's prologue is specified in [campaign/campaign.allium](campaign/campaign.allium).
 
 ---
 

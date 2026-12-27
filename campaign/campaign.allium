@@ -605,6 +605,7 @@ rule ProbeArrives {
 
 -- It moves a volume of space: what is inside goes exactly as it was, whoever it belongs to,
 -- and a module across the edge is destroyed. A ship across the edge is cut in two.
+-- An asteroid's kernel stays where it is, whole, as it does when a probe arrives.
 rule ProbeDeparts {
     when: probe: FtlProbe.departs_at <= now
     requires: probe.status = present
