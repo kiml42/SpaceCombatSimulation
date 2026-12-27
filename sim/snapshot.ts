@@ -8,6 +8,7 @@ import { NOT_INSIDE, ROUND_SHRAPNEL, ROUND_WRECKAGE, roundFade, type Projectiles
 import { BEAM_PLASMA, type Beams } from "./beams.js";
 import { MOST_CLOUDS, type Debris } from "./debris.js";
 import type { ImpactLog } from "./damage.js";
+import { ProbeState, type FtlProbe } from "./probe.js";
 import type { Ships } from "./ships.js";
 import * as shipBay from "./shipBay.js";
 import * as shipRebuild from "./shipRebuild.js";
@@ -68,6 +69,21 @@ export interface LeapView {
     asks?: "closer" | "slower";
     x: number;
     y: number;
+}
+
+/** An FTL probe's stop, from when it is first seen coming until it leaves. */
+export interface ProbeView {
+    /** The middle of its circle, how that moves, and how far the circle reaches, m. */
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    radius: number;
+    /** Whether it has yet to come, and the seconds until it does, or else until it leaves. */
+    coming: boolean;
+    seconds: number;
+    /** Its body, or -1 until it comes. */
+    body: number;
 }
 
 /** One ship: which design to draw, where it is, and how its turrets are trained. */
@@ -400,6 +416,8 @@ export interface ShipView {
      * able to shoot is one that can.
      */
     turretDisabled: boolean[];
+    /** An FTL probe rather than a ship, with a look of its own; absent for anything else. */
+    probe?: boolean;
     /** An asteroid's rock left, and the ore and ice in it, kg; absent for anything else. */
     rock?: { rock: number; ore: number; ice: number };
     /**
@@ -424,6 +442,9 @@ export class Snapshot {
      * that cannot show why trajectories bend is showing a bug rather than a battle.
      */
     wells: WellSpec[] = [];
+
+    /** The FTL probe coming or here, or null. */
+    probe: ProbeView | null = null;
 
     ships: ShipView[] = [];
     shipCount = 0;
@@ -667,6 +688,7 @@ export function capture(
     beams: Beams,
     wells: readonly WellSpec[] = [],
     impacts?: ImpactLog,
+    probe?: FtlProbe,
 ): Snapshot {
     const bodies: Bodies = world.bodies;
     const turrets: Turrets = ships.turrets;
@@ -686,6 +708,20 @@ export function capture(
         into.vx = well.vx ?? 0;
         into.vy = well.vy ?? 0;
     }
+
+    const coming = probe?.state === ProbeState.Coming;
+    if (probe !== undefined && (coming || probe.state === ProbeState.Here)) {
+        const { x, y, vx, vy } = probe.middle;
+        out.probe ??= { x, y, vx, vy, radius: 0, coming, seconds: 0, body: -1 };
+        out.probe.x = x;
+        out.probe.y = y;
+        out.probe.vx = vx;
+        out.probe.vy = vy;
+        out.probe.radius = probe.radius;
+        out.probe.coming = coming;
+        out.probe.seconds = ((coming ? probe.comesAt : probe.leavesAt) - world.tick) * world.dt;
+        out.probe.body = coming ? -1 : bodies.indexOf(ships.body(probe.ship));
+    } else out.probe = null;
 
     let minX = Infinity;
     let minY = Infinity;
@@ -884,8 +920,10 @@ export function capture(
         view.isMissionKilled = ships.isMissionKilled(i);
         view.disarmed = ships.isDisarmed(i);
         view.refitting = ships.isRefitting(i);
-        if (ships.isAsteroid(i)) ships.rockLeft(i, (view.rock ??= { rock: 0, ore: 0, ice: 0 }));
+        if (ships.isAsteroid(i) && i !== probe?.ship) ships.rockLeft(i, (view.rock ??= { rock: 0, ore: 0, ice: 0 }));
         else delete view.rock;
+        if (i === probe?.ship) view.probe = true;
+        else delete view.probe;
 
         view.turretBearings.length = design.turrets.length;
         view.turretReady.length = design.turrets.length;
