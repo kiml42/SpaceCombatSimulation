@@ -86,6 +86,8 @@ export interface ScenePlay extends Battle {
     lost: Loss | null;
     /** Steps in a row the player's ship has been out of control with an enemy able to fight still about. */
     down: number;
+    /** Do what the step being played does as it begins: called as it is reached, and for one a save did not have. */
+    begin(): void;
 }
 
 /** Steps of the battle between looks at it for a goal: a snapshot costs about as much as a step. */
@@ -169,6 +171,9 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
         readOn: false,
         lost: null,
         down: 0,
+        begin(this: ScenePlay): void {
+            begin(this);
+        },
         // Through `this`, so a copy of the battle plays its own (`clone.ts`).
         step(this: ScenePlay): void {
             advance.call(this);
@@ -182,9 +187,9 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
             if (step === undefined || !met(step.goal, this)) return;
             this.finished.push(this.ran);
             this.playing++;
-            begin(this);
+            this.begin();
         },
     });
-    begin(play);
+    play.begin();
     return play;
 }
