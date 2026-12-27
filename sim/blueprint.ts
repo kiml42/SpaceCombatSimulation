@@ -2794,6 +2794,9 @@ const sources = new WeakMap<ShipDesign, Blueprint>();
 /** The blueprint `design` was compiled from, to edit a ship in a battle by; undefined for one a battle has made of another. */
 export const blueprintOf = (design: ShipDesign): Blueprint | undefined => sources.get(design);
 
+/** Say what `design` was compiled from, for one read back from a save rather than compiled. */
+export const compiledFrom = (design: ShipDesign, blueprint: Blueprint): void => void sources.set(design, blueprint);
+
 /** Derive everything a ship built to this blueprint is. Throws if it could not be built. */
 export function compileBlueprint(blueprint: Blueprint): ShipDesign {
     // One set for both, so what checking compiled is not compiled again.

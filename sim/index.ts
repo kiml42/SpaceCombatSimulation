@@ -72,6 +72,7 @@ export {
     type ProjectileSpec,
 } from "./projectiles.js";
 export { detonateWarheads } from "./warheads.js";
+export { FtlProbe, ProbeState, takeAway, type ProbeVisit } from "./probe.js";
 export { spendHulls, throwShrapnel, throwWreckage, WRECKAGE_LIFE, WRECKAGE_SHARE } from "./wreckage.js";
 export {
     Beams,
@@ -463,6 +464,7 @@ export {
     blueprintProblems,
     compileBlueprint,
     blueprintOf,
+    compiledFrom,
     nominalReach,
     reachAgainst,
     lethalRadius,

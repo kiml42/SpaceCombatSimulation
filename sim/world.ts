@@ -70,6 +70,12 @@ export class World {
         this.primed = false;
     }
 
+    /** Leave only these acting on it. */
+    keepForceProviders(kept: readonly ForceProvider[]): void {
+        this.providers = this.providers.filter((provider) => kept.includes(provider));
+        this.primed = false;
+    }
+
     /**
      * Create a body. Invalidates the leapfrog priming, so the next step
      * re-evaluates forces before its first half-kick — otherwise a body created
