@@ -1594,7 +1594,10 @@ inside any one file is not contiguous.
   **The companion is a construction robot that happens to look like a spider** (`render/companion.ts`, drawn alike in 2D and 3D): a small head, a bulbous
   abdomen that is its metal store and battery, and eight long thin legs for next to no gravity, the front two shorter as they are its
   hands. Its gauges are cells in flat panels round its abdomen, charge on its left and metal on its right. It stands 1 m off the hull to
-  its middle, its shadow falling well clear, and folds down onto its pad whenever it is home.
+  its middle, its shadow falling well clear, and folds down onto its pad whenever it is home. **Its body and feet are simulated**
+  (`sim/companionBody.ts`): four feet stay planted while the other four step, in long strides, quicker the faster it goes; a planted foot
+  never slides, and each is put on the nearest hull to where it would rest, or held up where there is none in reach. It takes
+  0.8 s to rise off its pad before it goes anywhere, and as long to settle.
   **The companion crosses open space where the campaign gives it a part to fetch, and only then** (`sim/shipLeap.ts`): it
   leaps for a wreck near its ship, takes that part off it and leaps back. It pushes off from the hull and cannot steer after, so the leap goes a
   little wide, by more the further it is and the more the two hulls drift, and what it leaves and lands on is pushed by it. It leaves only when

@@ -17,6 +17,24 @@ export { Metal } from "./metal.js";
 export { Charge } from "./charge.js";
 export { Claim, Resource, Supply } from "./supply.js";
 export { doorBetween, ROBOT_VIEW_STRIDE } from "./robots.js";
+export {
+    COMPANION_LEGS,
+    COMPANION_VIEW_STRIDE,
+    companionHeight,
+    footRest,
+    HAND,
+    HIP_AHEAD,
+    HIP_APART,
+    HIP_ASIDE,
+    HIP_BELOW,
+    LEG_LOWER,
+    LEG_UPPER,
+    legPlace,
+    legSide,
+    NESTLED_HEIGHT,
+    REST,
+    STANDING_HEIGHT,
+} from "./companionBody.js";
 export { SCAR_BURN, SCAR_GOUGE, SCAR_PEPPER, SCAR_ROUND, SCAR_VIEW_STRIDE } from "./scars.js";
 export { Store } from "./store.js";
 export { Rng, type RngState } from "./rng.js";

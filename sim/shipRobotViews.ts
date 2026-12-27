@@ -5,6 +5,7 @@ import { chargeOf, doorBetween, legLength, loadOf, RobotMode, type Robot } from 
 import * as wayStep from "./robots.js";
 import type { Ships } from "./ships.js";
 import type { Leaper } from "./shipLeap.js";
+import { viewBody } from "./companionBody.js";
 import * as shipRobots from "./shipRobots.js";
 import * as shipForage from "./shipForage.js";
 import { NONE } from "./none.js";
@@ -40,6 +41,13 @@ export function robotsBerthed(ships: Ships, i: number, out: number[]): void {
     for (const robot of ships.robots.on(b) ?? NONE) if (robot.mode === RobotMode.Berthed) out[robot.bay] = (out[robot.bay] ?? 0) + 1;
 }
 
+/** How full the metal bar of a robot at home is: unloading what it fetched, it empties; topping up what it mends with, it fills. */
+function dockedMetal(robot: Robot): number {
+    const left = robot.refill / ROBOT_REFILL_TIME;
+    if (!(robot.refill > 0)) return robot.metal / loadOf(robot);
+    return robot.brought > 0 ? robot.brought * left : 1 - left;
+}
+
 /**
  * Each robot home on ship `i`'s hull, four numbers apiece into `out`: its
  * bay, the share of its charge and of its metal it has, its metal counted
@@ -55,10 +63,7 @@ export function robotsDocked(ships: Ships, i: number, out: number[]): void {
     for (let r = 0; r < robots.length; r++) {
         const robot = robots[r]!;
         if (robot.mode !== RobotMode.Berthed) continue;
-        // Unloading what it fetched, its bar empties; topping up what it mends with, it fills.
-        const left = robot.refill / ROBOT_REFILL_TIME;
-        const metal = robot.refill > 0 ? (robot.brought > 0 ? robot.brought * left : 1 - left) : robot.metal / loadOf(robot);
-        out.push(robot.bay, robot.charge / chargeOf(robot), metal, berthOf(robots, r));
+        out.push(robot.bay, robot.charge / chargeOf(robot), dockedMetal(robot), berthOf(robots, r));
     }
 }
 
@@ -143,6 +148,24 @@ export function robotViews(ships: Ships, i: number, out: number[]): void {
         out.push(here.x + ships.robotDx, here.y + ships.robotDy, heading, charge, metal, robot.companion ? 1 : 0);
     }
     for (let k = 0; k < ships.leapers.length; k++) if (ships.leapers[k]!.home === i) leaperView(ships, b, ships.leapers[k]!, out);
+}
+
+/**
+ * Each companion `robotViews` or `robotsDocked` would have for ship `i`, home or out,
+ * `COMPANION_VIEW_STRIDE` numbers apiece into `out` (`viewBody`), in its body's frame.
+ */
+export function companionViews(ships: Ships, i: number, out: number[]): void {
+    out.length = 0;
+    const bodies = ships.bodyStore;
+    const b = bodies === null ? -1 : bodies.indexOf(ships.bodyIds[i]!);
+    if (bodies === null || b < 0 || ships.shipByBody[b] !== i || ships.robots.companions === 0) return;
+    const view = (robot: Robot, metal: number): void => {
+        // Not stood anywhere until the first step.
+        if (robot.body !== null && !Number.isNaN(robot.body.x)) viewBody(bodies, robot.body, b, robot.charge / chargeOf(robot), metal, out);
+    };
+    for (const robot of ships.robots.on(b) ?? NONE) view(robot, robot.mode === RobotMode.Berthed ? dockedMetal(robot) : robotLoad(robot));
+    for (const { robot } of ships.stranded) if (bodies.indexOf(ships.bodyIds[robot.away]!) === b) view(robot, robotLoad(robot));
+    for (const { robot, home } of ships.leapers) if (home === i) view(robot, robotLoad(robot));
 }
 
 /**
