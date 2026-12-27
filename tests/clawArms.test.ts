@@ -43,6 +43,8 @@ describe("a claw's arms as drawn", () => {
         moduleFills(spec, "#fff", shipColours(0), 1, fills);
         const [block, ...arms] = fills;
         expect(Math.max(...block!.points.filter((_, k) => k % 2 === 0))).toBeCloseTo(clawFront(spec), 9);
+        // Its shoulders are sunk into the block, which hides that much of them.
+        for (const arm of arms) expect(Math.min(...arm.points.filter((_, k) => k % 2 === 0))).toBeGreaterThanOrEqual(clawFront(spec));
         const ys = arms.map((fill) => fill.points.filter((_, k) => k % 2 === 1).reduce((a, b) => a + b, 0));
         expect(ys.filter((y) => y > 0)).toHaveLength(arms.length / 2);
         moduleFills(spec, "#fff", shipColours(0), 0, fills);

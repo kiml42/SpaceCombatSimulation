@@ -2378,6 +2378,9 @@ function shadePort(
     rounded?.tube(m, l - collar, 0, collar, w * PORT_COLLAR_WIDTH, 1, colour, 1, thick ? "thick" : "deck");
 }
 
+/** The furthest along an arm's first link its shading starts, as a share of its thickness: still under its shoulder's knuckle. */
+const SHOULDER_CLEAR = 0.9;
+
 /** A claw's block shaded as round across where it is, and its arms, posed as `arm`, each length of them as a tapered rod. */
 function shadeClaw(
     ctx: CanvasRenderingContext2D,
@@ -2400,25 +2403,34 @@ function shadeClaw(
     }
     if (arm === null) return;
     for (const side of [1, -1]) {
+        let shoulder = true;
         armLinks(spec, arm, (x0, r0, x1, r1, thick0, thick1) => {
             const turn = Math.atan2(side * (r1 - r0), x1 - x0);
             const long = Math.hypot(x1 - x0, r1 - r0);
+            // The first starts far enough on that no corner of it lies over the block.
+            const from = shoulder ? thick0 * min(SHOULDER_CLEAR, Math.abs(Math.tan(turn))) : 0;
+            shoulder = false;
             const image = cylinderShade(across * sin(light.from - angle - turn), up, thick1 / thick0);
             ctx.save();
             ctx.translate(front + x0, side * r0);
             ctx.rotate(turn);
-            if (image !== null) ctx.drawImage(image, 0, -thick0, long, 2 * thick0);
+            if (image !== null) ctx.drawImage(image, from, -thick0, long - from, 2 * thick0);
             rounded?.tube(ctx.getTransform(), 0, 0, long, thick0, thick1 / thick0, CLAW_ARM_RGB, 1, level);
             ctx.restore();
         });
-        // Its knuckles again, over the links' shading.
+        // Its knuckles, over the links' shading, and of its shoulder's only what stands out of the block.
+        shoulder = true;
         armKnuckles(spec, arm, (x, r, radius) => {
-            const image = sphereShade(light.from - angle, across, up, -1, 1);
+            const back = shoulder ? 0 : -1;
+            shoulder = false;
+            const image = sphereShade(light.from - angle, across, up, back, 1);
+            const turned = back === 0 ? PI / 2 : PI;
             ctx.fillStyle = CLAW_KNUCKLE;
             ctx.beginPath();
-            ctx.arc(front + x, side * r, radius, 0, 2 * PI);
+            ctx.arc(front + x, side * r, radius, -turned, turned);
+            ctx.closePath();
             ctx.fill();
-            if (image !== null) ctx.drawImage(image, front + x - radius, side * r - radius, 2 * radius, 2 * radius);
+            if (image !== null) ctx.drawImage(image, front + x + back * radius, side * r - radius, (1 - back) * radius, 2 * radius);
         });
     }
 }
