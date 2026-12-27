@@ -1945,7 +1945,7 @@ few seconds, each save being the whole battle written out, so the player always 
 and can go back to the start of any scene they have reached.
 
 **An FTL probe** (`sim/probe.ts`) stops at a battle for a time fixed when it is first seen coming, as is its place, which
-may drift. As it comes, every module in or across its circle is destroyed. As it leaves, every module across the edge is,
+may drift. As it comes, every module in or across its circle is gone, with no debris left of it, and so is any debris or fuel there already. As it leaves, every module across the edge is,
 which cuts a hull there in two, and what is inside goes with it whoever it belongs to: `Battle.carried` is that part of
 the battle, which plays on by itself and is what the next scene starts from. The artifact is a body nothing damages or
 moves, so ships are sent to it as to an asteroid. An asteroid's kernel is out of its reach, though the rock round it is not.
@@ -1955,6 +1955,7 @@ up and one straight down, turning opposite ways, with a sphere between them that
 one's corners stand out past the upper one's sides as they turn. From the start of the
 countdown until it leaves, a white ring marks its circle and the time left stands beside it, or beside where it will come. While that is off
 screen it has a close-up, whatever is picked: the whole circle until it comes, then the probe. Clicking it before then moves the view to the circle.
+As it comes and as it leaves, its whole circle turns solid white, with a glow round the edge that lights what is near, and fades over a couple of seconds.
 
 The campaign's prologue is specified in [campaign/campaign.allium](campaign/campaign.allium).
 

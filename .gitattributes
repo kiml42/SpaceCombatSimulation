@@ -1,0 +1,2 @@
+# New rows go at the top of the log, so keep both sides rather than conflict.
+DECISIONS.md merge=union

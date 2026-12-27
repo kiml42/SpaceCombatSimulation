@@ -169,6 +169,7 @@ import type { PixiCanvas } from "./pixiCanvas.js";
 import { coastPath, frameOf, PATH_POINTS, type Paths } from "./planning.js";
 import type { Solid3D } from "./solid3d.js";
 import {
+    drawJump,
     drawProbe,
     drawProbeCircle,
     probeCountdown,
@@ -4111,6 +4112,7 @@ function drawScene(
     lights.clear();
     drawBeams(ctx, snapshot, camera, teamShots);
     if (flashes !== undefined) drawFlashes(ctx, snapshot, flashes, camera, light);
+    if (snapshot.jump !== null) drawJump(ctx, snapshot.jump, lights, THICK_SHADOW_M);
     drawGlows(ctx, lights, fx);
     seen?.add(lights);
     lights.clear();
