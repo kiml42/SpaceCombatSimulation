@@ -63,7 +63,7 @@ export type EachLink = (x0: number, r0: number, x1: number, r1: number, thick0: 
  * shoulder out: a link between each two joints, and the talon in two, bowed
  * outwards so it hooks back in to its point.
  */
-export function armLinks(spec: ModuleSpec, arm: readonly number[] | Float64Array, each: EachLink): void {
+export function armLinks(spec: ModuleSpec, arm: ArrayLike<number>, each: EachLink): void {
     let thick = armThickness(spec);
     const last = arm.length - 4;
     for (let k = 0; k < last; k += 2) {
@@ -81,11 +81,7 @@ export function armLinks(spec: ModuleSpec, arm: readonly number[] | Float64Array
 }
 
 /** Every joint of an arm posed as `arm`: where it is, `along, out`, and its knuckle's radius. */
-export function armKnuckles(
-    spec: ModuleSpec,
-    arm: readonly number[] | Float64Array,
-    each: (x: number, r: number, radius: number) => void,
-): void {
+export function armKnuckles(spec: ModuleSpec, arm: ArrayLike<number>, each: (x: number, r: number, radius: number) => void): void {
     let thick = armThickness(spec);
     for (let k = 0; k < arm.length - 2; k += 2) {
         each(arm[k]!, arm[k + 1]!, thick * KNUCKLE);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ModuleSpec } from "../sim/index.js";
 import { armKnuckles, armLinks, clawFront, clawJoints, openArm } from "../render/clawArms.js";
-import { moduleFills, type Fill } from "../render/moduleFills.js";
+import { armFills, moduleFills, type Fill } from "../render/moduleFills.js";
 import { shipColours } from "../render/teams.js";
 
 /** A compiled claw's body: a 1 m block, and arms of `reach` out of it. */
@@ -37,17 +37,21 @@ describe("a claw's arms as drawn", () => {
         }
     });
 
-    it("are filled ahead of the block, one near each side, and go with a destroyed claw", () => {
+    it("are filled ahead of the block, one near each side, over a fill that is the block alone", () => {
         const spec = claw(1);
         const fills: Fill[] = [];
         moduleFills(spec, "#fff", shipColours(0), 1, fills);
-        const [block, ...arms] = fills;
-        expect(Math.max(...block!.points.filter((_, k) => k % 2 === 0))).toBeCloseTo(clawFront(spec), 9);
-        // Its shoulders are sunk into the block, which hides that much of them.
-        for (const arm of arms) expect(Math.min(...arm.points.filter((_, k) => k % 2 === 0))).toBeGreaterThanOrEqual(clawFront(spec));
-        const ys = arms.map((fill) => fill.points.filter((_, k) => k % 2 === 1).reduce((a, b) => a + b, 0));
-        expect(ys.filter((y) => y > 0)).toHaveLength(arms.length / 2);
-        moduleFills(spec, "#fff", shipColours(0), 0, fills);
         expect(fills).toHaveLength(1);
+        expect(Math.max(...fills[0]!.points.filter((_, k) => k % 2 === 0))).toBeCloseTo(clawFront(spec), 9);
+        for (const side of [1, -1]) {
+            const arm: Fill[] = [];
+            armFills(spec, openArm(spec), side, arm);
+            for (const fill of arm) {
+                const ys = fill.points.filter((_, k) => k % 2 === 1);
+                expect(ys.every((y) => y * side > 0)).toBe(true);
+                // Its shoulder is sunk into the block, which hides that much of it.
+                expect(Math.min(...fill.points.filter((_, k) => k % 2 === 0))).toBeGreaterThanOrEqual(clawFront(spec));
+            }
+        }
     });
 });
