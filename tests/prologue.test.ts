@@ -130,6 +130,8 @@ describe("the prologue", () => {
         const b = run.world.bodies.indexOf(run.ships.body(PLAYER));
         const core = run.ships.currentStructure(PLAYER).modules.findIndex((m) => isCompanionCore(m.spec));
         run.ships.damage.absorb(b, core, run.ships.currentStructure(PLAYER).modules[core]!.stats.hitPoints * DAMAGE_ENERGY_PER_KG);
+        // As though it came back to a core already destroyed, rather than being on it, and lost with it.
+        run.ships.robots.on(b)!.find((robot) => robot.companion)!.stood = 0;
         for (let i = 0; i < 6; i++) run.step();
         expect(run.lost).toBe("core");
         for (let i = 0; i < 60 * 10; i++) run.step();
