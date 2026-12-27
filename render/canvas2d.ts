@@ -81,6 +81,7 @@ import {
     MIN_BEVEL_PX,
 } from "./bevels.js";
 import { COMPANION_MIN_PX, companionsOf } from "./companionPoses.js";
+import { SPARK_TRAIL, workLight, workSparks } from "./companionWork.js";
 import { paintCompanion, paintCompanionShadow, type CompanionColours } from "./companionPaint.js";
 import { cylinderShade, domeShade, lightSlope, sphereShade } from "./shading.js";
 import { engineLayout } from "./engineLayout.js";
@@ -723,6 +724,48 @@ function drawRobot(
 /** What the companion of `team` is painted in, in either view. */
 export function companionColours(team: number): CompanionColours {
     return { shell: shipColours(team).trim, charge: CHARGE, metal: METAL, empty: FUEL_TRACK };
+}
+
+/** How wide a spark off its tools is, and the glare at their points, m. */
+const WORK_SPARK = 0.025;
+const WORK_GLARE = 0.05;
+
+/** The light and sparks of every companion at work, near enough to see. */
+function drawCompanionsWork(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Camera): void {
+    if (camera.scale < COMPANION_MIN_PX) return;
+    for (let i = 0; i < snapshot.shipCount; i++) {
+        const ship = snapshot.ships[i]!;
+        if ((ship.companions?.length ?? 0) === 0) continue;
+        companionsOf(ship, (pose) => {
+            const light = workLight(pose, snapshot.time);
+            if (light === null || !nearShown(light.x - 2, light.y - 2, light.x + 2, light.y + 2)) return;
+            // At its tools' points, which are as high as the hull it stands on.
+            const top = fx?.surfaceTop(pose.x, pose.y) ?? 0;
+            lights.standAt = fx === null ? NaN : top + WORK_GLARE;
+            lights.point(ctx.getTransform(), light.x, light.y, light.reach, light.colour, light.bright);
+            lights.standAt = NaN;
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+            fx?.along(light.x, light.y, light.x, light.y, top + WORK_GLARE);
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(light.x, light.y, WORK_GLARE * light.bright, 0, TAU);
+            ctx.fill();
+            ctx.lineWidth = WORK_SPARK;
+            workSparks(pose, snapshot.time, (x, y, z, vx, vy, _vz, t) => {
+                const [x0, y0] = [x - vx * SPARK_TRAIL, y - vy * SPARK_TRAIL];
+                fx?.along(x0, y0, x, y, top + z);
+                // Yellow-white off the tool, cooling to orange.
+                ctx.strokeStyle = `rgba(255, ${Math.round(235 - 110 * t)}, ${Math.round(150 - 110 * t)}, ${1 - t * t})`;
+                ctx.beginPath();
+                ctx.moveTo(x0, y0);
+                ctx.lineTo(x, y);
+                ctx.stroke();
+            });
+            fx?.flat();
+            ctx.restore();
+        });
+    }
 }
 
 /**
@@ -3967,6 +4010,7 @@ function drawScene(
     // their colour; their emitters' glows and the flashes where they land over
     // them, so those lighten them rather than being cut by them.
     beamLights(ctx, snapshot, camera, teamShots);
+    drawCompanionsWork(ctx, snapshot, camera);
     drawGlows(ctx, lights, fx);
     inScene = false;
     drawJetRings(ctx);

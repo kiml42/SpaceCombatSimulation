@@ -1,6 +1,7 @@
 import {
     COMPANION_LEGS,
     companionHeight,
+    CompanionTask,
     footRest,
     HAND,
     HIP_AHEAD,
@@ -13,6 +14,7 @@ import {
     legSide,
     REST,
     STANDING_HEIGHT,
+    WORKS_AHEAD,
 } from "../sim/index.js";
 
 /**
@@ -58,12 +60,24 @@ export interface CompanionPose {
     height: number;
     /** How far its body tips nose down, radians. */
     tilt: number;
+    /** How far it has leant in to work, 0 to 1, and what its tools are at. */
+    leaning: number;
+    task: CompanionTask;
     /** Each foot: x, y, and how high off the surface. */
     readonly feet: Float64Array;
 }
 
 export function newPose(): CompanionPose {
-    return { x: 0, y: 0, heading: 0, height: STANDING_HEIGHT, tilt: 0, feet: new Float64Array(3 * LEGS) };
+    return {
+        x: 0,
+        y: 0,
+        heading: 0,
+        height: STANDING_HEIGHT,
+        tilt: 0,
+        leaning: 0,
+        task: CompanionTask.None,
+        feet: new Float64Array(3 * LEGS),
+    };
 }
 
 /** How long leg `k` is against the long ones. */
@@ -83,6 +97,8 @@ export function stand(pose: CompanionPose, x: number, y: number, heading: number
     pose.heading = heading;
     pose.height = companionHeight(folded);
     pose.tilt = 0;
+    pose.leaning = 0;
+    pose.task = CompanionTask.None;
     for (let k = 0; k < LEGS; k++) {
         footRest(k, x, y, heading, folded);
         pose.feet[3 * k] = REST.x;
@@ -104,7 +120,7 @@ export function place(pose: CompanionPose, px: number, py: number, pz: number, o
     out[at + 2] = pose.height - px * st + pz * ct;
 }
 
-/** Leg `k` as the pose holds it, into `out`: hip, knee and foot, x, y and z each, its knee up. A foot out of reach is as near as the leg goes. */
+/** Leg `k` as the pose holds it, into `out`: hip, knee and foot, x, y and z each, its knee up, or a working hand's out to the side. A foot out of reach is as near as the leg goes. */
 export function legOf(pose: CompanionPose, k: number, out: Float64Array): void {
     hipOf(k, out);
     place(pose, out[0]!, out[1]!, out[2]!, out);
@@ -122,11 +138,29 @@ export function legOf(pose: CompanionPose, k: number, out: Float64Array): void {
     const along = (a * a - b * b + span * span) / (2 * span);
     const off = Math.sqrt(Math.max(0, a * a - along * along));
     const flat = Math.sqrt(dx * dx + dy * dy);
-    const nx = flat > 1e-6 ? (-dz * dx) / flat : 1;
-    const ny = flat > 1e-6 ? (-dz * dy) / flat : 0;
+    let nx = flat > 1e-6 ? (-dz * dx) / flat : 1;
+    let ny = flat > 1e-6 ? (-dz * dy) / flat : 0;
+    let nz = flat;
+    if (pose.leaning > 0 && legPlace(k) === 0) {
+        // Out, ahead and up, square to the leg: elbows either side of the work.
+        const c = Math.cos(pose.heading);
+        const s = Math.sin(pose.heading);
+        const ox = 0.5 * c - legSide(k) * s;
+        const oy = 0.5 * s + legSide(k) * c;
+        const oz = 0.55;
+        const on = ox * dx + oy * dy + oz * dz;
+        const mix = (was: number, to: number): number => was + (to - was) * pose.leaning;
+        nx = mix(nx, ox - on * dx);
+        ny = mix(ny, oy - on * dy);
+        nz = mix(nz, oz - on * dz);
+        const size = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+        nx /= size;
+        ny /= size;
+        nz /= size;
+    }
     out[3] = out[0]! + dx * along + nx * off;
     out[4] = out[1]! + dy * along + ny * off;
-    out[5] = out[2]! + dz * along + flat * off;
+    out[5] = out[2]! + dz * along + nz * off;
     out[6] = out[0]! + dx * span;
     out[7] = out[1]! + dy * span;
     out[8] = out[2]! + dz * span;
@@ -232,4 +266,34 @@ export function eyeAt(k: number, side: number): [number, number, number] {
     const eye = EYES[k]!;
     const left = 1 - (eye.x / HEAD.a) ** 2 - (eye.y / HEAD.b) ** 2;
     return [HEAD.x + eye.x, side * eye.y, 0.9 * HEAD.c * Math.sqrt(Math.max(0.02, left))];
+}
+
+/** How wide its tools are, and where along each its steel tip starts. */
+export const TOOL_WIDTH = 0.04;
+export const TIP_WIDTH = 0.022;
+const TIP_FROM = 0.55;
+
+/**
+ * Its two tools as the pose holds them, into `out`: for each, where it meets
+ * the head, where its tip starts and its point, x, y and z each. Short points
+ * under its eyes, tucked in under its chin until it leans in to work.
+ */
+export function toolsOf(pose: CompanionPose, out: Float64Array): void {
+    const work = workOf(pose);
+    for (let t = 0; t < 2; t++) {
+        const side = t === 0 ? 1 : -1;
+        const at = 9 * t;
+        place(pose, HEAD.x + 0.85 * HEAD.a, 0.07 * side, -0.45 * HEAD.c, out, at);
+        place(pose, HEAD.x + 1.12 * HEAD.a, 0.035 * side, -0.75 * HEAD.c, out, at + 6);
+        const to = [work.x - 0.025 * side * Math.sin(pose.heading), work.y + 0.025 * side * Math.cos(pose.heading), work.z];
+        for (let j = 0; j < 3; j++) {
+            out[at + 6 + j] = out[at + 6 + j]! + (to[j]! - out[at + 6 + j]!) * pose.leaning;
+            out[at + 3 + j] = out[at + j]! + (out[at + 6 + j]! - out[at + j]!) * TIP_FROM;
+        }
+    }
+}
+
+/** Where its tools meet what it is working on. */
+export function workOf(pose: CompanionPose): { x: number; y: number; z: number } {
+    return { x: pose.x + WORKS_AHEAD * Math.cos(pose.heading), y: pose.y + WORKS_AHEAD * Math.sin(pose.heading), z: 0.03 };
 }

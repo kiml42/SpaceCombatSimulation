@@ -21,6 +21,7 @@ export {
     COMPANION_LEGS,
     COMPANION_VIEW_STRIDE,
     companionHeight,
+    CompanionTask,
     footRest,
     HAND,
     HIP_AHEAD,
@@ -34,6 +35,7 @@ export {
     NESTLED_HEIGHT,
     REST,
     STANDING_HEIGHT,
+    WORKS_AHEAD,
 } from "./companionBody.js";
 export { SCAR_BURN, SCAR_GOUGE, SCAR_PEPPER, SCAR_ROUND, SCAR_VIEW_STRIDE } from "./scars.js";
 export { Store } from "./store.js";

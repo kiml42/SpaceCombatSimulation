@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { leap, LEAPING } from "../scenarios/leap.js";
+import { prologue } from "../scenarios/prologue.js";
+import { RobotMode } from "../sim/robots.js";
 import { cloneBattle } from "../scenarios/clone.js";
 import { give } from "../scenarios/commands.js";
-import { COMPANION_LEGS, compileBlueprint, type ShipDesign } from "../sim/index.js";
-import { newBody, STANDING_HEIGHT, companionHeight, walkTo } from "../sim/companionBody.js";
+import { capture, COMPANION_LEGS, COMPANION_VIEW_STRIDE, compileBlueprint, type ShipDesign, Snapshot } from "../sim/index.js";
+import { companionHeight, CompanionTask, newBody, STANDING_HEIGHT, walkTo, WORKS_AHEAD } from "../sim/companionBody.js";
 import type { Battle } from "../scenarios/types.js";
 
 const DT = 1 / 60;
@@ -87,4 +89,40 @@ describe("the companion's body in a battle", () => {
         expect(bodyOf(copy)).toEqual(bodyOf(run));
         expect(bodyOf(copy)).not.toBe(bodyOf(run));
     });
+});
+
+describe("the companion at work", () => {
+    /** On its first job of the prologue: an engine off one corner of its core. */
+    const run = prologue();
+    const robot = run.ships.robots.on(0)!.find((r) => r.companion)!;
+    for (let i = 0; i < 60 * 4; i++) run.step();
+
+    it("stands on the hull with its tools at the job", () => {
+        const { body } = robot;
+        expect(robot.mode).toBe(RobotMode.Working);
+        const job = run.ships.hullDesign[0]!.modules[robot.at]!;
+        const x = body!.x + WORKS_AHEAD * Math.cos(body!.heading);
+        const y = body!.y + WORKS_AHEAD * Math.sin(body!.heading);
+        expect(Math.abs(x - job.x)).toBeLessThan(job.spec.length / 2 + 0.1);
+        expect(Math.abs(y - job.y)).toBeLessThan(job.spec.width / 2 + 0.1);
+        // Its middle over the core, not out past it.
+        expect(Math.max(Math.abs(body!.x), Math.abs(body!.y))).toBeLessThan(2);
+    });
+
+    it("leans in nose down, its hands busy and its other feet down, and lights its tools in bursts", () => {
+        const tasks = new Set<number>();
+        for (let i = 0; i < 150; i++) {
+            run.step();
+            tasks.add(robot.body!.task);
+        }
+        expect(tasks).toEqual(new Set([CompanionTask.None, CompanionTask.Weld]));
+        expect(robot.body!.tilt).toBeGreaterThan(0.05);
+    });
+});
+
+it("is given to a view as many numbers as it is read by", () => {
+    const run = leap();
+    run.step();
+    const shot = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells);
+    expect(shot.ships[LEAPING]!.companions).toHaveLength(COMPANION_VIEW_STRIDE);
 });

@@ -15,6 +15,9 @@ import {
     legOf,
     LEGS,
     place,
+    TIP_WIDTH,
+    TOOL_WIDTH,
+    toolsOf,
     type CompanionPose,
     type Shell,
 } from "./companion.js";
@@ -42,6 +45,8 @@ export interface CompanionColours {
 /** Its legs, bare metal, and the joints at their hips and feet. */
 export const LEG_COLOUR = "#53657a";
 export const JOINT_COLOUR = "#8296ab";
+/** Its tools' tips. */
+export const TIP_COLOUR = "#d5dde6";
 export const EYE_COLOUR = "#0d1626";
 export const GLINT_COLOUR = "#ffffff";
 
@@ -97,6 +102,7 @@ export function paintCompanion(
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     for (let k = 0; k < LEGS; k++) paintLeg(ctx, pose, k, colours, detailed, light);
+    if (detailed) paintTools(ctx, pose, light);
     paintShell(ctx, pose, HEAD, HEAD_FACETS, colours.shell, detailed, light);
     for (let k = 0; k < EYES.length; k++) {
         const { r } = EYES[k]!;
@@ -120,6 +126,23 @@ export function paintCompanion(
         }
     }
     ctx.restore();
+}
+
+const tools = new Float64Array(18);
+
+function paintTools(ctx: CanvasRenderingContext2D, pose: CompanionPose, light: Light): void {
+    toolsOf(pose, tools);
+    for (let t = 0; t < 2; t++) {
+        for (let j = 0; j < 2; j++) {
+            const at = 9 * t + 3 * j;
+            ctx.strokeStyle = litShade(j === 0 ? JOINT_COLOUR : TIP_COLOUR, light, 0, 0, 1);
+            ctx.lineWidth = j === 0 ? TOOL_WIDTH : TIP_WIDTH;
+            ctx.beginPath();
+            ctx.moveTo(tools[at]!, tools[at + 1]!);
+            ctx.lineTo(tools[at + 3]!, tools[at + 4]!);
+            ctx.stroke();
+        }
+    }
 }
 
 function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, colour: string): void {
