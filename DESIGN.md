@@ -1928,7 +1928,7 @@ and can go back to the start of any scene they have reached.
 **An FTL probe** (`sim/probe.ts`) stops at a battle for a time fixed when it is first seen coming, as is its place, which
 may drift. As it comes, every module in or across its circle is gone, with no debris left of it, and so is any debris or fuel there already. As it leaves, every module across the edge is,
 which cuts a hull there in two, and what is inside goes with it whoever it belongs to: `Battle.carried` is that part of
-the battle, which plays on by itself and is what the next scene starts from. The artifact is a body nothing damages or
+the battle, which plays on by itself and is what the next scene starts from. A battle can instead go with the probe itself (`ridesProbe`), so a viewer sees the place change round them. The artifact is a body nothing damages or
 moves, so ships are sent to it as to an asteroid. An asteroid's kernel is out of its reach, though the rock round it is not.
 
 A wave of gravity goes with each jump, strongest at the circle's edge and fading beyond it, pushing hulls, rounds and debris alike. Before it comes,

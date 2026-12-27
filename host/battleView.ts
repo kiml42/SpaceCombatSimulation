@@ -134,6 +134,17 @@ function pickedBounds(view: Snapshot, picked: readonly number[]): Bounds | null 
     return out;
 }
 
+/** `bounds`, wide enough to take in the circle of an FTL probe coming or here as well. */
+function withProbe(bounds: Bounds, { probe }: Snapshot): Bounds {
+    if (probe === null) return bounds;
+    return {
+        minX: Math.min(bounds.minX, probe.x - probe.radius),
+        minY: Math.min(bounds.minY, probe.y - probe.radius),
+        maxX: Math.max(bounds.maxX, probe.x + probe.radius),
+        maxY: Math.max(bounds.maxY, probe.y + probe.radius),
+    };
+}
+
 /** How long the frame rate is counted over before it is read again. */
 const FPS_WINDOW_MS = 500;
 
@@ -945,13 +956,14 @@ export function battleView(
             // A camera still fitted fits to what is picked; one moved by hand is left where it is.
             if (followed.length > 0) framePicked = true;
             if (!framed) {
-                frameClear(camera, view, canvas.width, canvas.height, clear, 1);
+                frameClear(camera, withProbe(view, view), canvas.width, canvas.height, clear, 1);
                 framed = true;
             }
+            const bounds = (framePicked ? pickedBounds(view, [...followed, ...included]) : null) ?? view;
             // Framed exactly across a jump, rather than eased there in real time.
             frameClear(
                 camera,
-                (framePicked ? pickedBounds(view, [...followed, ...included]) : null) ?? view,
+                picked.length > 0 ? bounds : withProbe(bounds, view),
                 canvas.width,
                 canvas.height,
                 clear,

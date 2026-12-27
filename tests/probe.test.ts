@@ -231,6 +231,20 @@ describe("an FTL probe", () => {
     });
 });
 
+describe("a battle that goes with a probe", () => {
+    it("is what the probe carried off, from the moment it leaves", () => {
+        const stays = probe();
+        const goes = probe(undefined, true);
+        for (const each of [stays, goes]) run(each, each.probe.leavesAt);
+        const carried = stays.carried!;
+        expect(goes.carried).toBeNull();
+        expect(goes.ships.isAlive(ProbeCast.Traveller)).toBe(true);
+        expect(goes.ships.isAlive(ProbeCast.Clipped)).toBe(false);
+        for (const each of [carried, goes]) run(each, 300);
+        expect(checksumWorld(goes.world)).toBe(checksumWorld(carried.world));
+    });
+});
+
 describe("a probe's gravity wave", () => {
     /** Blocks at these distances from the circle's middle, with nobody flying them. */
     const loose = (outs: readonly number[], over: Parameters<typeof visit>[0] = {}): Battle => {

@@ -167,6 +167,7 @@ import {
     drawJump,
     drawProbe,
     drawProbeCircle,
+    jumpFlash,
     probeCountdown,
     PROBE_GLOW,
     PROBE_LIGHT,
@@ -4086,7 +4087,13 @@ function drawScene(
     lights.clear();
     drawBeams(ctx, snapshot, camera, teamShots);
     if (flashes !== undefined) drawFlashes(ctx, snapshot, flashes, camera, light);
-    if (snapshot.jump !== null) drawJump(ctx, snapshot.jump, lights, THICK_SHADOW_M);
+    if (snapshot.jump !== null) {
+        drawJump(ctx, snapshot.jump, lights, THICK_SHADOW_M);
+        // They are lit over everything, so what the flash hides would show through it.
+        const m = ctx.getTransform();
+        const { x, y, radius } = snapshot.jump;
+        rounded?.cover(m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f, radius * camera.scale, jumpFlash(snapshot.jump));
+    }
     drawGlows(ctx, lights, fx);
     seen?.add(lights);
     lights.clear();
