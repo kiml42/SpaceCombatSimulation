@@ -21,7 +21,7 @@ import { PLAYER, PROLOGUE } from "~/scenarios/prologue";
 import type { Battle } from "~/scenarios/types";
 import type { Snapshot } from "~/sim/index";
 import { Button } from "~/ui/buttons/Button";
-import { ConfirmDialog } from "~/ui/dialogs/ConfirmDialog";
+import { ConfirmDialog, type ConfirmDialogProps } from "~/ui/dialogs/ConfirmDialog";
 import { useRefit } from "../ship/useRefit";
 import { Card } from "./Card";
 import { Companion } from "./Companion";
@@ -119,11 +119,21 @@ const NotSaving = styled.span`
     color: var(--colour-warning);
 `;
 
+/** Asked before the campaign there is is thrown away, wherever that is offered. */
+function AskAfresh(props: Pick<ConfirmDialogProps, "open" | "onConfirm" | "onCancel">) {
+    return (
+        <ConfirmDialog title="Start a new campaign?" confirmLabel="New campaign" confirmId="confirmAgain" {...props}>
+            <p>This one will be lost, with everything you have done in it.</p>
+        </ConfirmDialog>
+    );
+}
+
 /** The campaign, from where it was left off, or from its first words. */
 export function CampaignPage() {
     const campaign = useCampaign();
     const navigate = useNavigate();
     const { opened, opening } = campaign;
+    const [asking, setAsking] = useState(false);
     if (opened.state === "playing") return <Prologue key={opening} campaign={campaign} loaded={opened.loaded} />;
     const leave = <Button onClick={() => void navigate("/")}>Main menu</Button>;
     return (
@@ -149,7 +159,7 @@ export function CampaignPage() {
                     actions={
                         <>
                             {leave}
-                            <Button onClick={campaign.startAfresh}>New campaign</Button>
+                            <Button onClick={() => setAsking(true)}>New campaign</Button>
                             <Button onClick={campaign.openAgain}>Try again</Button>
                         </>
                     }
@@ -164,13 +174,21 @@ export function CampaignPage() {
                     actions={
                         <>
                             {leave}
-                            <Button onClick={campaign.startAfresh}>New campaign</Button>
+                            <Button onClick={() => setAsking(true)}>New campaign</Button>
                         </>
                     }
                 >
                     <p>The game has changed too much since it was saved. It is kept until you start a new one.</p>
                 </Card>
             )}
+            <AskAfresh
+                open={asking}
+                onConfirm={() => {
+                    setAsking(false);
+                    campaign.startAfresh();
+                }}
+                onCancel={() => setAsking(false)}
+            />
         </Main>
     );
 }
@@ -349,11 +367,8 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                 {at.ended !== null && <Ending ended={at.ended} onAgain={onAgain} onLeave={() => void navigate("/")} />}
             </BattleCanvas>
             {refit}
-            <ConfirmDialog
+            <AskAfresh
                 open={asking !== null}
-                title="Start a new campaign?"
-                confirmLabel="New campaign"
-                confirmId="confirmAgain"
                 onConfirm={() => {
                     setAsking(null);
                     campaign.startAfresh();
@@ -362,9 +377,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                     setAsking(null);
                     asking?.();
                 }}
-            >
-                <p>This one will be lost, with everything you have done in it.</p>
-            </ConfirmDialog>
+            />
         </Main>
     );
 }

@@ -29,10 +29,6 @@ interface Turn {
     isUnkept: boolean;
 }
 
-let asks = 0;
-/** Now, as text that sorts by when it is: of the same moment, in order within a tab and by chance between two. */
-const now = (): string => [Date.now(), ++asks].map((n) => String(n).padStart(16, "0")).join(" ") + ` ${Math.random()}`;
-
 /**
  * The one campaign in progress, and which tab has it. The newest tab to open
  * it takes over: the one that had it saves, lets go, and is told so. A tab
@@ -41,6 +37,8 @@ const now = (): string => [Date.now(), ++asks].map((n) => String(n).padStart(16,
 export class CampaignStore {
     private turn: Turn | null = null;
     private askedToLast = false;
+    /** The latest any tab is known to have asked, by `now`. */
+    private latest = "";
     /** Everything done to what is kept, one at a time and in order. */
     private queue: Promise<unknown> = Promise.resolve();
 
@@ -49,6 +47,7 @@ export class CampaignStore {
         private readonly tabs: Tabs,
     ) {
         tabs.onAsked((when) => {
+            if (when > this.latest) this.latest = when;
             if (this.turn === null) return;
             if (when > this.turn.when) this.setAside(this.turn);
             // Asked before this tab was, it gives way in its turn, rather than wait.
@@ -67,7 +66,7 @@ export class CampaignStore {
      * the browser keeps nothing it is null, and the campaign plays on unsaved.
      */
     async open(holder: Holder): Promise<SavedCampaign | null | "aside"> {
-        const turn: Turn = { holder, when: now(), letGo: null, isOver: false, isLost: false, isSaving: true, isUnkept: false };
+        const turn: Turn = { holder, when: this.now(), letGo: null, isOver: false, isLost: false, isSaving: true, isUnkept: false };
         this.turn = turn;
         const letGo = await this.take(turn.when, {
             onLost: () => {
@@ -118,10 +117,22 @@ export class CampaignStore {
         return this.change(() => this.keep.save(campaign));
     }
 
+    /**
+     * Now, as text that sorts by when it is: after any other tab is known to
+     * have asked, though the clock has been put back since, and of the same
+     * moment by chance between two tabs.
+     */
+    private now(): string {
+        const [time = 0, count = 0] = this.latest.split(" ").map(Number);
+        const moment = Math.max(Date.now(), time);
+        this.latest = [moment, moment === time ? count + 1 : 0].map((n) => String(n).padStart(16, "0")).join(" ") + ` ${Math.random()}`;
+        return this.latest;
+    }
+
     /** Do `act` with the campaign in this tab's hands. */
     private async change(act: () => Promise<void>): Promise<void> {
         if (this.turn !== null && this.turn.letGo !== null) return this.inTurn(act);
-        const letGo = await this.take(now(), { onLost: () => undefined, isOver: () => false });
+        const letGo = await this.take(this.now(), { onLost: () => undefined, isOver: () => false });
         try {
             await this.inTurn(act);
         } finally {

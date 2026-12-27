@@ -122,6 +122,23 @@ describe("the campaign kept", () => {
         vi.useRealTimers();
     });
 
+    test("can be taken back though the clock has been put back", async () => {
+        vi.useFakeTimers({ now: 1_000_000 });
+        const [tab, keep] = [memoryTabs(), memoryKeep(saved(1))];
+        const one = holder();
+        await new CampaignStore(keep, tab()).open(one);
+        vi.setSystemTime(900_000);
+        const second = new CampaignStore(keep, tab());
+        const [two, again] = [holder(), holder()];
+        void second.open(two);
+        await vi.advanceTimersByTimeAsync(10);
+        // Taken for the older, it is told of the other, and so asks after it next.
+        expect(two.onSetAside).toHaveBeenCalledOnce();
+        expect(atOf(await second.open(again))).toBe(1);
+        expect(one.onSetAside).toHaveBeenCalledOnce();
+        vi.useRealTimers();
+    });
+
     test("is saved as its page is left, before another has it", async () => {
         const [first, second] = twoTabs(memoryKeep());
         const one = holder();
