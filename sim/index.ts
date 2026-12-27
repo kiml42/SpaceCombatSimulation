@@ -20,6 +20,8 @@ export { doorBetween, ROBOT_VIEW_STRIDE } from "./robots.js";
 export {
     COMPANION_LEGS,
     COMPANION_VIEW_STRIDE,
+    MARK_SHOWS,
+    MARK_VIEW_STRIDE,
     companionHeight,
     CompanionTask,
     footRest,

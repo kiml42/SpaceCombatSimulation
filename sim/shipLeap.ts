@@ -1,8 +1,9 @@
 import type { Beams } from "./beams.js";
 import type { Bodies } from "./bodies.js";
 import { originOf, type DesignModule, type ShipDesign } from "./blueprint.js";
-import { winds } from "./companionBody.js";
-import { FREE_AFTER } from "./companionJump.js";
+import { RECOVERS_IN, REST, winds } from "./companionBody.js";
+import { FREE_AFTER, nearestTo } from "./companionJump.js";
+import { meetHull, skidOn, SLIDE } from "./companionSkid.js";
 import { DISASSEMBLY_WASTE, REPAIR_ENERGY_PER_JOULE } from "./damage.js";
 import { abs, atan2, cos, length, max, min, sin, sqrt } from "./math.js";
 import { ROBOT_SPEED, robotMassIn } from "./modules.js";
@@ -12,6 +13,7 @@ import { buildWork } from "./rebuild.js";
 import { crawl, loadOf, pathTo, RobotMode, spot, spotOn, workRate, type Robot } from "./robots.js";
 import * as shipBreakup from "./shipBreakup.js";
 import * as shipRebuild from "./shipRebuild.js";
+import { berthSpot } from "./shipRobotViews.js";
 import * as shipRobots from "./shipRobots.js";
 import type { Rng } from "./rng.js";
 import type { Ships } from "./ships.js";
@@ -55,6 +57,9 @@ export interface Leaper {
     /** How long it has been in open space, and adrift, s. */
     aloft: number;
     lost: number;
+    /** The ship whose hull it is skidding over, coming in to land, or -1, and for how long, s. */
+    over: number;
+    skidded: number;
 }
 
 /** What a companion's job sends it to take, and off which wreck. */
@@ -82,6 +87,8 @@ const LEAP_CLOSING = 1;
 /** How fast it sets itself spinning as it pushes off, rad/s, either way round, and how much of that it varies by either side. */
 const LEAP_SPIN = 0.96;
 const LEAP_SPIN_SPREAD = 0.35;
+/** The longest it skids before it is taken to have stopped, s. */
+const LONGEST_SKID = 8;
 /** How near a hull it must pass to catch hold, m, and how near its own ship must bring it once it is adrift. */
 const LEAP_GRAB = 0.5;
 const LEAP_RESCUE = 2;
@@ -353,6 +360,8 @@ export function atThePad(
         spin: 0,
         aloft: 0,
         lost: 0,
+        over: -1,
+        skidded: 0,
     };
     ships.leapers.push(leaper);
     pushOff(ships, bodies, b, leaper, inertia, rng);
@@ -485,6 +494,7 @@ export function tendLeapers(ships: Ships, world: World): void {
 function fly(ships: Ships, world: World, leaper: Leaper): void {
     const bodies = world.bodies;
     const dt = world.dt;
+    if (leaper.over >= 0 && skid(ships, world, leaper)) return;
     for (const well of ships.wells) {
         const dx = well.x - leaper.x;
         const dy = well.y - leaper.y;
@@ -527,9 +537,16 @@ function fly(ships: Ships, world: World, leaper: Leaper): void {
         // It takes hold of its own ship, and of what nobody is flying.
         if (m < 0) continue;
         if (b === homeBody) {
-            if (board(ships, bodies, leaper, b, m, x, y)) return;
+            // Adrift, its ship is near enough to be picked up by: but while it comes nearer yet, it waits for it.
+            if (leaper.adrift && nearestWithin(design, x, y, LEAP_GRAB) < 0) {
+                if (nearing(bodies, leaper, b, design)) continue;
+                if (board(ships, bodies, leaper, b, m, x, y)) return;
+            } else if (shipRobots.freeBerth(ships, bodies, leaper.home, true) >= 0) {
+                meet(ships, world, leaper, b, design);
+                return;
+            }
         } else if (shipRobots.onRock(ships, b, m, leaper.home)) {
-            land(ships, bodies, leaper, b, m, x, y);
+            meet(ships, world, leaper, b, design);
             return;
         }
     }
@@ -558,6 +575,78 @@ function nearestWithin(design: ShipDesign, x: number, y: number, reach: number):
         }
     }
     return best;
+}
+
+/** Whether `leaper` is getting nearer to body `b` of `design`. */
+function nearing(bodies: Bodies, leaper: Leaper, b: number, design: ShipDesign): boolean {
+    nearestTo(bodies, b, design, leaper.x, leaper.y);
+    const dx = REST.x - leaper.x;
+    const dy = REST.y - leaper.y;
+    overHull(bodies, leaper, b);
+    return SPEED.x * dx + SPEED.y * dy > 0;
+}
+
+/** How fast `leaper` is going over body `b`, as it turns under it, world frame, into `SPEED`. */
+const SPEED = { x: 0, y: 0 };
+function overHull(bodies: Bodies, leaper: Leaper, b: number): void {
+    SPEED.x = leaper.vx - bodies.vx[b]! + bodies.angularVel[b]! * (leaper.y - bodies.y[b]!);
+    SPEED.y = leaper.vy - bodies.vy[b]! - bodies.angularVel[b]! * (leaper.x - bodies.x[b]!);
+}
+
+/** Come in over body `b`, of `design`, near enough to grab for it. */
+function meet(ships: Ships, world: World, leaper: Leaper, b: number, design: ShipDesign): void {
+    leaper.over = ships.shipByBody[b]!;
+    leaper.skidded = 0;
+    leaper.adrift = false;
+    if (leaper.robot.body !== null) meetHull(world.bodies, leaper.robot.body, b, design, world.rng);
+}
+
+/**
+ * One step of skidding over the hull it has come to, each pull of its feet as
+ * hard on that as on it, and down once it has stopped. Says whether there was
+ * still a hull there.
+ */
+function skid(ships: Ships, world: World, leaper: Leaper): boolean {
+    const bodies = world.bodies;
+    const dt = world.dt;
+    const b = bodyOf(ships, bodies, leaper.over);
+    const design = b < 0 ? null : ships.hullDesign[b];
+    const body = leaper.robot.body;
+    if (design === null || design === undefined || body === null) {
+        leaper.over = -1;
+        return false;
+    }
+    leaper.x += leaper.vx * dt;
+    leaper.y += leaper.vy * dt;
+    leaper.angle += leaper.spin * dt;
+    leaper.aloft += dt;
+    leaper.skidded += dt;
+    overHull(bodies, leaper, b);
+    const c = cos(bodies.angle[b]!);
+    const s = sin(bodies.angle[b]!);
+    const stopped = skidOn(bodies, leaper, body, b, design, SPEED.x * c + SPEED.y * s, SPEED.y * c - SPEED.x * s, world.rng, dt);
+    const dvx = SLIDE.dvx * c - SLIDE.dvy * s;
+    const dvy = SLIDE.dvx * s + SLIDE.dvy * c;
+    const kg = weight(leaper);
+    book(ships, leaper, -1);
+    leaper.x += SLIDE.dx * c - SLIDE.dy * s;
+    leaper.y += SLIDE.dx * s + SLIDE.dy * c;
+    knock(bodies, b, leaper.x, leaper.y, -kg * dvx, -kg * dvy);
+    leaper.vx += dvx;
+    leaper.vy += dvy;
+    book(ships, leaper, 1);
+    leaper.spin += SLIDE.spin;
+    if (!stopped && leaper.skidded < LONGEST_SKID) return true;
+    const dx = leaper.x - bodies.x[b]!;
+    const dy = leaper.y - bodies.y[b]!;
+    const x = dx * c + dy * s;
+    const y = dy * c - dx * s;
+    const m = nearestWithin(design, x, y, Infinity);
+    leaper.over = -1;
+    body.recovering = RECOVERS_IN;
+    if (b !== bodyOf(ships, bodies, leaper.home)) land(ships, bodies, leaper, b, m, x, y);
+    else if (!board(ships, bodies, leaper, b, m, x, y)) body.recovering = 0;
+    return true;
 }
 
 /** What catching `leaper` does to body `b`, which already weighs it: the two go on as one. */
@@ -591,6 +680,14 @@ function board(ships: Ships, bodies: Bodies, leaper: Leaper, b: number, m: numbe
     robot.mode = RobotMode.Home;
     ships.leapers.splice(ships.leapers.indexOf(leaper), 1);
     ships.robots.adopt(b, robot);
+    if (m === bay) {
+        // Its place there is its berth, not where any robot would stand.
+        const design = ships.hullDesign[b]!;
+        const aboard = ships.robots.on(b)!;
+        berthSpot(ships, design, m, aboard, aboard.indexOf(robot));
+        robot.offX = x - design.modules[m]!.x - ships.spotX;
+        robot.offY = y - design.modules[m]!.y - ships.spotY;
+    }
     const inertia = bodies.inertia[b]!;
     shipBreakup.settleMass(ships, bodies, b);
     if (leaper.on < 0) {
@@ -613,6 +710,9 @@ function footing(robot: Robot, design: ShipDesign, m: number, x: number, y: numb
     robot.offX = x - STAND.x;
     robot.offY = y - STAND.y;
 }
+
+/** Whether `robot` has yet to get its feet under it after a skid. */
+export const gettingUp = (robot: Robot): boolean => robot.body !== null && robot.body.recovering > 0;
 
 /** Whether `robot`, just landed, is still stepping over to its spot, a step nearer it. */
 export function findsFeet(robot: Robot, dt: number): boolean {
@@ -675,7 +775,7 @@ function stand(ships: Ships, world: World, leaper: Leaper): boolean {
     leaper.y = bodies.y[b]! + px * s + py * c;
     leaper.vx = bodies.vx[b]! - bodies.angularVel[b]! * (leaper.y - bodies.y[b]!);
     leaper.vy = bodies.vy[b]! + bodies.angularVel[b]! * (leaper.x - bodies.x[b]!);
-    if (findsFeet(robot, world.dt)) return true;
+    if (gettingUp(robot) || findsFeet(robot, world.dt)) return true;
 
     if (robot.path !== null) {
         crawl(rd, robot, world.dt);
@@ -762,8 +862,8 @@ function leapHome(ships: Ships, world: World, b: number, rd: ShipDesign, leaper:
 /** Destroy each companion in open space that a round or a beam went through this step. */
 export function shoot(ships: Ships, projectiles: Projectiles, beams: Beams): void {
     for (let k = ships.leapers.length - 1; k >= 0; k--) {
-        const { on, x, y } = ships.leapers[k]!;
-        if (on >= 0) continue;
+        const { on, over, x, y } = ships.leapers[k]!;
+        if (on >= 0 || over >= 0) continue;
         let hit = false;
         // By the paths flown rather than the rounds left, since one that went on into a hull is gone by now.
         const { path } = projectiles;

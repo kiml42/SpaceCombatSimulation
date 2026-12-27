@@ -163,7 +163,7 @@ function hullOf(ships: Ships, bodies: Bodies, i: number): number {
 }
 
 /** The nearest place on body `b`, of `design`, to world point (`x`, `y`), into `REST`, in the world's frame. */
-function nearestTo(bodies: Bodies, b: number, design: ShipDesign, x: number, y: number): void {
+export function nearestTo(bodies: Bodies, b: number, design: ShipDesign, x: number, y: number): void {
     const c = cos(bodies.angle[b]!);
     const s = sin(bodies.angle[b]!);
     const wx = x - bodies.x[b]!;

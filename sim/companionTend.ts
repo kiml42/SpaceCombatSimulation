@@ -1,6 +1,6 @@
 import type { Bodies } from "./bodies.js";
 import type { ShipDesign } from "./blueprint.js";
-import { CompanionTask, reframe, RISING_TIME, SETTLES, straighten, walkTo, windUp, workAt } from "./companionBody.js";
+import { CompanionTask, recover, reframe, RISING_TIME, SETTLES, straighten, walkTo, windUp, workAt } from "./companionBody.js";
 import { fly } from "./companionJump.js";
 import { atan2, cos, max, min, sin } from "./math.js";
 import { isCompanionCore } from "./modules.js";
@@ -52,8 +52,10 @@ export function tendBodies(ships: Ships, world: World): void {
         ships.placeHull = bodies.indexOf(ships.bodyIds[leaper.home]!);
         if (leaper.on >= 0) walkAway(ships, bodies, LONE, 0, world.dt);
         else {
+            body.clock += world.dt;
             straighten(body, world.dt);
-            fly(ships, bodies, leaper, body, world.dt);
+            // Skidding, its feet are seen to with its slide.
+            if (leaper.over < 0) fly(ships, bodies, leaper, body, world.dt);
         }
     }
 }
@@ -70,6 +72,7 @@ function walkAway(ships: Ships, bodies: Bodies, robots: readonly Robot[], r: num
 function tendBody(ships: Ships, bodies: Bodies, b: number, design: ShipDesign, robots: readonly Robot[], r: number, dt: number): void {
     const robot = robots[r]!;
     const body = robot.body!;
+    body.clock += dt;
     reframe(bodies, body, b, design);
     const home = robot.mode === RobotMode.Berthed;
     if (robot.away < 0) body.folded = home ? min(1, body.folded + dt / RISING_TIME) : max(0, body.folded - dt / RISING_TIME);
@@ -93,6 +96,10 @@ function tendBody(ships: Ships, bodies: Bodies, b: number, design: ShipDesign, r
         return;
     }
     straighten(body, dt);
+    if (body.recovering > 0) {
+        recover(body, design, x, y, body.heading, dt);
+        return;
+    }
     if (body.springs > 0) {
         windUp(body, design, x, y, dt);
         body.springs = 0;

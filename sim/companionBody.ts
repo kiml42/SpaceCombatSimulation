@@ -101,6 +101,10 @@ export const enum Foot {
     Busy = 3,
     /** Holding on to the hull it has pushed off from, until its leg is out straight. */
     Holding = 4,
+    /** Skidding in to land: scraping along the hull, glancing off it, or with a hold of it. */
+    Scraping = 5,
+    Glancing = 6,
+    Gripping = 7,
 }
 
 export interface CompanionBody {
@@ -136,6 +140,19 @@ export interface CompanionBody {
     readonly steps: Float64Array;
     /** Which set of feet stepped last: the other goes first next. */
     stepped: number;
+    /** Skidding in to land, what each foot is about (`companionSkid.ts`), `SKID_STRIDE` numbers apiece. */
+    readonly skid: Float64Array;
+    /** How long it has left hanging from its hold and getting its feet under it, having stopped, s. */
+    recovering: number;
+    /** Which way it was going as it stopped, in its frame. */
+    wentX: number;
+    wentY: number;
+    /** The scrapes its feet have left, `MARK_STRIDE` numbers apiece, the oldest written over: from x, y, to x, y, when, and how hard a foot tore loose there. */
+    readonly marks: Float64Array;
+    /** How many it has ever left, on which body, and its clock for them, s. */
+    marked: number;
+    marksOn: number;
+    clock: number;
 }
 
 export function newBody(): CompanionBody {
@@ -161,8 +178,24 @@ export function newBody(): CompanionBody {
         doing: new Uint8Array(COMPANION_LEGS),
         steps: new Float64Array(5 * COMPANION_LEGS),
         stepped: 1,
+        skid: new Float64Array(SKID_STRIDE * COMPANION_LEGS),
+        recovering: 0,
+        wentX: 0,
+        wentY: 0,
+        marks: new Float64Array(MARK_STRIDE * MARKS),
+        marked: 0,
+        marksOn: -1,
+        clock: 0,
     };
 }
+
+/** How many numbers each foot has to skid by, and each scrape; how many scrapes are kept, and how long one shows, s. */
+export const SKID_STRIDE = 6;
+export const MARK_STRIDE = 6;
+const MARKS = 128;
+export const MARK_SHOWS = 3;
+/** How many numbers a snapshot gives each scrape (`viewMarks`). */
+export const MARK_VIEW_STRIDE = 7;
 
 /** How high its middle is over the hull, `folded` from 0 to 1. */
 export function companionHeight(folded: number): number {
@@ -271,8 +304,15 @@ function footing(body: CompanionBody, design: ShipDesign, k: number, x: number, 
 export function reframe(bodies: Bodies, body: CompanionBody, to: number, design: ShipDesign | null): void {
     if (body.frame === to) {
         // The same hull remade: its frame is its centre of mass's, which has moved.
-        if (body.design !== design && body.design !== null && design !== null)
-            shift(body, 1, 0, body.design.centreOfMassX - design.centreOfMassX, body.design.centreOfMassY - design.centreOfMassY);
+        if (body.design !== design && body.design !== null && design !== null) {
+            const dx = body.design.centreOfMassX - design.centreOfMassX;
+            const dy = body.design.centreOfMassY - design.centreOfMassY;
+            shift(body, 1, 0, dx, dy);
+            for (let k = 0; k < MARKS; k++) {
+                turnAt(body.marks, MARK_STRIDE * k, 1, 0, dx, dy);
+                turnAt(body.marks, MARK_STRIDE * k + 2, 1, 0, dx, dy);
+            }
+        }
         body.design = design;
         return;
     }
@@ -512,7 +552,7 @@ function facing(body: CompanionBody, design: ShipDesign, x: number, y: number): 
     return coming;
 }
 
-function hullAt(design: ShipDesign, x: number, y: number): boolean {
+export function hullAt(design: ShipDesign, x: number, y: number): boolean {
     for (let m = 0; m < design.modules.length; m++) {
         const module = design.modules[m]!;
         const c = cos(module.angle);
@@ -578,6 +618,80 @@ export function windUp(body: CompanionBody, design: ShipDesign, x: number, y: nu
     body.y = y - DRAWS_BACK * back * sin(body.aim);
     body.height = height;
     moveFeet(body, design, 0, 0, STEP_TIME, dt);
+}
+
+/** Hanging from its hold once it has stopped: how high its middle is, m, and how long it takes, s, to hang there and then to get up. */
+const HANGING_HEIGHT = 0.6;
+const HANGS_FOR = 0.6;
+export const RECOVERS_IN = 1.3;
+
+/** One step of getting over a skid, standing at (`x`, `y`) facing `heading`: hanging from what has hold, its other legs thrown on ahead, then finding its feet. */
+export function recover(body: CompanionBody, design: ShipDesign, x: number, y: number, heading: number, dt: number): void {
+    const { feet, doing } = body;
+    const since = RECOVERS_IN - body.recovering;
+    body.recovering = max(0, body.recovering - dt);
+    if (since >= HANGS_FOR) {
+        for (let k = 0; k < COMPANION_LEGS; k++) if (doing[k] === Foot.Gripping) doing[k] = Foot.Planted;
+        walkTo(body, design, x, y, heading, dt);
+        body.height = HANGING_HEIGHT + (STANDING_HEIGHT - HANGING_HEIGHT) * min(1, (since - HANGS_FOR) / (RECOVERS_IN - HANGS_FOR));
+        return;
+    }
+    body.x = x;
+    body.y = y;
+    body.height += (HANGING_HEIGHT + 0.1 * sin(15 * since) * (1 - since / HANGS_FOR) - body.height) * min(1, 16 * dt);
+    const near = min(1, 14 * dt);
+    for (let k = 0; k < COMPANION_LEGS; k++) {
+        if (doing[k] === Foot.Gripping) continue;
+        footRest(k, x, y, body.heading, 0);
+        // Thrown on the way it was going, and settling back.
+        const on = 0.7 * (1 - since / HANGS_FOR);
+        feet[3 * k] = feet[3 * k]! + (REST.x + on * body.wentX - feet[3 * k]!) * near;
+        feet[3 * k + 1] = feet[3 * k + 1]! + (REST.y + on * body.wentY - feet[3 * k + 1]!) * near;
+        feet[3 * k + 2] = feet[3 * k + 2]! + (0.35 + 0.2 * on - feet[3 * k + 2]!) * near;
+    }
+}
+
+/** Put each scrape that still shows into `out` as a snapshot has it, in the frame of body `b`: from x, y, to x, y, its age, how hard a foot tore loose there, and which it is of all it has left. */
+export function viewMarks(bodies: Bodies, body: CompanionBody, b: number, out: number[]): void {
+    if (body.marked === 0 || body.marksOn !== body.frame || body.frame < 0) return;
+    const from = body.frame;
+    const turn = bodies.angle[from]! - bodies.angle[b]!;
+    const c = from === b ? 1 : cos(turn);
+    const s = from === b ? 0 : sin(turn);
+    const wx = bodies.x[from]! - bodies.x[b]!;
+    const wy = bodies.y[from]! - bodies.y[b]!;
+    const hc = cos(bodies.angle[b]!);
+    const hs = sin(bodies.angle[b]!);
+    const dx = from === b ? 0 : wx * hc + wy * hs;
+    const dy = from === b ? 0 : wy * hc - wx * hs;
+    const { marks } = body;
+    for (let n = max(0, body.marked - MARKS); n < body.marked; n++) {
+        const at = MARK_STRIDE * (n % MARKS);
+        const age = body.clock - marks[at + 4]!;
+        if (age > MARK_SHOWS) continue;
+        for (let e = 0; e < 4; e += 2) {
+            const x = marks[at + e]!;
+            const y = marks[at + e + 1]!;
+            out.push(x * c - y * s + dx, x * s + y * c + dy);
+        }
+        out.push(age, marks[at + 5]!, n);
+    }
+}
+
+/** Leave a scrape from (`x0`, `y0`) to (`x1`, `y1`), in its frame, `torn` where a foot tore loose. */
+export function scrape(body: CompanionBody, x0: number, y0: number, x1: number, y1: number, torn: number): void {
+    const { marks } = body;
+    if (body.marksOn !== body.frame) {
+        body.marksOn = body.frame;
+        body.marked = 0;
+    }
+    const at = MARK_STRIDE * (body.marked++ % MARKS);
+    marks[at] = x0;
+    marks[at + 1] = y0;
+    marks[at + 2] = x1;
+    marks[at + 3] = y1;
+    marks[at + 4] = body.clock;
+    marks[at + 5] = torn;
 }
 
 /** How many numbers a snapshot gives each companion: the shares of its charge and metal, x, y, heading, height, tilt, how far it has leant in to work and what its tools are at (`CompanionTask`), and each foot's x, y and height. */

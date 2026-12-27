@@ -22,6 +22,7 @@ import {
     LANCE_BASE_SHARE,
     LANCE_PRONG_SHARE,
     UNPAINTED,
+    MARK_SHOWS,
     math,
     nozzleOffset,
     nozzleReach,
@@ -80,8 +81,8 @@ import {
     MIN_BEVEL_LIT,
     MIN_BEVEL_PX,
 } from "./bevels.js";
-import { COMPANION_MIN_PX, companionsOf } from "./companionPoses.js";
-import { SPARK_TRAIL, workLight, workSparks } from "./companionWork.js";
+import { COMPANION_MIN_PX, companionsOf, scrapesOf } from "./companionPoses.js";
+import { scrapeSparks, SPARK_TRAIL, workLight, workSparks } from "./companionWork.js";
 import { paintCompanion, paintCompanionShadow, type CompanionColours } from "./companionPaint.js";
 import { cylinderShade, domeShade, lightSlope, sphereShade } from "./shading.js";
 import { engineLayout } from "./engineLayout.js";
@@ -729,6 +730,10 @@ export function companionColours(team: number): CompanionColours {
 /** How wide a spark off its tools is, and the glare at their points, m. */
 const WORK_SPARK = 0.025;
 const WORK_GLARE = 0.05;
+/** How wide a scrape its foot leaves is, m, and one where it tore loose; and how strongly a fresh one shows. */
+const SCRAPE_WIDTH = 0.03;
+const TORN_WIDTH = 0.06;
+const SCRAPE_SHOWS = 0.6;
 
 /** The light and sparks of every companion at work, near enough to see. */
 function drawCompanionsWork(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Camera): void {
@@ -752,20 +757,47 @@ function drawCompanionsWork(ctx: CanvasRenderingContext2D, snapshot: Snapshot, c
             ctx.arc(light.x, light.y, WORK_GLARE * light.bright, 0, TAU);
             ctx.fill();
             ctx.lineWidth = WORK_SPARK;
-            workSparks(pose, snapshot.time, (x, y, z, vx, vy, _vz, t) => {
-                const [x0, y0] = [x - vx * SPARK_TRAIL, y - vy * SPARK_TRAIL];
-                fx?.along(x0, y0, x, y, top + z);
-                // Yellow-white off the tool, cooling to orange.
-                ctx.strokeStyle = `rgba(255, ${Math.round(235 - 110 * t)}, ${Math.round(150 - 110 * t)}, ${1 - t * t})`;
-                ctx.beginPath();
-                ctx.moveTo(x0, y0);
-                ctx.lineTo(x, y);
-                ctx.stroke();
-            });
+            workSparks(pose, snapshot.time, (x, y, z, vx, vy, _vz, t) => drawSpark(ctx, x, y, top + z, vx, vy, t));
             fx?.flat();
             ctx.restore();
         });
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.lineWidth = WORK_SPARK;
+        scrapesOf(ship, (scrape) => {
+            if (!nearShown(scrape.x1 - 1, scrape.y1 - 1, scrape.x1 + 1, scrape.y1 + 1)) return;
+            const top = fx?.surfaceTop(scrape.x1, scrape.y1) ?? 0;
+            scrapeSparks(scrape, (x, y, z, vx, vy, _vz, t) => drawSpark(ctx, x, y, top + z, vx, vy, t));
+        });
+        fx?.flat();
+        ctx.restore();
     }
+}
+
+/** One spark, `t` of the way through its life: yellow-white as it is struck, cooling to orange. */
+function drawSpark(ctx: CanvasRenderingContext2D, x: number, y: number, height: number, vx: number, vy: number, t: number): void {
+    const [x0, y0] = [x - vx * SPARK_TRAIL, y - vy * SPARK_TRAIL];
+    fx?.along(x0, y0, x, y, height);
+    ctx.strokeStyle = `rgba(255, ${Math.round(235 - 110 * t)}, ${Math.round(150 - 110 * t)}, ${1 - t * t})`;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+}
+
+/** The bright metal its feet have scraped bare skidding in to land, fading. */
+function drawScrapes(ctx: CanvasRenderingContext2D, ship: ShipView): void {
+    scrapesOf(ship, ({ x0, y0, x1, y1, age, torn }) => {
+        if (age >= MARK_SHOWS) return;
+        fx?.on(fx.surfaceTop(x1, y1) + ON_TOP);
+        ctx.strokeStyle = `rgba(222, 228, 234, ${SCRAPE_SHOWS * (1 - age / MARK_SHOWS)})`;
+        ctx.lineWidth = SCRAPE_WIDTH + (TORN_WIDTH - SCRAPE_WIDTH) * torn;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+    });
+    fx?.flat();
 }
 
 /**
@@ -774,6 +806,7 @@ function drawCompanionsWork(ctx: CanvasRenderingContext2D, snapshot: Snapshot, c
  * ships are solid models so are they, and only what their shadows lack is drawn.
  */
 function drawCompanions(ctx: CanvasRenderingContext2D, snapshot: Snapshot, ship: ShipView, metresToPx: number, light?: Light): void {
+    drawScrapes(ctx, ship);
     const colours = companionColours(ship.team);
     const raise = solid ? (on: ShipView, m: number): void => fx?.on(fx.moduleTop(on, m) + ON_TOP) : null;
     companionsOf(ship, (pose, charge, metal) => {
