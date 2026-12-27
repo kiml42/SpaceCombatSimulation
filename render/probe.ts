@@ -1,6 +1,7 @@
-import { PROBE_RADIUS, type ProbeView } from "../sim/index.js";
+import { type JumpView, PROBE_RADIUS, type ProbeView } from "../sim/index.js";
 import { ringSegments, type Segments } from "./backdrop.js";
 import type { Camera } from "./camera.js";
+import type { Lights } from "./glows.js";
 import type { Light } from "./light.js";
 
 /**
@@ -34,6 +35,14 @@ const LEAST_PX = 14;
 const CIRCLE_PX = 1.5;
 /** Half the size of the cross where it will come, canvas pixels. */
 const CROSS_PX = 6;
+
+/** How long a jump's flash lasts, s, and how much of that its circle is solid white for. */
+export const JUMP_FLASH = 2.5;
+const JUMP_SOLID = 0.4;
+/** How far the light round its edge reaches, as a share of its radius, how bright it starts, and how many lights make it, each this share of its reach from the next. */
+const JUMP_REACH = 0.5;
+const JUMP_LIGHT = 1.1;
+const JUMP_SPACING = 0.4;
 
 /** How much bigger than it is to draw it, so it never gets too small to see. */
 export function probeScale(metresToPx: number): number {
@@ -103,6 +112,33 @@ export function drawProbeCircle(ctx: CanvasRenderingContext2D, probe: ProbeView,
     ctx.moveTo(probe.x, probe.y - arm);
     ctx.lineTo(probe.x, probe.y + arm);
     ctx.stroke();
+}
+
+/** How bright a jump's flash still is, 1 to 0. */
+export function jumpFlash(jump: JumpView): number {
+    const left = Math.min(1, (JUMP_FLASH - jump.age) / (JUMP_FLASH - JUMP_SOLID));
+    return left <= 0 ? 0 : left * left;
+}
+
+/** A jump's flash: its whole circle white, over everything in it, and light all round its edge on what is outside. */
+export function drawJump(ctx: CanvasRenderingContext2D, jump: JumpView, lights: Lights, height: number): void {
+    const bright = jumpFlash(jump);
+    if (bright === 0) return;
+    const { x, y, radius } = jump;
+    ctx.save();
+    ctx.globalAlpha = bright;
+    ctx.fillStyle = PROBE_WHITE;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, 2 * Math.PI);
+    ctx.fill();
+    const reach = JUMP_REACH * radius;
+    const n = Math.ceil((2 * Math.PI) / (JUMP_REACH * JUMP_SPACING));
+    const m = ctx.getTransform();
+    for (let k = 0; k < n; k++) {
+        const a = (k / n) * 2 * Math.PI;
+        lights.point(m, x + radius * Math.cos(a), y + radius * Math.sin(a), reach, PROBE_WHITE, JUMP_LIGHT * bright * JUMP_SPACING, height);
+    }
+    ctx.restore();
 }
 
 /** Its circle as lines, metres from the camera's point: a pixel wide however far off, as 3D would draw the far side of a stroke too thin to see. */
