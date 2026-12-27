@@ -22,7 +22,7 @@ import { PLAYER, PROLOGUE } from "~/scenarios/prologue";
 import type { Battle } from "~/scenarios/types";
 import type { Snapshot } from "~/sim/index";
 import { Button } from "~/ui/buttons/Button";
-import { ConfirmDialog } from "~/ui/dialogs/ConfirmDialog";
+import { ConfirmDialog, type ConfirmDialogProps } from "~/ui/dialogs/ConfirmDialog";
 import { Modal } from "~/ui/dialogs/Modal";
 import { useRefit } from "../ship/useRefit";
 import { Card } from "./Card";
@@ -126,11 +126,22 @@ const NotSaving = styled.span`
     color: var(--colour-warning);
 `;
 
+/** Asked before the campaign there is is thrown away, wherever that is offered, with a button to export it. */
+function AskAfresh({ children, ...props }: Pick<ConfirmDialogProps, "open" | "onConfirm" | "onCancel" | "children">) {
+    return (
+        <ConfirmDialog title="Start a new campaign?" confirmLabel="New campaign" confirmId="confirmAgain" {...props}>
+            <p>This one will be lost, with everything you have done in it, unless you export it first.</p>
+            {children}
+        </ConfirmDialog>
+    );
+}
+
 /** The campaign, from where it was left off, or from its first words. */
 export function CampaignPage() {
     const campaign = useCampaign();
     const navigate = useNavigate();
     const { opened, opening } = campaign;
+    const [asking, setAsking] = useState(false);
     if (opened.state === "playing") return <Prologue key={opening} campaign={campaign} loaded={opened.loaded} />;
     const leave = <Button onClick={() => void navigate("/")}>Main menu</Button>;
     return (
@@ -156,7 +167,7 @@ export function CampaignPage() {
                     actions={
                         <>
                             {leave}
-                            <Button onClick={campaign.startAfresh}>New campaign</Button>
+                            <Button onClick={() => setAsking(true)}>New campaign</Button>
                             <Button onClick={campaign.openAgain}>Try again</Button>
                         </>
                     }
@@ -172,13 +183,23 @@ export function CampaignPage() {
                         <>
                             {leave}
                             <ExportKept />
-                            <Button onClick={campaign.startAfresh}>New campaign</Button>
+                            <Button onClick={() => setAsking(true)}>New campaign</Button>
                         </>
                     }
                 >
                     <p>The game has changed too much since it was saved. It is kept until you start a new one.</p>
                 </Card>
             )}
+            <AskAfresh
+                open={asking}
+                onConfirm={() => {
+                    setAsking(false);
+                    campaign.startAfresh();
+                }}
+                onCancel={() => setAsking(false)}
+            >
+                <ExportKept />
+            </AskAfresh>
         </Main>
     );
 }
@@ -385,11 +406,8 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
             >
                 <p>Something in the battle couldn't be written to a file. That is a fault in the game, not in your browser.</p>
             </Modal>
-            <ConfirmDialog
+            <AskAfresh
                 open={asking !== null}
-                title="Start a new campaign?"
-                confirmLabel="New campaign"
-                confirmId="confirmAgain"
                 onConfirm={() => {
                     setAsking(null);
                     campaign.startAfresh();
@@ -399,9 +417,8 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                     asking?.();
                 }}
             >
-                <p>This one will be lost, with everything you have done in it, unless you export it first.</p>
                 <Button onClick={exportFile}>Export to a file</Button>
-            </ConfirmDialog>
+            </AskAfresh>
         </Main>
     );
 }
