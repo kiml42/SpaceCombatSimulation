@@ -4,11 +4,13 @@ import { describe, expect, it } from "vitest";
 import { shipIn, type ScenePlay } from "../campaign/scene.js";
 import { BattleFileError, formOf, readBattle, writeBattle, type BattleForm } from "../scenarios/battleFile.js";
 import { cloneBattle, sizedClone } from "../scenarios/clone.js";
+import { leap } from "../scenarios/leap.js";
 import { probe } from "../scenarios/probe.js";
 import { PLAYER, prologue, PROLOGUE } from "../scenarios/prologue.js";
 import { blueprintOf, type Blueprint, type ShipDesign } from "../sim/blueprint.js";
 import { BLUEPRINT_FORMAT_VERSION } from "../sim/blueprintFile.js";
 import { checksumWorld } from "../sim/checksum.js";
+import type { Robot } from "../sim/robots.js";
 import { capture, Snapshot } from "../sim/snapshot.js";
 
 const run = (play: ScenePlay, steps: number): ScenePlay => {
@@ -102,6 +104,23 @@ describe("a battle file", () => {
         const back = await without(play, "Ships", key, ({ ships }) => [ships]);
         lengths(back).forEach((length, ship) => expect(length).toBeGreaterThanOrEqual(were[ship]!));
         expect(Number.isFinite(run(back, 600).world.bodies.x[0]!)).toBe(true);
+    });
+
+    it("gives a companion a body wherever it is, and no other robot one, from before they had them", async () => {
+        const stop = formOf(leap());
+        const battle = leap();
+        while (battle.ships.leapers.length === 0) battle.step();
+        const robot = battle.ships.leapers[0]!.robot;
+        const other = { ...robot, companion: false };
+        battle.ships.stranded.push({ robot: other, team: 0, home: 0 });
+        for (const each of [robot, other]) delete (each as { body?: Robot["body"] }).body;
+        for (const key of ["spin", "aloft", "lost"]) delete (battle.ships.leapers[0]! as unknown as Record<string, unknown>)[key];
+        const back = await readBattle(await writeBattle(battle, stop), stop);
+        expect(back.ships.stranded.pop()!.robot.body).toBeNull();
+        for (let i = 0; i < 60; i++) back.step();
+        const { robot: flown, x, y, angle } = back.ships.leapers[0]!;
+        const body = flown.body!;
+        for (const at of [x, y, angle, body.x, body.y, ...body.feet]) expect(Number.isFinite(at)).toBe(true);
     });
 
     it("gives a design a field added since from its blueprint, and refuses one that has none", async () => {

@@ -5,6 +5,7 @@ import { BLUEPRINT_FORMAT_VERSION } from "../sim/blueprintFile.js";
 import { Bodies } from "../sim/bodies.js";
 import { Charge } from "../sim/charge.js";
 import { Collisions, Contacts } from "../sim/collision.js";
+import { newBody } from "../sim/companionBody.js";
 import { ContactGrades } from "../sim/contactGrades.js";
 import { Credit, Damage, ImpactLog, Impacts } from "../sim/damage.js";
 import { Debris } from "../sim/debris.js";
@@ -19,7 +20,7 @@ import { FtlProbe } from "../sim/probe.js";
 import { ProjectileHits, Projectiles } from "../sim/projectiles.js";
 import { Railway } from "../sim/rails.js";
 import { Rng } from "../sim/rng.js";
-import { Robots } from "../sim/robots.js";
+import { Robots, type Robot } from "../sim/robots.js";
 import { Scars } from "../sim/scars.js";
 import { Ships } from "../sim/ships.js";
 import { RayHit, SpatialGrid } from "../sim/spatialGrid.js";
@@ -406,7 +407,23 @@ function rebuilt({ kinds, nodes, sources }: BattleFile, buffers: Uint8Array, for
         const value = made[id] as Fields;
         for (const key of gained.get(node[1]) ?? []) if (!(key in value)) value[key] = filled(value, node[1], key, form);
     }
+    for (const value of made) {
+        if (isRobot(value)) embody(value);
+        // A new battle has nothing in flight to fill these in from.
+        if (value instanceof Ships) for (const leaper of value.leapers) Object.assign(leaper, { ...LEAPER_SINCE, ...leaper });
+    }
     return made[0] as Battle;
+}
+
+/** What a leaper has gained since battles were first saved, as it is when it leaps. */
+const LEAPER_SINCE = { spin: 0, aloft: 0, lost: 0 };
+
+const isRobot = (value: object): value is Robot => "companion" in value && "bay" in value && "mode" in value;
+
+/** Give a companion whatever its body has gained since, wherever it is, and no other robot one: a new battle has only a companion's, and only aboard, to fill it in from. */
+function embody(robot: Robot): void {
+    const body = robot.companion ? Object.assign(newBody(), robot.body) : null;
+    Object.assign(robot, { body });
 }
 
 /** The prototype of what is called `type`: a class's, or a plain object's for one called by where it was found. */
