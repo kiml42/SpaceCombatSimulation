@@ -102,10 +102,10 @@ export function clawPose(ship: ShipView, i: number): ClawPose {
     const all = posed.get(ship);
     if (all === undefined) return openPose(spec);
     const { time, dt } = all.snapshot;
-    // A design drawn in no battle, as an editor's is, changes with no time going by.
-    const still = dt === 0;
     const claws = all.state.claws;
     let held = claws.get(i);
+    // A design being edited, in a battle or none, changes with no time going by.
+    const still = dt === 0 || (held !== undefined && held.spec !== spec && held.time === time);
     if (held !== undefined && held.spec !== spec) {
         if (sameSize(held.spec, spec)) held.spec = spec;
         else held = undefined;

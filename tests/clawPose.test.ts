@@ -140,6 +140,24 @@ describe("a claw's arms in a battle", () => {
         expect([...clawPose(placed.ships[0]!, CLAW).plus]).not.toEqual(open);
     });
 
+    it("follow a claw moved in a refit, the battle held", () => {
+        const grabber = ship(1);
+        const scene = battle([grabber, wall(FRONT + 0.6)]);
+        poseClawsIn(scene);
+        const met = [...clawPose(grabber, CLAW).plus];
+        grabber.currentStructure = compileBlueprint({
+            name: "Grabber",
+            modules: [
+                { kind: "core", x: 0, y: 0, length: 2, width: 2 },
+                { kind: "claw", x: -1.5, y: 0, angle: Math.PI, length: 1, width: 2, reach: 1 },
+            ],
+        });
+        const rest = openArm(grabber.currentStructure.modules[CLAW]!.spec);
+        const { plus } = clawPose(grabber, CLAW);
+        expect([...plus]).not.toEqual(met);
+        plus.forEach((v, k) => expect(v).toBeCloseTo(rest[k]!, 1));
+    });
+
     it("reach for a fighter only where the claw stands up to it", () => {
         const out = new Float64Array(9);
         const fighter = previewSnapshot(
