@@ -86,6 +86,16 @@ export interface ProbeView {
     body: number;
 }
 
+/** The last jump an FTL probe made, coming or leaving, which its circle flashes with. */
+export interface JumpView {
+    /** The middle of its circle, and how far that reaches, m. */
+    x: number;
+    y: number;
+    radius: number;
+    /** Seconds since. */
+    age: number;
+}
+
 /** One ship: which design to draw, where it is, and how its turrets are trained. */
 export interface ShipView {
     /** What the ship is now, damage and all; what it is built to is its `blueprint`. */
@@ -441,6 +451,9 @@ export class Snapshot {
     /** The FTL probe coming or here, or null. */
     probe: ProbeView | null = null;
 
+    /** The last jump one made to or from the battle, or null. */
+    jump: JumpView | null = null;
+
     ships: ShipView[] = [];
     shipCount = 0;
 
@@ -717,6 +730,14 @@ export function capture(
         out.probe.seconds = ((coming ? probe.comesAt : probe.leavesAt) - world.tick) * world.dt;
         out.probe.body = coming ? -1 : bodies.indexOf(ships.body(probe.ship));
     } else out.probe = null;
+    const age = probe?.sinceJump(world) ?? -1;
+    if (probe !== undefined && age >= 0) {
+        out.jump ??= { x: 0, y: 0, radius: 0, age: 0 };
+        out.jump.x = probe.middle.x;
+        out.jump.y = probe.middle.y;
+        out.jump.radius = probe.radius;
+        out.jump.age = age;
+    } else out.jump = null;
 
     let minX = Infinity;
     let minY = Infinity;
