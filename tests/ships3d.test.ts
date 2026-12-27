@@ -66,7 +66,8 @@ describe("ships in 3D", () => {
             minY: -100,
             maxY: 100,
         });
-        const models = view.scene.children.flatMap((child) => child.children).filter((child) => child.type === "Group");
+        const shown = view.scene.children.filter((child) => child.visible);
+        const models = shown.flatMap((child) => child.children).filter((child) => child.type === "Group");
         expect(models.filter((group) => group.visible)).toHaveLength(2);
     });
 });
