@@ -1,10 +1,10 @@
 import { Bodies } from "./bodies.js";
 import { moduleLayers } from "./hull.js";
 import { DamageEffect } from "./damage.js";
-import { isHullMount, moduleOutline, weldBox, type ModuleSpec } from "./modules.js";
+import { clawReach, isHullMount, moduleOutline, weldBox, type ModuleSpec } from "./modules.js";
 import { abs, atan2, angleDelta, clamp, cos, length, max, min, sin, sqrt } from "./math.js";
 import { pushBearing } from "./helm.js";
-import { CLAW_DEPTH, CLAW_STIFFNESS } from "./collision.js";
+import { CLAW_GRIP_DEPTH, CLAW_STRENGTH } from "./collision.js";
 import * as shipForage from "./shipForage.js";
 import { type Ships, movable } from "./ships.js";
 import * as shipFlight from "./shipFlight.js";
@@ -150,15 +150,15 @@ export function matchOrbit(ships: Ships, bodies: Bodies, i: number, b: number, t
 
 /**
  * How fast body `b` brings claw `claw` in to touch: `CLAW_APPROACH`, unless
- * that is more than the claw's spring could stop it from in its stroke, a
- * heavy ship's claw otherwise driven home hard and torn off.
+ * that is more than its arms could stop it from by the depth they close at,
+ * a heavy ship's claw otherwise driven home on its block and torn off.
  */
 export function clawArrival(ships: Ships, bodies: Bodies, b: number, claw: number): number {
     const spec = ships.hullDesign[b]!.modules[claw]!.spec;
-    const reach = CLAW_DEPTH * spec.length;
+    const depth = CLAW_GRIP_DEPTH * clawReach(spec);
     const mass = bodies.mass[b]!;
-    // Its spring's work over the stroke, half k·w·reach², as the hull's speed.
-    const most = mass > 0 ? reach * sqrt((CLAW_STIFFNESS * spec.width) / mass) : CLAW_APPROACH;
+    // Its arms' work over that depth, as the hull's speed.
+    const most = mass > 0 ? sqrt((2 * CLAW_STRENGTH * spec.width * depth) / mass) : CLAW_APPROACH;
     return min(CLAW_APPROACH, most);
 }
 
@@ -234,9 +234,9 @@ export function chooseGrip(
     for (let m = 0; m < hull.modules.length; m++) {
         // Only the source's own: a friend anchored to the same rock stands in the way, and is no face to grip.
         if (ships.pilotAt(tb, m) !== source) continue;
-        // A hull mount's barrels or lenses are no grip: only its block, and not the face they stand on.
+        // A hull mount's barrels or lenses are no grip, nor a claw's arms: only its block, and not the face they stand on.
         const spec = hull.modules[m]!.spec;
-        const block = isHullMount(spec.kind) ? blockOutline(spec) : null;
+        const block = isHullMount(spec.kind) || spec.kind === "claw" ? blockOutline(spec) : null;
         const faces = block ?? outlines;
         const from = block === null ? starts[m]! : 0;
         const n = block === null ? (starts[m + 1]! - from) / 2 : block.length / 2;
@@ -452,7 +452,7 @@ function insideOutline(ships: Ships, m: number, x: number, y: number): boolean {
 
 const blockOutlines = new WeakMap<ModuleSpec, number[]>();
 
-/** A hull mount's block, the only part of it a claw closes on, as `moduleOutline` gives it. */
+/** A hull mount's or claw's block, the only part of it a claw closes on, as `moduleOutline` gives it. */
 function blockOutline(spec: ModuleSpec): number[] {
     let corners = blockOutlines.get(spec);
     if (corners === undefined) {

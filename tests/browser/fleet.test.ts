@@ -1,11 +1,8 @@
 /// <reference lib="dom" />
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { promisify } from "node:util";
 import type { Browser, Page } from "playwright";
 import { launchChromium, launchThrough } from "./launch.js";
 import { frame, type Camera } from "../../render/camera.js";
@@ -58,13 +55,6 @@ async function onScreen(p: Page, x: number, y: number): Promise<{ x: number; y: 
 const shipCount = async (p: Page): Promise<string> => (await p.locator("#stats tr").first().textContent()) ?? "";
 
 beforeAll(async () => {
-    if (process.platform === "win32") {
-        await promisify(execFile)("cmd.exe", ["/c", "npx", "vite", "build"], { cwd: root });
-    } else {
-        await promisify(execFile)("npx", ["vite", "build"], { cwd: root });
-    }
-    expect(existsSync(appPage)).toBe(true);
-
     browser = await launchChromium();
     page = await browser.newPage({ viewport: { width: 1200, height: 700 } });
     // Under the test's own timeout, so a step that hangs fails naming itself.

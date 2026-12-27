@@ -3,6 +3,7 @@ import type { Library } from "~/editor/library";
 import { KIND_NAMES } from "~/skirmish/techTree";
 import {
     barrelCalibres,
+    clawReach,
     carriesFighters,
     blueprintProblem,
     compileDraft,
@@ -95,7 +96,7 @@ const GROUPS: readonly { title: string; kinds: readonly { kind: ShipModuleKind; 
     {
         title: "Docking",
         kinds: [
-            { kind: "claw", title: "Jaws and a pump on the bow, to drink from wrecks and disarmed enemies" },
+            { kind: "claw", title: "Arms and a pump on the bow, to drink from wrecks and disarmed enemies" },
             { kind: "pad", title: "A deck a friendly fighter lands on, to be filled from this ship's tanks" },
             {
                 kind: "fighterBay",
@@ -135,7 +136,7 @@ export const DEFAULTS: Record<ShipModuleKind, Omit<ModuleSpec, "x" | "y">> = {
     railGun: { kind: "railGun", angle: 0, length: 4, width: 3, barrels: 1, barrelCalibres: 10 },
     hullBeam: { kind: "hullBeam", angle: 0, length: 4, width: 3, barrels: 1 },
     plasmaLance: { kind: "plasmaLance", angle: 0, length: 4, width: 3 },
-    claw: { kind: "claw", angle: 0, length: 2, width: 2 },
+    claw: { kind: "claw", angle: 0, length: 1, width: 2 },
     // A torpedo's nose, throwing its fragments ahead of it.
     warhead: { kind: "warhead", angle: 0, length: 1, width: 0.4 },
     // Room for a fighter to sit on, wholly inside it.
@@ -154,6 +155,7 @@ export type ModuleNumberField =
     | "barrels"
     | "nozzle"
     | "barrelCalibres"
+    | "reach"
     | "bore"
     | "traverse"
     | "turning"
@@ -181,6 +183,7 @@ export function moduleField(spec: ModuleSpec, key: ModuleNumberField): number {
     if (key === "reinforcement") return spec.reinforcement ?? 1;
     if (key === "nozzle") return spec.nozzle ?? DEFAULT_NOZZLE_WIDTHS;
     if (key === "barrelCalibres") return barrelCalibres(spec);
+    if (key === "reach") return clawReach(spec);
     if (key === "bore") return spec.bore ?? 1;
     // What the mount would do if the layout said nothing, so the box shows the
     // arc it actually has rather than a blank: all round for a turret, none for a hull mount.

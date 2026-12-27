@@ -5,7 +5,7 @@ import { makeBattle } from "../scenarios/battle.js";
 import { MENDER } from "../scenarios/mending.js";
 import { LEECH } from "../scenarios/salvage.js";
 
-/** A battered Mender with its robots out, and a torn hulk drifting into its bow to weld on. */
+/** A battered Mender with its robots out, and a torn hulk drifting into its stern, its own stern first, to weld on. */
 function setup(gap = 0) {
     const mender = compileBlueprint(MENDER);
     const leech = compileBlueprint(LEECH);
@@ -18,7 +18,7 @@ function setup(gap = 0) {
             ships.damage.absorb(body, m, module.stats.hitPoints * DAMAGE_ENERGY_PER_KG * (module.spec.kind === "core" ? 0.3 : 0.5));
         }
         const offset = mender.modules[0]!.x - mender.radius - leech.radius - gap;
-        const b = ships.spawn(world, { design: leech, x: offset, y: 0, angle: 0, vx: 1, team: 1 });
+        const b = ships.spawn(world, { design: leech, x: offset, y: 0, angle: Math.PI, vx: 1, team: 1 });
         const hulk = world.bodies.indexOf(ships.body(b));
         for (let m = 0; m < leech.modules.length; m++) {
             ships.damage.absorb(hulk, m, leech.modules[m]!.stats.hitPoints * DAMAGE_ENERGY_PER_KG * 0.95);

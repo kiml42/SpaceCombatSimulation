@@ -12,7 +12,15 @@ import {
     type Blueprint,
     type Ships,
     weldFactor,
+    bodySpec,
+    clawReach,
+    MAX_CLAW_REACH,
+    moduleProblem,
+    modulesAlong,
+    HullPath,
+    type ModuleSpec,
 } from "../sim/index.js";
+import { ARMS_A, ARMS_B, Stab } from "../sim/collision.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { CORVETTE } from "../scenarios/blueprints.js";
 import type { World } from "../sim/world.js";
@@ -23,7 +31,7 @@ const LEECH: Blueprint = {
     modules: [
         { kind: "core", x: 0, y: 0, length: 3, width: 3 },
         { kind: "tank", x: -3.5, y: 0, length: 4, width: 3 },
-        { kind: "claw", x: 2.5, y: 0, angle: 0, length: 2, width: 2 },
+        { kind: "claw", x: 2, y: 0, angle: 0, length: 1, width: 2 },
     ],
 };
 const TANK = 1;
@@ -83,19 +91,17 @@ function runUntil(run: ReturnType<typeof approach>, done: () => boolean, seconds
 
 describe("a claw", () => {
     it("is a box with jaws and a pump, pumping more the wider it is", () => {
-        const narrow = moduleStats({ kind: "claw", x: 0, y: 0, angle: 0, length: 2, width: 2 });
-        const wide = moduleStats({ kind: "claw", x: 0, y: 0, angle: 0, length: 2, width: 4 });
+        const narrow = moduleStats({ kind: "claw", x: 0, y: 0, angle: 0, length: 1, width: 2, reach: 1 });
+        const wide = moduleStats({ kind: "claw", x: 0, y: 0, angle: 0, length: 1, width: 4, reach: 1 });
         expect(narrow.pumpRate).toBeCloseTo(2 * CLAW_PUMP_PER_METRE, 9);
         expect(wide.pumpRate).toBeCloseTo(2 * narrow.pumpRate, 9);
         expect(narrow.fuel).toBe(0);
         expect(narrow.fittingMass).toBeGreaterThan(0);
     });
 
-    it("bites once pushed back hard enough, and likelier on torn metal", () => {
-        expect(clawChance(2e5, 1e5, 1)).toBeCloseTo(CLAW_GRIP_CHANCE, 9);
-        expect(clawChance(2e5, 1e5, 0)).toBe(1);
-        expect(clawChance(5e4, 1e5, 0)).toBe(0);
-        expect(clawChance(0, 0, 0)).toBe(0);
+    it("is likelier to take torn metal than sound", () => {
+        expect(clawChance(1)).toBeCloseTo(CLAW_GRIP_CHANCE, 9);
+        expect(clawChance(0)).toBe(1);
     });
 });
 
@@ -137,9 +143,9 @@ describe("gripping a wreck", () => {
         );
     });
 
-    it("takes hold coming in at half a metre a second, pushed back hard enough by its own weight", () => {
+    it("takes hold coming in at half a metre a second", () => {
         const slow = approach(0.5);
-        runUntil(slow, () => holding(slow), 10);
+        runUntil(slow, () => holding(slow), 20);
         expect(holding(slow)).toBe(true);
     });
 
@@ -194,5 +200,106 @@ describe("what a claw will not take", () => {
         runUntil(run, () => holding(run), 10);
         expect(holding(run)).toBe(false);
         expect(run.totalContacts).toBeGreaterThan(0);
+    });
+});
+
+describe("a claw's arms", () => {
+    const CLAW_SHIP: Blueprint = {
+        name: "Claw",
+        modules: [
+            { kind: "core", x: 0, y: 0, length: 3, width: 3 },
+            { kind: "claw", x: 2, y: 0, angle: 0, length: 1, width: 2, reach: 1 },
+        ],
+    };
+    const design = compileBlueprint(CLAW_SHIP);
+    const claw = design.modules[1]!;
+
+    it("reach out of its block, half its width where it does not say", () => {
+        const spec: ModuleSpec = { kind: "claw", x: 0, y: 0, angle: 0, length: 1, width: 3 };
+        expect(clawReach(spec)).toBe(1.5);
+        expect(bodySpec(spec)).toMatchObject({ length: 2.5, x: 0.75 });
+        expect(bodySpec({ ...spec, reach: 4 }).length).toBe(5);
+        expect(moduleProblem({ ...spec, reach: 0 })).toMatch(/reach/);
+        expect(moduleProblem({ ...spec, reach: MAX_CLAW_REACH + 1 })).toMatch(/reach/);
+    });
+
+    it("let shots through, and its block does not", () => {
+        const path = new HullPath();
+        // Across the arms, then across the block behind them.
+        const across = (along: number): number => {
+            const x = claw.x + along;
+            modulesAlong(design, x, -5, x, 5, path);
+            return path.count;
+        };
+        expect(across(0.5)).toBe(0);
+        expect(across(-0.5)).toBe(1);
+    });
+
+    /** A claw ship at `gap` from bow tip to a plate's face, coming on at `speed`, and how deep its arms got. */
+    function sink(speed: number, mass = 20): { deepest: number; hard: boolean } {
+        const plate = compileBlueprint({
+            name: "Plate",
+            modules: [{ kind: "core", x: 0, y: 0, length: 4, width: mass }],
+        });
+        const run = makeBattle({ seed: 1, pilots: false }, (ships, world) => {
+            const front = claw.x + claw.spec.length / 2;
+            const a = ships.spawn(world, { design, x: -2 - front - 0.2, y: 0, angle: 0, vx: speed });
+            // A friend, so the claw never closes on it.
+            const b = ships.spawn(world, { design: plate, x: 0, y: 0, angle: 0 });
+            return { a, b };
+        });
+        let deepest = 0;
+        let hard = false;
+        for (let s = 0; s < 600; s++) {
+            run.step();
+            const contacts = run.collisions.contacts;
+            for (let k = 0; k < contacts.count; k++) {
+                if ((contacts.outlet[k]! & (ARMS_A | ARMS_B)) === 0) hard = true;
+                else deepest = Math.max(deepest, contacts.depth[k]!);
+            }
+        }
+        return { deepest, hard };
+    }
+
+    it("sink in halfway to stop a slow ship, and its block meets nothing", () => {
+        const { deepest, hard } = sink(1.5);
+        expect(deepest).toBeGreaterThan(0.4);
+        expect(deepest).toBeLessThan(0.6);
+        expect(hard).toBe(false);
+    });
+
+    it("cannot stop a fast one, whose block meets it hard", () => {
+        expect(sink(30).hard).toBe(true);
+    });
+
+    it.each([0.5, 5, 20, 60])("drag on what crosses them at %s m/s, and never close on it", (speed) => {
+        const plate = compileBlueprint({ name: "Plate", modules: [{ kind: "core", x: 0, y: 0, length: 4, width: 4 }] });
+        const front = claw.x + claw.spec.length / 2;
+        for (const deep of [0.1, 0.5, 0.9]) {
+            const run = makeBattle({ seed: 1, pilots: false }, (ships, world) => {
+                const a = ships.spawn(world, { design, x: 0, y: 0, angle: 0 });
+                const b = ships.spawn(world, { design: plate, x: front - deep + 2, y: -3.1, angle: 0, vy: speed, team: 1 });
+                wreck(ships, world, b);
+                return { a, b };
+            });
+            let met = false;
+            for (let s = 0; s < 60; s++) {
+                run.step();
+                const contacts = run.collisions.contacts;
+                for (let k = 0; k < contacts.count; k++) {
+                    met = true;
+                    expect(contacts.stab[k]).toBe(Stab.None);
+                }
+            }
+            expect(met).toBe(true);
+        }
+    });
+
+    it("are gone with the claw", () => {
+        const run = approach(1);
+        const body = run.world.bodies.indexOf(run.ships.body(run.a));
+        expect(run.ships.armsGone(body, CLAW)).toBe(false);
+        wear(run.ships, run.world, run.a, CLAW, 0);
+        expect(run.ships.armsGone(body, CLAW)).toBe(true);
     });
 });

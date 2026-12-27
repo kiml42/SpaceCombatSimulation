@@ -94,6 +94,8 @@ import {
     PORT_COLLAR_WIDTH,
     drawnExit,
     BARREL,
+    CLAW_ARM,
+    CLAW_KNUCKLE,
     ringBars,
     ringThickness,
     type Fill,
@@ -122,6 +124,7 @@ import {
     type StripTile,
 } from "./fleetStrip.js";
 import { fighterColours, markerOf, NEUTRAL, shipColours, teamLivery, teamName } from "./teams.js";
+import { armKnuckles, armLinks, clawFront, openArm } from "./clawArms.js";
 import { RESOURCE_COLOURS } from "./resources.js";
 import { tilePattern } from "./tilePattern.js";
 import { forgetPatternTile, patternColour, patternTile, patternTransform, tileKey } from "./livery.js";
@@ -1337,6 +1340,20 @@ function drawHull(
             shadePort(ctx, spec, ship.angle + m.angle, light, rgba(fillColour(spec, colours)), fighters);
             ctx.restore();
         }
+        if (spec.kind === "claw" && light !== undefined && !solid) {
+            inLight(ctx, light);
+            shadeClaw(
+                ctx,
+                spec,
+                ship.angle + m.angle,
+                light,
+                drawnMounts(design, i).round,
+                working ? openArm(spec) : null,
+                rgba(fillColour(spec, colours)),
+                fighters || m.weaponsLayer,
+            );
+            ctx.restore();
+        }
         if (spec.kind === "pad") {
             // Its landing square is drawn with its fill (`fillModule`); its lights, lit by its field, here.
             drawPadLights(ctx, spec, working ? (ship.padField?.[i] ?? 0) : 0);
@@ -2202,6 +2219,8 @@ function drawPlumes(ctx: CanvasRenderingContext2D, ship: ShipView, light?: Light
     );
 }
 
+const CLAW_ARM_RGB = rgba(CLAW_ARM);
+
 /** An engine's bells, chambers and pump shaded as rounded, in its module's frame, the module turned `angle` in the world. */
 function shadeEngine(
     ctx: CanvasRenderingContext2D,
@@ -2357,6 +2376,63 @@ function shadePort(
     const m = ctx.getTransform();
     rounded?.tube(m, -l, 0, spec.length - collar, w, 1, colour, 1, thick ? "thick" : "deck");
     rounded?.tube(m, l - collar, 0, collar, w * PORT_COLLAR_WIDTH, 1, colour, 1, thick ? "thick" : "deck");
+}
+
+/** The furthest along an arm's first link its shading starts, as a share of its thickness: still under its shoulder's knuckle. */
+const SHOULDER_CLEAR = 0.9;
+
+/** A claw's block shaded as round across where it is, and its arms, posed as `arm`, each length of them as a tapered rod. */
+function shadeClaw(
+    ctx: CanvasRenderingContext2D,
+    spec: ModuleSpec,
+    angle: number,
+    light: Light,
+    round: boolean,
+    arm: readonly number[] | null,
+    colour: readonly number[],
+    thick: boolean,
+): void {
+    const { across, up } = lightSlope(light);
+    const level = thick ? "thick" : "deck";
+    const front = clawFront(spec);
+    if (round) {
+        const image = cylinderShade(across * sin(light.from - angle), up);
+        const l = spec.length / 2;
+        if (image !== null) ctx.drawImage(image, -l, -spec.width / 2, front + l, spec.width);
+        rounded?.tube(ctx.getTransform(), -l, 0, front + l, spec.width / 2, 1, colour, 1, level);
+    }
+    if (arm === null) return;
+    for (const side of [1, -1]) {
+        let shoulder = true;
+        armLinks(spec, arm, (x0, r0, x1, r1, thick0, thick1) => {
+            const turn = Math.atan2(side * (r1 - r0), x1 - x0);
+            const long = Math.hypot(x1 - x0, r1 - r0);
+            // The first starts far enough on that no corner of it lies over the block.
+            const from = shoulder ? thick0 * min(SHOULDER_CLEAR, Math.abs(Math.tan(turn))) : 0;
+            shoulder = false;
+            const image = cylinderShade(across * sin(light.from - angle - turn), up, thick1 / thick0);
+            ctx.save();
+            ctx.translate(front + x0, side * r0);
+            ctx.rotate(turn);
+            if (image !== null) ctx.drawImage(image, from, -thick0, long - from, 2 * thick0);
+            rounded?.tube(ctx.getTransform(), 0, 0, long, thick0, thick1 / thick0, CLAW_ARM_RGB, 1, level);
+            ctx.restore();
+        });
+        // Its knuckles, over the links' shading, and of its shoulder's only what stands out of the block.
+        shoulder = true;
+        armKnuckles(spec, arm, (x, r, radius) => {
+            const back = shoulder ? 0 : -1;
+            shoulder = false;
+            const image = sphereShade(light.from - angle, across, up, back, 1);
+            const turned = back === 0 ? PI / 2 : PI;
+            ctx.fillStyle = CLAW_KNUCKLE;
+            ctx.beginPath();
+            ctx.arc(front + x, side * r, radius, -turned, turned);
+            ctx.closePath();
+            ctx.fill();
+            if (image !== null) ctx.drawImage(image, front + x + back * radius, side * r - radius, (1 - back) * radius, 2 * radius);
+        });
+    }
 }
 
 /**
