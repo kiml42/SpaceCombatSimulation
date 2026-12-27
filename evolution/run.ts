@@ -19,6 +19,8 @@ import {
     serialiseBlueprint,
     serialiseFleet,
     shipFleet,
+    BLUEPRINT_FORMAT_VERSION,
+    upgradeHeld,
     DEFAULT_DOCTRINE,
 } from "../sim/index.js";
 import { floor, max, min } from "../sim/math.js";
@@ -478,8 +480,20 @@ export function matchYards(...sides: readonly Pick<RunConfig, "budget" | "robots
     return { yards: sides.map((side) => ({ deadline: side.budget.build, robots: robotsOf(side) })) };
 }
 
+/** The blueprint format of a checkpoint that does not say. */
+const UNSTAMPED_FORMAT = 4;
+
+/** Bring what a checkpoint holds up to this blueprint format, in place. */
+export function upgradeEntrants(entrants: readonly Entrant[], format = UNSTAMPED_FORMAT): void {
+    for (const entrant of entrants) {
+        for (const blueprint of isFleet(entrant) ? Object.values(entrant.designs) : [entrant]) upgradeHeld(blueprint, format);
+    }
+}
+
 /** A run's state as a generation began, which `Run.resume` carries on from. */
 interface Resumed {
+    /** The blueprint format its designs are in (`BLUEPRINT_FORMAT_VERSION`). */
+    readonly format?: number;
     readonly config: RunConfig;
     readonly rng: readonly number[];
     readonly nextId: number;
@@ -537,7 +551,7 @@ export class Run {
         this.limit = settings.population * settings.minMatches * 4 + 16;
         if (this.generations.length >= settings.generations) this.over = true;
         if (from === undefined) this.mark();
-        else this.checkpoint = encodeExact({ ...from, generations: undefined });
+        else this.checkpoint = encodeExact({ ...from, format: BLUEPRINT_FORMAT_VERSION, generations: undefined });
     }
 
     /**
@@ -559,6 +573,10 @@ export class Run {
         if (!Array.isArray(from.individuals) || from.individuals.length === 0 || typeof from.config !== "object") {
             throw new Error("the run's checkpoint is damaged: it holds no generation to carry on from");
         }
+        upgradeEntrants(
+            from.individuals.map((individual) => individual.entrant),
+            from.format,
+        );
         // Never fewer than it has already fought.
         const config =
             generations === undefined ? from.config : { ...from.config, generations: max(generations, record.generations.length) };
@@ -568,6 +586,7 @@ export class Run {
     /** Keep where `generation`, the next to be fought, begins. */
     private mark(generation: Generation = this.generation): void {
         this.checkpoint = encodeExact({
+            format: BLUEPRINT_FORMAT_VERSION,
             config: this.config,
             rng: this.rng.state,
             nextId: this.nextId,

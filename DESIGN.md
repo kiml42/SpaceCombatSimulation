@@ -1126,12 +1126,15 @@ inside any one file is not contiguous.
   and a ship's fuel, endurance flat out and Δv. Every stock ship has one or more modules made tanks. Fuel can
   be pumped between two pieces of one hull (`Fuel.transfer`): drawn from the source as an engine draws it,
   and put into the receiver's lowest drain priority first, the hull's mass unchanged and its inertia following
-  the fuel. **A claw** (`claw`) is a box with jaws on its bow face and a pump behind them, pumping
-  `CLAW_PUMP_PER_METRE` for every metre of its width. It closes on whatever its bow meets within 45° — a
-  wreck's or an enemy's module, sound or torn, never a friend still under control — once it is pushed
-  back, stabbing in (§4 Collision), with `CLAW_BITE_FORCE` per metre of its width, so a heavier ship
-  bites coming in slower; by chance: certain on a spent module, `CLAW_GRIP_CHANCE` on a sound one
-  (`clawChance`). One going in too fast to stop short of its full depth glances off. A miss waits
+  the fuel. **A claw** (`claw`) is a block with a pump in it, pumping
+  `CLAW_PUMP_PER_METRE` for every metre of its width, and arms reaching out of its bow face, `reach` metres
+  or half its width (`clawReach`). `length` and `width` size the block, as a hull gun's do. The block is all of
+  it that is solid: what stops shots, takes damage and is welded to. Shots pass between the arms, which go
+  when the claw is destroyed. It closes on whatever its arms meet within 45° — a
+  wreck's or an enemy's module, sound or torn, never a friend still under control — once they have sunk
+  `CLAW_GRIP_DEPTH` of their reach in (§4 Collision), or have stopped short of it, so a slow or light ship takes
+  hold too; by chance: certain on a spent module, `CLAW_GRIP_CHANCE` on a sound one
+  (`clawChance`). One going in too fast for its arms to stop hits with its block. A miss waits
   `CLAW_RETRY`. Closing takes `CLAW_BITE` of the module's capacity, and the two become one body joined by a
   seam across the claw's whole jaw that holds `DOCK_HOLD` times a hook's. While the claw works it pumps
   what the other piece holds into its own (`Ships.pump`), and once its piece is full or the other dry it lets
@@ -1723,7 +1726,7 @@ inside any one file is not contiguous.
   picks a point on an outside face of its source facing it, preferring one wide enough for its jaws and
   with room out in front of it, four of its radii deep and its width across, so not the floor of a notch,
   and among those the nearest for how rich its rock is in ore and ice, so its robots start on the vein;
-  never a hull mount's barrels or lenses, nor the face of its block they stand on, which a claw does not
+  never a hull mount's barrels or lenses, nor another claw's arms, nor the face of the block they stand on, which a claw does not
   close on (`Contacts.outlet`), so it goes round to another face; keeps it in the source's frame, so it turns with a tumbling wreck, and looks again each second while
   still well out, or once the face's module is spent. It makes for a gate a radius out along the face's
   normal, its jaws on the source's middle until near and then turned on to the face, and once on that
@@ -1731,7 +1734,7 @@ inside any one file is not contiguous.
   the way to the gate rather than near the face, where its retros' exhaust would shove and spin what it was
   closing on; all moving as that point of the source does, carried round with it if it spins, and held
   against its well's pull, which it otherwise lagged by a metre a second. It
-  touches down no faster than its claw's spring could stop it in its stroke (`clawArrival`): the
+  touches down no faster than its claw's arms could stop it by the depth they close at (`clawArrival`): the
   middle of the claw's band for a light ship, slower for a heavy one, whose claw was otherwise driven
   home and torn off. One that cannot turn both ways closes on the middle as before. A miss alongside
   its source no longer counts against that source the speed the bounce left it at, so it comes round
@@ -2466,7 +2469,7 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
   back to it, shared by their masses so their centre of mass stays put; otherwise where they ended
   stands. Rotation over the step is not swept. Three approximations, all of
   them affordable because a collision here is a rare violent event rather than a pile of resting
-  bodies: **one contact per pair of hulls**, the deepest module against the deepest module, where a
+  bodies: **one contact per pair of hulls**, and another where a claw's arms are in one of them, the deepest module against the deepest module, where a
   manifold of two points would be needed to hold two hulls flat together; the contact acts through the
   **middle of the overlapping face** rather than a corner, so two ships meeting squarely shove rather
   than spin; and the overlap left after the impulse is corrected out over a few steps rather than
@@ -2476,9 +2479,13 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
   `ROCK_SINK`, and never past half the thinner module's thickness (`ROCK_SINK_SHARE`), pushed back like a
   damper (`ROCK_DAMPING`), in proportion to how fast the two close and not at all once they stop, the overlap
   left; rock and kernels hold what rests on them against sliding and rolling, up to `ROCK_FRICTION` of the
-  push along the contact, so a wreck turns with its rock; and **a claw** met square on stabs in, pushed back by a spring
-  and damper per metre of its width (`CLAW_STIFFNESS`, `CLAW_DAMPING`), no harder than the spring at
-  `CLAW_DEPTH` of its length in, where it is met hard, and held sideways.
+  push along the contact, so a wreck turns with its rock; and **a claw's arms** never stop anything hard.
+  Met square on they stab in, pushed back evenly enough to stop `CLAW_GRIP_DEPTH` of their reach in, no harder
+  than `CLAW_STRENGTH` per metre of the claw's width, and held sideways; met any other way they drag, as rock
+  does. Which way something came is read from how the two are moving, so what crosses the arms drags however
+  little of it is past their points; what has come to rest is taken by the shorter way out. Their depth is
+  measured along them, since they go in deeper than the shallowest way out, and they never stand in for what
+  else has met, which the claw's block does.
 - **The spatial index is for queries, not collision pairing.** At a few hundred bodies, a sort along x and
   testing each body against its neighbours there is cheaper than keeping an index for it; the pairs are
   still taken in body order, so contact order does not depend on the sort. What is expensive is thousands of
@@ -2795,7 +2802,8 @@ TypeScript throughout. Four layers, one contract: **commands in, snapshots out.*
   prompt after long runs. Anything you'd be upset to lose must end up as a file on disk.
 - **A campaign save is the whole battle written out,** never a seed and the orders to replay, which any change to how
   battles play out would break. It is kept in IndexedDB, and exports to a file. A save from an older version loads
-  with whatever is new filled in, and old saves kept as test files show when a change stops that.
+  with whatever is new filled in, and old saves kept as test files show when a change stops that. One from an older
+  blueprint format is refused until it is given an upgrade, since the figures its ships hold may mean something else now.
 - **A ship keeps its own copy of the design it was built to,** so editing a design never changes ships already built.
   Renaming a design makes it a new one, and old versions are neither numbered nor listed.
 - **No server** until there's a concrete reason. A static site never rots and costs nothing to keep

@@ -1230,6 +1230,10 @@ export class Ships {
         return index === undefined ? NaN : this.turrets.bearing[index]!;
     }
 
+    armsGone(bodyIndex: number, module: number): boolean {
+        return this.damage.spent(bodyIndex, module);
+    }
+
     bayDoor(bodyIndex: number, module: number): number {
         const i = this.shipByBody[bodyIndex];
         // A bay broken away from its ship, or of a ship gone, is shut.

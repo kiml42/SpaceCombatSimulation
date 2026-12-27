@@ -6,6 +6,7 @@ import {
     BEVEL_LIGHT,
     BEVEL_OF_RADIUS,
     BEVEL_STRIDE,
+    bevelOutline,
     bevelQuad,
     drawnBevels,
     drawnMounts,
@@ -990,7 +991,7 @@ function outlineFor(spec: ModuleSpec, mounts: Mounts): GraphicsContext {
 
 const bounds = new WeakMap<ModuleSpec, Bounds>();
 
-/** The box `spec`'s fills lie in: an engine's block alone, as a scar held to a bell's box would hang off it. */
+/** The box `spec`'s fills lie in: an engine's or claw's block alone, as a scar held to a bell's or an arm's box would hang off it. */
 export function boundsOf(spec: ModuleSpec): Bounds {
     let box = bounds.get(spec);
     if (box === undefined) {
@@ -1000,7 +1001,12 @@ export function boundsOf(spec: ModuleSpec): Bounds {
         let y1 = -Infinity;
         // An engine's block, whatever of it is drawn.
         const layout = spec.kind === "engine" ? engineLayout(spec) : null;
-        const all = layout === null ? shapesOf(spec) : [[layout.mouth, -layout.halfWidth, layout.front, layout.halfWidth]];
+        const all =
+            spec.kind === "claw"
+                ? [bevelOutline(spec)]
+                : layout === null
+                  ? shapesOf(spec)
+                  : [[layout.mouth, -layout.halfWidth, layout.front, layout.halfWidth]];
         for (const points of all) {
             for (let v = 0; v < points.length; v += 2) {
                 x0 = Math.min(x0, points[v]!);
