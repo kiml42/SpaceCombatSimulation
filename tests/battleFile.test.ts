@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { shipIn, type ScenePlay } from "../campaign/scene.js";
 import { BattleFileError, formOf, readBattle, writeBattle, type BattleForm } from "../scenarios/battleFile.js";
 import { cloneBattle, sizedClone } from "../scenarios/clone.js";
+import { probe } from "../scenarios/probe.js";
 import { PLAYER, prologue, PROLOGUE } from "../scenarios/prologue.js";
 import { blueprintOf, type Blueprint, type ShipDesign } from "../sim/blueprint.js";
 import { BLUEPRINT_FORMAT_VERSION } from "../sim/blueprintFile.js";
@@ -57,6 +58,20 @@ describe("a battle file", () => {
         const sources = play.ships.designs.map(sourceOf);
         expect(sources.map((source) => source?.name)).toContain("Heavy Raider");
         expect(back.ships.designs.map(sourceOf)).toEqual(sources);
+    });
+
+    it("holds what a probe has carried off, to go on by itself without what the scene added", async () => {
+        const battle = probe();
+        while (battle.carried === null) battle.step();
+        const stop = formOf(probe());
+        const back = await readBattle(await writeBattle(battle, stop), stop);
+        const [was, is] = [battle.carried, back.carried!];
+        expect(is.step).toBe(back.plainStep);
+        expect(back.step).not.toBe(back.plainStep);
+        // Written again by itself, as the next scene starts from it.
+        const alone = await readBattle(await writeBattle(was, stop), stop);
+        for (const each of [was, is, alone]) for (let i = 0; i < 300; i++) each.step();
+        for (const each of [is, alone]) expect(checksumWorld(each.world)).toBe(checksumWorld(was.world));
     });
 
     it("gives a field added since what a new ship has, for every ship", async () => {

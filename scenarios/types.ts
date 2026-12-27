@@ -89,4 +89,6 @@ export interface Battle {
     /** Whether the player has read on since a scene's step began; absent outside a scene (campaign/scene.ts). */
     readOn?: boolean;
     step(): void;
+    /** The same as it was made, without what a scene has added to `step`: how what a probe carries off is stepped. */
+    plainStep: () => void;
 }

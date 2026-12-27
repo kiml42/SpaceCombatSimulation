@@ -18,6 +18,14 @@ const SPREAD = 0.1;
 const KEPT = 128;
 const BYTES = 50e6;
 
+/** Where a battle read back from a save is wound on from. */
+export interface Resumed {
+    /** Steps it has taken since the start. */
+    readonly at: number;
+    /** What it can be wound back to, oldest first, the start before the rest: the rewind's own from now on. */
+    readonly kept: readonly { readonly step: number; readonly battle: Battle }[];
+}
+
 /**
  * A battle that can be wound back. It keeps a copy of itself every so often,
  * and goes to an earlier step by copying the checkpoint before it and
@@ -61,7 +69,8 @@ export class Rewind<Kept = undefined> {
      * `battle` at its first step; `now` a clock in milliseconds, if checkpoints
      * are to be paced by cost; `log` the orders it was given, from a link;
      * `keepAlso` what the viewer holds with each checkpoint, as it is taken;
-     * `pin` whether to keep the battle as it stands for good.
+     * `pin` whether to keep the battle as it stands for good; `from` where it
+     * goes on from, if it is not at its first step.
      */
     constructor(
         battle: Battle,
@@ -69,11 +78,26 @@ export class Rewind<Kept = undefined> {
         log: readonly Logged[] = [],
         private readonly keepAlso?: (battle: Battle) => Kept,
         private readonly pin?: (battle: Battle) => boolean,
+        from?: Resumed,
     ) {
         this.battle = battle;
         for (const { step, command } of log) this.record(step, command);
-        this.giveAt(0);
-        this.keep();
+        if (from === undefined) {
+            this.giveAt(0);
+            this.keep();
+            return;
+        }
+        this.at = from.at;
+        const restore = ({ step, battle }: Resumed["kept"][number]): void => {
+            const { bytes } = sizedClone(battle);
+            this.checkpoints.set(step, { battle, bytes, kept: undefined, pinned: step > 0 });
+            this.bytes += bytes;
+        };
+        for (const kept of from.kept) if (kept.step <= this.at) restore(kept);
+        if (!this.checkpoints.has(this.at)) this.keep();
+        for (const kept of from.kept) if (kept.step > this.at) restore(kept);
+        this.last = this.lastKept();
+        this.reached = max(this.at, this.last);
     }
 
     /** Give a command now. Everything logged after now, and the future reached, is thrown away. */
@@ -218,6 +242,11 @@ export class Rewind<Kept = undefined> {
     /** The battle as it stood at each step pinned, oldest first: copies, to be read and never stepped. */
     get pinned(): { readonly step: number; readonly battle: Battle }[] {
         return [...this.checkpoints].filter(([, { pinned }]) => pinned).map(([step, { battle }]) => ({ step, battle }));
+    }
+
+    /** The battle as it stood at the start: a copy, to be read and never stepped. */
+    get start(): Battle {
+        return this.checkpoints.get(0)!.battle;
     }
 
     /** The steps a checkpoint is held at, oldest first. */
