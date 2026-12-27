@@ -1,10 +1,23 @@
 import type { Bodies } from "./bodies.js";
 import type { ShipDesign } from "./blueprint.js";
-import { CompanionTask, recover, reframe, RISING_TIME, SETTLES, straighten, walkTo, windUp, workAt } from "./companionBody.js";
+import {
+    CompanionTask,
+    nearestOn,
+    recover,
+    reframe,
+    REST,
+    RISING_TIME,
+    ROOM_TO_STAND,
+    SETTLES,
+    straighten,
+    walkTo,
+    windUp,
+    workAt,
+} from "./companionBody.js";
 import { fly } from "./companionJump.js";
 import { atan2, cos, max, min, sin } from "./math.js";
 import { isCompanionCore } from "./modules.js";
-import { RobotMode, type Robot } from "./robots.js";
+import { footholdOf, RobotMode, type Robot } from "./robots.js";
 import { robotPlace } from "./shipRobotViews.js";
 import type { Ships } from "./ships.js";
 import type { World } from "./world.js";
@@ -16,6 +29,8 @@ import type { World } from "./world.js";
 
 /** Scratch: the one robot being placed, where a list of them is wanted. */
 const LONE: Robot[] = [];
+/** How far in from the near end of a part it cannot stand on it works, m. */
+const WORKS_IN = 0.25;
 
 /** Every companion's body, a step on, once where each is going is settled. */
 export function tendBodies(ships: Ships, world: World): void {
@@ -84,15 +99,39 @@ function tendBody(ships: Ships, bodies: Bodies, b: number, design: ShipDesign, r
     if (robot.mode === RobotMode.Working && robot.target >= 0 && robot.bound < 0 && robot.offX === 0 && robot.offY === 0) {
         const plan = robot.build >= 0 && robot.away < 0 ? ships.launched[ships.placeOwner]! : null;
         const part = plan?.modules[robot.build];
+        let on: number;
+        let across = Infinity;
         if (plan !== null && part !== undefined) {
             // What it is starting is not there yet: it works where that will be.
             x = part.x + plan.centreOfMassX - design.centreOfMassX;
             y = part.y + plan.centreOfMassY - design.centreOfMassY;
+            on = robot.at;
+            across = min(part.spec.length, part.spec.width);
+        } else {
+            on = footholdOf(design, robot.at, ROOM_TO_STAND);
+            if (on >= 0) {
+                x = module.x;
+                y = module.y;
+                across = 0;
+            }
+        }
+        // On something too small to stand on, it stands on what that is welded to, and works at the near end of it.
+        let from = NaN;
+        let room = 0;
+        if (across < ROOM_TO_STAND) {
+            const far = nearestOn(design.modules[on]!, x, y);
+            if (far > 0) {
+                from = atan2(y - REST.y, x - REST.x);
+                const reach = min(1, WORKS_IN / far);
+                x = REST.x + (x - REST.x) * reach;
+                y = REST.y + (y - REST.y) * reach;
+                if (min(design.modules[on]!.spec.length, design.modules[on]!.spec.width) >= ROOM_TO_STAND) room = ROOM_TO_STAND;
+            }
         }
         const job = robot.at + design.modules.length * (robot.build + 1);
         if (body.job !== job) body.working = 0;
         body.job = job;
-        workAt(body, design, x, y, robot.strip ? CompanionTask.Cut : CompanionTask.Weld, dt);
+        workAt(body, design, x, y, from, room, robot.strip ? CompanionTask.Cut : CompanionTask.Weld, dt);
         return;
     }
     straighten(body, dt);

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { compileBlueprint, Ships, type Blueprint } from "../sim/index.js";
+import { robotOn } from "../sim/shipRobots.js";
 import { passSpot, spotOn } from "../sim/shipRobotViews.js";
-import { crawl, pathTo, walk, walkTime, type Robot } from "../sim/robots.js";
+import { crawl, footholdOf, pathTo, RobotMode, walk, walkTime, type Robot } from "../sim/robots.js";
 
 /** Three hull plates in a row along x, 10 m long and 6 m wide, and a core beside the first. */
 const ROW: Blueprint = {
@@ -45,5 +46,64 @@ describe("a robot passing over a module", () => {
             expect(robot.leg).toBe(path.length - 1);
             expect(robot.at).toBe(3);
         }
+    });
+});
+
+/** A core with a part too small to stand on behind it, one big enough beside that, and a boom of two thin struts ahead. */
+const FITTED: Blueprint = {
+    name: "Fitted",
+    modules: [
+        { kind: "core", x: 0, y: 0, length: 4, width: 4 },
+        { kind: "structure", x: -2.375, y: 1, length: 0.75, width: 0.5 },
+        { kind: "structure", x: -2.5, y: -1, length: 1, width: 1 },
+        { kind: "structure", x: 3, y: 0, length: 2, width: 0.5 },
+        { kind: "structure", x: 5, y: 0, length: 2, width: 0.5 },
+    ],
+};
+
+describe("a robot at a part too small to stand on", () => {
+    const design = compileBlueprint(FITTED);
+    const [CORE, SMALL, BIG, STRUT, FAR] = [0, 1, 2, 3, 4] as const;
+
+    it("stands on what it is welded to, or on the part itself where that is big enough or nothing beside it is", () => {
+        expect([SMALL, BIG, STRUT, FAR, CORE].map((m) => footholdOf(design, m))).toEqual([CORE, -1, CORE, -1, -1]);
+        // The companion is bigger, and needs more room.
+        expect(footholdOf(design, BIG, 1.2)).toBe(CORE);
+    });
+
+    it("stands by the part, on the core, apart from the others at it", () => {
+        const ships = new Ships();
+        const part = design.modules[SMALL]!;
+        const core = design.modules[CORE]!;
+        const spots = new Set<string>();
+        for (let tag = 0; tag < 10; tag++) {
+            spotOn(ships, design, SMALL, tag);
+            const x = part.x + ships.spotX - core.x;
+            const y = part.y + ships.spotY - core.y;
+            expect(Math.max(Math.abs(x), Math.abs(y))).toBeLessThan(2);
+            expect(Math.hypot(ships.spotX, ships.spotY)).toBeLessThan(1.5);
+            spots.add(`${x.toFixed(3)},${y.toFixed(3)}`);
+        }
+        expect(spots.size).toBeGreaterThan(5);
+    });
+
+    it("goes with the core if that is destroyed, not with the part", () => {
+        const robot = { path: null, leg: 0, along: 0, at: SMALL, bay: CORE, away: -1, tag: 3, mode: RobotMode.Working } as unknown as Robot;
+        expect(robotOn(design, robot)).toBe(CORE);
+        expect(robotOn(design, { ...robot, at: BIG })).toBe(BIG);
+    });
+
+    it("walks no further than the edge, and takes as long as planned", () => {
+        const n = design.modules.length;
+        const dist = new Float64Array(n);
+        const prev = new Int32Array(n);
+        walk(design, CORE, dist, prev, () => true);
+        const path = pathTo(prev, dist, SMALL)!;
+        const robot = { path, leg: 0, along: 0, at: CORE, tag: 3 } as unknown as Robot;
+        const time = walkTime(design, prev, SMALL, 3);
+        crawl(design, robot, time * 0.999);
+        expect(robot.at).toBe(CORE);
+        crawl(design, robot, time * 0.002);
+        expect(robot.at).toBe(SMALL);
     });
 });

@@ -5,7 +5,21 @@ import { RobotMode } from "../sim/robots.js";
 import { cloneBattle } from "../scenarios/clone.js";
 import { give } from "../scenarios/commands.js";
 import { capture, COMPANION_LEGS, COMPANION_VIEW_STRIDE, compileBlueprint, type ShipDesign, Snapshot } from "../sim/index.js";
-import { companionHeight, CompanionTask, newBody, STANDING_HEIGHT, walkTo, WORKS_AHEAD } from "../sim/companionBody.js";
+import {
+    companionHeight,
+    CompanionTask,
+    HIP_AHEAD,
+    HIP_APART,
+    HIP_ASIDE,
+    legPlace,
+    legSide,
+    newBody,
+    REST,
+    STANDING_HEIGHT,
+    turned,
+    walkTo,
+    WORKS_AHEAD,
+} from "../sim/companionBody.js";
 import type { Battle } from "../scenarios/types.js";
 
 const DT = 1 / 60;
@@ -21,6 +35,18 @@ function walk(design: ShipDesign, speed: number, seconds: number, each: (body: R
         walkTo(body, design, -5 + i * DT * speed, 0, 0, DT);
         each(body);
     }
+}
+
+/** Whether legs `a` and `b`, straight from hip to foot, cross as seen from above. */
+function cross({ x, y, heading, feet }: ReturnType<typeof newBody>, a: number, b: number): boolean {
+    const ends = [a, b].map((k) => {
+        turned(x, y, heading, HIP_AHEAD - HIP_APART * legPlace(k), legSide(k) * HIP_ASIDE);
+        return [REST.x, REST.y, feet[3 * k]!, feet[3 * k + 1]!] as const;
+    });
+    const side = ([x0, y0, x1, y1]: readonly number[], px: number, py: number): number =>
+        (x1! - x0!) * (py - y0!) - (y1! - y0!) * (px - x0!);
+    const [p, q] = ends as unknown as [readonly number[], readonly number[]];
+    return side(p, q[0]!, q[1]!) * side(p, q[2]!, q[3]!) < 0 && side(q, p[0]!, p[1]!) * side(q, p[2]!, p[3]!) < 0;
 }
 
 describe("the companion's feet", () => {
@@ -39,6 +65,22 @@ describe("the companion's feet", () => {
             was = { feet: feet.slice(), doing: doing.slice() };
         });
         expect(stepped.size).toBe(COMPANION_LEGS);
+    });
+
+    it("never cross, walking, turning on the spot, over an edge or round a corner", () => {
+        const body = newBody();
+        body.folded = 0;
+        const crossed: string[] = [];
+        // Out over the deck's corner and back, each way round, faster than it ever turns.
+        for (let i = 0; i < 40 / DT; i++) {
+            const t = i * DT;
+            const x = 8.5 + 1.4 * Math.sin(0.9 * t);
+            const y = 8.5 + 1.4 * Math.sin(0.7 * t);
+            walkTo(body, i < 30 / DT ? DECK : PLANK, x, i < 30 / DT ? y : 0, 3 * Math.sin(0.8 * t) * Math.sin(0.13 * t), DT);
+            for (let a = 0; a < COMPANION_LEGS; a++) for (let b = 0; b < a; b++) if (cross(body, a, b)) crossed.push(`${a}${b}`);
+        }
+        // From one hull to the other is a jump, whose feet take a moment to come in.
+        expect(crossed.length).toBeLessThan(20);
     });
 
     it("pull in to the nearest hull where it is narrow", () => {

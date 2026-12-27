@@ -5,6 +5,8 @@ import {
     Foot,
     footRest,
     HAND,
+    KEEPS_IN,
+    keepWithin,
     legPlace,
     legSide,
     reframe,
@@ -28,9 +30,9 @@ import type { Ships } from "./ships.js";
 /** How long after it springs each pair of legs lets go, from the hands back, s: once the last has, it is turning freely. */
 const LETS_GO = [0.11, 0.19, 0.25, 0.29];
 export const FREE_AFTER = 0.29;
-/** Where each pair reaches in flight, as shares of its length ahead of its middle and aside: the front two on ahead, the rest trailing. */
-const FLIES_AHEAD = [0.87, 1.05, -0.79, -1.24];
-const FLIES_ASIDE = [0.6, 0.3, 0.5, 0.25];
+/** Where each pair reaches in flight, as shares of its length ahead of its middle and aside: its hands on ahead, the next spread, the rest trailing. */
+const FLIES_AHEAD = [1, 0.6, -0.4, -1.15];
+const FLIES_ASIDE = [0.3, 0.85, 0.9, 0.35];
 /** A leg's length, near enough, for those, m, and how far each paddles, m, and how fast, rad/s. */
 const LEG = 1.16;
 const PADDLES = 0.2;
@@ -163,6 +165,11 @@ export function fly(ships: Ships, bodies: Bodies, leaper: Leaper, body: Companio
             y += (REST.y - y) * reaching;
             z += (0.08 - z) * reaching;
         }
+        REST.x = x;
+        REST.y = y;
+        keepWithin(k, body.x, body.y, body.heading, 0, KEEPS_IN);
+        x = REST.x;
+        y = REST.y;
         feet[3 * k] = feet[3 * k]! + (x - feet[3 * k]!) * near;
         feet[3 * k + 1] = feet[3 * k + 1]! + (y - feet[3 * k + 1]!) * near;
         feet[3 * k + 2] = feet[3 * k + 2]! + (z - feet[3 * k + 2]!) * near;

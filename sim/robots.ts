@@ -1,6 +1,6 @@
 import type { ShipDesign } from "./blueprint.js";
 import { joints } from "./connectivity.js";
-import { abs, cos, floor, imul, length, sin, sqrt } from "./math.js";
+import { abs, cos, floor, imul, length, max, min, sin, sqrt } from "./math.js";
 import {
     COMPANION_BULK,
     COMPANION_PACE,
@@ -13,6 +13,7 @@ import {
     ROBOT_SPEED,
     robotMassIn,
     robotSpeedOver,
+    ROBOT_ROOM_TO_STAND,
 } from "./modules.js";
 import { newBody, type CompanionBody } from "./companionBody.js";
 import { NONE } from "./none.js";
@@ -298,12 +299,77 @@ const ROBOT_PASS_SPREAD = 0.2;
 /** Where on the way a robot is, design frame, as `wayPoint` and its kind fill it. */
 export const spot = { x: 0, y: 0 };
 
+/** How far in from its edge a robot stands on a part to work on what is welded to it, m. */
+const ROBOT_STANDS_IN = 0.35;
+
+const footholds = new WeakMap<ShipDesign, Map<number, number>>();
+
 /**
- * Robot `tag`'s own spot on module `m` of a design, from the module's middle,
- * into `spot`: a low-discrepancy sequence by tag, so robots numbered together
- * stand apart.
+ * The module a robot stands on to work on module `m` of a design, where that is
+ * less than `room` across: the biggest it is welded to that is not, which is
+ * what it is built out from. -1 where it stands on `m` itself, as it is big enough or
+ * nothing beside it is.
+ */
+export function footholdOf(design: ShipDesign, m: number, room = ROBOT_ROOM_TO_STAND): number {
+    let known = footholds.get(design);
+    if (known === undefined) footholds.set(design, (known = new Map()));
+    // Rooms are metres, so well under the thousand between modules.
+    const key = 1000 * m + room;
+    const before = known.get(key);
+    if (before !== undefined) return before;
+    let best = -1;
+    if (acrossOf(design, m) < room) {
+        let most = 0;
+        for (const next of graphOf(design).next[m]!) {
+            const { length: long, width } = design.modules[next]!.spec;
+            if (!(acrossOf(design, next) >= room) || !(long * width > most) || doorBetween(design, m, next) === null) continue;
+            best = next;
+            most = long * width;
+        }
+    }
+    known.set(key, best);
+    return best;
+}
+
+const acrossOf = (design: ShipDesign, m: number): number => min(design.modules[m]!.spec.length, design.modules[m]!.spec.width);
+
+/**
+ * Where robot `tag` stands to work on module `m` of a design, from the
+ * module's middle, into `spot`: its own spot on it, or, where it is too small
+ * to stand on, by it on its foothold.
  */
 export function spotOn(design: ShipDesign, m: number, tag: number): void {
+    const foothold = footholdOf(design, m);
+    if (foothold < 0) {
+        pointOn(design, m, tag);
+        return;
+    }
+    const part = design.modules[m]!;
+    const on = design.modules[foothold]!;
+    const door = doorBetween(design, m, foothold)!;
+    const inX = door[0] - part.x;
+    const inY = door[1] - part.y;
+    const far = max(1e-6, length(inX, inY));
+    // Beside one another along the edge, as many as are at it.
+    const along = (2 * robotShare(tag, 3) - 1) * ROBOT_ROOM_TO_STAND;
+    const x = door[0] + (inX * ROBOT_STANDS_IN - inY * along) / far - on.x;
+    const y = door[1] + (inY * ROBOT_STANDS_IN + inX * along) / far - on.y;
+    const c = cos(on.angle);
+    const s = sin(on.angle);
+    const halfL = max(0, on.spec.length / 2 - ROBOT_STANDS_IN);
+    const halfW = max(0, on.spec.width / 2 - ROBOT_STANDS_IN);
+    const u = max(-halfL, min(halfL, x * c + y * s));
+    const v = max(-halfW, min(halfW, y * c - x * s));
+    spot.x = on.x + u * c - v * s - part.x;
+    spot.y = on.y + u * s + v * c - part.y;
+}
+
+/**
+ * Robot `tag`'s own point on module `m` of a design, from the module's middle,
+ * into `spot`: a low-discrepancy sequence by tag, so robots numbered together
+ * are apart.
+ */
+export function pointOn(design: ShipDesign, m: number, tag: number): void {
     const spec = design.modules[m]!.spec;
     const u = (tag * 0.7548776662 + robotShare(m, 1)) % 1;
     const v = (tag * 0.5698402911 + robotShare(m, 2)) % 1;
@@ -345,7 +411,7 @@ export function passSpot(design: ShipDesign, path: Int32Array, j: number, tag: n
     const into = doorBetween(design, path[j - 1]!, m);
     const out = doorBetween(design, m, path[j + 1]!);
     if (into === null || out === null) return false;
-    spotOn(design, m, tag);
+    pointOn(design, m, tag);
     const module = design.modules[m]!;
     spot.x = (into[0] + out[0]) / 2 - module.x + ROBOT_PASS_SPREAD * spot.x;
     spot.y = (into[1] + out[1]) / 2 - module.y + ROBOT_PASS_SPREAD * spot.y;
@@ -374,9 +440,17 @@ export function legLength(design: ShipDesign, path: Int32Array, leg: number, tag
     const x = spot.x;
     const y = spot.y;
     wayPoint(design, path, leg + 1, tag, last);
-    const door = doorBetween(design, path[leg]!, path[leg + 1]!);
+    const door = crossedAt(design, path, leg, last);
     if (door === null) return length(spot.x - x, spot.y - y);
     return length(door[0] - x, door[1] - y) + length(spot.x - door[0], spot.y - door[1]);
+}
+
+/** Where a robot crosses on leg `leg` of a path ending at `path[last]`, or null where it goes straight there: over a seam, or stopping on, or starting from, its foothold for the part beyond. */
+export function crossedAt(design: ShipDesign, path: Int32Array, leg: number, last = path.length - 1): readonly [number, number] | null {
+    const from = path[leg]!;
+    const to = path[leg + 1]!;
+    if ((leg + 1 === last && footholdOf(design, to) === from) || (leg === 0 && footholdOf(design, from) === to)) return null;
+    return doorBetween(design, from, to);
 }
 
 /**
