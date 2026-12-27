@@ -62,7 +62,8 @@ import {
     warheadLines,
     type Fill,
 } from "../moduleFills.js";
-import { armKnuckles, armLinks, clawFront, openArm } from "../clawArms.js";
+import { armKnuckles, armLinks, clawFront } from "../clawArms.js";
+import { clawPose, hasArms, poseClawsIn } from "../clawPose.js";
 import { parseColour } from "../pixiCanvas.js";
 import { fighterColours, shipColours, teamLivery } from "../teams.js";
 import { patternColour, patternTile, patternTransform, tileKey, type Affine } from "../livery.js";
@@ -450,35 +451,6 @@ class Builder {
         }
     }
 
-    /** A rod from `from` to `to`, `r0` and `r1` thick either side of its middle at its ends, with `sides` flats round it shaded as round. */
-    rod(from: readonly number[], to: readonly number[], r0: number, r1: number, sides: number, rgb: readonly number[]): void {
-        const d = [to[0]! - from[0]!, to[1]! - from[1]!, to[2]! - from[2]!];
-        const long = Math.hypot(d[0]!, d[1]!, d[2]!);
-        if (!(long > 0)) return;
-        const [ux, uy, uz] = [d[0]! / long, d[1]! / long, d[2]! / long];
-        // Any way across it, and the way across both.
-        const flat = Math.hypot(ux, uy);
-        const p = flat > 0.1 ? [-uy / flat, ux / flat, 0] : [1, 0, 0];
-        const q = [uy * p[2]! - uz * p[1]!, uz * p[0]! - ux * p[2]!, ux * p[1]! - uy * p[0]!];
-        const out = (k: number, j: number): number =>
-            Math.cos((k / sides) * 2 * Math.PI) * p[j]! + Math.sin((k / sides) * 2 * Math.PI) * q[j]!;
-        const put = (end: readonly number[], r: number, k: number): void => {
-            const [nx, ny, nz] = [out(k, 0), out(k, 1), out(k, 2)];
-            this.vertex(end[0]! + nx * r, end[1]! + ny * r, end[2]! + nz * r, nx, ny, nz, rgb[0]!, rgb[1]!, rgb[2]!);
-        };
-        const rim = (end: readonly number[], r: number, k: number): number[] => [0, 1, 2].map((j) => end[j]! + out(k, j) * r);
-        for (let k = 0; k < sides; k++) {
-            put(from, r0, k);
-            put(to, r1, k + 1);
-            put(to, r1, k);
-            put(from, r0, k);
-            put(from, r0, k + 1);
-            put(to, r1, k + 1);
-            this.tri(from, rim(from, r0, k + 1), rim(from, r0, k), rgb);
-            if (r1 > 0) this.tri(to, rim(to, r1, k), rim(to, r1, k + 1), rgb);
-        }
-    }
-
     /** A disc `r` across at `x`, round `y`, `z`, `squash` as deep as it is wide, facing -x. */
     disc(x: number, y: number, z: number, r: number, squash: number, rgb: readonly number[]): void {
         for (let k = 0; k < ROUND; k++) {
@@ -742,14 +714,13 @@ export function build(ship: ShipView): { model: BufferGeometry; worn: Map<number
             if (spec.kind === "claw") {
                 const w = spec.width / 2;
                 const front = clawFront(spec);
-                const squash = Math.min(1, half / w);
+                const squash = clawSquash(design, i);
                 // Its block, a cylinder along its arms, with a block across it where something beside it holds it.
                 if (only <= 0) {
                     const rgb = shade(rgbOf(fills[0]!.colour));
                     b.lying(-spec.length / 2, front, 0, 0, w, w, squash, rgb);
                     if (!drawnMounts(design, i).round) b.prism(fills[0]!.points, -half / 2, half / 2, rgb);
                 }
-                if (only < 0 && integrity > 0) clawArms(b, spec, front, squash);
                 return;
             }
             if (spec.kind === "fighterBay") {
@@ -824,32 +795,6 @@ export function build(ship: ShipView): { model: BufferGeometry; worn: Map<number
     for (const [level, b] of wear) worn.set(level, b.geometry());
     const patterned = [...patterns].map(([key, { builder, tile }]) => ({ geometry: builder.geometry(), key, tile }));
     return { model: base.geometry(), worn, patterned };
-}
-
-/** A claw's arms, spaced evenly round the rim of its block, the two seen from above among them. */
-const CLAW_ARMS = 4;
-/** Corners round an arm's links and knuckles. */
-const ARM_ROUND = 8;
-
-/** A claw's arms held open, each in its own plane through the claw's axis, `squash` as far up as out. */
-function clawArms(b: Builder, spec: ModuleSpec, front: number, squash: number): void {
-    const arm = openArm(spec);
-    const steel = rgbOf(CLAW_ARM);
-    const knuckle = rgbOf(CLAW_KNUCKLE);
-    for (let k = 0; k < CLAW_ARMS; k++) {
-        const a = (k * 2 * Math.PI) / CLAW_ARMS;
-        const oy = Math.cos(a);
-        const oz = Math.sin(a) * squash;
-        armLinks(spec, arm, (x0, r0, x1, r1, thick0, thick1) =>
-            b.rod([front + x0, r0 * oy, r0 * oz], [front + x1, r1 * oy, r1 * oz], thick0, thick1, ARM_ROUND, steel),
-        );
-        // A hinge pin across the plane the arm moves in.
-        const n = Math.hypot(oy, oz) || 1;
-        armKnuckles(spec, arm, (x, r, radius) => {
-            const [px, py] = [(-oz / n) * radius, (oy / n) * radius];
-            b.rod([front + x, r * oy - px, r * oz - py], [front + x, r * oy + px, r * oz + py], radius, radius, ARM_ROUND, knuckle);
-        });
-    }
 }
 
 /** Steps round each of a rod's round ends. */
@@ -1308,6 +1253,89 @@ function marks(ship: ShipView, band: number): BufferGeometry | null {
     return geometry;
 }
 
+/** How deep claw `i`'s block and arms are for how wide they are. */
+function clawSquash(design: ShipDesign, i: number): number {
+    return Math.min(1, moduleDepth(design, i) / design.modules[i]!.spec.width);
+}
+
+/** A claw's arms, spaced evenly round the rim of its block: how far out and up each is, the two seen from above first. */
+const CLAW_ARMS = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+] as const;
+/** Corners round an arm's links and knuckles. */
+const ARM_ROUND = 8;
+/** How thick a link's far end is for its near one, near enough to all but the talon's point to be one shape. */
+const LINK_TAPER = 0.76;
+
+/** Round rods of one shape and material, however many are wanted, placed afresh each frame. */
+class Rods {
+    private mesh: InstancedMesh;
+    private room = 256;
+    private used = 0;
+    private readonly matrix = new Matrix4();
+    private readonly quaternion = new Quaternion();
+    private readonly up = new Vector3(0, 1, 0);
+    private readonly along = new Vector3();
+    private readonly at = new Vector3();
+    private readonly size = new Vector3();
+
+    /** `taper` is how thick a rod is at its far end, as a share of its near one. */
+    constructor(
+        private readonly scene: Scene,
+        private readonly material: MeshLambertMaterial,
+        taper: number,
+        private readonly shape = new CylinderGeometry(taper, 1, 1, ARM_ROUND, 1),
+    ) {
+        this.mesh = this.make();
+    }
+
+    private make(): InstancedMesh {
+        const mesh = new InstancedMesh(this.shape, this.material, this.room);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+        this.scene.add(mesh);
+        return mesh;
+    }
+
+    begin(): void {
+        this.used = 0;
+    }
+
+    /** One from the first point to the second, `radius` thick either side of its middle at the first. */
+    add(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, radius: number): void {
+        this.along.set(x1 - x0, y1 - y0, z1 - z0);
+        const long = this.along.length();
+        if (!(long > 0)) return;
+        if (this.used >= this.room) {
+            const old = this.mesh;
+            this.room *= 2;
+            this.mesh = this.make();
+            this.mesh.instanceMatrix.array.set(old.instanceMatrix.array);
+            this.scene.remove(old);
+            old.dispose();
+        }
+        this.quaternion.setFromUnitVectors(this.up, this.along.divideScalar(long));
+        this.at.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+        this.mesh.setMatrixAt(this.used++, this.matrix.compose(this.at, this.quaternion, this.size.set(radius, long, radius)));
+    }
+
+    end(): void {
+        this.mesh.count = this.used;
+        this.mesh.instanceMatrix.needsUpdate = true;
+    }
+
+    dispose(): void {
+        this.scene.remove(this.mesh);
+        this.mesh.dispose();
+        this.shape.dispose();
+        this.material.dispose();
+    }
+}
+
 /** What is added to a body to tell the next ship drawn on it from the first: more than any body. */
 const NEXT_ON_BODY = 2 ** 40;
 
@@ -1350,7 +1378,16 @@ export class Ships3D {
     private readonly at = new Vector3();
     private readonly size = new Vector3();
 
+    /** Claws' arms, posed each frame: their links, their talons' points and their knuckles. */
+    private readonly links: Rods;
+    private readonly points: Rods;
+    private readonly knuckles: Rods;
+
     constructor(renderer: WebGLRenderer) {
+        const steel = (): MeshLambertMaterial => this.dynamic.light(new MeshLambertMaterial({ color: CLAW_ARM }));
+        this.links = new Rods(this.scene, steel(), LINK_TAPER);
+        this.points = new Rods(this.scene, steel(), 0);
+        this.knuckles = new Rods(this.scene, this.dynamic.light(new MeshLambertMaterial({ color: CLAW_KNUCKLE })), 1);
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = PCFShadowMap;
         this.sun.castShadow = true;
@@ -1415,6 +1452,51 @@ export class Ships3D {
         return leaves;
     }
 
+    /** Ship `ship`'s claws' arms as they are held this frame (`clawPose`), its middle `dx`, `dy` from the camera and `z` up. */
+    private poseArms(ship: ShipView, dx: number, dy: number, z: number, scale: number): void {
+        const design = ship.currentStructure;
+        for (let i = 0; i < design.modules.length; i++) {
+            const m = design.modules[i]!;
+            const spec = m.spec;
+            if (spec.kind !== "claw" || ship.drawn?.[i] === false || !hasArms(ship, i, scale)) continue;
+            const pose = clawPose(ship, i);
+            const c = Math.cos(ship.angle);
+            const s = Math.sin(ship.angle);
+            const ux = Math.cos(ship.angle + m.angle);
+            const uy = Math.sin(ship.angle + m.angle);
+            const front = clawFront(spec);
+            const x = dx + m.x * c - m.y * s + front * ux;
+            const y = dy + m.x * s + m.y * c + front * uy;
+            const mid = z + moduleMiddle(design, i);
+            const squash = clawSquash(design, i);
+            for (const [side, rise] of CLAW_ARMS) {
+                const arm = side > 0 ? pose.plus : side < 0 ? pose.minus : pose.upright;
+                const up = rise * squash;
+                armLinks(spec, arm, (x0, r0, x1, r1, thick0, thick1) =>
+                    (thick1 > 0 ? this.links : this.points).add(
+                        x + x0 * ux - side * r0 * uy,
+                        y + x0 * uy + side * r0 * ux,
+                        mid + r0 * up,
+                        x + x1 * ux - side * r1 * uy,
+                        y + x1 * uy + side * r1 * ux,
+                        mid + r1 * up,
+                        thick0,
+                    ),
+                );
+                // Each a hinge pin across the plane its arm moves in.
+                armKnuckles(spec, arm, (x0, r, radius) => {
+                    const kx = x + x0 * ux - side * r * uy;
+                    const ky = y + x0 * uy + side * r * ux;
+                    const kz = mid + r * up;
+                    const px = -uy * rise * radius;
+                    const py = ux * rise * radius;
+                    const pz = side * radius;
+                    this.knuckles.add(kx - px, ky - py, kz - pz, kx + px, ky + py, kz + pz, radius);
+                });
+            }
+        }
+    }
+
     /** How many barrels the instanced mesh has room for, whatever it is drawing this frame. */
     private barrelRoom = 0;
 
@@ -1431,6 +1513,8 @@ export class Ships3D {
     /** Place every ship over the deck `seen`, its barrels, and the lights. */
     update(snapshot: Snapshot, camera: Camera, seen: DeckBox, light: Light = DEFAULT_LIGHT): void {
         this.light(light, seen);
+        poseClawsIn(snapshot);
+        for (const rods of [this.links, this.points, this.knuckles]) rods.begin();
         const shown = new Set<number>();
         let barrels = 0;
         let leaves = 0;
@@ -1476,6 +1560,7 @@ export class Ships3D {
             const z = kept.lift;
             kept.group.position.set(dx, dy, z);
             leaves = this.poseLeaves(ship, dx, dy, z, leaves);
+            this.poseArms(ship, dx, dy, z, camera.scale);
             kept.group.rotation.set(0, 0, ship.angle);
             kept.group.visible = true;
             const band = Math.round(Math.log2(camera.scale));
@@ -1522,6 +1607,7 @@ export class Ships3D {
             }
         }
         this.companions.update(snapshot, camera, light, (x, y) => surfaceAt(snapshot, x, y));
+        for (const rods of [this.links, this.points, this.knuckles]) rods.end();
         this.barrels.count = barrels;
         this.barrels.instanceMatrix.needsUpdate = true;
         this.leaves.count = leaves;
@@ -1677,6 +1763,7 @@ export class Ships3D {
         }
         this.markMaterial.dispose();
         this.kept.clear();
+        for (const rods of [this.links, this.points, this.knuckles]) rods.dispose();
         this.barrels.dispose();
         this.leaves.dispose();
         this.leafMaterial.dispose();

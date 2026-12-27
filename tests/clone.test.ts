@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checksumWorld } from "../sim/checksum.js";
 import type { Battle } from "../scenarios/types.js";
+import { formOf, readBattle, writeBattle } from "../scenarios/battleFile.js";
 import { cloneBattle } from "../scenarios/clone.js";
 import { isFixed } from "../sim/fixed.js";
 import { BEAM_DUEL, LANCE_DUEL, RAIL_DUEL, duel } from "../scenarios/duel.js";
@@ -19,6 +20,7 @@ import { torchRun } from "../scenarios/torchRun.js";
 import { broadside } from "../scenarios/broadside.js";
 import { hooked } from "../scenarios/hooked.js";
 import { salvageRun } from "../scenarios/salvage.js";
+import { probe } from "../scenarios/probe.js";
 import { leap } from "../scenarios/leap.js";
 import { mending, refitting } from "../scenarios/mending.js";
 import { scavenge } from "../scenarios/scavenge.js";
@@ -51,6 +53,7 @@ const SCENES: Record<string, () => Battle> = {
     hooked: () => hooked(SEED),
     broadside: () => broadside(SEED),
     salvageRun: () => salvageRun(SEED),
+    probe: () => probe(SEED),
     leap: () => leap(SEED),
     mending: () => mending(SEED),
     refitting: () => refitting(SEED),
@@ -114,6 +117,19 @@ describe("a copied battle", () => {
             for (const [array, was] of fixed) {
                 expect(ArrayBuffer.isView(array) ? Array.from(array as Float64Array) : [...(array as unknown[])]).toEqual(was);
             }
+        }, 120_000);
+    }
+});
+
+describe("a battle written out and read back", () => {
+    for (const [name, create] of Object.entries(SCENES)) {
+        it(`${name} steps on exactly as its original`, async () => {
+            const original = run(create(), BEFORE);
+            const form = formOf(create());
+            const file = writeBattle(original, form);
+            // Stepped on while it is still being compressed, as the campaign's is.
+            const expected = checksumWorld(run(original, AFTER).world);
+            expect(checksumWorld(run(await readBattle(await file, form), AFTER).world)).toBe(expected);
         }, 120_000);
     }
 });

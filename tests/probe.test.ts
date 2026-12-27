@@ -1,0 +1,334 @@
+import { describe, expect, it } from "vitest";
+import { makeBattle } from "../scenarios/battle.js";
+import { CORVETTE } from "../scenarios/blueprints.js";
+import { beamCarrier } from "../scenarios/beamCarrier.js";
+import { cloneBattle } from "../scenarios/clone.js";
+import { give, parseLog, type Command } from "../scenarios/commands.js";
+import { duel } from "../scenarios/duel.js";
+import { hooked } from "../scenarios/hooked.js";
+import { mining } from "../scenarios/mining.js";
+import { probe, PROBE_STOP, ProbeCast } from "../scenarios/probe.js";
+import type { Battle } from "../scenarios/types.js";
+import { checksumWorld } from "../sim/checksum.js";
+import { compileBlueprint, ProbeState, type Blueprint, type ModuleSpec } from "../sim/index.js";
+import { moduleOutline } from "../sim/modules.js";
+
+const run = (battle: Battle, steps: number): void => {
+    for (let n = 0; n < steps; n++) battle.step();
+};
+const visit = (over: Partial<Extract<Command, { kind: "probe" }>> = {}): Command => ({
+    kind: "probe",
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    radius: 100,
+    comesIn: 1,
+    stays: 1,
+    ...over,
+});
+
+/** How far the nearest and furthest corners of every module of every ship are from the middle of the probe's circle. */
+function corners(battle: Battle): { ship: number; module: number; kernel: boolean; least: number; most: number }[] {
+    const { ships, world, probe } = battle;
+    const bodies = world.bodies;
+    const out: ReturnType<typeof corners> = [];
+    for (let i = 0; i < ships.alive.length; i++) {
+        if (!ships.isAlive(i) || i === probe.ship) continue;
+        const b = bodies.indexOf(ships.body(i));
+        const design = ships.currentStructure(i);
+        design.modules.forEach((m, module) => {
+            const outline: number[] = [];
+            const n = moduleOutline(m.spec, outline);
+            let least = Infinity;
+            let most = 0;
+            for (let k = 0; k < n; k++) {
+                const x = outline[2 * k]! - design.centreOfMassX;
+                const y = outline[2 * k + 1]! - design.centreOfMassY;
+                const c = Math.cos(bodies.angle[b]!);
+                const s = Math.sin(bodies.angle[b]!);
+                const far = Math.hypot(bodies.x[b]! + x * c - y * s - probe.middle.x, bodies.y[b]! + x * s + y * c - probe.middle.y);
+                least = Math.min(least, far);
+                most = Math.max(most, far);
+            }
+            out.push({ ship: i, module, kernel: m.spec.kind === "kernel", least, most });
+        });
+    }
+    return out;
+}
+
+/** What a ship is, was doing and holds, to be the same wherever it has gone. */
+function stateOf(battle: Battle, i: number): unknown {
+    const { ships, world } = battle;
+    const b = world.bodies.indexOf(ships.body(i));
+    const { x, y, vx, vy, angle, angularVel, mass } = world.bodies;
+    return {
+        at: [x, y, vx, vy, angle, angularVel, mass].map((each) => each[b]),
+        damage: ships.currentStructure(i).modules.map((_, m) => ships.damage.absorbedAt(b, m)),
+        fuel: ships.currentStructure(i).modules.map((_, m) => ships.fuel.held(b, m)),
+        metal: ships.currentStructure(i).modules.map((_, m) => ships.metal.held(b, m)),
+        robots: ships.robots.on(b)?.length ?? 0,
+        name: ships.nameOf(i),
+    };
+}
+
+const block = (x: number, y = 0): ModuleSpec => ({ kind: "structure", x, y, length: 4, width: 4 });
+const SPAR: Blueprint = {
+    name: "Spar",
+    modules: [{ kind: "core", x: 0, y: 0, length: 4, width: 4 }, block(4), block(8), block(12), block(16)],
+};
+
+describe("an FTL probe", () => {
+    it("destroys what is in its circle as it comes, and cuts what is across the edge", () => {
+        const battle = probe();
+        run(battle, battle.probe.comesAt - 1);
+        expect(battle.probe.state).toBe(ProbeState.Coming);
+        const whole = battle.ships.currentStructure(ProbeCast.Clipped).modules.length;
+        run(battle, 1);
+        expect(battle.probe.state).toBe(ProbeState.Here);
+        expect(battle.ships.isAlive(ProbeCast.Doomed)).toBe(false);
+        const left = battle.ships.currentStructure(ProbeCast.Clipped).modules.length;
+        expect(left).toBeGreaterThan(0);
+        expect(left).toBeLessThan(whole);
+        for (const { least } of corners(battle)) expect(least).toBeGreaterThanOrEqual(PROBE_STOP.radius - 1e-6);
+    });
+
+    it("takes what is inside with it just as it was, and leaves the rest", () => {
+        const battle = probe();
+        run(battle, battle.probe.leavesAt - 1);
+        // The same step with no probe to leave, for what it should be like.
+        const without = cloneBattle(battle);
+        without.probe.leavesAt = Infinity;
+        run(battle, 1);
+        run(without, 1);
+        const carried = battle.carried!;
+        expect(battle.probe.state).toBe(ProbeState.Gone);
+        expect(battle.ships.isAlive(ProbeCast.Traveller)).toBe(false);
+        expect(battle.ships.isAlive(battle.probe.ship)).toBe(false);
+        expect(stateOf(carried, ProbeCast.Traveller)).toEqual(stateOf(without, ProbeCast.Traveller));
+        expect(carried.ships.isAlive(carried.probe.ship)).toBe(true);
+        expect(carried.ships.isAlive(ProbeCast.Clipped)).toBe(false);
+        expect(stateOf(battle, ProbeCast.Clipped)).toEqual(stateOf(without, ProbeCast.Clipped));
+        // The hulk across the edge is in both, less what was on it.
+        const straddler = (each: Battle): number => corners(each).filter(({ ship }) => each.ships.nameOf(ship) === "4").length;
+        expect(straddler(battle)).toBeGreaterThan(0);
+        expect(straddler(carried)).toBeGreaterThan(0);
+        expect(straddler(battle) + straddler(carried)).toBeLessThan(straddler(without));
+        for (const { least } of corners(battle)) expect(least).toBeGreaterThanOrEqual(PROBE_STOP.radius - 1e-6);
+        for (const { most } of corners(carried)) expect(most).toBeLessThanOrEqual(PROBE_STOP.radius + 1e-6);
+    });
+
+    it("destroys a module it is in the middle of, however far off its corners are", () => {
+        const battle = makeBattle({ seed: 1, pilots: false }, (ships, world) => {
+            ships.spawn(world, {
+                design: compileBlueprint({
+                    name: "Slab",
+                    modules: [
+                        { kind: "core", x: 22, y: 0, length: 4, width: 4 },
+                        { ...block(0), length: 40, width: 40 },
+                    ],
+                }),
+            });
+        });
+        give(battle, visit({ radius: 5, comesIn: 0.1 }));
+        run(battle, 10);
+        expect(battle.ships.currentStructure(0).modules.map((m) => m.spec.kind)).toEqual(["core"]);
+    });
+
+    it("cuts a ship as cleanly whichever way it points", () => {
+        for (const angle of [0, 0.7, Math.PI / 2, 2.5, -1.9]) {
+            const battle = makeBattle({ seed: 1, pilots: false }, (ships, world) => {
+                const design = compileBlueprint(SPAR);
+                // Its core inside, and its third block across the edge.
+                const out = 89 + design.centreOfMassX;
+                ships.spawn(world, { design, x: out * Math.cos(angle), y: out * Math.sin(angle), angle });
+            });
+            give(battle, visit({ x: 0, y: 0, comesIn: 0.1, stays: 0.1 }));
+            // Put there once it has come, so only its leaving cuts it.
+            const { ships, world } = battle;
+            const b = world.bodies.indexOf(ships.body(0));
+            const x = world.bodies.x[b]!;
+            world.bodies.x[b] = 5000;
+            run(battle, 6);
+            world.bodies.x[b] = x;
+            run(battle, 6);
+            const carried = battle.carried!;
+            expect(carried.ships.currentStructure(0).modules).toHaveLength(3);
+            expect(carried.ships.hasControl(0)).toBe(true);
+            const stays = corners(battle);
+            expect(stays).toHaveLength(1);
+            expect(battle.ships.hasControl(stays[0]!.ship)).toBe(false);
+        }
+    });
+
+    it("keeps its place, its pace and its times once it has been seen", () => {
+        const battle = makeBattle({ seed: 1 }, () => {});
+        give(battle, visit({ x: 50, vx: 6, vy: -3 }));
+        const { comesAt, leavesAt } = battle.probe;
+        give(battle, visit({ x: 900, comesIn: 30 }));
+        run(battle, 60);
+        give(battle, visit({ x: 900, comesIn: 30 }));
+        expect([battle.probe.comesAt, battle.probe.leavesAt]).toEqual([comesAt, leavesAt]);
+        run(battle, 30);
+        const b = battle.world.bodies.indexOf(battle.ships.body(battle.probe.ship));
+        expect(battle.world.bodies.x[b]).toBeCloseTo(50 + 6 * 1.5, 9);
+        expect(battle.world.bodies.y[b]).toBeCloseTo(-3 * 1.5, 9);
+        run(battle, 30);
+        expect(battle.probe.state).toBe(ProbeState.Gone);
+        // One that has gone can come again.
+        give(battle, visit({ x: 900 }));
+        expect(battle.probe.state).toBe(ProbeState.Coming);
+    });
+
+    it("comes and goes the same from a copy of the battle", () => {
+        const battle = probe();
+        run(battle, 300);
+        const copy = cloneBattle(battle);
+        for (const each of [battle, copy]) run(each, battle.probe.leavesAt - 300 + 120);
+        for (const each of [battle, copy]) run(each.carried!, 300);
+        expect(checksumWorld(copy.world)).toBe(checksumWorld(battle.world));
+        expect(checksumWorld(copy.carried!.world)).toBe(checksumWorld(battle.carried!.world));
+    });
+
+    it("is told of by a command a log can hold", () => {
+        const log = [{ step: 4, command: visit() }];
+        expect(parseLog(JSON.parse(JSON.stringify(log)))).toEqual(log);
+        expect(() => parseLog([{ step: 4, command: { ...visit(), radius: 0 } }])).toThrow("a probe wants");
+        expect(() => parseLog([{ step: 4, command: { ...visit(), stays: undefined } }])).toThrow("a probe wants");
+    });
+});
+
+describe("what a probe carried off", () => {
+    it("drifts on together, the probe with it", () => {
+        const battle = makeBattle({ seed: 1, pilots: false }, (ships, world) => {
+            ships.spawn(world, { design: compileBlueprint(SPAR), x: 60, y: 0, vx: 4, vy: 0 });
+        });
+        give(battle, visit({ x: 0, y: 0, vx: 4, vy: 0, comesIn: 0.1, stays: 0.1 }));
+        // Put there once it has come, so it is not destroyed.
+        const { ships, world } = battle;
+        world.bodies.x[world.bodies.indexOf(ships.body(0))] = 5000;
+        run(battle, 6);
+        world.bodies.x[world.bodies.indexOf(ships.body(0))] = 60;
+        run(battle, 6);
+        const carried = battle.carried!;
+        const at = (ship: number): number => carried.world.bodies.x[carried.world.bodies.indexOf(carried.ships.body(ship))]!;
+        const first = carried.probe.ship;
+        const gap = at(0) - at(first);
+        const from = at(first);
+        run(carried, 600);
+        expect(at(first) - from).toBeCloseTo(40, 6);
+        expect(at(0) - at(first)).toBeCloseTo(gap, 6);
+        // Nor is it moved by the next one's coming.
+        give(carried, visit({ x: 3000, y: 0, vx: 0, comesIn: 5 }));
+        run(carried, 60);
+        expect(at(first) - from).toBeCloseTo(44, 6);
+    });
+
+    // A whole rock; part of one; and one that leaves its kernel behind, with a wreck lodged on it.
+    it.each([
+        [400, "", false],
+        [60, "", false],
+        [450, ", a wreck lodged on it", true],
+    ])("keeps its miners on their rock with their robots, %d m round one%s", (radius, _, wrecked) => {
+        const battle = mining();
+        const { ships, world } = battle;
+        const out = (each: Battle, f: number): number =>
+            (each.ships.robots.on(each.world.bodies.indexOf(each.ships.body(f))) ?? []).filter((robot) => robot.away >= 0).length;
+        if (wrecked) {
+            // The one that comes apart: a rock on its kernel.
+            const major = ships.designs.findIndex((design) => design!.modules.some((m) => m.spec.kind === "kernel"));
+            const order = { kind: "scavenge", target: major } as const;
+            give(battle, { kind: "order", ships: battle.miners, order, append: false });
+        }
+        const miner = (): number | undefined => battle.miners.find((f) => ships.mooredClaw[f]! >= 0 && out(battle, f) > 0);
+        for (let k = 0; k < 200 && miner() === undefined; k++) run(battle, 60);
+        const f = miner()!;
+        const b = world.bodies.indexOf(ships.body(f));
+        const rock = world.bodies.indexOf(ships.body(ships.parkedOn[f]!));
+        const on = radius === 60 ? b : rock;
+        const { x, y, vx, vy } = world.bodies;
+        if (wrecked) {
+            // Drifting onto the far side from the miner, with no core working.
+            const angle = Math.atan2(y[rock]! - y[b]!, x[rock]! - x[b]!);
+            const away = world.bodies.radius[rock]! + 25;
+            const design = compileBlueprint(CORVETTE);
+            const wreck = ships.spawn(world, {
+                design,
+                x: x[rock]! + away * Math.cos(angle),
+                y: y[rock]! + away * Math.sin(angle),
+                vx: vx[rock]! - 3 * Math.cos(angle),
+                vy: vy[rock]! - 3 * Math.sin(angle),
+                team: 0,
+            });
+            for (const core of design.cores) ships.damage.absorb(world.bodies.indexOf(ships.body(wreck)), core, 1e15);
+            const lodged = (): boolean => ships.body(wreck) === ships.body(ships.parkedOn[f]!);
+            for (let k = 0; k < 60 && !lodged(); k++) run(battle, 60);
+            expect(lodged()).toBe(true);
+            expect(ships.designs[ships.parkedOn[f]!]!.modules.some((m) => m.spec.kind === "kernel")).toBe(true);
+        }
+        give(battle, visit({ x: x[on]!, y: y[on]!, vx: vx[on]!, vy: vy[on]!, radius, comesIn: 1 / 60, stays: 1 / 60 }));
+        battle.probe.state = ProbeState.Here;
+        battle.probe.leavesAt = world.tick + 1;
+        const robots = out(battle, f);
+        run(battle, 1);
+        const carried = battle.carried!;
+        const mass = (): number => carried.world.bodies.mass[carried.world.bodies.indexOf(carried.ships.body(f))]!;
+        const before = mass();
+        run(carried, 1);
+        expect(carried.ships.mooredClaw[f]).toBeGreaterThanOrEqual(0);
+        expect(carried.ships.isAlive(carried.ships.parkedOn[f]!)).toBe(true);
+        expect(carried.ships.isAsteroid(carried.ships.parkedOn[f]!)).toBe(true);
+        expect(out(carried, f)).toBe(robots);
+        expect(mass()).toBeCloseTo(before, 0);
+        run(carried, 600);
+        expect(carried.ships.mooredClaw[f]).toBeGreaterThanOrEqual(0);
+    });
+});
+
+describe("a probe in the middle of a battle", () => {
+    const BATTLES: Record<string, [make: () => Battle, seconds: number]> = {
+        "two ships hooked together": [() => hooked(), 20],
+        "ships moored to asteroids": [() => mining(), 120],
+        "a carrier and its fighters": [() => beamCarrier(), 15],
+        "a duel": [() => duel(), 40],
+    };
+    for (const [name, [make, seconds]] of Object.entries(BATTLES)) {
+        let ready: Battle | undefined;
+        // Over the middle of each ship in turn, and across the edge of it.
+        it.each([0, 0.5, 1])(`leaves nothing across its edge, ${name}, %d of its radius off`, (share) => {
+            if (ready === undefined) run((ready = make()), seconds * 60);
+            const started = ready;
+            const { ships, world } = started;
+            let cuts = 0;
+            for (let i = 0; i < ships.alive.length && cuts < 6; i++) {
+                if (!ships.isAlive(i)) continue;
+                cuts++;
+                const battle = cloneBattle(started);
+                const b = world.bodies.indexOf(ships.body(i));
+                const { x, y, vx, vy, radius } = world.bodies;
+                const reach = Math.max(20, 1.2 * radius[b]!);
+                const at = { x: x[b]! + share * reach, y: y[b]!, vx: vx[b]!, vy: vy[b]!, radius: reach };
+                // Leaving first, as if it had long been there, then coming.
+                const leaving = cloneBattle(battle);
+                give(leaving, visit({ ...at, comesIn: 1 / 60, stays: 1 / 60 }));
+                leaving.probe.state = ProbeState.Here;
+                leaving.probe.leavesAt = leaving.world.tick + 1;
+                run(leaving, 1);
+                const carried = leaving.carried!;
+                for (const m of corners(leaving)) if (!m.kernel) expect(m.least).toBeGreaterThanOrEqual(reach - 1e-6);
+                for (const m of corners(carried)) expect(m.most).toBeLessThanOrEqual(reach + 1e-6);
+                give(battle, visit({ ...at, comesIn: 1 / 60, stays: 5 }));
+                run(battle, 1);
+                for (const m of corners(battle)) if (!m.kernel) expect(m.least).toBeGreaterThanOrEqual(reach - 1e-6);
+                for (const each of [leaving, carried, battle]) {
+                    run(each, 240);
+                    const { bodies } = each.world;
+                    for (let k = 0; k < bodies.highWater; k++) {
+                        if (bodies.alive[k] === 1) expect(Number.isFinite(bodies.x[k]! + bodies.vy[k]! + bodies.angle[k]!)).toBe(true);
+                    }
+                }
+            }
+            expect(cuts).toBeGreaterThan(0);
+        });
+    }
+});
