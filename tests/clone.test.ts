@@ -20,6 +20,7 @@ import { torchRun } from "../scenarios/torchRun.js";
 import { broadside } from "../scenarios/broadside.js";
 import { hooked } from "../scenarios/hooked.js";
 import { salvageRun } from "../scenarios/salvage.js";
+import { probe } from "../scenarios/probe.js";
 import { leap } from "../scenarios/leap.js";
 import { mending, refitting } from "../scenarios/mending.js";
 import { scavenge } from "../scenarios/scavenge.js";
@@ -52,6 +53,7 @@ const SCENES: Record<string, () => Battle> = {
     hooked: () => hooked(SEED),
     broadside: () => broadside(SEED),
     salvageRun: () => salvageRun(SEED),
+    probe: () => probe(SEED),
     leap: () => leap(SEED),
     mending: () => mending(SEED),
     refitting: () => refitting(SEED),

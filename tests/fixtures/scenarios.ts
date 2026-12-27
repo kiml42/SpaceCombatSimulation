@@ -31,6 +31,7 @@ import type { Battle } from "../../scenarios/types.js";
 import { armour } from "../../scenarios/armour.js";
 import { soloOrdering } from "../../scenarios/ordering.js";
 import { hooked } from "../../scenarios/hooked.js";
+import { probe } from "../../scenarios/probe.js";
 import { salvageRun } from "../../scenarios/salvage.js";
 import { leap } from "../../scenarios/leap.js";
 import { catamaranRefits, mending, refitting } from "../../scenarios/mending.js";
@@ -581,6 +582,25 @@ export function salvageRunScenario(seed = 20261019): ScenarioRun {
     };
 }
 
+/** What is left behind, and what the probe took, checked together once it has gone. */
+export function probeScenario(seed = 20261226): ScenarioRun {
+    const run = probe(seed);
+    return {
+        step: () => {
+            run.step();
+            if (run.carried !== null && run.world.tick > run.probe.leavesAt) run.carried.step();
+        },
+        checksum: () => {
+            const taken = run.carried === null ? 0 : checksumDamage(run.carried.ships.damage, checksumWorld(run.carried.world));
+            return checksumDamage(
+                run.ships.damage,
+                checksumBeams(run.beams, checksumProjectiles(run.projectiles, (checksumWorld(run.world) ^ taken) >>> 0)),
+            );
+        },
+        describe: () => describeBattle(run),
+    };
+}
+
 export function scavengeScenario(seed = 20261008): ScenarioRun {
     const run = scavenge(seed);
     return {
@@ -738,6 +758,8 @@ export const SCENARIOS = {
     broadside: { steps: 3_000, build: () => broadsideScenario() },
     // Long enough for the Salvager to fly out, grip the corvette, drink and start taking it apart.
     salvageRun: { steps: 14_400, build: () => salvageRunScenario() },
+    // Long enough for the probe to come and go, and what it took to play on.
+    probe: { steps: 4_800, build: () => probeScenario() },
     // Long enough for the companion to be back with the claw.
     leap: { steps: 5_400, build: () => leapScenario() },
     // Long enough for the robots to mend everything and come home.
