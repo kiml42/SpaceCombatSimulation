@@ -14,6 +14,7 @@ import {
     type ModuleSpec,
     type ShipDesign,
     isHullGun,
+    readsReach,
 } from "../sim/index.js";
 import { HULL_SNAP_PIXELS, hullSpot, movedTo, snapsToHull } from "./hullSnap.js";
 import { sortSelection } from "./mirrorMode.js";
@@ -67,6 +68,7 @@ import {
     assemblyTurnArrow,
     barrelCalibresTo,
     centreLineAxes,
+    clawReachTo,
     facingTo,
     cursorFor,
     handleAt,
@@ -854,6 +856,9 @@ export function shipCanvas(canvas: HTMLCanvasElement, doc: EditorDocument, hooks
             if (isHullGun(drag.spec.kind)) {
                 const barrelCalibres = barrelCalibresTo(drag.spec, world.x, world.y, event.altKey);
                 next = updatePlacement(drag.from, path, (p) => ({ ...p, barrelCalibres }));
+            } else if (readsReach(drag.spec.kind)) {
+                const reach = clawReachTo(drag.spec, world.x, world.y, event.altKey ? 0 : snapMetres());
+                next = updatePlacement(drag.from, path, (p) => ({ ...p, reach }));
             } else {
                 const nozzle = nozzleTo(drag.spec, world.x, world.y, event.altKey ? 0 : snapMetres());
                 next = updatePlacement(drag.from, path, (p) => ({ ...p, nozzle }));
