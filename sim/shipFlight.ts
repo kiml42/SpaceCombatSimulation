@@ -982,13 +982,15 @@ export function turnBlocked(
     for (let t = 0; t < ships.alive.length; t++) {
         if (t === i || t === touching || ships.alive[t] === 0) continue;
         const ob = bodies.indexOf(ships.bodyIds[t]!);
-        if (ob < 0 || ob === b || ob === touched || bodies.ghost[ob] === 1 || !ships.meets(b, ob)) continue;
-        // A body walked once, however many ships ride it.
-        if (ships.shipByBody[ob] !== t) continue;
+        if (ob < 0) continue;
         const theirs = ships.designs[t]!;
         const ox = bodies.x[ob]!;
         const oy = bodies.y[ob]!;
+        // First, as it rules out nearly every ship in a fleet battle.
         if (!(length(ox - x, oy - y) < design.radius + theirs.radius + sweep)) continue;
+        if (ob === b || ob === touched || bodies.ghost[ob] === 1 || !ships.meets(b, ob)) continue;
+        // A body walked once, however many ships ride it.
+        if (ships.shipByBody[ob] !== t) continue;
         if (c !== c) {
             c = cos(bodies.angle[b]!);
             sn = sin(bodies.angle[b]!);
@@ -2106,6 +2108,14 @@ export function avoid(
     const under = landing && flying !== NO_TARGET ? ships.carrierBodyOf(bodies, flying) : -1;
     const vx = bodies.vx[b]!;
     const vy = bodies.vy[b]!;
+    const x = bodies.x[b]!;
+    const y = bodies.y[b]!;
+    // Its circle is its hull's, or its weapons layer's, which is off its middle (`hitCircle`).
+    const own = ships.designs[i]!;
+    const ownOff = abs(own.raisedX) + abs(own.raisedY);
+    const reach = max(own.radius, own.raisedRadius);
+    const swing = abs(bodies.angularVel[b]!) * ownOff;
+    const horizon = max(0, approach.avoidHorizon);
     AVOID.count = 0;
 
     for (let t = 0; t < ships.alive.length; t++) {
@@ -2121,14 +2131,31 @@ export function avoid(
         // Nor its own fighters: a carrier trusts what flies from its pads to
         // keep clear of it, rather than running from its wing as it comes and goes.
         if (ships.home[t] === i) continue;
+        const ob = bodies.indexOf(ships.bodyIds[t]!);
+        // Before anything dearer is asked of it: in a fleet battle this is nearly every pair.
+        if (ob < 0) continue;
+        // Too far apart to come within the room kept between them inside the look-ahead, however they turn. A bound
+        // on what follows, so it skips only what that would; not for a rock, looked for further ahead.
+        if (!deck && ships.rockFlag[t] !== 1) {
+            const theirs = ships.designs[t]!;
+            const off = abs(theirs.raisedX) + abs(theirs.raisedY);
+            const touching = reach + max(theirs.radius, theirs.raisedRadius);
+            const dvx = bodies.vx[ob]! - vx;
+            const dvy = bodies.vy[ob]! - vy;
+            const closing = sqrt(dvx * dvx + dvy * dvy) + swing + abs(bodies.angularVel[ob]!) * off;
+            const within = touching + max(mine, touching * approach.separationRadii) + ownOff + off + closing * horizon;
+            const dx = bodies.x[ob]! - x;
+            const dy = bodies.y[ob]! - y;
+            // A little over, so that rounding never decides it.
+            if (dx * dx + dy * dy > within * within * 1.0001) continue;
+        }
         // Closing on a rock, it keeps clear of hulks, and of a friend moored to that rock, which stands where it is.
         const neighbour = hulksOnly && ships.hasControl(t) && shipForage.isMoored(ships, t) && ships.parkedOn[t] === flying;
         if (hulksOnly && ships.hasControl(t) && !neighbour) continue;
         // Ramming, it keeps clear of rocks and its own side, which nothing rams on purpose.
         if (ramming && !ships.isAsteroid(t) && !(ships.team[t] === ships.team[i] && ships.hasControl(t))) continue;
-        const ob = bodies.indexOf(ships.bodyIds[t]!);
         // Nothing to keep clear of in something that cannot be hit.
-        if (ob < 0 || ob === b || bodies.ghost[ob] === 1 || !ships.meets(b, ob)) continue;
+        if (ob === b || bodies.ghost[ob] === 1 || !ships.meets(b, ob)) continue;
         // Wreckage lodged on the rock it closes on is part of that rock, for its robots to clear.
         if (hulksOnly && !neighbour && ob === flyingBody) continue;
         // Coming in to grip, it is among rocks on purpose, and keeps clear of them as of anything.
