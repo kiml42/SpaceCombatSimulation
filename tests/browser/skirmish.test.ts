@@ -279,15 +279,27 @@ describe("the skirmish in a browser", () => {
             expect(await page.textContent("#fight")).toBe("Fighting…");
             expect(await page.isDisabled("#fight")).toBe(true);
             expect(await page.textContent("#play")).toBe("Pause");
-            // Paused once it has moved, or there is nothing yet to resume.
-            await page.waitForFunction(() => /t [1-9]/.test(document.getElementById("readout")?.textContent ?? ""));
-            await page.click("#play");
+            // Paused once it has moved, or there is nothing yet to resume, and in the same breath: a slow click can come
+            // after the round is over.
+            await page.waitForFunction(() => {
+                if (!/t [1-9]/.test(document.getElementById("readout")?.textContent ?? "")) return false;
+                document.getElementById("play")!.click();
+                return true;
+            });
             expect(await page.textContent("#fight")).toBe("Resume");
             expect(await page.isDisabled("#fight")).toBe(false);
-            await page.click("#fight");
-            expect(await page.textContent("#play")).toBe("Pause");
-            // Held at once for the next test: a round can be over in ten seconds.
-            await page.click("#play");
+            // Resumed, then held at once for the next test, for the same reason.
+            const resumed = await page.evaluate(() => {
+                document.getElementById("fight")!.click();
+                return new Promise<string | null>((done) =>
+                    requestAnimationFrame(() => {
+                        const play = document.getElementById("play")!;
+                        done(play.textContent);
+                        play.click();
+                    }),
+                );
+            });
+            expect(resumed).toBe("Pause");
             expect(await page.textContent("#sides")).toContain("You");
             expect(problems).toEqual([]);
         }));
