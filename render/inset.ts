@@ -24,6 +24,8 @@ export interface Inset extends InsetRect {
     readonly camera: Camera;
     /** Screen bearing from the window's centre to its ship, radians, y down; null when it covers the ship. */
     readonly toward: number | null;
+    /** Whether it is of the FTL probe, or where that will come, when `body` is -1. */
+    readonly probe?: boolean;
 }
 
 /** The part of the view windows are kept to, canvas pixels: all of it unless something covers its edges. */
@@ -43,6 +45,8 @@ export interface InsetShip {
     readonly vy: number;
     /** Hull radius, m. */
     readonly radius: number;
+    /** Where it is on the view, canvas pixels from the top left, where that is not simply where `camera` puts it. */
+    readonly at?: { readonly x: number; readonly y: number };
 }
 
 export interface InsetSettings {
@@ -88,7 +92,7 @@ export function insetFor(
     area: InsetArea = { left: 0, top: 0, right: widthPx, bottom: heightPx },
 ): Inset | null {
     const { zoom, least, most, margin, smallest, gain } = settings;
-    const at = onScreen(camera, widthPx, heightPx, ship.x, ship.y);
+    const at = ship.at ?? onScreen(camera, widthPx, heightPx, ship.x, ship.y);
     const off = at.x < area.left || at.x > area.right || at.y < area.top || at.y > area.bottom;
     const drawn = 2 * ship.radius * camera.scale;
     if (!off && drawn >= smallest) return null;
@@ -142,7 +146,7 @@ export function separate(
 
 /**
  * The windows for the selected ship and what it is fighting, each only where
- * it is needed, the second moved off the first where they would overlap.
+ * it is needed, each moved off those before it, and off `placed`, where they would overlap.
  */
 export function insetsFor(
     ships: readonly InsetShip[],
@@ -151,22 +155,27 @@ export function insetsFor(
     heightPx: number,
     settings: InsetSettings,
     area: InsetArea = { left: 0, top: 0, right: widthPx, bottom: heightPx },
+    placed: readonly Inset[] = [],
 ): Inset[] {
-    const insets: Inset[] = [];
+    const insets: Inset[] = [...placed];
     for (const ship of ships) {
         const inset = insetFor(ship, camera, widthPx, heightPx, settings, area);
         if (inset === null) continue;
-        for (const placed of insets) separate(placed, inset, widthPx, heightPx, settings.margin, area);
+        for (const before of insets) separate(before, inset, widthPx, heightPx, settings.margin, area);
         insets.push(inset);
     }
     return insets;
 }
 
-/** The body whose window holds a canvas point, or -1; the window placed last is on top. */
+/** What `insetAt` finds at the close-up of where the FTL probe will come, which has no body yet. */
+export const PROBE_COMING = -2;
+
+/** The body whose window holds a canvas point, `PROBE_COMING`, or -1 for no window; the window placed last is on top. */
 export function insetAt(insets: readonly Inset[], x: number, y: number): number {
     for (let i = insets.length - 1; i >= 0; i--) {
         const inset = insets[i]!;
-        if (x >= inset.x && x <= inset.x + inset.size && y >= inset.y && y <= inset.y + inset.size) return inset.body;
+        if (x >= inset.x && x <= inset.x + inset.size && y >= inset.y && y <= inset.y + inset.size)
+            return inset.body < 0 ? PROBE_COMING : inset.body;
     }
     return -1;
 }
@@ -212,7 +221,7 @@ export function labelAlong(
 /**
  * A `w` by `h` label just outside a window, on the side facing `toward` (a
  * screen bearing, y down), `gap` clear of it — where a line from the window
- * to what it points at would leave it. Kept in the view; where that would
+ * to what it points at would leave it. Kept in the view, or `area` of it; where that would
  * cover the window or one of `others`, the next side round towards `toward`.
  */
 export function labelBeside(
@@ -224,13 +233,14 @@ export function labelBeside(
     widthPx: number,
     heightPx: number,
     others: readonly InsetRect[] = [],
+    area: InsetArea = { left: 0, top: 0, right: widthPx, bottom: heightPx },
 ): LabelAt {
     const half = box.size / 2;
     const cx = box.x + half;
     const cy = box.y + half;
     const keep = (at: LabelAt): LabelAt => ({
-        x: clamp(at.x, w / 2, widthPx - w / 2),
-        y: clamp(at.y, h / 2, heightPx - h / 2),
+        x: clamp(at.x, area.left + w / 2, area.right - w / 2),
+        y: clamp(at.y, area.top + h / 2, area.bottom - h / 2),
     });
     const covers = (at: LabelAt, r: InsetRect): boolean =>
         at.x + w / 2 > r.x && at.x - w / 2 < r.x + r.size && at.y + h / 2 > r.y && at.y - h / 2 < r.y + r.size;

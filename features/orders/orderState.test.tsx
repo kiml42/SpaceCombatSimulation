@@ -41,6 +41,12 @@ describe("a ship's orders", () => {
         expect(queue?.held).toBe(true);
     });
 
+    it("name the FTL probe one is sent to", () => {
+        const sent = { ...told, orders: [{ kind: "waypoint", target: 12 }] } as ShipView;
+        const probe = { body: 12, team: -1, currentStructure: { name: "FTL probe" }, probe: true } as ShipView;
+        expect(orderState(view([0]), shown([sent, probe])).queue?.orders).toEqual(["waypoint FTL probe"]);
+    });
+
     it("say whether its own robots may mend it", () => {
         const out = { ...told, hasControl: false };
         expect(orderState(view([0]), shown([out, rock])).queue?.mendable).toBe(false);

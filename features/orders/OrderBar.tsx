@@ -1,5 +1,5 @@
 import { styled } from "@linaria/react";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useLibrary } from "~/features/storage/useLibrary";
 import { ANYWHERE, type BattleView, type Verb } from "~/host/battleView";
 import { choices, remodels, type Remodel } from "~/host/designChoices";
@@ -131,6 +131,17 @@ export function OrderBar({ view, state, shown, doctrineOpen = false, onDoctrine,
     const [distance, setDistance] = useState("");
     const [speed, setSpeed] = useState("");
     const small = useSmallScreen();
+    const measured = useCallback(
+        (bar: HTMLDivElement) => {
+            const watched = new ResizeObserver(() => view.setOrdersHeight(bar.offsetHeight));
+            watched.observe(bar);
+            return () => {
+                watched.disconnect();
+                view.setOrdersHeight(0);
+            };
+        },
+        [view],
+    );
     if (state.side === null) return null;
 
     const finishes = (
@@ -168,7 +179,7 @@ export function OrderBar({ view, state, shown, doctrineOpen = false, onDoctrine,
     const optional = armed !== null && ANYWHERE.has(armed);
 
     return (
-        <Bar id="orderBar" role="toolbar" aria-label="Orders">
+        <Bar ref={measured} id="orderBar" role="toolbar" aria-label="Orders">
             {VERBS.map(({ verb, label, title }) => (
                 <span key={verb}>
                     <ToggleButton
