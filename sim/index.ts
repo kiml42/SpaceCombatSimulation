@@ -92,7 +92,7 @@ export {
     type ProjectileSpec,
 } from "./projectiles.js";
 export { detonateWarheads } from "./warheads.js";
-export { FtlProbe, ProbeState, takeAway, type ProbeVisit } from "./probe.js";
+export { FtlProbe, PROBE_RADIUS, ProbeState, takeAway, type ProbeVisit } from "./probe.js";
 export { spendHulls, throwShrapnel, throwWreckage, WRECKAGE_LIFE, WRECKAGE_SHARE } from "./wreckage.js";
 export {
     Beams,
@@ -637,7 +637,7 @@ export { CLAW_BITE, CLAW_GRIP_CHANCE, clawChance } from "./shipWeld.js";
 export { PAD_SPEED } from "./shipDocking.js";
 export { shellOf } from "./rebuild.js";
 export { CLAW_SPEED_HIGH, CLAW_SPEED_LOW, CLAW_SPEED_MAX } from "./shipClaw.js";
-export { capture, copyDebris, Snapshot, type OrderView, type ShipView } from "./snapshot.js";
+export { type ProbeView, capture, copyDebris, Snapshot, type OrderView, type ShipView } from "./snapshot.js";
 export { UNPAINTED } from "./debris.js";
 export { DE_MARRE_K, RICOCHET_ANGLE, Terminal, deflected, incidenceAngle, strike, type Strike } from "./ballistics.js";
 export {

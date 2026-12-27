@@ -233,7 +233,7 @@ export class HullLayer {
         for (let s = 0; s < snapshot.shipCount; s++) {
             const ship = snapshot.ships[s]!;
             const design = ship.currentStructure;
-            if (tooSmall(design.radius, camera.scale)) continue;
+            if (ship.probe === true || tooSmall(design.radius, camera.scale)) continue;
             const dx = ship.x - camera.x;
             const dy = ship.y - camera.y;
             const rock = rockHeight(design.radius);

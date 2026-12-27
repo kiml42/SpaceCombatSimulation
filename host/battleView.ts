@@ -21,12 +21,14 @@ import {
     drawCloseUps,
     drawFleetStrips,
     StripCache,
+    drawProbeCountdown,
     drawTargetRange,
     fleetStrips,
     nextArcs,
     shipArcs,
     overlayAt,
     overlayTileAt,
+    openArea,
     STRIPS_KEY,
     stripsWidth,
     TEAM_SHOTS_KEY,
@@ -38,7 +40,7 @@ import {
     type MotionParts,
 } from "../render/canvas2d.js";
 import { StripLosses, type Strips } from "../render/fleetStrip.js";
-import type { Inset } from "../render/inset.js";
+import { PROBE_COMING, type Inset } from "../render/inset.js";
 import {
     frameClear,
     jumpAnchors,
@@ -109,6 +111,9 @@ function viewByBody(view: Snapshot, body: number): ShipView | null {
     for (let i = 0; i < view.shipCount; i++) if (view.ships[i]!.body === body) return view.ships[i]!;
     return null;
 }
+
+/** The longest a double-click takes, ms. */
+const DOUBLE_CLICK_MS = 500;
 
 /** What framing a selection takes in: each picked ship, and what each is fighting, escorting, scavenging, docking with or keeping clear of. */
 function pickedBounds(view: Snapshot, picked: readonly number[]): Bounds | null {
@@ -223,6 +228,8 @@ export interface BattleView {
     frameOn(ships: readonly number[]): void;
     /** Frame ships clear of what the page has laid over the view, CSS pixels in from each edge. */
     setCovered(by: Covered): void;
+    /** Keep close-ups clear of this much of the bottom of the view, CSS pixels, where the orders are laid over it. */
+    setOrdersHeight(height: number): void;
     /** Where a point of the world is on the canvas as drawn, CSS pixels from its top left, and how many of those a metre is. */
     placeOf(x: number, y: number): { left: number; top: number; scale: number };
     /**
@@ -393,6 +400,9 @@ export function battleView(
     let framePicked = false;
     /** What the page has laid over the view, CSS pixels. */
     let covered: Covered = { left: 0, top: 0, right: 0, bottom: 0 };
+    let ordersHeight = 0;
+    /** When the view was last moved to where the FTL probe will come, on the wall clock: the rest of that double-click is no click on what is now there. */
+    let lookedAtProbe = -Infinity;
     /** Ships framed with the picked ones. */
     let included: readonly number[] = [];
     /** Ships framed while none is picked (`frameOn`). */
@@ -542,7 +552,19 @@ export function battleView(
             }
             // A tile or close-up first: it is drawn over whatever is under it. Not
             // with Shift, which adds the ship under the pointer in the battle itself.
+            if (performance.now() - lookedAtProbe < DOUBLE_CLICK_MS) return;
             const shown = shift ? -1 : overlayAt(shownStrips, shownInsets, camera, canvas.width, canvas.height, sx, sy);
+            if (shown === PROBE_COMING) {
+                // Nothing there yet to pick or order: look at where it will come.
+                if (snapshot.probe !== null) {
+                    lookedAtProbe = performance.now();
+                    autoFrame = false;
+                    camera.x = snapshot.probe.x;
+                    camera.y = snapshot.probe.y;
+                    camera.scale = (0.4 * Math.min(canvas.width, canvas.height)) / snapshot.probe.radius;
+                }
+                return;
+            }
             const ship = shown >= 0 ? viewByBody(snapshot, shown) : shipViewAt(snapshot, x, y, reach);
             if (armed !== null && ship !== null) {
                 order(armed, ship, queue, armedCancel);
@@ -601,7 +623,7 @@ export function battleView(
                 else order(ship.team === side ? "defend" : "attack", ship, queue, OrderCancelCondition.CompleteDisable);
             },
             doubled(x, y, reach) {
-                if (!ordersAllowed) return;
+                if (!ordersAllowed || performance.now() - lookedAtProbe < DOUBLE_CLICK_MS) return;
                 picked = sameDesign(snapshot, shipViewAt(snapshot, x, y, reach));
             },
             boxed(x0, y0, x1, y1) {
@@ -899,7 +921,7 @@ export function battleView(
                 )
                     drama.blast(log.energy[k]!, selectedRadius, ratio, now);
         }
-        const view = capture(snapshot, battle.world, battle.ships, battle.projectiles, battle.beams, battle.wells, log);
+        const view = capture(snapshot, battle.world, battle.ships, battle.projectiles, battle.beams, battle.wells, log, battle.probe);
         sound.drained();
         const simDt = !jumped && view.time > lastSimTime ? view.time - lastSimTime : 0;
         lastSimTime = view.time;
@@ -1021,13 +1043,27 @@ export function battleView(
         if (tiles !== null) drawFleetStrips(stripCtx, view, tiles, selected, also, ratio, flashes, shipArcs(arcs), teamShots, stripCache);
         else stripCache.begin(stripCtx, null);
         stripCanvas.style.opacity = swung === null ? "" : `${1 - eased(swungShare)}`;
+        const place = (x: number, y: number): { x: number; y: number } => {
+            const { px, py } = canvasAt(canvas, seen, x, y);
+            return { x: canvas.width / 2 + px, y: canvas.height / 2 + py };
+        };
+        const probeAt = scene.probe === null ? undefined : place(scene.probe.x, scene.probe.y);
+        const over = {
+            left: covered.left * ratio,
+            top: covered.top * ratio,
+            right: covered.right * ratio,
+            bottom: Math.max(covered.bottom, ordersHeight) * ratio,
+        };
+        const open = openArea(tiles, over, canvas.width, canvas.height);
         const insets =
-            swung !== null ? [] : closeUps(view, camera, canvas.width, canvas.height, selected, ratio, tiles, also, closeUpScale);
+            swung !== null ? [] : closeUps(view, camera, canvas.width, canvas.height, selected, ratio, open, also, closeUpScale, place);
         if (pixi !== null) {
             if (!clean && swung === null) {
                 drawCloseUps(into, view, insets, selected, ratio, flashes, shipArcs(arcs), teamShots, marked, also);
                 drawTargetRange(into, view, seen, canvas.width, canvas.height, selected, insets, ratio);
             }
+            if (!clean && probeAt !== undefined)
+                drawProbeCountdown(into, scene, probeAt, seen.scale, canvas.width, canvas.height, insets, ratio, open);
             layer.end();
         }
         cleanPicture.on = false;
@@ -1155,6 +1191,9 @@ export function battleView(
         },
         setCovered(by) {
             covered = by;
+        },
+        setOrdersHeight(height) {
+            ordersHeight = height;
         },
         placeOf(x, y) {
             const ratio = window.devicePixelRatio || 1;
