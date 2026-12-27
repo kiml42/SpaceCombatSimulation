@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { capture, Snapshot } from "../sim/index.js";
+import { capture, NESTLED_HEIGHT, Snapshot, STANDING_HEIGHT } from "../sim/index.js";
 import { leap, LEAPING } from "../scenarios/leap.js";
-import { NESTLED_HEIGHT, STANDING_HEIGHT } from "../render/companion.js";
 import { companionsOf } from "../render/companionPoses.js";
 import { DECK_TOP, surfaceAt } from "../render/three/ships3d.js";
 

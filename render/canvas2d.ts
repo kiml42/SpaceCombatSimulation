@@ -58,6 +58,7 @@ import {
     berthsRobots,
     COMPANION_BERTH,
     COMPANION_SCALE,
+    COMPANION_VIEW_STRIDE,
     isCompanionCore,
     edgeFade,
     DUD_INTEGRITY,
@@ -1621,8 +1622,10 @@ function blockClip(
  */
 function robotsShown(ship: ShipView, x: number, y: number, halfW: number, halfH: number): boolean {
     const robots = ship.robots ?? [];
-    // The companion in its berth is drawn with those out.
-    let reach = (ship.docked?.length ?? 0) > 0 ? ship.currentStructure.radius : 0;
+    const companions = ship.companions ?? [];
+    let reach = 0;
+    for (let r = 0; r < companions.length; r += COMPANION_VIEW_STRIDE)
+        reach = max(reach, length(companions[r + 2]!, companions[r + 3]!) + 1);
     for (let r = 0; r + ROBOT_VIEW_STRIDE <= robots.length; r += ROBOT_VIEW_STRIDE) {
         reach = max(reach, length(robots[r]!, robots[r + 1]!));
     }
