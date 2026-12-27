@@ -1,3 +1,20 @@
+import {
+    COMPANION_LEGS,
+    companionHeight,
+    footRest,
+    HAND,
+    HIP_AHEAD,
+    HIP_APART,
+    HIP_ASIDE,
+    HIP_BELOW,
+    LEG_LOWER,
+    LEG_UPPER,
+    legPlace,
+    legSide,
+    REST,
+    STANDING_HEIGHT,
+} from "../sim/index.js";
+
 /**
  * The companion's shape and how it holds itself: a construction robot with a
  * bulbous abdomen, a small head and eight long thin legs, made for working
@@ -6,7 +23,7 @@
  *
  * Its body is one rigid piece, in metres from a point between its hips: x
  * ahead, y to its left, z up. A pose puts that point somewhere over a hull and
- * each foot somewhere on it.
+ * each foot somewhere on it, as the simulation has them (`sim/companionBody.ts`).
  */
 
 /** One of its two shells: an ellipsoid `x` ahead of the body's middle, half its length, width and height. */
@@ -20,22 +37,8 @@ export interface Shell {
 export const HEAD: Shell = { x: 0.2, a: 0.28, b: 0.27, c: 0.22 };
 export const ABDOMEN: Shell = { x: -0.45, a: 0.52, b: 0.46, c: 0.42 };
 
-/** How high its middle is over the hull, standing, and folded up on its pad. */
-export const STANDING_HEIGHT = 1;
-export const NESTLED_HEIGHT = 0.4;
-
-export const LEGS = 8;
+export const LEGS = COMPANION_LEGS;
 export const LEG_WIDTH = 0.06;
-/** How far a leg reaches out to where its foot rests, and how long its upper and lower links are. */
-const REACH = 1.16;
-const UPPER = 0.72;
-const LOWER = 0.86;
-/** The front two are its hands, and shorter. */
-const HAND = 0.74;
-/** Which way each leg of a side reaches, from the front, radians round from straight ahead. */
-const LEG_BEARINGS = [0.52, 1.12, 1.85, 2.55];
-/** How far in its feet are drawn when it is folded up, as a share of `REACH`. */
-const FOLDED = 0.66;
 
 /** The size of a leg's joints: hip, knee and foot. */
 export const JOINTS = [0.06, 0.062, 0.042] as const;
@@ -63,18 +66,14 @@ export function newPose(): CompanionPose {
     return { x: 0, y: 0, heading: 0, height: STANDING_HEIGHT, tilt: 0, feet: new Float64Array(3 * LEGS) };
 }
 
-/** Which side leg `k` is on, 1 for the left, and how far back, 0 for a hand. Legs 0 to 3 are the left's. */
-export const legSide = (k: number): number => (k < 4 ? 1 : -1);
-export const legPlace = (k: number): number => k % 4;
-
 /** How long leg `k` is against the long ones. */
 const lengthOf = (k: number): number => (legPlace(k) === 0 ? HAND : 1);
 
 /** Where leg `k` joins the body, in the body's frame. */
 export function hipOf(k: number, out: number[] | Float64Array, at = 0): void {
-    out[at] = HEAD.x + 0.17 - 0.11 * legPlace(k);
-    out[at + 1] = legSide(k) * HEAD.b * 0.7;
-    out[at + 2] = -0.03;
+    out[at] = HIP_AHEAD - HIP_APART * legPlace(k);
+    out[at + 1] = legSide(k) * HIP_ASIDE;
+    out[at + 2] = -HIP_BELOW;
 }
 
 /** Stand at (`x`, `y`) facing `heading`, `folded` from 0, standing, to 1, nestled down, each foot where it rests. */
@@ -82,17 +81,12 @@ export function stand(pose: CompanionPose, x: number, y: number, heading: number
     pose.x = x;
     pose.y = y;
     pose.heading = heading;
-    pose.height = STANDING_HEIGHT + (NESTLED_HEIGHT - STANDING_HEIGHT) * folded;
+    pose.height = companionHeight(folded);
     pose.tilt = 0;
-    const c = Math.cos(heading);
-    const s = Math.sin(heading);
     for (let k = 0; k < LEGS; k++) {
-        const bearing = LEG_BEARINGS[legPlace(k)]!;
-        const reach = REACH * lengthOf(k) * (1 + (FOLDED - 1) * folded);
-        const ahead = 0.12 + reach * Math.cos(bearing);
-        const aside = legSide(k) * reach * Math.sin(bearing);
-        pose.feet[3 * k] = x + ahead * c - aside * s;
-        pose.feet[3 * k + 1] = y + ahead * s + aside * c;
+        footRest(k, x, y, heading, folded);
+        pose.feet[3 * k] = REST.x;
+        pose.feet[3 * k + 1] = REST.y;
         pose.feet[3 * k + 2] = 0;
     }
     return pose;
@@ -114,8 +108,8 @@ export function place(pose: CompanionPose, px: number, py: number, pz: number, o
 export function legOf(pose: CompanionPose, k: number, out: Float64Array): void {
     hipOf(k, out);
     place(pose, out[0]!, out[1]!, out[2]!, out);
-    const a = UPPER * lengthOf(k);
-    const b = LOWER * lengthOf(k);
+    const a = LEG_UPPER * lengthOf(k);
+    const b = LEG_LOWER * lengthOf(k);
     let dx = pose.feet[3 * k]! - out[0]!;
     let dy = pose.feet[3 * k + 1]! - out[1]!;
     let dz = pose.feet[3 * k + 2]! - out[2]!;
