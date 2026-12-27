@@ -1,7 +1,7 @@
 import type { Beams } from "./beams.js";
 import type { Bodies } from "./bodies.js";
 import { originOf, type DesignModule, type ShipDesign } from "./blueprint.js";
-import { winds } from "./companionBody.js";
+import { winds, windsIn } from "./companionBody.js";
 import { FREE_AFTER } from "./companionJump.js";
 import { DISASSEMBLY_WASTE, REPAIR_ENERGY_PER_JOULE } from "./damage.js";
 import { abs, atan2, cos, length, max, min, sin, sqrt } from "./math.js";
@@ -12,6 +12,7 @@ import { buildWork } from "./rebuild.js";
 import { crawl, loadOf, pathTo, RobotMode, spot, spotOn, workRate, type Robot } from "./robots.js";
 import * as shipBreakup from "./shipBreakup.js";
 import * as shipRebuild from "./shipRebuild.js";
+import { berthSpot } from "./shipRobotViews.js";
 import * as shipRobots from "./shipRobots.js";
 import type { Rng } from "./rng.js";
 import type { Ships } from "./ships.js";
@@ -148,28 +149,54 @@ function standOn(design: ShipDesign, m: number, tag: number): void {
     STAND.y = design.modules[m]!.y + spot.y;
 }
 
+/** Where `robot` stands on module `m` of body `b`, a hull it is aboard or not, body frame, into `STAND`: on the module it berths in, its berth. */
+function standIn(ships: Ships, b: number, m: number, robot: Robot): void {
+    const design = ships.hullDesign[b]!;
+    const aboard: readonly Robot[] = robot.away < 0 && m === robot.bay ? (ships.robots.on(b) ?? NONE) : NONE;
+    const r = aboard.indexOf(robot);
+    if (r < 0) {
+        standOn(design, m, robot.tag);
+        return;
+    }
+    berthSpot(ships, design, m, aboard, r);
+    STAND.x = design.modules[m]!.x + ships.spotX;
+    STAND.y = design.modules[m]!.y + ships.spotY;
+}
+
+/**
+ * How far ahead a leap is weighed up for, s: it takes a while to wind up to
+ * one, in which a hull that is turning, or drifting, will have moved on.
+ */
+let ahead = 0;
+const xOf = (bodies: Bodies, b: number): number => bodies.x[b]! + bodies.vx[b]! * ahead;
+const yOf = (bodies: Bodies, b: number): number => bodies.y[b]! + bodies.vy[b]! * ahead;
+const angleOf = (bodies: Bodies, b: number): number => bodies.angle[b]! + bodies.angularVel[b]! * ahead;
+
 /** A leap weighed up: from where, moving how, the way to push off, and how far off it may go, for `leap`. */
 const PLAN = { x: 0, y: 0, vx: 0, vy: 0, ux: 0, uy: 0, speed: 0, far: 0, wide: 0 };
+
+/** How fast `robot`, `kg` of it, leaps with what it carries, m/s. */
+const speedOf = (robot: Robot, kg: number): number => LEAP_SPEED * sqrt(kg / (kg + robot.cargo + robot.cargoFuel));
 
 /**
  * Weigh up a leap by `robot`, `kg` of it, off module `m` of body `b` to the
  * middle of body `tb`, into `PLAN`, and say what would have to change first.
  */
 function weigh(ships: Ships, bodies: Bodies, b: number, m: number, robot: Robot, kg: number, tb: number): LeapAsks {
-    standOn(ships.hullDesign[b]!, m, robot.tag);
-    const c = cos(bodies.angle[b]!);
-    const s = sin(bodies.angle[b]!);
+    standIn(ships, b, m, robot);
+    const c = cos(angleOf(bodies, b));
+    const s = sin(angleOf(bodies, b));
     const hx = STAND.x + robot.offX;
     const hy = STAND.y + robot.offY;
     const rx = hx * c - hy * s;
     const ry = hx * s + hy * c;
-    PLAN.x = bodies.x[b]! + rx;
-    PLAN.y = bodies.y[b]! + ry;
+    PLAN.x = xOf(bodies, b) + rx;
+    PLAN.y = yOf(bodies, b) + ry;
     PLAN.vx = bodies.vx[b]! - bodies.angularVel[b]! * ry;
     PLAN.vy = bodies.vy[b]! + bodies.angularVel[b]! * rx;
-    PLAN.speed = LEAP_SPEED * sqrt(kg / (kg + robot.cargo + robot.cargoFuel));
-    const dx = bodies.x[tb]! - PLAN.x;
-    const dy = bodies.y[tb]! - PLAN.y;
+    PLAN.speed = speedOf(robot, kg);
+    const dx = xOf(bodies, tb) - PLAN.x;
+    const dy = yOf(bodies, tb) - PLAN.y;
     const wx = bodies.vx[tb]! - PLAN.vx;
     const wy = bodies.vy[tb]! - PLAN.vy;
     // Too far to be sure of however still the two are, which is the first thing to put right.
@@ -195,8 +222,8 @@ function weigh(ships: Ships, bodies: Bodies, b: number, m: number, robot: Robot,
 
 /** How far to the side of the middle of body `tb` it can come in and still catch hold, going the way (`ux`, `uy`), m. */
 function markOf(ships: Ships, bodies: Bodies, tb: number, ux: number, uy: number): number {
-    const c = cos(bodies.angle[tb]!);
-    const s = sin(bodies.angle[tb]!);
+    const c = cos(angleOf(bodies, tb));
+    const s = sin(angleOf(bodies, tb));
     return halfWidth(ships.hullDesign[tb]!, ux * c + uy * s, uy * c - ux * s) + LEAP_GRAB;
 }
 
@@ -210,13 +237,13 @@ function sure(mark: number, wide: number): boolean {
  * Whether nothing of body `b`'s hull is between where a robot stands on
  * module `m` and the middle of body `tb`.
  */
-function inTheClear(ships: Ships, bodies: Bodies, b: number, m: number, tag: number, tb: number): boolean {
+function inTheClear(ships: Ships, bodies: Bodies, b: number, m: number, robot: Robot, tb: number): boolean {
     const design = ships.hullDesign[b]!;
-    const c = cos(bodies.angle[b]!);
-    const s = sin(bodies.angle[b]!);
-    const dx = bodies.x[tb]! - bodies.x[b]!;
-    const dy = bodies.y[tb]! - bodies.y[b]!;
-    standOn(design, m, tag);
+    const c = cos(angleOf(bodies, b));
+    const s = sin(angleOf(bodies, b));
+    const dx = xOf(bodies, tb) - xOf(bodies, b);
+    const dy = yOf(bodies, tb) - yOf(bodies, b);
+    standIn(ships, b, m, robot);
     for (let k = 0; k < design.modules.length; k++)
         if (k !== m && crosses(design.modules[k]!, STAND.x, STAND.y, dx * c + dy * s, dy * c - dx * s)) return false;
     return true;
@@ -228,21 +255,24 @@ function inTheClear(ships: Ships, bodies: Bodies, b: number, m: number, tag: num
  * the two middles, so that pushing off turns the hull least. Already on one
  * about as good, `at`, it stays there.
  */
-function padFor(ships: Ships, bodies: Bodies, b: number, { at, tag }: Robot, tb: number, dist: Float64Array): number {
+function padFor(ships: Ships, bodies: Bodies, b: number, robot: Robot, tb: number, dist: Float64Array): number {
     const design = ships.hullDesign[b]!;
-    const c = cos(bodies.angle[b]!);
-    const s = sin(bodies.angle[b]!);
-    const wx = bodies.x[tb]! - bodies.x[b]!;
-    const wy = bodies.y[tb]! - bodies.y[b]!;
+    const c = cos(angleOf(bodies, b));
+    const s = sin(angleOf(bodies, b));
+    const wx = xOf(bodies, tb) - xOf(bodies, b);
+    const wy = yOf(bodies, tb) - yOf(bodies, b);
     const far = length(wx, wy);
     const ux = (wx * c + wy * s) / far;
     const uy = (wy * c - wx * s) / far;
+    // Winding up, it has chosen: another about as good is no reason to start again.
+    if ((robot.body?.winding ?? 0) > 0 && Number.isFinite(dist[robot.at]!) && inTheClear(ships, bodies, b, robot.at, robot, tb))
+        return robot.at;
     let best = -1;
     let least = Infinity;
     for (let m = 0; m < design.modules.length; m++) {
-        if (!Number.isFinite(dist[m]!) || !inTheClear(ships, bodies, b, m, tag, tb)) continue;
-        standOn(design, m, tag);
-        const off = abs(STAND.x * uy - STAND.y * ux) - (m === at ? LEAP_STRAIGHTER : 0);
+        if (!Number.isFinite(dist[m]!) || !inTheClear(ships, bodies, b, m, robot, tb)) continue;
+        standIn(ships, b, m, robot);
+        const off = abs(STAND.x * uy - STAND.y * ux) - (m === robot.at ? LEAP_STRAIGHTER : 0);
         if (off < least) {
             best = m;
             least = off;
@@ -279,6 +309,24 @@ function wreckFor(ships: Ships, bodies: Bodies, b: number, owner: number): numbe
     return tb < 0 || tb === b || ships.hullDesign[tb] == null || prize(ships, tb, owner, fetch.kind) < 0 ? -1 : tb;
 }
 
+/** Weigh up what follows for when `robot`, `kg` of it, will spring. */
+function foresee(robot: Robot, kg: number): void {
+    ahead = robot.body === null ? 0 : max(0, windsIn(robot.body, speedOf(robot, kg)));
+}
+
+/**
+ * Wind `robot`, on its module of body `b`, up a step more to leap for body
+ * `tb`, while the leap will be good once it springs (`foresee`). Says whether
+ * it is off, with `PLAN` as it is now.
+ */
+function ready(ships: Ships, bodies: Bodies, b: number, robot: Robot, owner: number, kg: number, tb: number, dt: number): boolean {
+    ships.leapAsks[owner] = weigh(ships, bodies, b, robot.at, robot, kg, tb);
+    if (ships.leapAsks[owner] !== LeapAsks.Nothing || !wound(ships, bodies, b, robot, dt)) return false;
+    ahead = 0;
+    ships.leapAsks[owner] = weigh(ships, bodies, b, robot.at, robot, kg, tb);
+    return ships.leapAsks[owner] === LeapAsks.Nothing;
+}
+
 /** Send the companion of ship `owner`, home on body `b`, out to where it leaps from, once the leap looks good. */
 export function sendLeaping(ships: Ships, b: number, design: ShipDesign, robot: Robot, owner: number): void {
     const bodies = ships.bodyStore!;
@@ -286,9 +334,11 @@ export function sendLeaping(ships: Ships, b: number, design: ShipDesign, robot: 
     if (tb < 0) return;
     const { dist, prev } = shipRobots.walkScratch(ships, design.modules.length);
     shipRobots.walkFrom(ships, b, design, robot, owner, dist, prev);
+    const kg = robotMassIn(design.modules[robot.bay]!.spec);
+    foresee(robot, kg);
     const pad = padFor(ships, bodies, b, robot, tb, dist);
     if (pad < 0) return;
-    ships.leapAsks[owner] = weigh(ships, bodies, b, pad, robot, robotMassIn(design.modules[robot.bay]!.spec), tb);
+    ships.leapAsks[owner] = weigh(ships, bodies, b, pad, robot, kg, tb);
     if (ships.leapAsks[owner] !== LeapAsks.Nothing) return;
     robot.bound = ships.fetching[owner]!.from;
     robot.target = pad;
@@ -324,6 +374,8 @@ export function atThePad(
     }
     const { dist, prev } = shipRobots.walkScratch(ships, design.modules.length);
     shipRobots.walkFrom(ships, b, design, robot, owner, dist, prev);
+    const kg = robotMassIn(design.modules[robot.bay]!.spec);
+    foresee(robot, kg);
     const pad = padFor(ships, bodies, b, robot, tb, dist);
     if (pad < 0) return;
     if (pad !== robot.at) {
@@ -331,9 +383,7 @@ export function atThePad(
         setOut(robot, pathTo(prev, dist, pad), RobotMode.Out);
         return;
     }
-    const kg = robotMassIn(design.modules[robot.bay]!.spec);
-    ships.leapAsks[owner] = weigh(ships, bodies, b, robot.at, robot, kg, tb);
-    if (ships.leapAsks[owner] !== LeapAsks.Nothing || !wound(bodies, b, design, robot, dt)) return;
+    if (!ready(ships, bodies, b, robot, owner, kg, tb, dt)) return;
     const goal = robot.bound;
     const inertia = bodies.inertia[b]!;
     ships.robots.lose(b, robots.indexOf(robot));
@@ -362,17 +412,19 @@ export function atThePad(
 const LEAP_EDGE = 0.45;
 
 /**
- * Take `robot`, on its module of body `b`, of `design`, out to the edge on the
+ * Take `robot`, on its module of body `b`, out to the edge on the
  * side `PLAN` goes, and wind it up a step more to go. Says whether it has sprung.
  */
-function wound(bodies: Bodies, b: number, design: ShipDesign, robot: Robot, dt: number): boolean {
+function wound(ships: Ships, bodies: Bodies, b: number, robot: Robot, dt: number): boolean {
     const body = robot.body;
     if (body === null) return true;
-    const aim = atan2(PLAN.uy, PLAN.ux) - bodies.angle[b]!;
+    const aim = atan2(PLAN.uy, PLAN.ux) - angleOf(bodies, b);
     body.edging = true;
     if (body.winding > 0) return winds(body, aim, PLAN.speed, dt);
-    const m = design.modules[robot.at]!;
-    spotOn(design, robot.at, robot.tag);
+    const m = ships.hullDesign[b]!.modules[robot.at]!;
+    standIn(ships, b, robot.at, robot);
+    const atX = STAND.x - m.x;
+    const atY = STAND.y - m.y;
     // How far that way the module's walls are from its spot there.
     const c = cos(m.angle);
     const s = sin(m.angle);
@@ -380,10 +432,8 @@ function wound(bodies: Bodies, b: number, design: ShipDesign, robot: Robot, dt: 
     const uy = sin(aim);
     const out = max(
         0,
-        min(
-            reachOf(spot.x * c + spot.y * s, ux * c + uy * s, m.spec.length),
-            reachOf(spot.y * c - spot.x * s, uy * c - ux * s, m.spec.width),
-        ) - LEAP_EDGE,
+        min(reachOf(atX * c + atY * s, ux * c + uy * s, m.spec.length), reachOf(atY * c - atX * s, uy * c - ux * s, m.spec.width)) -
+            LEAP_EDGE,
     );
     const dx = out * ux - robot.offX;
     const dy = out * uy - robot.offY;
@@ -745,14 +795,14 @@ function leapHome(ships: Ships, world: World, b: number, rd: ShipDesign, leaper:
     if (tb < 0) return;
     const { dist, prev } = shipRobots.walkScratch(ships, rd.modules.length);
     shipRobots.walkRock(ships, rd, b, home, robot.at, dist, prev);
+    foresee(robot, leaper.kg);
     const pad = padFor(ships, bodies, b, robot, tb, dist);
     if (pad < 0) return;
     if (pad !== robot.at) {
         setOut(robot, pathTo(prev, dist, pad), RobotMode.Home);
         return;
     }
-    ships.leapAsks[home] = weigh(ships, bodies, b, robot.at, robot, leaper.kg, tb);
-    if (ships.leapAsks[home] !== LeapAsks.Nothing || !wound(bodies, b, rd, robot, world.dt)) return;
+    if (!ready(ships, bodies, b, robot, home, leaper.kg, tb, world.dt)) return;
     leaper.leaving = leaper.on;
     leaper.goal = home;
     leaper.on = -1;
@@ -790,8 +840,10 @@ export function leaperOf(ships: Ships, i: number): Leaper | undefined {
     return undefined;
 }
 
-/** Whether ship `i`'s companion, aboard its body `b`, is at the edge about to leap. */
+/** Whether ship `i`'s companion is at the edge about to leap, off its body `b` or back to it. */
 export function poised(ships: Ships, i: number, b: number): boolean {
+    const leaper = leaperOf(ships, i);
+    if (leaper !== undefined) return leaper.on >= 0 && leaper.robot.body !== null && leaper.robot.body.winding > 0;
     if ((ships.fetching[i] ?? null) === null) return false;
     const robots = ships.robots.on(b) ?? NONE;
     for (let r = 0; r < robots.length; r++) {
