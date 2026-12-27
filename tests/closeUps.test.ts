@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { closeUps } from "../render/canvas2d.js";
+import { closeUps, openArea } from "../render/canvas2d.js";
 import { parseView } from "../host/viewSettings.js";
+import type { StripColumn } from "../render/fleetStrip.js";
 import type { Inset } from "../render/inset.js";
 import { probeCountdown } from "../render/probe.js";
 import { type ProbeView, Snapshot, type ShipView } from "../sim/index.js";
@@ -81,6 +82,15 @@ describe("the FTL probe's close-up", () => {
         const [inset] = closeUps(withProbe({ ...here, y: -5000 }), WIDE, 1000, 600, -1, 1, clear);
         expect(inset!.x + inset!.size).toBeLessThan(910);
         expect(inset!.y + inset!.size).toBeLessThan(520);
+    });
+
+    it("comes up to an edge with no fleet strip down it", () => {
+        const strip = (width: number): StripColumn => ({ width }) as StripColumn;
+        const none = { left: 0, top: 0, right: 0, bottom: 80 };
+        const open = openArea({ left: strip(94), right: strip(0) }, none, 1000, 600);
+        expect(open).toEqual({ left: 94, top: 0, right: 1000, bottom: 520 });
+        const nearEdge = picture([{ body: 1, fighting: -1, radius: 20, x: 227 }]);
+        expect(closeUps(nearEdge, { x: 0, y: 0, scale: 2 }, 1000, 600, 1, 1, open)).toEqual([]);
     });
 
     it("keeps clear of a picked ship's", () => {

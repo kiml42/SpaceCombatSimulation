@@ -4355,6 +4355,16 @@ export function stripsWidth(strips: Strips | null): number {
     return strips === null ? 0 : Math.max(strips.left.width, strips.right.width);
 }
 
+/** The part of the view neither strip covers, nor `covered` in from each edge, canvas pixels. */
+export function openArea(strips: Strips | null, covered: InsetArea, widthPx: number, heightPx: number): InsetArea {
+    return {
+        left: Math.max(strips?.left.width ?? 0, covered.left),
+        top: covered.top,
+        right: widthPx - Math.max(strips?.right.width ?? 0, covered.right),
+        bottom: heightPx - covered.bottom,
+    };
+}
+
 /** Frames between redrawing a fleet strip tile that is not the selected ship's, staggered across the tiles. */
 const STRIP_REFRESH_FRAMES = 4;
 

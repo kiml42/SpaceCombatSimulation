@@ -984,6 +984,38 @@ describe("the viewer in a browser", () => {
         expect(gridPixels).toBeGreaterThan(200);
     });
 
+    it("looks where the FTL probe will come when its close-up is clicked, or double-clicked, keeping what is picked", async () => {
+        const opened = await browser.newPage({ viewport: { width: 1000, height: 620 } });
+        interface Hook {
+            viewer: { picked: number[]; pick(ships: number[]): void; camera: { x: number; y: number; scale: number } };
+        }
+        for (const clicks of [1, 2]) {
+            await opened.goto(`${battlePage()}?scene=FTL%20Probe`);
+            await opened.reload();
+            await advanced(opened);
+            await opened.keyboard.press("Space");
+            await opened.evaluate(() => (window as unknown as Hook).viewer.pick([2]));
+            await painted(opened);
+            const box = (await opened.locator("#view").boundingBox())!;
+            // Zoomed by hand, so the view is no longer fitted to what is picked.
+            await opened.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+            await opened.mouse.wheel(0, 1);
+            await painted(opened);
+            // Level with where it will come, and far to the left of it, so its close-up is halfway up the right.
+            await opened.evaluate(() => Object.assign((window as unknown as Hook).viewer.camera, { x: -3000, y: 0, scale: 1 }));
+            await painted(opened);
+            await opened.mouse.click(box.x + box.width - 75, box.y + box.height / 2, { clickCount: clicks });
+            await painted(opened);
+            const after = await opened.evaluate(() => {
+                const { picked, camera } = (window as unknown as Hook).viewer;
+                return { picked: [...picked], x: camera.x };
+            });
+            expect(after.x).toBeGreaterThan(-100);
+            expect(after.picked).toEqual([2]);
+        }
+        await opened.close();
+    });
+
     it("draws the battle in 3D when that renderer is chosen", async () => {
         await page.evaluate(() => localStorage.setItem("scs2d.renderer", "three-3d"));
         try {

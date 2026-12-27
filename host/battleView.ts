@@ -28,6 +28,7 @@ import {
     shipArcs,
     overlayAt,
     overlayTileAt,
+    openArea,
     STRIPS_KEY,
     stripsWidth,
     TEAM_SHOTS_KEY,
@@ -39,7 +40,7 @@ import {
     type MotionParts,
 } from "../render/canvas2d.js";
 import { StripLosses, type Strips } from "../render/fleetStrip.js";
-import { PROBE_COMING, type Inset, type InsetArea } from "../render/inset.js";
+import { PROBE_COMING, type Inset } from "../render/inset.js";
 import {
     frameClear,
     jumpAnchors,
@@ -110,6 +111,9 @@ function viewByBody(view: Snapshot, body: number): ShipView | null {
     for (let i = 0; i < view.shipCount; i++) if (view.ships[i]!.body === body) return view.ships[i]!;
     return null;
 }
+
+/** The longest a double-click takes, ms. */
+const DOUBLE_CLICK_MS = 500;
 
 /** What framing a selection takes in: each picked ship, and what each is fighting, escorting, scavenging, docking with or keeping clear of. */
 function pickedBounds(view: Snapshot, picked: readonly number[]): Bounds | null {
@@ -393,6 +397,8 @@ export function battleView(
     /** What the page has laid over the view, CSS pixels. */
     let covered: Covered = { left: 0, top: 0, right: 0, bottom: 0 };
     let ordersHeight = 0;
+    /** When the view was last moved to where the FTL probe will come, on the wall clock: the rest of that double-click is no click on what is now there. */
+    let lookedAtProbe = -Infinity;
     /** Ships framed with the picked ones. */
     let included: readonly number[] = [];
     /** Ships framed while none is picked (`frameOn`). */
@@ -542,10 +548,12 @@ export function battleView(
             }
             // A tile or close-up first: it is drawn over whatever is under it. Not
             // with Shift, which adds the ship under the pointer in the battle itself.
+            if (performance.now() - lookedAtProbe < DOUBLE_CLICK_MS) return;
             const shown = shift ? -1 : overlayAt(shownStrips, shownInsets, camera, canvas.width, canvas.height, sx, sy);
             if (shown === PROBE_COMING) {
                 // Nothing there yet to pick or order: look at where it will come.
                 if (snapshot.probe !== null) {
+                    lookedAtProbe = performance.now();
                     autoFrame = false;
                     camera.x = snapshot.probe.x;
                     camera.y = snapshot.probe.y;
@@ -611,7 +619,7 @@ export function battleView(
                 else order(ship.team === side ? "defend" : "attack", ship, queue, OrderCancelCondition.CompleteDisable);
             },
             doubled(x, y, reach) {
-                if (!ordersAllowed) return;
+                if (!ordersAllowed || performance.now() - lookedAtProbe < DOUBLE_CLICK_MS) return;
                 picked = sameDesign(snapshot, shipViewAt(snapshot, x, y, reach));
             },
             boxed(x0, y0, x1, y1) {
@@ -1036,12 +1044,13 @@ export function battleView(
             return { x: canvas.width / 2 + px, y: canvas.height / 2 + py };
         };
         const probeAt = scene.probe === null ? undefined : place(scene.probe.x, scene.probe.y);
-        const open: InsetArea = {
-            left: clear.left,
-            top: clear.top,
-            right: canvas.width - clear.right,
-            bottom: canvas.height - Math.max(clear.bottom, ordersHeight * ratio),
+        const over = {
+            left: covered.left * ratio,
+            top: covered.top * ratio,
+            right: covered.right * ratio,
+            bottom: Math.max(covered.bottom, ordersHeight) * ratio,
         };
+        const open = openArea(tiles, over, canvas.width, canvas.height);
         const insets =
             swung !== null ? [] : closeUps(view, camera, canvas.width, canvas.height, selected, ratio, open, also, closeUpScale, place);
         if (pixi !== null) {
