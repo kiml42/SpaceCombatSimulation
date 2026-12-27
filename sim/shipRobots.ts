@@ -17,7 +17,7 @@ import {
     partPriority,
 } from "./modules.js";
 import { ceil, length, max, min } from "./math.js";
-import { chargeOf, crawl, footholdOf, legLength, loadOf, pathTo, RobotMode, walk, walkTime, workRate, type Robot } from "./robots.js";
+import { chargeOf, crawl, loadOf, pathTo, robotOn, RobotMode, walk, walkTime, workRate, type Robot } from "./robots.js";
 import type { World } from "./world.js";
 import * as shipRobotViews from "./shipRobotViews.js";
 import { type Ships, repairTier } from "./ships.js";
@@ -215,17 +215,6 @@ export function awaitsCompanion(ships: Ships, bodies: Bodies, b: number, design:
         waits = true;
     }
     return waits;
-}
-
-/** The module a robot is on: where it stands, or of the two its leg joins, the nearer. At a part too small to stand on, it is on that part's foothold. */
-export function robotOn(design: ShipDesign, robot: Robot): number {
-    const { path, leg, at } = robot;
-    const walking = path !== null && leg < path.length - 1;
-    const on = walking && robot.along * 2 >= legLength(design, path, leg, robot.tag) ? path[leg + 1]! : at;
-    // In its berth, or passing over it on the way to somewhere else.
-    if ((on === robot.bay && robot.away < 0) || (walking && on !== path[0] && on !== path[path.length - 1])) return on;
-    const foothold = footholdOf(design, on);
-    return foothold < 0 ? on : foothold;
 }
 
 /**

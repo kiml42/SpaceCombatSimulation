@@ -13,6 +13,7 @@ import {
     ROBOT_SPEED,
     robotMassIn,
     robotSpeedOver,
+    COMPANION_SCALE,
     ROBOT_ROOM_TO_STAND,
 } from "./modules.js";
 import { newBody, type CompanionBody } from "./companionBody.js";
@@ -445,6 +446,20 @@ export function legLength(design: ShipDesign, path: Int32Array, leg: number, tag
     return length(door[0] - x, door[1] - y) + length(spot.x - door[0], spot.y - door[1]);
 }
 
+/** The module a robot is on: where it stands, or of the two its leg joins, the nearer. At a part too small to stand on, it is on that part's foothold. */
+export function robotOn(design: ShipDesign, robot: Robot): number {
+    const { path, leg, at } = robot;
+    const walking = path !== null && leg < path.length - 1;
+    const on = walking && robot.along * 2 >= legLength(design, path, leg, robot.tag) ? path[leg + 1]! : at;
+    // In its berth, or passing over it on the way to somewhere else.
+    if ((on === robot.bay && robot.away < 0) || (walking && on !== path[0] && on !== path[path.length - 1])) return on;
+    const foothold = footholdOf(design, on, roomToStand(robot));
+    return foothold < 0 ? on : foothold;
+}
+
+/** How far across a module must be for `robot` to stand on it, m. */
+export const roomToStand = (robot: Robot): number => ROBOT_ROOM_TO_STAND * (robot.companion ? COMPANION_SCALE : 1);
+
 /** Where a robot crosses on leg `leg` of a path ending at `path[last]`, or null where it goes straight there: over a seam, or stopping on, or starting from, its foothold for the part beyond. */
 export function crossedAt(design: ShipDesign, path: Int32Array, leg: number, last = path.length - 1): readonly [number, number] | null {
     const from = path[leg]!;
@@ -724,8 +739,8 @@ export class Robots {
     /**
      * The robots that go with a remade hull, renumbered by `moduleOf`, which
      * gives a module of the old body's design its index in the new one, or -1.
-     * Only one whose bay and whose module both come over goes: it can still get
-     * home. Taken from the old body, so a piece cut off takes its robots with it.
+     * Only one whose bay comes over, with the module it is at or its foothold
+     * for that, goes: it can still get home. Taken from the old body, so a piece cut off takes its robots with it.
      * Each carries on where it was and about what it was about, walking the
      * same welds; one whose way or whose work did not come over finds new
      * (`Ships.tend`).
@@ -735,9 +750,15 @@ export class Robots {
         const out: Robot[] = [];
         if (robots === null || robots === undefined) return out;
         const left: Robot[] = [];
+        const design = this.designs[bodyIndex];
         for (const robot of robots) {
             const bay = moduleOf(robot.bay);
-            const at = robot.away >= 0 ? bay : moduleOf(robot.at);
+            let at = robot.away >= 0 ? bay : moduleOf(robot.at);
+            if (at < 0 && design !== null && design !== undefined) {
+                // Its part has gone, but not what it stood on to work on it.
+                const on = robotOn(design, robot);
+                if (on === footholdOf(design, robot.at, roomToStand(robot))) at = moduleOf(on);
+            }
             if (bay < 0 || at < 0) {
                 left.push(robot);
                 continue;

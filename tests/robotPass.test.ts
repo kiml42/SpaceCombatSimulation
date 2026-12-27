@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { compileBlueprint, Ships, type Blueprint } from "../sim/index.js";
-import { robotOn } from "../sim/shipRobots.js";
+import { leap } from "../scenarios/leap.js";
+import { prologue } from "../scenarios/prologue.js";
+import { compileBlueprint, DAMAGE_ENERGY_PER_KG, Ships, type Blueprint, type ShipDesign } from "../sim/index.js";
 import { passSpot, spotOn } from "../sim/shipRobotViews.js";
-import { crawl, footholdOf, pathTo, RobotMode, walk, walkTime, type Robot } from "../sim/robots.js";
+import { crawl, footholdOf, pathTo, RobotMode, robotOn, walk, walkTime, type Robot } from "../sim/robots.js";
 
 /** Three hull plates in a row along x, 10 m long and 6 m wide, and a core beside the first. */
 const ROW: Blueprint = {
@@ -91,6 +92,8 @@ describe("a robot at a part too small to stand on", () => {
         const robot = { path: null, leg: 0, along: 0, at: SMALL, bay: CORE, away: -1, tag: 3, mode: RobotMode.Working } as unknown as Robot;
         expect(robotOn(design, robot)).toBe(CORE);
         expect(robotOn(design, { ...robot, at: BIG })).toBe(BIG);
+        // Too small for the companion, which is bigger, all the same.
+        expect(robotOn(design, { ...robot, at: BIG, companion: true })).toBe(CORE);
     });
 
     it("walks no further than the edge, and takes as long as planned", () => {
@@ -105,5 +108,39 @@ describe("a robot at a part too small to stand on", () => {
         expect(robot.at).toBe(CORE);
         crawl(design, robot, time * 0.002);
         expect(robot.at).toBe(SMALL);
+    });
+});
+
+describe("the companion at a part that is destroyed", () => {
+    const energy = (design: ShipDesign, m: number): number => design.modules[m]!.stats.hitPoints * DAMAGE_ENERGY_PER_KG;
+
+    it.each([
+        ["just destroyed", 1.01],
+        ["blown off the hull", 4],
+    ])("lives on, on the core it was building an engine from, with the engine %s", (_, share) => {
+        const run = prologue();
+        const companion = (): Robot | undefined => (run.ships.robots.on(0) ?? []).find((r) => r.companion);
+        const robot = companion()!;
+        while (run.ships.hullDesign[0]!.modules[robot.at]!.spec.kind !== "engine") run.step();
+        run.ships.damage.absorb(0, robot.at, share * energy(run.ships.hullDesign[0]!, robot.at));
+        for (let i = 0; i < 120; i++) run.step();
+        expect(companion()).toBe(robot);
+        expect(run.ships.hullDesign[0]!.modules[robot.at]).toBeDefined();
+    });
+
+    it("lives on, on what a wreck's claw is welded to, with the claw destroyed", () => {
+        const run = leap();
+        while ((run.ships.leapers[0]?.on ?? -1) < 0 || run.ships.leapers[0]!.robot.mode !== RobotMode.Working) run.step();
+        const { robot, on } = run.ships.leapers[0]!;
+        const b = run.world.bodies.indexOf(run.ships.body(on));
+        const design = run.ships.hullDesign[b]!;
+        expect(design.modules[robot.at]!.spec.kind).toBe("claw");
+        expect(robotOn(design, robot)).not.toBe(robot.at);
+        // Seen standing there, as it is while it works.
+        run.step();
+        run.ships.damage.absorb(b, robot.at, 1.01 * energy(design, robot.at));
+        for (let i = 0; i < 10; i++) run.step();
+        expect(run.ships.leapers.length).toBe(1);
+        expect(run.ships.leapers[0]!.adrift).toBe(false);
     });
 });
