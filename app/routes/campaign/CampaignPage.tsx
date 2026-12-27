@@ -1,6 +1,7 @@
 import { styled } from "@linaria/react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
+import type { Loaded } from "~/campaign/save";
 import { shipIn, type ScenePlay } from "~/campaign/scene";
 import { FullScreenButton } from "~/features/fullScreen/FullScreenButton";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
@@ -16,14 +17,16 @@ import { useOrderState } from "~/features/orders/orderState";
 import type { BattleView } from "~/host/battleView";
 import { BATTLE_KEYS, ORDER_KEYS } from "~/host/keyHelp";
 import { Sight } from "~/host/sight";
-import { LIGHTS, lit } from "~/scenarios/lights";
-import { PLAYER, PROLOGUE, startPrologue } from "~/scenarios/prologue";
+import { PLAYER, PROLOGUE } from "~/scenarios/prologue";
 import type { Battle } from "~/scenarios/types";
 import type { Snapshot } from "~/sim/index";
 import { Button } from "~/ui/buttons/Button";
+import { ConfirmDialog, type ConfirmDialogProps } from "~/ui/dialogs/ConfirmDialog";
 import { useRefit } from "../ship/useRefit";
+import { Card } from "./Card";
 import { Companion } from "./Companion";
 import { Ending, type Ended } from "./Ending";
+import { newPrologue, useCampaign, type OpenCampaign } from "./useCampaign";
 
 const PAGE = "campaign";
 const OWN_SIDE = 0;
@@ -83,9 +86,9 @@ interface At {
     readonly ended: Ended | null;
 }
 
-/** Where the scene is: at its first step until it is on screen. */
-function whereAt(play: ScenePlay | null, seen: Snapshot | null): At {
-    if (play === null || seen === null) return { step: 0, remark: "", shows: [], adrift: false, ended: null };
+/** Where the scene is: at step `first` until it is on screen. */
+function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): At {
+    if (play === null || seen === null) return { step: first, remark: "", shows: [], adrift: false, ended: null };
     const player = shipIn(seen, PLAYER);
     const step = PROLOGUE.steps[play.playing];
     const ended = play.lost ?? (step === undefined ? "over" : null);
@@ -106,22 +109,95 @@ const begins = (battle: Battle): boolean => {
 
 /** Each step begun so far, for the timeline, by what it asks. */
 const stepsBegun = (view: BattleView): Marked[] =>
-    view.pinned.map(({ step, battle }) => ({
-        kind: "step",
-        step,
-        time: step * battle.dt,
-        team: -1,
-        ship: -1,
-        text: PROLOGUE.steps[(battle as ScenePlay).playing]!.asks!,
-    }));
+    view.pinned.flatMap(({ step, battle }) => {
+        const text = PROLOGUE.steps[(battle as ScenePlay).playing]?.asks;
+        // From a save, a step may ask nothing now that once did.
+        return text === undefined ? [] : [{ kind: "step", step, time: step * battle.dt, team: -1, ship: -1, text }];
+    });
 
-/** The campaign, begun again from its first words each time it is started again. */
-export function CampaignPage() {
-    const [tries, setTries] = useState(0);
-    return <Prologue key={tries} onAgain={() => setTries(tries + 1)} />;
+const NotSaving = styled.span`
+    color: var(--colour-warning);
+`;
+
+/** Asked before the campaign there is is thrown away, wherever that is offered. */
+function AskAfresh(props: Pick<ConfirmDialogProps, "open" | "onConfirm" | "onCancel">) {
+    return (
+        <ConfirmDialog title="Start a new campaign?" confirmLabel="New campaign" confirmId="confirmAgain" {...props}>
+            <p>This one will be lost, with everything you have done in it.</p>
+        </ConfirmDialog>
+    );
 }
 
-function Prologue({ onAgain }: { readonly onAgain: () => void }) {
+/** The campaign, from where it was left off, or from its first words. */
+export function CampaignPage() {
+    const campaign = useCampaign();
+    const navigate = useNavigate();
+    const { opened, opening } = campaign;
+    const [asking, setAsking] = useState(false);
+    if (opened.state === "playing") return <Prologue key={opening} campaign={campaign} loaded={opened.loaded} />;
+    const leave = <Button onClick={() => void navigate("/")}>Main menu</Button>;
+    return (
+        <Main>
+            {opened.state === "aside" && (
+                <Card
+                    id="aside"
+                    title="Your campaign is open in another tab"
+                    actions={
+                        <>
+                            {leave}
+                            <Button onClick={campaign.openAgain}>Play here</Button>
+                        </>
+                    }
+                >
+                    <p>It was saved as the other tab opened it, and goes on there.</p>
+                </Card>
+            )}
+            {opened.state === "failed" && (
+                <Card
+                    id="failed"
+                    title="Your campaign couldn't be read"
+                    actions={
+                        <>
+                            {leave}
+                            <Button onClick={() => setAsking(true)}>New campaign</Button>
+                            <Button onClick={campaign.openAgain}>Try again</Button>
+                        </>
+                    }
+                >
+                    <p>This browser didn't hand over what it has saved. It is kept until you start a new one.</p>
+                </Card>
+            )}
+            {opened.state === "unreadable" && (
+                <Card
+                    id="unreadable"
+                    title="Your campaign can't be loaded"
+                    actions={
+                        <>
+                            {leave}
+                            <Button onClick={() => setAsking(true)}>New campaign</Button>
+                        </>
+                    }
+                >
+                    <p>The game has changed too much since it was saved. It is kept until you start a new one.</p>
+                </Card>
+            )}
+            <AskAfresh
+                open={asking}
+                onConfirm={() => {
+                    setAsking(false);
+                    campaign.startAfresh();
+                }}
+                onCancel={() => setAsking(false)}
+            />
+        </Main>
+    );
+}
+
+function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; readonly loaded: Loaded | null }) {
+    const first = loaded?.play.playing ?? 0;
+    const { follow, saveNow } = campaign;
+    /** How to carry on, while asked whether to start again. */
+    const [asking, setAsking] = useState<(() => void) | null>(null);
     const [view, setView] = useState<BattleView | null>(null);
     const [running, setRunning] = useState(true);
     const [speed, setSpeed] = useState({ speed: 1, auto: false });
@@ -131,10 +207,12 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
     const [sight] = useState(() => new Sight());
     const navigate = useNavigate();
 
-    const at = JSON.parse(useSampled(() => JSON.stringify(whereAt((view?.battle ?? null) as ScenePlay | null, shown.current)))) as At;
+    const at = JSON.parse(
+        useSampled(() => JSON.stringify(whereAt((view?.battle ?? null) as ScenePlay | null, shown.current, first))),
+    ) as At;
     const step = PROLOGUE.steps[at.step];
     // What it has said so far: each step's words as it is reached, and its remarks between.
-    const [talk, setTalk] = useState({ step: 0, remark: "", said: saidBy(1), before: 0, wound: 0 });
+    const [talk, setTalk] = useState({ step: first, remark: "", said: saidBy(first + 1), before: saidBy(first).length, wound: 0 });
     // Its last remark stands while it has nothing to say, so it is not made again after a pause.
     if (at.step < talk.step) {
         // Wound back, it has said only what it had by then.
@@ -157,6 +235,8 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
         view?.frameOn([PLAYER]);
         view?.pick([PLAYER]);
     }, [view, awake]);
+    // As each step begins, and as it is paused, as someone about to leave might.
+    useEffect(() => saveNow(), [saveNow, at.step, running]);
     const shows = JSON.stringify(at.shows);
     useEffect(() => view?.include(JSON.parse(shows) as number[]), [view, shows]);
 
@@ -164,8 +244,10 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
     useEffect(() => {
         if (view === null || !awake) return;
         const measure = (): void => {
-            const canvas = document.getElementById("view")!.getBoundingClientRect();
-            const words = document.getElementById("companion")!.getBoundingClientRect();
+            const canvas = document.getElementById("view")?.getBoundingClientRect();
+            const words = document.getElementById("companion")?.getBoundingClientRect();
+            // Told once more as the page goes.
+            if (canvas === undefined || words === undefined) return;
             const bar = document.getElementById("orderBar")?.getBoundingClientRect();
             const bottom = bar === undefined ? 0 : canvas.bottom - bar.top;
             const left = words.right - canvas.left;
@@ -188,7 +270,13 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
         if (next === null) return;
         next.keepView(PAGE);
         next.allowOrders(OWN_SIDE);
-        next.show(lit(startPrologue(), LIGHTS.nebula), true, true, [], undefined, begins);
+        // Left off, it is found held, to be looked over first.
+        next.show(loaded?.play ?? newPrologue(), loaded === null, true, loaded?.orders, undefined, begins, loaded?.from);
+        follow(next);
+    };
+    const onAgain = (): void => {
+        const carryOn = pauseView(() => view)();
+        setAsking(() => carryOn);
     };
     const onDrawn = (seen: Snapshot): void => {
         shown.current = seen;
@@ -224,7 +312,7 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
                 <PauseMenu
                     title="Paused"
                     pause={pauseView(() => view)}
-                    actions={[{ id: "menuRestart", label: "Start the prologue again", onSelect: onAgain }]}
+                    actions={[{ id: "menuRestart", label: "New campaign", onSelect: onAgain }]}
                     settings={view === null ? undefined : <LookFields view={view} />}
                     keys={[...BATTLE_KEYS, ...ORDER_KEYS]}
                 />
@@ -242,6 +330,11 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
                     <Scrub view={view} starts={stepsBegun} />
                     <SpeedSelect view={view} speed={speed.speed} auto={speed.auto} onChange={setSpeed} />
                 </Playback>
+                {!campaign.saving && (
+                    <NotSaving id="notSaving" role="status">
+                        Your progress isn't being saved: this browser's storage is full or turned off.
+                    </NotSaving>
+                )}
             </Controls>
             <BattleCanvas id="view" onView={onView} onDrawn={onDrawn} onRunningChanged={setRunning}>
                 <div ref={rings}>
@@ -274,6 +367,17 @@ function Prologue({ onAgain }: { readonly onAgain: () => void }) {
                 {at.ended !== null && <Ending ended={at.ended} onAgain={onAgain} onLeave={() => void navigate("/")} />}
             </BattleCanvas>
             {refit}
+            <AskAfresh
+                open={asking !== null}
+                onConfirm={() => {
+                    setAsking(null);
+                    campaign.startAfresh();
+                }}
+                onCancel={() => {
+                    setAsking(null);
+                    asking?.();
+                }}
+            />
         </Main>
     );
 }

@@ -1,3 +1,4 @@
+import { sameClaws } from "./clawPose.js";
 import { Snapshot, type ShipView } from "../sim/index.js";
 import { Flashes } from "./flashes.js";
 import type { Light } from "./light.js";
@@ -66,6 +67,7 @@ const BEARINGS: readonly Keys<ShipView>[] = ["angle", "heading", "helm"];
 /** `ship` as seen from `frame`: what is in its hull's own frame, as its robots and scars are, is shared with it. */
 export function shipIn(frame: Frame, ship: ShipView): ShipView {
     const out: ShipView = { ...ship };
+    sameClaws(out, ship);
     const pair = (fields: typeof PLACES, move: typeof toFrame): void => {
         for (const [x, y] of fields) {
             const px = ship[x];

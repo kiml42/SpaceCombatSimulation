@@ -1130,7 +1130,8 @@ inside any one file is not contiguous.
   `CLAW_PUMP_PER_METRE` for every metre of its width, and arms reaching out of its bow face, `reach` metres
   or half its width (`clawReach`). `length` and `width` size the block, as a hull gun's do. The block is all of
   it that is solid: what stops shots, takes damage and is welded to. Shots pass between the arms, which go
-  when the claw is destroyed. It closes on whatever its arms meet within 45° — a
+  when the claw is destroyed. Their movement is only drawn (`render/clawPose.ts`): each spreads as something
+  comes in ahead and draws in as it sinks among them, its point kept on the surface. It closes on whatever its arms meet within 45° — a
   wreck's or an enemy's module, sound or torn, never a friend still under control — once they have sunk
   `CLAW_GRIP_DEPTH` of their reach in (§4 Collision), or have stopped short of it, so a slow or light ship takes
   hold too; by chance: certain on a spent module, `CLAW_GRIP_CHANCE` on a sound one
@@ -2815,7 +2816,8 @@ TypeScript throughout. Four layers, one contract: **commands in, snapshots out.*
   prompt after long runs. Anything you'd be upset to lose must end up as a file on disk.
 - **A campaign save is the whole battle written out,** never a seed and the orders to replay, which any change to how
   battles play out would break. It is kept in IndexedDB, and exports to a file. A save from an older version loads
-  with whatever is new filled in, and old saves kept as test files show when a change stops that.
+  with whatever is new filled in, and old saves kept as test files show when a change stops that. One from an older
+  blueprint format is refused until it is given an upgrade, since the figures its ships hold may mean something else now.
 - **A ship keeps its own copy of the design it was built to,** so editing a design never changes ships already built.
   Renaming a design makes it a new one, and old versions are neither numbered nor listed.
 - **No server** until there's a concrete reason. A static site never rots and costs nothing to keep

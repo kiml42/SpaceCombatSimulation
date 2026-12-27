@@ -1,34 +1,5 @@
-import { styled } from "@linaria/react";
 import { Button } from "~/ui/buttons/Button";
-
-const Card = styled.section`
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: min(26rem, calc(100% - 2rem));
-    padding: 1rem 1.2rem;
-    transform: translate(-50%, -50%);
-    border: 1px solid var(--colour-control-border);
-    border-radius: 6px;
-    background: var(--colour-background);
-
-    h2 {
-        margin: 0 0 0.6rem;
-        color: var(--colour-heading);
-        font-size: 1rem;
-    }
-
-    p {
-        margin: 0 0 1rem;
-    }
-
-    > div:last-child {
-        display: flex;
-        margin-top: 1rem;
-        gap: 0.5rem;
-        justify-content: flex-end;
-    }
-`;
+import { Card } from "./Card";
 
 /** How the scene ended: played as far as it goes, or lost with the player's core, companion or ship. */
 export type Ended = "over" | "core" | "companion" | "ship";
@@ -57,14 +28,18 @@ export interface EndingProps {
 export function Ending({ ended, onAgain, onLeave }: EndingProps) {
     const { title, text } = WORDS[ended];
     return (
-        <Card id="ending" aria-labelledby="endingTitle">
-            <h2 id="endingTitle">{title}</h2>
+        <Card
+            id="ending"
+            title={title}
+            actions={
+                <>
+                    <Button onClick={onLeave}>Main menu</Button>
+                    <Button onClick={onAgain}>Start again</Button>
+                </>
+            }
+        >
             <p>{text}</p>
             {ended !== "over" && <p>Wind the timeline back to before it went wrong, or start again.</p>}
-            <div>
-                <Button onClick={onLeave}>Main menu</Button>
-                <Button onClick={onAgain}>Start again</Button>
-            </div>
         </Card>
     );
 }

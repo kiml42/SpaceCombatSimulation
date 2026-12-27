@@ -117,7 +117,7 @@ export interface BattleOptions {
 const MAP_LOOK_AHEAD = 10;
 
 /** A force provider put in its place before it is known: the map's rails, drawn after the ships. */
-class Later {
+export class Later {
     provider: ForceProvider | null = null;
 
     applyForces(world: World): void {
@@ -228,6 +228,7 @@ export function makeBattle<Extra extends object = Record<never, never>>(
         totalCulled: 0,
         probe,
         carried: null,
+        plainStep: () => undefined,
 
         step(): void {
             // What changes is read through `this`, so a copy of the battle steps its own (`clone.ts`).
@@ -296,19 +297,18 @@ export function makeBattle<Extra extends object = Record<never, never>>(
             // nothing made later in the step takes its body's place while its contact is still read.
             spendHulls(ships, world, projectiles, collisions.contacts);
             this.probe.arrive(ships, world, projectiles);
-            if (this.probe.leaves(ships, world)) this.carried = carryOff(this, basic);
+            if (this.probe.leaves(ships, world)) this.carried = carryOff(this);
         },
     };
-    // As it steps by itself, without what a scene has added to it.
-    const basic = run.step;
+    run.plainStep = run.step;
 
     return run;
 }
 
-/** Take what is in the probe's circle out of `battle`, and return it as a battle of its own, with no wells, stepped by `step`. */
-function carryOff(battle: Battle, step: () => void): Battle {
+/** Take what is in the probe's circle out of `battle`, and return it as a battle of its own, with no wells and nothing of a scene's. */
+function carryOff(battle: Battle): Battle {
     const carried = cloneBattle(battle);
-    carried.step = step;
+    carried.step = battle.plainStep;
     (carried.wells as WellSpec[]).length = 0;
     carried.world.keepForceProviders([carried.probe, carried.ships.forceProvider()]);
     for (const [each, inside] of [
