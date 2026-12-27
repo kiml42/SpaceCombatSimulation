@@ -1,5 +1,9 @@
 import { styled } from "@linaria/react";
+import { useEffect, useState } from "react";
 import { Link, useRouteError } from "react-router";
+import { useCampaignStore } from "~/features/campaign/CampaignStoreContext";
+import { downloadCampaign } from "~/features/campaign/downloadCampaign";
+import type { SavedCampaign } from "~/campaign/save";
 import { download } from "~/features/skirmish/skirmishFile";
 import { useStorage } from "~/features/storage/StorageContext";
 import { HISTORY_STORAGE_KEY } from "~/scenarios/history";
@@ -23,8 +27,8 @@ const Main = styled.main`
 `;
 
 /**
- * What a page that threw shows in its place. The skirmish is exported as it
- * is kept, without reading it, since reading it may be what threw.
+ * What a page that threw shows in its place. The skirmish and the campaign are exported as they
+ * are kept, without reading them, since reading one may be what threw.
  */
 export function RouteError() {
     const error = useRouteError();
@@ -38,6 +42,9 @@ export function RouteError() {
         }
     };
     const skirmish = kept(SKIRMISH_STORAGE_KEY);
+    const store = useCampaignStore();
+    const [campaign, setCampaign] = useState<SavedCampaign | null>(null);
+    useEffect(() => void store.load().then(setCampaign, () => undefined), [store]);
     const exportSkirmish = (): void => {
         const file = { setup: kept(SETTINGS_KEY) ?? undefined, skirmish, history: kept(HISTORY_STORAGE_KEY) ?? undefined };
         download("skirmish.skirmish.json", `${JSON.stringify(file, null, 2)}\n`);
@@ -48,6 +55,7 @@ export function RouteError() {
             <pre>{error instanceof Error ? error.message : String(error)}</pre>
             <div>
                 {skirmish !== null && <Button onClick={exportSkirmish}>Export skirmish</Button>}
+                {campaign !== null && <Button onClick={() => downloadCampaign(campaign)}>Export campaign</Button>}
                 <Link to="/">Back to the start</Link>
             </div>
         </Main>
