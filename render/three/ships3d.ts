@@ -70,6 +70,7 @@ import { WEAR_TILE, wearLevel, wearSeed, wearTile, wearTransform } from "../wear
 import { boundsOf } from "../hullLayer.js";
 import { holeMarkWidth, leakHoleShapes, scratchShows } from "../leakHoles.js";
 import { MIN_SCAR_PX, scarShapes, scarWidth, type ScarShape } from "../scars.js";
+import { Companions3D } from "./companion3d.js";
 import { DynamicLights } from "./dynamicLights.js";
 import { triangulate } from "./threeCanvas.js";
 
@@ -1147,6 +1148,33 @@ export function moduleTop(ship: ShipView, i: number): number {
     return moduleLift(ship, i) + moduleDepth(ship.currentStructure, i) / 2;
 }
 
+/** How high the top of the hull at world point (`x`, `y`) is, or null where no capital hull is there. */
+export function surfaceAt(snapshot: Snapshot, x: number, y: number): number | null {
+    let top: number | null = null;
+    for (let s = 0; s < snapshot.shipCount; s++) {
+        const ship = snapshot.ships[s]!;
+        const design = ship.currentStructure;
+        const dx = x - ship.x;
+        const dy = y - ship.y;
+        if (design.fighter || dx * dx + dy * dy > design.radius * design.radius) continue;
+        const c = Math.cos(ship.angle);
+        const n = Math.sin(ship.angle);
+        const hx = dx * c + dy * n;
+        const hy = dy * c - dx * n;
+        for (let i = 0; i < design.modules.length; i++) {
+            if (ship.drawn?.[i] === false || isFighterModule(design, i)) continue;
+            const m = design.modules[i]!;
+            const mc = Math.cos(m.angle);
+            const ms = Math.sin(m.angle);
+            const mx = hx - m.x;
+            const my = hy - m.y;
+            if (Math.abs(mx * mc + my * ms) > m.spec.length / 2 || Math.abs(my * mc - mx * ms) > m.spec.width / 2) continue;
+            top = Math.max(top ?? -Infinity, moduleTop(ship, i));
+        }
+    }
+    return top;
+}
+
 /**
  * How high a gun on module `i` fires from, in its ship's frame: in the layer
  * its rounds fly in; a fighter's, and a turret's, the weapons layer's.
@@ -1292,6 +1320,8 @@ export class Ships3D {
     private readonly sun = new DirectionalLight(0xffffff, 1);
     private readonly ambient = new AmbientLight(0xffffff, 1);
     private readonly ships = new Group();
+    private readonly companionMaterial = this.dynamic.light(new MeshLambertMaterial({ color: 0xffffff }));
+    private readonly companions = new Companions3D(this.material, this.companionMaterial, DECK_TOP);
     private barrels: InstancedMesh;
     private readonly markMaterial = this.dynamic.light(
         new MeshLambertMaterial({
@@ -1327,7 +1357,7 @@ export class Ships3D {
         this.sun.shadow.mapSize.set(2048, 2048);
         this.sun.shadow.bias = -0.0005;
         this.sun.shadow.normalBias = 0.02;
-        this.scene.add(this.sun, this.sun.target, this.ambient, this.ships);
+        this.scene.add(this.sun, this.sun.target, this.ambient, this.ships, this.companions.group);
         this.barrels = this.makeBarrels(256);
         this.leaves = this.makeLeaves(64);
     }
@@ -1491,6 +1521,7 @@ export class Ships3D {
                 }
             }
         }
+        this.companions.update(snapshot, camera, light, (x, y) => surfaceAt(snapshot, x, y));
         this.barrels.count = barrels;
         this.barrels.instanceMatrix.needsUpdate = true;
         this.leaves.count = leaves;
@@ -1651,6 +1682,8 @@ export class Ships3D {
         this.leafMaterial.dispose();
         this.unitLeaf.dispose();
         this.material.dispose();
+        this.companions.dispose();
+        this.companionMaterial.dispose();
         this.unitBarrel.dispose();
         this.dynamic.dispose();
         this.barrelMaterial.dispose();
