@@ -150,7 +150,7 @@ describe("a claw ship closing on a source", () => {
             name: "Piece",
             modules: [
                 { kind: "core", x: -1, y: 0, length: 1, width: 2 },
-                { kind: "claw", x: 0.75, y: 0, length: 2.5, width: 2 },
+                { kind: "claw", x: 0, y: 0, length: 1, width: 2, reach: 1.5 },
             ],
         };
         const run = atRock(REPLICATOR);

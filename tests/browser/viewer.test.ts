@@ -618,10 +618,14 @@ describe("the viewer in a browser", () => {
     });
 
     it("writes the range to a picked ship's target on the line between them", async () => {
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        if ((await page.textContent("#play")) === "Pause") await page.keyboard.press("Space");
         await page.click("#reset");
+        // Until the readout shows it, or the steps of the battle before are taken for this one's.
+        await expect.poll(() => step(page)).toBe(0);
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         // Run long enough for the ships to have picked their targets, then hold.
-        if ((await page.textContent("#play")) === "Play") await page.keyboard.press("Space");
+        await page.keyboard.press("Space");
         await advanced(page, 60);
         await page.keyboard.press("Space");
         await painted(page);

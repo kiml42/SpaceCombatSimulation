@@ -78,7 +78,7 @@ describe("a ship low on fuel with a port", () => {
             const base = picketOf(refuelBelow);
             const blueprint: Blueprint = {
                 ...PICKET,
-                modules: [...PICKET.modules!, { kind: "claw", x: 2.5, y: 0, angle: 0, length: 1, width: 1 }],
+                modules: [...PICKET.modules!, { kind: "claw", x: 2.25, y: 0, angle: 0, length: 0.5, width: 1 }],
                 doctrine: { ...base.doctrine, approach: { ...base.doctrine.approach, refuelBelow, scavengeFuelBelow: 0.9 } },
             };
             return compileBlueprint(blueprint);

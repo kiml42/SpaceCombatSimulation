@@ -12,6 +12,8 @@ const salvager = compileBlueprint(BREAKER);
 interface Setup {
     /** The other hull's cores are left sound, so it is still flown. */
     live?: boolean;
+    /** The salvager is turned round, its stern to the other hull: torn metal hooks there, where a claw's arms would not. */
+    astern?: boolean;
     /** Put the other hull in the world first. */
     first?: boolean;
 }
@@ -20,7 +22,8 @@ interface Setup {
 function approach(other: ShipDesign, setup: Setup = {}) {
     return makeBattle({ seed: 1 }, (ships, world) => {
         const gap = salvager.radius + other.radius + 1;
-        const spawn = () => ships.spawn(world, { design: salvager, x: -gap / 2, y: 0, angle: 0, vx: 0.6 });
+        const spawn = () =>
+            ships.spawn(world, { design: salvager, x: -gap / 2, y: 0, angle: setup.astern === true ? Math.PI : 0, vx: 0.6 });
         const pre = setup.first === true ? -1 : spawn();
         const b = ships.spawn(world, { design: other, x: gap / 2, y: 0, angle: 0, vx: -0.6, team: 1 });
         const a = pre >= 0 ? pre : spawn();
@@ -145,7 +148,7 @@ describe("taking wreckage apart", () => {
 
     it("never takes apart a ship still under control", { timeout: 60_000 }, () => {
         const corvette = compileBlueprint(CORVETTE);
-        const run = approach(corvette, { live: true });
+        const run = approach(corvette, { live: true, astern: true });
         runFor(run, 10, () => modules(run) > OWN);
         const whole = modules(run);
         expect(whole).toBe(OWN + corvette.modules.length);

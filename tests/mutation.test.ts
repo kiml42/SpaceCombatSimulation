@@ -17,11 +17,21 @@ import {
     Rng,
     serialiseBlueprint,
     engineGeometry,
+    LEAST_CLAW_REACH,
+    MAX_CLAW_REACH,
     type Blueprint,
     type ModuleSpec,
 } from "../sim/index.js";
-import { DEFAULT_BUILD_WEIGHTS, DEFAULT_KINDS, mutate, shipScale, SWITCH_ON, type DoctrineWeights } from "../evolution/mutate.js";
-import { BARE_CORE, CATAMARAN, CORVETTE, DINKY, GUNSHIP } from "../scenarios/blueprints.js";
+import {
+    DEFAULT_BUILD_WEIGHTS,
+    DEFAULT_KINDS,
+    mutate,
+    scaledBlueprint,
+    shipScale,
+    SWITCH_ON,
+    type DoctrineWeights,
+} from "../evolution/mutate.js";
+import { BARE_CORE, CATAMARAN, CORVETTE, DINKY, GUNSHIP, SALVAGER } from "../scenarios/blueprints.js";
 
 /**
  * How one blueprint becomes another.
@@ -317,6 +327,22 @@ describe("mutation", () => {
         }
     });
 
+    it("lengthens and shortens a claw's arms", { timeout: 30_000 }, () => {
+        const rng = new Rng(59);
+        let held: Blueprint = SALVAGER;
+        const seen: number[] = [];
+        for (let i = 0; i < 1500 && seen.length < 3; i++) {
+            const child = mutate(held, rng);
+            held = child.blueprint;
+            for (const edit of child.edits) {
+                const m = / claw: reach [\d.]+ → ([\d.]+) m/.exec(edit);
+                if (m !== null) seen.push(Number(m[1]));
+            }
+        }
+        expect(seen.length).toBeGreaterThan(0);
+        for (const reach of seen) expect(reach).toBeGreaterThan(0);
+    });
+
     it("finds a weight whose own default is zero", () => {
         // Scaling by the field's default is what lets a weight come back from
         // zero — except where the default is zero too, which is a field nothing
@@ -332,6 +358,34 @@ describe("mutation", () => {
             if ((held.doctrine?.targeting.escortWeight ?? 0) !== 0) moved = true;
         }
         expect(moved).toBe(true);
+    });
+
+    it("scales a claw's arms with the rest of the ship", () => {
+        const ship: Blueprint = {
+            name: "Claw",
+            modules: [
+                { kind: "core", x: 0, y: 0, length: 3, width: 3 },
+                { kind: "claw", x: 2, y: 0, angle: 0, length: 1, width: 2, reach: 1 },
+            ],
+        };
+        const reachAt = (factor: number): unknown => (scaledBlueprint(ship, factor)!.modules[1] as ModuleSpec).reach;
+        expect(reachAt(4)).toBe(4);
+        expect(reachAt(0.25)).toBe(0.25);
+        expect(reachAt(0.01)).toBe(LEAST_CLAW_REACH);
+        expect(reachAt(100)).toBe(MAX_CLAW_REACH);
+    });
+
+    it("scales a ship whose claw has a part across its bow, its arms only stubs", () => {
+        const ship = parseBlueprint({
+            formatVersion: 4,
+            name: "Stubs",
+            modules: [
+                { kind: "core", x: 0, y: 0, length: 3, width: 3 },
+                { kind: "claw", x: 2.5, y: 0, angle: 0, length: 2, width: 2 },
+                { kind: "tank", x: 5.5, y: 0, length: 4, width: 3 },
+            ],
+        });
+        for (const factor of [0.5, 0.9, 1, 1.1, 2]) expect(blueprintProblem(scaledBlueprint(ship, factor)!)).toBeNull();
     });
 
     it("can reach a hull weapon, by adding one and by refitting into one", { timeout: 30_000 }, () => {
