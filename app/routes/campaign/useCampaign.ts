@@ -1,21 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SceneSaver, type Loaded, type SavedCampaign } from "~/campaign/save";
-import type { ScenePlay } from "~/campaign/scene";
+import type { Loaded, SavedCampaign } from "~/campaign/save";
 import type { Holder } from "~/features/campaign/CampaignStore";
+import { downloadCampaign } from "~/features/campaign/downloadCampaign";
 import { useCampaignStore } from "~/features/campaign/CampaignStoreContext";
 import type { BattleView } from "~/host/battleView";
-import { GAME } from "~/host/game";
-import { LIGHTS, lit } from "~/scenarios/lights";
-import { PROLOGUE, PROLOGUE_NAME, startPrologue } from "~/scenarios/prologue";
+import { saver } from "./saver";
+
+/** What `view` shows, written out; null before it has anything to show. */
+function writtenFrom(view: BattleView | null): Promise<SavedCampaign> | null {
+    if (view === null || view.battle === null || view.start === null) return null;
+    const { at, battle, start, orders, pinned } = view;
+    return saver().write({ start, begun: pinned.filter(({ step }) => step > 0), at, battle, orders });
+}
 
 /** How often where the player is now is saved, ms, besides as each step begins (campaign.allium's `save_every`). */
 const SAVE_EVERY = 10_000;
-
-export const newPrologue = (): ScenePlay => lit(startPrologue(), LIGHTS.nebula);
-
-let made: SceneSaver | null = null;
-/** Made once it is wanted, as it starts a scene of its own. */
-const saver = (): SceneSaver => (made ??= new SceneSaver({ name: PROLOGUE_NAME, steps: PROLOGUE.steps, start: newPrologue }, GAME));
 
 export type Opened =
     | { readonly state: "opening" }
@@ -41,6 +40,8 @@ export interface OpenCampaign {
     readonly startAfresh: () => void;
     /** Open it again: from another tab, or after failing to. */
     readonly openAgain: () => void;
+    /** Hand the player a file of what is on show. Fails where it cannot be written out. */
+    readonly exportFile: () => Promise<void>;
 }
 
 /** The campaign in progress: opened in this tab, and saved as it is played (campaign/campaign.allium). */
@@ -68,13 +69,11 @@ export function useCampaign(): OpenCampaign {
         discard.current = false;
         const written = (): Promise<SavedCampaign> | null => {
             const { current } = view;
-            if (current === null || current.battle === null || current.start === null || discard.current) return null;
-            const { at, reached, battle, start, orders } = current;
-            const now = `${at} ${reached} ${orders.length}`;
+            if (current === null || discard.current) return null;
+            const now = `${current.at} ${current.reached} ${current.orders.length}`;
             if (now === last) return null;
             last = now;
-            const begun = current.pinned.filter((pinned) => pinned.step > 0);
-            return saver().write({ start, begun, at, battle, orders });
+            return writtenFrom(current);
         };
         const holder: Holder = {
             lastSave: written,
@@ -153,5 +152,9 @@ export function useCampaign(): OpenCampaign {
             void store.clear().then(again);
         },
         openAgain: again,
+        exportFile: async () => {
+            const saved = await writtenFrom(view.current);
+            if (saved !== null) downloadCampaign(saved);
+        },
     };
 }

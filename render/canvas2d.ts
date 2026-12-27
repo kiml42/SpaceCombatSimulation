@@ -61,6 +61,7 @@ import {
     isCompanionCore,
     edgeFade,
     DUD_INTEGRITY,
+    PROBE_RADIUS,
 } from "../sim/index.js";
 import { BACKGROUND, GRID, WELL, WELL_ARM_PX, WELL_PULLS } from "./backdrop.js";
 import { barrelLines, MIN_BARREL_PX } from "./barrels.js";
@@ -107,6 +108,7 @@ import {
 import {
     describeRange,
     insetAt,
+    insetFor,
     insetsFor,
     labelAlong,
     labelBeside,
@@ -163,6 +165,16 @@ import { bit, bitCount, seedOf, spark, sparkColour, sparkCount, sparkFade, spray
 import type { PixiCanvas } from "./pixiCanvas.js";
 import { coastPath, frameOf, PATH_POINTS, type Paths } from "./planning.js";
 import type { Solid3D } from "./solid3d.js";
+import {
+    drawProbe,
+    drawProbeCircle,
+    probeCountdown,
+    PROBE_GLOW,
+    PROBE_LIGHT,
+    PROBE_LIGHT_REACH,
+    PROBE_WHITE,
+    probeScale,
+} from "./probe.js";
 import {
     iconAlpha,
     ICON_MAX_ALPHA,
@@ -3866,6 +3878,8 @@ const shownBox = { x: 0, y: 0, halfW: Infinity, halfH: Infinity };
 /** `draw`, into the `widthPx` by `heightPx` box whose top left is at `left`, `top`. */
 /** What gives off light in the scene being drawn, its glows drawn at the scene's end. */
 const lights = new Lights();
+/** The FTL probe's own glow, drawn before it. */
+const probeGlow = new Lights();
 
 function drawScene(
     ctx: CanvasRenderingContext2D,
@@ -3926,7 +3940,9 @@ function drawScene(
             Math.abs(ship.y - camera.y) - ship.currentStructure.radius <= halfH);
     // Nor is one too small to see, but for its icon.
     const shown = (ship: ShipView): boolean =>
-        inView(ship) && (!tooSmall(ship.currentStructure.radius, camera.scale) || arcsFor(ship.body, selected, arcs) !== "none");
+        ship.probe !== true &&
+        inView(ship) &&
+        (!tooSmall(ship.currentStructure.radius, camera.scale) || arcsFor(ship.body, selected, arcs) !== "none");
 
     // Every capital hull, then the robots crawling over them, then every
     // fighter, aboard a carrier or not: robots work on the deck, and a fighter
@@ -3979,6 +3995,20 @@ function drawScene(
         const ship = snapshot.ships[i]!;
         if (shown(ship)) drawHeldGlow(ctx, ship);
     }
+    for (let i = 0; i < snapshot.shipCount; i++) {
+        const ship = snapshot.ships[i]!;
+        if (ship.probe !== true || !inView(ship)) continue;
+        const reach = PROBE_LIGHT_REACH * probeScale(camera.scale);
+        const { x, y } = ship;
+        // Seen under it, so its bars are not washed out, and lighting what is round it with the rest at the end.
+        probeGlow.clear();
+        probeGlow.point(ctx.getTransform(), x, y, reach, PROBE_WHITE, PROBE_GLOW);
+        ctx.save();
+        drawGlows(ctx, probeGlow, fx);
+        ctx.restore();
+        lights.line(ctx.getTransform(), x, y, x, y, reach, PROBE_WHITE, PROBE_LIGHT, false, true, false, THICK_SHADOW_M);
+        if (!solid) drawProbe(ctx, x, y, snapshot.time, camera.scale, light);
+    }
     // What stands up through both layers is higher than the fighters, so a fighter is drawn under it: one in a
     // fighter bay shows only what stands out of the door. Drawn again over them, on a hull a fighter is near.
     // A solid model hides it already.
@@ -4002,13 +4032,16 @@ function drawScene(
     drawDebris(ctx, snapshot, camera, light);
     drawClouds(ctx, snapshot, camera, light);
 
+    if (snapshot.probe !== null) drawProbeCircle(ctx, snapshot.probe, camera.scale);
+
     // Icons in a pass of their own, after every hull: an icon stands for the
     // ship as a whole, so it belongs over its neighbours rather than under
     // whichever of them happens to be drawn next.
     if (!cleanPicture.on) {
         for (let i = 0; i < snapshot.shipCount; i++) {
             if (!inView(snapshot.ships[i]!)) continue;
-            if (markers.icons) drawIcon(ctx, snapshot.ships[i]!, camera.scale);
+            // The FTL probe is never too small to see.
+            if (markers.icons && snapshot.ships[i]!.probe !== true) drawIcon(ctx, snapshot.ships[i]!, camera.scale);
             if (markers.names) drawName(ctx, snapshot.ships[i]!, camera.scale);
         }
         for (const body of alsoSelected) if (body !== selected) drawRing(ctx, snapshot, body, camera.scale);
@@ -4061,6 +4094,8 @@ const CLOSE_UP_SMALLEST_PX = 16;
 const CLOSE_UP_GAIN = 1.5;
 /** The sizes a close-up may be set to, as a share of the sizes above: a page's menu chooses. */
 export const CLOSE_UP_SCALES = [0.5, 0.75, 1, 1.25, 1.5] as const;
+/** A side of the FTL probe's close-up, CSS pixels. */
+const CLOSE_UP_PROBE_PX = 120;
 /** The pointer on a close-up's frame towards a ship off screen, CSS pixels. */
 const CLOSE_UP_POINTER_PX = 9;
 
@@ -4068,7 +4103,11 @@ const CLOSE_UP_POINTER_PX = 9;
  * Where the selected ship and what it is fighting get close-ups: each where
  * the view shows it off screen or too small to read. With `also` picked out
  * too, none of them gets one, and what they are fighting only if it is the
- * same for all of them. `ratio` is canvas pixels per CSS pixel, and `scale` one of `CLOSE_UP_SCALES`.
+ * same for all of them. The FTL probe, or where it will come, always gets one
+ * while it is off screen. `ratio` is canvas pixels per CSS pixel, and `scale`
+ * one of `CLOSE_UP_SCALES`. They keep to `clear`, the part of the view nothing
+ * covers. `place` says where a world point is on the canvas, where that is not
+ * simply where `camera` puts it.
  */
 export function closeUps(
     snapshot: Snapshot,
@@ -4077,42 +4116,47 @@ export function closeUps(
     heightPx: number,
     selected: number,
     ratio = 1,
-    strips: Strips | null = null,
+    clear: InsetArea | null = null,
     also: readonly number[] = [],
     scale = 1,
+    place?: (x: number, y: number) => { readonly x: number; readonly y: number },
 ): Inset[] {
     const picked = [selected, ...also.filter((body) => body !== selected)]
         .map((body) => shipByBody(snapshot, body))
         .filter((s): s is ShipView => s !== null);
-    if (picked.length === 0) return [];
+    if (picked.length === 0 && snapshot.probe === null) return [];
     const targets = new Set(picked.map((s) => s.fighting ?? -1));
     const shared = targets.size === 1 ? shipByBody(snapshot, picked[0]!.fighting ?? -1) : null;
     const ships: InsetShip[] = (picked.length === 1 ? [picked[0]!, shared] : [shared])
-        .filter((s): s is ShipView => s !== null)
-        .map((s) => ({ body: s.body, x: s.x, y: s.y, vx: s.vx, vy: s.vy, radius: s.currentStructure.radius }));
-    const area: InsetArea = { left: strips?.left.width ?? 0, top: 0, right: widthPx - (strips?.right.width ?? 0), bottom: heightPx };
+        .filter((s): s is ShipView => s !== null && s.probe !== true)
+        .map((s) => ({ body: s.body, x: s.x, y: s.y, vx: s.vx, vy: s.vy, radius: s.currentStructure.radius }))
+        .map((s) => (place === undefined ? s : { ...s, at: place(s.x, s.y) }));
+    const area = clear ?? { left: 0, top: 0, right: widthPx, bottom: heightPx };
     // Scaled together, so two close-ups stay to scale with each other: kept to the view, then sized as chosen.
     const fit = scale * Math.min(1, (CLOSE_UP_SHARE * Math.min(area.right - area.left, heightPx)) / (CLOSE_UP_MAX_PX * ratio));
-    return insetsFor(
-        ships,
-        camera,
-        widthPx,
-        heightPx,
-        {
-            zoom: CLOSE_UP_ZOOM * ratio * fit,
-            least: CLOSE_UP_MIN_PX * ratio * fit,
-            most: CLOSE_UP_MAX_PX * ratio * fit,
-            margin: CLOSE_UP_MARGIN_PX * ratio,
-            smallest: CLOSE_UP_SMALLEST_PX * ratio,
-            gain: CLOSE_UP_GAIN,
-        },
-        area,
-    );
+    const settings = {
+        zoom: CLOSE_UP_ZOOM * ratio * fit,
+        least: CLOSE_UP_MIN_PX * ratio * fit,
+        most: CLOSE_UP_MAX_PX * ratio * fit,
+        margin: CLOSE_UP_MARGIN_PX * ratio,
+        smallest: CLOSE_UP_SMALLEST_PX * ratio,
+        gain: CLOSE_UP_GAIN,
+    };
+    const placed: Inset[] = [];
+    if (snapshot.probe !== null) {
+        const { body, x, y, vx, vy, coming, radius } = snapshot.probe;
+        // Until it comes there is only its circle to see.
+        const shown = { body, x, y, vx, vy, radius: coming ? radius : PROBE_RADIUS, ...(place && { at: place(x, y) }) };
+        const size = CLOSE_UP_PROBE_PX * ratio * fit;
+        const inset = insetFor(shown, camera, widthPx, heightPx, { ...settings, least: size, most: size, smallest: 0 }, area);
+        if (inset !== null) placed.push({ ...inset, probe: true });
+    }
+    return insetsFor(ships, camera, widthPx, heightPx, settings, area, placed);
 }
 
 /**
  * The ship whose tile or close-up is under a world point the main view was
- * tapped at, or -1: picking it from there frames it, wherever it is. They are
+ * tapped at, `PROBE_COMING`, or -1 for none: picking it from there frames it, wherever it is. They are
  * drawn over the view, so a tap on one is a tap on it.
  */
 export function overlayAt(
@@ -4127,7 +4171,7 @@ export function overlayAt(
     const px = widthPx / 2 + (x - camera.x) * camera.scale;
     const py = heightPx / 2 - (y - camera.y) * camera.scale;
     const inset = insetAt(insets, px, py);
-    if (inset >= 0) return inset;
+    if (inset !== -1) return inset;
     return strips === null ? -1 : stripTileAt(strips, px, py);
 }
 
@@ -4143,7 +4187,7 @@ export function overlayTileAt(
 ): StripTile | null {
     const px = widthPx / 2 + (x - camera.x) * camera.scale;
     const py = heightPx / 2 - (y - camera.y) * camera.scale;
-    if (strips === null || insetAt(insets, px, py) >= 0) return null;
+    if (strips === null || insetAt(insets, px, py) !== -1) return null;
     return stripTileUnder(strips, px, py);
 }
 
@@ -4176,13 +4220,14 @@ export function drawCloseUps(
         drawScene(ctx, snapshot, inset.camera, inset.x, inset.y, inset.size, inset.size, flashes, arcs, teamShots, selected, also, marked);
         ctx.restore();
 
-        const ship = shipByBody(snapshot, inset.body)!;
-        const colour = markerOf(ship.hasControl && !ship.isMissionKilled ? shipColours(ship.team) : NEUTRAL).trim;
+        const ship = inset.probe === true ? null : shipByBody(snapshot, inset.body)!;
+        const colour =
+            ship === null ? PROBE_WHITE : markerOf(ship.hasControl && !ship.isMissionKilled ? shipColours(ship.team) : NEUTRAL).trim;
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.strokeStyle = colour;
         ctx.lineWidth = (inset.body === selected ? 2 : 1.5) * ratio;
-        if (inset.body !== selected) ctx.setLineDash([5 * ratio, 4 * ratio]);
+        if (inset.body !== selected && ship !== null) ctx.setLineDash([5 * ratio, 4 * ratio]);
         ctx.strokeRect(inset.x, inset.y, inset.size, inset.size);
         ctx.setLineDash([]);
         if (inset.toward !== null) {
@@ -4211,6 +4256,8 @@ export function drawCloseUps(
 
 /** Size of the range to a picked ship's target, CSS pixels, and its clearances. */
 const RANGE_LABEL_PX = 12;
+/** Size of the FTL probe's countdown, CSS pixels. */
+const PROBE_LABEL_PX = 14;
 const RANGE_PAD_PX = 3;
 const RANGE_GAP_PX = 6;
 
@@ -4274,6 +4321,57 @@ export function drawTargetRange(
     ctx.restore();
 }
 
+/**
+ * The time until the FTL probe comes or leaves, upright beside where it is
+ * on the canvas, `at`, or beside its close-up where it has one, within `area`.
+ */
+export function drawProbeCountdown(
+    ctx: CanvasRenderingContext2D,
+    snapshot: Snapshot,
+    at: { readonly x: number; readonly y: number },
+    metresToPx: number,
+    widthPx: number,
+    heightPx: number,
+    insets: readonly Inset[],
+    ratio: number,
+    area: InsetArea,
+): void {
+    if (snapshot.probe === null) return;
+    const box = insets.find((inset) => inset.probe === true);
+    if (box === undefined && (at.x < 0 || at.x > widthPx || at.y < 0 || at.y > heightPx)) return;
+    const text = probeCountdown(snapshot.probe);
+    const size = PROBE_LABEL_PX * ratio;
+    const pad = RANGE_PAD_PX * ratio;
+    const gap = RANGE_GAP_PX * ratio;
+    // On the screen, over the battle, however the context lays the battle out.
+    const onScreen = (ctx as Partial<{ screenSpace(on: boolean): void }>).screenSpace?.bind(ctx);
+    onScreen?.(true);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.font = `${size}px ui-monospace, monospace`;
+    const w = ctx.measureText(text).width + 4 * pad;
+    const h = size + 2 * pad;
+    const reach = PROBE_RADIUS * probeScale(metresToPx) * metresToPx;
+    // Beside it on the right, or the left where that would run off the view.
+    const right = at.x + reach + gap + w <= area.right;
+    const others = insets.filter((inset) => inset !== box);
+    const label: LabelAt =
+        box !== undefined
+            ? labelBeside(box, PI / 2, w, h, gap, widthPx, heightPx, others, area)
+            : {
+                  x: Math.max(area.left + w / 2, right ? at.x + reach + gap + w / 2 : at.x - reach - gap - w / 2),
+                  y: Math.min(Math.max(at.y, area.top + h / 2), area.bottom - h / 2),
+              };
+    ctx.fillStyle = BACKGROUND;
+    ctx.fillRect(label.x - w / 2, label.y - h / 2, w, h);
+    ctx.fillStyle = PROBE_WHITE;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, label.x, label.y);
+    ctx.restore();
+    onScreen?.(false);
+}
+
 /** A tile's side as a share of the view's width, and its bounds in CSS pixels. */
 const STRIP_SHARE = 0.09;
 const STRIP_MAX_PX = 88;
@@ -4335,6 +4433,16 @@ export function fleetStrips(snapshot: Snapshot, widthPx: number, heightPx: numbe
 /** How much of the view's width the strips take from each edge, the wider of the two, canvas pixels. */
 export function stripsWidth(strips: Strips | null): number {
     return strips === null ? 0 : Math.max(strips.left.width, strips.right.width);
+}
+
+/** The part of the view neither strip covers, nor `covered` in from each edge, canvas pixels. */
+export function openArea(strips: Strips | null, covered: InsetArea, widthPx: number, heightPx: number): InsetArea {
+    return {
+        left: Math.max(strips?.left.width ?? 0, covered.left),
+        top: covered.top,
+        right: widthPx - Math.max(strips?.right.width ?? 0, covered.right),
+        bottom: heightPx - covered.bottom,
+    };
 }
 
 /** Frames between redrawing a fleet strip tile that is not the selected ship's, staggered across the tiles. */
