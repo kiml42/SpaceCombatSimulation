@@ -12,6 +12,7 @@ import type { Battle } from "../scenarios/types.js";
 import { checksumWorld } from "../sim/checksum.js";
 import { capture, compileBlueprint, ProbeState, Snapshot, type Blueprint, type ModuleSpec } from "../sim/index.js";
 import { snapshotIn } from "../render/frame.js";
+import { JUMP_FLASH, jumpFlash } from "../render/probe.js";
 import { moduleOutline } from "../sim/modules.js";
 
 const run = (battle: Battle, steps: number): void => {
@@ -92,6 +93,35 @@ describe("an FTL probe", () => {
         expect(left).toBeGreaterThan(0);
         expect(left).toBeLessThan(whole);
         for (const { least } of corners(battle)) expect(least).toBeGreaterThanOrEqual(PROBE_STOP.radius - 1e-6);
+    });
+
+    it("comes to an empty circle, with no debris or fuel left in it", () => {
+        const battle = probe();
+        const { debris } = battle.ships;
+        battle.impacts.log.watched = true;
+        run(battle, battle.probe.comesAt - 1);
+        // Some of each there already, and some outside.
+        const { x, y } = battle.probe.middle;
+        for (const out of [10, PROBE_STOP.radius + 40]) {
+            const [left, right, top] = [x + out, x + out + 8, y + 8];
+            debris.emit([left, y, right, y, right, top, left, top], 4, 0, 0, 0, left, y);
+            debris.vent(left, y, 0, 0, 100, 1, 8);
+        }
+        const inside = (): number => {
+            let n = 0;
+            for (let k = 0; k < debris.count; k++) if (battle.probe.holds(debris.x[k]!, debris.y[k]!)) n++;
+            for (let k = 0; k < debris.cloudCount; k++) if (battle.probe.holds(debris.cloudX[k]!, debris.cloudY[k]!)) n++;
+            return n;
+        };
+        expect(inside()).toBeGreaterThan(1);
+        const bits = debris.count;
+        run(battle, 1);
+        expect(inside()).toBe(0);
+        expect(debris.watched).toBe(true);
+        // Only what was outside is left: the ships it destroyed made none.
+        expect(debris.count).toBeGreaterThan(0);
+        expect(debris.count).toBeLessThan(bits);
+        expect(debris.cloudCount).toBe(1);
     });
 
     it("takes what is inside with it just as it was, and leaves the rest", () => {
@@ -370,5 +400,22 @@ describe("a snapshot of a probe's stop", () => {
         // It goes on with what it carries off, with no circle there.
         expect(seen(battle.carried!).probe).toBeNull();
         expect(probes(seen(battle.carried!))).toBe(1);
+    });
+
+    it("flashes as it comes, and on both sides of its leaving", () => {
+        const battle = probe();
+        run(battle, battle.probe.comesAt - 1);
+        expect(seen(battle).jump).toBeNull();
+        run(battle, 1);
+        const { middle, radius } = battle.probe;
+        const came = seen(battle).jump!;
+        expect(came).toEqual({ x: middle.x, y: middle.y, radius, age: 0 });
+        expect(jumpFlash(came)).toBe(1);
+        const turned = snapshotIn({ x: 300, y: -40, angle: 2 }, seen(battle));
+        expect([turned.jump!.x, turned.jump!.y]).toEqual([turned.probe!.x, turned.probe!.y]);
+        run(battle, Math.ceil(JUMP_FLASH * 60));
+        expect(jumpFlash(seen(battle).jump!)).toBe(0);
+        run(battle, battle.probe.leavesAt - battle.world.tick);
+        for (const each of [battle, battle.carried!]) expect(jumpFlash(seen(each).jump!)).toBe(1);
     });
 });
