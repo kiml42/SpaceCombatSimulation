@@ -11,6 +11,8 @@ const root = fileURLToPath(new URL(".", import.meta.url));
  */
 export default defineConfig({
     test: {
+        // Every core: Vitest leaves one idle, which on CI's four is a quarter of the machine.
+        maxWorkers: "100%",
         projects: [
             {
                 test: {
