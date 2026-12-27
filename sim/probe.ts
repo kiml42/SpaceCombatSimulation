@@ -197,7 +197,7 @@ function cutHull(ships: Ships, world: World, i: number, b: number, probe: FtlPro
     if (pilots !== null && ships.ridersOf(bodies, b).some((r) => goes(anchorOf(ships, b, design, pilots, r)))) {
         const parts = components(design, (joint) => pilots[joint.a] !== pilots[joint.b] || through(joint.a, joint.b, joint.width));
         if (parts.length > 1) {
-            breakApart(ships, world, i, design, parts);
+            keepingMoorings(ships, bodies, b, () => breakApart(ships, world, i, design, parts));
             return;
         }
     }
@@ -206,15 +206,22 @@ function cutHull(ships: Ships, world: World, i: number, b: number, probe: FtlPro
         (joint) => goes(joint.a) || goes(joint.b) || sides[joint.a] !== sides[joint.b] || through(joint.a, joint.b, joint.width),
     ).filter((part) => !part.every(goes));
     if (parts.length > 0) {
-        // What is moored to a rock stays on the piece it grips.
-        const made = ships.alive.length;
-        holdMoorings(ships, bodies, i, i);
-        breakUp(ships, world, i, design, parts, gone);
-        splitMoorings(ships, bodies, i, made);
+        keepingMoorings(ships, bodies, b, () => breakUp(ships, world, i, design, parts, gone));
         return;
     }
     for (const m of gone) discardModule(ships, world, i, design, m);
     forgetHull(ships, world, b);
+}
+
+/** Part the hull of body `b`, leaving what is moored to a rock on the piece it grips. */
+function keepingMoorings(ships: Ships, bodies: Bodies, b: number, part: () => void): void {
+    // Wrecks lodged on a rock ride it, and may take it with them.
+    const pieces = ships.ridersOf(bodies, b);
+    const made = ships.alive.length;
+    holdMoorings(ships, bodies, pieces);
+    part();
+    for (let p = made; p < ships.alive.length; p++) pieces.push(p);
+    splitMoorings(ships, bodies, pieces);
 }
 
 const outline: number[] = [];

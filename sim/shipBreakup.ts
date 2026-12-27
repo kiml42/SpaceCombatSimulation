@@ -779,6 +779,18 @@ export function breakApart(ships: Ships, world: World, i: number, design: ShipDe
         if (p === keeper) continue;
         const aboard = riders.filter((_, k) => home[k] === p);
         if (aboard.length > 0) {
+            // Rock with wrecks lodged on it is still an asteroid, and they still ride it.
+            const rock = ships.isAsteroid(i) && parts[p]!.some((m) => design.modules[m]!.spec.kind === "rock");
+            if (rock && !aboard.some((r) => ships.hasControl(r))) {
+                const made = ships.alive.length;
+                if (detach(ships, world, i, design, parts[p]!)) {
+                    const whose = pilots.map((r) => (r === i ? made : r));
+                    assignPilots(ships, bodies.indexOf(ships.bodyIds[made]!), made, [made, ...aboard], whose, parts[p]!);
+                    for (const r of aboard) ships.partedAt[r] = world.tick;
+                    pieces++;
+                    continue;
+                }
+            }
             rehome(ships, world, i, aboard, design, parts[p]!, pilots);
             pieces++;
             continue;
