@@ -48,6 +48,7 @@ import {
     moveWithVisibleShips,
     selectionBounds,
     type Bounds,
+    withProbe,
     type Camera,
     type Covered,
     type JumpAnchor,
@@ -132,17 +133,6 @@ function pickedBounds(view: Snapshot, picked: readonly number[]): Bounds | null 
                   };
     }
     return out;
-}
-
-/** `bounds`, wide enough to take in the circle of an FTL probe coming or here as well. */
-function withProbe(bounds: Bounds, { probe }: Snapshot): Bounds {
-    if (probe === null) return bounds;
-    return {
-        minX: Math.min(bounds.minX, probe.x - probe.radius),
-        minY: Math.min(bounds.minY, probe.y - probe.radius),
-        maxX: Math.max(bounds.maxX, probe.x + probe.radius),
-        maxY: Math.max(bounds.maxY, probe.y + probe.radius),
-    };
 }
 
 /** How long the frame rate is counted over before it is read again. */

@@ -1936,7 +1936,7 @@ the battle, which plays on by itself and is what the next scene starts from. A b
 moves, so ships are sent to it as to an asteroid. An asteroid's kernel is out of its reach, though the rock round it is not.
 
 A wave of gravity goes with each jump, strongest at the circle's edge and fading beyond it, pushing hulls, rounds and debris alike. Before it comes,
-a push outwards builds for five seconds, then flips to a short, hard pull that takes back most of the speed it gave. Before it leaves, a gentler pull builds, then
+a push outwards builds for ten seconds, enough to throw clear all but what is in the middle of the circle, then flips to a short, hard pull that takes back about half the speed it gave. A white glow spreads from the middle as the push builds, lighting what is near. Before it leaves, a gentler pull builds, then
 a kick outwards, and nothing in the circle feels either. The wave does no damage, though being thrown into something does. A pilot it is too strong for rides it out.
 
 It is drawn (`render/probe.ts`) as two square pyramids of grey bars with glowing white faces between them, one pointing straight
