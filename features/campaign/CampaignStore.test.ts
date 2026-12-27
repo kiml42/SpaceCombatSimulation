@@ -73,13 +73,30 @@ describe("the campaign kept", () => {
         vi.useRealTimers();
     });
 
-    test("goes to the newest of several tabs opened at once", async () => {
-        const tab = memoryTabs();
-        const keep = memoryKeep(saved(1));
+    /** What each of three tabs opened `apart` ms after the last gets, and how many were set aside, once all has settled. */
+    const threeOpened = async (apart: number): Promise<{ got: boolean[]; aside: number[] }> => {
+        vi.useFakeTimers();
+        const [tab, keep] = [memoryTabs(), memoryKeep(saved(1))];
         const holders = [holder(), holder(), holder()];
-        const opened = await Promise.all(holders.map((each) => new CampaignStore(keep, tab()).open(each)));
-        expect(opened.map(atOf)).toEqual([undefined, undefined, 1]);
-        expect(holders.map(({ onSetAside }) => vi.mocked(onSetAside).mock.calls.length)).toEqual([1, 1, 0]);
+        const got = [false, false, false];
+        for (const [i, each] of holders.entries()) {
+            // One that loses hears nothing more until the winner lets go.
+            void new CampaignStore(keep, tab()).open(each).then((kept) => (got[i] = atOf(kept) === 1));
+            vi.setSystemTime(Date.now() + apart);
+        }
+        await vi.advanceTimersByTimeAsync(100);
+        vi.useRealTimers();
+        return { got, aside: holders.map(({ onSetAside }) => vi.mocked(onSetAside).mock.calls.length) };
+    };
+
+    test("goes to the newest of several tabs opened together", async () => {
+        expect(await threeOpened(1)).toEqual({ got: [false, false, true], aside: [1, 1, 0] });
+    });
+
+    test("goes to just one of several opened at the same moment", async () => {
+        const { got, aside } = await threeOpened(0);
+        expect(got.filter(Boolean).length).toBe(1);
+        expect(aside).toEqual(got.map((has) => (has ? 0 : 1)));
     });
 
     test("is given up by a tab asked while it is still reading it", async () => {
