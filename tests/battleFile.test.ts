@@ -95,6 +95,15 @@ describe("a battle file", () => {
         await expect(without(at("more_raiders"), "EngineLayout", "dirX", layouts)).rejects.toThrow(BattleFileError);
     });
 
+    it("refuses a gun's new figure for a design with no blueprint, rather than use another's", async () => {
+        const mounts = (of: ScenePlay): object[] => designs(of).flatMap((design) => design.turrets.map(({ mount }) => mount));
+        const type = "Design.turrets[].mount";
+        await expect(without(at("more_raiders"), type, "maxAccel", mounts)).rejects.toThrow(BattleFileError);
+        const play = at("waking");
+        const back = await without(play, type, "maxAccel", mounts);
+        expect(mounts(back)).toEqual(mounts(play));
+    });
+
     it("gives a doctrine number added since to a ship whatever its design was built from, or refuses the battle", async () => {
         const doctrines = ({ ships }: ScenePlay): { approach: Record<string, number> }[] =>
             (ships as unknown as { doctrines: { approach: Record<string, number> }[] }).doctrines;
