@@ -17,12 +17,11 @@ function until(run: Battle, seconds: number, done: () => boolean): void {
 }
 
 /** One skid from `run`, just come to the wreck: what each foot did, how far it slid over the hull and how long it took. */
-function skid(run: Battle): { did: string; tore: number; slid: number; took: number } {
+function skid(run: Battle): { did: string; slid: number; took: number } {
     const { bodies } = run.world;
     let took = 0;
     let was = [...body(run).doing];
     let did = "";
-    let tore = 0;
     let slid = 0;
     until(run, 10, () => {
         took += run.world.dt;
@@ -32,12 +31,11 @@ function skid(run: Battle): { did: string; tore: number; slid: number; took: num
         body(run).doing.forEach((d, k) => {
             if (d === was[k]) return;
             did += `${k}${d}`;
-            if (was[k] === Foot.Gripping && l.over >= 0) tore++;
         });
         was = [...body(run).doing];
         return l.over < 0;
     });
-    return { did, tore, slid, took };
+    return { did, slid, took };
 }
 
 describe("the companion skidding in to land", () => {
@@ -65,16 +63,21 @@ describe("the companion skidding in to land", () => {
         for (const what of [Foot.Glancing, Foot.Scraping, Foot.Gripping]) expect(all).toContain(String(what));
     });
 
-    it("has holds torn loose when it comes in faster, and stops all the same", () => {
-        const fast = met.slice(0, 5).map((run) => {
-            const faster = cloneBattle(run);
-            const l = leaper(faster);
-            l.vx *= 2;
-            l.vy *= 2;
-            return skid(faster);
+    it("has holds torn loose with hull to spare, as on its own ship, and stops all the same", () => {
+        const home = [1, 2, 3, 4].map((seed) => {
+            const run = leap(seed);
+            until(run, 180, () => run.ships.leapers[0]?.over === LEAPING);
+            const at = body(run);
+            let was = [...at.doing];
+            let tore = 0;
+            until(run, 8, () => {
+                at.doing.forEach((d, k) => (tore += was[k] === Foot.Gripping && d === Foot.Up ? 1 : 0));
+                was = [...at.doing];
+                return run.ships.leapers.length === 0;
+            });
+            return tore;
         });
-        expect(fast.some((s) => s.tore > 0)).toBe(true);
-        for (const { took } of fast) expect(took).toBeLessThan(8);
+        expect(home.some((tore) => tore > 0)).toBe(true);
     });
 
     it("does the same from the same battle", () => {

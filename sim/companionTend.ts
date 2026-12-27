@@ -1,6 +1,17 @@
 import type { Bodies } from "./bodies.js";
 import type { ShipDesign } from "./blueprint.js";
-import { CompanionTask, recover, reframe, RISING_TIME, SETTLES, straighten, walkTo, windUp, workAt } from "./companionBody.js";
+import {
+    BETWEEN_STAGES,
+    CompanionTask,
+    recover,
+    reframe,
+    RISING_TIME,
+    SETTLES,
+    straighten,
+    walkTo,
+    windUp,
+    workAt,
+} from "./companionBody.js";
 import { fly } from "./companionJump.js";
 import { atan2, cos, max, min, sin } from "./math.js";
 import { isCompanionCore } from "./modules.js";
@@ -92,7 +103,13 @@ function tendBody(ships: Ships, bodies: Bodies, b: number, design: ShipDesign, r
         const job = robot.at + design.modules.length * (robot.build + 1);
         if (body.job !== job) body.working = 0;
         body.job = job;
+        body.between = 0;
         workAt(body, design, x, y, robot.strip ? CompanionTask.Cut : CompanionTask.Weld, dt);
+        return;
+    }
+    // Between one stage of a job and the next it has nothing to do for a step or two: it stays as it is.
+    if (robot.path === null && !home && body.working > 0 && !body.edging && body.between < BETWEEN_STAGES) {
+        body.between += dt;
         return;
     }
     straighten(body, dt);
