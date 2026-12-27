@@ -4,6 +4,7 @@ import { createHashRouter, RouterProvider } from "react-router";
 import { CampaignStore } from "~/features/campaign/CampaignStore";
 import { CampaignStoreContext } from "~/features/campaign/CampaignStoreContext";
 import { browserKeep } from "~/features/campaign/keep";
+import { browserTabs } from "~/features/campaign/tabs";
 import { browserStorage } from "~/features/storage/observedStorage";
 import { SkirmishProvider } from "~/features/skirmish/SkirmishProvider";
 import { StorageProvider } from "~/features/storage/StorageProvider";
@@ -23,12 +24,11 @@ icon.rel = "icon";
 icon.href = favicon;
 document.head.append(icon);
 
-const storage = browserStorage();
-const campaign = new CampaignStore(browserKeep(), storage);
+const campaign = new CampaignStore(browserKeep(), browserTabs());
 
 createRoot(document.getElementById("root")!).render(
     <StrictMode>
-        <StorageProvider storage={storage}>
+        <StorageProvider storage={browserStorage()}>
             <SkirmishProvider>
                 <EvolutionProvider>
                     <CampaignStoreContext value={campaign}>

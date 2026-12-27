@@ -85,7 +85,7 @@ export function useCampaign(): OpenCampaign {
 
         void (async () => {
             const kept = await store.open(holder);
-            if (gone) return;
+            if (gone || kept === "aside") return;
             try {
                 const loaded = kept === null ? null : await saver().read(kept);
                 if (!gone) setOpened({ state: "playing", loaded });
