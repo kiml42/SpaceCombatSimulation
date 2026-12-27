@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { describeRange, insetAt, insetFor, insetsFor, labelAlong, labelBeside, separate, type InsetShip } from "../render/inset.js";
+import {
+    describeRange,
+    PROBE_COMING,
+    insetAt,
+    insetFor,
+    insetsFor,
+    labelAlong,
+    labelBeside,
+    separate,
+    type InsetShip,
+} from "../render/inset.js";
 
 const W = 1000;
 const H = 600;
@@ -112,7 +122,22 @@ describe("reading a close-up", () => {
     });
 });
 
+describe("the close-up of where the FTL probe will come", () => {
+    it("is told apart from no close-up at all, though it has no body", () => {
+        const inset = insetFor(ship(5000, 0, 10, -1), CAMERA, W, H, SETTINGS)!;
+        expect(insetAt([inset], inset.x + 5, inset.y + 5)).toBe(PROBE_COMING);
+        expect(insetAt([inset], inset.x - 5, inset.y + 5)).toBe(-1);
+    });
+});
+
 describe("placing a range label", () => {
+    it("keeps to the part of the view nothing covers", () => {
+        const box = { x: 900, y: 440, size: 60 };
+        const at = labelBeside(box, Math.PI / 2, 200, 14, 4, W, H, [], { left: 0, top: 0, right: W, bottom: 505 });
+        expect(at.y + 7).toBeLessThanOrEqual(505);
+        expect(at.x + 100 <= box.x || at.y + 7 <= box.y).toBe(true);
+    });
+
     it("goes on the line just past the ship, not out at the middle", () => {
         const at = labelAlong(100, 100, 1, 0, 20, 1000, 40, 14, 6);
         // 20 px out, 6 more, and half the label's width.

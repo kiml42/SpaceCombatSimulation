@@ -27,6 +27,7 @@ import type { Camera } from "../camera.js";
 import type { Light } from "../light.js";
 import { seenLights } from "../canvas2d.js";
 import type { LayerView, Projection } from "../layerView.js";
+import { PROBE_WHITE, probeSegments } from "../probe.js";
 import { Batch, BatchMeshes, EFFECT_STRIDE, pixelsToMetres, ThreeCanvas, type Box } from "./threeCanvas.js";
 import { TONE_MAP_GLSL } from "../toneMap.js";
 import { barrelLift, DECK_TOP, layerHeight, liftOf, moduleLift, moduleTop, surfaceAt, Ships3D, type DeckBox } from "./ships3d.js";
@@ -87,6 +88,7 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
     const toneMapped = renderer?.extensions.has("EXT_color_buffer_float") === true ? new ToneMapped() : null;
     const grid = lineLayer(GRID);
     const wells = lineLayer(WELL);
+    const circle = lineLayer(PROBE_WHITE);
     let size = { width: 0, height: 0 };
     let scale = 1;
 
@@ -142,6 +144,9 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
             segments.clear();
             wellSegments(segments, snapshot, view);
             wells.set(segments);
+            segments.clear();
+            if (snapshot.probe !== null) probeSegments(segments, snapshot.probe, view);
+            circle.set(segments);
             ships.update(snapshot, view, seen, light);
             context.begin();
             return context as unknown as CanvasRenderingContext2D;
@@ -182,6 +187,7 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
             draw(wells.lines, eye);
             draw(deck, eye);
             renderer.render(ships.scene, eye);
+            draw(circle.lines, eye);
             draw(root, eye);
             draw(screen);
             if (toneMapped !== null) {
@@ -267,7 +273,7 @@ class ToneMapped {
  * straight down, far enough off that at no tilt the deck fills the view as
  * the 2D view's does.
  */
-function look(eye: PerspectiveCamera, at: ViewAngle, halfW: number, halfH: number): PerspectiveCamera {
+export function look(eye: PerspectiveCamera, at: ViewAngle, halfW: number, halfH: number): PerspectiveCamera {
     const fov = (Math.max(5, Math.min(120, at.fov)) * Math.PI) / 180;
     const tilt = (at.tilt * Math.PI) / 180;
     const turn = (at.turn * Math.PI) / 180;
@@ -308,7 +314,14 @@ export function deckProjection(eye: PerspectiveCamera, widthPx: number, heightPx
             return { x: eye.position.x + ray.x * t, y: eye.position.y + ray.y * t };
         },
         toCanvas(x, y) {
-            point.set(x, y, DECK_TOP).project(eye);
+            point.set(x, y, DECK_TOP).applyMatrix4(eye.matrixWorldInverse);
+            if (point.z > -eye.near) {
+                // Behind the eye, where projecting it would mirror it onto the view: off the edge it is towards instead.
+                const { x: right, y: up } = point;
+                const out = 2 / Math.max((2 * Math.abs(right)) / widthPx, (2 * Math.abs(up)) / heightPx, 1e-9);
+                return { px: right * out, py: -up * out };
+            }
+            point.applyMatrix4(eye.projectionMatrix);
             return { px: (point.x * widthPx) / 2, py: (-point.y * heightPx) / 2 };
         },
     };

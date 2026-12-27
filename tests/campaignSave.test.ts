@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { SceneSaver, type Saveable, type SavedCampaign } from "../campaign/save.js";
+import { CampaignFileError, parseCampaign, serialiseCampaign } from "../campaign/saveFile.js";
 import { playScene, type ScenePlay } from "../campaign/scene.js";
 import { BattleFileError } from "../scenarios/battleFile.js";
-import { PROLOGUE, PROLOGUE_NAME, prologue, startPrologue } from "../scenarios/prologue.js";
+import { PROLOGUE, PROLOGUE_NAME, prologue, REDESIGN, startPrologue } from "../scenarios/prologue.js";
 import { Rewind } from "../scenarios/rewind.js";
 import type { Battle } from "../scenarios/types.js";
 import { checksumWorld } from "../sim/checksum.js";
@@ -104,5 +105,30 @@ describe("a saved campaign", () => {
     it("cannot be loaded for a scene there is not", async () => {
         const saved = await save(new Rewind(prologue()));
         await expect(new SceneSaver(SCENE, "this").read({ ...saved, scene: "epilogue" })).rejects.toThrow(BattleFileError);
+    });
+});
+
+describe("a campaign file", () => {
+    it("reads back as it was saved", async () => {
+        const left = played("redesigning");
+        left.issue({ kind: "remodel", ships: [0], blueprint: REDESIGN });
+        const saved = await save(left);
+        const back = parseCampaign(serialiseCampaign(saved));
+        expect({ ...back, orders: null }).toEqual({ ...saved, orders: null });
+        expect((await resumed(back)).orders).toEqual(left.orders);
+    });
+
+    it("is refused where it is not one, or part is missing", async () => {
+        const saved = await save(new Rewind(prologue()));
+        const file = JSON.parse(serialiseCampaign(saved)) as Record<string, unknown>;
+        const bad = [
+            "not JSON",
+            "[]",
+            "{}",
+            ...["game", "steps", "now", "orders"].map((key) => JSON.stringify({ ...file, [key]: undefined })),
+        ];
+        for (const text of [...bad, JSON.stringify({ ...file, now: { at: 0, battle: "!" } })]) {
+            expect(() => parseCampaign(text)).toThrow(CampaignFileError);
+        }
     });
 });

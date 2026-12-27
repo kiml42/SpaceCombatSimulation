@@ -6,7 +6,7 @@ import { StorageProvider } from "~/features/storage/StorageProvider";
 import { OrderBar } from "./OrderBar";
 import { NO_ORDERS, type OrderState } from "./orderState";
 
-const view = { arm() {}, hold() {}, issue() {}, nearest() {} } as unknown as BattleView;
+const view = { arm() {}, hold() {}, issue() {}, nearest() {}, setOrdersHeight() {} } as unknown as BattleView;
 
 function bar(state: OrderState): void {
     render(
