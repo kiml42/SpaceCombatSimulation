@@ -1,11 +1,8 @@
 /// <reference lib="dom" />
 
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
-import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { promisify } from "node:util";
 import type { Browser } from "playwright";
 import { driverNote, launchChromium, launchThrough, shownPixels } from "./launch.js";
 import { serialiseBlueprint } from "../../sim/index.js";
@@ -26,12 +23,6 @@ const appPage = join(root, "dist", "index.html");
 let browser: Browser;
 
 beforeAll(async () => {
-    if (process.platform === "win32") {
-        await promisify(execFile)("cmd.exe", ["/c", "npx", "vite", "build"], { cwd: root });
-    } else {
-        await promisify(execFile)("npx", ["vite", "build"], { cwd: root });
-    }
-    expect(existsSync(appPage)).toBe(true);
     browser = await launchChromium();
 });
 

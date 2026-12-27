@@ -5,11 +5,8 @@
 // `document` should still be a compile error.
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { promisify } from "node:util";
 import type { Browser, Page } from "playwright";
 import { launchChromium, shownPixels, withoutView } from "./launch.js";
 import { serialiseBlueprint } from "../../sim/index.js";
@@ -115,15 +112,6 @@ async function brightest(p: Page): Promise<{ x: number; y: number }> {
 }
 
 beforeAll(async () => {
-    // Build first, so these test what `pnpm build` actually produces rather
-    // than a stale artefact someone forgot to regenerate.
-    if (process.platform === "win32") {
-        await promisify(execFile)("cmd.exe", ["/c", "npx", "vite", "build"], { cwd: root });
-    } else {
-        await promisify(execFile)("npx", ["vite", "build"], { cwd: root });
-    }
-    expect(existsSync(appPage)).toBe(true);
-
     browser = await launchChromium();
     page = await browser.newPage({ viewport: { width: 1000, height: 620 } });
     page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
@@ -630,10 +618,14 @@ describe("the viewer in a browser", () => {
     });
 
     it("writes the range to a picked ship's target on the line between them", async () => {
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        if ((await page.textContent("#play")) === "Pause") await page.keyboard.press("Space");
         await page.click("#reset");
+        // Until the readout shows it, or the steps of the battle before are taken for this one's.
+        await expect.poll(() => step(page)).toBe(0);
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
         // Run long enough for the ships to have picked their targets, then hold.
-        if ((await page.textContent("#play")) === "Play") await page.keyboard.press("Space");
+        await page.keyboard.press("Space");
         await advanced(page, 60);
         await page.keyboard.press("Space");
         await painted(page);

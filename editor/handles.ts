@@ -11,9 +11,11 @@ import {
     hullMountGeometry,
     isHullGun,
     MAX_BARREL_CALIBRES,
+    MAX_CLAW_REACH,
     moduleCentre,
     normalizeShape,
     readsNozzle,
+    readsReach,
     shapeOf,
     moduleRadius,
     radiansToDegrees,
@@ -47,8 +49,8 @@ export interface Handle {
      * A corner or edge, which sizes the module; one of a shaped module's own
      * corners, which moves that corner alone; the turn arrow beyond the bow, which
      * turns it; the seam between two selected modules, which moves the face
-     * they share; or the end of an engine's bell or a hull gun's barrel, which
-     * sets how far it reaches; or the square on a repeated row's second copy,
+     * they share; or the end of an engine's bell, a hull gun's barrel or a claw's
+     * arms, which sets how far it reaches; or the square on a repeated row's second copy,
      * which moves it and so sets the row's step.
      */
     kind: "size" | "vertex" | "rotate" | "seam" | "tip" | "step";
@@ -214,7 +216,7 @@ export function handlesFor(spec: ModuleSpec, scale: number): Handle[] {
     });
     // Clear of the bell or barrel, which is on the side the module faces.
     const arm = hl + protrusion(spec) + ROTATE_ARM_PX / scale;
-    const tip = shown && (readsNozzle(spec.kind) || isHullGun(spec.kind)) ? [tipHandle(spec)] : [];
+    const tip = shown && (readsNozzle(spec.kind) || isHullGun(spec.kind) || readsReach(spec.kind)) ? [tipHandle(spec)] : [];
     const sizes = shown ? [size(1, 1), size(1, -1), size(-1, -1), size(-1, 1), size(1, 0), size(0, -1), size(-1, 0), size(0, 1)] : [];
     return [
         ...sizes,
@@ -269,12 +271,12 @@ export function cursorFor(handle: Handle | undefined): string | null {
 /** The resize pointers a quarter of a half turn apart, from along x. */
 const RESIZE_CURSORS = ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"] as const;
 
-/** How far an engine's bell or a hull weapon's barrel reaches past its block. */
+/** How far an engine's bell, a hull weapon's barrel or a claw's arms reach past its block. */
 function protrusion(spec: ModuleSpec): number {
     return bodySpec(spec).length - spec.length;
 }
 
-/** How far a point is beyond the face the bell or barrel comes out of. */
+/** How far a point is beyond the face the bell, barrel or arms come out of. */
 function beyondBlock(spec: ModuleSpec, x: number, y: number): number {
     const angle = spec.angle ?? 0;
     const mid = blockCentre(spec);
@@ -309,6 +311,16 @@ export function nozzleTo(spec: ModuleSpec, x: number, y: number, step: number): 
     const out = snap(beyondBlock(spec, x, y), step);
     const exit = engineGeometry(spec).exitWidth;
     return out > 0 && exit > 0 ? round((out / exit) * 1000) / 1000 : 0;
+}
+
+/** The least a claw's arms can be dragged to where the grid is off, metres. */
+const MIN_REACH = 0.1;
+
+/** A claw's reach when its arms' tips are dragged to a point, metres, snapped to the grid. */
+export function clawReachTo(spec: ModuleSpec, x: number, y: number, step: number): number {
+    const least = max(MIN_REACH, step);
+    const wanted = max(least, snap(beyondBlock(spec, x, y), step));
+    return round(min(wanted, MAX_CLAW_REACH) * 1000) / 1000;
 }
 
 /**

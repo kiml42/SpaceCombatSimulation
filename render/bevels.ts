@@ -11,7 +11,7 @@ import {
 } from "../sim/index.js";
 import { engineLayout } from "./engineLayout.js";
 import { capEdge, hullBlockPolygon, hullFrontPolygon, hullMountOutline } from "./hullMountShape.js";
-import { CLAW_JAW_SHARE } from "./moduleFills.js";
+import { clawFront } from "./clawArms.js";
 
 /**
  * Which edges of a design's modules are bevelled: those on its outline, where
@@ -92,8 +92,8 @@ export function isBevelled(spec: ModuleSpec): boolean {
 /**
  * The outline that is bevelled, anticlockwise in the module's frame: its box
  * or its corners, or only the pump of an engine or the block of a hull mount,
- * whose chambers, bells and outlets are their own shapes. A claw's runs round
- * its jaws and into the gap between them.
+ * whose chambers, bells and outlets are their own shapes; or the block of a
+ * claw, whose arms are round.
  */
 export function bevelOutline(spec: ModuleSpec): number[] {
     const l = spec.length / 2;
@@ -107,29 +107,21 @@ export function bevelOutline(spec: ModuleSpec): number[] {
     // block's face stands up behind its turret as what stops it.
     if (isHullMount(spec.kind)) return hullMountGeometry(spec).cap > 0 ? [...hullMountOutline(spec)] : [...hullBlockPolygon(spec)];
     if (spec.kind === "claw") {
-        const jaw = spec.width * CLAW_JAW_SHARE;
-        return [-l, -w, l, -w, l, -w + jaw, 0, -w + jaw, 0, w - jaw, l, w - jaw, l, w, -l, w];
+        const front = clawFront(spec);
+        return [-l, -w, front, -w, front, w, -l, w];
     }
     const corners = shapeOf(spec);
     return corners === null ? [-l, -w, l, -w, l, w, -l, w] : [...corners];
 }
 
-/** `bevelOutline` as convex pieces, for asking what is inside it: a claw's pump and jaws apart. */
+/** `bevelOutline` as convex pieces, for asking what is inside it. */
 function solidsOf(spec: ModuleSpec): number[][] {
     if (isHullMount(spec.kind)) {
         // Its block, and what stands out of its face, each convex.
         const front = hullFrontPolygon(spec);
         return front === null ? [hullBlockPolygon(spec)] : [hullBlockPolygon(spec), [...front]];
     }
-    if (spec.kind !== "claw") return [bevelOutline(spec)];
-    const l = spec.length / 2;
-    const w = spec.width / 2;
-    const jaw = spec.width * CLAW_JAW_SHARE;
-    return [
-        [-l, -w, 0, -w, 0, w, -l, w],
-        [0, -w, l, -w, l, -w + jaw, 0, -w + jaw],
-        [0, w - jaw, l, w - jaw, l, w, 0, w],
-    ];
+    return [bevelOutline(spec)];
 }
 
 /** How high a module stands: the hull, or above it. A turret's block is hull. */
@@ -259,8 +251,8 @@ export interface Mounts {
     /** The polygons as a string, for a cache key: empty where there are none. */
     readonly key: string;
     /**
-     * Whether its pump is drawn as a cylinder: one feeding a single nozzle, with
-     * nothing beside its sides. Against something it is a block, seamed to it.
+     * Whether its pump is drawn as a cylinder: a claw's, or one feeding a single
+     * nozzle, with nothing beside its sides. Against something it is a block, seamed to it.
      */
     readonly round: boolean;
 }
@@ -282,7 +274,10 @@ export function mountsOf(design: ShipDesign, m: number): Mounts {
     if (all === undefined) {
         // Another engine by its whole block, so two built onto each other each mount to the other.
         const shapes = design.modules.map((other) => (other.spec.kind === "engine" ? [engineBlock(other.spec)] : solidsOf(other.spec)));
-        all = design.modules.map((module, i) => (module.spec.kind === "engine" ? engineMounts(design, i, shapes) : NO_MOUNTS));
+        all = design.modules.map((module, i) => {
+            if (module.spec.kind === "claw") return clawMounts(design, i, shapes);
+            return module.spec.kind === "engine" ? engineMounts(design, i, shapes) : NO_MOUNTS;
+        });
         mounted.set(design, all);
     }
     return all[m] ?? NO_MOUNTS;
@@ -298,6 +293,22 @@ export function drawnMounts(design: ShipDesign, m: number): Mounts {
 function engineBlock(spec: ModuleSpec): number[] {
     const { mouth, front, halfWidth: w } = engineLayout(spec);
     return [mouth, -w, front, -w, front, w, mouth, w];
+}
+
+const ROUND_CLAW: Mounts = { ...NO_MOUNTS, round: true };
+
+/** A claw's block needs nothing to hold it, but is round only where nothing is beside it. */
+function clawMounts(design: ShipDesign, m: number, shapes: readonly (readonly (readonly number[])[])[]): Mounts {
+    const spec = design.modules[m]!.spec;
+    const aft = -spec.length / 2;
+    const covered = coverTest(design, m, shapes, true);
+    const clear = [-1, 1].every((side) => pumpClear(aft, clawFront(spec), (x) => covered(x, side * (spec.width / 2 + WELD_REACH))));
+    return clear ? ROUND_CLAW : NO_MOUNTS;
+}
+
+/** Whether nothing is beside a pump running from `from` to `to`, as `beside` says of a point along it. */
+function pumpClear(from: number, to: number, beside: (x: number) => boolean): boolean {
+    return runs(to - from, (t) => beside(from + (to - from) * t)).length === 0;
 }
 
 function engineMounts(design: ShipDesign, m: number, shapes: readonly (readonly (readonly number[])[])[]): Mounts {
@@ -345,10 +356,7 @@ function engineMounts(design: ShipDesign, m: number, shapes: readonly (readonly 
         }
     }
     // A round pump with something beside it is a block, so the crack between them reads as a seam.
-    const pumped = l - layout.pumpAft;
-    const round =
-        layout.roundPump &&
-        [-1, 1].every((side) => runs(pumped, (t) => touching(layout.pumpAft + pumped * t, side * w, 0, side)).length === 0);
+    const round = layout.roundPump && [-1, 1].every((side) => pumpClear(layout.pumpAft, l, (x) => touching(x, side * w, 0, side)));
     const key = polygons.map((p) => p.map((v) => v.toFixed(4)).join(",")).join(";");
     return polygons.length === 0 && round === layout.roundPump && !round ? NO_MOUNTS : { polygons, key, round };
 }

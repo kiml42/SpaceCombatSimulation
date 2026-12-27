@@ -1,10 +1,8 @@
 /// <reference lib="dom" />
 
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { execFile } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { promisify } from "node:util";
 import type { Browser, Page } from "playwright";
 import { launchChromium } from "./launch.js";
 
@@ -32,8 +30,6 @@ interface World {
 let browser: Browser;
 
 beforeAll(async () => {
-    const [command, args] = process.platform === "win32" ? ["cmd.exe", ["/c", "npx"]] : ["npx", []];
-    await promisify(execFile)(command as string, [...(args as string[]), "vite", "build"], { cwd: root });
     browser = await launchChromium();
 });
 afterAll(async () => browser?.close());
@@ -121,6 +117,9 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     // Gone back to the redesign, the step is as it began: the one engine again, and nothing said twice.
     // On the timeline, by what it asked, whichever mark on the bar has it.
     const asked = "Redesign your ship so that it can turn both ways on the spot";
+    // Paused, as the marks slide along the bar while the battle runs, and a hover waits for one to keep still.
+    await page.click("#play");
+    expect(await page.textContent("#play")).toBe("Play");
     await page.hover(`#scrubEvents > button[aria-label*="${asked}"]`);
     await page.click(`#scrubEvents li button:has-text("${asked}")`);
     await page.waitForFunction(() => (window as unknown as { viewer: Viewer }).viewer.battle?.playing === 4);

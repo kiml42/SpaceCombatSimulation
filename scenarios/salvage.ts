@@ -9,7 +9,7 @@ export const LEECH: Blueprint = {
     modules: [
         { kind: "core", x: 0, y: 0, length: 3, width: 3 },
         { kind: "tank", x: -3.5, y: 0, length: 4, width: 3 },
-        { kind: "claw", x: 2.5, y: 0, angle: 0, length: 2, width: 2 },
+        { kind: "claw", x: 2, y: 0, angle: 0, length: 1, width: 2 },
     ],
 };
 
@@ -21,7 +21,7 @@ export const BREAKER: Blueprint = {
     name: "Breaker",
     modules: [
         { kind: "core", x: 0, y: 0, length: 3, width: 3 },
-        { kind: "claw", x: 2.5, y: 0, angle: 0, length: 2, width: 2 },
+        { kind: "claw", x: 2, y: 0, angle: 0, length: 1, width: 2 },
         { kind: "robotBay", x: -3.5, y: 0, length: 4, width: 4 },
         { kind: "hold", x: -3.5, y: 4, length: 4, width: 4, fill: 0 },
         { kind: "generator", x: -3.5, y: -3.5, length: 3, width: 3 },
