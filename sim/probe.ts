@@ -45,7 +45,7 @@ export interface ProbeVisit {
 }
 
 /** How far across the middle the artifact itself is, m. */
-const PROBE_RADIUS = 6;
+export const PROBE_RADIUS = 6;
 const PROBE_DESIGN = compileBlueprint(bareKernel("FTL probe", kernelOutline(PROBE_RADIUS, [1, 1, 1, 1, 1, 1])));
 
 /** Where a module is against the circle. */

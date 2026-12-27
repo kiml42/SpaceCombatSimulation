@@ -14,6 +14,7 @@ import { useSampled } from "~/features/battle/useSampled";
 import { PauseMenu } from "~/features/menu/PauseMenu";
 import { OrderBar } from "~/features/orders/OrderBar";
 import { useOrderState } from "~/features/orders/orderState";
+import { ExportKept } from "~/features/campaign/ExportKept";
 import type { BattleView } from "~/host/battleView";
 import { BATTLE_KEYS, ORDER_KEYS } from "~/host/keyHelp";
 import { Sight } from "~/host/sight";
@@ -22,11 +23,13 @@ import type { Battle } from "~/scenarios/types";
 import type { Snapshot } from "~/sim/index";
 import { Button } from "~/ui/buttons/Button";
 import { ConfirmDialog, type ConfirmDialogProps } from "~/ui/dialogs/ConfirmDialog";
+import { Modal } from "~/ui/dialogs/Modal";
 import { useRefit } from "../ship/useRefit";
 import { Card } from "./Card";
 import { Companion } from "./Companion";
 import { Ending, type Ended } from "./Ending";
-import { newPrologue, useCampaign, type OpenCampaign } from "./useCampaign";
+import { newPrologue } from "./saver";
+import { useCampaign, type OpenCampaign } from "./useCampaign";
 
 const PAGE = "campaign";
 const OWN_SIDE = 0;
@@ -116,14 +119,19 @@ const stepsBegun = (view: BattleView): Marked[] =>
     });
 
 const NotSaving = styled.span`
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
     color: var(--colour-warning);
 `;
 
-/** Asked before the campaign there is is thrown away, wherever that is offered. */
-function AskAfresh(props: Pick<ConfirmDialogProps, "open" | "onConfirm" | "onCancel">) {
+/** Asked before the campaign there is is thrown away, wherever that is offered, with a button to export it. */
+function AskAfresh({ children, ...props }: Pick<ConfirmDialogProps, "open" | "onConfirm" | "onCancel" | "children">) {
     return (
         <ConfirmDialog title="Start a new campaign?" confirmLabel="New campaign" confirmId="confirmAgain" {...props}>
-            <p>This one will be lost, with everything you have done in it.</p>
+            <p>This one will be lost, with everything you have done in it, unless you export it first.</p>
+            {children}
         </ConfirmDialog>
     );
 }
@@ -174,6 +182,7 @@ export function CampaignPage() {
                     actions={
                         <>
                             {leave}
+                            <ExportKept />
                             <Button onClick={() => setAsking(true)}>New campaign</Button>
                         </>
                     }
@@ -188,7 +197,9 @@ export function CampaignPage() {
                     campaign.startAfresh();
                 }}
                 onCancel={() => setAsking(false)}
-            />
+            >
+                <ExportKept />
+            </AskAfresh>
         </Main>
     );
 }
@@ -196,6 +207,13 @@ export function CampaignPage() {
 function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; readonly loaded: Loaded | null }) {
     const first = loaded?.play.playing ?? 0;
     const { follow, saveNow } = campaign;
+    const [exportFailed, setExportFailed] = useState(false);
+    const exportFile = (): void => {
+        campaign.exportFile().catch((error: unknown) => {
+            console.error("The campaign could not be exported.", error);
+            setExportFailed(true);
+        });
+    };
     /** How to carry on, while asked whether to start again. */
     const [asking, setAsking] = useState<(() => void) | null>(null);
     const [view, setView] = useState<BattleView | null>(null);
@@ -312,7 +330,15 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                 <PauseMenu
                     title="Paused"
                     pause={pauseView(() => view)}
-                    actions={[{ id: "menuRestart", label: "New campaign", onSelect: onAgain }]}
+                    actions={[
+                        {
+                            id: "menuExport",
+                            label: "Export to a file",
+                            title: "Import, on the main menu, carries on with it",
+                            onSelect: exportFile,
+                        },
+                        { id: "menuRestart", label: "New campaign", onSelect: onAgain },
+                    ]}
                     settings={view === null ? undefined : <LookFields view={view} />}
                     keys={[...BATTLE_KEYS, ...ORDER_KEYS]}
                 />
@@ -333,6 +359,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                 {!campaign.saving && (
                     <NotSaving id="notSaving" role="status">
                         Your progress isn't being saved: this browser's storage is full or turned off.
+                        <Button onClick={exportFile}>Export to a file</Button>
                     </NotSaving>
                 )}
             </Controls>
@@ -367,6 +394,18 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                 {at.ended !== null && <Ending ended={at.ended} onAgain={onAgain} onLeave={() => void navigate("/")} />}
             </BattleCanvas>
             {refit}
+            <Modal
+                open={exportFailed}
+                title="The campaign was not exported"
+                onCancel={() => setExportFailed(false)}
+                actions={
+                    <Button autoFocus onClick={() => setExportFailed(false)}>
+                        OK
+                    </Button>
+                }
+            >
+                <p>Something in the battle couldn't be written to a file. That is a fault in the game, not in your browser.</p>
+            </Modal>
             <AskAfresh
                 open={asking !== null}
                 onConfirm={() => {
@@ -377,7 +416,9 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                     setAsking(null);
                     asking?.();
                 }}
-            />
+            >
+                <Button onClick={exportFile}>Export to a file</Button>
+            </AskAfresh>
         </Main>
     );
 }
