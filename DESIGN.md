@@ -2483,8 +2483,10 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
   push along the contact, so a wreck turns with its rock; and **a claw's arms** never stop anything hard.
   Met square on they stab in, pushed back evenly enough to stop `CLAW_GRIP_DEPTH` of their reach in, no harder
   than `CLAW_STRENGTH` per metre of the claw's width, and held sideways; met any other way they drag, as rock
-  does. Their depth is measured along them, since they go in deeper than the shallowest way out, and they never
-  stand in for what else has met, which the claw's block does.
+  does. Which way something came is read from how the two are moving, so what crosses the arms drags however
+  little of it is past their points; what has come to rest is taken by the shorter way out. Their depth is
+  measured along them, since they go in deeper than the shallowest way out, and they never stand in for what
+  else has met, which the claw's block does.
 - **The spatial index is for queries, not collision pairing.** At a few hundred bodies, a sort along x and
   testing each body against its neighbours there is cheaper than keeping an index for it; the pairs are
   still taken in body order, so contact order does not depend on the sort. What is expensive is thousands of

@@ -856,30 +856,54 @@ function overlap(a: Box, b: Box): number {
     return best;
 }
 
+/** How far `box` reaches along an axis, either way from the origin, into `out`. */
+function reachAlong(box: Box, ax: number, ay: number, out: { lo: number; hi: number }): void {
+    if (!box.round) return project(box, ax, ay, out);
+    const at = box.x * ax + box.y * ay;
+    out.lo = at - box.radius;
+    out.hi = at + box.radius;
+}
+
 /**
- * `overlap` of a pair one of which is a claw's arms, measured along the arms
- * where the other came in from their open end: they go in deeper than the
- * shallowest way out, which may be sideways and would turn the claw aside.
+ * `overlap` of a pair one of which is a claw's arms, `vx`, `vy` how `b` is
+ * moving against `a` there. What came in from the arms' open end is measured
+ * along them: they go in deeper than the shallowest way out, which may be
+ * sideways and would turn the claw aside. What came in across them is
+ * measured across, however little of it is past their points.
  */
-function armsOverlap(a: Box, b: Box): number {
+function armsOverlap(a: Box, b: Box, vx: number, vy: number): number {
     const depth = overlap(a, b);
     if (!(depth > 0)) return 0;
     const claw = a.arms ? a : b;
     const other = a.arms ? b : a;
     const way = a.arms ? 1 : -1;
-    if (way * (axes[0]! * claw.ux + axes[1]! * claw.uy) >= CLAW_ALIGN) return depth;
-    let near: number;
-    if (other.round) near = other.x * claw.ux + other.y * claw.uy - other.radius;
-    else {
-        project(other, claw.ux, claw.uy, spanB);
-        near = spanB.lo;
+    reachAlong(other, claw.ux, claw.uy, spanB);
+    const from = spanB.lo - (claw.x * claw.ux + claw.y * claw.uy);
+    // How the other is moving against the claw: onto its block, and across it.
+    const onto = -way * (vx * claw.ux + vy * claw.uy);
+    const across = way * (vy * claw.ux - vx * claw.uy);
+    const speed = abs(across);
+    const resting = speed <= CLAW_STILL && onto <= CLAW_STILL;
+    reachAlong(other, -claw.uy, claw.ux, spanB);
+    const middle = claw.y * claw.ux - claw.x * claw.uy;
+    const below = spanB.hi - middle + claw.halfWidth;
+    const above = middle + claw.halfWidth - spanB.lo;
+    // The side it came in by, or at rest the side it is nearer.
+    const side = resting ? (below < above ? 1 : -1) : across > 0 ? 1 : -1;
+    const entered = side > 0 ? below : above;
+    const along = claw.halfLength - from;
+    // Back the way it came, or at rest the shorter way, does it leave across them before it leaves their points?
+    if (resting ? entered < along : entered * max(onto, 0) < along * speed) {
+        axes[0] = way * side * claw.uy;
+        axes[1] = -way * side * claw.ux;
+        return min(depth, entered);
     }
-    const from = near - (claw.x * claw.ux + claw.y * claw.uy);
+    if (way * (axes[0]! * claw.ux + axes[1]! * claw.uy) >= CLAW_ALIGN) return depth;
     // Beside them, or reaching back past where they start.
     if (from < -claw.halfLength) return depth;
     axes[0] = way * claw.ux;
     axes[1] = way * claw.uy;
-    return claw.halfLength - from;
+    return along;
 }
 
 /** A module's dome, into `out`: a circle at the centre of the box it stands on. */
@@ -1140,7 +1164,13 @@ export function findContacts(bodies: Bodies, hulls: HullDesigns, out: Contacts, 
                             const arms = (boxA.arms ? OUTLET_A | ARMS_A : 0) | (boxB.arms ? OUTLET_B | ARMS_B : 0);
                             const outletA = pa < firstA || boxA.block ? 0 : OUTLET_A;
                             const outletB = pb < firstB || boxB.block ? 0 : OUTLET_B;
-                            consider(gripped, armsOverlap(boxA, boxB), boxA, boxB, ma, mb, arms | outletA | outletB);
+                            // How `j` moves against `i` at the arms, their turning included.
+                            const at = boxA.arms ? boxA : boxB;
+                            const wa = bodies.angularVel[i]!;
+                            const wb = bodies.angularVel[j]!;
+                            const vx = bodies.vx[j]! - wb * (at.y - bodies.y[j]!) - bodies.vx[i]! + wa * (at.y - bodies.y[i]!);
+                            const vy = bodies.vy[j]! + wb * (at.x - bodies.x[j]!) - bodies.vy[i]! - wa * (at.x - bodies.x[i]!);
+                            consider(gripped, armsOverlap(boxA, boxB, vx, vy), boxA, boxB, ma, mb, arms | outletA | outletB);
                             continue;
                         }
                         const outlet = (pa < firstA || boxA.block ? 0 : OUTLET_A) | (pb < firstB || boxB.block ? 0 : OUTLET_B);

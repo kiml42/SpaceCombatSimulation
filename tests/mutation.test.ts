@@ -17,10 +17,20 @@ import {
     Rng,
     serialiseBlueprint,
     engineGeometry,
+    LEAST_CLAW_REACH,
+    MAX_CLAW_REACH,
     type Blueprint,
     type ModuleSpec,
 } from "../sim/index.js";
-import { DEFAULT_BUILD_WEIGHTS, DEFAULT_KINDS, mutate, shipScale, SWITCH_ON, type DoctrineWeights } from "../evolution/mutate.js";
+import {
+    DEFAULT_BUILD_WEIGHTS,
+    DEFAULT_KINDS,
+    mutate,
+    scaledBlueprint,
+    shipScale,
+    SWITCH_ON,
+    type DoctrineWeights,
+} from "../evolution/mutate.js";
 import { BARE_CORE, CATAMARAN, CORVETTE, DINKY, GUNSHIP, SALVAGER } from "../scenarios/blueprints.js";
 
 /**
@@ -348,6 +358,21 @@ describe("mutation", () => {
             if ((held.doctrine?.targeting.escortWeight ?? 0) !== 0) moved = true;
         }
         expect(moved).toBe(true);
+    });
+
+    it("scales a claw's arms with the rest of the ship", () => {
+        const ship: Blueprint = {
+            name: "Claw",
+            modules: [
+                { kind: "core", x: 0, y: 0, length: 3, width: 3 },
+                { kind: "claw", x: 2, y: 0, angle: 0, length: 1, width: 2, reach: 1 },
+            ],
+        };
+        const reachAt = (factor: number): unknown => (scaledBlueprint(ship, factor)!.modules[1] as ModuleSpec).reach;
+        expect(reachAt(4)).toBe(4);
+        expect(reachAt(0.25)).toBe(0.25);
+        expect(reachAt(0.01)).toBe(LEAST_CLAW_REACH);
+        expect(reachAt(100)).toBe(MAX_CLAW_REACH);
     });
 
     it("can reach a hull weapon, by adding one and by refitting into one", { timeout: 30_000 }, () => {

@@ -29,7 +29,7 @@ function wall(x: number, angle = 0): ShipView {
     return view;
 }
 
-const battle = (ships: ShipView[]): Battle => ({ shipCount: ships.length, ships, time: 0 });
+const battle = (ships: ShipView[]): Battle => ({ shipCount: ships.length, ships, time: 0, dt: 1 / 60 });
 
 /** Where the claw's block ends in the world, its ship at the middle facing +x. */
 const FRONT = 2;
@@ -71,7 +71,7 @@ describe("a claw's arms in a battle", () => {
         surfaceAhead(battle([grabber, wall(FRONT + 0.6)]), grabber, CLAW, out);
         for (const ahead of out) expect(ahead).toBeCloseTo(0.6, 6);
         surfaceAhead(battle([grabber, wall(FRONT + 0.6, 0.3)]), grabber, CLAW, out);
-        out.forEach((ahead, k) => expect(ahead).toBeCloseTo(0.6 - Math.tan(0.3) * ((k - 4) / 4) * 0.8, 6));
+        out.forEach((ahead, k) => expect(ahead).toBeCloseTo(0.6 - Math.tan(0.3) * ((k - 4) / 4) * 0.98, 6));
         // One flown over is under the claw as well as ahead of it.
         surfaceAhead(battle([grabber, wall(FRONT - 4)]), grabber, CLAW, out);
         for (const ahead of out) expect(ahead).toBe(Infinity);
@@ -119,13 +119,56 @@ describe("a claw's arms in a battle", () => {
         expect(clawPose(grabber, CLAW).plus[spread.length - 1]).toBeLessThan(moved);
     });
 
+    it("follow a design as it is edited, in the one snapshot an editor keeps", () => {
+        const scene = previewSnapshot(ship(1).currentStructure);
+        const view = scene.ships[0]!;
+        poseClawsIn(scene);
+        clawPose(view, CLAW);
+        for (const reach of [3, 0.5]) {
+            view.currentStructure = ship(reach).currentStructure;
+            const rest = openArm(view.currentStructure.modules[CLAW]!.spec);
+            const { plus } = clawPose(view, CLAW);
+            expect(plus.length).toBe(rest.length);
+            plus.forEach((v, k) => expect(v).toBeCloseTo(rest[k]!, 1));
+        }
+        // And what is moved in front of it, with no time gone by.
+        const target = wall(FRONT + 50);
+        const placed: Battle = { ships: [ship(1), target], shipCount: 2, time: 0, dt: 0 };
+        poseClawsIn(placed);
+        const open = [...clawPose(placed.ships[0]!, CLAW).plus];
+        target.x -= 49.4;
+        expect([...clawPose(placed.ships[0]!, CLAW).plus]).not.toEqual(open);
+    });
+
+    it("reach for a fighter only where the claw stands up to it", () => {
+        const out = new Float64Array(9);
+        const fighter = previewSnapshot(
+            compileBlueprint({ name: "Fly", fighter: true, modules: [{ kind: "core", x: 0, y: 0, length: 4, width: 4 }] }),
+        ).ships[0]!;
+        fighter.x = FRONT + 2.5;
+        for (const thick of [false, true]) {
+            const grabber = previewSnapshot(
+                compileBlueprint({
+                    name: "Grabber",
+                    modules: [
+                        { kind: "core", x: 0, y: 0, length: 2, width: 2 },
+                        { kind: "claw", x: 1.5, y: 0, length: 1, width: 4, reach: 1, ...(thick ? { thick } : {}) },
+                    ],
+                }),
+            ).ships[0]!;
+            surfaceAhead(battle([grabber, fighter]), grabber, CLAW, out);
+            if (thick) expect(out[4]).toBeCloseTo(0.5, 6);
+            else expect(out[4]).toBe(Infinity);
+        }
+    });
+
     it("move as smoothly in a view turned with a ship, whose ships are copied afresh each frame", () => {
         const grabber = ship(3);
         const target = wall(FRONT + 6);
         const turned = { x: 3, y: 4, angle: 0.7 };
         const frame = (time: number): number[] => {
             const ships = [grabber, target].map((each) => shipIn(turned, each));
-            poseClawsIn({ ships, shipCount: 2, time });
+            poseClawsIn({ ships, shipCount: 2, time, dt: 1 / 60 });
             return [...clawPose(ships[0]!, CLAW).plus];
         };
         const spread = frame(0);

@@ -37,6 +37,7 @@ import { degreesToRadians, radiansToDegrees } from "../sim/blueprintFile.js";
 import {
     barrelCalibres,
     clawReach,
+    LEAST_CLAW_REACH,
     MAX_CLAW_REACH,
     readsReach,
     DECK_HEIGHT,
@@ -1460,6 +1461,7 @@ function scaleList(list: PlacementList, factor: number): boolean {
         }
         placement.length = by(placement.length);
         placement.width = by(placement.width);
+        if (placement.reach !== undefined) placement.reach = clamp(by(placement.reach), LEAST_CLAW_REACH, MAX_CLAW_REACH);
     }
     return true;
 }
@@ -1574,9 +1576,6 @@ function relength(site: ModuleSite, jitter: Jitter): string | null {
     site.spec.barrelCalibres = now;
     return `${site.where} ${site.spec.kind}: barrel ${was} → ${now} calibres`;
 }
-
-/** The shortest arms evolution gives a claw, metres. */
-const LEAST_CLAW_REACH = 0.1;
 
 /** Lengthen or shorten a claw's arms, by a fraction of what they are. */
 function rereach(site: ModuleSite, jitter: Jitter): string | null {

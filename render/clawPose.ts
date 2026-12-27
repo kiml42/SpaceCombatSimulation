@@ -17,7 +17,7 @@ import { isFighterModule, isFitted } from "./moduleFills.js";
 /** How many places across the claw the surface ahead is measured at, and how far out the last is, in half widths. */
 const SAMPLES = 9;
 const MIDDLE = (SAMPLES - 1) / 2;
-const OUTERMOST = 0.8;
+const OUTERMOST = 0.98;
 /** How far ahead a surface has the arms spread for it, in reaches. */
 const NOTICE = 3;
 /** How far out an arm's point goes, in half widths: for a surface just at its reach, and for one half its reach in or nearer. */
@@ -31,7 +31,7 @@ const EASE = 9;
 const JUMP = 0.5;
 
 /** What of a battle is read to pose its claws. */
-export type Battle = Pick<Snapshot, "ships" | "shipCount" | "time">;
+export type Battle = Pick<Snapshot, "ships" | "shipCount" | "time" | "dt">;
 
 /** The arms of one claw: at +y, at -y, and those above and below it, which 2D does not show. */
 export interface ClawPose {
@@ -42,6 +42,8 @@ export interface ClawPose {
 
 interface Held extends ClawPose {
     time: number;
+    /** The claw it was made for. */
+    spec: ModuleSpec;
     /** Each arm's point, `along, out`, in the order above. */
     readonly points: Float64Array;
 }
@@ -99,15 +101,22 @@ export function clawPose(ship: ShipView, i: number): ClawPose {
     const spec = ship.currentStructure.modules[i]!.spec;
     const all = posed.get(ship);
     if (all === undefined) return openPose(spec);
-    const time = all.snapshot.time;
+    const { time, dt } = all.snapshot;
+    // A design drawn in no battle, as an editor's is, changes with no time going by.
+    const still = dt === 0;
     const claws = all.state.claws;
     let held = claws.get(i);
-    if (held !== undefined && held.time === time) return held;
+    if (held !== undefined && held.spec !== spec) {
+        if (sameSize(held.spec, spec)) held.spec = spec;
+        else held = undefined;
+    }
+    if (held !== undefined && held.time === time && !still) return held;
     const joints = openArm(spec).length;
     const elapsed = held === undefined ? NaN : time - held.time;
-    if (held === undefined || held.plus.length !== joints) {
+    if (held === undefined) {
         held = {
             time,
+            spec,
             plus: new Float64Array(joints),
             minus: new Float64Array(joints),
             upright: new Float64Array(joints),
@@ -117,12 +126,16 @@ export function clawPose(ship: ShipView, i: number): ClawPose {
     }
     held.time = time;
     // Time gone back, or on by a jump, puts them straight where they should be.
-    const share = elapsed >= 0 && elapsed <= JUMP ? 1 - Math.exp(-EASE * elapsed) : 1;
+    const share = !still && elapsed >= 0 && elapsed <= JUMP ? 1 - Math.exp(-EASE * elapsed) : 1;
     surfaceAhead(all.snapshot, ship, i, profile);
     move(spec, held.points, 0, 1, share, held.plus);
     move(spec, held.points, 2, -1, share, held.minus);
     move(spec, held.points, 4, 0, share, held.upright);
     return held;
+}
+
+function sameSize(a: ModuleSpec, b: ModuleSpec): boolean {
+    return a.length === b.length && a.width === b.width && clawReach(a) === clawReach(b);
 }
 
 const opened = new WeakMap<ModuleSpec, ClawPose>();
@@ -304,7 +317,9 @@ export function surfaceAhead(snapshot: Battle, ship: ShipView, i: number, out: F
             const dy = py - uy * half;
             const box = module.spec;
             const size = round + (box.length + box.width) / 2;
-            if (dx * dx + dy * dy > size * size || isFighterModule(design, m)) continue;
+            if (dx * dx + dy * dy > size * size) continue;
+            // A fighter flies over a claw that does not stand up to it.
+            if (!claw.weaponsLayer && isFighterModule(design, m)) continue;
             // From its frame to the claw's.
             const turn = other.angle + module.angle;
             const tc = Math.cos(turn);
