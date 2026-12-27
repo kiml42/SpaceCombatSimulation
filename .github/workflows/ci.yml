@@ -5,11 +5,12 @@ name: CI
 on:
   push:
     branches: [master]
-  # A change to documents alone is docs.yml's. Master runs whatever changed:
-  # its run cancels the one before, whose work might not be published yet.
+  # Not for a change to documents alone, but for the one a test reads. Master
+  # runs whatever changed: its run cancels the one before, whose work might not
+  # be published yet.
   pull_request:
     branches: [master]
-    paths-ignore: ["**.md"]
+    paths: ["**", "!**.md", "DECISIONS.md"]
   workflow_dispatch:
 
 # A new push supersedes the previous run on the same branch, and a pull request
