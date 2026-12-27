@@ -1,10 +1,12 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { shipIn, type ScenePlay } from "../campaign/scene.js";
 import { BattleFileError, formOf, readBattle, writeBattle, type BattleForm } from "../scenarios/battleFile.js";
 import { cloneBattle, sizedClone } from "../scenarios/clone.js";
 import { PLAYER, prologue, PROLOGUE } from "../scenarios/prologue.js";
 import { blueprintOf, type Blueprint, type ShipDesign } from "../sim/blueprint.js";
+import { BLUEPRINT_FORMAT_VERSION } from "../sim/blueprintFile.js";
 import { checksumWorld } from "../sim/checksum.js";
 import { capture, Snapshot } from "../sim/snapshot.js";
 
@@ -138,6 +140,14 @@ describe("a battle file", () => {
         delete (play as { down?: number }).down;
         const back = await readBattle(await writeBattle(play, form), form);
         expect("down" in back).toBe(false);
+    });
+
+    it("refuses one from before what a design's figures mean was changed", async () => {
+        const text = gunzipSync(await writeBattle(prologue(), form)).toString("latin1");
+        const was = `"blueprintFormat":${BLUEPRINT_FORMAT_VERSION}`;
+        expect(text).toContain(was);
+        const older = gzipSync(Buffer.from(text.replace(was, `"blueprintFormat":${BLUEPRINT_FORMAT_VERSION - 1}`), "latin1"));
+        await expect(readBattle(older, form)).rejects.toThrow(/ships are in format/);
     });
 
     it("refuses what is not one", async () => {

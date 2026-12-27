@@ -1,6 +1,7 @@
 import { AttackArcs, AttackRegion } from "../sim/attack.js";
 import { Beams, BeamHits } from "../sim/beams.js";
 import { blueprintOf, blueprintProblem, compileBlueprint, compiledFrom, type Blueprint, type ShipDesign } from "../sim/blueprint.js";
+import { BLUEPRINT_FORMAT_VERSION } from "../sim/blueprintFile.js";
 import { Bodies } from "../sim/bodies.js";
 import { Charge } from "../sim/charge.js";
 import { Collisions, Contacts } from "../sim/collision.js";
@@ -193,6 +194,11 @@ type Node =
 
 interface BattleFile {
     readonly formatVersion: number;
+    /**
+     * The blueprint format of the game that wrote it. A battle holds its designs as they were compiled, so one from
+     * before what a module's figures mean was changed would load with parts of another size, and nothing to show it.
+     */
+    readonly blueprintFormat: number;
     /** The fields of each kind of object, as the game that wrote it had them. */
     readonly kinds: Readonly<Record<string, readonly string[]>>;
     readonly nodes: readonly Node[];
@@ -285,7 +291,7 @@ export async function writeBattle(battle: Battle, form: BattleForm): Promise<Uin
     }
 
     const kinds = Object.fromEntries([...form.kinds].map(([type, { every }]) => [type, [...every]]));
-    const file: BattleFile = { formatVersion: FORMAT_VERSION, kinds, nodes, sources };
+    const file: BattleFile = { formatVersion: FORMAT_VERSION, blueprintFormat: BLUEPRINT_FORMAT_VERSION, kinds, nodes, sources };
     const text = new TextEncoder().encode(JSON.stringify(file));
     // How long the text is, the text, then every buffer.
     const whole = new Uint8Array(4 + text.length + at);
@@ -310,6 +316,11 @@ export async function readBattle(bytes: Uint8Array, form: BattleForm): Promise<B
         const file = JSON.parse(new TextDecoder().decode(whole.subarray(4, 4 + length))) as BattleFile;
         if (file.formatVersion !== FORMAT_VERSION) {
             throw new BattleFileError(`the battle is in format ${file.formatVersion}, and this game reads ${FORMAT_VERSION}`);
+        }
+        if (file.blueprintFormat !== BLUEPRINT_FORMAT_VERSION) {
+            throw new BattleFileError(
+                `the battle's ships are in format ${file.blueprintFormat}, and this game's in ${BLUEPRINT_FORMAT_VERSION}`,
+            );
         }
         return rebuilt(file, whole.subarray(4 + length), form);
     } catch (error) {
