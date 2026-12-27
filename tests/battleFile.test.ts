@@ -67,6 +67,42 @@ describe("a battle file", () => {
         expect((back.ships as unknown as { pushX: number[] }).pushX).toEqual(pushX.map(() => 0));
     });
 
+    /** `play` read back from a game before `type` had `key`, which `holders` finds everything that has it for. */
+    const without = async (play: ScenePlay, type: string, key: string, holders: (of: ScenePlay) => object[]): Promise<ScenePlay> => {
+        // From a copy with designs of its own, as those of the plays kept here are shared.
+        const old = (await readBattle(await writeBattle(play, form), form)) as ScenePlay;
+        for (const holder of holders(old)) delete (holder as Record<string, unknown>)[key];
+        return (await readBattle(await writeBattle(old, before(type, key)), form)) as ScenePlay;
+    };
+    const designs = ({ ships }: ScenePlay): ShipDesign[] => ships.designs.filter((design) => design !== null);
+    type Lists = Record<string, ({ length: number } | null)[]>;
+
+    it.each(["throttles", "turretIndex", "cooldown"])("sizes %s, a list for each ship, by what the ship has", async (key) => {
+        const play = at("more_raiders");
+        const lengths = (from: ScenePlay): number[] => (from.ships as unknown as Lists)[key]!.map((list) => list?.length ?? -1);
+        const were = lengths(play);
+        expect(new Set(were).size).toBeGreaterThan(1);
+        const back = await without(play, "Ships", key, ({ ships }) => [ships]);
+        lengths(back).forEach((length, ship) => expect(length).toBeGreaterThanOrEqual(were[ship]!));
+        expect(Number.isFinite(run(back, 600).world.bodies.x[0]!)).toBe(true);
+    });
+
+    it("gives a design a field added since from its blueprint, and refuses one that has none", async () => {
+        const layouts = (of: ScenePlay): object[] => designs(of).map((design) => design.engineLayout);
+        const play = at("waking");
+        const back = await without(play, "EngineLayout", "dirX", layouts);
+        expect(designs(back).map((design) => design.engineLayout.dirX)).toEqual(designs(play).map((design) => design.engineLayout.dirX));
+        await expect(without(at("more_raiders"), "EngineLayout", "dirX", layouts)).rejects.toThrow(BattleFileError);
+    });
+
+    it("refuses one it cannot fill in, rather than let it break as it plays", async () => {
+        const play = at("more_raiders");
+        // As long as nothing else is.
+        const odd = { ...form.kinds.get("Ships")!.all[0]!, odd: [[1], [1, 2, 3, 4, 5, 6, 7, 8, 9], []] };
+        const kinds = new Map(form.kinds).set("Ships", { every: new Set([...form.kinds.get("Ships")!.every, "odd"]), all: [odd] });
+        await expect(readBattle(await writeBattle(play, form), { kinds })).rejects.toThrow(BattleFileError);
+    });
+
     it("does not give what was only absent", async () => {
         const play = at("more_raiders");
         delete (play as { down?: number }).down;
@@ -82,7 +118,8 @@ describe("a battle file", () => {
 });
 
 /**
- * Battles kept from earlier versions (`scripts/keepBattles.ts`). One failing
+ * Battles kept from earlier versions (`scripts/keepBattles.ts`), to catch what
+ * filling in cannot do (`scenarios/battleFile.ts` says what that is). One failing
  * means players' saves no longer load. Either read the old ones as they need,
  * in `scenarios/battleFile.ts`, or decide to drop them: raise its
  * `FORMAT_VERSION`, delete those kept and keep new ones.
