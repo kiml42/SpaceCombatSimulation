@@ -23,6 +23,7 @@ export interface Scene {
     readonly player: number;
     readonly start: (seed: number) => Battle;
     readonly steps: readonly SceneStep[];
+    readonly calls?: readonly Call[];
 }
 
 export interface SceneStep {
@@ -51,6 +52,12 @@ export interface SceneStep {
     /** What else happens as it begins, once who arrives is there. */
     readonly begins?: Orders;
     readonly goal: Goal;
+}
+
+/** Said whatever step is being played, each time `when` comes true: the battle is held for it as for a step's own words. */
+export interface Call {
+    readonly when: (player: ShipView, seen: Snapshot) => boolean;
+    readonly says: readonly string[];
 }
 
 /** Said `after` seconds of the step while `when` holds: it should nudge, and never give the answer. */

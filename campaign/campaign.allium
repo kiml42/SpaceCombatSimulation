@@ -86,7 +86,7 @@ enum ModuleKind {
 
 -- What the player is being asked to do, in order.
 enum Step {
-    waking | greeting | looking_round | first_move | first_engine | second_engine | redesigning | taking_claw | fitting_claw
+    waking | greeting | looking_round | first_move | first_engine | second_engine | redesigning | taking_claw | bringing_claw | fitting_claw
     | claiming_gun_derelict | attacked | scavenging | leaving
 }
 
@@ -172,6 +172,7 @@ entity Prologue {
     second_engine_built: step = second_engine and player_ship.engine_count >= 2
     redesign_steadies: step = redesigning and player_ship.turns_both_ways and not player_ship.is_spinning
     claw_won: step = taking_claw and claw in campaign.unlocked_kinds
+    companion_home: step = bringing_claw and campaign.companion.status = berthed
     claw_fitted: step = fitting_claw and claw in player_ship.built_kinds
     gun_derelict_stripped: step = claiming_gun_derelict and gun_derelict.is_stripped
     raider_beaten: step = attacked and not raider.can_fight
@@ -344,6 +345,15 @@ rule RedesignSteadies {
 
 rule ClawWon {
     when: prologue: Prologue.claw_won
+    ensures: StepReached(prologue: prologue, next: bringing_claw)
+
+    @guidance
+        -- The claw is apart, but the companion is still on the wreck: it asks for the ship to be held steady.
+}
+
+-- It only suggests building one once it is home, as something it now knows how to do.
+rule CompanionBringsClaw {
+    when: prologue: Prologue.companion_home
     ensures: StepReached(prologue: prologue, next: fitting_claw)
 }
 
@@ -781,7 +791,8 @@ surface PrologueScreen {
 
     @guarantee StoryWaitsToBeRead
         -- The battle is held while a step's opening lines are read, one at a time, and runs on
-        -- through whatever the companion remarks after.
+        -- through whatever the companion remarks after. It is held too while the companion says
+        -- that it has missed a jump, whatever the step.
 }
 
 surface ShipCommand {

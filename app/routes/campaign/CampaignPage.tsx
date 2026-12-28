@@ -84,6 +84,8 @@ interface At {
     readonly step: number;
     readonly remark: string;
     readonly hint: string;
+    /** What it calls out for, whatever step it is (`Scene.calls`). */
+    readonly call: readonly string[] | null;
     /** The ships it is about (`SceneStep.shows`). */
     readonly shows: readonly number[];
     /** Whether the companion is adrift, to be pointed out too. */
@@ -93,15 +95,24 @@ interface At {
 
 /** Where the scene is: at step `first` until it is on screen. */
 function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): At {
-    if (play === null || seen === null) return { step: first, remark: "", hint: "", shows: [], adrift: false, ended: null };
+    if (play === null || seen === null) return { step: first, remark: "", hint: "", call: null, shows: [], adrift: false, ended: null };
     const player = shipIn(seen, PLAYER);
     const step = PROLOGUE.steps[play.playing];
     const ended = play.lost ?? (step === undefined ? "over" : null);
     const remark = player === undefined ? undefined : step?.remarks?.(player, seen, spentOn(play));
     const spent = spentOn(play);
     const hint = player === undefined ? undefined : step?.hints?.find(({ after, when }) => spent > after && when(player, seen))?.says;
+    const call = player === undefined ? undefined : PROLOGUE.calls?.find(({ when }) => when(player, seen))?.says;
     const adrift = player?.leap?.at === "adrift";
-    return { step: play.playing, remark: remark ?? "", hint: hint ?? "", shows: step?.shows?.(seen) ?? [], adrift, ended };
+    return {
+        step: play.playing,
+        remark: remark ?? "",
+        hint: hint ?? "",
+        call: call ?? null,
+        shows: step?.shows?.(seen) ?? [],
+        adrift,
+        ended,
+    };
 }
 
 /** Whether what the companion says as the step begins had been read when it was saved: the battle is held until it is. */
@@ -240,7 +251,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
     const talk = useTalk(
         view,
         running,
-        { step: at.step, remark: at.remark, hint: at.hint, isOver: at.ended !== null },
+        { step: at.step, remark: at.remark, hint: at.hint, call: at.call, isOver: at.ended !== null },
         first,
         wasRead(loaded),
     );
@@ -388,7 +399,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                     }
                     isAlone={!awake}
                     waits={talk.waits}
-                    passes={talk.isLast && step?.asks !== undefined}
+                    passes={talk.isLast && (step?.asks !== undefined || at.call !== null)}
                     onAnswer={talk.answer}
                 />
                 {ordering && (

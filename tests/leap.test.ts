@@ -52,6 +52,23 @@ describe("the companion's leap", () => {
         expect(until(run, 10, flying(run))).toBe(false);
     });
 
+    it("leaps home from whichever side its ship is on, over what is left of the wreck", () => {
+        const back = cloneBattle(out);
+        expect(until(back, 20, across(back))).toBe(true);
+        expect(until(back, 60, () => !kinds(back, LEAPT_TO).includes("claw"))).toBe(true);
+        give(back, { kind: "stop", ships: [LEAPING] });
+        for (let i = 0; i < 12; i++) {
+            const run = cloneBattle(back);
+            const { bodies } = run.world;
+            const [from, to] = [body(run, LEAPING), body(run, LEAPT_TO)];
+            const bearing = (i * Math.PI) / 6;
+            for (const b of [from, to]) bodies.vx[b] = bodies.vy[b] = bodies.angularVel[b] = 0;
+            bodies.x[from] = bodies.x[to]! + 24 * Math.cos(bearing);
+            bodies.y[from] = bodies.y[to]! + 24 * Math.sin(bearing);
+            expect(until(run, 40, flying(run)), `from bearing ${i * 30}`).toBe(true);
+        }
+    });
+
     it("stays aboard with no job to do, whatever is near", () => {
         const run = leap();
         give(run, { kind: "job", ships: [LEAPING], on: true });
