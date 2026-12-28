@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bayDoor, bayInside, bayWall, compileBlueprint, footprintOf, type Blueprint, type ShipDesign } from "../sim/index.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { DINKY } from "../scenarios/blueprints.js";
+import { give } from "../scenarios/commands.js";
 import { enterBay, stowedMass, tendBays } from "../sim/shipBay.js";
 import { ANY_RANGE, QUARRY } from "./fixtures/quarry.js";
 
@@ -114,6 +115,17 @@ function relaunched(run: Run): number {
     for (let i = run.f + 1; i < run.ships.alive.length; i++) if (run.ships.alive[i] === 1 && run.ships.home[i] === run.c) return i;
     return -1;
 }
+
+describe("a fighter launched by a carrier told to hold its fire", () => {
+    it("holds its own", () => {
+        const run = scene();
+        runUntil(run, () => stowed(run) > 0, 90);
+        give(run, { kind: "holdFire", ships: [run.c], on: true });
+        runUntil(run, () => relaunched(run) >= 0, 120);
+        expect(relaunched(run)).toBeGreaterThan(run.f);
+        expect(run.ships.holdingFire[relaunched(run)]).toBe(1);
+    });
+});
 
 describe("a fighter low on fuel, with a bay to go to", () => {
     it("flies in through the door and is stowed, its body gone and its weight in its carrier", () => {
