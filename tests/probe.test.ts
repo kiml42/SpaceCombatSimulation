@@ -1000,6 +1000,21 @@ describe("a pilot at the hump at a probe's edge", () => {
     });
 });
 
+describe("a ship that would fight from further off than its bubble has room for", () => {
+    it("fights with its bow to its enemy, not backed against the edge and burning outwards", () => {
+        const battle = probeDuel(1);
+        run(battle, battle.probe.leavesAt - battle.world.tick + 60 * 60);
+        const { ships } = battle;
+        const { bodies } = battle.world;
+        const [us, them] = [0, 1].map((i) => bodies.indexOf(ships.body(i))) as [number, number];
+        for (let n = 0; n < 30; n++) {
+            run(battle, 60);
+            const bearing = Math.atan2(bodies.y[them]! - bodies.y[us]!, bodies.x[them]! - bodies.x[us]!);
+            expect(Math.cos(bearing - bodies.angle[us]!)).toBeGreaterThan(0.9);
+        }
+    });
+});
+
 describe("a heavy ship told to approach a probe", () => {
     it.each([
         ["Beam Carrier", BEAM_CARRIER],

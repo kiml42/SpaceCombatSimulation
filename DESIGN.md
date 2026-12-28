@@ -1959,7 +1959,7 @@ a kick outwards, and nothing in the circle feels either. The wave does no damage
 Until it comes, pilots keep clear of its circle as they do of a rock (`avoidProbe`), and go round it to what is beyond. One inside flies out, and one sent to something
 inside waits just outside.
 In a bubble they keep off its edge from the inside (`keepInside`), starting to stop in time for it. They keep off the probe and the edge by no more than leaves room to be between them, so a big ship in a small
-bubble still settles. In ordinary space nobody minds the edge unless told: being left behind, or cut in two, is the player's mistake to make.
+bubble still settles. A ship that means to fight from further off than the bubble has room for (`roomBehind`) backs off only as far as it can and fights from there, bow to its enemy. In ordinary space nobody minds the edge unless told: being left behind, or cut in two, is the player's mistake to make.
 A ship can be told to **approach the probe**, from the start of the countdown: it waits outside until it comes, then holds in the part of the circle clear of the probe and of the edge, and goes on doing so in the
 bubble. Or it can be told to **flee the probe**: it gets out of the circle and stays out, until the probe has gone. Either way it fights what comes in reach from there. A right-click on the probe tells ships to approach it.
 
