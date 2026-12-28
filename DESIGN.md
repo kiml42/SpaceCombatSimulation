@@ -1269,13 +1269,11 @@ inside any one file is not contiguous.
   back; one with no berth to come home to is taken apart into its holds, metal, cargo and all. Those out on the
   rock when the ship is parted from it otherwise are stranded there, as any robot left on a rock is. It is drawn as a deck with a round pad, all
   of one size, for each berth, spread evenly over it in the berths' grid, a robot
-  home sitting on its pad as a disc once it is full and as itself while it is being filled, and the pad of
-  one being built filling round as a ring. A robot is not a body but a place on its hull: it crawls module
+  home sitting on its pad as itself, and the pad of one being built filling round as a ring. A robot is not a body but a place on its hull: it crawls module
   to module across the welds the hull was built with, and across a seam only onto wreckage, at `ROBOT_SPEED` over a
   ship's modules and faster over broader ones in proportion past `ROBOT_ROOM` across, up to `ROBOT_TOP_SPEED` over an
   asteroid's rock (`robotSpeedOver`, the narrower of the two it crosses between), and is drawn there as
-  a beetle facing the way it crawls, its two wing cases bars that empty as it spends its charge and its
-  metal, at its own spot on each module, on its block (`blockIn`) and never on a bell, a barrel or a claw's arms, from which it crawls to its spot on the next by
+  facing the way it crawls, swinging round as it turns, at its own spot on each module, on its block (`blockIn`) and never on a bell, a barrel or a claw's arms, from which it crawls to its spot on the next by
   where the two meet (`doorBetween`), so it arrives where it works, stays on the matter, and a body's robots stand spread over a module rather than in a heap. Its spot in its own bay
   is its berth, so it walks home onto its pad; on its way across a moored ship's claw to the rock it
   grips, or back, it is where the claw grips, on both, so it steps from hull to rock without moving. Over a broad module it
@@ -1591,6 +1589,10 @@ inside any one file is not contiguous.
   a rock, while its companion is off its core's piece of hull**: whatever would have it let go, danger or an order,
   it calls the companion in first, job or no job, and lets go once it is across. So does a slipway or a friend's
   dock, and a refit leaves the claw it is moored by until then. Only being shot, torn or knocked loose leaves it behind.
+  **A repair robot looks like the companion's kin** (`render/robot.ts`, drawn alike in 2D and 3D): the same faceted head and
+  abdomen, 1.2 m long, but with its head tucked a third of the way into its abdomen, two eyes, and a flat bottom just off the hull, a little below its widest, so it sits low. Its gauges are
+  the same cells, charge on its left and metal on its right. It has legs, but they never show past its body, as there may be hundreds of robots
+  and all of them are drawn at once. Zoomed out, its panels go first, then its shape, for a dot.
   **The companion is a construction robot that happens to look like a spider** (`render/companion.ts`, drawn alike in 2D and 3D): a small head, a bulbous
   abdomen that is its metal store and battery, and eight long thin legs for next to no gravity, the front two shorter as they are its
   hands. Its gauges are cells in flat panels round its abdomen, charge on its left and metal on its right. It stands 1 m off the hull to
@@ -1966,7 +1968,7 @@ bubble. Or it can be told to **flee the probe**: it gets out of the circle and s
 Nothing can move, damage or join onto it: what runs into it bounces off, torn or not, damaged as by any hard collision. While it is there it also pushes gently on whatever is within a third of the way out to its edge. In ordinary space the edge of its circle is a hump, which
 turns back what comes at it slower than 10 m/s either way, so wrecks and rocks roll off it instead of being cut as the probe leaves. It pushes everything alike, as gravity pulls; a pilot asks for as much more push as cancels it where the ship is, so a ship strong enough climbs over and does not shoot in past it, and one too weak needs a run at it. In a bubble the edge is a
 wall: nothing for the first 40 m, then ever steeper, turning back a hull at 50 m/s or more. A round is turned back at the edge as off a mirror unless it comes straight at it
-faster than 1000 m/s, so a gun fired in a bubble may well hit whoever fired it, and pilots know nothing of that. Beams go straight out. Whatever reaches the edge is destroyed without trace.
+faster than 1000 m/s, so a gun fired in a bubble may well hit whoever fired it, and pilots know nothing of that; a fused shell mostly bursts by its target first. Beams go straight out. Whatever reaches the edge is destroyed without trace.
 
 It is drawn (`render/probe.ts`) as two square pyramids of grey bars with glowing white faces between them, one pointing straight
 up and one straight down, turning opposite ways, with a sphere between them that only the 3D view shows. From above, the lower

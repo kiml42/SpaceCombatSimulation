@@ -1037,6 +1037,7 @@ export function detach(ships: Ships, world: World, i: number, design: ShipDesign
         ships.orders[j] = ships.orders[side]!.map((order) => ({ ...order }));
         // And what it was told of how to fight.
         ships.overrides[j] = ships.overrides[side];
+        ships.holdingFire[j] = ships.holdingFire[side]!;
         ships.keeps[j] = ships.keeps[side];
         ships.crafts[j] = ships.crafts[side];
         ships.doctrines[j] = overriddenDoctrine(ships.ownDoctrines[j]!, ships.overrides[j]);

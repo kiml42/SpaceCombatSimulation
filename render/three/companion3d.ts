@@ -337,7 +337,7 @@ export class Companions3D {
 }
 
 /** A flat panel's corners as triangles fanned from its first. */
-function fanned(points: readonly number[]): number[] {
+export function fanned(points: readonly number[]): number[] {
     const out: number[] = [];
     for (let k = 3; k + 3 < points.length; k += 3) out.push(...points.slice(0, 3), ...points.slice(k, k + 6));
     return out;
