@@ -222,6 +222,11 @@ export class FtlProbe implements PushField {
         }
     }
 
+    /** How far a hull of radius `mine` keeps off the probe, and off its circle's edge from inside, at the most, m: leaving as much again between the two to be in. */
+    roomFor(mine: number): number {
+        return max(0, this.radius - PROBE_RADIUS - 2 * mine) / 4;
+    }
+
     /** Whether it has yet to come. */
     get coming(): boolean {
         return this.state === ProbeState.Coming;
