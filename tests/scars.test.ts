@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { capture, compileBlueprint, Damage, Snapshot, type ShipDesign } from "../sim/index.js";
 import { DAMAGE_ENERGY_PER_KG } from "../sim/damage.js";
-import { SCAR_BURN, SCAR_ROUND, SCAR_SHARE, SCAR_VIEW_STRIDE, scarSlots } from "../sim/scars.js";
+import { MOST_SCRATCHES, SCAR_BURN, SCAR_ROUND, SCAR_SCRATCH, SCAR_SHARE, SCAR_VIEW_STRIDE, scarSlots } from "../sim/scars.js";
 import { CORVETTE } from "../scenarios/blueprints.js";
 import { standoff } from "../scenarios/standoff.js";
 import { BEAM_DUEL, duel } from "../scenarios/duel.js";
@@ -84,6 +84,41 @@ describe("scars", () => {
         expect(scars[0]![9]).toBeCloseTo(threshold * 1.1, 3);
         // Drawn out to where the last piece landed.
         expect(Math.abs(scars[0]![5]! - scars[0]![3]!) + Math.abs(scars[0]![6]! - scars[0]![4]!)).toBeCloseTo(0.1, 6);
+    });
+
+    it("keep scratches however slight, beside the scars, one going straight on from another making it longer", () => {
+        const damage = fresh();
+        const scratch = (x0: number, y0: number, x1: number, y1: number): void => {
+            damage.absorb(0, big, 10);
+            damage.scratch(0, big, placed.x + x0, placed.y + y0, placed.x + x1, placed.y + y1, 0, 10);
+        };
+        for (let k = 0; k < scarSlots(placed.spec.length, placed.spec.width); k++) hit(damage, threshold * 2);
+        const scars = shown(damage).length;
+        scratch(0, 0, 0.1, 0);
+        scratch(0.1, 0, 0.2, 0.001);
+        scratch(0.2, 0.001, 0.2, 0.1);
+        const all = shown(damage);
+        expect(all).toHaveLength(scars + 2);
+        const [first, second] = all.filter((s) => s[2] === SCAR_SCRATCH);
+        expect(Math.hypot(first![5]! - first![3]!, first![6]! - first![4]!)).toBeCloseTo(0.2, 4);
+        expect(first![9]).toBe(20);
+        expect(second![9]).toBe(10);
+        // Carried into a body remade round it.
+        damage.register(
+            1,
+            corvette,
+            undefined,
+            undefined,
+            undefined,
+            corvette.modules.map((_, m) => damage.scars.carriedAt(0, m)),
+        );
+        expect(shown(damage, 1)).toEqual(all);
+        damage.repair(0, big, 10);
+        expect(shown(damage)).toHaveLength(scars + 1);
+        damage.repair(0, big, 20);
+        expect(shown(damage)).toHaveLength(scars);
+        for (let k = 0; k < 2 * MOST_SCRATCHES; k++) scratch(0, 0.01 * k, 0.1, 0.01 * k);
+        expect(shown(damage)).toHaveLength(scars + MOST_SCRATCHES);
     });
 
     it("come off in reverse as the module is mended", () => {
