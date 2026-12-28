@@ -203,17 +203,23 @@ export function give(battle: Battle, command: Command): void {
             continue;
         }
         if (order.kind === "waypoint") {
-            if (!command.append) ships.clearOrder(i);
-            ships.pushWaypoint(i, order.target, order.distance, order.speed, order.reach, order.linger);
+            ships.orderHolding(i, command.append, () =>
+                ships.pushWaypoint(i, order.target, order.distance, order.speed, order.reach, order.linger),
+            );
             continue;
         }
         // A friend is defended and an enemy attacked, whatever a hand-written log says.
         const friend = ships.teamOf(i) === ships.teamOf(order.target);
         if (friend !== (order.kind === "defend")) continue;
-        if (!command.append) ships.clearOrder(i);
-        if (order.kind === "attack") ships.pushAttack(i, order.target, order.cancelOn, order.distance, order.speed);
-        else if (order.kind === "defend") ships.pushDefend(i, order.target, order.distance, order.speed);
-        else ships.pushRam(i, order.target, order.speed, OrderCancelCondition.CompletelyDead);
+        if (order.kind === "ram") {
+            if (!command.append) ships.clearOrder(i);
+            ships.pushRam(i, order.target, order.speed, OrderCancelCondition.CompletelyDead);
+            continue;
+        }
+        ships.orderHolding(i, command.append, () => {
+            if (order.kind === "attack") ships.pushAttack(i, order.target, order.cancelOn, order.distance, order.speed);
+            else ships.pushDefend(i, order.target, order.distance, order.speed);
+        });
     }
 }
 

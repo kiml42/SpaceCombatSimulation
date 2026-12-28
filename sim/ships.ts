@@ -2452,6 +2452,11 @@ export class Ships {
         shipOrders.pushRam(this, i, target, approachSpeed, cancelOn);
     }
 
+    /** Give ship `i` an order that leaves what it was told to scavenge in its claw, if it has hold of it (`shipOrders.orderHolding`). */
+    orderHolding(i: number, append: boolean, push: () => void): void {
+        shipOrders.orderHolding(this, i, append, push);
+    }
+
     clearOrder(i: number): void {
         shipOrders.clearOrder(this, i);
     }

@@ -118,6 +118,16 @@ export function workingClaw(ships: Ships, i: number, b: number): number {
     return -1;
 }
 
+/** Whether ship `i`, on body `b`, has ship `t` in its claw, the two one body: never an asteroid, which it moors to instead. */
+export function holds(ships: Ships, i: number, b: number, t: number): boolean {
+    const seams = ships.hullDesign[b]?.seams;
+    if (seams === undefined) return false;
+    for (const seam of seams) {
+        if (seam.dock === "claw" && ships.pilotAt(b, seam.a) === i && ships.pilotAt(b, seam.b) === t) return true;
+    }
+    return false;
+}
+
 /**
  * The heading to hold closing on an asteroid: `jawsOn`, the claw towards it,
  * unless its motion is off what `grapple` asks for (`radial`, closing) by

@@ -5,6 +5,7 @@ import { length } from "./math.js";
 import { holdBand } from "./doctrine.js";
 import * as shipLeap from "./shipLeap.js";
 import * as shipForage from "./shipForage.js";
+import * as shipClaw from "./shipClaw.js";
 import * as shipFlight from "./shipFlight.js";
 import * as shipAim from "./shipAim.js";
 import { type Ships, NO_TARGET, OrderCancelCondition, NEUTRAL_TEAM, type Order, type Errand } from "./ships.js";
@@ -223,6 +224,32 @@ export function clearOrder(ships: Ships, i: number): void {
     if (ships.orders[i]?.[0]?.errand !== undefined) shipForage.stopForaging(ships, i);
     ships.orders[i] = [];
     ships.errandDocked[i] = 0;
+}
+
+/** Where in ship `i`'s queue the order to scavenge what it now has in its claw is, or -1: while it is there, it holds on. */
+export function holdOrder(ships: Ships, i: number): number {
+    const orders = ships.orders[i]!;
+    const bodies = ships.bodyStore;
+    if (orders.length === 0 || bodies === null) return -1;
+    const b = bodies.indexOf(ships.bodyIds[i]!);
+    if (b < 0) return -1;
+    for (let k = 0; k < orders.length; k++) {
+        const { errand, target } = orders[k]!;
+        if (errand === "scavenge" && target !== NO_TARGET && shipClaw.holds(ships, i, b, target)) return k;
+    }
+    return -1;
+}
+
+/**
+ * Give ship `i` an order to fight or fly, which `push` adds, after its others or instead of them. Told to scavenge what
+ * is in its claw, it keeps that order last, so it takes the wreck along and carries on with it afterwards.
+ */
+export function orderHolding(ships: Ships, i: number, append: boolean, push: () => void): void {
+    const at = holdOrder(ships, i);
+    const held = at >= 0 && !(append && at === 0) ? ships.orders[i]!.splice(at, 1)[0] : undefined;
+    if (!append) clearOrder(ships, i);
+    push();
+    if (held !== undefined) ships.orders[i]!.push(held);
 }
 
 /**
