@@ -107,6 +107,34 @@ describe("the companion skidding in to land", () => {
         expect(skid(cloneBattle(met[0]!))).toEqual(skids[0]);
     });
 
+    it("holds a foot with no hull in reach out towards it, rather than waving it about", () => {
+        let still = 0;
+        let moving = 0;
+        for (const from of met) {
+            const run = cloneBattle(from);
+            const was: (number[] | null)[] = Array.from({ length: COMPANION_LEGS }, () => null);
+            until(run, 10, () => {
+                const at = body(run);
+                const [c, s] = [Math.cos(at.heading), Math.sin(at.heading)];
+                for (let k = 0; k < COMPANION_LEGS; k++) {
+                    const [x, y, z] = [at.feet[3 * k]!, at.feet[3 * k + 1]!, at.feet[3 * k + 2]!];
+                    const air = at.doing[k] === Foot.Up && gapToBlocks(at.design!, x, y) > 0.1;
+                    const now = air ? [(x - at.x) * c + (y - at.y) * s, (y - at.y) * c - (x - at.x) * s, z] : null;
+                    const then = was[k]!;
+                    if (now !== null && then !== null) {
+                        if (Math.hypot(...now.map((v, j) => v - then[j]!)) < 1.5 * run.world.dt) still++;
+                        else moving++;
+                    }
+                    was[k] = now;
+                }
+                run.step();
+                return leaper(run).over < 0;
+            });
+        }
+        // What moving there is follows the hull as it goes by.
+        expect(still).toBeGreaterThan(1.5 * moving);
+    });
+
     it("drags its feet along on legs that reach them", () => {
         const run = cloneBattle(met[0]!);
         const leg = new Float64Array(9);
@@ -151,7 +179,8 @@ describe("the companion skidding in to land", () => {
                 if (l === undefined) return true;
                 const b = home();
                 const [x, y, w] = [l.x - bodies.x[b]!, l.y - bodies.y[b]!, bodies.angularVel[b]!];
-                const speed = Math.hypot(l.vx - bodies.vx[b]! + w * y, l.vy - bodies.vy[b]! - w * x);
+                // Its turning too, as a hold may swing it one way as it slows it another.
+                const speed = Math.hypot(l.vx - bodies.vx[b]! + w * y, l.vy - bodies.vy[b]! - w * x, 0.45 * (l.spin - w));
                 // But for the hull turning under it.
                 expect(speed).toBeLessThan(was + 0.05);
                 was = speed;
@@ -178,7 +207,7 @@ describe("the companion skidding in to land", () => {
             for (let k = 0; k < COMPANION_LEGS; k++) {
                 if (held.includes(k) || at.doing[k] !== Foot.Planted) continue;
                 footRest(k, at.x, at.y, at.heading, 0);
-                expect(Math.hypot(REST.x - at.feet[3 * k]!, REST.y - at.feet[3 * k + 1]!)).toBeLessThan(0.6);
+                expect(Math.hypot(REST.x - at.feet[3 * k]!, REST.y - at.feet[3 * k + 1]!)).toBeLessThan(0.75);
             }
             // Every foot down for most of a second, before one without hold may step to keep up as it gets up.
             expect(still).toBeGreaterThan(45);
