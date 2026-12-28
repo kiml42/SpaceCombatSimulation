@@ -1953,7 +1953,7 @@ bubble still settles. In ordinary space nobody minds the edge unless told: being
 A ship can be told to **approach the probe**, from the start of the countdown: it waits outside until it comes, then holds in the part of the circle clear of the probe and of the edge, and goes on doing so in the
 bubble. Or it can be told to **flee the probe**: it gets out of the circle and stays out, until the probe has gone. Either way it fights what comes in reach from there. A right-click on the probe tells ships to approach it.
 
-While it is there it also pushes gently on whatever is within a third of the way out to its edge. In ordinary space the edge of its circle is a hump, which
+Nothing can move, damage or join onto it: what runs into it bounces off, torn or not, damaged as by any hard collision. While it is there it also pushes gently on whatever is within a third of the way out to its edge. In ordinary space the edge of its circle is a hump, which
 turns back what comes at it slower than 10 m/s either way, so wrecks and rocks roll off it instead of being cut as the probe leaves. In a bubble the edge is a
 wall: nothing for the first 40 m, then ever steeper, turning back a hull at 50 m/s or more. A round is turned back at the edge as off a mirror unless it comes straight at it
 faster than 1000 m/s, so a gun fired in a bubble may well hit whoever fired it, and pilots know nothing of that. Beams go straight out. Whatever reaches the edge is destroyed without trace.
