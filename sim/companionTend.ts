@@ -17,8 +17,8 @@ import {
 } from "./companionBody.js";
 import { fly } from "./companionJump.js";
 import { atan2, cos, max, min, sin } from "./math.js";
-import { isCompanionCore } from "./modules.js";
-import { footholdOf, RobotMode, type Robot } from "./robots.js";
+import { blockIn, isCompanionCore } from "./modules.js";
+import { footholdOf, middle, middleOf, RobotMode, type Robot } from "./robots.js";
 import { firstStrip } from "./shipRebuild.js";
 import { robotPlace } from "./shipRobotViews.js";
 import type { Ships } from "./ships.js";
@@ -107,8 +107,9 @@ function tendBody(ships: Ships, bodies: Bodies, b: number, design: ShipDesign, r
             x = strip.x - design.centreOfMassX;
             y = strip.y - design.centreOfMassY;
         } else if (on >= 0) {
-            x = module.x;
-            y = module.y;
+            middleOf(module);
+            x = module.x + middle.x;
+            y = module.y + middle.y;
         }
         // On something too small to stand on, it stands on what that is welded to, and works at the near end of it.
         let from = NaN;
@@ -120,7 +121,7 @@ function tendBody(ships: Ships, bodies: Bodies, b: number, design: ShipDesign, r
                 const reach = min(1, WORKS_IN / far);
                 x = REST.x + (x - REST.x) * reach;
                 y = REST.y + (y - REST.y) * reach;
-                if (min(design.modules[on]!.spec.length, design.modules[on]!.spec.width) >= ROOM_TO_STAND) room = ROOM_TO_STAND;
+                if (min(blockIn(design.modules[on]!.spec).length, design.modules[on]!.spec.width) >= ROOM_TO_STAND) room = ROOM_TO_STAND;
             }
         }
         const job = robot.at + design.modules.length * (robot.build + 1);

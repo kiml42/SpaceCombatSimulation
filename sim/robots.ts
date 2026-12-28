@@ -1,7 +1,9 @@
-import type { ShipDesign } from "./blueprint.js";
+import type { DesignModule, ShipDesign } from "./blueprint.js";
 import { joints } from "./connectivity.js";
 import { abs, cos, floor, imul, length, max, min, sin, sqrt } from "./math.js";
 import {
+    blockBox,
+    blockIn,
     COMPANION_BULK,
     COMPANION_PACE,
     isCompanionCore,
@@ -292,7 +294,7 @@ export function pathTo(prev: Int32Array, dist: Float64Array, to: number): Int32A
     return path;
 }
 
-/** How much of a module's half sizes a robot's spot on it may lie out from its middle. */
+/** How much of the half sizes of a module's block a robot's spot on it may lie out from the block's middle. */
 export const ROBOT_SPOT_SHARE = 0.6;
 /** How far from the straight way through a robot passing over a module strays, as a share of its spot there. */
 const ROBOT_PASS_SPREAD = 0.2;
@@ -322,7 +324,9 @@ export function footholdOf(design: ShipDesign, m: number, room = ROBOT_ROOM_TO_S
     if (acrossOf(design, m) < room) {
         let most = 0;
         for (const next of graphOf(design).next[m]!) {
-            const { length: long, width } = design.modules[next]!.spec;
+            const { spec } = design.modules[next]!;
+            const long = blockIn(spec).length;
+            const { width } = spec;
             if (!(acrossOf(design, next) >= room) || !(long * width > most) || doorBetween(design, m, next) === null) continue;
             best = next;
             most = long * width;
@@ -332,7 +336,16 @@ export function footholdOf(design: ShipDesign, m: number, room = ROBOT_ROOM_TO_S
     return best;
 }
 
-const acrossOf = (design: ShipDesign, m: number): number => min(design.modules[m]!.spec.length, design.modules[m]!.spec.width);
+/** How far across a module's block is: a bell, a barrel or a claw's arms is nothing to stand on, or to work on. */
+const acrossOf = (design: ShipDesign, m: number): number => min(blockIn(design.modules[m]!.spec).length, design.modules[m]!.spec.width);
+
+/** The middle of a module's block, from the module's own, design frame, into `middle`. */
+export const middle = { x: 0, y: 0 };
+export function middleOf(module: DesignModule): void {
+    const { along } = blockIn(module.spec);
+    middle.x = along * cos(module.angle);
+    middle.y = along * sin(module.angle);
+}
 
 /**
  * Where robot `tag` stands to work on module `m` of a design, from the
@@ -348,8 +361,9 @@ export function spotOn(design: ShipDesign, m: number, tag: number): void {
     const part = design.modules[m]!;
     const on = design.modules[foothold]!;
     const door = doorBetween(design, m, foothold)!;
-    const inX = door[0] - part.x;
-    const inY = door[1] - part.y;
+    middleOf(part);
+    const inX = door[0] - part.x - middle.x;
+    const inY = door[1] - part.y - middle.y;
     const far = max(1e-6, length(inX, inY));
     // Beside one another along the edge, as many as are at it.
     const along = (2 * robotShare(tag, 3) - 1) * ROBOT_ROOM_TO_STAND;
@@ -357,9 +371,10 @@ export function spotOn(design: ShipDesign, m: number, tag: number): void {
     const y = door[1] + (inY * ROBOT_STANDS_IN + inX * along) / far - on.y;
     const c = cos(on.angle);
     const s = sin(on.angle);
-    const halfL = max(0, on.spec.length / 2 - ROBOT_STANDS_IN);
+    const block = blockIn(on.spec);
+    const halfL = max(0, block.length / 2 - ROBOT_STANDS_IN);
     const halfW = max(0, on.spec.width / 2 - ROBOT_STANDS_IN);
-    const u = max(-halfL, min(halfL, x * c + y * s));
+    const u = block.along + max(-halfL, min(halfL, x * c + y * s - block.along));
     const v = max(-halfW, min(halfW, y * c - x * s));
     spot.x = on.x + u * c - v * s - part.x;
     spot.y = on.y + u * s + v * c - part.y;
@@ -371,7 +386,7 @@ export function spotOn(design: ShipDesign, m: number, tag: number): void {
  * are apart.
  */
 export function pointOn(design: ShipDesign, m: number, tag: number): void {
-    const spec = design.modules[m]!.spec;
+    const { spec, angle } = design.modules[m]!;
     const u = (tag * 0.7548776662 + robotShare(m, 1)) % 1;
     const v = (tag * 0.5698402911 + robotShare(m, 2)) % 1;
     const corners = spec.vertices;
@@ -391,9 +406,9 @@ export function pointOn(design: ShipDesign, m: number, tag: number): void {
         spot.y = x * s + y * c;
         return;
     }
-    const along = (2 * u - 1) * ROBOT_SPOT_SHARE * 0.5 * spec.length;
+    const block = blockIn(spec);
+    const along = block.along + (2 * u - 1) * ROBOT_SPOT_SHARE * 0.5 * block.length;
     const across = (2 * v - 1) * ROBOT_SPOT_SHARE * 0.5 * spec.width;
-    const angle = spec.angle ?? 0;
     const c = cos(angle);
     const s = sin(angle);
     spot.x = along * c - across * s;
@@ -536,7 +551,7 @@ const outlineA: number[] = [];
 const outlineB: number[] = [];
 
 /**
- * The middle of where modules `a` and `b` of a design meet, in its frame: the
+ * The middle of where the blocks of modules `a` and `b` of a design meet, in its frame: the
  * longest stretch of a face of one lying along a face of the other, or the
  * corner they touch at, the way a robot crosses from one to the other. Null
  * where no face of one lies along one of the other, as a seam's may not.
@@ -554,8 +569,8 @@ export function doorBetween(design: ShipDesign, a: number, b: number): readonly 
     if (known !== undefined) return known;
     const ma = design.modules[lo]!;
     const mb = design.modules[hi]!;
-    const na = moduleOutline(ma.spec, outlineA);
-    const nb = moduleOutline(mb.spec, outlineB);
+    const na = moduleOutline(blockBox(ma.spec), outlineA);
+    const nb = moduleOutline(blockBox(mb.spec), outlineB);
     // A corner they only touch at is a stretch of nought, still a way across.
     let best = -DOOR_TOLERANCE;
     let door: readonly [number, number] | null = null;
