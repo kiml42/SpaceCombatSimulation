@@ -1401,9 +1401,9 @@ export const ROBOT_BAY_MASS_PER_VOLUME = 50;
 /** The deck a robot needs to work on a module, m²: so many share one module, at least one, and the rest go elsewhere. */
 export const ROBOT_WORK_AREA = 2;
 
-/** How many robots may work on a module at once, by its area (`ROBOT_WORK_AREA`). */
+/** How many robots may work on a module at once, by the area of its block (`ROBOT_WORK_AREA`). */
 export function robotsOn(spec: ModuleSpec): number {
-    const fit = roundDown((spec.length * spec.width) / ROBOT_WORK_AREA);
+    const fit = roundDown((blockIn(spec).length * spec.width) / ROBOT_WORK_AREA);
     return fit > 1 ? fit : 1;
 }
 
@@ -3589,6 +3589,9 @@ export function blockIn(spec: ModuleSpec): Block {
     }
     return block;
 }
+
+/** `spec`'s block alone (`blockIn`), as a box of its own. */
+export const blockBox = (spec: ModuleSpec): ModuleSpec => (protrudes(spec.kind) ? weldBox(spec) : spec);
 
 export function weldBox(spec: ModuleSpec): ModuleSpec {
     spec = bodySpec(spec);
