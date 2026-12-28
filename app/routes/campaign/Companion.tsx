@@ -1,9 +1,19 @@
 import { styled } from "@linaria/react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "~/ui/buttons/Button";
+import { useAnswerKeys, type Waits } from "./useTalk";
+
+/** Over the whole battle while it waits for the player, so that a click anywhere will do. */
+const Veil = styled.div`
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    cursor: pointer;
+`;
 
 const Panel = styled.section`
     position: absolute;
+    z-index: 1;
     top: 0.6rem;
     left: calc(var(--strips-left, 0px) + 0.6rem);
     display: flex;
@@ -17,7 +27,11 @@ const Panel = styled.section`
     background: #0b0f16d9;
 
     > button {
-        align-self: start;
+        align-self: end;
+    }
+
+    &[data-waits="true"] {
+        cursor: pointer;
     }
 
     /* Once there is something to look at, only the last of what it said, clear of the ship in the middle. */
@@ -63,6 +77,9 @@ const Ask = styled.p`
 
 const LETTER_MS = 25;
 
+/** The most lines kept on show, as it may go on trying for an answer for as long as the page is left. */
+const MOST_LINES = 60;
+
 const still = (): boolean => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export interface CompanionProps {
@@ -72,17 +89,26 @@ export interface CompanionProps {
     readonly before?: number;
     /** What the player is being asked to do. */
     readonly ask?: string | undefined;
-    /** What the player can answer once it has finished typing, where it waits for one. */
-    readonly answer?: string | undefined;
+    /** Whether there is only black to see behind it, and so room for more of what it said. */
+    readonly isAlone?: boolean;
+    /** What the player is waited for, if anything. */
+    readonly waits?: Waits;
+    /** The player read the last line, or did something where anything will do. */
     readonly onAnswer: () => void;
 }
 
-/** What the companion says, typed as at a command prompt, over what it is asking for. A click has it finish at once. */
-export function Companion({ said, before: old = 0, ask, answer, onAnswer }: CompanionProps) {
+/** What the companion says, typed as at a command prompt, over what it is asking for. */
+export function Companion({ said, before: old = 0, ask, isAlone = false, waits = null, onAnswer }: CompanionProps) {
     const length = said.reduce((sum, line) => sum + line.length, 0);
     const [letters, setLetters] = useState(() => (still() ? Infinity : said.slice(0, old).reduce((sum, line) => sum + line.length, 0)));
     const typing = letters < length;
     const words = useRef<HTMLDivElement>(null);
+    // The first click on a line still being typed has it finish at once.
+    const act = (): void => {
+        if (typing && waits !== "anything") setLetters(length);
+        else if (waits !== null) onAnswer();
+    };
+    useAnswerKeys(waits, act);
 
     useEffect(() => {
         if (!typing) return;
@@ -93,29 +119,27 @@ export function Companion({ said, before: old = 0, ask, answer, onAnswer }: Comp
         words.current?.scrollTo({ top: words.current.scrollHeight });
     }, [letters, length]);
 
-    const lines = said.map((line, i) => {
-        const before = said.slice(0, i).reduce((sum, each) => sum + each.length, 0);
-        return { line, typed: line.slice(0, Math.max(0, letters - before)) };
-    });
+    const starts = said.reduce<number[]>((from, line) => [...from, from.at(-1)! + line.length], [0]);
+    const lines = said.map((line, i) => ({ line, typed: line.slice(0, Math.max(0, letters - starts[i]!)), i }));
 
     return (
-        <Panel id="companion" data-aside={answer === undefined} aria-label="Companion" onClick={() => typing && setLetters(length)}>
-            <Words ref={words} role="log" aria-label="What the companion says" tabIndex={0}>
-                {lines.map(({ line, typed }, i) =>
-                    typed === "" ? null : (
-                        <p key={i}>
-                            <Whole>{line}</Whole>
-                            <span aria-hidden="true">{typed}</span>
-                        </p>
-                    ),
-                )}
-            </Words>
-            {ask !== undefined && <Ask id="ask">{ask}</Ask>}
-            {answer !== undefined && !typing && (
-                <Button id="answer" variant="primary" autoFocus onClick={onAnswer}>
-                    {answer}
-                </Button>
-            )}
-        </Panel>
+        <>
+            {waits !== null && <Veil id="veil" onClick={act} />}
+            <Panel id="companion" data-aside={!isAlone} data-waits={waits !== null} aria-label="Companion" onClick={act}>
+                <Words ref={words} role="log" aria-label="What the companion says" tabIndex={0}>
+                    {lines.slice(-MOST_LINES).map(({ line, typed, i }) =>
+                        typed === "" ? null : (
+                            <p key={i}>
+                                <Whole>{line}</Whole>
+                                <span aria-hidden="true">{typed}</span>
+                            </p>
+                        ),
+                    )}
+                </Words>
+                {ask !== undefined && <Ask id="ask">{ask}</Ask>}
+                {/* A click on it is one on the panel, as is one anywhere over the battle. */}
+                {waits === "reading" && <Button id="continue">Click to continue</Button>}
+            </Panel>
+        </>
     );
 }

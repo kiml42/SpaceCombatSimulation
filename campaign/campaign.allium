@@ -84,7 +84,7 @@ enum ModuleKind {
 
 -- What the player is being asked to do, in order.
 enum Step {
-    waking | first_engine | first_move | redesigning | taking_claw | fitting_claw
+    waking | greeting | first_engine | first_move | redesigning | taking_claw | fitting_claw
     | claiming_gun_derelict | attacked | scavenging | leaving
 }
 
@@ -284,9 +284,18 @@ rule StepBegins {
         -- A step reached again after a retry replaces what was saved for it.
 }
 
-rule SensorsWake {
-    when: PlayerReadsOn(prologue)
+-- Until then the core tries again and again to restart, counting as it goes.
+rule PlayerStirs {
+    when: PlayerDoesAnything(prologue)
     requires: prologue.step = waking
+    ensures: StepReached(prologue: prologue, next: greeting)
+}
+
+-- The battle is held from the moment a step begins until every line of it is read. What the
+-- companion remarks on while the player is busy holds nothing.
+rule SensorsWake {
+    when: CompanionHeardOut(prologue)
+    requires: prologue.step = greeting
     ensures: StepReached(prologue: prologue, next: first_engine)
     ensures: prologue.campaign.companion.scripted_job = build_first_engine
 
@@ -738,7 +747,8 @@ surface PrologueScreen {
             checkpoint.step
 
     provides:
-        PlayerReadsOn(prologue) when prologue.step = waking
+        PlayerDoesAnything(prologue) when prologue.step = waking
+        CompanionHeardOut(prologue) when prologue.step = greeting
         PlayerRetries(prologue, checkpoint) when prologue.status != complete
 
     @guarantee BlackUntilSensorsWork

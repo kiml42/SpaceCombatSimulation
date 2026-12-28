@@ -1,0 +1,163 @@
+import { useEffect, useEffectEvent, useState } from "react";
+import type { ScenePlay } from "~/campaign/scene";
+import { modalOpen } from "~/host/modal";
+import type { BattleView } from "~/host/battleView";
+import { PROLOGUE } from "~/scenarios/prologue";
+import type { Battle } from "~/scenarios/types";
+
+const { steps } = PROLOGUE;
+
+/** How often a waiting step tries again, ms. */
+const TRY_EVERY = 1500;
+/** Tries before the player is told how to answer. */
+const TRIES_ALONE = 5;
+
+/** What the companion says before step `step`. */
+const saidBy = (step: number): string[] => steps.slice(0, step).flatMap((each) => each.says ?? []);
+
+interface Talk {
+    readonly step: number;
+    /** Its last remark, which stands while it has nothing to say, so it is not made again after a pause. */
+    readonly remark: string;
+    readonly said: readonly string[];
+    /** How many lines of `said` have been read: the next is on show, and the rest are still to come. */
+    readonly read: number;
+    /** The first step whose words have not been read through: a scene wound back does not wait over them again. */
+    readonly heard: number;
+    /** How many lines there were before now. */
+    readonly before: number;
+    /** How many times this step has tried for an answer (`SceneStep.repeats`). */
+    readonly tries: number;
+    readonly wound: number;
+}
+
+/** What the battle is held for: a line to be read, or the player to do anything at all. */
+export type Waits = "reading" | "anything" | null;
+
+export interface Talking {
+    /** The lines on show so far, oldest first. */
+    readonly said: readonly string[];
+    readonly before: number;
+    /** Goes up each time the scene is wound back. */
+    readonly wound: number;
+    readonly waits: Waits;
+    /** Whether the player has been left long enough to need telling how to answer. */
+    readonly isStuck: boolean;
+    /** Read on, or answer. */
+    readonly answer: () => void;
+    /** Told of each step of the battle, to hold it as the companion starts to speak. */
+    readonly stepped: (battle: Battle) => void;
+}
+
+/** Keys that are a player doing something, rather than ones for the browser, the menu or getting about the page. */
+const isAnswer = ({ key }: KeyboardEvent): boolean => key.length === 1 || key === "Enter" || key.startsWith("Arrow");
+const CONTROLS = "a, button:not(#continue), input, select, textarea, summary";
+
+/**
+ * What the companion says as the scene is played: each step's words a line at
+ * a time, the battle held until they are read, and its remarks between, which
+ * hold nothing up. `first` is the step the scene is opened at, its words read
+ * already where `isRead`.
+ */
+export function useTalk(
+    view: BattleView | null,
+    running: boolean,
+    at: { readonly step: number; readonly remark: string; readonly isOver: boolean },
+    first: number,
+    isRead: boolean,
+): Talking {
+    const [talk, setTalk] = useState<Talk>(() => {
+        const said = saidBy(first + 1);
+        const before = saidBy(first).length;
+        return {
+            step: first,
+            remark: "",
+            said,
+            read: isRead ? said.length : before,
+            heard: isRead ? first + 1 : first,
+            before,
+            tries: 0,
+            wound: 0,
+        };
+    });
+    const isReading = !at.isOver && talk.read < talk.said.length;
+    if (at.step < talk.step) {
+        // Wound back, it has said only what it had by then.
+        const said = saidBy(at.step + 1);
+        const isNew = at.step >= talk.heard;
+        const before = saidBy(at.step).length;
+        setTalk({ ...talk, step: at.step, remark: "", said, read: isNew ? before : said.length, before, tries: 0, wound: talk.wound + 1 });
+    } else if (at.step !== talk.step) {
+        const known = steps.slice(talk.step + 1, Math.max(talk.heard, talk.step + 1)).slice(0, at.step - talk.step);
+        const old = known.flatMap((each) => each.says ?? []).length;
+        const said = [...talk.said, ...steps.slice(talk.step + 1, at.step + 1).flatMap((each) => each.says ?? [])];
+        setTalk({ ...talk, step: at.step, remark: "", said, read: talk.said.length + old, tries: 0 });
+    } else if (at.remark !== "" && at.remark !== talk.remark && !isReading) {
+        setTalk({ ...talk, remark: at.remark, said: [...talk.said, at.remark], read: talk.said.length + 1 });
+    }
+
+    const repeats = at.isOver ? undefined : steps[at.step]?.repeats;
+    const isWaiting = repeats !== undefined && !isReading;
+    const tryAgain = useEffectEvent(() => {
+        const line = repeats?.(talk.tries);
+        if (line !== undefined) setTalk({ ...talk, said: [...talk.said, line], read: talk.read + 1, tries: talk.tries + 1 });
+    });
+    useEffect(() => {
+        if (!isWaiting || !running) return;
+        const timer = window.setInterval(tryAgain, TRY_EVERY);
+        return () => window.clearInterval(timer);
+    }, [isWaiting, running]);
+
+    // Wherever it was set going from, a battle held for the reading stays held.
+    useEffect(() => {
+        if (isReading && running) view?.setRunning(false);
+    }, [view, isReading, running]);
+
+    const waits: Waits = isReading ? "reading" : isWaiting ? "anything" : null;
+    const answer = (): void => {
+        if (waits === "anything") {
+            view?.issue({ kind: "readOn" });
+            view?.setRunning(true);
+        } else if (waits === "reading") {
+            const read = talk.read + 1;
+            const isDone = read >= talk.said.length;
+            setTalk({ ...talk, read, heard: isDone ? Math.max(talk.heard, talk.step + 1) : talk.heard });
+            if (isDone) view?.setRunning(true);
+        }
+    };
+
+    const stepped = (battle: Battle): void => {
+        const play = battle as ScenePlay;
+        const begun = play.finished.at(-1) === play.ran;
+        if (begun && play.lost === null && play.playing >= talk.heard && steps[play.playing]?.says !== undefined) view?.setRunning(false);
+    };
+
+    return {
+        said: isReading ? talk.said.slice(0, talk.read + 1) : talk.said,
+        before: talk.before,
+        wound: talk.wound,
+        waits,
+        isStuck: isWaiting && talk.tries > TRIES_ALONE,
+        answer,
+        stepped,
+    };
+}
+
+/** Call `answer` for a key pressed anywhere while the companion `waits`, ahead of the battle's own keys. */
+export function useAnswerKeys(waits: Waits, answer: () => void): void {
+    const onKey = useEffectEvent((event: KeyboardEvent) => {
+        if (modalOpen() || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (waits === "reading" ? event.key !== " " && event.key !== "Enter" : !isAnswer(event)) return;
+        if (event.target instanceof Element && event.target.closest(CONTROLS) !== null) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        // Held down, it would read on through everything there is.
+        if (!event.repeat) answer();
+    });
+    useEffect(() => {
+        if (waits === null) return;
+        const listener = (event: KeyboardEvent): void => onKey(event);
+        window.addEventListener("keydown", listener, { capture: true });
+        return () => window.removeEventListener("keydown", listener, { capture: true });
+    }, [waits]);
+}

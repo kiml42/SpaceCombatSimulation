@@ -4,12 +4,12 @@ import { PROLOGUE_STEPS } from "~/scenarios/prologue";
 import { Companion } from "./Companion";
 
 const step = (name: string) => PROLOGUE_STEPS.find((each) => each.name === name)!;
-const waking = step("waking");
+const greeting = step("greeting");
 const redesigning = step("redesigning");
 
 const meta = {
     component: Companion,
-    args: { said: waking.says!, onAnswer: fn() },
+    args: { said: greeting.says!, onAnswer: fn() },
     decorators: [
         (Story) => (
             <div style={{ position: "relative", height: "30rem", background: "#000" }}>
@@ -22,30 +22,45 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Types what it says, all of it at once when clicked, and only then takes an answer. */
-export const Waking: Story = {
-    args: { answer: waking.answer! },
+/** Types a line, finished at once by a click, and only the next click, anywhere, reads on. */
+export const Reading: Story = {
+    args: { said: greeting.says!.slice(0, 2), before: 1, isAlone: true, waits: "reading" },
     play: async ({ args, canvasElement }) => {
         const panel = within(canvasElement);
-        await expect(panel.queryByRole("button", { name: waking.answer! })).toBeNull();
-        await userEvent.click(panel.getByRole("region", { name: "Companion" }));
-        await waitFor(() => expect(panel.getByRole("log")).toHaveTextContent(waking.says!.at(-1)!));
-        await userEvent.click(await panel.findByRole("button", { name: waking.answer! }));
+        const typed = (): string => canvasElement.querySelector("#companion [role=log] p:last-child [aria-hidden]")?.textContent ?? "";
+        await userEvent.click(panel.getByRole("button", { name: "Click to continue" }));
+        await waitFor(() => expect(typed()).toBe(greeting.says![1]!));
+        await expect(args.onAnswer).not.toHaveBeenCalled();
+        await userEvent.click(canvasElement.querySelector("#veil")!);
+        await expect(args.onAnswer).toHaveBeenCalledOnce();
+        await userEvent.keyboard(" ");
+        await expect(args.onAnswer).toHaveBeenCalledTimes(2);
+    },
+};
+
+/** Trying for an answer, anything the player does is one. */
+export const Trying: Story = {
+    args: { said: ["core restart: attempt 41", "core restart: attempt 42"], isAlone: true, waits: "anything" },
+    play: async ({ args, canvasElement }) => {
+        await expect(within(canvasElement).queryByRole("button")).toBeNull();
+        await userEvent.keyboard("{Shift}");
+        await expect(args.onAnswer).not.toHaveBeenCalled();
+        await userEvent.keyboard("x");
         await expect(args.onAnswer).toHaveBeenCalledOnce();
     },
 };
 
 /** Gone back to a step, what was said by then is there already. */
 export const GoneBack: Story = {
-    args: { said: [...waking.says!, ...redesigning.says!], before: waking.says!.length, ask: redesigning.asks! },
+    args: { said: [...greeting.says!, ...redesigning.says!], before: greeting.says!.length, ask: redesigning.asks! },
     play: async ({ canvasElement }) => {
-        await expect(within(canvasElement).getByRole("log")).toHaveTextContent(waking.says!.at(-1)!);
+        await expect(within(canvasElement).getByRole("log")).toHaveTextContent(greeting.says!.at(-1)!);
     },
 };
 
 /** What it asks for stays in view under what it says, however long that has got. */
 export const Asking: Story = {
-    args: { said: [...waking.says!, ...redesigning.says!, ...redesigning.says!, ...redesigning.says!], ask: redesigning.asks! },
+    args: { said: [...greeting.says!, ...redesigning.says!, ...redesigning.says!, ...redesigning.says!], ask: redesigning.asks! },
     play: async ({ canvasElement }) => {
         const panel = within(canvasElement);
         await expect(panel.getByText(redesigning.asks!)).toBeVisible();

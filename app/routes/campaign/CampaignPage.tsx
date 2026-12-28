@@ -30,6 +30,7 @@ import { Companion } from "./Companion";
 import { Ending, type Ended } from "./Ending";
 import { newPrologue } from "./saver";
 import { useCampaign, type OpenCampaign } from "./useCampaign";
+import { useTalk } from "./useTalk";
 
 const PAGE = "campaign";
 const OWN_SIDE = 0;
@@ -100,8 +101,8 @@ function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): 
     return { step: play.playing, remark: remark ?? "", shows: step?.shows?.(seen) ?? [], adrift, ended };
 }
 
-/** What the companion says before step `step`. */
-const saidBy = (step: number): string[] => PROLOGUE.steps.slice(0, step).flatMap((each) => each.says ?? []);
+/** Whether what the companion says as the step begins had been read when it was saved: the battle is held until it is. */
+const wasRead = (loaded: Loaded | null): boolean => loaded !== null && loaded.play.ran > (loaded.play.finished.at(-1) ?? 0);
 
 /** Whether `battle`, the scene played, is just beginning a step with something for the player to do, and not already lost. */
 const begins = (battle: Battle): boolean => {
@@ -233,17 +234,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
         useSampled(() => JSON.stringify(whereAt((view?.battle ?? null) as ScenePlay | null, shown.current, first))),
     ) as At;
     const step = PROLOGUE.steps[at.step];
-    // What it has said so far: each step's words as it is reached, and its remarks between.
-    const [talk, setTalk] = useState({ step: first, remark: "", said: saidBy(first + 1), before: saidBy(first).length, wound: 0 });
-    // Its last remark stands while it has nothing to say, so it is not made again after a pause.
-    if (at.step < talk.step) {
-        // Wound back, it has said only what it had by then.
-        setTalk({ step: at.step, remark: "", said: saidBy(at.step + 1), before: saidBy(at.step).length, wound: talk.wound + 1 });
-    } else if (at.step !== talk.step || (at.remark !== "" && at.remark !== talk.remark)) {
-        const reached = PROLOGUE.steps.slice(talk.step + 1, at.step + 1).flatMap((each) => each.says ?? []);
-        const remark = at.remark === "" || at.remark === talk.remark ? [] : [at.remark];
-        setTalk({ ...talk, step: at.step, remark: at.remark, said: [...talk.said, ...reached, ...remark] });
-    }
+    const talk = useTalk(view, running, { step: at.step, remark: at.remark, isOver: at.ended !== null }, first, wasRead(loaded));
 
     const orders = useOrderState(view, () => shown.current);
     const { refit, redesign } = useRefit(view, () => shown.current, step?.unlocked ?? null);
@@ -347,7 +338,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                     keys={[...BATTLE_KEYS, ...ORDER_KEYS]}
                 />
                 <FullScreenButton />
-                <Button id="play" onClick={() => view?.setRunning(!running)}>
+                <Button id="play" disabled={talk.waits === "reading"} onClick={() => view?.setRunning(!running)}>
                     {running ? "Pause" : "Play"}
                 </Button>
                 <Button id="myShip" title="Pick your ship and show it" disabled={!awake} onClick={() => view?.pick([PLAYER])}>
@@ -367,7 +358,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                     </NotSaving>
                 )}
             </Controls>
-            <BattleCanvas id="view" onView={onView} onDrawn={onDrawn} onRunningChanged={setRunning}>
+            <BattleCanvas id="view" onView={onView} onStepped={talk.stepped} onDrawn={onDrawn} onRunningChanged={setRunning}>
                 <div ref={rings}>
                     {at.shows.map((ship) => (
                         <Ringed key={ship} data-ship={ship} hidden />
@@ -379,12 +370,10 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                     key={talk.wound}
                     said={talk.said}
                     before={talk.before}
-                    ask={at.ended === null ? step?.asks : undefined}
-                    answer={step?.answer}
-                    onAnswer={() => {
-                        view?.issue({ kind: "readOn" });
-                        view?.setRunning(true);
-                    }}
+                    ask={at.ended !== null || talk.waits === "reading" ? undefined : talk.isStuck ? "Click, tap or press any key" : step?.asks}
+                    isAlone={!awake}
+                    waits={talk.waits}
+                    onAnswer={talk.answer}
                 />
                 {ordering && (
                     <OrderBar
