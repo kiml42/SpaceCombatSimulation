@@ -119,6 +119,34 @@ describe("the companion at work", () => {
         expect(robot.body!.tilt).toBeGreaterThan(0.05);
     });
 
+    it("starts a part where it goes on with it, its first strip up", { timeout: 60_000 }, () => {
+        const battle = prologue();
+        const hull = (): ShipDesign => battle.ships.hullDesign[battle.world.bodies.indexOf(battle.ships.body(0))]!;
+        const kinds = new Set<string>();
+        let started: { x: number; y: number; kind: string } | null = null;
+        while (!kinds.has("hullGun") && battle.ran < 60 * 420) {
+            battle.step();
+            const on = battle.ships.robots.on(battle.world.bodies.indexOf(battle.ships.body(0))) ?? [];
+            const companion = on.find((r) => r.companion);
+            if (companion === undefined || companion.mode !== RobotMode.Working) {
+                started = null;
+                continue;
+            }
+            // From the core's middle, as the hull's own moves as it grows.
+            const { centreOfMassX, centreOfMassY } = hull();
+            const at = { x: companion.body!.x + centreOfMassX, y: companion.body!.y + centreOfMassY };
+            if (companion.build >= 0) started = { ...at, kind: battle.ships.launched[0]!.modules[companion.build]!.spec.kind };
+            else if (started !== null) {
+                for (let i = 0; i < 30; i++) battle.step();
+                const now = { x: companion.body!.x + hull().centreOfMassX, y: companion.body!.y + hull().centreOfMassY };
+                expect(Math.hypot(now.x - started.x, now.y - started.y), started.kind).toBeLessThan(0.1);
+                kinds.add(started.kind);
+                started = null;
+            }
+        }
+        expect([...kinds]).toEqual(["engine", "claw", "hullGun"]);
+    });
+
     it("keeps at a job as each stage of it comes off, moving no faster than it can", () => {
         const battle = leap();
         while (!((battle.ships.leapers[0]?.on ?? -1) >= 0)) battle.step();
