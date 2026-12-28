@@ -1596,10 +1596,13 @@ inside any one file is not contiguous.
   hands. Its gauges are cells in flat panels round its abdomen, charge on its left and metal on its right. It stands 1 m off the hull to
   its middle, its shadow falling well clear, and folds down onto its pad whenever it is home. **Its body and feet are simulated**
   (`sim/companionBody.ts`): four feet stay planted while the other four step, in long strides, quicker the faster it goes; a planted foot
-  never slides, and each is put on the nearest hull to where it would rest, or held up where there is none in reach. It takes
+  never slides, and each is put on the nearest hull to where it would rest, or held up where there is none in reach. **Its legs are kept from tangling:**
+  each has a wedge of ground of its own, between lines that spread out from midway between its hip and the next, and puts its foot nowhere else, so no two
+  legs cross. A foot about to leave its wedge, as its body turns, is up and stepping at once. Only skidding in to land do they trail across each other. It takes
   0.8 s to rise off its pad before it goes anywhere, and as long to settle. **At work** it stands on the hull beside the job, its whole
   body tipped nose down and its hands either side of two short points under its eyes, which weld what it builds or mends and cut
-  what it takes apart, with light and sparks (`render/companionWork.ts`). It shuffles round to another side of the job every few seconds.
+  what it takes apart, with light and sparks (`render/companionWork.ts`), shuffling round to another side of it every few seconds. **Any robot stands on what a part is welded to, to work on one too small to
+  stand on** (`footholdOf`, `sim/robots.ts`): less than 0.8 m across, or 1.2 m for the companion, which so builds an engine from its core. It is lost with what it stands on.
   **The companion crosses open space where the campaign gives it a part to fetch, and only then** (`sim/shipLeap.ts`): it
   leaps for a wreck near its ship, takes that part off it and leaps back. It walks to the edge nearest its mark, sets its feet, draws back, rocks
   forward once as if to go and thinks better of it, then springs (`sim/companionJump.ts`), its ship neither turning nor burning until it is off.

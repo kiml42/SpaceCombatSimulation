@@ -1380,6 +1380,8 @@ export const ROBOT_BERTH_VOLUME = 10;
 
 /** The companion's length and width against a repair robot's. */
 export const COMPANION_SCALE = 1.5;
+/** A module narrower than this either way is too small for a robot to stand on, m: it works on it from what it is welded to. */
+export const ROBOT_ROOM_TO_STAND = 0.8;
 
 /** How much quicker than a repair robot the companion builds, mends and takes apart. */
 export const COMPANION_PACE = 5;
