@@ -1118,7 +1118,7 @@ export function battleView(
             picked = [];
             armed = null;
             losses = new StripLosses();
-            events = new BattleEvents(nameIn);
+            events = new BattleEvents(nameIn, next);
             // Cleared first, so the first checkpoint keeps none of the last battle's.
             flashes.clear();
             flashesAt = 0;
