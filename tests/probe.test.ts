@@ -97,6 +97,22 @@ describe("an FTL probe", () => {
         for (const { least } of corners(battle)) expect(least).toBeGreaterThanOrEqual(PROBE_STOP.radius - 1e-6);
     });
 
+    it("finds the Dinky that started in its circle out of it, whole", () => {
+        const battle = probe();
+        const { ships, world, probe: coming } = battle;
+        const out = (): number => {
+            const b = world.bodies.indexOf(ships.body(ProbeCast.Fleer));
+            return Math.hypot(world.bodies.x[b]! - coming.middle.x, world.bodies.y[b]! - coming.middle.y);
+        };
+        const { radius, modules } = ships.currentStructure(ProbeCast.Fleer);
+        expect(out()).toBeLessThan(PROBE_STOP.radius / 2);
+        run(battle, coming.comesAt);
+        expect(coming.state).toBe(ProbeState.Here);
+        expect(ships.isAlive(ProbeCast.Fleer)).toBe(true);
+        expect(ships.currentStructure(ProbeCast.Fleer).modules.length).toBe(modules.length);
+        expect(out()).toBeGreaterThan(PROBE_STOP.radius + radius);
+    });
+
     it("comes to an empty circle, with no debris or fuel left in it", () => {
         const battle = probe();
         const { debris } = battle.ships;
