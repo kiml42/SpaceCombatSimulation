@@ -6,7 +6,7 @@ import { FREE_AFTER, nearestTo } from "./companionJump.js";
 import { meetHull, skidOn, SLIDE } from "./companionSkid.js";
 import { DISASSEMBLY_WASTE, REPAIR_ENERGY_PER_JOULE } from "./damage.js";
 import { abs, atan2, cos, length, max, min, sin, sqrt } from "./math.js";
-import { ROBOT_SPEED, robotMassIn } from "./modules.js";
+import { blockIn, ROBOT_SPEED, robotMassIn } from "./modules.js";
 import { NONE } from "./none.js";
 import type { Projectiles } from "./projectiles.js";
 import { buildWork } from "./rebuild.js";
@@ -97,13 +97,14 @@ const LEAP_STRAIGHTER = 0.4;
 /** How far off what hits it passes its middle, m. */
 const LEAPER_RADIUS = 0.7;
 
-/** How far body-frame point (`x`, `y`) is from module `m`'s walls, m: nought inside them. */
+/** How far body-frame point (`x`, `y`) is from the walls of module `m`'s block, which is what can be held on to, m: nought inside them. */
 function gapTo(m: DesignModule, x: number, y: number): number {
     const c = cos(m.angle);
     const s = sin(m.angle);
     const dx = x - m.x;
     const dy = y - m.y;
-    return length(max(0, abs(dx * c + dy * s) - m.spec.length / 2), max(0, abs(dy * c - dx * s) - m.spec.width / 2));
+    const block = blockIn(m.spec);
+    return length(max(0, abs(dx * c + dy * s - block.along) - block.length / 2), max(0, abs(dy * c - dx * s) - m.spec.width / 2));
 }
 
 /** Whether the line from (`x0`, `y0`) to (`x1`, `y1`), body frame, crosses module `m`. */
@@ -132,15 +133,16 @@ function crosses(m: DesignModule, x0: number, y0: number, x1: number, y1: number
     return from < to;
 }
 
-/** How wide a mark a hull is, seen along body-frame bearing (`ux`, `uy`): from its middle to the nearer of its sides, m. */
+/** How wide a mark a hull's blocks are, seen along body-frame bearing (`ux`, `uy`): from its middle to the nearer of its sides, m. */
 function halfWidth(design: ShipDesign, ux: number, uy: number): number {
     let left = 0;
     let right = 0;
     for (const m of design.modules) {
         const c = cos(m.angle);
         const s = sin(m.angle);
-        const mid = m.y * ux - m.x * uy;
-        const half = (abs(s * ux - c * uy) * m.spec.length + abs(c * ux + s * uy) * m.spec.width) / 2;
+        const block = blockIn(m.spec);
+        const mid = (m.y + s * block.along) * ux - (m.x + c * block.along) * uy;
+        const half = (abs(s * ux - c * uy) * block.length + abs(c * ux + s * uy) * m.spec.width) / 2;
         left = max(left, half - mid);
         right = max(right, half + mid);
     }
@@ -679,7 +681,19 @@ function skid(ships: Ships, world: World, leaper: Leaper): boolean {
     overHull(bodies, leaper, b);
     const c = cos(bodies.angle[b]!);
     const s = sin(bodies.angle[b]!);
-    const stopped = skidOn(bodies, leaper, body, b, design, SPEED.x * c + SPEED.y * s, SPEED.y * c - SPEED.x * s, world.rng, dt);
+    const stopped = skidOn(
+        bodies,
+        leaper,
+        body,
+        b,
+        design,
+        SPEED.x * c + SPEED.y * s,
+        SPEED.y * c - SPEED.x * s,
+        weight(leaper),
+        ships.damage,
+        world.rng,
+        dt,
+    );
     const dvx = SLIDE.dvx * c - SLIDE.dvy * s;
     const dvy = SLIDE.dvx * s + SLIDE.dvy * c;
     const kg = weight(leaper);

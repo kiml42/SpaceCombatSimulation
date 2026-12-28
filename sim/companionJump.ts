@@ -14,6 +14,7 @@ import {
     type CompanionBody,
 } from "./companionBody.js";
 import { abs, cos, length, max, min, sin } from "./math.js";
+import { blockIn } from "./modules.js";
 import type { Leaper } from "./shipLeap.js";
 import type { Ships } from "./ships.js";
 
@@ -174,7 +175,7 @@ function hullOf(ships: Ships, bodies: Bodies, i: number): number {
     return b >= 0 && ships.hullDesign[b] != null ? b : -1;
 }
 
-/** The nearest place on body `b`, of `design`, to world point (`x`, `y`), into `REST`, in the world's frame. */
+/** The nearest place to hold on to (`hullAt`) on body `b`, of `design`, to world point (`x`, `y`), into `REST`, in the world's frame. */
 export function nearestTo(bodies: Bodies, b: number, design: ShipDesign, x: number, y: number): void {
     const c = cos(bodies.angle[b]!);
     const s = sin(bodies.angle[b]!);
@@ -191,9 +192,10 @@ export function nearestTo(bodies: Bodies, b: number, design: ShipDesign, x: numb
         const ms = sin(module.angle);
         const dx = hx - module.x;
         const dy = hy - module.y;
+        const { along, length } = blockIn(module.spec);
         const u = dx * mc + dy * ms;
         const v = dy * mc - dx * ms;
-        const onU = max(-module.spec.length / 2, min(module.spec.length / 2, u));
+        const onU = max(along - length / 2, min(along + length / 2, u));
         const onV = max(-module.spec.width / 2, min(module.spec.width / 2, v));
         const off = abs(u - onU) + abs(v - onV);
         if (off >= least) continue;
