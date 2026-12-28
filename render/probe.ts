@@ -1,8 +1,9 @@
-import { type JumpView, PROBE_RADIUS, type ProbeView } from "../sim/index.js";
+import { type JumpView, PROBE_RADIUS, type ProbeView, STEADY_REACH, steadyHeight } from "../sim/index.js";
 import { ringSegments, type Segments } from "./backdrop.js";
 import type { Camera } from "./camera.js";
 import type { Lights, Transform } from "./glows.js";
 import type { Light } from "./light.js";
+import { roundSprite } from "./sprites.js";
 
 /**
  * How an FTL probe looks: two square pyramids base to base with a sphere
@@ -124,6 +125,35 @@ export function lightComing(m: Transform, probe: ProbeView, lights: Lights, heig
     // The push grows as the square of the time it has built for, so this spreads evenly.
     const spread = Math.sqrt(probe.building);
     lights.point(m, probe.x, probe.y, COMING_REACH * probe.radius * spread, PROBE_WHITE, COMING_LIGHT * spread, height);
+}
+
+/** How high up a push's hill glows half as bright as can be, J/kg. */
+const PUSH_HALF = 100;
+const PUSH_TEXELS = 512;
+
+/** How bright a push glows so high up its hill, J/kg, 0 to 1: brightest along the top, where the push itself is nothing. */
+export function pushGlow(height: number): number {
+    return height / (height + PUSH_HALF);
+}
+
+/** Kept by which circle it is for, as every frame of a stop draws the same one. */
+const pushes = new Map<string, ReturnType<typeof roundSprite>>();
+
+/** The glow of the pushes a probe makes all the while it stays: beside it, and at its circle's edge, or a bubble's if `along`. */
+export function drawPushes(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, along: boolean): void {
+    // A little past a bubble's edge, so no dark rim shows between its glow and the white beyond.
+    const reach = (along ? 1.02 : STEADY_REACH) * radius;
+    const key = `${radius} ${along}`;
+    let glow = pushes.get(key);
+    if (glow === undefined) {
+        glow = roundSprite(PROBE_WHITE, PUSH_TEXELS, (out) => pushGlow(steadyHeight(out * reach, radius, along)));
+        pushes.set(key, glow);
+    }
+    if (glow === null) return;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.drawImage(glow, x - reach, y - reach, 2 * reach, 2 * reach);
+    ctx.restore();
 }
 
 /** How bright a jump's flash still is, 1 to 0. */

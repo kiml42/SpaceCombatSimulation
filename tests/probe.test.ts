@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeBattle } from "../scenarios/battle.js";
-import { CORVETTE, GUN_PLATFORM } from "../scenarios/blueprints.js";
+import { BEAM_CARRIER, CORVETTE, GUN_PLATFORM, REPLICATOR } from "../scenarios/blueprints.js";
 import { beamCarrier } from "../scenarios/beamCarrier.js";
 import { cloneBattle } from "../scenarios/clone.js";
 import { give, parseLog, type Command } from "../scenarios/commands.js";
@@ -10,9 +10,10 @@ import { mining } from "../scenarios/mining.js";
 import { probe, PROBE_STOP, ProbeCast } from "../scenarios/probe.js";
 import type { Battle } from "../scenarios/types.js";
 import { checksumWorld } from "../sim/checksum.js";
-import { capture, compileBlueprint, ProbeState, Snapshot, type Blueprint, type ModuleSpec } from "../sim/index.js";
+import { capture, compileBlueprint, PROBE_RADIUS, ProbeState, Snapshot, type Blueprint, type ModuleSpec } from "../sim/index.js";
 import { snapshotIn } from "../render/frame.js";
-import { JUMP_FLASH, jumpFlash } from "../render/probe.js";
+import { JUMP_FLASH, jumpFlash, pushGlow } from "../render/probe.js";
+import { steadyHeight } from "../sim/probe.js";
 import { moduleOutline } from "../sim/modules.js";
 import type { Leaper } from "../sim/shipLeap.js";
 
@@ -323,7 +324,7 @@ describe("a probe's gravity wave", () => {
             world.bodies.x[b] = x;
             world.bodies.vx[b] = 0;
         };
-        put(0, 60);
+        put(0, 50);
         put(1, 140);
         run(battle, battle.probe.leavesAt - world.tick - 1);
         const pulled = speed(battle, 1);
@@ -390,10 +391,139 @@ describe("a probe's gravity wave", () => {
     });
 });
 
+describe("the push of a probe that is here, and of its edge", () => {
+    /** A probe with a circle 120 m across the middle that has just come, or, `along`, that the battle left with 3 s ago, and a spar put `x` out from it at `vx`. */
+    const put = (x: number, vx: number, along: boolean): { battle: Battle; at: () => number; speed: () => number } => {
+        const battle = makeBattle({ seed: 1, pilots: false, ridesProbe: true }, (ships, world) => {
+            ships.spawn(world, { design: compileBlueprint(SPAR), x: 5000, y: 0 });
+        });
+        give(battle, visit({ radius: 120, comesIn: 0.1, stays: along ? 0.2 : 100 }));
+        const { ships, world } = battle;
+        const { bodies } = world;
+        const b = (): number => bodies.indexOf(ships.body(0));
+        run(battle, 12);
+        // In it before it leaves, and wherever it is wanted after.
+        bodies.x[b()] = 50;
+        bodies.vx[b()] = 0;
+        run(battle, 180);
+        bodies.x[b()] = x;
+        bodies.vx[b()] = vx;
+        return { battle, at: () => bodies.x[b()]!, speed: () => bodies.vx[b()]! };
+    };
+    /** How far out the spar's outer end is from its middle, m. */
+    const END = compileBlueprint(SPAR).radius;
+
+    it.each([false, true])("gently moves off what is close to it, and nothing further out (in its bubble: %s)", (along) => {
+        const near = put(20, 0, along);
+        run(near.battle, 60);
+        expect(near.speed()).toBeGreaterThan(0.5);
+        expect(near.speed()).toBeLessThan(3);
+        const far = put(55, 0, along);
+        run(far.battle, 60);
+        expect(far.speed()).toBeCloseTo(0, 9);
+    });
+
+    it.each([
+        [170, -8, 1],
+        [70, 8, -1],
+        [170, -13, -1],
+        [70, 13, 1],
+    ])("is a hump at its edge that a hull at %d m going %d m/s ends up on side %d of", (x, vx, side) => {
+        const spar = put(x, vx, false);
+        run(spar.battle, 8 * 60);
+        expect(Math.sign(spar.at() - 120)).toBe(side);
+    });
+
+    it.each([5, 20, 50])("turns a hull at %d m/s back from the edge of its bubble, whole and no faster", (vx) => {
+        const spar = put(50, vx, true);
+        let furthest = 0;
+        for (let n = 0; n < 60 * 60 && spar.speed() > -0.9 * vx; n++) {
+            run(spar.battle, 1);
+            furthest = Math.max(furthest, spar.at());
+        }
+        expect(furthest + END).toBeLessThan(120);
+        expect(spar.speed()).toBeLessThan(-0.9 * vx);
+        run(spar.battle, 30);
+        expect(Math.abs(spar.speed())).toBeLessThan(1.1 * vx);
+        expect(spar.battle.ships.currentStructure(0).modules.length).toBe(SPAR.modules.length);
+    });
+
+    it("destroys whatever of a hull reaches the edge of its bubble all the same, leaving no trace", () => {
+        const { battle, at } = put(50, 0, true);
+        const { ships, world } = battle;
+        // Its last block across the edge.
+        world.bodies.x[world.bodies.indexOf(ships.body(0))] = 120 - END + 2;
+        ships.debris.clear();
+        run(battle, 1);
+        expect(ships.currentStructure(0).modules.length).toBe(SPAR.modules.length - 1);
+        expect(ships.debris.count).toBe(0);
+        for (const { most } of corners(battle)) expect(most).toBeLessThan(120);
+        expect(at()).toBeLessThan(120);
+        world.bodies.x[world.bodies.indexOf(ships.body(0))] = 200;
+        run(battle, 1);
+        expect(ships.isAlive(0)).toBe(false);
+        expect(ships.isAlive(battle.probe.ship)).toBe(true);
+    });
+
+    it("turns a round back from the edge of its bubble, onto whoever fired it, but not one as fast as a rail gun's", () => {
+        const { battle } = put(50, 0, true);
+        const { ships, world, projectiles } = battle;
+        const shot = (vx: number, vy: number): number =>
+            projectiles.spawn({
+                x: 70,
+                y: 0,
+                vx,
+                vy,
+                width: 0.1,
+                ttl: 5,
+                mass: 1,
+                damage: 1,
+                owner: world.bodies.indexOf(ships.body(0)),
+                fromModule: 0,
+            });
+        const fast = shot(1300, 0);
+        run(battle, 3);
+        expect(projectiles.alive[fast]).toBe(0);
+        expect(battle.totalProjectileHits).toBe(0);
+        // Aslant, it goes on round the edge as fast as it was.
+        const aslant = shot(500, 400);
+        for (let n = 0; n < 120; n++) {
+            run(battle, 1);
+            if (projectiles.alive[aslant] === 0) break;
+            expect(Math.hypot(projectiles.x[aslant]!, projectiles.y[aslant]!)).toBeLessThan(120);
+            expect(Math.hypot(projectiles.vx[aslant]!, projectiles.vy[aslant]!)).toBeCloseTo(Math.hypot(500, 400), 1);
+        }
+        projectiles.kill(aslant);
+        const hits = battle.totalProjectileHits;
+        shot(750, 0);
+        run(battle, 12);
+        expect(battle.totalProjectileHits).toBeGreaterThan(hits);
+    });
+
+    it("comes up to its full strength over a while, so what is near the edge as it leaves is not shot across", () => {
+        const battle = makeBattle({ seed: 1, pilots: false, ridesProbe: true }, (ships, world) => {
+            ships.spawn(world, { design: compileBlueprint(SPAR), x: 5000, y: 0 });
+        });
+        give(battle, visit({ radius: 120, comesIn: 0.1, stays: 0.2 }));
+        const { bodies } = battle.world;
+        const b = (): number => bodies.indexOf(battle.ships.body(0));
+        run(battle, 12);
+        bodies.x[b()] = 120 - END - 2;
+        bodies.vx[b()] = 0;
+        let fastest = 0;
+        for (let n = 0; n < 240; n++) {
+            run(battle, 1);
+            fastest = Math.max(fastest, Math.abs(bodies.vx[b()]!));
+        }
+        expect(fastest).toBeGreaterThan(5);
+        expect(fastest).toBeLessThan(30);
+    });
+});
+
 describe("what a probe carried off", () => {
     it("drifts on together, the probe with it", () => {
         const battle = makeBattle({ seed: 1, pilots: false }, (ships, world) => {
-            ships.spawn(world, { design: compileBlueprint(SPAR), x: 60, y: 0, vx: 4, vy: 0 });
+            ships.spawn(world, { design: compileBlueprint(SPAR), x: 45, y: 0, vx: 4, vy: 0 });
         });
         give(battle, visit({ x: 0, y: 0, vx: 4, vy: 0, comesIn: 0.1, stays: 0.1 }));
         // Put there once it has come, so it is not destroyed.
@@ -401,7 +531,8 @@ describe("what a probe carried off", () => {
         world.bodies.x[world.bodies.indexOf(ships.body(0))] = 5000;
         run(battle, 6);
         const b = world.bodies.indexOf(ships.body(0));
-        world.bodies.x[b] = 60;
+        // Clear of both the probe's push and the edge's.
+        world.bodies.x[b] = 45;
         world.bodies.vx[b] = 4;
         run(battle, 6);
         const carried = battle.carried!;
@@ -583,5 +714,116 @@ describe("a snapshot of a probe's stop", () => {
         // Only what it carried off is left with nothing but its circle.
         expect(seen(battle).jump!.along).toBe(false);
         expect(seen(battle.carried!).jump!.along).toBe(true);
+    });
+});
+
+describe("what runs into a probe", () => {
+    it.each([0.5, 1.5, 12])("bounces off at %d m/s, torn open as it is, and never joins onto it", (speed) => {
+        const wreck: Blueprint = { name: "Wreck", modules: [{ kind: "core", x: 0, y: 0, length: 4, width: 4 }, block(4)] };
+        const battle = makeBattle({ seed: 1, ridesProbe: true }, (ships, world) => {
+            ships.spawn(world, { design: compileBlueprint(wreck), x: 400, y: 0, angle: 0, team: 0 });
+        });
+        give(battle, visit({ stays: 60 }));
+        run(battle, 65);
+        const { ships, world, probe } = battle;
+        const { bodies } = world;
+        const b = bodies.indexOf(ships.body(0));
+        for (let m = 0; m < 2; m++) ships.damage.absorb(b, m, 0.8 * ships.damage.capacityOf(b, m));
+        expect(ships.damage.ragged(b, 0)).toBe(true);
+        const p = bodies.indexOf(ships.body(probe.ship));
+        const [x, y] = [bodies.x[p]!, bodies.y[p]!];
+        // Its near end just against the probe, whichever way that has turned.
+        bodies.x[b] = x + 0.86 * PROBE_RADIUS + 2 + ships.currentStructure(0).centreOfMassX;
+        bodies.y[b] = y;
+        bodies.vx[b] = -speed;
+        bodies.vy[b] = 0;
+        let touched = false;
+        for (let n = 0; n < 120; n++) {
+            battle.step();
+            for (let k = 0; k < battle.collisions.contacts.count; k++)
+                touched ||= battle.collisions.contacts.a[k] === p || battle.collisions.contacts.b[k] === p;
+        }
+        expect(touched).toBe(true);
+        expect(ships.isAlive(0)).toBe(true);
+        expect(ships.currentStructure(probe.ship).modules.length).toBe(1);
+        expect(bodies.vx[b]).toBeGreaterThan(0);
+        expect([bodies.x[p], bodies.y[p]]).toEqual([x, y]);
+    });
+});
+
+describe("a pilot at the hump at a probe's edge", () => {
+    it("asks for exactly what cancels the probe's push where it is, either side of the edge", () => {
+        const battle = makeBattle({ seed: 1, ridesProbe: true }, (ships, world) => {
+            for (const x of [600, -600]) ships.spawn(world, { design: compileBlueprint(BEAM_CARRIER), x, y: 0, angle: 0, team: 0 });
+        });
+        give(battle, visit({ radius: 250, stays: 400 }));
+        while (battle.probe.state !== ProbeState.Here || battle.probe.wave !== 0) battle.step();
+        const { ships, world, probe } = battle;
+        for (const i of [0, 1]) {
+            const b = world.bodies.indexOf(ships.body(i));
+            world.bodies.x[b] = i === 0 ? 270 : -230;
+            world.bodies.y[b] = 0;
+        }
+        battle.step();
+        for (const i of [0, 1]) {
+            probe.steadyAt(i === 0 ? 270 : -230, 0);
+            // Pushed out outside the edge, and in inside it: +x both times.
+            expect(probe.pushX).toBeGreaterThan(0.5);
+            expect(ships.holdAx[i]).toBeCloseTo(-probe.pushX, 9);
+        }
+    });
+});
+
+describe("a Replicator by a probe", () => {
+    it("does not go to anchor to it, as nothing can take hold of it", () => {
+        const battle = makeBattle({ seed: 1, ridesProbe: true }, (ships, world) => {
+            ships.spawn(world, { design: compileBlueprint(REPLICATOR), x: 300, y: 0, angle: Math.PI, team: 0 });
+        });
+        give(battle, visit({ stays: 400 }));
+        for (let n = 0; n < 60 * 60; n++) {
+            battle.step();
+            if (battle.probe.ship >= 0) expect(battle.ships.salvaging[0]).not.toBe(battle.probe.ship);
+        }
+    });
+});
+
+describe("the glow of a probe's pushes", () => {
+    it("goes by the height of the hill whose slope is its push there, while it stays and in its bubble", () => {
+        const battle = makeBattle({ seed: 1, ridesProbe: true }, (ships, world) => {
+            ships.spawn(world, { design: compileBlueprint(CORVETTE), x: 60, y: 0, angle: 0, team: 0 });
+        });
+        give(battle, visit({ stays: 6 }));
+        const { probe } = battle;
+        const matches = (): void => {
+            for (const out of [5, 20, 50, 76, 90, 97, 110]) {
+                if (probe.along && out > 100) continue;
+                probe.pushHull(probe.middle.x + out, probe.middle.y);
+                const height = (at: number): number => steadyHeight(at, 100, probe.along);
+                expect(probe.pushX).toBeCloseTo((height(out - 1e-3) - height(out + 1e-3)) / 2e-3, 4);
+            }
+        };
+        run(battle, 100);
+        expect(probe.state).toBe(ProbeState.Here);
+        expect(probe.wave).toBe(0);
+        matches();
+        while (!probe.along) battle.step();
+        run(battle, 3 * 60);
+        matches();
+    });
+
+    it("is brightest right along its circle's edge, level there, and fades either side", () => {
+        const glow = (out: number): number => pushGlow(steadyHeight(out, 100, false));
+        for (const off of [1, 5, 10, 20]) {
+            for (const side of [-1, 1]) expect(glow(100 + side * off)).toBeLessThan(glow(100 + side * (off - 1)));
+        }
+        expect(glow(100) - glow(100.1)).toBeLessThan(1e-4);
+        expect(glow(125)).toBe(0);
+    });
+
+    it("is brighter the higher up, and never past solid white", () => {
+        const glows = [0, 1, 3, 15, 2000].map(pushGlow);
+        expect(glows[0]).toBe(0);
+        for (let k = 1; k < glows.length; k++) expect(glows[k]).toBeGreaterThan(glows[k - 1]!);
+        expect(glows.at(-1)).toBeLessThanOrEqual(1);
     });
 });
