@@ -252,6 +252,19 @@ describe("allocation", () => {
         expect(worst).toBeLessThan(0.1);
     });
 
+    it("lights neither of two engines that both turn it the wrong way", () => {
+        const pair = new EngineLayout([
+            { x: -2.25, y: -1.75, dirX: 1, dirY: 0, maxThrust: 1000 },
+            { x: -2.25, y: -1.25, dirX: 1, dirY: 0, maxThrust: 1000 },
+        ]);
+        const throttles = new Float64Array(2);
+        const out = new Allocation();
+        for (const torque of [-10, -1000, -1e6]) {
+            pair.allocate(0, 0, torque, throttles, out);
+            expect([...throttles]).toEqual([0, 0]);
+        }
+    });
+
     it("saturates gracefully rather than exploding", () => {
         const layout = crossLayout(1000);
         const throttles = new Float64Array(4);
