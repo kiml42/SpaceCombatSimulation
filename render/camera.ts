@@ -523,6 +523,18 @@ export const PICK_PX = 12;
 /** The same for a tap, which a fingertip makes far less precise. */
 export const TOUCH_PICK_PX = 28;
 
+/** `bounds`, wide enough to take in the circle of an FTL probe coming, here or that the battle left with as well. */
+export function withProbe(bounds: Bounds, { probe, jump }: Pick<Snapshot, "probe" | "jump">): Bounds {
+    const circle = probe ?? (jump !== null && jump.along ? jump : null);
+    if (circle === null) return bounds;
+    return {
+        minX: Math.min(bounds.minX, circle.x - circle.radius),
+        minY: Math.min(bounds.minY, circle.y - circle.radius),
+        maxX: Math.max(bounds.maxX, circle.x + circle.radius),
+        maxY: Math.max(bounds.maxY, circle.y + circle.radius),
+    };
+}
+
 /**
  * The bounds of the picked-out ship, what it is fighting and what it is
  * escorting, the asteroid or hulk it is scavenging, the ship it is docking

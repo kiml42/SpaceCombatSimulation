@@ -48,6 +48,7 @@ import {
     moveWithVisibleShips,
     selectionBounds,
     type Bounds,
+    withProbe,
     type Camera,
     type Covered,
     type JumpAnchor,
@@ -945,13 +946,14 @@ export function battleView(
             // A camera still fitted fits to what is picked; one moved by hand is left where it is.
             if (followed.length > 0) framePicked = true;
             if (!framed) {
-                frameClear(camera, view, canvas.width, canvas.height, clear, 1);
+                frameClear(camera, withProbe(view, view), canvas.width, canvas.height, clear, 1);
                 framed = true;
             }
+            const bounds = (framePicked ? pickedBounds(view, [...followed, ...included]) : null) ?? view;
             // Framed exactly across a jump, rather than eased there in real time.
             frameClear(
                 camera,
-                (framePicked ? pickedBounds(view, [...followed, ...included]) : null) ?? view,
+                picked.length > 0 ? bounds : withProbe(bounds, view),
                 canvas.width,
                 canvas.height,
                 clear,
