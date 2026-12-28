@@ -140,9 +140,13 @@ const GUN_WRECK: Blueprint = {
 /** How much of a derelict's engines is shot away. */
 const ENGINE_WEAR = 0.8;
 
+/** With no gun left, a raider rams instead, from as far off as it is. */
+const RAMS: Doctrine = { ...DEFAULT_DOCTRINE, approach: { ...DEFAULT_DOCTRINE.approach, ramRadii: 1000 } };
+
 /** Its gun is small and fires solid shot, as anything more strips a ship this size of its engines. */
 const RAIDER_SHIP: Blueprint = {
     name: "Raider",
+    doctrine: RAMS,
     modules: [
         { kind: "core", x: 0, y: 0, length: 1.5, width: 1.5 },
         { kind: "hullGun", x: 1, y: 0, angle: 0, length: 0.5, width: 0.1, fragments: 1 },
@@ -156,6 +160,7 @@ const RAIDER_SHIP: Blueprint = {
 /** Armoured all over, its gun and engines too, so that a small gun takes too long to stop it. */
 const HEAVY_RAIDER: Blueprint = {
     name: "Heavy Raider",
+    doctrine: RAMS,
     modules: [
         { kind: "core", x: 0, y: 0, length: 2, width: 2, reinforcement: 4 },
         { kind: "structure", x: 1.5, y: 0, length: 1, width: 3, reinforcement: 6 },
