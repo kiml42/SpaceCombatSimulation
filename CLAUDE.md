@@ -96,9 +96,12 @@ current head and there is no merge conflict. It may be a normal comment or a rev
 commits before it in the PR timeline, not later ones. Nothing else authorises a merge: not `RTM` from anyone else
 or inside a longer comment, not a label or reaction (neither wakes a session), not GitHub auto-merge.
 
+**Merge a stacked PR only after its base has merged**, even with an `RTM`: until then it carries commits its own `RTM`
+does not approve.
+
 A pull request that changes only documents, other than `DECISIONS.md`, has no CI to wait for: `RTM` is enough.
 
-A clean merge of `master` after the `RTM` keeps it. Any other push after it, including a resolved conflict, voids
+A clean merge of `master`, or of the PR's base branch, after the `RTM` keeps it. Any other push after it, including a resolved conflict, voids
 it: say so in a comment listing what changed, so kiml42 can look again and comment `RTM` anew.
 
 `DECISIONS.md` merges by keeping both sides' rows (`merge=union` in `.gitattributes`), which counts as a clean merge
@@ -106,7 +109,7 @@ and keeps the `RTM`. GitHub may still report a conflict there: merge `master` lo
 conflict in that file, so read its diff after merging: if both sides edited the same row, both versions are there, and
 choosing between them is resolving a conflict.
 
-Merge `master` into a PR's branch only when it is worth a CI run:
+Merge `master` into a PR that targets it only when it is worth a CI run:
 
 - **It targets `master` and its head has no CI run:** always merge, whatever `master` changed, unless the PR changes
   only documents other than `DECISIONS.md`. This is usual for a stacked PR whose base has just merged: GitHub moves it
@@ -120,7 +123,12 @@ Merge `master` into a PR's branch only when it is worth a CI run:
 - **`master`'s changes are unrelated to the PR's:** don't merge; they are unlikely to change what CI passes.
 
 **When a PR you are watching merges, check the open PRs that were stacked on it** by the rules above, straight away,
-whoever merged it. While a PR still targets another PR's branch, updating it starts no CI.
+whoever merged it.
+
+**Keep a PR that targets another PR's branch up to date with that branch**, not with `master`: merge it in whenever it
+has moved, since the push starts no CI. If the head has a CI run started by hand, leave it, unless the two conflict or
+the base's changes are likely to affect the PR's. Nothing wakes a session when a base moves, so whoever pushes to a PR's
+branch also updates the PRs stacked on it, working up the stack.
 
 Before merging a ready PR (`RTM`, CI green), merge `master` locally. If that needs no push by the rules above and
 `pnpm typecheck` passes, merge the PR as it stands. Otherwise push the merge and wait for CI as usual.
