@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeBattle } from "../scenarios/battle.js";
-import { BEAM_CARRIER, CORVETTE, GUN_PLATFORM, REPLICATOR } from "../scenarios/blueprints.js";
+import { BEAM_CARRIER, CORVETTE, GUNSHIP, GUN_PLATFORM, REPLICATOR, X_WING } from "../scenarios/blueprints.js";
 import { beamCarrier } from "../scenarios/beamCarrier.js";
 import { cloneBattle } from "../scenarios/clone.js";
 import { give, parseLog, type Command } from "../scenarios/commands.js";
@@ -95,6 +95,22 @@ describe("an FTL probe", () => {
         expect(left).toBeGreaterThan(0);
         expect(left).toBeLessThan(whole);
         for (const { least } of corners(battle)) expect(least).toBeGreaterThanOrEqual(PROBE_STOP.radius - 1e-6);
+    });
+
+    it("finds the Dinky that started in its circle out of it, whole", () => {
+        const battle = probe();
+        const { ships, world, probe: coming } = battle;
+        const out = (): number => {
+            const b = world.bodies.indexOf(ships.body(ProbeCast.Fleer));
+            return Math.hypot(world.bodies.x[b]! - coming.middle.x, world.bodies.y[b]! - coming.middle.y);
+        };
+        const { radius, modules } = ships.currentStructure(ProbeCast.Fleer);
+        expect(out()).toBeLessThan(PROBE_STOP.radius / 2);
+        run(battle, coming.comesAt);
+        expect(coming.state).toBe(ProbeState.Here);
+        expect(ships.isAlive(ProbeCast.Fleer)).toBe(true);
+        expect(ships.currentStructure(ProbeCast.Fleer).modules.length).toBe(modules.length);
+        expect(out()).toBeGreaterThan(PROBE_STOP.radius + radius);
     });
 
     it("comes to an empty circle, with no debris or fuel left in it", () => {
@@ -388,6 +404,57 @@ describe("a probe's gravity wave", () => {
         run(battle, 2 * 60 + 30);
         // Turning, at most.
         expect(from - held()).toBeLessThan(3);
+    });
+});
+
+describe("ships with a probe about to come", () => {
+    const RADIUS = 120;
+    const COMES = 30;
+    /** A ship at (`x`, `y`), and a hulk at `hulkX` if given for it to go to; with how near the ship's middle comes to the circle's from `after` seconds. */
+    const nearest = (blueprint: Blueprint, x: number, y: number, vx = 0, hulkX?: number, after = 0): { battle: Battle; least: number } => {
+        const battle = makeBattle({ seed: 1 }, (ships, world) => {
+            ships.spawn(world, { design: compileBlueprint(blueprint), x, y, vx, team: 0 });
+            if (hulkX !== undefined) ships.spawn(world, { design: compileBlueprint(SPAR), x: hulkX, y: 0, team: 0 });
+        });
+        give(battle, visit({ radius: RADIUS, comesIn: COMES, stays: 20 }));
+        if (hulkX !== undefined) give(battle, { kind: "order", ships: [0], order: { kind: "waypoint", target: 1 }, append: false });
+        const { bodies } = battle.world;
+        let least = Infinity;
+        for (let n = 0; n < COMES * 60 - 1; n++) {
+            battle.step();
+            const b = bodies.indexOf(battle.ships.body(0));
+            if (n >= after * 60) least = Math.min(least, Math.hypot(bodies.x[b]!, bodies.y[b]!));
+        }
+        battle.step();
+        return { battle, least };
+    };
+    const whole = ({ battle }: { battle: Battle }, blueprint: Blueprint): void => {
+        expect(battle.probe.state).toBe(ProbeState.Here);
+        expect(battle.ships.isAlive(0)).toBe(true);
+        expect(battle.ships.currentStructure(0).modules.length).toBe(compileBlueprint(blueprint).modules.length);
+    };
+
+    it.each([X_WING, CORVETTE, GUNSHIP])("leave its circle before it comes ($name)", (blueprint) => {
+        const run = nearest(blueprint, 20, 10, 0, undefined, 20);
+        expect(run.least).toBeGreaterThan(RADIUS + compileBlueprint(blueprint).radius);
+        whole(run, blueprint);
+    });
+
+    it.each([X_WING, CORVETTE])("go round it to what is on the far side ($name)", (blueprint) => {
+        const run = nearest(blueprint, -450, 5, 0, 450);
+        expect(run.least).toBeGreaterThan(RADIUS + compileBlueprint(blueprint).radius);
+        const b = run.battle.world.bodies.indexOf(run.battle.ships.body(0));
+        expect(run.battle.world.bodies.x[b]).toBeGreaterThan(200);
+        whole(run, blueprint);
+    });
+
+    it.each([X_WING, CORVETTE, GUNSHIP])("wait outside for what is in it ($name)", (blueprint) => {
+        const run = nearest(blueprint, -450, 5, 0, 0);
+        expect(run.least).toBeGreaterThan(RADIUS + compileBlueprint(blueprint).radius);
+        const { bodies } = run.battle.world;
+        const b = bodies.indexOf(run.battle.ships.body(0));
+        expect(Math.hypot(bodies.x[b]!, bodies.y[b]!)).toBeLessThan(RADIUS + 300);
+        whole(run, blueprint);
     });
 });
 
