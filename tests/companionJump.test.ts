@@ -29,7 +29,7 @@ describe("the companion's jump", () => {
 
     it("goes from the edge of its hull", () => {
         const { x, y } = body(set);
-        // Its core is 4 m square, and it stands 0.45 m short of the side.
+        // Its core is 4 m square, and it stands 0.8 m short of the side.
         expect(Math.max(Math.abs(x), Math.abs(y))).toBeGreaterThan(1.1);
     });
 
@@ -37,11 +37,14 @@ describe("the companion's jump", () => {
         const run = cloneBattle(set);
         const at = body(run);
         const feet = at.feet.slice();
+        // One with no hull to stand on is held up beside it, and goes with it.
+        const planted = [...at.doing].map((_, k) => k).filter((k) => at.doing[k] === Foot.Planted);
+        expect(planted.length).toBeGreaterThanOrEqual(4);
         const from = { x: at.x, y: at.y };
         const back: number[] = [];
         while (run.ships.leapers.length === 0) {
             back.push(-((body(run).x - from.x) * Math.cos(body(run).aim) + (body(run).y - from.y) * Math.sin(body(run).aim)));
-            expect(body(run).feet.every((v, k) => Math.abs(v - feet[k]!) < 0.25)).toBe(true);
+            for (const k of planted) for (const n of [3 * k, 3 * k + 1]) expect(Math.abs(body(run).feet[n]! - feet[n]!)).toBeLessThan(0.25);
             run.step();
         }
         const peaks = back.filter((v, k) => k > 0 && k < back.length - 1 && v > back[k - 1]! && v >= back[k + 1]! && v > 0.3);

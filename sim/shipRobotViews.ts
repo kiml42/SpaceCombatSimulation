@@ -2,7 +2,7 @@ import type { Bodies } from "./bodies.js";
 import type { ShipDesign } from "./blueprint.js";
 import { berthGrid, ROBOT_BUILD_TIME, ROBOT_REFILL_TIME } from "./modules.js";
 import { atan2, cos, floor, length, max, min, sin } from "./math.js";
-import { chargeOf, doorBetween, legLength, loadOf, RobotMode, type Robot } from "./robots.js";
+import { chargeOf, legLength, loadOf, RobotMode, type Robot } from "./robots.js";
 import * as wayStep from "./robots.js";
 import type { Ships } from "./ships.js";
 import type { Leaper } from "./shipLeap.js";
@@ -207,7 +207,7 @@ export function robotPlace(ships: Ships, design: ShipDesign, robots: readonly Ro
         const toX = there.x + ships.spotX - here.x;
         const toY = there.y + ships.spotY - here.y;
         // By where the two meet, so it never crosses a gap between their corners.
-        const door = doorBetween(design, robot.at, next);
+        const door = wayStep.crossedAt(design, path, robot.leg);
         const doorX = door === null ? fromX : door[0] - here.x;
         const doorY = door === null ? fromY : door[1] - here.y;
         const first = length(doorX - fromX, doorY - fromY);
@@ -268,7 +268,9 @@ export function spotFor(ships: Ships, design: ShipDesign, m: number, robots: rea
     const wy = bodies.y[cb]! + gx * rs + gy * rc - bodies.y[hull]!;
     const hc = cos(bodies.angle[hull]!);
     const hs = sin(bodies.angle[hull]!);
-    spotOn(ships, hd, claw, robot.tag);
+    wayStep.pointOn(hd, claw, robot.tag);
+    ships.spotX = wayStep.spot.x;
+    ships.spotY = wayStep.spot.y;
     const px = wx * hc + wy * hs + ROBOT_GRIP_SPREAD * ships.spotX;
     const py = -wx * hs + wy * hc + ROBOT_GRIP_SPREAD * ships.spotY;
     if (atClaw) {
