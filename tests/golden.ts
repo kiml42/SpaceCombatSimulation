@@ -120,11 +120,11 @@ export const GOLDEN: Record<ScenarioName, string> = {
     hooked: "06c0c315",
     // ships=2 inFlight=0 p.fired=64 p.hits=347 b.fired=0 b.hits=0 contacts=490 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=3 culled=0 scrap=15.0t · 45.6 µs/step
     broadside: "c173e537",
-    // ships=3 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=25 bumps=1 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=5.1t · 23.7 µs/step
+    // ships=3 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=25 bumps=1 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=5.1t · 25.4 µs/step
     salvageRun: "3f646c02",
-    // ships=40 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=1559 bumps=12 rams=0 crashes=0 crippledCrashes=5 severed=10 culled=4 scrap=2967.6t · 541.7 µs/step
-    probe: "86274767",
-    // ships=2 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=0.4t · 114.0 µs/step
+    // ships=40 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=1559 bumps=12 rams=0 crashes=0 crippledCrashes=5 severed=10 culled=4 scrap=2967.8t · 504.2 µs/step
+    probe: "46859d0e",
+    // ships=2 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=0.4t · 79.2 µs/step
     leap: "03486bdc",
     // ships=1 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=6.0t · 5.7 µs/step
     mending: "ae2f4204",
