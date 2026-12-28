@@ -110,8 +110,8 @@ export const GOLDEN: Record<ScenarioName, string> = {
     standoff: "a5d04da0",
     // ships=15 inFlight=18 p.fired=290 p.hits=574 b.fired=25 b.hits=1923 contacts=188 bumps=1 rams=0 crashes=0 crippledCrashes=3 severed=10 culled=1 scrap=235.2t · 162.0 µs/step
     column: "ec568c20",
-    // ships=4 inFlight=1 p.fired=16 p.hits=74 b.fired=0 b.hits=0 contacts=3 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=3 culled=1 scrap=31.9t · 121.1 µs/step
-    split: "ef2f760f",
+    // ships=3 inFlight=10 p.fired=18 p.hits=73 b.fired=0 b.hits=0 contacts=9 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=2 culled=1 scrap=40.8t · 156.6 µs/step
+    split: "673c488a",
     // ships=20 inFlight=9 p.fired=0 p.hits=28 b.fired=0 b.hits=0 contacts=25 bumps=0 rams=0 crashes=0 crippledCrashes=3 severed=0 culled=0 scrap=74700.1t · 1496.7 µs/step
     crash: "d5a12216",
     // ships=9 inFlight=0 p.fired=0 p.hits=0 b.fired=6 b.hits=928 contacts=580 bumps=3 rams=0 crashes=4 crippledCrashes=0 severed=4 culled=0 scrap=30.5t · 161.2 µs/step
@@ -126,8 +126,8 @@ export const GOLDEN: Record<ScenarioName, string> = {
     probe: "269612ed",
     // ships=3 inFlight=129 p.fired=146 p.hits=68 b.fired=9 b.hits=3465 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=56.6t · 171.0 µs/step
     probeDuel: "a4c3c652",
-    // ships=2 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=0.4t · 113.0 µs/step
-    leap: "f5797c3a",
+    // ships=2 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=0.4t · 114.1 µs/step
+    leap: "bef71d36",
     // ships=1 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=6.0t · 5.7 µs/step
     mending: "ae2f4204",
     // ships=1 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=1.4t · 5.9 µs/step

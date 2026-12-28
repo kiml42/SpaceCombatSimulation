@@ -6,7 +6,8 @@ import { chargeOf, legLength, loadOf, RobotMode, type Robot } from "./robots.js"
 import * as wayStep from "./robots.js";
 import type { Ships } from "./ships.js";
 import type { Leaper } from "./shipLeap.js";
-import { CompanionTask, viewBody, viewMarks } from "./companionBody.js";
+import { CompanionTask, nearestOn, REST, viewBody, viewMarks } from "./companionBody.js";
+import * as shipRebuild from "./shipRebuild.js";
 import * as shipRobots from "./shipRobots.js";
 import * as shipForage from "./shipForage.js";
 import { NONE } from "./none.js";
@@ -194,7 +195,9 @@ export function robotPlace(ships: Ships, design: ShipDesign, robots: readonly Ro
     const robot = robots[r]!;
     const here = design.modules[robot.at]!;
     const path = robot.path;
-    const walking = path !== null && robot.leg < path.length - 1;
+    const stepping = robot.offX !== 0 || robot.offY !== 0;
+    // One stepping over to where its way starts has yet to set out on it.
+    const walking = path !== null && robot.leg < path.length - 1 && (robot.companion || !stepping);
     // Only passing over the module it is on, or the next, it keeps to the way through rather than its spot there.
     if (!walking || robot.leg === 0 || !passSpot(ships, design, path, robot.leg, robot.tag)) spotFor(ships, design, robot.at, robots, r);
     const fromX = ships.spotX;
@@ -229,16 +232,58 @@ export function robotPlace(ships: Ships, design: ShipDesign, robots: readonly Ro
     }
     ships.robotDx = fromX + robot.offX;
     ships.robotDy = fromY + robot.offY;
-    // Just landed, facing where it steps to.
-    if (robot.offX !== 0 || robot.offY !== 0) return atan2(-robot.offY, -robot.offX);
-    // Facing in to the middle of the block of what it is working on.
+    // Facing where it steps to.
+    if (stepping) return atan2(-robot.offY, -robot.offX);
+    // Facing what it is to start building, over the edge, or what it stands beside, or in to the middle of the block it is on.
+    const x = here.x + fromX;
+    const y = here.y + fromY;
+    const beside = startAt(ships, design, robot, robot.at) ?? (wayStep.footholdOf(design, robot.at) >= 0 ? here : null);
+    if (beside !== null && nearestOn(beside, x, y) > 0) return atan2(REST.y - y, REST.x - x);
     wayStep.middleOf(here);
     return atan2(wayStep.middle.y - fromY, wayStep.middle.x - fromX);
 }
 
+/** What robot `robot` is to start building from module `m`, or null if it is not, or there is no edge there to build it from. The companion finds its own way to it (`companionTend.ts`). */
+function startAt(ships: Ships, design: ShipDesign, robot: Robot, m: number): shipRebuild.Start | null {
+    if (robot.build < 0 || robot.companion || robot.away >= 0 || m !== robot.target) return null;
+    if (robot.mode !== RobotMode.Out && robot.mode !== RobotMode.Working) return null;
+    const owner = ships.placeHull < 0 ? -1 : ships.pilotAt(ships.placeHull, robot.bay);
+    if (owner < 0) return null;
+    const start = shipRebuild.startOf(ships, owner, design, robot.build, m);
+    return start === null || start.door === null ? null : start;
+}
+
+/** What robot `robot`'s spot on the module it is on goes by besides that: the module it is to start building from it, or -1. */
+export const buildingOff = (robot: Robot): number =>
+    robot.mode === RobotMode.Working || robot.mode === RobotMode.Out ? (robot.at === robot.target ? robot.build : -1) : -1;
+
+/**
+ * Have robot `r`, whose spot on the module it is on has changed, step over
+ * there from where it was, building module `was` from that, or -1.
+ */
+export function stepOver(ships: Ships, design: ShipDesign, robots: readonly Robot[], r: number, was: number): void {
+    const robot = robots[r]!;
+    const { mode, target, build, path } = robot;
+    spotFor(ships, design, robot.at, robots, r);
+    const toX = ships.spotX;
+    const toY = ships.spotY;
+    robot.mode = RobotMode.Working;
+    robot.target = was < 0 ? -1 : robot.at;
+    robot.build = was;
+    robot.path = null;
+    robot.offFaced = standing(ships, design, robots, r, robot.at);
+    robot.mode = mode;
+    robot.target = target;
+    robot.build = build;
+    robot.path = path;
+    robot.offX = ships.spotX - toX;
+    robot.offY = ships.spotY - toY;
+    robot.offFar = length(robot.offX, robot.offY);
+}
+
 /** What a robot's tools are at. */
 const taskOf = (robot: Robot): CompanionTask =>
-    robot.mode !== RobotMode.Working || robot.target < 0 || robot.bound >= 0
+    robot.mode !== RobotMode.Working || robot.target < 0 || robot.bound >= 0 || robot.offX !== 0 || robot.offY !== 0
         ? CompanionTask.None
         : robot.strip
           ? CompanionTask.Cut
@@ -255,6 +300,8 @@ const TURNS_OVER = 0.3;
 export function robotFacing(ships: Ships, design: ShipDesign, robots: readonly Robot[], r: number): number {
     const robot = robots[r]!;
     const { path, leg, along, at } = robot;
+    if (robot.offX !== 0 || robot.offY !== 0)
+        return robot.companion ? robotPlace(ships, design, robots, r) : stepFacing(ships, design, robots, r);
     if (path === null || leg >= path.length - 1) return standing(ships, design, robots, r, robot.at);
     const length0 = legLength(design, path, leg, robot.tag);
     wayOn(ships, design, robots, r, along - TURNS_OVER, length0);
@@ -273,6 +320,22 @@ export function robotFacing(ships: Ships, design: ShipDesign, robots: readonly R
     if (start < 0) heading = partWay(heading, facingAt(ships, design, robots, r, path[0]!), -start / TURNS_OVER);
     if (stop > 0) heading = partWay(heading, facingAt(ships, design, robots, r, path[path.length - 1]!), stop / TURNS_OVER);
     robotPlace(ships, design, robots, r);
+    return heading;
+}
+
+/** Which way robot `r` faces as it steps over to its spot: round from how it stood to the way it goes, and then to how it will stand. */
+function stepFacing(ships: Ships, design: ShipDesign, robots: readonly Robot[], r: number): number {
+    const robot = robots[r]!;
+    const { offX, offY } = robot;
+    const left = length(offX, offY);
+    robot.offX = robot.offY = 0;
+    const stands = facingAt(ships, design, robots, r, robot.at);
+    robot.offX = offX;
+    robot.offY = offY;
+    let heading = robotPlace(ships, design, robots, r);
+    const over = min(TURNS_OVER, robot.offFar / 2);
+    if (robot.offFar - left < over) heading = partWay(robot.offFaced, heading, (robot.offFar - left) / over);
+    else if (left < over) heading = partWay(heading, stands, 1 - left / over);
     return heading;
 }
 
@@ -348,12 +411,23 @@ const partWay = (from: number, to: number, share: number): number => from + norm
  * rock's, from the module's middle, into `spotX` and `spotY`. Its own bay's
  * is its berth, so it walks home onto its pad. Moored, its claw's is where
  * the claw grips, and the gripped rock's is the same place, so it steps
- * across without moving; elsewhere, its own spot on the module (`spotOn`).
+ * across without moving; by what it is to start building, the edge that will
+ * join on to; elsewhere, its own spot on the module (`spotOn`).
  */
 export function spotFor(ships: Ships, design: ShipDesign, m: number, robots: readonly Robot[], r: number): void {
     const robot = robots[r]!;
     const owner = ships.placeOwner;
     const hull = ships.placeHull;
+    // At the edge of what it builds from, where that will be.
+    const start = startAt(ships, design, robot, m);
+    if (start !== null) {
+        const on = design.modules[m]!;
+        const door = start.door!;
+        wayStep.standBy(on, door, door[0] - start.x, door[1] - start.y, robot.tag);
+        ships.spotX = wayStep.spot.x - on.x;
+        ships.spotY = wayStep.spot.y - on.y;
+        return;
+    }
     if (robot.away < 0 && m === robot.bay) {
         berthSpot(ships, design, m, robots, r);
         return;

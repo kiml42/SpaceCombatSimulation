@@ -134,7 +134,17 @@ export function tend(ships: Ships, world: World): void {
                 mended = true;
                 continue;
             }
+            const { at } = robot;
+            const off = robot.path === null ? shipRobotViews.buildingOff(robot) : NaN;
             if (tendOne(ships, b, design, robots, robot, owner, dt, world.rng)) mended = true;
+            // Now to stand elsewhere on the same module, at the edge it builds from or back from it.
+            const stands = !robot.companion && !Number.isNaN(off) && robot.at === at && robot.away < 0;
+            const now = robot.path === null ? shipRobotViews.buildingOff(robot) : -1;
+            if (stands && now !== off) {
+                ships.placeOwner = ships.shipByBody[b]!;
+                ships.placeHull = b;
+                shipRobotViews.stepOver(ships, design, robots, r, off);
+            }
             // Off on a leap, it is one of the hull's robots no longer.
             if (robots[r] !== robot) r--;
         }
@@ -306,7 +316,7 @@ export function tendOne(
         if (shipLeap.gettingUp(robot) || shipLeap.findsFeet(robot, dt)) return false;
         // Up off its pad before it goes anywhere.
         if (robot.mode !== RobotMode.Berthed && robot.body!.folded > 0) return false;
-    }
+    } else if (shipLeap.findsFeet(robot, dt)) return false;
     if (robot.mode === RobotMode.Berthed) {
         // A working bay refills it, and tops its charge up from its piece of
         // hull, reserves and all, each step it waits.

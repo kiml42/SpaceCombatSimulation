@@ -8,6 +8,7 @@ import {
     COMPANION_PACE,
     isCompanionCore,
     moduleOutline,
+    type ModuleSpec,
     ROBOT_CHARGE,
     ROBOT_LOAD,
     ROBOT_REFILL_TIME,
@@ -102,9 +103,12 @@ export interface Robot {
     readonly companion: boolean;
     /** The companion's body and feet; null for any other robot. */
     readonly body: CompanionBody | null;
-    /** Where the companion came down from a leap, from its spot on the module it landed on, until it has stepped over there, m, body frame. */
+    /** Where it is from its spot on the module it is on, until it has stepped over there, m, body frame: where the companion came down from a leap, or a robot's last spot on that module. */
     offX: number;
     offY: number;
+    /** Which way it faced as it set out from there, and how far it had to go, m. */
+    offFaced: number;
+    offFar: number;
     /** What it last brought home, as a share of a full load: drawn emptying out of it while it is refilled, nought once it is. */
     brought: number;
 }
@@ -362,11 +366,20 @@ export function spotOn(design: ShipDesign, m: number, tag: number): void {
     const on = design.modules[foothold]!;
     const door = doorBetween(design, m, foothold)!;
     middleOf(part);
-    const inX = door[0] - part.x - middle.x;
-    const inY = door[1] - part.y - middle.y;
+    standBy(on, door, door[0] - part.x - middle.x, door[1] - part.y - middle.y, tag);
+    spot.x -= part.x;
+    spot.y -= part.y;
+}
+
+/**
+ * Where robot `tag` stands on module `on`, at its edge by `door`,
+ * to work on what is welded to it there, which is the other way from
+ * (`inX`, `inY`): design frame, into `spot`.
+ */
+export function standBy(on: DesignModule, door: Door, inX: number, inY: number, tag: number): void {
     const far = max(1e-6, length(inX, inY));
-    // Beside one another along the edge, as many as are at it.
-    const along = (2 * robotShare(tag, 3) - 1) * ROBOT_ROOM_TO_STAND;
+    // Beside one another along the edge, robots numbered together as far apart as they may be.
+    const along = (2 * ((0.5 + tag * 0.6180339887) % 1) - 1) * max(ROBOT_ROOM_TO_STAND, door[2] - ROBOT_STANDS_IN);
     const x = door[0] + (inX * ROBOT_STANDS_IN - inY * along) / far - on.x;
     const y = door[1] + (inY * ROBOT_STANDS_IN + inX * along) / far - on.y;
     const c = cos(on.angle);
@@ -376,8 +389,8 @@ export function spotOn(design: ShipDesign, m: number, tag: number): void {
     const halfW = max(0, on.spec.width / 2 - ROBOT_STANDS_IN);
     const u = block.along + max(-halfL, min(halfL, x * c + y * s - block.along));
     const v = max(-halfW, min(halfW, y * c - x * s));
-    spot.x = on.x + u * c - v * s - part.x;
-    spot.y = on.y + u * s + v * c - part.y;
+    spot.x = on.x + u * c - v * s;
+    spot.y = on.y + u * s + v * c;
 }
 
 /**
@@ -476,7 +489,7 @@ export function robotOn(design: ShipDesign, robot: Robot): number {
 export const roomToStand = (robot: Robot): number => ROBOT_ROOM_TO_STAND * (robot.companion ? COMPANION_SCALE : 1);
 
 /** Where a robot crosses on leg `leg` of a path ending at `path[last]`, or null where it goes straight there: over a seam, or stopping on, or starting from, its foothold for the part beyond. */
-export function crossedAt(design: ShipDesign, path: Int32Array, leg: number, last = path.length - 1): readonly [number, number] | null {
+export function crossedAt(design: ShipDesign, path: Int32Array, leg: number, last = path.length - 1): Door | null {
     const from = path[leg]!;
     const to = path[leg + 1]!;
     if ((leg + 1 === last && footholdOf(design, to) === from) || (leg === 0 && footholdOf(design, from) === to)) return null;
@@ -546,7 +559,9 @@ let walked = new Int32Array(16);
 /** How near two faces must lie to be the one weld, m: well past `ATTACHMENT_TOLERANCE`, for rounding. */
 const DOOR_TOLERANCE = 0.05;
 
-const doors = new WeakMap<ShipDesign, Map<number, readonly [number, number] | null>>();
+/** The middle of where two modules meet, x and y, and how far along that goes to either side, m. */
+export type Door = readonly [number, number, number];
+const doors = new WeakMap<ShipDesign, Map<number, Door | null>>();
 const outlineA: number[] = [];
 const outlineB: number[] = [];
 
@@ -556,7 +571,7 @@ const outlineB: number[] = [];
  * corner they touch at, the way a robot crosses from one to the other. Null
  * where no face of one lies along one of the other, as a seam's may not.
  */
-export function doorBetween(design: ShipDesign, a: number, b: number): readonly [number, number] | null {
+export function doorBetween(design: ShipDesign, a: number, b: number): Door | null {
     let byPair = doors.get(design);
     if (byPair === undefined) {
         byPair = new Map();
@@ -567,13 +582,21 @@ export function doorBetween(design: ShipDesign, a: number, b: number): readonly 
     const key = lo * design.modules.length + hi;
     const known = byPair.get(key);
     if (known !== undefined) return known;
-    const ma = design.modules[lo]!;
-    const mb = design.modules[hi]!;
-    const na = moduleOutline(blockBox(ma.spec), outlineA);
-    const nb = moduleOutline(blockBox(mb.spec), outlineB);
+    const { spec, x, y } = design.modules[lo]!;
+    const met = meeting(spec, design.modules[hi]!.spec);
+    // From the blueprint's frame, which outlines are in, to the design's.
+    const door = met === null ? null : ([met[0] - (spec.x - x), met[1] - (spec.y - y), met[2]] as const);
+    byPair.set(key, door);
+    return door;
+}
+
+/** The middle of where the blocks of two modules meet, as `doorBetween` has it, in their blueprint's frame. */
+export function meeting(a: ModuleSpec, b: ModuleSpec): Door | null {
+    const na = moduleOutline(blockBox(a), outlineA);
+    const nb = moduleOutline(blockBox(b), outlineB);
     // A corner they only touch at is a stretch of nought, still a way across.
     let best = -DOOR_TOLERANCE;
-    let door: readonly [number, number] | null = null;
+    let door: Door | null = null;
     for (let i = 0; i < na; i++) {
         const px = outlineA[2 * i]!;
         const py = outlineA[2 * i + 1]!;
@@ -597,12 +620,10 @@ export function doorBetween(design: ShipDesign, a: number, b: number): readonly 
             const to = (s0 < s1 ? s1 : s0) < span ? (s0 < s1 ? s1 : s0) : span;
             if (!(to - from > best)) continue;
             best = to - from;
-            // From the blueprint's frame, which outlines are in, to the design's.
             const mid = 0.5 * (from + to);
-            door = [px + ux * mid - (ma.spec.x - ma.x), py + uy * mid - (ma.spec.y - ma.y)];
+            door = [px + ux * mid, py + uy * mid, max(0, best / 2)];
         }
     }
-    byPair.set(key, door);
     return door;
 }
 
@@ -833,6 +854,8 @@ function stocked(bay: number, tag: number, companion = false): Robot {
         body: companion ? newBody() : null,
         offX: 0,
         offY: 0,
+        offFaced: 0,
+        offFar: 0,
         bay,
         at: bay,
         mode: RobotMode.Berthed,

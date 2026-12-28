@@ -5,7 +5,7 @@ import { faceToward, fittingOf, inFrame, SHELL_STEPS, shellOf } from "./rebuild.
 import { Claim, Resource } from "./supply.js";
 import { berthsRobots, type ModuleSpec, type ModuleStats, ROBOT_REPAIR_RATE, partPriority } from "./modules.js";
 import { abs, angleDelta, min } from "./math.js";
-import { neighbourOf, RobotMode, staysWhole } from "./robots.js";
+import { meeting, neighbourOf, RobotMode, staysWhole, type Door } from "./robots.js";
 import type { World } from "./world.js";
 import { moduleOverlapsHull } from "./collision.js";
 import { type Ships, movable, NO_TARGET } from "./ships.js";
@@ -45,6 +45,17 @@ export interface Rebuild {
     readonly work: Float64Array;
     /** Each hull module's launch module a refit fits out in its walls (`swapFor`), or -1; worked out when first asked. */
     swaps: Int32Array | null;
+    /** What `startOf` has worked out, by launch module and hull module: null where there is nothing to lay it out by. */
+    readonly starts: Map<number, Start | null>;
+}
+
+/** The first step of the walls of a module to go up, as a module of the hull it is to be, and where it will meet what it is built from: all in the hull's frame. */
+export interface Start {
+    readonly x: number;
+    readonly y: number;
+    readonly angle: number;
+    readonly spec: ModuleSpec;
+    readonly door: Door | null;
 }
 
 /** Whether two modules stand in the same place with walls of the same shape, whatever they are. */
@@ -84,30 +95,43 @@ export function rebuildFor(ships: Ships, i: number, design: ShipDesign): Rebuild
     for (let m = 0; m < design.modules.length && frame < 0; m++) {
         if (design.modules[m]!.shell === undefined && originOf(design, m).design === compiled) frame = m;
     }
-    const rebuild = { design, at, frame, work: known?.work ?? new Float64Array(launch.modules.length), swaps: null };
+    const rebuild = {
+        design,
+        at,
+        frame,
+        work: known?.work ?? new Float64Array(launch.modules.length),
+        swaps: null,
+        starts: new Map<number, Start | null>(),
+    };
     ships.rebuilds[i] = rebuild;
     return rebuild;
 }
 
-/** The last strip `firstStrip` worked out, and what for, as it is asked every step. */
-const strip: { rebuild: Rebuild | null; l: number; from: number; spec: ModuleSpec | null } = { rebuild: null, l: -1, from: -1, spec: null };
-
-/** What the first step of the walls of launch module `l` of ship `i` will be, begun against module `from` of its hull `design` (`grow`), or null with nothing to lay it out by. */
-export function firstStrip(ships: Ships, i: number, design: ShipDesign, l: number, from: number): ModuleSpec | null {
-    const rebuild = rebuildFor(ships, i, design);
-    if (strip.rebuild === rebuild && strip.l === l && strip.from === from) return strip.spec;
-    strip.rebuild = rebuild;
-    strip.l = l;
-    strip.from = from;
-    strip.spec = null;
-    if (rebuild.frame >= 0) {
+/** The first step of the walls of launch module `l` of ship `i`, begun against module `from` of its hull `design` (`grow`), or null with nothing to lay it out by. */
+export function startOf(ships: Ships, i: number, design: ShipDesign, l: number, from: number): Start | null {
+    const { frame, starts } = rebuildFor(ships, i, design);
+    const key = l * design.modules.length + from;
+    const known = starts.get(key);
+    if (known !== undefined) return known;
+    let start: Start | null = null;
+    if (frame >= 0) {
         const origin = originOf(ships.launched[i]!, l);
         const whole = origin.design.modules[origin.module]!;
-        const reference = originOf(design, rebuild.frame);
-        const placed = inFrame(whole.spec, reference.design.modules[reference.module]!.spec, design.modules[rebuild.frame]!.spec);
-        strip.spec = shellOf(placed, whole.stats, faceToward(placed, design.modules[from]!.spec), 1 / SHELL_STEPS).spec;
+        const reference = originOf(design, frame);
+        const against = design.modules[from]!.spec;
+        const placed = inFrame(whole.spec, reference.design.modules[reference.module]!.spec, design.modules[frame]!.spec);
+        const { spec } = shellOf(placed, whole.stats, faceToward(placed, against), 1 / SHELL_STEPS);
+        const met = meeting(against, spec);
+        start = {
+            x: spec.x - design.centreOfMassX,
+            y: spec.y - design.centreOfMassY,
+            angle: spec.angle ?? 0,
+            spec,
+            door: met === null ? null : [met[0] - design.centreOfMassX, met[1] - design.centreOfMassY, met[2]],
+        };
     }
-    return strip.spec;
+    starts.set(key, start);
+    return start;
 }
 
 /** Whether anything of hull `design` stands where launch module `l` of `launch` would be built. */
