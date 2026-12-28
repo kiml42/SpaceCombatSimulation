@@ -21,6 +21,7 @@ import {
     drawCloseUps,
     drawFleetStrips,
     StripCache,
+    coverBeyond,
     drawProbeCountdown,
     drawTargetRange,
     fleetStrips,
@@ -1042,6 +1043,7 @@ export function battleView(
             const bodies = picked.map((i) => viewOf(view, i)?.body ?? -1);
             drawPaths(into, scene, seen, canvas.width, canvas.height, bodies, paths, ratio);
         }
+        if (pixi !== null) coverBeyond(into, scene, seen, canvas.width, canvas.height);
         if (tiles !== null) drawFleetStrips(stripCtx, view, tiles, selected, also, ratio, flashes, shipArcs(arcs), teamShots, stripCache);
         else stripCache.begin(stripCtx, null);
         stripCanvas.style.opacity = swung === null ? "" : `${1 - eased(swungShare)}`;
