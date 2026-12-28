@@ -14,13 +14,43 @@ export const ROBOT_HEAD: Shell = { x: 0.36, z: -0.03, a: 0.24, b: 0.24, c: 0.2 }
 export const ROBOT_BODY: Shell = { x: -0.13, a: 0.46, b: 0.41, c: 0.35 };
 /** Nose to tail, m. */
 export const ROBOT_LENGTH = ROBOT_HEAD.x + ROBOT_HEAD.a - ROBOT_BODY.x + ROBOT_BODY.a;
-/** How high its middle is over the hull, m: its belly just clear of it. */
-export const ROBOT_HEIGHT = 0.39;
-/** How far it tips nose down to work, radians. */
+/** How far below its middle its flat bottom is, m: half way down the panels below its widest, so it tapers in a little. */
+export const ROBOT_BOTTOM = 0.085;
+/** How high its middle is over the hull, m: its bottom just clear of it. */
+export const ROBOT_HEIGHT = ROBOT_BOTTOM + 0.015;
+/** How far it tips nose down to work, radians, and how much higher it stands for its nose to stay clear of the hull, m. */
 export const ROBOT_TILT = 0.16;
+export const ROBOT_TILT_LIFT = Math.sin(ROBOT_TILT) * (ROBOT_HEAD.x + ROBOT_HEAD.a);
 
-export const ROBOT_HEAD_FACETS: readonly Facet[] = headFacets(ROBOT_HEAD);
-export const ROBOT_BODY_FACETS: readonly Facet[] = abdomenFacets(ROBOT_BODY);
+export const ROBOT_HEAD_FACETS: readonly Facet[] = flatBottomed(headFacets(ROBOT_HEAD), ROBOT_HEAD.x);
+export const ROBOT_BODY_FACETS: readonly Facet[] = flatBottomed(abdomenFacets(ROBOT_BODY), ROBOT_BODY.x);
+
+/** What of a shell's panels about `middle` is above its bottom, and a panel closing it off there. */
+function flatBottomed(facets: readonly Facet[], middle: number): Facet[] {
+    const floor = -ROBOT_BOTTOM;
+    const kept: Facet[] = [];
+    const rim: number[][] = [];
+    for (const { points, normal } of facets) {
+        const cut: number[] = [];
+        for (let k = 0; k < points.length; k += 3) {
+            const from = points.slice(k, k + 3);
+            const next = (k + 3) % points.length;
+            const to = points.slice(next, next + 3);
+            if (from[2]! >= floor) cut.push(...from);
+            if (from[2]! >= floor === to[2]! >= floor) continue;
+            const share = (floor - from[2]!) / (to[2]! - from[2]!);
+            const across = [from[0]! + (to[0]! - from[0]!) * share, from[1]! + (to[1]! - from[1]!) * share, floor];
+            cut.push(...across);
+            // Once for the two panels that share the edge.
+            if (from[2]! >= floor) rim.push(across);
+        }
+        if (cut.length >= 9) kept.push({ points: cut, normal });
+    }
+    // Clockwise from above, so anticlockwise from below.
+    rim.sort((p, q) => Math.atan2(q[1]!, q[0]! - middle) - Math.atan2(p[1]!, p[0]! - middle));
+    kept.push({ points: rim.flat(), normal: [0, 0, -1] });
+    return kept;
+}
 
 /** Its eyes: how far ahead of its head's middle and aside, and how big. */
 const EYE = { x: 0.14, y: 0.093 };
@@ -37,12 +67,12 @@ export const ROBOT_TIP_WIDTH = 0.02;
 
 /** Its tool on `side`: where it meets the head, where its steel tip starts, and its point. */
 export function robotTool(side: number): readonly [number[], number[], number[]] {
-    const { x, z = 0, a, c } = ROBOT_HEAD;
+    const { x, a } = ROBOT_HEAD;
     const nose = x + a;
     return [
-        [x + 0.8 * a, 0.072 * side, z - 0.45 * c],
-        [nose + 0.055, 0.06 * side, z - 0.75 * c],
-        [nose + 0.105, 0.024 * side, z - c],
+        [x + 0.8 * a, 0.072 * side, -0.035],
+        [nose + 0.055, 0.06 * side, -0.05],
+        [nose + 0.105, 0.024 * side, -ROBOT_BOTTOM],
     ];
 }
 
