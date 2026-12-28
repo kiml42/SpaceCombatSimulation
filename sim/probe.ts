@@ -3,7 +3,7 @@ import { bareKernel, kernelOutline } from "./asteroid.js";
 import { compileBlueprint, type ShipDesign } from "./blueprint.js";
 import { components, jointBetween } from "./connectivity.js";
 import type { Debris } from "./debris.js";
-import { abs, cos, length, max, min, round, sin, sqrt } from "./math.js";
+import { cos, length, max, min, round, sin, sqrt } from "./math.js";
 import type { PushField } from "./gravity.js";
 import { moduleOutline } from "./modules.js";
 import { NOT_INSIDE, type Projectiles, SPARES_NONE } from "./projectiles.js";
@@ -122,9 +122,24 @@ function wallAt(off: number): number {
 /** How far out anything it does while it stays reaches, as a share of its circle. */
 export const STEADY_REACH = 1 + HUMP_REACH;
 
-/** How hard it pushes, one way or the other, `out` metres from its middle while it stays, or in its bubble if `along`, m/s². */
-export function steadyPush(out: number, radius: number, along: boolean): number {
-    return nearAt(out, radius) + (along ? wallAt(radius - out) : abs(humpAt(out - radius, HUMP_REACH * radius)));
+/**
+ * How high the hill is that its steady push rolls things down, `out` metres from its middle, or in its bubble if `along`:
+ * the energy it would take to get there, J/kg. Its slope is the push.
+ */
+export function steadyHeight(out: number, radius: number, along: boolean): number {
+    const near = REPELS_TO * radius;
+    const nearLeft = max(0, 1 - out / near);
+    const byIt = (REPELS * near * nearLeft * nearLeft) / 2;
+    if (along) {
+        const off = radius - out;
+        if (off >= WALL_REACH) return byIt;
+        const from = max(WALL_FACE, off);
+        const left = 1 - from / WALL_REACH;
+        return byIt + (WALL * left * left) / from + (from - off) * wallAt(from);
+    }
+    const share = (out - radius) / (HUMP_REACH * radius);
+    const within = max(0, 1 - share * share);
+    return byIt + (HUMP_SPEED * HUMP_SPEED * within * within) / 2;
 }
 
 /** Where a module is against the circle. */
