@@ -15,6 +15,7 @@ import {
     ROBOT_REPAIR_RATE,
     ROBOT_SPEED,
     robotMassIn,
+    ROBOT_WORK_AREA,
     robotSpeedOver,
     COMPANION_SCALE,
     ROBOT_ROOM_TO_STAND,
@@ -109,6 +110,8 @@ export interface Robot {
     /** Which way it faced as it set out from there, and how far it had to go, m. */
     offFaced: number;
     offFar: number;
+    /** Whether it stands beside what it is putting up or taking apart, there being no room on that for it (`shareOut`). */
+    beside: boolean;
     /** What it last brought home, as a share of a full load: drawn emptying out of it while it is refilled, nought once it is. */
     brought: number;
 }
@@ -313,11 +316,14 @@ const footholds = new WeakMap<ShipDesign, Map<number, number>>();
 
 /**
  * The module a robot stands on to work on module `m` of a design, where that is
- * less than `room` across: the biggest it is welded to that is not, which is
- * what it is built out from. -1 where it stands on `m` itself, as it is big enough or
- * nothing beside it is.
+ * less than `room` across (`besideOf`). -1 where it stands on `m` itself, as it
+ * is big enough or nothing beside it is.
  */
-export function footholdOf(design: ShipDesign, m: number, room = ROBOT_ROOM_TO_STAND): number {
+export const footholdOf = (design: ShipDesign, m: number, room = ROBOT_ROOM_TO_STAND): number =>
+    acrossOf(design, m) < room ? besideOf(design, m, room) : -1;
+
+/** The biggest module that `m` of a design is welded to, at least `room` across, which is what it is built out from; or -1 with none. */
+export function besideOf(design: ShipDesign, m: number, room = ROBOT_ROOM_TO_STAND): number {
     let known = footholds.get(design);
     if (known === undefined) footholds.set(design, (known = new Map()));
     // Rooms are metres, so well under the thousand between modules.
@@ -325,19 +331,46 @@ export function footholdOf(design: ShipDesign, m: number, room = ROBOT_ROOM_TO_S
     const before = known.get(key);
     if (before !== undefined) return before;
     let best = -1;
-    if (acrossOf(design, m) < room) {
-        let most = 0;
-        for (const next of graphOf(design).next[m]!) {
-            const { spec } = design.modules[next]!;
-            const long = blockIn(spec).length;
-            const { width } = spec;
-            if (!(acrossOf(design, next) >= room) || !(long * width > most) || doorBetween(design, m, next) === null) continue;
-            best = next;
-            most = long * width;
-        }
+    let most = 0;
+    for (const next of graphOf(design).next[m]!) {
+        const { spec } = design.modules[next]!;
+        const long = blockIn(spec).length;
+        const { width } = spec;
+        if (!(acrossOf(design, next) >= room) || !(long * width > most) || doorBetween(design, m, next) === null) continue;
+        best = next;
+        most = long * width;
     }
     known.set(key, best);
     return best;
+}
+
+/**
+ * The module `robot` stands on to work on module `m`: `footholdOf`, and while
+ * `m` is going up or coming down, still the one beside it while there is no
+ * room on `m` for this robot too (`shareOut`). -1 for `m` itself.
+ */
+export function standsBy(design: ShipDesign, robot: Robot, m: number): number {
+    if (robot.companion || robot.away >= 0 || m !== robot.target || !sharesOut(design, robot, m))
+        return footholdOf(design, m, roomToStand(robot));
+    return robot.beside || robot.mode === RobotMode.Out ? besideOf(design, m) : footholdOf(design, m);
+}
+
+/** Whether `robot` shares the deck of module `m` as it works on it: only walls, or being taken apart. */
+export const sharesOut = (design: ShipDesign, robot: Robot, m: number): boolean => robot.strip || design.modules[m]!.shell !== undefined;
+
+/**
+ * Have as many of the robots putting module `m` up, or taking it apart, stand
+ * on it as it has the deck for (`ROBOT_WORK_AREA` each), those on it staying, and
+ * the rest beside it.
+ */
+export function shareOut(design: ShipDesign, robots: readonly Robot[], m: number): void {
+    if (m >= design.modules.length) return;
+    const { spec } = design.modules[m]!;
+    let room = acrossOf(design, m) < ROBOT_ROOM_TO_STAND ? 0 : floor((blockIn(spec).length * spec.width) / ROBOT_WORK_AREA);
+    const works = (robot: Robot): boolean =>
+        robot.target === m && robot.mode === RobotMode.Working && robot.away < 0 && !robot.companion && sharesOut(design, robot, m);
+    for (const robot of robots) if (works(robot) && !robot.beside && --room < 0) robot.beside = true;
+    for (const robot of robots) if (room > 0 && works(robot) && robot.beside && room-- > 0) robot.beside = false;
 }
 
 /** How far across a module's block is: a bell, a barrel or a claw's arms is nothing to stand on, or to work on. */
@@ -356,8 +389,7 @@ export function middleOf(module: DesignModule): void {
  * module's middle, into `spot`: its own spot on it, or, where it is too small
  * to stand on, by it on its foothold.
  */
-export function spotOn(design: ShipDesign, m: number, tag: number): void {
-    const foothold = footholdOf(design, m);
+export function spotOn(design: ShipDesign, m: number, tag: number, foothold = footholdOf(design, m)): void {
     if (foothold < 0) {
         pointOn(design, m, tag);
         return;
@@ -481,8 +513,8 @@ export function robotOn(design: ShipDesign, robot: Robot): number {
     const on = walking && robot.along * 2 >= legLength(design, path, leg, robot.tag) ? path[leg + 1]! : at;
     // In its berth, or passing over it on the way to somewhere else.
     if ((on === robot.bay && robot.away < 0) || (walking && on !== path[0] && on !== path[path.length - 1])) return on;
-    const foothold = footholdOf(design, on, roomToStand(robot));
-    return foothold < 0 ? on : foothold;
+    const beside = standsBy(design, robot, on);
+    return beside < 0 ? on : beside;
 }
 
 /** How far across a module must be for `robot` to stand on it, m. */
@@ -856,6 +888,7 @@ function stocked(bay: number, tag: number, companion = false): Robot {
         offY: 0,
         offFaced: 0,
         offFar: 0,
+        beside: false,
         bay,
         at: bay,
         mode: RobotMode.Berthed,

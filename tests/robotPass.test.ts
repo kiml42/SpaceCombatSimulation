@@ -8,7 +8,21 @@ import { CompanionTask, hullAt } from "../sim/companionBody.js";
 import { blockIn, robotsOn, ROBOT_WORK_AREA } from "../sim/modules.js";
 import { shellOf } from "../sim/rebuild.js";
 import { passSpot, spotOn as shipSpotOn } from "../sim/shipRobotViews.js";
-import { crawl, doorBetween, footholdOf, pathTo, RobotMode, robotOn, spot, spotOn, walk, walkTime, type Robot } from "../sim/robots.js";
+import {
+    crawl,
+    doorBetween,
+    footholdOf,
+    pathTo,
+    RobotMode,
+    robotOn,
+    sharesOut,
+    spot,
+    spotOn,
+    standsBy,
+    walk,
+    walkTime,
+    type Robot,
+} from "../sim/robots.js";
 
 /** Three hull plates in a row along x, 10 m long and 6 m wide, and a core beside the first. */
 const ROW: Blueprint = {
@@ -265,5 +279,56 @@ describe("robots starting a new module", () => {
             last = now;
         }
         expect(starting).toBeGreaterThan(100);
+    });
+});
+
+describe("robots building a module and taking one apart", () => {
+    it("walk onto it one at a time as there is room, back off it as there is not, and on from there, never jumping", () => {
+        const run = refitting();
+        const { bodies } = run.world;
+        const view: number[] = [];
+        const sides = { on: 0, beside: 0 };
+        let last = new Map<Robot, readonly [number, number, number]>();
+        let modules = Infinity;
+        let gone = 0;
+        let part = -1;
+        let size = 0;
+        let stood: Robot[] = [];
+        for (let i = 0; i < 60 * 130; i++) {
+            run.step();
+            const b = bodies.indexOf(run.ships.body(0));
+            const design = run.ships.hullDesign[b]!;
+            if (design.modules.length < modules && i > 0) gone++;
+            modules = design.modules.length;
+            run.ships.robotViews(0, view);
+            const now = new Map<Robot, readonly [number, number, number]>();
+            const out = (run.ships.robots.on(b) ?? []).filter((r) => r.mode !== RobotMode.Berthed);
+            out.forEach((robot, k) => {
+                const [x, y, heading] = view.slice(k * ROBOT_VIEW_STRIDE);
+                const at = [x! + design.centreOfMassX, y! + design.centreOfMassY, heading!] as const;
+                const was = last.get(robot);
+                if (was !== undefined) {
+                    if (Math.hypot(at[0] - was[0], at[1] - was[1]) > 0.2) expect.fail(`robot ${robot.tag} jumps at ${i / 60} s`);
+                    if (Math.cos(at[2] - was[2]) < Math.cos(0.6)) expect.fail(`robot ${robot.tag} spins at ${i / 60} s`);
+                }
+                now.set(robot, at);
+            });
+            last = now;
+            const at = out.find((r) => r.mode === RobotMode.Working && r.at === r.target && sharesOut(design, r, r.at))?.at;
+            if (at === undefined) {
+                part = -1;
+                continue;
+            }
+            const works = out.filter((r) => r.mode === RobotMode.Working && r.target === at && r.build < 0);
+            const on = works.filter((r) => standsBy(design, r, at) < 0);
+            sides.on += on.length;
+            sides.beside += works.length - on.length;
+            const { spec } = design.modules[at]!;
+            expect(on.length).toBeLessThanOrEqual((blockIn(spec).length * spec.width) / ROBOT_WORK_AREA);
+            if (part === at && modules === size) expect(on.filter((r) => !stood.includes(r)).length).toBeLessThanOrEqual(1);
+            [part, size, stood] = [at, modules, on];
+        }
+        expect(gone).toBeGreaterThan(0);
+        expect(Math.min(sides.on, sides.beside)).toBeGreaterThan(100);
     });
 });
