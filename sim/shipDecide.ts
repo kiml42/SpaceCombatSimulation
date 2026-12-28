@@ -31,7 +31,9 @@ import { type Ships, NO_TARGET } from "./ships.js";
 export function decide(ships: Ships, world: World, bodies: Bodies, i: number): void {
     // Told to defend, it still picks its own fight, from among the friend's attackers.
     const defending = ships.defendingOf(i);
-    if (ships.orders[i]!.length > 0 && defending === NO_TARGET && ships.errandOf(i) === undefined) {
+    // Kept by a probe or away from it, it fights what it likes from there.
+    const placed = shipOrders.getCurrentOrder(ships, i)?.probe !== undefined;
+    if (ships.orders[i]!.length > 0 && defending === NO_TARGET && !placed && ships.errandOf(i) === undefined) {
         // Being told what to do clears what it had decided for itself, so
         // running out of orders is a fresh look rather than a stale one.
         ships.chosen[i] = NO_TARGET;
@@ -42,7 +44,7 @@ export function decide(ships: Ships, world: World, bodies: Bodies, i: number): v
         ships.withdrawing[i] = 0;
         return;
     }
-    if (defending !== NO_TARGET) {
+    if (defending !== NO_TARGET || placed) {
         ships.ramming[i] = NO_TARGET;
         ships.salvaging[i] = NO_TARGET;
     }

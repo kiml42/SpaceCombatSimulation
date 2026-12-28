@@ -52,6 +52,10 @@ export type Order =
      * friend or a wreck. Ends only when told.
      */
     | { readonly kind: "flee"; readonly target: number }
+    /** Stay in an FTL probe's circle, waiting outside it until it comes, and fight from there. `target` is `NO_TARGET`. */
+    | { readonly kind: "approachProbe"; readonly target: number }
+    /** Get out of an FTL probe's circle and stay out, fighting from there. `target` is `NO_TARGET`. */
+    | { readonly kind: "fleeProbe"; readonly target: number }
     /** Fetch its own companion, adrift. */
     | { readonly kind: "recover"; readonly target: number };
 
@@ -168,6 +172,11 @@ export function give(battle: Battle, command: Command): void {
         for (const i of command.ships) if (ships.isAlive(i)) ships.pushRecover(i);
         return;
     }
+    if (order.kind === "approachProbe" || order.kind === "fleeProbe") {
+        const way = order.kind === "approachProbe" ? "in" : "out";
+        for (const i of command.ships) if (ships.isAlive(i)) ships.pushProbe(i, way, command.append);
+        return;
+    }
     if (order.kind === "flee") {
         if (order.target !== NO_TARGET && !ships.isAlive(order.target)) return;
         for (const i of command.ships) if (ships.isAlive(i)) ships.pushFlee(i, order.target);
@@ -213,9 +222,21 @@ function compiled(blueprint: Blueprint): ShipDesign {
     return design;
 }
 
-const KINDS = new Set(["attack", "defend", "waypoint", "ram", "dock", "scavenge", "deliver", "flee", "recover"]);
+const KINDS = new Set([
+    "attack",
+    "defend",
+    "waypoint",
+    "ram",
+    "dock",
+    "scavenge",
+    "deliver",
+    "flee",
+    "recover",
+    "approachProbe",
+    "fleeProbe",
+]);
 /** Orders whose target may be `NO_TARGET`. */
-const ANYWHERE = new Set(["dock", "scavenge", "deliver", "flee", "recover"]);
+const ANYWHERE = new Set(["dock", "scavenge", "deliver", "flee", "recover", "approachProbe", "fleeProbe"]);
 const CANCELS = new Set(Object.values(OrderCancelCondition).filter((v) => typeof v === "number"));
 
 /** A log read back from a file or a link. Throws on one it cannot read. */
