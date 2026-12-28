@@ -67,7 +67,7 @@ export const Ordering: Story = {
 
 /** Trying for an answer, anything the player does is one. */
 export const Trying: Story = {
-    args: { said: ["core restart: attempt 41", "core restart: attempt 42"], isAlone: true, waits: "anything" },
+    args: { said: ["rt: attempt 41", "core restart: attempt 42"], isAlone: true, waits: "anything" },
     play: async ({ args, canvasElement }) => {
         await expect(within(canvasElement).queryByRole("button")).toBeNull();
         await userEvent.keyboard("{Shift}");

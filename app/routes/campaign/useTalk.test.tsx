@@ -40,7 +40,10 @@ describe("what the companion says", () => {
     it("tries again and again until the player does anything", () => {
         const { talk, issue } = talking(0);
         expect(talk().waits).toBe("anything");
-        for (let i = 0; i < 7; i++) act(() => vi.advanceTimersByTime(3000));
+        // Caught partway through, and there from the start.
+        expect(talk().said).toEqual(["rt: attempt 41"]);
+        expect(talk().before).toBe(1);
+        for (let i = 0; i < 6; i++) act(() => vi.advanceTimersByTime(3000));
         expect(talk().said).toHaveLength(7);
         expect(talk().said.at(-1)).toBe("core restart: attempt 47");
         expect(talk().isStuck).toBe(true);

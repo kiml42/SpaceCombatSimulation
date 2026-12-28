@@ -100,6 +100,9 @@ export function useTalk(
 
     const repeats = at.isOver ? undefined : steps[at.step]?.repeats;
     const isWaiting = repeats !== undefined && !isReading;
+    // The first is there at once, not typed out.
+    if (isWaiting && talk.tries === 0 && at.step === talk.step)
+        setTalk({ ...talk, said: [...talk.said, repeats(0)], read: talk.read + 1, before: talk.said.length + 1, tries: 1 });
     const tryAgain = useEffectEvent(() => {
         const line = repeats?.(talk.tries);
         if (line !== undefined) setTalk({ ...talk, said: [...talk.said, line], read: talk.read + 1, tries: talk.tries + 1 });

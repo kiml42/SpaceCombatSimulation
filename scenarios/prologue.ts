@@ -260,7 +260,8 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     {
         name: "waking",
         sight: 0,
-        repeats: (n) => `core restart: attempt ${41 + n}`,
+        // The core comes on partway through the first.
+        repeats: (n) => (n === 0 ? "rt: attempt 41" : `core restart: attempt ${41 + n}`),
         goal: "readOn",
     },
     {
