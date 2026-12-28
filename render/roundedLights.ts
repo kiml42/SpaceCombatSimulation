@@ -16,6 +16,8 @@ export const DOME = 2;
 
 /** Floats a vertex takes: where it is, where on the shape, its frame's two axes, its shape and taper, its colour, and how much of the light from above it already has. */
 export const ROUNDED_VERTEX = 14;
+/** Where in those its colour is. */
+const COLOUR_AT = 10;
 
 /** Which of the light buffer's surfaces a part is lit as: the deck, halfway up the hull, or a thick module's top. */
 export type Level = "deck" | "middle" | "thick";
@@ -32,6 +34,16 @@ export class RoundedParts {
         this.deck.length = 0;
         this.middle.length = 0;
         this.thick.length = 0;
+    }
+
+    /** Light those in the circle `radius` round `(x, y)`, canvas pixels, by `share` less, as something laid over them hides them. */
+    cover(x: number, y: number, radius: number, share: number): void {
+        for (const parts of [this.deck, this.middle, this.thick]) {
+            for (let k = 0; k < parts.length; k += ROUNDED_VERTEX) {
+                if (Math.hypot(parts[k]! - x, parts[k + 1]! - y) > radius) continue;
+                for (let c = COLOUR_AT; c < COLOUR_AT + 3; c++) parts[k + c]! *= 1 - share;
+            }
+        }
     }
 
     /**

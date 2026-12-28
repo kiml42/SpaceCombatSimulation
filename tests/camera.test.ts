@@ -16,6 +16,7 @@ import {
     snapStep,
     zoomAt,
     type Camera,
+    withProbe,
 } from "../render/camera.js";
 
 /**
@@ -487,6 +488,20 @@ describe("picking out a ship", () => {
         expect(selectionBounds(scene, 3)).toEqual({ minX: -20, minY: -20, maxX: 520, maxY: 320 });
         scene.ships[0]!.doing = "deliver";
         expect(selectionBounds(scene, 3)).toEqual({ minX: -20, minY: -20, maxX: 520, maxY: 20 });
+    });
+});
+
+describe("fitting an FTL probe in", () => {
+    it("takes in its circle while it is coming, here or the battle left with it, and changes nothing without one", () => {
+        const ships = { minX: -50, minY: -500, maxX: 50, maxY: 20 };
+        const probe = { x: 100, y: 0, vx: 0, vy: 0, radius: 120, coming: true, building: 0, seconds: 8, body: -1 };
+        const wide = { minX: -50, minY: -500, maxX: 220, maxY: 120 };
+        expect(withProbe(ships, { probe, jump: null })).toEqual(wide);
+        expect(withProbe(ships, { probe: { ...probe, coming: false, body: 3 }, jump: null })).toEqual(wide);
+        expect(withProbe(ships, { probe: null, jump: null })).toEqual(ships);
+        const jump = { x: 100, y: 0, radius: 120, age: 5, along: true };
+        expect(withProbe(ships, { probe: null, jump })).toEqual(wide);
+        expect(withProbe(ships, { probe: null, jump: { ...jump, along: false } })).toEqual(ships);
     });
 });
 

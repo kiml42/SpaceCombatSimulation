@@ -1,6 +1,7 @@
 import {
     BufferAttribute,
     BufferGeometry,
+    CircleGeometry,
     ColorManagement,
     Group,
     HalfFloatType,
@@ -9,6 +10,7 @@ import {
     LineSegments,
     Matrix4,
     Mesh,
+    MeshBasicMaterial,
     NearestFilter,
     type Object3D,
     OrthographicCamera,
@@ -22,7 +24,7 @@ import {
     type Camera as ThreeCamera,
 } from "three";
 import type { Snapshot } from "../../sim/index.js";
-import { BACKGROUND, GRID, gridColour, gridSegments, Segments, WELL, wellSegments } from "../backdrop.js";
+import { BACKGROUND, BEYOND, bubbleOf, bubbleSegments, GRID, gridColour, gridSegments, Segments, WELL, wellSegments } from "../backdrop.js";
 import type { Camera } from "../camera.js";
 import type { Light } from "../light.js";
 import { seenLights } from "../canvas2d.js";
@@ -35,6 +37,9 @@ import type { ViewAngle } from "./viewAngle.js";
 
 // Colours as they are given, as Pixi and a Canvas2D take them: no conversion to linear and back.
 ColorManagement.enabled = false;
+
+/** Corners round the edge of a bubble. */
+const FIELD_CORNERS = 720;
 
 /**
  * The battle drawn in 3D with three.js: the backdrop and the ships as solid
@@ -87,6 +92,11 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
     // Without float targets, straight to the screen, cut off channel by channel.
     const toneMapped = renderer?.extensions.has("EXT_color_buffer_float") === true ? new ToneMapped() : null;
     const grid = lineLayer(GRID);
+    /** The space in the circle of an FTL probe the battle left with. */
+    const field = new Mesh(
+        new CircleGeometry(1, FIELD_CORNERS),
+        new MeshBasicMaterial({ color: BACKGROUND, depthTest: false, depthWrite: false }),
+    );
     const wells = lineLayer(WELL);
     const circle = lineLayer(PROBE_WHITE);
     let size = { width: 0, height: 0 };
@@ -134,7 +144,16 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
             segments.clear();
             // The grid over all of it, laid as the 2D view's would be over a view that size.
             const middle = { ...view, x: view.x + (seen.minX + seen.maxX) / 2, y: view.y + (seen.minY + seen.maxY) / 2 };
-            gridSegments(segments, middle, (seen.maxX - seen.minX) * scale, (seen.maxY - seen.minY) * scale);
+            const [acrossPx, downPx] = [(seen.maxX - seen.minX) * scale, (seen.maxY - seen.minY) * scale];
+            const bubble = bubbleOf(snapshot);
+            // The field is what is cleared to, so white goes on past the horizon.
+            renderer.setClearColor(bubble !== null ? BEYOND : BACKGROUND, 1);
+            field.visible = bubble !== null;
+            if (bubble !== null) {
+                field.position.set(bubble.x - view.x, bubble.y - view.y, 0);
+                field.scale.set(bubble.radius, bubble.radius, 1);
+                bubbleSegments(segments, bubble, middle, Math.hypot(acrossPx, downPx));
+            } else gridSegments(segments, middle, acrossPx, downPx);
             for (let k = 0; k < segments.count * 4; k += 2) {
                 segments.data[k] = segments.data[k]! + middle.x - view.x;
                 segments.data[k + 1] = segments.data[k + 1]! + middle.y - view.y;
@@ -183,6 +202,7 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
             ships.shed(seenLights, size.width, size.height, scale);
             renderer.setRenderTarget(toneMapped?.frame(size.width, size.height) ?? null);
             renderer.clear(true, true, true);
+            if (field.visible) draw(field, eye);
             draw(grid.lines, eye);
             draw(wells.lines, eye);
             draw(deck, eye);
@@ -201,6 +221,8 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
         },
         dispose() {
             ships?.dispose();
+            field.geometry.dispose();
+            field.material.dispose();
             toneMapped?.dispose();
             renderer?.dispose();
             // dispose() keeps the WebGL context until the canvas is collected; browsers cap how many stay live.

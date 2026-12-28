@@ -111,6 +111,8 @@ export interface BattleOptions {
      * it into something.
      */
     readonly pilots?: boolean;
+    /** Whether the battle goes with an FTL probe as it leaves, rather than staying with what it left behind. */
+    readonly ridesProbe?: boolean;
 }
 
 /** Seconds of a ship's starting speed the map keeps clear for. */
@@ -192,6 +194,7 @@ export function makeBattle<Extra extends object = Record<never, never>>(
     }
 
     const pilots = options.pilots ?? true;
+    const ridesProbe = options.ridesProbe ?? false;
     const grid = new SpatialGrid(CELL_SIZE);
     const projectiles = new Projectiles(options.projectiles ?? 512);
     const beams = new Beams(options.beams ?? 512);
@@ -299,7 +302,9 @@ export function makeBattle<Extra extends object = Record<never, never>>(
             // nothing made later in the step takes its body's place while its contact is still read.
             spendHulls(ships, world, projectiles, collisions.contacts);
             this.probe.arrive(ships, world, projectiles);
-            if (this.probe.leaves(ships, world)) this.carried = carryOff(this);
+            if (!this.probe.leaves(ships, world)) return;
+            if (ridesProbe) goWith(this);
+            else this.carried = carryOff(this);
         },
     };
     run.plainStep = run.step;
@@ -311,14 +316,20 @@ export function makeBattle<Extra extends object = Record<never, never>>(
 function carryOff(battle: Battle): Battle {
     const carried = cloneBattle(battle);
     carried.step = battle.plainStep;
-    (carried.wells as WellSpec[]).length = 0;
-    carried.world.keepForceProviders([carried.probe, carried.ships.forceProvider()]);
-    for (const [each, inside] of [
-        [carried, false],
-        [battle, true],
-    ] as const) {
-        takeAway(each.ships, each.world, each.projectiles, each.ships.debris, each.probe, inside);
-        each.beams.clear();
-    }
+    goWith(carried);
+    keepSide(battle, false);
     return carried;
+}
+
+/** Leave `battle` with only what is in the probe's circle, and no wells. */
+function goWith(battle: Battle): void {
+    (battle.wells as WellSpec[]).length = 0;
+    battle.world.keepForceProviders([battle.probe, battle.ships.forceProvider()]);
+    keepSide(battle, true);
+}
+
+/** Leave `battle` with only what is in the probe's circle, if `inside`, or only what is not. */
+function keepSide(battle: Battle, inside: boolean): void {
+    takeAway(battle.ships, battle.world, battle.projectiles, battle.ships.debris, battle.probe, !inside);
+    battle.beams.clear();
 }
