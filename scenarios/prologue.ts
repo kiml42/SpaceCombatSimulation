@@ -210,8 +210,9 @@ const metal = ({ currentStructure, metal }: ShipView): number =>
 const gunTaken: Goal = (player, seen) =>
     player.body === shipIn(seen, GUN_DERELICT)?.body && !player.currentStructure.modules.some((m) => m.spec.kind === "hullGun");
 
-/** Whether the claw derelict's claw has been taken apart. */
-const clawTaken: Goal = (_, seen) => shipIn(seen, CLAW_DERELICT)?.currentStructure.modules.some((m) => m.spec.kind === "claw") !== true;
+/** Whether the claw derelict's claw has been taken apart, down to the last of its walls. */
+const clawTaken: Goal = (_, seen) =>
+    shipIn(seen, CLAW_DERELICT)?.currentStructure.modules.some((m) => m.spec.kind === "claw" || m.shell !== undefined) !== true;
 /** Whether the companion is on the player's ship. */
 const companionHome: Goal = (player) => player.leap === undefined && player.aboard?.some((n) => n > 0) === true;
 
