@@ -9,7 +9,6 @@ import { moduleOutline } from "./modules.js";
 import { NOT_INSIDE, type Projectiles, SPARES_NONE } from "./projectiles.js";
 import { anchorOf, breakApart, breakUp, countGone, discardModule, forgetHull, settleShed } from "./shipBreakup.js";
 import { holdMoorings, splitMoorings } from "./shipForage.js";
-import { pushAbility } from "./shipFlight.js";
 import { pushLeaper } from "./shipLeap.js";
 import { NEUTRAL_TEAM, type Ships } from "./ships.js";
 import type { World } from "./world.js";
@@ -87,8 +86,6 @@ const REPELS_TO = 1 / 3;
 /** The hump at its circle's edge: the most speed it turns back, m/s, and how far either side it reaches, as a share of the circle. */
 const HUMP_SPEED = 10;
 const HUMP_REACH = 1 / 4;
-/** The most it pushes a ship under control, as a share of what that can push itself, so none is too heavy to get over it. */
-const HUMP_MOST = 1 / 4;
 
 /**
  * The wall at the edge of a bubble: `WALL` over the square of how far off the
@@ -199,9 +196,12 @@ export class FtlProbe implements PushField {
         const { along } = this;
         for (let i = 0; i < b.highWater; i++) {
             if (b.alive[i] === 0 || !(b.mass[i]! > 0)) continue;
-            if (along)
-                this.pushHull(b.x[i]!, b.y[i]!, i < furthest.x.length ? furthest.x[i]! : 0, i < furthest.y.length ? furthest.y[i]! : 0);
-            else this.pushAt(b.x[i]!, b.y[i]!, i < humpMost.length ? humpMost[i]! : Infinity);
+            this.pushHull(
+                b.x[i]!,
+                b.y[i]!,
+                along && i < furthest.x.length ? furthest.x[i]! : 0,
+                along && i < furthest.y.length ? furthest.y[i]! : 0,
+            );
             b.fx[i] += this.pushX * b.mass[i]!;
             b.fy[i] += this.pushY * b.mass[i]!;
         }
@@ -233,24 +233,32 @@ export class FtlProbe implements PushField {
      * Its push at a point. Its wave's is strongest at its circle's edge, fading beyond
      * it as gravity does, and once it has come there is none in the circle. Without a bubble's
      * wall, which debris goes out through and is gone, and which turns rounds back by itself (`turnBack`).
-     * The hump's is no more than `most`.
      */
-    pushAt(x: number, y: number, most = Infinity): void {
+    pushAt(x: number, y: number): void {
         const dx = x - this.middle.x;
         const dy = y - this.middle.y;
         const out = length(dx, dy);
         const { radius } = this;
-        const push =
+        const wave =
             out > radius ? (this.wave * radius * radius) / (out * out * out) : this.state !== ProbeState.Coming ? 0 : this.wave / radius;
-        this.pushX = dx * push;
-        this.pushY = dy * push;
-        const { along } = this;
+        this.steadyAt(x, y);
+        this.pushX += dx * wave;
+        this.pushY += dy * wave;
+    }
+
+    /** What of its push at a point (`pushAt`) lasts as long as it is there: all but its wave's. */
+    steadyAt(x: number, y: number): void {
+        this.pushX = 0;
+        this.pushY = 0;
+        const { along, radius } = this;
         if (!along && this.state !== ProbeState.Here) return;
-        if (out > 0) {
-            const steady = nearAt(out, radius) + (along ? 0 : max(-most, min(most, humpAt(out - radius, HUMP_REACH * radius))));
-            this.pushX += (dx / out) * steady;
-            this.pushY += (dy / out) * steady;
-        }
+        const dx = x - this.middle.x;
+        const dy = y - this.middle.y;
+        const out = length(dx, dy);
+        if (!(out > 0)) return;
+        const steady = nearAt(out, radius) + (along ? 0 : humpAt(out - radius, HUMP_REACH * radius));
+        this.pushX = (dx / out) * steady;
+        this.pushY = (dy / out) * steady;
     }
 
     /** Its push on a hull at a point, or a robot, with a bubble's wall: that meets whatever of it is furthest out, (`outX`, `outY`) from there. */
@@ -300,26 +308,6 @@ export class FtlProbe implements PushField {
                     furthest.y[b] = y;
                 }
             }
-        }
-    }
-
-    /** Ahead of a step while it is here, find the most its hump is to push each ship under control. */
-    easeHump(ships: Ships, world: World): void {
-        if (this.state !== ProbeState.Here) return;
-        const { bodies } = world;
-        if (humpMost.length < bodies.capacity) humpMost = new Float64Array(bodies.capacity);
-        humpMost.fill(Infinity);
-        for (let i = 0; i < ships.alive.length; i++) {
-            if (ships.alive[i] === 0 || !ships.hasControl(i)) continue;
-            const b = bodies.indexOf(ships.bodyIds[i]!);
-            if (
-                b < 0 ||
-                ships.shipByBody[b] !== i ||
-                abs(length(bodies.x[b]! - this.middle.x, bodies.y[b]! - this.middle.y) - this.radius) > HUMP_REACH * this.radius
-            )
-                continue;
-            const own = pushAbility(ships, bodies, i, b);
-            if (own > 0) humpMost[b] = HUMP_MOST * own;
         }
     }
 
@@ -536,8 +524,6 @@ const outline: number[] = [];
 
 /** Where the furthest out of each body is from its middle, by index, as `reachOut` last found it. */
 const furthest = { x: new Float64Array(0), y: new Float64Array(0) };
-/** The most the hump is to push each body this step (`easeHump`), by index, m/s². */
-let humpMost = new Float64Array(0);
 
 /** Which side of the circle module `m` of ship `i`, on body `b`, is. A kernel is out of its reach, but for the probe's own. */
 function sideOf(bodies: Bodies, b: number, design: ShipDesign, m: number, i: number, probe: FtlProbe): Side {

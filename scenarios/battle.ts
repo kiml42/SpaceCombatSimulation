@@ -248,7 +248,6 @@ export function makeBattle<Extra extends object = Record<never, never>>(
             }
             ships.markSteering(world.bodies, this.steering, this.ramming);
             this.probe.reachOut(ships, world);
-            this.probe.easeHump(ships, world);
             world.step();
             // Hulls are solid: what the world's step drove into each other is pushed
             // back apart before anything asks where anything is.
