@@ -1300,8 +1300,15 @@ function walkRound(
             // the weld between them, and taken its own width out of it. Enough
             // rounds along the same seam cut the piece free — a gun shearing a wing
             // off at the root rather than knocking it off.
+            // No more than the energy it arrived with could cut, so a piece only drifting shears nothing.
             if (k > 0) {
-                damage.cutWeld(bodyIndex, jointBetween(design, path.module[k - 1]!, module), calibre * HOLE_CALIBRES);
+                const joint = jointBetween(design, path.module[k - 1]!, module);
+                const thickness = min(
+                    design.modules[path.module[k - 1]!]!.stats.wallThickness,
+                    design.modules[module]!.stats.wallThickness,
+                );
+                const most = thickness > 0 ? (0.5 * m * arrived * arrived) / (thickness * SEAM_CUT_ENERGY_PER_AREA) : Infinity;
+                damage.cutWeld(bodyIndex, joint, min(calibre * HOLE_CALIBRES, most));
             }
             if (out.first < 0) {
                 out.first = module;

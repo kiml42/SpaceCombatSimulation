@@ -345,6 +345,34 @@ describe("what a hit logs to be drawn", () => {
         });
     });
 
+    it("cuts no more of a weld than its energy could, however wide it is", () => {
+        const world = new World({ dt: 1 / 60, seed: 3 });
+        const ships = new Ships();
+        world.addForceProvider(ships.forceProvider());
+        ships.spawn(world, { design: corvette, x: 0, y: 0, angle: 0, team: 0 });
+        const impacts = new Impacts();
+        const projectiles = new Projectiles(8);
+        const hits = new ProjectileHits();
+        const grid = new SpatialGrid(64);
+        grid.rebuild(world.bodies);
+        // An engine's worth of wreckage, drifting out of one module into the next.
+        const joint = joints(corvette)[0]!;
+        const a = corvette.modules[joint.a]!;
+        const b = corvette.modules[joint.b]!;
+        const apart = Math.hypot(b.x - a.x, b.y - a.y);
+        const ux = (b.x - a.x) / apart;
+        const uy = (b.y - a.y) / apart;
+        const piece = { width: 0.6, ttl: 0.5, mass: 320 };
+        projectiles.spawn({ ...piece, x: joint.x - ux * 0.2, y: joint.y - uy * 0.2, vx: ux * 2, vy: uy * 2 });
+        for (let i = 0; i < 30; i++) {
+            projectiles.step(1 / 60, world.bodies, grid, hits, undefined, ships.hulls);
+            impacts.rounds(ships, ships.damage, world.bodies, projectiles, hits);
+        }
+        const cut = ships.damage.cutAt(0, 0);
+        expect(cut).toBeGreaterThan(0);
+        expect(cut).toBeLessThan(0.01);
+    });
+
     it("shoves the ship by the momentum the round left in it", () => {
         // A round is a lump of metal arriving at speed, so what it gives up it
         // gives to the hull. It is also what can tear a piece off, and a blow

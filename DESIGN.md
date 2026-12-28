@@ -251,8 +251,8 @@ inside any one file is not contiguous.
   **Hulls come apart, and it takes a blow to do it.** A ship is held together by welds derived from where
   its modules touch, each rated by its section. Damage decides how much of a weld is left; what spends it
   is the impulse that has to cross it, so a hit on an outlying module takes it off and the same hit
-  amidships takes nothing. A round also cuts the welds it passes through, which is a gun shearing a wing
-  off at the root rather than knocking it off. A beam carries no momentum, so nothing it does can _tear_
+  amidships takes nothing. A round also cuts the welds it passes through, no more of them than its
+  energy could, which is a gun shearing a wing off at the root rather than knocking it off. A beam carries no momentum, so nothing it does can _tear_
   anything: what it does instead is boil along every seam its tunnel crosses until one of them is gone,
   and whatever that seam was holding is then simply no longer attached. What comes away is a body of its own with its share of the momentum, the spin
   and the scars — a piece of ship with no core controlling it, which collides and takes damage like any other hull.
