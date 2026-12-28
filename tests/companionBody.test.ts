@@ -203,14 +203,23 @@ describe("the companion at work", () => {
     it("keeps at a job as each stage of it comes off, moving no faster than it can", () => {
         const battle = leap();
         while (!((battle.ships.leapers[0]?.on ?? -1) >= 0)) battle.step();
-        const at = battle.ships.leapers[0]!.robot.body!;
+        const { robot } = battle.ships.leapers[0]!;
+        const at = robot.body!;
         let longest = 0;
+        let part = -1;
+        let modules = 0;
         let was = { height: at.height, working: 0 };
         for (let i = 0; i < 60 * 20 && battle.ships.leapers[0]!.on >= 0; i++) {
             battle.step();
             longest = Math.max(longest, at.working);
             if (at.working > 0 && was.working > 0) expect(Math.abs(at.height - was.height)).toBeLessThan(0.05);
             was = { height: at.height, working: at.working };
+            // It stands beside the part, and never walks off it and back while there is any of it left.
+            const left = robot.awayDesign?.modules.length ?? 0;
+            if (part >= 0 && left === modules && battle.ships.leapers[0]!.on >= 0) expect(robot.at).toBe(part);
+            else part = -1;
+            if (robot.mode === RobotMode.Working) part = robot.at;
+            modules = left;
         }
         // Long enough to have shuffled round to another side of it.
         expect(longest).toBeGreaterThan(2.6);

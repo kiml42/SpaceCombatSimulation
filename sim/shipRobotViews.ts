@@ -229,8 +229,9 @@ export function robotPlace(ships: Ships, design: ShipDesign, robots: readonly Ro
     ships.robotDy = fromY + robot.offY;
     // Just landed, facing where it steps to.
     if (robot.offX !== 0 || robot.offY !== 0) return atan2(-robot.offY, -robot.offX);
-    // Facing in to the middle of the module it is working on.
-    return atan2(-fromY, -fromX);
+    // Facing in to the middle of the block of what it is working on.
+    wayStep.middleOf(here);
+    return atan2(wayStep.middle.y - fromY, wayStep.middle.x - fromX);
 }
 
 /**
@@ -251,7 +252,9 @@ export function spotFor(ships: Ships, design: ShipDesign, m: number, robots: rea
     const claw = ships.mooredClaw[owner]!;
     const bodies = ships.bodyStore!;
     const cb = claw >= 0 ? ships.carrierBodyOf(bodies, owner) : -1;
-    const atClaw = robot.away < 0 && m === claw;
+    // Bound for the rock, or back from it: mending the claw, it is on its block as at any part.
+    const crossing = robot.bound >= 0 || robot.cargo + robot.cargoFuel > 0;
+    const atClaw = robot.away < 0 && m === claw && crossing;
     const atGrip = robot.away >= 0 && robot.away === ships.parkedOn[owner] && m === shipForage.heldRock(ships, bodies, owner);
     if (cb < 0 || hull < 0 || !(atClaw || atGrip)) {
         spotOn(ships, design, m, robot.tag);
@@ -269,8 +272,9 @@ export function spotFor(ships: Ships, design: ShipDesign, m: number, robots: rea
     const hc = cos(bodies.angle[hull]!);
     const hs = sin(bodies.angle[hull]!);
     wayStep.pointOn(hd, claw, robot.tag);
-    ships.spotX = wayStep.spot.x;
-    ships.spotY = wayStep.spot.y;
+    wayStep.middleOf(hd.modules[claw]!);
+    ships.spotX = wayStep.spot.x - wayStep.middle.x;
+    ships.spotY = wayStep.spot.y - wayStep.middle.y;
     const px = wx * hc + wy * hs + ROBOT_GRIP_SPREAD * ships.spotX;
     const py = -wx * hs + wy * hc + ROBOT_GRIP_SPREAD * ships.spotY;
     if (atClaw) {
