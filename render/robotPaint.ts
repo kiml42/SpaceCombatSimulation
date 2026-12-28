@@ -39,7 +39,7 @@ export const lightLook = ({ colour, ambient, ambientColour, slant }: Light): str
 const LEAST_SHADOW = 0.4;
 const MOST_SHADOW = 0.6;
 /** The furthest from it that falls, m: in the lowest light it would be off the hull altogether. */
-const SHADOW_REACH = 0.22;
+const SHADOW_REACH = 0.08;
 
 /** Its shadow, close by it: laid down before it, as it falls on the hull and not on the robot. */
 export function paintRobotShadow(ctx: CanvasRenderingContext2D, turn: number, light: Light): void {

@@ -5,10 +5,13 @@ import { DEFAULT_LIGHT, type Light } from "../render/light.js";
 import {
     ROBOT_BODY,
     ROBOT_BODY_FACETS,
+    ROBOT_BOTTOM,
     ROBOT_HEAD,
     ROBOT_HEAD_FACETS,
     ROBOT_HEIGHT,
     ROBOT_LENGTH,
+    ROBOT_TILT,
+    ROBOT_TILT_LIFT,
     ROBOT_WINDOWS,
     robotCells,
     robotEye,
@@ -28,11 +31,45 @@ const panels = (charge: number, metal: number, side: number): Facet[] => {
 };
 
 describe("a repair robot's shape", () => {
-    it("is about 1.2 m long, smaller than the companion, with its belly just off the hull", () => {
+    it("is about 1.2 m long, smaller than the companion", () => {
         expect(ROBOT_LENGTH).toBeCloseTo(1.2, 1);
         expect(ROBOT_BODY.a).toBeLessThan(ABDOMEN.a);
-        expect(ROBOT_HEIGHT - ROBOT_BODY.c).toBeGreaterThan(0);
-        expect(ROBOT_HEIGHT - ROBOT_BODY.c).toBeLessThan(0.1);
+    });
+
+    it("has a flat bottom just off the hull, tapering in to it a little from its widest", () => {
+        expect(ROBOT_HEIGHT - ROBOT_BOTTOM).toBeGreaterThan(0);
+        expect(ROBOT_HEIGHT - ROBOT_BOTTOM).toBeLessThan(0.05);
+        for (const [facets, shell] of [
+            [ROBOT_HEAD_FACETS, ROBOT_HEAD],
+            [ROBOT_BODY_FACETS, ROBOT_BODY],
+        ] as const) {
+            const corners = facets.flatMap(({ points }) =>
+                Array.from({ length: points.length / 3 }, (_, k) => points.slice(3 * k, 3 * k + 3)),
+            );
+            expect(Math.min(...corners.map((p) => p[2]!))).toBe(-ROBOT_BOTTOM);
+            const bottom = facets.at(-1)!;
+            expect(bottom.normal).toEqual([0, 0, -1]);
+            const wide = (at: number[][]): number => Math.max(...at.map((p) => p[1]!));
+            const across = wide(corners.filter((p) => p[2] === -ROBOT_BOTTOM)) / shell.b;
+            expect(across).toBeGreaterThan(0.75);
+            expect(across).toBeLessThan(wide(corners) / shell.b);
+            // Round it once, the way that faces down.
+            let area = 0;
+            for (let k = 0; k < bottom.points.length; k += 3) {
+                const n = (k + 3) % bottom.points.length;
+                area += (bottom.points[k]! * bottom.points[n + 1]! - bottom.points[n]! * bottom.points[k + 1]!) / 2;
+            }
+            expect(-area).toBeGreaterThan(0.8 * Math.PI * shell.a * shell.b * across ** 2);
+        }
+    });
+
+    it("keeps its nose and its tools clear of the hull as it tips down to work", () => {
+        const c = Math.cos(ROBOT_TILT);
+        const s = Math.sin(ROBOT_TILT);
+        const points = [...ROBOT_HEAD_FACETS, ...ROBOT_BODY_FACETS].flatMap((f) => f.points).concat(robotTool(1)[2]);
+        for (let k = 0; k < points.length; k += 3) {
+            expect(ROBOT_HEIGHT + ROBOT_TILT_LIFT + points[k + 2]! * c - points[k]! * s).toBeGreaterThan(-0.01);
+        }
     });
 
     it("tucks its head into its abdomen", () => {
