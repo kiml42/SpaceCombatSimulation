@@ -35,8 +35,8 @@ import type { World } from "./world.js";
  * the wall would stop is turned back as off a mirror (`turnBack`).
  *
  * It is a body like an asteroid's kernel, which nothing damages or moves, so
- * ships can be sent to it, land on it and run into it as they can a rock. A
- * kernel is never destroyed or carried off by it either.
+ * ships can be sent to it, and what runs into it bounces off. Unlike rock, nothing
+ * welds, moors or comes to rest on it (`weld`). A kernel is never destroyed or carried off by it either.
  */
 export const enum ProbeState {
     /** None is coming. */

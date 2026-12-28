@@ -10,7 +10,7 @@ import { mining } from "../scenarios/mining.js";
 import { probe, PROBE_STOP, ProbeCast } from "../scenarios/probe.js";
 import type { Battle } from "../scenarios/types.js";
 import { checksumWorld } from "../sim/checksum.js";
-import { capture, compileBlueprint, ProbeState, Snapshot, type Blueprint, type ModuleSpec } from "../sim/index.js";
+import { capture, compileBlueprint, PROBE_RADIUS, ProbeState, Snapshot, type Blueprint, type ModuleSpec } from "../sim/index.js";
 import { snapshotIn } from "../render/frame.js";
 import { JUMP_FLASH, jumpFlash, pushGlow } from "../render/probe.js";
 import { steadyPush } from "../sim/probe.js";
@@ -714,6 +714,40 @@ describe("a snapshot of a probe's stop", () => {
         // Only what it carried off is left with nothing but its circle.
         expect(seen(battle).jump!.along).toBe(false);
         expect(seen(battle.carried!).jump!.along).toBe(true);
+    });
+});
+
+describe("what runs into a probe", () => {
+    it.each([0.5, 1.5, 12])("bounces off at %d m/s, torn open as it is, and never joins onto it", (speed) => {
+        const wreck: Blueprint = { name: "Wreck", modules: [{ kind: "core", x: 0, y: 0, length: 4, width: 4 }, block(4)] };
+        const battle = makeBattle({ seed: 1, ridesProbe: true }, (ships, world) => {
+            ships.spawn(world, { design: compileBlueprint(wreck), x: 400, y: 0, angle: 0, team: 0 });
+        });
+        give(battle, visit({ stays: 60 }));
+        run(battle, 65);
+        const { ships, world, probe } = battle;
+        const { bodies } = world;
+        const b = bodies.indexOf(ships.body(0));
+        for (let m = 0; m < 2; m++) ships.damage.absorb(b, m, 0.8 * ships.damage.capacityOf(b, m));
+        expect(ships.damage.ragged(b, 0)).toBe(true);
+        const p = bodies.indexOf(ships.body(probe.ship));
+        const [x, y] = [bodies.x[p]!, bodies.y[p]!];
+        // Its near end just against the probe, whichever way that has turned.
+        bodies.x[b] = x + 0.86 * PROBE_RADIUS + 2 + ships.currentStructure(0).centreOfMassX;
+        bodies.y[b] = y;
+        bodies.vx[b] = -speed;
+        bodies.vy[b] = 0;
+        let touched = false;
+        for (let n = 0; n < 120; n++) {
+            battle.step();
+            for (let k = 0; k < battle.collisions.contacts.count; k++)
+                touched ||= battle.collisions.contacts.a[k] === p || battle.collisions.contacts.b[k] === p;
+        }
+        expect(touched).toBe(true);
+        expect(ships.isAlive(0)).toBe(true);
+        expect(ships.currentStructure(probe.ship).modules.length).toBe(1);
+        expect(bodies.vx[b]).toBeGreaterThan(0);
+        expect([bodies.x[p], bodies.y[p]]).toEqual([x, y]);
     });
 });
 
