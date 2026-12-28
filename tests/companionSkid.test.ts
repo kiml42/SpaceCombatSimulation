@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { cloneBattle } from "../scenarios/clone.js";
-import { leap, LEAPING } from "../scenarios/leap.js";
+import { leap, LEAPING, LEAPT_TO } from "../scenarios/leap.js";
 import type { Battle } from "../scenarios/types.js";
-import { COMPANION_LEGS, Foot, HAND, LEG_LOWER, LEG_UPPER, legPlace, MARK_SHOWS, MARK_VIEW_STRIDE } from "../sim/companionBody.js";
-import { capture, Snapshot, type ShipView } from "../sim/index.js";
+import { COMPANION_LEGS, Foot, HAND, LEG_LOWER, LEG_UPPER, legPlace, MARK_SHOWS } from "../sim/companionBody.js";
+import { capture, DAMAGE_ENERGY_PER_KG, SCAR_SCRATCH, SCAR_VIEW_STRIDE, Snapshot, type ShipDesign, type ShipView } from "../sim/index.js";
+import { blockIn } from "../sim/modules.js";
 import { legOf } from "../render/companion.js";
 import { companionsOf, scrapesOf } from "../render/companionPoses.js";
 
@@ -36,6 +37,27 @@ function skid(run: Battle): { did: string; slid: number; took: number } {
         return l.over < 0;
     });
     return { did, slid, took };
+}
+
+/** Each scratch on body `b`, as a view has it. */
+function scratches(run: Battle, b: number): number[][] {
+    const all: number[] = [];
+    run.ships.damage.scars.view(b, all);
+    const out: number[][] = [];
+    for (let k = 0; k < all.length; k += SCAR_VIEW_STRIDE) if (all[k + 2] === SCAR_SCRATCH) out.push(all.slice(k, k + SCAR_VIEW_STRIDE));
+    return out;
+}
+
+/** How far a point is from the nearest block, m. */
+function gapToBlocks(design: ShipDesign, x: number, y: number): number {
+    return Math.min(
+        ...design.modules.map((m) => {
+            const { along, length } = blockIn(m.spec);
+            const [c, s] = [Math.cos(m.angle), Math.sin(m.angle)];
+            const [u, v] = [(x - m.x) * c + (y - m.y) * s - along, (y - m.y) * c - (x - m.x) * s];
+            return Math.hypot(Math.max(0, Math.abs(u) - length / 2), Math.max(0, Math.abs(v) - m.spec.width / 2));
+        }),
+    );
 }
 
 describe("the companion skidding in to land", () => {
@@ -115,22 +137,64 @@ describe("the companion skidding in to land", () => {
         expect(Math.hypot(at.x - x, at.y - y)).toBeLessThan(0.05);
     });
 
-    it("leaves scrapes that fade, and gets its feet under it", () => {
+    it("scrapes sparks off the hull, and gets its feet under it", () => {
         const run = cloneBattle(met[0]!);
-        until(run, 10, () => leaper(run).over < 0);
-        const ship = see(run);
-        expect(ship.companionMarks!.length).toBeGreaterThan(5 * MARK_VIEW_STRIDE);
-        let shown = 0;
-        scrapesOf(ship, ({ age, x1, y1 }) => {
-            expect(age).toBeLessThanOrEqual(MARK_SHOWS);
-            expect(Math.hypot(x1 - leaper(run).x, y1 - leaper(run).y)).toBeLessThan(15);
-            shown++;
+        let sparked = 0;
+        until(run, 10, () => {
+            scrapesOf(see(run), ({ age }) => {
+                expect(age).toBeLessThanOrEqual(MARK_SHOWS);
+                sparked++;
+            });
+            return leaper(run).over < 0;
         });
-        expect(shown * MARK_VIEW_STRIDE).toBe(ship.companionMarks!.length);
+        expect(sparked).toBeGreaterThan(50);
         until(run, 5, () => body(run).recovering === 0);
         for (let i = 0; i < 60; i++) run.step();
         expect(body(run).doing.some((d) => d >= Foot.Scraping)).toBe(false);
-        for (let i = 0; i < 60 * MARK_SHOWS; i++) run.step();
         expect(see(run).companionMarks).toHaveLength(0);
+    });
+
+    it("scratches the hull it lands on, damaging it as much as shows, for good", () => {
+        const run = cloneBattle(met[0]!);
+        const wreck = run.world.bodies.indexOf(run.ships.body(LEAPT_TO));
+        const hurt = (): number =>
+            run.ships.hullDesign[wreck]!.modules.reduce((sum, _, m) => sum + (m === 0 ? 0 : run.ships.damage.absorbedAt(wreck, m)), 0);
+        const before = hurt();
+        until(run, 10, () => leaper(run).over < 0);
+        const left = scratches(run, wreck);
+        expect(left.length).toBeGreaterThan(5);
+        const joules = left.reduce((sum, scratch) => sum + (scratch[0] === 0 ? 0 : scratch[9]!), 0);
+        expect(joules).toBeGreaterThan(0);
+        expect(hurt() - before).toBeCloseTo(joules, 6);
+        // Far too little to matter to anything.
+        for (const [m, , , , , , , , , energy] of left)
+            expect(energy).toBeLessThan(0.01 * run.ships.hullDesign[wreck]!.modules[m!]!.stats.hitPoints * DAMAGE_ENERGY_PER_KG);
+        for (let i = 0; i < 5 * 60; i++) run.step();
+        expect(scratches(run, wreck).length).toBeGreaterThan(0);
+    });
+
+    it("scratches its own ship too, until it mends it", () => {
+        const run = leap();
+        until(run, 180, () => run.ships.leapers[0]?.over === LEAPING);
+        until(run, 10, () => run.ships.leapers.length === 0);
+        const home = (): number => run.world.bodies.indexOf(run.ships.body(LEAPING));
+        expect(scratches(run, home()).length).toBeGreaterThan(0);
+        until(run, 60, () => scratches(run, home()).length === 0);
+    });
+
+    it("holds on to blocks alone, never a bell or a claw's arms", () => {
+        for (const start of met) {
+            const run = cloneBattle(start);
+            until(run, 10, () => {
+                if (leaper(run).over < 0) return true;
+                const at = body(run);
+                const design = run.ships.hullDesign[at.frame]!;
+                for (let k = 0; k < COMPANION_LEGS; k++) {
+                    if (at.doing[k] !== Foot.Scraping && at.doing[k] !== Foot.Gripping) continue;
+                    expect(gapToBlocks(design, at.feet[3 * k]!, at.feet[3 * k + 1]!)).toBeLessThan(0.05);
+                }
+                return false;
+            });
+        }
     });
 });

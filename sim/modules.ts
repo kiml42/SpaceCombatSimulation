@@ -3572,6 +3572,24 @@ export function depthBox(spec: ModuleSpec): ModuleSpec {
     return weld.kind === "fighterBay" ? withoutFace(weld) : weld;
 }
 
+/** Where a module's block is along its box, from the box's middle, and how long it is, m: all of it but an engine's bell, a gun's barrel or a claw's arms. */
+export interface Block {
+    readonly along: number;
+    readonly length: number;
+}
+const blocks = new WeakMap<ModuleSpec, Block>();
+export function blockIn(spec: ModuleSpec): Block {
+    let block = blocks.get(spec);
+    if (block === undefined) {
+        const box = bodySpec(spec);
+        const solid = protrudes(spec.kind) ? weldBox(box) : box;
+        const angle = boxAngle(box);
+        block = { along: (solid.x - box.x) * cos(angle) + (solid.y - box.y) * sin(angle), length: solid.length };
+        blocks.set(spec, block);
+    }
+    return block;
+}
+
 export function weldBox(spec: ModuleSpec): ModuleSpec {
     spec = bodySpec(spec);
     if (spec.kind === "engine") return engineMachinery(spec);

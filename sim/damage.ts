@@ -837,7 +837,14 @@ export class Damage {
         this.scars.add(bodyIndex, module, kind, ax, ay, bx, by, dx, dy, energy, absorbed - energy, SCAR_SHARE * capacity, through);
     }
 
-    /** The same, for a hit at a point and along a direction in the world. */
+    /** Scratch a module it has already absorbed `energy` by, from (`x0`, `y0`) to (`x1`, `y1`) in the hull's frame, `torn` where it was torn at. */
+    scratch(bodyIndex: number, module: number, x0: number, y0: number, x1: number, y1: number, torn: number, energy: number): void {
+        const absorbed = this.absorbed[bodyIndex]?.[module];
+        if (this.protectedBody[bodyIndex] === true || this.kinds[bodyIndex]?.[module] === "kernel" || absorbed === undefined) return;
+        this.scars.scratch(bodyIndex, module, x0, y0, x1, y1, torn, energy, absorbed - energy);
+    }
+
+    /** The same as `scar`, for a hit at a point and along a direction in the world. */
     scarInWorld(
         bodies: Bodies,
         bodyIndex: number,
