@@ -52,6 +52,40 @@ describe("close-ups", () => {
     });
 });
 
+describe("close-ups on the line to a target", () => {
+    const view = { x: 0, y: 0, scale: 1 };
+    const pair = (): Snapshot => {
+        const snapshot = picture([
+            { body: 1, fighting: 9, x: 0 },
+            { body: 9, fighting: -1, x: 4000 },
+        ]);
+        snapshot.ships[1]!.y = 2000;
+        return snapshot;
+    };
+    const middle = (snapshot: Snapshot, selected: number): { x: number; y: number } => {
+        const inset = closeUps(snapshot, view, 1000, 600, selected).find((i) => i.body === 9)!;
+        return { x: inset.x + inset.size / 2 - 500, y: 300 - inset.y - inset.size / 2 };
+    };
+
+    it("put the target's where the line drawn to it leaves the view", () => {
+        const at = middle(pair(), 1);
+        expect(at.y).toBeCloseTo(at.x / 2);
+    });
+
+    it("follow the line round the corner it is drawn by", () => {
+        const snapshot = pair();
+        Object.assign(snapshot.ships[0]!, { routeX: 0, routeY: 200 });
+        const at = middle(snapshot, 1);
+        expect(at.y).toBeCloseTo(200 + (at.x * 1800) / 4000);
+    });
+
+    it("put a picked ship with no line as near it as fits", () => {
+        const at = middle(pair(), 9);
+        expect(at.x).toBeGreaterThan(400);
+        expect(at.y).toBeGreaterThan(200);
+    });
+});
+
 describe("the FTL probe's close-up", () => {
     const WIDE = { x: 0, y: 0, scale: 1 };
     const coming = { x: 5000, y: 0, vx: 4, vy: 0, radius: 120, coming: true, building: 0, seconds: 10, body: -1 };
