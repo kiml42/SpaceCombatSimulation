@@ -96,6 +96,8 @@ export interface JumpView {
     radius: number;
     /** Seconds since. */
     age: number;
+    /** Whether this battle left with it: its circle is then all the space there is, and nothing lies beyond. */
+    along: boolean;
 }
 
 /** One ship: which design to draw, where it is, and how its turrets are trained. */
@@ -742,11 +744,12 @@ export function capture(
     } else out.probe = null;
     const age = probe?.sinceJump(world) ?? -1;
     if (probe !== undefined && age >= 0) {
-        out.jump ??= { x: 0, y: 0, radius: 0, age: 0 };
+        out.jump ??= { x: 0, y: 0, radius: 0, age: 0, along: false };
         out.jump.x = probe.middle.x;
         out.jump.y = probe.middle.y;
         out.jump.radius = probe.radius;
         out.jump.age = age;
+        out.jump.along = probe.along;
     } else out.jump = null;
 
     let minX = Infinity;

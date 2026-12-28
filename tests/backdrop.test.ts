@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Snapshot } from "../sim/index.js";
-import { gridSegments, ringSegments, Segments, wellSegments } from "../render/backdrop.js";
+import { bubbleOf, bubbleSegments, gridSegments, ringSegments, Segments, wellSegments } from "../render/backdrop.js";
 import { gridStep, type Camera } from "../render/camera.js";
 
 describe("backdrop", () => {
@@ -42,6 +42,49 @@ describe("backdrop", () => {
         // Each ring ends where it began.
         expect(out.data[(inner - 1) * 4 + 2]).toBeCloseTo(out.data[0]!, 1);
         expect(out.data[(inner - 1) * 4 + 3]).toBeCloseTo(out.data[1]!, 1);
+    });
+
+    describe("in the circle of the FTL probe the battle left with", () => {
+        const bubble = { x: 30, y: -40, radius: 120, age: 9, along: true };
+
+        it("is a bubble only for a battle that went with the probe", () => {
+            expect(bubbleOf({ jump: bubble })).toBe(bubble);
+            expect(bubbleOf({ jump: { ...bubble, along: false } })).toBeNull();
+            expect(bubbleOf({ jump: null })).toBeNull();
+        });
+
+        it("draws rings a grid step apart about the probe and spokes out from it, none past the edge", () => {
+            const camera: Camera = { x: 10, y: 10, scale: 4 };
+            const out = new Segments();
+            bubbleSegments(out, bubble, camera, 2000);
+            const step = gridStep(camera.scale);
+            const rings = new Set<number>();
+            let spokes = 0;
+            for (let i = 0; i < out.count; i++) {
+                const [x0, y0, x1, y1] = out.data.subarray(i * 4, i * 4 + 4);
+                const from = Math.hypot(x0! + camera.x - bubble.x, y0! + camera.y - bubble.y);
+                const to = Math.hypot(x1! + camera.x - bubble.x, y1! + camera.y - bubble.y);
+                expect(Math.max(from, to)).toBeLessThan(bubble.radius + 1e-3);
+                if (Math.abs(from - to) < 1e-3) rings.add(Math.round((from / step) * 1000) / 1000);
+                else {
+                    spokes++;
+                    expect(to).toBeCloseTo(bubble.radius, 3);
+                }
+            }
+            expect([...rings]).toEqual(Array.from({ length: Math.ceil(bubble.radius / step) - 1 }, (_, k) => k + 1));
+            expect(spokes).toBeGreaterThanOrEqual(8);
+        });
+
+        it("draws no more zoomed in on a bit of it than a screenful, and nothing looking away from it", () => {
+            const lines = (camera: Camera): number => {
+                const out = new Segments();
+                bubbleSegments(out, bubble, camera, 1500);
+                return out.count;
+            };
+            expect(lines({ x: 90, y: 20, scale: 200 })).toBeLessThan(6000);
+            expect(lines({ x: 90, y: 20, scale: 200 })).toBeGreaterThan(4);
+            expect(lines({ x: 5000, y: 0, scale: 10 })).toBe(0);
+        });
     });
 
     it("grows to hold as many segments as it is given", () => {

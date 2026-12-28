@@ -2,6 +2,7 @@ import { asteroidBlueprint, type Blueprint, compileBlueprint, DAMAGE_ENERGY_PER_
 import type { Battle } from "./types.js";
 import { makeBattle } from "./battle.js";
 import { give } from "./commands.js";
+import { LIGHTS } from "./lights.js";
 import { A_WING, BARE_CORE, CATAMARAN, CORVETTE, DINKY, X_WING } from "./blueprints.js";
 
 /** Where the probe stops, how much of space it takes and when, in seconds. */
@@ -30,10 +31,11 @@ const STRADDLER = { out: 252, vx: -8 };
  * flies in to go with it. A second hulk drifts in, to be
  * across the edge as the probe leaves, and is cut in two. Loose rocks and dead
  * fighters lie all about, for its wave to throw. Nobody is fighting.
+ * The battle stays where it is as the probe leaves or, `along`, goes with it and the Corvette.
  */
-export function probe(seed = 20260905): Battle {
+export function probe(seed = 20260905, along = false): Battle {
     const { x, y, vx, radius } = PROBE_STOP;
-    const battle = makeBattle({ seed }, (ships, world) => {
+    const battle = makeBattle({ seed, ridesProbe: along }, (ships, world) => {
         // Where the edge is as the probe comes, for one that stands still.
         const comes = x + vx * PROBE_STOP.comesIn;
         const hulk = (x: number, y: number, blueprint: Blueprint = CATAMARAN, vx = 0, angle: number = math.HALF_PI, vy = 0): void => {
@@ -82,6 +84,8 @@ export function probe(seed = 20260905): Battle {
     return Object.assign(battle, {
         step(this: Battle): void {
             advance.call(this);
+            // Somewhere else, round another sun.
+            if (along && this.world.tick === this.probe.leavesAt) Object.assign(this, { light: LIGHTS.gold });
             if (this.world.tick !== this.probe.comesAt) return;
             const order = { kind: "waypoint", target: this.probe.ship } as const;
             give(this, { kind: "order", ships: [ProbeCast.Traveller], order, append: false });
