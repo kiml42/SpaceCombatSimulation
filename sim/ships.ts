@@ -850,7 +850,7 @@ export class Ships {
     readonly evadeSide: number[] = [];
     /**
      * The acceleration each one's pilot asked for this step, world frame, m/s², split into what it asked
-     * for keeping clear of others (`avoid`), for holding against the wells' pull, for evading (`evade`),
+     * for keeping clear of others (`avoid`), for holding against the wells' pull and an FTL probe's push, for evading (`evade`),
      * and all the rest; NaN for none, where nothing flew it. For the view.
      */
     readonly pilotAx: number[] = [];

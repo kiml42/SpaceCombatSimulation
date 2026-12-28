@@ -944,22 +944,26 @@ describe("what runs into a probe", () => {
     });
 });
 
-describe("the hump at a probe's edge", () => {
-    it("does not keep out a ship too heavy to push over it", () => {
+describe("a pilot at the hump at a probe's edge", () => {
+    it("asks for exactly what cancels the probe's push where it is, either side of the edge", () => {
         const battle = makeBattle({ seed: 1, ridesProbe: true }, (ships, world) => {
-            ships.spawn(world, { design: compileBlueprint(BEAM_CARRIER), x: 500, y: 0, angle: Math.PI, team: 0 });
+            for (const x of [600, -600]) ships.spawn(world, { design: compileBlueprint(BEAM_CARRIER), x, y: 0, angle: 0, team: 0 });
         });
         give(battle, visit({ radius: 250, stays: 400 }));
-        run(battle, 90);
-        const { ships, world } = battle;
-        const mark = ships.spawn(world, { design: compileBlueprint(X_WING), x: 100, y: 0, angle: 0, team: 0, ghost: true });
-        give(battle, { kind: "order", ships: [0], order: { kind: "waypoint", target: mark }, append: false });
-        const { bodies } = world;
-        const b = bodies.indexOf(ships.body(0));
-        const out = (): number => Math.hypot(bodies.x[b]!, bodies.y[b]!);
-        run(battle, 150 * 60);
-        // As near as it would keep to the same mark with no probe there.
-        expect(out()).toBeLessThan(235);
+        while (battle.probe.state !== ProbeState.Here || battle.probe.wave !== 0) battle.step();
+        const { ships, world, probe } = battle;
+        for (const i of [0, 1]) {
+            const b = world.bodies.indexOf(ships.body(i));
+            world.bodies.x[b] = i === 0 ? 270 : -230;
+            world.bodies.y[b] = 0;
+        }
+        battle.step();
+        for (const i of [0, 1]) {
+            probe.steadyAt(i === 0 ? 270 : -230, 0);
+            // Pushed out outside the edge, and in inside it: +x both times.
+            expect(probe.pushX).toBeGreaterThan(0.5);
+            expect(ships.holdAx[i]).toBeCloseTo(-probe.pushX, 9);
+        }
     });
 });
 
