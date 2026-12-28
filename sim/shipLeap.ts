@@ -10,7 +10,7 @@ import { blockIn, ROBOT_SPEED, robotMassIn } from "./modules.js";
 import { NONE } from "./none.js";
 import type { Projectiles } from "./projectiles.js";
 import { buildWork } from "./rebuild.js";
-import { crawl, loadOf, pathTo, RobotMode, spot, spotOn, workRate, type Robot } from "./robots.js";
+import { crawl, loadOf, pathTo, robotOn, RobotMode, spot, spotOn, workRate, type Robot } from "./robots.js";
 import * as shipBreakup from "./shipBreakup.js";
 import * as shipRebuild from "./shipRebuild.js";
 import { berthSpot } from "./shipRobotViews.js";
@@ -418,8 +418,8 @@ export function atThePad(
     pushOff(ships, bodies, b, leaper, inertia, rng);
 }
 
-/** How far short of the edge it leaps from it stops, m. */
-const LEAP_EDGE = 0.45;
+/** How far short of the edge it leaps from it stops, m: its hands reach that. */
+const LEAP_EDGE = 0.8;
 
 /**
  * Take `robot`, on its module of body `b`, out to the edge on the
@@ -832,9 +832,10 @@ function stand(ships: Ships, world: World, leaper: Leaper): boolean {
         robot.awayDesign = rd;
     }
     // As on its own hull, a module destroyed under it takes it along.
-    const left = ships.damage.integrity(b, robot.at);
-    if (robot.stoodOn === robot.at && robot.stood > 0 && !(left > 0)) return false;
-    robot.stoodOn = robot.at;
+    const on = robotOn(rd, robot);
+    const left = ships.damage.integrity(b, on);
+    if (robot.stoodOn === on && robot.stood > 0 && !(left > 0)) return false;
+    robot.stoodOn = on;
     robot.stood = left;
 
     standOn(rd, robot.at, robot.tag);

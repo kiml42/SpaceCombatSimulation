@@ -10,6 +10,8 @@ import {
     HIP_APART,
     HIP_ASIDE,
     HIP_BELOW,
+    KEEPS_IN,
+    keepWithin,
     hullAt,
     LEG_LOWER,
     LEG_UPPER,
@@ -19,6 +21,7 @@ import {
     REST,
     scrape,
     SKID_STRIDE,
+    tangled,
     turned,
     type CompanionBody,
 } from "./companionBody.js";
@@ -176,8 +179,11 @@ export function skidOn(
             const down = t > skid[at + Skid.Next]!;
             const beat = 13 * t + 2.3 * k;
             footRest(k, x, y, heading, 0);
-            const toX = REST.x + 0.16 * cos(beat);
-            const toY = REST.y + 0.16 * sin(beat);
+            REST.x += 0.16 * cos(beat);
+            REST.y += 0.16 * sin(beat);
+            keepWithin(k, x, y, heading, 0, KEEPS_IN);
+            const toX = REST.x;
+            const toY = REST.y;
             const near = min(1, (down ? 30 : 11) * dt);
             feet[3 * k] = feet[3 * k]! + stepX + (toX - feet[3 * k]! - stepX) * near;
             feet[3 * k + 1] = feet[3 * k + 1]! + stepY + (toY - feet[3 * k + 1]! - stepY) * near;
@@ -234,7 +240,8 @@ export function skidOn(
             const tight = far > reach ? far - reach : 0;
             feet[3 * k] = wasX + along * vx * dt - shake * uy - dx * tight;
             feet[3 * k + 1] = wasY + along * vy * dt + shake * ux - dy * tight;
-            if (!hullAt(design, feet[3 * k]!, feet[3 * k + 1]!)) {
+            // Off the hull, or dragged across another leg.
+            if (!hullAt(design, feet[3 * k]!, feet[3 * k + 1]!) || tangled(body, k)) {
                 letGo(body, k, t, 0.2, 0.3, rng);
                 continue;
             }

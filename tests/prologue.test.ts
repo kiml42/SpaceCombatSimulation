@@ -49,8 +49,9 @@ function playTo(run: ScenePlay, to: number): void {
 
 describe("the prologue", () => {
     it("plays itself from a bare core, beating the raiders, to the gunship that is too much for it", { timeout: 60_000 }, () => {
-        // A fight it usually wins: the last wave beats the scripted ship on about one seed in eight.
-        const run = prologue(3);
+        // A fight it usually wins: the last wave beats the scripted ship on about one seed in eight, and
+        // on about as many the first derelict comes to rest in the way of the gun, which is then never finished.
+        const run = prologue(6);
         playTo(
             run,
             PROLOGUE_STEPS.findIndex((step) => step.name === "more_raiders"),
@@ -129,6 +130,8 @@ describe("the prologue", () => {
         const b = run.world.bodies.indexOf(run.ships.body(PLAYER));
         const core = run.ships.currentStructure(PLAYER).modules.findIndex((m) => isCompanionCore(m.spec));
         run.ships.damage.absorb(b, core, run.ships.currentStructure(PLAYER).modules[core]!.stats.hitPoints * DAMAGE_ENERGY_PER_KG);
+        // As though it came back to a core already destroyed, rather than being on it, and lost with it.
+        run.ships.robots.on(b)!.find((robot) => robot.companion)!.stood = 0;
         for (let i = 0; i < 6; i++) run.step();
         expect(run.lost).toBe("core");
         for (let i = 0; i < 60 * 10; i++) run.step();

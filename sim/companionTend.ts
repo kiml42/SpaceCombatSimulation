@@ -3,9 +3,12 @@ import type { ShipDesign } from "./blueprint.js";
 import {
     BETWEEN_STAGES,
     CompanionTask,
+    nearestOn,
     recover,
     reframe,
+    REST,
     RISING_TIME,
+    ROOM_TO_STAND,
     SETTLES,
     straighten,
     walkTo,
@@ -15,7 +18,7 @@ import {
 import { fly } from "./companionJump.js";
 import { atan2, cos, max, min, sin } from "./math.js";
 import { isCompanionCore } from "./modules.js";
-import { RobotMode, spot, spotIn, type Robot } from "./robots.js";
+import { footholdOf, RobotMode, type Robot } from "./robots.js";
 import { firstStrip } from "./shipRebuild.js";
 import { robotPlace } from "./shipRobotViews.js";
 import type { Ships } from "./ships.js";
@@ -28,6 +31,8 @@ import type { World } from "./world.js";
 
 /** Scratch: the one robot being placed, where a list of them is wanted. */
 const LONE: Robot[] = [];
+/** How far in from the near end of a part it cannot stand on it works, m. */
+const WORKS_IN = 0.25;
 
 /** Every companion's body, a step on, once where each is going is settled. */
 export function tendBodies(ships: Ships, world: World): void {
@@ -96,17 +101,33 @@ function tendBody(ships: Ships, bodies: Bodies, b: number, design: ShipDesign, r
     if (robot.mode === RobotMode.Working && robot.target >= 0 && robot.bound < 0 && robot.offX === 0 && robot.offY === 0) {
         const starting = robot.build >= 0 && robot.away < 0;
         const strip = starting ? firstStrip(ships, ships.placeOwner, design, robot.build, robot.at) : null;
+        // What it is starting is not there yet: it works on the first of it, where that will be.
+        const on = strip !== null ? robot.at : footholdOf(design, robot.at, ROOM_TO_STAND);
         if (strip !== null) {
-            // What it is starting is not there yet: it works on the first of it, where that will be.
-            spotIn(strip, design.modules.length, robot.tag);
-            x = strip.x - design.centreOfMassX + spot.x;
-            y = strip.y - design.centreOfMassY + spot.y;
+            x = strip.x - design.centreOfMassX;
+            y = strip.y - design.centreOfMassY;
+        } else if (on >= 0) {
+            x = module.x;
+            y = module.y;
+        }
+        // On something too small to stand on, it stands on what that is welded to, and works at the near end of it.
+        let from = NaN;
+        let room = 0;
+        if (on >= 0) {
+            const far = nearestOn(design.modules[on]!, x, y);
+            if (far > 0) {
+                from = atan2(y - REST.y, x - REST.x);
+                const reach = min(1, WORKS_IN / far);
+                x = REST.x + (x - REST.x) * reach;
+                y = REST.y + (y - REST.y) * reach;
+                if (min(design.modules[on]!.spec.length, design.modules[on]!.spec.width) >= ROOM_TO_STAND) room = ROOM_TO_STAND;
+            }
         }
         const job = robot.at + design.modules.length * (robot.build + 1);
         if (body.job !== job) body.working = 0;
         body.job = job;
+        workAt(body, design, x, y, from, room, robot.strip ? CompanionTask.Cut : CompanionTask.Weld, dt);
         body.between = 0;
-        workAt(body, design, x, y, robot.strip ? CompanionTask.Cut : CompanionTask.Weld, dt);
         return;
     }
     // Between one stage of a job and the next it has nothing to do for a step or two: it stays as it is.
