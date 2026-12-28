@@ -1948,6 +1948,8 @@ one's corners stand out past the upper one's sides as they turn. From the start 
 countdown until it leaves, a white ring marks its circle and the time left stands beside it, or beside where it will come. While that is off
 screen it has a close-up, whatever is picked: the whole circle until it comes, then the probe. Clicking it before then moves the view to the circle.
 As it comes and as it leaves, its whole circle turns solid white, with a glow round the edge that lights what is near, and fades over a couple of seconds.
+In a battle that went with it, everything beyond the circle is then white, and the grid in it is rings and spokes about the probe, so it is plain that
+the ships are in the probe's **bubble**, and how much room they have there, rather than in ordinary space. Nothing yet stops one leaving it.
 
 The campaign's prologue is specified in [campaign/campaign.allium](campaign/campaign.allium).
 

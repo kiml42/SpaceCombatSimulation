@@ -572,7 +572,7 @@ describe("a snapshot of a probe's stop", () => {
         run(battle, 1);
         const { middle, radius } = battle.probe;
         const came = seen(battle).jump!;
-        expect(came).toEqual({ x: middle.x, y: middle.y, radius, age: 0 });
+        expect(came).toEqual({ x: middle.x, y: middle.y, radius, age: 0, along: false });
         expect(jumpFlash(came)).toBe(1);
         const turned = snapshotIn({ x: 300, y: -40, angle: 2 }, seen(battle));
         expect([turned.jump!.x, turned.jump!.y]).toEqual([turned.probe!.x, turned.probe!.y]);
@@ -580,5 +580,8 @@ describe("a snapshot of a probe's stop", () => {
         expect(jumpFlash(seen(battle).jump!)).toBe(0);
         run(battle, battle.probe.leavesAt - battle.world.tick);
         for (const each of [battle, battle.carried!]) expect(jumpFlash(seen(each).jump!)).toBe(1);
+        // Only what it carried off is left with nothing but its circle.
+        expect(seen(battle).jump!.along).toBe(false);
+        expect(seen(battle.carried!).jump!.along).toBe(true);
     });
 });
