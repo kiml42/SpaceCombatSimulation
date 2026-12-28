@@ -295,3 +295,24 @@ describe("robots rebuilding", () => {
         }
     });
 });
+
+describe("a piece cut off while its robots are building", () => {
+    it("has them forget what they were building, which its own design does not count", () => {
+        const run = scene();
+        lose(run, ENGINE, BAY);
+        const robots = (j: number): readonly { build: number }[] => run.ships.robots.on(run.world.bodies.indexOf(run.ships.body(j))) ?? [];
+        runUntil(run, () => robots(run.a).some((r) => r.build >= 0), 120);
+        expect(robots(run.a).some((r) => r.build >= 0)).toBe(true);
+        const known = run.ships.alive.length;
+        const all = joints(hull(run));
+        const k = all.findIndex((j) => Math.min(j.a, j.b) === 0);
+        run.ships.damage.cutWeld(body(run), k, all[k]!.width * 2);
+        run.step();
+        const piece = known;
+        expect(run.ships.isAlive(piece)).toBe(true);
+        expect(run.ships.hasControl(piece)).toBe(false);
+        expect(robots(piece).length).toBeGreaterThan(0);
+        for (const { build } of robots(piece)) expect(build).toBe(-1);
+        for (let n = 0; n < 60 * 60; n++) run.step();
+    });
+});

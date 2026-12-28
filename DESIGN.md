@@ -1959,14 +1959,20 @@ A wave of gravity goes with each jump, strongest at the circle's edge and fading
 a push outwards builds for ten seconds, enough to throw clear all but what is in the middle of the circle, then flips to a short, hard pull that takes back about half the speed it gave. A white glow spreads from the middle as the push builds, lighting what is near. Before it leaves, a gentler pull builds, then
 a kick outwards, and nothing in the circle feels either. The wave does no damage, though being thrown into something does. A pilot it is too strong for rides it out.
 
+Nothing can move, damage or join onto it: what runs into it bounces off, torn or not, damaged as by any hard collision. While it is there it also pushes gently on whatever is within a third of the way out to its edge. In ordinary space the edge of its circle is a hump, which
+turns back what comes at it slower than 10 m/s either way, so wrecks and rocks roll off it instead of being cut as the probe leaves. It pushes everything alike, as gravity pulls; a pilot asks for as much more push as cancels it where the ship is, so a ship strong enough climbs over and does not shoot in past it, and one too weak needs a run at it. In a bubble the edge is a
+wall: nothing for the first 40 m, then ever steeper, turning back a hull at 50 m/s or more. A round is turned back at the edge as off a mirror unless it comes straight at it
+faster than 1000 m/s, so a gun fired in a bubble may well hit whoever fired it, and pilots know nothing of that. Beams go straight out. Whatever reaches the edge is destroyed without trace.
+
 It is drawn (`render/probe.ts`) as two square pyramids of grey bars with glowing white faces between them, one pointing straight
 up and one straight down, turning opposite ways, with a sphere between them that only the 3D view shows. From above, the lower
 one's corners stand out past the upper one's sides as they turn. From the start of the
 countdown until it leaves, a white ring marks its circle and the time left stands beside it, or beside where it will come. While that is off
 screen it has a close-up, whatever is picked: the whole circle until it comes, then the probe. Clicking it before then moves the view to the circle.
+Wherever it pushes things away it glows white, brighter the higher up the hill the push rolls things down: beside it, brightest right along its circle's edge and fading either side, and up to solid white at a bubble's.
 As it comes and as it leaves, its whole circle turns solid white, with a glow round the edge that lights what is near, and fades over a couple of seconds.
 In a battle that went with it, everything beyond the circle is then white, and the grid in it is rings and spokes about the probe, so it is plain that
-the ships are in the probe's **bubble**, and how much room they have there, rather than in ordinary space. Nothing yet stops one leaving it.
+the ships are in the probe's **bubble**, and how much room they have there, rather than in ordinary space.
 
 The campaign's prologue is specified in [campaign/campaign.allium](campaign/campaign.allium).
 
