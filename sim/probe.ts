@@ -222,6 +222,11 @@ export class FtlProbe implements PushField {
         }
     }
 
+    /** Whether it has yet to come. */
+    get coming(): boolean {
+        return this.state === ProbeState.Coming;
+    }
+
     /** Whether it has left and this battle went with it. */
     get along(): boolean {
         return this.state === ProbeState.Gone && this.ship >= 0;

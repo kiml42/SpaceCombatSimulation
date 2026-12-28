@@ -1327,6 +1327,7 @@ export function hold(
         ships.running[i] = 0;
     }
     if (!(weight > 0)) return;
+    if (goal !== NO_TARGET && waitForProbe(ships, bodies, i, b, at, maxRange, approachSpeed, weight)) return;
     const dx = at.x - bodies.x[b]!;
     const dy = at.y - bodies.y[b]!;
     const range = length(dx, dy);
@@ -2113,6 +2114,60 @@ function shareGaps(): void {
     }
 }
 
+/** How much further out than its clearance a ship waiting for an FTL probe may stand, in its own radii. */
+const WAIT_ROOM = 2;
+const WAIT: Spot = { x: 0, y: 0, vx: 0, vy: 0, radius: 0 };
+
+/**
+ * Making for something in the circle an FTL probe is about to come to, closer than `maxRange`,
+ * which it would have to go in for: wait just outside instead. Returns whether it does.
+ */
+function waitForProbe(
+    ships: Ships,
+    bodies: Bodies,
+    i: number,
+    b: number,
+    at: Spot,
+    maxRange: number,
+    approachSpeed: number,
+    weight: number,
+): boolean {
+    const probe = ships.probe;
+    if (probe === null || !probe.coming || !probe.holds(at.x, at.y)) return false;
+    const { approach } = ships.doctrines[i]!;
+    const mine = ships.designs[i]!.radius;
+    const from = probe.radius + mine * (1 + approach.separationRadii);
+    if (maxRange > from) return false;
+    WAIT.x = probe.middle.x;
+    WAIT.y = probe.middle.y;
+    WAIT.vx = probe.middle.vx;
+    WAIT.vy = probe.middle.vy;
+    hold(ships, bodies, i, b, WAIT, from, from + WAIT_ROOM * mine, approachSpeed, weight);
+    return true;
+}
+
+/** Add to `AVOID` the circle an FTL probe is about to come to, as something to keep `clearance` off like a rock: whatever is in it then is destroyed. */
+function avoidProbe(ships: Ships, bodies: Bodies, i: number, b: number, clearance: number): void {
+    const probe = ships.probe;
+    if (probe === null || !probe.coming) return;
+    const { x, y, vx, vy } = probe.middle;
+    const n = gathered(AVOID.count + 1);
+    AVOID.t[n] = NO_TARGET;
+    AVOID.ox[n] = bodies.x[b]!;
+    AVOID.oy[n] = bodies.y[b]!;
+    AVOID.ovx[n] = bodies.vx[b]!;
+    AVOID.ovy[n] = bodies.vy[b]!;
+    AVOID.cx[n] = x;
+    AVOID.cy[n] = y;
+    AVOID.cvx[n] = vx;
+    AVOID.cvy[n] = vy;
+    AVOID.touching[n] = probe.radius + ships.designs[i]!.radius;
+    AVOID.room[n] = clearance;
+    AVOID.flags[n] = ROCK;
+    AVOID.presence[n] = 1;
+    AVOID.count = n + 1;
+}
+
 export function avoid(
     ships: Ships,
     bodies: Bodies,
@@ -2290,6 +2345,8 @@ export function avoid(
         AVOID.presence[n] = clamp(max(soon, clearance > 0 ? need / clearance : 0), 0, 1);
         AVOID.count = n + 1;
     }
+
+    avoidProbe(ships, bodies, i, b, mine * approach.separationRadii);
 
     // Gathered first, so that what it must keep clear of on both sides can share the gap between them.
     shareGaps();
