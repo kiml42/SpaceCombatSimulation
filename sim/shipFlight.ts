@@ -320,11 +320,13 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
                 const standOff = ships.now - ships.touchedSource[i]! < CLAW_RETRY / dt;
                 let radial: number;
                 // Lining up square takes turning both ways: one that cannot stop a turn closes on the middle.
+                // So does one whose source spins too fast to line up with, taking whichever face comes round to it.
                 const layout = ships.layoutOf(i);
                 const arm = ships.doctrines[i]!.approach.usefulArm;
                 if (
                     layout.maxTorque(1, arm) > 0 &&
                     layout.maxTorque(-1, arm) > 0 &&
+                    !shipClaw.spinsTooFast(ships, bodies, i, b, tb, claw) &&
                     shipClaw.chooseGrip(ships, bodies, i, b, tb, target, claw, dt)
                 ) {
                     radial = shipClaw.squareUp(ships, bodies, i, b, tb, claw, standOff);

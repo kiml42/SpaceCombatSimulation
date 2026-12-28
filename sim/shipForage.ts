@@ -24,14 +24,6 @@ import { SHOCK_REACH } from "./shipBreakup.js";
 import { NONE } from "./none.js";
 
 /**
- * The most of its thrust towards its jaws a ship will spend being carried round
- * a spinning source at its gate, the pull in that keeps it going round with the
- * gate: past it, there is too little left to close on a face, and the source is
- * too fast a spin to grip.
- */
-const SPIN_HOLD = 0.5;
-
-/**
  * Foraging: a ship with a claw going for fuel, ore or wreckage, mooring to a
  * rock to mine it, and delivering what it holds to a friend.
  */
@@ -888,9 +880,6 @@ export function pickSource(
     const bearing = pushBearing(layout, design.thrustBearing);
     const mains = layout.maxThrustAlong(cos(bearing), sin(bearing)) / mass;
     const exhaust = exhaustOf(design);
-    const jaws = design.modules[claw]!.spec.angle ?? 0;
-    // Towards its jaws, the way it is pulled to go round with a spinning source.
-    const toward = layout.maxThrustAlong(cos(jaws), sin(jaws)) / mass;
     let hands = 0;
     if (metalRoom > 0) for (const robot of ships.robots.on(b) ?? NONE) if (ships.pilotAt(b, robot.bay) === i) hands += workRate(robot);
     const stripRate = hands / DAMAGE_ENERGY_PER_KG;
@@ -924,8 +913,7 @@ export function pickSource(
         if (!shipDecide.within(ships, bodies, lift, t, bodies.x[tb]!, bodies.y[tb]!, bodies.x[b]!, bodies.y[b]!, bodies.radius[tb]!))
             continue;
         // Nor one spinning too fast to be carried round with at its gate.
-        const spin = bodies.angularVel[tb]!;
-        if (spin * spin * (bodies.radius[tb]! + bodies.radius[b]!) > SPIN_HOLD * toward) continue;
+        if (shipClaw.spinsTooFast(ships, bodies, i, b, tb, claw)) continue;
         const held = asteroid ? rockHeld(ships, tb, ships.designs[t]!) : null;
         const fuel = held !== null ? held.ice : ships.fuel.left(tb);
         const take = fuel < room ? fuel : room;

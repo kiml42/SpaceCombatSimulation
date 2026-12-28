@@ -162,6 +162,21 @@ export function clawArrival(ships: Ships, bodies: Bodies, b: number, claw: numbe
     return min(CLAW_APPROACH, most);
 }
 
+/**
+ * The most of its thrust towards its jaws a ship will spend being carried round
+ * a spinning source at its gate, the pull in that keeps it going round with the
+ * gate: past it, there is too little left to close on a face.
+ */
+const SPIN_HOLD = 0.5;
+
+/** Whether body `tb` spins too fast for ship `i`, on body `b`, to be carried round with it at its gate. */
+export function spinsTooFast(ships: Ships, bodies: Bodies, i: number, b: number, tb: number, claw: number): boolean {
+    const jaws = ships.designs[i]!.modules[claw]!.spec.angle ?? 0;
+    const toward = ships.layoutOf(i).maxThrustAlong(cos(jaws), sin(jaws)) / movable(bodies.mass[b]!);
+    const spin = bodies.angularVel[tb]!;
+    return spin * spin * (bodies.radius[tb]! + bodies.radius[b]!) > SPIN_HOLD * toward;
+}
+
 /** Where the jaws of claw `claw` of ship `i` reach to, in its body frame about its centre of mass, into `partAt`. */
 export function jawsTip(ships: Ships, i: number, claw: number): void {
     const module = ships.designs[i]!.modules[claw]!;
@@ -558,8 +573,10 @@ export function squareUp(ships: Ships, bodies: Bodies, i: number, b: number, tb:
     const turn = bodies.angularVel[b]!;
     const reachX = tipX - bodies.x[b]!;
     const reachY = tipY - bodies.y[b]!;
-    // Carried round with a spinning source rather than flung off it.
-    const swing = spin * spin;
+    // Carried round with a spinning source rather than flung off it, once near enough to be going round with it:
+    // from further off this would only hurry it in.
+    const near = lined || standOff || length(gateX - tipX, gateY - tipY) <= 2 * gate;
+    const swing = near ? spin * spin : 0;
     shipFlight.urge(
         ships,
         URGE_REFERENCE,
