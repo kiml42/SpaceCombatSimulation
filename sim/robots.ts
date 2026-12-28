@@ -32,8 +32,8 @@ import { NONE } from "./none.js";
  * this holds where each robot is and how it gets about.
  */
 
-/** How many numbers a snapshot gives each robot: x, y, heading, the shares of its charge and metal left, and 1 for the companion. */
-export const ROBOT_VIEW_STRIDE = 6;
+/** How many numbers a snapshot gives each robot: x, y, heading, the shares of its charge and metal left, 1 for the companion, what its tools are at (`CompanionTask`), and a number of its own. */
+export const ROBOT_VIEW_STRIDE = 8;
 
 export const enum RobotMode {
     /** In its bay, being refilled or waiting for work. */
