@@ -1951,7 +1951,7 @@ inside waits just outside.
 In a bubble they keep off its edge from the inside (`keepInside`), starting to stop in time for it. They keep off the probe and the edge by no more than leaves room to be between them, so a big ship in a small
 bubble still settles. In ordinary space nobody minds the edge unless told: being left behind, or cut in two, is the player's mistake to make.
 
-While it is there it also pushes gently on whatever is within a third of the way out to its edge. In ordinary space the edge of its circle is a hump, which
+Nothing can move, damage or join onto it: what runs into it bounces off, torn or not, damaged as by any hard collision. While it is there it also pushes gently on whatever is within a third of the way out to its edge. In ordinary space the edge of its circle is a hump, which
 turns back what comes at it slower than 10 m/s either way, so wrecks and rocks roll off it instead of being cut as the probe leaves. In a bubble the edge is a
 wall: nothing for the first 40 m, then ever steeper, turning back a hull at 50 m/s or more. A round is turned back at the edge as off a mirror unless it comes straight at it
 faster than 1000 m/s, so a gun fired in a bubble may well hit whoever fired it, and pilots know nothing of that. Beams go straight out. Whatever reaches the edge is destroyed without trace.

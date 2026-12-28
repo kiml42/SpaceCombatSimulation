@@ -91,11 +91,14 @@ export function weld(ships: Ships, world: World, contacts: Contacts): number {
     // Made only on a weld, which is rare, so a quiet step allocates nothing.
     let joined = null as Set<number> | null;
     const settled = world.tick - WELD_SETTLE / world.dt;
+    const probe = ships.probe?.ship ?? -1;
     for (let k = 0; k < contacts.count; k++) {
         const a = contacts.a[k]!;
         const b = contacts.b[k]!;
         const i = ships.shipAt(bodies, a);
         const j = ships.shipAt(bodies, b);
+        // Nothing takes hold of an FTL probe: it all bounces off.
+        if (probe >= 0 && (i === probe || j === probe)) continue;
         // A pilot pressed against its source has to stand off and come again,
         // since leaning on it closes at nothing.
         if (i >= 0 && j >= 0 && ships.salvaging[i] === j) ships.touchedSource[i] = world.tick;
