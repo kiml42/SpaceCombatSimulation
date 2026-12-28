@@ -10,8 +10,6 @@ import {
     ROBOT_HEAD_FACETS,
     ROBOT_HEIGHT,
     ROBOT_LENGTH,
-    ROBOT_TILT,
-    ROBOT_TILT_LIFT,
     ROBOT_WINDOWS,
     robotCells,
     robotEye,
@@ -60,15 +58,6 @@ describe("a repair robot's shape", () => {
                 area += (bottom.points[k]! * bottom.points[n + 1]! - bottom.points[n]! * bottom.points[k + 1]!) / 2;
             }
             expect(-area).toBeGreaterThan(0.8 * Math.PI * shell.a * shell.b * across ** 2);
-        }
-    });
-
-    it("keeps its nose and its tools clear of the hull as it tips down to work", () => {
-        const c = Math.cos(ROBOT_TILT);
-        const s = Math.sin(ROBOT_TILT);
-        const points = [...ROBOT_HEAD_FACETS, ...ROBOT_BODY_FACETS].flatMap((f) => f.points).concat(robotTool(1)[2]);
-        for (let k = 0; k < points.length; k += 3) {
-            expect(ROBOT_HEIGHT + ROBOT_TILT_LIFT + points[k + 2]! * c - points[k]! * s).toBeGreaterThan(-0.01);
         }
     });
 

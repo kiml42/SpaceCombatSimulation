@@ -18,9 +18,6 @@ export const ROBOT_LENGTH = ROBOT_HEAD.x + ROBOT_HEAD.a - ROBOT_BODY.x + ROBOT_B
 export const ROBOT_BOTTOM = 0.085;
 /** How high its middle is over the hull, m: its bottom just clear of it. */
 export const ROBOT_HEIGHT = ROBOT_BOTTOM + 0.015;
-/** How far it tips nose down to work, radians, and how much higher it stands for its nose to stay clear of the hull, m. */
-export const ROBOT_TILT = 0.16;
-export const ROBOT_TILT_LIFT = Math.sin(ROBOT_TILT) * (ROBOT_HEAD.x + ROBOT_HEAD.a);
 
 export const ROBOT_HEAD_FACETS: readonly Facet[] = flatBottomed(headFacets(ROBOT_HEAD), ROBOT_HEAD.x);
 export const ROBOT_BODY_FACETS: readonly Facet[] = flatBottomed(abdomenFacets(ROBOT_BODY), ROBOT_BODY.x);
