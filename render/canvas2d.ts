@@ -82,8 +82,8 @@ import {
     MIN_BEVEL_LIT,
     MIN_BEVEL_PX,
 } from "./bevels.js";
-import { COMPANION_MIN_PX, companionsOf } from "./companionPoses.js";
-import { SPARK_TRAIL, workLight, workSparks } from "./companionWork.js";
+import { COMPANION_MIN_PX, companionsOf, scrapesOf } from "./companionPoses.js";
+import { scrapeSparks, SPARK_TRAIL, workLight, workSparks } from "./companionWork.js";
 import { paintCompanion, paintCompanionShadow, type CompanionColours } from "./companionPaint.js";
 import { cylinderShade, domeShade, lightSlope, sphereShade } from "./shading.js";
 import { engineLayout } from "./engineLayout.js";
@@ -771,20 +771,32 @@ function drawCompanionsWork(ctx: CanvasRenderingContext2D, snapshot: Snapshot, c
             ctx.arc(light.x, light.y, WORK_GLARE * light.bright, 0, TAU);
             ctx.fill();
             ctx.lineWidth = WORK_SPARK;
-            workSparks(pose, snapshot.time, (x, y, z, vx, vy, _vz, t) => {
-                const [x0, y0] = [x - vx * SPARK_TRAIL, y - vy * SPARK_TRAIL];
-                fx?.along(x0, y0, x, y, top + z);
-                // Yellow-white off the tool, cooling to orange.
-                ctx.strokeStyle = `rgba(255, ${Math.round(235 - 110 * t)}, ${Math.round(150 - 110 * t)}, ${1 - t * t})`;
-                ctx.beginPath();
-                ctx.moveTo(x0, y0);
-                ctx.lineTo(x, y);
-                ctx.stroke();
-            });
+            workSparks(pose, snapshot.time, (x, y, z, vx, vy, _vz, t) => drawSpark(ctx, x, y, top + z, vx, vy, t));
             fx?.flat();
             ctx.restore();
         });
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.lineWidth = WORK_SPARK;
+        scrapesOf(ship, (scrape) => {
+            if (!nearShown(scrape.x1 - 1, scrape.y1 - 1, scrape.x1 + 1, scrape.y1 + 1)) return;
+            const top = fx?.surfaceTop(scrape.x1, scrape.y1) ?? 0;
+            scrapeSparks(scrape, (x, y, z, vx, vy, _vz, t) => drawSpark(ctx, x, y, top + z, vx, vy, t));
+        });
+        fx?.flat();
+        ctx.restore();
     }
+}
+
+/** One spark, `t` of the way through its life: yellow-white as it is struck, cooling to orange. */
+function drawSpark(ctx: CanvasRenderingContext2D, x: number, y: number, height: number, vx: number, vy: number, t: number): void {
+    const [x0, y0] = [x - vx * SPARK_TRAIL, y - vy * SPARK_TRAIL];
+    fx?.along(x0, y0, x, y, height);
+    ctx.strokeStyle = `rgba(255, ${Math.round(235 - 110 * t)}, ${Math.round(150 - 110 * t)}, ${1 - t * t})`;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x, y);
+    ctx.stroke();
 }
 
 /**

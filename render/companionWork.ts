@@ -1,9 +1,11 @@
 import { CompanionTask } from "../sim/index.js";
 import { workOf, type CompanionPose } from "./companion.js";
+import type { Scrape } from "./companionPoses.js";
 import { hash } from "./scars.js";
 
 /**
- * The light and sparks of the companion's tools at work. Worked out afresh
+ * The light and sparks of the companion's tools at work, and the sparks its
+ * feet strike as it skids in to land. Worked out afresh
  * each frame from the time, so a pause holds them and a rewind shows them
  * again. Drawn only. DOM-free, so it is unit-tested.
  */
@@ -66,5 +68,31 @@ export function workSparks(
         const vy = speed * Math.sin(way);
         const vz = UP_LEAST + (UP_MOST - UP_LEAST) * hash(n, 4, 7);
         visit(x + vx * age, y + vy * age, 0.03 + vz * age, vx, vy, vz, age / life);
+    }
+}
+
+/** The share of scrapes that strike a spark, and how many a foot torn loose does. */
+const STRIKES = 0.4;
+const TORN_SPARKS = 9;
+/** How far either side of the way the foot was dragged they fly, radians. */
+const FAN = 0.7;
+
+/** Each spark still in the air off a scrape, as `workSparks` has them. */
+export function scrapeSparks(
+    { x0, y0, x1, y1, age, torn, n }: Scrape,
+    visit: (x: number, y: number, z: number, vx: number, vy: number, vz: number, t: number) => void,
+): void {
+    if (age >= LONGEST) return;
+    const count = torn > 0 ? Math.ceil(torn * TORN_SPARKS) : hash(n, 1, 11) < STRIKES ? 1 : 0;
+    const along = Math.atan2(y1 - y0, x1 - x0);
+    for (let k = 0; k < count; k++) {
+        const life = SHORTEST + (LONGEST - SHORTEST) * hash(n, k, 12);
+        if (age >= life) continue;
+        const way = along + FAN * (2 * hash(n, k, 13) - 1);
+        const speed = ACROSS * (0.4 + 0.6 * hash(n, k, 14));
+        const vx = speed * Math.cos(way);
+        const vy = speed * Math.sin(way);
+        const vz = UP_LEAST + (UP_MOST - UP_LEAST) * hash(n, k, 15);
+        visit(x1 + vx * age, y1 + vy * age, 0.03 + vz * age, vx, vy, vz, age / life);
     }
 }

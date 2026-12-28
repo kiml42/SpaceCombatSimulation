@@ -1605,7 +1605,14 @@ inside any one file is not contiguous.
   forward once as if to go and thinks better of it, then springs (`sim/companionJump.ts`), its ship neither turning nor burning until it is off.
   It pushes off from the hull, unevenly, which leaves it turning at about 55° a second, and cannot steer after, so the leap goes a
   little wide, by more the further it is and the more the two hulls drift, and what it leaves and lands on is pushed by it. It leaves only when
-  a miss is under 1 in 500, and until then says whether its ship has to be closer or slower; laden, it leaps slower. If it misses it scrabbles for a hold, then curls up, uncurling to reach for its ship when that comes near. It is then adrift, and any part of
+  a miss is under 1 in 500, and until then says whether its ship has to be closer or slower; laden, it leaps slower. **It skids in to land**
+  (`sim/companionSkid.ts`): it meets the far hull as fast as it leapt and slides on over it, still turning, its feet dragged along behind on
+  taut legs. Each foot takes its own chances: it glances off, scrapes along and loses contact, or gets a hold, which either stops it with a
+  jerk or is torn loose, and none is picked to be the one that holds. Each tug pulls as hard on the hull as on it. It clings harder where the hull runs out, and always
+  stops; then it hangs from its hold, eases its body over the feet that have hold, and back far enough over the hull for the rest to go down where they naturally would, and stays there another second or so, shaking itself. Those that had hold never let go until that is over, and it does nothing else before then. Its feet strike sparks, and what they scrape off its
+  speed goes into the hull as damage: far too little to matter, but each scratch shows until that part is mended (`sim/scars.ts`). It holds on to the
+  block of a module alone, never an engine's bell, a gun's barrel or a claw's arms.
+  If it misses it scrabbles for a hold, then curls up, uncurling to reach for its ship when that comes near. It is then adrift, and any part of
   its own ship passing within 2 m picks it up, which is what the order to recover it flies for. In open space a
   round or beam through it destroys it. While it has a part to fetch its ship lets no more than 0.3 m/s of drift be, where it would otherwise let 5 be. **A claw also lets go of a hulk bearing down on
   it**, one that will hit within its `avoidHorizon`, for a ship that keeps out of the way at all: anything

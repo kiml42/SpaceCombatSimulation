@@ -304,6 +304,8 @@ export interface ShipView {
      * apiece: how it holds its body and feet, in the body's frame. Optional, as `robots` is.
      */
     companions?: number[];
+    /** The scrapes its companions have left skidding in to land, `MARK_VIEW_STRIDE` numbers apiece, in the body's frame. Optional, as `robots` is. */
+    companionMarks?: number[];
     /** Its companion on a leap, or wanting something of it before one; absent otherwise. */
     leap?: LeapView;
     /** How many robots are home in each module, in the design's module order. Optional, as `robots` is. */
@@ -1004,6 +1006,7 @@ export function capture(
         const rays = ships.landedRays(i);
         ships.robotViews(i, (view.robots ??= []));
         ships.companionViews(i, (view.companions ??= []));
+        ships.companionMarks(i, (view.companionMarks ??= []));
         const leaper = leaperOf(ships, i);
         const asks = ships.leapAsks[i]!;
         if (leaper === undefined && asks === LeapAsks.Nothing) delete view.leap;
