@@ -1592,7 +1592,8 @@ inside any one file is not contiguous.
   **A repair robot looks like the companion's kin** (`render/robot.ts`, drawn alike in 2D and 3D): the same faceted head and
   abdomen, 1.2 m long, but with its head tucked a third of the way into its abdomen, two eyes, and its belly just off the hull. Its gauges are
   the same cells, charge on its left and metal on its right. It has legs, but they never show past its body, as there may be hundreds of robots
-  and all of them are drawn at once. At work it tips a little nose down. Zoomed out, its panels go first, then its shape, for a dot.
+  and all of them are drawn at once. At work it tips a little nose down, with a small flickering light and a few sparks at its tools (`render/robotWork.ts`),
+  drawn over the hull without lighting it; further out the light is a point, so a hull being mended twinkles, and further still nothing. Zoomed out, its panels go first, then its shape, for a dot.
   **The companion is a construction robot that happens to look like a spider** (`render/companion.ts`, drawn alike in 2D and 3D): a small head, a bulbous
   abdomen that is its metal store and battery, and eight long thin legs for next to no gravity, the front two shorter as they are its
   hands. Its gauges are cells in flat panels round its abdomen, charge on its left and metal on its right. It stands 1 m off the hull to
