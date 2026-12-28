@@ -12,7 +12,8 @@ import type { Battle } from "../scenarios/types.js";
 import { checksumWorld } from "../sim/checksum.js";
 import { capture, compileBlueprint, ProbeState, Snapshot, type Blueprint, type ModuleSpec } from "../sim/index.js";
 import { snapshotIn } from "../render/frame.js";
-import { JUMP_FLASH, jumpFlash } from "../render/probe.js";
+import { JUMP_FLASH, jumpFlash, pushGlow } from "../render/probe.js";
+import { steadyPush } from "../sim/probe.js";
 import { moduleOutline } from "../sim/modules.js";
 import type { Leaper } from "../sim/shipLeap.js";
 
@@ -817,5 +818,36 @@ describe("a snapshot of a probe's stop", () => {
         // Only what it carried off is left with nothing but its circle.
         expect(seen(battle).jump!.along).toBe(false);
         expect(seen(battle.carried!).jump!.along).toBe(true);
+    });
+});
+
+describe("the glow of a probe's pushes", () => {
+    it("goes by how hard it pushes there, while it stays and in its bubble", () => {
+        const battle = makeBattle({ seed: 1, ridesProbe: true }, (ships, world) => {
+            ships.spawn(world, { design: compileBlueprint(CORVETTE), x: 60, y: 0, angle: 0, team: 0 });
+        });
+        give(battle, visit({ stays: 6 }));
+        const { probe } = battle;
+        const matches = (): void => {
+            for (const out of [5, 20, 50, 76, 90, 97, 110]) {
+                if (probe.along && out > 100) continue;
+                probe.pushHull(probe.middle.x + out, probe.middle.y);
+                expect(Math.hypot(probe.pushX, probe.pushY)).toBeCloseTo(steadyPush(out, 100, probe.along), 6);
+            }
+        };
+        run(battle, 100);
+        expect(probe.state).toBe(ProbeState.Here);
+        expect(probe.wave).toBe(0);
+        matches();
+        while (!probe.along) battle.step();
+        run(battle, 3 * 60);
+        matches();
+    });
+
+    it("is brighter the harder the push, and never past solid white", () => {
+        const glows = [0, 1, 3, 15, 2000].map(pushGlow);
+        expect(glows[0]).toBe(0);
+        for (let k = 1; k < glows.length; k++) expect(glows[k]).toBeGreaterThan(glows[k - 1]!);
+        expect(glows.at(-1)).toBeLessThanOrEqual(1);
     });
 });

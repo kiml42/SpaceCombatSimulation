@@ -3,7 +3,7 @@ import { bareKernel, kernelOutline } from "./asteroid.js";
 import { compileBlueprint, type ShipDesign } from "./blueprint.js";
 import { components, jointBetween } from "./connectivity.js";
 import type { Debris } from "./debris.js";
-import { cos, length, max, min, round, sin, sqrt } from "./math.js";
+import { abs, cos, length, max, min, round, sin, sqrt } from "./math.js";
 import type { PushField } from "./gravity.js";
 import { moduleOutline } from "./modules.js";
 import { NOT_INSIDE, type Projectiles, SPARES_NONE } from "./projectiles.js";
@@ -105,6 +105,26 @@ function humpAt(past: number, reach: number): number {
     const share = past / reach;
     const within = 1 - share * share;
     return within > 0 ? ((2 * HUMP_SPEED * HUMP_SPEED) / reach) * share * within : 0;
+}
+
+/** Its push away from itself `out` metres from its middle. */
+function nearAt(out: number, radius: number): number {
+    const near = REPELS_TO * radius;
+    return out < near ? REPELS * (1 - out / near) : 0;
+}
+
+/** A bubble's wall's push inwards `off` metres from the edge, once it has risen. */
+function wallAt(off: number): number {
+    const from = max(WALL_FACE, off);
+    return from < WALL_REACH ? WALL * (1 / (from * from) - 1 / (WALL_REACH * WALL_REACH)) : 0;
+}
+
+/** How far out anything it does while it stays reaches, as a share of its circle. */
+export const STEADY_REACH = 1 + HUMP_REACH;
+
+/** How hard it pushes, one way or the other, `out` metres from its middle while it stays, or in its bubble if `along`, m/s². */
+export function steadyPush(out: number, radius: number, along: boolean): number {
+    return nearAt(out, radius) + (along ? wallAt(radius - out) : abs(humpAt(out - radius, HUMP_REACH * radius)));
 }
 
 /** Where a module is against the circle. */
@@ -231,8 +251,7 @@ export class FtlProbe implements PushField {
         const { along } = this;
         if (!along && this.state !== ProbeState.Here) return;
         if (out > 0) {
-            const near = REPELS_TO * radius;
-            const steady = (out < near ? REPELS * (1 - out / near) : 0) + (along ? 0 : humpAt(out - radius, HUMP_REACH * radius));
+            const steady = nearAt(out, radius) + (along ? 0 : humpAt(out - radius, HUMP_REACH * radius));
             this.pushX += (dx / out) * steady;
             this.pushY += (dy / out) * steady;
         }
@@ -245,9 +264,8 @@ export class FtlProbe implements PushField {
         const tipX = x + outX - this.middle.x;
         const tipY = y + outY - this.middle.y;
         const tip = length(tipX, tipY);
-        const off = max(WALL_FACE, this.radius - tip);
-        if (off >= WALL_REACH || !(tip > 0)) return;
-        const wall = WALL * (1 / (off * off) - 1 / (WALL_REACH * WALL_REACH)) * min(1, this.since / WALL_RISES);
+        const wall = wallAt(this.radius - tip) * min(1, this.since / WALL_RISES);
+        if (!(wall > 0) || !(tip > 0)) return;
         this.pushX -= (tipX / tip) * wall;
         this.pushY -= (tipY / tip) * wall;
     }
