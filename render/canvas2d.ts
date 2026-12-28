@@ -6232,7 +6232,7 @@ function drawProjectiles(ctx: CanvasRenderingContext2D, snapshot: Snapshot, came
             if (x === sx && y === sy) continue;
             const open = exposureEnds(x, y, vx, vy, cvx, cvy, dt);
             // The editor's demonstration fills only the rounds' own figures.
-            const ends = sx === undefined || sy === undefined ? open : clipToStart(open, sx, sy, vx, vy);
+            const ends = sx === undefined || sy === undefined ? open : clipToStart(open, sx, sy, vx, vy, dt);
             const travel = length(ends.x1 - ends.x0, ends.y1 - ends.y0);
             const fade = snapshot.projectileFade[i] ?? 1;
             let width: number;
