@@ -309,7 +309,7 @@ export function tendOne(
 ): boolean {
     if (robot.companion) {
         ships.leapAsks[owner] = shipLeap.LeapAsks.Nothing;
-        if (shipLeap.findsFeet(robot, dt)) return false;
+        if (shipLeap.gettingUp(robot) || shipLeap.findsFeet(robot, dt)) return false;
         // Up off its pad before it goes anywhere.
         if (robot.mode !== RobotMode.Berthed && robot.body!.folded > 0) return false;
     }

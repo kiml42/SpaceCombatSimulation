@@ -13,7 +13,9 @@ import { cos, max, min, round, sin, sqrt } from "./math.js";
  * A round is judged alone: it scars if it delivered at least `SCAR_SHARE` of
  * what breaks its module. Fragments, beams and collisions arrive in small
  * pieces, so each joins a scar of its kind near where it lands, which shows
- * once what has joined it passes the same share.
+ * once what has joined it passes the same share. A scratch is what a foot of
+ * the companion's leaves: far too little to scar a module so, it always shows,
+ * and is kept apart, so that it never takes a scar's place.
  */
 
 export const SCAR_ROUND = 1;
@@ -23,6 +25,8 @@ export const SCAR_PEPPER = 2;
 export const SCAR_BURN = 3;
 /** Hulls meeting, along the way they slid. */
 export const SCAR_GOUGE = 4;
+/** Metal scraped bare by the companion's foot. In a view, its `through` is how hard it was torn at, 0 to 1. */
+export const SCAR_SCRATCH = 5;
 
 /** The share of what breaks a module a hit must deliver to scar it. A first guess. */
 export const SCAR_SHARE = 0.1;
@@ -49,9 +53,28 @@ const THROUGH = 9;
 const SHOWN = 10;
 const STRIDE = 11;
 
+/** A scratch's numbers: its module, its ends, how hard it was torn at, its energy, and `AT`, as a scar's. */
+const enum Scratch {
+    Module = 0,
+    AX = 1,
+    AY = 2,
+    BX = 3,
+    BY = 4,
+    Torn = 5,
+    Energy = 6,
+    At = 7,
+}
+const SCRATCH_STRIDE = 8;
+/** The most scratches kept on a module. */
+export const MOST_SCRATCHES = 160;
+/** How near a scratch must start to where another ends to carry it on, m, and the least cosine between their ways. */
+const CARRIES_ON = 0.03;
+const STRAIGHT_ON = 0.985;
+
 /**
  * A shown scar in a snapshot: module, slot, kind, the two ends (module
- * frame), direction, energy, and 1 if a round went through.
+ * frame), direction, energy, and 1 if a round went through. Scratches come
+ * after the scars, their slots numbered on from `MOST_SCARS`.
  */
 export const SCAR_VIEW_STRIDE = 11;
 
@@ -66,6 +89,8 @@ export class Scars {
     private readonly starts: (Int32Array | null)[] = [];
     private readonly designs: (ShipDesign | null)[] = [];
     private readonly versions: number[] = [];
+    /** Each body's scratches, on all its modules, the oldest first. */
+    private readonly scratches: (number[] | null)[] = [];
 
     /** Give a body room for its modules' scars, with `carried` (`carriedAt`) for each module that brings some. */
     register(bodyIndex: number, design: ShipDesign, carried?: readonly (Float64Array | null)[]): void {
@@ -76,14 +101,19 @@ export class Scars {
             starts[m + 1] = starts[m]! + scarSlots(length, width);
         }
         const slots = new Float64Array(starts[n]! * STRIDE);
+        const scratches: number[] = [];
         if (carried !== undefined) {
             for (let m = 0; m < n; m++) {
                 const from = carried[m];
                 if (!from) continue;
                 const room = (starts[m + 1]! - starts[m]!) * STRIDE;
-                slots.set(from.length > room ? from.subarray(0, room) : from, starts[m]! * STRIDE);
+                const had = from[0]!;
+                slots.set(from.subarray(1, 1 + min(had, room)), starts[m]! * STRIDE);
+                for (let k = 1 + had; k < from.length; k++)
+                    scratches.push((k - 1 - had) % SCRATCH_STRIDE === Scratch.Module ? m : from[k]!);
             }
         }
+        this.scratches[bodyIndex] = scratches.length > 0 ? scratches : null;
         this.slots[bodyIndex] = slots;
         this.starts[bodyIndex] = fixed(starts);
         this.designs[bodyIndex] = design;
@@ -92,6 +122,7 @@ export class Scars {
 
     forget(bodyIndex: number): void {
         this.slots[bodyIndex] = null;
+        this.scratches[bodyIndex] = null;
         this.starts[bodyIndex] = null;
         this.designs[bodyIndex] = null;
     }
@@ -101,12 +132,78 @@ export class Scars {
         return this.versions[bodyIndex] ?? 0;
     }
 
-    /** A copy of a module's scars, to carry into a body remade around it. */
+    /** A copy of a module's scars, to carry into a body remade around it: how many numbers its slots take, them, and its scratches'. */
     carriedAt(bodyIndex: number, module: number): Float64Array | null {
         const slots = this.slots[bodyIndex];
         const starts = this.starts[bodyIndex];
         if (!slots || !starts || module < 0 || module + 1 >= starts.length) return null;
-        return slots.slice(starts[module]! * STRIDE, starts[module + 1]! * STRIDE);
+        const from = starts[module]! * STRIDE;
+        const had = starts[module + 1]! * STRIDE - from;
+        const scratches = this.scratches[bodyIndex] ?? [];
+        let count = 0;
+        for (let o = 0; o < scratches.length; o += SCRATCH_STRIDE) if (scratches[o + Scratch.Module] === module) count++;
+        const out = new Float64Array(1 + had + count * SCRATCH_STRIDE);
+        out[0] = had;
+        out.set(slots.subarray(from, from + had), 1);
+        let to = 1 + had;
+        for (let o = 0; o < scratches.length; o += SCRATCH_STRIDE) {
+            if (scratches[o + Scratch.Module] !== module) continue;
+            for (let k = 0; k < SCRATCH_STRIDE; k++) out[to++] = scratches[o + k]!;
+        }
+        return out;
+    }
+
+    /**
+     * A scratch on a module from (`x0`, `y0`) to (`x1`, `y1`) in the hull's
+     * frame, `before` what the module had absorbed before it. One going
+     * straight on from another makes that one longer.
+     */
+    scratch(
+        bodyIndex: number,
+        module: number,
+        x0: number,
+        y0: number,
+        x1: number,
+        y1: number,
+        torn: number,
+        energy: number,
+        before: number,
+    ): void {
+        const placed = this.designs[bodyIndex]?.modules[module];
+        if (placed === undefined || !(energy > 0)) return;
+        const c = cos(placed.angle);
+        const s = sin(placed.angle);
+        const ax = (x0 - placed.x) * c + (y0 - placed.y) * s;
+        const ay = (y0 - placed.y) * c - (x0 - placed.x) * s;
+        const bx = (x1 - placed.x) * c + (y1 - placed.y) * s;
+        const by = (y1 - placed.y) * c - (x1 - placed.x) * s;
+        const all = (this.scratches[bodyIndex] ??= []);
+        this.versions[bodyIndex] = (this.versions[bodyIndex] ?? 0) + 1;
+        let count = 0;
+        let faintest = -1;
+        for (let o = 0; o < all.length; o += SCRATCH_STRIDE) {
+            if (all[o + Scratch.Module] !== module) continue;
+            count++;
+            if (faintest < 0 || all[o + Scratch.Energy]! < all[faintest + Scratch.Energy]!) faintest = o;
+            if (all[o + Scratch.Torn] !== torn) continue;
+            const gx = ax - all[o + Scratch.BX]!;
+            const gy = ay - all[o + Scratch.BY]!;
+            if (gx * gx + gy * gy > CARRIES_ON * CARRIES_ON) continue;
+            const ux = all[o + Scratch.BX]! - all[o + Scratch.AX]!;
+            const uy = all[o + Scratch.BY]! - all[o + Scratch.AY]!;
+            const vx = bx - ax;
+            const vy = by - ay;
+            if (ux * vx + uy * vy < STRAIGHT_ON * sqrt((ux * ux + uy * uy) * (vx * vx + vy * vy))) continue;
+            all[o + Scratch.BX] = bx;
+            all[o + Scratch.BY] = by;
+            all[o + Scratch.Energy] = all[o + Scratch.Energy]! + energy;
+            return;
+        }
+        if (count >= MOST_SCRATCHES) {
+            if (energy <= all[faintest + Scratch.Energy]!) return;
+            all.splice(faintest, SCRATCH_STRIDE);
+        }
+        all.push(module, ax, ay, bx, by, torn, energy, before);
     }
 
     /**
@@ -213,6 +310,13 @@ export class Scars {
             slots.fill(0, o, o + STRIDE);
             this.versions[bodyIndex] = this.versions[bodyIndex]! + 1;
         }
+        const scratches = this.scratches[bodyIndex] ?? null;
+        if (scratches === null) return;
+        for (let o = scratches.length - SCRATCH_STRIDE; o >= 0; o -= SCRATCH_STRIDE) {
+            if (scratches[o + Scratch.Module] !== module || absorbed > scratches[o + Scratch.At]!) continue;
+            scratches.splice(o, SCRATCH_STRIDE);
+            this.versions[bodyIndex] = this.versions[bodyIndex]! + 1;
+        }
     }
 
     /** Every shown scar on a body, `SCAR_VIEW_STRIDE` numbers apiece, into `out`. */
@@ -239,6 +343,16 @@ export class Scars {
                     slots[o + THROUGH]!,
                 );
             }
+        }
+        const scratches = this.scratches[bodyIndex] ?? [];
+        for (let o = 0; o < scratches.length; o += SCRATCH_STRIDE) {
+            const ax = scratches[o + Scratch.AX]!;
+            const ay = scratches[o + Scratch.AY]!;
+            const bx = scratches[o + Scratch.BX]!;
+            const by = scratches[o + Scratch.BY]!;
+            const which = MOST_SCARS + o / SCRATCH_STRIDE;
+            const [energy, torn] = [scratches[o + Scratch.Energy]!, scratches[o + Scratch.Torn]!];
+            out.push(scratches[o + Scratch.Module]!, which, SCAR_SCRATCH, ax, ay, bx, by, bx - ax, by - ay, energy, torn);
         }
     }
 }

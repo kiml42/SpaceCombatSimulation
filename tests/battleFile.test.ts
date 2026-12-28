@@ -126,7 +126,8 @@ describe("a battle file", () => {
         const other = { ...robot, companion: false };
         battle.ships.stranded.push({ robot: other, team: 0, home: 0 });
         for (const each of [robot, other]) delete (each as { body?: Robot["body"] }).body;
-        for (const key of ["spin", "aloft", "lost"]) delete (battle.ships.leapers[0]! as unknown as Record<string, unknown>)[key];
+        for (const key of ["spin", "aloft", "lost", "over", "skidded"])
+            delete (battle.ships.leapers[0]! as unknown as Record<string, unknown>)[key];
         const back = await readBattle(await writeBattle(battle, stop), stop);
         expect(back.ships.stranded.pop()!.robot.body).toBeNull();
         for (let i = 0; i < 60; i++) back.step();

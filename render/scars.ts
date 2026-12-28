@@ -1,4 +1,4 @@
-import { SCAR_BURN, SCAR_GOUGE, SCAR_PEPPER, SCAR_ROUND, SCAR_VIEW_STRIDE, type ModuleSpec } from "../sim/index.js";
+import { SCAR_BURN, SCAR_GOUGE, SCAR_PEPPER, SCAR_ROUND, SCAR_SCRATCH, SCAR_VIEW_STRIDE, type ModuleSpec } from "../sim/index.js";
 
 /**
  * How a scar is drawn (ROADMAP.md §8 step 17, marks for damage): polygons in
@@ -14,6 +14,10 @@ const WIDTH_PER_CBRT_JOULE = 0.004;
 /** The narrowest a scar is drawn, and the widest as a share of its module's narrower side. */
 const MIN_WIDTH = 0.05;
 const MOST_OF_MODULE = 0.45;
+/** How wide a scratch is drawn, metres, and one torn at hard; and how many times as far off it is seen as others that wide, as it is bright and long. */
+const SCRATCH_WIDTH = 0.03;
+const TORN_WIDTH = 0.06;
+const SCRATCH_CARRIES = 3;
 /** A scar this many pixels wide or less is left out. */
 export const MIN_SCAR_PX = 1.5;
 
@@ -30,6 +34,7 @@ const SCORCH = 0x1c1612;
 const GLAZE = 0x0b0a10;
 const SHEEN = 0x8d8fa3;
 export const SCRAPE = 0xd6d2ca;
+const SCRATCH = 0xdee4ea;
 export const BUCKLE = 0x221c18;
 
 /** A small fixed hash to [0, 1). */
@@ -40,8 +45,14 @@ export function hash(a: number, b: number, c: number): number {
     return (h >>> 0) / 4294967296;
 }
 
+/** How wide scar `k` of `scars` is, metres, for whether it is too small to draw (`MIN_SCAR_PX`). */
+export function scarSeen(scars: readonly number[], k: number, spec: ModuleSpec): number {
+    return scarWidth(scars, k, spec) * (scars[k + 2] === SCAR_SCRATCH ? SCRATCH_CARRIES : 1);
+}
+
 /** How wide scar `k` of `scars` is drawn on a module of this size, metres. */
 export function scarWidth(scars: readonly number[], k: number, spec: ModuleSpec): number {
+    if (scars[k + 2] === SCAR_SCRATCH) return SCRATCH_WIDTH + (TORN_WIDTH - SCRATCH_WIDTH) * scars[k + 10]!;
     const energy = scars[k + 9]!;
     const most = MOST_OF_MODULE * Math.min(spec.length, spec.width);
     return Math.max(Math.min(MIN_WIDTH, most), Math.min(most, WIDTH_PER_CBRT_JOULE * Math.cbrt(energy)));
@@ -121,6 +132,12 @@ export function scarShapes(scars: readonly number[], k: number, spec: ModuleSpec
     };
     const length = Math.hypot(bx - ax, by - ay);
 
+    if (kind === SCAR_SCRATCH) {
+        const [ox, oy] = [(-uy * width) / 2, (ux * width) / 2];
+        // Anticlockwise, as every shape here is, or a solid model hides it.
+        add([ax - ox, ay - oy, bx - ox, by - oy, bx + ox, by + oy, ax + ox, ay + oy], SCRATCH, 0.6);
+        return;
+    }
     if (kind === SCAR_ROUND) {
         // A channel as long as it got in, or a short gouge where it stopped at the face.
         if (length < width) {
