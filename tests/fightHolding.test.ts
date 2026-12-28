@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compileBlueprint, DAMAGE_ENERGY_PER_KG, DEFAULT_DOCTRINE, type Blueprint, type ModuleSpec } from "../sim/index.js";
-import { OrderCancelCondition } from "../sim/ships.js";
+import { NO_TARGET, OrderCancelCondition } from "../sim/ships.js";
 import { makeBattle } from "../scenarios/battle.js";
 import { give, type Order } from "../scenarios/commands.js";
 
@@ -29,6 +29,7 @@ const HOLDER: Blueprint = {
         engine(2.25, 1.75, 0),
         engine(2.25, -1.75, 0),
         { kind: "claw", x: 2.25, y: 0, angle: 0, length: 0.5, width: 1 },
+        { kind: "port", x: 0, y: 2.25, angle: Math.PI / 2, length: 0.5, width: 1 },
         { kind: "hullGun", x: -2.5, y: 0, angle: Math.PI, length: 1, width: 0.5 },
     ],
     doctrine: { ...DEFAULT_DOCTRINE, approach: { ...DEFAULT_DOCTRINE.approach, spinResist: 1 } },
@@ -50,17 +51,21 @@ const ENEMY: Blueprint = {
 };
 
 /** The holder with the wreck just gripped, `told` to scavenge it or not, and an enemy holding its fire `away` metres ahead of it. */
-function gripped(told = true, away = 400) {
+function gripped(told = true, away = 400, severed = false) {
     const run = makeBattle({ seed: 5 }, (ships, world) => {
         const holder = ships.spawn(world, { design: compileBlueprint(HOLDER), x: 0, y: 0, vx: 2, angle: 0, team: 0 });
         const design = compileBlueprint(WRECK);
         const wreck = ships.spawn(world, { design, x: 5.2, y: 0, angle: 0, team: 1 });
         ships.damage.absorb(world.bodies.indexOf(ships.body(wreck)), 0, design.modules[0]!.stats.hitPoints * DAMAGE_ENERGY_PER_KG);
+        if (severed) ships.derelict[wreck] = 1;
         return { holder, wreck };
     });
     const { ships } = run;
     const order = (given: Order, append = false): void => give(run, { kind: "order", ships: [run.holder], order: given, append });
-    const holds = (): boolean => ships.isAlive(run.wreck) && ships.body(run.wreck) === ships.body(run.holder);
+    const holds = (): boolean => {
+        const { seams } = ships.currentStructure(run.holder);
+        return seams?.some((seam) => seam.dock === "claw") === true;
+    };
     const play = (seconds: number, done: () => boolean = () => false): void => {
         for (let s = 0; s < seconds * 60 && !done(); s++) run.step();
     };
@@ -140,10 +145,57 @@ describe("a ship told to scavenge what is in its claw", () => {
         expect(holds()).toBe(true);
     });
 
-    it.each(["stop", "flee"] as const)("lets go of it on %s, with an armed enemy in reach", (told) => {
-        const { run, enemy, holder, order, holds, play } = gripped();
-        if (told === "stop") give(run, { kind: "stop", ships: [holder] });
-        else order({ kind: "flee", target: enemy });
+    /** A friend with a port, another wreck, and an FTL probe coming, for orders about them. */
+    function amongOthers(away: number) {
+        const scene = gripped(true, away);
+        const { run, ships } = scene;
+        const friend = ships.spawn(run.world, { design: compileBlueprint({ ...HOLDER, name: "Friend" }), x: 0, y: 300, angle: 0, team: 0 });
+        const design = compileBlueprint(WRECK);
+        const other = ships.spawn(run.world, { design, x: 0, y: -300, angle: 0, team: 1 });
+        ships.damage.absorb(run.world.bodies.indexOf(ships.body(other)), 0, design.modules[0]!.stats.hitPoints * DAMAGE_ENERGY_PER_KG);
+        give(run, { kind: "probe", x: 500, y: 500, vx: 0, vy: 0, radius: 200, comesIn: 60, stays: 60 });
+        return { ...scene, friend, other };
+    }
+    type Others = ReturnType<typeof amongOthers>;
+
+    it.each<[string, (among: Others) => Order]>([
+        ["attack", ({ attack }) => attack()],
+        ["defend", ({ friend }) => ({ kind: "defend", target: friend })],
+        ["waypoint", ({ friend }) => ({ kind: "waypoint", target: friend })],
+        ["approach the probe", () => ({ kind: "approachProbe", target: NO_TARGET })],
+        ["flee the probe", () => ({ kind: "fleeProbe", target: NO_TARGET })],
+        ["scavenge anywhere", () => ({ kind: "scavenge", target: NO_TARGET })],
+    ])("holds on when told to %s, an armed enemy in reach", (_, told) => {
+        const among = amongOthers(400);
+        among.order(told(among));
+        among.play(5);
+        expect(among.queue().at(-1)![0]).toBe("scavenge");
+        expect(among.holds()).toBe(true);
+    });
+
+    it.each<[string, (among: Others) => Order]>([
+        ["flee", ({ enemy }) => ({ kind: "flee", target: enemy })],
+        ["ram", ({ enemy }) => ({ kind: "ram", target: enemy })],
+        ["dock", ({ friend }) => ({ kind: "dock", target: friend })],
+        ["deliver", ({ friend }) => ({ kind: "deliver", target: friend })],
+        ["scavenge another", ({ other }) => ({ kind: "scavenge", target: other })],
+    ])("lets go when told to %s, no enemy near", (_, told) => {
+        const among = amongOthers(20_000);
+        among.play(5);
+        expect(among.holds()).toBe(true);
+        among.order(told(among));
+        among.play(20, () => !among.holds());
+        expect(among.holds()).toBe(false);
+    });
+
+    it("holds on to a severed piece, which is part of it once gripped", () => {
+        const { run, ships, holder, wreck, order, attack, holds, play, queue } = gripped(true, 400, true);
+        expect(ships.isAlive(wreck)).toBe(false);
+        order(attack());
+        play(5);
+        expect(queue().at(-1)).toEqual(["scavenge", holder]);
+        expect(holds()).toBe(true);
+        give(run, { kind: "stop", ships: [holder] });
         play(20, () => !holds());
         expect(holds()).toBe(false);
     });

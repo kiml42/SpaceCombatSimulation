@@ -53,7 +53,7 @@ const SPIN_HOLD = 0.5;
 export function forage(ships: Ships, world: World, bodies: Bodies, i: number): void {
     const b = bodies.indexOf(ships.bodyIds[i]!);
     // Back to what it was told to scavenge, which it has kept hold of all along.
-    if (shipOrders.holdOrder(ships, i) === 0) ships.salvaging[i] = ships.getCurrentOrder(i)!.target;
+    if (shipOrders.holdOrder(ships, i) === 0) ships.salvaging[i] = shipClaw.heldBy(ships, i, b);
     const held = ships.salvaging[i]!;
     const hb = held !== NO_TARGET && ships.alive[held] === 1 ? bodies.indexOf(ships.bodyIds[held]!) : -1;
     // On an errand, it takes on or gives all it can whatever its doctrine's thresholds.

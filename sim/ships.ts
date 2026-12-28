@@ -991,7 +991,7 @@ export class Ships {
     readonly scripted: number[] = [];
     /** Whether each ship has been told to hold its fire, 1 or 0: it aims and loads, and no gun or beam starts a shot. */
     readonly holdingFire: number[] = [];
-    /** Whether each ship was stopped with a wreck in its claw, 1 or 0: it lets go once its companion is across. */
+    /** Whether each ship has been told to let go of the wreck in its claw, 1 or 0: it does once its companion is across. */
     readonly lettingGo: number[] = [];
     /** What each ship's companion is to leap across to a wreck and take, or null (`shipLeap.ts`). */
     readonly fetching: (Fetch | null)[] = [];
@@ -2460,9 +2460,9 @@ export class Ships {
         shipOrders.orderHolding(this, i, append, push);
     }
 
-    /** Drop every order ship `i` has, and let go of any wreck in its claw (`shipOrders.stop`). */
-    stop(i: number): void {
-        shipOrders.stop(this, i);
+    /** Have ship `i` let go of any wreck in its claw, once its companion is across. */
+    letGo(i: number): void {
+        shipOrders.letGo(this, i);
     }
 
     clearOrder(i: number): void {

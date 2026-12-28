@@ -88,12 +88,12 @@ export function pump(ships: Ships, world: World): number {
                 }
             }
             const rate = design.modules[seam.a]!.stats.pumpRate * working * world.dt;
-            // Stopped, it lets go, unless it has been told since to scavenge the same wreck.
+            // Told to let go, it does, unless it has been told since to scavenge the same wreck.
             const holding = seam.dock === "claw" ? ships.pilotAt(b, seam.a) : -1;
             if (holding >= 0 && ships.lettingGo[holding] === 1 && shipOrders.holdOrder(ships, holding) >= 0) ships.lettingGo[holding] = 0;
-            const stopped = holding >= 0 && ships.lettingGo[holding] === 1;
+            const toldTo = holding >= 0 && ships.lettingGo[holding] === 1;
             // A ship that minds danger lets go the moment an armed enemy is in reach.
-            if (!stopped && seam.dock !== "slipway" && !threatenedAt(ships, bodies, b, seam)) {
+            if (!toldTo && seam.dock !== "slipway" && !threatenedAt(ships, bodies, b, seam)) {
                 if (seam.dock === "claw") {
                     // A claw drinks what it holds, and holds on while its robots can take it apart.
                     const holder = ships.pilotAt(b, seam.a);

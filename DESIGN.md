@@ -1176,12 +1176,13 @@ inside any one file is not contiguous.
   after the same source.
   Holding, it idles, but for an enemy it has chosen within reach of a main gun that bears past what it holds: it turns
   that gun on it and fires, coasting where it was. **What it was told to scavenge it takes along.** Told next to attack,
-  defend or go somewhere, it keeps hold and keeps the order to scavenge, last in its queue, whatever danger is near: it
-  flies and fights as the one body the two are, its robots still taking the wreck apart, and carries on with that order
-  after the rest. **Stop always lets go of a wreck in the claw**, an enemy near or not, once the companion is back
-  across; what the ship does then is its doctrine's, which may go for the same wreck again. A gun the wreck is in front of does not fire, and the ship turns to one that bears. It lets go as any claw
-  does, full or with nothing left to take, or, once that order is gone (told to ram or flee), for danger as
-  below. Only a blow parts them early: no push or turn of its own loads the grip. An order outranks scavenging, and a fighter closing on a source
+  defend, go somewhere, keep in or out of an FTL probe's circle or fetch its companion, it keeps hold, whatever danger is near and
+  however heavy the wreck, and keeps the order to scavenge last in its queue: it flies and fights as the one body the two are, its
+  robots still taking the wreck apart, and carries on with that order after the rest. A gun the wreck is in front of does
+  not fire, and the ship turns to one that bears. **It lets go for Stop, or for an order that holding on makes no sense
+  with**: to flee, ram, dock, deliver or scavenge another wreck, an enemy near or not, once the companion is back across. After Stop, what
+  it does is its doctrine's, which may go for the same wreck again. It lets go too, as any claw does, full or with
+  nothing left to take. One it took by doctrine alone, never told to, it also drops for danger, as below. Only a blow parts them early: no push or turn of its own loads the grip. An order outranks scavenging, and a fighter closing on a source
   commits as it does to ram. The stock **Scavenger** is built for it, its tank starting a fifth full, and `scavenge` has two of them drain
   three wrecks; evolution draws claws at a weight of one.
   **What a ship keeps for itself**: its doctrine's `fuelReserve`, `metalReserve` and `chargeReserve` (a

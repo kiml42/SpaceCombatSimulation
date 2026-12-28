@@ -7,7 +7,7 @@ import { pushBearing } from "./helm.js";
 import { CLAW_GRIP_DEPTH, CLAW_STRENGTH } from "./collision.js";
 import * as shipForage from "./shipForage.js";
 import { NONE } from "./none.js";
-import { type Ships, movable } from "./ships.js";
+import { type Ships, movable, NO_TARGET } from "./ships.js";
 import * as shipFlight from "./shipFlight.js";
 import { URGE_REFERENCE, stoppingSpeed } from "./shipFlight.js";
 
@@ -119,22 +119,15 @@ export function workingClaw(ships: Ships, i: number, b: number): number {
     return -1;
 }
 
-/** Whether ship `i`, on body `b`, has anything in its claw that is one body with it: not an asteroid, which it moors to. */
-export function gripping(ships: Ships, i: number, b: number): boolean {
+/**
+ * The ship in the claw of ship `i`, on body `b`, the two one body; `i` itself for wreckage that was nobody's and so became
+ * part of it; `NO_TARGET` for nothing, or for an asteroid, which it moors to instead.
+ */
+export function heldBy(ships: Ships, i: number, b: number): number {
     for (const seam of ships.hullDesign[b]?.seams ?? NONE) {
-        if (seam.dock === "claw" && ships.pilotAt(b, seam.a) === i) return true;
+        if (seam.dock === "claw" && ships.pilotAt(b, seam.a) === i) return ships.pilotAt(b, seam.b);
     }
-    return false;
-}
-
-/** Whether ship `i`, on body `b`, has ship `t` in its claw, the two one body: never an asteroid, which it moors to instead. */
-export function holds(ships: Ships, i: number, b: number, t: number): boolean {
-    const seams = ships.hullDesign[b]?.seams;
-    if (seams === undefined) return false;
-    for (const seam of seams) {
-        if (seam.dock === "claw" && ships.pilotAt(b, seam.a) === i && ships.pilotAt(b, seam.b) === t) return true;
-    }
-    return false;
+    return NO_TARGET;
 }
 
 /**

@@ -123,7 +123,11 @@ export function give(battle: Battle, command: Command): void {
         return;
     }
     if (command.kind === "stop") {
-        for (const i of command.ships) if (ships.isAlive(i)) ships.stop(i);
+        for (const i of command.ships) {
+            if (!ships.isAlive(i)) continue;
+            ships.clearOrder(i);
+            ships.letGo(i);
+        }
         return;
     }
     if (command.kind === "doctrine") {
@@ -185,7 +189,7 @@ export function give(battle: Battle, command: Command): void {
     }
     if (order.kind === "flee") {
         if (order.target !== NO_TARGET && !ships.isAlive(order.target)) return;
-        for (const i of command.ships) if (ships.isAlive(i)) ships.pushFlee(i, order.target);
+        for (const i of command.ships) if (ships.isAlive(i) && ships.pushFlee(i, order.target)) ships.letGo(i);
         return;
     }
     const errand = order.kind === "dock" || order.kind === "scavenge" || order.kind === "deliver";
@@ -197,9 +201,15 @@ export function give(battle: Battle, command: Command): void {
             // A dock or delivery is to a friend; a claw can take from anyone.
             if (!anywhere && order.kind !== "scavenge" && ships.teamOf(i) !== ships.teamOf(order.target)) continue;
             if (!command.append) ships.clearOrder(i);
-            if (order.kind === "dock") ships.pushDock(i, order.target);
-            else if (order.kind === "scavenge") ships.pushScavenge(i, order.target);
-            else ships.pushDeliver(i, order.target);
+            const { target } = order;
+            const given =
+                order.kind === "dock"
+                    ? ships.pushDock(i, target)
+                    : order.kind === "scavenge"
+                      ? ships.pushScavenge(i, target)
+                      : ships.pushDeliver(i, target);
+            // Sent to touch something else, it lets go of what it holds; to scavenge that same wreck, it holds on after all.
+            if (given && !command.append) ships.letGo(i);
             continue;
         }
         if (order.kind === "waypoint") {
@@ -212,7 +222,10 @@ export function give(battle: Battle, command: Command): void {
         const friend = ships.teamOf(i) === ships.teamOf(order.target);
         if (friend !== (order.kind === "defend")) continue;
         if (order.kind === "ram") {
-            if (!command.append) ships.clearOrder(i);
+            if (!command.append) {
+                ships.clearOrder(i);
+                ships.letGo(i);
+            }
             ships.pushRam(i, order.target, order.speed, OrderCancelCondition.CompletelyDead);
             continue;
         }
