@@ -17,7 +17,7 @@ import {
     partPriority,
 } from "./modules.js";
 import { ceil, length, max, min } from "./math.js";
-import { chargeOf, crawl, legLength, loadOf, pathTo, RobotMode, walk, walkTime, workRate, type Robot } from "./robots.js";
+import { chargeOf, crawl, loadOf, pathTo, robotOn, RobotMode, walk, walkTime, workRate, type Robot } from "./robots.js";
 import type { World } from "./world.js";
 import * as shipRobotViews from "./shipRobotViews.js";
 import { type Ships, repairTier } from "./ships.js";
@@ -215,12 +215,6 @@ export function awaitsCompanion(ships: Ships, bodies: Bodies, b: number, design:
         waits = true;
     }
     return waits;
-}
-
-/** The module a robot is on: where it stands, or of the two its leg joins, the nearer. */
-export function robotOn(design: ShipDesign, robot: Robot): number {
-    if (robot.path === null || robot.leg >= robot.path.length - 1) return robot.at;
-    return robot.along * 2 < legLength(design, robot.path, robot.leg, robot.tag) ? robot.at : robot.path[robot.leg + 1]!;
 }
 
 /**

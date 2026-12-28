@@ -24,8 +24,7 @@ import {
     type Blueprint,
 } from "../sim/index.js";
 import { makeBattle } from "../scenarios/battle.js";
-import { walk, walkTime } from "../sim/robots.js";
-import { robotOn } from "../sim/shipRobots.js";
+import { robotOn, walk, walkTime } from "../sim/robots.js";
 import { fillsFrom, PATCH_SPEED } from "../sim/fuel.js";
 import { mending } from "../scenarios/mending.js";
 

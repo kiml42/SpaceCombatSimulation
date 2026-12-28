@@ -1,7 +1,7 @@
 import type { Bodies } from "./bodies.js";
-import type { ShipDesign } from "./blueprint.js";
+import type { DesignModule, ShipDesign } from "./blueprint.js";
 import { abs, atan2, ceil, cos, floor, length, max, min, normalizeAngle, PI, sin, sqrt } from "./math.js";
-import { blockIn } from "./modules.js";
+import { blockIn, COMPANION_SCALE, ROBOT_ROOM_TO_STAND } from "./modules.js";
 
 /**
  * The companion's body and feet: where it stands, which way it faces, and
@@ -52,12 +52,21 @@ const STEP_LIFT = 0.22;
 const STEP_AHEAD = [0.1, 0.7, 1.1, 1.5];
 /** The furthest a foot is planted from its hip, as a share of what the leg reaches down to the hull. */
 const AT_FULL_STRETCH = 0.97;
+/** How far inside its own wedge a foot is put down, and how near its edge it is lifted again, m; and how far out from the middle any but a hand keeps. */
+export const KEEPS_IN = 0.09;
+const STRAYS = 0.03;
+const LEAST_ASIDE = 0.08;
+/** A module narrower than this either way is too small for it to stand on, m, while there is another in reach. */
+export const ROOM_TO_STAND = ROBOT_ROOM_TO_STAND * COMPANION_SCALE;
+/** Where it feels for hull with none nearest where a foot would rest: this many places out along each of these ways round, radians. */
+const FEELS_OUT = 7;
+const FEELS_ROUND = [0, 0.16, -0.16, 0.32, -0.32];
 /** How far in from an edge a foot is planted, m. */
 const FOOTING = 0.05;
 /** How high a foot with no hull in reach is held, m. */
 const HELD_UP = 0.35;
 /** How fast its body turns, rad/s, and catches up with where it should be, m/s. */
-const TURNING = 7;
+const TURNING = 4;
 const CATCHING_UP = 4;
 /** Further than this from where it should be, it was put there rather than walked, m. */
 const PUT_THERE = 3;
@@ -235,6 +244,95 @@ export function turned(x: number, y: number, heading: number, ahead: number, asi
     REST.y = y + ahead * s + aside * c;
 }
 
+/**
+ * Each leg has a wedge of ground of its own, between lines out from its body
+ * midway between its hip and its neighbours', and halfway round between the
+ * ways they reach. The lines spread apart, so while every foot is within its
+ * own, no leg crosses another: they cannot tangle.
+ *
+ * How far inside leg `k`'s a point `ahead` of its body's middle and `aside` on
+ * its own side is, m, or how far out, below nought.
+ */
+function within(k: number, ahead: number, aside: number, leaning: number): number {
+    const place = legPlace(k);
+    let least = aside - (place === 0 ? 0 : LEAST_ASIDE);
+    for (let line = max(0, place - 1); line <= min(2, place); line++) {
+        const past = pastLine(line, ahead, aside, leaning);
+        least = min(least, line < place ? past : -past);
+    }
+    return least;
+}
+
+/** How far behind the line between the legs `line` and the next back along a point is, m. Leaves which way that is in `BACK`. */
+function pastLine(line: number, ahead: number, aside: number, leaning: number): number {
+    const bearing = (BEARINGS[line]! + BEARINGS[line + 1]! + (STANDS_BACK[line]! + STANDS_BACK[line + 1]!) * leaning) / 2;
+    BACK.x = -sin(bearing);
+    BACK.y = cos(bearing);
+    return (ahead - HIP_AHEAD + HIP_APART * (line + 0.5)) * BACK.x + (aside - HIP_ASIDE) * BACK.y;
+}
+const BACK = { x: 0, y: 0 };
+
+/** Move `REST`, a point on leg `k`'s ground or not, to `inside` within its own wedge with its body at (`x`, `y`) facing `heading`. */
+export function keepWithin(k: number, x: number, y: number, heading: number, leaning: number, inside: number): void {
+    toBody(k, x, y, heading);
+    let { ahead, aside } = LOCAL;
+    const place = legPlace(k);
+    // Twice, as moving in from one line may take it over the other.
+    for (let turn = 0; turn < 2; turn++) {
+        for (let line = max(0, place - 1); line <= min(2, place); line++) {
+            const past = pastLine(line, ahead, aside, leaning);
+            const by = line < place ? max(0, inside - past) : min(0, -inside - past);
+            ahead += by * BACK.x;
+            aside += by * BACK.y;
+        }
+        aside = max(aside, inside + (place === 0 ? 0 : LEAST_ASIDE));
+    }
+    turned(x, y, heading, ahead, legSide(k) * aside);
+}
+
+/** Where `REST` is from its body's middle, `aside` on leg `k`'s side, into `LOCAL`. */
+function toBody(k: number, x: number, y: number, heading: number): void {
+    const c = cos(heading);
+    const s = sin(heading);
+    const dx = REST.x - x;
+    const dy = REST.y - y;
+    LOCAL.ahead = dx * c + dy * s;
+    LOCAL.aside = legSide(k) * (dy * c - dx * s);
+}
+const LOCAL = { ahead: 0, aside: 0 };
+
+/** Whether leg `k`, straight from hip to foot, crosses any other whose foot is down. */
+export function tangled(body: CompanionBody, k: number): boolean {
+    const { feet, doing, x, y, heading } = body;
+    hipOf(k, x, y, heading);
+    const ax = REST.x;
+    const ay = REST.y;
+    const bx = feet[3 * k]!;
+    const by = feet[3 * k + 1]!;
+    for (let j = 0; j < COMPANION_LEGS; j++) {
+        if (j === k || doing[j] === Foot.Up || doing[j] === Foot.Stepping) continue;
+        hipOf(j, x, y, heading);
+        const cx = REST.x;
+        const cy = REST.y;
+        const dx = feet[3 * j]!;
+        const dy = feet[3 * j + 1]!;
+        const sides = ((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)) * ((bx - ax) * (dy - ay) - (by - ay) * (dx - ax));
+        if (sides < 0 && ((dx - cx) * (ay - cy) - (dy - cy) * (ax - cx)) * ((dx - cx) * (by - cy) - (dy - cy) * (bx - cx)) < 0) return true;
+    }
+    return false;
+}
+
+/** Whether leg `k`'s planted foot is out of its own wedge, or as good as, so about to tangle. */
+function strayed(body: CompanionBody, k: number): boolean {
+    const { x, y } = REST;
+    REST.x = body.feet[3 * k]!;
+    REST.y = body.feet[3 * k + 1]!;
+    toBody(k, body.x, body.y, body.heading);
+    REST.x = x;
+    REST.y = y;
+    return within(k, LOCAL.ahead, LOCAL.aside, body.leaning) < STRAYS;
+}
+
 /** How far across the hull leg `k` reaches from its hip, its body `height` up. */
 function reachAcross(k: number, height: number): number {
     const long = (LEG_UPPER + LEG_LOWER) * (legPlace(k) === 0 ? HAND : 1) * AT_FULL_STRETCH;
@@ -259,13 +357,16 @@ export function putDown(body: CompanionBody, design: ShipDesign | null, x: numbe
 
 /**
  * Move `REST`, where leg `k`'s foot would go, to the nearest place on
- * `design` to it that the leg reaches with its body at (`x`, `y`). Says
+ * `design` to it that the leg reaches, within its own wedge, with its body at
+ * (`x`, `y`): on a module it has room to stand on, or failing that any. Says
  * whether there is one; if not, `REST` is left short, where it is held up.
  */
 function footing(body: CompanionBody, design: ShipDesign, k: number, x: number, y: number): boolean {
+    const { heading, leaning } = body;
+    keepWithin(k, x, y, heading, leaning, KEEPS_IN);
     const wantX = REST.x;
     const wantY = REST.y;
-    hipOf(k, x, y, body.heading);
+    hipOf(k, x, y, heading);
     const hipX = REST.x;
     const hipY = REST.y;
     const reach = reachAcross(k, body.height);
@@ -274,35 +375,68 @@ function footing(body: CompanionBody, design: ShipDesign, k: number, x: number, 
     const short = out > reach ? reach / out : 1;
     const nearX = hipX + (wantX - hipX) * short;
     const nearY = hipY + (wantY - hipY) * short;
-    let least = Infinity;
-    for (let m = 0; m < design.modules.length; m++) {
-        const module = design.modules[m]!;
-        const halfL = module.spec.length / 2;
-        const halfW = module.spec.width / 2;
-        const dx = nearX - module.x;
-        const dy = nearY - module.y;
-        if (abs(dx) + abs(dy) > 2 * (halfL + halfW + reach)) continue;
-        const c = cos(module.angle);
-        const s = sin(module.angle);
-        const inL = max(0, halfL - FOOTING);
-        const inW = max(0, halfW - FOOTING);
-        const u = dx * c + dy * s;
-        const v = dy * c - dx * s;
-        const onU = min(inL, max(-inL, u));
-        const onV = min(inW, max(-inW, v));
-        const off = length(u - onU, v - onV);
-        if (off >= least) continue;
-        const px = module.x + onU * c - onV * s;
-        const py = module.y + onU * s + onV * c;
-        if (length(px - hipX, py - hipY) > reach + 1e-6) continue;
-        least = off;
-        REST.x = px;
-        REST.y = py;
+    for (let room = ROOM_TO_STAND; room >= 0; room -= ROOM_TO_STAND) {
+        let least = Infinity;
+        let bestX = 0;
+        let bestY = 0;
+        for (let m = 0; m < design.modules.length; m++) {
+            const module = design.modules[m]!;
+            if (!(min(module.spec.length, module.spec.width) >= room)) continue;
+            const off = nearestOn(module, nearX, nearY);
+            if (off >= least || length(REST.x - hipX, REST.y - hipY) > reach + 1e-6) continue;
+            const px = REST.x;
+            const py = REST.y;
+            toBody(k, x, y, heading);
+            if (within(k, LOCAL.ahead, LOCAL.aside, leaning) < KEEPS_IN - 1e-6) continue;
+            least = off;
+            bestX = px;
+            bestY = py;
+        }
+        if (least === Infinity) {
+            // The nearest is on another leg's ground: feel for some on its own.
+            const bearing = atan2(nearY - hipY, nearX - hipX);
+            for (const round of FEELS_ROUND) {
+                for (let n = FEELS_OUT; n > 0; n--) {
+                    const far = (reach * n) / FEELS_OUT;
+                    const px = hipX + far * cos(bearing + round);
+                    const py = hipY + far * sin(bearing + round);
+                    const off = length(px - nearX, py - nearY);
+                    if (off >= least || !hullAt(design, px, py, FOOTING, room)) continue;
+                    REST.x = px;
+                    REST.y = py;
+                    toBody(k, x, y, heading);
+                    if (within(k, LOCAL.ahead, LOCAL.aside, leaning) < KEEPS_IN - 1e-6) continue;
+                    least = off;
+                    bestX = px;
+                    bestY = py;
+                }
+            }
+        }
+        if (least < Infinity) {
+            REST.x = bestX;
+            REST.y = bestY;
+            return true;
+        }
     }
-    if (least < Infinity) return true;
     REST.x = hipX + (wantX - hipX) * 0.6;
     REST.y = hipY + (wantY - hipY) * 0.6;
     return false;
+}
+
+/** Move `REST` to the nearest place on `module`'s block to (`x`, `y`) a foot can be planted, and say how far off that is. */
+export function nearestOn(module: DesignModule, x: number, y: number): number {
+    const c = cos(module.angle);
+    const s = sin(module.angle);
+    const block = blockIn(module.spec);
+    const inL = max(0, block.length / 2 - FOOTING);
+    const inW = max(0, module.spec.width / 2 - FOOTING);
+    const dx = x - module.x;
+    const dy = y - module.y;
+    const u = block.along + max(-inL, min(inL, dx * c + dy * s - block.along));
+    const v = max(-inW, min(inW, dy * c - dx * s));
+    REST.x = module.x + u * c - v * s;
+    REST.y = module.y + u * s + v * c;
+    return length(x - REST.x, y - REST.y);
 }
 
 /** Put everything of `body` in the frame of body `to` of `design`, or the world's for -1, if it is in another. */
@@ -377,18 +511,28 @@ export function walkTo(body: CompanionBody, design: ShipDesign, x: number, y: nu
     body.x += (x - body.x) * go;
     body.y += (y - body.y) * go;
     const turn = normalizeAngle(heading - body.heading);
-    body.heading += max(-TURNING * dt, min(TURNING * dt, turn));
+    const by = max(-TURNING * dt, min(TURNING * dt, turn));
+    body.heading += by;
     const vx = (body.x - wasX) / dt;
     const vy = (body.y - wasY) / dt;
-    stepFeet(body, design, vx, vy, dt);
+    stepFeet(body, design, vx, vy, by / dt, dt);
 }
 
-function stepFeet(body: CompanionBody, design: ShipDesign, vx: number, vy: number, dt: number): void {
-    const { feet, doing, steps } = body;
-    const speed = length(vx, vy);
+function stepFeet(body: CompanionBody, design: ShipDesign, vx: number, vy: number, spin: number, dt: number): void {
+    const { doing } = body;
+    // Turning sweeps its feet along as surely as walking does.
+    const speed = length(vx, vy) + abs(spin) * REACH;
     const moving = speed > 0.05;
     const time = stepTime(speed);
     moveFeet(body, design, vx, vy, time, dt);
+    // About to be on a neighbour's ground, a foot is up at once, whichever set's turn it is, while enough others hold.
+    let down = 0;
+    for (let k = 0; k < COMPANION_LEGS; k++) if (doing[k] === Foot.Planted) down++;
+    for (let k = 0; k < COMPANION_LEGS && down > COMPANION_LEGS / 2; k++) {
+        if (doing[k] !== Foot.Planted || !strayed(body, k)) continue;
+        stepOff(body, design, k, vx, vy, spin, time);
+        down--;
+    }
     let stepping0 = false;
     let stepping1 = false;
     for (let k = 0; k < COMPANION_LEGS; k++) {
@@ -406,27 +550,37 @@ function stepFeet(body: CompanionBody, design: ShipDesign, vx: number, vy: numbe
         if (!due) continue;
         for (let k = 0; k < COMPANION_LEGS; k++) {
             if (setOf(k) !== set || doing[k] === Foot.Busy || !(behind(body, design, k) > STEPS_ALONG)) continue;
-            // To where it will rest once it is down, and on past that by as much of the next stretch.
-            const nextX = body.x + vx * time;
-            const nextY = body.y + vy * time;
-            footRest(k, nextX, nextY, body.heading, body.folded, body.leaning);
-            REST.x += vx * time * STEP_AHEAD[legPlace(k)]!;
-            REST.y += vy * time * STEP_AHEAD[legPlace(k)]!;
-            if (!footing(body, design, k, nextX, nextY)) {
-                doing[k] = Foot.Up;
-                continue;
-            }
-            doing[k] = Foot.Stepping;
+            if (!stepOff(body, design, k, vx, vy, spin, time)) continue;
             body.stepped = set;
-            steps[5 * k] = feet[3 * k]!;
-            steps[5 * k + 1] = feet[3 * k + 1]!;
-            steps[5 * k + 2] = REST.x;
-            steps[5 * k + 3] = REST.y;
-            steps[5 * k + 4] = 0;
             if (set === 0) stepping0 = true;
             else stepping1 = true;
         }
     }
+}
+
+/** Lift leg `k`'s foot to put it down where it will rest by then, and on past that by as much of the next stretch. Says whether there is anywhere to. */
+function stepOff(body: CompanionBody, design: ShipDesign, k: number, vx: number, vy: number, spin: number, time: number): boolean {
+    const { feet, doing, steps, heading } = body;
+    const nextX = body.x + vx * time;
+    const nextY = body.y + vy * time;
+    const lead = time * STEP_AHEAD[legPlace(k)]!;
+    body.heading = heading + spin * time;
+    footRest(k, nextX, nextY, body.heading + (spin * time) / 2, body.folded, body.leaning);
+    REST.x += vx * lead;
+    REST.y += vy * lead;
+    const found = footing(body, design, k, nextX, nextY);
+    body.heading = heading;
+    if (!found) {
+        doing[k] = Foot.Up;
+        return false;
+    }
+    doing[k] = Foot.Stepping;
+    steps[5 * k] = feet[3 * k]!;
+    steps[5 * k + 1] = feet[3 * k + 1]!;
+    steps[5 * k + 2] = REST.x;
+    steps[5 * k + 3] = REST.y;
+    steps[5 * k + 4] = 0;
+    return true;
 }
 
 /** How long a step takes at `speed`, s. */
@@ -443,7 +597,16 @@ function moveFeet(body: CompanionBody, design: ShipDesign, vx: number, vy: numbe
             feet[3 * k] = steps[5 * k]! + (steps[5 * k + 2]! - steps[5 * k]!) * eased;
             feet[3 * k + 1] = steps[5 * k + 1]! + (steps[5 * k + 3]! - steps[5 * k + 1]!) * eased;
             feet[3 * k + 2] = done < 1 ? STEP_LIFT * sin(PI * done) : 0;
-            if (done >= 1) doing[k] = Foot.Planted;
+            if (done >= 1) {
+                doing[k] = Foot.Planted;
+                continue;
+            }
+            // Round its neighbours rather than through them, as its body turns under it.
+            REST.x = feet[3 * k]!;
+            REST.y = feet[3 * k + 1]!;
+            keepWithin(k, body.x, body.y, body.heading, body.leaning, STRAYS);
+            feet[3 * k] = REST.x;
+            feet[3 * k + 1] = REST.y;
         } else if (doing[k] === Foot.Up) {
             // Carried along, until it is put down with its set.
             footRest(k, body.x, body.y, body.heading, body.folded, body.leaning);
@@ -475,7 +638,9 @@ function behind(body: CompanionBody, design: ShipDesign, k: number): number {
     if (body.doing[k] === Foot.Gripping) return 0;
     footRest(k, body.x, body.y, body.heading, body.folded, body.leaning);
     const up = body.doing[k] === Foot.Up;
-    if (!up && stretched(body, k)) return STRIDE + STEPS_ALONG;
+    if (!up && (stretched(body, k) || strayed(body, k))) return STRIDE + STEPS_ALONG;
+    // The hull it stood on gone from under it.
+    if (!up && !hullAt(design, feet[3 * k]!, feet[3 * k + 1]!)) return Infinity;
     // Near enough to where it would be with hull all round: no need to look for any.
     if (!up && length(REST.x - feet[3 * k]!, REST.y - feet[3 * k + 1]!) <= STEPS_ALONG) return 0;
     if (!footing(body, design, k, body.x, body.y)) return up ? 0 : Infinity;
@@ -500,14 +665,28 @@ export function lean(body: CompanionBody, to: number, dt: number): void {
     body.tilt = WORKING_TILT * body.leaning;
 }
 
-/** One step at a job at (`x`, `y`) on `design`: standing back from it, nose down and hands to it, and round to another side of it every so often. */
-export function workAt(body: CompanionBody, design: ShipDesign, x: number, y: number, task: CompanionTask, dt: number): void {
-    if (body.working === 0) body.faced = facing(body, design, x, y);
+/**
+ * One step at a job at (`x`, `y`) on `design`: standing back from it, nose
+ * down and hands to it, and round to another side of it every so often. It
+ * stands only where the hull is at least `room` across, and faces the job
+ * nearest to `from`, or to the way it comes to it where that is NaN.
+ */
+export function workAt(
+    body: CompanionBody,
+    design: ShipDesign,
+    x: number,
+    y: number,
+    from: number,
+    room: number,
+    task: CompanionTask,
+    dt: number,
+): void {
+    if (body.working === 0) body.faced = facing(body, design, x, y, from, room);
     const turn = floor(body.working / SHUFFLES_EVERY) % ROUND_THE_JOB.length;
     body.working += dt;
     // Only as far round as there is hull to stand on.
     const round = body.faced + ROUND_THE_JOB[turn]!;
-    const want = hullAt(design, x - WORKS_AHEAD * cos(round), y - WORKS_AHEAD * sin(round)) ? round : body.faced;
+    const want = hullAt(design, x - WORKS_AHEAD * cos(round), y - WORKS_AHEAD * sin(round), 0, room) ? round : body.faced;
     const awayX = x - WORKS_AHEAD * cos(want) - body.x;
     const awayY = y - WORKS_AHEAD * sin(want) - body.y;
     if (length(awayX, awayY) > WALKS_TO) {
@@ -519,7 +698,9 @@ export function workAt(body: CompanionBody, design: ShipDesign, x: number, y: nu
     }
     const off = normalizeAngle(want - body.heading);
     const there = abs(off) < THERE && length(awayX, awayY) < THERE;
-    const heading = body.heading + max(-SHUFFLING * dt, min(SHUFFLING * dt, off));
+    // Squaring up to it as it comes, then slowly round from one side to the next.
+    const rate = (turn === 0 ? TURNING : SHUFFLING) * dt;
+    const heading = body.heading + max(-rate, min(rate, off));
     lean(body, there ? 1 : 0.15, dt);
     if (!there) dropHands(body);
     // Round the job at arm's length, always facing it.
@@ -546,20 +727,23 @@ export function workAt(body: CompanionBody, design: ShipDesign, x: number, y: nu
  * Which way to face a job at (`x`, `y`): as near as it can to the way it
  * comes to it with hull under it as it stands back, or that way if there is none.
  */
-function facing(body: CompanionBody, design: ShipDesign, x: number, y: number): number {
+function facing(body: CompanionBody, design: ShipDesign, x: number, y: number, from: number, room: number): number {
     const far = length(x - body.x, y - body.y);
-    const coming = far > WALKS_TO ? atan2(y - body.y, x - body.x) : body.heading;
+    const coming = !Number.isNaN(from) ? from : far > WALKS_TO ? atan2(y - body.y, x - body.x) : body.heading;
     for (let k = 0; k < 8; k++) {
         // Straight on, then further and further to either side.
         const heading = coming + (k % 2 === 0 ? 1 : -1) * ceil(k / 2) * (PI / 4);
-        if (hullAt(design, x - WORKS_AHEAD * cos(heading), y - WORKS_AHEAD * sin(heading))) return heading;
+        if (hullAt(design, x - WORKS_AHEAD * cos(heading), y - WORKS_AHEAD * sin(heading), 0, room)) return heading;
     }
     return coming;
 }
 
-/** Whether there is hull to hold on to at (`x`, `y`) on `design`: a module's block, not a bell, a barrel or a claw's arms. */
-export function hullAt(design: ShipDesign, x: number, y: number): boolean {
-    return blockAt(design, x, y) >= 0;
+/**
+ * Whether there is hull to hold on to at (`x`, `y`) on `design`: a module's block, not a bell, a barrel or a claw's
+ * arms, `inside` in from its edge and of one at least `room` across.
+ */
+export function hullAt(design: ShipDesign, x: number, y: number, inside = 0, room = 0): boolean {
+    return blockAt(design, x, y, inside, room) >= 0;
 }
 
 /** The nearest place on `design` to (`x`, `y`) to hold on to (`hullAt`), at least `inside` in from the edges of its block, into `REST`. */
@@ -590,17 +774,18 @@ export function nearestHull(design: ShipDesign, hx: number, hy: number, inside =
     REST.y = bestY;
 }
 
-/** The module whose block is at (`x`, `y`) on `design`, the uppermost, or -1. */
-export function blockAt(design: ShipDesign, x: number, y: number): number {
+/** The module whose block is so at (`x`, `y`) on `design`, the uppermost, or -1. */
+export function blockAt(design: ShipDesign, x: number, y: number, inside = 0, room = 0): number {
     let at = -1;
     for (let m = 0; m < design.modules.length; m++) {
         const module = design.modules[m]!;
+        if (!(min(module.spec.length, module.spec.width) >= room)) continue;
         const c = cos(module.angle);
         const s = sin(module.angle);
         const dx = x - module.x;
         const dy = y - module.y;
         const { along, length } = blockIn(module.spec);
-        if (abs(dx * c + dy * s - along) > length / 2 || abs(dy * c - dx * s) > module.spec.width / 2) continue;
+        if (abs(dx * c + dy * s - along) > length / 2 - inside || abs(dy * c - dx * s) > module.spec.width / 2 - inside) continue;
         if (module.weaponsLayer) return m;
         if (at < 0) at = m;
     }
@@ -613,6 +798,8 @@ export function blockAt(design: ShipDesign, x: number, y: number): number {
  */
 const SETTING = 0.4;
 const DRAWING_BACK = 0.45;
+/** How near to the way it goes it must face to have set its feet, radians. */
+const SQUARE = 0.05;
 const ROCKS_AT = 0.55;
 const ROCKING = 0.55;
 const WINDING = SETTING + 1.25;
@@ -629,10 +816,18 @@ const DRAWN_HEIGHT = 0.4;
  * it stood, its feet still on the hull.
  */
 export function winds(body: CompanionBody, aim: number, speed: number, dt: number): boolean {
-    body.winding += dt;
     body.aim = aim;
     body.springs = speed;
+    // Its feet are set only once it faces the way it goes, with every leg clear of the next.
+    const set = body.winding + dt < SETTING || body.winding >= SETTING || squared(body);
+    if (set) body.winding += dt;
     return windsIn(body, speed) <= 0;
+}
+
+function squared(body: CompanionBody): boolean {
+    if (abs(normalizeAngle(body.aim - body.heading)) > SQUARE) return false;
+    for (let k = 0; k < COMPANION_LEGS; k++) if (body.doing[k] === Foot.Planted && strayed(body, k)) return false;
+    return true;
 }
 
 /** How long until it springs, wound up as far as it is, s. */
@@ -782,7 +977,7 @@ function easeOver(body: CompanionBody, design: ShipDesign, dt: number): boolean 
     }
     const vx = (body.x - x) / dt;
     const vy = (body.y - y) / dt;
-    stepFeet(body, design, vx, vy, dt);
+    stepFeet(body, design, vx, vy, (body.heading - heading) / dt, dt);
     return length(vx, vy) < EASED;
 }
 
@@ -839,7 +1034,7 @@ export function recover(body: CompanionBody, design: ShipDesign, x: number, y: n
         let done = true;
         if (rattled < 0) done = easeOver(body, design, dt) && settled(body, design);
         else if (rattled < RATTLED_FOR - GETS_UP_IN) body.heading += shaken(rattled + dt) - shaken(rattled);
-        else stepFeet(body, design, 0, 0, dt);
+        else stepFeet(body, design, 0, 0, 0, dt);
         body.recovering = max(0, body.recovering - (done ? dt : dt / FINDS_SLOWLY));
         const low = min(1, (since - HANGS_FOR) / FINDS_FEET_FOR);
         const up = max(0, min(1, 1 - (RATTLED_FOR - rattled) / GETS_UP_IN));
@@ -854,13 +1049,23 @@ export function recover(body: CompanionBody, design: ShipDesign, x: number, y: n
     body.y = y;
     body.height += (HANGING_HEIGHT + 0.1 * sin(15 * since) * (1 - since / HANGS_FOR) - body.height) * min(1, 16 * dt);
     const near = min(1, 14 * dt);
+    let holding = 0;
+    for (let k = 0; k < COMPANION_LEGS; k++) if (doing[k] === Foot.Gripping) holding++;
     for (let k = 0; k < COMPANION_LEGS; k++) {
-        if (doing[k] === Foot.Gripping) continue;
+        if (doing[k] === Foot.Gripping) {
+            // One hold is enough to hang by, and two that cross are one too many.
+            if (holding === 1 || !tangled(body, k)) continue;
+            doing[k] = Foot.Up;
+            holding--;
+        }
         footRest(k, x, y, body.heading, 0);
         // Thrown on the way it was going, and settling back.
         const on = 0.7 * (1 - since / HANGS_FOR);
-        feet[3 * k] = feet[3 * k]! + (REST.x + on * body.wentX - feet[3 * k]!) * near;
-        feet[3 * k + 1] = feet[3 * k + 1]! + (REST.y + on * body.wentY - feet[3 * k + 1]!) * near;
+        REST.x += on * body.wentX;
+        REST.y += on * body.wentY;
+        keepWithin(k, x, y, body.heading, 0, KEEPS_IN);
+        feet[3 * k] = feet[3 * k]! + (REST.x - feet[3 * k]!) * near;
+        feet[3 * k + 1] = feet[3 * k + 1]! + (REST.y - feet[3 * k + 1]!) * near;
         feet[3 * k + 2] = feet[3 * k + 2]! + (0.35 + 0.2 * on - feet[3 * k + 2]!) * near;
     }
 }
