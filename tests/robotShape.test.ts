@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import { companionColours } from "../render/canvas2d.js";
+import { ABDOMEN, type Facet, type Shell } from "../render/companion.js";
+import { DEFAULT_LIGHT } from "../render/light.js";
+import {
+    ROBOT_BODY,
+    ROBOT_BODY_FACETS,
+    ROBOT_HEAD,
+    ROBOT_HEAD_FACETS,
+    ROBOT_HEIGHT,
+    ROBOT_LENGTH,
+    ROBOT_WINDOWS,
+    robotCells,
+    robotEye,
+    robotTool,
+} from "../render/robot.js";
+import { paintRobotShadow, ROBOT_TURNS, robotTurn } from "../render/robotPaint.js";
+
+const within = (shell: Shell, [x, y, z]: readonly number[]): number =>
+    Math.hypot((x! - shell.x) / shell.a, y! / shell.b, (z! - (shell.z ?? 0)) / shell.c);
+
+const panels = (charge: number, metal: number, side: number): Facet[] => {
+    const out: Facet[] = [];
+    robotCells(charge, metal, (cell, at) => {
+        if (at === side) out.push(cell);
+    });
+    return out;
+};
+
+describe("a repair robot's shape", () => {
+    it("is about 1.2 m long, smaller than the companion, with its belly just off the hull", () => {
+        expect(ROBOT_LENGTH).toBeCloseTo(1.2, 1);
+        expect(ROBOT_BODY.a).toBeLessThan(ABDOMEN.a);
+        expect(ROBOT_HEIGHT - ROBOT_BODY.c).toBeGreaterThan(0);
+        expect(ROBOT_HEIGHT - ROBOT_BODY.c).toBeLessThan(0.1);
+    });
+
+    it("tucks its head into its abdomen", () => {
+        const overlap = ROBOT_BODY.x + ROBOT_BODY.a - (ROBOT_HEAD.x - ROBOT_HEAD.a);
+        expect(overlap / (2 * ROBOT_HEAD.a)).toBeGreaterThan(0.25);
+        expect(overlap / (2 * ROBOT_HEAD.a)).toBeLessThan(0.5);
+    });
+
+    it("is panels that are flat and face out of their shell", () => {
+        for (const [facets, shell] of [
+            [ROBOT_HEAD_FACETS, ROBOT_HEAD],
+            [ROBOT_BODY_FACETS, ROBOT_BODY],
+        ] as const) {
+            for (const { points, normal } of facets) {
+                const depth = (k: number): number =>
+                    (points[k]! - shell.x) * normal[0] + points[k + 1]! * normal[1] + (points[k + 2]! - (shell.z ?? 0)) * normal[2];
+                expect(depth(0)).toBeGreaterThan(0);
+                for (let k = 3; k < points.length; k += 3) expect(depth(k)).toBeCloseTo(depth(0), 9);
+            }
+        }
+    });
+
+    it("has an eye and a tool on each side of its head, its tools reaching down in front of it", () => {
+        for (const side of [1, -1]) {
+            const eye = robotEye(side);
+            expect(Math.sign(eye[1])).toBe(side);
+            expect(within(ROBOT_HEAD, eye)).toBeCloseTo(0.95, 1);
+            expect(within(ROBOT_BODY, eye)).toBeGreaterThan(1);
+            const [root, , tip] = robotTool(side);
+            expect(within(ROBOT_HEAD, root)).toBeLessThan(1);
+            expect(tip[0]).toBeGreaterThan(ROBOT_HEAD.x + ROBOT_HEAD.a);
+            expect(tip[2]).toBeGreaterThan(-ROBOT_HEIGHT);
+        }
+    });
+
+    it("shows charge down its left and metal down its right, each filling a cell at a time", () => {
+        expect(panels(0, 0, 1)).toHaveLength(0);
+        for (const side of [1, -1]) {
+            const full = panels(1, 1, side);
+            expect(full).toHaveLength(ROBOT_WINDOWS.length / 2);
+            for (const { points } of full) expect(Math.sign(points[1]!)).toBe(side);
+            expect(panels(0.5, 0.5, side).length).toBeLessThan(full.length);
+        }
+        expect(panels(1, 0, -1)).toHaveLength(0);
+    });
+});
+
+describe("a repair robot in the 2D view", () => {
+    it("is drawn the same way round for the same heading, however many times round that is", () => {
+        const at = robotTurn(0.5, DEFAULT_LIGHT);
+        expect(robotTurn(0.5 + 2 * Math.PI, DEFAULT_LIGHT)).toBe(at);
+        expect(robotTurn(0.5 - 6 * Math.PI, DEFAULT_LIGHT)).toBe(at);
+        for (let h = -7; h < 7; h += 0.1) {
+            const turn = robotTurn(h, DEFAULT_LIGHT);
+            expect(turn).toBeGreaterThanOrEqual(0);
+            expect(turn).toBeLessThan(ROBOT_TURNS);
+        }
+    });
+
+    it("casts its shadow close by it, however low the light", () => {
+        const corners: number[] = [];
+        const ctx = {
+            beginPath() {},
+            closePath() {},
+            fill() {},
+            moveTo: (x: number, y: number) => corners.push(x, y),
+            lineTo: (x: number, y: number) => corners.push(x, y),
+        } as unknown as CanvasRenderingContext2D;
+        for (let turn = 0; turn < ROBOT_TURNS; turn += 5) paintRobotShadow(ctx, turn, { ...DEFAULT_LIGHT, slant: 12 });
+        for (const c of corners) expect(Math.abs(c)).toBeLessThan(ROBOT_LENGTH * 0.75);
+        expect(corners.length).toBeGreaterThan(100);
+    });
+
+    it("is in its side's colour", () => {
+        expect(companionColours(0).shell).not.toBe(companionColours(1).shell);
+    });
+});

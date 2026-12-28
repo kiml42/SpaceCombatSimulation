@@ -1269,13 +1269,11 @@ inside any one file is not contiguous.
   back; one with no berth to come home to is taken apart into its holds, metal, cargo and all. Those out on the
   rock when the ship is parted from it otherwise are stranded there, as any robot left on a rock is. It is drawn as a deck with a round pad, all
   of one size, for each berth, spread evenly over it in the berths' grid, a robot
-  home sitting on its pad as a disc once it is full and as itself while it is being filled, and the pad of
-  one being built filling round as a ring. A robot is not a body but a place on its hull: it crawls module
+  home sitting on its pad as itself, and the pad of one being built filling round as a ring. A robot is not a body but a place on its hull: it crawls module
   to module across the welds the hull was built with, and across a seam only onto wreckage, at `ROBOT_SPEED` over a
   ship's modules and faster over broader ones in proportion past `ROBOT_ROOM` across, up to `ROBOT_TOP_SPEED` over an
   asteroid's rock (`robotSpeedOver`, the narrower of the two it crosses between), and is drawn there as
-  a beetle facing the way it crawls, its two wing cases bars that empty as it spends its charge and its
-  metal, at its own spot on each module, inside its outline, from which it crawls to its spot on the next by
+  facing the way it crawls, swinging round as it turns, at its own spot on each module, inside its outline, from which it crawls to its spot on the next by
   where the two meet (`doorBetween`), so it arrives where it works, stays on the matter, and a body's robots stand spread over a module rather than in a heap. Its spot in its own bay
   is its berth, so it walks home onto its pad; on a moored ship's claw, and on the rock the claw grips, it is
   where the claw grips, so it steps from hull to rock without moving. Over a broad module it
@@ -1591,6 +1589,10 @@ inside any one file is not contiguous.
   a rock, while its companion is off its core's piece of hull**: whatever would have it let go, danger or an order,
   it calls the companion in first, job or no job, and lets go once it is across. So does a slipway or a friend's
   dock, and a refit leaves the claw it is moored by until then. Only being shot, torn or knocked loose leaves it behind.
+  **A repair robot looks like the companion's kin** (`render/robot.ts`, drawn alike in 2D and 3D): the same faceted head and
+  abdomen, 1.2 m long, but with its head tucked a third of the way into its abdomen, two eyes, and its belly just off the hull. Its gauges are
+  the same cells, charge on its left and metal on its right. It has legs, but they never show past its body, as there may be hundreds of robots
+  and all of them are drawn at once. At work it tips a little nose down. Zoomed out, its panels go first, then its shape, for a dot.
   **The companion is a construction robot that happens to look like a spider** (`render/companion.ts`, drawn alike in 2D and 3D): a small head, a bulbous
   abdomen that is its metal store and battery, and eight long thin legs for next to no gravity, the front two shorter as they are its
   hands. Its gauges are cells in flat panels round its abdomen, charge on its left and metal on its right. It stands 1 m off the hull to

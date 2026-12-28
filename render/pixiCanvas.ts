@@ -584,9 +584,11 @@ export class PixiCanvas {
      * scale, it is triangulated once, in its own frame, into a context Pixi
      * keeps; every time after, that context is only placed, at the transform
      * there is now. `key` must say everything `draw` draws from. It may not
-     * draw text, change blending, or clip to a box on screen.
+     * draw text, change blending, or clip to a box on screen. `many` is for
+     * what is drawn hundreds of times over: they all go to the GPU at once,
+     * where Pixi would send any of more than a few corners on its own.
      */
-    keep(key: string, draw: () => void): void {
+    keep(key: string, draw: () => void, many = false): void {
         const st = this.state;
         const m = st.m;
         const det = m.a * m.d - m.b * m.c;
@@ -598,6 +600,7 @@ export class PixiCanvas {
         let context = this.kept.get(at);
         if (context === undefined) {
             context = this.record(draw, scale, flip);
+            if (many) context.batchMode = "batch";
             this.kept.set(at, context);
         }
         let g = this.keptPool[this.keptUsed];
