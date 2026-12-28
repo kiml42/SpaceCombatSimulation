@@ -8,12 +8,13 @@ import { give, parseLog, type Command } from "../scenarios/commands.js";
 import { duel } from "../scenarios/duel.js";
 import { hooked } from "../scenarios/hooked.js";
 import { mining } from "../scenarios/mining.js";
-import { probe, PROBE_STOP, ProbeCast } from "../scenarios/probe.js";
+import { probe, probeDuel, PROBE_STOP, ProbeCast } from "../scenarios/probe.js";
 import type { Battle } from "../scenarios/types.js";
 import { checksumWorld } from "../sim/checksum.js";
 import { capture, compileBlueprint, PROBE_RADIUS, ProbeState, Snapshot, type Blueprint, type ModuleSpec } from "../sim/index.js";
 import { snapshotIn } from "../render/frame.js";
 import { JUMP_FLASH, jumpFlash, pushGlow } from "../render/probe.js";
+import { SPARES_NONE } from "../sim/projectiles.js";
 import { steadyHeight } from "../sim/probe.js";
 import { moduleOutline } from "../sim/modules.js";
 import type { Leaper } from "../sim/shipLeap.js";
@@ -251,6 +252,23 @@ describe("an FTL probe", () => {
 });
 
 describe("a battle that goes with a probe", () => {
+    it("has room in its bubble for the Corvette to hold still, and to get out of the wreckage's way whole", () => {
+        const battle = probe(2, true);
+        run(battle, battle.probe.leavesAt);
+        const { bodies } = battle.world;
+        const modules = (): number => battle.ships.currentStructure(ProbeCast.Traveller).modules.length;
+        const whole = modules();
+        let still = 0;
+        for (let n = 0; n < 60; n++) {
+            run(battle, 60);
+            const b = bodies.indexOf(battle.ships.body(ProbeCast.Traveller));
+            const { vx, vy } = battle.probe.middle;
+            if (Math.hypot(bodies.vx[b]! - vx, bodies.vy[b]! - vy) < 1) still++;
+        }
+        expect(modules()).toBe(whole);
+        expect(still).toBeGreaterThan(20);
+    });
+
     it("is what the probe carried off, from the moment it leaves", () => {
         const stays = probe();
         const goes = probe(undefined, true);
@@ -520,6 +538,29 @@ describe("a ship ordered by a probe", () => {
             { step: 9, command: { kind: "order", ships: [0], order: { kind: "fleeProbe", target: NO_TARGET }, append: true } },
         ];
         expect(parseLog(log)).toEqual(log);
+    });
+});
+
+describe("two enemies a probe takes with it", () => {
+    it("hold their fire until it leaves, then fight in its bubble, their shots coming back off its edge", () => {
+        const battle = probeDuel();
+        run(battle, battle.probe.leavesAt - 1);
+        expect(battle.totalProjectilesFired + battle.totalBeamsFired).toBe(0);
+        expect(battle.ships.chosenOf(0)).toBe(1);
+        expect(battle.ships.chosenOf(1)).toBe(0);
+        run(battle, 1);
+        expect(battle.probe.along).toBe(true);
+        for (const i of [0, 1]) expect(battle.ships.currentStructure(i).modules.length).toBe(battle.ships.blueprint(i).modules.length);
+
+        const { projectiles } = battle;
+        let back = false;
+        for (let n = 0; n < 10 * 60; n++) {
+            battle.step();
+            for (let k = 0; k < projectiles.capacity; k++) back ||= projectiles.alive[k] === 1 && projectiles.fromModule[k] === SPARES_NONE;
+        }
+        expect(battle.totalProjectilesFired).toBeGreaterThan(10);
+        expect(battle.totalBeamsFired).toBeGreaterThan(0);
+        expect(back).toBe(true);
     });
 });
 

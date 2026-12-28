@@ -1,12 +1,12 @@
 import type { Bodies } from "./bodies.js";
 import type { ShipDesign } from "./blueprint.js";
 import { berthGrid, ROBOT_BUILD_TIME, ROBOT_REFILL_TIME } from "./modules.js";
-import { atan2, cos, floor, length, max, min, sin } from "./math.js";
+import { atan2, cos, floor, length, max, min, normalizeAngle, sin } from "./math.js";
 import { chargeOf, legLength, loadOf, RobotMode, type Robot } from "./robots.js";
 import * as wayStep from "./robots.js";
 import type { Ships } from "./ships.js";
 import type { Leaper } from "./shipLeap.js";
-import { viewBody, viewMarks } from "./companionBody.js";
+import { CompanionTask, viewBody, viewMarks } from "./companionBody.js";
 import * as shipRobots from "./shipRobots.js";
 import * as shipForage from "./shipForage.js";
 import { NONE } from "./none.js";
@@ -124,7 +124,7 @@ export function robotViews(ships: Ships, i: number, out: number[]): void {
     for (let k = 0; k < here.length; k++) {
         const robot = here[k]!;
         const module = design.modules[robot.at]!;
-        const heading = robotPlace(ships, design, here, k);
+        const heading = robotFacing(ships, design, here, k);
         out.push(
             module.x + ships.robotDx,
             module.y + ships.robotDy,
@@ -132,6 +132,8 @@ export function robotViews(ships: Ships, i: number, out: number[]): void {
             robot.charge / chargeOf(robot),
             (robot.cargo + robot.cargoFuel) / loadOf(robot),
             robot.companion ? 1 : 0,
+            taskOf(robot),
+            robot.tag,
         );
     }
     for (let r = 0; r < robots.length; r++) {
@@ -145,8 +147,8 @@ export function robotViews(ships: Ships, i: number, out: number[]): void {
         const charge = robot.charge / chargeOf(robot);
         // Taking wreckage apart, it fills with what it carries home.
         const metal = robotLoad(robot);
-        const heading = robotPlace(ships, design, robots, r);
-        out.push(here.x + ships.robotDx, here.y + ships.robotDy, heading, charge, metal, robot.companion ? 1 : 0);
+        const heading = robotFacing(ships, design, robots, r);
+        out.push(here.x + ships.robotDx, here.y + ships.robotDy, heading, charge, metal, robot.companion ? 1 : 0, taskOf(robot), robot.tag);
     }
     for (let k = 0; k < ships.leapers.length; k++) if (ships.leapers[k]!.home === i) leaperView(ships, b, ships.leapers[k]!, out);
 }
@@ -234,6 +236,113 @@ export function robotPlace(ships: Ships, design: ShipDesign, robots: readonly Ro
     return atan2(wayStep.middle.y - fromY, wayStep.middle.x - fromX);
 }
 
+/** What a robot's tools are at. */
+const taskOf = (robot: Robot): CompanionTask =>
+    robot.mode !== RobotMode.Working || robot.target < 0 || robot.bound >= 0
+        ? CompanionTask.None
+        : robot.strip
+          ? CompanionTask.Cut
+          : CompanionTask.Weld;
+
+/** How far either side of where it is a robot's way is taken from, to turn by, m: it swings round over twice that, rather than all at once. */
+const TURNS_OVER = 0.3;
+
+/**
+ * Which way robot `r` is seen to face: as `robotPlace` has it, but for turning
+ * as it goes, from the way it faced where it set out to the way it will face
+ * where it stops. Leaves `robotPlace`'s place. For a view alone.
+ */
+export function robotFacing(ships: Ships, design: ShipDesign, robots: readonly Robot[], r: number): number {
+    const robot = robots[r]!;
+    const { path, leg, along, at } = robot;
+    if (path === null || leg >= path.length - 1) return standing(ships, design, robots, r, robot.at);
+    const length0 = legLength(design, path, leg, robot.tag);
+    wayOn(ships, design, robots, r, along - TURNS_OVER, length0);
+    const behindX = WAY.x;
+    const behindY = WAY.y;
+    const start = WAY.past;
+    wayOn(ships, design, robots, r, along + TURNS_OVER, length0);
+    const dx = WAY.x - behindX;
+    const dy = WAY.y - behindY;
+    const stop = WAY.past;
+    robot.leg = leg;
+    robot.along = along;
+    robot.at = at;
+    let heading = dx * dx + dy * dy > 1e-12 ? atan2(dy, dx) : robotPlace(ships, design, robots, r);
+    // Short of either end of its way, from or to how it stands there.
+    if (start < 0) heading = partWay(heading, facingAt(ships, design, robots, r, path[0]!), -start / TURNS_OVER);
+    if (stop > 0) heading = partWay(heading, facingAt(ships, design, robots, r, path[path.length - 1]!), stop / TURNS_OVER);
+    robotPlace(ships, design, robots, r);
+    return heading;
+}
+
+/** Where a robot is `s` along its leg, or on or back past it, design frame; and how far past either end of its way that would be. */
+const WAY = { x: 0, y: 0, past: 0 };
+function wayOn(ships: Ships, design: ShipDesign, robots: readonly Robot[], r: number, s: number, here: number): void {
+    const robot = robots[r]!;
+    const path = robot.path!;
+    let leg = robot.leg;
+    let far = here;
+    while (s < 0 && leg > 0) s += legLength(design, path, --leg, robot.tag);
+    if (leg !== robot.leg) far = legLength(design, path, leg, robot.tag);
+    while (s > far && leg < path.length - 2) {
+        s -= far;
+        far = legLength(design, path, ++leg, robot.tag);
+    }
+    const on = max(0, min(far, s));
+    const was = [robot.leg, robot.along, robot.at] as const;
+    robot.leg = leg;
+    robot.along = on;
+    robot.at = path[leg]!;
+    robotPlace(ships, design, robots, r);
+    WAY.x = design.modules[robot.at]!.x + ships.robotDx;
+    WAY.y = design.modules[robot.at]!.y + ships.robotDy;
+    WAY.past = s - on;
+    [robot.leg, robot.along, robot.at] = was;
+}
+
+/** Which way robot `r` faces standing where its way starts or ends, on module `m`. */
+function facingAt(ships: Ships, design: ShipDesign, robots: readonly Robot[], r: number, m: number): number {
+    const robot = robots[r]!;
+    const { path, at } = robot;
+    robot.path = null;
+    robot.at = m;
+    const heading = standing(ships, design, robots, r, m);
+    robot.path = path;
+    robot.at = at;
+    return heading;
+}
+
+/** Which way it faces standing on module `m`: ahead in its berth, and otherwise as `robotPlace` has it, whose place this leaves. */
+function standing(ships: Ships, design: ShipDesign, robots: readonly Robot[], r: number, m: number): number {
+    const robot = robots[r]!;
+    const heading = robotPlace(ships, design, robots, r);
+    if (robot.away < 0 && m === robot.bay) return design.modules[m]!.angle;
+    const rock = grippedBy(ships, robot, m);
+    if (rock < 0) return heading;
+    // The way the claw points, on it and on the rock alike, as it steps from one to the other.
+    const angle = ships.bodyStore!.angle;
+    const hull = ships.placeHull;
+    const points = ships.hullDesign[hull]!.modules[ships.mooredClaw[ships.placeOwner]!]!.angle;
+    return robot.away < 0 ? points : points + angle[hull]! - angle[rock]!;
+}
+
+/** The body of the rock its ship's claw has hold of, if module `m` is that claw and `robot` is crossing it, or, for one out on the rock where it is gripped; or -1. */
+function grippedBy(ships: Ships, robot: Robot, m: number): number {
+    const owner = ships.placeOwner;
+    const bodies = ships.bodyStore!;
+    const claw = ships.mooredClaw[owner]!;
+    if (claw < 0 || ships.placeHull < 0) return -1;
+    // Bound for the rock, or back from it: mending the claw, it is on its block as at any part.
+    const crossing = robot.bound >= 0 || robot.cargo + robot.cargoFuel > 0;
+    const here =
+        robot.away < 0 ? m === claw && crossing : robot.away === ships.parkedOn[owner] && m === shipForage.heldRock(ships, bodies, owner);
+    return here ? ships.carrierBodyOf(bodies, owner) : -1;
+}
+
+/** `share` of the way round from `from` to `to`, the short way. */
+const partWay = (from: number, to: number, share: number): number => from + normalizeAngle(to - from) * min(1, share);
+
 /**
  * Robot `r`'s spot on module `m` of `design`, its own hull's or, out, its
  * rock's, from the module's middle, into `spotX` and `spotY`. Its own bay's
@@ -251,12 +360,8 @@ export function spotFor(ships: Ships, design: ShipDesign, m: number, robots: rea
     }
     const claw = ships.mooredClaw[owner]!;
     const bodies = ships.bodyStore!;
-    const cb = claw >= 0 ? ships.carrierBodyOf(bodies, owner) : -1;
-    // Bound for the rock, or back from it: mending the claw, it is on its block as at any part.
-    const crossing = robot.bound >= 0 || robot.cargo + robot.cargoFuel > 0;
-    const atClaw = robot.away < 0 && m === claw && crossing;
-    const atGrip = robot.away >= 0 && robot.away === ships.parkedOn[owner] && m === shipForage.heldRock(ships, bodies, owner);
-    if (cb < 0 || hull < 0 || !(atClaw || atGrip)) {
+    const cb = grippedBy(ships, robot, m);
+    if (cb < 0) {
         spotOn(ships, design, m, robot.tag);
         return;
     }
@@ -277,7 +382,7 @@ export function spotFor(ships: Ships, design: ShipDesign, m: number, robots: rea
     ships.spotY = wayStep.spot.y - wayStep.middle.y;
     const px = wx * hc + wy * hs + ROBOT_GRIP_SPREAD * ships.spotX;
     const py = -wx * hs + wy * hc + ROBOT_GRIP_SPREAD * ships.spotY;
-    if (atClaw) {
+    if (robot.away < 0) {
         ships.spotX = px - hd.modules[claw]!.x;
         ships.spotY = py - hd.modules[claw]!.y;
         return;
@@ -351,7 +456,7 @@ export function awayView(ships: Ships, b: number, robots: readonly Robot[], r: n
     const rd = robot.awayDesign;
     const here = rd?.modules[robot.at];
     if (cb < 0 || rd === null || here === undefined) return;
-    const heading = robotPlace(ships, rd, robots, r);
+    const heading = robotFacing(ships, rd, robots, r);
     const x = here.x + ships.robotDx;
     const y = here.y + ships.robotDy;
     // From the rock's frame to the world's, and into its own ship's.
@@ -363,7 +468,16 @@ export function awayView(ships: Ships, b: number, robots: readonly Robot[], r: n
     const c = cos(-bodies.angle[b]!);
     const s = sin(-bodies.angle[b]!);
     const metal = robotLoad(robot);
-    out.push(wx * c - wy * s, wx * s + wy * c, heading + turn, robot.charge / chargeOf(robot), metal, robot.companion ? 1 : 0);
+    out.push(
+        wx * c - wy * s,
+        wx * s + wy * c,
+        heading + turn,
+        robot.charge / chargeOf(robot),
+        metal,
+        robot.companion ? 1 : 0,
+        taskOf(robot),
+        robot.tag,
+    );
 }
 
 /** `robotViews` for a companion off its ship, put in the frame of its ship's body `b`. */
@@ -380,7 +494,16 @@ function leaperView(ships: Ships, b: number, leaper: Leaper, out: number[]): voi
     const dx = leaper.x - bodies.x[b]!;
     const dy = leaper.y - bodies.y[b]!;
     const load = (robot.cargo + robot.cargoFuel) / loadOf(robot);
-    out.push(dx * c + dy * s, dy * c - dx * s, leaper.angle - bodies.angle[b]!, robot.charge / chargeOf(robot), load, 1);
+    out.push(
+        dx * c + dy * s,
+        dy * c - dx * s,
+        leaper.angle - bodies.angle[b]!,
+        robot.charge / chargeOf(robot),
+        load,
+        1,
+        CompanionTask.None,
+        robot.tag,
+    );
 }
 /** Scratch: the one robot being drawn, where a list of them is wanted. */
 const ONE: Robot[] = [];
