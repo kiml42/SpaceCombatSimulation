@@ -110,13 +110,17 @@ const begins = (battle: Battle): boolean => {
     return play.lost === null && play.finished.at(-1) === play.ran && PROLOGUE.steps[play.playing]?.asks !== undefined;
 };
 
-/** Each step begun so far, for the timeline, by what it asks. */
+/** Each step begun so far, by what it asks. */
 const stepsBegun = (view: BattleView): Marked[] =>
     view.pinned.flatMap(({ step, battle }) => {
         const text = PROLOGUE.steps[(battle as ScenePlay).playing]?.asks;
         // From a save, a step may ask nothing now that once did.
-        return text === undefined ? [] : [{ kind: "step", step, time: step * battle.dt, team: -1, ship: -1, text }];
+        return text === undefined ? [] : [{ kind: "step" as const, step, time: step * battle.dt, team: -1, ship: -1, text }];
     });
+
+/** What the timeline marks: each step begun, and an FTL probe coming or leaving. */
+const marksOf = (view: BattleView): Marked[] =>
+    [...stepsBegun(view), ...view.events.filter((event) => event.kind === "probe")].sort((a, b) => a.step - b.step);
 
 const NotSaving = styled.span`
     display: flex;
@@ -353,7 +357,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                     Fit
                 </Button>
                 <Playback>
-                    <Scrub view={view} starts={stepsBegun} />
+                    <Scrub view={view} marksOf={marksOf} />
                     <SpeedSelect view={view} speed={speed.speed} auto={speed.auto} onChange={setSpeed} />
                 </Playback>
                 {!campaign.saving && (

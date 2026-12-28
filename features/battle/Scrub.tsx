@@ -85,8 +85,8 @@ const Said = styled.ol`
     }
 `;
 
-/** Something marked along the bar, as an event is. */
-export type Marked = Pick<BattleEvent, "step" | "time" | "team" | "ship" | "text"> & { readonly kind: string };
+/** Something marked along the bar: an event, or a step of the campaign's beginning. */
+export type Marked = Omit<BattleEvent, "kind"> & { readonly kind: BattleEvent["kind"] | "step" };
 
 /** Events this close along the bar, as a share of it, are one mark: they happened as good as together. */
 const TOGETHER = 0.01;
@@ -109,12 +109,12 @@ function gathered(events: readonly Marked[], reached: number): Marked[][] {
 /**
  * Winds the battle back or on, with what decided it marked under it: pointed
  * at, a mark says what happened there, and a click on that winds back to just
- * before it. Held, it pauses the battle, and the thumb stays where it is dragged.
- * `starts`, where a page has them, are marked instead: what the player was set to do
- * from each on, which a click winds back to exactly.
+ * before it, or for a step, to exactly where it began. Held, it pauses the
+ * battle, and the thumb stays where it is dragged. `marksOf`, where a page has
+ * it, says what to mark instead of every event.
  */
-export function Scrub({ view, starts }: { readonly view: BattleView | null; readonly starts?: (view: BattleView) => readonly Marked[] }) {
-    const marked = (): readonly Marked[] => (view === null ? [] : (starts?.(view) ?? view.events));
+export function Scrub({ view, marksOf }: { readonly view: BattleView | null; readonly marksOf?: (view: BattleView) => readonly Marked[] }) {
+    const marked = (): readonly Marked[] => (view === null ? [] : (marksOf?.(view) ?? view.events));
     const reached = useSampled(() => view?.reached ?? 0);
     const at = useSampled(() => view?.at ?? 0);
     // Re-drawn as events come, and as a wind back and an order forget some.
@@ -182,7 +182,7 @@ export function Scrub({ view, starts }: { readonly view: BattleView | null; read
                 ))}
                 {open !== undefined && view !== null && (
                     <Said
-                        aria-label={starts === undefined ? "What happened here" : "What began here"}
+                        aria-label={open.every((event) => event.kind === "step") ? "What began here" : "What happened here"}
                         // From its mark towards the middle of the bar, so it stays on screen at either end.
                         style={
                             open[0]!.step / reached < 0.5
@@ -194,9 +194,9 @@ export function Scrub({ view, starts }: { readonly view: BattleView | null; read
                             <li key={`${event.step}:${i}`}>
                                 <button
                                     type="button"
-                                    title={starts === undefined ? "Wind back to just before this" : "Wind back to the start of this"}
+                                    title={event.kind === "step" ? "Wind back to the start of this" : "Wind back to just before this"}
                                     onClick={() => {
-                                        const lead = starts === undefined ? Math.round(LEAD / (view.battle?.dt ?? 1 / 60)) : 0;
+                                        const lead = event.kind === "step" ? 0 : Math.round(LEAD / (view.battle?.dt ?? 1 / 60));
                                         view.seek(Math.max(0, event.step - lead));
                                         if (event.ship >= 0) view.pick([event.ship]);
                                         setShown(null);
