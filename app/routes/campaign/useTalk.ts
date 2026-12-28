@@ -69,7 +69,7 @@ export function useTalk(
     at: {
         readonly step: number;
         readonly remark: string;
-        readonly hint: string;
+        readonly hints: readonly string[];
         readonly call: readonly string[] | null;
         readonly isOver: boolean;
     },
@@ -117,10 +117,11 @@ export function useTalk(
         setTalk({ ...talk, remark: at.remark, said: [...talk.said, at.remark], read: talk.said.length + 1 });
     }
 
+    const hint = at.hints.find((line) => !talk.said.includes(line));
     if (at.step === talk.step && at.call !== talk.call) {
         setTalk({ ...talk, call: at.call, said: [...talk.said, ...(at.call ?? [])] });
-    } else if (at.step === talk.step && at.hint !== "" && !isReading && !talk.said.includes(at.hint)) {
-        setTalk({ ...talk, said: [...talk.said, at.hint], read: talk.said.length + 1 });
+    } else if (at.step === talk.step && hint !== undefined && !isReading) {
+        setTalk({ ...talk, said: [...talk.said, hint], read: talk.said.length + 1 });
     }
 
     const repeats = at.isOver ? undefined : steps[at.step]?.repeats;
