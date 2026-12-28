@@ -754,6 +754,34 @@ export function hullAt(design: ShipDesign, x: number, y: number, inside = 0, roo
     return blockAt(design, x, y, inside, room) >= 0;
 }
 
+/** The nearest place on `design` to (`x`, `y`) to hold on to (`hullAt`), at least `inside` in from the edges of its block, into `REST`. */
+export function nearestHull(design: ShipDesign, hx: number, hy: number, inside = 0): void {
+    let least = Infinity;
+    let bestX = 0;
+    let bestY = 0;
+    for (let m = 0; m < design.modules.length; m++) {
+        const module = design.modules[m]!;
+        const mc = cos(module.angle);
+        const ms = sin(module.angle);
+        const dx = hx - module.x;
+        const dy = hy - module.y;
+        const { along, length } = blockIn(module.spec);
+        const u = dx * mc + dy * ms;
+        const v = dy * mc - dx * ms;
+        const inL = max(0, length / 2 - inside);
+        const inW = max(0, module.spec.width / 2 - inside);
+        const onU = max(along - inL, min(along + inL, u));
+        const onV = max(-inW, min(inW, v));
+        const off = abs(u - onU) + abs(v - onV);
+        if (off >= least) continue;
+        least = off;
+        bestX = module.x + onU * mc - onV * ms;
+        bestY = module.y + onU * ms + onV * mc;
+    }
+    REST.x = bestX;
+    REST.y = bestY;
+}
+
 /** The module whose block is so at (`x`, `y`) on `design`, the uppermost, or -1. */
 export function blockAt(design: ShipDesign, x: number, y: number, inside = 0, room = 0): number {
     let at = -1;
@@ -846,7 +874,7 @@ const HANGING_HEIGHT = 0.6;
 const HANGS_FOR = 0.6;
 /** Then getting every foot under it, s, or up to `FINDS_SLOWLY` times as long while any is still not down. */
 const FINDS_FEET_FOR = 0.5;
-const FINDS_SLOWLY = 4;
+const FINDS_SLOWLY = 5;
 /** Then staying where it is, still low and a little rattled, s: when in that it shakes itself, for how long, how far round, radians, and how often a second. */
 const RATTLED_FOR = 1.2;
 const RATTLED_HEIGHT = 0.72;
@@ -859,14 +887,24 @@ const GETS_UP_IN = 0.4;
 export const RECOVERS_IN = HANGS_FOR + FINDS_FEET_FOR + RATTLED_FOR;
 
 /** How fast it eases itself over the feet that have hold, m/s, at the most and for each metre there is still to go, and how fast it turns to, rad/s; and slower than this it is done, m/s. */
-const EASES = 0.7;
+const EASES = 0.9;
 const EASING = 5;
 const EASES_ROUND = 0.8;
 const EASED = 0.1;
 
-/** Where its body stands most naturally over the feet that have hold, and how far round from how it faces; where it is with none. */
+/** How much more it minds a foot having no hull where it would rest than one that has hold being off where it would; and how far in from an edge it would have it, m. */
+const MINDS_NO_HULL = 8;
+const IN_FROM_EDGE = 0.1;
+/** How many times over it is worked out how far to pull back, each from the last. */
+const PULLS = 4;
+
+/**
+ * Where its body stands best, and how far round from how it faces: as
+ * naturally as it can over the feet that have hold, but pulled back over the
+ * hull, for there to be some where the rest would go. Where it is with no hold.
+ */
 const OVER = { x: 0, y: 0, turn: 0 };
-function overHolds(body: CompanionBody): void {
+function overHolds(body: CompanionBody, design: ShipDesign): void {
     const { feet, doing } = body;
     OVER.x = body.x;
     OVER.y = body.y;
@@ -906,29 +944,56 @@ function overHolds(body: CompanionBody): void {
     const s = sin(OVER.turn);
     OVER.x = fx - (rx * c - ry * s);
     OVER.y = fy - (rx * s + ry * c);
+    const heading = body.heading + OVER.turn;
+    const holdX = OVER.x;
+    const holdY = OVER.y;
+    for (let pull = 0; pull < PULLS; pull++) {
+        let dx = n * (holdX - OVER.x);
+        let dy = n * (holdY - OVER.y);
+        let minds = n;
+        for (let k = 0; k < COMPANION_LEGS; k++) {
+            if (doing[k] === Foot.Gripping) continue;
+            footRest(k, OVER.x, OVER.y, heading, 0);
+            const restX = REST.x;
+            const restY = REST.y;
+            if (hullAt(design, restX, restY)) continue;
+            nearestHull(design, restX, restY, IN_FROM_EDGE);
+            dx += MINDS_NO_HULL * (REST.x - restX);
+            dy += MINDS_NO_HULL * (REST.y - restY);
+            minds += MINDS_NO_HULL;
+        }
+        OVER.x += dx / minds;
+        OVER.y += dy / minds;
+    }
 }
 
 /** One step of easing its body over the feet that have hold, stepping the rest under it. Says whether it is as good as there, or held back by a leg. */
 function easeOver(body: CompanionBody, design: ShipDesign, dt: number): boolean {
-    const { x, y, heading, doing } = body;
-    overHolds(body);
+    const { x, y, heading } = body;
+    overHolds(body, design);
     const far = length(OVER.x - x, OVER.y - y);
     const go = far > 0 ? min(1, (min(EASES, EASING * far) * dt) / far) : 0;
-    body.x += (OVER.x - x) * go;
-    body.y += (OVER.y - y) * go;
-    body.heading += max(-EASES_ROUND * dt, min(EASES_ROUND * dt, OVER.turn));
-    // No further than the shortest of those legs lets it.
-    for (let k = 0; k < COMPANION_LEGS; k++) {
-        if (doing[k] !== Foot.Gripping || !stretched(body, k) || !furtherOff(body, k, x, y, heading)) continue;
-        body.x = x;
-        body.y = y;
-        body.heading = heading;
-        break;
+    const turn = max(-EASES_ROUND * dt, min(EASES_ROUND * dt, OVER.turn));
+    // Both at once, or failing that whichever of them the legs that have hold will let it.
+    for (let attempt = 0; attempt < 4; attempt++) {
+        const moves = attempt === 0 || attempt === 1;
+        const turns = attempt === 0 || attempt === 2;
+        body.x = x + (moves ? (OVER.x - x) * go : 0);
+        body.y = y + (moves ? (OVER.y - y) * go : 0);
+        body.heading = heading + (turns ? turn : 0);
+        if (!holdsBack(body, x, y, heading)) break;
     }
     const vx = (body.x - x) / dt;
     const vy = (body.y - y) / dt;
     stepFeet(body, design, vx, vy, (body.heading - heading) / dt, dt);
     return length(vx, vy) < EASED;
+}
+
+/** Whether a leg that has hold is out as far as it goes, and further than with its body at (`x`, `y`) facing `heading`. */
+function holdsBack(body: CompanionBody, x: number, y: number, heading: number): boolean {
+    for (let k = 0; k < COMPANION_LEGS; k++)
+        if (body.doing[k] === Foot.Gripping && stretched(body, k) && furtherOff(body, k, x, y, heading)) return true;
+    return false;
 }
 
 /** Whether leg `k`'s hip is further from its foot than with its body at (`x`, `y`) facing `heading`. */
