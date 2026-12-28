@@ -379,6 +379,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                     }
                     isAlone={!awake}
                     waits={talk.waits}
+                    passes={talk.isLast && step?.asks !== undefined}
                     onAnswer={talk.answer}
                 />
                 {ordering && (

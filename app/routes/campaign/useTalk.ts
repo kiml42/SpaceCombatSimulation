@@ -8,9 +8,9 @@ import type { Battle } from "~/scenarios/types";
 const { steps } = PROLOGUE;
 
 /** How often a waiting step tries again, ms. */
-const TRY_EVERY = 1500;
+const TRY_EVERY = 3000;
 /** Tries before the player is told how to answer. */
-const TRIES_ALONE = 5;
+const TRIES_ALONE = 4;
 
 /** What the companion says before step `step`. */
 const saidBy = (step: number): string[] => steps.slice(0, step).flatMap((each) => each.says ?? []);
@@ -41,6 +41,8 @@ export interface Talking {
     /** Goes up each time the scene is wound back. */
     readonly wound: number;
     readonly waits: Waits;
+    /** Whether the line to be read is the last before the battle goes on. */
+    readonly isLast: boolean;
     /** Whether the player has been left long enough to need telling how to answer. */
     readonly isStuck: boolean;
     /** Read on, or answer. */
@@ -137,6 +139,7 @@ export function useTalk(
         before: talk.before,
         wound: talk.wound,
         waits,
+        isLast: isReading && talk.read === talk.said.length - 1,
         isStuck: isWaiting && talk.tries > TRIES_ALONE,
         answer,
         stepped,

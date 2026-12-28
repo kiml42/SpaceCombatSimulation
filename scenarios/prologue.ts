@@ -298,7 +298,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     {
         name: "setting_off",
         shows: () => [CLAW_DERELICT],
-        says: ["Here we go."],
+        remarks: (player) => (spin(player) > SPINNING / 4 ? "Ah. We're spinning." : "Here we go."),
         begins: () => [build(LET_SPIN)],
         goal: (player) => spin(player) > SPINNING,
     },
@@ -306,7 +306,6 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         name: "redesigning",
         unlocked: ENGINES,
         says: [
-            "Ah. We're spinning.",
             "I put the engine off to one side, didn't I. I'm good at building. Designing, it turns out, less so.",
             "You design it and I'll build it. Press Redesign, down at the bottom.",
             "It needs to turn both ways without drifting off, so engines that push opposite ways, front and back.",

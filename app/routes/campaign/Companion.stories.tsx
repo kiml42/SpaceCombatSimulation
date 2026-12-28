@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fireEvent, fn, userEvent, waitFor, within } from "storybook/test";
 import { PROLOGUE_STEPS } from "~/scenarios/prologue";
 import { Companion } from "./Companion";
 
@@ -35,6 +35,33 @@ export const Reading: Story = {
         await expect(args.onAnswer).toHaveBeenCalledOnce();
         await userEvent.keyboard(" ");
         await expect(args.onAnswer).toHaveBeenCalledTimes(2);
+    },
+};
+
+/** An order given while the last line is up reads it, and gets through to the battle. */
+export const Ordering: Story = {
+    args: { said: greeting.says!.slice(0, 1), waits: "reading", passes: true },
+    decorators: [
+        (Shown) => (
+            <>
+                <canvas id="behind" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} />
+                <Shown />
+            </>
+        ),
+    ],
+    play: async ({ args, canvasElement }) => {
+        const ordered = fn();
+        canvasElement.querySelector("#behind")!.addEventListener("pointerdown", ordered);
+        const veil = canvasElement.querySelector("#veil")!;
+        const { left, top, width, height } = veil.getBoundingClientRect();
+        const at = { clientX: left + width / 2, clientY: top + height / 2, pointerType: "mouse" };
+        await fireEvent.pointerDown(veil, { ...at, button: 0 });
+        await expect(ordered).not.toHaveBeenCalled();
+        await fireEvent.pointerDown(veil, { ...at, button: 2 });
+        await expect(ordered).toHaveBeenCalledOnce();
+        await expect(args.onAnswer).toHaveBeenCalledOnce();
+        // The browser's own menu stays away.
+        await expect(await fireEvent.contextMenu(veil)).toBe(false);
     },
 };
 

@@ -1,5 +1,5 @@
 import { styled } from "@linaria/react";
-import { useEffect, useRef, useState } from "react";
+import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { Button } from "~/ui/buttons/Button";
 import { useAnswerKeys, type Waits } from "./useTalk";
 
@@ -93,12 +93,14 @@ export interface CompanionProps {
     readonly isAlone?: boolean;
     /** What the player is waited for, if anything. */
     readonly waits?: Waits;
+    /** Whether an order given to the battle behind reads the line and is given too: it may be what the line asks for. */
+    readonly passes?: boolean;
     /** The player read the last line, or did something where anything will do. */
     readonly onAnswer: () => void;
 }
 
 /** What the companion says, typed as at a command prompt, over what it is asking for. */
-export function Companion({ said, before: old = 0, ask, isAlone = false, waits = null, onAnswer }: CompanionProps) {
+export function Companion({ said, before: old = 0, ask, isAlone = false, waits = null, passes = false, onAnswer }: CompanionProps) {
     const length = said.reduce((sum, line) => sum + line.length, 0);
     const [letters, setLetters] = useState(() => (still() ? Infinity : said.slice(0, old).reduce((sum, line) => sum + line.length, 0)));
     const typing = letters < length;
@@ -109,6 +111,15 @@ export function Companion({ said, before: old = 0, ask, isAlone = false, waits =
         else if (waits !== null) onAnswer();
     };
     useAnswerKeys(waits, act);
+    // Orders are given with the right button, or a finger held.
+    const press = (event: PointerEvent<HTMLDivElement>): void => {
+        const isRight = event.pointerType === "mouse" && event.button === 2;
+        if (passes && (isRight || (event.pointerType === "touch" && !typing))) {
+            const battle = document.elementsFromPoint(event.clientX, event.clientY).find((each) => each instanceof HTMLCanvasElement);
+            battle?.dispatchEvent(new window.PointerEvent("pointerdown", event.nativeEvent));
+            onAnswer();
+        } else if (isRight) act();
+    };
 
     useEffect(() => {
         if (!typing) return;
@@ -124,7 +135,7 @@ export function Companion({ said, before: old = 0, ask, isAlone = false, waits =
 
     return (
         <>
-            {waits !== null && <Veil id="veil" onClick={act} />}
+            {waits !== null && <Veil id="veil" onClick={act} onPointerDown={press} onContextMenu={(event) => event.preventDefault()} />}
             <Panel id="companion" data-aside={!isAlone} data-waits={waits !== null} aria-label="Companion" onClick={act}>
                 <Words ref={words} role="log" aria-label="What the companion says" tabIndex={0}>
                     {lines.slice(-MOST_LINES).map(({ line, typed, i }) =>
