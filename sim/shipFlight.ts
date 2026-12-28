@@ -368,7 +368,8 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
                 } else charge(ships, bodies, i, b, at, order.approachSpeed, tb);
                 ships.intent = HURRY;
             } else if (ships.guarding[i] !== 1) {
-                hold(ships, bodies, i, b, at, order.minRange, order.maxRange, order.approachSpeed, URGE_REFERENCE, wantAngle, target);
+                const minRange = min(order.minRange, roomBehind(ships, bodies, i, b, at));
+                hold(ships, bodies, i, b, at, minRange, order.maxRange, order.approachSpeed, URGE_REFERENCE, wantAngle, target);
             }
             // Guarding, it fights from its station by its charge: only the escort moves it.
             if (ships.guarding[i] !== 1) orbit(ships, bodies, i, b, at, tb);
@@ -2214,6 +2215,35 @@ function avoidProbe(ships: Ships, bodies: Bodies, i: number, b: number, clearanc
 const EDGE_MARGIN = 3;
 const EDGE_RETURN = 8;
 
+/** How far off the edge of a bubble ship `i` keeps its hull, m. */
+function edgeClearance(ships: Ships, probe: FtlProbe, i: number): number {
+    const mine = ships.designs[i]!.radius;
+    return min(mine * ships.doctrines[i]!.approach.separationRadii, probe.roomFor(mine));
+}
+
+/**
+ * The furthest from `at` ship `i` can back off straight away from it before the edge of
+ * the bubble it is in stops it (`keepInside`), m: asking for more would have it burn
+ * outwards there, its back to what it is fighting. No limit out of a bubble.
+ */
+function roomBehind(ships: Ships, bodies: Bodies, i: number, b: number, at: Spot): number {
+    const probe = ships.probe;
+    if (probe === null || !probe.along) return Infinity;
+    const x = bodies.x[b]! - probe.middle.x;
+    const y = bodies.y[b]! - probe.middle.y;
+    const dx = bodies.x[b]! - at.x;
+    const dy = bodies.y[b]! - at.y;
+    const range = length(dx, dy);
+    if (!(range > 0)) return Infinity;
+    const { radius } = ships.designs[i]!;
+    const stop = max(0, probe.radius - radius - edgeClearance(ships, probe, i));
+    const along = (x * dx + y * dy) / range;
+    const across = stop * stop - (x * x + y * y - along * along);
+    // `hold` backs off until it is this much further than the least range.
+    const { bandFade } = ships.doctrines[i]!.approach;
+    return max(0, range - along + sqrt(max(0, across))) / (1 + bandFade);
+}
+
 /**
  * In the bubble of an FTL probe, keep off its edge, which destroys what reaches
  * it: `avoid` inside out. Asks for the way it is going less what of it is
@@ -2224,11 +2254,9 @@ function keepInside(ships: Ships, bodies: Bodies, i: number, b: number): void {
     if (probe === null || !probe.along) return;
     const { approach } = ships.doctrines[i]!;
     const { middle } = probe;
-    const mine = ships.designs[i]!.radius;
-    const room = probe.radius - mine;
-    if (!(room > 0)) return;
-    const clearance = min(mine * approach.separationRadii, probe.roomFor(mine));
-    const stop = room - clearance;
+    if (!(probe.radius > ships.designs[i]!.radius)) return;
+    const clearance = edgeClearance(ships, probe, i);
+    const stop = probe.radius - ships.designs[i]!.radius - clearance;
     const dx = bodies.x[b]! - middle.x;
     const dy = bodies.y[b]! - middle.y;
     const vx = bodies.vx[b]! - middle.vx;
