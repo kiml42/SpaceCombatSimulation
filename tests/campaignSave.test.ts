@@ -59,7 +59,7 @@ describe("a saved campaign", () => {
         const left = played("taking_claw");
         left.issue({ kind: "stop", ships: [0] });
         const steps = left.pinned.map(({ step }) => step);
-        left.seek(steps[2]! + 10);
+        left.seek(steps[2]! + 3);
         const back = await resumed(await save(left), new SceneSaver(SCENE, "the next"));
         expect(back.orders).toEqual([]);
         expect(back.pinned.map(({ step }) => step)).toEqual(steps.slice(0, 3));
