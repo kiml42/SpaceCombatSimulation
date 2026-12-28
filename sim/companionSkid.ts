@@ -78,7 +78,7 @@ const GRIPS_AT_EDGE = 2.2;
 const RECOIL = 0.18;
 /** How much a pull on a foot turns it, rad/s for each m/s at a metre. */
 const TWISTS = 2.4;
-/** Slower than this it is over, m/s: held, or not. */
+/** Slower than this it is over, m/s: pulled up by a hold, or as soon as it has one. */
 const STOPS_HELD = 0.75;
 const STOPS = 0.3;
 /** How far ahead it feels for the edge, m, and how far off the hull it is before some foot must hold. */
@@ -265,8 +265,9 @@ export function skidOn(
             SLIDE.dvx -= ux * drag;
             SLIDE.dvy -= uy * drag;
             if (taut) twist(k, heading, dx, dy, drag);
-            if (since < skid[at + Skid.For]!) continue;
-            if (rng.nextFloat() < (edge ? HOLDS_AT_EDGE : HOLDS)) {
+            // As good as stopped, whatever is down gets a hold.
+            if (since < skid[at + Skid.For]! && speed >= STOPS) continue;
+            if (speed < STOPS || rng.nextFloat() < (edge ? HOLDS_AT_EDGE : HOLDS)) {
                 doing[k] = Foot.Gripping;
                 skid[at + Skid.At] = 0;
                 // Mostly weak, now and then strong.
@@ -300,7 +301,7 @@ export function skidOn(
         if (length(vx + SLIDE.dvx, vy + SLIDE.dvy) < STOPS_HELD) stopped = true;
     }
     if (!over && holding === 0) lunge(bodies, body, b, design, up);
-    return stopped || speed < STOPS;
+    return stopped || (speed < STOPS && holding > 0);
 }
 
 /** Off the hull and holding nothing: the leg nearest it gets a hold that is not torn loose, if it reaches any. */
