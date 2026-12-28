@@ -5,10 +5,11 @@ import { faceToward, fittingOf, inFrame, SHELL_STEPS, shellOf } from "./rebuild.
 import { Claim, Resource } from "./supply.js";
 import { berthsRobots, type ModuleSpec, type ModuleStats, ROBOT_REPAIR_RATE, partPriority } from "./modules.js";
 import { abs, angleDelta, min } from "./math.js";
-import { meeting, neighbourOf, RobotMode, staysWhole, type Door } from "./robots.js";
+import { meeting, neighbourOf, RobotMode, shareOut, staysWhole, type Door } from "./robots.js";
 import type { World } from "./world.js";
 import { moduleOverlapsHull } from "./collision.js";
 import { type Ships, movable, NO_TARGET } from "./ships.js";
+import * as shipRobotViews from "./shipRobotViews.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
 import * as shipDocking from "./shipDocking.js";
@@ -223,6 +224,7 @@ export function grow(ships: Ships, world: World, i: number, l: number, from: num
     const claim = Claim.Mend;
     const priority = partPriority(origin.design.modules[origin.module]!.spec);
     if (shipSupply.allowed(ships, Resource.Metal, b, payer, claim, cost, priority) < cost) return;
+    const stood = shipRobotViews.whereStood(ships, b, design);
 
     shipBreakup.momentum(ships, bodies);
     const beforeX = ships.momentumX;
@@ -246,8 +248,11 @@ export function grow(ships: Ships, world: World, i: number, l: number, from: num
             robot.build = -1;
             robot.target = at;
             if (robot.mode === RobotMode.Working) robot.at = at;
+            robot.beside = true;
         }
     }
+    shareOut(next, ships.robots.on(b) ?? NONE, at);
+    shipRobotViews.keepStanding(ships, b, next, stood);
 }
 
 /**
@@ -608,7 +613,10 @@ export function stepDown(ships: Ships, world: World, b: number, m: number): void
     const beforeY = ships.momentumY;
     const mass = bodies.mass[b]!;
     const inertia = bodies.inertia[b]!;
+    const stood = shipRobotViews.whereStood(ships, b, design);
     regrow(ships, world, p, b, design, next, m, p);
+    shareOut(next, ships.robots.on(b) ?? NONE, m);
+    shipRobotViews.keepStanding(ships, b, next, stood);
     // A smaller shell takes what damage it had as harder hit, but nothing was
     // destroyed under a robot working it: it takes its footing again.
     for (const robot of ships.robots.on(b) ?? NONE) if (robot.stoodOn === m) robot.stoodOn = -1;
@@ -643,6 +651,7 @@ export function takeApart(ships: Ships, world: World, b: number, m: number): voi
     for (let k = 0; k < design.modules.length; k++) if (k !== m) keep.push(k);
     const next = subDesign(design, keep);
     const after = (k: number): number => (k > m ? k - 1 : k);
+    const stood = shipRobotViews.whereStood(ships, b, design);
     // Every robot where it was and about what it was about, renumbered; one on
     // what is coming away steps onto what it was reached across.
     const step = neighbourOf(design, m);
@@ -702,6 +711,7 @@ export function takeApart(ships: Ships, world: World, b: number, m: number): voi
     );
     for (const r of riders) if (r !== p) ships.board(r, p);
     renumber(ships, bodies, b, riders, m, p);
+    shipRobotViews.keepStanding(ships, b, next, stood);
     // A ship riding here with none of its hull left is gone, and the body
     // passes to one that has some, if it was this one's.
     const left = ships.pilots[b];
