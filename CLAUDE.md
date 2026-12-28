@@ -101,8 +101,8 @@ does not approve.
 
 A pull request that changes only documents, other than `DECISIONS.md`, has no CI to wait for: `RTM` is enough.
 
-A clean merge of `master`, or of the PR's base branch, after the `RTM` keeps it. Any other push after it, including a resolved conflict, voids
-it: say so in a comment listing what changed, so kiml42 can look again and comment `RTM` anew.
+A clean merge of `master`, or of the PR's base branch, after the `RTM` keeps it. Any other push after it, including a
+resolved conflict, voids it: say so in a comment listing what changed, so kiml42 can look again and comment `RTM` anew.
 
 `DECISIONS.md` merges by keeping both sides' rows (`merge=union` in `.gitattributes`), which counts as a clean merge
 and keeps the `RTM`. GitHub may still report a conflict there: merge `master` locally and push. Git never reports a
