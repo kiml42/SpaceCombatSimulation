@@ -31,7 +31,8 @@ export function heldOrder(ships: Ships, i: number): Readonly<Order> | undefined 
         order.dock ||
         order.defend === true ||
         order.errand !== undefined ||
-        order.flee === true
+        order.flee === true ||
+        order.probe !== undefined
     ) {
         return undefined;
     }
@@ -39,10 +40,19 @@ export function heldOrder(ships: Ships, i: number): Readonly<Order> | undefined 
     return order;
 }
 
-/** Whether a ship flying `order` stays with a consort: not while it flees, rams, or closes on a pad, port or source. */
+/** Whether a ship flying `order` stays with a consort: not while it flees, keeps in or out of a probe's circle, rams, or closes on a pad, port or source. */
 export function escorts(order: Readonly<Order> | undefined): boolean {
     return (
-        order === undefined || !(order.recover === true || order.flee === true || order.ram || order.grapple || order.land || order.dock)
+        order === undefined ||
+        !(
+            order.recover === true ||
+            order.flee === true ||
+            order.probe !== undefined ||
+            order.ram ||
+            order.grapple ||
+            order.land ||
+            order.dock
+        )
     );
 }
 
@@ -416,6 +426,37 @@ export function pushRecover(ships: Ships, i: number): void {
     });
 }
 
+/**
+ * Tell ship `i` to stay in an FTL probe's circle, or out of it, instead of its
+ * orders or after them. False, and nothing changed, with no probe here or
+ * coming; or in a bubble, which there is no way out of.
+ */
+export function pushProbe(ships: Ships, i: number, way: "in" | "out", append: boolean): boolean {
+    if (!probeStands(ships, way)) return false;
+    if (!append) clearOrder(ships, i);
+    ships.orders[i]!.push({
+        target: NO_TARGET,
+        minRange: 0,
+        maxRange: 0,
+        approachSpeed: ships.doctrines[i]!.approach.approachSpeed,
+        cancelOn: OrderCancelCondition.None,
+        ram: false,
+        grapple: false,
+        land: false,
+        dock: false,
+        probe: way,
+    });
+    // A fresh look at what to fight from there, rather than at the next rethink.
+    ships.rethinkAt[i] = 0;
+    return true;
+}
+
+/** Whether there is an FTL probe's circle to be in, or out of. */
+function probeStands(ships: Ships, way: "in" | "out"): boolean {
+    const { probe } = ships;
+    return probe !== null && (probe.coming || probe.here || (way === "in" && probe.along));
+}
+
 export function pushErrand(ships: Ships, i: number, errand: Errand, target: number): boolean {
     ships.orders[i]!.push({
         target,
@@ -492,6 +533,7 @@ export function removeInvalidOrders(ships: Ships, i: number): void {
 
 /** Whether an order's `cancelOn` condition has been met. */
 export function orderFinished(ships: Ships, order: Order): boolean {
+    if (order.probe !== undefined) return !probeStands(ships, order.probe);
     // Station-keeping: held whatever becomes of the target, including nothing.
     if (order.cancelOn === OrderCancelCondition.None) return false;
     // An errand for doctrine to direct has no target to lose.
