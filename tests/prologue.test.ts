@@ -18,6 +18,7 @@ import { CLAW_DERELICT, GUN_DERELICT, PLAYER, PROLOGUE, prologue, PROLOGUE_STEPS
 /** Seconds each step may take, about a third over what it does; the raiders', over the slowest of a dozen seeds. */
 const LIMITS: Record<string, number> = {
     waking: 1,
+    greeting: 1,
     first_engine: 11,
     first_move: 1,
     setting_off: 14,
@@ -34,7 +35,8 @@ const LIMITS: Record<string, number> = {
     gunship: 390,
 };
 
-const STRIPPING = PROLOGUE_STEPS.findIndex((step) => step.name === "claiming_gun_derelict");
+const stepAt = (name: string): number => PROLOGUE_STEPS.findIndex((step) => step.name === name);
+const STRIPPING = stepAt("claiming_gun_derelict");
 
 /** Play until step `to` begins, or a step takes longer than it may: that step's name, or null if none did. */
 function overran(run: ScenePlay, to: number): string | null {
@@ -53,12 +55,11 @@ const playTo = (run: ScenePlay, to: number): void => expect(overran(run, to)).to
 
 describe("the prologue", () => {
     it("plays itself from a bare core, beating the raiders, to the gunship that is too much for it", { timeout: 120_000 }, () => {
-        const raiders = PROLOGUE_STEPS.findIndex((step) => step.name === "more_raiders");
         // The last wave beats the scripted ship on about one seed in eight, and which changes with anything that moves: it has three goes.
         // On the first of these the derelict comes to rest alongside its bow, where a gun there could never be finished.
         const won = [31, 1, 2].some((seed) => {
             const run = prologue(seed);
-            playTo(run, raiders);
+            playTo(run, stepAt("more_raiders"));
             expect(run.ships.currentStructure(PLAYER).modules.filter((m) => m.spec.kind === "hullGun")).toHaveLength(2);
             if (overran(run, PROLOGUE_STEPS.length - 1) !== null) return false;
             expect(run.ships.hasControl(PLAYER)).toBe(true);
@@ -89,8 +90,8 @@ describe("the prologue", () => {
 
     it.each(["redesigning", "fitting_claw", "building_gun", "building_big_gun"])("waits in %s for the player to build", (name) => {
         const run = playScene(PROLOGUE, 1, { waking: () => [{ kind: "readOn" }] });
-        playTo(run, 2);
-        run.playing = PROLOGUE_STEPS.findIndex((step) => step.name === name);
+        playTo(run, stepAt("first_move"));
+        run.playing = stepAt(name);
         run.world.bodies.angularVel[run.world.bodies.indexOf(run.ships.body(PLAYER))] = 0;
         const from = run.playing;
         for (let i = 0; i < 60; i++) run.step();
@@ -99,7 +100,7 @@ describe("the prologue", () => {
 
     it("stays put with its one engine until it is told to go, then spins", () => {
         const run = playScene(PROLOGUE, 1, { waking: () => [{ kind: "readOn" }] });
-        playTo(run, 2);
+        playTo(run, stepAt("first_move"));
         const { bodies } = run.world;
         const b = bodies.indexOf(run.ships.body(PLAYER));
         for (let i = 0; i < 60 * 60; i++) run.step();
@@ -112,7 +113,7 @@ describe("the prologue", () => {
 
     it("is lost with the core, worn down or cut away, or with the companion", () => {
         const run = prologue(1);
-        playTo(run, 2);
+        playTo(run, stepAt("first_move"));
         const player = (): ShipView =>
             shipIn(capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells), PLAYER)!;
         const well = player();
@@ -148,7 +149,7 @@ describe("the prologue", () => {
     });
 
     it("says when a redesign still cannot turn both ways, and waits for another", () => {
-        const at = PROLOGUE_STEPS.findIndex((step) => step.name === "redesigning");
+        const at = stepAt("redesigning");
         // Both engines pushing the same way: it turns either way, but only by gathering speed.
         const both: Script = {
             waking: () => [{ kind: "readOn" }],
@@ -176,11 +177,11 @@ describe("the prologue", () => {
 
     it("plays on in a copy as it does in the original", { timeout: 30_000 }, () => {
         const run = prologue(1);
-        playTo(run, 2);
+        playTo(run, stepAt("first_move"));
         const copy = cloneBattle(run);
-        playTo(run, 4);
-        expect(copy.playing).toBe(2);
-        playTo(copy, 4);
+        playTo(run, stepAt("redesigning"));
+        expect(copy.playing).toBe(stepAt("first_move"));
+        playTo(copy, stepAt("redesigning"));
         expect(copy.finished).toEqual(run.finished);
     });
 });
