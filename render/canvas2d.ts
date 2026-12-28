@@ -174,6 +174,7 @@ import {
     drawJump,
     drawProbe,
     drawProbeCircle,
+    drawPushes,
     jumpFlash,
     lightComing,
     probeCountdown,
@@ -3944,6 +3945,9 @@ function drawScene(
         else drawGrid(ctx, camera, reachW, reachH);
         drawWells(ctx, snapshot, camera);
     }
+
+    if (bubble !== null) drawPushes(ctx, bubble.x, bubble.y, bubble.radius, true);
+    else if (snapshot.probe?.coming === false) drawPushes(ctx, snapshot.probe.x, snapshot.probe.y, snapshot.probe.radius, false);
 
     // A ship nowhere near the view is not drawn: a close-up draws the whole
     // battle again for one ship. One with its arcs showing is, since they reach.

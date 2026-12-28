@@ -416,7 +416,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
         ships.evadeUntil[i] = 0;
         ships.evadeFrom[i] = -1;
     }
-    // What it wants to speed up by, and holding up against the wells' pull: only as much of it as going
+    // What it wants to speed up by, and holding up against an FTL probe's push and the wells' pull: only as much of that as going
     // round each well at the speed it wants does not already answer, so in an orbit nothing.
     let leadAx = ships.urgeWeight > 0 ? ships.urgeAx / ships.urgeWeight : 0;
     let leadAy = ships.urgeWeight > 0 ? ships.urgeAy / ships.urgeWeight : 0;
@@ -1568,11 +1568,11 @@ export function pushAbility(ships: Ships, bodies: Bodies, i: number, b: number):
     return push;
 }
 
-/** Whether an FTL probe's wave pushes ship `i`, body `b`, harder than it can itself. */
+/** Whether an FTL probe's wave pushes ship `i`, body `b`, harder than it can itself. The rest of its pushes a pilot answers. */
 function waveAbove(ships: Ships, bodies: Bodies, i: number, b: number): boolean {
     const probe = ships.probe;
     if (probe === null || probe.wave === 0) return false;
-    probe.pushAt(bodies.x[b]!, bodies.y[b]!);
+    probe.pushHull(bodies.x[b]!, bodies.y[b]!);
     return length(probe.pushX, probe.pushY) > pushAbility(ships, bodies, i, b);
 }
 
@@ -1586,7 +1586,7 @@ export function hullTurnTime(ships: Ships, bodies: Bodies, i: number, b: number,
     return turnTime(ships.layoutOf(i), bodies.inertia[b]!, by, ships.doctrines[i]!.approach.usefulArm);
 }
 
-/** What holding body `b` up against the wells takes, m/s², from `holdAgainst`: away from them. */
+/** What holding body `b` up against the wells and an FTL probe's push takes, m/s², from `holdAgainst`. */
 const HOLD = { x: 0, y: 0 };
 
 /**
@@ -1594,6 +1594,7 @@ const HOLD = { x: 0, y: 0 };
  * less what going round it at the speed it means to have across the line to it, (`vx`, `vy`), already
  * answers, `v²/r`. None in an orbit, all of it to stop. All of it, `all`, closing on something to touch:
  * a landing on a rock in a well kills its speed round it faster than the pilot would catch it falling.
+ * And all of an FTL probe's steady push where it is: over the hump at its circle's edge, and against being hurried in past it.
  */
 function holdAgainst(ships: Ships, bodies: Bodies, b: number, vx: number, vy: number, all: boolean): void {
     HOLD.x = 0;
@@ -1613,6 +1614,11 @@ function holdAgainst(ships: Ships, bodies: Bodies, b: number, vx: number, vy: nu
         HOLD.x += ux * hold;
         HOLD.y += uy * hold;
     }
+    const { probe } = ships;
+    if (probe === null) return;
+    probe.steadyAt(x, y);
+    HOLD.x -= probe.pushX;
+    HOLD.y -= probe.pushY;
 }
 
 /** The wells' pull at a point, m/s², from `pullAt`. */
