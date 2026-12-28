@@ -5482,6 +5482,8 @@ const ORDER_COLOURS = {
     flee: "#f2e35b",
     hide: "#b8c4cf",
     recover: "#7ee07a",
+    approachProbe: "#e8eef6",
+    fleeProbe: "#f2e35b",
 } as const;
 
 /**
@@ -5505,10 +5507,13 @@ function drawOrders(
         let fromX = ship.x;
         let fromY = ship.y;
         // Places in the queue by target, so two orders against one ship read "1, 2" rather than one over the other.
-        const places = new Map<number, { ship: ShipView; text: string; colour: string }>();
+        const places = new Map<number, { x: number; y: number; text: string; colour: string }>();
         ship.orders.forEach((order, n) => {
             const target = shipByBody(snapshot, order.target);
-            if (target === null) return;
+            // A probe yet to come has no body: the middle of its circle stands for it.
+            const coming = order.kind === "approachProbe" || order.kind === "fleeProbe" ? snapshot.probe : null;
+            const at = target ?? coming;
+            if (at === null) return;
             ctx.strokeStyle = ORDER_COLOURS[order.kind];
             ctx.globalAlpha = n === 0 ? 0.9 : 0.5;
             if (!ship.hasControl) {
@@ -5517,17 +5522,18 @@ function drawOrders(
             }
             ctx.beginPath();
             ctx.moveTo(fromX, fromY);
-            ctx.lineTo(target.x, target.y);
+            ctx.lineTo(at.x, at.y);
             ctx.stroke();
             ctx.setLineDash([]);
-            const place = places.get(target.body);
-            if (place === undefined) places.set(target.body, { ship: target, text: `${n + 1}`, colour: ORDER_COLOURS[order.kind] });
+            const below = target?.currentStructure.radius ?? 0;
+            const place = places.get(at.body);
+            if (place === undefined) places.set(at.body, { x: at.x, y: at.y + below, text: `${n + 1}`, colour: ORDER_COLOURS[order.kind] });
             else place.text += `, ${n + 1}`;
-            fromX = target.x;
-            fromY = target.y;
+            fromX = at.x;
+            fromY = at.y;
         });
         for (const place of places.values()) {
-            drawScreenText(ctx, place.text, place.ship.x, place.ship.y + place.ship.currentStructure.radius, place.colour);
+            drawScreenText(ctx, place.text, place.x, place.y, place.colour);
         }
     }
     ctx.restore();

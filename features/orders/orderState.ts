@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useSampled } from "~/features/battle/useSampled";
 import type { BattleView, Verb } from "~/host/battleView";
 import { teamName, type Sides } from "~/render/teams";
+import { bubbleOf } from "~/render/backdrop";
 import { viewOf } from "~/render/picking";
 import { Income } from "~/render/income";
 import { blueprintOf, type OrderView, type ShipDesign, type ShipView, type Snapshot } from "~/sim/index";
@@ -32,6 +33,8 @@ export interface OrderState {
     readonly asteroid: string | null;
     /** Whether that asteroid is the one the picked ship is mining, rather than itself picked. */
     readonly mining: boolean;
+    /** An FTL probe's circle to be told to stay in or out of, or in its bubble, only in; null with none. */
+    readonly probe: "here" | "bubble" | null;
 }
 
 export const NO_ORDERS: OrderState = {
@@ -45,10 +48,13 @@ export const NO_ORDERS: OrderState = {
     speed: "doctrine",
     asteroid: null,
     mining: false,
+    probe: null,
 };
 
 /** An order as the queue lists it: what, against whom, and how far off and how fast where told. */
 export function describe(order: OrderView, shown: Snapshot, sides?: Sides): string {
+    if (order.kind === "approachProbe") return "approach FTL probe";
+    if (order.kind === "fleeProbe") return "flee FTL probe";
     // Making for somewhere doctrine has not chosen yet.
     let named =
         order.kind === "flee"
@@ -135,6 +141,7 @@ export function orderState(view: BattleView, shown: Snapshot): OrderState {
         speed: speeds.length > 0 && speeds.every((v) => v !== undefined && v === speeds[0]) ? String(speeds[0]) : "doctrine",
         asteroid: asteroid?.rock === undefined ? null : asteroidText(asteroid.body, shown.time, asteroid.rock),
         mining: asteroid !== undefined && asteroid !== one,
+        probe: shown.probe !== null ? "here" : bubbleOf(shown) !== null ? "bubble" : null,
     };
 }
 
