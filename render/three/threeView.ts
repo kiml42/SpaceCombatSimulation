@@ -16,6 +16,7 @@ import {
     OrthographicCamera,
     PerspectiveCamera,
     PlaneGeometry,
+    RingGeometry,
     Scene,
     ShaderMaterial,
     Vector3,
@@ -40,6 +41,8 @@ ColorManagement.enabled = false;
 
 /** Corners round the edge of a bubble. */
 const FIELD_CORNERS = 720;
+/** How far out the white beyond a bubble is painted, as a multiple of its radius: past what the eye sees to. */
+const BEYOND_REACH = 1000;
 
 /**
  * The battle drawn in 3D with three.js: the backdrop and the ships as solid
@@ -97,6 +100,11 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
         new CircleGeometry(1, FIELD_CORNERS),
         new MeshBasicMaterial({ color: BACKGROUND, depthTest: false, depthWrite: false }),
     );
+    /** All past its edge, over everything but the ships standing in front: no plume, beam or glow goes out there. */
+    const beyond = new Mesh(
+        new RingGeometry(1, BEYOND_REACH, FIELD_CORNERS),
+        new MeshBasicMaterial({ color: BEYOND, transparent: true, depthWrite: false }),
+    );
     const wells = lineLayer(WELL);
     const circle = lineLayer(PROBE_WHITE);
     let size = { width: 0, height: 0 };
@@ -152,6 +160,8 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
             if (bubble !== null) {
                 field.position.set(bubble.x - view.x, bubble.y - view.y, 0);
                 field.scale.set(bubble.radius, bubble.radius, 1);
+                beyond.position.set(bubble.x - view.x, bubble.y - view.y, DECK_TOP);
+                beyond.scale.copy(field.scale);
                 bubbleSegments(segments, bubble, middle, Math.hypot(acrossPx, downPx));
             } else gridSegments(segments, middle, acrossPx, downPx);
             for (let k = 0; k < segments.count * 4; k += 2) {
@@ -209,6 +219,7 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
             renderer.render(ships.scene, eye);
             draw(circle.lines, eye);
             draw(root, eye);
+            if (field.visible) draw(beyond, eye);
             draw(screen);
             if (toneMapped !== null) {
                 renderer.setRenderTarget(null);
@@ -223,6 +234,8 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
             ships?.dispose();
             field.geometry.dispose();
             field.material.dispose();
+            beyond.geometry.dispose();
+            beyond.material.dispose();
             toneMapped?.dispose();
             renderer?.dispose();
             // dispose() keeps the WebGL context until the canvas is collected; browsers cap how many stay live.
