@@ -263,7 +263,8 @@ function inTheClear(ships: Ships, bodies: Bodies, b: number, m: number, robot: R
  * The module of body `b` to leap for body `tb` from, of those `dist` can be
  * walked to, or -1: with nothing in the way, and nearest the line between
  * the two middles, so that pushing off turns the hull least. Already on one
- * about as good, `at`, it stays there.
+ * about as good, `at`, it stays there. With something in the way from all of
+ * them, it goes from the furthest out that way, over the corner of whatever is.
  */
 function padFor(ships: Ships, bodies: Bodies, b: number, robot: Robot, tb: number, dist: Float64Array): number {
     const design = ships.hullDesign[b]!;
@@ -279,16 +280,24 @@ function padFor(ships: Ships, bodies: Bodies, b: number, robot: Robot, tb: numbe
         return robot.at;
     let best = -1;
     let least = Infinity;
+    let outermost = -1;
+    let furthest = -Infinity;
     for (let m = 0; m < design.modules.length; m++) {
-        if (!Number.isFinite(dist[m]!) || !inTheClear(ships, bodies, b, m, robot, tb)) continue;
+        if (!Number.isFinite(dist[m]!)) continue;
         standIn(ships, b, m, robot);
+        const out = STAND.x * ux + STAND.y * uy + (m === robot.at ? LEAP_STRAIGHTER : 0);
+        if (out > furthest) {
+            outermost = m;
+            furthest = out;
+        }
+        if (!inTheClear(ships, bodies, b, m, robot, tb)) continue;
         const off = abs(STAND.x * uy - STAND.y * ux) - (m === robot.at ? LEAP_STRAIGHTER : 0);
         if (off < least) {
             best = m;
             least = off;
         }
     }
-    return best;
+    return best < 0 ? outermost : best;
 }
 
 /** The body of ship `i`, or -1 for one that is gone. */
@@ -973,6 +982,12 @@ export function poised(ships: Ships, i: number, b: number): boolean {
         if (body !== null && body.edging && ships.pilotAt(b, bay) === i) return true;
     }
     return false;
+}
+
+/** Whether ship `i`'s companion is in the air on its way back to it. */
+export function incoming(ships: Ships, i: number): boolean {
+    const leaper = leaperOf(ships, i);
+    return leaper !== undefined && leaper.on < 0 && leaper.goal === i && !leaper.adrift;
 }
 
 /** Whether ship `i`'s companion has a wreck to leap across to, or is off its ship. */

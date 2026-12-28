@@ -26,6 +26,8 @@ interface Talk {
     readonly heard: number;
     /** How many lines there were before now. */
     readonly before: number;
+    /** What it last called out for, until that is over. */
+    readonly call: readonly string[] | null;
     /** How many times this step has tried for an answer (`SceneStep.repeats`). */
     readonly tries: number;
     readonly wound: number;
@@ -64,7 +66,13 @@ const CONTROLS = "a, button:not(#continue), input, select, textarea, summary";
 export function useTalk(
     view: BattleView | null,
     running: boolean,
-    at: { readonly step: number; readonly remark: string; readonly isOver: boolean },
+    at: {
+        readonly step: number;
+        readonly remark: string;
+        readonly hint: string;
+        readonly call: readonly string[] | null;
+        readonly isOver: boolean;
+    },
     first: number,
     isRead: boolean,
 ): Talking {
@@ -78,6 +86,7 @@ export function useTalk(
             read: isRead ? said.length : before,
             heard: isRead ? first + 1 : first,
             before,
+            call: null,
             tries: 0,
             wound: 0,
         };
@@ -88,14 +97,30 @@ export function useTalk(
         const said = saidBy(at.step + 1);
         const isNew = at.step >= talk.heard;
         const before = saidBy(at.step).length;
-        setTalk({ ...talk, step: at.step, remark: "", said, read: isNew ? before : said.length, before, tries: 0, wound: talk.wound + 1 });
+        setTalk({
+            ...talk,
+            step: at.step,
+            remark: "",
+            said,
+            read: isNew ? before : said.length,
+            before,
+            call: null,
+            tries: 0,
+            wound: talk.wound + 1,
+        });
     } else if (at.step !== talk.step) {
         const known = steps.slice(talk.step + 1, Math.max(talk.heard, talk.step + 1)).slice(0, at.step - talk.step);
         const old = known.flatMap((each) => each.says ?? []).length;
         const said = [...talk.said, ...steps.slice(talk.step + 1, at.step + 1).flatMap((each) => each.says ?? [])];
-        setTalk({ ...talk, step: at.step, remark: "", said, read: talk.said.length + old, tries: 0 });
+        setTalk({ ...talk, step: at.step, remark: "", said, read: isReading ? talk.read : talk.said.length + old, tries: 0 });
     } else if (at.remark !== "" && at.remark !== talk.remark && !isReading) {
         setTalk({ ...talk, remark: at.remark, said: [...talk.said, at.remark], read: talk.said.length + 1 });
+    }
+
+    if (at.step === talk.step && at.call !== talk.call) {
+        setTalk({ ...talk, call: at.call, said: [...talk.said, ...(at.call ?? [])] });
+    } else if (at.step === talk.step && at.hint !== "" && !isReading && !talk.said.includes(at.hint)) {
+        setTalk({ ...talk, said: [...talk.said, at.hint], read: talk.said.length + 1 });
     }
 
     const repeats = at.isOver ? undefined : steps[at.step]?.repeats;
