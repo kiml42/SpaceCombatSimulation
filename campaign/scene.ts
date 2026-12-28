@@ -42,7 +42,10 @@ export interface SceneStep {
     readonly sight?: number;
     /** Ships it is about, by the simulation's index, to keep in view beside the player's and point out. */
     readonly shows?: (seen: Snapshot) => readonly number[];
-    /** The kinds the player may build with; without it they cannot redesign their ship. */
+    /**
+     * The kinds the story sees to it that the player can build with, whatever they have learnt themselves
+     * (`experience.ts`); without it they cannot redesign their ship.
+     */
     readonly unlocked?: readonly ShipModuleKind[];
     readonly arrives?: readonly Arrival[];
     /** Whether building or stripping is the companion's job in it, done ahead of anything else and under fire. */

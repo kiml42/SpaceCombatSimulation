@@ -228,10 +228,10 @@ const SPINNING = 1;
 const STILL = 0.1;
 const spin = (player: ShipView): number => math.abs(player.angularVel!);
 
-/** What the player may build with, growing as the story reaches it. */
+/** What the story sees to it that the player may build with, or a claw shot to bits would leave them stuck. */
 const ENGINES: readonly ShipModuleKind[] = ["engine"];
-const CLAWS: readonly ShipModuleKind[] = [...ENGINES, "structure", "claw"];
-const GUNS: readonly ShipModuleKind[] = [...CLAWS, "hullGun", "tank", "hold"];
+const CLAWS: readonly ShipModuleKind[] = [...ENGINES, "claw"];
+const GUNS: readonly ShipModuleKind[] = [...CLAWS, "hullGun"];
 
 /** The ship as the player is handed it to redesign. */
 const HANDED_OVER = compileBlueprint(LESSON_LEARNT).modules;

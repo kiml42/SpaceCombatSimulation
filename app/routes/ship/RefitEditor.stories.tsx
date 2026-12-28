@@ -112,11 +112,12 @@ export const PartWayThrough: Story = {
 
 /** Held to what is unlocked, with what is known of but locked there to be seen, and the rest left out. */
 export const Locked: Story = {
-    args: { unlocked: ["engine"], known: ["hullGun"] },
+    args: { unlocked: ["engine"], known: { hullGun: 0.4 } },
     play: async ({ canvasElement }) => {
         await expect(tile(canvasElement, "engine")).toBeEnabled();
         await expect(tile(canvasElement, "hullGun")).toBeDisabled();
         await expect(tile(canvasElement, "hullGun")).toHaveTextContent("🔒");
+        await expect(tile(canvasElement, "hullGun")).toHaveTextContent("40% learnt");
         await expect(tile(canvasElement, "claw")).toBeNull();
         // Nor can one be had by turning a module into it.
         await userEvent.click(tile(canvasElement, "engine"));
