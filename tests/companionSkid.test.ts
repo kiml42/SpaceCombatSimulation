@@ -5,6 +5,7 @@ import type { Battle } from "../scenarios/types.js";
 import { COMPANION_LEGS, Foot, HAND, LEG_LOWER, LEG_UPPER, legPlace, MARK_SHOWS } from "../sim/companionBody.js";
 import { capture, DAMAGE_ENERGY_PER_KG, SCAR_SCRATCH, SCAR_VIEW_STRIDE, Snapshot, type ShipDesign, type ShipView } from "../sim/index.js";
 import { blockIn } from "../sim/modules.js";
+import { RobotMode, type Robot } from "../sim/robots.js";
 import { legOf } from "../render/companion.js";
 import { companionsOf, scrapesOf } from "../render/companionPoses.js";
 
@@ -135,6 +136,41 @@ describe("the companion skidding in to land", () => {
         run.step();
         expect(mine()!.body).toBe(at);
         expect(Math.hypot(at.x - x, at.y - y)).toBeLessThan(0.05);
+    });
+
+    it("only slows down as it skids, then goes nowhere until it has hold, every foot is down and it has got over it", () => {
+        for (const seed of [1, 3, 6]) {
+            const run = leap(seed);
+            const { bodies } = run.world;
+            const home = (): number => bodies.indexOf(run.ships.body(LEAPING));
+            const mine = (): Robot | undefined => (run.ships.robots.on(home()) ?? []).find((r) => r.companion);
+            until(run, 180, () => run.ships.leapers[0]?.over === LEAPING);
+            let was = Infinity;
+            until(run, 10, () => {
+                const l = run.ships.leapers[0];
+                if (l === undefined) return true;
+                const b = home();
+                const [x, y, w] = [l.x - bodies.x[b]!, l.y - bodies.y[b]!, bodies.angularVel[b]!];
+                const speed = Math.hypot(l.vx - bodies.vx[b]! + w * y, l.vy - bodies.vy[b]! - w * x);
+                // But for the hull turning under it.
+                expect(speed).toBeLessThan(was + 0.05);
+                was = speed;
+                return false;
+            });
+            const at = mine()!.body!;
+            const { x, y } = at;
+            expect(at.doing.some((d) => d === Foot.Gripping)).toBe(true);
+            let down = 0;
+            let still = 0;
+            for (; Math.hypot(at.x - x, at.y - y) < 0.01; still++) {
+                down = at.doing.every((d) => d === Foot.Planted || d === Foot.Up) ? down + 1 : 0;
+                expect(mine()!.mode).not.toBe(RobotMode.Working);
+                expect(still).toBeLessThan(6 * 60);
+                run.step();
+            }
+            // Well over a second after the last foot went down.
+            expect(down).toBeGreaterThan(80);
+        }
     });
 
     it("scrapes sparks off the hull, and gets its feet under it", () => {
