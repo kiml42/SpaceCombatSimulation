@@ -637,22 +637,67 @@ export function windUp(body: CompanionBody, design: ShipDesign, x: number, y: nu
     moveFeet(body, design, 0, 0, STEP_TIME, dt);
 }
 
-/** Hanging from its hold once it has stopped: how high its middle is, m, and how long it takes, s, to hang there and then to get up. */
+/** Hanging from its hold once it has stopped: how high its middle is, m, and how long it does, s. */
 const HANGING_HEIGHT = 0.6;
 const HANGS_FOR = 0.6;
-export const RECOVERS_IN = 1.3;
+/** Then getting every foot under it, s, or up to `FINDS_SLOWLY` times as long while any is still not down. */
+const FINDS_FEET_FOR = 0.5;
+const FINDS_SLOWLY = 4;
+/** Then staying where it is, still low and a little rattled, s: when in that it shakes itself, for how long, how far round, radians, and how often a second. */
+const RATTLED_FOR = 1.2;
+const RATTLED_HEIGHT = 0.72;
+const SHAKES_AT = 0.3;
+const SHAKES_FOR = 0.5;
+const SHAKES = 0.09;
+const SHAKING = 7;
+/** And how long the last of that is, getting back up to its full height, s. */
+const GETS_UP_IN = 0.4;
+export const RECOVERS_IN = HANGS_FOR + FINDS_FEET_FOR + RATTLED_FOR;
 
-/** One step of getting over a skid, standing at (`x`, `y`) facing `heading`: hanging from what has hold, its other legs thrown on ahead, then finding its feet. */
+/** Whether every foot is down, or held up with no hull in reach. */
+function settled(body: CompanionBody, design: ShipDesign): boolean {
+    const { doing } = body;
+    for (let k = 0; k < COMPANION_LEGS; k++)
+        if (doing[k] !== Foot.Planted && (doing[k] !== Foot.Up || behind(body, design, k) > 0)) return false;
+    return true;
+}
+
+/** How far round it has shaken itself, `t` s into being rattled, radians. */
+function shaken(t: number): number {
+    const share = (t - SHAKES_AT) / SHAKES_FOR;
+    if (!(share > 0 && share < 1)) return 0;
+    const swell = sin(PI * share);
+    return SHAKES * swell * swell * sin(2 * PI * SHAKING * (t - SHAKES_AT));
+}
+
+/**
+ * One step of getting over a skid, standing at (`x`, `y`) facing `heading`,
+ * and going nowhere until it is: hanging from what has hold, its other legs
+ * thrown on ahead, then getting every foot down, then shaking itself.
+ */
 export function recover(body: CompanionBody, design: ShipDesign, x: number, y: number, heading: number, dt: number): void {
     const { feet, doing } = body;
     const since = RECOVERS_IN - body.recovering;
-    body.recovering = max(0, body.recovering - dt);
+    for (let k = 0; k < COMPANION_LEGS; k++) {
+        // One still dragging as it stopped has hold now that it is not.
+        if (doing[k] === Foot.Scraping) doing[k] = Foot.Gripping;
+        else if (doing[k] === Foot.Glancing) doing[k] = Foot.Up;
+    }
     if (since >= HANGS_FOR) {
         for (let k = 0; k < COMPANION_LEGS; k++) if (doing[k] === Foot.Gripping) doing[k] = Foot.Planted;
-        walkTo(body, design, x, y, heading, dt);
-        body.height = HANGING_HEIGHT + (STANDING_HEIGHT - HANGING_HEIGHT) * min(1, (since - HANGS_FOR) / (RECOVERS_IN - HANGS_FOR));
+        const rattled = since - HANGS_FOR - FINDS_FEET_FOR;
+        // Its feet stay put as it shakes, and are seen to again as it gets up.
+        if (rattled > 0 && rattled < RATTLED_FOR - GETS_UP_IN && settled(body, design))
+            body.heading += shaken(rattled + dt) - shaken(rattled);
+        else walkTo(body, design, x, y, heading, dt);
+        body.recovering = max(0, body.recovering - (rattled < 0 && !settled(body, design) ? dt / FINDS_SLOWLY : dt));
+        const low = min(1, (since - HANGS_FOR) / FINDS_FEET_FOR);
+        const up = max(0, min(1, 1 - (RATTLED_FOR - rattled) / GETS_UP_IN));
+        body.height =
+            HANGING_HEIGHT + (RATTLED_HEIGHT - HANGING_HEIGHT) * low + (STANDING_HEIGHT - RATTLED_HEIGHT) * up * up * (3 - 2 * up);
         return;
     }
+    body.recovering = max(0, body.recovering - dt);
     body.x = x;
     body.y = y;
     body.height += (HANGING_HEIGHT + 0.1 * sin(15 * since) * (1 - since / HANGS_FOR) - body.height) * min(1, 16 * dt);

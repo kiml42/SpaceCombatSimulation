@@ -780,7 +780,7 @@ function footing(robot: Robot, design: ShipDesign, m: number, x: number, y: numb
     robot.offY = y - STAND.y;
 }
 
-/** Whether `robot` has yet to get its feet under it after a skid. */
+/** Whether `robot` has yet to get over a skid: until it has, it goes nowhere and does nothing. */
 export const gettingUp = (robot: Robot): boolean => robot.body !== null && robot.body.recovering > 0;
 
 /** Whether `robot`, just landed, is still stepping over to its spot, a step nearer it. */
