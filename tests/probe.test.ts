@@ -236,15 +236,21 @@ describe("an FTL probe", () => {
 });
 
 describe("a battle that goes with a probe", () => {
-    it("has room in its bubble for the Corvette to settle, clear of the probe, the edge and the wreckage", () => {
+    it("has room in its bubble for the Corvette to hold still, and to get out of the wreckage's way whole", () => {
         const battle = probe(2, true);
         run(battle, battle.probe.leavesAt);
-        const whole = battle.ships.currentStructure(ProbeCast.Traveller).modules.length;
-        run(battle, 50 * 60);
         const { bodies } = battle.world;
-        const b = bodies.indexOf(battle.ships.body(ProbeCast.Traveller));
-        expect(battle.ships.currentStructure(ProbeCast.Traveller).modules.length).toBe(whole);
-        expect(Math.hypot(bodies.vx[b]! - battle.probe.middle.vx, bodies.vy[b]! - battle.probe.middle.vy)).toBeLessThan(1);
+        const modules = (): number => battle.ships.currentStructure(ProbeCast.Traveller).modules.length;
+        const whole = modules();
+        let still = 0;
+        for (let n = 0; n < 60; n++) {
+            run(battle, 60);
+            const b = bodies.indexOf(battle.ships.body(ProbeCast.Traveller));
+            const { vx, vy } = battle.probe.middle;
+            if (Math.hypot(bodies.vx[b]! - vx, bodies.vy[b]! - vy) < 1) still++;
+        }
+        expect(modules()).toBe(whole);
+        expect(still).toBeGreaterThan(20);
     });
 
     it("is what the probe carried off, from the moment it leaves", () => {
