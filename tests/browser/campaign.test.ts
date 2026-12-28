@@ -93,14 +93,18 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     await reached(page, "looking_round");
     // Then a ring round the ship, and a little later, everything.
     await page.waitForFunction(() => document.getElementById("dark")!.style.background.startsWith("radial-gradient"));
-    await reached(page, "first_move");
     await page.waitForFunction(() => document.getElementById("dark")!.hidden);
+    // Up to the line that asks for the order, which is still up when it is given.
+    await page.waitForSelector("#continue");
+    const asks = PROLOGUE_STEPS[stepAt("first_move")]!.says!.at(-1)!;
+    while (!(await page.textContent("#companion [role=log]"))!.includes(asks)) await page.click("#continue");
 
     // Sent to the ringed wreck, it goes nowhere until it has an engine, and then spins.
     await page.waitForSelector("[data-ship]:not([hidden])");
     // With nothing picked, the view stays on the ship.
     await page.keyboard.press("Escape");
     await page.waitForTimeout(1000);
+    expect(await page.locator("#continue").count()).toBe(1);
     const [ship, room] = await page.evaluate(() => {
         const { battle, placeOf } = (window as unknown as { viewer: Viewer }).viewer;
         const { bodies } = battle!.world;
