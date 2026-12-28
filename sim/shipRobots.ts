@@ -25,7 +25,7 @@ import * as shipRebuild from "./shipRebuild.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
 import type { Rng } from "./rng.js";
-import * as companionBody from "./companionBody.js";
+import { tendBodies } from "./companionTend.js";
 import * as shipLeap from "./shipLeap.js";
 import * as shipForage from "./shipForage.js";
 import { NONE } from "./none.js";
@@ -152,7 +152,7 @@ export function tend(ships: Ships, world: World): void {
     }
     tendStranded(ships, bodies);
     shipLeap.tendLeapers(ships, world);
-    companionBody.tendBodies(ships, world);
+    tendBodies(ships, world);
     // Rock robots from moored ships have taken a step of, which has none of its own.
     while (ships.rockSteps.length > 0) {
         const m = ships.rockSteps.pop()!;
@@ -399,7 +399,7 @@ export function tendOne(
         return false;
     }
     if (robot.bound >= 0 && robot.bound === ships.fetching[owner]?.from) {
-        shipLeap.atThePad(ships, b, design, robots, robot, owner, rng);
+        shipLeap.atThePad(ships, b, design, robots, robot, owner, rng, dt);
         return false;
     }
     if (robot.bound >= 0) {

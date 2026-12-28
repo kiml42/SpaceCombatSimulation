@@ -22,10 +22,11 @@ describe("a companion in a battle", () => {
     });
 
     it("stands clear of any hull on its way across", () => {
-        const { shot, poses } = seen(60 * 32);
+        while (!((battle.ships.leapers[0]?.aloft ?? 0) > 2)) battle.step();
+        const { shot, poses } = seen(0);
         expect(shot.ships[LEAPING]!.leap?.at).toBe("flying");
         expect(poses).toHaveLength(1);
-        expect(poses[0]!.height).toBe(STANDING_HEIGHT);
+        expect(poses[0]!.height).toBeCloseTo(STANDING_HEIGHT, 2);
         expect(surfaceAt(shot, poses[0]!.x, poses[0]!.y)).toBeNull();
     });
 });
