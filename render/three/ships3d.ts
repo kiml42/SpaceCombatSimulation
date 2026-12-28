@@ -75,6 +75,7 @@ import { BAR, jumpFlash } from "../probe.js";
 import { Companions3D } from "./companion3d.js";
 import { DynamicLights } from "./dynamicLights.js";
 import { Probe3D } from "./probe3d.js";
+import { Robots3D } from "./robots3d.js";
 import { triangulate } from "./threeCanvas.js";
 
 /**
@@ -1352,6 +1353,7 @@ export class Ships3D {
     private readonly ships = new Group();
     private readonly companionMaterial = this.dynamic.light(new MeshLambertMaterial({ color: 0xffffff }));
     private readonly companions = new Companions3D(this.material, this.companionMaterial, DECK_TOP);
+    private readonly robots = new Robots3D(this.material);
     private barrels: InstancedMesh;
     private readonly markMaterial = this.dynamic.light(
         new MeshLambertMaterial({
@@ -1398,7 +1400,7 @@ export class Ships3D {
         this.sun.shadow.mapSize.set(2048, 2048);
         this.sun.shadow.bias = -0.0005;
         this.sun.shadow.normalBias = 0.02;
-        this.scene.add(this.sun, this.sun.target, this.ambient, this.ships, this.companions.group, this.probe.group);
+        this.scene.add(this.sun, this.sun.target, this.ambient, this.ships, this.companions.group, this.robots.group, this.probe.group);
         this.barrels = this.makeBarrels(256);
         this.leaves = this.makeLeaves(64);
     }
@@ -1618,6 +1620,7 @@ export class Ships3D {
             }
         }
         this.companions.update(snapshot, camera, light, (x, y) => surfaceAt(snapshot, x, y));
+        this.robots.update(snapshot, camera, light, (x, y) => surfaceAt(snapshot, x, y), moduleTop);
         for (const rods of [this.links, this.points, this.knuckles]) rods.end();
         this.barrels.count = barrels;
         this.barrels.instanceMatrix.needsUpdate = true;
@@ -1781,6 +1784,7 @@ export class Ships3D {
         this.unitLeaf.dispose();
         this.material.dispose();
         this.companions.dispose();
+        this.robots.dispose();
         this.companionMaterial.dispose();
         this.unitBarrel.dispose();
         this.probe.dispose();
