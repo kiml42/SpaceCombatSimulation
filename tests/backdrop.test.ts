@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Snapshot } from "../sim/index.js";
-import { bubbleOf, bubbleSegments, gridSegments, ringSegments, Segments, wellSegments } from "../render/backdrop.js";
+import { coverBeyond } from "../render/canvas2d.js";
+import { BEYOND, bubbleOf, bubbleSegments, gridSegments, ringSegments, Segments, wellSegments } from "../render/backdrop.js";
 import { gridStep, type Camera } from "../render/camera.js";
 
 describe("backdrop", () => {
@@ -94,5 +95,41 @@ describe("backdrop", () => {
         expect(out.data[4999 * 4]).toBe(4999);
         out.clear();
         expect(out.count).toBe(0);
+    });
+});
+
+describe("the white beyond a bubble", () => {
+    const jump = { x: 30, y: -40, radius: 120, age: 9, along: true };
+    /** What is filled over a 400 by 300 view, in what colour, with the radii of its outline's arcs. */
+    const covered = (scale: number, at: Partial<typeof jump> | null = {}, solidShips = false): { colour: string; radii: number[] }[] => {
+        const fills: { colour: string; radii: number[] }[] = [];
+        let radii: number[] = [];
+        const ctx = {
+            solidShips,
+            fillStyle: "",
+            beginPath: () => (radii = []),
+            arc: (_x: number, _y: number, r: number) => radii.push(r),
+            fill: () => fills.push({ colour: ctx.fillStyle, radii }),
+        } as Record<string, unknown> & { fillStyle: string };
+        for (const none of ["save", "restore", "setTransform", "scale", "rotate", "translate", "lineTo", "closePath"]) ctx[none] = () => {};
+        const snapshot = { jump: at === null ? null : { ...jump, ...at } } as unknown as Snapshot;
+        coverBeyond(ctx as unknown as CanvasRenderingContext2D, snapshot, { x: 30, y: -40, scale }, 400, 300);
+        return fills;
+    };
+
+    it("covers all the view shows past the edge, and nothing inside it", () => {
+        const [fill, ...rest] = covered(1);
+        expect(rest).toEqual([]);
+        expect(fill!.colour).toBe(BEYOND);
+        // Corner to corner, the view is 500 px.
+        expect(fill!.radii[0]).toBeGreaterThan(250);
+        expect(fill!.radii[1]).toBe(jump.radius);
+    });
+
+    it("is not painted where none of it shows, in ordinary space, or in 3D, which paints its own", () => {
+        expect(covered(3)).toEqual([]);
+        expect(covered(1, null)).toEqual([]);
+        expect(covered(1, { along: false })).toEqual([]);
+        expect(covered(1, {}, true)).toEqual([]);
     });
 });
