@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeBattle } from "../scenarios/battle.js";
-import { BEAM_CARRIER, CORVETTE, GUNSHIP, GUN_PLATFORM, REPLICATOR, X_WING } from "../scenarios/blueprints.js";
+import { BEAM_CARRIER, CORVETTE, GUNSHIP, GUN_PLATFORM, RAIL_GUNSHIP, REPLICATOR, X_WING } from "../scenarios/blueprints.js";
 import { beamCarrier } from "../scenarios/beamCarrier.js";
 import { cloneBattle } from "../scenarios/clone.js";
 import { NO_TARGET } from "../sim/ships.js";
@@ -936,6 +936,25 @@ describe("the hump at a probe's edge", () => {
         run(battle, 150 * 60);
         // As near as it would keep to the same mark with no probe there.
         expect(out()).toBeLessThan(235);
+    });
+});
+
+describe("a heavy ship told to approach a probe", () => {
+    it.each([
+        ["Beam Carrier", BEAM_CARRIER],
+        ["Rail Gunship", RAIL_GUNSHIP],
+    ])("gets in and settles there, as a %s", (_, blueprint) => {
+        const design = compileBlueprint(blueprint);
+        const battle = makeBattle({ seed: 1, ridesProbe: true }, (ships, world) => {
+            ships.spawn(world, { design, x: 600, y: 0, angle: Math.PI, team: 0 });
+        });
+        give(battle, visit({ radius: 250, stays: 400 }));
+        give(battle, { kind: "order", ships: [0], order: { kind: "approachProbe", target: NO_TARGET }, append: false });
+        run(battle, 150 * 60);
+        const { bodies } = battle.world;
+        const b = bodies.indexOf(battle.ships.body(0));
+        expect(Math.hypot(bodies.x[b]!, bodies.y[b]!) + design.radius).toBeLessThan(250);
+        expect(Math.hypot(bodies.vx[b]!, bodies.vy[b]!)).toBeLessThan(1);
     });
 });
 
