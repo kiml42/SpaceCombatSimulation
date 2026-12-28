@@ -4105,8 +4105,38 @@ function drawScene(
     drawGlows(ctx, lights, fx);
     seen?.add(lights);
     lights.clear();
+    // Over hulls drawn apart, `coverBeyond` does it, once all that goes over the battle is drawn.
+    if (bubble !== null && !underneath) drawBeyond(ctx, bubble, camera, Math.hypot(widthPx, heightPx) / 2 / camera.scale);
     shownBox.halfW = Infinity;
     shownBox.halfH = Infinity;
+}
+
+/** White over all that is past the edge of `bubble`, as far as a view reaching `reach` metres from its middle shows: no plume, beam or glow goes out there. */
+function drawBeyond(ctx: CanvasRenderingContext2D, bubble: JumpView, camera: Camera, reach: number): void {
+    const { x, y, radius } = bubble;
+    const outer = Math.hypot(camera.x - x, camera.y - y) + reach;
+    if (outer <= radius) return;
+    ctx.fillStyle = BEYOND;
+    ctx.beginPath();
+    // One outline, out and back round the hole in it, as WebGL's canvases fill no other kind.
+    ctx.arc(x, y, 1.1 * outer, 0, 2 * PI);
+    ctx.lineTo(x + radius, y);
+    ctx.arc(x, y, radius, 2 * PI, 0, true);
+    ctx.closePath();
+    ctx.fill();
+}
+
+/** White beyond a bubble's edge (`drawBeyond`) over a view already drawn, its overlays too. The 3D view does its own, seen from where its eye is. */
+export function coverBeyond(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Camera, widthPx: number, heightPx: number): void {
+    const bubble = bubbleOf(snapshot);
+    if (bubble === null || (ctx as Partial<{ solidShips: boolean }>).solidShips === true) return;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, widthPx / 2, heightPx / 2);
+    ctx.scale(camera.scale, -camera.scale);
+    ctx.rotate(camera.turn ?? 0);
+    ctx.translate(-camera.x, -camera.y);
+    drawBeyond(ctx, bubble, camera, Math.hypot(widthPx, heightPx) / 2 / camera.scale);
+    ctx.restore();
 }
 
 /** Whether a segment's box reaches the box being drawn. */
