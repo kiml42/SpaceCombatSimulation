@@ -441,6 +441,59 @@ describe("ships with a probe about to come", () => {
     });
 });
 
+describe("a ship in a probe's bubble", () => {
+    /** A ship put 48 m out in a bubble 120 m across the middle, going `vx` across, and `other` across from it, flown for `seconds`. */
+    const fly = (blueprint: Blueprint, vx: number, seconds: number, other?: Blueprint): { battle: Battle; most: number } => {
+        const battle = makeBattle({ seed: 1, ridesProbe: true }, (ships, world) => {
+            ships.spawn(world, { design: compileBlueprint(blueprint), x: 5000, y: 0, team: 0 });
+            if (other !== undefined) ships.spawn(world, { design: compileBlueprint(other), x: 5400, y: 0, team: 0 });
+        });
+        give(battle, visit({ radius: 120, comesIn: 0.1, stays: 0.2 }));
+        const { ships, world } = battle;
+        const { bodies } = world;
+        const put = (i: number, y: number, speed: number): void => {
+            const b = bodies.indexOf(ships.body(i));
+            bodies.x[b] = 0;
+            bodies.y[b] = y;
+            bodies.vx[b] = speed;
+            bodies.vy[b] = 0;
+        };
+        run(battle, 12);
+        put(0, 48, 0);
+        if (other !== undefined) put(1, -72, 0);
+        run(battle, 10);
+        put(0, 48, vx);
+        if (other !== undefined) give(battle, { kind: "order", ships: [0], order: { kind: "waypoint", target: 1 }, append: false });
+        let most = 0;
+        for (let n = 0; n < seconds * 60; n++) {
+            battle.step();
+            for (const { ship, most: far } of corners(battle)) if (ship === 0) most = Math.max(most, far);
+        }
+        return { battle, most };
+    };
+
+    it.each([X_WING, CORVETTE, GUNSHIP])("stops short of its edge, however fast it was going, and stays whole ($name)", (blueprint) => {
+        const { battle, most } = fly(blueprint, 30, 20);
+        expect(most).toBeLessThan(120);
+        expect(battle.ships.currentStructure(0).modules.length).toBe(compileBlueprint(blueprint).modules.length);
+    });
+
+    it.each([X_WING, CORVETTE, GUNSHIP])("waits at rest between the probe and the edge ($name)", (blueprint) => {
+        const { battle } = fly(blueprint, 0, 20);
+        const { bodies } = battle.world;
+        const b = bodies.indexOf(battle.ships.body(0));
+        expect(Math.hypot(bodies.vx[b]!, bodies.vy[b]!)).toBeLessThan(1);
+        expect(Math.hypot(bodies.x[b]!, bodies.y[b]!)).toBeGreaterThan(40);
+        expect(Math.hypot(bodies.x[b]!, bodies.y[b]!)).toBeLessThan(80);
+    });
+
+    it("makes for something near the edge without reaching it itself", () => {
+        const { battle, most } = fly(X_WING, 0, 20, SPAR);
+        expect(most).toBeLessThan(118);
+        expect(battle.ships.currentStructure(0).modules.length).toBe(compileBlueprint(X_WING).modules.length);
+    });
+});
+
 describe("the push of a probe that is here, and of its edge", () => {
     /** A probe with a circle 120 m across the middle that has just come, or, `along`, that the battle left with 3 s ago, and a spar put `x` out from it at `vx`. */
     const put = (x: number, vx: number, along: boolean): { battle: Battle; at: () => number; speed: () => number } => {

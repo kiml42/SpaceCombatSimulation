@@ -2159,6 +2159,64 @@ function avoidProbe(ships: Ships, bodies: Bodies, i: number, b: number, clearanc
     AVOID.count = n + 1;
 }
 
+/** How long before it must start to stop for the edge a ship begins to, s, and how fast it goes back in from beyond where it means to stop, m/s. */
+const EDGE_MARGIN = 3;
+const EDGE_RETURN = 8;
+
+/**
+ * In the bubble of an FTL probe, keep off its edge, which destroys what reaches
+ * it: `avoid` inside out. Asks for the way it is going less what of it is
+ * outwards, the louder the less time it has left to stop in.
+ */
+function keepInside(ships: Ships, bodies: Bodies, i: number, b: number): void {
+    const probe = ships.probe;
+    if (probe === null || !probe.along) return;
+    const { approach } = ships.doctrines[i]!;
+    const { middle } = probe;
+    const mine = ships.designs[i]!.radius;
+    const room = probe.radius - mine;
+    if (!(room > 0)) return;
+    const clearance = min(mine * approach.separationRadii, probe.roomFor(mine));
+    const stop = room - clearance;
+    const dx = bodies.x[b]! - middle.x;
+    const dy = bodies.y[b]! - middle.y;
+    const vx = bodies.vx[b]! - middle.vx;
+    const vy = bodies.vy[b]! - middle.vy;
+    const out = length(dx, dy);
+    // Where it is going to cross where it means to stop, and when; or where it is, if it is past that.
+    let when = 0;
+    let nx = out > 0 ? dx / out : 0;
+    let ny = out > 0 ? dy / out : 0;
+    if (out < stop) {
+        const speedSq = vx * vx + vy * vy;
+        if (!(speedSq > 0)) return;
+        const along = dx * vx + dy * vy;
+        when = (sqrt(along * along + speedSq * (stop * stop - out * out)) - along) / speedSq;
+        nx = (dx + vx * when) / stop;
+        ny = (dy + vy * when) / stop;
+    }
+    const outwards = vx * nx + vy * ny;
+    const past = clearance > 0 ? clamp((out - stop) / clearance, 0, 1) : 0;
+    const push = pushAbility(ships, bodies, i, b);
+    const takes = ships.pushDelay + (push > 0 ? max(0, outwards) / push : Infinity);
+    const soon = outwards > 0 ? clamp((takes + EDGE_MARGIN - when) / EDGE_MARGIN, 0, 1) : 0;
+    const weight = approach.separation * max(soon, past);
+    if (!(weight > 0)) return;
+    if (weight > ships.dodgeWeight) {
+        ships.dodgeWeight = weight;
+        ships.dodgeWhen = when;
+        ships.dodgeRock = true;
+        ships.dodgingFrom[i] = -1;
+    }
+    const back = max(0, outwards) + EDGE_RETURN * past;
+    const wantVx = bodies.vx[b]! - nx * back;
+    const wantVy = bodies.vy[b]! - ny * back;
+    urge(ships, weight, wantVx, wantVy);
+    ships.clearVx += weight * wantVx;
+    ships.clearVy += weight * wantVy;
+    ships.clearWeight += weight;
+}
+
 export function avoid(
     ships: Ships,
     bodies: Bodies,
@@ -2257,6 +2315,8 @@ export function avoid(
         const touching = OWN_CIRCLE.r + THEIR_CIRCLE.r;
         // Clear of a rock, or of what it rams, by its own size, not by theirs, which would keep it a rock's breadth off.
         let room = (ramming || rock ? mine : touching) * approach.separationRadii;
+        const aProbe = ships.probe !== null && t === ships.probe.ship;
+        if (aProbe) room = min(room, ships.probe!.roomFor(mine));
         // From a neighbour on the rock only by its own size, or it could never grip the face beside it.
         if (neighbour) room = mine;
         // From another coming down on the same deck, only from touching: neighbouring pads are closer than the clearance.
@@ -2311,7 +2371,7 @@ export function avoid(
         }
         // A pass that would come within its own clearance of a rock is looked for
         // however far ahead it is: a rock is big, and does not get out of the way.
-        const clearance = mine * approach.separationRadii;
+        const clearance = aProbe ? room : mine * approach.separationRadii;
         const need = rock ? touching + clearance - miss : 0;
         if (when > approach.avoidHorizon && !(need > 0)) continue;
         // Nor a friend coming to land on it, dock with it or drink from it with
@@ -2338,6 +2398,7 @@ export function avoid(
     }
 
     avoidProbe(ships, bodies, i, b, mine * approach.separationRadii);
+    keepInside(ships, bodies, i, b);
 
     // Gathered first, so that what it must keep clear of on both sides can share the gap between them.
     shareGaps();
@@ -2351,7 +2412,8 @@ export function avoid(
         const touching = AVOID.touching[n]!;
         // What sharing a gap took off its room comes off a rock's clearance too.
         const room = AVOID.shared[n]!;
-        const clearance = max(0, mine * approach.separationRadii - (AVOID.room[n]! - room));
+        const aProbe = ships.probe !== null && t === ships.probe.ship;
+        const clearance = aProbe ? room : max(0, mine * approach.separationRadii - (AVOID.room[n]! - room));
         const dx = AVOID.cx[n]! - AVOID.ox[n]!;
         const dy = AVOID.cy[n]! - AVOID.oy[n]!;
         const rvx = AVOID.cvx[n]! - AVOID.ovx[n]!;
