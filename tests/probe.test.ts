@@ -236,6 +236,17 @@ describe("an FTL probe", () => {
 });
 
 describe("a battle that goes with a probe", () => {
+    it("has room in its bubble for the Corvette to settle, clear of the probe, the edge and the wreckage", () => {
+        const battle = probe(2, true);
+        run(battle, battle.probe.leavesAt);
+        const whole = battle.ships.currentStructure(ProbeCast.Traveller).modules.length;
+        run(battle, 50 * 60);
+        const { bodies } = battle.world;
+        const b = bodies.indexOf(battle.ships.body(ProbeCast.Traveller));
+        expect(battle.ships.currentStructure(ProbeCast.Traveller).modules.length).toBe(whole);
+        expect(Math.hypot(bodies.vx[b]! - battle.probe.middle.vx, bodies.vy[b]! - battle.probe.middle.vy)).toBeLessThan(1);
+    });
+
     it("is what the probe carried off, from the moment it leaves", () => {
         const stays = probe();
         const goes = probe(undefined, true);
