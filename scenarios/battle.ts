@@ -154,6 +154,7 @@ export function makeBattle<Extra extends object = Record<never, never>>(
     world.addForceProvider(probe);
     const ships = new Ships();
     ships.wells = wells;
+    ships.probe = probe;
     world.addForceProvider(ships.forceProvider());
 
     const extra = setup(ships, world, wells) ?? ({} as Extra);
@@ -272,6 +273,7 @@ export function makeBattle<Extra extends object = Record<never, never>>(
             // Exhaust burns whatever it is playing on, which is as much a weapon as
             // a gun and answers to the same rebuilt index.
             ships.scorch(world, grid, dt, credit, impacts.log);
+            this.probe.sweep(ships, projectiles, dt);
             projectiles.tracing = ships.leapers.length > 0;
             projectiles.step(dt, world.bodies, grid, hits, wells, ships.hulls, world.rng);
             // Debris flies on, made only while a viewer is watching and changing nothing.

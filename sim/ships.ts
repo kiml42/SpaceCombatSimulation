@@ -35,6 +35,7 @@ import {
 } from "./doctrine.js";
 import type { ForceProvider, World } from "./world.js";
 import type { WellSpec } from "./gravity.js";
+import type { FtlProbe } from "./probe.js";
 import type { BeamHits, Beams, SpatialGrid } from "./index.js";
 import { RayHit } from "./spatialGrid.js";
 import { fixed } from "./fixed.js";
@@ -472,6 +473,8 @@ export class Ships {
     readonly rides: (WellSpec | undefined)[] = [];
     /** Every well pulling on the battle, which pilots allow for: the battle's own list, so wells added later are in it. */
     wells: readonly WellSpec[] = [];
+    /** The battle's FTL probe, whose wave pilots ride out; null outside a battle. */
+    probe: FtlProbe | null = null;
     /** Every hull that has ridden a well, live or not. */
     private readonly riders: BodyId[] = [];
     bodyStore: Bodies | null = null;

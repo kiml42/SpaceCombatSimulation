@@ -33,7 +33,7 @@ describe("where a tilted view has a point", () => {
 
     it("gives a probe behind the eye its close-up, at the bottom", () => {
         const snapshot = new Snapshot();
-        snapshot.probe = { x: 0, y: -1500, vx: 0, vy: 0, radius: 120, coming: true, seconds: 8, body: -1 };
+        snapshot.probe = { x: 0, y: -1500, vx: 0, vy: 0, radius: 120, coming: true, building: 0, seconds: 8, body: -1 };
         const { px, py } = place(75, 1.5, 0, -1500);
         const [inset] = closeUps(snapshot, { x: 0, y: 0, scale: 1.5 }, W, H, -1, 1, null, [], 1, () => ({ x: W / 2 + px, y: H / 2 + py }));
         expect(inset!.y).toBeGreaterThan(H / 2);

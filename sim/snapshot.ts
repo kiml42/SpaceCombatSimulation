@@ -82,6 +82,8 @@ export interface ProbeView {
     /** Whether it has yet to come, and the seconds until it does, or else until it leaves. */
     coming: boolean;
     seconds: number;
+    /** How hard its wave pushes ahead of its coming, 0 to 1 at its most. */
+    building: number;
     /** Its body, or -1 until it comes. */
     body: number;
 }
@@ -725,13 +727,14 @@ export function capture(
     const coming = probe?.state === ProbeState.Coming;
     if (probe !== undefined && (coming || probe.state === ProbeState.Here)) {
         const { x, y, vx, vy } = probe.middle;
-        out.probe ??= { x, y, vx, vy, radius: 0, coming, seconds: 0, body: -1 };
+        out.probe ??= { x, y, vx, vy, radius: 0, coming, building: 0, seconds: 0, body: -1 };
         out.probe.x = x;
         out.probe.y = y;
         out.probe.vx = vx;
         out.probe.vy = vy;
         out.probe.radius = probe.radius;
         out.probe.coming = coming;
+        out.probe.building = probe.building(world);
         out.probe.seconds = ((coming ? probe.comesAt : probe.leavesAt) - world.tick) * world.dt;
         out.probe.body = coming ? -1 : bodies.indexOf(ships.body(probe.ship));
     } else out.probe = null;

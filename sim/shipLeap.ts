@@ -497,6 +497,16 @@ function knock(bodies: Bodies, b: number, x: number, y: number, px: number, py: 
     bodies.angularVel[b]! += ((x - bodies.x[b]!) * py - (y - bodies.y[b]!) * px) / bodies.inertia[b]!;
 }
 
+/** Speed `leaper` up in flight by what gravity gives it, keeping count of the momentum that is. */
+export function pushLeaper(ships: Ships, leaper: Leaper, dvx: number, dvy: number): void {
+    leaper.vx += dvx;
+    leaper.vy += dvy;
+    const kg = weight(leaper);
+    ships.discardedPx += kg * dvx;
+    ships.discardedPy += kg * dvy;
+    ships.discardedL += kg * (leaper.x * dvy - leaper.y * dvx);
+}
+
 /** Count `leaper` as discarded while it flies, `way` 1, and back in as it lands, -1. */
 function book(ships: Ships, leaper: Leaper, way: number): void {
     const kg = way * weight(leaper);
@@ -541,11 +551,7 @@ function fly(ships: Ships, world: World, leaper: Leaper): void {
         const r2 = dx * dx + dy * dy + (well.softening ?? 0) * (well.softening ?? 0);
         if (!(r2 > 0)) continue;
         const pull = (well.gm * dt) / (r2 * sqrt(r2));
-        leaper.vx += dx * pull;
-        leaper.vy += dy * pull;
-        ships.discardedPx += weight(leaper) * dx * pull;
-        ships.discardedPy += weight(leaper) * dy * pull;
-        ships.discardedL += weight(leaper) * pull * (leaper.x * dy - leaper.y * dx);
+        pushLeaper(ships, leaper, dx * pull, dy * pull);
     }
     leaper.x += leaper.vx * dt;
     leaper.y += leaper.vy * dt;

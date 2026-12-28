@@ -1,7 +1,7 @@
 import { type JumpView, PROBE_RADIUS, type ProbeView } from "../sim/index.js";
 import { ringSegments, type Segments } from "./backdrop.js";
 import type { Camera } from "./camera.js";
-import type { Lights } from "./glows.js";
+import type { Lights, Transform } from "./glows.js";
 import type { Light } from "./light.js";
 
 /**
@@ -43,6 +43,10 @@ const JUMP_SOLID = 0.4;
 const JUMP_REACH = 0.5;
 const JUMP_LIGHT = 1.1;
 const JUMP_SPACING = 0.4;
+
+/** The glow ahead of its coming: how far past its circle it reaches at the most, as a share of its radius, and how bright it gets. */
+const COMING_REACH = 1.25;
+const COMING_LIGHT = 1.6;
 
 /** How much bigger than it is to draw it, so it never gets too small to see. */
 export function probeScale(metresToPx: number): number {
@@ -112,6 +116,14 @@ export function drawProbeCircle(ctx: CanvasRenderingContext2D, probe: ProbeView,
     ctx.moveTo(probe.x, probe.y - arm);
     ctx.lineTo(probe.x, probe.y + arm);
     ctx.stroke();
+}
+
+/** The glow where a probe is about to come, spreading from the middle and brightening as its wave's push builds. */
+export function lightComing(m: Transform, probe: ProbeView, lights: Lights, height: number): void {
+    if (probe.building <= 0) return;
+    // The push grows as the square of the time it has built for, so this spreads evenly.
+    const spread = Math.sqrt(probe.building);
+    lights.point(m, probe.x, probe.y, COMING_REACH * probe.radius * spread, PROBE_WHITE, COMING_LIGHT * spread, height);
 }
 
 /** How bright a jump's flash still is, 1 to 0. */
