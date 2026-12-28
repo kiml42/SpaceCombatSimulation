@@ -472,7 +472,10 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     // push comes round. Hurrying never spins, which gives up two thirds of its
     // push: it turns its push round, the long way if it must, and burns.
     let spin = 0;
-    if (ships.intent !== FACE) {
+    // Its companion at its edge, about to go: it neither turns nor burns under it, unless it is getting out of a rock's way.
+    const steady = fighting < 0 && !ships.dodgeRock && shipLeap.poised(ships, i, b);
+    if (steady) wantAngle = bodies.angle[b]!;
+    else if (ships.intent !== FACE) {
         const bearing = pushBearing(layout, ships.designs[i]!.thrustBearing);
         spin =
             ships.intent === STEER ? spinWay(layout, bearing, arm, turnLever(bodies.inertia[b]!, bodies.mass[b]!, bodies.radius[b]!)) : 0;
@@ -486,7 +489,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     // force leaves nothing to stop a turn with. So it points, then burns: the
     // force asked for falls away with how far off its heading still is.
     const hurry = ships.intent === HURRY && spin === 0;
-    const aligned = hurry ? max(0, cos(angleDelta(angle, wantAngle))) : 1;
+    const aligned = steady ? 0 : hurry ? max(0, cos(angleDelta(angle, wantAngle))) : 1;
     let worldFx = aligned * mass * ((wantVx - bodies.vx[b]!) / response + leadAx);
     let worldFy = aligned * mass * ((wantVy - bodies.vy[b]!) / response + leadAy);
     // For the view: what its pilot asks for, in parts that add up to it, and on top of it what evading does.
