@@ -1616,10 +1616,10 @@ inside any one file is not contiguous.
   stand on** (`footholdOf`, `sim/robots.ts`): its block less than 0.8 m across, or 1.2 m for the companion, which so builds an engine from its core. Starting a module, a repair robot stands at the edge that will join on to, spread along it with the rest, and reaches over it. As the module grows, one more of them walks onto it for each `ROBOT_WORK_AREA` it has, the rest still working from beside it until all are on or it is up; and they come back off one they are taking apart the same way (`shareOut`). It is lost with what it stands on.
   **The companion crosses open space where the campaign gives it a part to fetch, and only then** (`sim/shipLeap.ts`): it
   leaps for a wreck near its ship, takes that part off it and leaps back. It walks to the edge nearest its mark, sets its feet, draws back, rocks
-  forward once as if to go and thinks better of it, then springs (`sim/companionJump.ts`), its ship neither turning nor burning until it is off.
+  forward once as if to go and thinks better of it, then springs (`sim/companionJump.ts`), its ship neither turning nor burning until it is off, nor, while it is on its way back, correcting the last 1 m/s of its speed under it.
   It pushes off from the hull, unevenly, which leaves it turning at about 55° a second, and cannot steer after, so the leap goes a
   little wide, by more the further it is and the more the two hulls drift, and what it leaves and lands on is pushed by it. In flight its legs are spread out all round it, and as it reaches for the hull none folds in under its body. It leaves only when
-  a miss is under 1 in 500, judged by how its mark will have turned by the time it gets there, and until then says whether its ship has to be closer or slower; laden, it leaps slower. **It skids in to land**
+  a miss is under 1 in 500, from the furthest out that way if something stands in the way from everywhere, judged by how its mark will have turned by the time it gets there, and until then says whether its ship has to be closer or slower; laden, it leaps slower. **It skids in to land**
   (`sim/companionSkid.ts`): it meets the far hull as fast as it leapt and slides on over it, still turning, its feet dragged along behind on
   taut legs. Each foot takes its own chances: it glances off, scrapes along and loses contact, or gets a hold, which either stops it with a
   jerk or is torn loose, and none is picked to be the one that holds. Each tug pulls as hard on the hull as on it. Its weight is in its abdomen, behind its hips, so a pull on any leg swings its abdomen on round past what has hold, and it mostly ends up facing back the way it came, much as somebody sliding who grabs hold with their hands would. It clings harder where the hull runs out, and always
@@ -1958,8 +1958,12 @@ few seconds, each save being the whole battle written out, so the player always 
 and can go back to the start of any scene they have reached.
 
 What the companion says as a step begins comes a line at a time, and the battle is held from that very step until the player has clicked, tapped or
-pressed a key past the last (`useTalk.ts`), in a fight as at any other time. Its remarks on how they are getting on hold nothing up. A scene wound back does not wait over words already read.
+pressed a key past the last (`useTalk.ts`), in a fight as at any other time. Its remarks on how they are getting on hold nothing up. What it calls out for whenever it happens, whatever the step, is waited for
+too (`Scene.calls`): that it has missed its jump and needs fetching. A scene wound back does not wait over words already read.
 The prologue opens in the dark on restart attempts that keep counting until the player does anything at all, the first there at once with its start cut off, as the core comes on partway through it.
+
+**The companion is good at building and poor at planning**, which is why the player designs the ship. Told to go with no engine, it builds one off centre, then another beside it, and
+the ship spins. It never says what is wrong with a design: a player who is stuck gets a nudge (`SceneStep.hints`), once, after a while of trying.
 
 **An FTL probe** (`sim/probe.ts`) stops at a battle for a time fixed when it is first seen coming, as is its place, which
 may drift. As it comes, every module in or across its circle is gone, with no debris left of it, and so is any debris or fuel there already. As it leaves, every module across the edge is,

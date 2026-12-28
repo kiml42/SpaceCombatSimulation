@@ -148,7 +148,8 @@ describe("the companion at work", () => {
     /** On its first job of the prologue: an engine off one corner of its core. */
     const run = prologue();
     const robot = run.ships.robots.on(0)!.find((r) => r.companion)!;
-    for (let i = 0; i < 60 * 4; i++) run.step();
+    while (run.ships.hullDesign[0]!.modules.length < 2) run.step();
+    for (let i = 0; i < 60; i++) run.step();
 
     it("stands on the hull with its tools at the job", () => {
         const { body } = robot;

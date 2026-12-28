@@ -161,6 +161,8 @@ function moduleSizes(design: ShipDesign): Float64Array {
  * (§2), not the pilot's; it only turns them into a demand wrench for the
  * allocator. There is no evasion, approach angle or propellant budget.
  */
+/** The most it leaves its speed off by while its companion is in the air on its way back, m/s, rather than move out from under it. */
+const LEFT_FOR_LANDING = 1;
 /** The most drift a ship lets be while its companion has a leap to make, m/s. */
 const STILL_FOR_LEAP = 0.3;
 /** Where a companion adrift is, for the ship going to fetch it. */
@@ -485,7 +487,11 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     // push: it turns its push round, the long way if it must, and burns.
     let spin = 0;
     // Its companion at its edge, about to go: it neither turns nor burns under it, unless it is getting out of a rock's way.
-    const steady = fighting < 0 && !ships.dodgeRock && shipLeap.poised(ships, i, b);
+    const steady =
+        fighting < 0 &&
+        !ships.dodgeRock &&
+        (shipLeap.poised(ships, i, b) ||
+            (shipLeap.incoming(ships, i) && length(wantVx - bodies.vx[b]!, wantVy - bodies.vy[b]!) < LEFT_FOR_LANDING));
     if (steady) wantAngle = bodies.angle[b]!;
     else if (ships.intent !== FACE) {
         const bearing = pushBearing(layout, ships.designs[i]!.thrustBearing);
