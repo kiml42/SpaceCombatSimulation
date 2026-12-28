@@ -1099,6 +1099,8 @@ export function detach(ships: Ships, world: World, i: number, design: ShipDesign
         ships.robots.take(b, (m) => kept[m] ?? -1),
         (m) => madeBefore?.[keep[m]!] ?? [],
     );
+    // What they were building was of the design their ship set out as, and wreckage sets out as itself.
+    if (!flies) for (const robot of ships.robots.on(chunkBody) ?? []) robot.build = -1;
     settleMass(ships, bodies, chunkBody);
     ships.shipByBody[chunkBody] = j;
     ships.sides[chunkBody] = ships.sidesOf((m) => ships.sideAt(b, keep[m]!), keep.length, ships.team[j]!);

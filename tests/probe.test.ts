@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeBattle } from "../scenarios/battle.js";
-import { CORVETTE, GUN_PLATFORM } from "../scenarios/blueprints.js";
+import { BEAM_CARRIER, CORVETTE, GUN_PLATFORM, REPLICATOR, X_WING } from "../scenarios/blueprints.js";
 import { beamCarrier } from "../scenarios/beamCarrier.js";
 import { cloneBattle } from "../scenarios/clone.js";
 import { give, parseLog, type Command } from "../scenarios/commands.js";
@@ -748,6 +748,38 @@ describe("what runs into a probe", () => {
         expect(ships.currentStructure(probe.ship).modules.length).toBe(1);
         expect(bodies.vx[b]).toBeGreaterThan(0);
         expect([bodies.x[p], bodies.y[p]]).toEqual([x, y]);
+    });
+});
+
+describe("the hump at a probe's edge", () => {
+    it("does not keep out a ship too heavy to push over it", () => {
+        const battle = makeBattle({ seed: 1, ridesProbe: true }, (ships, world) => {
+            ships.spawn(world, { design: compileBlueprint(BEAM_CARRIER), x: 500, y: 0, angle: Math.PI, team: 0 });
+        });
+        give(battle, visit({ radius: 250, stays: 400 }));
+        run(battle, 90);
+        const { ships, world } = battle;
+        const mark = ships.spawn(world, { design: compileBlueprint(X_WING), x: 100, y: 0, angle: 0, team: 0, ghost: true });
+        give(battle, { kind: "order", ships: [0], order: { kind: "waypoint", target: mark }, append: false });
+        const { bodies } = world;
+        const b = bodies.indexOf(ships.body(0));
+        const out = (): number => Math.hypot(bodies.x[b]!, bodies.y[b]!);
+        run(battle, 150 * 60);
+        // As near as it would keep to the same mark with no probe there.
+        expect(out()).toBeLessThan(235);
+    });
+});
+
+describe("a Replicator by a probe", () => {
+    it("does not go to anchor to it, as nothing can take hold of it", () => {
+        const battle = makeBattle({ seed: 1, ridesProbe: true }, (ships, world) => {
+            ships.spawn(world, { design: compileBlueprint(REPLICATOR), x: 300, y: 0, angle: Math.PI, team: 0 });
+        });
+        give(battle, visit({ stays: 400 }));
+        for (let n = 0; n < 60 * 60; n++) {
+            battle.step();
+            if (battle.probe.ship >= 0) expect(battle.ships.salvaging[0]).not.toBe(battle.probe.ship);
+        }
     });
 });
 
