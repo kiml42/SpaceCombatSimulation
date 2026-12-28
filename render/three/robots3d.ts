@@ -26,8 +26,6 @@ import {
     ROBOT_HEAD_FACETS,
     ROBOT_HEIGHT,
     ROBOT_LENGTH,
-    ROBOT_TILT,
-    ROBOT_TILT_LIFT,
     ROBOT_TIP_WIDTH,
     ROBOT_TOOL_WIDTH,
     ROBOT_WINDOWS,
@@ -158,11 +156,8 @@ export class Robots3D {
             // Half off an edge, it stands on the half that is on.
             const tail = behind ?? before ?? 0;
             const nose = before ?? behind ?? 0;
-            const slope = Math.max(-STEEPEST, Math.min(STEEPEST, Math.atan2(tail - nose, 2 * STRADDLES)));
-            const working = robots[r + 6]! > 0;
-            const tilt = slope + (working ? ROBOT_TILT : 0);
-            const ground = (tail + nose) / 2 + (working ? ROBOT_TILT_LIFT : 0);
-            this.stand(x - camera.x, y - camera.y, ground, heading, tilt, robots[r + 3]!, robots[r + 4]!, ship.team, light);
+            const tilt = Math.max(-STEEPEST, Math.min(STEEPEST, Math.atan2(tail - nose, 2 * STRADDLES)));
+            this.stand(x - camera.x, y - camera.y, (tail + nose) / 2, heading, tilt, robots[r + 3]!, robots[r + 4]!, ship.team, light);
         }
         const design = ship.currentStructure;
         for (let r = 0; r + 4 <= docked.length; r += 4) {
