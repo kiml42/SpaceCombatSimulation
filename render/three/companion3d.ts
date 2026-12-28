@@ -29,10 +29,13 @@ import {
     legOf,
     LEGS,
     place,
+    TIP_WIDTH,
+    TOOL_WIDTH,
+    toolsOf,
     type CompanionPose,
     type Facet,
 } from "../companion.js";
-import { EYE_COLOUR, GLINT_COLOUR, JOINT_COLOUR, LEG_COLOUR, litColour, type CompanionColours } from "../companionPaint.js";
+import { EYE_COLOUR, GLINT_COLOUR, JOINT_COLOUR, LEG_COLOUR, litColour, TIP_COLOUR, type CompanionColours } from "../companionPaint.js";
 import { COMPANION_MIN_PX, companionsOf } from "../companionPoses.js";
 import type { Light } from "../light.js";
 
@@ -81,6 +84,7 @@ export class Companions3D {
     private readonly colour = new Color();
     private readonly up = new Vector3(0, 1, 0);
     private readonly leg = new Float64Array(9);
+    private readonly tools = new Float64Array(18);
     private readonly point = new Float64Array(3);
 
     /** `material` is what is lit as the ships are, in each corner's own colour; `lit` one lit so in one colour. */
@@ -134,7 +138,7 @@ export class Companions3D {
             // Its gauges are lit from within, as every gauge is.
             cells: new Mesh(new BufferGeometry(), this.glowing),
             eyes: instanced(this.ball, 4 * EYES.length),
-            links: instanced(this.rod, 2 * LEGS),
+            links: instanced(this.rod, 2 * LEGS + 4),
             joints: instanced(this.ball, 3 * LEGS),
             gauges: "",
             ground: NaN,
@@ -208,15 +212,15 @@ export class Companions3D {
                 this.put(model.joints, 3 * k + j, this.leg, 3 * j, JOINTS[j]!);
                 model.joints.setColorAt(3 * k + j, j === 1 ? kneed : jointed);
                 if (j === 2) continue;
-                const [a, b] = [3 * j, 3 * j + 3];
-                this.along.set(this.leg[b]! - this.leg[a]!, this.leg[b + 1]! - this.leg[a + 1]!, this.leg[b + 2]! - this.leg[a + 2]!);
-                const long = this.along.length();
-                this.at.set(this.leg[a]!, this.leg[a + 1]!, this.leg[a + 2]!).addScaledVector(this.along, 0.5);
-                this.turn.setFromUnitVectors(this.up, this.along.normalize());
-                const width = LEG_WIDTH * (j === 0 ? 1 : 0.8);
-                model.links.setMatrixAt(2 * k + j, this.matrix.compose(this.at, this.turn, this.size.set(width, long, width)));
+                this.link(model.links, 2 * k + j, this.leg, 3 * j, LEG_WIDTH * (j === 0 ? 1 : 0.8));
                 model.links.setColorAt(2 * k + j, metalled);
             }
+        }
+        toolsOf(pose, this.tools);
+        for (let t = 0; t < 4; t++) {
+            const at = 9 * (t >> 1) + 3 * (t % 2);
+            this.link(model.links, 2 * LEGS + t, this.tools, at, t % 2 === 0 ? TOOL_WIDTH : TIP_WIDTH);
+            model.links.setColorAt(2 * LEGS + t, t % 2 === 0 ? jointed : this.seen(TIP_COLOUR, light));
         }
         for (const mesh of [model.eyes, model.links, model.joints]) {
             mesh.instanceMatrix.needsUpdate = true;
@@ -235,6 +239,16 @@ export class Companions3D {
             if (hull !== null) high = Math.max(high ?? -Infinity, Math.min(this.deck, hull));
         }
         return high;
+    }
+
+    /** Rod `n` of `mesh`, `width` wide, from the point at `at` of `points` to the next. */
+    private link(mesh: InstancedMesh, n: number, points: Float64Array, at: number, width: number): void {
+        const [x, y, z] = [points[at]!, points[at + 1]!, points[at + 2]!];
+        this.along.set(points[at + 3]! - x, points[at + 4]! - y, points[at + 5]! - z);
+        const long = this.along.length();
+        this.at.set(x, y, z).addScaledVector(this.along, 0.5);
+        this.turn.setFromUnitVectors(this.up, this.along.normalize());
+        mesh.setMatrixAt(n, this.matrix.compose(this.at, this.turn, this.size.set(width, long, width)));
     }
 
     private put(mesh: InstancedMesh, n: number, from: Float64Array, at: number, r: number): void {
