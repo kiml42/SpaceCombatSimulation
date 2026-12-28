@@ -2,8 +2,9 @@ import type { Bodies } from "./bodies.js";
 import type { ShipDesign } from "./blueprint.js";
 import { abs, atan2, ceil, cos, floor, length, max, min, normalizeAngle, PI, sin, sqrt } from "./math.js";
 import { isCompanionCore } from "./modules.js";
-import { RobotMode, type Robot } from "./robots.js";
+import { RobotMode, spot, spotIn, type Robot } from "./robots.js";
 import type { Ships } from "./ships.js";
+import * as shipRebuild from "./shipRebuild.js";
 import * as shipRobotViews from "./shipRobotViews.js";
 import type { World } from "./world.js";
 
@@ -491,12 +492,13 @@ function tendBody(ships: Ships, bodies: Bodies, b: number, design: ShipDesign, r
     let y = module.y + ships.robotDy;
     // Waiting to leap, it is where it goes from that it has got to, and there is nothing there to work on.
     if (robot.mode === RobotMode.Working && robot.target >= 0 && robot.bound < 0 && robot.offX === 0 && robot.offY === 0) {
-        const plan = robot.build >= 0 && robot.away < 0 ? ships.launched[ships.placeOwner]! : null;
-        const part = plan?.modules[robot.build];
-        if (plan !== null && part !== undefined) {
-            // What it is starting is not there yet: it works where that will be.
-            x = part.x + plan.centreOfMassX - design.centreOfMassX;
-            y = part.y + plan.centreOfMassY - design.centreOfMassY;
+        const starting = robot.build >= 0 && robot.away < 0;
+        const strip = starting ? shipRebuild.firstStrip(ships, ships.placeOwner, design, robot.build, robot.at) : null;
+        if (strip !== null) {
+            // What it is starting is not there yet: it works on the first of it, where that will be.
+            spotIn(strip, design.modules.length, robot.tag);
+            x = strip.x - design.centreOfMassX + spot.x;
+            y = strip.y - design.centreOfMassY + spot.y;
         }
         const job = robot.at + design.modules.length * (robot.build + 1);
         if (body.job !== job) body.working = 0;
