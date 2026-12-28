@@ -22,8 +22,8 @@ const WRECKS = 9;
 const LOOSE_BEYOND = 300;
 /** How fast those well outside it fall towards it, m/s, so there are some about as it leaves. */
 const FALLING = 6;
-/** Where the second hulk starts and how fast it comes in, so the wave leaves it across the edge as the probe goes. */
-const STRADDLER = { out: 252, vx: -8 };
+/** Where the second hulk starts and how fast it comes in: too fast for the hump at the edge to turn back, and across it as the probe goes. */
+const STRADDLER = { out: 512, vx: -10 };
 
 /**
  * An FTL probe's stop. A Bare Core sits where it appears and the hulk
