@@ -825,10 +825,12 @@ function stand(ships: Ships, world: World, leaper: Leaper): boolean {
             return true;
         }
         const { mode } = robot;
-        // Still at the part it was working on, if that is one it works on from beside it.
+        // Still at the part it was working on, on it or beside it, and straight on with it, wherever its spot there has moved to.
         shipRobots.remapOnRock(robot, rd);
-        const beside = mode === RobotMode.Working && footholdOf(rd, robot.at, roomToStand(robot)) === m;
-        footing(robot, rd, beside ? robot.at : m, x, y);
+        const { at } = robot;
+        const stays = mode === RobotMode.Working && (at === m || footholdOf(rd, at, roomToStand(robot)) === m);
+        footing(robot, rd, stays ? at : m, x, y);
+        if (stays) robot.offX = robot.offY = 0;
         robot.mode = mode === RobotMode.Working ? RobotMode.Out : mode;
     }
     // As on its own hull, a module destroyed under it takes it along.

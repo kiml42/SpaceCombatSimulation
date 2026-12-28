@@ -703,7 +703,7 @@ export function lean(body: CompanionBody, to: number, dt: number): void {
 
 /**
  * One step at a job at (`x`, `y`) on `design`: standing back from it, nose
- * down and hands to it, and round to another side of it every so often. It
+ * down and hands to it, and, if it `shuffles`, round to another side of it every so often. It
  * stands only where the hull is at least `room` across, and faces the job
  * nearest to `from`, or to the way it comes to it where that is NaN.
  */
@@ -714,11 +714,12 @@ export function workAt(
     y: number,
     from: number,
     room: number,
+    shuffles: boolean,
     task: CompanionTask,
     dt: number,
 ): void {
     if (body.working === 0) body.faced = facing(body, design, x, y, from, room);
-    const turn = floor(body.working / SHUFFLES_EVERY) % ROUND_THE_JOB.length;
+    const turn = shuffles ? floor(body.working / SHUFFLES_EVERY) % ROUND_THE_JOB.length : 0;
     body.working += dt;
     // Only as far round as there is hull to stand on.
     const round = body.faced + ROUND_THE_JOB[turn]!;

@@ -124,10 +124,13 @@ function tendBody(ships: Ships, bodies: Bodies, b: number, design: ShipDesign, r
                 if (min(blockIn(design.modules[on]!.spec).length, design.modules[on]!.spec.width) >= ROOM_TO_STAND) room = ROOM_TO_STAND;
             }
         }
+        // Round a part too small to stand on it would only end up where it was.
+        const block = blockIn(module.spec);
+        const shuffles = strip === null && max(block.length, module.spec.width) >= ROOM_TO_STAND;
         const job = robot.at + design.modules.length * (robot.build + 1);
         if (body.job !== job) body.working = 0;
         body.job = job;
-        workAt(body, design, x, y, from, room, robot.strip ? CompanionTask.Cut : CompanionTask.Weld, dt);
+        workAt(body, design, x, y, from, room, shuffles, robot.strip ? CompanionTask.Cut : CompanionTask.Weld, dt);
         body.between = 0;
         return;
     }

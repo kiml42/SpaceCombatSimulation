@@ -221,9 +221,35 @@ describe("the companion at work", () => {
             if (robot.mode === RobotMode.Working) part = robot.at;
             modules = left;
         }
-        // Long enough to have shuffled round to another side of it.
-        expect(longest).toBeGreaterThan(2.6);
+        // From the first strip of it to the last without leaving off.
+        expect(longest).toBeGreaterThan(8);
     });
+});
+
+it("stays where it is at a part too small to stand on, rather than shuffle round it to where it was", () => {
+    const battle = prologue();
+    const { bodies } = battle.world;
+    let facing = NaN;
+    let part = -1;
+    let modules = 0;
+    let settled = 0;
+    let most = 0;
+    for (let i = 0; i < 60 * 40; i++) {
+        battle.step();
+        const b = bodies.indexOf(battle.ships.body(0));
+        const robot = (battle.ships.robots.on(b) ?? []).find((r) => r.companion);
+        const at = robot?.body;
+        if (!at || at.working < 1 || robot.build >= 0) {
+            settled = 0;
+            continue;
+        }
+        const design = battle.ships.hullDesign[b]!;
+        if (settled === 0 || robot.at !== part || design.modules.length !== modules) [facing, settled] = [at.heading, 0];
+        [part, modules] = [robot.at, design.modules.length];
+        most = Math.max(most, ++settled);
+        expect(Math.abs(at.heading - facing)).toBeLessThan(0.05);
+    }
+    expect(most).toBeGreaterThan(5 * 60);
 });
 
 it("is given to a view as many numbers as it is read by", () => {

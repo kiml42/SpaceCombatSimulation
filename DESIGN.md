@@ -1604,7 +1604,7 @@ inside any one file is not contiguous.
   legs cross. A foot about to leave its wedge, as its body turns, is up and stepping at once. Only skidding in to land do they trail across each other. It takes
   0.8 s to rise off its pad before it goes anywhere, and as long to settle. **At work** it stands on the hull beside the job, its whole
   body tipped nose down and its hands either side of two short points under its eyes, which weld what it builds or mends and cut
-  what it takes apart, with light and sparks (`render/companionWork.ts`), shuffling round to another side of it every few seconds. **Any robot stands on what a part is welded to, to work on one too small to
+  what it takes apart, with light and sparks (`render/companionWork.ts`), shuffling round to another side of it every few seconds, unless it is too small for it to stand on. **Any robot stands on what a part is welded to, to work on one too small to
   stand on** (`footholdOf`, `sim/robots.ts`): its block less than 0.8 m across, or 1.2 m for the companion, which so builds an engine from its core. It is lost with what it stands on.
   **The companion crosses open space where the campaign gives it a part to fetch, and only then** (`sim/shipLeap.ts`): it
   leaps for a wreck near its ship, takes that part off it and leaps back. It walks to the edge nearest its mark, sets its feet, draws back, rocks
