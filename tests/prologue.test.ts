@@ -28,7 +28,7 @@ const LIMITS: Record<string, number> = {
     taking_claw: 110,
     bringing_claw: 60,
     fitting_claw: 75,
-    claiming_gun_derelict: 75,
+    claiming_gun_derelict: 105,
     stripping_on: 115,
     building_gun: 40,
     fighting_back: 55,
@@ -89,6 +89,12 @@ describe("the prologue", () => {
         // Down to its walls, with nothing else gone yet.
         expect(kinds()).toHaveLength(parts);
         expect(Math.abs(run.world.bodies.angularVel[body(PLAYER)]!)).toBeLessThan(0.05);
+
+        // It is not done, nor can the player build one, until the walls are down too.
+        expect(run.playing).toBe(STRIPPING);
+        playTo(run, STRIPPING + 1);
+        expect(run.ships.takenApart[PLAYER]!.hullGun!.parts).toBeCloseTo(1);
+        expect(PROLOGUE_STEPS[run.playing]!.unlocked).toContain("hullGun");
     });
 
     it.each(["redesigning", "fitting_claw", "building_gun", "building_big_gun"])("waits in %s for the player to build", (name) => {

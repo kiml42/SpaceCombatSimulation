@@ -206,9 +206,12 @@ const beaten: Goal = (_, seen) => raiders(seen).length === 0;
 const ENOUGH_METAL = 13000;
 const metal = ({ currentStructure, metal }: ShipView): number =>
     currentStructure.modules.reduce((kg, { stats }, m) => kg + (stats.metal > 0 ? metal![m]! * stats.metal : 0), 0);
-/** Whether the gun derelict's gun has been stripped off it. */
-const gunTaken: Goal = (player, seen) =>
-    player.body === shipIn(seen, GUN_DERELICT)?.body && !player.currentStructure.modules.some((m) => m.spec.kind === "hullGun");
+/** Whether the gun derelict's gun has been taken apart, down to the last of its walls, or lost some other way. */
+const gunTaken: Goal = (player, seen) => {
+    const { modules } = player.currentStructure;
+    if (player.body !== shipIn(seen, GUN_DERELICT)?.body || modules.some((m) => m.spec.kind === "hullGun")) return false;
+    return (player.takenApart?.hullGun?.parts ?? 0) > 0.999 || !modules.some((m) => m.shell !== undefined);
+};
 
 /** Whether the claw derelict's claw has been taken apart, down to the last of its walls. */
 const clawTaken: Goal = (_, seen) =>
@@ -428,7 +431,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     {
         // The gun alone would leave it without the metal to build one.
         name: "stripping_on",
-        unlocked: CLAWS,
+        unlocked: GUNS,
         says: [
             "That's the gun off, and I think I see how it works.",
             "Company, 3 km out, and not the friendly sort. Hold on here while I get the metal for a gun of our own.",
