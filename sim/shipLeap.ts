@@ -3,7 +3,7 @@ import type { Bodies } from "./bodies.js";
 import { originOf, type DesignModule, type ShipDesign } from "./blueprint.js";
 import { RECOVERS_IN, REST, winds, windsIn } from "./companionBody.js";
 import { FREE_AFTER, nearestTo } from "./companionJump.js";
-import { meetHull, skidOn, SLIDE } from "./companionSkid.js";
+import { meetHull, skidOn, SLIDE, WEIGHT_BEHIND } from "./companionSkid.js";
 import { DISASSEMBLY_WASTE, REPAIR_ENERGY_PER_JOULE } from "./damage.js";
 import { abs, atan2, cos, length, max, min, sin, sqrt } from "./math.js";
 import { blockIn, ROBOT_SPEED, robotMassIn } from "./modules.js";
@@ -660,6 +660,14 @@ function meet(ships: Ships, world: World, leaper: Leaper, b: number, design: Shi
     if (leaper.robot.body !== null) meetHull(world.bodies, leaper.robot.body, b, design, world.rng);
 }
 
+/** Move `leaper`'s weight by (`dx`, `dy`), and turn it by `turn` about that. */
+function swing(leaper: Leaper, dx: number, dy: number, turn: number): void {
+    const { angle } = leaper;
+    leaper.angle += turn;
+    leaper.x += dx + WEIGHT_BEHIND * (cos(leaper.angle) - cos(angle));
+    leaper.y += dy + WEIGHT_BEHIND * (sin(leaper.angle) - sin(angle));
+}
+
 /**
  * One step of skidding over the hull it has come to, each pull of its feet as
  * hard on that as on it, and down once it has stopped. Says whether there was
@@ -675,33 +683,21 @@ function skid(ships: Ships, world: World, leaper: Leaper): boolean {
         leaper.over = -1;
         return false;
     }
-    leaper.x += leaper.vx * dt;
-    leaper.y += leaper.vy * dt;
-    leaper.angle += leaper.spin * dt;
+    swing(leaper, leaper.vx * dt, leaper.vy * dt, leaper.spin * dt);
     leaper.aloft += dt;
     leaper.skidded += dt;
-    overHull(bodies, leaper, b);
     const c = cos(bodies.angle[b]!);
     const s = sin(bodies.angle[b]!);
-    const stopped = skidOn(
-        bodies,
-        leaper,
-        body,
-        b,
-        design,
-        SPEED.x * c + SPEED.y * s,
-        SPEED.y * c - SPEED.x * s,
-        weight(leaper),
-        ships.damage,
-        world.rng,
-        dt,
-    );
+    // How fast its weight, which is behind its middle, goes over the hull.
+    const vx = leaper.vx - bodies.vx[b]! + bodies.angularVel[b]! * (leaper.y - WEIGHT_BEHIND * sin(leaper.angle) - bodies.y[b]!);
+    const vy = leaper.vy - bodies.vy[b]! - bodies.angularVel[b]! * (leaper.x - WEIGHT_BEHIND * cos(leaper.angle) - bodies.x[b]!);
+    const spin = leaper.spin - bodies.angularVel[b]!;
+    const kg = weight(leaper);
+    const stopped = skidOn(bodies, leaper, body, b, design, vx * c + vy * s, vy * c - vx * s, spin, kg, ships.damage, world.rng, dt);
     const dvx = SLIDE.dvx * c - SLIDE.dvy * s;
     const dvy = SLIDE.dvx * s + SLIDE.dvy * c;
-    const kg = weight(leaper);
     book(ships, leaper, -1);
-    leaper.x += SLIDE.dx * c - SLIDE.dy * s;
-    leaper.y += SLIDE.dx * s + SLIDE.dy * c;
+    swing(leaper, SLIDE.dx * c - SLIDE.dy * s, SLIDE.dx * s + SLIDE.dy * c, SLIDE.turn);
     knock(bodies, b, leaper.x, leaper.y, -kg * dvx, -kg * dvy);
     leaper.vx += dvx;
     leaper.vy += dvy;
@@ -829,10 +825,12 @@ function stand(ships: Ships, world: World, leaper: Leaper): boolean {
             return true;
         }
         const { mode } = robot;
-        // Still at the part it was working on, if that is one it works on from beside it.
+        // Still at the part it was working on, on it or beside it, and straight on with it, wherever its spot there has moved to.
         shipRobots.remapOnRock(robot, rd);
-        const beside = mode === RobotMode.Working && footholdOf(rd, robot.at, roomToStand(robot)) === m;
-        footing(robot, rd, beside ? robot.at : m, x, y);
+        const { at } = robot;
+        const stays = mode === RobotMode.Working && (at === m || footholdOf(rd, at, roomToStand(robot)) === m);
+        footing(robot, rd, stays ? at : m, x, y);
+        if (stays) robot.offX = robot.offY = 0;
         robot.mode = mode === RobotMode.Working ? RobotMode.Out : mode;
     }
     // As on its own hull, a module destroyed under it takes it along.

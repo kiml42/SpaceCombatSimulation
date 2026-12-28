@@ -703,7 +703,7 @@ export function lean(body: CompanionBody, to: number, dt: number): void {
 
 /**
  * One step at a job at (`x`, `y`) on `design`: standing back from it, nose
- * down and hands to it, and round to another side of it every so often. It
+ * down and hands to it, and, if it `shuffles`, round to another side of it every so often. It
  * stands only where the hull is at least `room` across, and faces the job
  * nearest to `from`, or to the way it comes to it where that is NaN.
  */
@@ -714,11 +714,12 @@ export function workAt(
     y: number,
     from: number,
     room: number,
+    shuffles: boolean,
     task: CompanionTask,
     dt: number,
 ): void {
     if (body.working === 0) body.faced = facing(body, design, x, y, from, room);
-    const turn = floor(body.working / SHUFFLES_EVERY) % ROUND_THE_JOB.length;
+    const turn = shuffles ? floor(body.working / SHUFFLES_EVERY) % ROUND_THE_JOB.length : 0;
     body.working += dt;
     // Only as far round as there is hull to stand on.
     const round = body.faced + ROUND_THE_JOB[turn]!;
@@ -1069,8 +1070,11 @@ export function recover(body: CompanionBody, design: ShipDesign, x: number, y: n
         // Its feet stay put as it shakes, and are seen to again as it gets up.
         let done = true;
         if (rattled < 0) done = easeOver(body, design, dt) && settled(body, design);
-        else if (rattled < RATTLED_FOR - GETS_UP_IN) body.heading += shaken(rattled + dt) - shaken(rattled);
-        else stepFeet(body, design, 0, 0, 0, dt);
+        else if (rattled < RATTLED_FOR - GETS_UP_IN) {
+            body.heading += shaken(rattled + dt) - shaken(rattled);
+            // Any foot it ran out of time for is still got down.
+            if (!settled(body, design)) stepFeet(body, design, 0, 0, 0, dt);
+        } else stepFeet(body, design, 0, 0, 0, dt);
         body.recovering = max(0, body.recovering - (done ? dt : dt / FINDS_SLOWLY));
         const low = min(1, (since - HANGS_FOR) / FINDS_FEET_FOR);
         const up = max(0, min(1, 1 - (RATTLED_FOR - rattled) / GETS_UP_IN));

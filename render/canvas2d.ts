@@ -1,4 +1,5 @@
 import {
+    CompanionTask,
     approachesOf,
     approachTurn,
     hullMountGeometry,
@@ -83,6 +84,7 @@ import {
     MIN_BEVEL_PX,
 } from "./bevels.js";
 import { COMPANION_MIN_PX, companionsOf, scrapesOf } from "./companionPoses.js";
+import { ROBOT_GLOW, ROBOT_WORKS_AT, robotFlicker, robotLight, robotSparks } from "./robotWork.js";
 import { scrapeSparks, SPARK_TRAIL, workLight, workSparks } from "./companionWork.js";
 import { paintCompanion, paintCompanionShadow, type CompanionColours } from "./companionPaint.js";
 import { ROBOT_LENGTH } from "./robot.js";
@@ -762,6 +764,83 @@ function drawCompanionsWork(ctx: CanvasRenderingContext2D, snapshot: Snapshot, c
         fx?.flat();
         ctx.restore();
     }
+}
+
+/** Pixels a metre from which a robot's light at work is seen as a point, and from which as a glow with sparks. */
+const ROBOT_POINT_PX = 4;
+const ROBOT_GLOW_PX = 24;
+/** How wide that point is, px, and how wide a spark is, m. */
+const ROBOT_POINT = 2;
+/** And the glow round it: how many times as wide, and how strong. */
+const ROBOT_HALO = 2.4;
+const ROBOT_HALO_SHOWS = 0.4;
+const ROBOT_SPARK = 0.028;
+/** How many discs its glow is laid down in, each smaller than the last, and how strong each is. */
+const GLOW_DISCS = 7;
+const GLOW_SHOWS = 0.13;
+
+/** The light and sparks of every repair robot at work: over the hull, and lighting nothing on it, as there may be hundreds. */
+function drawRobotsWork(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Camera): void {
+    if (camera.scale < ROBOT_POINT_PX) return;
+    const { time } = snapshot;
+    const close = camera.scale >= ROBOT_GLOW_PX;
+    for (let i = 0; i < snapshot.shipCount; i++) {
+        const ship = snapshot.ships[i]!;
+        const robots = ship.robots ?? [];
+        if (robots.length === 0) continue;
+        const c = cos(ship.angle);
+        const s = sin(ship.angle);
+        for (let r = 0; r + ROBOT_VIEW_STRIDE <= robots.length; r += ROBOT_VIEW_STRIDE) {
+            const task = robots[r + 6]! as CompanionTask;
+            if (task === CompanionTask.None || robots[r + 5]! > 0) continue;
+            const hx = robots[r]! + ROBOT_WORKS_AT * cos(robots[r + 2]!);
+            const hy = robots[r + 1]! + ROBOT_WORKS_AT * sin(robots[r + 2]!);
+            const x = ship.x + hx * c - hy * s;
+            const y = ship.y + hx * s + hy * c;
+            if (!nearShown(x - 1, y - 1, x + 1, y + 1)) continue;
+            const tag = robots[r + 7]!;
+            const bright = robotFlicker(tag, task, time);
+            const top = fx?.surfaceTop(x, y) ?? 0;
+            if (bright > 0) {
+                fx?.on(top + WORK_GLARE);
+                ctx.save();
+                ctx.translate(x, y);
+                if (close) keep(ctx, `robot work ${task} ${bright}`, () => paintRobotGlow(ctx, task, bright), true);
+                else keep(ctx, `robot point ${task} ${bright}`, () => paintRobotPoint(ctx, task, bright, camera.scale), true);
+                ctx.restore();
+            }
+            if (!close) continue;
+            ctx.lineWidth = ROBOT_SPARK;
+            robotSparks(x, y, tag, task, time, (sx, sy, z, vx, vy, _vz, t) => drawSpark(ctx, sx, sy, top + z, vx, vy, t));
+        }
+    }
+    fx?.flat();
+}
+
+/** A robot's light from too far off to see more of it than a point. */
+function paintRobotPoint(ctx: CanvasRenderingContext2D, task: CompanionTask, bright: number, metresToPx: number): void {
+    const [r, g, b] = rgba(robotLight(task));
+    const wide = (ROBOT_POINT * (0.6 + 0.4 * bright)) / metresToPx;
+    const halo = ROBOT_HALO * wide;
+    ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${ROBOT_HALO_SHOWS * bright})`;
+    ctx.fillRect(-halo / 2, -halo / 2, halo, halo);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(-wide / 2, -wide / 2, wide, wide);
+}
+
+/** The glow at a robot's tools, about where they meet: brighter towards the middle, and a white point there. */
+function paintRobotGlow(ctx: CanvasRenderingContext2D, task: CompanionTask, bright: number): void {
+    const [r, g, b] = rgba(robotLight(task));
+    ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${GLOW_SHOWS * bright})`;
+    for (let k = GLOW_DISCS; k > 0; k--) {
+        ctx.beginPath();
+        ctx.arc(0, 0, ROBOT_GLOW * (0.6 + 0.4 * bright) * (k / GLOW_DISCS), 0, TAU);
+        ctx.fill();
+    }
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(0, 0, WORK_GLARE * (0.5 + 0.5 * bright), 0, TAU);
+    ctx.fill();
 }
 
 /** One spark, `t` of the way through its life: yellow-white as it is struck, cooling to orange. */
@@ -4079,6 +4158,7 @@ function drawScene(
     // them, so those lighten them rather than being cut by them.
     beamLights(ctx, snapshot, camera, teamShots);
     drawCompanionsWork(ctx, snapshot, camera);
+    drawRobotsWork(ctx, snapshot, camera);
     drawGlows(ctx, lights, fx);
     inScene = false;
     drawJetRings(ctx);

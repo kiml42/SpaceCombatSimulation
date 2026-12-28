@@ -108,11 +108,19 @@ choosing between them is resolving a conflict.
 
 Merge `master` into a PR's branch only when it is worth a CI run:
 
+- **It targets `master` and its head has no CI run:** always merge, whatever `master` changed, unless the PR changes
+  only documents other than `DECISIONS.md`. This is usual for a stacked PR whose base has just merged: GitHub moves it
+  to `master`, but CI starts only on a push. A run counts whether queued, running or finished, and so does one started
+  by hand (`gh api "repos/{owner}/{repo}/actions/runs?head_sha=<full sha>"`); one can take a minute to appear after a
+  push.
 - **It conflicts with `master`:** merge to resolve the conflicts.
 - **You are pushing to the branch anyway:** merge first, since the push runs CI regardless.
 - **`master` has moved and you have nothing to push:** merge only if `master`'s changes are likely to affect what
   the PR changes (the same files, code it calls or builds on, shared types, build or CI config).
 - **`master`'s changes are unrelated to the PR's:** don't merge; they are unlikely to change what CI passes.
+
+**When a PR you are watching merges, check the open PRs that were stacked on it** by the rules above, straight away,
+whoever merged it. While a PR still targets another PR's branch, updating it starts no CI.
 
 Before merging a ready PR (`RTM`, CI green), merge `master` locally. If that needs no push by the rules above and
 `pnpm typecheck` passes, merge the PR as it stands. Otherwise push the merge and wait for CI as usual.
