@@ -9,6 +9,8 @@
  * and DOM-free so it can be tested like the camera.
  */
 
+const length = (x: number, y: number): number => Math.sqrt(x * x + y * y);
+
 /** The share of the exposure the shutter spends opening, and again closing. */
 export const SHUTTER_RAMP = 0.25;
 
@@ -55,6 +57,8 @@ export function exposureEnds(
  * frame and run out from the burst on their second. Along
  * the round's own velocity, so a camera panning across does not move the cut;
  * a round wholly behind it, not yet out of the barrel, is drawn as nothing.
+ * One further from it than it goes in the exposure's `dt` is left whole, as it may
+ * have been turned back towards it.
  */
 export function clipToStart(
     ends: { x0: number; y0: number; x1: number; y1: number },
@@ -62,7 +66,9 @@ export function clipToStart(
     startY: number,
     vx: number,
     vy: number,
+    dt: number,
 ): { x0: number; y0: number; x1: number; y1: number } {
+    if (length(ends.x1 - startX, ends.y1 - startY) > (1 + 1e-6) * length(vx, vy) * dt) return ends;
     // Either end: a camera panning faster than the round turns its streak round.
     const first = (ends.x0 - startX) * vx + (ends.y0 - startY) * vy;
     const second = (ends.x1 - startX) * vx + (ends.y1 - startY) * vy;

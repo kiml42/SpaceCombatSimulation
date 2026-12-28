@@ -210,6 +210,9 @@ describe("a scene's commands", () => {
         ];
         expect(parseLog(JSON.parse(JSON.stringify(log)))).toEqual(log);
         expect(() => parseLog([{ step: 1, command: { kind: "job", ships: [0] } }])).toThrow();
+        const held = [{ step: 3, command: { kind: "holdFire", ships: [0, 1], on: true } }];
+        expect(parseLog(held)).toEqual(held);
+        expect(() => parseLog([{ step: 1, command: { kind: "holdFire", ships: [0] } }])).toThrow();
     });
 
     it("mean nothing outside a scene", () => {

@@ -98,6 +98,8 @@ export type Command =
      * across to a wreck for (`Ships.fetching`): the campaign's script gives it.
      */
     | { readonly kind: "job"; readonly ships: readonly number[]; readonly on: boolean; readonly fetch?: Fetch }
+    /** Tell each ship to hold its fire, or to fire again: it goes on aiming and flying as it would. */
+    | { readonly kind: "holdFire"; readonly ships: readonly number[]; readonly on: boolean }
     /** An FTL probe is coming, where and when it says (`FtlProbe.expect`), taking no notice of one already coming or here. */
     | ({ readonly kind: "probe" } & ProbeVisit)
     /** Read on past what the companion has said, where a scene waits for that (campaign/scene.ts). */
@@ -152,6 +154,10 @@ export function give(battle: Battle, command: Command): void {
             ships.scripted[i] = command.on ? 1 : 0;
             ships.fetching[i] = command.on ? (command.fetch ?? null) : null;
         }
+        return;
+    }
+    if (command.kind === "holdFire") {
+        for (const i of command.ships) if (ships.isAlive(i)) ships.holdingFire[i] = command.on ? 1 : 0;
         return;
     }
     if (command.kind === "probe") {
@@ -259,6 +265,8 @@ export function parseLog(value: unknown): Logged[] {
             if (!shipList(command["ships"]) || typeof command["on"] !== "boolean") fail("a job wants ships and on");
             const fetch = command["fetch"] as { from?: unknown; kind?: unknown } | undefined;
             if (fetch !== undefined && (!whole(fetch?.from) || typeof fetch.kind !== "string")) fail("a fetch wants a ship and a kind");
+        } else if (command["kind"] === "holdFire") {
+            if (!shipList(command["ships"]) || typeof command["on"] !== "boolean") fail("holding fire wants ships and on");
         } else if (command["kind"] === "probe") {
             const number = (k: string): boolean => typeof command[k] === "number" && Number.isFinite(command[k]);
             const some = (k: string): boolean => number(k) && (command[k] as number) > 0;

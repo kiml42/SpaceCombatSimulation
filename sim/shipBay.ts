@@ -1241,6 +1241,7 @@ function launch(ships: Ships, world: World, c: number, cb: number, m: number, l:
         ships.doctrines[f] = overriddenDoctrine(design.doctrine, record.override);
     }
     ships.home[f] = c;
+    ships.holdingFire[f] = ships.holdingFire[c]!;
     ships.partedAt[f] = world.tick;
     // Drifting out, its engines off while they would burn the carrier, as off a slipway.
     ships.clearing[f] = c;

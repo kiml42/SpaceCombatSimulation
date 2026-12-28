@@ -1968,7 +1968,7 @@ bubble. Or it can be told to **flee the probe**: it gets out of the circle and s
 Nothing can move, damage or join onto it: what runs into it bounces off, torn or not, damaged as by any hard collision. While it is there it also pushes gently on whatever is within a third of the way out to its edge. In ordinary space the edge of its circle is a hump, which
 turns back what comes at it slower than 10 m/s either way, so wrecks and rocks roll off it instead of being cut as the probe leaves. It pushes everything alike, as gravity pulls; a pilot asks for as much more push as cancels it where the ship is, so a ship strong enough climbs over and does not shoot in past it, and one too weak needs a run at it. In a bubble the edge is a
 wall: nothing for the first 40 m, then ever steeper, turning back a hull at 50 m/s or more. A round is turned back at the edge as off a mirror unless it comes straight at it
-faster than 1000 m/s, so a gun fired in a bubble may well hit whoever fired it, and pilots know nothing of that. Beams go straight out. Whatever reaches the edge is destroyed without trace.
+faster than 1000 m/s, so a gun fired in a bubble may well hit whoever fired it, and pilots know nothing of that; a fused shell mostly bursts by its target first. Beams go straight out. Whatever reaches the edge is destroyed without trace.
 
 It is drawn (`render/probe.ts`) as two square pyramids of grey bars with glowing white faces between them, one pointing straight
 up and one straight down, turning opposite ways, with a sphere between them that only the 3D view shows. From above, the lower
