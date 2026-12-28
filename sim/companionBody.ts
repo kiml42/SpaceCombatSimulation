@@ -640,9 +640,10 @@ function stretched(body: CompanionBody, k: number): boolean {
     return out > reachAcross(k, body.height) + 1e-6;
 }
 
-/** How far leg `k`'s foot is from the best place for it now, m: nought for one held up with nowhere to go. */
+/** How far leg `k`'s foot is from the best place for it now, m: nought for one held up with nowhere to go, or that has hold. */
 function behind(body: CompanionBody, design: ShipDesign, k: number): number {
     const { feet } = body;
+    if (body.doing[k] === Foot.Gripping) return 0;
     footRest(k, body.x, body.y, body.heading, body.folded, body.leaning);
     const up = body.doing[k] === Foot.Up;
     if (!up && (stretched(body, k) || strayed(body, k))) return STRIDE + STEPS_ALONG;
@@ -857,11 +858,94 @@ const SHAKING = 7;
 const GETS_UP_IN = 0.4;
 export const RECOVERS_IN = HANGS_FOR + FINDS_FEET_FOR + RATTLED_FOR;
 
+/** How fast it eases itself over the feet that have hold, m/s, at the most and for each metre there is still to go, and how fast it turns to, rad/s; and slower than this it is done, m/s. */
+const EASES = 0.7;
+const EASING = 5;
+const EASES_ROUND = 0.8;
+const EASED = 0.1;
+
+/** Where its body stands most naturally over the feet that have hold, and how far round from how it faces; where it is with none. */
+const OVER = { x: 0, y: 0, turn: 0 };
+function overHolds(body: CompanionBody): void {
+    const { feet, doing } = body;
+    OVER.x = body.x;
+    OVER.y = body.y;
+    OVER.turn = 0;
+    let n = 0;
+    let fx = 0;
+    let fy = 0;
+    let rx = 0;
+    let ry = 0;
+    for (let k = 0; k < COMPANION_LEGS; k++) {
+        if (doing[k] !== Foot.Gripping) continue;
+        footRest(k, 0, 0, body.heading, 0);
+        n++;
+        fx += feet[3 * k]!;
+        fy += feet[3 * k + 1]!;
+        rx += REST.x;
+        ry += REST.y;
+    }
+    if (n === 0) return;
+    fx /= n;
+    fy /= n;
+    rx /= n;
+    ry /= n;
+    // The turn that best lays where those feet rest on where they are.
+    let across = 0;
+    let along = 0;
+    for (let k = 0; k < COMPANION_LEGS; k++) {
+        if (doing[k] !== Foot.Gripping) continue;
+        footRest(k, 0, 0, body.heading, 0);
+        const dx = feet[3 * k]! - fx;
+        const dy = feet[3 * k + 1]! - fy;
+        along += (REST.x - rx) * dx + (REST.y - ry) * dy;
+        across += (REST.x - rx) * dy - (REST.y - ry) * dx;
+    }
+    if (n > 1) OVER.turn = atan2(across, along);
+    const c = cos(OVER.turn);
+    const s = sin(OVER.turn);
+    OVER.x = fx - (rx * c - ry * s);
+    OVER.y = fy - (rx * s + ry * c);
+}
+
+/** One step of easing its body over the feet that have hold, stepping the rest under it. Says whether it is as good as there, or held back by a leg. */
+function easeOver(body: CompanionBody, design: ShipDesign, dt: number): boolean {
+    const { x, y, heading, doing } = body;
+    overHolds(body);
+    const far = length(OVER.x - x, OVER.y - y);
+    const go = far > 0 ? min(1, (min(EASES, EASING * far) * dt) / far) : 0;
+    body.x += (OVER.x - x) * go;
+    body.y += (OVER.y - y) * go;
+    body.heading += max(-EASES_ROUND * dt, min(EASES_ROUND * dt, OVER.turn));
+    // No further than the shortest of those legs lets it.
+    for (let k = 0; k < COMPANION_LEGS; k++) {
+        if (doing[k] !== Foot.Gripping || !stretched(body, k) || !furtherOff(body, k, x, y, heading)) continue;
+        body.x = x;
+        body.y = y;
+        body.heading = heading;
+        break;
+    }
+    const vx = (body.x - x) / dt;
+    const vy = (body.y - y) / dt;
+    stepFeet(body, design, vx, vy, (body.heading - heading) / dt, dt);
+    return length(vx, vy) < EASED;
+}
+
+/** Whether leg `k`'s hip is further from its foot than with its body at (`x`, `y`) facing `heading`. */
+function furtherOff(body: CompanionBody, k: number, x: number, y: number, heading: number): boolean {
+    const footX = body.feet[3 * k]!;
+    const footY = body.feet[3 * k + 1]!;
+    hipOf(k, x, y, heading);
+    const was = length(footX - REST.x, footY - REST.y);
+    hipOf(k, body.x, body.y, body.heading);
+    return length(footX - REST.x, footY - REST.y) > was;
+}
+
 /** Whether every foot is down, or held up with no hull in reach. */
 function settled(body: CompanionBody, design: ShipDesign): boolean {
     const { doing } = body;
     for (let k = 0; k < COMPANION_LEGS; k++)
-        if (doing[k] !== Foot.Planted && (doing[k] !== Foot.Up || behind(body, design, k) > 0)) return false;
+        if (doing[k] !== Foot.Planted && doing[k] !== Foot.Gripping && (doing[k] !== Foot.Up || behind(body, design, k) > 0)) return false;
     return true;
 }
 
@@ -874,11 +958,12 @@ function shaken(t: number): number {
 }
 
 /**
- * One step of getting over a skid, standing at (`x`, `y`) facing `heading`,
- * and going nowhere until it is: hanging from what has hold, its other legs
- * thrown on ahead, then getting every foot down, then shaking itself.
+ * One step of getting over a skid, having stopped at (`x`, `y`): hanging from
+ * what has hold, its other legs thrown on ahead, then easing its body over the
+ * feet that have hold as it gets the rest down, then shaking itself. Those
+ * never let go until it is over it.
  */
-export function recover(body: CompanionBody, design: ShipDesign, x: number, y: number, heading: number, dt: number): void {
+export function recover(body: CompanionBody, design: ShipDesign, x: number, y: number, dt: number): void {
     const { feet, doing } = body;
     const since = RECOVERS_IN - body.recovering;
     for (let k = 0; k < COMPANION_LEGS; k++) {
@@ -887,17 +972,19 @@ export function recover(body: CompanionBody, design: ShipDesign, x: number, y: n
         else if (doing[k] === Foot.Glancing) doing[k] = Foot.Up;
     }
     if (since >= HANGS_FOR) {
-        for (let k = 0; k < COMPANION_LEGS; k++) if (doing[k] === Foot.Gripping) doing[k] = Foot.Planted;
         const rattled = since - HANGS_FOR - FINDS_FEET_FOR;
         // Its feet stay put as it shakes, and are seen to again as it gets up.
-        if (rattled > 0 && rattled < RATTLED_FOR - GETS_UP_IN && settled(body, design))
-            body.heading += shaken(rattled + dt) - shaken(rattled);
-        else walkTo(body, design, x, y, heading, dt);
-        body.recovering = max(0, body.recovering - (rattled < 0 && !settled(body, design) ? dt / FINDS_SLOWLY : dt));
+        let done = true;
+        if (rattled < 0) done = easeOver(body, design, dt) && settled(body, design);
+        else if (rattled < RATTLED_FOR - GETS_UP_IN) body.heading += shaken(rattled + dt) - shaken(rattled);
+        else stepFeet(body, design, 0, 0, 0, dt);
+        body.recovering = max(0, body.recovering - (done ? dt : dt / FINDS_SLOWLY));
         const low = min(1, (since - HANGS_FOR) / FINDS_FEET_FOR);
         const up = max(0, min(1, 1 - (RATTLED_FOR - rattled) / GETS_UP_IN));
         body.height =
             HANGING_HEIGHT + (RATTLED_HEIGHT - HANGING_HEIGHT) * low + (STANDING_HEIGHT - RATTLED_HEIGHT) * up * up * (3 - 2 * up);
+        // Over it, those that have had hold all along are free to step.
+        if (body.recovering === 0) for (let k = 0; k < COMPANION_LEGS; k++) if (doing[k] === Foot.Gripping) doing[k] = Foot.Planted;
         return;
     }
     body.recovering = max(0, body.recovering - dt);
