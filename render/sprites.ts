@@ -150,6 +150,27 @@ function makeSprite(shape: SpriteShape, colour: string): Image | null {
     return canvas;
 }
 
+/** A round image `size` texels across, as opaque at each point as `shade` says for how far out it is, 0 in the middle to 1 at the edge. */
+export function roundSprite(colour: string, size: number, shade: (out: number) => number): Image | null {
+    const canvas = blankCanvas(size, size);
+    const ctx = canvas?.getContext("2d") as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+    if (canvas === null || ctx === null || ctx === undefined) return null;
+    const [r, g, b, a] = rgba(colour);
+    const image = ctx.createImageData(size, size);
+    for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+            const out = Math.hypot((2 * (x + 0.5)) / size - 1, (2 * (y + 0.5)) / size - 1);
+            const i = 4 * (y * size + x);
+            image.data[i] = r;
+            image.data[i + 1] = g;
+            image.data[i + 2] = b;
+            image.data[i + 3] = out < 1 ? Math.round(a * shade(out)) : 0;
+        }
+    }
+    ctx.putImageData(image, 0, 0);
+    return canvas;
+}
+
 function blankCanvas(width: number, height: number): (Image & { getContext(id: "2d"): unknown }) | null {
     if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(width, height);
     if (typeof document !== "undefined") {
