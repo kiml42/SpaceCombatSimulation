@@ -82,8 +82,8 @@ import {
     MIN_BEVEL_LIT,
     MIN_BEVEL_PX,
 } from "./bevels.js";
-import { COMPANION_MIN_PX, companionsOf } from "./companionPoses.js";
-import { SPARK_TRAIL, workLight, workSparks } from "./companionWork.js";
+import { COMPANION_MIN_PX, companionsOf, scrapesOf } from "./companionPoses.js";
+import { scrapeSparks, SPARK_TRAIL, workLight, workSparks } from "./companionWork.js";
 import { paintCompanion, paintCompanionShadow, type CompanionColours } from "./companionPaint.js";
 import { cylinderShade, domeShade, lightSlope, sphereShade } from "./shading.js";
 import { engineLayout } from "./engineLayout.js";
@@ -771,20 +771,32 @@ function drawCompanionsWork(ctx: CanvasRenderingContext2D, snapshot: Snapshot, c
             ctx.arc(light.x, light.y, WORK_GLARE * light.bright, 0, TAU);
             ctx.fill();
             ctx.lineWidth = WORK_SPARK;
-            workSparks(pose, snapshot.time, (x, y, z, vx, vy, _vz, t) => {
-                const [x0, y0] = [x - vx * SPARK_TRAIL, y - vy * SPARK_TRAIL];
-                fx?.along(x0, y0, x, y, top + z);
-                // Yellow-white off the tool, cooling to orange.
-                ctx.strokeStyle = `rgba(255, ${Math.round(235 - 110 * t)}, ${Math.round(150 - 110 * t)}, ${1 - t * t})`;
-                ctx.beginPath();
-                ctx.moveTo(x0, y0);
-                ctx.lineTo(x, y);
-                ctx.stroke();
-            });
+            workSparks(pose, snapshot.time, (x, y, z, vx, vy, _vz, t) => drawSpark(ctx, x, y, top + z, vx, vy, t));
             fx?.flat();
             ctx.restore();
         });
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.lineWidth = WORK_SPARK;
+        scrapesOf(ship, (scrape) => {
+            if (!nearShown(scrape.x1 - 1, scrape.y1 - 1, scrape.x1 + 1, scrape.y1 + 1)) return;
+            const top = fx?.surfaceTop(scrape.x1, scrape.y1) ?? 0;
+            scrapeSparks(scrape, (x, y, z, vx, vy, _vz, t) => drawSpark(ctx, x, y, top + z, vx, vy, t));
+        });
+        fx?.flat();
+        ctx.restore();
     }
+}
+
+/** One spark, `t` of the way through its life: yellow-white as it is struck, cooling to orange. */
+function drawSpark(ctx: CanvasRenderingContext2D, x: number, y: number, height: number, vx: number, vy: number, t: number): void {
+    const [x0, y0] = [x - vx * SPARK_TRAIL, y - vy * SPARK_TRAIL];
+    fx?.along(x0, y0, x, y, height);
+    ctx.strokeStyle = `rgba(255, ${Math.round(235 - 110 * t)}, ${Math.round(150 - 110 * t)}, ${1 - t * t})`;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x, y);
+    ctx.stroke();
 }
 
 /**
@@ -4105,8 +4117,38 @@ function drawScene(
     drawGlows(ctx, lights, fx);
     seen?.add(lights);
     lights.clear();
+    // Over hulls drawn apart, `coverBeyond` does it, once all that goes over the battle is drawn.
+    if (bubble !== null && !underneath) drawBeyond(ctx, bubble, camera, Math.hypot(widthPx, heightPx) / 2 / camera.scale);
     shownBox.halfW = Infinity;
     shownBox.halfH = Infinity;
+}
+
+/** White over all that is past the edge of `bubble`, as far as a view reaching `reach` metres from its middle shows: no plume, beam or glow goes out there. */
+function drawBeyond(ctx: CanvasRenderingContext2D, bubble: JumpView, camera: Camera, reach: number): void {
+    const { x, y, radius } = bubble;
+    const outer = Math.hypot(camera.x - x, camera.y - y) + reach;
+    if (outer <= radius) return;
+    ctx.fillStyle = BEYOND;
+    ctx.beginPath();
+    // One outline, out and back round the hole in it, as WebGL's canvases fill no other kind.
+    ctx.arc(x, y, 1.1 * outer, 0, 2 * PI);
+    ctx.lineTo(x + radius, y);
+    ctx.arc(x, y, radius, 2 * PI, 0, true);
+    ctx.closePath();
+    ctx.fill();
+}
+
+/** White beyond a bubble's edge (`drawBeyond`) over a view already drawn, its overlays too. The 3D view does its own, seen from where its eye is. */
+export function coverBeyond(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Camera, widthPx: number, heightPx: number): void {
+    const bubble = bubbleOf(snapshot);
+    if (bubble === null || (ctx as Partial<{ solidShips: boolean }>).solidShips === true) return;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, widthPx / 2, heightPx / 2);
+    ctx.scale(camera.scale, -camera.scale);
+    ctx.rotate(camera.turn ?? 0);
+    ctx.translate(-camera.x, -camera.y);
+    drawBeyond(ctx, bubble, camera, Math.hypot(widthPx, heightPx) / 2 / camera.scale);
+    ctx.restore();
 }
 
 /** Whether a segment's box reaches the box being drawn. */

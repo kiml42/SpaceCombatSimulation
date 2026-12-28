@@ -1,6 +1,7 @@
 import type { Bodies } from "./bodies.js";
 import type { ShipDesign } from "./blueprint.js";
 import { abs, atan2, ceil, cos, floor, length, max, min, normalizeAngle, PI, sin, sqrt } from "./math.js";
+import { blockIn } from "./modules.js";
 
 /**
  * The companion's body and feet: where it stands, which way it faces, and
@@ -102,6 +103,10 @@ export const enum Foot {
     Busy = 3,
     /** Holding on to the hull it has pushed off from, until its leg is out straight. */
     Holding = 4,
+    /** Skidding in to land: scraping along the hull, glancing off it, or with a hold of it. */
+    Scraping = 5,
+    Glancing = 6,
+    Gripping = 7,
 }
 
 export interface CompanionBody {
@@ -139,6 +144,19 @@ export interface CompanionBody {
     readonly steps: Float64Array;
     /** Which set of feet stepped last: the other goes first next. */
     stepped: number;
+    /** Skidding in to land, what each foot is about (`companionSkid.ts`), `SKID_STRIDE` numbers apiece. */
+    readonly skid: Float64Array;
+    /** How long it has left hanging from its hold and getting its feet under it, having stopped, s. */
+    recovering: number;
+    /** Which way it was going as it stopped, in its frame. */
+    wentX: number;
+    wentY: number;
+    /** The scrapes its feet have left, `MARK_STRIDE` numbers apiece, the oldest written over: from x, y, to x, y, when, and how hard a foot tore loose there. */
+    readonly marks: Float64Array;
+    /** How many it has ever left, on which body, and its clock for them, s. */
+    marked: number;
+    marksOn: number;
+    clock: number;
 }
 
 export function newBody(): CompanionBody {
@@ -165,8 +183,24 @@ export function newBody(): CompanionBody {
         doing: new Uint8Array(COMPANION_LEGS),
         steps: new Float64Array(5 * COMPANION_LEGS),
         stepped: 1,
+        skid: new Float64Array(SKID_STRIDE * COMPANION_LEGS),
+        recovering: 0,
+        wentX: 0,
+        wentY: 0,
+        marks: new Float64Array(MARK_STRIDE * MARKS),
+        marked: 0,
+        marksOn: -1,
+        clock: 0,
     };
 }
+
+/** How many numbers each foot has to skid by, and each scrape; how many scrapes are kept, and how long one strikes sparks, s. What it does to the hull is a scar (`scars.ts`). */
+export const SKID_STRIDE = 7;
+export const MARK_STRIDE = 6;
+const MARKS = 128;
+export const MARK_SHOWS = 0.5;
+/** How many numbers a snapshot gives each scrape (`viewMarks`). */
+export const MARK_VIEW_STRIDE = 7;
 
 /** How high its middle is over the hull, `folded` from 0 to 1. */
 export function companionHeight(folded: number): number {
@@ -275,8 +309,15 @@ function footing(body: CompanionBody, design: ShipDesign, k: number, x: number, 
 export function reframe(bodies: Bodies, body: CompanionBody, to: number, design: ShipDesign | null): void {
     if (body.frame === to) {
         // The same hull remade: its frame is its centre of mass's, which has moved.
-        if (body.design !== design && body.design !== null && design !== null)
-            shift(body, 1, 0, body.design.centreOfMassX - design.centreOfMassX, body.design.centreOfMassY - design.centreOfMassY);
+        if (body.design !== design && body.design !== null && design !== null) {
+            const dx = body.design.centreOfMassX - design.centreOfMassX;
+            const dy = body.design.centreOfMassY - design.centreOfMassY;
+            shift(body, 1, 0, dx, dy);
+            for (let k = 0; k < MARKS; k++) {
+                turnAt(body.marks, MARK_STRIDE * k, 1, 0, dx, dy);
+                turnAt(body.marks, MARK_STRIDE * k + 2, 1, 0, dx, dy);
+            }
+        }
         body.design = design;
         return;
     }
@@ -428,9 +469,10 @@ function stretched(body: CompanionBody, k: number): boolean {
     return out > reachAcross(k, body.height) + 1e-6;
 }
 
-/** How far leg `k`'s foot is from the best place for it now, m: nought for one held up with nowhere to go. */
+/** How far leg `k`'s foot is from the best place for it now, m: nought for one held up with nowhere to go, or that has hold. */
 function behind(body: CompanionBody, design: ShipDesign, k: number): number {
     const { feet } = body;
+    if (body.doing[k] === Foot.Gripping) return 0;
     footRest(k, body.x, body.y, body.heading, body.folded, body.leaning);
     const up = body.doing[k] === Foot.Up;
     if (!up && stretched(body, k)) return STRIDE + STEPS_ALONG;
@@ -515,16 +557,54 @@ function facing(body: CompanionBody, design: ShipDesign, x: number, y: number): 
     return coming;
 }
 
-function hullAt(design: ShipDesign, x: number, y: number): boolean {
+/** Whether there is hull to hold on to at (`x`, `y`) on `design`: a module's block, not a bell, a barrel or a claw's arms. */
+export function hullAt(design: ShipDesign, x: number, y: number): boolean {
+    return blockAt(design, x, y) >= 0;
+}
+
+/** The nearest place on `design` to (`x`, `y`) to hold on to (`hullAt`), at least `inside` in from the edges of its block, into `REST`. */
+export function nearestHull(design: ShipDesign, hx: number, hy: number, inside = 0): void {
+    let least = Infinity;
+    let bestX = 0;
+    let bestY = 0;
+    for (let m = 0; m < design.modules.length; m++) {
+        const module = design.modules[m]!;
+        const mc = cos(module.angle);
+        const ms = sin(module.angle);
+        const dx = hx - module.x;
+        const dy = hy - module.y;
+        const { along, length } = blockIn(module.spec);
+        const u = dx * mc + dy * ms;
+        const v = dy * mc - dx * ms;
+        const inL = max(0, length / 2 - inside);
+        const inW = max(0, module.spec.width / 2 - inside);
+        const onU = max(along - inL, min(along + inL, u));
+        const onV = max(-inW, min(inW, v));
+        const off = abs(u - onU) + abs(v - onV);
+        if (off >= least) continue;
+        least = off;
+        bestX = module.x + onU * mc - onV * ms;
+        bestY = module.y + onU * ms + onV * mc;
+    }
+    REST.x = bestX;
+    REST.y = bestY;
+}
+
+/** The module whose block is at (`x`, `y`) on `design`, the uppermost, or -1. */
+export function blockAt(design: ShipDesign, x: number, y: number): number {
+    let at = -1;
     for (let m = 0; m < design.modules.length; m++) {
         const module = design.modules[m]!;
         const c = cos(module.angle);
         const s = sin(module.angle);
         const dx = x - module.x;
         const dy = y - module.y;
-        if (abs(dx * c + dy * s) <= module.spec.length / 2 && abs(dy * c - dx * s) <= module.spec.width / 2) return true;
+        const { along, length } = blockIn(module.spec);
+        if (abs(dx * c + dy * s - along) > length / 2 || abs(dy * c - dx * s) > module.spec.width / 2) continue;
+        if (module.weaponsLayer) return m;
+        if (at < 0) at = m;
     }
-    return false;
+    return at;
 }
 
 /**
@@ -584,6 +664,248 @@ export function windUp(body: CompanionBody, design: ShipDesign, x: number, y: nu
     body.y = y - DRAWS_BACK * back * sin(body.aim);
     body.height = height;
     moveFeet(body, design, 0, 0, STEP_TIME, dt);
+}
+
+/** Hanging from its hold once it has stopped: how high its middle is, m, and how long it does, s. */
+const HANGING_HEIGHT = 0.6;
+const HANGS_FOR = 0.6;
+/** Then getting every foot under it, s, or up to `FINDS_SLOWLY` times as long while any is still not down. */
+const FINDS_FEET_FOR = 0.5;
+const FINDS_SLOWLY = 5;
+/** Then staying where it is, still low and a little rattled, s: when in that it shakes itself, for how long, how far round, radians, and how often a second. */
+const RATTLED_FOR = 1.2;
+const RATTLED_HEIGHT = 0.72;
+const SHAKES_AT = 0.3;
+const SHAKES_FOR = 0.5;
+const SHAKES = 0.09;
+const SHAKING = 7;
+/** And how long the last of that is, getting back up to its full height, s. */
+const GETS_UP_IN = 0.4;
+export const RECOVERS_IN = HANGS_FOR + FINDS_FEET_FOR + RATTLED_FOR;
+
+/** How fast it eases itself over the feet that have hold, m/s, at the most and for each metre there is still to go, and how fast it turns to, rad/s; and slower than this it is done, m/s. */
+const EASES = 0.9;
+const EASING = 5;
+const EASES_ROUND = 0.8;
+const EASED = 0.1;
+
+/** How much more it minds a foot having no hull where it would rest than one that has hold being off where it would; and how far in from an edge it would have it, m. */
+const MINDS_NO_HULL = 8;
+const IN_FROM_EDGE = 0.1;
+/** How many times over it is worked out how far to pull back, each from the last. */
+const PULLS = 4;
+
+/**
+ * Where its body stands best, and how far round from how it faces: as
+ * naturally as it can over the feet that have hold, but pulled back over the
+ * hull, for there to be some where the rest would go. Where it is with no hold.
+ */
+const OVER = { x: 0, y: 0, turn: 0 };
+function overHolds(body: CompanionBody, design: ShipDesign): void {
+    const { feet, doing } = body;
+    OVER.x = body.x;
+    OVER.y = body.y;
+    OVER.turn = 0;
+    let n = 0;
+    let fx = 0;
+    let fy = 0;
+    let rx = 0;
+    let ry = 0;
+    for (let k = 0; k < COMPANION_LEGS; k++) {
+        if (doing[k] !== Foot.Gripping) continue;
+        footRest(k, 0, 0, body.heading, 0);
+        n++;
+        fx += feet[3 * k]!;
+        fy += feet[3 * k + 1]!;
+        rx += REST.x;
+        ry += REST.y;
+    }
+    if (n === 0) return;
+    fx /= n;
+    fy /= n;
+    rx /= n;
+    ry /= n;
+    // The turn that best lays where those feet rest on where they are.
+    let across = 0;
+    let along = 0;
+    for (let k = 0; k < COMPANION_LEGS; k++) {
+        if (doing[k] !== Foot.Gripping) continue;
+        footRest(k, 0, 0, body.heading, 0);
+        const dx = feet[3 * k]! - fx;
+        const dy = feet[3 * k + 1]! - fy;
+        along += (REST.x - rx) * dx + (REST.y - ry) * dy;
+        across += (REST.x - rx) * dy - (REST.y - ry) * dx;
+    }
+    if (n > 1) OVER.turn = atan2(across, along);
+    const c = cos(OVER.turn);
+    const s = sin(OVER.turn);
+    OVER.x = fx - (rx * c - ry * s);
+    OVER.y = fy - (rx * s + ry * c);
+    const heading = body.heading + OVER.turn;
+    const holdX = OVER.x;
+    const holdY = OVER.y;
+    for (let pull = 0; pull < PULLS; pull++) {
+        let dx = n * (holdX - OVER.x);
+        let dy = n * (holdY - OVER.y);
+        let minds = n;
+        for (let k = 0; k < COMPANION_LEGS; k++) {
+            if (doing[k] === Foot.Gripping) continue;
+            footRest(k, OVER.x, OVER.y, heading, 0);
+            const restX = REST.x;
+            const restY = REST.y;
+            if (hullAt(design, restX, restY)) continue;
+            nearestHull(design, restX, restY, IN_FROM_EDGE);
+            dx += MINDS_NO_HULL * (REST.x - restX);
+            dy += MINDS_NO_HULL * (REST.y - restY);
+            minds += MINDS_NO_HULL;
+        }
+        OVER.x += dx / minds;
+        OVER.y += dy / minds;
+    }
+}
+
+/** One step of easing its body over the feet that have hold, stepping the rest under it. Says whether it is as good as there, or held back by a leg. */
+function easeOver(body: CompanionBody, design: ShipDesign, dt: number): boolean {
+    const { x, y, heading } = body;
+    overHolds(body, design);
+    const far = length(OVER.x - x, OVER.y - y);
+    const go = far > 0 ? min(1, (min(EASES, EASING * far) * dt) / far) : 0;
+    const turn = max(-EASES_ROUND * dt, min(EASES_ROUND * dt, OVER.turn));
+    // Both at once, or failing that whichever of them the legs that have hold will let it.
+    for (let attempt = 0; attempt < 4; attempt++) {
+        const moves = attempt === 0 || attempt === 1;
+        const turns = attempt === 0 || attempt === 2;
+        body.x = x + (moves ? (OVER.x - x) * go : 0);
+        body.y = y + (moves ? (OVER.y - y) * go : 0);
+        body.heading = heading + (turns ? turn : 0);
+        if (!holdsBack(body, x, y, heading)) break;
+    }
+    const vx = (body.x - x) / dt;
+    const vy = (body.y - y) / dt;
+    stepFeet(body, design, vx, vy, dt);
+    return length(vx, vy) < EASED;
+}
+
+/** Whether a leg that has hold is out as far as it goes, and further than with its body at (`x`, `y`) facing `heading`. */
+function holdsBack(body: CompanionBody, x: number, y: number, heading: number): boolean {
+    for (let k = 0; k < COMPANION_LEGS; k++)
+        if (body.doing[k] === Foot.Gripping && stretched(body, k) && furtherOff(body, k, x, y, heading)) return true;
+    return false;
+}
+
+/** Whether leg `k`'s hip is further from its foot than with its body at (`x`, `y`) facing `heading`. */
+function furtherOff(body: CompanionBody, k: number, x: number, y: number, heading: number): boolean {
+    const footX = body.feet[3 * k]!;
+    const footY = body.feet[3 * k + 1]!;
+    hipOf(k, x, y, heading);
+    const was = length(footX - REST.x, footY - REST.y);
+    hipOf(k, body.x, body.y, body.heading);
+    return length(footX - REST.x, footY - REST.y) > was;
+}
+
+/** Whether every foot is down, or held up with no hull in reach. */
+function settled(body: CompanionBody, design: ShipDesign): boolean {
+    const { doing } = body;
+    for (let k = 0; k < COMPANION_LEGS; k++)
+        if (doing[k] !== Foot.Planted && doing[k] !== Foot.Gripping && (doing[k] !== Foot.Up || behind(body, design, k) > 0)) return false;
+    return true;
+}
+
+/** How far round it has shaken itself, `t` s into being rattled, radians. */
+function shaken(t: number): number {
+    const share = (t - SHAKES_AT) / SHAKES_FOR;
+    if (!(share > 0 && share < 1)) return 0;
+    const swell = sin(PI * share);
+    return SHAKES * swell * swell * sin(2 * PI * SHAKING * (t - SHAKES_AT));
+}
+
+/**
+ * One step of getting over a skid, having stopped at (`x`, `y`): hanging from
+ * what has hold, its other legs thrown on ahead, then easing its body over the
+ * feet that have hold as it gets the rest down, then shaking itself. Those
+ * never let go until it is over it.
+ */
+export function recover(body: CompanionBody, design: ShipDesign, x: number, y: number, dt: number): void {
+    const { feet, doing } = body;
+    const since = RECOVERS_IN - body.recovering;
+    for (let k = 0; k < COMPANION_LEGS; k++) {
+        // One still dragging as it stopped has hold now that it is not.
+        if (doing[k] === Foot.Scraping) doing[k] = Foot.Gripping;
+        else if (doing[k] === Foot.Glancing) doing[k] = Foot.Up;
+    }
+    if (since >= HANGS_FOR) {
+        const rattled = since - HANGS_FOR - FINDS_FEET_FOR;
+        // Its feet stay put as it shakes, and are seen to again as it gets up.
+        let done = true;
+        if (rattled < 0) done = easeOver(body, design, dt) && settled(body, design);
+        else if (rattled < RATTLED_FOR - GETS_UP_IN) body.heading += shaken(rattled + dt) - shaken(rattled);
+        else stepFeet(body, design, 0, 0, dt);
+        body.recovering = max(0, body.recovering - (done ? dt : dt / FINDS_SLOWLY));
+        const low = min(1, (since - HANGS_FOR) / FINDS_FEET_FOR);
+        const up = max(0, min(1, 1 - (RATTLED_FOR - rattled) / GETS_UP_IN));
+        body.height =
+            HANGING_HEIGHT + (RATTLED_HEIGHT - HANGING_HEIGHT) * low + (STANDING_HEIGHT - RATTLED_HEIGHT) * up * up * (3 - 2 * up);
+        // Over it, those that have had hold all along are free to step.
+        if (body.recovering === 0) for (let k = 0; k < COMPANION_LEGS; k++) if (doing[k] === Foot.Gripping) doing[k] = Foot.Planted;
+        return;
+    }
+    body.recovering = max(0, body.recovering - dt);
+    body.x = x;
+    body.y = y;
+    body.height += (HANGING_HEIGHT + 0.1 * sin(15 * since) * (1 - since / HANGS_FOR) - body.height) * min(1, 16 * dt);
+    const near = min(1, 14 * dt);
+    for (let k = 0; k < COMPANION_LEGS; k++) {
+        if (doing[k] === Foot.Gripping) continue;
+        footRest(k, x, y, body.heading, 0);
+        // Thrown on the way it was going, and settling back.
+        const on = 0.7 * (1 - since / HANGS_FOR);
+        feet[3 * k] = feet[3 * k]! + (REST.x + on * body.wentX - feet[3 * k]!) * near;
+        feet[3 * k + 1] = feet[3 * k + 1]! + (REST.y + on * body.wentY - feet[3 * k + 1]!) * near;
+        feet[3 * k + 2] = feet[3 * k + 2]! + (0.35 + 0.2 * on - feet[3 * k + 2]!) * near;
+    }
+}
+
+/** Put each scrape that may still have sparks in the air into `out` as a snapshot has it, in the frame of body `b`: from x, y, to x, y, its age, how hard a foot tore loose there, and which it is of all it has left. */
+export function viewMarks(bodies: Bodies, body: CompanionBody, b: number, out: number[]): void {
+    if (body.marked === 0 || body.marksOn !== body.frame || body.frame < 0) return;
+    const from = body.frame;
+    const turn = bodies.angle[from]! - bodies.angle[b]!;
+    const c = from === b ? 1 : cos(turn);
+    const s = from === b ? 0 : sin(turn);
+    const wx = bodies.x[from]! - bodies.x[b]!;
+    const wy = bodies.y[from]! - bodies.y[b]!;
+    const hc = cos(bodies.angle[b]!);
+    const hs = sin(bodies.angle[b]!);
+    const dx = from === b ? 0 : wx * hc + wy * hs;
+    const dy = from === b ? 0 : wy * hc - wx * hs;
+    const { marks } = body;
+    for (let n = max(0, body.marked - MARKS); n < body.marked; n++) {
+        const at = MARK_STRIDE * (n % MARKS);
+        const age = body.clock - marks[at + 4]!;
+        if (age > MARK_SHOWS) continue;
+        for (let e = 0; e < 4; e += 2) {
+            const x = marks[at + e]!;
+            const y = marks[at + e + 1]!;
+            out.push(x * c - y * s + dx, x * s + y * c + dy);
+        }
+        out.push(age, marks[at + 5]!, n);
+    }
+}
+
+/** Leave a scrape from (`x0`, `y0`) to (`x1`, `y1`), in its frame, `torn` where a foot tore loose. */
+export function scrape(body: CompanionBody, x0: number, y0: number, x1: number, y1: number, torn: number): void {
+    const { marks } = body;
+    if (body.marksOn !== body.frame) {
+        body.marksOn = body.frame;
+        body.marked = 0;
+    }
+    const at = MARK_STRIDE * (body.marked++ % MARKS);
+    marks[at] = x0;
+    marks[at + 1] = y0;
+    marks[at + 2] = x1;
+    marks[at + 3] = y1;
+    marks[at + 4] = body.clock;
+    marks[at + 5] = torn;
 }
 
 /** How many numbers a snapshot gives each companion: the shares of its charge and metal, x, y, heading, height, tilt, how far it has leant in to work and what its tools are at (`CompanionTask`), and each foot's x, y and height. */

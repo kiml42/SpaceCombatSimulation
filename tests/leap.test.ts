@@ -76,21 +76,22 @@ describe("the companion's leap", () => {
     it("pushes what it leaves back, and what it lands on along", () => {
         const run = cloneBattle(out);
         const { bodies } = run.world;
-        const { vx, x } = run.ships.leapers[0]!;
-        expect(vx * (bodies.x[body(run, LEAPT_TO)]! - x)).toBeGreaterThan(0);
-        const { kg } = run.ships.leapers[0]!;
+        const leaper = run.ships.leapers[0]!;
+        const { kg } = leaper;
         const b = body(run, LEAPT_TO);
+        expect(leaper.vx * (bodies.x[b]! - leaper.x)).toBeGreaterThan(0);
         const mass = bodies.mass[b]!;
-        // As of the step before it lands, since the ship's exhaust reaches the wreck too.
-        let was = 0;
-        const landed = until(run, 20, () => {
-            if (across(run)()) return true;
-            was = bodies.vx[b]!;
-            return false;
-        });
-        expect(landed).toBe(true);
+        expect(until(run, 20, () => leaper.over >= 0)).toBe(true);
+        // Out of its ship's exhaust, which reaches the wreck too.
+        const home = body(run, LEAPING);
+        bodies.x[home] = bodies.x[home]! - 1000;
+        const momentum = (): number => bodies.mass[b]! * bodies.vx[b]! + (leaper.over >= 0 ? kg * leaper.vx : 0);
+        const was = momentum();
+        const slow = bodies.vx[b]!;
+        expect(until(run, 20, across(run))).toBe(true);
         expect(bodies.mass[b]).toBeCloseTo(mass + kg, 0);
-        expect(bodies.mass[b]! * bodies.vx[b]!).toBeCloseTo(mass * was + kg * vx, 0);
+        expect(Math.abs(bodies.vx[b]! - slow)).toBeGreaterThan(0.01);
+        expect(momentum()).toBeCloseTo(was, 0);
     });
 
     // Thrown off its line by an angle, and its ship sent for it after a while adrift: some lie across the ship's bow,

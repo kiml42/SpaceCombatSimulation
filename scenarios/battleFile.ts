@@ -419,7 +419,7 @@ function rebuilt({ kinds, nodes, sources }: BattleFile, buffers: Uint8Array, for
 }
 
 /** What a leaper has gained since battles were first saved, as it is when it leaps. */
-const LEAPER_SINCE = { spin: 0, aloft: 0, lost: 0 };
+const LEAPER_SINCE = { spin: 0, aloft: 0, lost: 0, over: -1, skidded: 0 };
 
 const isRobot = (value: object): value is Robot => "companion" in value && "bay" in value && "mode" in value;
 
