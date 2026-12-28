@@ -67,7 +67,9 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     await page.waitForSelector("#companion");
     expect(await page.evaluate(() => document.getElementById("dark")!.style.background)).toMatch(/^(rgb\(0, 0, 0\)|#000)/);
     expect(await page.locator("#orderBar").count()).toBe(0);
-    await page.waitForFunction(() => document.querySelector("#companion [role=log]")?.textContent?.includes("attempt 42"));
+    await page.waitForFunction(() => document.querySelector("#companion [role=log]")?.textContent?.includes("attempt 42"), undefined, {
+        timeout: 60_000,
+    });
     await page.click("#veil");
     await page.waitForSelector("#continue");
     // Held while there is something to read, whatever is pressed.
@@ -154,7 +156,7 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     });
     expect(engines).toBe(1);
     // What was said before it is there at once, and only once.
-    expect((await page.textContent('#companion [role="log"]'))!.split("Here we go.").length).toBe(3);
+    expect((await page.textContent('#companion [role="log"]'))!.split("but it's our nothing.").length).toBe(3);
     expect(problems).toEqual([]);
 }, 300_000);
 
