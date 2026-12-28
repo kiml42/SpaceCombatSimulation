@@ -32,6 +32,9 @@ export function robotTurn(heading: number, light: Light): number {
     return turn < 0 ? turn + ROBOT_TURNS : turn;
 }
 
+/** What of `light` a robot's drawing for one turn goes by, as a key: not where it comes from, which the turn is measured from and which changes each frame the view is swung. */
+export const lightLook = ({ colour, ambient, ambientColour, slant }: Light): string => `${colour} ${ambient} ${ambientColour} ${slant}`;
+
 /** How dark the shadow under it is at the least, so that it is seen to stand clear of its hull in any light, and at the most, so that many together do not black the hull out. */
 const LEAST_SHADOW = 0.4;
 const MOST_SHADOW = 0.6;

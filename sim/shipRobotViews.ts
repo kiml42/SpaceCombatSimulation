@@ -316,7 +316,24 @@ function facingAt(ships: Ships, design: ShipDesign, robots: readonly Robot[], r:
 function standing(ships: Ships, design: ShipDesign, robots: readonly Robot[], r: number, m: number): number {
     const robot = robots[r]!;
     const heading = robotPlace(ships, design, robots, r);
-    return robot.away < 0 && m === robot.bay ? design.modules[m]!.angle : heading;
+    if (robot.away < 0 && m === robot.bay) return design.modules[m]!.angle;
+    const rock = grippedBy(ships, robot, m);
+    if (rock < 0) return heading;
+    // The way the claw points, on it and on the rock alike, as it steps from one to the other.
+    const angle = ships.bodyStore!.angle;
+    const hull = ships.placeHull;
+    const points = ships.hullDesign[hull]!.modules[ships.mooredClaw[ships.placeOwner]!]!.angle;
+    return robot.away < 0 ? points : points + angle[hull]! - angle[rock]!;
+}
+
+/** The body of the rock its ship's claw has hold of, if module `m` is that claw, or for `robot` out on the rock where it is gripped; or -1. */
+function grippedBy(ships: Ships, robot: Robot, m: number): number {
+    const owner = ships.placeOwner;
+    const bodies = ships.bodyStore!;
+    const claw = ships.mooredClaw[owner]!;
+    if (claw < 0 || ships.placeHull < 0) return -1;
+    const here = robot.away < 0 ? m === claw : robot.away === ships.parkedOn[owner] && m === shipForage.heldRock(ships, bodies, owner);
+    return here ? ships.carrierBodyOf(bodies, owner) : -1;
 }
 
 /** `share` of the way round from `from` to `to`, the short way. */
@@ -339,10 +356,8 @@ export function spotFor(ships: Ships, design: ShipDesign, m: number, robots: rea
     }
     const claw = ships.mooredClaw[owner]!;
     const bodies = ships.bodyStore!;
-    const cb = claw >= 0 ? ships.carrierBodyOf(bodies, owner) : -1;
-    const atClaw = robot.away < 0 && m === claw;
-    const atGrip = robot.away >= 0 && robot.away === ships.parkedOn[owner] && m === shipForage.heldRock(ships, bodies, owner);
-    if (cb < 0 || hull < 0 || !(atClaw || atGrip)) {
+    const cb = grippedBy(ships, robot, m);
+    if (cb < 0) {
         spotOn(ships, design, m, robot.tag);
         return;
     }
@@ -362,7 +377,7 @@ export function spotFor(ships: Ships, design: ShipDesign, m: number, robots: rea
     ships.spotY = wayStep.spot.y;
     const px = wx * hc + wy * hs + ROBOT_GRIP_SPREAD * ships.spotX;
     const py = -wx * hs + wy * hc + ROBOT_GRIP_SPREAD * ships.spotY;
-    if (atClaw) {
+    if (robot.away < 0) {
         ships.spotX = px - hd.modules[claw]!.x;
         ships.spotY = py - hd.modules[claw]!.y;
         return;

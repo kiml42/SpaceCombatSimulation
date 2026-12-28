@@ -87,7 +87,7 @@ import { COMPANION_MIN_PX, companionsOf, scrapesOf } from "./companionPoses.js";
 import { scrapeSparks, SPARK_TRAIL, workLight, workSparks } from "./companionWork.js";
 import { paintCompanion, paintCompanionShadow, type CompanionColours } from "./companionPaint.js";
 import { ROBOT_LENGTH } from "./robot.js";
-import { paintPlainRobot, paintRobot, paintRobotGauges, paintRobotShadow, robotTurn } from "./robotPaint.js";
+import { lightLook, paintPlainRobot, paintRobot, paintRobotGauges, paintRobotShadow, robotTurn } from "./robotPaint.js";
 import { cylinderShade, domeShade, lightSlope, sphereShade } from "./shading.js";
 import { engineLayout } from "./engineLayout.js";
 import { gridStep, type Camera } from "./camera.js";
@@ -700,7 +700,7 @@ function drawRobot(
 ): void {
     const colours = companionColours(team);
     const turn = robotTurn(heading + on, light);
-    const by = idOf(light);
+    const by = lightLook(light);
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(heading);

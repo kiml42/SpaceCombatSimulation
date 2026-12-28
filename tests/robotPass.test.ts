@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { leap } from "../scenarios/leap.js";
+import { mining } from "../scenarios/mining.js";
 import { prologue } from "../scenarios/prologue.js";
 import { compileBlueprint, DAMAGE_ENERGY_PER_KG, Ships, type Blueprint, type ShipDesign } from "../sim/index.js";
 import { passSpot, spotOn } from "../sim/shipRobotViews.js";
@@ -108,6 +109,22 @@ describe("a robot at a part too small to stand on", () => {
         expect(robot.at).toBe(CORE);
         crawl(design, robot, time * 0.002);
         expect(robot.at).toBe(SMALL);
+    });
+});
+
+describe("a robot out on a rock", () => {
+    it("is left behind as a hull remade without its bay takes the rest", () => {
+        const run = mining();
+        const b = (): number => run.world.bodies.indexOf(run.ships.body(0));
+        const away = (): Robot[] => (run.ships.robots.on(b()) ?? []).filter((r) => r.away >= 0);
+        for (let i = 0; i < 120 * 60 && away().length === 0; i++) run.step();
+        const bays = new Set(away().map((r) => r.bay));
+        expect(bays.size).toBeGreaterThan(0);
+        // Out on more rock than its own hull has modules.
+        for (const robot of away()) robot.at += 1000;
+        const lost = away()[0]!;
+        const taken = run.ships.robots.take(b(), (m) => (bays.has(m) ? -1 : m));
+        expect(taken).not.toContain(lost);
     });
 });
 
