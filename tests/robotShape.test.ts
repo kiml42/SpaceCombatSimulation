@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { companionColours } from "../render/canvas2d.js";
 import { ABDOMEN, type Facet, type Shell } from "../render/companion.js";
-import { DEFAULT_LIGHT } from "../render/light.js";
+import { DEFAULT_LIGHT, type Light } from "../render/light.js";
 import {
     ROBOT_BODY,
     ROBOT_BODY_FACETS,
@@ -14,7 +14,7 @@ import {
     robotEye,
     robotTool,
 } from "../render/robot.js";
-import { paintRobotShadow, ROBOT_TURNS, robotTurn } from "../render/robotPaint.js";
+import { lightLook, paintRobot, paintRobotShadow, ROBOT_TURNS, robotTurn } from "../render/robotPaint.js";
 
 const within = (shell: Shell, [x, y, z]: readonly number[]): number =>
     Math.hypot((x! - shell.x) / shell.a, y! / shell.b, (z! - (shell.z ?? 0)) / shell.c);
@@ -90,6 +90,28 @@ describe("a repair robot in the 2D view", () => {
             expect(turn).toBeGreaterThanOrEqual(0);
             expect(turn).toBeLessThan(ROBOT_TURNS);
         }
+    });
+
+    it("is the same drawing with the view swung round, light and all, and another in another light", () => {
+        const swung = { ...DEFAULT_LIGHT, from: DEFAULT_LIGHT.from - 0.7 };
+        expect(lightLook(swung)).toBe(lightLook(DEFAULT_LIGHT));
+        expect(robotTurn(0.5 - 0.7, swung)).toBe(robotTurn(0.5, DEFAULT_LIGHT));
+        const strokes = (light: Light): string[] => {
+            const all: string[] = [];
+            const ctx = new Proxy({} as Record<string, unknown>, {
+                get:
+                    (_, name) =>
+                    (...at: number[]) =>
+                        all.push(`${String(name)} ${at.map((n) => n.toFixed(6)).join()}`),
+                set: (_, name, value) => all.push(`${String(name)}=${String(value)}`) > 0,
+            }) as unknown as CanvasRenderingContext2D;
+            paintRobotShadow(ctx, 5, light);
+            paintRobot(ctx, 5, companionColours(0), light);
+            return all.map((s) => s.replace("-0.000000", "0.000000"));
+        };
+        expect(strokes(swung)).toEqual(strokes(DEFAULT_LIGHT));
+        for (const other of [{ colour: "#ff8800" }, { ambient: 0.7 }, { ambientColour: "#0000ff" }, { slant: 0.1 }])
+            expect(lightLook({ ...DEFAULT_LIGHT, ...other })).not.toBe(lightLook(DEFAULT_LIGHT));
     });
 
     it("casts its shadow close by it, however low the light", () => {

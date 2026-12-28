@@ -27,6 +27,7 @@ import { makeBattle } from "../scenarios/battle.js";
 import { robotOn, walk, walkTime } from "../sim/robots.js";
 import { CompanionTask } from "../sim/companionBody.js";
 import { fillsFrom, PATCH_SPEED } from "../sim/fuel.js";
+import { mining } from "../scenarios/mining.js";
 import { mending } from "../scenarios/mending.js";
 
 /** Robots crawling a hull from their bay to mend it (ROADMAP.md §8, repair stage 3). */
@@ -144,6 +145,31 @@ describe("robots", () => {
         }
         expect(turned).toBeGreaterThan(0.02);
         expect(welding).toBeGreaterThan(60);
+    });
+
+    it("step between a claw and the rock it holds without turning", () => {
+        const run = mining();
+        const last = new Map<string, [number, number, number]>();
+        const views: number[] = [];
+        let out = 0;
+        for (let s = 0; s < 45 * 60; s++) {
+            run.step();
+            for (const i of [0, 1]) {
+                views.length = 0;
+                run.ships.robotViews(i, views);
+                out = Math.max(out, views.length / ROBOT_VIEW_STRIDE);
+                for (let r = 0; r < views.length; r += ROBOT_VIEW_STRIDE) {
+                    const [x, y, heading] = [views[r]!, views[r + 1]!, views[r + 2]!];
+                    const key = `${i} ${views[r + 7]!}`;
+                    const was = last.get(key);
+                    // One that has not moved has not turned far either.
+                    if (was !== undefined && Math.hypot(x - was[0], y - was[1]) < 0.05)
+                        expect(Math.abs(Math.atan2(Math.sin(heading - was[2]), Math.cos(heading - was[2])))).toBeLessThan(0.6);
+                    last.set(key, [x, y, heading]);
+                }
+            }
+        }
+        expect(out).toBeGreaterThan(0);
     });
 
     it("go about their work the same whether or not anyone is looking", () => {
