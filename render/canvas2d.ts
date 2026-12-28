@@ -22,7 +22,6 @@ import {
     LANCE_BASE_SHARE,
     LANCE_PRONG_SHARE,
     UNPAINTED,
-    MARK_SHOWS,
     math,
     nozzleOffset,
     nozzleReach,
@@ -724,10 +723,6 @@ export function companionColours(team: number): CompanionColours {
 /** How wide a spark off its tools is, and the glare at their points, m. */
 const WORK_SPARK = 0.025;
 const WORK_GLARE = 0.05;
-/** How wide a scrape its foot leaves is, m, and one where it tore loose; and how strongly a fresh one shows. */
-const SCRAPE_WIDTH = 0.03;
-const TORN_WIDTH = 0.06;
-const SCRAPE_SHOWS = 0.6;
 
 /** The light and sparks of every companion at work, near enough to see. */
 function drawCompanionsWork(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Camera): void {
@@ -779,28 +774,12 @@ function drawSpark(ctx: CanvasRenderingContext2D, x: number, y: number, height: 
     ctx.stroke();
 }
 
-/** The bright metal its feet have scraped bare skidding in to land, fading. */
-function drawScrapes(ctx: CanvasRenderingContext2D, ship: ShipView): void {
-    scrapesOf(ship, ({ x0, y0, x1, y1, age, torn }) => {
-        if (age >= MARK_SHOWS) return;
-        fx?.on(fx.surfaceTop(x1, y1) + ON_TOP);
-        ctx.strokeStyle = `rgba(222, 228, 234, ${SCRAPE_SHOWS * (1 - age / MARK_SHOWS)})`;
-        ctx.lineWidth = SCRAPE_WIDTH + (TORN_WIDTH - SCRAPE_WIDTH) * torn;
-        ctx.beginPath();
-        ctx.moveTo(x0, y0);
-        ctx.lineTo(x1, y1);
-        ctx.stroke();
-    });
-    fx?.flat();
-}
-
 /**
  * The companions of `ship`, one out working and one home in its berth, over
  * every capital hull with their shadows on whichever are under them. Where
  * ships are solid models so are they, and only what their shadows lack is drawn.
  */
 function drawCompanions(ctx: CanvasRenderingContext2D, snapshot: Snapshot, ship: ShipView, metresToPx: number, light?: Light): void {
-    drawScrapes(ctx, ship);
     const colours = companionColours(ship.team);
     const raise = solid ? (on: ShipView, m: number): void => fx?.on(fx.moduleTop(on, m) + ON_TOP) : null;
     companionsOf(ship, (pose, charge, metal) => {

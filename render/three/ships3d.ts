@@ -70,7 +70,7 @@ import { patternColour, patternTile, patternTransform, tileKey, type Affine } fr
 import { WEAR_TILE, wearLevel, wearSeed, wearTile, wearTransform } from "../wear.js";
 import { boundsOf } from "../hullLayer.js";
 import { holeMarkWidth, leakHoleShapes, scratchShows } from "../leakHoles.js";
-import { MIN_SCAR_PX, scarShapes, scarWidth, type ScarShape } from "../scars.js";
+import { MIN_SCAR_PX, scarSeen, scarShapes, type ScarShape } from "../scars.js";
 import { BAR, jumpFlash } from "../probe.js";
 import { Companions3D } from "./companion3d.js";
 import { DynamicLights } from "./dynamicLights.js";
@@ -1205,7 +1205,7 @@ function marks(ship: ShipView, band: number): BufferGeometry | null {
         const i = scars[k]!;
         if (!marked(i) || ship.drawn?.[i] === false) continue;
         const spec = design.modules[i]!.spec;
-        if (scarWidth(scars, k, spec) < least) continue;
+        if (scarSeen(scars, k, spec) < least) continue;
         // One landed off what it is held to, on a bell, would be squashed against its edge.
         const box = boundsOf(spec);
         const cx = (scars[k + 3]! + scars[k + 5]!) / 2;

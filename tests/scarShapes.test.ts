@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SCAR_BURN, SCAR_GOUGE, SCAR_PEPPER, SCAR_ROUND, type ModuleSpec } from "../sim/index.js";
+import { SCAR_BURN, SCAR_GOUGE, SCAR_PEPPER, SCAR_ROUND, SCAR_SCRATCH, type ModuleSpec } from "../sim/index.js";
 import { scarShapes, scarWidth, type ScarShape } from "../render/scars.js";
 
 const spec = { kind: "structure", length: 8, width: 4 } as ModuleSpec;
@@ -29,6 +29,16 @@ describe("drawing scars", () => {
                     expect(Math.abs(shape.points[v]!)).toBeLessThanOrEqual(4);
                     expect(Math.abs(shape.points[v + 1]!)).toBeLessThanOrEqual(2);
                 }
+            }
+        }
+    });
+
+    it("goes anticlockwise round every shape, so that a solid model shows it", () => {
+        for (const kind of [SCAR_ROUND, SCAR_PEPPER, SCAR_BURN, SCAR_GOUGE, SCAR_SCRATCH]) {
+            for (const { points: p } of shapes(scar(kind, 1e7, 1, -1, 1))) {
+                let area = 0;
+                for (let v = 0; v < p.length; v += 2) area += p[v]! * p[(v + 3) % p.length]! - p[(v + 2) % p.length]! * p[v + 1]!;
+                expect(area).toBeGreaterThan(0);
             }
         }
     });
