@@ -408,7 +408,10 @@ function rebuilt({ kinds, nodes, sources }: BattleFile, buffers: Uint8Array, for
         for (const key of gained.get(node[1]) ?? []) if (!(key in value)) value[key] = filled(value, node[1], key, form);
     }
     for (const value of made) if (isRobot(value)) embody(value);
-    return made[0] as Battle;
+    const battle = made[0] as Battle;
+    // From before ships knew of their battle's probe, they were given a new one of their own.
+    for (const each of [battle, battle.carried]) if (each) each.ships.probe = each.probe;
+    return battle;
 }
 
 const isRobot = (value: object): value is Robot => "companion" in value && "bay" in value && "mode" in value;
