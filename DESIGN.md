@@ -1612,7 +1612,7 @@ inside any one file is not contiguous.
   (`sim/companionSkid.ts`): it meets the far hull as fast as it leapt and slides on over it, still turning, its feet dragged along behind on
   taut legs. Each foot takes its own chances: it glances off, scrapes along and loses contact, or gets a hold, which either stops it with a
   jerk or is torn loose, and none is picked to be the one that holds. Each tug pulls as hard on the hull as on it. It clings harder where the hull runs out, and always
-  stops; then it hangs from its hold and gets its feet under it. Its feet strike sparks, and what they scrape off its
+  stops; then it hangs from its hold, gets every foot down, and stays where it is another second or so, shaking itself, before it does anything else. Its feet strike sparks, and what they scrape off its
   speed goes into the hull as damage: far too little to matter, but each scratch shows until that part is mended (`sim/scars.ts`). It holds on to the
   block of a module alone, never an engine's bell, a gun's barrel or a claw's arms.
   If it misses it scrabbles for a hold, then curls up, uncurling to reach for its ship when that comes near. It is then adrift, and any part of
