@@ -904,7 +904,8 @@ export function battleView(
             // Recording, each frame is one of the clip's, however long it took to draw.
             accumulator += clip !== null ? speed / CLIP_FPS : elapsed * speed;
             let steps = 0;
-            while (accumulator >= battle.dt && steps < MAX_STEPS_PER_FRAME) {
+            // Stopping at once where a step has it paused.
+            while (running && accumulator >= battle.dt && steps < MAX_STEPS_PER_FRAME) {
                 step();
                 accumulator -= battle.dt;
                 steps++;

@@ -27,14 +27,14 @@ export interface Scene {
 
 export interface SceneStep {
     readonly name: string;
-    /** What the companion says as it begins, line by line. */
+    /** What the companion says as it begins, a line at a time: a player reads each before the battle goes on. */
     readonly says?: readonly string[];
-    /** What it says of how the player is getting on, each time that changes; nothing where it has nothing to add. */
+    /** What it says of how the player is getting on, each time that changes, the battle going on; nothing where it has nothing to add. */
     readonly remarks?: (player: ShipView, seen: Snapshot) => string | undefined;
     /** What the player is asked to do, kept in view until the step is over. */
     readonly asks?: string;
-    /** What the player answers to read on, where that ends the step. */
-    readonly answer?: string;
+    /** What comes up over and over, `n` counting from 0, until the player does anything at all: that reads on, for a step it ends. */
+    readonly repeats?: (n: number) => string;
     /** How far from their ship the player sees, m: 0 for nothing at all, and everything where not given. The battle itself knows nothing of it. */
     readonly sight?: number;
     /** Ships it is about, by the simulation's index, to keep in view beside the player's and point out. */
