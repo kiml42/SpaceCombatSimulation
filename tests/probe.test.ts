@@ -323,7 +323,7 @@ describe("a probe's gravity wave", () => {
             world.bodies.x[b] = x;
             world.bodies.vx[b] = 0;
         };
-        put(0, 60);
+        put(0, 50);
         put(1, 140);
         run(battle, battle.probe.leavesAt - world.tick - 1);
         const pulled = speed(battle, 1);
@@ -390,10 +390,139 @@ describe("a probe's gravity wave", () => {
     });
 });
 
+describe("the push of a probe that is here, and of its edge", () => {
+    /** A probe with a circle 120 m across the middle that has just come, or, `along`, that the battle left with 3 s ago, and a spar put `x` out from it at `vx`. */
+    const put = (x: number, vx: number, along: boolean): { battle: Battle; at: () => number; speed: () => number } => {
+        const battle = makeBattle({ seed: 1, pilots: false, ridesProbe: true }, (ships, world) => {
+            ships.spawn(world, { design: compileBlueprint(SPAR), x: 5000, y: 0 });
+        });
+        give(battle, visit({ radius: 120, comesIn: 0.1, stays: along ? 0.2 : 100 }));
+        const { ships, world } = battle;
+        const { bodies } = world;
+        const b = (): number => bodies.indexOf(ships.body(0));
+        run(battle, 12);
+        // In it before it leaves, and wherever it is wanted after.
+        bodies.x[b()] = 50;
+        bodies.vx[b()] = 0;
+        run(battle, 180);
+        bodies.x[b()] = x;
+        bodies.vx[b()] = vx;
+        return { battle, at: () => bodies.x[b()]!, speed: () => bodies.vx[b()]! };
+    };
+    /** How far out the spar's outer end is from its middle, m. */
+    const END = compileBlueprint(SPAR).radius;
+
+    it.each([false, true])("gently moves off what is close to it, and nothing further out (in its bubble: %s)", (along) => {
+        const near = put(20, 0, along);
+        run(near.battle, 60);
+        expect(near.speed()).toBeGreaterThan(0.5);
+        expect(near.speed()).toBeLessThan(3);
+        const far = put(55, 0, along);
+        run(far.battle, 60);
+        expect(far.speed()).toBeCloseTo(0, 9);
+    });
+
+    it.each([
+        [170, -8, 1],
+        [70, 8, -1],
+        [170, -13, -1],
+        [70, 13, 1],
+    ])("is a hump at its edge that a hull at %d m going %d m/s ends up on side %d of", (x, vx, side) => {
+        const spar = put(x, vx, false);
+        run(spar.battle, 8 * 60);
+        expect(Math.sign(spar.at() - 120)).toBe(side);
+    });
+
+    it.each([5, 20, 50])("turns a hull at %d m/s back from the edge of its bubble, whole and no faster", (vx) => {
+        const spar = put(50, vx, true);
+        let furthest = 0;
+        for (let n = 0; n < 60 * 60 && spar.speed() > -0.9 * vx; n++) {
+            run(spar.battle, 1);
+            furthest = Math.max(furthest, spar.at());
+        }
+        expect(furthest + END).toBeLessThan(120);
+        expect(spar.speed()).toBeLessThan(-0.9 * vx);
+        run(spar.battle, 30);
+        expect(Math.abs(spar.speed())).toBeLessThan(1.1 * vx);
+        expect(spar.battle.ships.currentStructure(0).modules.length).toBe(SPAR.modules.length);
+    });
+
+    it("destroys whatever of a hull reaches the edge of its bubble all the same, leaving no trace", () => {
+        const { battle, at } = put(50, 0, true);
+        const { ships, world } = battle;
+        // Its last block across the edge.
+        world.bodies.x[world.bodies.indexOf(ships.body(0))] = 120 - END + 2;
+        ships.debris.clear();
+        run(battle, 1);
+        expect(ships.currentStructure(0).modules.length).toBe(SPAR.modules.length - 1);
+        expect(ships.debris.count).toBe(0);
+        for (const { most } of corners(battle)) expect(most).toBeLessThan(120);
+        expect(at()).toBeLessThan(120);
+        world.bodies.x[world.bodies.indexOf(ships.body(0))] = 200;
+        run(battle, 1);
+        expect(ships.isAlive(0)).toBe(false);
+        expect(ships.isAlive(battle.probe.ship)).toBe(true);
+    });
+
+    it("turns a round back from the edge of its bubble, onto whoever fired it, but not one as fast as a rail gun's", () => {
+        const { battle } = put(50, 0, true);
+        const { ships, world, projectiles } = battle;
+        const shot = (vx: number, vy: number): number =>
+            projectiles.spawn({
+                x: 70,
+                y: 0,
+                vx,
+                vy,
+                width: 0.1,
+                ttl: 5,
+                mass: 1,
+                damage: 1,
+                owner: world.bodies.indexOf(ships.body(0)),
+                fromModule: 0,
+            });
+        const fast = shot(1300, 0);
+        run(battle, 3);
+        expect(projectiles.alive[fast]).toBe(0);
+        expect(battle.totalProjectileHits).toBe(0);
+        // Aslant, it goes on round the edge as fast as it was.
+        const aslant = shot(500, 400);
+        for (let n = 0; n < 120; n++) {
+            run(battle, 1);
+            if (projectiles.alive[aslant] === 0) break;
+            expect(Math.hypot(projectiles.x[aslant]!, projectiles.y[aslant]!)).toBeLessThan(120);
+            expect(Math.hypot(projectiles.vx[aslant]!, projectiles.vy[aslant]!)).toBeCloseTo(Math.hypot(500, 400), 1);
+        }
+        projectiles.kill(aslant);
+        const hits = battle.totalProjectileHits;
+        shot(750, 0);
+        run(battle, 12);
+        expect(battle.totalProjectileHits).toBeGreaterThan(hits);
+    });
+
+    it("comes up to its full strength over a while, so what is near the edge as it leaves is not shot across", () => {
+        const battle = makeBattle({ seed: 1, pilots: false, ridesProbe: true }, (ships, world) => {
+            ships.spawn(world, { design: compileBlueprint(SPAR), x: 5000, y: 0 });
+        });
+        give(battle, visit({ radius: 120, comesIn: 0.1, stays: 0.2 }));
+        const { bodies } = battle.world;
+        const b = (): number => bodies.indexOf(battle.ships.body(0));
+        run(battle, 12);
+        bodies.x[b()] = 120 - END - 2;
+        bodies.vx[b()] = 0;
+        let fastest = 0;
+        for (let n = 0; n < 240; n++) {
+            run(battle, 1);
+            fastest = Math.max(fastest, Math.abs(bodies.vx[b()]!));
+        }
+        expect(fastest).toBeGreaterThan(5);
+        expect(fastest).toBeLessThan(30);
+    });
+});
+
 describe("what a probe carried off", () => {
     it("drifts on together, the probe with it", () => {
         const battle = makeBattle({ seed: 1, pilots: false }, (ships, world) => {
-            ships.spawn(world, { design: compileBlueprint(SPAR), x: 60, y: 0, vx: 4, vy: 0 });
+            ships.spawn(world, { design: compileBlueprint(SPAR), x: 45, y: 0, vx: 4, vy: 0 });
         });
         give(battle, visit({ x: 0, y: 0, vx: 4, vy: 0, comesIn: 0.1, stays: 0.1 }));
         // Put there once it has come, so it is not destroyed.
@@ -401,7 +530,8 @@ describe("what a probe carried off", () => {
         world.bodies.x[world.bodies.indexOf(ships.body(0))] = 5000;
         run(battle, 6);
         const b = world.bodies.indexOf(ships.body(0));
-        world.bodies.x[b] = 60;
+        // Clear of both the probe's push and the edge's.
+        world.bodies.x[b] = 45;
         world.bodies.vx[b] = 4;
         run(battle, 6);
         const carried = battle.carried!;

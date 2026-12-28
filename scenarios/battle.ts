@@ -247,6 +247,7 @@ export function makeBattle<Extra extends object = Record<never, never>>(
                 this.ramming = new Int32Array(world.bodies.capacity);
             }
             ships.markSteering(world.bodies, this.steering, this.ramming);
+            this.probe.reachOut(ships, world);
             world.step();
             // Hulls are solid: what the world's step drove into each other is pushed
             // back apart before anything asks where anything is.
@@ -301,6 +302,7 @@ export function makeBattle<Extra extends object = Record<never, never>>(
             // A hull a collision destroyed outright goes on into what it met, as rounds: last, so
             // nothing made later in the step takes its body's place while its contact is still read.
             spendHulls(ships, world, projectiles, collisions.contacts);
+            this.probe.confine(ships, world, projectiles);
             this.probe.arrive(ships, world, projectiles);
             if (!this.probe.leaves(ships, world)) return;
             if (ridesProbe) goWith(this);

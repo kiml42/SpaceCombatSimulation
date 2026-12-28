@@ -1565,11 +1565,11 @@ export function pushAbility(ships: Ships, bodies: Bodies, i: number, b: number):
     return push;
 }
 
-/** Whether an FTL probe's wave pushes ship `i`, body `b`, harder than it can itself. */
+/** Whether an FTL probe pushes ship `i`, body `b`, harder than it can itself. */
 function waveAbove(ships: Ships, bodies: Bodies, i: number, b: number): boolean {
     const probe = ships.probe;
-    if (probe === null || probe.wave === 0) return false;
-    probe.pushAt(bodies.x[b]!, bodies.y[b]!);
+    if (probe === null || !probe.pushes) return false;
+    probe.pushHull(bodies.x[b]!, bodies.y[b]!);
     return length(probe.pushX, probe.pushY) > pushAbility(ships, bodies, i, b);
 }
 
