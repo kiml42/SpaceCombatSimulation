@@ -108,7 +108,7 @@ const LESSON_LEARNT = twoBeside(steady("First Engine", [LOPSIDED]));
 export const REDESIGN = steady("Two Pairs", PAIRS);
 /** That, and engines to push sideways with, for a leap to be shown off by a ship that is quick to settle. */
 export const LEAPT_FROM = steady("Two Pairs and Sides", [...PAIRS, ...SIDES]);
-const CLAWED = steady("Clawed", [...PAIRS, ...SIDES, CLAW]);
+export const CLAWED = steady("Clawed", [...PAIRS, ...SIDES, CLAW]);
 const ARMED = steady("Armed", [...PAIRS, ...SIDES, CLAW, GUN]);
 const TWO_GUNS = steady("Two Guns", [...PAIRS, ...SIDES, CLAW, GUN, BIG_GUN]);
 
@@ -124,7 +124,7 @@ export const CLAW_WRECK: Blueprint = {
 };
 
 /** Heavy enough to grip: a lighter one is knocked tumbling before the claw closes on it. */
-const GUN_WRECK: Blueprint = {
+export const GUN_WRECK: Blueprint = {
     name: "Gun Derelict",
     modules: [
         { kind: "core", x: 0, y: 0, length: 2, width: 2, fill: 0 },
@@ -141,7 +141,7 @@ const GUN_WRECK: Blueprint = {
 const ENGINE_WEAR = 0.8;
 
 /** Its gun is small and fires solid shot, as anything more strips a ship this size of its engines. */
-const RAIDER_SHIP: Blueprint = {
+export const RAIDER_SHIP: Blueprint = {
     name: "Raider",
     modules: [
         { kind: "core", x: 0, y: 0, length: 1.5, width: 1.5 },
