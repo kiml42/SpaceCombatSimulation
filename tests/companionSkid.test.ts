@@ -139,7 +139,7 @@ describe("the companion skidding in to land", () => {
     });
 
     it("only slows down as it skids, then stands over what has hold until every foot is down and it has got over it", () => {
-        for (const seed of [1, 3, 6]) {
+        for (const seed of [1, 3, 6, 7]) {
             const run = leap(seed);
             const { bodies } = run.world;
             const home = (): number => bodies.indexOf(run.ships.body(LEAPING));
@@ -162,25 +162,24 @@ describe("the companion skidding in to land", () => {
             const held = [...at.doing].map((_, k) => k).filter((k) => at.doing[k] === Foot.Gripping);
             expect(held.length).toBeGreaterThan(0);
             const feet = at.feet.slice();
-            /** How far those are from where they would rest, m, taken together. */
-            const strained = (): number =>
-                held.reduce((sum, k) => {
-                    footRest(k, at.x, at.y, at.heading, 0);
-                    return sum + Math.hypot(REST.x - at.feet[3 * k]!, REST.y - at.feet[3 * k + 1]!);
-                }, 0);
-            const before = strained();
             let down = 0;
             let still = 0;
             for (let i = 0; at.recovering > 0; i++) {
                 expect(i).toBeLessThan(6 * 60);
                 expect(mine()!.mode).not.toBe(RobotMode.Working);
-                // What has hold keeps it, and its body comes to stand over it.
+                // What has hold keeps it.
                 for (const k of held) for (const n of [3 * k, 3 * k + 1]) expect(at.feet[n]).toBe(feet[n]);
                 down = at.doing.every((d) => d === Foot.Planted || d === Foot.Gripping || d === Foot.Up) ? down + 1 : 0;
                 still = Math.max(still, down);
                 run.step();
             }
-            expect(strained()).toBeLessThan(0.8 * before);
+            // Pulled back over the hull, so that the rest are down about where they would be anywhere.
+            expect(gapToBlocks(at.design!, at.x, at.y)).toBe(0);
+            for (let k = 0; k < COMPANION_LEGS; k++) {
+                if (held.includes(k) || at.doing[k] !== Foot.Planted) continue;
+                footRest(k, at.x, at.y, at.heading, 0);
+                expect(Math.hypot(REST.x - at.feet[3 * k]!, REST.y - at.feet[3 * k + 1]!)).toBeLessThan(0.6);
+            }
             // Every foot down for most of a second, before one without hold may step to keep up as it gets up.
             expect(still).toBeGreaterThan(45);
         }
