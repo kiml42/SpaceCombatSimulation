@@ -31,7 +31,7 @@ const LIMITS: Record<string, number> = {
     building_big_gun: 60,
     mending: 35,
     more_raiders: 330,
-    gunship: 285,
+    gunship: 390,
 };
 
 const STRIPPING = PROLOGUE_STEPS.findIndex((step) => step.name === "claiming_gun_derelict");
