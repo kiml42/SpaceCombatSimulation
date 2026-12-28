@@ -1,4 +1,4 @@
-import { COMPANION_VIEW_STRIDE, type ShipView } from "../sim/index.js";
+import { COMPANION_VIEW_STRIDE, MARK_VIEW_STRIDE, type ShipView } from "../sim/index.js";
 import { LEGS, newPose, type CompanionPose } from "./companion.js";
 
 /**
@@ -33,5 +33,36 @@ export function companionsOf(ship: ShipView, visit: (pose: CompanionPose, charge
             scratch.feet[3 * k + 2] = all[foot + 2]!;
         }
         visit(scratch, all[r]!, all[r + 1]!);
+    }
+}
+
+/** A scrape one of its feet left as it skidded in: from where to where, in the world's frame, how long ago, s, how hard the foot tore loose there, and which it is. */
+export interface Scrape {
+    x0: number;
+    y0: number;
+    x1: number;
+    y1: number;
+    age: number;
+    torn: number;
+    n: number;
+}
+
+const scrape: Scrape = { x0: 0, y0: 0, x1: 0, y1: 0, age: 0, torn: 0, n: 0 };
+
+/** Each scrape the companions of `ship` have left that still shows. It is only lent. */
+export function scrapesOf(ship: ShipView, visit: (scrape: Scrape) => void): void {
+    const all = ship.companionMarks ?? [];
+    if (all.length === 0) return;
+    const c = Math.cos(ship.angle);
+    const s = Math.sin(ship.angle);
+    for (let m = 0; m + MARK_VIEW_STRIDE <= all.length; m += MARK_VIEW_STRIDE) {
+        scrape.x0 = ship.x + all[m]! * c - all[m + 1]! * s;
+        scrape.y0 = ship.y + all[m]! * s + all[m + 1]! * c;
+        scrape.x1 = ship.x + all[m + 2]! * c - all[m + 3]! * s;
+        scrape.y1 = ship.y + all[m + 2]! * s + all[m + 3]! * c;
+        scrape.age = all[m + 4]!;
+        scrape.torn = all[m + 5]!;
+        scrape.n = all[m + 6]!;
+        visit(scrape);
     }
 }

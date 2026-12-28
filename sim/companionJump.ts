@@ -7,13 +7,14 @@ import {
     HAND,
     legPlace,
     legSide,
+    nearestHull,
     reframe,
     REST,
     STANDING_HEIGHT,
     turned,
     type CompanionBody,
 } from "./companionBody.js";
-import { abs, cos, length, max, min, sin } from "./math.js";
+import { cos, length, max, min, sin } from "./math.js";
 import type { Leaper } from "./shipLeap.js";
 import type { Ships } from "./ships.js";
 
@@ -174,33 +175,17 @@ function hullOf(ships: Ships, bodies: Bodies, i: number): number {
     return b >= 0 && ships.hullDesign[b] != null ? b : -1;
 }
 
-/** The nearest place on body `b`, of `design`, to world point (`x`, `y`), into `REST`, in the world's frame. */
-function nearestTo(bodies: Bodies, b: number, design: ShipDesign, x: number, y: number): void {
+/** The nearest place to hold on to (`hullAt`) on body `b`, of `design`, to world point (`x`, `y`), into `REST`, in the world's frame. */
+export function nearestTo(bodies: Bodies, b: number, design: ShipDesign, x: number, y: number): void {
     const c = cos(bodies.angle[b]!);
     const s = sin(bodies.angle[b]!);
     const wx = x - bodies.x[b]!;
     const wy = y - bodies.y[b]!;
     const hx = wx * c + wy * s;
     const hy = wy * c - wx * s;
-    let least = Infinity;
-    let bestX = 0;
-    let bestY = 0;
-    for (let m = 0; m < design.modules.length; m++) {
-        const module = design.modules[m]!;
-        const mc = cos(module.angle);
-        const ms = sin(module.angle);
-        const dx = hx - module.x;
-        const dy = hy - module.y;
-        const u = dx * mc + dy * ms;
-        const v = dy * mc - dx * ms;
-        const onU = max(-module.spec.length / 2, min(module.spec.length / 2, u));
-        const onV = max(-module.spec.width / 2, min(module.spec.width / 2, v));
-        const off = abs(u - onU) + abs(v - onV);
-        if (off >= least) continue;
-        least = off;
-        bestX = module.x + onU * mc - onV * ms;
-        bestY = module.y + onU * ms + onV * mc;
-    }
+    nearestHull(design, hx, hy);
+    const bestX = REST.x;
+    const bestY = REST.y;
     REST.x = bodies.x[b]! + bestX * c - bestY * s;
     REST.y = bodies.y[b]! + bestX * s + bestY * c;
 }
