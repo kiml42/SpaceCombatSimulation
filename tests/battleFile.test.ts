@@ -126,11 +126,13 @@ describe("a battle file", () => {
         const other = { ...robot, companion: false };
         battle.ships.stranded.push({ robot: other, team: 0, home: 0 });
         for (const each of [robot, other]) delete (each as { body?: Robot["body"] }).body;
+        for (const key of ["spin", "aloft", "lost"]) delete (battle.ships.leapers[0]! as unknown as Record<string, unknown>)[key];
         const back = await readBattle(await writeBattle(battle, stop), stop);
         expect(back.ships.stranded.pop()!.robot.body).toBeNull();
         for (let i = 0; i < 60; i++) back.step();
-        const { body } = back.ships.leapers[0]!.robot;
-        for (const at of [body!.x, body!.y, ...body!.feet]) expect(Number.isFinite(at)).toBe(true);
+        const { robot: flown, x, y, angle } = back.ships.leapers[0]!;
+        const body = flown.body!;
+        for (const at of [x, y, angle, body.x, body.y, ...body.feet]) expect(Number.isFinite(at)).toBe(true);
     });
 
     it("gives a design a field added since from its blueprint, and refuses one that has none", async () => {

@@ -1,0 +1,119 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { cloneBattle } from "../scenarios/clone.js";
+import { leap, LEAPING, LEAPT_TO } from "../scenarios/leap.js";
+import { Foot, type CompanionBody } from "../sim/companionBody.js";
+import type { Battle } from "../scenarios/types.js";
+
+const body = (run: Battle): CompanionBody =>
+    ((run.ships.robots.on(run.world.bodies.indexOf(run.ships.body(LEAPING))) ?? []).find((r) => r.companion) ?? run.ships.leapers[0]!.robot)
+        .body!;
+const leaper = (run: Battle) => run.ships.leapers[0]!;
+const count = ({ doing }: CompanionBody, what: Foot): number => doing.filter((d) => d === what).length;
+
+function until(run: Battle, seconds: number, done: () => boolean): void {
+    for (let i = 0; i < seconds * 60 && !done(); i++) run.step();
+    expect(done()).toBe(true);
+}
+
+describe("the companion's jump", () => {
+    /** Its feet set at the edge it is to leap from, and the moment it is off. */
+    let set: Battle;
+    let off: Battle;
+    beforeAll(() => {
+        const run = leap();
+        until(run, 90, () => body(run).winding > 0.4);
+        set = cloneBattle(run);
+        until(run, 5, () => run.ships.leapers.length > 0);
+        off = cloneBattle(run);
+    });
+
+    it("goes from the edge of its hull", () => {
+        const { x, y } = body(set);
+        // Its core is 4 m square, and it stands 0.45 m short of the side.
+        expect(Math.max(Math.abs(x), Math.abs(y))).toBeGreaterThan(1.1);
+    });
+
+    it("draws back, rocks forward once, and draws back again before it goes, its feet where they were", () => {
+        const run = cloneBattle(set);
+        const at = body(run);
+        const feet = at.feet.slice();
+        const from = { x: at.x, y: at.y };
+        const back: number[] = [];
+        while (run.ships.leapers.length === 0) {
+            back.push(-((body(run).x - from.x) * Math.cos(body(run).aim) + (body(run).y - from.y) * Math.sin(body(run).aim)));
+            expect(body(run).feet.every((v, k) => Math.abs(v - feet[k]!) < 0.25)).toBe(true);
+            run.step();
+        }
+        const peaks = back.filter((v, k) => k > 0 && k < back.length - 1 && v > back[k - 1]! && v >= back[k + 1]! && v > 0.3);
+        expect(peaks.length).toBeGreaterThanOrEqual(2);
+        expect(Math.min(...back.slice(30, 60))).toBeLessThan(0.3);
+    });
+
+    it("is off from where it stood, not somewhere else on its hull", () => {
+        const run = cloneBattle(set);
+        const { bodies } = run.world;
+        const at = body(run);
+        // Where it is in the world, whichever frame its body is in.
+        const place = (): [number, number] => {
+            if (at.frame < 0) return [at.x, at.y];
+            const angle = bodies.angle[at.frame]!;
+            const [c, s] = [Math.cos(angle), Math.sin(angle)];
+            return [bodies.x[at.frame]! + at.x * c - at.y * s, bodies.y[at.frame]! + at.x * s + at.y * c];
+        };
+        let was = place();
+        for (let after = 0; after < 10; after += run.ships.leapers.length) {
+            run.step();
+            const now = place();
+            expect(Math.hypot(now[0] - was[0], now[1] - was[1])).toBeLessThan(0.15);
+            was = now;
+        }
+    });
+
+    it("gets away from a wreck that turns under it as it winds up", () => {
+        // Turning at 0.53 rad/s, which had it start again for ever while it judged the leap as things stood.
+        const run = leap(5096, 82.6);
+        until(run, 90, () => (run.ships.leapers[0]?.on ?? -1) >= 0);
+        until(run, 40, () => run.ships.leapers.length === 0 || leaper(run).on < 0);
+    });
+
+    it("has its ship hold still under it", () => {
+        const run = cloneBattle(set);
+        const { bodies } = run.world;
+        const b = bodies.indexOf(run.ships.body(LEAPING));
+        for (let i = 0; i < 60; i++) {
+            run.step();
+            expect(Math.abs(bodies.angularVel[b]!)).toBeLessThan(0.05);
+        }
+    });
+
+    it("holds on with its back feet as it goes, then spins at a steady rate until it lands", () => {
+        const run = cloneBattle(off);
+        expect(count(body(run), Foot.Holding)).toBeGreaterThanOrEqual(4);
+        for (let i = 0; i < 24; i++) run.step();
+        expect(count(body(run), Foot.Holding)).toBe(0);
+        const { spin, angle } = leaper(run);
+        expect(Math.abs(spin)).toBeGreaterThan(0.6);
+        expect(Math.abs(spin)).toBeLessThan(1.4);
+        for (let i = 0; i < 60; i++) run.step();
+        expect(leaper(run).angle - angle).toBeCloseTo(spin, 6);
+        until(run, 20, () => leaper(run).on === LEAPT_TO);
+    });
+
+    it("scrabbles for a hold if it misses, then curls up", () => {
+        const run = cloneBattle(off);
+        for (let i = 0; i < 30; i++) run.step();
+        const lost = leaper(run);
+        [lost.vx, lost.vy] = [-lost.vy, lost.vx];
+        until(run, 60, () => lost.adrift);
+        const spread = (): number => {
+            const { x, y, feet } = body(run);
+            let sum = 0;
+            for (let k = 0; k < 8; k++) sum += Math.hypot(feet[3 * k]! - x, feet[3 * k + 1]! - y) / 8;
+            return sum;
+        };
+        for (let i = 0; i < 60; i++) run.step();
+        const wide = spread();
+        for (let i = 0; i < 60 * 5; i++) run.step();
+        expect(spread()).toBeLessThan(0.6 * wide);
+    });
+});
