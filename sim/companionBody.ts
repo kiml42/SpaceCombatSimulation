@@ -1,7 +1,7 @@
 import type { Bodies } from "./bodies.js";
 import type { DesignModule, ShipDesign } from "./blueprint.js";
 import { abs, atan2, ceil, cos, floor, length, max, min, normalizeAngle, PI, sin, sqrt } from "./math.js";
-import { COMPANION_SCALE, ROBOT_ROOM_TO_STAND } from "./modules.js";
+import { blockIn, COMPANION_SCALE, ROBOT_ROOM_TO_STAND } from "./modules.js";
 
 /**
  * The companion's body and feet: where it stands, which way it faces, and
@@ -203,11 +203,11 @@ export function newBody(): CompanionBody {
     };
 }
 
-/** How many numbers each foot has to skid by, and each scrape; how many scrapes are kept, and how long one shows, s. */
-export const SKID_STRIDE = 6;
+/** How many numbers each foot has to skid by, and each scrape; how many scrapes are kept, and how long one strikes sparks, s. What it does to the hull is a scar (`scars.ts`). */
+export const SKID_STRIDE = 7;
 export const MARK_STRIDE = 6;
 const MARKS = 128;
-export const MARK_SHOWS = 3;
+export const MARK_SHOWS = 0.5;
 /** How many numbers a snapshot gives each scrape (`viewMarks`). */
 export const MARK_VIEW_STRIDE = 7;
 
@@ -423,15 +423,16 @@ function footing(body: CompanionBody, design: ShipDesign, k: number, x: number, 
     return false;
 }
 
-/** Move `REST` to the nearest place on `module` to (`x`, `y`) a foot can be planted, and say how far off that is. */
+/** Move `REST` to the nearest place on `module`'s block to (`x`, `y`) a foot can be planted, and say how far off that is. */
 export function nearestOn(module: DesignModule, x: number, y: number): number {
     const c = cos(module.angle);
     const s = sin(module.angle);
-    const inL = max(0, module.spec.length / 2 - FOOTING);
+    const block = blockIn(module.spec);
+    const inL = max(0, block.length / 2 - FOOTING);
     const inW = max(0, module.spec.width / 2 - FOOTING);
     const dx = x - module.x;
     const dy = y - module.y;
-    const u = max(-inL, min(inL, dx * c + dy * s));
+    const u = block.along + max(-inL, min(inL, dx * c + dy * s - block.along));
     const v = max(-inW, min(inW, dy * c - dx * s));
     REST.x = module.x + u * c - v * s;
     REST.y = module.y + u * s + v * c;
@@ -736,8 +737,17 @@ function facing(body: CompanionBody, design: ShipDesign, x: number, y: number, f
     return coming;
 }
 
-/** Whether there is hull at (`x`, `y`), `inside` in from its edge and of a module at least `room` across. */
+/**
+ * Whether there is hull to hold on to at (`x`, `y`) on `design`: a module's block, not a bell, a barrel or a claw's
+ * arms, `inside` in from its edge and of one at least `room` across.
+ */
 export function hullAt(design: ShipDesign, x: number, y: number, inside = 0, room = 0): boolean {
+    return blockAt(design, x, y, inside, room) >= 0;
+}
+
+/** The module whose block is so at (`x`, `y`) on `design`, the uppermost, or -1. */
+export function blockAt(design: ShipDesign, x: number, y: number, inside = 0, room = 0): number {
+    let at = -1;
     for (let m = 0; m < design.modules.length; m++) {
         const module = design.modules[m]!;
         if (!(min(module.spec.length, module.spec.width) >= room)) continue;
@@ -745,9 +755,12 @@ export function hullAt(design: ShipDesign, x: number, y: number, inside = 0, roo
         const s = sin(module.angle);
         const dx = x - module.x;
         const dy = y - module.y;
-        if (abs(dx * c + dy * s) <= module.spec.length / 2 - inside && abs(dy * c - dx * s) <= module.spec.width / 2 - inside) return true;
+        const { along, length } = blockIn(module.spec);
+        if (abs(dx * c + dy * s - along) > length / 2 - inside || abs(dy * c - dx * s) > module.spec.width / 2 - inside) continue;
+        if (module.weaponsLayer) return m;
+        if (at < 0) at = m;
     }
-    return false;
+    return at;
 }
 
 /**
@@ -860,7 +873,7 @@ export function recover(body: CompanionBody, design: ShipDesign, x: number, y: n
     }
 }
 
-/** Put each scrape that still shows into `out` as a snapshot has it, in the frame of body `b`: from x, y, to x, y, its age, how hard a foot tore loose there, and which it is of all it has left. */
+/** Put each scrape that may still have sparks in the air into `out` as a snapshot has it, in the frame of body `b`: from x, y, to x, y, its age, how hard a foot tore loose there, and which it is of all it has left. */
 export function viewMarks(bodies: Bodies, body: CompanionBody, b: number, out: number[]): void {
     if (body.marked === 0 || body.marksOn !== body.frame || body.frame < 0) return;
     const from = body.frame;

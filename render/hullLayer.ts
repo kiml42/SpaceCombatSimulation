@@ -47,7 +47,7 @@ import { armLines, hasArms, poseClawsIn } from "./clawPose.js";
 import { fillAlpha, fillColour, isFighterModule, moduleFills, padMark, paintedSide, type Fill } from "./moduleFills.js";
 import { legibleWidth } from "./strokes.js";
 import { pushLitBevel } from "./bevelLighting.js";
-import { MIN_SCAR_PX, scarShapes, scarWidth, type Bounds, type ScarShape } from "./scars.js";
+import { MIN_SCAR_PX, scarSeen, scarShapes, type Bounds, type ScarShape } from "./scars.js";
 import { SCAR_VIEW_STRIDE } from "../sim/index.js";
 import { holeMarkWidth, leakHoleShapes, scratchShows } from "./leakHoles.js";
 import { SOOT, SOOT_ALPHA, wearLevel, wearSeed, wearShows, wearTile, wearTransform } from "./wear.js";
@@ -815,7 +815,7 @@ function scarsOf(ship: Snapshot["ships"][number], scale: number): ShipScars {
         const i = scars[k]!;
         const m = design.modules[i];
         if (m === undefined || m.spec.kind === "rock" || m.spec.kind === "kernel" || isFighterModule(design, i)) continue;
-        if (scarWidth(scars, k, m.spec) < least) continue;
+        if (scarSeen(scars, k, m.spec) < least) continue;
         const into = m.weaponsLayer && !isDomed(m.spec.kind) ? (thick ??= new GraphicsContext()) : (thin ??= new GraphicsContext());
         // One landed off what it is held to — on a bell — would be squashed against its edge.
         const box = boundsOf(m.spec);
