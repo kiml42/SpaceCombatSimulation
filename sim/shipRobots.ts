@@ -17,7 +17,20 @@ import {
     partPriority,
 } from "./modules.js";
 import { ceil, length, max, min } from "./math.js";
-import { chargeOf, crawl, loadOf, pathTo, robotOn, RobotMode, walk, walkTime, workRate, type Robot } from "./robots.js";
+import {
+    chargeOf,
+    crawl,
+    loadOf,
+    pathTo,
+    robotOn,
+    RobotMode,
+    shareOut,
+    sharesOut,
+    walk,
+    walkTime,
+    workRate,
+    type Robot,
+} from "./robots.js";
 import type { World } from "./world.js";
 import * as shipRobotViews from "./shipRobotViews.js";
 import { type Ships, repairTier } from "./ships.js";
@@ -134,16 +147,25 @@ export function tend(ships: Ships, world: World): void {
                 mended = true;
                 continue;
             }
-            const { at } = robot;
-            const off = robot.path === null ? shipRobotViews.buildingOff(robot) : NaN;
+            const { at, path } = robot;
+            const off = robot.path === null ? shipRobotViews.jobHere(robot) : NaN;
             if (tendOne(ships, b, design, robots, robot, owner, dt, world.rng)) mended = true;
+            // Arrived, it is at its spot.
+            if (!robot.companion && path !== null && robot.path === null) robot.offX = robot.offY = 0;
             // Now to stand elsewhere on the same module, at the edge it builds from or back from it.
             const stands = !robot.companion && !Number.isNaN(off) && robot.at === at && robot.away < 0;
-            const now = robot.path === null ? shipRobotViews.buildingOff(robot) : -1;
+            const now = robot.path === null ? shipRobotViews.jobHere(robot) : -1;
             if (stands && now !== off) {
                 ships.placeOwner = ships.shipByBody[b]!;
                 ships.placeHull = b;
                 shipRobotViews.stepOver(ships, design, robots, r, off);
+            }
+            // Come to what is going up or coming down: beside it, until there is room on it.
+            if (path !== null && robot.path === null && !robot.companion && robot.mode === RobotMode.Working) {
+                robot.beside = robot.at === robot.target && sharesOut(design, robot, robot.at);
+                const stood = robot.beside ? shipRobotViews.whereStood(ships, b, design) : NONE;
+                shareOut(design, robots, robot.at);
+                shipRobotViews.keepStanding(ships, b, design, stood);
             }
             // Off on a leap, it is one of the hull's robots no longer.
             if (robots[r] !== robot) r--;
@@ -316,7 +338,9 @@ export function tendOne(
         if (shipLeap.gettingUp(robot) || shipLeap.findsFeet(robot, dt)) return false;
         // Up off its pad before it goes anywhere.
         if (robot.mode !== RobotMode.Berthed && robot.body!.folded > 0) return false;
-    } else if (shipLeap.findsFeet(robot, dt)) return false;
+    } else if (robot.mode === RobotMode.Berthed || (robot.path !== null && robot.leg > 0)) robot.offX = robot.offY = 0;
+    // With something to do where it is, it steps over to its spot first; else it sets out from where it stands.
+    else if (robot.path === null && robot.target >= 0 && shipLeap.findsFeet(robot, dt)) return false;
     if (robot.mode === RobotMode.Berthed) {
         // A working bay refills it, and tops its charge up from its piece of
         // hull, reserves and all, each step it waits.
