@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { cloneBattle } from "../scenarios/clone.js";
 import { leap, LEAPING, LEAPT_TO } from "../scenarios/leap.js";
-import { Foot, type CompanionBody } from "../sim/companionBody.js";
+import { COMPANION_LEGS, Foot, legSide, type CompanionBody } from "../sim/companionBody.js";
 import type { Battle } from "../scenarios/types.js";
 
 const body = (run: Battle): CompanionBody =>
@@ -118,5 +118,36 @@ describe("the companion's jump", () => {
         const wide = spread();
         for (let i = 0; i < 60 * 5; i++) run.step();
         expect(spread()).toBeLessThan(0.6 * wide);
+    });
+
+    it("flies with its legs spread out to its sides, and reaches for the hull without folding them under it", () => {
+        const run = cloneBattle(off);
+        let frames = 0;
+        let under = 0;
+        let foreAndAft = 0;
+        for (; run.ships.leapers.length > 0 && leaper(run).over < 0; run.step()) {
+            if (leaper(run).aloft < 0.7) continue;
+            const { x, y, heading, feet } = body(run);
+            const [c, s] = [Math.cos(heading), Math.sin(heading)];
+            frames++;
+            for (let k = 0; k < COMPANION_LEGS; k++) {
+                const [dx, dy] = [feet[3 * k]! - x, feet[3 * k + 1]! - y];
+                const [ahead, aside] = [dx * c + dy * s, legSide(k) * (dy * c - dx * s)];
+                if (aside < 0.2) under++;
+                if (aside < 0.5 * Math.abs(ahead)) foreAndAft++;
+            }
+        }
+        expect(frames).toBeGreaterThan(100);
+        expect(under).toBe(0);
+        expect(foreAndAft / frames).toBeLessThan(1);
+    });
+
+    it("misses a ship that pushes off sideways as it leaps back, and is fetched after it has floated a while", () => {
+        const run = leap(undefined, undefined, true);
+        until(run, 90, () => run.ships.leapers.length > 0 && leaper(run).goal === LEAPING && leaper(run).adrift);
+        until(run, 25, () => leaper(run).lost > 15);
+        until(run, 60, () => run.ships.leapers.length === 0);
+        const home = run.ships.robots.on(run.world.bodies.indexOf(run.ships.body(LEAPING))) ?? [];
+        expect(home.some((r) => r.companion)).toBe(true);
     });
 });

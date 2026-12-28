@@ -30,9 +30,9 @@ import type { Ships } from "./ships.js";
 /** How long after it springs each pair of legs lets go, from the hands back, s: once the last has, it is turning freely. */
 const LETS_GO = [0.11, 0.19, 0.25, 0.29];
 export const FREE_AFTER = 0.29;
-/** Where each pair reaches in flight, as shares of its length ahead of its middle and aside: its hands on ahead, the next spread, the rest trailing. */
-const FLIES_AHEAD = [1, 0.6, -0.4, -1.15];
-const FLIES_ASIDE = [0.3, 0.85, 0.9, 0.35];
+/** Where each pair reaches in flight, as shares of its length ahead of its middle and aside: spread out all round it, its hands foremost. */
+const FLIES_AHEAD = [0.85, 0.4, -0.25, -0.8];
+const FLIES_ASIDE = [0.68, 1, 1.02, 0.78];
 /** A leg's length, near enough, for those, m, and how far each paddles, m, and how fast, rad/s. */
 const LEG = 1.16;
 const PADDLES = 0.2;
@@ -42,6 +42,8 @@ const FLIES_BELOW = 0.2;
 /** How near a hull it opens its legs to it, m, and by when it has. */
 const REACHES_FROM = 1.7;
 const REACHES_BY = 0.6;
+/** How far out to its own side each foot is still as it reaches, as a share of how far out it flies. */
+const KEEPS_OUT = 0.65;
 /** Missing: how long it scrabbles, s, how wildly, and how long it takes to curl up after. */
 const SCRABBLES_FOR = 3;
 const SCRABBLES = 0.38;
@@ -164,6 +166,14 @@ export function fly(ships: Ships, bodies: Bodies, leaper: Leaper, body: Companio
             x += (REST.x - x) * reaching;
             y += (REST.y - y) * reaching;
             z += (0.08 - z) * reaching;
+            // Out to its own side still, however far round the hull is: not under its body.
+            const ax = -legSide(k) * sin(body.heading);
+            const ay = legSide(k) * cos(body.heading);
+            const short = KEEPS_OUT * FLIES_ASIDE[place]! * long - (x - body.x) * ax - (y - body.y) * ay;
+            if (short > 0) {
+                x += short * ax;
+                y += short * ay;
+            }
         }
         REST.x = x;
         REST.y = y;

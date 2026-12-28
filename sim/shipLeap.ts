@@ -207,7 +207,7 @@ function weigh(ships: Ships, bodies: Bodies, b: number, m: number, robot: Robot,
     const wy = bodies.vy[tb]! - PLAN.vy;
     // Too far to be sure of however still the two are, which is the first thing to put right.
     const gap = length(dx, dy);
-    if (!sure(markOf(ships, bodies, tb, dx / gap, dy / gap), LEAP_WIDE * gap)) return LeapAsks.Closer;
+    if (!sure(markOf(ships, bodies, tb, dx / gap, dy / gap, gap / PLAN.speed), LEAP_WIDE * gap)) return LeapAsks.Closer;
     // When its mark and it are in one place: |d + w t| = speed t.
     const drift = length(wx, wy);
     const a = PLAN.speed * PLAN.speed - drift * drift;
@@ -222,14 +222,16 @@ function weigh(ships: Ships, bodies: Bodies, b: number, m: number, robot: Robot,
     const ix = PLAN.ux * PLAN.speed - wx;
     const iy = PLAN.uy * PLAN.speed - wy;
     const inward = length(ix, iy);
-    if (inward > PLAN.speed + LEAP_CLOSING || !sure(markOf(ships, bodies, tb, ix / inward, iy / inward), PLAN.wide)) return LeapAsks.Slower;
+    if (inward > PLAN.speed + LEAP_CLOSING || !sure(markOf(ships, bodies, tb, ix / inward, iy / inward, time), PLAN.wide))
+        return LeapAsks.Slower;
     return LeapAsks.Nothing;
 }
 
-/** How far to the side of the middle of body `tb` it can come in and still catch hold, going the way (`ux`, `uy`), m. */
-function markOf(ships: Ships, bodies: Bodies, tb: number, ux: number, uy: number): number {
-    const c = cos(angleOf(bodies, tb));
-    const s = sin(angleOf(bodies, tb));
+/** How far to the side of the middle of body `tb` it can come in and still catch hold, going the way (`ux`, `uy`), m: as it will have turned to be in `time` s. */
+function markOf(ships: Ships, bodies: Bodies, tb: number, ux: number, uy: number, time: number): number {
+    const angle = angleOf(bodies, tb) + bodies.angularVel[tb]! * time;
+    const c = cos(angle);
+    const s = sin(angle);
     return halfWidth(ships.hullDesign[tb]!, ux * c + uy * s, uy * c - ux * s) + LEAP_GRAB;
 }
 
