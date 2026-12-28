@@ -116,7 +116,10 @@ function tendBody(ships: Ships, bodies: Bodies, b: number, design: ShipDesign, r
     }
     straighten(body, dt);
     if (body.recovering > 0) {
-        recover(body, design, x, y, body.heading, dt);
+        recover(body, design, x, y, dt);
+        // It is where its body has eased itself to.
+        robot.offX += body.x - x;
+        robot.offY += body.y - y;
         return;
     }
     if (body.springs > 0) {
