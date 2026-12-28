@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { cloneBattle } from "../scenarios/clone.js";
 import { leap, LEAPING, LEAPT_TO } from "../scenarios/leap.js";
 import type { Battle } from "../scenarios/types.js";
-import { COMPANION_LEGS, Foot, HAND, LEG_LOWER, LEG_UPPER, legPlace, MARK_SHOWS } from "../sim/companionBody.js";
+import { COMPANION_LEGS, Foot, footRest, HAND, LEG_LOWER, LEG_UPPER, legPlace, MARK_SHOWS, REST } from "../sim/companionBody.js";
 import { capture, DAMAGE_ENERGY_PER_KG, SCAR_SCRATCH, SCAR_VIEW_STRIDE, Snapshot, type ShipDesign, type ShipView } from "../sim/index.js";
 import { blockIn } from "../sim/modules.js";
 import { RobotMode, type Robot } from "../sim/robots.js";
@@ -138,7 +138,7 @@ describe("the companion skidding in to land", () => {
         expect(Math.hypot(at.x - x, at.y - y)).toBeLessThan(0.05);
     });
 
-    it("only slows down as it skids, then goes nowhere until it has hold, every foot is down and it has got over it", () => {
+    it("only slows down as it skids, then stands over what has hold until every foot is down and it has got over it", () => {
         for (const seed of [1, 3, 6]) {
             const run = leap(seed);
             const { bodies } = run.world;
@@ -158,18 +158,29 @@ describe("the companion skidding in to land", () => {
                 return false;
             });
             const at = mine()!.body!;
-            const { x, y } = at;
-            expect(at.doing.some((d) => d === Foot.Gripping)).toBe(true);
+            run.step();
+            const held = [...at.doing].map((_, k) => k).filter((k) => at.doing[k] === Foot.Gripping);
+            expect(held.length).toBeGreaterThan(0);
+            const feet = at.feet.slice();
+            /** How far those are from where they would rest, m, taken together. */
+            const strained = (): number =>
+                held.reduce((sum, k) => {
+                    footRest(k, at.x, at.y, at.heading, 0);
+                    return sum + Math.hypot(REST.x - at.feet[3 * k]!, REST.y - at.feet[3 * k + 1]!);
+                }, 0);
+            const before = strained();
             let down = 0;
-            let still = 0;
-            for (; Math.hypot(at.x - x, at.y - y) < 0.01; still++) {
-                down = at.doing.every((d) => d === Foot.Planted || d === Foot.Up) ? down + 1 : 0;
+            for (let i = 0; at.recovering > 0; i++) {
+                expect(i).toBeLessThan(6 * 60);
                 expect(mine()!.mode).not.toBe(RobotMode.Working);
-                expect(still).toBeLessThan(6 * 60);
+                // What has hold keeps it, and its body comes to stand over it.
+                for (const k of held) for (const n of [3 * k, 3 * k + 1]) expect(at.feet[n]).toBe(feet[n]);
+                down = at.doing.every((d) => d === Foot.Planted || d === Foot.Gripping || d === Foot.Up) ? down + 1 : 0;
                 run.step();
             }
+            expect(strained()).toBeLessThan(0.9 * before);
             // Well over a second after the last foot went down.
-            expect(down).toBeGreaterThan(80);
+            expect(down).toBeGreaterThan(60);
         }
     });
 
