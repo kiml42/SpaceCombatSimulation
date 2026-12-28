@@ -28,6 +28,8 @@ interface Talk {
     readonly before: number;
     /** What it last called out for, until that is over. */
     readonly call: readonly string[] | null;
+    /** What it had learnt by when it was last looked at; null before the first look. */
+    readonly news: readonly string[] | null;
     /** How many times this step has tried for an answer (`SceneStep.repeats`). */
     readonly tries: number;
     readonly wound: number;
@@ -71,6 +73,8 @@ export function useTalk(
         readonly remark: string;
         readonly hints: readonly string[];
         readonly call: readonly string[] | null;
+        /** All it has had to tell of what it has learnt, oldest first; null before that is known. */
+        readonly news: readonly string[] | null;
         readonly isOver: boolean;
     },
     first: number,
@@ -89,6 +93,7 @@ export function useTalk(
             call: null,
             tries: 0,
             wound: 0,
+            news: null,
         };
     });
     const isReading = !at.isOver && talk.read < talk.said.length;
@@ -107,6 +112,7 @@ export function useTalk(
             call: null,
             tries: 0,
             wound: talk.wound + 1,
+            news: at.news,
         });
     } else if (at.step !== talk.step) {
         const known = steps.slice(talk.step + 1, Math.max(talk.heard, talk.step + 1)).slice(0, at.step - talk.step);
@@ -122,6 +128,13 @@ export function useTalk(
         setTalk({ ...talk, call: at.call, said: [...talk.said, ...(at.call ?? [])] });
     } else if (at.step === talk.step && hint !== undefined && !isReading) {
         setTalk({ ...talk, said: [...talk.said, hint], read: talk.said.length + 1 });
+    }
+
+    if (at.step === talk.step && at.news !== null && !isReading && JSON.stringify(at.news) !== JSON.stringify(talk.news)) {
+        // What it had learnt already, as a save is opened, is no news.
+        const known = talk.news ?? at.news;
+        const lines = at.news.filter((line) => !known.includes(line));
+        setTalk({ ...talk, news: at.news, said: [...talk.said, ...lines], read: talk.said.length + lines.length });
     }
 
     const repeats = at.isOver ? undefined : steps[at.step]?.repeats;

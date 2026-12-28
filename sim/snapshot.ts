@@ -12,6 +12,8 @@ import { ProbeState, type FtlProbe } from "./probe.js";
 import type { Ships } from "./ships.js";
 import * as shipBay from "./shipBay.js";
 import * as shipRebuild from "./shipRebuild.js";
+import type { TakenApart } from "./shipRebuild.js";
+import type { ShipModuleKind } from "./modules.js";
 import type { Turrets } from "./turrets.js";
 import type { World } from "./world.js";
 import { cos, sin } from "./math.js";
@@ -175,6 +177,8 @@ export interface ShipView {
     /** Metal and fuel its robots have brought in from rock and wreckage, kg, all battle; absent for none. */
     gatheredMetal?: number;
     gatheredFuel?: number;
+    /** What its robots have taken apart that was not its own, by kind, all battle; absent for none. */
+    takenApart?: Partial<Record<ShipModuleKind, Readonly<TakenApart>>>;
     /** The body of what it is keeping clear of most, and how far off it wants it, centre to centre, metres; absent for nothing. */
     avoiding?: number;
     avoidRoom?: number;
@@ -864,6 +868,12 @@ export function capture(
         } else {
             delete view.gatheredMetal;
             delete view.gatheredFuel;
+        }
+        delete view.takenApart;
+        const taken = ships.takenApart[i]!;
+        for (const kind in taken) {
+            view.takenApart ??= {};
+            view.takenApart[kind as ShipModuleKind] = { ...taken[kind as ShipModuleKind]! };
         }
         const dodging = ships.dodgingOf(i);
         if (dodging >= 0) {

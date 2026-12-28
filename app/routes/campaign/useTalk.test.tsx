@@ -14,7 +14,14 @@ const says = (step: number): readonly string[] => PROLOGUE_STEPS[step]!.says!;
 function talking(first: number, isRead = false, starts = true) {
     const issue = vi.fn();
     const view = { issue, setRunning: (running: boolean) => update({ running }) } as unknown as BattleView;
-    let props = { step: first, remark: "", hints: [] as readonly string[], call: null as readonly string[] | null, running: starts };
+    let props = {
+        step: first,
+        remark: "",
+        hints: [] as readonly string[],
+        call: null as readonly string[] | null,
+        news: null as readonly string[] | null,
+        running: starts,
+    };
     const { result, rerender } = renderHook((at: typeof props) => useTalk(view, at.running, { ...at, isOver: false }, first, isRead), {
         initialProps: props,
     });
@@ -110,6 +117,17 @@ describe("what the companion says", () => {
             act(() => update({ call: null }));
             expect(running()).toBe(true);
         }
+    });
+
+    it("tells of what it learns as it goes, and not of what it knew already", () => {
+        const { talk, running, readAll, update } = talking(NEXT, true);
+        readAll();
+        act(() => update({ news: ["Tank: learnt."] }));
+        expect(talk().said).not.toContain("Tank: learnt.");
+        act(() => update({ news: ["Tank: learnt.", "Hold: learnt."] }));
+        expect(talk().said.at(-1)).toBe("Hold: learnt.");
+        expect(talk().said).not.toContain("Tank: learnt.");
+        expect(running()).toBe(true);
     });
 
     it("is read again from a save only where it had not been read to the end", () => {

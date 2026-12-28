@@ -1942,7 +1942,8 @@ so decisions are never under time pressure.
 
 **The campaign** (§8 step 18, begun: its prologue plays as far as the gunship, where the probe's countdown will start) is story driven: the player is a core with one companion robot,
 starting with nothing but an engine and growing by salvage, since stripping a part goes towards unlocking its
-kind. The player loses with their own core,
+kind: **experience** (`campaign/experience.ts`), which comes as the companion takes the part apart, all of it only once the last of its walls is down, and more of it the sounder the part was. Each kind takes its own
+number of parts, one of most of the first few and six of an ordinary core. The ship editor shows how far a kind has got from the first part stripped, and nothing of it before then. The player loses with their own core,
 the companion, or a ship out of control for a minute with an enemy still about, and can wind the battle back at any time, to the start of any
 step or between them. Scenes are joined by FTL probes, which carry off everything in a circle of space exactly as it was,
 and the next scene starts from that. There is one campaign in progress. It saves itself as each step begins and every
@@ -1953,6 +1954,8 @@ What the companion says as a step begins comes a line at a time, and the battle 
 pressed a key past the last (`useTalk.ts`), in a fight as at any other time. Its remarks on how they are getting on hold nothing up. What it calls out for whenever it happens, whatever the step, is waited for
 too (`Scene.calls`): that it has missed its jump and needs fetching. A scene wound back does not wait over words already read.
 The prologue opens in the dark on restart attempts that keep counting until the player does anything at all, the first there at once with its start cut off, as the core comes on partway through it.
+
+Once the long-range sensors are on, the wrecks there are to salvage are listed in the fleet strips, across from the player's ships and framed in grey (`wrecksIn`, `render/canvas2d.ts`).
 
 **The companion is good at building and poor at planning**, which is why the player designs the ship. Told to go with no engine, it builds one off centre, then another beside it, and
 the ship spins. It never says what is wrong with a design: a player who is stuck gets a nudge (`SceneStep.hints`), once, after a while of trying.
