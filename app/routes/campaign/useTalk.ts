@@ -64,7 +64,7 @@ const CONTROLS = "a, button:not(#continue), input, select, textarea, summary";
 export function useTalk(
     view: BattleView | null,
     running: boolean,
-    at: { readonly step: number; readonly remark: string; readonly isOver: boolean },
+    at: { readonly step: number; readonly remark: string; readonly hint: string; readonly isOver: boolean },
     first: number,
     isRead: boolean,
 ): Talking {
@@ -96,6 +96,10 @@ export function useTalk(
         setTalk({ ...talk, step: at.step, remark: "", said, read: talk.said.length + old, tries: 0 });
     } else if (at.remark !== "" && at.remark !== talk.remark && !isReading) {
         setTalk({ ...talk, remark: at.remark, said: [...talk.said, at.remark], read: talk.said.length + 1 });
+    }
+
+    if (at.step === talk.step && at.hint !== "" && !isReading && !talk.said.includes(at.hint)) {
+        setTalk({ ...talk, said: [...talk.said, at.hint], read: talk.said.length + 1 });
     }
 
     const repeats = at.isOver ? undefined : steps[at.step]?.repeats;

@@ -2,7 +2,7 @@ import { styled } from "@linaria/react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import type { Loaded } from "~/campaign/save";
-import { shipIn, type ScenePlay } from "~/campaign/scene";
+import { shipIn, spentOn, type ScenePlay } from "~/campaign/scene";
 import { FullScreenButton } from "~/features/fullScreen/FullScreenButton";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
 import { LookFields } from "~/features/battle/LookFields";
@@ -83,6 +83,7 @@ const RING_PX = 16;
 interface At {
     readonly step: number;
     readonly remark: string;
+    readonly hint: string;
     /** The ships it is about (`SceneStep.shows`). */
     readonly shows: readonly number[];
     /** Whether the companion is adrift, to be pointed out too. */
@@ -92,13 +93,15 @@ interface At {
 
 /** Where the scene is: at step `first` until it is on screen. */
 function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): At {
-    if (play === null || seen === null) return { step: first, remark: "", shows: [], adrift: false, ended: null };
+    if (play === null || seen === null) return { step: first, remark: "", hint: "", shows: [], adrift: false, ended: null };
     const player = shipIn(seen, PLAYER);
     const step = PROLOGUE.steps[play.playing];
     const ended = play.lost ?? (step === undefined ? "over" : null);
-    const remark = player === undefined ? undefined : step?.remarks?.(player, seen);
+    const remark = player === undefined ? undefined : step?.remarks?.(player, seen, spentOn(play));
+    const spent = spentOn(play);
+    const hint = player === undefined ? undefined : step?.hints?.find(({ after, when }) => spent > after && when(player, seen))?.says;
     const adrift = player?.leap?.at === "adrift";
-    return { step: play.playing, remark: remark ?? "", shows: step?.shows?.(seen) ?? [], adrift, ended };
+    return { step: play.playing, remark: remark ?? "", hint: hint ?? "", shows: step?.shows?.(seen) ?? [], adrift, ended };
 }
 
 /** Whether what the companion says as the step begins had been read when it was saved: the battle is held until it is. */
@@ -234,7 +237,13 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
         useSampled(() => JSON.stringify(whereAt((view?.battle ?? null) as ScenePlay | null, shown.current, first))),
     ) as At;
     const step = PROLOGUE.steps[at.step];
-    const talk = useTalk(view, running, { step: at.step, remark: at.remark, isOver: at.ended !== null }, first, wasRead(loaded));
+    const talk = useTalk(
+        view,
+        running,
+        { step: at.step, remark: at.remark, hint: at.hint, isOver: at.ended !== null },
+        first,
+        wasRead(loaded),
+    );
 
     const orders = useOrderState(view, () => shown.current);
     const { refit, redesign } = useRefit(view, () => shown.current, step?.unlocked ?? null);

@@ -28,7 +28,7 @@ import {
     type SceneStep,
     type Script,
 } from "../campaign/scene.js";
-import { turnsOnTheSpot, working } from "../campaign/ship.js";
+import { turnsBothWays, working } from "../campaign/ship.js";
 
 /**
  * The campaign's prologue (campaign/campaign.allium), playing itself: a
@@ -50,7 +50,7 @@ const RAIDERS = 1;
 /** Stops the spin that taking hold of a wreck starts, and strips the gun off one before the rest. */
 const STEADY: Doctrine = { ...DEFAULT_DOCTRINE, approach: { ...DEFAULT_DOCTRINE.approach, spinResist: 1, stripPriority: 2 } };
 
-/** The player's core. Half full, for room to take in what is stripped. */
+/** The player's core. Metal to try a few designs with, and some room left to take in what is stripped. */
 const BARE = settleIds({
     name: "Bare Core",
     modules: [
@@ -65,7 +65,7 @@ const BARE = settleIds({
             holdShare: 0.27,
             generatorShare: 0.1,
             batteryShare: 0.18,
-            fill: 0.5,
+            fill: 0.75,
         },
     ],
 });
@@ -79,6 +79,8 @@ function on(name: string, modules: readonly ModuleSpec[]): Blueprint {
 const engine = (x: number, y: number, angle: number): ModuleSpec => ({ kind: "engine", x, y, angle, length: 0.5, width: 0.5, nozzle: 0.5 });
 /** Off to one side, so that it spins the ship as it pushes. */
 const LOPSIDED = engine(-2.25, -1.75, math.PI);
+/** The companion's idea of a cure: right beside the first, so that it only spins the ship faster. */
+const NO_BETTER = engine(-2.25, -1.25, math.PI);
 /** Its opposite number, built before the bow pair as it is what stops the spin. */
 const COUNTER: ModuleSpec = { ...engine(-2.25, 1.75, math.PI), priority: 4 };
 /** A pair astern and a pair ahead, so it can turn either way without gathering speed. */
@@ -92,15 +94,16 @@ const GUN: ModuleSpec = { kind: "hullGun", x: -1.25, y: -2.25, angle: math.PI, l
 const BIG_GUN: ModuleSpec = { kind: "hullGun", x: -1.15, y: 2.4, angle: math.PI, length: 1.7, width: 0.8 };
 
 const steady = (name: string, modules: readonly ModuleSpec[]): Blueprint => ({ ...on(name, modules), doctrine: STEADY });
-/** Counting its one engine as no use to turn with, so that it stays put: a ship that turns only one way spins even with nowhere to go. */
-const FIRST_ENGINE = {
-    ...on("First Engine", [LOPSIDED]),
-    doctrine: { ...DEFAULT_DOCTRINE, approach: { ...DEFAULT_DOCTRINE.approach, usefulArm: 1 } },
-};
-/** The same, left to spin. */
-const LET_SPIN = on("First Engine", [LOPSIDED]);
+const FIRST_ENGINE = on("First Engine", [LOPSIDED]);
+/** `on` the core with the second beside it, under an id no later design has. */
+const twoBeside = (first: Blueprint): Blueprint => ({
+    ...first,
+    name: "Two Engines",
+    modules: [...first.modules, { ...NO_BETTER, id: 100 }],
+});
+const SECOND_ENGINE = twoBeside(FIRST_ENGINE);
 /** The same, once spinning has been met: what every design the player makes of it starts with. */
-const LESSON_LEARNT = steady("First Engine", [LOPSIDED]);
+const LESSON_LEARNT = twoBeside(steady("First Engine", [LOPSIDED]));
 export const REDESIGN = steady("Two Pairs", PAIRS);
 /** That, and engines to push sideways with, for a leap to be shown off by a ship that is quick to settle. */
 export const LEAPT_FROM = steady("Two Pairs and Sides", [...PAIRS, ...SIDES]);
@@ -229,12 +232,25 @@ const ENGINES: readonly ShipModuleKind[] = ["engine"];
 const CLAWS: readonly ShipModuleKind[] = [...ENGINES, "structure", "claw"];
 const GUNS: readonly ShipModuleKind[] = [...CLAWS, "hullGun", "tank", "hold"];
 
-/** What the companion makes of a redesign that is to turn on the spot. */
+/** The ship as the player is handed it to redesign. */
+const HANDED_OVER = compileBlueprint(LESSON_LEARNT).modules;
+const isUntouched = ({ blueprint, currentStructure }: ShipView): boolean => {
+    const { modules } = blueprint ?? currentStructure;
+    return (
+        modules.length === HANDED_OVER.length &&
+        modules.every(({ spec }, m) => {
+            const was = HANDED_OVER[m]!.spec;
+            return spec.kind === was.kind && spec.x === was.x && spec.y === was.y && spec.angle === was.angle;
+        })
+    );
+};
+
+/** What the companion makes of a redesign that is to stop the spin, without saying what is wrong with one that will not. */
 const judged = (player: ShipView): string | undefined => {
     if (player.refitting === true) return "On it. Give me a minute.";
-    if (turnsOnTheSpot(player)) return spin(player) < STILL ? undefined : "That'll do it. Just let it stop the spin.";
-    if (working(player, "engine") < 2) return undefined;
-    return "Hm. That still can't turn both ways without wandering off. An engine at the front as well as the back would do it, each pushing off to one side. Want another go? Press Redesign.";
+    if (isUntouched(player)) return undefined;
+    if (turnsBothWays(player)) return "Oh, that's doing something. Let it slow down.";
+    return "Built just as you drew it. Still spinning, though. Want another go? Press Redesign.";
 };
 
 /** Slower than this past the wreck, a ship told to hold by it is as near still as it will get, m/s. */
@@ -277,21 +293,18 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         goal: () => true,
     },
     {
-        name: "first_engine",
+        name: "looking_round",
         sight: 3.6,
-        says: ["There. A few metres of nothing, but it's our nothing.", "I'll build us an engine out of the metal you have left."],
-        asks: "Wait while the companion builds an engine",
-        job: true,
-        begins: () => [build(FIRST_ENGINE)],
-        goal: has("engine"),
+        says: ["There. A few metres of nothing, but it's our nothing."],
+        goal: (_player, _seen, spent) => spent > 4,
     },
     {
         name: "first_move",
         shows: () => [CLAW_DERELICT],
         says: [
-            "One engine! And I found the long-range sensors.",
+            "And there go the long-range sensors. We're not quite alone.",
             "There are two wrecks out there. I've ringed the nearer one. It might have something we can use.",
-            "Take us over: right-click it, or hold a finger on it.",
+            "Let's go over and see. Right-click it, or hold a finger on it.",
         ],
         asks: "Right-click the ringed wreck to go to it",
         goal: (player) => (player.orders?.length ?? 0) > 0,
@@ -299,29 +312,67 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     {
         name: "setting_off",
         shows: () => [CLAW_DERELICT],
-        remarks: (player) => (spin(player) > SPINNING / 4 ? "Ah. We're spinning." : "Here we go."),
-        begins: () => [build(LET_SPIN)],
-        goal: (player) => spin(player) > SPINNING,
+        remarks: () => "Here we go!",
+        goal: (_player, _seen, spent) => spent > 5,
+    },
+    {
+        name: "first_engine",
+        shows: () => [CLAW_DERELICT],
+        says: [
+            "Any moment now.",
+            "We're not moving, are we.",
+            "Ah. We don't have an engine. That would do it.",
+            "I'll build us one out of the metal you have left. One moment.",
+        ],
+        asks: "Wait while the companion builds an engine",
+        job: true,
+        begins: () => [build(FIRST_ENGINE)],
+        remarks: (player) =>
+            working(player, "engine") > 0 && (player.orders?.length ?? 0) === 0
+                ? "Engine's in! Tell us to go over there again."
+                : undefined,
+        // Its orders still stand, so it is off as soon as there is an engine.
+        goal: (player) => working(player, "engine") > 0 && spin(player) > SPINNING,
+    },
+    {
+        name: "second_engine",
+        shows: () => [CLAW_DERELICT],
+        remarks: (_player, _seen, spent) =>
+            spent < 4
+                ? "One engine! And we're off! Round and round."
+                : "It must need more push. I'll put another one in, right next to it.",
+        asks: "Wait while the companion builds another engine",
+        job: true,
+        begins: () => [build(SECOND_ENGINE)],
+        goal: has("engine", 2),
     },
     {
         name: "redesigning",
         unlocked: ENGINES,
         says: [
-            "I put the engine off to one side, didn't I. I'm good at building. Designing, it turns out, less so.",
-            "You design it and I'll build it. Press Redesign, down at the bottom.",
-            "It needs to turn both ways without drifting off, so engines that push opposite ways, front and back.",
+            "That's worse. How is that worse? I'm shutting them both off.",
+            "I'm good at building. Knowing what goes where, it turns out, less so.",
+            "Would you have a go at planning where the engines go? Press Redesign, down at the bottom, and I'll build whatever you draw.",
         ],
-        begins: () => [build(LESSON_LEARNT)],
+        // Or a player who takes their time has a spin too fast to ever stop.
+        begins: () => [{ kind: "stop", ships: [PLAYER] }, build(LESSON_LEARNT)],
         remarks: judged,
-        asks: "Redesign your ship so that it can turn both ways on the spot",
-        goal: (player) => player.refitting !== true && spin(player) < STILL && turnsOnTheSpot(player),
+        hints: [
+            {
+                after: 45,
+                when: (player) => player.refitting !== true && !turnsBothWays(player),
+                says: "I'm sure I've heard people talk about balanced thrust. Maybe try that?",
+            },
+        ],
+        asks: "Redesign your ship so that it stops spinning",
+        goal: (player) => player.refitting !== true && spin(player) < STILL && turnsBothWays(player),
     },
     {
         name: "taking_claw",
         unlocked: ENGINES,
         shows: () => [CLAW_DERELICT],
         says: [
-            "Look at that. Straight as you like.",
+            "We've stopped! I can see straight again.",
             "Now, that wreck has a claw on it, and I'd like it to be ours.",
             "It's a jump, with nothing to hold on to on the way. Bring us in close and hold still, and I'll go.",
         ],
