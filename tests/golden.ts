@@ -124,8 +124,8 @@ export const GOLDEN: Record<ScenarioName, string> = {
     salvageRun: "3f646c02",
     // ships=37 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=483 bumps=2 rams=0 crashes=0 crippledCrashes=2 severed=2 culled=1 scrap=5331.8t · 375.5 µs/step
     probe: "269612ed",
-    // ships=3 inFlight=129 p.fired=146 p.hits=83 b.fired=9 b.hits=3403 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=57.4t · 169.9 µs/step
-    probeDuel: "6ff869b0",
+    // ships=3 inFlight=129 p.fired=146 p.hits=68 b.fired=9 b.hits=3465 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=56.6t · 171.0 µs/step
+    probeDuel: "a4c3c652",
     // ships=2 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=0.4t · 114.1 µs/step
     leap: "bef71d36",
     // ships=1 inFlight=0 p.fired=0 p.hits=0 b.fired=0 b.hits=0 contacts=0 bumps=0 rams=0 crashes=0 crippledCrashes=0 severed=0 culled=0 scrap=6.0t · 5.7 µs/step
