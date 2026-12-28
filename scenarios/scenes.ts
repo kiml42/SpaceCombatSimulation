@@ -24,7 +24,7 @@ import { hooked } from "./hooked.js";
 import { probe, ProbeCast, probeDuel } from "./probe.js";
 import { prologue } from "./prologue.js";
 import { salvageRun } from "./salvage.js";
-import { leap } from "./leap.js";
+import { leap, LEAPS } from "./leap.js";
 import { catamaranRefits, mending, refitting } from "./mending.js";
 import { scavenge } from "./scavenge.js";
 import { factory, padRebuild } from "./carrier.js";
@@ -141,7 +141,11 @@ export const SCENES: readonly Scene[] = [
     { name: "Mending", create: () => lit(mending(SCENE_SEED), LIGHTS.noon) },
     { name: "Refitting", create: () => lit(refitting(SCENE_SEED), LIGHTS.daylight) },
     { name: "Campaign 1 - Prologue", create: () => lit(prologue(SCENE_SEED), LIGHTS.nebula) },
-    { name: "Companion's Leap", create: () => lit(leap(SCENE_SEED), LIGHTS.nebula) },
+    {
+        name: "Companion's Leap",
+        variants: LEAPS,
+        create: (variant = 0) => lit(leap(SCENE_SEED, undefined, variant === 1), LIGHTS.nebula),
+    },
     {
         name: "FTL Probe",
         variants: ["Left behind", "Going with it", "Fighting in the bubble"],
