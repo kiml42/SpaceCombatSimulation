@@ -4,6 +4,7 @@ import {
     blockAt,
     COMPANION_LEGS,
     Foot,
+    footing,
     footRest,
     HAND,
     HIP_AHEAD,
@@ -17,6 +18,8 @@ import {
     LEG_UPPER,
     legPlace,
     legSide,
+    reachFor,
+    REACHES_AT,
     reframe,
     REST,
     scrape,
@@ -175,24 +178,28 @@ export function skidOn(
         const hipY = REST.y;
         const since = (skid[at + Skid.At] = skid[at + Skid.At]! + dt);
         if (doing[k] === Foot.Up) {
-            // Thrown about by the slide, then put down wherever it is.
+            // Thrown about by the slide, then put down wherever it is; or, with no hull there, on the nearest it reaches.
             const down = t > skid[at + Skid.Next]!;
             const beat = 13 * t + 2.3 * k;
             footRest(k, x, y, heading, 0);
             REST.x += 0.16 * cos(beat);
             REST.y += 0.16 * sin(beat);
             keepWithin(k, x, y, heading, 0, KEEPS_IN);
+            let found = hullAt(design, REST.x, REST.y);
+            if (!found) {
+                footRest(k, x, y, heading, 0);
+                found = footing(body, design, k, x, y);
+                // None in reach: held out towards it, steady, until there is.
+                if (!found) reachFor(body, design, k, x, y);
+            }
             const toX = REST.x;
             const toY = REST.y;
-            const near = min(1, (down ? 30 : 11) * dt);
+            const near = min(1, (found && down ? 30 : 11) * dt);
+            const high = !found ? REACHES_AT : down ? 0 : 0.24 + 0.13 * sin(1.3 * beat);
             feet[3 * k] = feet[3 * k]! + stepX + (toX - feet[3 * k]! - stepX) * near;
             feet[3 * k + 1] = feet[3 * k + 1]! + stepY + (toY - feet[3 * k + 1]! - stepY) * near;
-            feet[3 * k + 2] = feet[3 * k + 2]! + ((down ? 0 : 0.24 + 0.13 * sin(1.3 * beat)) - feet[3 * k + 2]!) * near;
-            if (!down || feet[3 * k + 2]! > 0.05) continue;
-            if (!hullAt(design, feet[3 * k]!, feet[3 * k + 1]!)) {
-                letGo(body, k, t, 0.1, 0.2, rng);
-                continue;
-            }
+            feet[3 * k + 2] = feet[3 * k + 2]! + (high - feet[3 * k + 2]!) * near;
+            if (!down || !found || feet[3 * k + 2]! > 0.05 || !hullAt(design, feet[3 * k]!, feet[3 * k + 1]!)) continue;
             feet[3 * k + 2] = 0;
             skid[at + Skid.At] = 0;
             skid[at + Skid.Caught] = 0;

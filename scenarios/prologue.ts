@@ -102,6 +102,8 @@ const LET_SPIN = on("First Engine", [LOPSIDED]);
 /** The same, once spinning has been met: what every design the player makes of it starts with. */
 const LESSON_LEARNT = steady("First Engine", [LOPSIDED]);
 export const REDESIGN = steady("Two Pairs", PAIRS);
+/** That, and engines to push sideways with, for a leap to be shown off by a ship that is quick to settle. */
+export const LEAPT_FROM = steady("Two Pairs and Sides", [...PAIRS, ...SIDES]);
 const CLAWED = steady("Clawed", [...PAIRS, ...SIDES, CLAW]);
 const ARMED = steady("Armed", [...PAIRS, ...SIDES, CLAW, GUN]);
 const TWO_GUNS = steady("Two Guns", [...PAIRS, ...SIDES, CLAW, GUN, BIG_GUN]);
