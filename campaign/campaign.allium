@@ -30,8 +30,10 @@ external entity Ship {
     region: Region
     modules: Set<Module>
     built_kinds: Set<ModuleKind>     -- kinds standing whole on it now
-    turns_on_the_spot: Boolean       -- either way, its engines' pushes cancelling: three can do it
-    is_moving: Boolean
+    turns_both_ways: Boolean         -- engines to turn it each way, so it can stop a spin
+    is_spinning: Boolean
+    has_orders: Boolean
+    engine_count: Integer
     has_control: Boolean             -- a working core flies it; false makes it a wreck
     can_fight: Boolean               -- false once it is out of the fight
     is_beaten: Boolean               -- out of control for a minute with an enemy that can fight still about
@@ -84,12 +86,12 @@ enum ModuleKind {
 
 -- What the player is being asked to do, in order.
 enum Step {
-    waking | greeting | first_engine | first_move | redesigning | taking_claw | fitting_claw
+    waking | greeting | looking_round | first_move | first_engine | second_engine | redesigning | taking_claw | fitting_claw
     | claiming_gun_derelict | attacked | scavenging | leaving
 }
 
 -- What the script has the companion do, ahead of everything else.
-enum ScriptedJob { build_first_engine | take_claw | strip_gun_derelict | build_gun }
+enum ScriptedJob { build_first_engine | build_second_engine | take_claw | strip_gun_derelict | build_gun }
 
 ------------------------------------------------------------
 -- Entities and Variants
@@ -164,9 +166,11 @@ entity Prologue {
     is_lost: status = playing and campaign.has_lost
 
     -- Goals: what ends each step, read from the battle and never written to it
-    engine_built: step = first_engine and engine in player_ship.built_kinds
-    spin_seen: step = first_move and player_ship.is_moving and not player_ship.turns_on_the_spot
-    redesign_flies: step = redesigning and player_ship.turns_on_the_spot
+    has_looked_round: step = looking_round and step_age >= config.look_round
+    told_to_move: step = first_move and player_ship.has_orders
+    spin_seen: step = first_engine and player_ship.is_spinning
+    second_engine_built: step = second_engine and player_ship.engine_count >= 2
+    redesign_steadies: step = redesigning and player_ship.turns_both_ways and not player_ship.is_spinning
     claw_won: step = taking_claw and claw in campaign.unlocked_kinds
     claw_fitted: step = fitting_claw and claw in player_ship.built_kinds
     gun_derelict_stripped: step = claiming_gun_derelict and gun_derelict.is_stripped
@@ -220,6 +224,7 @@ entity FtlProbe {
 
 config {
     save_every: Duration = 10.seconds
+    look_round: Duration = 4.seconds
 
     -- No defaults: set by play-testing.
     destroyed_part_worth: Decimal    -- what stripping a destroyed part counts for, between 0 and 1
@@ -296,25 +301,43 @@ rule PlayerStirs {
 rule SensorsWake {
     when: CompanionHeardOut(prologue)
     requires: prologue.step = greeting
+    ensures: StepReached(prologue: prologue, next: looking_round)
+}
+
+-- Nothing is built until the player has seen what is there and tried to go to it.
+rule LongRangeSensorsWake {
+    when: prologue: Prologue.has_looked_round
+    ensures: StepReached(prologue: prologue, next: first_move)
+}
+
+rule FirstMoveGoesNowhere {
+    when: prologue: Prologue.told_to_move
     ensures: StepReached(prologue: prologue, next: first_engine)
     ensures: prologue.campaign.companion.scripted_job = build_first_engine
 
     @guidance
-        -- The companion builds it off centre, so the ship can only spin.
+        -- The companion only then notices there is no engine. It builds one off centre, and
+        -- the player's orders still stand, so the ship can only spin.
 }
 
-rule FirstEngineBuilt {
-    when: prologue: Prologue.engine_built
-    ensures: StepReached(prologue: prologue, next: first_move)
-}
-
-rule FirstMoveSpins {
+rule FirstEngineSpins {
     when: prologue: Prologue.spin_seen
+    ensures: StepReached(prologue: prologue, next: second_engine)
+    ensures: prologue.campaign.companion.scripted_job = build_second_engine
+
+    @guidance
+        -- Beside the first, so it is no help.
+}
+
+-- The first the player can redesign the ship, and the companion asks them to have a go. It
+-- never says what is wrong with where the engines are.
+rule SecondEngineSpins {
+    when: prologue: Prologue.second_engine_built
     ensures: StepReached(prologue: prologue, next: redesigning)
 }
 
-rule RedesignFlies {
-    when: prologue: Prologue.redesign_flies
+rule RedesignSteadies {
+    when: prologue: Prologue.redesign_steadies
     ensures: StepReached(prologue: prologue, next: taking_claw)
     ensures: prologue.campaign.companion.scripted_job = take_claw
 }

@@ -12,20 +12,31 @@ export const working = (ship: ShipView, kind: string): number =>
 /** How far apart the pushes that turn a ship must act, metres: less is an engine a little off true. */
 const LEAST_ARM = 0.1;
 
+/** Each working engine's push as a direction, and the arm it acts at about the centre of mass, m. */
+function pushesOf(ship: ShipView): { readonly x: number; readonly y: number; readonly arm: number }[] {
+    const { engines, engineLayout } = ship.currentStructure;
+    const { wfx, wfy, wt } = engineLayout;
+    return engines.flatMap(({ module }, e) => {
+        const force = math.sqrt(wfx[e]! * wfx[e]! + wfy[e]! * wfy[e]!);
+        return force > 0 && (module === undefined || works(ship, module))
+            ? [{ x: wfx[e]! / force, y: wfy[e]! / force, arm: wt[e]! / force }]
+            : [];
+    });
+}
+
+/** Whether it has engines to turn it each way, and so can stop a spin, whatever else they do to it. */
+export function turnsBothWays(ship: ShipView): boolean {
+    const pushes = pushesOf(ship);
+    return pushes.some(({ arm }) => arm > LEAST_ARM) && pushes.some(({ arm }) => arm < -LEAST_ARM);
+}
+
 /**
  * Whether its working engines can turn it either way with their pushes
  * cancelling, so that it gathers no speed. Any set of pushes that cancel is
  * made up of opposite pairs and of threes, so only those are tried.
  */
 export function turnsOnTheSpot(ship: ShipView): boolean {
-    const { engines, engineLayout } = ship.currentStructure;
-    const { wfx, wfy, wt } = engineLayout;
-    const on = engines.flatMap(({ module }, e) => (module === undefined || works(ship, module) ? [e] : []));
-    // Each engine's push as a direction, and the arm it acts at about the centre of mass.
-    const pushes = on.flatMap((e) => {
-        const force = math.sqrt(wfx[e]! * wfx[e]! + wfy[e]! * wfy[e]!);
-        return force > 0 ? [{ x: wfx[e]! / force, y: wfy[e]! / force, arm: wt[e]! / force }] : [];
-    });
+    const pushes = pushesOf(ship);
     let left = false;
     let right = false;
     const turns = (arm: number, force: number): void => {

@@ -30,7 +30,9 @@ export interface SceneStep {
     /** What the companion says as it begins, a line at a time: a player reads each before the battle goes on. */
     readonly says?: readonly string[];
     /** What it says of how the player is getting on, each time that changes, the battle going on; nothing where it has nothing to add. */
-    readonly remarks?: (player: ShipView, seen: Snapshot) => string | undefined;
+    readonly remarks?: (player: ShipView, seen: Snapshot, spent: number) => string | undefined;
+    /** Nudges for a player who is stuck, each said once at most. */
+    readonly hints?: readonly Hint[];
     /** What the player is asked to do, kept in view until the step is over. */
     readonly asks?: string;
     /** What comes up over and over, `n` counting from 0, until the player does anything at all: that reads on, for a step it ends. */
@@ -51,12 +53,19 @@ export interface SceneStep {
     readonly goal: Goal;
 }
 
+/** Said `after` seconds of the step while `when` holds: it should nudge, and never give the answer. */
+export interface Hint {
+    readonly after: number;
+    readonly when: (player: ShipView, seen: Snapshot) => boolean;
+    readonly says: string;
+}
+
 /**
  * What ends a step: something true of the battle while the player's ship is
- * in it, the player reading on (the `readOn` command), or the player's ship
+ * in it, `spent` seconds after the step began, the player reading on (the `readOn` command), or the player's ship
  * losing control.
  */
-export type Goal = ((player: ShipView, seen: Snapshot) => boolean) | "readOn" | "lost";
+export type Goal = ((player: ShipView, seen: Snapshot, spent: number) => boolean) | "readOn" | "lost";
 
 export type Orders = (player: ShipView, seen: Snapshot) => readonly Command[];
 
@@ -89,6 +98,9 @@ export interface ScenePlay extends Battle {
     /** Do what the step being played does as it begins: called as it is reached, and for one a save did not have. */
     begin(): void;
 }
+
+/** How long the step being played has gone on, s: of the battle, so not while it is held. */
+export const spentOn = ({ ran, finished, dt }: ScenePlay): number => (ran - (finished.at(-1) ?? 0)) * dt;
 
 /** Steps of the battle between looks at it for a goal: a snapshot costs about as much as a step. */
 const LOOK_EVERY = 6;
@@ -139,7 +151,7 @@ export function playScene(scene: Scene, seed: number, script: Script = {}): Scen
         if (play.ran % LOOK_EVERY !== 0) return false;
         const player = look(play);
         if (goal === "lost") return player?.hasControl !== true;
-        return player !== undefined && goal(player, seen);
+        return player !== undefined && goal(player, seen, spentOn(play));
     };
     const begin = (play: ScenePlay): void => {
         const step = scene.steps[play.playing];

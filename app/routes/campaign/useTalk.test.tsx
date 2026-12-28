@@ -14,7 +14,7 @@ const says = (step: number): readonly string[] => PROLOGUE_STEPS[step]!.says!;
 function talking(first: number, isRead = false, starts = true) {
     const issue = vi.fn();
     const view = { issue, setRunning: (running: boolean) => update({ running }) } as unknown as BattleView;
-    let props = { step: first, remark: "", running: starts };
+    let props = { step: first, remark: "", hint: "", running: starts };
     const { result, rerender } = renderHook((at: typeof props) => useTalk(view, at.running, { ...at, isOver: false }, first, isRead), {
         initialProps: props,
     });
