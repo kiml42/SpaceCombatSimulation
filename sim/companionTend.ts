@@ -19,7 +19,7 @@ import { fly } from "./companionJump.js";
 import { atan2, cos, max, min, sin } from "./math.js";
 import { blockIn, isCompanionCore } from "./modules.js";
 import { footholdOf, middle, middleOf, RobotMode, type Robot } from "./robots.js";
-import { firstStrip } from "./shipRebuild.js";
+import { startOf } from "./shipRebuild.js";
 import { robotPlace } from "./shipRobotViews.js";
 import type { Ships } from "./ships.js";
 import type { World } from "./world.js";
@@ -100,12 +100,12 @@ function tendBody(ships: Ships, bodies: Bodies, b: number, design: ShipDesign, r
     // Waiting to leap, it is where it goes from that it has got to, and there is nothing there to work on.
     if (robot.mode === RobotMode.Working && robot.target >= 0 && robot.bound < 0 && robot.offX === 0 && robot.offY === 0) {
         const starting = robot.build >= 0 && robot.away < 0;
-        const strip = starting ? firstStrip(ships, ships.placeOwner, design, robot.build, robot.at) : null;
+        const strip = starting ? startOf(ships, ships.placeOwner, design, robot.build, robot.at) : null;
         // What it is starting is not there yet: it works on the first of it, where that will be.
         const on = strip !== null ? robot.at : footholdOf(design, robot.at, ROOM_TO_STAND);
         if (strip !== null) {
-            x = strip.x - design.centreOfMassX;
-            y = strip.y - design.centreOfMassY;
+            x = strip.x;
+            y = strip.y;
         } else if (on >= 0) {
             middleOf(module);
             x = module.x + middle.x;

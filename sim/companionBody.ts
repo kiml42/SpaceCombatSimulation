@@ -457,7 +457,7 @@ export function reachFor(body: CompanionBody, design: ShipDesign, k: number, x: 
 }
 
 /** Move `REST` to the nearest place on `module`'s block to (`x`, `y`) a foot can be planted, and say how far off that is. */
-export function nearestOn(module: DesignModule, x: number, y: number): number {
+export function nearestOn(module: Pick<DesignModule, "x" | "y" | "angle" | "spec">, x: number, y: number): number {
     const c = cos(module.angle);
     const s = sin(module.angle);
     const block = blockIn(module.spec);

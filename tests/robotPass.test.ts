@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { leap } from "../scenarios/leap.js";
+import { refitting } from "../scenarios/mending.js";
 import { mining } from "../scenarios/mining.js";
 import { prologue } from "../scenarios/prologue.js";
-import { compileBlueprint, DAMAGE_ENERGY_PER_KG, Ships, type Blueprint, type ShipDesign } from "../sim/index.js";
+import { compileBlueprint, DAMAGE_ENERGY_PER_KG, ROBOT_VIEW_STRIDE, Ships, type Blueprint, type ShipDesign } from "../sim/index.js";
+import { CompanionTask, hullAt } from "../sim/companionBody.js";
 import { blockIn, robotsOn, ROBOT_WORK_AREA } from "../sim/modules.js";
 import { shellOf } from "../sim/rebuild.js";
 import { passSpot, spotOn as shipSpotOn } from "../sim/shipRobotViews.js";
@@ -228,5 +230,40 @@ describe("the companion at a part that is destroyed", () => {
         for (let i = 0; i < 10; i++) run.step();
         expect(run.ships.leapers.length).toBe(1);
         expect(run.ships.leapers[0]!.adrift).toBe(false);
+    });
+});
+
+describe("robots starting a new module", () => {
+    it("walk to the edge it will join on to and reach over that, apart from one another, rather than into what they stand on", () => {
+        const run = refitting();
+        const { bodies } = run.world;
+        const view: number[] = [];
+        let starting = 0;
+        let last: [Robot, number, number][] = [];
+        for (let i = 0; i < 60 * 12; i++) {
+            run.step();
+            const b = bodies.indexOf(run.ships.body(0));
+            const design = run.ships.hullDesign[b]!;
+            run.ships.robotViews(0, view);
+            const out = (run.ships.robots.on(b) ?? []).filter((r) => r.mode !== RobotMode.Berthed);
+            const now: typeof last = [];
+            const lit: [number, number][] = [];
+            out.forEach((robot, k) => {
+                const [x, y, heading] = view.slice(k * ROBOT_VIEW_STRIDE);
+                // From the core's middle, as the hull's own moves as it grows.
+                const at: [number, number] = [x! + design.centreOfMassX, y! + design.centreOfMassY];
+                now.push([robot, ...at]);
+                const was = last.find(([r]) => r === robot);
+                if (was !== undefined) expect(Math.hypot(at[0] - was[1], at[1] - was[2])).toBeLessThan(0.2);
+                if (robot.build < 0 || view[k * ROBOT_VIEW_STRIDE + 6] === CompanionTask.None) return;
+                starting++;
+                expect(hullAt(design, x!, y!)).toBe(true);
+                expect(hullAt(design, x! + 0.7 * Math.cos(heading!), y! + 0.7 * Math.sin(heading!))).toBe(false);
+                for (const [ox, oy] of lit) expect(Math.hypot(ox - x!, oy - y!)).toBeGreaterThan(0.3);
+                lit.push([x!, y!]);
+            });
+            last = now;
+        }
+        expect(starting).toBeGreaterThan(100);
     });
 });
