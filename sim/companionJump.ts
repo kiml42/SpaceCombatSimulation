@@ -5,6 +5,7 @@ import {
     Foot,
     footRest,
     HAND,
+    hipOf,
     KEEPS_IN,
     keepWithin,
     legPlace,
@@ -50,8 +51,9 @@ const SCRABBLES_FOR = 3;
 const SCRABBLES = 0.38;
 const SCRABBLING = 15;
 const CURLING = 1;
-/** How far out its feet are curled up, as a share of where they rest. */
-const CURLED = 0.32;
+/** How far out from its hip each foot is curled up, and how far below its middle, m: near enough under it that its knees stick out all round. */
+const CURLED_OUT = 0.2;
+const CURLED_BELOW = 0.5;
 /** How near its ship must be for it to start to uncurl, m, and to be reaching out for it. */
 const NOTICES = 9;
 const STRETCHES_OUT = 5;
@@ -120,14 +122,14 @@ export function fly(ships: Ships, bodies: Bodies, leaper: Leaper, body: Companio
     const toX = REST.x - body.x;
     const toY = REST.y - body.y;
     const t = leaper.aloft;
-    const curled = leaper.adrift
-        ? min(1, max(0, (leaper.lost - SCRABBLES_FOR) / CURLING)) * min(1, max(0, (far - STRETCHES_OUT) / (NOTICES - STRETCHES_OUT)))
-        : 0;
+    // Done scrabbling, it goes still, curling up unless its ship is near.
+    const still = leaper.adrift ? min(1, max(0, (leaper.lost - SCRABBLES_FOR) / CURLING)) : 0;
+    const curled = still * min(1, max(0, (far - STRETCHES_OUT) / (NOTICES - STRETCHES_OUT)));
     const scrabbling = leaper.adrift && leaper.lost < SCRABBLES_FOR;
     // Out towards a ship come to fetch it, once it has seen it.
     const out = leaper.adrift && !scrabbling && far < NOTICES ? (1 - curled) * 0.4 : 0;
-    const wide = scrabbling ? SCRABBLES : PADDLES * (1 - curled);
-    const fast = scrabbling ? SCRABBLING : PADDLING;
+    const wide = leaper.adrift ? SCRABBLES * (1 - still) : PADDLES;
+    const fast = leaper.adrift ? SCRABBLING : PADDLING;
     const near = 1 - 1 / (1 + (scrabbling || reaching > 0 ? 22 : 11) * dt);
     for (let k = 0; k < COMPANION_LEGS; k++) {
         const place = legPlace(k);
@@ -148,14 +150,19 @@ export function fly(ships: Ships, bodies: Bodies, leaper: Leaper, body: Companio
         const beat = fast * t + 2.1 * k;
         let ahead = FLIES_AHEAD[place]! * long + 0.12;
         let aside = legSide(k) * FLIES_ASIDE[place]! * long;
-        let z = STANDING_HEIGHT - FLIES_BELOW + 0.18 * sin(1.15 * beat);
+        let z = STANDING_HEIGHT - FLIES_BELOW + 0.18 * (1 - still) * sin(1.15 * beat);
         if (leaper.adrift) {
             // Nothing to fly towards: all round it, drawn in as it curls up.
             footRest(k, 0, 0, 0, 0);
-            const share = 1 - (1 - CURLED) * curled;
-            ahead = REST.x * share;
-            aside = REST.y * share;
-            z -= 0.25 * curled;
+            ahead = REST.x;
+            aside = REST.y;
+            hipOf(k, 0, 0, 0);
+            const outX = ahead - REST.x;
+            const outY = aside - REST.y;
+            const share = CURLED_OUT / length(outX, outY);
+            ahead += (REST.x + outX * share - ahead) * curled;
+            aside += (REST.y + outY * share - aside) * curled;
+            z += (STANDING_HEIGHT - CURLED_BELOW - z) * curled;
         }
         turned(body.x, body.y, body.heading, ahead + wide * sin(beat), aside + wide * cos(1.13 * beat));
         let x = REST.x + out * (toX / max(far, 1e-6));

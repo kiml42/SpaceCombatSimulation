@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { leap } from "../scenarios/leap.js";
 import { prologue } from "../scenarios/prologue.js";
 import { compileBlueprint, DAMAGE_ENERGY_PER_KG, Ships, type Blueprint, type ShipDesign } from "../sim/index.js";
-import { passSpot, spotOn } from "../sim/shipRobotViews.js";
-import { crawl, footholdOf, pathTo, RobotMode, robotOn, walk, walkTime, type Robot } from "../sim/robots.js";
+import { blockIn, robotsOn, ROBOT_WORK_AREA } from "../sim/modules.js";
+import { shellOf } from "../sim/rebuild.js";
+import { passSpot, spotOn as shipSpotOn } from "../sim/shipRobotViews.js";
+import { crawl, doorBetween, footholdOf, pathTo, RobotMode, robotOn, spot, spotOn, walk, walkTime, type Robot } from "../sim/robots.js";
 
 /** Three hull plates in a row along x, 10 m long and 6 m wide, and a core beside the first. */
 const ROW: Blueprint = {
@@ -24,7 +26,7 @@ describe("a robot passing over a module", () => {
         for (let tag = 0; tag < 20; tag++) {
             expect(passSpot(ships, design, path, 1, tag)).toBe(true);
             const pass = { x: ships.spotX, y: ships.spotY };
-            spotOn(ships, design, 2, tag);
+            shipSpotOn(ships, design, 2, tag);
             // Across the row, a fifth of how far its own spot strays.
             expect(Math.abs(pass.y)).toBeLessThanOrEqual(Math.abs(ships.spotY) * 0.2 + 1e-9);
             expect(Math.abs(pass.x)).toBeLessThanOrEqual(Math.abs(ships.spotX) * 0.2 + 1e-9);
@@ -78,7 +80,7 @@ describe("a robot at a part too small to stand on", () => {
         const core = design.modules[CORE]!;
         const spots = new Set<string>();
         for (let tag = 0; tag < 10; tag++) {
-            spotOn(ships, design, SMALL, tag);
+            shipSpotOn(ships, design, SMALL, tag);
             const x = part.x + ships.spotX - core.x;
             const y = part.y + ships.spotY - core.y;
             expect(Math.max(Math.abs(x), Math.abs(y))).toBeLessThan(2);
@@ -108,6 +110,73 @@ describe("a robot at a part too small to stand on", () => {
         expect(robot.at).toBe(CORE);
         crawl(design, robot, time * 0.002);
         expect(robot.at).toBe(SMALL);
+    });
+});
+
+/** A hull with an engine, a gun and a claw each big enough to stand on, two plates either side of the engine's bell, and a small engine. */
+const REACHING: Blueprint = {
+    name: "Reaching",
+    modules: [
+        { kind: "core", x: 0, y: 0, length: 6, width: 12 },
+        { kind: "engine", x: -5, y: 0, angle: Math.PI, length: 4, width: 4, nozzle: 0.5 },
+        { kind: "hullGun", x: 5, y: 3, angle: 0, length: 4, width: 3 },
+        { kind: "claw", x: 4.5, y: -3, angle: 0, length: 3, width: 3 },
+        { kind: "engine", x: -3.25, y: 5, angle: Math.PI, length: 0.5, width: 0.5, nozzle: 0.5 },
+    ],
+};
+
+describe("a robot at a part with a bell, a barrel or a claw's arms", () => {
+    const design = compileBlueprint(REACHING);
+    const [CORE, ENGINE, GUN, CLAW, SMALL] = [0, 1, 2, 3, 4] as const;
+    /** How far along and across module `m` from its block's middle a point from the module's own middle is, m. */
+    const inBlock = (m: number, x: number, y: number): [number, number] => {
+        const { angle, spec } = design.modules[m]!;
+        const [c, s] = [Math.cos(angle), Math.sin(angle)];
+        return [x * c + y * s - blockIn(spec).along, y * c - x * s];
+    };
+
+    it("works on its block alone, wherever on it", () => {
+        for (const m of [ENGINE, GUN, CLAW]) {
+            const { spec } = design.modules[m]!;
+            const { length } = blockIn(spec);
+            expect(length).toBeLessThan(spec.length - 0.1);
+            const along: number[] = [];
+            for (let tag = 0; tag < 40; tag++) {
+                spotOn(design, m, tag);
+                const [u, v] = inBlock(m, spot.x, spot.y);
+                expect(Math.abs(u)).toBeLessThanOrEqual(length / 2);
+                expect(Math.abs(v)).toBeLessThanOrEqual(spec.width / 2);
+                along.push(u);
+            }
+            // Either side of its middle, not all up against the end the rest reaches from.
+            expect(Math.min(...along)).toBeLessThan(-0.1 * length);
+            expect(Math.max(...along)).toBeGreaterThan(0.1 * length);
+        }
+    });
+
+    it("crosses onto its block, and as many as fit on that may work on it", () => {
+        for (const m of [ENGINE, GUN, CLAW]) {
+            const module = design.modules[m]!;
+            const [x, y] = doorBetween(design, CORE, m)!;
+            const [u] = inBlock(m, x - module.x, y - module.y);
+            expect(Math.abs(u)).toBeCloseTo(blockIn(module.spec).length / 2, 6);
+            expect(robotsOn(module.spec)).toBe(Math.floor((blockIn(module.spec).length * module.spec.width) / ROBOT_WORK_AREA));
+        }
+    });
+
+    it("judges whether it has room to stand by its block", () => {
+        expect(footholdOf(design, SMALL)).toBe(CORE);
+        // Long enough only with its bell.
+        const { spec } = design.modules[ENGINE]!;
+        const between = (blockIn(spec).length + Math.max(spec.length, spec.width)) / 2;
+        expect(footholdOf(design, ENGINE, blockIn(spec).length - 0.01)).toBe(-1);
+        expect(footholdOf(design, ENGINE, between)).toBe(CORE);
+    });
+
+    it("works on all of it while it is only walls, as it is going up", () => {
+        const { spec, stats } = design.modules[ENGINE]!;
+        const walls = shellOf(spec, stats, 0, 1).spec;
+        expect(blockIn(walls)).toEqual({ along: 0, length: spec.length });
     });
 });
 

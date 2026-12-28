@@ -1275,14 +1275,14 @@ inside any one file is not contiguous.
   ship's modules and faster over broader ones in proportion past `ROBOT_ROOM` across, up to `ROBOT_TOP_SPEED` over an
   asteroid's rock (`robotSpeedOver`, the narrower of the two it crosses between), and is drawn there as
   a beetle facing the way it crawls, its two wing cases bars that empty as it spends its charge and its
-  metal, at its own spot on each module, inside its outline, from which it crawls to its spot on the next by
+  metal, at its own spot on each module, on its block (`blockIn`) and never on a bell, a barrel or a claw's arms, from which it crawls to its spot on the next by
   where the two meet (`doorBetween`), so it arrives where it works, stays on the matter, and a body's robots stand spread over a module rather than in a heap. Its spot in its own bay
-  is its berth, so it walks home onto its pad; on a moored ship's claw, and on the rock the claw grips, it is
-  where the claw grips, so it steps from hull to rock without moving. Over a broad module it
+  is its berth, so it walks home onto its pad; on its way across a moored ship's claw to the rock it
+  grips, or back, it is where the claw grips, on both, so it steps from hull to rock without moving. Over a broad module it
   keeps its own pace, up to `ROBOT_PACE_SPREAD` of the speed the module allows beyond `ROBOT_SPEED` slower, so a
   crowd out on rock spreads out rather than marching in step. It is drawn over every capital hull and its mounts and under every fighter, flying or landed. It sets out with `ROBOT_LOAD` of metal and `ROBOT_CHARGE` it may spend, goes to
   the damaged module of its ship's that matters most — cores and robot bays, then engines and weapons, then the rest, the
-  one fewest robots are after, the nearest of those, and never one already with as many robots as its area
+  one fewest robots are after, the nearest of those, and never one already with as many robots as its block
   has room for (`robotsOn`, one to `ROBOT_WORK_AREA`) — and mends it at `ROBOT_REPAIR_RATE`, at a pad's costs:
   `REPAIR_ENERGY_PER_JOULE` of what it carries, and the metal the module shed and `REPAIR_WASTE` more, drawn
   from its piece of hull. It goes straight on to the next job, and home once it is short of either; its bay
@@ -1602,7 +1602,7 @@ inside any one file is not contiguous.
   0.8 s to rise off its pad before it goes anywhere, and as long to settle. **At work** it stands on the hull beside the job, its whole
   body tipped nose down and its hands either side of two short points under its eyes, which weld what it builds or mends and cut
   what it takes apart, with light and sparks (`render/companionWork.ts`), shuffling round to another side of it every few seconds. **Any robot stands on what a part is welded to, to work on one too small to
-  stand on** (`footholdOf`, `sim/robots.ts`): less than 0.8 m across, or 1.2 m for the companion, which so builds an engine from its core. It is lost with what it stands on.
+  stand on** (`footholdOf`, `sim/robots.ts`): its block less than 0.8 m across, or 1.2 m for the companion, which so builds an engine from its core. It is lost with what it stands on.
   **The companion crosses open space where the campaign gives it a part to fetch, and only then** (`sim/shipLeap.ts`): it
   leaps for a wreck near its ship, takes that part off it and leaps back. It walks to the edge nearest its mark, sets its feet, draws back, rocks
   forward once as if to go and thinks better of it, then springs (`sim/companionJump.ts`), its ship neither turning nor burning until it is off.
@@ -1615,7 +1615,7 @@ inside any one file is not contiguous.
   stops; then it hangs from its hold, eases its body over the feet that have hold, and back far enough over the hull for the rest to go down where they naturally would, and stays there another second or so, shaking itself. Those that had hold never let go until that is over, and it does nothing else before then. Its feet strike sparks, and what they scrape off its
   speed goes into the hull as damage: far too little to matter, but each scratch shows until that part is mended (`sim/scars.ts`). It holds on to the
   block of a module alone, never an engine's bell, a gun's barrel or a claw's arms.
-  If it misses it scrabbles for a hold, then curls up, uncurling to reach for its ship when that comes near. It is then adrift, and any part of
+  A foot with no hull in reach as it lands is held out towards the nearest, ready to take hold. If it misses it scrabbles for a hold, then curls up and goes still, its knees out all round it, uncurling to reach for its ship when that comes near. It is then adrift, and any part of
   its own ship passing within 2 m picks it up, which is what the order to recover it flies for. In open space a
   round or beam through it destroys it. While it has a part to fetch its ship lets no more than 0.3 m/s of drift be, where it would otherwise let 5 be. **A claw also lets go of a hulk bearing down on
   it**, one that will hit within its `avoidHorizon`, for a ship that keeps out of the way at all: anything

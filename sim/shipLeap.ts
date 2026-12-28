@@ -10,7 +10,7 @@ import { blockIn, ROBOT_SPEED, robotMassIn } from "./modules.js";
 import { NONE } from "./none.js";
 import type { Projectiles } from "./projectiles.js";
 import { buildWork } from "./rebuild.js";
-import { crawl, loadOf, pathTo, robotOn, RobotMode, spot, spotOn, workRate, type Robot } from "./robots.js";
+import { crawl, footholdOf, loadOf, pathTo, robotOn, RobotMode, roomToStand, spot, spotOn, workRate, type Robot } from "./robots.js";
 import * as shipBreakup from "./shipBreakup.js";
 import * as shipRebuild from "./shipRebuild.js";
 import { berthSpot } from "./shipRobotViews.js";
@@ -825,9 +825,11 @@ function stand(ships: Ships, world: World, leaper: Leaper): boolean {
             return true;
         }
         const { mode } = robot;
-        footing(robot, rd, m, x, y);
+        // Still at the part it was working on, if that is one it works on from beside it.
+        shipRobots.remapOnRock(robot, rd);
+        const beside = mode === RobotMode.Working && footholdOf(rd, robot.at, roomToStand(robot)) === m;
+        footing(robot, rd, beside ? robot.at : m, x, y);
         robot.mode = mode === RobotMode.Working ? RobotMode.Out : mode;
-        robot.awayDesign = rd;
     }
     // As on its own hull, a module destroyed under it takes it along.
     const on = robotOn(rd, robot);

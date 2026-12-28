@@ -233,7 +233,7 @@ export function footRest(k: number, x: number, y: number, heading: number, folde
     turned(x, y, heading, ahead, aside);
 }
 
-function hipOf(k: number, x: number, y: number, heading: number): void {
+export function hipOf(k: number, x: number, y: number, heading: number): void {
     turned(x, y, heading, HIP_AHEAD - HIP_APART * legPlace(k), legSide(k) * HIP_ASIDE);
 }
 
@@ -369,7 +369,7 @@ export function putDown(body: CompanionBody, design: ShipDesign | null, x: numbe
  * (`x`, `y`): on a module it has room to stand on, or failing that any. Says
  * whether there is one; if not, `REST` is left short, where it is held up.
  */
-function footing(body: CompanionBody, design: ShipDesign, k: number, x: number, y: number): boolean {
+export function footing(body: CompanionBody, design: ShipDesign, k: number, x: number, y: number): boolean {
     const { heading, leaning } = body;
     keepWithin(k, x, y, heading, leaning, KEEPS_IN);
     const wantX = REST.x;
@@ -429,6 +429,31 @@ function footing(body: CompanionBody, design: ShipDesign, k: number, x: number, 
     REST.x = hipX + (wantX - hipX) * 0.6;
     REST.y = hipY + (wantY - hipY) * 0.6;
     return false;
+}
+
+/** How far out to its own side a foot reaching for hull keeps, m, so that its leg never folds under its body. */
+const REACHES_ASIDE = 0.45;
+/** How high a foot is held as it reaches, m: ready to take hold as soon as there is hull under it. */
+export const REACHES_AT = 0.1;
+
+/**
+ * Where leg `k` reaches as it lands with no hull to stand on (`footing`), its body at
+ * (`x`, `y`), into `REST`: as near to the nearest there is as it can get, so
+ * that it takes hold if it is brought any nearer.
+ */
+export function reachFor(body: CompanionBody, design: ShipDesign, k: number, x: number, y: number): void {
+    const { heading } = body;
+    footRest(k, x, y, heading, 0);
+    nearestHull(design, REST.x, REST.y, FOOTING);
+    keepWithin(k, x, y, heading, 0, KEEPS_IN, REACHES_ASIDE);
+    const toX = REST.x;
+    const toY = REST.y;
+    hipOf(k, x, y, heading);
+    const far = length(toX - REST.x, toY - REST.y);
+    const reach = reachAcross(k, body.height);
+    const share = far > reach ? reach / far : 1;
+    REST.x += (toX - REST.x) * share;
+    REST.y += (toY - REST.y) * share;
 }
 
 /** Move `REST` to the nearest place on `module`'s block to (`x`, `y`) a foot can be planted, and say how far off that is. */
@@ -618,11 +643,14 @@ function moveFeet(body: CompanionBody, design: ShipDesign, vx: number, vy: numbe
         } else if (doing[k] === Foot.Up) {
             // Carried along, until it is put down with its set.
             footRest(k, body.x, body.y, body.heading, body.folded, body.leaning);
-            footing(body, design, k, body.x, body.y);
+            const found = footing(body, design, k, body.x, body.y);
+            // Just landed, still out towards the nearest hull.
+            const reaches = !found && body.recovering > 0;
+            if (reaches) reachFor(body, design, k, body.x, body.y);
             const near = min(1, 12 * dt);
             feet[3 * k] = feet[3 * k]! + (REST.x - feet[3 * k]!) * near + vx * dt * (1 - near);
             feet[3 * k + 1] = feet[3 * k + 1]! + (REST.y - feet[3 * k + 1]!) * near + vy * dt * (1 - near);
-            feet[3 * k + 2] = feet[3 * k + 2]! + (HELD_UP - feet[3 * k + 2]!) * near;
+            feet[3 * k + 2] = feet[3 * k + 2]! + ((reaches ? REACHES_AT : HELD_UP) - feet[3 * k + 2]!) * near;
         }
     }
 }
@@ -1070,14 +1098,16 @@ export function recover(body: CompanionBody, design: ShipDesign, x: number, y: n
             holding--;
         }
         footRest(k, x, y, body.heading, 0);
-        // Thrown on the way it was going, and settling back.
+        // Thrown on the way it was going, and settling back; or, with no hull there, out towards the nearest.
         const on = 0.7 * (1 - since / HANGS_FOR);
         REST.x += on * body.wentX;
         REST.y += on * body.wentY;
         keepWithin(k, x, y, body.heading, 0, KEEPS_IN);
+        const over = hullAt(design, REST.x, REST.y);
+        if (!over) reachFor(body, design, k, x, y);
         feet[3 * k] = feet[3 * k]! + (REST.x - feet[3 * k]!) * near;
         feet[3 * k + 1] = feet[3 * k + 1]! + (REST.y - feet[3 * k + 1]!) * near;
-        feet[3 * k + 2] = feet[3 * k + 2]! + (0.35 + 0.2 * on - feet[3 * k + 2]!) * near;
+        feet[3 * k + 2] = feet[3 * k + 2]! + ((over ? 0.35 + 0.2 * on : REACHES_AT) - feet[3 * k + 2]!) * near;
     }
 }
 
