@@ -412,7 +412,10 @@ function rebuilt({ kinds, nodes, sources }: BattleFile, buffers: Uint8Array, for
         // A new battle has nothing in flight to fill these in from.
         if (value instanceof Ships) for (const leaper of value.leapers) Object.assign(leaper, { ...LEAPER_SINCE, ...leaper });
     }
-    return made[0] as Battle;
+    const battle = made[0] as Battle;
+    // From before ships knew of their battle's probe, they were given a new one of their own.
+    for (const each of [battle, battle.carried]) if (each) each.ships.probe = each.probe;
+    return battle;
 }
 
 /** What a leaper has gained since battles were first saved, as it is when it leaps. */

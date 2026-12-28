@@ -6,6 +6,7 @@ import { BattleFileError, formOf, readBattle, writeBattle, type BattleForm } fro
 import { cloneBattle, sizedClone } from "../scenarios/clone.js";
 import { leap } from "../scenarios/leap.js";
 import { probe } from "../scenarios/probe.js";
+import type { Battle } from "../scenarios/types.js";
 import { PLAYER, prologue, PROLOGUE } from "../scenarios/prologue.js";
 import { blueprintOf, type Blueprint, type ShipDesign } from "../sim/blueprint.js";
 import { BLUEPRINT_FORMAT_VERSION } from "../sim/blueprintFile.js";
@@ -74,6 +75,17 @@ describe("a battle file", () => {
         const alone = await readBattle(await writeBattle(was, stop), stop);
         for (const each of [was, is, alone]) for (let i = 0; i < 300; i++) each.step();
         for (const each of [is, alone]) expect(checksumWorld(each.world)).toBe(checksumWorld(was.world));
+    });
+
+    it("tells the ships of a battle saved before they knew of its probe about it", async () => {
+        const battle = probe();
+        const { probe: _, ...rest } = battle.ships;
+        Object.setPrototypeOf(rest, Object.getPrototypeOf(battle.ships) as object);
+        const old = { ...battle, ships: rest } as unknown as Battle;
+        const today = formOf(probe());
+        const back = await readBattle(await writeBattle(old, before("Ships", "probe")), today);
+        expect(back.ships.probe).toBe(back.probe);
+        expect(back.probe.comesAt).toBe(battle.probe.comesAt);
     });
 
     it("gives a field added since what a new ship has, for every ship", async () => {

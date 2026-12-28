@@ -4,10 +4,12 @@ import { compileBlueprint, type ShipDesign } from "./blueprint.js";
 import { components, jointBetween } from "./connectivity.js";
 import type { Debris } from "./debris.js";
 import { cos, length, max, min, round, sin } from "./math.js";
+import type { PushField } from "./gravity.js";
 import { moduleOutline } from "./modules.js";
 import type { Projectiles } from "./projectiles.js";
 import { anchorOf, breakApart, breakUp, countGone, discardModule, forgetHull, settleShed } from "./shipBreakup.js";
 import { holdMoorings, splitMoorings } from "./shipForage.js";
+import { pushLeaper } from "./shipLeap.js";
 import { NEUTRAL_TEAM, type Ships } from "./ships.js";
 import type { World } from "./world.js";
 
@@ -19,6 +21,11 @@ import type { World } from "./world.js";
  * as it arrives, or across its edge, is gone without a trace. As it leaves, what is
  * across the edge is destroyed, which cuts a hull there in two, and what is
  * inside goes with it as it stands (`takeAway`).
+ *
+ * A wave of gravity goes with both (`waveAt`), and does no damage itself. Before
+ * it comes, a push away from the circle builds, then flips to a short, strong
+ * pull as it appears, which takes back about half the speed the push gave. As it
+ * leaves, a gentler pull builds, then a kick outwards, on what is outside only.
  *
  * It is a body like an asteroid's kernel, which nothing damages or moves, so
  * ships can be sent to it, land on it and run into it as they can a rock. A
@@ -48,6 +55,23 @@ export interface ProbeVisit {
 export const PROBE_RADIUS = 6;
 const PROBE_DESIGN = compileBlueprint(bareKernel("FTL probe", kernelOutline(PROBE_RADIUS, [1, 1, 1, 1, 1, 1])));
 
+/** A wave: how long it builds for, s, to what push outwards at the circle's edge, m/s², and then how long it flips to what. */
+interface Wave {
+    readonly builds: number;
+    readonly to: number;
+    readonly flips: number;
+    readonly over: number;
+}
+const COMING_WAVE: Wave = { builds: 10, to: 15, flips: -75, over: 0.5 };
+const LEAVING_WAVE: Wave = { builds: 4, to: -7, flips: 30, over: 0.5 };
+
+/** The push outwards at the circle's edge `after` seconds after a jump, or before it if less than 0, m/s². */
+function waveAt(wave: Wave, after: number): number {
+    if (after >= 0) return after < wave.over ? wave.flips : 0;
+    const built = 1 + after / wave.builds;
+    return built > 0 ? wave.to * built * built : 0;
+}
+
 /** Where a module is against the circle. */
 const enum Side {
     Inside = 0,
@@ -73,7 +97,7 @@ function drift(middle: Middle, world: World): void {
     middle.y = middle.fromY + middle.vy * t;
 }
 
-export class FtlProbe {
+export class FtlProbe implements PushField {
     state: ProbeState = ProbeState.None;
     radius = 0;
     /** The steps of the battle it comes and leaves at. */
@@ -82,6 +106,10 @@ export class FtlProbe {
     /** The ship it is, by index, or -1 while it is not in this battle: in one it carried off, it still is. */
     ship = -1;
     middle: Middle = { x: 0, y: 0, vx: 0, vy: 0, gm: 0, fromX: 0, fromY: 0, from: 0 };
+    /** How hard its wave pushes outwards at the edge of its circle now, m/s²; less than 0 pulls. */
+    wave = 0;
+    pushX = 0;
+    pushY = 0;
     /** Those of probes still in the battle from before this one. */
     private readonly before: Middle[] = [];
 
@@ -99,11 +127,39 @@ export class FtlProbe {
         this.middle = { x, y, vx, vy, gm: 0, fromX: x, fromY: y, from: world.tick };
     }
 
-    /** Where its circle has got to: ahead of the ships, since its own body rides the middle of it. */
+    /** Where its circle has got to, and its wave's push on everything: ahead of the ships, since its own body rides the middle of it. */
     applyForces(world: World): void {
         if (this.state === ProbeState.None) return;
         drift(this.middle, world);
         for (let k = 0; k < this.before.length; k++) drift(this.before[k]!, world);
+        this.wave = this.waveNow(world);
+        if (this.wave === 0) return;
+        const b = world.bodies;
+        for (let i = 0; i < b.highWater; i++) {
+            if (b.alive[i] === 0 || !(b.mass[i]! > 0)) continue;
+            this.pushAt(b.x[i]!, b.y[i]!);
+            b.fx[i] += this.pushX * b.mass[i]!;
+            b.fy[i] += this.pushY * b.mass[i]!;
+        }
+    }
+
+    private waveNow(world: World): number {
+        const come = world.forcesAt - this.comesAt * world.dt;
+        if (this.state === ProbeState.Coming || come < COMING_WAVE.over) return waveAt(COMING_WAVE, come);
+        // What it carried off, it is still in, and feels nothing.
+        return this.state === ProbeState.Gone && this.ship >= 0 ? 0 : waveAt(LEAVING_WAVE, world.forcesAt - this.leavesAt * world.dt);
+    }
+
+    /** Its wave's push at a point: strongest at its circle's edge, fading beyond it as gravity does. Once it has come, none in the circle. */
+    pushAt(x: number, y: number): void {
+        const dx = x - this.middle.x;
+        const dy = y - this.middle.y;
+        const out = length(dx, dy);
+        const { radius } = this;
+        const push =
+            out > radius ? (this.wave * radius * radius) / (out * out * out) : this.state !== ProbeState.Coming ? 0 : this.wave / radius;
+        this.pushX = dx * push;
+        this.pushY = dy * push;
     }
 
     /** At the end of a step, arrive if it is time to. */
@@ -139,6 +195,23 @@ export class FtlProbe {
     sinceJump(world: World): number {
         if (this.state === ProbeState.Here) return (world.tick - this.comesAt) * world.dt;
         return this.state === ProbeState.Gone ? (world.tick - this.leavesAt) * world.dt : -1;
+    }
+
+    /** How hard the push ahead of its coming is now, as a share of the most it builds to. */
+    building(world: World): number {
+        return this.state === ProbeState.Coming ? waveAt(COMING_WAVE, (world.tick - this.comesAt) * world.dt) / COMING_WAVE.to : 0;
+    }
+
+    /** Its wave's push over a step on what is no body: rounds, debris, and robots leaping between hulls. */
+    sweep(ships: Ships, projectiles: Projectiles, dt: number): void {
+        if (this.wave === 0) return;
+        projectiles.push(this, dt);
+        ships.debris.push(this, dt);
+        for (const leaper of ships.leapers) {
+            if (leaper.on >= 0) continue;
+            this.pushAt(leaper.x, leaper.y);
+            pushLeaper(ships, leaper, this.pushX * dt, this.pushY * dt);
+        }
     }
 
     /** Whether a point is in its circle. */

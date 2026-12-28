@@ -396,8 +396,8 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
 
     // Nothing to want is a want of its own: a craft with no orders, no charge,
     // no well's pull and nothing in its way kills its drift and waits.
-    const wantVx = ships.urgeWeight > 0 ? ships.urgeVx / ships.urgeWeight : 0;
-    const wantVy = ships.urgeWeight > 0 ? ships.urgeVy / ships.urgeWeight : 0;
+    let wantVx = ships.urgeWeight > 0 ? ships.urgeVx / ships.urgeWeight : 0;
+    let wantVy = ships.urgeWeight > 0 ? ships.urgeVy / ships.urgeWeight : 0;
     // Evading a gun aimed at it, unless it means to touch something; less as keeping clear of
     // something is more of what it wants, so it does not evade into a neighbour.
     const touchingAnything = order !== undefined && (order.ram || order.grapple || order.land || order.dock);
@@ -423,6 +423,14 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     holdAgainst(ships, bodies, b, wantVx, wantVy, touchingAnything);
     leadAx += HOLD.x;
     leadAy += HOLD.y;
+    // Thrown about by an FTL probe's wave harder than it could push, it lets it, rather than burn its tanks dry
+    // against it: much of the speed the wave gives, it soon takes back.
+    if (waveAbove(ships, bodies, i, b)) {
+        wantVx = bodies.vx[b]!;
+        wantVy = bodies.vy[b]!;
+        leadAx = 0;
+        leadAy = 0;
+    }
 
     if (fighting < 0) ships.brakingOnMains[i] = 0;
     if (fighting >= 0) wantAngle = burnOrFight(ships, i, b, ships.fightAt, bodies, wantAngle, wantVx, wantVy);
@@ -1558,6 +1566,14 @@ export function pushAbility(ships: Ships, bodies: Bodies, i: number, b: number):
     }
     ships.pushDelay = response + halfTurnTime(ships, bodies, i, b);
     return push;
+}
+
+/** Whether an FTL probe's wave pushes ship `i`, body `b`, harder than it can itself. */
+function waveAbove(ships: Ships, bodies: Bodies, i: number, b: number): boolean {
+    const probe = ships.probe;
+    if (probe === null || probe.wave === 0) return false;
+    probe.pushAt(bodies.x[b]!, bodies.y[b]!);
+    return length(probe.pushX, probe.pushY) > pushAbility(ships, bodies, i, b);
 }
 
 /** Seconds to turn half round from rest and stop there, flat out both ways. */
