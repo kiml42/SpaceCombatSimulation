@@ -696,7 +696,9 @@ export function workAt(
     }
     const off = normalizeAngle(want - body.heading);
     const there = abs(off) < THERE && length(awayX, awayY) < THERE;
-    const heading = body.heading + max(-SHUFFLING * dt, min(SHUFFLING * dt, off));
+    // Squaring up to it as it comes, then slowly round from one side to the next.
+    const rate = (turn === 0 ? TURNING : SHUFFLING) * dt;
+    const heading = body.heading + max(-rate, min(rate, off));
     lean(body, there ? 1 : 0.15, dt);
     if (!there) dropHands(body);
     // Round the job at arm's length, always facing it.
