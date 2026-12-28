@@ -80,7 +80,7 @@ describe("the companion's leap", () => {
         const { kg } = leaper;
         const b = body(run, LEAPT_TO);
         expect(leaper.vx * (bodies.x[b]! - leaper.x)).toBeGreaterThan(0);
-        const mass = bodies.mass[b]!;
+        const mass = bodies.mass[b]! + run.ships.damage.shedMass(b);
         expect(until(run, 20, () => leaper.over >= 0)).toBe(true);
         // Out of its ship's exhaust, which reaches the wreck too.
         const home = body(run, LEAPING);
@@ -89,7 +89,8 @@ describe("the companion's leap", () => {
         const was = momentum();
         const slow = bodies.vx[b]!;
         expect(until(run, 20, across(run))).toBe(true);
-        expect(bodies.mass[b]).toBeCloseTo(mass + kg, 0);
+        // Less what its feet scraped off it.
+        expect(bodies.mass[b]).toBeCloseTo(mass + kg - run.ships.damage.shedMass(b), 6);
         expect(Math.abs(bodies.vx[b]! - slow)).toBeGreaterThan(0.01);
         expect(momentum()).toBeCloseTo(was, 0);
     });
