@@ -44,6 +44,7 @@ import {
     type Livery,
     type ShipView,
     Snapshot,
+    type JumpView,
     insetTriangle,
     fillOf,
     shapeOf,
@@ -64,7 +65,7 @@ import {
     DUD_INTEGRITY,
     PROBE_RADIUS,
 } from "../sim/index.js";
-import { BACKGROUND, GRID, WELL, WELL_ARM_PX, WELL_PULLS } from "./backdrop.js";
+import { BACKGROUND, BEYOND, bubbleOf, bubbleSegments, GRID, Segments, WELL, WELL_ARM_PX, WELL_PULLS } from "./backdrop.js";
 import { barrelLines, MIN_BARREL_PX } from "./barrels.js";
 import { capEdge, hullBlockPolygon, hullFrontPolygon } from "./hullMountShape.js";
 import { fighterHeight, shadowTint, THICK_SHADOW_M, type Light } from "./light.js";
@@ -171,6 +172,7 @@ import {
     drawJump,
     drawProbe,
     drawProbeCircle,
+    jumpFlash,
     lightComing,
     probeCountdown,
     PROBE_GLOW,
@@ -3921,8 +3923,9 @@ function drawScene(
     lights.clear();
     poses.record(snapshot, camera.frame);
     ctx.setTransform(1, 0, 0, 1, left, top);
+    const bubble = bubbleOf(snapshot);
     if (!underneath) {
-        ctx.fillStyle = BACKGROUND;
+        ctx.fillStyle = bubble !== null ? BEYOND : BACKGROUND;
         ctx.fillRect(0, 0, widthPx, heightPx);
     } else {
         ctx.clearRect(0, 0, widthPx, heightPx);
@@ -3938,8 +3941,15 @@ function drawScene(
     const reachW = turn === 0 ? widthPx : Math.hypot(widthPx, heightPx);
     const reachH = turn === 0 ? heightPx : reachW;
 
+    if (!underneath && bubble !== null) {
+        ctx.fillStyle = BACKGROUND;
+        ctx.beginPath();
+        ctx.arc(bubble.x, bubble.y, bubble.radius, 0, 2 * PI);
+        ctx.fill();
+    }
     if (!underneath && !cleanPicture.on && markers.grid) {
-        drawGrid(ctx, camera, reachW, reachH);
+        if (bubble !== null) drawBubbleGrid(ctx, bubble, camera, Math.hypot(reachW, reachH));
+        else drawGrid(ctx, camera, reachW, reachH);
         drawWells(ctx, snapshot, camera);
     }
 
@@ -4081,7 +4091,13 @@ function drawScene(
     drawBeams(ctx, snapshot, camera, teamShots);
     if (flashes !== undefined) drawFlashes(ctx, snapshot, flashes, camera, light);
     if (snapshot.probe !== null) lightComing(ctx.getTransform(), snapshot.probe, lights, THICK_SHADOW_M);
-    if (snapshot.jump !== null) drawJump(ctx, snapshot.jump, lights, THICK_SHADOW_M);
+    if (snapshot.jump !== null) {
+        drawJump(ctx, snapshot.jump, lights, THICK_SHADOW_M);
+        // They are lit over everything, so what the flash hides would show through it.
+        const m = ctx.getTransform();
+        const { x, y, radius } = snapshot.jump;
+        rounded?.cover(m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f, radius * camera.scale, jumpFlash(snapshot.jump));
+    }
     drawGlows(ctx, lights, fx);
     seen?.add(lights);
     lights.clear();
@@ -6362,6 +6378,23 @@ function drawWells(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Ca
         ctx.lineTo(well.x, well.y + arm);
         ctx.stroke();
     }
+}
+
+const bubbleGrid = new Segments();
+
+/** The grid in the circle of the FTL probe the battle left with. */
+function drawBubbleGrid(ctx: CanvasRenderingContext2D, bubble: JumpView, camera: Camera, acrossPx: number): void {
+    bubbleGrid.clear();
+    bubbleSegments(bubbleGrid, bubble, camera, acrossPx);
+    const { data, count } = bubbleGrid;
+    ctx.strokeStyle = GRID;
+    ctx.lineWidth = 1 / camera.scale;
+    ctx.beginPath();
+    for (let k = 0; k < count * 4; k += 4) {
+        ctx.moveTo(camera.x + data[k]!, camera.y + data[k + 1]!);
+        ctx.lineTo(camera.x + data[k + 2]!, camera.y + data[k + 3]!);
+    }
+    ctx.stroke();
 }
 
 /**

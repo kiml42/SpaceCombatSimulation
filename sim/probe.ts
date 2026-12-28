@@ -143,11 +143,16 @@ export class FtlProbe implements PushField {
         }
     }
 
+    /** Whether it has left and this battle went with it. */
+    get along(): boolean {
+        return this.state === ProbeState.Gone && this.ship >= 0;
+    }
+
     private waveNow(world: World): number {
         const come = world.forcesAt - this.comesAt * world.dt;
         if (this.state === ProbeState.Coming || come < COMING_WAVE.over) return waveAt(COMING_WAVE, come);
         // What it carried off, it is still in, and feels nothing.
-        return this.state === ProbeState.Gone && this.ship >= 0 ? 0 : waveAt(LEAVING_WAVE, world.forcesAt - this.leavesAt * world.dt);
+        return this.along ? 0 : waveAt(LEAVING_WAVE, world.forcesAt - this.leavesAt * world.dt);
     }
 
     /** Its wave's push at a point: strongest at its circle's edge, fading beyond it as gravity does. Once it has come, none in the circle. */

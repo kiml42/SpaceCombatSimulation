@@ -188,6 +188,7 @@ export function BattlePage() {
         battle.current = index === CUSTOM ? customBattle(setup ?? setupOf(slots, fields)) : SCENES[index]!.create(which);
         decider.reset();
         next.show(battle.current, run, true, logged);
+        next.frameOn(index === CUSTOM ? [] : (SCENES[index]!.follows?.(which) ?? []));
     };
     /** A custom battle handed over whole, by an editor or a link, held at its start. */
     const openWith = (next: BattleView, nextSlots: readonly Slot[], nextFields: SetupFields, logged: readonly Logged[] = []): void => {
