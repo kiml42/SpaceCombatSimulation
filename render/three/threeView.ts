@@ -30,7 +30,7 @@ import type { LayerView, Projection } from "../layerView.js";
 import { PROBE_WHITE, probeSegments } from "../probe.js";
 import { Batch, BatchMeshes, EFFECT_STRIDE, pixelsToMetres, ThreeCanvas, type Box } from "./threeCanvas.js";
 import { TONE_MAP_GLSL } from "../toneMap.js";
-import { barrelLift, DECK_TOP, layerHeight, liftOf, moduleLift, moduleTop, Ships3D, type DeckBox } from "./ships3d.js";
+import { barrelLift, DECK_TOP, layerHeight, liftOf, moduleLift, moduleTop, surfaceAt, Ships3D, type DeckBox } from "./ships3d.js";
 import type { ViewAngle } from "./viewAngle.js";
 
 // Colours as they are given, as Pixi and a Canvas2D take them: no conversion to linear and back.
@@ -61,6 +61,8 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
     /** For working out where a point on the canvas is, apart from the one drawn with. */
     const asking = new PerspectiveCamera();
     const context = new ThreeCanvas();
+    /** The battle as this frame draws it. */
+    let drawing: Snapshot | null = null;
     const ships = renderer !== null ? new Ships3D(renderer) : null;
     context.solid3d = {
         along: (x0, y0, x1, y1, height) => context.along(x0, y0, x1, y1, height),
@@ -69,6 +71,7 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
         moduleTop,
         moduleLift,
         shipLift: liftOf,
+        surfaceTop: (x, y) => (drawing === null ? null : surfaceAt(drawing, x, y)) ?? DECK_TOP,
         barrelLift,
         layerHeight,
     };
@@ -113,6 +116,7 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
         started: Promise.resolve(!failed),
         begin(snapshot: Snapshot, view: Camera, widthPx: number, heightPx: number, light?: Light) {
             if (renderer === null || ships === null) return null;
+            drawing = snapshot;
             // Others may size the canvas itself, which leaves the renderer's viewport as it was.
             if (size.width !== widthPx || size.height !== heightPx || canvas.width !== widthPx || canvas.height !== heightPx) {
                 renderer.setSize(widthPx, heightPx, false);

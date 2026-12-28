@@ -89,6 +89,27 @@ export function rebuildFor(ships: Ships, i: number, design: ShipDesign): Rebuild
     return rebuild;
 }
 
+/** The last strip `firstStrip` worked out, and what for, as it is asked every step. */
+const strip: { rebuild: Rebuild | null; l: number; from: number; spec: ModuleSpec | null } = { rebuild: null, l: -1, from: -1, spec: null };
+
+/** What the first step of the walls of launch module `l` of ship `i` will be, begun against module `from` of its hull `design` (`grow`), or null with nothing to lay it out by. */
+export function firstStrip(ships: Ships, i: number, design: ShipDesign, l: number, from: number): ModuleSpec | null {
+    const rebuild = rebuildFor(ships, i, design);
+    if (strip.rebuild === rebuild && strip.l === l && strip.from === from) return strip.spec;
+    strip.rebuild = rebuild;
+    strip.l = l;
+    strip.from = from;
+    strip.spec = null;
+    if (rebuild.frame >= 0) {
+        const origin = originOf(ships.launched[i]!, l);
+        const whole = origin.design.modules[origin.module]!;
+        const reference = originOf(design, rebuild.frame);
+        const placed = inFrame(whole.spec, reference.design.modules[reference.module]!.spec, design.modules[rebuild.frame]!.spec);
+        strip.spec = shellOf(placed, whole.stats, faceToward(placed, design.modules[from]!.spec), 1 / SHELL_STEPS).spec;
+    }
+    return strip.spec;
+}
+
 /** Whether anything of hull `design` stands where launch module `l` of `launch` would be built. */
 export function inTheWay(design: ShipDesign, rebuild: Rebuild, launch: ShipDesign, l: number): boolean {
     const origin = originOf(launch, l);

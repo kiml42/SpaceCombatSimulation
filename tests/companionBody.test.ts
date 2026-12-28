@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { leap, LEAPING } from "../scenarios/leap.js";
+import { prologue } from "../scenarios/prologue.js";
+import { RobotMode } from "../sim/robots.js";
 import { cloneBattle } from "../scenarios/clone.js";
 import { give } from "../scenarios/commands.js";
-import { COMPANION_LEGS, compileBlueprint, type ShipDesign } from "../sim/index.js";
-import { newBody, STANDING_HEIGHT, companionHeight, walkTo } from "../sim/companionBody.js";
+import { capture, COMPANION_LEGS, COMPANION_VIEW_STRIDE, compileBlueprint, type ShipDesign, Snapshot } from "../sim/index.js";
+import { companionHeight, CompanionTask, newBody, STANDING_HEIGHT, walkTo, WORKS_AHEAD } from "../sim/companionBody.js";
 import type { Battle } from "../scenarios/types.js";
 
 const DT = 1 / 60;
@@ -87,4 +89,84 @@ describe("the companion's body in a battle", () => {
         expect(bodyOf(copy)).toEqual(bodyOf(run));
         expect(bodyOf(copy)).not.toBe(bodyOf(run));
     });
+});
+
+describe("the companion at work", () => {
+    /** On its first job of the prologue: an engine off one corner of its core. */
+    const run = prologue();
+    const robot = run.ships.robots.on(0)!.find((r) => r.companion)!;
+    for (let i = 0; i < 60 * 4; i++) run.step();
+
+    it("stands on the hull with its tools at the job", () => {
+        const { body } = robot;
+        expect(robot.mode).toBe(RobotMode.Working);
+        const job = run.ships.hullDesign[0]!.modules[robot.at]!;
+        const x = body!.x + WORKS_AHEAD * Math.cos(body!.heading);
+        const y = body!.y + WORKS_AHEAD * Math.sin(body!.heading);
+        expect(Math.abs(x - job.x)).toBeLessThan(job.spec.length / 2 + 0.1);
+        expect(Math.abs(y - job.y)).toBeLessThan(job.spec.width / 2 + 0.1);
+        // Its middle over the core, not out past it.
+        expect(Math.max(Math.abs(body!.x), Math.abs(body!.y))).toBeLessThan(2);
+    });
+
+    it("leans in nose down, its hands busy and its other feet down, and lights its tools in bursts", () => {
+        const tasks = new Set<number>();
+        for (let i = 0; i < 150; i++) {
+            run.step();
+            tasks.add(robot.body!.task);
+        }
+        expect(tasks).toEqual(new Set([CompanionTask.None, CompanionTask.Weld]));
+        expect(robot.body!.tilt).toBeGreaterThan(0.05);
+    });
+
+    it("starts a part where it goes on with it, its first strip up", { timeout: 60_000 }, () => {
+        const battle = prologue();
+        const hull = (): ShipDesign => battle.ships.hullDesign[battle.world.bodies.indexOf(battle.ships.body(0))]!;
+        const kinds = new Set<string>();
+        let started: { x: number; y: number; kind: string } | null = null;
+        while (!kinds.has("hullGun") && battle.ran < 60 * 420) {
+            battle.step();
+            const on = battle.ships.robots.on(battle.world.bodies.indexOf(battle.ships.body(0))) ?? [];
+            const companion = on.find((r) => r.companion);
+            if (companion === undefined || companion.mode !== RobotMode.Working) {
+                started = null;
+                continue;
+            }
+            // From the core's middle, as the hull's own moves as it grows.
+            const { centreOfMassX, centreOfMassY } = hull();
+            const at = { x: companion.body!.x + centreOfMassX, y: companion.body!.y + centreOfMassY };
+            if (companion.build >= 0) started = { ...at, kind: battle.ships.launched[0]!.modules[companion.build]!.spec.kind };
+            else if (started !== null) {
+                for (let i = 0; i < 30; i++) battle.step();
+                const now = { x: companion.body!.x + hull().centreOfMassX, y: companion.body!.y + hull().centreOfMassY };
+                expect(Math.hypot(now.x - started.x, now.y - started.y), started.kind).toBeLessThan(0.1);
+                kinds.add(started.kind);
+                started = null;
+            }
+        }
+        expect([...kinds]).toEqual(["engine", "claw", "hullGun"]);
+    });
+
+    it("keeps at a job as each stage of it comes off, moving no faster than it can", () => {
+        const battle = leap();
+        while (!((battle.ships.leapers[0]?.on ?? -1) >= 0)) battle.step();
+        const at = battle.ships.leapers[0]!.robot.body!;
+        let longest = 0;
+        let was = { height: at.height, working: 0 };
+        for (let i = 0; i < 60 * 20 && battle.ships.leapers[0]!.on >= 0; i++) {
+            battle.step();
+            longest = Math.max(longest, at.working);
+            if (at.working > 0 && was.working > 0) expect(Math.abs(at.height - was.height)).toBeLessThan(0.05);
+            was = { height: at.height, working: at.working };
+        }
+        // Long enough to have shuffled round to another side of it.
+        expect(longest).toBeGreaterThan(2.6);
+    });
+});
+
+it("is given to a view as many numbers as it is read by", () => {
+    const run = leap();
+    run.step();
+    const shot = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells);
+    expect(shot.ships[LEAPING]!.companions).toHaveLength(COMPANION_VIEW_STRIDE);
 });
