@@ -202,12 +202,13 @@ describe("the companion skidding in to land", () => {
                 still = Math.max(still, down);
                 run.step();
             }
-            // Pulled back over the hull, so that the rest are down about where they would be anywhere.
+            // Pulled back over the hull, the rest down about where they would be anywhere, if there is hull there.
             expect(gapToBlocks(at.design!, at.x, at.y)).toBe(0);
             for (let k = 0; k < COMPANION_LEGS; k++) {
                 if (held.includes(k) || at.doing[k] !== Foot.Planted) continue;
                 footRest(k, at.x, at.y, at.heading, 0);
-                expect(Math.hypot(REST.x - at.feet[3 * k]!, REST.y - at.feet[3 * k + 1]!)).toBeLessThan(0.75);
+                if (gapToBlocks(at.design!, REST.x, REST.y) > 0) continue;
+                expect(Math.hypot(REST.x - at.feet[3 * k]!, REST.y - at.feet[3 * k + 1]!)).toBeLessThan(0.3);
             }
             // Every foot down for most of a second, before one without hold may step to keep up as it gets up.
             expect(still).toBeGreaterThan(45);
