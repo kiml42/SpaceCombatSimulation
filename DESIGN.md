@@ -1269,13 +1269,11 @@ inside any one file is not contiguous.
   back; one with no berth to come home to is taken apart into its holds, metal, cargo and all. Those out on the
   rock when the ship is parted from it otherwise are stranded there, as any robot left on a rock is. It is drawn as a deck with a round pad, all
   of one size, for each berth, spread evenly over it in the berths' grid, a robot
-  home sitting on its pad as a disc once it is full and as itself while it is being filled, and the pad of
-  one being built filling round as a ring. A robot is not a body but a place on its hull: it crawls module
+  home sitting on its pad as itself, and the pad of one being built filling round as a ring. A robot is not a body but a place on its hull: it crawls module
   to module across the welds the hull was built with, and across a seam only onto wreckage, at `ROBOT_SPEED` over a
   ship's modules and faster over broader ones in proportion past `ROBOT_ROOM` across, up to `ROBOT_TOP_SPEED` over an
   asteroid's rock (`robotSpeedOver`, the narrower of the two it crosses between), and is drawn there as
-  a beetle facing the way it crawls, its two wing cases bars that empty as it spends its charge and its
-  metal, at its own spot on each module, on its block (`blockIn`) and never on a bell, a barrel or a claw's arms, from which it crawls to its spot on the next by
+  facing the way it crawls, swinging round as it turns, at its own spot on each module, on its block (`blockIn`) and never on a bell, a barrel or a claw's arms, from which it crawls to its spot on the next by
   where the two meet (`doorBetween`), so it arrives where it works, stays on the matter, and a body's robots stand spread over a module rather than in a heap. Its spot in its own bay
   is its berth, so it walks home onto its pad; on its way across a moored ship's claw to the rock it
   grips, or back, it is where the claw grips, on both, so it steps from hull to rock without moving. Over a broad module it
@@ -1591,6 +1589,11 @@ inside any one file is not contiguous.
   a rock, while its companion is off its core's piece of hull**: whatever would have it let go, danger or an order,
   it calls the companion in first, job or no job, and lets go once it is across. So does a slipway or a friend's
   dock, and a refit leaves the claw it is moored by until then. Only being shot, torn or knocked loose leaves it behind.
+  **A repair robot looks like the companion's kin** (`render/robot.ts`, drawn alike in 2D and 3D): the same faceted head and
+  abdomen, 1.2 m long, but with its head tucked a third of the way into its abdomen, two eyes, and a flat bottom just off the hull, a little below its widest, so it sits low. Its gauges are
+  the same cells, charge on its left and metal on its right. It has legs, but they never show past its body, as there may be hundreds of robots
+  and all of them are drawn at once. At work it stays level, with a small flickering light and a few sparks at its tools (`render/robotWork.ts`),
+  drawn over the hull without lighting it; further out the light is a point, so a hull being mended twinkles, and further still nothing. Zoomed out, its panels go first, then its shape, for a dot.
   **The companion is a construction robot that happens to look like a spider** (`render/companion.ts`, drawn alike in 2D and 3D): a small head, a bulbous
   abdomen that is its metal store and battery, and eight long thin legs for next to no gravity, the front two shorter as they are its
   hands. Its gauges are cells in flat panels round its abdomen, charge on its left and metal on its right. It stands 1 m off the hull to
@@ -1611,7 +1614,7 @@ inside any one file is not contiguous.
   a miss is under 1 in 500, judged by how its mark will have turned by the time it gets there, and until then says whether its ship has to be closer or slower; laden, it leaps slower. **It skids in to land**
   (`sim/companionSkid.ts`): it meets the far hull as fast as it leapt and slides on over it, still turning, its feet dragged along behind on
   taut legs. Each foot takes its own chances: it glances off, scrapes along and loses contact, or gets a hold, which either stops it with a
-  jerk or is torn loose, and none is picked to be the one that holds. Each tug pulls as hard on the hull as on it. It clings harder where the hull runs out, and always
+  jerk or is torn loose, and none is picked to be the one that holds. Each tug pulls as hard on the hull as on it. Its weight is in its abdomen, behind its hips, so a pull on any leg swings its abdomen on round past what has hold, and it mostly ends up facing back the way it came, much as somebody sliding who grabs hold with their hands would. It clings harder where the hull runs out, and always
   stops; then it hangs from its hold, eases its body over the feet that have hold, and back far enough over the hull for the rest to go down where they naturally would, and stays there another second or so, shaking itself. Those that had hold never let go until that is over, and it does nothing else before then. Its feet strike sparks, and what they scrape off its
   speed goes into the hull as damage: far too little to matter, but each scratch shows until that part is mended (`sim/scars.ts`). It holds on to the
   block of a module alone, never an engine's bell, a gun's barrel or a claw's arms.

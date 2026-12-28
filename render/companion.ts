@@ -28,9 +28,10 @@ import {
  * each foot somewhere on it, as the simulation has them (`sim/companionBody.ts`).
  */
 
-/** One of its two shells: an ellipsoid `x` ahead of the body's middle, half its length, width and height. */
+/** One of its two shells: an ellipsoid `x` ahead of the body's middle and `z` above it, half its length, width and height. */
 export interface Shell {
     readonly x: number;
+    readonly z?: number;
     readonly a: number;
     readonly b: number;
     readonly c: number;
@@ -181,8 +182,8 @@ function facet(...corners: (readonly number[])[]): Facet {
     return { points: corners.flat(), normal: [n[0] / size, n[1] / size, n[2] / size] };
 }
 
-/** The head's panels: an icosahedron, each face cut into four and pushed out to the shell. */
-export const HEAD_FACETS: readonly Facet[] = (() => {
+/** A head's panels: an icosahedron, each face cut into four and pushed out to the shell. */
+export function headFacets(shell: Shell): Facet[] {
     const t = (1 + Math.sqrt(5)) / 2;
     const unit = (p: readonly number[]): number[] => {
         const size = Math.sqrt(p[0]! * p[0]! + p[1]! * p[1]! + p[2]! * p[2]!);
@@ -192,35 +193,42 @@ export const HEAD_FACETS: readonly Facet[] = (() => {
     const corners = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map(unit);
     // prettier-ignore
     const faces = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
-    const out = (p: number[]): number[] => [HEAD.x + HEAD.a * p[0]!, HEAD.b * p[1]!, HEAD.c * p[2]!];
+    const out = (p: number[]): number[] => [shell.x + shell.a * p[0]!, shell.b * p[1]!, (shell.z ?? 0) + shell.c * p[2]!];
     return faces.flatMap((face) => {
         const [a, b, c] = face.map((k) => corners[k]!) as [number[], number[], number[]];
         const mid = (p: number[], q: number[]): number[] => unit(p.map((v, k) => v + q[k]!));
         const [d, e, f] = [mid(a, b), mid(b, c), mid(c, a)];
         return [facet(out(a), out(d), out(f)), facet(out(d), out(b), out(e)), facet(out(f), out(e), out(c)), facet(out(d), out(e), out(f))];
     });
-})();
+}
+
+export const HEAD_FACETS: readonly Facet[] = headFacets(HEAD);
 
 /** The abdomen's panels round, and the bands of them, radians down from straight up. The second band holds the gauges. */
 const ROUND = 10;
 const BANDS = [0, 0.45, 1.02, 1.55, 2.1, 2.65, Math.PI];
 const GAUGE_BAND = 1;
 
-/** The abdomen's corner between bands `band` and `band - 1`, `k` panels round from its left of the nose. */
-function corner(band: number, k: number): number[] {
+/** An abdomen's corner between bands `band` and `band - 1`, `k` panels round from its left of the nose. */
+function corner(shell: Shell, band: number, k: number): number[] {
     const round = ((k + 0.5) / ROUND) * 2 * Math.PI;
     const out = Math.sin(BANDS[band]!);
-    return [ABDOMEN.x + ABDOMEN.a * out * Math.cos(round), ABDOMEN.b * out * Math.sin(round), ABDOMEN.c * Math.cos(BANDS[band]!)];
+    return [shell.x + shell.a * out * Math.cos(round), shell.b * out * Math.sin(round), (shell.z ?? 0) + shell.c * Math.cos(BANDS[band]!)];
 }
 
-export const ABDOMEN_FACETS: readonly Facet[] = BANDS.slice(1).flatMap((_, band) =>
-    Array.from({ length: ROUND }, (_unused, k) => {
-        const [low, lowNext, highNext, high] = [corner(band + 1, k), corner(band + 1, k + 1), corner(band, k + 1), corner(band, k)];
-        if (band === 0) return facet(low, lowNext, high);
-        if (band === BANDS.length - 2) return facet(low, highNext, high);
-        return facet(low, lowNext, highNext, high);
-    }),
-);
+export function abdomenFacets(shell: Shell): Facet[] {
+    return BANDS.slice(1).flatMap((_, band) =>
+        Array.from({ length: ROUND }, (_unused, k) => {
+            const [low, lowNext] = [corner(shell, band + 1, k), corner(shell, band + 1, k + 1)];
+            const [highNext, high] = [corner(shell, band, k + 1), corner(shell, band, k)];
+            if (band === 0) return facet(low, lowNext, high);
+            if (band === BANDS.length - 2) return facet(low, highNext, high);
+            return facet(low, lowNext, highNext, high);
+        }),
+    );
+}
+
+export const ABDOMEN_FACETS: readonly Facet[] = abdomenFacets(ABDOMEN);
 
 /** Cells to each gauge, charge down its left and metal down its right, from the front back. */
 export const GAUGE_CELLS = ROUND / 2 - 1;
@@ -240,10 +248,15 @@ export function cellLevel(share: number, k: number): number {
  * Gauge cell `k` on the left (`side` 1, charge) or right (-1, metal): its
  * whole window, or, given a `level`, as much of it as that fills.
  */
-export function gaugeCell(side: number, k: number, level?: number): Facet {
+export function gaugeCell(side: number, k: number, level?: number, shell: Shell = ABDOMEN): Facet {
     // Panel `m` round is centred `m` panels from the nose.
     const m = side > 0 ? k + 1 : ROUND - 1 - k;
-    const quad = [corner(GAUGE_BAND + 1, m - 1), corner(GAUGE_BAND + 1, m), corner(GAUGE_BAND, m), corner(GAUGE_BAND, m - 1)];
+    const quad = [
+        corner(shell, GAUGE_BAND + 1, m - 1),
+        corner(shell, GAUGE_BAND + 1, m),
+        corner(shell, GAUGE_BAND, m),
+        corner(shell, GAUGE_BAND, m - 1),
+    ];
     const { normal } = facet(...quad);
     const inner = level === undefined ? 1 : LEVEL;
     const lift = level === undefined ? PROUD : 2 * PROUD;

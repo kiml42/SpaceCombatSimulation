@@ -1,4 +1,5 @@
 import {
+    CompanionTask,
     approachesOf,
     approachTurn,
     hullMountGeometry,
@@ -68,7 +69,7 @@ import {
 import { BACKGROUND, BEYOND, bubbleOf, bubbleSegments, GRID, Segments, WELL, WELL_ARM_PX, WELL_PULLS } from "./backdrop.js";
 import { barrelLines, MIN_BARREL_PX } from "./barrels.js";
 import { capEdge, hullBlockPolygon, hullFrontPolygon } from "./hullMountShape.js";
-import { fighterHeight, shadowTint, THICK_SHADOW_M, type Light } from "./light.js";
+import { DEFAULT_LIGHT, fighterHeight, shadowTint, THICK_SHADOW_M, type Light } from "./light.js";
 import { RoundedParts, type Level } from "./roundedLights.js";
 import {
     BEVEL_DARK,
@@ -83,8 +84,11 @@ import {
     MIN_BEVEL_PX,
 } from "./bevels.js";
 import { COMPANION_MIN_PX, companionsOf, scrapesOf } from "./companionPoses.js";
+import { ROBOT_GLOW, ROBOT_WORKS_AT, robotFlicker, robotLight, robotSparks } from "./robotWork.js";
 import { scrapeSparks, SPARK_TRAIL, workLight, workSparks } from "./companionWork.js";
 import { paintCompanion, paintCompanionShadow, type CompanionColours } from "./companionPaint.js";
+import { ROBOT_LENGTH } from "./robot.js";
+import { lightLook, paintPlainRobot, paintRobot, paintRobotGauges, paintRobotShadow, robotTurn } from "./robotPaint.js";
 import { cylinderShade, domeShade, lightSlope, sphereShade } from "./shading.js";
 import { engineLayout } from "./engineLayout.js";
 import { gridStep, type Camera } from "./camera.js";
@@ -424,15 +428,12 @@ const COMPANION_PAD = 0.32;
 
 /** How many numbers a snapshot gives each robot home: its bay, its charge and metal shares, and its berth. */
 const ROBOT_DOCK_STRIDE = 4;
-/** Fuller than this a robot home is drawn as a filled pad rather than as itself. */
-const ROBOT_FULL = 0.999;
 
-/** A robot out on a hull, nose to tail in metres: drawn to scale, so it is seen when zoomed in close. */
-const ROBOT_LENGTH = 1.2;
-/** How far short of the tail each wing case stops, radians round the shell. */
-const ROBOT_WING_GAP = 0.22;
-/** Pixels long a robot is on screen before it is drawn in detail rather than as a dot. */
-const ROBOT_DETAIL_PX = 4;
+/** Pixels long a robot is on screen before it is drawn as itself rather than as a dot, and before its panels, eyes and gauges are told apart. */
+export const ROBOT_SHAPE_PX = 4;
+const ROBOT_DETAIL_PX = 14;
+/** Steps its gauges are seen to move in, so that a drawing of them is kept while they hardly do. */
+const ROBOT_GAUGE_STEPS = 24;
 /** Pixels long on screen below which a robot is not drawn: a dot any smaller is only a smear of its colour. */
 const MIN_ROBOT_PX = 0.5;
 /** How round a tank's gauge is drawn at its ends, as a share of the tank's smaller side: enough to read as a tank. */
@@ -683,60 +684,37 @@ function coreRoom(stats: ModuleStats): { fuel: number; metal: number; charge: nu
 }
 
 /**
- * A robot as a beetle `size` long, facing `heading`: a shell with its head at
- * the front, and over its back two wing cases, each a curved bar filling from
- * the waist back with what it has left — charge on its left, metal on its right.
+ * A repair robot at (`x`, `y`) facing `heading`, `on` radians round from the
+ * world as what it is drawn in is, with the shares of its charge and metal it
+ * has. Each drawing of one is kept (`keep`) for every other in the same light.
  */
 function drawRobot(
     ctx: CanvasRenderingContext2D,
     x: number,
     y: number,
     heading: number,
+    on: number,
     charge: number,
     metal: number,
-    size: number,
-    shell: string,
-    head: string,
+    team: number,
+    metresToPx: number,
+    light: Light = DEFAULT_LIGHT,
 ): void {
-    const half = size / 2;
-    const broad = size * 0.32;
+    const colours = companionColours(team);
+    const turn = robotTurn(heading + on, light);
+    const by = lightLook(light);
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(heading);
-    // The shell, its back a little behind the middle.
-    const back = -size * 0.08;
-    ctx.fillStyle = shell;
-    ctx.beginPath();
-    ctx.ellipse(back, 0, half * 0.82, broad, 0, 0, TAU);
-    ctx.fill();
-    // The head, ahead of it.
-    ctx.fillStyle = head;
-    ctx.beginPath();
-    ctx.ellipse(half * 0.68, 0, size * 0.16, broad * 0.62, 0, 0, TAU);
-    ctx.fill();
-    // The wing cases: a track round each side of the back, filled from the waist.
-    const inset = broad * 0.72;
-    const along = half * 0.62;
-    ctx.lineWidth = size * 0.11;
-    ctx.lineCap = "round";
-    const wing = (side: number, share: number, fill: string): void => {
-        const from = (side * PI) / 2;
-        // Stopping short of the tail, so the two cases part down the middle.
-        const to = side * (PI - ROBOT_WING_GAP);
-        const clockwise = side < 0;
-        ctx.strokeStyle = FUEL_TRACK;
-        ctx.beginPath();
-        ctx.ellipse(back, 0, along, inset, 0, from, to, clockwise);
-        ctx.stroke();
-        const left = max(0, min(1, share));
-        if (!(left > 0)) return;
-        ctx.strokeStyle = fill;
-        ctx.beginPath();
-        ctx.ellipse(back, 0, along, inset, 0, from, from + (to - from) * left, clockwise);
-        ctx.stroke();
-    };
-    wing(-1, charge, CHARGE);
-    wing(1, metal, METAL);
+    keep(ctx, `robot shadow ${turn} ${by}`, () => paintRobotShadow(ctx, turn, light), true);
+    if (ROBOT_LENGTH * metresToPx < ROBOT_DETAIL_PX) {
+        keep(ctx, `robot plain ${colours.shell} ${by}`, () => paintPlainRobot(ctx, colours, light), true);
+    } else {
+        keep(ctx, `robot ${colours.shell} ${turn} ${by}`, () => paintRobot(ctx, turn, colours, light), true);
+        const step = (share: number): number => Math.round(max(0, min(1, share)) * ROBOT_GAUGE_STEPS) / ROBOT_GAUGE_STEPS;
+        const [full, laden] = [step(charge), step(metal)];
+        keep(ctx, `robot gauges ${full} ${laden}`, () => paintRobotGauges(ctx, full, laden, colours), true);
+    }
     ctx.restore();
 }
 
@@ -786,6 +764,83 @@ function drawCompanionsWork(ctx: CanvasRenderingContext2D, snapshot: Snapshot, c
         fx?.flat();
         ctx.restore();
     }
+}
+
+/** Pixels a metre from which a robot's light at work is seen as a point, and from which as a glow with sparks. */
+const ROBOT_POINT_PX = 4;
+const ROBOT_GLOW_PX = 24;
+/** How wide that point is, px, and how wide a spark is, m. */
+const ROBOT_POINT = 2;
+/** And the glow round it: how many times as wide, and how strong. */
+const ROBOT_HALO = 2.4;
+const ROBOT_HALO_SHOWS = 0.4;
+const ROBOT_SPARK = 0.028;
+/** How many discs its glow is laid down in, each smaller than the last, and how strong each is. */
+const GLOW_DISCS = 7;
+const GLOW_SHOWS = 0.13;
+
+/** The light and sparks of every repair robot at work: over the hull, and lighting nothing on it, as there may be hundreds. */
+function drawRobotsWork(ctx: CanvasRenderingContext2D, snapshot: Snapshot, camera: Camera): void {
+    if (camera.scale < ROBOT_POINT_PX) return;
+    const { time } = snapshot;
+    const close = camera.scale >= ROBOT_GLOW_PX;
+    for (let i = 0; i < snapshot.shipCount; i++) {
+        const ship = snapshot.ships[i]!;
+        const robots = ship.robots ?? [];
+        if (robots.length === 0) continue;
+        const c = cos(ship.angle);
+        const s = sin(ship.angle);
+        for (let r = 0; r + ROBOT_VIEW_STRIDE <= robots.length; r += ROBOT_VIEW_STRIDE) {
+            const task = robots[r + 6]! as CompanionTask;
+            if (task === CompanionTask.None || robots[r + 5]! > 0) continue;
+            const hx = robots[r]! + ROBOT_WORKS_AT * cos(robots[r + 2]!);
+            const hy = robots[r + 1]! + ROBOT_WORKS_AT * sin(robots[r + 2]!);
+            const x = ship.x + hx * c - hy * s;
+            const y = ship.y + hx * s + hy * c;
+            if (!nearShown(x - 1, y - 1, x + 1, y + 1)) continue;
+            const tag = robots[r + 7]!;
+            const bright = robotFlicker(tag, task, time);
+            const top = fx?.surfaceTop(x, y) ?? 0;
+            if (bright > 0) {
+                fx?.on(top + WORK_GLARE);
+                ctx.save();
+                ctx.translate(x, y);
+                if (close) keep(ctx, `robot work ${task} ${bright}`, () => paintRobotGlow(ctx, task, bright), true);
+                else keep(ctx, `robot point ${task} ${bright}`, () => paintRobotPoint(ctx, task, bright, camera.scale), true);
+                ctx.restore();
+            }
+            if (!close) continue;
+            ctx.lineWidth = ROBOT_SPARK;
+            robotSparks(x, y, tag, task, time, (sx, sy, z, vx, vy, _vz, t) => drawSpark(ctx, sx, sy, top + z, vx, vy, t));
+        }
+    }
+    fx?.flat();
+}
+
+/** A robot's light from too far off to see more of it than a point. */
+function paintRobotPoint(ctx: CanvasRenderingContext2D, task: CompanionTask, bright: number, metresToPx: number): void {
+    const [r, g, b] = rgba(robotLight(task));
+    const wide = (ROBOT_POINT * (0.6 + 0.4 * bright)) / metresToPx;
+    const halo = ROBOT_HALO * wide;
+    ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${ROBOT_HALO_SHOWS * bright})`;
+    ctx.fillRect(-halo / 2, -halo / 2, halo, halo);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(-wide / 2, -wide / 2, wide, wide);
+}
+
+/** The glow at a robot's tools, about where they meet: brighter towards the middle, and a white point there. */
+function paintRobotGlow(ctx: CanvasRenderingContext2D, task: CompanionTask, bright: number): void {
+    const [r, g, b] = rgba(robotLight(task));
+    ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${GLOW_SHOWS * bright})`;
+    for (let k = GLOW_DISCS; k > 0; k--) {
+        ctx.beginPath();
+        ctx.arc(0, 0, ROBOT_GLOW * (0.6 + 0.4 * bright) * (k / GLOW_DISCS), 0, TAU);
+        ctx.fill();
+    }
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(0, 0, WORK_GLARE * (0.5 + 0.5 * bright), 0, TAU);
+    ctx.fill();
 }
 
 /** One spark, `t` of the way through its life: yellow-white as it is struck, cooling to orange. */
@@ -1115,11 +1170,10 @@ function gaugeStep(share: number): number {
     return Math.round(share * GAUGE_STEPS) / GAUGE_STEPS;
 }
 
-/** What a robot bay's berth shows: an empty pad, a robot being built on it, one home being filled, or one home full. */
+/** What a robot bay's berth shows: an empty pad, a robot being built on it, or one home. */
 const BERTH_EMPTY = 0;
 const BERTH_BUILDING = 1;
-const BERTH_FILLING = 2;
-const BERTH_HOME = 3;
+const BERTH_HOME = 2;
 /** Each berth of the bay being drawn: its state, then the build's progress or the robot's charge, then its metal. */
 const berthStates: number[] = [];
 
@@ -1137,10 +1191,10 @@ function idOf(thing: object): number {
  * `draw`, kept between frames where the context can keep it (render/pixiCanvas.ts),
  * by `key`, which says everything it draws from; drawn as it is where it cannot.
  */
-function keep(ctx: CanvasRenderingContext2D, key: string, draw: () => void): void {
-    const keeper = (ctx as unknown as { keep?: (key: string, draw: () => void) => void }).keep;
+function keep(ctx: CanvasRenderingContext2D, key: string, draw: () => void, many = false): void {
+    const keeper = (ctx as unknown as { keep?: (key: string, draw: () => void, many: boolean) => void }).keep;
     if (keeper === undefined) draw();
-    else keeper.call(ctx, key, draw);
+    else keeper.call(ctx, key, draw, many);
 }
 
 /** Pixels across on screen below which a ship's hull is drawn from a picture of it rather than shape by shape. */
@@ -1499,7 +1553,8 @@ function drawHull(
                 const states = berthStates;
                 states.length = 0;
                 let made = 0;
-                let key = `bay ${idOf(spec)} ${idOf(colours)} ${working}`;
+                const dots = ROBOT_LENGTH * metresToPx < ROBOT_SHAPE_PX;
+                let key = `bay ${idOf(spec)} ${idOf(colours)} ${working} ${dots}`;
                 for (let k = 0; k < m.stats.robots; k++) {
                     let progress = -1;
                     if (k >= first) {
@@ -1520,7 +1575,7 @@ function drawHull(
                         const r = here[k];
                         charge = gaugeStep(r === undefined ? 1 : docked[r + 1]!);
                         metal = gaugeStep(r === undefined ? 1 : docked[r + 2]!);
-                        state = charge < ROBOT_FULL || metal < ROBOT_FULL ? BERTH_FILLING : BERTH_HOME;
+                        state = BERTH_HOME;
                     }
                     states.push(state, charge, metal);
                     key += state === BERTH_EMPTY || state === BERTH_HOME ? ` ${state}` : ` ${state},${charge},${metal}`;
@@ -1530,7 +1585,7 @@ function drawHull(
                     for (let k = 0; k < m.stats.robots; k++) {
                         const x = -halfLength + cellLength * ((k % across) + 0.5);
                         const y = -halfWidth + cellWidth * (floor(k / across) + 0.5);
-                        const [state, charge, metal] = [states[3 * k]!, states[3 * k + 1]!, states[3 * k + 2]!];
+                        const [state, charge] = [states[3 * k]!, states[3 * k + 1]!];
                         if (state === BERTH_BUILDING) {
                             // A loading ring: the pad's circle drawn round as the robot is built.
                             ctx.strokeStyle = FUEL_TRACK;
@@ -1549,10 +1604,7 @@ function drawHull(
                         ctx.stroke();
                         // The companion is drawn over the hulls, home or out (`drawCompanions`).
                         if (companions) continue;
-                        if (state === BERTH_FILLING) {
-                            // Being filled: the robot itself, so its bars are seen filling.
-                            drawRobot(ctx, x, y, 0, charge, metal, min(ROBOT_LENGTH, pad * 2.2), colours.trim, colours.pivot);
-                        } else if (state === BERTH_HOME) {
+                        if (state === BERTH_HOME && dots) {
                             ctx.fillStyle = colours.trim;
                             ctx.beginPath();
                             ctx.arc(x, y, pad * 0.55, 0, TAU);
@@ -1560,6 +1612,16 @@ function drawHull(
                         }
                     }
                 });
+                // Those home, parked on their pads. A solid model has them as models of their own.
+                if (!companions && !solid && !dots) {
+                    for (let k = 0; k < m.stats.robots; k++) {
+                        if (states[3 * k] !== BERTH_HOME) continue;
+                        const x = -halfLength + cellLength * ((k % across) + 0.5);
+                        const y = -halfWidth + cellWidth * (floor(k / across) + 0.5);
+                        const team = ship.sides?.[i] ?? ship.team;
+                        drawRobot(ctx, x, y, 0, ship.angle + m.angle, states[3 * k + 1]!, states[3 * k + 2]!, team, metresToPx, light);
+                    }
+                }
             }
             if (spec.kind === "generator") {
                 // The plant: a disc of charge, dark once it has stopped making any.
@@ -1692,15 +1754,14 @@ function robotsShown(ship: ShipView, x: number, y: number, halfW: number, halfH:
     return Math.abs(ship.x - x) - reach <= halfW && Math.abs(ship.y - y) - reach <= halfH;
 }
 
-function drawRobots(ctx: CanvasRenderingContext2D, ship: ShipView): void {
+function drawRobots(ctx: CanvasRenderingContext2D, ship: ShipView, metresToPx: number, light?: Light): void {
     const robots = ship.robots ?? [];
     if (robots.length === 0) return;
     const colours = shipColours(ship.team);
-    const m = ctx.getTransform();
-    const across = ROBOT_LENGTH * Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
+    const across = ROBOT_LENGTH * metresToPx;
     if (across < MIN_ROBOT_PX) return;
-    if (across < ROBOT_DETAIL_PX) {
-        // Too small for its wing cases to be told apart: a dot of its shell's colour.
+    if (across < ROBOT_SHAPE_PX) {
+        // Too small for its shape to be seen: a dot of its shell's colour.
         ctx.save();
         ctx.translate(ship.x, ship.y);
         ctx.rotate(ship.angle);
@@ -1714,22 +1775,20 @@ function drawRobots(ctx: CanvasRenderingContext2D, ship: ShipView): void {
         ctx.restore();
         return;
     }
+    // A solid model has them as models of their own.
+    if (solid) return;
     ctx.save();
     ctx.translate(ship.x, ship.y);
     ctx.rotate(ship.angle);
     for (let r = 0; r + ROBOT_VIEW_STRIDE <= robots.length; r += ROBOT_VIEW_STRIDE) {
         if (robots[r + 5]! > 0) continue;
-        drawRobot(
-            ctx,
-            robots[r]!,
-            robots[r + 1]!,
-            robots[r + 2]!,
-            robots[r + 3]!,
-            robots[r + 4]!,
-            ROBOT_LENGTH,
-            colours.trim,
-            colours.pivot,
-        );
+        const [x, y, heading, charge, metal] = [robots[r]!, robots[r + 1]!, robots[r + 2]!, robots[r + 3]!, robots[r + 4]!];
+        const c = cos(ship.angle);
+        const s = sin(ship.angle);
+        // One out of view may be on a rock whose ship is in it.
+        if (!nearShown(ship.x + x * c - y * s - 1, ship.y + x * s + y * c - 1, ship.x + x * c - y * s + 1, ship.y + x * s + y * c + 1))
+            continue;
+        drawRobot(ctx, x, y, heading, ship.angle, charge, metal, ship.team, metresToPx, light);
     }
     ctx.restore();
 }
@@ -4017,7 +4076,7 @@ function drawScene(
     for (let i = 0; i < snapshot.shipCount; i++) {
         const ship = snapshot.ships[i]!;
         if (!robotsShown(ship, camera.x, camera.y, halfW, halfH)) continue;
-        drawRobots(ctx, ship);
+        drawRobots(ctx, ship, camera.scale, light);
         if (camera.scale >= COMPANION_MIN_PX) drawCompanions(ctx, snapshot, ship, camera.scale, light);
     }
     // A hangar's field, over its own deck and under the ships it moves.
@@ -4099,6 +4158,7 @@ function drawScene(
     // them, so those lighten them rather than being cut by them.
     beamLights(ctx, snapshot, camera, teamShots);
     drawCompanionsWork(ctx, snapshot, camera);
+    drawRobotsWork(ctx, snapshot, camera);
     drawGlows(ctx, lights, fx);
     inScene = false;
     drawJetRings(ctx);
