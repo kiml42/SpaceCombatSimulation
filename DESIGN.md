@@ -1942,6 +1942,9 @@ A wave of gravity goes with each jump, strongest at the circle's edge and fading
 a push outwards builds for ten seconds, enough to throw clear all but what is in the middle of the circle, then flips to a short, hard pull that takes back about half the speed it gave. A white glow spreads from the middle as the push builds, lighting what is near. Before it leaves, a gentler pull builds, then
 a kick outwards, and nothing in the circle feels either. The wave does no damage, though being thrown into something does. A pilot it is too strong for rides it out.
 
+Until it comes, pilots keep clear of its circle as they do of a rock (`avoidProbe`), and go round it to what is beyond. One inside flies out, and one sent to something
+inside waits just outside.
+
 While it is there it also pushes gently on whatever is within a third of the way out to its edge. In ordinary space the edge of its circle is a hump, which
 turns back what comes at it slower than 10 m/s either way, so wrecks and rocks roll off it instead of being cut as the probe leaves. In a bubble the edge is a
 wall: nothing for the first 40 m, then ever steeper, turning back a hull at 50 m/s or more. A round is turned back at the edge as off a mirror unless it comes straight at it
