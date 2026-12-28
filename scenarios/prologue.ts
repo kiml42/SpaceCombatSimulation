@@ -86,9 +86,10 @@ const PAIRS = [LOPSIDED, COUNTER, engine(2.25, 1.75, 0), engine(2.25, -1.75, 0)]
 /** Pushing sideways through its middle, without which it cannot line its claw up. */
 const SIDES = [engine(0, -2.25, -math.HALF_PI), engine(0, 2.25, math.HALF_PI)];
 const CLAW: ModuleSpec = { kind: "claw", x: 2.25, y: 0, angle: 0, length: 0.5, width: 1 };
-const GUN: ModuleSpec = { kind: "hullGun", x: 1.25, y: -2.25, angle: 0, length: 1, width: 0.5 };
+/** Firing astern, clear of whatever the claw has hold of, which could come to rest where a gun at the bow is to go. */
+const GUN: ModuleSpec = { kind: "hullGun", x: -1.25, y: -2.25, angle: math.PI, length: 1, width: 0.5 };
 /** On the other side, and as big as leaves metal enough for its rounds. */
-const BIG_GUN: ModuleSpec = { kind: "hullGun", x: 1.15, y: 2.4, angle: 0, length: 1.7, width: 0.8 };
+const BIG_GUN: ModuleSpec = { kind: "hullGun", x: -1.15, y: 2.4, angle: math.PI, length: 1.7, width: 0.8 };
 
 const steady = (name: string, modules: readonly ModuleSpec[]): Blueprint => ({ ...on(name, modules), doctrine: STEADY });
 /** Counting its one engine as no use to turn with, so that it stays put: a ship that turns only one way spins even with nowhere to go. */
