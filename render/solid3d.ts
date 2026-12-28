@@ -17,6 +17,8 @@ export interface Solid3D {
     moduleTop(ship: ShipView, i: number): number;
     /** How high module `i`'s middle is. */
     moduleLift(ship: ShipView, i: number): number;
+    /** How high the top of whatever hull is at world point (`x`, `y`) is: the deck's where there is none. */
+    surfaceTop(x: number, y: number): number;
     /** How high a ship's middle is. */
     shipLift(ship: ShipView): number;
     /** How high turret `t`'s barrels are. */

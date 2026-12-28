@@ -13,6 +13,7 @@ import {
     ROBOT_SPEED,
     robotMassIn,
     robotSpeedOver,
+    type ModuleSpec,
 } from "./modules.js";
 import { newBody, type CompanionBody } from "./companionBody.js";
 import { NONE } from "./none.js";
@@ -304,7 +305,11 @@ export const spot = { x: 0, y: 0 };
  * stand apart.
  */
 export function spotOn(design: ShipDesign, m: number, tag: number): void {
-    const spec = design.modules[m]!.spec;
+    spotIn(design.modules[m]!.spec, m, tag);
+}
+
+/** The same for a module of `spec`, numbered `m`, whether or not it is there yet. */
+export function spotIn(spec: ModuleSpec, m: number, tag: number): void {
     const u = (tag * 0.7548776662 + robotShare(m, 1)) % 1;
     const v = (tag * 0.5698402911 + robotShare(m, 2)) % 1;
     const corners = spec.vertices;

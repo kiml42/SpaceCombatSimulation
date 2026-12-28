@@ -24,8 +24,10 @@ export function companionsOf(ship: ShipView, visit: (pose: CompanionPose, charge
         scratch.heading = ship.angle + all[r + 4]!;
         scratch.height = all[r + 5]!;
         scratch.tilt = all[r + 6]!;
+        scratch.leaning = all[r + 7]!;
+        scratch.task = all[r + 8]!;
         for (let k = 0; k < LEGS; k++) {
-            const foot = r + 7 + 3 * k;
+            const foot = r + 9 + 3 * k;
             scratch.feet[3 * k] = x(foot);
             scratch.feet[3 * k + 1] = y(foot);
             scratch.feet[3 * k + 2] = all[foot + 2]!;
