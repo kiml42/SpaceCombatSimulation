@@ -900,7 +900,8 @@ export function pickSource(
     let best = NO_TARGET;
     let bestScore = 0;
     for (let t = 0; t < ships.alive.length; t++) {
-        if (t === i || ships.alive[t] === 0) continue;
+        // Nor an FTL probe, which nothing can take hold of.
+        if (t === i || ships.alive[t] === 0 || t === ships.probe?.ship) continue;
         // What a claw will close on, and of the enemies only those that cannot shoot back.
         if (!drinkable(ships, i, t) || (ships.hasControl(t) && !ships.isDisarmed(t))) continue;
         const tb = bodies.indexOf(ships.bodyIds[t]!);

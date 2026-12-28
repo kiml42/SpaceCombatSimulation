@@ -3,10 +3,10 @@ import { bareKernel, kernelOutline } from "./asteroid.js";
 import { compileBlueprint, type ShipDesign } from "./blueprint.js";
 import { components, jointBetween } from "./connectivity.js";
 import type { Debris } from "./debris.js";
-import { cos, length, max, min, round, sin } from "./math.js";
+import { cos, length, max, min, round, sin, sqrt } from "./math.js";
 import type { PushField } from "./gravity.js";
 import { moduleOutline } from "./modules.js";
-import type { Projectiles } from "./projectiles.js";
+import { NOT_INSIDE, type Projectiles, SPARES_NONE } from "./projectiles.js";
 import { anchorOf, breakApart, breakUp, countGone, discardModule, forgetHull, settleShed } from "./shipBreakup.js";
 import { holdMoorings, splitMoorings } from "./shipForage.js";
 import { pushLeaper } from "./shipLeap.js";
@@ -27,9 +27,16 @@ import type { World } from "./world.js";
  * pull as it appears, which takes back about half the speed the push gave. As it
  * leaves, a gentler pull builds, then a kick outwards, on what is outside only.
  *
+ * All the while it is there it pushes gently on what is close to it, and the edge
+ * of its circle pushes too: in ordinary space a hump, which whatever is slow rolls
+ * off one side or the other of, and in its bubble, the circle a battle that left with it
+ * is in, a wall, ever steeper inwards. Whatever reaches the edge of a bubble all the same is
+ * destroyed (`confine`). A round crosses more in a step than the wall is thick, so one
+ * the wall would stop is turned back as off a mirror (`turnBack`).
+ *
  * It is a body like an asteroid's kernel, which nothing damages or moves, so
- * ships can be sent to it, land on it and run into it as they can a rock. A
- * kernel is never destroyed or carried off by it either.
+ * ships can be sent to it, and what runs into it bounces off. Unlike rock, nothing
+ * welds, moors or comes to rest on it (`weld`). A kernel is never destroyed or carried off by it either.
  */
 export const enum ProbeState {
     /** None is coming. */
@@ -72,6 +79,69 @@ function waveAt(wave: Wave, after: number): number {
     return built > 0 ? wave.to * built * built : 0;
 }
 
+/** How hard it pushes on what is right beside it, m/s², and how far out that fades to nothing, as a share of its circle. */
+const REPELS = 3;
+const REPELS_TO = 1 / 3;
+
+/** The hump at its circle's edge: the most speed it turns back, m/s, and how far either side it reaches, as a share of the circle. */
+const HUMP_SPEED = 10;
+const HUMP_REACH = 1 / 4;
+
+/**
+ * The wall at the edge of a bubble: `WALL` over the square of how far off the
+ * edge is, m/s² in all, less what brings it to nothing `WALL_REACH` out. No
+ * steeper than at `WALL_FACE`, m, which a step can still follow. It
+ * rises over `WALL_RISES` seconds, or what is near the edge as the probe leaves would be shot across the circle.
+ */
+const WALL = 2000;
+const WALL_REACH = 40;
+const WALL_FACE = 1;
+const WALL_RISES = 2;
+/** The fastest a round can come at the edge of a bubble, straight at it, and be turned back, m/s: all but a rail gun's. */
+export const TURNS_BACK = 1000;
+
+/** The hump's push outwards at `past` metres beyond the edge, less than 0 inside it, reaching `reach` either side: rising to `HUMP_SPEED` squared over two at the edge. */
+function humpAt(past: number, reach: number): number {
+    const share = past / reach;
+    const within = 1 - share * share;
+    return within > 0 ? ((2 * HUMP_SPEED * HUMP_SPEED) / reach) * share * within : 0;
+}
+
+/** Its push away from itself `out` metres from its middle. */
+function nearAt(out: number, radius: number): number {
+    const near = REPELS_TO * radius;
+    return out < near ? REPELS * (1 - out / near) : 0;
+}
+
+/** A bubble's wall's push inwards `off` metres from the edge, once it has risen. */
+function wallAt(off: number): number {
+    const from = max(WALL_FACE, off);
+    return from < WALL_REACH ? WALL * (1 / (from * from) - 1 / (WALL_REACH * WALL_REACH)) : 0;
+}
+
+/** How far out anything it does while it stays reaches, as a share of its circle. */
+export const STEADY_REACH = 1 + HUMP_REACH;
+
+/**
+ * How high the hill is that its steady push rolls things down, `out` metres from its middle, or in its bubble if `along`:
+ * the energy it would take to get there, J/kg. Its slope is the push.
+ */
+export function steadyHeight(out: number, radius: number, along: boolean): number {
+    const near = REPELS_TO * radius;
+    const nearLeft = max(0, 1 - out / near);
+    const byIt = (REPELS * near * nearLeft * nearLeft) / 2;
+    if (along) {
+        const off = radius - out;
+        if (off >= WALL_REACH) return byIt;
+        const from = max(WALL_FACE, off);
+        const left = 1 - from / WALL_REACH;
+        return byIt + (WALL * left * left) / from + (from - off) * wallAt(from);
+    }
+    const share = (out - radius) / (HUMP_REACH * radius);
+    const within = max(0, 1 - share * share);
+    return byIt + (HUMP_SPEED * HUMP_SPEED * within * within) / 2;
+}
+
 /** Where a module is against the circle. */
 const enum Side {
     Inside = 0,
@@ -108,6 +178,8 @@ export class FtlProbe implements PushField {
     middle: Middle = { x: 0, y: 0, vx: 0, vy: 0, gm: 0, fromX: 0, fromY: 0, from: 0 };
     /** How hard its wave pushes outwards at the edge of its circle now, m/s²; less than 0 pulls. */
     wave = 0;
+    /** Seconds since it left, as its push is being worked out for, or less than 0 before. */
+    private since = 0;
     pushX = 0;
     pushY = 0;
     /** Those of probes still in the battle from before this one. */
@@ -130,14 +202,21 @@ export class FtlProbe implements PushField {
     /** Where its circle has got to, and its wave's push on everything: ahead of the ships, since its own body rides the middle of it. */
     applyForces(world: World): void {
         if (this.state === ProbeState.None) return;
+        this.since = world.forcesAt - this.leavesAt * world.dt;
         drift(this.middle, world);
         for (let k = 0; k < this.before.length; k++) drift(this.before[k]!, world);
         this.wave = this.waveNow(world);
-        if (this.wave === 0) return;
+        if (!this.pushes) return;
         const b = world.bodies;
+        const { along } = this;
         for (let i = 0; i < b.highWater; i++) {
             if (b.alive[i] === 0 || !(b.mass[i]! > 0)) continue;
-            this.pushAt(b.x[i]!, b.y[i]!);
+            this.pushHull(
+                b.x[i]!,
+                b.y[i]!,
+                along && i < furthest.x.length ? furthest.x[i]! : 0,
+                along && i < furthest.y.length ? furthest.y[i]! : 0,
+            );
             b.fx[i] += this.pushX * b.mass[i]!;
             b.fy[i] += this.pushY * b.mass[i]!;
         }
@@ -155,16 +234,154 @@ export class FtlProbe implements PushField {
         return this.along ? 0 : waveAt(LEAVING_WAVE, world.forcesAt - this.leavesAt * world.dt);
     }
 
-    /** Its wave's push at a point: strongest at its circle's edge, fading beyond it as gravity does. Once it has come, none in the circle. */
+    /** Whether it pushes on anything now. */
+    get pushes(): boolean {
+        return this.wave !== 0 || this.state === ProbeState.Here || this.along;
+    }
+
+    /**
+     * Its push at a point. Its wave's is strongest at its circle's edge, fading beyond
+     * it as gravity does, and once it has come there is none in the circle. Without a bubble's
+     * wall, which debris goes out through and is gone, and which turns rounds back by itself (`turnBack`).
+     */
     pushAt(x: number, y: number): void {
         const dx = x - this.middle.x;
         const dy = y - this.middle.y;
         const out = length(dx, dy);
         const { radius } = this;
-        const push =
+        const wave =
             out > radius ? (this.wave * radius * radius) / (out * out * out) : this.state !== ProbeState.Coming ? 0 : this.wave / radius;
-        this.pushX = dx * push;
-        this.pushY = dy * push;
+        this.steadyAt(x, y);
+        this.pushX += dx * wave;
+        this.pushY += dy * wave;
+    }
+
+    /** What of its push at a point (`pushAt`) lasts as long as it is there: all but its wave's. */
+    steadyAt(x: number, y: number): void {
+        this.pushX = 0;
+        this.pushY = 0;
+        const { along, radius } = this;
+        if (!along && this.state !== ProbeState.Here) return;
+        const dx = x - this.middle.x;
+        const dy = y - this.middle.y;
+        const out = length(dx, dy);
+        if (!(out > 0)) return;
+        const steady = nearAt(out, radius) + (along ? 0 : humpAt(out - radius, HUMP_REACH * radius));
+        this.pushX = (dx / out) * steady;
+        this.pushY = (dy / out) * steady;
+    }
+
+    /** Its push on a hull at a point, or a robot, with a bubble's wall: that meets whatever of it is furthest out, (`outX`, `outY`) from there. */
+    pushHull(x: number, y: number, outX = 0, outY = 0): void {
+        this.pushAt(x, y);
+        if (!this.along) return;
+        const tipX = x + outX - this.middle.x;
+        const tipY = y + outY - this.middle.y;
+        const tip = length(tipX, tipY);
+        const wall = wallAt(this.radius - tip) * min(1, this.since / WALL_RISES);
+        if (!(wall > 0) || !(tip > 0)) return;
+        this.pushX -= (tipX / tip) * wall;
+        this.pushY -= (tipY / tip) * wall;
+    }
+
+    /** Ahead of a step in a bubble, find what of each hull near its edge is furthest out. */
+    reachOut(ships: Ships, world: World): void {
+        if (!this.along) return;
+        const { bodies } = world;
+        if (furthest.x.length < bodies.capacity) {
+            furthest.x = new Float64Array(bodies.capacity);
+            furthest.y = new Float64Array(bodies.capacity);
+        }
+        furthest.x.fill(0);
+        furthest.y.fill(0);
+        for (let i = 0; i < ships.alive.length; i++) {
+            if (ships.alive[i] === 0 || i === this.ship) continue;
+            const b = bodies.indexOf(ships.bodyIds[i]!);
+            if (b < 0 || ships.shipByBody[b] !== i || !this.near(bodies, b, WALL_REACH)) continue;
+            const { modules, centreOfMassX, centreOfMassY } = ships.designs[i]!;
+            const c = cos(bodies.angle[b]!);
+            const s = sin(bodies.angle[b]!);
+            const dx = bodies.x[b]! - this.middle.x;
+            const dy = bodies.y[b]! - this.middle.y;
+            let most = -1;
+            for (let m = 0; m < modules.length; m++) {
+                const corners = moduleOutline(modules[m]!.spec, outline);
+                for (let k = 0; k < corners; k++) {
+                    const px = outline[2 * k]! - centreOfMassX;
+                    const py = outline[2 * k + 1]! - centreOfMassY;
+                    const x = px * c - py * s;
+                    const y = px * s + py * c;
+                    const out = length(dx + x, dy + y);
+                    if (!(out > most)) continue;
+                    most = out;
+                    furthest.x[b] = x;
+                    furthest.y[b] = y;
+                }
+            }
+        }
+    }
+
+    /** Whether any of body `b` may be within `reach` of its circle's edge, or past it. */
+    private near(bodies: Bodies, b: number, reach: number): boolean {
+        return length(bodies.x[b]! - this.middle.x, bodies.y[b]! - this.middle.y) + bodies.radius[b]! > this.radius - reach;
+    }
+
+    /** At the end of a step in a bubble, destroy whatever has reached its edge. */
+    confine(ships: Ships, world: World, projectiles: Projectiles): void {
+        if (!this.along) return;
+        const { bodies } = world;
+        for (let i = 0; i < projectiles.highWater; i++) {
+            if (projectiles.alive[i] === 1 && !this.holds(projectiles.x[i]!, projectiles.y[i]!)) projectiles.kill(i);
+        }
+        for (let k = ships.leapers.length - 1; k >= 0; k--) {
+            const { on, x, y } = ships.leapers[k]!;
+            if (on < 0 && !this.holds(x, y)) ships.leapers.splice(k, 1);
+        }
+        for (let i = 0; i < ships.alive.length; i++) {
+            if (ships.alive[i] === 0 || i === this.ship) continue;
+            const b = bodies.indexOf(ships.bodyIds[i]!);
+            if (b < 0 || !this.near(bodies, b, 0)) continue;
+            this.clear(ships, world, Side.Inside);
+            return;
+        }
+    }
+
+    /** Cut what is across the edge and take all that is not on the side it `keeps`, leaving no debris. */
+    private clear(ships: Ships, world: World, keeps: Side): void {
+        const { debris } = ships;
+        const { watched } = debris;
+        debris.watched = false;
+        cut(ships, world, this, keeps);
+        debris.watched = watched;
+    }
+
+    /**
+     * Turn back each round that would cross the edge of a bubble this step, as off
+     * a mirror there. It may then hit whoever fired it, as it may anyone.
+     */
+    private turnBack(projectiles: Projectiles, dt: number): void {
+        const { middle, radius } = this;
+        for (let i = 0; i < projectiles.highWater; i++) {
+            if (projectiles.alive[i] === 0 || projectiles.pending[i] === 1 || projectiles.inside[i] !== NOT_INSIDE) continue;
+            const x = projectiles.x[i]! - middle.x;
+            const y = projectiles.y[i]! - middle.y;
+            const vx = projectiles.vx[i]! - middle.vx;
+            const vy = projectiles.vy[i]! - middle.vy;
+            if (length(x + vx * dt, y + vy * dt) < radius) continue;
+            // Where on the edge its line meets it.
+            const speedSq = vx * vx + vy * vy;
+            const along = x * vx + y * vy;
+            const in2 = radius * radius - x * x - y * y;
+            if (!(speedSq > 0) || !(in2 > 0)) continue;
+            const t = (sqrt(along * along + speedSq * in2) - along) / speedSq;
+            const nx = (x + vx * t) / radius;
+            const ny = (y + vy * t) / radius;
+            const out = vx * nx + vy * ny;
+            if (!(out > 0) || out > TURNS_BACK) continue;
+            projectiles.vx[i] = projectiles.vx[i]! - 2 * out * nx;
+            projectiles.vy[i] = projectiles.vy[i]! - 2 * out * ny;
+            projectiles.fromModule[i] = SPARES_NONE;
+        }
     }
 
     /** At the end of a step, arrive if it is time to. */
@@ -172,12 +389,8 @@ export class FtlProbe implements PushField {
         if (this.state !== ProbeState.Coming || world.tick < this.comesAt) return;
         this.state = ProbeState.Here;
         // Whatever was in it leaves no debris, and what was already there goes too.
-        const { debris } = ships;
-        const { watched } = debris;
-        debris.watched = false;
-        cut(ships, world, this, true);
-        debris.watched = watched;
-        debris.drop((x, y) => this.holds(x, y));
+        this.clear(ships, world, Side.Outside);
+        ships.debris.drop((x, y) => this.holds(x, y));
         for (let i = 0; i < projectiles.highWater; i++) {
             if (projectiles.alive[i] === 1 && this.holds(projectiles.x[i]!, projectiles.y[i]!)) projectiles.kill(i);
         }
@@ -192,7 +405,7 @@ export class FtlProbe implements PushField {
     leaves(ships: Ships, world: World): boolean {
         if (this.state !== ProbeState.Here || world.tick < this.leavesAt) return false;
         this.state = ProbeState.Gone;
-        cut(ships, world, this, false);
+        cut(ships, world, this, null);
         return true;
     }
 
@@ -207,16 +420,19 @@ export class FtlProbe implements PushField {
         return this.state === ProbeState.Coming ? waveAt(COMING_WAVE, (world.tick - this.comesAt) * world.dt) / COMING_WAVE.to : 0;
     }
 
-    /** Its wave's push over a step on what is no body: rounds, debris, and robots leaping between hulls. */
+    /** Its push over a step on what is no body: rounds, debris, and robots leaping between hulls. */
     sweep(ships: Ships, projectiles: Projectiles, dt: number): void {
-        if (this.wave === 0) return;
+        if (!this.pushes) return;
         projectiles.push(this, dt);
         ships.debris.push(this, dt);
         for (const leaper of ships.leapers) {
             if (leaper.on >= 0) continue;
-            this.pushAt(leaper.x, leaper.y);
+            this.pushHull(leaper.x, leaper.y);
             pushLeaper(ships, leaper, this.pushX * dt, this.pushY * dt);
         }
+        if (!this.along) return;
+        this.turnBack(projectiles, dt);
+        if (ships.debris.watched) ships.debris.drop((x, y) => !this.holds(x, y));
     }
 
     /** Whether a point is in its circle. */
@@ -255,8 +471,8 @@ export function takeAway(ships: Ships, world: World, projectiles: Projectiles, d
     debris.drop((x, y) => probe.holds(x, y) === inside);
 }
 
-/** Destroy what is across the edge of the circle, and in it too if `all`, and part what was joined across it. */
-function cut(ships: Ships, world: World, probe: FtlProbe, all: boolean): void {
+/** Destroy what is across the edge of the circle, and all that is not on the side it `keeps`, if either, and part what was joined across it. */
+function cut(ships: Ships, world: World, probe: FtlProbe, keeps: Side | null): void {
     const bodies = world.bodies;
     settleShed(ships, bodies);
     // Twice, since hulls hooked together may first have to be parted from each other.
@@ -266,17 +482,17 @@ function cut(ships: Ships, world: World, probe: FtlProbe, all: boolean): void {
             const b = bodies.indexOf(ships.bodyIds[i]!);
             if (b < 0 || ships.shipByBody[b] !== i) continue;
             const away = length(bodies.x[b]! - probe.middle.x, bodies.y[b]! - probe.middle.y);
-            if (away > probe.radius + bodies.radius[b]!) continue;
-            cutHull(ships, world, i, b, probe, all);
+            if (keeps !== Side.Inside && away > probe.radius + bodies.radius[b]!) continue;
+            cutHull(ships, world, i, b, probe, keeps);
         }
     }
 }
 
-function cutHull(ships: Ships, world: World, i: number, b: number, probe: FtlProbe, all: boolean): void {
+function cutHull(ships: Ships, world: World, i: number, b: number, probe: FtlProbe, keeps: Side | null): void {
     const bodies = world.bodies;
     const design = ships.designs[i]!;
     const sides = design.modules.map((_, m) => sideOf(bodies, b, design, m, i, probe));
-    const goes = (m: number): boolean => sides[m] === Side.Edge || (all && sides[m] === Side.Inside);
+    const goes = (m: number): boolean => sides[m] === Side.Edge || (keeps !== null && sides[m] !== keeps);
     const gone: number[] = [];
     for (let m = 0; m < sides.length; m++) if (goes(m)) gone.push(m);
     if (gone.length === 0 && sides.every((side) => side === sides[0])) return;
@@ -315,6 +531,9 @@ function keepingMoorings(ships: Ships, bodies: Bodies, b: number, part: () => vo
 }
 
 const outline: number[] = [];
+
+/** Where the furthest out of each body is from its middle, by index, as `reachOut` last found it. */
+const furthest = { x: new Float64Array(0), y: new Float64Array(0) };
 
 /** Which side of the circle module `m` of ship `i`, on body `b`, is. A kernel is out of its reach, but for the probe's own. */
 function sideOf(bodies: Bodies, b: number, design: ShipDesign, m: number, i: number, probe: FtlProbe): Side {
