@@ -911,6 +911,7 @@ function strip(ships: Ships, bodies: Bodies, b: number, rd: ShipDesign, robot: R
         robot.charge -= kg * work * REPAIR_ENERGY_PER_JOULE;
         robot.cargo += kept;
         ships.gatheredMetal[home]! += kept;
+        shipRebuild.countTaken(ships, home, step, kg);
         shipBreakup.settleMass(ships, bodies, b);
         shipBreakup.discardFrom(ships, bodies, b, mass, inertia);
     }

@@ -10,7 +10,7 @@ import { Fuel, fillsFrom, LEAK_HOLE_CALIBRES, leakChance } from "./fuel.js";
 import { Charge } from "./charge.js";
 import { Metal } from "./metal.js";
 import { Supply } from "./supply.js";
-import { SEAL_REACH, SEAL_SPEED, partPriority, targetRateOf } from "./modules.js";
+import { SEAL_REACH, SEAL_SPEED, partPriority, targetRateOf, type ShipModuleKind } from "./modules.js";
 import type { Rng } from "./rng.js";
 import { geometryOf, landedIndex, landedLength, plumeLayers, Plumes, weaponPlumeReach } from "./exhaust.js";
 import { Choice } from "./targeting.js";
@@ -44,7 +44,7 @@ import { FUEL_DENSITY, interiorVolume } from "./modules.js";
 import * as shipRobotViews from "./shipRobotViews.js";
 import * as shipRobots from "./shipRobots.js";
 import * as shipRebuild from "./shipRebuild.js";
-import type { Rebuild, StripShape } from "./shipRebuild.js";
+import type { Rebuild, StripShape, TakenApart } from "./shipRebuild.js";
 import * as shipWeld from "./shipWeld.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
@@ -867,6 +867,8 @@ export class Ships {
     /** Metal and fuel each ship's robots have brought in from rock and wreckage, kg, all battle: for the view, as income. */
     readonly gatheredMetal: number[] = [];
     readonly gatheredFuel: number[] = [];
+    /** What each ship's robots have taken apart that was not its own, by kind, all battle. */
+    readonly takenApart: Partial<Record<ShipModuleKind, TakenApart>>[] = [];
     /** Where the middle of what it keeps clear of is, world frame, m: off its body's where only its deck can be hit. */
     /** How close the two would be touching, centre to centre of what each can hit, m. */
     readonly dodgingTouch: number[] = [];
@@ -1882,6 +1884,7 @@ export class Ships {
         this.dodgingRoom.push(0);
         this.gatheredMetal.push(0);
         this.gatheredFuel.push(0);
+        this.takenApart.push({});
         this.dodgingTouch.push(0);
         this.dodgingX.push(0);
         this.dodgingY.push(0);

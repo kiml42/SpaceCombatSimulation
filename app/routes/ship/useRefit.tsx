@@ -22,6 +22,7 @@ export function useRefit(
     view: BattleView | null,
     shown: () => Snapshot | null,
     unlocked: readonly ShipModuleKind[] | null = null,
+    known: Readonly<Partial<Record<ShipModuleKind, number>>> = {},
 ): { readonly refit: ReactNode; readonly redesign: (ships: readonly number[]) => void } {
     const [open, setOpen] = useState<Refitting | null>(null);
 
@@ -47,6 +48,7 @@ export function useRefit(
             leftOn={open.leftOn}
             unbuilt={open.unbuilt}
             unlocked={unlocked}
+            known={known}
             battle={open.battle}
             onSwing={(seat, now) => view?.swing(seat, now) ?? Promise.resolve()}
             onDone={(blueprint) => {

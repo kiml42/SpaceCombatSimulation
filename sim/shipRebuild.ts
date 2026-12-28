@@ -32,7 +32,20 @@ export interface StripShape {
     readonly face: number;
     /** How much of its walls still stand. */
     readonly share: number;
+    /** How much of it was left, 1 untouched, when it was started on. */
+    readonly sound?: number;
 }
+
+/** What of one kind of module a ship's robots have taken apart. */
+export interface TakenApart {
+    /** How many, one part done counting as the share of it that is. */
+    parts: number;
+    /** The same, each counted by how sound it was when it was started on. */
+    sound: number;
+}
+
+/** With this much of it left a module counts as untouched: a robot's own feet scratch what it takes apart. */
+const SOUND_ENOUGH = 0.9;
 
 /** A ship's hull matched to the design it set out as, for rebuilding what it has lost. */
 export interface Rebuild {
@@ -545,13 +558,31 @@ export function stripStep(ships: Ships, b: number, design: ShipDesign, m: number
         step.stats = shape.stats;
         step.face = shape.face;
         step.share = shape.share;
+        step.sound = shape.sound ?? 1;
     } else {
         step.spec = module.spec;
         step.stats = stats;
         step.face = faceOf(design, m);
         step.share = 1;
+        step.sound = ships.damage.integrity(b, m);
     }
     return step;
+}
+
+/**
+ * Count `kg` of `at`, a step down of a module that is not its own, among what
+ * ship `owner` has taken apart. What a part does is in its fittings, which come
+ * out first, so it counts by those alone, and by its walls only if it is all walls.
+ */
+export function countTaken(ships: Ships, owner: number, at: StripStep, kg: number): void {
+    const { kind } = at.spec;
+    if (kind === "rock" || kind === "kernel" || !(kg > 0) || !(at.kg > 0)) return;
+    const isFitted = fittingOf(at.stats) > 0;
+    if (isFitted && at.share < 1) return;
+    const done = kg / at.kg / (isFitted ? 1 : SHELL_STEPS);
+    const taken = (ships.takenApart[owner]![kind] ??= { parts: 0, sound: 0 });
+    taken.parts += done;
+    taken.sound += done * min(1, at.sound / SOUND_ENOUGH);
 }
 
 /** `stripStep`'s answer. */
@@ -560,10 +591,12 @@ export interface StripStep {
     stats: ModuleStats;
     face: number;
     share: number;
+    /** How much of it was left when it was started on. */
+    sound: number;
     kg: number;
 }
 
-const step: StripStep = { spec: undefined!, stats: undefined!, face: 0, share: 1, kg: 0 };
+const step: StripStep = { spec: undefined!, stats: undefined!, face: 0, share: 1, sound: 1, kg: 0 };
 
 /** Each design's whole modules' faces towards their first neighbour, by module; -1 not yet worked out. */
 const faces = new WeakMap<ShipDesign, Int32Array>();
@@ -597,7 +630,7 @@ export function stepDown(ships: Ships, world: World, b: number, m: number): void
         return;
     }
     if (!staysWhole(design, m)) return;
-    const { spec, stats, face, share: was, kg } = stripStep(ships, b, design, m);
+    const { spec, stats, face, share: was, sound, kg } = stripStep(ships, b, design, m);
     const share = was - 1 / SHELL_STEPS;
     if (!(share > 1e-9)) {
         takeApart(ships, world, b, m);
@@ -606,7 +639,7 @@ export function stepDown(ships: Ships, world: World, b: number, m: number): void
     shipBreakup.settleShed(ships, bodies);
     const part = shellOf(spec, stats, face, share);
     const next = rebuiltDesign(design, m, part.spec, part.stats, originOf(design, m), { share, face }, design.pieces?.[m] ?? 0);
-    ships.stripShapes.set(part.spec, { spec, stats, face, share });
+    ships.stripShapes.set(part.spec, { spec, stats, face, share, sound });
 
     shipBreakup.momentum(ships, bodies);
     const beforeX = ships.momentumX;
