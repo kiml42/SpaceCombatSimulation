@@ -523,14 +523,15 @@ export const PICK_PX = 12;
 /** The same for a tap, which a fingertip makes far less precise. */
 export const TOUCH_PICK_PX = 28;
 
-/** `bounds`, wide enough to take in the circle of an FTL probe coming or here as well. */
-export function withProbe(bounds: Bounds, { probe }: Pick<Snapshot, "probe">): Bounds {
-    if (probe === null) return bounds;
+/** `bounds`, wide enough to take in the circle of an FTL probe coming, here or that the battle left with as well. */
+export function withProbe(bounds: Bounds, { probe, jump }: Pick<Snapshot, "probe" | "jump">): Bounds {
+    const circle = probe ?? (jump !== null && jump.along ? jump : null);
+    if (circle === null) return bounds;
     return {
-        minX: Math.min(bounds.minX, probe.x - probe.radius),
-        minY: Math.min(bounds.minY, probe.y - probe.radius),
-        maxX: Math.max(bounds.maxX, probe.x + probe.radius),
-        maxY: Math.max(bounds.maxY, probe.y + probe.radius),
+        minX: Math.min(bounds.minX, circle.x - circle.radius),
+        minY: Math.min(bounds.minY, circle.y - circle.radius),
+        maxX: Math.max(bounds.maxX, circle.x + circle.radius),
+        maxY: Math.max(bounds.maxY, circle.y + circle.radius),
     };
 }
 

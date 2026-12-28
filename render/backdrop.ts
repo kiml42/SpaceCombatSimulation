@@ -1,4 +1,4 @@
-import type { Snapshot } from "../sim/index.js";
+import type { JumpView, Snapshot } from "../sim/index.js";
 import { gridStep, type Camera } from "./camera.js";
 import { fromFrame, turned, type Frame } from "./frame.js";
 
@@ -89,6 +89,63 @@ export function gridColour(camera: Camera): string {
             .padStart(2, "0");
     };
     return `#${channel(1)}${channel(3)}${channel(5)}`;
+}
+
+/** Beyond the circle of the FTL probe a battle left with, where there is no space at all. */
+export const BEYOND = "#ffffff";
+
+/** The circle of the FTL probe this battle left with, which is all the space there is, or null in ordinary space. */
+export function bubbleOf({ jump }: Pick<Snapshot, "jump">): JumpView | null {
+    return jump !== null && jump.along ? jump : null;
+}
+
+/** Corners round the edge of a bubble, enough that it looks round. */
+export function bubbleCorners(bubble: JumpView, camera: Camera): number {
+    return ringSegments(bubble.radius * camera.scale);
+}
+
+/** Spokes at the middle of a bubble's grid; they double wherever they get twice as far apart as its rings are. */
+const SPOKES = 8;
+
+/** The grid in a bubble, in place of the square one: rings about the probe, and spokes, over a view `acrossPx` corner to corner. */
+export function bubbleSegments(out: Segments, bubble: JumpView, camera: Camera, acrossPx: number): void {
+    const cx = bubble.x - camera.x;
+    const cy = bubble.y - camera.y;
+    const step = gridStep(camera.scale);
+    const reach = acrossPx / 2 / camera.scale;
+    const away = Math.hypot(cx, cy);
+    const nearest = Math.max(0, away - reach);
+    if (nearest >= bubble.radius) return;
+    const furthest = Math.min(bubble.radius, away + reach);
+    for (let r = Math.max(1, Math.ceil(nearest / step)) * step; r < furthest; r += step) {
+        const n = ringSegments(r * camera.scale);
+        const seen = reach + (2 * Math.PI * r) / n;
+        let px = cx + r;
+        let py = cy;
+        for (let k = 1; k <= n; k++) {
+            const a = (k / n) * 2 * Math.PI;
+            const qx = cx + r * Math.cos(a);
+            const qy = cy + r * Math.sin(a);
+            if (Math.hypot(qx, qy) <= seen) out.add(px, py, qx, qy);
+            px = qx;
+            py = qy;
+        }
+    }
+    // Turned with the world, where the picture is in a ship's frame.
+    const turn = -(camera.frame?.angle ?? 0);
+    for (let n = SPOKES, from = 0; from < furthest; n *= 2) {
+        for (let k = 0; k < n; k++) {
+            // Those it had half as many of are already there.
+            if (n > SPOKES && k % 2 === 0) continue;
+            const a = turn + (k / n) * 2 * Math.PI;
+            const c = Math.cos(a);
+            const s = Math.sin(a);
+            // How far the line it is on passes from the middle of the view.
+            if (Math.abs(cx * s - cy * c) > reach) continue;
+            out.add(cx + from * c, cy + from * s, cx + bubble.radius * c, cy + bubble.radius * s);
+        }
+        from = Math.ceil(n / Math.PI) * step;
+    }
 }
 
 /** Each well's rings and centre cross, as `drawWells` in canvas2d.ts draws them. */
