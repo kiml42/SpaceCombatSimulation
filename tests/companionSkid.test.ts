@@ -185,6 +185,28 @@ describe("the companion skidding in to land", () => {
         }
     });
 
+    it("mostly ends up facing back the way it came, its abdomen swung on round past what has hold", () => {
+        let back = 0;
+        let ahead = 0;
+        for (let seed = 1; seed <= 16; seed++) {
+            const run = leap(seed);
+            const { bodies } = run.world;
+            until(run, 90, () => run.ships.leapers.length > 0 && leaper(run).over >= 0);
+            const b = bodies.indexOf(run.ships.body(LEAPT_TO));
+            const l = leaper(run);
+            const w = bodies.angularVel[b]!;
+            const vx = l.vx - bodies.vx[b]! + w * (l.y - bodies.y[b]!);
+            const vy = l.vy - bodies.vy[b]! - w * (l.x - bodies.x[b]!);
+            const going = Math.atan2(vy, vx) - bodies.angle[b]!;
+            until(run, 10, () => l.over < 0);
+            const facing = Math.cos(body(run).heading - going);
+            if (facing < -0.5) back++;
+            else if (facing > 0.5) ahead++;
+        }
+        expect(back).toBeGreaterThan(10);
+        expect(ahead).toBeLessThan(4);
+    });
+
     it("scrapes sparks off the hull, and gets its feet under it", () => {
         const run = cloneBattle(met[0]!);
         let sparked = 0;
