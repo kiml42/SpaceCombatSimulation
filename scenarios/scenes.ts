@@ -21,7 +21,7 @@ import { mining } from "./mining.js";
 import { rivalMines } from "./rivalMines.js";
 import { broadside } from "./broadside.js";
 import { hooked } from "./hooked.js";
-import { probe, ProbeCast } from "./probe.js";
+import { probe, ProbeCast, probeDuel } from "./probe.js";
 import { prologue } from "./prologue.js";
 import { salvageRun } from "./salvage.js";
 import { leap } from "./leap.js";
@@ -144,8 +144,8 @@ export const SCENES: readonly Scene[] = [
     { name: "Companion's Leap", create: () => lit(leap(SCENE_SEED), LIGHTS.nebula) },
     {
         name: "FTL Probe",
-        variants: ["Left behind", "Going with it"],
-        create: (variant = 0) => lit(probe(SCENE_SEED, variant === 1), LIGHTS.nebula),
+        variants: ["Left behind", "Going with it", "Fighting in the bubble"],
+        create: (variant = 0) => lit(variant === 2 ? probeDuel(SCENE_SEED) : probe(SCENE_SEED, variant === 1), LIGHTS.nebula),
         follows: (variant) => (variant === 1 ? [ProbeCast.Traveller] : []),
     },
     { name: "Catamaran Refits", create: () => lit(catamaranRefits(SCENE_SEED), LIGHTS.ice) },

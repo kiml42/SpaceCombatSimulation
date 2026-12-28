@@ -31,7 +31,7 @@ import type { Battle } from "../../scenarios/types.js";
 import { armour } from "../../scenarios/armour.js";
 import { soloOrdering } from "../../scenarios/ordering.js";
 import { hooked } from "../../scenarios/hooked.js";
-import { probe } from "../../scenarios/probe.js";
+import { probe, probeDuel } from "../../scenarios/probe.js";
 import { salvageRun } from "../../scenarios/salvage.js";
 import { leap } from "../../scenarios/leap.js";
 import { catamaranRefits, mending, refitting } from "../../scenarios/mending.js";
@@ -760,6 +760,8 @@ export const SCENARIOS = {
     salvageRun: { steps: 14_400, build: () => salvageRunScenario() },
     // Long enough for the probe to come and go, and what it took to play on.
     probe: { steps: 4_800, build: () => probeScenario() },
+    // Long enough for both to be carried off and fight it out in the bubble.
+    probeDuel: { steps: 4_800, build: () => onTheMoveScenario(probeDuel()) },
     // Long enough for the companion to be back with the claw.
     leap: { steps: 5_400, build: () => leapScenario() },
     // Long enough for the robots to mend everything and come home.

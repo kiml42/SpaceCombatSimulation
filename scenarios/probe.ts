@@ -1,10 +1,19 @@
-import { asteroidBlueprint, type Blueprint, compileBlueprint, DAMAGE_ENERGY_PER_KG, math, NEUTRAL_TEAM, Rng } from "../sim/index.js";
+import {
+    asteroidBlueprint,
+    type Blueprint,
+    compileBlueprint,
+    DAMAGE_ENERGY_PER_KG,
+    math,
+    NEUTRAL_TEAM,
+    type Placement,
+    Rng,
+} from "../sim/index.js";
 import { NO_TARGET } from "../sim/ships.js";
 import type { Battle } from "./types.js";
 import { makeBattle } from "./battle.js";
 import { give } from "./commands.js";
 import { LIGHTS } from "./lights.js";
-import { A_WING, BARE_CORE, CATAMARAN, CORVETTE, DINKY, X_WING } from "./blueprints.js";
+import { A_WING, BARE_CORE, BEAM_GUNSHIP, CATAMARAN, CORVETTE, DINKY, GUNSHIP, X_WING } from "./blueprints.js";
 
 /** Where the probe stops, how much of space it takes and when, in seconds. */
 export const PROBE_STOP = { x: 0, y: 0, vx: 4, vy: 0, radius: 120, comesIn: 12, stays: 18 } as const;
@@ -89,6 +98,52 @@ export function probe(seed = 20260905, along = false): Battle {
             advance.call(this);
             // Somewhere else, round another sun.
             if (along && this.world.tick === this.probe.leavesAt) Object.assign(this, { light: LIGHTS.gold });
+        },
+    });
+}
+
+/** The stop of the probe two enemies go with: large enough to fight in. */
+export const DUEL_STOP = { x: 0, y: 0, vx: 0, vy: 0, radius: 1000, comesIn: 12, stays: 30 } as const;
+/** `blueprint` with solid shot in its turrets, which flies on until something stops it, where a shell bursts by what it was aimed at. */
+function solidShot(blueprint: Blueprint): Blueprint {
+    const solid = (entry: Placement): Placement => ("kind" in entry && entry.kind === "turret" ? { ...entry, fragments: 1 } : entry);
+    return {
+        ...blueprint,
+        modules: blueprint.modules.map(solid),
+        assemblies: Object.fromEntries(
+            Object.entries(blueprint.assemblies ?? {}).map(([name, a]) => [name, { ...a, modules: a.modules.map(solid) }]),
+        ),
+    };
+}
+
+/** How far outside its circle they start, m. */
+const DUEL_OUT = 200;
+
+/**
+ * A Beam Gunship and a Gunship, enemies, that wait on either side of where an
+ * FTL probe is to come, fly in, and go with it. They hold their fire until it
+ * has left, then fight in its bubble, where beams go straight out and the
+ * Gunship's solid shot is turned back at the edge.
+ */
+export function probeDuel(seed = 20260905): Battle {
+    const out = DUEL_STOP.radius + DUEL_OUT;
+    const battle = makeBattle({ seed, ridesProbe: true }, (ships, world) => {
+        ships.spawn(world, { design: compileBlueprint(BEAM_GUNSHIP), x: -out, y: 0, angle: 0, team: 0 });
+        ships.spawn(world, { design: compileBlueprint(solidShot(GUNSHIP)), x: out, y: 0, angle: math.PI, team: 1 });
+    });
+    const both = [0, 1];
+    battle.probe.expect(battle.world, DUEL_STOP);
+    give(battle, { kind: "holdFire", ships: both, on: true });
+    give(battle, { kind: "order", ships: both, order: { kind: "approachProbe", target: NO_TARGET }, append: false });
+    const advance = battle.step;
+    return Object.assign(battle, {
+        step(this: Battle): void {
+            advance.call(this);
+            if (this.world.tick !== this.probe.leavesAt) return;
+            Object.assign(this, { light: LIGHTS.gold });
+            give(this, { kind: "holdFire", ships: both, on: false });
+            // Nothing to stay by the probe for now, so each fights at the range it likes.
+            give(this, { kind: "stop", ships: both });
         },
     });
 }

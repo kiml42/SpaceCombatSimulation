@@ -989,6 +989,8 @@ export class Ships {
      * before mending as a refit always is. Set by the script playing the campaign.
      */
     readonly scripted: number[] = [];
+    /** Whether each ship has been told to hold its fire, 1 or 0: it aims and loads, and no gun or beam starts a shot. */
+    readonly holdingFire: number[] = [];
     /** What each ship's companion is to leap across to a wreck and take, or null (`shipLeap.ts`). */
     readonly fetching: (Fetch | null)[] = [];
     /** What each ship's companion needs of it before it can leap. */
@@ -1946,6 +1948,7 @@ export class Ships {
         this.builtAt.push(-1);
         this.refitting.push(0);
         this.scripted.push(0);
+        this.holdingFire.push(0);
         this.fetching.push(null);
         this.leapAsks.push(0);
         this.dockPort.push(-1);
