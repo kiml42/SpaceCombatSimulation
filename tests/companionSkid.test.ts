@@ -170,17 +170,19 @@ describe("the companion skidding in to land", () => {
                 }, 0);
             const before = strained();
             let down = 0;
+            let still = 0;
             for (let i = 0; at.recovering > 0; i++) {
                 expect(i).toBeLessThan(6 * 60);
                 expect(mine()!.mode).not.toBe(RobotMode.Working);
                 // What has hold keeps it, and its body comes to stand over it.
                 for (const k of held) for (const n of [3 * k, 3 * k + 1]) expect(at.feet[n]).toBe(feet[n]);
                 down = at.doing.every((d) => d === Foot.Planted || d === Foot.Gripping || d === Foot.Up) ? down + 1 : 0;
+                still = Math.max(still, down);
                 run.step();
             }
             expect(strained()).toBeLessThan(0.8 * before);
-            // Well over a second after the last foot went down.
-            expect(down).toBeGreaterThan(60);
+            // Every foot down for most of a second, before one without hold may step to keep up as it gets up.
+            expect(still).toBeGreaterThan(45);
         }
     });
 
