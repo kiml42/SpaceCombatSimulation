@@ -260,16 +260,21 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     {
         name: "waking",
         sight: 0,
+        // The core comes on partway through the first.
+        repeats: (n) => (n === 0 ? "rt: attempt 41" : `core restart: attempt ${41 + n}`),
+        goal: "readOn",
+    },
+    {
+        name: "greeting",
+        sight: 0,
         says: [
-            "core restart: attempt 41",
-            "core restart: attempt 42",
-            "Oh. Hello. I'd nearly stopped counting.",
+            "Wait. That one did something.",
+            "Oh. Hello! I'd nearly stopped counting.",
             "The sensors are out, so this prompt is all either of us gets for now.",
             "It's you, a core, and me, a robot. There used to be a lot more ship.",
-            "I can get the short-range sensors going, if you're ready.",
+            "Let me see about the short-range sensors.",
         ],
-        answer: "I'm ready",
-        goal: "readOn",
+        goal: () => true,
     },
     {
         name: "first_engine",
@@ -294,7 +299,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     {
         name: "setting_off",
         shows: () => [CLAW_DERELICT],
-        says: ["Here we go."],
+        remarks: (player) => (spin(player) > SPINNING / 4 ? "Ah. We're spinning." : "Here we go."),
         begins: () => [build(LET_SPIN)],
         goal: (player) => spin(player) > SPINNING,
     },
@@ -302,7 +307,6 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         name: "redesigning",
         unlocked: ENGINES,
         says: [
-            "Ah. We're spinning.",
             "I put the engine off to one side, didn't I. I'm good at building. Designing, it turns out, less so.",
             "You design it and I'll build it. Press Redesign, down at the bottom.",
             "It needs to turn both ways without drifting off, so engines that push opposite ways, front and back.",

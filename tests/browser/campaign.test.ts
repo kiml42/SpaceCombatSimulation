@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Browser, Page } from "playwright";
+import { PROLOGUE_STEPS } from "../../scenarios/prologue.js";
 import { launchChromium } from "./launch.js";
 
 /** The campaign's opening clicked through as a player would, from the main menu to the companion bringing a claw back from a wreck. */
@@ -35,9 +36,25 @@ beforeAll(async () => {
 });
 afterAll(async () => browser?.close());
 
-/** Wait for the scene to reach step `n`. */
-const reached = (page: Page, n: number): Promise<unknown> =>
-    page.waitForFunction((to) => ((window as unknown as { viewer: Viewer }).viewer.battle?.playing ?? 0) >= to, n, { timeout: 120_000 });
+const stepAt = (name: string): number => PROLOGUE_STEPS.findIndex((step) => step.name === name);
+/** Click through what the companion says until the scene is at step `name`, its words read. */
+const reached = async (page: Page, name: string): Promise<void> => {
+    const until = Date.now() + 120_000;
+    const at = stepAt(name);
+    for (;;) {
+        const [playing, reading] = await page.evaluate(() => [
+            (window as unknown as { viewer: Viewer }).viewer.battle?.playing ?? 0,
+            document.getElementById("continue") !== null,
+        ]);
+        if (reading) await page.keyboard.press("Enter");
+        else if (playing >= at) {
+            // The page is told ten times a second.
+            await page.waitForTimeout(300);
+            if ((await page.locator("#continue").count()) === 0) return;
+        } else await page.waitForTimeout(50);
+        if (Date.now() > until) throw new Error(`never reached ${name}`);
+    }
+};
 
 it("plays from waking in the dark to the companion bringing back a claw", async () => {
     const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
@@ -46,16 +63,24 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     await page.goto(menu);
     await page.click('a[href="#/campaign"]');
 
-    // Nothing to be seen or ordered until the companion is answered.
+    // Nothing to be seen or ordered in the dark, and a click anywhere stops the restarts.
     await page.waitForSelector("#companion");
     expect(await page.evaluate(() => document.getElementById("dark")!.style.background)).toMatch(/^(rgb\(0, 0, 0\)|#000)/);
     expect(await page.locator("#orderBar").count()).toBe(0);
-    await page.click("#companion");
-    await page.click("#answer");
-    await reached(page, 1);
+    await page.waitForFunction(() => document.querySelector("#companion [role=log]")?.textContent?.includes("attempt 42"), undefined, {
+        timeout: 60_000,
+    });
+    await page.click("#veil");
+    await page.waitForSelector("#continue");
+    // Held while there is something to read, whatever is pressed.
+    const held = await page.evaluate(() => (window as unknown as { viewer: Viewer }).viewer.at);
+    expect(await page.isDisabled("#play")).toBe(true);
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => (window as unknown as { viewer: Viewer }).viewer.at)).toBe(held);
+    await reached(page, "first_engine");
     // Then a ring round the ship, and once there is an engine, everything.
     await page.waitForFunction(() => document.getElementById("dark")!.style.background.startsWith("radial-gradient"));
-    await reached(page, 2);
+    await reached(page, "first_move");
     await page.waitForFunction(() => document.getElementById("dark")!.hidden);
 
     // Sent to the ringed wreck, it spins.
@@ -83,7 +108,7 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     });
     expect(await page.locator("#redesign").count()).toBe(0);
     await page.mouse.click(wreck.x, wreck.y, { button: "right" });
-    await reached(page, 4);
+    await reached(page, "redesigning");
     // A wreck is gone to, or scavenged by a ship with a claw, rather than attacked.
     expect(await page.evaluate(() => (window as unknown as { viewer: Viewer }).viewer.orders.at(-1)!.command.order?.kind)).toBe("waypoint");
 
@@ -109,10 +134,10 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     }
     await page.click("#refitDone");
     await page.selectOption("#speed", "4");
-    await reached(page, 5);
+    await reached(page, "taking_claw");
     // Held close to the wreck, the companion leaps across for its claw, and is not lost while it is away.
     await page.waitForFunction(() => document.getElementById("ask")?.textContent?.includes("jump across"));
-    await reached(page, 6);
+    await reached(page, "fitting_claw");
     await page.waitForFunction(() => document.getElementById("ask")?.textContent?.includes("Redesign your ship with a claw"));
 
     // Gone back to the redesign, the step is as it began: the one engine again, and nothing said twice.
@@ -123,7 +148,7 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     expect(await page.textContent("#play")).toBe("Play");
     await page.hover(`#scrubEvents > button[aria-label*="${asked}"]`);
     await page.click(`#scrubEvents li button:has-text("${asked}")`);
-    await page.waitForFunction(() => (window as unknown as { viewer: Viewer }).viewer.battle?.playing === 4);
+    await page.waitForFunction((at) => (window as unknown as { viewer: Viewer }).viewer.battle?.playing === at, stepAt("redesigning"));
     await page.waitForFunction((words) => document.getElementById("ask")?.textContent === words, asked);
     const engines = await page.evaluate(() => {
         const { ships } = (window as unknown as { viewer: Viewer }).viewer.battle!;
@@ -131,7 +156,7 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     });
     expect(engines).toBe(1);
     // What was said before it is there at once, and only once.
-    expect((await page.textContent('#companion [role="log"]'))!.split("Here we go.").length).toBe(3);
+    expect((await page.textContent('#companion [role="log"]'))!.split("but it's our nothing.").length).toBe(3);
     expect(problems).toEqual([]);
 }, 300_000);
 
@@ -147,9 +172,8 @@ it("carries on where it was left, and in the newest tab", async () => {
     expect(await first.locator("#newCampaign").count()).toBe(0);
     await first.click('a[href="#/campaign"]');
     await first.waitForSelector("#companion");
-    await first.click("#companion");
-    await first.click("#answer");
-    await reached(first, 2);
+    await first.click("#veil");
+    await reached(first, "first_move");
 
     // Left for the menu, it is saved on the way, and found held where it was.
     await first.click("#play");
@@ -198,9 +222,7 @@ it("carries on where it was left, and in the newest tab", async () => {
     await first.click("#mainMenu");
     await first.click("#newCampaign");
     await first.click("#confirmCampaign");
-    // Shown at once: typed out, a slow machine takes most of a minute over it.
-    await first.click("#companion");
-    await first.waitForSelector("#answer");
+    await first.waitForSelector("#veil");
     expect(await at(first)).toBeLessThan(left);
 
     // And back to the one exported, once asked again; what is not one changes nothing.
