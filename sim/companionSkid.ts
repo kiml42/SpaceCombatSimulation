@@ -30,7 +30,7 @@ import {
 } from "./companionBody.js";
 import { nearestTo } from "./companionJump.js";
 import type { Damage } from "./damage.js";
-import { cos, length, max, min, sin, sqrt } from "./math.js";
+import { abs, cos, length, max, min, sin, sqrt } from "./math.js";
 import type { Rng } from "./rng.js";
 import type { Leaper } from "./shipLeap.js";
 
@@ -79,10 +79,19 @@ const TEARS = 0.8;
 const GRIPS_AT_EDGE = 2.2;
 /** How much of what a hold stops comes back as a recoil. */
 const RECOIL = 0.18;
-/** How much a pull on a foot turns it, rad/s for each m/s at a metre. */
-const TWISTS = 2.4;
+/**
+ * How far behind its middle its weight is, m: in its abdomen, so a pull on
+ * any leg swings it round to trail behind that leg, facing back the way it
+ * came. And how readily it turns, rad/s for each m/s of pull at a metre.
+ */
+export const WEIGHT_BEHIND = 0.4;
+const TWISTS = 5;
+/** How far out from that its turning counts towards how fast it is going, m. */
+const SWINGS = 0.45;
+/** How fast a leg with hold and the hull under it take its swinging off it, a share a second. */
+const SETTLES = 0.7;
 /** Slower than this it is over, m/s: pulled up by a hold, or as soon as it has one. */
-const STOPS_HELD = 0.75;
+const STOPS_HELD = 0.35;
 const STOPS = 0.3;
 /** How far ahead it feels for the edge, m, and how far off the hull it is before some foot must hold. */
 const FEELS_FOR = 0.7;
@@ -96,8 +105,8 @@ const FOOT_KG = 4;
 /** How often a scraping foot leaves a mark, s. */
 const MARKS_EVERY = 0.05;
 
-/** What a step of the skid does to its speed, in its hull's frame, m/s, and to where it is, m; and to its turning, rad/s. */
-export const SLIDE = { dvx: 0, dvy: 0, dx: 0, dy: 0, spin: 0 };
+/** What a step of the skid does to its speed, in its hull's frame, m/s, and to where its weight is, m; and to its turning, rad/s, and which way it faces, radians. */
+export const SLIDE = { dvx: 0, dvy: 0, dx: 0, dy: 0, spin: 0, turn: 0 };
 
 /** Meet body `b` of `design`: the feet foremost go down first, and the rest as it comes over the hull. */
 export function meetHull(bodies: Bodies, body: CompanionBody, b: number, design: ShipDesign, rng: Rng): void {
@@ -114,8 +123,8 @@ export function meetHull(bodies: Bodies, body: CompanionBody, b: number, design:
 }
 
 /**
- * One step of sliding over body `b` of `design`, moving at (`vx`, `vy`) over
- * it in its frame, `leaper.skidded` s in, `kg` of it. What it does to it is left in
+ * One step of sliding over body `b` of `design`, its weight moving at (`vx`,
+ * `vy`) over it in its frame and turning at `spin` to it, `leaper.skidded` s in, `kg` of it. What it does to it is left in
  * `SLIDE`; what its feet take off its speed goes into the hull as damage. Says whether it has stopped.
  */
 export function skidOn(
@@ -126,6 +135,7 @@ export function skidOn(
     design: ShipDesign,
     vx: number,
     vy: number,
+    spin: number,
     kg: number,
     damage: Damage,
     rng: Rng,
@@ -147,8 +157,10 @@ export function skidOn(
     body.heading = heading;
     const t = leaper.skidded;
     body.height += (SLIDING_HEIGHT + 0.03 * sin(31 * t) - body.height) * min(1, 12 * dt);
-    SLIDE.dvx = SLIDE.dvy = SLIDE.dx = SLIDE.dy = SLIDE.spin = 0;
+    SLIDE.dvx = SLIDE.dvy = SLIDE.dx = SLIDE.dy = SLIDE.spin = SLIDE.turn = 0;
     const speed = length(vx, vy);
+    // Swinging about a hold is not yet over it.
+    const pace = speed + SWINGS * abs(spin);
     if (speed > 0.15) {
         body.wentX = vx / speed;
         body.wentY = vy / speed;
@@ -271,10 +283,10 @@ export function skidOn(
             skid[at + Skid.Worked] = skid[at + Skid.Worked]! + kg * drag * speed;
             SLIDE.dvx -= ux * drag;
             SLIDE.dvy -= uy * drag;
-            if (taut) twist(k, heading, dx, dy, drag);
+            SLIDE.spin += armOf(k, heading, -ux, -uy) * drag * TWISTS;
             // As good as stopped, whatever is down gets a hold.
-            if (since < skid[at + Skid.For]! && speed >= STOPS) continue;
-            if (speed < STOPS || rng.nextFloat() < (edge ? HOLDS_AT_EDGE : HOLDS)) {
+            if (since < skid[at + Skid.For]! && pace >= STOPS) continue;
+            if (pace < STOPS || rng.nextFloat() < (edge ? HOLDS_AT_EDGE : HOLDS)) {
                 doing[k] = Foot.Gripping;
                 skid[at + Skid.At] = 0;
                 // Mostly weak, now and then strong.
@@ -285,12 +297,15 @@ export function skidOn(
         // Holding: nothing until its leg is out straight, and then it stops the body or is torn loose.
         holding++;
         if (far <= reach) continue;
-        const out = -((vx + SLIDE.dvx) * dx + (vy + SLIDE.dvy) * dy);
+        // What its hip has to lose to go no further, some of it off its going and some off its turning.
+        const arm = armOf(k, heading, dx, dy);
+        const gives = 1 + arm * arm * TWISTS;
+        const out = -((vx + SLIDE.dvx) * dx + (vy + SLIDE.dvy) * dy + (spin + SLIDE.spin) * arm) / gives;
         if (out > skid[at + Skid.Hard]! && over) {
             const took = skid[at + Skid.Hard]! * TEARS;
             SLIDE.dvx += dx * took;
             SLIDE.dvy += dy * took;
-            twist(k, heading, dx, dy, took);
+            SLIDE.spin += arm * took * TWISTS;
             gouge(feet[3 * k]!, feet[3 * k + 1]!, feet[3 * k]! - 0.14 * dx, feet[3 * k + 1]! - 0.14 * dy, 1, kg * took * speed);
             letGo(body, k, t, LOOSE, LOOSE_ON, rng);
             holding--;
@@ -299,16 +314,24 @@ export function skidOn(
         if (out > 0) {
             SLIDE.dvx += dx * out * (1 + RECOIL);
             SLIDE.dvy += dy * out * (1 + RECOIL);
-            twist(k, heading, dx, dy, out);
+            SLIDE.spin += arm * out * (1 + RECOIL) * TWISTS;
             if (out > 0.3)
                 gouge(feet[3 * k]!, feet[3 * k + 1]!, feet[3 * k]! - 0.05 * dx, feet[3 * k + 1]! - 0.05 * dy, 0.5, kg * out * speed);
         }
-        SLIDE.dx += dx * (far - reach);
-        SLIDE.dy += dy * (far - reach);
-        if (length(vx + SLIDE.dvx, vy + SLIDE.dvy) < STOPS_HELD) stopped = true;
+        const short = (far - reach) / gives;
+        SLIDE.dx += dx * short;
+        SLIDE.dy += dy * short;
+        SLIDE.turn += arm * short * TWISTS;
+        if (length(vx + SLIDE.dvx, vy + SLIDE.dvy) + SWINGS * abs(spin + SLIDE.spin) < STOPS_HELD) stopped = true;
     }
     if (!over && holding === 0) lunge(bodies, body, b, design, up);
-    return stopped || (speed < STOPS && holding > 0);
+    if (holding > 0) {
+        const off = min(1, SETTLES * dt);
+        SLIDE.dvx -= vx * off;
+        SLIDE.dvy -= vy * off;
+        SLIDE.spin -= spin * off;
+    }
+    return stopped || (pace < STOPS && holding > 0);
 }
 
 /** Off the hull and holding nothing: the leg nearest it gets a hold that is not torn loose, if it reaches any. */
@@ -360,8 +383,8 @@ function letGo(body: CompanionBody, k: number, t: number, least: number, more: n
     body.skid[at + Skid.Next] = t + least + more * rng.nextFloat();
 }
 
-/** A pull of `by`, m/s, on leg `k` along (`dx`, `dy`) turns it about its middle. */
-function twist(k: number, heading: number, dx: number, dy: number, by: number): void {
-    turned(0, 0, heading, HIP_AHEAD - HIP_APART * legPlace(k), legSide(k) * HIP_ASIDE);
-    SLIDE.spin += (REST.x * dy - REST.y * dx) * by * TWISTS;
+/** How far off its weight a pull on leg `k` along (`dx`, `dy`) is, m: which way it turns it, and how much. */
+function armOf(k: number, heading: number, dx: number, dy: number): number {
+    turned(0, 0, heading, WEIGHT_BEHIND + HIP_AHEAD - HIP_APART * legPlace(k), legSide(k) * HIP_ASIDE);
+    return REST.x * dy - REST.y * dx;
 }

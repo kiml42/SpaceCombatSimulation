@@ -48,25 +48,29 @@ export function workLight(
     return { x, y, reach: works.reach * flicker, colour: works.light, bright: works.bright * flicker };
 }
 
-/** Each spark in the air at `time`: where it is, how high, its velocity and how far through its life it is, 0 to 1. */
-export function workSparks(
-    pose: CompanionPose,
-    time: number,
-    visit: (x: number, y: number, z: number, vx: number, vy: number, vz: number, t: number) => void,
-): void {
+/** Told of a spark in the air: where it is, how high, its velocity and how far through its life it is, 0 to 1. */
+export type SparkVisit = (x: number, y: number, z: number, vx: number, vy: number, vz: number, t: number) => void;
+
+/** Each spark in the air at `time` off the companion's work. */
+export function workSparks(pose: CompanionPose, time: number, visit: SparkVisit): void {
     const works = WORKS[pose.task];
     if (works === null) return;
     const { x, y } = workOf(pose);
-    const last = Math.floor(time * works.sparks);
-    for (let n = last; n > last - Math.ceil(LONGEST * works.sparks); n--) {
-        const life = SHORTEST + (LONGEST - SHORTEST) * hash(n, 1, 7);
-        const age = time - n / works.sparks;
+    sparksFrom(x, y, time, works.sparks, 7, 1, visit);
+}
+
+/** Each spark in the air at `time` off work at (`x`, `y`) that throws `rate` a second, `lively` times as fast as the companion's; `seed` is for each worker's own. */
+export function sparksFrom(x: number, y: number, time: number, rate: number, seed: number, lively: number, visit: SparkVisit): void {
+    const last = Math.floor(time * rate);
+    for (let n = last; n > last - Math.ceil(LONGEST * rate); n--) {
+        const life = SHORTEST + (LONGEST - SHORTEST) * hash(n, 1, seed);
+        const age = time - n / rate;
         if (age >= life) continue;
-        const way = 2 * Math.PI * hash(n, 2, 7);
-        const speed = ACROSS * Math.sqrt(hash(n, 3, 7));
+        const way = 2 * Math.PI * hash(n, 2, seed);
+        const speed = lively * ACROSS * Math.sqrt(hash(n, 3, seed));
         const vx = speed * Math.cos(way);
         const vy = speed * Math.sin(way);
-        const vz = UP_LEAST + (UP_MOST - UP_LEAST) * hash(n, 4, 7);
+        const vz = lively * (UP_LEAST + (UP_MOST - UP_LEAST) * hash(n, 4, seed));
         visit(x + vx * age, y + vy * age, 0.03 + vz * age, vx, vy, vz, age / life);
     }
 }
@@ -78,10 +82,7 @@ const TORN_SPARKS = 9;
 const FAN = 0.7;
 
 /** Each spark still in the air off a scrape, as `workSparks` has them. */
-export function scrapeSparks(
-    { x0, y0, x1, y1, age, torn, n }: Scrape,
-    visit: (x: number, y: number, z: number, vx: number, vy: number, vz: number, t: number) => void,
-): void {
+export function scrapeSparks({ x0, y0, x1, y1, age, torn, n }: Scrape, visit: SparkVisit): void {
     if (age >= LONGEST) return;
     const count = torn > 0 ? Math.ceil(torn * TORN_SPARKS) : hash(n, 1, 11) < STRIKES ? 1 : 0;
     const along = Math.atan2(y1 - y0, x1 - x0);

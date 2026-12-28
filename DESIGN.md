@@ -1592,7 +1592,8 @@ inside any one file is not contiguous.
   **A repair robot looks like the companion's kin** (`render/robot.ts`, drawn alike in 2D and 3D): the same faceted head and
   abdomen, 1.2 m long, but with its head tucked a third of the way into its abdomen, two eyes, and a flat bottom just off the hull, a little below its widest, so it sits low. Its gauges are
   the same cells, charge on its left and metal on its right. It has legs, but they never show past its body, as there may be hundreds of robots
-  and all of them are drawn at once. Zoomed out, its panels go first, then its shape, for a dot.
+  and all of them are drawn at once. At work it stays level, with a small flickering light and a few sparks at its tools (`render/robotWork.ts`),
+  drawn over the hull without lighting it; further out the light is a point, so a hull being mended twinkles, and further still nothing. Zoomed out, its panels go first, then its shape, for a dot.
   **The companion is a construction robot that happens to look like a spider** (`render/companion.ts`, drawn alike in 2D and 3D): a small head, a bulbous
   abdomen that is its metal store and battery, and eight long thin legs for next to no gravity, the front two shorter as they are its
   hands. Its gauges are cells in flat panels round its abdomen, charge on its left and metal on its right. It stands 1 m off the hull to
@@ -1613,7 +1614,7 @@ inside any one file is not contiguous.
   a miss is under 1 in 500, judged by how its mark will have turned by the time it gets there, and until then says whether its ship has to be closer or slower; laden, it leaps slower. **It skids in to land**
   (`sim/companionSkid.ts`): it meets the far hull as fast as it leapt and slides on over it, still turning, its feet dragged along behind on
   taut legs. Each foot takes its own chances: it glances off, scrapes along and loses contact, or gets a hold, which either stops it with a
-  jerk or is torn loose, and none is picked to be the one that holds. Each tug pulls as hard on the hull as on it. It clings harder where the hull runs out, and always
+  jerk or is torn loose, and none is picked to be the one that holds. Each tug pulls as hard on the hull as on it. Its weight is in its abdomen, behind its hips, so a pull on any leg swings its abdomen on round past what has hold, and it mostly ends up facing back the way it came, much as somebody sliding who grabs hold with their hands would. It clings harder where the hull runs out, and always
   stops; then it hangs from its hold, eases its body over the feet that have hold, and back far enough over the hull for the rest to go down where they naturally would, and stays there another second or so, shaking itself. Those that had hold never let go until that is over, and it does nothing else before then. Its feet strike sparks, and what they scrape off its
   speed goes into the hull as damage: far too little to matter, but each scratch shows until that part is mended (`sim/scars.ts`). It holds on to the
   block of a module alone, never an engine's bell, a gun's barrel or a claw's arms.

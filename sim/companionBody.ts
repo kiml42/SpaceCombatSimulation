@@ -1070,8 +1070,11 @@ export function recover(body: CompanionBody, design: ShipDesign, x: number, y: n
         // Its feet stay put as it shakes, and are seen to again as it gets up.
         let done = true;
         if (rattled < 0) done = easeOver(body, design, dt) && settled(body, design);
-        else if (rattled < RATTLED_FOR - GETS_UP_IN) body.heading += shaken(rattled + dt) - shaken(rattled);
-        else stepFeet(body, design, 0, 0, 0, dt);
+        else if (rattled < RATTLED_FOR - GETS_UP_IN) {
+            body.heading += shaken(rattled + dt) - shaken(rattled);
+            // Any foot it ran out of time for is still got down.
+            if (!settled(body, design)) stepFeet(body, design, 0, 0, 0, dt);
+        } else stepFeet(body, design, 0, 0, 0, dt);
         body.recovering = max(0, body.recovering - (done ? dt : dt / FINDS_SLOWLY));
         const low = min(1, (since - HANGS_FOR) / FINDS_FEET_FOR);
         const up = max(0, min(1, 1 - (RATTLED_FOR - rattled) / GETS_UP_IN));
