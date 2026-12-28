@@ -1,4 +1,5 @@
 import { asteroidBlueprint, type Blueprint, compileBlueprint, DAMAGE_ENERGY_PER_KG, math, NEUTRAL_TEAM, Rng } from "../sim/index.js";
+import { NO_TARGET } from "../sim/ships.js";
 import type { Battle } from "./types.js";
 import { makeBattle } from "./battle.js";
 import { give } from "./commands.js";
@@ -80,15 +81,14 @@ export function probe(seed = 20260905, along = false): Battle {
         }
     });
     battle.probe.expect(battle.world, PROBE_STOP);
+    const order = { kind: "approachProbe", target: NO_TARGET } as const;
+    give(battle, { kind: "order", ships: [ProbeCast.Traveller], order, append: false });
     const advance = battle.step;
     return Object.assign(battle, {
         step(this: Battle): void {
             advance.call(this);
             // Somewhere else, round another sun.
             if (along && this.world.tick === this.probe.leavesAt) Object.assign(this, { light: LIGHTS.gold });
-            if (this.world.tick !== this.probe.comesAt) return;
-            const order = { kind: "waypoint", target: this.probe.ship } as const;
-            give(this, { kind: "order", ships: [ProbeCast.Traveller], order, append: false });
         },
     });
 }
