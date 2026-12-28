@@ -2767,6 +2767,10 @@ export class Ships {
         shipRobotViews.companionViews(this, i, out);
     }
 
+    companionMarks(i: number, out: number[]): void {
+        shipRobotViews.companionMarks(this, i, out);
+    }
+
     /** Where `robotPlace` puts a robot from the middle of the module it is on, m, in its design's frame. */
     robotDx = 0;
     robotDy = 0;

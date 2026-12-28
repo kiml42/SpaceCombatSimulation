@@ -20,6 +20,7 @@ export { doorBetween, ROBOT_VIEW_STRIDE } from "./robots.js";
 export {
     COMPANION_LEGS,
     COMPANION_VIEW_STRIDE,
+    MARK_VIEW_STRIDE,
     companionHeight,
     CompanionTask,
     footRest,
@@ -37,7 +38,7 @@ export {
     STANDING_HEIGHT,
     WORKS_AHEAD,
 } from "./companionBody.js";
-export { SCAR_BURN, SCAR_GOUGE, SCAR_PEPPER, SCAR_ROUND, SCAR_VIEW_STRIDE } from "./scars.js";
+export { SCAR_BURN, SCAR_GOUGE, SCAR_PEPPER, SCAR_ROUND, SCAR_SCRATCH, SCAR_VIEW_STRIDE } from "./scars.js";
 export { Store } from "./store.js";
 export { Rng, type RngState } from "./rng.js";
 export { Bodies, NO_BODY, bodyIndex, bodyGeneration, type BodyId, type BodySpec } from "./bodies.js";

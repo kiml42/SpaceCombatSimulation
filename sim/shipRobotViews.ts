@@ -1,3 +1,4 @@
+import type { Bodies } from "./bodies.js";
 import type { ShipDesign } from "./blueprint.js";
 import { berthGrid, ROBOT_BUILD_TIME, ROBOT_REFILL_TIME } from "./modules.js";
 import { atan2, cos, floor, length, max, min, sin } from "./math.js";
@@ -5,7 +6,7 @@ import { chargeOf, doorBetween, legLength, loadOf, RobotMode, type Robot } from 
 import * as wayStep from "./robots.js";
 import type { Ships } from "./ships.js";
 import type { Leaper } from "./shipLeap.js";
-import { viewBody } from "./companionBody.js";
+import { viewBody, viewMarks } from "./companionBody.js";
 import * as shipRobots from "./shipRobots.js";
 import * as shipForage from "./shipForage.js";
 import { NONE } from "./none.js";
@@ -155,17 +156,30 @@ export function robotViews(ships: Ships, i: number, out: number[]): void {
  * `COMPANION_VIEW_STRIDE` numbers apiece into `out` (`viewBody`), in its body's frame.
  */
 export function companionViews(ships: Ships, i: number, out: number[]): void {
+    companionsHere(ships, i, out, (bodies, robot, b) => {
+        const metal = robot.mode === RobotMode.Berthed ? dockedMetal(robot) : robotLoad(robot);
+        viewBody(bodies, robot.body!, b, robot.charge / chargeOf(robot), metal, out);
+    });
+}
+
+/** The scrapes the feet of ship `i`'s companions have left on whatever they skidded over, `MARK_VIEW_STRIDE` numbers apiece into `out`, in its body's frame. */
+export function companionMarks(ships: Ships, i: number, out: number[]): void {
+    companionsHere(ships, i, out, (bodies, robot, b) => viewMarks(bodies, robot.body!, b, out));
+}
+
+/** Each companion of ship `i`, home or out, whose body is `b`, with `out` emptied first. */
+function companionsHere(ships: Ships, i: number, out: number[], visit: (bodies: Bodies, robot: Robot, b: number) => void): void {
     out.length = 0;
     const bodies = ships.bodyStore;
     const b = bodies === null ? -1 : bodies.indexOf(ships.bodyIds[i]!);
     if (bodies === null || b < 0 || ships.shipByBody[b] !== i || ships.robots.companions === 0) return;
-    const view = (robot: Robot, metal: number): void => {
+    const view = (robot: Robot): void => {
         // Not stood anywhere until the first step.
-        if (robot.body !== null && !Number.isNaN(robot.body.x)) viewBody(bodies, robot.body, b, robot.charge / chargeOf(robot), metal, out);
+        if (robot.body !== null && !Number.isNaN(robot.body.x)) visit(bodies, robot, b);
     };
-    for (const robot of ships.robots.on(b) ?? NONE) view(robot, robot.mode === RobotMode.Berthed ? dockedMetal(robot) : robotLoad(robot));
-    for (const { robot } of ships.stranded) if (bodies.indexOf(ships.bodyIds[robot.away]!) === b) view(robot, robotLoad(robot));
-    for (const { robot, home } of ships.leapers) if (home === i) view(robot, robotLoad(robot));
+    for (const robot of ships.robots.on(b) ?? NONE) view(robot);
+    for (const { robot } of ships.stranded) if (bodies.indexOf(ships.bodyIds[robot.away]!) === b) view(robot);
+    for (const { robot, home } of ships.leapers) if (home === i) view(robot);
 }
 
 /**
