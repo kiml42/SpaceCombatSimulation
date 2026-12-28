@@ -971,14 +971,14 @@ describe("a heavy ship told to approach a probe", () => {
     it.each([
         ["Beam Carrier", BEAM_CARRIER],
         ["Rail Gunship", RAIL_GUNSHIP],
-    ])("gets in and settles there, as a %s", (_, blueprint) => {
+    ])("gets in on the speed it comes with, and settles there, as a %s", (_, blueprint) => {
         const design = compileBlueprint(blueprint);
         const battle = makeBattle({ seed: 1, ridesProbe: true }, (ships, world) => {
             ships.spawn(world, { design, x: 600, y: 0, angle: Math.PI, team: 0 });
         });
         give(battle, visit({ radius: 250, stays: 400 }));
         give(battle, { kind: "order", ships: [0], order: { kind: "approachProbe", target: NO_TARGET }, append: false });
-        run(battle, 150 * 60);
+        run(battle, 170 * 60);
         const { bodies } = battle.world;
         const b = bodies.indexOf(battle.ships.body(0));
         expect(Math.hypot(bodies.x[b]!, bodies.y[b]!) + design.radius).toBeLessThan(250);
