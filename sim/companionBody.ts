@@ -50,6 +50,8 @@ const STEP_TIME = 0.15;
 const STEP_CARRIES = 0.2;
 const STEP_LIFT = 0.22;
 const STEP_AHEAD = [0.1, 0.7, 1.1, 1.5];
+/** The fewest feet that hold it while another that cannot wait is lifted. */
+const LEAST_HOLDING = 3;
 /** The furthest a foot is planted from its hip, as a share of what the leg reaches down to the hull. */
 const AT_FULL_STRETCH = 0.97;
 /** How far inside its own wedge a foot is put down, and how near its edge it is lifted again, m; and how far out from the middle any but a hand keeps. */
@@ -558,14 +560,6 @@ function stepFeet(body: CompanionBody, design: ShipDesign, vx: number, vy: numbe
     const moving = speed > 0.05;
     const time = stepTime(speed);
     moveFeet(body, design, vx, vy, time, dt);
-    // About to be on a neighbour's ground, a foot is up at once, whichever set's turn it is, while enough others hold.
-    let down = 0;
-    for (let k = 0; k < COMPANION_LEGS; k++) if (doing[k] === Foot.Planted) down++;
-    for (let k = 0; k < COMPANION_LEGS && down > COMPANION_LEGS / 2; k++) {
-        if (doing[k] !== Foot.Planted || !strayed(body, k)) continue;
-        stepOff(body, design, k, vx, vy, spin, time);
-        down--;
-    }
     let stepping0 = false;
     let stepping1 = false;
     for (let k = 0; k < COMPANION_LEGS; k++) {
@@ -588,6 +582,14 @@ function stepFeet(body: CompanionBody, design: ShipDesign, vx: number, vy: numbe
             if (set === 0) stepping0 = true;
             else stepping1 = true;
         }
+    }
+    // Out as far as its leg goes, or about to be on a neighbour's ground, a foot cannot wait for its set's turn, while enough others hold.
+    let down = 0;
+    for (let k = 0; k < COMPANION_LEGS; k++) if (doing[k] === Foot.Planted) down++;
+    for (let k = COMPANION_LEGS - 1; k >= 0 && down > LEAST_HOLDING; k--) {
+        if (doing[k] !== Foot.Planted || !(strayed(body, k) || stretched(body, k))) continue;
+        stepOff(body, design, k, vx, vy, spin, time);
+        down--;
     }
 }
 

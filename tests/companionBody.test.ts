@@ -9,9 +9,13 @@ import {
     companionHeight,
     CompanionTask,
     Foot,
+    HAND,
     HIP_AHEAD,
     HIP_APART,
     HIP_ASIDE,
+    HIP_BELOW,
+    LEG_LOWER,
+    LEG_UPPER,
     legPlace,
     legSide,
     newBody,
@@ -51,9 +55,11 @@ function cross({ x, y, heading, feet }: ReturnType<typeof newBody>, a: number, b
 }
 
 describe("the companion's feet", () => {
-    it("stay where they are planted, half of them always down", () => {
+    it("stay where they are planted, half of them down but for a moment, and never fewer than three", () => {
         let was: { feet: Float64Array; doing: Uint8Array } | null = null;
         const stepped = new Set<number>();
+        let few = 0;
+        let all = 0;
         walk(DECK, 2, 4, ({ feet, doing }) => {
             let down = 0;
             for (let k = 0; k < COMPANION_LEGS; k++) {
@@ -62,10 +68,31 @@ describe("the companion's feet", () => {
                 if (was === null || doing[k] !== 0 || was.doing[k] !== 0) continue;
                 expect([feet[3 * k], feet[3 * k + 1]]).toEqual([was.feet[3 * k], was.feet[3 * k + 1]]);
             }
-            expect(down).toBeGreaterThanOrEqual(COMPANION_LEGS / 2);
+            expect(down).toBeGreaterThanOrEqual(3);
+            if (down < COMPANION_LEGS / 2) few++;
+            all++;
             was = { feet: feet.slice(), doing: doing.slice() };
         });
         expect(stepped.size).toBe(COMPANION_LEGS);
+        expect(few / all).toBeLessThan(0.15);
+    });
+
+    it("step along with it, front and back alike, none dragged behind on a leg that does not reach it", () => {
+        for (const speed of [1, 2, 4]) {
+            const steps = new Array<number>(COMPANION_LEGS).fill(0);
+            let was = new Uint8Array(COMPANION_LEGS);
+            walk(DECK, speed, 12 / speed, ({ x, y, heading, height, feet, doing }) => {
+                for (let k = 0; k < COMPANION_LEGS; k++) {
+                    if (doing[k] === Foot.Stepping && was[k] !== Foot.Stepping) steps[k]!++;
+                    turned(x, y, heading, HIP_AHEAD - HIP_APART * legPlace(k), legSide(k) * HIP_ASIDE);
+                    const far = Math.hypot(feet[3 * k]! - REST.x, feet[3 * k + 1]! - REST.y, height - HIP_BELOW - feet[3 * k + 2]!);
+                    // A little past as it sets off, before the first of its steps are done.
+                    expect(far).toBeLessThan(1.05 * (LEG_UPPER + LEG_LOWER) * (legPlace(k) === 0 ? HAND : 1));
+                }
+                was = doing.slice();
+            });
+            expect(Math.min(...steps)).toBeGreaterThan(Math.max(...steps) / 2);
+        }
     });
 
     it("never cross, walking, turning on the spot, over an edge or round a corner", () => {

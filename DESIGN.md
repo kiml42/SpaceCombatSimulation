@@ -1601,7 +1601,7 @@ inside any one file is not contiguous.
   (`sim/companionBody.ts`): four feet stay planted while the other four step, in long strides, quicker the faster it goes; a planted foot
   never slides, and each is put on the nearest hull to where it would rest, or held up where there is none in reach. **Its legs are kept from tangling:**
   each has a wedge of ground of its own, between lines that spread out from midway between its hip and the next, and puts its foot nowhere else, so no two
-  legs cross. A foot about to leave its wedge, as its body turns, is up and stepping at once. Only skidding in to land do they trail across each other. It takes
+  legs cross. A foot about to leave its wedge, or whose leg is out straight, is up and stepping at once, while three others hold. Only skidding in to land do they trail across each other. It takes
   0.8 s to rise off its pad before it goes anywhere, and as long to settle. **At work** it stands on the hull beside the job, its whole
   body tipped nose down and its hands either side of two short points under its eyes, which weld what it builds or mends and cut
   what it takes apart, with light and sparks (`render/companionWork.ts`), shuffling round to another side of it every few seconds, unless it is too small for it to stand on. **Any robot stands on what a part is welded to, to work on one too small to
