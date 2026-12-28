@@ -1962,6 +1962,8 @@ Until it comes, pilots keep clear of its circle as they do of a rock (`avoidProb
 inside waits just outside.
 In a bubble they keep off its edge from the inside (`keepInside`), starting to stop in time for it. They keep off the probe and the edge by no more than leaves room to be between them, so a big ship in a small
 bubble still settles. In ordinary space nobody minds the edge unless told: being left behind, or cut in two, is the player's mistake to make.
+A ship can be told to **approach the probe**, from the start of the countdown: it waits outside until it comes, then holds in the part of the circle clear of the probe and of the edge, and goes on doing so in the
+bubble. Or it can be told to **flee the probe**: it gets out of the circle and stays out, until the probe has gone. Either way it fights what comes in reach from there. A right-click on the probe tells ships to approach it.
 
 Nothing can move, damage or join onto it: what runs into it bounces off, torn or not, damaged as by any hard collision. While it is there it also pushes gently on whatever is within a third of the way out to its edge. In ordinary space the edge of its circle is a hump, which
 turns back what comes at it slower than 10 m/s either way, so wrecks and rocks roll off it instead of being cut as the probe leaves. It pushes everything alike, as gravity pulls; a pilot asks for as much more push as cancels it where the ship is, so a ship strong enough climbs over and does not shoot in past it, and one too weak needs a run at it. In a bubble the edge is a

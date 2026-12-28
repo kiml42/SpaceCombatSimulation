@@ -170,6 +170,8 @@ function drift(middle: Middle, world: World): void {
 export class FtlProbe implements PushField {
     state: ProbeState = ProbeState.None;
     radius = 0;
+    /** How far the probe itself reaches from the middle of its circle, m. */
+    readonly skin = PROBE_RADIUS;
     /** The steps of the battle it comes and leaves at. */
     comesAt = 0;
     leavesAt = 0;
@@ -225,6 +227,10 @@ export class FtlProbe implements PushField {
     /** How far a hull of radius `mine` keeps off the probe, and off its circle's edge from inside, at the most, m: leaving as much again between the two to be in. */
     roomFor(mine: number): number {
         return max(0, this.radius - PROBE_RADIUS - 2 * mine) / 4;
+    }
+
+    get here(): boolean {
+        return this.state === ProbeState.Here;
     }
 
     /** Whether it has yet to come. */
