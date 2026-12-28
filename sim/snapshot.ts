@@ -870,9 +870,9 @@ export function capture(
         if (ships.routeShown[i] === 1 && shipRoute.cornerOf(ships, bodies, i, ROUTE_SPOT)) {
             view.routeX = ROUTE_SPOT.x;
             view.routeY = ROUTE_SPOT.y;
-            const around = bodies.indexOf(ships.bodyIds[ships.routeVia[i]!]!);
-            view.routeAroundX = bodies.x[around]! + ships.routeAroundDX[i]!;
-            view.routeAroundY = bodies.y[around]! + ships.routeAroundDY[i]!;
+            // Both held from the middle of what it goes round.
+            view.routeAroundX = ROUTE_SPOT.x - ships.routeDX[i]! + ships.routeAroundDX[i]!;
+            view.routeAroundY = ROUTE_SPOT.y - ships.routeDY[i]! + ships.routeAroundDY[i]!;
             view.routeAroundR = ships.routeAroundR[i]!;
         } else {
             delete view.routeX;
