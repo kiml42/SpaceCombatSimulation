@@ -17,7 +17,20 @@ import {
     partPriority,
 } from "./modules.js";
 import { ceil, length, max, min } from "./math.js";
-import { chargeOf, crawl, loadOf, pathTo, robotOn, RobotMode, walk, walkTime, workRate, type Robot } from "./robots.js";
+import {
+    chargeOf,
+    crawl,
+    loadOf,
+    pathTo,
+    robotOn,
+    RobotMode,
+    shareOut,
+    sharesOut,
+    walk,
+    walkTime,
+    workRate,
+    type Robot,
+} from "./robots.js";
 import type { World } from "./world.js";
 import * as shipRobotViews from "./shipRobotViews.js";
 import { type Ships, repairTier } from "./ships.js";
@@ -135,17 +148,24 @@ export function tend(ships: Ships, world: World): void {
                 continue;
             }
             const { at, path } = robot;
-            const off = robot.path === null ? shipRobotViews.buildingOff(robot) : NaN;
+            const off = robot.path === null ? shipRobotViews.jobHere(robot) : NaN;
             if (tendOne(ships, b, design, robots, robot, owner, dt, world.rng)) mended = true;
             // Arrived, it is at its spot.
             if (!robot.companion && path !== null && robot.path === null) robot.offX = robot.offY = 0;
             // Now to stand elsewhere on the same module, at the edge it builds from or back from it.
             const stands = !robot.companion && !Number.isNaN(off) && robot.at === at && robot.away < 0;
-            const now = robot.path === null ? shipRobotViews.buildingOff(robot) : -1;
+            const now = robot.path === null ? shipRobotViews.jobHere(robot) : -1;
             if (stands && now !== off) {
                 ships.placeOwner = ships.shipByBody[b]!;
                 ships.placeHull = b;
                 shipRobotViews.stepOver(ships, design, robots, r, off);
+            }
+            // Come to what is going up or coming down: beside it, until there is room on it.
+            if (path !== null && robot.path === null && !robot.companion && robot.mode === RobotMode.Working) {
+                robot.beside = robot.at === robot.target && sharesOut(design, robot, robot.at);
+                const stood = robot.beside ? shipRobotViews.whereStood(ships, b, design) : NONE;
+                shareOut(design, robots, robot.at);
+                shipRobotViews.keepStanding(ships, b, design, stood);
             }
             // Off on a leap, it is one of the hull's robots no longer.
             if (robots[r] !== robot) r--;

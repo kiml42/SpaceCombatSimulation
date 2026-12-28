@@ -5,7 +5,7 @@ import { faceToward, fittingOf, inFrame, SHELL_STEPS, shellOf } from "./rebuild.
 import { Claim, Resource } from "./supply.js";
 import { berthsRobots, type ModuleSpec, type ModuleStats, ROBOT_REPAIR_RATE, partPriority } from "./modules.js";
 import { abs, angleDelta, min } from "./math.js";
-import { meeting, neighbourOf, RobotMode, staysWhole, type Door } from "./robots.js";
+import { meeting, neighbourOf, RobotMode, shareOut, staysWhole, type Door } from "./robots.js";
 import type { World } from "./world.js";
 import { moduleOverlapsHull } from "./collision.js";
 import { type Ships, movable, NO_TARGET } from "./ships.js";
@@ -248,8 +248,10 @@ export function grow(ships: Ships, world: World, i: number, l: number, from: num
             robot.build = -1;
             robot.target = at;
             if (robot.mode === RobotMode.Working) robot.at = at;
+            robot.beside = true;
         }
     }
+    shareOut(next, ships.robots.on(b) ?? NONE, at);
     shipRobotViews.keepStanding(ships, b, next, stood);
 }
 
@@ -613,6 +615,7 @@ export function stepDown(ships: Ships, world: World, b: number, m: number): void
     const inertia = bodies.inertia[b]!;
     const stood = shipRobotViews.whereStood(ships, b, design);
     regrow(ships, world, p, b, design, next, m, p);
+    shareOut(next, ships.robots.on(b) ?? NONE, m);
     shipRobotViews.keepStanding(ships, b, next, stood);
     // A smaller shell takes what damage it had as harder hit, but nothing was
     // destroyed under a robot working it: it takes its footing again.

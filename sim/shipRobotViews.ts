@@ -212,7 +212,8 @@ export function robotPlace(ships: Ships, design: ShipDesign, robots: readonly Ro
         const toX = there.x + ships.spotX - here.x;
         const toY = there.y + ships.spotY - here.y;
         // By where the two meet, so it never crosses a gap between their corners.
-        const door = wayStep.crossedAt(design, path, robot.leg);
+        const ends = robot.leg + 1 === path.length - 1 && wayStep.standsBy(design, robot, next) === robot.at;
+        const door = ends ? null : wayStep.crossedAt(design, path, robot.leg);
         const doorX = door === null ? fromX : door[0] - here.x;
         const doorY = door === null ? fromY : door[1] - here.y;
         const first = length(doorX - fromX, doorY - fromY);
@@ -237,7 +238,7 @@ export function robotPlace(ships: Ships, design: ShipDesign, robots: readonly Ro
     // Facing what it is to start building, over the edge, or what it stands beside, or in to the middle of the block it is on.
     const x = here.x + fromX;
     const y = here.y + fromY;
-    const beside = startAt(ships, design, robot, robot.at) ?? (wayStep.footholdOf(design, robot.at) >= 0 ? here : null);
+    const beside = startAt(ships, design, robot, robot.at) ?? (wayStep.standsBy(design, robot, robot.at) >= 0 ? here : null);
     if (beside !== null && nearestOn(beside, x, y) > 0) return atan2(REST.y - y, REST.x - x);
     wayStep.middleOf(here);
     return atan2(wayStep.middle.y - fromY, wayStep.middle.x - fromX);
@@ -253,20 +254,26 @@ function startAt(ships: Ships, design: ShipDesign, robot: Robot, m: number): shi
     return start === null || start.door === null ? null : start;
 }
 
-/** What robot `robot`'s spot on the module it is on goes by besides that: the module it is to start building from it, or -1. */
-export const buildingOff = (robot: Robot): number =>
-    robot.mode === RobotMode.Working || robot.mode === RobotMode.Out ? (robot.at === robot.target ? robot.build : -1) : -1;
+/** What robot `robot` is at, on the module it is on, that its spot there goes by. */
+export const jobHere = (robot: Robot): number =>
+    robot.at === robot.target && (robot.mode === RobotMode.Working || robot.mode === RobotMode.Out)
+        ? robot.build >= 0
+            ? robot.build
+            : AT_IT
+        : -1;
+/** `jobHere` for one at the module it is on, rather than starting another from it. */
+const AT_IT = -2;
 
 /**
  * Have robot `r`, whose spot on the module it is on has changed, step over
- * there from where it was, building module `was` from that, or -1.
+ * there from where it was, `was` then being what it was at (`jobHere`).
  */
 export function stepOver(ships: Ships, design: ShipDesign, robots: readonly Robot[], r: number, was: number): void {
     const robot = robots[r]!;
     const { mode, target, build, path } = robot;
     robot.mode = RobotMode.Working;
-    robot.target = was < 0 ? -1 : robot.at;
-    robot.build = was;
+    robot.target = was === -1 ? -1 : robot.at;
+    robot.build = was === AT_IT ? -1 : was;
     robot.path = null;
     const faced = robotFacing(ships, design, robots, r);
     const x = ships.robotDx;
@@ -492,7 +499,9 @@ export function spotFor(ships: Ships, design: ShipDesign, m: number, robots: rea
     const bodies = ships.bodyStore!;
     const cb = grippedBy(ships, robot, m);
     if (cb < 0) {
-        spotOn(ships, design, m, robot.tag);
+        wayStep.spotOn(design, m, robot.tag, wayStep.standsBy(design, robot, m));
+        ships.spotX = wayStep.spot.x;
+        ships.spotY = wayStep.spot.y;
         return;
     }
     // The grip, in the hull's frame, by way of the world, with a little of its own spot on the claw about it.

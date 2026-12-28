@@ -8,7 +8,21 @@ import { CompanionTask, hullAt } from "../sim/companionBody.js";
 import { blockIn, robotsOn, ROBOT_WORK_AREA } from "../sim/modules.js";
 import { shellOf } from "../sim/rebuild.js";
 import { passSpot, spotOn as shipSpotOn } from "../sim/shipRobotViews.js";
-import { crawl, doorBetween, footholdOf, pathTo, RobotMode, robotOn, spot, spotOn, walk, walkTime, type Robot } from "../sim/robots.js";
+import {
+    crawl,
+    doorBetween,
+    footholdOf,
+    pathTo,
+    RobotMode,
+    robotOn,
+    sharesOut,
+    spot,
+    spotOn,
+    standsBy,
+    walk,
+    walkTime,
+    type Robot,
+} from "../sim/robots.js";
 
 /** Three hull plates in a row along x, 10 m long and 6 m wide, and a core beside the first. */
 const ROW: Blueprint = {
@@ -269,7 +283,7 @@ describe("robots starting a new module", () => {
 });
 
 describe("robots building a module and taking one apart", () => {
-    it("walk onto it once it is big enough, back off it as it gets too thin, and on from there, never jumping", () => {
+    it("walk onto it one at a time as there is room, back off it as there is not, and on from there, never jumping", () => {
         const run = refitting();
         const { bodies } = run.world;
         const view: number[] = [];
@@ -277,6 +291,9 @@ describe("robots building a module and taking one apart", () => {
         let last = new Map<Robot, readonly [number, number, number]>();
         let modules = Infinity;
         let gone = 0;
+        let part = -1;
+        let size = 0;
+        let stood: Robot[] = [];
         for (let i = 0; i < 60 * 130; i++) {
             run.step();
             const b = bodies.indexOf(run.ships.body(0));
@@ -295,10 +312,21 @@ describe("robots building a module and taking one apart", () => {
                     if (Math.cos(at[2] - was[2]) < Math.cos(0.6)) expect.fail(`robot ${robot.tag} spins at ${i / 60} s`);
                 }
                 now.set(robot, at);
-                if (robot.mode === RobotMode.Working && design.modules[robot.at]!.shell !== undefined)
-                    sides[footholdOf(design, robot.at) < 0 ? "on" : "beside"]++;
             });
             last = now;
+            const at = out.find((r) => r.mode === RobotMode.Working && r.at === r.target && sharesOut(design, r, r.at))?.at;
+            if (at === undefined) {
+                part = -1;
+                continue;
+            }
+            const works = out.filter((r) => r.mode === RobotMode.Working && r.target === at && r.build < 0);
+            const on = works.filter((r) => standsBy(design, r, at) < 0);
+            sides.on += on.length;
+            sides.beside += works.length - on.length;
+            const { spec } = design.modules[at]!;
+            expect(on.length).toBeLessThanOrEqual((blockIn(spec).length * spec.width) / ROBOT_WORK_AREA);
+            if (part === at && modules === size) expect(on.filter((r) => !stood.includes(r)).length).toBeLessThanOrEqual(1);
+            [part, size, stood] = [at, modules, on];
         }
         expect(gone).toBeGreaterThan(0);
         expect(Math.min(sides.on, sides.beside)).toBeGreaterThan(100);
