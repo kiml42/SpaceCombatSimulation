@@ -1,12 +1,12 @@
 import { styled } from "@linaria/react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type MouseEvent } from "react";
 import { useLibrary } from "~/features/storage/useLibrary";
 import { ANYWHERE, type BattleView, type Verb } from "~/host/battleView";
 import { choices, remodels, type Remodel } from "~/host/designChoices";
 import { byCategory } from "~/editor/library";
 import { viewOf } from "~/render/picking";
 import type { Snapshot } from "~/sim/index";
-import { OrderCancelCondition } from "~/sim/ships";
+import { NO_TARGET, OrderCancelCondition } from "~/sim/ships";
 import type { OrderState } from "./orderState";
 import { Button, ToggleButton } from "~/ui/buttons/Button";
 import { MoreMenu } from "~/ui/buttons/MoreMenu";
@@ -144,6 +144,12 @@ export function OrderBar({ view, state, shown, doctrineOpen = false, onDoctrine,
     );
     if (state.side === null) return null;
 
+    const toProbe = (kind: "approachProbe" | "fleeProbe", event: MouseEvent): void => {
+        if (state.picked.length === 0) return;
+        const append = event.ctrlKey || event.metaKey || event.shiftKey;
+        view.issue({ kind: "order", ships: [...state.picked], order: { kind, target: NO_TARGET }, append });
+    };
+
     const finishes = (
         <select
             id="cancelOn"
@@ -192,6 +198,24 @@ export function OrderBar({ view, state, shown, doctrineOpen = false, onDoctrine,
                     {verb === "attack" && !small && <> {finishes}</>}
                 </span>
             ))}
+            {state.probe !== null && (
+                <Button
+                    id="approachProbe"
+                    title="Stay in the FTL probe's circle, clear of it and of the edge, waiting outside until it comes; Ctrl to add to its orders"
+                    onClick={(event) => toProbe("approachProbe", event)}
+                >
+                    Approach probe
+                </Button>
+            )}
+            {state.probe === "here" && (
+                <Button
+                    id="fleeProbe"
+                    title="Get out of the FTL probe's circle, and stay out; Ctrl to add to its orders"
+                    onClick={(event) => toProbe("fleeProbe", event)}
+                >
+                    Flee probe
+                </Button>
+            )}
             <MoreMenu id="orderMore" folded={small} label="More orders" side="top">
                 {small && finishes}
                 <label title="How far off every attack or defence given holds its target, metres from its skin; empty for doctrine's, as it changes">

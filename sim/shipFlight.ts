@@ -25,6 +25,7 @@ import { addFlame, addTurret, attackBearing } from "./attack.js";
 import { interceptTime } from "./turrets.js";
 import { edgeFade } from "./doctrine.js";
 import type { SpatialGrid } from "./index.js";
+import type { FtlProbe } from "./probe.js";
 import type { Rng } from "./rng.js";
 import { bayDoor, bayDoorLeaves, bayWall, moduleOutline, SLIPWAY_CLEAR_TIME } from "./modules.js";
 import { distanceToOutline, shapeOf } from "./shape.js";
@@ -262,6 +263,16 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
             ships.intent = STEER;
             ships.steerFree = true;
         }
+        avoid(ships, bodies, i, b, NO_TARGET, NO_TARGET);
+    } else if (order?.probe !== undefined && ships.probe !== null) {
+        placeByProbe(ships, bodies, i, b, ships.probe, order.probe, order.approachSpeed);
+        const enemy = ships.chosenOf(i);
+        const eb = enemy === NO_TARGET ? -1 : bodies.indexOf(ships.bodyIds[enemy]!);
+        if (eb >= 0 && eb !== b) {
+            const at = ships.locate(bodies, enemy, eb, ships.fightAt);
+            wantAngle = attackHeading(ships, i, b, at, bodies, atan2(at.y - bodies.y[b]!, at.x - bodies.x[b]!), enemy, eb);
+            fighting = eb;
+        } else ships.intent = STEER;
         avoid(ships, bodies, i, b, NO_TARGET, NO_TARGET);
     } else if (order?.recover === true) {
         // Right up to it, so that its hull comes within reach.
@@ -2107,7 +2118,20 @@ function shareGaps(): void {
 
 /** How much further out than its clearance a ship waiting for an FTL probe may stand, in its own radii. */
 const WAIT_ROOM = 2;
-const WAIT: Spot = { x: 0, y: 0, vx: 0, vy: 0, radius: 0 };
+const BY_PROBE: Spot = { x: 0, y: 0, vx: 0, vy: 0, radius: 0 };
+
+/** Put `BY_PROBE` at the middle of a probe's circle. */
+function atProbe({ middle }: FtlProbe): void {
+    BY_PROBE.x = middle.x;
+    BY_PROBE.y = middle.y;
+    BY_PROBE.vx = middle.vx;
+    BY_PROBE.vy = middle.vy;
+}
+
+/** How far from the middle of a probe's circle ship `i` is clear of it, m. */
+function outsideProbe(ships: Ships, probe: FtlProbe, i: number): number {
+    return probe.radius + ships.designs[i]!.radius * (1 + ships.doctrines[i]!.approach.separationRadii);
+}
 
 /**
  * Making for something in the circle an FTL probe is about to come to, closer than `maxRange`,
@@ -2124,17 +2148,35 @@ function waitForProbe(
     weight: number,
 ): boolean {
     const probe = ships.probe;
-    if (probe === null || !probe.coming || !probe.holds(at.x, at.y)) return false;
-    const { approach } = ships.doctrines[i]!;
-    const mine = ships.designs[i]!.radius;
-    const from = probe.radius + mine * (1 + approach.separationRadii);
-    if (maxRange > from) return false;
-    WAIT.x = probe.middle.x;
-    WAIT.y = probe.middle.y;
-    WAIT.vx = probe.middle.vx;
-    WAIT.vy = probe.middle.vy;
-    hold(ships, bodies, i, b, WAIT, from, from + WAIT_ROOM * mine, approachSpeed, weight);
+    if (probe === null || !probe.coming || !probe.holds(at.x, at.y) || maxRange > outsideProbe(ships, probe, i)) return false;
+    waitOutside(ships, bodies, i, b, probe, approachSpeed, weight);
     return true;
+}
+
+function waitOutside(ships: Ships, bodies: Bodies, i: number, b: number, probe: FtlProbe, speed: number, weight: number): void {
+    const from = outsideProbe(ships, probe, i);
+    atProbe(probe);
+    hold(ships, bodies, i, b, BY_PROBE, from, from + WAIT_ROOM * ships.designs[i]!.radius, speed, weight);
+}
+
+/**
+ * Stay in an FTL probe's circle, clear of the probe and the edge, or outside it
+ * until it comes; or for `out`, get out of the circle and go no nearer.
+ */
+function placeByProbe(ships: Ships, bodies: Bodies, i: number, b: number, probe: FtlProbe, way: "in" | "out", speed: number): void {
+    if (way === "in" && probe.coming) {
+        waitOutside(ships, bodies, i, b, probe, speed, URGE_REFERENCE);
+        return;
+    }
+    atProbe(probe);
+    if (way === "out") {
+        hold(ships, bodies, i, b, BY_PROBE, outsideProbe(ships, probe, i), Infinity, speed, URGE_REFERENCE);
+        return;
+    }
+    const mine = ships.designs[i]!.radius;
+    const room = probe.roomFor(mine);
+    const inner = probe.skin + mine + room;
+    hold(ships, bodies, i, b, BY_PROBE, inner, max(inner, probe.radius - mine - room), speed, URGE_REFERENCE);
 }
 
 /** Add to `AVOID` the circle an FTL probe is about to come to, as something to keep `clearance` off like a rock: whatever is in it then is destroyed. */

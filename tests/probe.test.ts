@@ -3,6 +3,7 @@ import { makeBattle } from "../scenarios/battle.js";
 import { CORVETTE, GUN_PLATFORM, GUNSHIP, X_WING } from "../scenarios/blueprints.js";
 import { beamCarrier } from "../scenarios/beamCarrier.js";
 import { cloneBattle } from "../scenarios/clone.js";
+import { NO_TARGET } from "../sim/ships.js";
 import { give, parseLog, type Command } from "../scenarios/commands.js";
 import { duel } from "../scenarios/duel.js";
 import { hooked } from "../scenarios/hooked.js";
@@ -438,6 +439,70 @@ describe("ships with a probe about to come", () => {
         const b = bodies.indexOf(run.battle.ships.body(0));
         expect(Math.hypot(bodies.x[b]!, bodies.y[b]!)).toBeLessThan(RADIUS + 300);
         whole(run, blueprint);
+    });
+});
+
+describe("a ship ordered by a probe", () => {
+    const RADIUS = 120;
+    /** A Corvette at (`x`, 20) given `kind` as the countdown starts, flown for `seconds`, with the probe here from 20 s to 50 s. */
+    const told = (kind: "approachProbe" | "fleeProbe", x: number, seconds: number, ridesProbe = false): Battle => {
+        const battle = makeBattle({ seed: 1, ridesProbe }, (ships, world) => {
+            ships.spawn(world, { design: compileBlueprint(CORVETTE), x, y: 20, team: 0 });
+        });
+        give(battle, visit({ radius: RADIUS, comesIn: 20, stays: 30 }));
+        give(battle, { kind: "order", ships: [0], order: { kind, target: NO_TARGET }, append: false });
+        run(battle, seconds * 60);
+        return battle;
+    };
+    const out = (battle: Battle): number => {
+        const { bodies } = battle.world;
+        const b = bodies.indexOf(battle.ships.body(0));
+        return Math.hypot(bodies.x[b]!, bodies.y[b]!);
+    };
+
+    it("to approach waits outside until it comes, goes in, and holds between it and the edge", () => {
+        const battle = told("approachProbe", -450, 19);
+        expect(out(battle)).toBeGreaterThan(RADIUS + 18);
+        run(battle, 28 * 60);
+        expect(out(battle)).toBeGreaterThan(40);
+        expect(out(battle)).toBeLessThan(80);
+    });
+
+    it("to approach keeps to it in the bubble", () => {
+        const battle = told("approachProbe", -450, 80, true);
+        expect(battle.probe.along).toBe(true);
+        expect(battle.ships.orderCount(0)).toBe(1);
+        expect(out(battle)).toBeGreaterThan(40);
+        expect(out(battle)).toBeLessThan(80);
+    });
+
+    it("to flee gets out of the circle and stays out, until the probe has gone", () => {
+        const battle = told("fleeProbe", 60, 19);
+        expect(out(battle)).toBeGreaterThan(RADIUS + 18);
+        run(battle, 30 * 60);
+        expect(out(battle)).toBeGreaterThan(RADIUS + 18);
+        expect(battle.ships.orderCount(0)).toBe(1);
+        run(battle, 2 * 60);
+        expect(battle.ships.isAlive(0)).toBe(true);
+        expect(battle.ships.orderCount(0)).toBe(0);
+    });
+
+    it("is not told so with no probe, nor to flee in a bubble", () => {
+        const none = makeBattle({ seed: 1 }, (ships, world) => {
+            ships.spawn(world, { design: compileBlueprint(CORVETTE), x: 0, y: 0, team: 0 });
+        });
+        expect(none.ships.pushProbe(0, "in")).toBe(false);
+        const along = told("approachProbe", -450, 55, true);
+        expect(along.ships.pushProbe(0, "out")).toBe(false);
+        expect(along.ships.orderCount(0)).toBe(1);
+    });
+
+    it("has its order read back from a log", () => {
+        const log = [
+            { step: 3, command: { kind: "order", ships: [0], order: { kind: "approachProbe", target: NO_TARGET }, append: false } },
+            { step: 9, command: { kind: "order", ships: [0], order: { kind: "fleeProbe", target: NO_TARGET }, append: true } },
+        ];
+        expect(parseLog(log)).toEqual(log);
     });
 });
 

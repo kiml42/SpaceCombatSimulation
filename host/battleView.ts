@@ -617,7 +617,8 @@ export function battleView(
                 // An asteroid or a wreck, an enemy with nothing flying it among them, is mined by those with a claw, and gone to by
                 // the rest, as is anything else on no side.
                 const wreck = ship.isDerelict || (!ship.hasControl && ship.team !== side && ship.team !== NEUTRAL_TEAM);
-                if (ship.rock !== undefined || wreck) {
+                if (ship.probe === true) order("waypoint", ship, queue, armedCancel);
+                else if (ship.rock !== undefined || wreck) {
                     order("scavenge", ship, queue, armedCancel);
                     order("waypoint", ship, queue, armedCancel, (i) => !hasClaw(viewOf(snapshot, i)));
                 } else if (ship.team === NEUTRAL_TEAM) order("waypoint", ship, queue, armedCancel);
@@ -656,17 +657,19 @@ export function battleView(
         const ships = picked.filter((i) => i !== target.ship && only(i) && (verb !== "scavenge" || hasClaw(viewOf(snapshot, i))));
         if (ships.length === 0) return;
         const speed = held.speed === undefined ? {} : { speed: held.speed };
-        const given: Order =
-            verb === "attack"
-                ? { kind: "attack", target: target.ship, cancelOn, ...held }
-                : verb === "defend"
-                  ? { kind: "defend", target: target.ship, ...held }
-                  : verb === "waypoint"
-                    ? // Passed on from once reached, so waypoints queued one after another are a route.
-                      { kind: "waypoint", target: target.ship, ...held, reach: WAYPOINT_REACH }
-                    : verb === "ram"
-                      ? { kind: "ram", target: target.ship, ...speed }
-                      : { kind: verb, target: target.ship };
+        const byProbe = target.probe === true && (verb === "waypoint" || verb === "flee");
+        const given: Order = byProbe
+            ? { kind: verb === "flee" ? "fleeProbe" : "approachProbe", target: NO_TARGET }
+            : verb === "attack"
+              ? { kind: "attack", target: target.ship, cancelOn, ...held }
+              : verb === "defend"
+                ? { kind: "defend", target: target.ship, ...held }
+                : verb === "waypoint"
+                  ? // Passed on from once reached, so waypoints queued one after another are a route.
+                    { kind: "waypoint", target: target.ship, ...held, reach: WAYPOINT_REACH }
+                  : verb === "ram"
+                    ? { kind: "ram", target: target.ship, ...speed }
+                    : { kind: verb, target: target.ship };
         issue({ kind: "order", ships, order: given, append });
     };
 

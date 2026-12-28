@@ -303,6 +303,11 @@ export interface Order {
     /** Go to its companion, adrift, and take it aboard, for `NO_TARGET`. Ends once it is adrift no longer. */
     recover?: boolean;
     /**
+     * Stay by an FTL probe, clear of it and of its circle's edge, waiting outside until it comes (`in`), or stay
+     * out of its circle (`out`), fighting from there, for `NO_TARGET`. Ends once the probe has left without it.
+     */
+    probe?: "in" | "out";
+    /**
      * Told how far off to hold, metres from the target's skin, over what
      * doctrine says: an attack's standoff, or a defence's station. Without it
      * the band follows doctrine as it changes.
@@ -2480,6 +2485,11 @@ export class Ships {
 
     pushFlee(i: number, target: number): boolean {
         return shipOrders.pushFlee(this, i, target);
+    }
+
+    /** Replace this ship's orders, or add to them, with staying in or out of an FTL probe's circle. False, and nothing changed, with no probe to say it of. */
+    pushProbe(i: number, way: "in" | "out", append = false): boolean {
+        return shipOrders.pushProbe(this, i, way, append);
     }
 
     pushRecover(i: number): void {
