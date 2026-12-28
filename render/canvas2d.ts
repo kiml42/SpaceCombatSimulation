@@ -119,10 +119,12 @@ import {
     insetsFor,
     labelAlong,
     labelBeside,
+    onScreen,
     type Inset,
     type InsetArea,
     type InsetShip,
     type LabelAt,
+    type ViewPoint,
 } from "./inset.js";
 import {
     FILL as STRIP_FILL,
@@ -4246,7 +4248,8 @@ const CLOSE_UP_POINTER_PX = 9;
  * the view shows it off screen or too small to read. With `also` picked out
  * too, none of them gets one, and what they are fighting only if it is the
  * same for all of them. The FTL probe, or where it will come, always gets one
- * while it is off screen. `ratio` is canvas pixels per CSS pixel, and `scale`
+ * while it is off screen. One off screen goes where the line drawn between
+ * the two leaves the view, if that is in it. `ratio` is canvas pixels per CSS pixel, and `scale`
  * one of `CLOSE_UP_SCALES`. They keep to `clear`, the part of the view nothing
  * covers. `place` says where a world point is on the canvas, where that is not
  * simply where `camera` puts it.
@@ -4269,10 +4272,27 @@ export function closeUps(
     if (picked.length === 0 && snapshot.probe === null) return [];
     const targets = new Set(picked.map((s) => s.fighting ?? -1));
     const shared = targets.size === 1 ? shipByBody(snapshot, picked[0]!.fighting ?? -1) : null;
+    const onView = place ?? ((x: number, y: number): ViewPoint => onScreen(camera, widthPx, heightPx, x, y));
+    // The way `drawTarget` draws, from whichever end `s` is at.
+    const lineFrom = (s: ShipView): ViewPoint[] => {
+        const from = picked.includes(s) ? s : picked[0]!;
+        const target = targetOf(snapshot, from);
+        if (target === null || (from !== s && target !== s)) return [];
+        const line = [from, ...wayPoints(from, target)].map((p) => onView(p.x, p.y));
+        return from === s ? line : line.reverse();
+    };
     const ships: InsetShip[] = (picked.length === 1 ? [picked[0]!, shared] : [shared])
         .filter((s): s is ShipView => s !== null && s.probe !== true)
-        .map((s) => ({ body: s.body, x: s.x, y: s.y, vx: s.vx, vy: s.vy, radius: s.currentStructure.radius }))
-        .map((s) => (place === undefined ? s : { ...s, at: place(s.x, s.y) }));
+        .map((s) => ({
+            body: s.body,
+            x: s.x,
+            y: s.y,
+            vx: s.vx,
+            vy: s.vy,
+            radius: s.currentStructure.radius,
+            at: onView(s.x, s.y),
+            line: lineFrom(s),
+        }));
     const area = clear ?? { left: 0, top: 0, right: widthPx, bottom: heightPx };
     // Scaled together, so two close-ups stay to scale with each other: kept to the view, then sized as chosen.
     const fit = scale * Math.min(1, (CLOSE_UP_SHARE * Math.min(area.right - area.left, heightPx)) / (CLOSE_UP_MAX_PX * ratio));
@@ -4921,7 +4941,7 @@ function drawSelected(ctx: CanvasRenderingContext2D, snapshot: Snapshot, body: n
     }
     const hazard = shipByBody(snapshot, ship.avoiding ?? -1);
     if (hazard !== null && ship.avoidRoom !== undefined) drawAvoiding(ctx, ship, hazard, ship.avoidRoom, metresToPx);
-    drawMotion(ctx, snapshot, ship, shipByBody(snapshot, ship.doingTo ?? ship.fighting ?? -1), colour, gap, metresToPx, snapshot.time);
+    drawMotion(ctx, snapshot, ship, targetOf(snapshot, ship), colour, gap, metresToPx, snapshot.time);
     ctx.restore();
 }
 
@@ -5297,6 +5317,21 @@ const VIA_MARK_PX = 2.5;
 const CORNER_MARK_PX = 3;
 const DEST_MARK_PX = 4;
 
+/** What the line from a picked ship goes to: what it is doing something to, or else fighting. */
+function targetOf(snapshot: Snapshot, ship: ShipView): ShipView | null {
+    return shipByBody(snapshot, ship.doingTo ?? ship.fighting ?? -1);
+}
+
+/** Each point a ship's way goes through after the ship: its corner, its first point, and its end, or else the middle of `target`. */
+function wayPoints(ship: ShipView, target: ShipView): { x: number; y: number }[] {
+    const points: { x: number; y: number }[] = [];
+    if (ship.routeX !== undefined && ship.routeY !== undefined) points.push({ x: ship.routeX, y: ship.routeY });
+    if (ship.viaX !== undefined && ship.viaY !== undefined) points.push({ x: ship.viaX, y: ship.viaY });
+    if (ship.destX !== undefined && ship.destY !== undefined) points.push({ x: ship.destX, y: ship.destY });
+    else points.push({ x: target.x, y: target.y });
+    return points;
+}
+
 /**
  * A broken line from a ship to where it is flying: by the corner it plans
  * round what is in its way, through the point it makes for first, and on to
@@ -5314,21 +5349,13 @@ function drawWay(
     const corner = ship.routeX !== undefined && ship.routeY !== undefined;
     const via = ship.viaX !== undefined && ship.viaY !== undefined;
     const dest = ship.destX !== undefined && ship.destY !== undefined;
-    const xs: number[] = [];
-    const ys: number[] = [];
-    if (corner) {
-        xs.push(ship.routeX!);
-        ys.push(ship.routeY!);
-    }
-    if (via) {
-        xs.push(ship.viaX!);
-        ys.push(ship.viaY!);
-    }
-    if (dest) {
-        xs.push(ship.destX!);
-        ys.push(ship.destY!);
-    } else {
+    const points = wayPoints(ship, target);
+    const xs = points.map((p) => p.x);
+    const ys = points.map((p) => p.y);
+    if (!dest) {
         // Short of what it is after, by its radius and the gap.
+        xs.pop();
+        ys.pop();
         const fromX = xs.length > 0 ? xs[xs.length - 1]! : ship.x;
         const fromY = ys.length > 0 ? ys[ys.length - 1]! : ship.y;
         const dx = target.x - fromX;
@@ -5451,7 +5478,7 @@ function drawTarget(
     metresToPx: number,
     band = false,
 ): void {
-    const target = shipByBody(snapshot, ship.doingTo ?? ship.fighting ?? -1);
+    const target = targetOf(snapshot, ship);
     if (target === null) return;
     ctx.save();
     if (ship.doing !== undefined) ctx.strokeStyle = ORDER_COLOURS[ship.doing];
