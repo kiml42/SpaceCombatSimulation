@@ -15,6 +15,13 @@ function until(run: Battle, seconds: number, done: () => boolean): void {
     expect(done()).toBe(true);
 }
 
+/** Seeds, and how fast the wreck turns in each, rad/s. */
+const SPINNING = [
+    [150, 2],
+    [1055, 1.5],
+    [2375, 2],
+] as const;
+
 describe("the companion's jump", () => {
     /** Its feet set at the edge it is to leap from, and the moment it is off. */
     let set: Battle;
@@ -120,26 +127,39 @@ describe("the companion's jump", () => {
         expect(spread()).toBeLessThan(0.6 * wide);
     });
 
-    it("flies with its legs spread out to its sides, and reaches for the hull without folding them under it", () => {
-        const run = cloneBattle(off);
-        let frames = 0;
-        let under = 0;
-        let foreAndAft = 0;
-        for (; run.ships.leapers.length > 0 && leaper(run).over < 0; run.step()) {
-            if (leaper(run).aloft < 0.7) continue;
-            const { x, y, heading, feet } = body(run);
-            const [c, s] = [Math.cos(heading), Math.sin(heading)];
-            frames++;
-            for (let k = 0; k < COMPANION_LEGS; k++) {
-                const [dx, dy] = [feet[3 * k]! - x, feet[3 * k + 1]! - y];
-                const [ahead, aside] = [dx * c + dy * s, legSide(k) * (dy * c - dx * s)];
-                if (aside < 0.2) under++;
-                if (aside < 0.5 * Math.abs(ahead)) foreAndAft++;
+    it("flies with its legs spread out to its sides, and reaches for the hull without folding them under it, there and back", () => {
+        for (const seed of [500, 503, 507, 511]) {
+            const run = leap(seed);
+            let there = 0;
+            let back = 0;
+            let foreAndAft = 0;
+            for (let i = 0; i < 80 * 60; i++) {
+                run.step();
+                if (run.ships.leapers.length === 0 || leaper(run).on >= 0 || leaper(run).over >= 0 || leaper(run).aloft < 0.7) continue;
+                if (leaper(run).goal === LEAPING) back++;
+                else there++;
+                const { x, y, heading, feet } = body(run);
+                const [c, s] = [Math.cos(heading), Math.sin(heading)];
+                for (let k = 0; k < COMPANION_LEGS; k++) {
+                    const [dx, dy] = [feet[3 * k]! - x, feet[3 * k + 1]! - y];
+                    const [ahead, aside] = [dx * c + dy * s, legSide(k) * (dy * c - dx * s)];
+                    if (aside < 0.2) expect.fail(`seed ${seed}: leg ${k} is ${aside} m aside`);
+                    if (aside < 0.5 * Math.abs(ahead)) foreAndAft++;
+                }
             }
+            expect(Math.min(there, back)).toBeGreaterThan(100);
+            expect(foreAndAft / (there + back)).toBeLessThan(1);
         }
-        expect(frames).toBeGreaterThan(100);
-        expect(under).toBe(0);
-        expect(foreAndAft / frames).toBeLessThan(1);
+    });
+
+    it("lands on a wreck that turns while it is on its way", () => {
+        // Each missed when judged by how the wreck lay as it sprang.
+        for (const [seed, spin] of SPINNING) {
+            const run = leap(seed, 60 + (seed % 30));
+            run.world.bodies.angularVel[run.world.bodies.indexOf(run.ships.body(LEAPT_TO))] = spin;
+            until(run, 70, () => run.ships.leapers.length > 0 && (leaper(run).adrift || leaper(run).on >= 0));
+            expect(leaper(run).adrift).toBe(false);
+        }
     });
 
     it("misses a ship that pushes off sideways as it leaps back, and is fetched after it has floated a while", () => {

@@ -272,8 +272,11 @@ function pastLine(line: number, ahead: number, aside: number, leaning: number): 
 }
 const BACK = { x: 0, y: 0 };
 
-/** Move `REST`, a point on leg `k`'s ground or not, to `inside` within its own wedge with its body at (`x`, `y`) facing `heading`. */
-export function keepWithin(k: number, x: number, y: number, heading: number, leaning: number, inside: number): void {
+/**
+ * Move `REST`, a point on leg `k`'s ground or not, to `inside` within its own wedge with its body at (`x`, `y`) facing
+ * `heading`, and then on out the way the leg reaches, which stays within it, until it is `out` aside.
+ */
+export function keepWithin(k: number, x: number, y: number, heading: number, leaning: number, inside: number, out = 0): void {
     toBody(k, x, y, heading);
     let { ahead, aside } = LOCAL;
     const place = legPlace(k);
@@ -286,6 +289,11 @@ export function keepWithin(k: number, x: number, y: number, heading: number, lea
             aside += by * BACK.y;
         }
         aside = max(aside, inside + (place === 0 ? 0 : LEAST_ASIDE));
+    }
+    if (aside < out) {
+        const bearing = BEARINGS[place]! + STANDS_BACK[place]! * leaning;
+        ahead += ((out - aside) * cos(bearing)) / sin(bearing);
+        aside = out;
     }
     turned(x, y, heading, ahead, legSide(k) * aside);
 }

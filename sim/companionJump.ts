@@ -166,18 +166,11 @@ export function fly(ships: Ships, bodies: Bodies, leaper: Leaper, body: Companio
             x += (REST.x - x) * reaching;
             y += (REST.y - y) * reaching;
             z += (0.08 - z) * reaching;
-            // Out to its own side still, however far round the hull is: not under its body.
-            const ax = -legSide(k) * sin(body.heading);
-            const ay = legSide(k) * cos(body.heading);
-            const short = KEEPS_OUT * FLIES_ASIDE[place]! * long - (x - body.x) * ax - (y - body.y) * ay;
-            if (short > 0) {
-                x += short * ax;
-                y += short * ay;
-            }
         }
         REST.x = x;
         REST.y = y;
-        keepWithin(k, body.x, body.y, body.heading, 0, KEEPS_IN);
+        // Out to its own side still, however far round the hull is: not under its body.
+        keepWithin(k, body.x, body.y, body.heading, 0, KEEPS_IN, reaching > 0 ? KEEPS_OUT * FLIES_ASIDE[place]! * long : 0);
         x = REST.x;
         y = REST.y;
         feet[3 * k] = feet[3 * k]! + (x - feet[3 * k]!) * near;
