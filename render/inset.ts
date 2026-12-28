@@ -7,7 +7,8 @@ import type { Camera } from "./camera.js";
  *
  * A window goes as near its ship as it can: over it, if the ship is on screen
  * but small, and against the edge it is beyond, if it is off screen — so
- * where the window is says where the ship is.
+ * where the window is says where the ship is. Where a line is drawn to an off
+ * screen ship, that is where the line leaves the view.
  */
 
 /** A window, canvas pixels from the top left. */
@@ -46,7 +47,15 @@ export interface InsetShip {
     /** Hull radius, m. */
     readonly radius: number;
     /** Where it is on the view, canvas pixels from the top left, where that is not simply where `camera` puts it. */
-    readonly at?: { readonly x: number; readonly y: number };
+    readonly at?: ViewPoint;
+    /** The line drawn between it and the other ship shown, if there is one, from this ship's end; canvas pixels. */
+    readonly line?: readonly ViewPoint[];
+}
+
+/** A point on the view, canvas pixels from the top left. */
+export interface ViewPoint {
+    readonly x: number;
+    readonly y: number;
 }
 
 export interface InsetSettings {
@@ -71,12 +80,39 @@ export interface InsetSettings {
 const FILL = 0.7;
 
 /** Where a world point lands on a view, canvas pixels from the top left. */
-function onScreen(camera: Camera, widthPx: number, heightPx: number, x: number, y: number): { x: number; y: number } {
+export function onScreen(camera: Camera, widthPx: number, heightPx: number, x: number, y: number): ViewPoint {
     return { x: widthPx / 2 + (x - camera.x) * camera.scale, y: heightPx / 2 - (y - camera.y) * camera.scale };
 }
 
 function clamp(value: number, low: number, high: number): number {
     return high < low ? (low + high) / 2 : Math.min(high, Math.max(low, value));
+}
+
+/** The first point along `line` that is in `area`, or null if none of it is. */
+function firstIn(line: readonly ViewPoint[], area: InsetArea): ViewPoint | null {
+    for (let i = 1; i < line.length; i++) {
+        const { x, y } = line[i - 1]!;
+        const dx = line[i]!.x - x;
+        const dy = line[i]!.y - y;
+        let from = 0;
+        let to = 1;
+        // Cut to between each pair of the area's edges in turn.
+        for (const [start, along, low, high] of [
+            [x, dx, area.left, area.right],
+            [y, dy, area.top, area.bottom],
+        ] as const) {
+            if (along === 0) {
+                if (start < low || start > high) to = -1;
+                continue;
+            }
+            const a = (low - start) / along;
+            const b = (high - start) / along;
+            from = Math.max(from, Math.min(a, b));
+            to = Math.min(to, Math.max(a, b));
+        }
+        if (from <= to) return { x: x + dx * from, y: y + dy * from };
+    }
+    return null;
 }
 
 /**
@@ -100,8 +136,18 @@ export function insetFor(
     const size = clamp((2 * radius * zoom) / FILL, least, most);
     if (!off && size * FILL < gain * drawn) return null;
     const half = size / 2;
-    const cx = clamp(at.x, area.left + margin + half, area.right - margin - half);
-    const cy = clamp(at.y, area.top + margin + half, area.bottom - margin - half);
+    // Where the window's centre may be.
+    const room = {
+        left: area.left + margin + half,
+        top: area.top + margin + half,
+        right: area.right - margin - half,
+        bottom: area.bottom - margin - half,
+    };
+    // On the line to it, if any of that is in view: else as near it as fits.
+    const line = off ? (ship.line ?? []) : [];
+    const near = firstIn(line, room) ?? firstIn(line, area) ?? at;
+    const cx = clamp(near.x, room.left, room.right);
+    const cy = clamp(near.y, room.top, room.bottom);
     return {
         body: ship.body,
         x: cx - half,
@@ -120,7 +166,8 @@ function overlap(a: InsetRect, b: InsetRect, margin: number): boolean {
 /**
  * Move `moving` off `fixed`, the shorter way along whichever axis is
  * shorter, staying inside the view; the other way along that axis if the
- * shorter way would leave it.
+ * shorter way would leave it. With `toward`, a screen bearing, not back
+ * against it unless there is no other way.
  */
 export function separate(
     fixed: InsetRect,
@@ -129,9 +176,15 @@ export function separate(
     heightPx: number,
     margin: number,
     area: InsetArea = { left: 0, top: 0, right: widthPx, bottom: heightPx },
+    toward: number | null = null,
 ): void {
     if (!overlap(fixed, moving, margin)) return;
     const gap = moving.size + margin;
+    const back = (option: { axis: "x" | "y"; to: number }): number => {
+        if (toward === null) return 0;
+        const along = option.axis === "x" ? Math.cos(toward) : Math.sin(toward);
+        return Math.sign(option.to - moving[option.axis]) * along < -0.5 ? 1 : 0;
+    };
     const options = [
         { axis: "x" as const, to: fixed.x - gap, low: area.left, high: area.right },
         { axis: "x" as const, to: fixed.x + fixed.size + margin, low: area.left, high: area.right },
@@ -139,7 +192,7 @@ export function separate(
         { axis: "y" as const, to: fixed.y + fixed.size + margin, low: area.top, high: area.bottom },
     ]
         .filter((option) => option.to >= option.low + margin && option.to + moving.size <= option.high - margin)
-        .sort((a, b) => Math.abs(a.to - moving[a.axis]) - Math.abs(b.to - moving[b.axis]));
+        .sort((a, b) => back(a) - back(b) || Math.abs(a.to - moving[a.axis]) - Math.abs(b.to - moving[b.axis]));
     const best = options[0];
     if (best !== undefined) moving[best.axis] = best.to;
 }
@@ -147,6 +200,7 @@ export function separate(
 /**
  * The windows for the selected ship and what it is fighting, each only where
  * it is needed, each moved off those before it, and off `placed`, where they would overlap.
+ * One for a ship off screen is moved off any of `ships` the view shows well enough, too.
  */
 export function insetsFor(
     ships: readonly InsetShip[],
@@ -158,11 +212,25 @@ export function insetsFor(
     placed: readonly Inset[] = [],
 ): Inset[] {
     const insets: Inset[] = [...placed];
-    for (const ship of ships) {
-        const inset = insetFor(ship, camera, widthPx, heightPx, settings, area);
+    const wanted = ships.map((ship) => ({
+        ship,
+        at: ship.at ?? onScreen(camera, widthPx, heightPx, ship.x, ship.y),
+        inset: insetFor(ship, camera, widthPx, heightPx, settings, area),
+    }));
+    for (const { at, inset } of wanted) {
         if (inset === null) continue;
+        const { toward } = inset;
+        if (toward !== null)
+            for (const { ship: other, at: middle, inset: its } of wanted) {
+                if (its !== null) continue;
+                // No more than its middle, for a big one: clear of the whole of it could be a long way off the line.
+                const size = Math.min(2 * other.radius * camera.scale, inset.size);
+                const shown = { x: middle.x - size / 2, y: middle.y - size / 2, size };
+                separate(shown, inset, widthPx, heightPx, settings.margin, area, toward);
+            }
         for (const before of insets) separate(before, inset, widthPx, heightPx, settings.margin, area);
-        insets.push(inset);
+        const half = inset.size / 2;
+        insets.push(toward === null ? inset : { ...inset, toward: Math.atan2(at.y - inset.y - half, at.x - inset.x - half) });
     }
     return insets;
 }

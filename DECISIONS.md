@@ -17,6 +17,7 @@ inside any one file is not contiguous.
 
 | File                             | Holds                                                            | Read it when                                |
 | -------------------------------- | ---------------------------------------------------------------- | ------------------------------------------- |
+| 2026-12-28 | **An off-screen ship's close-up goes where the line to it leaves the view** (from the author) | Put at the point of the edge nearest its ship, it sat away from the line between the picked ship and its target, so the line seemed to go somewhere else. With no line in view it still goes as near its ship as fits, which says best where the ship is. It moves off the line only to keep clear of the ship at the other end or another close-up |
 | **[DESIGN.md](DESIGN.md)**       | Status, §§1–7 and 9–11 — what the game is, how it works, and why | Deciding how something should behave        |
 | **[ROADMAP.md](ROADMAP.md)**     | §8 build order; §12 points at the open questions, now issues     | Picking up work, or deferring a decision    |
 | **[DECISIONS.md](DECISIONS.md)** | The Decision Log                                                 | Asking why something ended up the way it is |
