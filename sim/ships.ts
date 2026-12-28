@@ -991,6 +991,8 @@ export class Ships {
     readonly scripted: number[] = [];
     /** Whether each ship has been told to hold its fire, 1 or 0: it aims and loads, and no gun or beam starts a shot. */
     readonly holdingFire: number[] = [];
+    /** Whether each ship was stopped with a wreck in its claw, 1 or 0: it lets go once its companion is across. */
+    readonly lettingGo: number[] = [];
     /** What each ship's companion is to leap across to a wreck and take, or null (`shipLeap.ts`). */
     readonly fetching: (Fetch | null)[] = [];
     /** What each ship's companion needs of it before it can leap. */
@@ -1949,6 +1951,7 @@ export class Ships {
         this.refitting.push(0);
         this.scripted.push(0);
         this.holdingFire.push(0);
+        this.lettingGo.push(0);
         this.fetching.push(null);
         this.leapAsks.push(0);
         this.dockPort.push(-1);
@@ -2455,6 +2458,11 @@ export class Ships {
     /** Give ship `i` an order that leaves what it was told to scavenge in its claw, if it has hold of it (`shipOrders.orderHolding`). */
     orderHolding(i: number, append: boolean, push: () => void): void {
         shipOrders.orderHolding(this, i, append, push);
+    }
+
+    /** Drop every order ship `i` has, and let go of any wreck in its claw (`shipOrders.stop`). */
+    stop(i: number): void {
+        shipOrders.stop(this, i);
     }
 
     clearOrder(i: number): void {

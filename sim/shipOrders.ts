@@ -226,6 +226,13 @@ export function clearOrder(ships: Ships, i: number): void {
     ships.errandDocked[i] = 0;
 }
 
+/** Drop every order ship `i` has, and have it let go of any wreck in its claw (`shipSupply.pump`). */
+export function stop(ships: Ships, i: number): void {
+    clearOrder(ships, i);
+    const b = ships.bodyStore === null ? -1 : ships.bodyStore.indexOf(ships.bodyIds[i]!);
+    if (b >= 0 && shipClaw.gripping(ships, i, b)) ships.lettingGo[i] = 1;
+}
+
 /** Where in ship `i`'s queue the order to scavenge what it now has in its claw is, or -1: while it is there, it holds on. */
 export function holdOrder(ships: Ships, i: number): number {
     const orders = ships.orders[i]!;

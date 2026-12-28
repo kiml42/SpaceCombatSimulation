@@ -64,7 +64,7 @@ export type Command =
     | { readonly kind: "order"; readonly ships: readonly number[]; readonly order: Order; readonly append: boolean }
     /** Take back one order, by its place in the ship's queue. */
     | { readonly kind: "drop"; readonly ship: number; readonly index: number }
-    /** Clear each ship's queue, handing it back to its doctrine. */
+    /** Clear each ship's queue, letting go of any wreck in its claw, and hand it back to its doctrine. */
     | { readonly kind: "stop"; readonly ships: readonly number[] }
     /** Tell each ship one field of one part of its doctrine, or with `null` take it back to its design's. */
     | {
@@ -123,7 +123,7 @@ export function give(battle: Battle, command: Command): void {
         return;
     }
     if (command.kind === "stop") {
-        for (const i of command.ships) if (ships.isAlive(i)) ships.clearOrder(i);
+        for (const i of command.ships) if (ships.isAlive(i)) ships.stop(i);
         return;
     }
     if (command.kind === "doctrine") {

@@ -353,6 +353,7 @@ export function grips(
     if (world.rng.nextFloat() >= clawChance(ships.damage.integrity(o, mo))) return false;
     const capacity = ships.damage.capacityLeft(o, mo) + ships.damage.absorbedAt(o, mo);
     ships.damage.absorb(o, mo, CLAW_BITE * capacity);
+    ships.lettingGo[holder] = 0;
     return true;
 }
 

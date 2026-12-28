@@ -49,8 +49,8 @@ const ENEMY: Blueprint = {
     ],
 };
 
-/** The holder with the wreck just gripped, `told` to scavenge it or not, and an enemy holding its fire ahead of it. */
-function gripped(told = true) {
+/** The holder with the wreck just gripped, `told` to scavenge it or not, and an enemy holding its fire `away` metres ahead of it. */
+function gripped(told = true, away = 400) {
     const run = makeBattle({ seed: 5 }, (ships, world) => {
         const holder = ships.spawn(world, { design: compileBlueprint(HOLDER), x: 0, y: 0, vx: 2, angle: 0, team: 0 });
         const design = compileBlueprint(WRECK);
@@ -67,7 +67,7 @@ function gripped(told = true) {
     if (told) order({ kind: "scavenge", target: run.wreck });
     play(20, holds);
     expect(holds()).toBe(true);
-    const enemy = ships.spawn(run.world, { design: compileBlueprint(ENEMY), x: 400, y: 0, angle: Math.PI, team: 1 });
+    const enemy = ships.spawn(run.world, { design: compileBlueprint(ENEMY), x: away, y: 0, angle: Math.PI, team: 1 });
     give(run, { kind: "holdFire", ships: [enemy], on: true });
     const attack = (target = enemy): Order => ({ kind: "attack", target, cancelOn: OrderCancelCondition.CompletelyDead });
     const queue = (): (string | number)[][] =>
@@ -146,6 +146,44 @@ describe("a ship told to scavenge what is in its claw", () => {
         else order({ kind: "flee", target: enemy });
         play(20, () => !holds());
         expect(holds()).toBe(false);
+    });
+});
+
+describe("Stop, with no enemy near", () => {
+    /** Stopped once its companion is over on the wreck. */
+    function stoppedAcross() {
+        const scene = gripped(true, 20_000);
+        const { run, ships, holder, wreck, play } = scene;
+        give(run, { kind: "job", ships: [holder], on: true });
+        const b = run.world.bodies.indexOf(ships.body(holder));
+        const companion = () => ships.robots.on(run.world.bodies.indexOf(ships.body(holder)))?.find((robot) => robot.companion);
+        const across = (): boolean => ships.pilotAt(b, companion()!.at) === wreck;
+        play(60, across);
+        expect(across()).toBe(true);
+        play(1);
+        give(run, { kind: "stop", ships: [holder] });
+        return { ...scene, companion };
+    }
+
+    it("lets go of the wreck, its companion called in first", () => {
+        const { run, holds, play, companion } = stoppedAcross();
+        run.step();
+        // Still across, it is waited for.
+        expect(holds()).toBe(true);
+        play(20, () => !holds());
+        expect(holds()).toBe(false);
+        expect(companion()).toBeDefined();
+        // And it is not taken back.
+        play(10);
+        expect(holds()).toBe(false);
+        expect(companion()).toBeDefined();
+    });
+
+    it("holds on after all if told to scavenge it again before it has let go", () => {
+        const { order, wreck, holds, play } = stoppedAcross();
+        order({ kind: "scavenge", target: wreck });
+        play(10);
+        expect(holds()).toBe(true);
     });
 });
 

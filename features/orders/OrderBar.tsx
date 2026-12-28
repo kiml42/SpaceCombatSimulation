@@ -168,7 +168,7 @@ export function OrderBar({ view, state, shown, doctrineOpen = false, onDoctrine,
     const stop = (
         <Button
             id="stop"
-            title="Clear their orders, back to doctrine (S)"
+            title="Clear their orders, back to doctrine, and let go of any wreck in the claw (S)"
             onClick={() => state.picked.length > 0 && view.issue({ kind: "stop", ships: [...state.picked] })}
         >
             Stop
