@@ -1955,6 +1955,8 @@ pressed a key past the last (`useTalk.ts`), in a fight as at any other time. Its
 too (`Scene.calls`): that it has missed its jump and needs fetching. A scene wound back does not wait over words already read.
 The prologue opens in the dark on restart attempts that keep counting until the player does anything at all, the first there at once with its start cut off, as the core comes on partway through it.
 
+Once the long-range sensors are on, the wrecks there are to salvage are listed in the fleet strips, across from the player's ships and framed in grey (`wrecksIn`, `render/canvas2d.ts`).
+
 **The companion is good at building and poor at planning**, which is why the player designs the ship. Told to go with no engine, it builds one off centre, then another beside it, and
 the ship spins. It never says what is wrong with a design: a player who is stuck gets a nudge (`SceneStep.hints`), once, after a while of trying.
 

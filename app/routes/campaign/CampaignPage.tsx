@@ -292,6 +292,9 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
         view?.frameOn([PLAYER]);
         view?.pick([PLAYER]);
     }, [view, awake]);
+    // The long-range sensors find them.
+    const isSensing = step !== undefined && step.sight === undefined;
+    useEffect(() => view?.listWrecksFor(isSensing ? 0 : null), [view, isSensing]);
     // As each step begins, and as it is paused, as someone about to leave might.
     useEffect(() => saveNow(), [saveNow, at.step, running]);
     const shows = JSON.stringify(at.shows);
