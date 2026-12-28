@@ -370,7 +370,13 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                     key={talk.wound}
                     said={talk.said}
                     before={talk.before}
-                    ask={at.ended !== null || talk.waits === "reading" ? undefined : talk.isStuck ? "Click, tap or press any key" : step?.asks}
+                    ask={
+                        at.ended !== null || talk.waits === "reading"
+                            ? undefined
+                            : talk.isStuck
+                              ? "Click, tap or press any key"
+                              : step?.asks
+                    }
                     isAlone={!awake}
                     waits={talk.waits}
                     onAnswer={talk.answer}

@@ -752,12 +752,13 @@ surface PrologueScreen {
         PlayerRetries(prologue, checkpoint) when prologue.status != complete
 
     @guarantee BlackUntilSensorsWork
-        -- While waking, the companion's words on a command prompt are all the player sees.
+        -- While waking and greeting, the companion's words on a command prompt are all the player sees.
         -- Then a small ring shows round the player's ship. It hides things from the player
         -- only: nothing in the battle is limited by it.
 
-    @guarantee TalkingDoesNotPause
-        -- The battle runs on while the companion talks, but for a line that needs an answer.
+    @guarantee StoryWaitsToBeRead
+        -- The battle is held while a step's opening lines are read, one at a time, and runs on
+        -- through whatever the companion remarks after.
 }
 
 surface ShipCommand {
