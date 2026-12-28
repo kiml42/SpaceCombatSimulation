@@ -14,7 +14,7 @@ const says = (step: number): readonly string[] => PROLOGUE_STEPS[step]!.says!;
 function talking(first: number, isRead = false, starts = true) {
     const issue = vi.fn();
     const view = { issue, setRunning: (running: boolean) => update({ running }) } as unknown as BattleView;
-    let props = { step: first, remark: "", hint: "", running: starts };
+    let props = { step: first, remark: "", hint: "", call: null as readonly string[] | null, running: starts };
     const { result, rerender } = renderHook((at: typeof props) => useTalk(view, at.running, { ...at, isOver: false }, first, isRead), {
         initialProps: props,
     });
@@ -83,6 +83,21 @@ describe("what the companion says", () => {
         expect(talk().said).toEqual([...says(GREETING), ...says(NEXT)]);
         reach(NEXT + 1);
         expect(talk().waits).toBe("reading");
+    });
+
+    it("holds the battle for what it calls out for, each time that happens", () => {
+        const { talk, running, readAll, update } = talking(NEXT, true);
+        const call = ["I missed!", "Come and get me."];
+        for (let i = 1; i <= 2; i++) {
+            act(() => update({ call }));
+            expect(running()).toBe(false);
+            expect(talk().said.at(-1)).toBe(call[0]);
+            readAll();
+            expect(running()).toBe(true);
+            expect(talk().said.filter((line) => line === call[1])).toHaveLength(i);
+            act(() => update({ call: null }));
+            expect(running()).toBe(true);
+        }
     });
 
     it("is read again from a save only where it had not been read to the end", () => {

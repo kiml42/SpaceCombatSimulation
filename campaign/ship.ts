@@ -12,6 +12,9 @@ export const working = (ship: ShipView, kind: string): number =>
 /** How far apart the pushes that turn a ship must act, metres: less is an engine a little off true. */
 const LEAST_ARM = 0.1;
 
+/** How much of an engine's push goes a way, as a share, to count as one that pushes that way. */
+const MOSTLY = 0.7;
+
 /** Each working engine's push as a direction, and the arm it acts at about the centre of mass, m. */
 function pushesOf(ship: ShipView): { readonly x: number; readonly y: number; readonly arm: number }[] {
     const { engines, engineLayout } = ship.currentStructure;
@@ -28,6 +31,13 @@ function pushesOf(ship: ShipView): { readonly x: number; readonly y: number; rea
 export function turnsBothWays(ship: ShipView): boolean {
     const pushes = pushesOf(ship);
     return pushes.some(({ arm }) => arm > LEAST_ARM) && pushes.some(({ arm }) => arm < -LEAST_ARM);
+}
+
+/** Whether it has engines to push it back and to either side, as well as to turn it both ways: what holding still beside something takes. */
+export function holdsStill(ship: ShipView): boolean {
+    const pushes = pushesOf(ship);
+    const pushed = (way: (push: (typeof pushes)[number]) => number): boolean => pushes.some((push) => way(push) > MOSTLY);
+    return turnsBothWays(ship) && pushed(({ x }) => -x) && pushed(({ y }) => y) && pushed(({ y }) => -y);
 }
 
 /**
