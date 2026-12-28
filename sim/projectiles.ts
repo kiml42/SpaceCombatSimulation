@@ -1,5 +1,5 @@
 import type { Bodies } from "./bodies.js";
-import type { WellSpec } from "./gravity.js";
+import type { PushField, WellSpec } from "./gravity.js";
 import { wellPull } from "./gravity.js";
 import { cos, sin, sqrt, TAU } from "./math.js";
 import type { Rng } from "./rng.js";
@@ -593,6 +593,16 @@ export class Projectiles {
         this.insideCount = 0;
         this.highWater = 0;
         this.spentCount = 0;
+    }
+
+    /** Speed up every round in open space as `field` pushes it, over `dt`. */
+    push(field: PushField, dt: number): void {
+        for (let i = 0; i < this.highWater; i++) {
+            if (this.alive[i] === 0 || this.pending[i] === 1 || this.inside[i] !== NOT_INSIDE) continue;
+            field.pushAt(this.x[i]!, this.y[i]!);
+            this.vx[i]! += field.pushX * dt;
+            this.vy[i]! += field.pushY * dt;
+        }
     }
 
     /**

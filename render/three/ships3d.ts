@@ -71,7 +71,7 @@ import { WEAR_TILE, wearLevel, wearSeed, wearTile, wearTransform } from "../wear
 import { boundsOf } from "../hullLayer.js";
 import { holeMarkWidth, leakHoleShapes, scratchShows } from "../leakHoles.js";
 import { MIN_SCAR_PX, scarShapes, scarWidth, type ScarShape } from "../scars.js";
-import { BAR } from "../probe.js";
+import { BAR, jumpFlash } from "../probe.js";
 import { Companions3D } from "./companion3d.js";
 import { DynamicLights } from "./dynamicLights.js";
 import { Probe3D } from "./probe3d.js";
@@ -1528,6 +1528,8 @@ export class Ships3D {
             const ship = snapshot.ships[s]!;
             const design = ship.currentStructure;
             if (ship.probe === true) {
+                // White all over as it flashes, or its bars would show dark through that.
+                this.probeMaterial.emissive.setScalar(snapshot.jump === null ? 0 : jumpFlash(snapshot.jump));
                 this.probe.place(ship.x - camera.x, ship.y - camera.y, snapshot.time, camera.scale);
                 continue;
             }

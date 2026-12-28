@@ -172,6 +172,7 @@ import {
     drawJump,
     drawProbe,
     drawProbeCircle,
+    lightComing,
     probeCountdown,
     PROBE_GLOW,
     PROBE_LIGHT,
@@ -4112,6 +4113,7 @@ function drawScene(
     lights.clear();
     drawBeams(ctx, snapshot, camera, teamShots);
     if (flashes !== undefined) drawFlashes(ctx, snapshot, flashes, camera, light);
+    if (snapshot.probe !== null) lightComing(ctx.getTransform(), snapshot.probe, lights, THICK_SHADOW_M);
     if (snapshot.jump !== null) drawJump(ctx, snapshot.jump, lights, THICK_SHADOW_M);
     drawGlows(ctx, lights, fx);
     seen?.add(lights);
