@@ -1,4 +1,4 @@
-import { type JumpView, PROBE_RADIUS, type ProbeView, STEADY_REACH, steadyPush } from "../sim/index.js";
+import { type JumpView, PROBE_RADIUS, type ProbeView, STEADY_REACH, steadyHeight } from "../sim/index.js";
 import { ringSegments, type Segments } from "./backdrop.js";
 import type { Camera } from "./camera.js";
 import type { Lights, Transform } from "./glows.js";
@@ -127,13 +127,13 @@ export function lightComing(m: Transform, probe: ProbeView, lights: Lights, heig
     lights.point(m, probe.x, probe.y, COMING_REACH * probe.radius * spread, PROBE_WHITE, COMING_LIGHT * spread, height);
 }
 
-/** The push that glows half as bright as can be, m/s². */
-const PUSH_HALF = 6;
+/** How high up a push's hill glows half as bright as can be, J/kg. */
+const PUSH_HALF = 100;
 const PUSH_TEXELS = 512;
 
-/** How bright a push of so many m/s² glows, 0 to 1. */
-export function pushGlow(push: number): number {
-    return push / (push + PUSH_HALF);
+/** How bright a push glows so high up its hill, J/kg, 0 to 1: brightest along the top, where the push itself is nothing. */
+export function pushGlow(height: number): number {
+    return height / (height + PUSH_HALF);
 }
 
 /** Kept by which circle it is for, as every frame of a stop draws the same one. */
@@ -146,7 +146,7 @@ export function drawPushes(ctx: CanvasRenderingContext2D, x: number, y: number, 
     const key = `${radius} ${along}`;
     let glow = pushes.get(key);
     if (glow === undefined) {
-        glow = roundSprite(PROBE_WHITE, PUSH_TEXELS, (out) => pushGlow(steadyPush(out * reach, radius, along)));
+        glow = roundSprite(PROBE_WHITE, PUSH_TEXELS, (out) => pushGlow(steadyHeight(out * reach, radius, along)));
         pushes.set(key, glow);
     }
     if (glow === null) return;
