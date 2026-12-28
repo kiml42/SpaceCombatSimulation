@@ -13,7 +13,7 @@ import { checksumWorld } from "../sim/checksum.js";
 import { capture, compileBlueprint, PROBE_RADIUS, ProbeState, Snapshot, type Blueprint, type ModuleSpec } from "../sim/index.js";
 import { snapshotIn } from "../render/frame.js";
 import { JUMP_FLASH, jumpFlash, pushGlow } from "../render/probe.js";
-import { steadyPush } from "../sim/probe.js";
+import { steadyHeight } from "../sim/probe.js";
 import { moduleOutline } from "../sim/modules.js";
 import type { Leaper } from "../sim/shipLeap.js";
 
@@ -839,7 +839,7 @@ describe("a Replicator by a probe", () => {
 });
 
 describe("the glow of a probe's pushes", () => {
-    it("goes by how hard it pushes there, while it stays and in its bubble", () => {
+    it("goes by the height of the hill whose slope is its push there, while it stays and in its bubble", () => {
         const battle = makeBattle({ seed: 1, ridesProbe: true }, (ships, world) => {
             ships.spawn(world, { design: compileBlueprint(CORVETTE), x: 60, y: 0, angle: 0, team: 0 });
         });
@@ -849,7 +849,8 @@ describe("the glow of a probe's pushes", () => {
             for (const out of [5, 20, 50, 76, 90, 97, 110]) {
                 if (probe.along && out > 100) continue;
                 probe.pushHull(probe.middle.x + out, probe.middle.y);
-                expect(Math.hypot(probe.pushX, probe.pushY)).toBeCloseTo(steadyPush(out, 100, probe.along), 6);
+                const height = (at: number): number => steadyHeight(at, 100, probe.along);
+                expect(probe.pushX).toBeCloseTo((height(out - 1e-3) - height(out + 1e-3)) / 2e-3, 4);
             }
         };
         run(battle, 100);
@@ -861,7 +862,16 @@ describe("the glow of a probe's pushes", () => {
         matches();
     });
 
-    it("is brighter the harder the push, and never past solid white", () => {
+    it("is brightest right along its circle's edge, level there, and fades either side", () => {
+        const glow = (out: number): number => pushGlow(steadyHeight(out, 100, false));
+        for (const off of [1, 5, 10, 20]) {
+            for (const side of [-1, 1]) expect(glow(100 + side * off)).toBeLessThan(glow(100 + side * (off - 1)));
+        }
+        expect(glow(100) - glow(100.1)).toBeLessThan(1e-4);
+        expect(glow(125)).toBe(0);
+    });
+
+    it("is brighter the higher up, and never past solid white", () => {
         const glows = [0, 1, 3, 15, 2000].map(pushGlow);
         expect(glows[0]).toBe(0);
         for (let k = 1; k < glows.length; k++) expect(glows[k]).toBeGreaterThan(glows[k - 1]!);
