@@ -1,3 +1,4 @@
+import { ABDOMEN, legOf } from "../render/companion.js";
 import { beforeAll, describe, expect, it } from "vitest";
 import { cloneBattle } from "../scenarios/clone.js";
 import { leap, LEAPING, LEAPT_TO } from "../scenarios/leap.js";
@@ -124,7 +125,26 @@ describe("the companion's jump", () => {
         for (let i = 0; i < 60; i++) run.step();
         const wide = spread();
         for (let i = 0; i < 60 * 5; i++) run.step();
-        expect(spread()).toBeLessThan(0.6 * wide);
+        expect(spread()).toBeLessThan(0.75 * wide);
+        // Still, with its knees out all round where they are seen from above.
+        const legs = (): number[] => {
+            const at = body(run);
+            const [c, s] = [Math.cos(at.heading), Math.sin(at.heading)];
+            const leg = new Float64Array(9);
+            const pose = { ...at, tilt: 0, leaning: 0 };
+            return Array.from({ length: COMPANION_LEGS }, (_, k) => {
+                legOf(pose, k, leg);
+                const out = (j: number): number => Math.hypot(leg[j]! - leg[0]!, leg[j + 1]! - leg[1]!);
+                expect(out(3)).toBeGreaterThan(out(6) + 0.1);
+                const [kx, ky] = [leg[3]! - at.x, leg[4]! - at.y];
+                const [ahead, aside] = [kx * c + ky * s, ky * c - kx * s];
+                expect(((ahead - ABDOMEN.x) / ABDOMEN.a) ** 2 + (aside / ABDOMEN.b) ** 2).toBeGreaterThan(1);
+                return [ahead, aside, leg[5]!];
+            }).flat();
+        };
+        const was = legs();
+        for (let i = 0; i < 45; i++) run.step();
+        legs().forEach((v, k) => expect(v).toBeCloseTo(was[k]!, 2));
     });
 
     it("flies with its legs spread out to its sides, and reaches for the hull without folding them under it, there and back", () => {

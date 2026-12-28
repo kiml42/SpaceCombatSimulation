@@ -1615,7 +1615,7 @@ inside any one file is not contiguous.
   stops; then it hangs from its hold, eases its body over the feet that have hold, and back far enough over the hull for the rest to go down where they naturally would, and stays there another second or so, shaking itself. Those that had hold never let go until that is over, and it does nothing else before then. Its feet strike sparks, and what they scrape off its
   speed goes into the hull as damage: far too little to matter, but each scratch shows until that part is mended (`sim/scars.ts`). It holds on to the
   block of a module alone, never an engine's bell, a gun's barrel or a claw's arms.
-  If it misses it scrabbles for a hold, then curls up, uncurling to reach for its ship when that comes near. It is then adrift, and any part of
+  A foot with no hull in reach as it lands is held out towards the nearest, ready to take hold. If it misses it scrabbles for a hold, then curls up and goes still, its knees out all round it, uncurling to reach for its ship when that comes near. It is then adrift, and any part of
   its own ship passing within 2 m picks it up, which is what the order to recover it flies for. In open space a
   round or beam through it destroys it. While it has a part to fetch its ship lets no more than 0.3 m/s of drift be, where it would otherwise let 5 be. **A claw also lets go of a hulk bearing down on
   it**, one that will hit within its `avoidHorizon`, for a ship that keeps out of the way at all: anything
