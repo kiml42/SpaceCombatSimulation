@@ -24,6 +24,7 @@ export const enum ProbeCast {
     Clipped,
     Traveller,
     Straddler,
+    Fleer,
 }
 
 /** How many loose rocks and dead fighters drift about it, and how far past the edge of its circle they reach, m. */
@@ -32,13 +33,15 @@ const WRECKS = 9;
 const LOOSE_BEYOND = 400;
 /** How fast those well outside it fall towards it, m/s, so there are some about as it leaves. */
 const FALLING = 6;
+/** Where the Dinky starts, from the middle of the circle, as shares of its radius: the way out of it clear. */
+const FLEER = { x: 0, y: -0.45 };
 /** Where the second hulk starts and how fast it comes in: too fast for the hump at the edge to turn back, and across it as the probe goes. */
 const STRADDLER = { out: 720, vx: -14 };
 
 /**
  * An FTL probe's stop. A Bare Core sits where it appears and the hulk
  * of a Catamaran where its wave throws it across the edge of its circle; a Corvette waits outside for it to come, then
- * flies in to go with it. A second hulk drifts in, to be
+ * flies in to go with it. A Dinky starts inside and gets itself out in time. A second hulk drifts in, to be
  * across the edge as the probe leaves, and is cut in two. Loose rocks and dead
  * fighters lie all about, for its wave to throw. Nobody is fighting.
  * The battle stays where it is as the probe leaves or, `along`, goes with it and the Corvette.
@@ -58,6 +61,15 @@ export function probe(seed = 20260905, along = false): Battle {
         hulk(comes, y + 150);
         ships.spawn(world, { design: compileBlueprint(CORVETTE), x: comes - radius - 120, y, vx, angle: -math.HALF_PI, team: 0 });
         hulk(x + STRADDLER.out, y, CATAMARAN, STRADDLER.vx);
+        // Well inside, to get itself out before the probe comes.
+        ships.spawn(world, {
+            design: compileBlueprint(DINKY),
+            x: x + FLEER.x * radius,
+            y: y + FLEER.y * radius,
+            vx,
+            angle: math.HALF_PI,
+            team: 0,
+        });
 
         // Going along with the circle, so they are still about it as it leaves; clear of the ships and each other.
         const rng = new Rng(seed);
