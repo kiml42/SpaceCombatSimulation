@@ -1,5 +1,5 @@
 import { styled } from "@linaria/react";
-import { type PointerEvent, useEffect, useRef, useState } from "react";
+import { type PointerEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { Button } from "~/ui/buttons/Button";
 import { useAnswerKeys, type Waits } from "./useTalk";
 
@@ -9,6 +9,7 @@ const Veil = styled.div`
     inset: 0;
     z-index: 1;
     cursor: pointer;
+    touch-action: none;
 `;
 
 const Panel = styled.section`
@@ -25,6 +26,7 @@ const Panel = styled.section`
     border: 1px solid var(--colour-border);
     border-radius: 6px;
     background: #0b0f16d9;
+    touch-action: none;
 
     > button {
         align-self: end;
@@ -47,6 +49,8 @@ const Words = styled.div`
     margin: 0;
     padding: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
 
     p {
         margin: 0 0 0.35rem;
@@ -99,12 +103,80 @@ export interface CompanionProps {
     readonly onAnswer: () => void;
 }
 
+/** How far a press moves before it is a drag of the view and no click, as the battle has it, CSS pixels. */
+const dragsAt = (press: { pointerType: string }): number => (press.pointerType === "touch" ? 10 : 4);
+
+const battleUnder = ({ clientX, clientY }: { clientX: number; clientY: number }): Element | undefined =>
+    document.elementsFromPoint(clientX, clientY).find((each) => each instanceof HTMLCanvasElement);
+
+/** Presses on the veil that turn out to be a drag or a pinch, given to the battle behind to pan and zoom by. */
+function useDragsBehind() {
+    const pressed = useRef<globalThis.PointerEvent[]>([]);
+    const isDrag = useRef(false);
+    const give = (): void => {
+        isDrag.current = true;
+        // The battle takes each pointer from its press on, so these are the last of them here.
+        for (const press of pressed.current.splice(0)) battleUnder(press)?.dispatchEvent(new window.PointerEvent("pointerdown", press));
+    };
+    return {
+        /** Whether the click just made ended a drag. */
+        isDrag: () => isDrag.current,
+        down({ nativeEvent }: PointerEvent): void {
+            if (nativeEvent.isPrimary) {
+                pressed.current = [];
+                isDrag.current = false;
+            }
+            pressed.current.push(nativeEvent);
+            if (!nativeEvent.isPrimary) give();
+        },
+        move({ pointerId, clientX, clientY }: PointerEvent): void {
+            const press = pressed.current.find((each) => each.pointerId === pointerId);
+            if (press !== undefined && Math.hypot(clientX - press.clientX, clientY - press.clientY) > dragsAt(press)) give();
+        },
+        up(): void {
+            pressed.current = [];
+        },
+    };
+}
+
+/** Have the wheel zoom the battle behind `veil`, and never scroll the page from it or from `words`. */
+function useWheelBehind(
+    veil: RefObject<HTMLElement | null>,
+    words: RefObject<HTMLElement | null>,
+    isVeiled: boolean,
+    zooms: boolean,
+): void {
+    useEffect(() => {
+        const over = veil.current;
+        const wheel = (event: WheelEvent): void => {
+            event.preventDefault();
+            if (zooms) battleUnder(event)?.dispatchEvent(new WheelEvent("wheel", event));
+        };
+        over?.addEventListener("wheel", wheel, { passive: false });
+        return () => over?.removeEventListener("wheel", wheel);
+    }, [veil, isVeiled, zooms]);
+    useEffect(() => {
+        const text = words.current;
+        const panel = text?.parentElement;
+        const wheel = (event: WheelEvent): void => {
+            const isLong = text!.scrollHeight > text!.clientHeight;
+            if (!isLong || !text!.contains(event.target as Node)) event.preventDefault();
+        };
+        panel?.addEventListener("wheel", wheel, { passive: false });
+        return () => panel?.removeEventListener("wheel", wheel);
+    }, [words]);
+}
+
 /** What the companion says, typed as at a command prompt, over what it is asking for. */
 export function Companion({ said, before: old = 0, ask, isAlone = false, waits = null, passes = false, onAnswer }: CompanionProps) {
     const length = said.reduce((sum, line) => sum + line.length, 0);
     const [letters, setLetters] = useState(() => (still() ? Infinity : said.slice(0, old).reduce((sum, line) => sum + line.length, 0)));
     const typing = letters < length;
     const words = useRef<HTMLDivElement>(null);
+    const veil = useRef<HTMLDivElement>(null);
+    // There is nothing to see zoom while it is dark.
+    useWheelBehind(veil, words, waits !== null, !isAlone);
+    const drags = useDragsBehind();
     // The first click on a line still being typed has it finish at once.
     const act = (): void => {
         if (typing && waits !== "anything") setLetters(length);
@@ -115,10 +187,10 @@ export function Companion({ said, before: old = 0, ask, isAlone = false, waits =
     const press = (event: PointerEvent<HTMLDivElement>): void => {
         const isRight = event.pointerType === "mouse" && event.button === 2;
         if (passes && (isRight || (event.pointerType === "touch" && !typing))) {
-            const battle = document.elementsFromPoint(event.clientX, event.clientY).find((each) => each instanceof HTMLCanvasElement);
-            battle?.dispatchEvent(new window.PointerEvent("pointerdown", event.nativeEvent));
+            battleUnder(event)?.dispatchEvent(new window.PointerEvent("pointerdown", event.nativeEvent));
             onAnswer();
         } else if (isRight) act();
+        else if (!isAlone) drags.down(event);
     };
 
     useEffect(() => {
@@ -135,7 +207,20 @@ export function Companion({ said, before: old = 0, ask, isAlone = false, waits =
 
     return (
         <>
-            {waits !== null && <Veil id="veil" onClick={act} onPointerDown={press} onContextMenu={(event) => event.preventDefault()} />}
+            {waits !== null && (
+                <Veil
+                    id="veil"
+                    ref={veil}
+                    onClick={() => {
+                        if (!drags.isDrag()) act();
+                    }}
+                    onPointerDown={press}
+                    onPointerMove={drags.move}
+                    onPointerUp={drags.up}
+                    onPointerCancel={drags.up}
+                    onContextMenu={(event) => event.preventDefault()}
+                />
+            )}
             <Panel id="companion" data-aside={!isAlone} data-waits={waits !== null} aria-label="Companion" onClick={act}>
                 <Words ref={words} role="log" aria-label="What the companion says" tabIndex={0}>
                     {lines.slice(-MOST_LINES).map(({ line, typed, i }) =>

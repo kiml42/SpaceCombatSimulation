@@ -54,7 +54,7 @@ export const Ordering: Story = {
         canvasElement.querySelector("#behind")!.addEventListener("pointerdown", ordered);
         const veil = canvasElement.querySelector("#veil")!;
         const { left, top, width, height } = veil.getBoundingClientRect();
-        const at = { clientX: left + width / 2, clientY: top + height / 2, pointerType: "mouse" };
+        const at = { clientX: left + width / 2, clientY: top + height / 2, pointerType: "mouse", isPrimary: true };
         await fireEvent.pointerDown(veil, { ...at, button: 0 });
         await expect(ordered).not.toHaveBeenCalled();
         await fireEvent.pointerDown(veil, { ...at, button: 2 });
@@ -62,6 +62,39 @@ export const Ordering: Story = {
         await expect(args.onAnswer).toHaveBeenCalledOnce();
         // The browser's own menu stays away.
         await expect(await fireEvent.contextMenu(veil)).toBe(false);
+    },
+};
+
+/** The view behind can be zoomed and moved while a line waits, without reading it. */
+export const LookingRound: Story = {
+    args: { said: greeting.says!.slice(0, 1), before: 1, waits: "reading" },
+    decorators: Ordering.decorators!,
+    play: async ({ args, canvasElement }) => {
+        const zoomed = fn();
+        const dragged = fn();
+        const behind = canvasElement.querySelector("#behind")!;
+        behind.addEventListener("wheel", (event) => zoomed((event as WheelEvent).deltaY));
+        behind.addEventListener("pointerdown", (event) => dragged((event as PointerEvent).pointerId));
+        const veil = canvasElement.querySelector("#veil")!;
+        const { left, top, width, height } = veil.getBoundingClientRect();
+        const at = { clientX: left + width / 2, clientY: top + height / 2 };
+        // Kept from scrolling the page.
+        await expect(await fireEvent.wheel(veil, { ...at, deltaY: 120 })).toBe(false);
+        await expect(zoomed).toHaveBeenCalledWith(120);
+        const mouse = { ...at, pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0 };
+        await fireEvent.pointerDown(veil, mouse);
+        await expect(dragged).not.toHaveBeenCalled();
+        await fireEvent.pointerMove(veil, { ...mouse, clientX: at.clientX + 30 });
+        await expect(dragged).toHaveBeenCalledWith(1);
+        await fireEvent.click(veil, at);
+        // Two fingers down are a pinch at once.
+        await fireEvent.pointerDown(veil, { ...at, pointerId: 2, pointerType: "touch", isPrimary: true });
+        await fireEvent.pointerDown(veil, { ...at, pointerId: 3, pointerType: "touch", isPrimary: false });
+        await expect(dragged).toHaveBeenCalledTimes(3);
+        await expect(args.onAnswer).not.toHaveBeenCalled();
+        await fireEvent.pointerDown(veil, mouse);
+        await fireEvent.click(veil, at);
+        await expect(args.onAnswer).toHaveBeenCalledOnce();
     },
 };
 
