@@ -34,18 +34,20 @@ describe("experience", () => {
         const b = world.bodies.indexOf(ships.body(LEAPT_TO));
         const claw = ships.currentStructure(LEAPT_TO).modules.findIndex((m) => m.spec.kind === "claw");
         ships.damage.absorb(b, claw, (1 - left) * ships.damage.capacityOf(b, claw));
-        const has = (): boolean => ships.currentStructure(LEAPT_TO).modules.some((m) => m.spec.kind === "claw");
+        // Its walls come down after its fittings are out.
+        const has = (): boolean => ships.currentStructure(LEAPT_TO).modules.some((m) => m.spec.kind === "claw" || m.shell !== undefined);
         let partway = 0;
         for (let i = 0; i < 150 * 60 && has(); i++) {
             run.step();
-            if (i % 60 === 0 && partway === 0) partway = learningBy(see(run)).claw ?? 0;
+            if (i % 60 === 0 && has()) partway = learningBy(see(run)).claw ?? 0;
         }
         expect(has()).toBe(false);
         expect(ships.leapers[0]!.on).toBe(LEAPT_TO);
         const { takenApart } = see(run);
         expect(takenApart!.claw!.parts).toBeCloseTo(1, 3);
         expect(takenApart!.claw!.sound).toBeCloseTo(Math.min(1, left / 0.9), 1);
-        expect(partway).toBeGreaterThan(0);
+        // Most of the way with the last wall up, and not there.
+        expect(partway).toBeGreaterThan(left === 1 ? 0.7 : 0);
         expect(partway).toBeLessThan(1);
         expect(learntBy(see(run)).includes("claw")).toBe(left === 1);
     });

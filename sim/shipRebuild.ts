@@ -571,15 +571,15 @@ export function stripStep(ships: Ships, b: number, design: ShipDesign, m: number
 
 /**
  * Count `kg` of `at`, a step down of a module that is not its own, among what
- * ship `owner` has taken apart. What a part does is in its fittings, which come
- * out first, so it counts by those alone, and by its walls only if it is all walls.
+ * ship `owner` has taken apart: a whole part only once the last of its walls is down.
  */
 export function countTaken(ships: Ships, owner: number, at: StripStep, kg: number): void {
     const { kind } = at.spec;
     if (kind === "rock" || kind === "kernel" || !(kg > 0) || !(at.kg > 0)) return;
-    const isFitted = fittingOf(at.stats) > 0;
-    if (isFitted && at.share < 1) return;
-    const done = kg / at.kg / (isFitted ? 1 : SHELL_STEPS);
+    const { structureMass } = at.stats;
+    const fittings = fittingOf(at.stats);
+    const ofPart = ((at.share < 1 ? 0 : fittings) + structureMass / SHELL_STEPS) / (fittings + structureMass);
+    const done = (kg / at.kg) * ofPart;
     const taken = (ships.takenApart[owner]![kind] ??= { parts: 0, sound: 0 });
     taken.parts += done;
     taken.sound += done * min(1, at.sound / SOUND_ENOUGH);
