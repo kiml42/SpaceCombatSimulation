@@ -6,7 +6,8 @@ import { abs, atan2, angleDelta, clamp, cos, length, max, min, sin, sqrt } from 
 import { pushBearing } from "./helm.js";
 import { CLAW_GRIP_DEPTH, CLAW_STRENGTH } from "./collision.js";
 import * as shipForage from "./shipForage.js";
-import { type Ships, movable } from "./ships.js";
+import { NONE } from "./none.js";
+import { type Ships, movable, NO_TARGET } from "./ships.js";
 import * as shipFlight from "./shipFlight.js";
 import { URGE_REFERENCE, stoppingSpeed } from "./shipFlight.js";
 
@@ -116,6 +117,17 @@ export function workingClaw(ships: Ships, i: number, b: number): number {
         if (design.modules[m]!.spec.kind === "claw" && ships.left(i, b, m, DamageEffect.Grip) > 0) return m;
     }
     return -1;
+}
+
+/**
+ * The ship in the claw of ship `i`, on body `b`, the two one body; `i` itself for wreckage that was nobody's and so became
+ * part of it; `NO_TARGET` for nothing, or for an asteroid, which it moors to instead.
+ */
+export function heldBy(ships: Ships, i: number, b: number): number {
+    for (const seam of ships.hullDesign[b]?.seams ?? NONE) {
+        if (seam.dock === "claw" && ships.pilotAt(b, seam.a) === i) return ships.pilotAt(b, seam.b);
+    }
+    return NO_TARGET;
 }
 
 /**

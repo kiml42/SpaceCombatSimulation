@@ -74,7 +74,7 @@ export interface RefitEditorProps {
     /** The kinds it may be given; every kind where null. */
     readonly unlocked?: readonly ShipModuleKind[] | null;
     /** The kinds it may not that are shown as locked, rather than left out. */
-    readonly known?: readonly ShipModuleKind[];
+    readonly known?: Readonly<Partial<Record<ShipModuleKind, number>>>;
     /** The battle it is in, drawn round it; on its own without. */
     readonly battle?: HeldBattle;
     /** Swing the battle's view to where this shows the ship, or back with null (`BattleView.swing`). */
@@ -90,7 +90,7 @@ export function RefitEditor({
     leftOn = [],
     unbuilt,
     unlocked = null,
-    known = [],
+    known,
     battle,
     onSwing,
     onDone,
@@ -200,7 +200,13 @@ export function RefitEditor({
                     Done
                 </Button>
             </Bar>
-            <ShipWorkbench edits={edits} library={library} allowed={unlocked} known={known} drawing={{ id: "refitView", refit }}>
+            <ShipWorkbench
+                edits={edits}
+                library={library}
+                allowed={unlocked}
+                {...(known === undefined ? {} : { known })}
+                drawing={{ id: "refitView", refit }}
+            >
                 <section>
                     <h2>Problems</h2>
                     <ShipProblems

@@ -538,7 +538,8 @@ rule PlayerRedesignsShip {
     ensures: campaign.player_ship.refit_target = design
 }
 
--- Any part of any wreck counts, and the skirmish's tech tree has no say.
+-- Any part of any wreck counts, and the skirmish's tech tree has no say. It counts as the
+-- companion does the work, so a claw taken apart unlocks claws before the companion is home.
 rule PartStripped {
     when: RobotStripsPart(campaign, part)
     let unlock = KindUnlock{campaign: campaign, kind: part.kind}
@@ -548,7 +549,9 @@ rule PartStripped {
         + (1 - config.destroyed_part_worth) * part.intact_share
 
     @guidance
-        -- intact_share is as it was when stripping began.
+        -- intact_share is as it was when stripping began, scratches aside. What a part does is in
+        -- its fittings, which come out first, so it is stripped once they are out; one that is all
+        -- walls once those are gone. Part way through, it counts for that share.
 }
 
 ------------------------------------------------------------

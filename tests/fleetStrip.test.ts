@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MOST_TILES, outFor, StripLosses, stripsFor, stripTileAt, type StripShip } from "../render/fleetStrip.js";
 import { Snapshot, type ShipView } from "../sim/index.js";
 import { fleetStrips } from "../render/canvas2d.js";
+import { prologue } from "../scenarios/prologue.js";
 import { capture } from "../sim/snapshot.js";
 import { beamCarrier } from "../scenarios/beamCarrier.js";
 
@@ -123,6 +124,42 @@ describe("the fleets down the edges", () => {
         const fighters = Array.from({ length: 5 }, (_, k): StripShip => ({ ...ship(100 + k, 0, 5), design: 0, intact: 1 }));
         const column = stripsFor([...many, ...fighters], W, H, SETTINGS).left;
         expect(column.tiles.length + column.hidden).toBe(45);
+    });
+});
+
+describe("wrecks in the strips", () => {
+    const wreck = (body: number, mass: number, design = body): StripShip => ({ ...ship(body, 1), mass, design, wreckIn: 1 });
+    const bodies = (ships: StripShip[]): number[] => stripsFor(ships, W, H, SETTINGS).right.tiles.map((tile) => tile.body);
+
+    it("go under the ships across from the player's, heaviest first, whoever's they were", () => {
+        const strips = stripsFor([wreck(5, 10), { ...wreck(6, 30), team: 0 }, ship(1, 0), ship(2, 1)], W, H, SETTINGS);
+        expect(strips.left.tiles.map((tile) => tile.body)).toEqual([1]);
+        expect(strips.right.tiles.map((tile) => [tile.body, tile.isWreck])).toEqual([
+            [2, undefined],
+            [6, true],
+            [5, true],
+        ]);
+    });
+
+    it("share tiles by design before the lightest are left out", () => {
+        const fleet = [ship(1, 1), ship(2, 1), ship(3, 1)];
+        expect(bodies([...fleet, wreck(4, 10), wreck(5, 20, 9), wreck(6, 20, 9)])).toEqual([1, 2, 3, 5, 4]);
+        expect(bodies([...fleet, wreck(4, 10), wreck(5, 20), wreck(6, 30)])).toEqual([1, 2, 3, 6, 5]);
+    });
+
+    it("are those adrift with something left to take apart, and only where asked for", () => {
+        const run = prologue(1);
+        run.step();
+        const picture = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams);
+        const listed = (salvager: number | null): (number | undefined)[] =>
+            fleetStrips(picture, 1000, 600, 1, undefined, salvager).right.tiles.map((tile) => tile.body);
+        const wrecks = picture.ships.slice(0, picture.shipCount).filter((each) => !each.hasControl);
+        expect(wrecks).toHaveLength(2);
+        expect(listed(null)).toEqual([]);
+        // The gun derelict is the heavier.
+        expect(listed(0)).toEqual([wrecks[1]!.body, wrecks[0]!.body]);
+        wrecks[1]!.isDerelict = true;
+        expect(listed(0)).toEqual([wrecks[0]!.body]);
     });
 });
 

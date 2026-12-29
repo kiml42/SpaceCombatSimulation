@@ -84,7 +84,7 @@ const VERBS: readonly { readonly verb: Verb; readonly label: string; readonly ti
     {
         verb: "scavenge",
         label: "Scavenge",
-        title: "Fill its claw from the next ship or asteroid clicked, friend or foe (G); right-click an asteroid or wreck for the same",
+        title: "Fill its claw from the next ship or asteroid clicked, friend or foe (G); right-click an asteroid or wreck for the same. Told then to attack, defend or go somewhere, it takes the wreck along, until Stop",
     },
     { verb: "deliver", label: "Deliver", title: "Give the next friend clicked all it can spare, through its port (U)" },
     {
@@ -168,7 +168,7 @@ export function OrderBar({ view, state, shown, doctrineOpen = false, onDoctrine,
     const stop = (
         <Button
             id="stop"
-            title="Clear their orders, back to doctrine (S)"
+            title="Clear their orders, back to doctrine, and let go of any wreck in the claw (S)"
             onClick={() => state.picked.length > 0 && view.issue({ kind: "stop", ships: [...state.picked] })}
         >
             Stop
