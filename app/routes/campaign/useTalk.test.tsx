@@ -17,7 +17,7 @@ function talking(first: number, isRead = false, starts = true) {
     let props = {
         step: first,
         remark: "",
-        hint: "",
+        hints: [] as readonly string[],
         call: null as readonly string[] | null,
         news: null as readonly string[] | null,
         running: starts,
@@ -90,6 +90,18 @@ describe("what the companion says", () => {
         expect(talk().said).toEqual([...says(GREETING), ...says(NEXT)]);
         reach(NEXT + 1);
         expect(talk().waits).toBe("reading");
+    });
+
+    it("says each hint once, the battle going on, though one said before still stands", () => {
+        const { talk, running, readAll, update } = talking(NEXT, true);
+        readAll();
+        act(() => update({ hints: ["Try an engine."] }));
+        act(() => update({ hints: ["Try an engine.", "It is spinning."] }));
+        act(() => update({ hints: [] }));
+        act(() => update({ hints: ["It is spinning."] }));
+        expect(talk().said.slice(-2)).toEqual(["Try an engine.", "It is spinning."]);
+        expect(talk().waits).toBeNull();
+        expect(running()).toBe(true);
     });
 
     it("holds the battle for what it calls out for, each time that happens", () => {

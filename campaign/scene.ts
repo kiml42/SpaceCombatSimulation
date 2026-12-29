@@ -24,6 +24,8 @@ export interface Scene {
     readonly start: (seed: number) => Battle;
     readonly steps: readonly SceneStep[];
     readonly calls?: readonly Call[];
+    /** Said whatever step is being played, as a step's own are. */
+    readonly hints?: readonly Hint[];
 }
 
 export interface SceneStep {
@@ -63,7 +65,7 @@ export interface Call {
     readonly says: readonly string[];
 }
 
-/** Said `after` seconds of the step while `when` holds: it should nudge, and never give the answer. */
+/** Said `after` seconds of the step while `when` holds, the battle going on: it should nudge or warn, and never give the answer. */
 export interface Hint {
     readonly after: number;
     readonly when: (player: ShipView, seen: Snapshot) => boolean;
@@ -111,6 +113,12 @@ export interface ScenePlay extends Battle {
 
 /** How long the step being played has gone on, s: of the battle, so not while it is held. */
 export const spentOn = ({ ran, finished, dt }: ScenePlay): number => (ran - (finished.at(-1) ?? 0)) * dt;
+
+/** The hints now due, `spent` seconds into `step`: the step's own before the scene's. */
+export const hintsDue = (scene: Scene, step: SceneStep | undefined, player: ShipView, seen: Snapshot, spent: number): readonly string[] =>
+    [...(step?.hints ?? []), ...(scene.hints ?? [])]
+        .filter(({ after, when }) => spent > after && when(player, seen))
+        .map(({ says }) => says);
 
 /** Steps of the battle between looks at it for a goal: a snapshot costs about as much as a step. */
 const LOOK_EVERY = 6;
