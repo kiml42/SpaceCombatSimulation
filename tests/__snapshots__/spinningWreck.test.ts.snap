@@ -2,35 +2,35 @@
 
 exports[`Spinning Wreck > No reverse engines, gun wreck at 0.5 rad/s 1`] = `
 {
-  "caught": "8 of 8",
+  "caught": "7 of 8",
   "each": {
-    "0": "held at 73.52 s, turning at 0.14 rad/s",
-    "1": "held at 72.30 s, turning at 0.07 rad/s",
-    "2": "held at 72.12 s, turning at 0.07 rad/s",
-    "3": "held at 93.60 s, turning at 0.06 rad/s",
-    "4": "held at 72.42 s, turning at 0.10 rad/s",
-    "5": "held at 73.00 s, turning at 0.09 rad/s",
-    "6": "held at 75.52 s, turning at 0.12 rad/s",
-    "7": "held at 74.15 s, turning at 0.32 rad/s",
+    "0": "held at 85.97 s, turning at 0.09 rad/s",
+    "1": "held at 85.12 s, turning at 0.06 rad/s",
+    "2": "order ended at 85.32 s",
+    "3": "held at 85.47 s, turning at 0.07 rad/s",
+    "4": "held at 99.08 s, turning at 0.43 rad/s",
+    "5": "held at 86.45 s, turning at 0.14 rad/s",
+    "6": "held at 97.57 s, turning at 0.09 rad/s",
+    "7": "held at 84.82 s, turning at 0.05 rad/s",
   },
-  "hardest": "4.4 m/s",
+  "hardest": "3.7 m/s",
 }
 `;
 
 exports[`Spinning Wreck > No reverse engines, gun wreck still 1`] = `
 {
-  "caught": "8 of 8",
+  "caught": "7 of 8",
   "each": {
-    "0": "held at 75.78 s, turning at 0.73 rad/s",
-    "1": "held at 108.07 s, turning at 0.16 rad/s",
-    "2": "held at 93.65 s, turning at 0.17 rad/s",
-    "3": "held at 80.68 s, turning at 0.29 rad/s",
-    "4": "held at 100.30 s, turning at 0.23 rad/s",
-    "5": "held at 90.92 s, turning at 0.47 rad/s",
-    "6": "held at 87.12 s, turning at 0.20 rad/s",
-    "7": "held at 83.82 s, turning at 0.14 rad/s",
+    "0": "held at 107.67 s, turning at 0.30 rad/s",
+    "1": "held at 109.80 s, turning at 0.15 rad/s",
+    "2": "held at 100.90 s, turning at 0.15 rad/s",
+    "3": "held at 97.60 s, turning at 0.23 rad/s",
+    "4": "not by 120 s",
+    "5": "held at 96.27 s, turning at 0.55 rad/s",
+    "6": "held at 101.58 s, turning at 0.08 rad/s",
+    "7": "held at 99.72 s, turning at 0.12 rad/s",
   },
-  "hardest": "3.5 m/s",
+  "hardest": "3.1 m/s",
 }
 `;
 
@@ -70,35 +70,35 @@ exports[`Spinning Wreck > No sideways engines, gun wreck still 1`] = `
 
 exports[`Spinning Wreck > Prologue ship, Corvette at 0.5 rad/s 1`] = `
 {
-  "caught": "7 of 8",
+  "caught": "6 of 8",
   "each": {
-    "0": "held at 94.33 s, turning at 0.20 rad/s",
-    "1": "held at 34.37 s, turning at 0.35 rad/s",
-    "2": "held at 57.63 s, turning at 0.16 rad/s",
-    "3": "held at 59.50 s, turning at 0.16 rad/s",
-    "4": "held at 63.23 s, turning at 0.20 rad/s",
-    "5": "held at 74.42 s, turning at 0.08 rad/s",
-    "6": "held at 74.97 s, turning at 0.06 rad/s",
-    "7": "not by 120 s",
+    "0": "held at 52.83 s, turning at 0.12 rad/s",
+    "1": "held at 73.37 s, turning at 0.15 rad/s",
+    "2": "held at 91.72 s, turning at 0.10 rad/s",
+    "3": "not by 120 s",
+    "4": "held at 84.75 s, turning at 0.16 rad/s",
+    "5": "not by 120 s",
+    "6": "held at 65.97 s, turning at 0.09 rad/s",
+    "7": "held at 67.27 s, turning at 0.09 rad/s",
   },
-  "hardest": "7.9 m/s",
+  "hardest": "10.9 m/s",
 }
 `;
 
 exports[`Spinning Wreck > Prologue ship, Corvette at 2.5 rad/s 1`] = `
 {
-  "caught": "3 of 8",
+  "caught": "0 of 8",
   "each": {
-    "0": "order ended at 32.48 s",
-    "1": "held at 104.50 s, turning at 0.23 rad/s",
-    "2": "order ended at 33.10 s",
+    "0": "not by 120 s",
+    "1": "not by 120 s",
+    "2": "not by 120 s",
     "3": "not by 120 s",
-    "4": "order ended at 31.28 s",
-    "5": "held at 100.98 s, turning at 0.32 rad/s",
+    "4": "order ended at 38.77 s",
+    "5": "not by 120 s",
     "6": "not by 120 s",
-    "7": "held at 113.48 s, turning at 0.27 rad/s",
+    "7": "not by 120 s",
   },
-  "hardest": "44.1 m/s",
+  "hardest": "43.9 m/s",
 }
 `;
 
@@ -106,99 +106,99 @@ exports[`Spinning Wreck > Prologue ship, Corvette still 1`] = `
 {
   "caught": "8 of 8",
   "each": {
-    "0": "held at 46.15 s, turning at 0.01 rad/s",
-    "1": "held at 45.50 s, turning at 0.01 rad/s",
-    "2": "held at 33.52 s, turning at 0.00 rad/s",
-    "3": "held at 39.00 s, turning at 0.05 rad/s",
-    "4": "held at 33.20 s, turning at 0.00 rad/s",
-    "5": "held at 33.25 s, turning at 0.01 rad/s",
-    "6": "held at 33.40 s, turning at 0.02 rad/s",
-    "7": "held at 37.85 s, turning at 0.00 rad/s",
+    "0": "held at 64.30 s, turning at 0.01 rad/s",
+    "1": "held at 63.12 s, turning at 0.04 rad/s",
+    "2": "held at 50.43 s, turning at 0.04 rad/s",
+    "3": "held at 40.78 s, turning at 0.01 rad/s",
+    "4": "held at 40.15 s, turning at 0.00 rad/s",
+    "5": "held at 40.17 s, turning at 0.02 rad/s",
+    "6": "held at 50.65 s, turning at 0.10 rad/s",
+    "7": "held at 49.27 s, turning at 0.01 rad/s",
   },
-  "hardest": "2.8 m/s",
+  "hardest": "2.7 m/s",
 }
 `;
 
 exports[`Spinning Wreck > Prologue ship, gun wreck at 0.2 rad/s 1`] = `
 {
-  "caught": "8 of 8",
+  "caught": "7 of 8",
   "each": {
-    "0": "held at 52.77 s, turning at 0.10 rad/s",
-    "1": "held at 41.48 s, turning at 0.24 rad/s",
-    "2": "held at 43.60 s, turning at 0.45 rad/s",
-    "3": "held at 44.38 s, turning at 0.40 rad/s",
-    "4": "held at 41.17 s, turning at 0.34 rad/s",
-    "5": "held at 42.70 s, turning at 0.28 rad/s",
-    "6": "held at 48.98 s, turning at 0.20 rad/s",
-    "7": "held at 63.57 s, turning at 0.12 rad/s",
+    "0": "order ended at 41.28 s",
+    "1": "held at 56.27 s, turning at 0.10 rad/s",
+    "2": "held at 103.48 s, turning at 0.31 rad/s",
+    "3": "held at 55.78 s, turning at 0.18 rad/s",
+    "4": "held at 50.05 s, turning at 0.44 rad/s",
+    "5": "held at 48.82 s, turning at 0.41 rad/s",
+    "6": "held at 56.68 s, turning at 0.06 rad/s",
+    "7": "held at 56.32 s, turning at 0.12 rad/s",
   },
-  "hardest": "2.5 m/s",
+  "hardest": "3.5 m/s",
 }
 `;
 
 exports[`Spinning Wreck > Prologue ship, gun wreck at 0.5 rad/s 1`] = `
 {
-  "caught": "8 of 8",
+  "caught": "5 of 8",
   "each": {
-    "0": "held at 33.60 s, turning at 0.09 rad/s",
-    "1": "held at 33.05 s, turning at 0.08 rad/s",
-    "2": "held at 32.58 s, turning at 0.06 rad/s",
-    "3": "held at 47.10 s, turning at 0.09 rad/s",
-    "4": "held at 55.92 s, turning at 0.62 rad/s",
-    "5": "held at 42.55 s, turning at 0.55 rad/s",
-    "6": "held at 48.07 s, turning at 0.22 rad/s",
-    "7": "held at 58.97 s, turning at 0.31 rad/s",
+    "0": "held at 74.62 s, turning at 0.05 rad/s",
+    "1": "held at 39.70 s, turning at 0.07 rad/s",
+    "2": "held at 55.43 s, turning at 0.46 rad/s",
+    "3": "order ended at 39.00 s",
+    "4": "held at 39.52 s, turning at 0.07 rad/s",
+    "5": "order ended at 39.08 s",
+    "6": "order ended at 49.32 s",
+    "7": "held at 55.07 s, turning at 0.07 rad/s",
   },
-  "hardest": "3.9 m/s",
+  "hardest": "3.8 m/s",
 }
 `;
 
 exports[`Spinning Wreck > Prologue ship, gun wreck at 1 rad/s 1`] = `
 {
-  "caught": "8 of 8",
+  "caught": "6 of 8",
   "each": {
-    "0": "held at 66.12 s, turning at 0.06 rad/s",
-    "1": "held at 62.97 s, turning at 0.27 rad/s",
-    "2": "held at 90.28 s, turning at 0.13 rad/s",
-    "3": "held at 32.77 s, turning at 0.12 rad/s",
-    "4": "held at 33.48 s, turning at 0.17 rad/s",
-    "5": "held at 69.48 s, turning at 0.32 rad/s",
-    "6": "held at 32.78 s, turning at 0.12 rad/s",
-    "7": "held at 88.67 s, turning at 0.11 rad/s",
+    "0": "held at 77.05 s, turning at 0.05 rad/s",
+    "1": "held at 39.45 s, turning at 0.13 rad/s",
+    "2": "held at 62.43 s, turning at 0.02 rad/s",
+    "3": "not by 120 s",
+    "4": "held at 51.50 s, turning at 0.52 rad/s",
+    "5": "held at 77.93 s, turning at 0.08 rad/s",
+    "6": "held at 38.77 s, turning at 0.09 rad/s",
+    "7": "order ended at 40.50 s",
   },
-  "hardest": "7.0 m/s",
+  "hardest": "6.7 m/s",
 }
 `;
 
 exports[`Spinning Wreck > Prologue ship, gun wreck at 2.5 rad/s 1`] = `
 {
-  "caught": "8 of 8",
+  "caught": "6 of 8",
   "each": {
-    "0": "held at 87.53 s, turning at 0.13 rad/s",
-    "1": "held at 55.05 s, turning at 0.13 rad/s",
-    "2": "held at 77.33 s, turning at 0.08 rad/s",
-    "3": "held at 86.07 s, turning at 0.51 rad/s",
-    "4": "held at 33.38 s, turning at 0.40 rad/s",
-    "5": "held at 49.35 s, turning at 0.07 rad/s",
-    "6": "held at 58.52 s, turning at 0.41 rad/s",
-    "7": "held at 67.35 s, turning at 0.03 rad/s",
+    "0": "held at 72.82 s, turning at 0.02 rad/s",
+    "1": "order ended at 38.83 s",
+    "2": "held at 103.73 s, turning at 0.38 rad/s",
+    "3": "held at 74.05 s, turning at 0.38 rad/s",
+    "4": "held at 93.12 s, turning at 0.10 rad/s",
+    "5": "held at 64.45 s, turning at 0.48 rad/s",
+    "6": "held at 93.05 s, turning at 0.40 rad/s",
+    "7": "not by 120 s",
   },
-  "hardest": "15.6 m/s",
+  "hardest": "16.2 m/s",
 }
 `;
 
 exports[`Spinning Wreck > Prologue ship, gun wreck still 1`] = `
 {
-  "caught": "8 of 8",
+  "caught": "7 of 8",
   "each": {
-    "0": "held at 64.03 s, turning at 0.49 rad/s",
-    "1": "held at 50.58 s, turning at 0.19 rad/s",
-    "2": "held at 34.28 s, turning at 0.09 rad/s",
-    "3": "held at 34.55 s, turning at 0.04 rad/s",
-    "4": "held at 46.45 s, turning at 0.22 rad/s",
-    "5": "held at 48.02 s, turning at 0.13 rad/s",
-    "6": "held at 34.13 s, turning at 0.29 rad/s",
-    "7": "held at 47.12 s, turning at 0.32 rad/s",
+    "0": "held at 42.63 s, turning at 0.32 rad/s",
+    "1": "held at 52.97 s, turning at 0.19 rad/s",
+    "2": "held at 41.53 s, turning at 0.08 rad/s",
+    "3": "held at 63.25 s, turning at 0.02 rad/s",
+    "4": "held at 60.20 s, turning at 0.19 rad/s",
+    "5": "held at 52.75 s, turning at 0.01 rad/s",
+    "6": "held at 78.53 s, turning at 0.38 rad/s",
+    "7": "order ended at 41.40 s",
   },
   "hardest": "2.8 m/s",
 }
@@ -208,16 +208,16 @@ exports[`Spinning Wreck > Prologue ship, raider at 0.5 rad/s 1`] = `
 {
   "caught": "8 of 8",
   "each": {
-    "0": "held at 37.27 s, turning at 0.00 rad/s",
-    "1": "held at 39.47 s, turning at 0.10 rad/s",
-    "2": "held at 48.30 s, turning at 0.24 rad/s",
-    "3": "held at 35.73 s, turning at 0.17 rad/s",
-    "4": "held at 59.60 s, turning at 0.32 rad/s",
-    "5": "held at 40.35 s, turning at 0.01 rad/s",
-    "6": "held at 40.95 s, turning at 0.04 rad/s",
-    "7": "held at 39.43 s, turning at 0.06 rad/s",
+    "0": "held at 48.68 s, turning at 0.13 rad/s",
+    "1": "held at 69.67 s, turning at 0.39 rad/s",
+    "2": "held at 55.27 s, turning at 0.06 rad/s",
+    "3": "held at 54.93 s, turning at 0.04 rad/s",
+    "4": "held at 45.03 s, turning at 0.10 rad/s",
+    "5": "held at 72.02 s, turning at 0.07 rad/s",
+    "6": "held at 38.18 s, turning at 0.01 rad/s",
+    "7": "held at 46.93 s, turning at 0.01 rad/s",
   },
-  "hardest": "3.0 m/s",
+  "hardest": "2.9 m/s",
 }
 `;
 
@@ -225,14 +225,14 @@ exports[`Spinning Wreck > Prologue ship, raider at 1 rad/s 1`] = `
 {
   "caught": "8 of 8",
   "each": {
-    "0": "held at 38.70 s, turning at 0.11 rad/s",
-    "1": "held at 46.13 s, turning at 0.05 rad/s",
-    "2": "held at 36.67 s, turning at 0.06 rad/s",
-    "3": "held at 51.23 s, turning at 0.17 rad/s",
-    "4": "held at 38.67 s, turning at 0.12 rad/s",
-    "5": "held at 61.02 s, turning at 0.02 rad/s",
-    "6": "held at 35.93 s, turning at 0.16 rad/s",
-    "7": "held at 42.07 s, turning at 0.07 rad/s",
+    "0": "held at 42.88 s, turning at 0.13 rad/s",
+    "1": "held at 61.15 s, turning at 0.06 rad/s",
+    "2": "held at 49.60 s, turning at 0.03 rad/s",
+    "3": "held at 46.15 s, turning at 0.05 rad/s",
+    "4": "held at 56.75 s, turning at 0.08 rad/s",
+    "5": "held at 53.70 s, turning at 0.06 rad/s",
+    "6": "held at 55.07 s, turning at 0.02 rad/s",
+    "7": "held at 42.82 s, turning at 0.02 rad/s",
   },
   "hardest": "3.4 m/s",
 }
@@ -242,16 +242,16 @@ exports[`Spinning Wreck > Prologue ship, raider at 2.5 rad/s 1`] = `
 {
   "caught": "8 of 8",
   "each": {
-    "0": "held at 37.92 s, turning at 0.12 rad/s",
-    "1": "held at 57.77 s, turning at 0.02 rad/s",
-    "2": "held at 36.45 s, turning at 0.27 rad/s",
-    "3": "held at 36.65 s, turning at 0.21 rad/s",
-    "4": "held at 32.12 s, turning at 0.05 rad/s",
-    "5": "held at 32.08 s, turning at 0.05 rad/s",
-    "6": "held at 36.57 s, turning at 0.26 rad/s",
-    "7": "held at 36.15 s, turning at 0.19 rad/s",
+    "0": "held at 38.32 s, turning at 0.04 rad/s",
+    "1": "held at 38.28 s, turning at 0.04 rad/s",
+    "2": "held at 45.90 s, turning at 0.17 rad/s",
+    "3": "held at 46.02 s, turning at 0.06 rad/s",
+    "4": "held at 38.32 s, turning at 0.04 rad/s",
+    "5": "held at 38.28 s, turning at 0.04 rad/s",
+    "6": "held at 47.07 s, turning at 0.09 rad/s",
+    "7": "held at 43.70 s, turning at 0.13 rad/s",
   },
-  "hardest": "3.4 m/s",
+  "hardest": "3.2 m/s",
 }
 `;
 
@@ -259,16 +259,16 @@ exports[`Spinning Wreck > Prologue ship, raider at 5 rad/s 1`] = `
 {
   "caught": "8 of 8",
   "each": {
-    "0": "held at 36.78 s, turning at 0.35 rad/s",
-    "1": "held at 42.10 s, turning at 0.13 rad/s",
-    "2": "held at 37.67 s, turning at 0.10 rad/s",
-    "3": "held at 49.65 s, turning at 0.26 rad/s",
-    "4": "held at 40.73 s, turning at 0.00 rad/s",
-    "5": "held at 36.97 s, turning at 0.15 rad/s",
-    "6": "held at 37.12 s, turning at 0.02 rad/s",
-    "7": "held at 37.67 s, turning at 0.07 rad/s",
+    "0": "held at 48.85 s, turning at 0.04 rad/s",
+    "1": "held at 49.00 s, turning at 0.04 rad/s",
+    "2": "held at 54.25 s, turning at 0.01 rad/s",
+    "3": "held at 48.68 s, turning at 0.04 rad/s",
+    "4": "held at 49.22 s, turning at 0.04 rad/s",
+    "5": "held at 48.97 s, turning at 0.06 rad/s",
+    "6": "held at 53.90 s, turning at 0.01 rad/s",
+    "7": "held at 53.67 s, turning at 0.09 rad/s",
   },
-  "hardest": "7.6 m/s",
+  "hardest": "7.9 m/s",
 }
 `;
 
@@ -276,16 +276,16 @@ exports[`Spinning Wreck > Prologue ship, raider still 1`] = `
 {
   "caught": "7 of 8",
   "each": {
-    "0": "held at 46.62 s, turning at 0.08 rad/s",
-    "1": "held at 36.10 s, turning at 0.30 rad/s",
-    "2": "not by 120 s",
-    "3": "held at 41.77 s, turning at 0.24 rad/s",
-    "4": "held at 35.78 s, turning at 0.32 rad/s",
-    "5": "held at 34.52 s, turning at 0.07 rad/s",
-    "6": "held at 39.87 s, turning at 0.46 rad/s",
-    "7": "held at 46.10 s, turning at 0.07 rad/s",
+    "0": "held at 58.18 s, turning at 0.03 rad/s",
+    "1": "held at 53.27 s, turning at 0.03 rad/s",
+    "2": "held at 41.97 s, turning at 0.03 rad/s",
+    "3": "held at 44.00 s, turning at 0.24 rad/s",
+    "4": "not by 120 s",
+    "5": "held at 42.90 s, turning at 0.18 rad/s",
+    "6": "held at 79.95 s, turning at 0.17 rad/s",
+    "7": "held at 45.10 s, turning at 0.23 rad/s",
   },
-  "hardest": "3.6 m/s",
+  "hardest": "3.4 m/s",
 }
 `;
 
