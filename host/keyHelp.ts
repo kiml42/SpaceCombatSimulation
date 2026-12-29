@@ -30,7 +30,7 @@ export const ORDER_KEYS: readonly KeyRow[] = [
         keys: "Enter",
         does: "Dock, scavenge or deliver without a target, wherever their doctrine would go; or flee every enemy",
     },
-    { keys: "S", does: "Stop: clear the picked ships' orders, back to doctrine" },
+    { keys: "S", does: "Stop: clear the picked ships' orders, back to doctrine, letting go of any wreck in the claw" },
     { keys: "P", does: "Open or close their doctrine; with one ship, click a mount to tell it alone" },
 ];
 

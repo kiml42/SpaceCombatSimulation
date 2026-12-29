@@ -14,6 +14,7 @@ import * as shipWeld from "./shipWeld.js";
 import { type Ships, short, repairTier, NO_TARGET } from "./ships.js";
 import * as shipBreakup from "./shipBreakup.js";
 import * as shipForage from "./shipForage.js";
+import * as shipOrders from "./shipOrders.js";
 import * as shipDocking from "./shipDocking.js";
 import * as shipBuild from "./shipBuild.js";
 import * as shipRobots from "./shipRobots.js";
@@ -87,8 +88,12 @@ export function pump(ships: Ships, world: World): number {
                 }
             }
             const rate = design.modules[seam.a]!.stats.pumpRate * working * world.dt;
+            // Told to let go, it does, unless it has been told since to scavenge the same wreck.
+            const holding = seam.dock === "claw" ? ships.pilotAt(b, seam.a) : -1;
+            if (holding >= 0 && ships.lettingGo[holding] === 1 && shipOrders.holdOrder(ships, holding) >= 0) ships.lettingGo[holding] = 0;
+            const toldTo = holding >= 0 && ships.lettingGo[holding] === 1;
             // A ship that minds danger lets go the moment an armed enemy is in reach.
-            if (seam.dock !== "slipway" && !threatenedAt(ships, bodies, b, seam)) {
+            if (!toldTo && seam.dock !== "slipway" && !threatenedAt(ships, bodies, b, seam)) {
                 if (seam.dock === "claw") {
                     // A claw drinks what it holds, and holds on while its robots can take it apart.
                     const holder = ships.pilotAt(b, seam.a);
@@ -454,6 +459,8 @@ export function threatenedAt(ships: Ships, bodies: Bodies, b: number, seam: Seam
         receiver = ships.docking[oa] === 1 ? oa : ships.docking[ob] === 1 ? ob : -1;
     }
     if (receiver < 0 || ships.sentTo(receiver)) return false;
+    // Told to scavenge it, it holds on through whatever else it is told to do first.
+    if (seam.dock === "claw" && shipOrders.holdOrder(ships, receiver) >= 0) return false;
     if (threatened(ships, bodies, receiver, b, seam.dock !== "claw")) return true;
     // Holding a wreck, it cannot get out of the way of anything: what can
     // will, but a hulk cannot.

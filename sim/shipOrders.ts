@@ -5,6 +5,7 @@ import { length } from "./math.js";
 import { holdBand } from "./doctrine.js";
 import * as shipLeap from "./shipLeap.js";
 import * as shipForage from "./shipForage.js";
+import * as shipClaw from "./shipClaw.js";
 import * as shipFlight from "./shipFlight.js";
 import * as shipAim from "./shipAim.js";
 import { type Ships, NO_TARGET, OrderCancelCondition, NEUTRAL_TEAM, type Order, type Errand } from "./ships.js";
@@ -225,6 +226,42 @@ export function clearOrder(ships: Ships, i: number): void {
     ships.errandDocked[i] = 0;
 }
 
+/** What is in ship `i`'s claw (`shipClaw.heldBy`). */
+function inClaw(ships: Ships, i: number): number {
+    const b = ships.bodyStore === null ? -1 : ships.bodyStore.indexOf(ships.bodyIds[i]!);
+    return b < 0 ? NO_TARGET : shipClaw.heldBy(ships, i, b);
+}
+
+/** Have ship `i` let go of any wreck in its claw, once its companion is across (`shipSupply.pump`). */
+export function letGo(ships: Ships, i: number): void {
+    if (inClaw(ships, i) !== NO_TARGET) ships.lettingGo[i] = 1;
+}
+
+/** Where in ship `i`'s queue the order to scavenge what it now has in its claw is, or -1: while it is there, it holds on. */
+export function holdOrder(ships: Ships, i: number): number {
+    const orders = ships.orders[i]!;
+    if (orders.length === 0) return -1;
+    const held = inClaw(ships, i);
+    if (held === NO_TARGET) return -1;
+    for (let k = 0; k < orders.length; k++) {
+        const { errand, target } = orders[k]!;
+        if (errand === "scavenge" && (target === held || target === NO_TARGET)) return k;
+    }
+    return -1;
+}
+
+/**
+ * Give ship `i` an order to fight or fly, which `push` adds, after its others or instead of them. Told to scavenge what
+ * is in its claw, it keeps that order last, so it takes the wreck along and carries on with it afterwards.
+ */
+export function orderHolding(ships: Ships, i: number, append: boolean, push: () => void): void {
+    const at = holdOrder(ships, i);
+    const held = at >= 0 && !(append && at === 0) ? ships.orders[i]!.splice(at, 1)[0] : undefined;
+    if (!append) clearOrder(ships, i);
+    push();
+    if (held !== undefined) ships.orders[i]!.push(held);
+}
+
 /**
  * Add an order to attack `target`, fought as this ship's doctrine would fight
  * one it chose: its standoff band and approach speed.
@@ -411,18 +448,19 @@ export function pushFlee(ships: Ships, i: number, target: number): boolean {
 /** Send ship `i` for its companion, adrift, over whatever it was told before. */
 export function pushRecover(ships: Ships, i: number): void {
     if (shipLeap.leaperOf(ships, i)?.adrift !== true) return;
-    clearOrder(ships, i);
-    ships.orders[i]!.push({
-        target: NO_TARGET,
-        minRange: 0,
-        maxRange: 0,
-        approachSpeed: ships.doctrines[i]!.approach.approachSpeed,
-        cancelOn: OrderCancelCondition.None,
-        ram: false,
-        grapple: false,
-        land: false,
-        dock: false,
-        recover: true,
+    orderHolding(ships, i, false, () => {
+        ships.orders[i]!.push({
+            target: NO_TARGET,
+            minRange: 0,
+            maxRange: 0,
+            approachSpeed: ships.doctrines[i]!.approach.approachSpeed,
+            cancelOn: OrderCancelCondition.None,
+            ram: false,
+            grapple: false,
+            land: false,
+            dock: false,
+            recover: true,
+        });
     });
 }
 
@@ -433,18 +471,19 @@ export function pushRecover(ships: Ships, i: number): void {
  */
 export function pushProbe(ships: Ships, i: number, way: "in" | "out", append: boolean): boolean {
     if (!probeStands(ships, way)) return false;
-    if (!append) clearOrder(ships, i);
-    ships.orders[i]!.push({
-        target: NO_TARGET,
-        minRange: 0,
-        maxRange: 0,
-        approachSpeed: ships.doctrines[i]!.approach.approachSpeed,
-        cancelOn: OrderCancelCondition.None,
-        ram: false,
-        grapple: false,
-        land: false,
-        dock: false,
-        probe: way,
+    orderHolding(ships, i, append, () => {
+        ships.orders[i]!.push({
+            target: NO_TARGET,
+            minRange: 0,
+            maxRange: 0,
+            approachSpeed: ships.doctrines[i]!.approach.approachSpeed,
+            cancelOn: OrderCancelCondition.None,
+            ram: false,
+            grapple: false,
+            land: false,
+            dock: false,
+            probe: way,
+        });
     });
     // A fresh look at what to fight from there, rather than at the next rethink.
     ships.rethinkAt[i] = 0;
@@ -523,6 +562,8 @@ export function removeInvalidOrders(ships: Ships, i: number): void {
     if (orders === undefined) return;
     const kept: Order[] = [];
     for (const order of orders) {
+        // Told to scavenge what became part of it in its claw, it is done once that has gone.
+        if (order.errand === "scavenge" && order.target === i && inClaw(ships, i) !== i) continue;
         if (order.recover === true ? shipLeap.leaperOf(ships, i)?.adrift === true : !orderFinished(ships, order)) kept.push(order);
     }
     ships.orders[i] = kept;
