@@ -21,6 +21,7 @@ import {
     type Arrival,
     type Call,
     type Goal,
+    type Hint,
     type Orders,
     playScene,
     type Scene,
@@ -226,7 +227,7 @@ const closest = (player: ShipView, seen: Snapshot): number =>
 const SPINNING = 1;
 /** Slower than anyone would call spinning, rad/s. */
 const STILL = 0.1;
-const spin = (player: ShipView): number => math.abs(player.angularVel!);
+const spin = (ship: ShipView): number => math.abs(ship.angularVel!);
 
 /** What the story sees to it that the player may build with, or a claw shot to bits would leave them stuck. */
 const ENGINES: readonly ShipModuleKind[] = ["engine"];
@@ -526,6 +527,18 @@ function start(seed: number): Battle {
     });
 }
 
+/** Whether the player's ship is after a wreck spinning faster than it can well keep up with, and has not caught it. */
+const chasesSpinning = (player: ShipView, seen: Snapshot): boolean => {
+    const order = player.orders?.[0];
+    if (order?.kind !== "scavenge" || order.target === player.body) return false;
+    return seen.ships.slice(0, seen.shipCount).some((ship) => ship.body === order.target && spin(ship) > SPINNING);
+};
+
+/** Whichever wreck it is: most are ships the player has just beaten, which spin the worst. */
+const HINTS: readonly Hint[] = [
+    { after: 0, when: chasesSpinning, says: "That one's spinning fast. I'll keep trying to grab it, but it might give us a knock." },
+];
+
 /** What it is called in a save: never renamed. */
 export const PROLOGUE_NAME = "prologue";
 
@@ -537,7 +550,7 @@ const CALLS: readonly Call[] = [
     },
 ];
 
-export const PROLOGUE: Scene = { player: PLAYER, start, steps: PROLOGUE_STEPS, calls: CALLS };
+export const PROLOGUE: Scene = { player: PLAYER, start, steps: PROLOGUE_STEPS, calls: CALLS, hints: HINTS };
 
 const SEED = 20261223;
 
