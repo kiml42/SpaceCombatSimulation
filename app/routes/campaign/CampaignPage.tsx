@@ -286,8 +286,9 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
     const { refit, redesign } = useRefit(view, () => shown.current, at.learnt ?? [], at.learning);
 
     const awake = step?.sight !== 0;
-    // Nothing to order while all there is to see is the ship itself.
-    const ordering = view !== null && step !== undefined && step.sight === undefined && at.ended === null;
+    // Nothing to order while all there is to see is the ship itself. Once it is over, the player may stay and play on.
+    const isSensing = step?.sight === undefined;
+    const ordering = view !== null && isSensing && (at.ended === null || at.ended === "over");
     useEffect(() => {
         if (!awake) return;
         // Whatever is picked: framing everything would show what the player has yet to find.
@@ -295,7 +296,6 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
         view?.pick([PLAYER]);
     }, [view, awake]);
     // The long-range sensors find them.
-    const isSensing = step !== undefined && step.sight === undefined;
     useEffect(() => view?.listWrecksFor(isSensing ? 0 : null), [view, isSensing]);
     // As each step begins, and as it is paused, as someone about to leave might.
     useEffect(() => saveNow(), [saveNow, at.step, running]);
