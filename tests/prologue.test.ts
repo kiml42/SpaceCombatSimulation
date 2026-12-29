@@ -10,8 +10,10 @@ import {
     Snapshot,
     subDesign,
     type ModuleSpec,
+    type ShipModuleKind,
     type ShipView,
 } from "../sim/index.js";
+import { learntBy } from "../campaign/experience.js";
 import { give } from "../scenarios/commands.js";
 import { CLAW_DERELICT, GUN_DERELICT, PLAYER, PROLOGUE, prologue, PROLOGUE_STEPS } from "../scenarios/prologue.js";
 
@@ -90,11 +92,12 @@ describe("the prologue", () => {
         expect(kinds()).toHaveLength(parts);
         expect(Math.abs(run.world.bodies.angularVel[body(PLAYER)]!)).toBeLessThan(0.05);
 
-        // It is not done, nor can the player build one, until the walls are down too.
+        // It is not done, nor is the kind learnt, until the walls are down too.
+        const learnt = (): ShipModuleKind[] => learntBy({ takenApart: run.ships.takenApart[PLAYER]! });
         expect(run.playing).toBe(STRIPPING);
+        expect(learnt()).not.toContain("hullGun");
         playTo(run, STRIPPING + 1);
-        expect(run.ships.takenApart[PLAYER]!.hullGun!.parts).toBeCloseTo(1);
-        expect(PROLOGUE_STEPS[run.playing]!.unlocked).toContain("hullGun");
+        expect(learnt()).toEqual(expect.arrayContaining(["engine", "claw", "hullGun"]));
     });
 
     it.each(["redesigning", "fitting_claw", "building_gun", "building_big_gun"])("waits in %s for the player to build", (name) => {
@@ -129,6 +132,22 @@ describe("the prologue", () => {
         // Nor is anything said of a design the player has not touched.
         const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells);
         expect(PROLOGUE_STEPS[run.playing]!.remarks!(shipIn(seen, PLAYER)!, seen, 60)).toBeUndefined();
+    });
+
+    it.each([
+        ["fitting_claw", "claw"],
+        ["building_gun", "hullGun"],
+    ] as const)("says in %s to go back for a %s too damaged to learn from", (name, kind) => {
+        const run = prologue(31);
+        playTo(run, stepAt("first_move"));
+        const { hints } = PROLOGUE_STEPS[stepAt(name)]!;
+        const says = (sound: number): string | undefined => {
+            run.ships.takenApart[PLAYER]![kind] = { parts: 1, sound };
+            const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells);
+            return hints!.find(({ when }) => when(shipIn(seen, PLAYER)!, seen))?.says;
+        };
+        expect(says(0.5)).toContain("Wind the timeline back");
+        expect(says(1)).toBeUndefined();
     });
 
     it("is lost with the core, worn down or cut away, or with the companion", () => {
