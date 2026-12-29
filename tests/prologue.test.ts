@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cloneBattle } from "../scenarios/clone.js";
-import { lossOf, playScene, shipIn, spentOn, type ScenePlay, type Script } from "../campaign/scene.js";
+import { hintsDue, lossOf, playScene, shipIn, spentOn, type ScenePlay, type Script } from "../campaign/scene.js";
 import {
     blueprintOf,
     capture,
@@ -189,6 +189,23 @@ describe("the prologue", () => {
         expect(said).toContain("On it. Give me a minute.");
         expect(said.at(-1)).toContain("another go");
         expect(run.playing).toBe(at);
+    });
+
+    it("warns of a spinning wreck the ship is sent after, and of none it is not", () => {
+        const run = prologue(31);
+        playTo(run, STRIPPING);
+        const wreck = run.world.bodies.indexOf(run.ships.body(GUN_DERELICT));
+        const warning = (): readonly string[] => {
+            const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells);
+            return hintsDue(PROLOGUE, undefined, shipIn(seen, PLAYER)!, seen, 1);
+        };
+        for (let i = 0; i < 6; i++) run.step();
+        expect(warning()).toEqual([]);
+        run.world.bodies.angularVel[wreck] = -2.5;
+        expect(warning().join()).toContain("spinning fast");
+        give(run, { kind: "stop", ships: [PLAYER] });
+        run.step();
+        expect(warning()).toEqual([]);
     });
 
     it("plays on in a copy as it does in the original", { timeout: 30_000 }, () => {
