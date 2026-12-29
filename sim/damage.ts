@@ -638,9 +638,10 @@ export class Damage {
      * Take a strip out of a weld: what a round removes by going through it.
      *
      * A weld with nothing left is not a weld, so this is how a gun can cut a
-     * piece off a ship rather than merely loosening it — and it is deliberately
-     * geometry rather than energy, because what matters is how much of the
-     * section is still there.
+     * piece off a ship rather than merely loosening it — and it is a
+     * width rather than an energy, because what matters is how much of the
+     * section is still there. A round's is the width of its hole, or as much as
+     * its energy could cut if that is less.
      */
     cutWeld(bodyIndex: number, joint: number, metres: number): void {
         if (this.protectedBody[bodyIndex] === true) return;
@@ -1300,8 +1301,15 @@ function walkRound(
             // the weld between them, and taken its own width out of it. Enough
             // rounds along the same seam cut the piece free — a gun shearing a wing
             // off at the root rather than knocking it off.
+            // No more than the energy it arrived with could cut, so a piece only drifting shears nothing.
             if (k > 0) {
-                damage.cutWeld(bodyIndex, jointBetween(design, path.module[k - 1]!, module), calibre * HOLE_CALIBRES);
+                const joint = jointBetween(design, path.module[k - 1]!, module);
+                const thickness = min(
+                    design.modules[path.module[k - 1]!]!.stats.wallThickness,
+                    design.modules[module]!.stats.wallThickness,
+                );
+                const most = thickness > 0 ? (0.5 * m * arrived * arrived) / (thickness * SEAM_CUT_ENERGY_PER_AREA) : Infinity;
+                damage.cutWeld(bodyIndex, joint, min(calibre * HOLE_CALIBRES, most));
             }
             if (out.first < 0) {
                 out.first = module;
