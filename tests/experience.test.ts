@@ -20,6 +20,9 @@ describe("experience", () => {
         const half = experienceOf({ takenApart: { tank: { parts: 1, sound: 0.5 } } }, "tank");
         expect(destroyed).toBeGreaterThan(0);
         expect(half).toBeCloseTo((destroyed + 1) / 2, 9);
+        // One gun that is not much the worse for wear is enough, and it takes both of two that are.
+        const guns = (parts: number, sound: number): number => experienceOf({ takenApart: { hullGun: { parts, sound } } }, "hullGun");
+        expect([guns(1, 1), guns(1, 0.5), guns(2, 1)]).toEqual([1, expect.closeTo(0.6), 1]);
         // An ordinary core takes more than one wreck.
         expect(experienceOf({ takenApart: { core: { parts: 2, sound: 2 } } }, "core")).toBeLessThan(0.5);
     });
@@ -45,10 +48,10 @@ describe("experience", () => {
         expect(ships.leapers[0]!.on).toBe(LEAPT_TO);
         const { takenApart } = see(run);
         expect(takenApart!.claw!.parts).toBeCloseTo(1, 3);
-        expect(takenApart!.claw!.sound).toBeCloseTo(Math.min(1, left / 0.9), 1);
-        // Most of the way with the last wall up, and not there.
-        expect(partway).toBeGreaterThan(left === 1 ? 0.7 : 0);
+        expect(takenApart!.claw!.sound).toBeCloseTo(Math.min(1, left / 0.75), 1);
+        // However little was left of it, all of it is enough; of a destroyed one, no less is.
+        if (left === 0) expect(partway).toBeGreaterThan(0.7);
         expect(partway).toBeLessThan(1);
-        expect(learntBy(see(run)).includes("claw")).toBe(left === 1);
+        expect(learntBy(see(run))).toContain("claw");
     });
 });
