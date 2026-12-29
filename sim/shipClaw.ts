@@ -174,6 +174,40 @@ export function clawArrival(ships: Ships, bodies: Bodies, b: number, claw: numbe
     return min(CLAW_APPROACH, most);
 }
 
+/**
+ * The most of its thrust towards its jaws a ship will spend being carried round
+ * a spinning source at its gate, the pull in that keeps it going round with the
+ * gate: past it, there is too little left to close on a face.
+ */
+const SPIN_HOLD = 0.5;
+
+/** `Ships.gripClosing` of a ship going straight in on a source spinning too fast to line up with. */
+export const GOING_STRAIGHT_IN = 2;
+
+/** How much slower than too fast a spin must be, as a share, for a ship already going straight in to line up after all. */
+const SPIN_SLACK = 5 / 6;
+
+/** Whether body `tb` spins too fast for ship `i`, on body `b`, to be carried round with it at its gate, `spin` rad/s if not as it is. */
+export function spinsTooFast(
+    ships: Ships,
+    bodies: Bodies,
+    i: number,
+    b: number,
+    tb: number,
+    claw: number,
+    spin: number = bodies.angularVel[tb]!,
+): boolean {
+    const jaws = ships.designs[i]!.modules[claw]!.spec.angle ?? 0;
+    const toward = ships.layoutOf(i).maxThrustAlong(cos(jaws), sin(jaws)) / movable(bodies.mass[b]!);
+    return spin * spin * (bodies.radius[tb]! + bodies.radius[b]!) > SPIN_HOLD * toward;
+}
+
+/** Whether ship `i` closes straight in on body `tb` rather than lining up with a face of it, keeping to that once it has begun. */
+export function goesStraightIn(ships: Ships, bodies: Bodies, i: number, b: number, tb: number, claw: number): boolean {
+    const slack = ships.gripClosing[i] === GOING_STRAIGHT_IN ? SPIN_SLACK : 1;
+    return spinsTooFast(ships, bodies, i, b, tb, claw, bodies.angularVel[tb]! / slack);
+}
+
 /** Where the jaws of claw `claw` of ship `i` reach to, in its body frame about its centre of mass, into `partAt`. */
 export function jawsTip(ships: Ships, i: number, claw: number): void {
     const module = ships.designs[i]!.modules[claw]!;
@@ -570,8 +604,10 @@ export function squareUp(ships: Ships, bodies: Bodies, i: number, b: number, tb:
     const turn = bodies.angularVel[b]!;
     const reachX = tipX - bodies.x[b]!;
     const reachY = tipY - bodies.y[b]!;
-    // Carried round with a spinning source rather than flung off it.
-    const swing = spin * spin;
+    // Carried round with a spinning source rather than flung off it, once near enough to be going round with it:
+    // from further off this would only hurry it in.
+    const near = lined || standOff || length(gateX - tipX, gateY - tipY) <= 2 * gate;
+    const swing = near ? spin * spin : 0;
     shipFlight.urge(
         ships,
         URGE_REFERENCE,

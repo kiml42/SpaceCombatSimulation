@@ -35,6 +35,7 @@ import { rearm } from "./rearm.js";
 import { tanker } from "./tanker.js";
 import { CRIPPLINGS, crippledLanding } from "./crippledLanding.js";
 import { ROCK_CRIPPLINGS, rockLanding } from "./rockLanding.js";
+import { SPINNING_WRECKS, spinningWreck } from "./spinningWreck.js";
 import { ORBITING_VARIANTS, orbiting } from "./orbiting.js";
 
 /** The seed every scene is built from, so a scene looks the same each time it is opened. */
@@ -171,6 +172,11 @@ export const SCENES: readonly Scene[] = [
         name: "Rock Landing",
         variants: ROCK_CRIPPLINGS.map((crippling) => crippling.name),
         create: (variant = 0) => lit(rockLanding(SCENE_SEED, ROCK_CRIPPLINGS[variant]), LIGHTS.daylight),
+    },
+    {
+        name: "Spinning Wreck",
+        variants: SPINNING_WRECKS.map((trial) => trial.name),
+        create: (variant = 0) => lit(spinningWreck(SCENE_SEED, SPINNING_WRECKS[variant]), LIGHTS.gold),
     },
     {
         name: "Orbiting",

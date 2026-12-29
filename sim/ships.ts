@@ -811,7 +811,7 @@ export class Ships {
     readonly gripNy: number[] = [];
     /** How far the jaws may land either side of the grip point and still be on its face, m. */
     readonly gripSlack: number[] = [];
-    /** Whether each claw ship is closing straight in on its grip point, rather than making for the gate. */
+    /** 1 for each claw ship closing straight in on its grip point, `GOING_STRAIGHT_IN` for one with none to line up with, 0 for one making for the gate. */
     readonly gripClosing: number[] = [];
     /**
      * Where each ship is flying to this step, world frame, m, NaN for nowhere in particular: the point it
