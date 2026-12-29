@@ -187,12 +187,25 @@ export const GOING_STRAIGHT_IN = 2;
 /** How much slower than too fast a spin must be, as a share, for a ship already going straight in to line up after all. */
 const SPIN_SLACK = 5 / 6;
 
-/** Whether body `tb` spins too fast for ship `i`, on body `b`, to be carried round with it at its gate. */
-export function spinsTooFast(ships: Ships, bodies: Bodies, i: number, b: number, tb: number, claw: number): boolean {
+/** Whether body `tb` spins too fast for ship `i`, on body `b`, to be carried round with it at its gate, `spin` rad/s if not as it is. */
+export function spinsTooFast(
+    ships: Ships,
+    bodies: Bodies,
+    i: number,
+    b: number,
+    tb: number,
+    claw: number,
+    spin: number = bodies.angularVel[tb]!,
+): boolean {
     const jaws = ships.designs[i]!.modules[claw]!.spec.angle ?? 0;
     const toward = ships.layoutOf(i).maxThrustAlong(cos(jaws), sin(jaws)) / movable(bodies.mass[b]!);
-    const spin = bodies.angularVel[tb]! / (ships.gripClosing[i] === GOING_STRAIGHT_IN ? SPIN_SLACK : 1);
     return spin * spin * (bodies.radius[tb]! + bodies.radius[b]!) > SPIN_HOLD * toward;
+}
+
+/** Whether ship `i` closes straight in on body `tb` rather than lining up with a face of it, keeping to that once it has begun. */
+export function goesStraightIn(ships: Ships, bodies: Bodies, i: number, b: number, tb: number, claw: number): boolean {
+    const slack = ships.gripClosing[i] === GOING_STRAIGHT_IN ? SPIN_SLACK : 1;
+    return spinsTooFast(ships, bodies, i, b, tb, claw, bodies.angularVel[tb]! / slack);
 }
 
 /** Where the jaws of claw `claw` of ship `i` reach to, in its body frame about its centre of mass, into `partAt`. */
