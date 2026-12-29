@@ -444,8 +444,11 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     {
         name: "building_gun",
         unlocked: GUNS,
-        says: ["That's plenty. Press Stop to let go of the wreck, then design a hull gun on. Quickly, please."],
-        asks: "Press Stop, then redesign your ship with a hull gun pointing forwards",
+        says: [
+            "That's plenty. Design a hull gun on, please, and quickly.",
+            "We can hang on to the wreck, as long as the gun points clear of it. Or press Stop, and we'll let go.",
+        ],
+        asks: "Redesign your ship with a hull gun, pointing clear of the wreck if you keep it",
         job: true,
         goal: has("hullGun"),
     },
