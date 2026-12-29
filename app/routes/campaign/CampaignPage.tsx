@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { learningBy, learntBy } from "~/campaign/experience";
 import type { Loaded } from "~/campaign/save";
-import { shipIn, spentOn, type ScenePlay } from "~/campaign/scene";
+import { hintsDue, shipIn, spentOn, type ScenePlay } from "~/campaign/scene";
 import { FullScreenButton } from "~/features/fullScreen/FullScreenButton";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
 import { LookFields } from "~/features/battle/LookFields";
@@ -85,7 +85,8 @@ const RING_PX = 16;
 interface At {
     readonly step: number;
     readonly remark: string;
-    readonly hint: string;
+    /** The hints now due, whether said yet or not. */
+    readonly hints: readonly string[];
     /** What it calls out for, whatever step it is (`Scene.calls`). */
     readonly call: readonly string[] | null;
     /** The kinds the player can build with, null until their ship is seen, and how far they have got towards others (`experience.ts`). */
@@ -101,13 +102,12 @@ interface At {
 /** Where the scene is: at step `first` until it is on screen. */
 function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): At {
     if (play === null || seen === null)
-        return { step: first, remark: "", hint: "", call: null, learnt: null, learning: {}, shows: [], adrift: false, ended: null };
+        return { step: first, remark: "", hints: [], call: null, learnt: null, learning: {}, shows: [], adrift: false, ended: null };
     const player = shipIn(seen, PLAYER);
     const step = PROLOGUE.steps[play.playing];
     const ended = play.lost ?? (step === undefined ? "over" : null);
     const remark = player === undefined ? undefined : step?.remarks?.(player, seen, spentOn(play));
-    const spent = spentOn(play);
-    const hint = player === undefined ? undefined : step?.hints?.find(({ after, when }) => spent > after && when(player, seen))?.says;
+    const hints = player === undefined ? [] : hintsDue(PROLOGUE, step, player, seen, spentOn(play));
     const call = player === undefined ? undefined : PROLOGUE.calls?.find(({ when }) => when(player, seen))?.says;
     const learnt = player === undefined ? null : learntBy(player);
     const learning = player === undefined ? {} : learningBy(player);
@@ -115,7 +115,7 @@ function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): 
     return {
         step: play.playing,
         remark: remark ?? "",
-        hint: hint ?? "",
+        hints,
         call: call ?? null,
         learnt,
         learning,
@@ -273,7 +273,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
         {
             step: at.step,
             remark: at.remark,
-            hint: at.hint,
+            hints: at.hints,
             call: at.call,
             news: at.learnt === null ? null : newsOf(at.learnt),
             isOver: at.ended !== null,
