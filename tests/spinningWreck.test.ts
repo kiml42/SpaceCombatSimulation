@@ -4,8 +4,9 @@ import { SPINNING_WRECKS, spinningWreck } from "../scenarios/spinningWreck.js";
 
 /**
  * The Spinning Wreck scene, every variant as the battle page shows it: when each of its ships takes hold of
- * its wreck, from 0 (east of its wreck) round anticlockwise, and how fast the two then turn, or when its order ended
- * or that it had not by `LIMIT`; and how hard any of them met its wreck. Recorded in `__snapshots__` as the goldens
+ * its wreck, from 0 (east of its wreck) round anticlockwise, how fast the two then turn, and what they weigh without
+ * fuel of what they did when they set out, the rest having been knocked off on the way in; or when its order ended, or
+ * that it had not by `LIMIT`; and how hard any of them met its wreck. Recorded in `__snapshots__` as the goldens
  * are, describing what happens rather than judging it, so a change either way shows. After a deliberate change,
  * re-record with `pnpm exec vitest run tests/spinningWreck.test.ts -u` and read the diff. Open the scene to see one go.
  */
@@ -21,6 +22,9 @@ describe("Spinning Wreck", () => {
             const { bodies } = run.world;
             const { contacts } = run.collisions;
             const bodyOf = (ship: number): number => bodies.indexOf(run.ships.body(ship));
+            /** What body `b` weighs without its fuel, t. */
+            const dry = (b: number): number => (bodies.mass[b]! - run.ships.fuel.left(b)) / 1000;
+            const setOut = run.catchers.map((ship, k) => dry(bodyOf(ship)) + dry(bodyOf(run.wrecks[k]!)));
             const ended: Record<number, string> = {};
             let hardest = 0;
             for (let t = 1; t <= LIMIT * 60 && Object.keys(ended).length < run.catchers.length; t++) {
@@ -30,8 +34,10 @@ describe("Spinning Wreck", () => {
                     if (ended[k] !== undefined) return;
                     const b = bodyOf(ship);
                     const w = bodyOf(run.wrecks[k]!);
-                    if (b >= 0 && b === w) ended[k] = `held at ${at}, turning at ${Math.abs(bodies.angularVel[b]!).toFixed(2)} rad/s`;
-                    else if (b < 0 || w < 0) ended[k] = `destroyed at ${at}`;
+                    if (b >= 0 && b === w) {
+                        const turning = Math.abs(bodies.angularVel[b]!).toFixed(2);
+                        ended[k] = `held at ${at}, turning at ${turning} rad/s, dry ${dry(b).toFixed(1)} t of ${setOut[k]!.toFixed(1)} t`;
+                    } else if (b < 0 || w < 0) ended[k] = `destroyed at ${at}`;
                     else if (run.ships.orders[ship]!.length === 0) ended[k] = `order ended at ${at}`;
                     for (let n = 0; n < contacts.count; n++) {
                         const pair = [contacts.a[n], contacts.b[n]];
