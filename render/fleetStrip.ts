@@ -6,7 +6,9 @@ import type { ShipDesign } from "../sim/index.js";
  * The fleets down the sides of a battle view: a live tile for every ship, each
  * drawn by a camera of its own, the even sides on the left and the odd on the
  * right. A column with more ships than `MOST_TILES` shares a tile among a
- * side's ships of one design, one of them shown with a count of all. DOM-free
+ * side's ships of one design, one of them shown with a count of all. Where
+ * wrecks are shown too, they go under the ships of the side across from the
+ * player's, heaviest first. DOM-free
  * arithmetic, so it is unit-tested; `canvas2d.ts` draws it.
  */
 
@@ -33,6 +35,8 @@ export interface StripShip {
     /** What it was built as, and its mass so built, kg: what its tile shows, faded, once it is out. */
     readonly built?: ShipDesign;
     readonly mass?: number;
+    /** Set for a wreck: the column it goes in, whoever's it was, 0 the left. */
+    readonly wreckIn?: 0 | 1;
 }
 
 export interface StripTile extends InsetRect {
@@ -50,6 +54,7 @@ export interface StripTile extends InsetRect {
     /** What a ship out of the fight was built as, and which way it last headed, to show it faded. */
     readonly built?: ShipDesign;
     readonly heading?: number;
+    readonly isWreck?: true;
 }
 
 export interface StripSettings {
@@ -83,6 +88,8 @@ export const FILL = 0.8;
 /** Tiles a column shows before it starts sharing them among ships of one design. */
 export const MOST_TILES = 5;
 
+const isWreck = (ship: StripShip): boolean => ship.wreckIn !== undefined;
+
 interface Entry {
     ship: StripShip;
     bodies: number[];
@@ -93,13 +100,14 @@ interface Entry {
  * ships was. Past `MOST_TILES`, a side's most numerous design shares one, then
  * the next, until the column is down to `MOST_TILES` or every tile is a design
  * of its own. A shared tile shows the least damaged ship (the lowest
- * body of equals, so it holds steady).
+ * body of equals, so it holds steady). Of more wrecks than fit even so, the lightest go.
  */
 function grouped(ships: readonly StripShip[]): Entry[] {
     const designs = new Map<string, StripShip[]>();
+    const keyOf = (ship: StripShip): string => `${isWreck(ship) ? "wreck" : ship.team}:${ship.design}`;
     for (const ship of ships) {
         if (ship.design === undefined || ship.out !== undefined) continue;
-        const key = `${ship.team}:${ship.design}`;
+        const key = keyOf(ship);
         const same = designs.get(key);
         if (same === undefined) designs.set(key, [ship]);
         else same.push(ship);
@@ -117,7 +125,7 @@ function grouped(ships: readonly StripShip[]): Entry[] {
     const placed = new Map<string, Entry>();
     for (const ship of ships) {
         if (ship.out !== undefined) continue;
-        const key = ship.design === undefined ? "" : `${ship.team}:${ship.design}`;
+        const key = ship.design === undefined ? "" : keyOf(ship);
         if (!shared.has(key)) {
             out.push({ ship, bodies: [ship.body] });
             continue;
@@ -133,11 +141,14 @@ function grouped(ships: readonly StripShip[]): Entry[] {
         const [mine, theirs] = [ship.intact ?? 0, entry.ship.intact ?? 0];
         if (mine > theirs || (mine === theirs && ship.body < entry.ship.body)) entry.ship = ship;
     }
-    // A side's losses only in the tiles its ships in the fight leave, the newest kept.
+    const fighting = out.filter(({ ship }) => !isWreck(ship));
+    const wrecks = out.filter(({ ship }) => isWreck(ship)).sort((a, b) => (b.ship.mass ?? 0) - (a.ship.mass ?? 0));
+    wrecks.length = Math.min(wrecks.length, Math.max(0, MOST_TILES - fighting.length));
+    // A side's losses only in the tiles the rest leave, the newest kept.
     const lost = ships.filter((ship) => ship.out !== undefined);
-    const room = Math.max(0, MOST_TILES - out.length);
-    for (const ship of room > 0 ? lost.slice(-room) : []) out.push({ ship, bodies: [ship.body] });
-    return out;
+    const room = Math.max(0, MOST_TILES - fighting.length - wrecks.length);
+    const losses = (room > 0 ? lost.slice(-room) : []).map((ship) => ({ ship, bodies: [ship.body] }));
+    return [...fighting, ...losses, ...wrecks];
 }
 
 /** One column of tiles down one edge, `fromLeft` the left edge. */
@@ -162,6 +173,7 @@ function column(entries: readonly StripShip[], widthPx: number, heightPx: number
             ...(ship.id === undefined ? {} : { id: ship.id }),
             ...(ship.built === undefined ? {} : { built: ship.built }),
             ...(ship.heading === undefined ? {} : { heading: ship.heading }),
+            ...(isWreck(ship) ? { isWreck: true as const } : {}),
             x,
             y: margin + k * (size + gap),
             size,
@@ -185,18 +197,20 @@ function column(entries: readonly StripShip[], widthPx: number, heightPx: number
     };
 }
 
-/** The two columns: even sides on the left, odd on the right, each in the order given. */
+const columnOf = (ship: StripShip): number => ship.wreckIn ?? ship.team % 2;
+
+/** The two columns: even sides on the left, odd on the right, each in the order given, and wrecks last. */
 export function stripsFor(ships: readonly StripShip[], widthPx: number, heightPx: number, settings: StripSettings): Strips {
     return {
         left: column(
-            ships.filter((ship) => ship.team % 2 === 0),
+            ships.filter((ship) => columnOf(ship) === 0),
             widthPx,
             heightPx,
             settings,
             true,
         ),
         right: column(
-            ships.filter((ship) => ship.team % 2 === 1),
+            ships.filter((ship) => columnOf(ship) === 1),
             widthPx,
             heightPx,
             settings,

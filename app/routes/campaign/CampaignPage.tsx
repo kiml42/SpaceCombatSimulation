@@ -1,6 +1,7 @@
 import { styled } from "@linaria/react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
+import { learningBy, learntBy } from "~/campaign/experience";
 import type { Loaded } from "~/campaign/save";
 import { shipIn, spentOn, type ScenePlay } from "~/campaign/scene";
 import { FullScreenButton } from "~/features/fullScreen/FullScreenButton";
@@ -20,7 +21,8 @@ import { BATTLE_KEYS, ORDER_KEYS } from "~/host/keyHelp";
 import { Sight } from "~/host/sight";
 import { PLAYER, PROLOGUE } from "~/scenarios/prologue";
 import type { Battle } from "~/scenarios/types";
-import type { Snapshot } from "~/sim/index";
+import type { ShipModuleKind, Snapshot } from "~/sim/index";
+import { KIND_NAMES } from "~/skirmish/techTree";
 import { Button } from "~/ui/buttons/Button";
 import { ConfirmDialog, type ConfirmDialogProps } from "~/ui/dialogs/ConfirmDialog";
 import { Modal } from "~/ui/dialogs/Modal";
@@ -86,6 +88,9 @@ interface At {
     readonly hint: string;
     /** What it calls out for, whatever step it is (`Scene.calls`). */
     readonly call: readonly string[] | null;
+    /** The kinds the player can build with, null until their ship is seen, and how far they have got towards others (`experience.ts`). */
+    readonly learnt: readonly ShipModuleKind[] | null;
+    readonly learning: Readonly<Partial<Record<ShipModuleKind, number>>>;
     /** The ships it is about (`SceneStep.shows`). */
     readonly shows: readonly number[];
     /** Whether the companion is adrift, to be pointed out too. */
@@ -95,7 +100,8 @@ interface At {
 
 /** Where the scene is: at step `first` until it is on screen. */
 function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): At {
-    if (play === null || seen === null) return { step: first, remark: "", hint: "", call: null, shows: [], adrift: false, ended: null };
+    if (play === null || seen === null)
+        return { step: first, remark: "", hint: "", call: null, learnt: null, learning: {}, shows: [], adrift: false, ended: null };
     const player = shipIn(seen, PLAYER);
     const step = PROLOGUE.steps[play.playing];
     const ended = play.lost ?? (step === undefined ? "over" : null);
@@ -103,17 +109,27 @@ function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): 
     const spent = spentOn(play);
     const hint = player === undefined ? undefined : step?.hints?.find(({ after, when }) => spent > after && when(player, seen))?.says;
     const call = player === undefined ? undefined : PROLOGUE.calls?.find(({ when }) => when(player, seen))?.says;
+    const learnt = player === undefined ? null : learntBy(player);
+    const learning = player === undefined ? {} : learningBy(player);
     const adrift = player?.leap?.at === "adrift";
     return {
         step: play.playing,
         remark: remark ?? "",
         hint: hint ?? "",
         call: call ?? null,
+        learnt,
+        learning,
         shows: step?.shows?.(seen) ?? [],
         adrift,
         ended,
     };
 }
+
+/** What the companion says as it learns to build each kind: of those the story makes nothing of itself. */
+const newsOf = (learnt: readonly ShipModuleKind[]): string[] =>
+    learnt
+        .filter((kind) => !PROLOGUE.steps.some(({ unlocked }) => unlocked?.includes(kind) === true))
+        .map((kind) => `One more for the list of things I can build: ${KIND_NAMES[kind].toLowerCase()}.`);
 
 /** Whether what the companion says as the step begins had been read when it was saved: the battle is held until it is. */
 const wasRead = (loaded: Loaded | null): boolean => loaded !== null && loaded.play.ran > (loaded.play.finished.at(-1) ?? 0);
@@ -251,13 +267,21 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
     const talk = useTalk(
         view,
         running,
-        { step: at.step, remark: at.remark, hint: at.hint, call: at.call, isOver: at.ended !== null },
+        {
+            step: at.step,
+            remark: at.remark,
+            hint: at.hint,
+            call: at.call,
+            news: at.learnt === null ? null : newsOf(at.learnt),
+            isOver: at.ended !== null,
+        },
         first,
         wasRead(loaded),
     );
 
+    const buildable = [...new Set([...(step?.unlocked ?? []), ...(at.learnt ?? [])])];
     const orders = useOrderState(view, () => shown.current);
-    const { refit, redesign } = useRefit(view, () => shown.current, step?.unlocked ?? null);
+    const { refit, redesign } = useRefit(view, () => shown.current, buildable, at.learning);
 
     const awake = step?.sight !== 0;
     // Nothing to order while all there is to see is the ship itself.
@@ -268,6 +292,9 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
         view?.frameOn([PLAYER]);
         view?.pick([PLAYER]);
     }, [view, awake]);
+    // The long-range sensors find them.
+    const isSensing = step !== undefined && step.sight === undefined;
+    useEffect(() => view?.listWrecksFor(isSensing ? 0 : null), [view, isSensing]);
     // As each step begins, and as it is paused, as someone about to leave might.
     useEffect(() => saveNow(), [saveNow, at.step, running]);
     const shows = JSON.stringify(at.shows);

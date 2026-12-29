@@ -138,7 +138,7 @@ export interface ShipWorkbenchProps {
     /** The kinds that may be added; every kind where null. */
     readonly allowed?: readonly ShipModuleKind[] | null;
     /** The kinds that may not be, but are shown as locked, rather than left out. */
-    readonly known?: readonly ShipModuleKind[];
+    readonly known?: Readonly<Partial<Record<ShipModuleKind, number>>>;
     /** The kind to add next, shown as the thing to do. */
     readonly suggest?: ShipModuleKind | null;
     /** Whether a tutorial is under way, which sits in the selection's panel and keeps it open. */
@@ -157,7 +157,7 @@ export function ShipWorkbench({
     library,
     inFleet = null,
     allowed = null,
-    known = [],
+    known,
     suggest = null,
     touring = false,
     onEditCraft,
@@ -191,7 +191,7 @@ export function ShipWorkbench({
                         onPress={carry}
                         arriving={arriving}
                         allowed={allowed}
-                        known={known}
+                        {...(known === undefined ? {} : { known })}
                         mirror={doc.mirrorMode}
                         onMirror={mirror}
                         suggest={suggest}
