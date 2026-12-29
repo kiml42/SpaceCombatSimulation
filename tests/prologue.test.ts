@@ -37,7 +37,10 @@ const LIMITS: Record<string, number> = {
     building_big_gun: 60,
     mending: 35,
     more_raiders: 330,
-    gunship: 390,
+    scavenging: 160,
+    leaving: 160,
+    stowaways: 60,
+    bubble: 3,
 };
 
 const stepAt = (name: string): number => PROLOGUE_STEPS.findIndex((step) => step.name === name);
@@ -58,24 +61,59 @@ function overran(run: ScenePlay, to: number): string | null {
 /** Play until step `to` begins, each before it finished in time. */
 const playTo = (run: ScenePlay, to: number): void => expect(overran(run, to)).toBeNull();
 
+const seenIn = (run: ScenePlay): ShipView | undefined =>
+    shipIn(capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells, undefined, run.probe), PLAYER);
+
 describe("the prologue", () => {
-    it("plays itself from a bare core, beating the raiders, to the gunship that is too much for it", { timeout: 120_000 }, () => {
-        // The last wave beats the scripted ship on about one seed in eight, and which changes with anything that moves: it has three goes.
+    it("plays itself from a bare core, beating the raiders, to the FTL probe's bubble", { timeout: 120_000 }, () => {
+        // The last raiders beat the scripted ship on about one seed in eight, and which changes with anything that moves: it has three goes.
         // On the first of these the derelict comes to rest alongside its bow, where a gun there could never be finished.
         const won = [31, 1, 2].some((seed) => {
             const run = prologue(seed);
             playTo(run, stepAt("more_raiders"));
             expect(run.ships.currentStructure(PLAYER).modules.filter((m) => m.spec.kind === "hullGun")).toHaveLength(2);
-            if (overran(run, PROLOGUE_STEPS.length - 1) !== null) return false;
-            expect(run.ships.hasControl(PLAYER)).toBe(true);
-            expect(run.ships.robots.on(run.world.bodies.indexOf(run.ships.body(PLAYER)))!.some((robot) => robot.companion)).toBe(true);
-            playTo(run, PROLOGUE_STEPS.length);
+            if (overran(run, PROLOGUE_STEPS.length) !== null) return false;
             expect(run.lost).toBeNull();
-            expect(run.ships.hasControl(PLAYER)).toBe(false);
-            expect(run.totalProjectileHits).toBeGreaterThan(0);
+            expect(run.probe.along).toBe(true);
+            // The gunship was left behind, and nothing in there does it any harm.
+            for (let i = 0; i < 60 * 60; i++) run.step();
+            const player = seenIn(run)!;
+            expect(lossOf(player)).toBeNull();
+            expect(player.hasControl).toBe(true);
+            expect(run.ships.alive.some((alive, i) => alive === 1 && run.ships.team[i] === 1 && run.ships.hasControl(i))).toBe(false);
             return true;
         });
         expect(won).toBe(true);
+    });
+
+    it.each([true, false])("goes with the probe only if the player's ship is inside its circle: %s", (inside) => {
+        // With nobody to fight, and from the step it is called in.
+        const steps = PROLOGUE_STEPS.map(({ arrives: _, ...step }) => step);
+        const run = playScene({ ...PROLOGUE, steps }, 1, { waking: () => [{ kind: "readOn" }] });
+        run.playing = stepAt("scavenging");
+        run.begin();
+        const warned = (words: string): boolean => {
+            const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells, undefined, run.probe);
+            return hintsDue(PROLOGUE, steps[run.playing], shipIn(seen, PLAYER)!, seen, 1).some((line) => line.includes(words));
+        };
+        const { bodies } = run.world;
+        const b = bodies.indexOf(run.ships.body(PLAYER));
+        expect(warned("too close")).toBe(false);
+        while (run.playing < stepAt("leaving")) run.step();
+        expect(run.probe.here).toBe(true);
+        if (inside) {
+            bodies.x[b] = run.probe.middle.x + 80;
+            bodies.y[b] = run.probe.middle.y;
+        }
+        const near = run.probe.leavesAt - 60 * 20;
+        while (run.world.tick < near) run.step();
+        expect(warned("not all inside")).toBe(!inside);
+        for (let i = 0; i < 60 * 30; i++) run.step();
+        expect(run.lost).toBe(inside ? null : "behind");
+        expect(run.probe.along).toBe(inside);
+        expect(run.playing).toBe(inside ? steps.length : stepAt("leaving"));
+        // Left behind, it is still there to be seen.
+        expect(seenIn(run)).toBeDefined();
     });
 
     it("holds the gun derelict still, and strips one of its guns first", { timeout: 60_000 }, () => {

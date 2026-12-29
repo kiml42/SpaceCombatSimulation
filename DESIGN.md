@@ -1950,11 +1950,11 @@ so decisions are never under time pressure.
 | Orders          | Every order is _(target object, allowed distance range, allowed approach-angle range)_, mostly defaulted from doctrine — so issuing one collapses to picking a target. Fixed points in space rarely make sense; orders are relative to objects. A ship holds a **queue** of them and works through it in the order given, each carrying the condition that finishes it.                                                                                                                                                                             |
 | Scale rationale | Small numbers are a design requirement, not a technical limit: you must be able to attribute a battle outcome to a design change.                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
-**The campaign** (§8 step 18, begun: its prologue plays as far as the gunship, where the probe's countdown will start) is story driven: the player is a core with one companion robot,
+**The campaign** (§8 step 18, begun: its prologue plays to the end, in the bubble of the FTL probe the player gets away in) is story driven: the player is a core with one companion robot,
 starting with nothing but an engine and growing by salvage, since stripping a part goes towards unlocking its
 kind: **experience** (`campaign/experience.ts`), which comes as the companion takes the part apart, all of it only once the last of its walls is down, and more of it the sounder the part was. Each kind takes its own
 number of parts, one of most of the first few and six of an ordinary core. The prologue's one claw is smashed from the start and all of it is just enough, and its gun wreck has two guns, either enough if it is not much damaged. The ship editor shows how far a kind has got from the first part stripped, and nothing of it before then. The player loses with their own core,
-the companion, or a ship out of control for a minute with an enemy still about, and can wind the battle back at any time, to the start of any
+the companion, a ship out of control for a minute with an enemy still about, or an FTL probe that leaves without them, and can wind the battle back at any time, to the start of any
 step or between them. Scenes are joined by FTL probes, which carry off everything in a circle of space exactly as it was,
 and the next scene starts from that. There is one campaign in progress. It saves itself as each step begins and every
 few seconds, each save being the whole battle written out, so the player always carries on where they left off
@@ -1971,10 +1971,13 @@ Once the long-range sensors are on, the wrecks there are to salvage are listed i
 the ship spins. It never says what is wrong with a design: a player who is stuck gets a nudge (`SceneStep.hints`), once, after a while of trying.
 It warns once, the battle going on, that a wreck the player has sent the ship after is spinning fast (`Scene.hints`); the ship keeps trying for it.
 
+The last of the prologue's raiders beaten, an FTL probe is seen coming, 500 m from whichever of their wrecks is least trouble to reach and drifting as that does, or from the player's ship if none is near: long enough off to strip the wreck.
+As it lands three raiders set out from 5 km away and a gunship from 8 km, and only the raiders are in range before it leaves, two and a half minutes later. The scene goes on in the bubble, against any raider that came along, and ends once it is safe; the player may stay, and fly, mend and redesign there.
+
 **An FTL probe** (`sim/probe.ts`) stops at a battle for a time fixed when it is first seen coming, as is its place, which
 may drift. As it comes, every module in or across its circle is gone, with no debris left of it, and so is any debris or fuel there already. As it leaves, every module across the edge is,
 which cuts a hull there in two, and what is inside goes with it whoever it belongs to: `Battle.carried` is that part of
-the battle, which plays on by itself and is what the next scene starts from. A battle can instead go with the probe itself (`ridesProbe`), so a viewer sees the place change round them. The artifact is a body nothing damages or
+the battle, which plays on by itself and is what the next scene starts from. A battle can instead go with the probe itself (`ridesProbe`), always or only if a given ship is aboard, so a viewer sees the place change round them. The artifact is a body nothing damages or
 moves, so ships are sent to it as to an asteroid. An asteroid's kernel is out of its reach, though the rock round it is not.
 
 A wave of gravity goes with each jump, strongest at the circle's edge and fading beyond it, pushing hulls, rounds and debris alike. Before it comes,

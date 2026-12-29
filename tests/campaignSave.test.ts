@@ -102,6 +102,27 @@ describe("a saved campaign", () => {
         expect((await shorter.read(await save(left))).play.playing).toBe(steps.length);
     });
 
+    it.each(["at", "past"])("goes on into what took a step's place, saved %s that step", async (where) => {
+        const left = played("redesigning");
+        const steps = PROLOGUE.steps.slice(
+            0,
+            PROLOGUE.steps.findIndex(({ name }) => name === "redesigning"),
+        );
+        const older = new SceneSaver({ ...SCENE, steps: [...steps, { name: "the_end" }] }, "an older");
+        const play = left.battle as ScenePlay;
+        if (where === "past") {
+            play.finished.push(play.ran);
+            play.playing++;
+        }
+        const longer = PROLOGUE.steps.map((step) => (step.name === "redesigning" ? { ...step, was: "the_end" } : step));
+        const now: Saveable = { ...SCENE, steps: longer, start: () => playScene({ ...PROLOGUE, steps: longer }, 1) };
+        const back = await new SceneSaver(now, "the next").read(await save(left, older));
+        expect(longer[back.play.playing]!.name).toBe("redesigning");
+        // It does as that step begins, which the older game never did.
+        expect(back.play.ships.orders[0]).toEqual([]);
+        expect(back.play.finished).toHaveLength(back.play.playing);
+    });
+
     it("cannot be loaded for a scene there is not", async () => {
         const saved = await save(new Rewind(prologue()));
         await expect(new SceneSaver(SCENE, "this").read({ ...saved, scene: "epilogue" })).rejects.toThrow(BattleFileError);
