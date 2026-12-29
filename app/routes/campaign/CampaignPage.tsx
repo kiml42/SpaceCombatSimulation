@@ -125,10 +125,13 @@ function whereAt(play: ScenePlay | null, seen: Snapshot | null, first: number): 
     };
 }
 
+/** The step the player may redesign their ship from. */
+const REDESIGNS_FROM = PROLOGUE.steps.findIndex(({ name }) => name === PROLOGUE.redesignsFrom);
+
 /** What the companion says as it learns to build each kind: of those the story makes nothing of itself. */
 const newsOf = (learnt: readonly ShipModuleKind[]): string[] =>
     learnt
-        .filter((kind) => !PROLOGUE.steps.some(({ unlocked }) => unlocked?.includes(kind) === true))
+        .filter((kind) => PROLOGUE.tellsOf?.includes(kind) !== true)
         .map((kind) => `One more for the list of things I can build: ${KIND_NAMES[kind].toLowerCase()}.`);
 
 /** Whether what the companion says as the step begins had been read when it was saved: the battle is held until it is. */
@@ -279,9 +282,8 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
         wasRead(loaded),
     );
 
-    const buildable = [...new Set([...(step?.unlocked ?? []), ...(at.learnt ?? [])])];
     const orders = useOrderState(view, () => shown.current);
-    const { refit, redesign } = useRefit(view, () => shown.current, buildable, at.learning);
+    const { refit, redesign } = useRefit(view, () => shown.current, at.learnt ?? [], at.learning);
 
     const awake = step?.sight !== 0;
     // Nothing to order while all there is to see is the ship itself.
@@ -435,7 +437,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                         state={orders}
                         shown={() => shown.current}
                         remodels={false}
-                        {...(step.unlocked === undefined ? {} : { onRedesign: redesign })}
+                        {...(at.step < REDESIGNS_FROM ? {} : { onRedesign: redesign })}
                     />
                 )}
                 {at.ended !== null && <Ending ended={at.ended} onAgain={onAgain} onLeave={() => void navigate("/")} />}

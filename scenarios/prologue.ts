@@ -30,6 +30,7 @@ import {
     type Script,
     shipIn,
 } from "../campaign/scene.js";
+import { experienceOf } from "../campaign/experience.js";
 import { holdsStill, turnsBothWays, working } from "../campaign/ship.js";
 
 /**
@@ -38,9 +39,7 @@ import { holdsStill, turnsBothWays, working } from "../campaign/ship.js";
  * each step asks before the next. It ends with the ship lost to a gunship,
  * until there is an FTL probe to leave by (SCS-426).
  *
- * Stand-ins, each until the issue named builds the real thing:
- * - kinds unlocked by the step, for ones unlocked by stripping parts of them (SCS-420);
- * - derelicts and a raider made for this scene (SCS-421, SCS-425).
+ * Its derelicts and raider are stand-ins until SCS-421 and SCS-425.
  */
 
 export const PLAYER = 0;
@@ -124,13 +123,17 @@ export const CLAW_WRECK: Blueprint = {
     ],
 };
 
-/** Heavy enough to grip: a lighter one is knocked tumbling before the claw closes on it. */
+/**
+ * Heavy enough to grip: a lighter one is knocked tumbling before the claw closes on it. Either gun is enough to learn
+ * from, and they face apart so that one knock does not spoil both.
+ */
 export const GUN_WRECK: Blueprint = {
     name: "Gun Derelict",
     modules: [
         { kind: "core", x: 0, y: 0, length: 2, width: 2, fill: 0 },
         { kind: "structure", x: 1.75, y: 0, length: 1.5, width: 2 },
         { kind: "hullGun", x: 3.25, y: 0, angle: 0, length: 1.5, width: 0.5, priority: 4 },
+        { kind: "hullGun", x: 0, y: -1.75, angle: -math.HALF_PI, length: 1.5, width: 0.5, priority: 4 },
         { kind: "tank", x: -1.75, y: 0, length: 1.5, width: 2, fill: 1 },
         { kind: "hold", x: 0, y: 1.75, length: 2, width: 1.5, fill: 0 },
         engine(-2.75, 0.6, math.PI),
@@ -138,8 +141,8 @@ export const GUN_WRECK: Blueprint = {
     ],
 };
 
-/** How much of a derelict's engines is shot away. */
-const ENGINE_WEAR = 0.8;
+/** How much of a derelict's parts is shot away: all of the claw, so that no knock can damage it further. */
+const WEAR: Readonly<Partial<Record<ShipModuleKind, number>>> = { core: 1, claw: 1, engine: 0.8 };
 
 /** Its gun is small and fires solid shot, as anything more strips a ship this size of its engines. */
 export const RAIDER_SHIP: Blueprint = {
@@ -207,12 +210,19 @@ const beaten: Goal = (_, seen) => raiders(seen).length === 0;
 const ENOUGH_METAL = 13000;
 const metal = ({ currentStructure, metal }: ShipView): number =>
     currentStructure.modules.reduce((kg, { stats }, m) => kg + (stats.metal > 0 ? metal![m]! * stats.metal : 0), 0);
-/** Whether the gun derelict's gun has been stripped off it. */
-const gunTaken: Goal = (player, seen) =>
-    player.body === shipIn(seen, GUN_DERELICT)?.body && !player.currentStructure.modules.some((m) => m.spec.kind === "hullGun");
+/** Whether enough of the gun derelict's guns has been taken apart to learn how to build one: one of them, if it was not knocked about. */
+const gunLearnt: Goal = (player) => experienceOf(player, "hullGun") === 1;
+/** The derelict's guns, on it or on what has broken off it: there is no other ship with one while they are wanted. */
+const withGuns = (seen: Snapshot): number[] =>
+    seen.ships
+        .slice(0, seen.shipCount)
+        .filter(({ currentStructure }) => currentStructure.modules.some((m) => m.spec.kind === "hullGun" || m.shell !== undefined))
+        .map((ship) => ship.ship!);
 
-/** Whether the claw derelict's claw has been taken apart, down to the last of its walls. */
-const clawTaken: Goal = (_, seen) =>
+/** Whether the claw derelict's claw has been taken apart, down to the last of its walls: no less of a smashed one is enough. */
+const clawLearnt: Goal = (player) => experienceOf(player, "claw") === 1;
+/** Whether the claw derelict has none left, taken apart or knocked off: the companion fetches from nowhere else. */
+const clawGone = (_: ShipView, seen: Snapshot): boolean =>
     shipIn(seen, CLAW_DERELICT)?.currentStructure.modules.some((m) => m.spec.kind === "claw" || m.shell !== undefined) !== true;
 /** Whether the companion is on the player's ship. */
 const companionHome: Goal = (player) => player.leap === undefined && player.aboard?.some((n) => n > 0) === true;
@@ -228,11 +238,6 @@ const SPINNING = 1;
 /** Slower than anyone would call spinning, rad/s. */
 const STILL = 0.1;
 const spin = (ship: ShipView): number => math.abs(ship.angularVel!);
-
-/** What the story sees to it that the player may build with, or a claw shot to bits would leave them stuck. */
-const ENGINES: readonly ShipModuleKind[] = ["engine"];
-const CLAWS: readonly ShipModuleKind[] = [...ENGINES, "claw"];
-const GUNS: readonly ShipModuleKind[] = [...CLAWS, "hullGun"];
 
 /** The ship as the player is handed it to redesign. */
 const HANDED_OVER = compileBlueprint(LESSON_LEARNT).modules;
@@ -358,7 +363,6 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     },
     {
         name: "redesigning",
-        unlocked: ENGINES,
         says: [
             "That's worse. How is that worse? I'm shutting them both off.",
             "I'm good at building. Knowing what goes where, it turns out, less so.",
@@ -379,33 +383,38 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     },
     {
         name: "taking_claw",
-        unlocked: ENGINES,
         shows: () => [CLAW_DERELICT],
         says: [
             "We've stopped! I can see straight again.",
-            "Now, that wreck has a claw on it, and I'd like it to be ours.",
+            "Now, that wreck used to have a claw. It's smashed to bits, but the bits might show me how it went together.",
             "It's a jump, with nothing to hold on to on the way. Bring us in close and hold still, and I'll go.",
         ],
         remarks: fetching,
         hints: [
+            {
+                after: 1,
+                when: clawGone,
+                says: "That's knocked the claw clean off, and I can't learn it from what's left. Wind the timeline back, and let's go in slower.",
+            },
             { after: 90, when: (player, seen) => near(player, shipIn(seen, CLAW_DERELICT)) && !holdsStill(player), says: LOOK_AT_OTHERS },
         ],
-        asks: "Right-click the ringed wreck to hold close to it, so the companion can jump across and take its claw",
+        asks: "Right-click the ringed wreck to hold close to it, so the companion can jump across and take its claw apart",
         fetch: { from: CLAW_DERELICT, kind: "claw" },
-        goal: clawTaken,
+        goal: clawLearnt,
     },
     {
         name: "bringing_claw",
-        unlocked: CLAWS,
         shows: () => [CLAW_DERELICT],
-        says: ["That's the claw apart, and I've seen how every bit of it fits.", "I'm coming back. Hold us steady while I jump."],
+        says: [
+            "That's the last of the claw. There was just enough of it left to see how it all fits.",
+            "I'm coming back. Hold us steady while I jump.",
+        ],
         remarks: leaping,
         asks: "Hold steady by the wreck while the companion jumps back",
         goal: companionHome,
     },
     {
         name: "fitting_claw",
-        unlocked: CLAWS,
         says: [
             "Home! Good, solid hull.",
             "I know how a claw goes together now. I could build us one from scratch.",
@@ -416,20 +425,26 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     },
     {
         name: "claiming_gun_derelict",
-        shows: () => [GUN_DERELICT],
-        unlocked: CLAWS,
-        says: ["The further wreck has a gun on it.", "Right-click it. Once the claw has hold, I'll go across and take it apart."],
+        shows: withGuns,
+        says: [
+            "The further wreck has two guns on it, and I only need one to learn from, if it's in good shape.",
+            "Right-click it. Once the claw has hold, I'll go across. Go gently, or I might need both.",
+        ],
         asks: "Right-click the ringed wreck to scavenge it",
         hints: [
             { after: 45, when: (player, seen) => near(player, shipIn(seen, GUN_DERELICT)) && !holdsStill(player), says: LOOK_AT_OTHERS },
+            {
+                after: 1,
+                when: (_, seen) => withGuns(seen).length === 0,
+                says: "That's both guns gone, and too smashed up to learn it all from. Wind the timeline back, and let's be gentler with them.",
+            },
         ],
         job: true,
-        goal: gunTaken,
+        goal: gunLearnt,
     },
     {
         // The gun alone would leave it without the metal to build one.
         name: "stripping_on",
-        unlocked: CLAWS,
         says: [
             "That's the gun off, and I think I see how it works.",
             "Company, 3 km out, and not the friendly sort. Hold on here while I get the metal for a gun of our own.",
@@ -441,15 +456,16 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     },
     {
         name: "building_gun",
-        unlocked: GUNS,
-        says: ["That's plenty. Press Stop to let go of the wreck, then design a hull gun on. Quickly, please."],
-        asks: "Press Stop, then redesign your ship with a hull gun pointing forwards",
+        says: [
+            "That's plenty. Design a hull gun on, please, and quickly.",
+            "We can hang on to the wreck, as long as the gun points clear of it. Or press Stop, and we'll let go.",
+        ],
+        asks: "Redesign your ship with a hull gun, pointing clear of the wreck if you keep it",
         job: true,
         goal: has("hullGun"),
     },
     {
         name: "fighting_back",
-        unlocked: GUNS,
         says: [
             "It's loaded. Right-click the raider, or press Attack and click it.",
             "I'll patch us up as we go. If we need something different, redesign us and I'll build it, shooting or not.",
@@ -460,7 +476,6 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     },
     {
         name: "building_big_gun",
-        unlocked: GUNS,
         says: [
             "We won! I didn't expect that. I didn't say so at the time.",
             "Two more coming. One's armoured all over, and our gun won't get through that.",
@@ -473,16 +488,14 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     },
     {
         name: "mending",
-        unlocked: GUNS,
         says: ["Good. Let me patch us up while they're on their way."],
         asks: "Wait while the companion mends your ship",
         goal: (player, seen) => whole(player) || closest(player, seen) < 1200,
     },
-    { name: "more_raiders", unlocked: GUNS, says: ["Here they come."], asks: "Beat both raiders", shows: hostile, goal: beaten },
+    { name: "more_raiders", says: ["Here they come."], asks: "Beat both raiders", shows: hostile, goal: beaten },
     {
         // Too strong to fight, and the time to run for the probe, once there is one (SCS-426). Until then it ends the scene.
         name: "gunship",
-        unlocked: GUNS,
         says: [
             "That's not a raider. That's a gunship, and it's brought friends.",
             "We can't beat that. I'd say run, but I don't know where to.",
@@ -520,7 +533,7 @@ function start(seed: number): Battle {
             const derelict = ships.spawn(world, { design, x, y, angle: 2, team: RAIDERS });
             const body = world.bodies.indexOf(ships.body(derelict));
             design.modules.forEach(({ spec, stats }, m) => {
-                const wear = spec.kind === "core" ? 1 : spec.kind === "engine" ? ENGINE_WEAR : 0;
+                const wear = WEAR[spec.kind as ShipModuleKind] ?? 0;
                 if (wear > 0) ships.damage.absorb(body, m, wear * stats.hitPoints * DAMAGE_ENERGY_PER_KG);
             });
         }
@@ -550,7 +563,15 @@ const CALLS: readonly Call[] = [
     },
 ];
 
-export const PROLOGUE: Scene = { player: PLAYER, start, steps: PROLOGUE_STEPS, calls: CALLS, hints: HINTS };
+export const PROLOGUE: Scene = {
+    player: PLAYER,
+    start,
+    steps: PROLOGUE_STEPS,
+    calls: CALLS,
+    hints: HINTS,
+    redesignsFrom: "redesigning",
+    tellsOf: ["engine", "claw", "hullGun"],
+};
 
 const SEED = 20261223;
 

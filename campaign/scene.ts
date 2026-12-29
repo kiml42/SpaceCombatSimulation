@@ -26,6 +26,10 @@ export interface Scene {
     readonly calls?: readonly Call[];
     /** Said whatever step is being played, as a step's own are. */
     readonly hints?: readonly Hint[];
+    /** The step from which the player may redesign their ship, by name. */
+    readonly redesignsFrom?: string;
+    /** The kinds whose learning its own words tell of, so it is no news. */
+    readonly tellsOf?: readonly ShipModuleKind[];
 }
 
 export interface SceneStep {
@@ -44,11 +48,6 @@ export interface SceneStep {
     readonly sight?: number;
     /** Ships it is about, by the simulation's index, to keep in view beside the player's and point out. */
     readonly shows?: (seen: Snapshot) => readonly number[];
-    /**
-     * The kinds the story sees to it that the player can build with, whatever they have learnt themselves
-     * (`experience.ts`); without it they cannot redesign their ship.
-     */
-    readonly unlocked?: readonly ShipModuleKind[];
     readonly arrives?: readonly Arrival[];
     /** Whether building or stripping is the companion's job in it, done ahead of anything else and under fire. */
     readonly job?: true;
