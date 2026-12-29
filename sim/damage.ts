@@ -638,9 +638,10 @@ export class Damage {
      * Take a strip out of a weld: what a round removes by going through it.
      *
      * A weld with nothing left is not a weld, so this is how a gun can cut a
-     * piece off a ship rather than merely loosening it — and it is deliberately
-     * geometry rather than energy, because what matters is how much of the
-     * section is still there.
+     * piece off a ship rather than merely loosening it — and it is a
+     * width rather than an energy, because what matters is how much of the
+     * section is still there. A round's is the width of its hole, or as much as
+     * its energy could cut if that is less.
      */
     cutWeld(bodyIndex: number, joint: number, metres: number): void {
         if (this.protectedBody[bodyIndex] === true) return;
