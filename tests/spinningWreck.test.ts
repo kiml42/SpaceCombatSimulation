@@ -12,7 +12,7 @@ import { SPINNING_WRECKS, spinningWreck } from "../scenarios/spinningWreck.js";
  */
 
 /** How long each variant runs for at most, seconds. */
-const LIMIT = 240;
+const LIMIT = 120;
 
 describe("Spinning Wreck", () => {
     it.each(SPINNING_WRECKS.map((trial) => [trial.name, trial] as const))(
