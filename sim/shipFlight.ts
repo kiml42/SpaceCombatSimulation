@@ -295,6 +295,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
         const tb = bodies.indexOf(ships.bodyIds[target]!);
         // Holding it in its claw, or sat on its pad: nothing to fly for while it drinks.
         if ((order.grapple || order.land) && tb === b) {
+            ships.gripClosing[i] = 0;
             const enemy = order.grapple ? enemyInReach(ships, bodies, i, b) : NO_TARGET;
             if (enemy === NO_TARGET) {
                 ships.idle(i);
@@ -337,7 +338,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
                 if (
                     layout.maxTorque(1, arm) > 0 &&
                     layout.maxTorque(-1, arm) > 0 &&
-                    !shipClaw.spinsTooFast(ships, bodies, i, b, tb, claw) &&
+                    !shipClaw.goesStraightIn(ships, bodies, i, b, tb, claw) &&
                     shipClaw.chooseGrip(ships, bodies, i, b, tb, target, claw, dt)
                 ) {
                     radial = shipClaw.squareUp(ships, bodies, i, b, tb, claw, standOff);
@@ -345,7 +346,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
                 } else {
                     wantAngle = atan2(bodies.y[tb]! - bodies.y[b]!, bodies.x[tb]! - bodies.x[b]!) - jaws;
                     radial = shipClaw.grapple(ships, bodies, i, b, tb, claw, wantAngle, standOff);
-                    ships.gripClosing[i] = shipClaw.spinsTooFast(ships, bodies, i, b, tb, claw) ? shipClaw.GOING_STRAIGHT_IN : 0;
+                    ships.gripClosing[i] = shipClaw.goesStraightIn(ships, bodies, i, b, tb, claw) ? shipClaw.GOING_STRAIGHT_IN : 0;
                 }
                 // An asteroid comes on in its orbit: match its motion on the mains first, then turn the jaws to it.
                 if (ships.isAsteroid(target)) wantAngle = shipClaw.matchOrbit(ships, bodies, i, b, tb, wantAngle, radial);
