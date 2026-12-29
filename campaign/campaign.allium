@@ -114,7 +114,7 @@ entity Campaign {
 entity KindUnlock {
     campaign: Campaign
     kind: ModuleKind
-    parts_needed: Integer            -- intact parts to strip; 0 is unlocked from the start
+    parts_needed: Decimal            -- intact parts to strip; 0 is unlocked from the start
     progress: Decimal
 
     is_unlocked: progress >= parts_needed
@@ -269,7 +269,7 @@ rule CampaignBegins {
         StepReached(prologue: prologue, next: waking)
 
     @guidance
-        -- parts_needed: 0 for engine; 1 for claw, structure, hull_gun, tank and hold;
+        -- parts_needed: 0 for engine; config.destroyed_part_worth for claw; 1 for structure, hull_gun, tank and hold;
         -- config.core_parts_needed for core; config.default_parts_needed for the rest,
         -- until their own scenes are written.
 }

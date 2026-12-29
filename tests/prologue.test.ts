@@ -78,7 +78,7 @@ describe("the prologue", () => {
         expect(won).toBe(true);
     });
 
-    it("holds the gun derelict still, and strips its gun first", { timeout: 60_000 }, () => {
+    it("holds the gun derelict still, and strips one of its guns first", { timeout: 60_000 }, () => {
         const run = prologue(31);
         playTo(run, STRIPPING);
         const body = (ship: number): number => run.world.bodies.indexOf(run.ships.body(ship));
@@ -87,7 +87,7 @@ describe("the prologue", () => {
         while (body(PLAYER) !== body(GUN_DERELICT) && run.ran < limit) run.step();
         expect(body(PLAYER)).toBe(body(GUN_DERELICT));
         const parts = kinds().length;
-        while (kinds().includes("hullGun") && run.ran < limit) run.step();
+        while (kinds().filter((kind) => kind === "hullGun").length > 1 && run.ran < limit) run.step();
         // Down to its walls, with nothing else gone yet.
         expect(kinds()).toHaveLength(parts);
         expect(Math.abs(run.world.bodies.angularVel[body(PLAYER)]!)).toBeLessThan(0.05);
@@ -134,20 +134,18 @@ describe("the prologue", () => {
         expect(PROLOGUE_STEPS[run.playing]!.remarks!(shipIn(seen, PLAYER)!, seen, 60)).toBeUndefined();
     });
 
-    it.each([
-        ["fitting_claw", "claw"],
-        ["building_gun", "hullGun"],
-    ] as const)("says in %s to go back for a %s too damaged to learn from", (name, kind) => {
+    it("rings the guns wherever they are, and says to go back once both are gone and nothing learnt", () => {
         const run = prologue(31);
         playTo(run, stepAt("first_move"));
-        const { hints } = PROLOGUE_STEPS[stepAt(name)]!;
-        const says = (sound: number): string | undefined => {
-            run.ships.takenApart[PLAYER]![kind] = { parts: 1, sound };
-            const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells);
-            return hints!.find(({ when }) => when(shipIn(seen, PLAYER)!, seen))?.says;
-        };
-        expect(says(0.5)).toContain("Wind the timeline back");
-        expect(says(1)).toBeUndefined();
+        const { hints, shows } = PROLOGUE_STEPS[STRIPPING]!;
+        const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells);
+        const says = (): boolean =>
+            hints!.some(({ when, says }) => says.includes("Wind the timeline back") && when(shipIn(seen, PLAYER)!, seen));
+        expect(shows!(seen)).toEqual([GUN_DERELICT]);
+        expect(says()).toBe(false);
+        seen.shipCount--;
+        expect(shows!(seen)).toEqual([]);
+        expect(says()).toBe(true);
     });
 
     it("is lost with the core, worn down or cut away, or with the companion", () => {

@@ -6,10 +6,13 @@ import { math, MODULE_KINDS, type ShipModuleKind, type ShipView } from "../sim/i
  * and with enough of it the kind is unlocked.
  */
 
+/** What a part with nothing of it left counts for beside an untouched one. */
+const FROM_DESTROYED = 0.2;
 /** How many untouched parts of a kind it takes to learn it: none to build with it from the start. */
 const NEEDED: Readonly<Partial<Record<ShipModuleKind, number>>> = {
     engine: 0,
-    claw: 1,
+    // The prologue's only claw is destroyed, and all of it is just enough.
+    claw: FROM_DESTROYED,
     structure: 1,
     hullGun: 1,
     tank: 1,
@@ -18,8 +21,6 @@ const NEEDED: Readonly<Partial<Record<ShipModuleKind, number>>> = {
     core: 6,
 };
 const NEEDED_OF_OTHERS = 2;
-/** What a part with nothing of it left counts for beside an untouched one. */
-const FROM_DESTROYED = 0.2;
 /** As near as counts as there: a part is taken apart in thousands of steps, and rounds. */
 const ROUNDING = 1e-3;
 

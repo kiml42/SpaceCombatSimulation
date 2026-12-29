@@ -1951,7 +1951,7 @@ so decisions are never under time pressure.
 **The campaign** (§8 step 18, begun: its prologue plays as far as the gunship, where the probe's countdown will start) is story driven: the player is a core with one companion robot,
 starting with nothing but an engine and growing by salvage, since stripping a part goes towards unlocking its
 kind: **experience** (`campaign/experience.ts`), which comes as the companion takes the part apart, all of it only once the last of its walls is down, and more of it the sounder the part was. Each kind takes its own
-number of parts, one of most of the first few and six of an ordinary core. The ship editor shows how far a kind has got from the first part stripped, and nothing of it before then. The player loses with their own core,
+number of parts, one of most of the first few and six of an ordinary core. The prologue's one claw is smashed from the start and all of it is just enough, and its gun wreck has two guns, either enough if it is not much damaged. The ship editor shows how far a kind has got from the first part stripped, and nothing of it before then. The player loses with their own core,
 the companion, or a ship out of control for a minute with an enemy still about, and can wind the battle back at any time, to the start of any
 step or between them. Scenes are joined by FTL probes, which carry off everything in a circle of space exactly as it was,
 and the next scene starts from that. There is one campaign in progress. It saves itself as each step begins and every

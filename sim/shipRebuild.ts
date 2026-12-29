@@ -44,8 +44,8 @@ export interface TakenApart {
     sound: number;
 }
 
-/** With this much of it left a module counts as untouched: a robot's own feet scratch what it takes apart. */
-const SOUND_ENOUGH = 0.9;
+/** With this much of it left a module counts as untouched: a robot's own feet scratch what it takes apart, and a grab knocks it. */
+const SOUND_ENOUGH = 0.75;
 
 /** A ship's hull matched to the design it set out as, for rebuilding what it has lost. */
 export interface Rebuild {
