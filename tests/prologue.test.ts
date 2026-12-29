@@ -134,6 +134,33 @@ describe("the prologue", () => {
         expect(PROLOGUE_STEPS[run.playing]!.remarks!(shipIn(seen, PLAYER)!, seen, 60)).toBeUndefined();
     });
 
+    it.each([5, 15])("never goes on from the claw without claws learnt, rammed at %i m/s", (speed) => {
+        const run = prologue(31);
+        const taking = stepAt("taking_claw");
+        playTo(run, taking);
+        const { bodies } = run.world;
+        const at = (ship: number): number => bodies.indexOf(run.ships.body(ship));
+        const [us, wreck] = [at(PLAYER), at(CLAW_DERELICT)];
+        const claw = run.ships.currentStructure(CLAW_DERELICT).modules.find((m) => m.spec.kind === "claw")!;
+        const [cos, sin] = [Math.cos(bodies.angle[wreck]!), Math.sin(bodies.angle[wreck]!)];
+        bodies.x[us] = bodies.x[wreck]! + cos * (claw.spec.x + 25);
+        bodies.y[us] = bodies.y[wreck]! + sin * (claw.spec.x + 25);
+        bodies.vx[us] = bodies.vx[wreck]! - cos * speed;
+        bodies.vy[us] = bodies.vy[wreck]! - sin * speed;
+        const { hints } = PROLOGUE_STEPS[taking]!;
+        const seen = new Snapshot();
+        let told = false;
+        const until = run.ran + 60 * 100;
+        while (run.playing === taking && !told && run.lost === null && run.ran < until) {
+            run.step();
+            if (run.ran % 30 > 0) continue;
+            capture(seen, run.world, run.ships, run.projectiles, run.beams, run.wells);
+            told = hints!.some(({ when, says }) => says.includes("Wind the timeline back") && when(shipIn(seen, PLAYER)!, seen));
+        }
+        const learnt = learntBy({ takenApart: run.ships.takenApart[PLAYER]! }).includes("claw");
+        expect([run.playing > taking, learnt, told]).toEqual(speed === 15 ? [false, false, true] : [true, true, false]);
+    });
+
     it("rings the guns wherever they are, and says to go back once both are gone and nothing learnt", () => {
         const run = prologue(31);
         playTo(run, stepAt("first_move"));

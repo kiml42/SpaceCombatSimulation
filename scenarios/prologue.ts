@@ -219,8 +219,10 @@ const withGuns = (seen: Snapshot): number[] =>
         .filter(({ currentStructure }) => currentStructure.modules.some((m) => m.spec.kind === "hullGun" || m.shell !== undefined))
         .map((ship) => ship.ship!);
 
-/** Whether the claw derelict's claw has been taken apart, down to the last of its walls. */
-const clawTaken: Goal = (_, seen) =>
+/** Whether the claw derelict's claw has been taken apart, down to the last of its walls: no less of a smashed one is enough. */
+const clawLearnt: Goal = (player) => experienceOf(player, "claw") === 1;
+/** Whether the claw derelict has none left, taken apart or knocked off: the companion fetches from nowhere else. */
+const clawGone = (_: ShipView, seen: Snapshot): boolean =>
     shipIn(seen, CLAW_DERELICT)?.currentStructure.modules.some((m) => m.spec.kind === "claw" || m.shell !== undefined) !== true;
 /** Whether the companion is on the player's ship. */
 const companionHome: Goal = (player) => player.leap === undefined && player.aboard?.some((n) => n > 0) === true;
@@ -389,11 +391,16 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         ],
         remarks: fetching,
         hints: [
+            {
+                after: 1,
+                when: clawGone,
+                says: "That's knocked the claw clean off, and I can't learn it from what's left. Wind the timeline back, and let's go in slower.",
+            },
             { after: 90, when: (player, seen) => near(player, shipIn(seen, CLAW_DERELICT)) && !holdsStill(player), says: LOOK_AT_OTHERS },
         ],
         asks: "Right-click the ringed wreck to hold close to it, so the companion can jump across and take its claw apart",
         fetch: { from: CLAW_DERELICT, kind: "claw" },
-        goal: clawTaken,
+        goal: clawLearnt,
     },
     {
         name: "bringing_claw",
