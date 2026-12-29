@@ -353,6 +353,7 @@ export function grips(
     if (world.rng.nextFloat() >= clawChance(ships.damage.integrity(o, mo))) return false;
     const capacity = ships.damage.capacityLeft(o, mo) + ships.damage.absorbedAt(o, mo);
     ships.damage.absorb(o, mo, CLAW_BITE * capacity);
+    ships.lettingGo[holder] = 0;
     return true;
 }
 
@@ -483,6 +484,9 @@ export function merge(ships: Ships, world: World, keep: number, other: number, m
         for (let t = 0; t < old.length; t++) ships.turrets.remove(old[t]!);
         for (const r of moving) ships.board(r, keep);
     } else {
+        // Gone as a ship, what it was told to scavenge is now part of whoever holds it (`shipClaw.heldBy`).
+        for (const r of staying)
+            for (const order of ships.orders[r]!) if (order.errand === "scavenge" && order.target === other) order.target = r;
         ships.remove(other);
     }
     world.destroy(gone);

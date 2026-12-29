@@ -910,6 +910,7 @@ export function mineRock(ships: Ships, b: number, cb: number, rd: ShipDesign, ro
         robot.cargoFuel += kg * ice * (1 - DISASSEMBLY_WASTE);
         ships.gatheredMetal[owner]! += kg * ore * (1 - DISASSEMBLY_WASTE);
         ships.gatheredFuel[owner]! += kg * ice * (1 - DISASSEMBLY_WASTE);
+        shipRebuild.countTaken(ships, owner, step, kg);
         shipBreakup.settleMass(ships, ships.bodyStore!, cb);
     }
     if (done + (kg > 0 ? kg : 0) >= step.kg - ROBOT_SPENT && !rockStepped(ships, cb)) ships.rockSteps.push(cb, m);
@@ -1284,6 +1285,7 @@ export function stripOne(ships: Ships, b: number, design: ShipDesign, robots: Ro
         robot.cargoFuel += kg * ice * (1 - DISASSEMBLY_WASTE);
         ships.gatheredMetal[owner]! += kg * ore * (1 - DISASSEMBLY_WASTE);
         ships.gatheredFuel[owner]! += kg * ice * (1 - DISASSEMBLY_WASTE);
+        if (!own) shipRebuild.countTaken(ships, owner, step, kg);
     }
     if (done + (kg > 0 ? kg : 0) >= step.kg - ROBOT_SPENT) ships.stripped[b] = m;
     if (short || !(loadOf(robot) - robot.cargo - robot.cargoFuel > ROBOT_SPENT)) sendHome(ships, b, design, robot, owner, robot.bay);

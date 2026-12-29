@@ -64,7 +64,7 @@ export type Command =
     | { readonly kind: "order"; readonly ships: readonly number[]; readonly order: Order; readonly append: boolean }
     /** Take back one order, by its place in the ship's queue. */
     | { readonly kind: "drop"; readonly ship: number; readonly index: number }
-    /** Clear each ship's queue, handing it back to its doctrine. */
+    /** Clear each ship's queue, letting go of any wreck in its claw, and hand it back to its doctrine. */
     | { readonly kind: "stop"; readonly ships: readonly number[] }
     /** Tell each ship one field of one part of its doctrine, or with `null` take it back to its design's. */
     | {
@@ -123,7 +123,11 @@ export function give(battle: Battle, command: Command): void {
         return;
     }
     if (command.kind === "stop") {
-        for (const i of command.ships) if (ships.isAlive(i)) ships.clearOrder(i);
+        for (const i of command.ships) {
+            if (!ships.isAlive(i)) continue;
+            ships.clearOrder(i);
+            ships.letGo(i);
+        }
         return;
     }
     if (command.kind === "doctrine") {
@@ -185,7 +189,7 @@ export function give(battle: Battle, command: Command): void {
     }
     if (order.kind === "flee") {
         if (order.target !== NO_TARGET && !ships.isAlive(order.target)) return;
-        for (const i of command.ships) if (ships.isAlive(i)) ships.pushFlee(i, order.target);
+        for (const i of command.ships) if (ships.isAlive(i) && ships.pushFlee(i, order.target)) ships.letGo(i);
         return;
     }
     const errand = order.kind === "dock" || order.kind === "scavenge" || order.kind === "deliver";
@@ -197,23 +201,38 @@ export function give(battle: Battle, command: Command): void {
             // A dock or delivery is to a friend; a claw can take from anyone.
             if (!anywhere && order.kind !== "scavenge" && ships.teamOf(i) !== ships.teamOf(order.target)) continue;
             if (!command.append) ships.clearOrder(i);
-            if (order.kind === "dock") ships.pushDock(i, order.target);
-            else if (order.kind === "scavenge") ships.pushScavenge(i, order.target);
-            else ships.pushDeliver(i, order.target);
+            const { target } = order;
+            const given =
+                order.kind === "dock"
+                    ? ships.pushDock(i, target)
+                    : order.kind === "scavenge"
+                      ? ships.pushScavenge(i, target)
+                      : ships.pushDeliver(i, target);
+            // Sent to touch something else, it lets go of what it holds; to scavenge that same wreck, it holds on after all.
+            if (given && !command.append) ships.letGo(i);
             continue;
         }
         if (order.kind === "waypoint") {
-            if (!command.append) ships.clearOrder(i);
-            ships.pushWaypoint(i, order.target, order.distance, order.speed, order.reach, order.linger);
+            ships.orderHolding(i, command.append, () =>
+                ships.pushWaypoint(i, order.target, order.distance, order.speed, order.reach, order.linger),
+            );
             continue;
         }
         // A friend is defended and an enemy attacked, whatever a hand-written log says.
         const friend = ships.teamOf(i) === ships.teamOf(order.target);
         if (friend !== (order.kind === "defend")) continue;
-        if (!command.append) ships.clearOrder(i);
-        if (order.kind === "attack") ships.pushAttack(i, order.target, order.cancelOn, order.distance, order.speed);
-        else if (order.kind === "defend") ships.pushDefend(i, order.target, order.distance, order.speed);
-        else ships.pushRam(i, order.target, order.speed, OrderCancelCondition.CompletelyDead);
+        if (order.kind === "ram") {
+            if (!command.append) {
+                ships.clearOrder(i);
+                ships.letGo(i);
+            }
+            ships.pushRam(i, order.target, order.speed, OrderCancelCondition.CompletelyDead);
+            continue;
+        }
+        ships.orderHolding(i, command.append, () => {
+            if (order.kind === "attack") ships.pushAttack(i, order.target, order.cancelOn, order.distance, order.speed);
+            else ships.pushDefend(i, order.target, order.distance, order.speed);
+        });
     }
 }
 

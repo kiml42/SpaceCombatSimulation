@@ -51,10 +51,12 @@ export const NO_ORDERS: OrderState = {
     probe: null,
 };
 
-/** An order as the queue lists it: what, against whom, and how far off and how fast where told. */
-export function describe(order: OrderView, shown: Snapshot, sides?: Sides): string {
+/** An order as the queue lists it, given to the ship on body `own`: what, against whom, and how far off and how fast where told. */
+export function describe(order: OrderView, shown: Snapshot, sides?: Sides, own?: number): string {
     if (order.kind === "approachProbe") return "approach FTL probe";
     if (order.kind === "fleeProbe") return "flee FTL probe";
+    // A piece of wreckage is part of the ship once it is in its claw.
+    if (order.kind === "scavenge" && own !== undefined && order.target === own) return "scavenge wreck in its claw";
     // Making for somewhere doctrine has not chosen yet.
     let named =
         order.kind === "flee"
@@ -131,7 +133,7 @@ export function orderState(view: BattleView, shown: Snapshot): OrderState {
                 ? null
                 : {
                       ship: one.ship,
-                      orders: (one.orders ?? []).map((order) => describe(order, shown, view.sides)),
+                      orders: (one.orders ?? []).map((order) => describe(order, shown, view.sides, one.body)),
                       held: !one.hasControl,
                       mendable: (one.bayRobots ?? []).some((n) => n > 0),
                   },
