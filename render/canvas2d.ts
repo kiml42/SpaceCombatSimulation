@@ -4551,13 +4551,45 @@ function intactMass(ship: ShipView): number {
     return (design.mass * integrity) / n;
 }
 
+/** The ships adrift that a robot could take something off, but for one held in a claw, and none of the pieces ships have shed. */
+function wrecksIn(snapshot: Snapshot, column: 0 | 1): StripShip[] {
+    const ships = snapshot.ships.slice(0, snapshot.shipCount);
+    const flown = new Set(ships.filter((ship) => ship.hasControl).map((ship) => ship.body));
+    const designs: string[] = [];
+    return ships.flatMap((ship) => {
+        const { modules, mass, radius } = ship.currentStructure;
+        if (ship.team < 0 || ship.hasControl || ship.isDerelict || modules.length < 2 || flown.has(ship.body)) return [];
+        const { name } = ship.blueprint ?? ship.currentStructure;
+        if (!designs.includes(name)) designs.push(name);
+        const { body, team, x, y, vx, vy } = ship;
+        return {
+            ...{ body, team, x, y, vx, vy, radius, mass },
+            heading: ship.angle,
+            design: designs.indexOf(name),
+            intact: intactMass(ship),
+            id: `${team}:${ship.name ?? ship.serial}`,
+            wreckIn: column,
+        };
+    });
+}
+
 /**
  * Each side's ships as live tiles down the view's edges: every ship anyone
  * controls, a side's ships of one design sharing a tile when there are too
  * many, as they come and go in numbers. `ratio` is canvas pixels per CSS pixel.
+ * `salvager`, a side, has the wrecks with something left to take apart listed
+ * too, across from its own ships.
  */
-export function fleetStrips(snapshot: Snapshot, widthPx: number, heightPx: number, ratio = 1, losses?: StripLosses): Strips {
+export function fleetStrips(
+    snapshot: Snapshot,
+    widthPx: number,
+    heightPx: number,
+    ratio = 1,
+    losses?: StripLosses,
+    salvager: number | null = null,
+): Strips {
     const ships: StripShip[] = [];
+    const wrecks = salvager === null ? [] : wrecksIn(snapshot, salvager % 2 === 0 ? 1 : 0);
     const designs = new Map<string, number>();
     for (let i = 0; i < snapshot.shipCount; i++) {
         const ship = snapshot.ships[i]!;
@@ -4584,7 +4616,11 @@ export function fleetStrips(snapshot: Snapshot, widthPx: number, heightPx: numbe
             mass: (ship.blueprint ?? ship.currentStructure).mass,
         });
     }
-    return stripsFor(losses === undefined ? ships : losses.with(ships, snapshot.time), widthPx, heightPx, {
+    // One that is there to be salvaged is no longer shown as lost.
+    const wrecked = new Set(wrecks.map(({ id }) => id));
+    const listed =
+        losses === undefined ? ships : losses.with(ships, snapshot.time).filter((s) => s.out === undefined || !wrecked.has(s.id));
+    return stripsFor([...listed, ...wrecks], widthPx, heightPx, {
         largest: Math.min(STRIP_MAX_PX * ratio, widthPx * STRIP_SHARE),
         smallest: STRIP_MIN_PX * ratio,
         margin: STRIP_MARGIN_PX * ratio,
@@ -4655,7 +4691,7 @@ export class StripCache {
 
 function layoutOf(strips: Strips): string {
     const column = (c: StripColumn): string =>
-        c.tiles.map((t) => `${t.x},${t.y},${t.size},${t.body},${t.team},${t.count}`).join(";") +
+        c.tiles.map((t) => `${t.x},${t.y},${t.size},${t.body},${t.team},${t.count},${t.isWreck}`).join(";") +
         (c.more === null ? "" : `+${c.more.x},${c.more.y},${c.hidden}`);
     return `${column(strips.left)}|${column(strips.right)}`;
 }
@@ -4716,6 +4752,9 @@ function tileHit(key: string | number, time: number, intact: number): boolean {
     return time < was.until;
 }
 
+/** What a tile is framed in: its side's colour, or grey for a wreck. */
+const tileColour = (tile: StripTile): string => markerOf(tile.isWreck === true ? NEUTRAL : shipColours(tile.team)).trim;
+
 /** How much of a tile's ships is left, as a bar along its foot in its side's colour. */
 function drawDamageBar(ctx: CanvasRenderingContext2D, tile: StripTile, share: number, ratio: number): void {
     const h = STRIP_BAR_PX * ratio;
@@ -4723,7 +4762,7 @@ function drawDamageBar(ctx: CanvasRenderingContext2D, tile: StripTile, share: nu
     ctx.globalAlpha = 0.8;
     ctx.fillStyle = BACKGROUND;
     ctx.fillRect(tile.x, y, tile.size, h);
-    ctx.fillStyle = markerOf(shipColours(tile.team)).trim;
+    ctx.fillStyle = tileColour(tile);
     ctx.fillRect(tile.x, y, tile.size * Math.max(0, Math.min(1, share)), h);
 }
 
@@ -4834,7 +4873,8 @@ export function drawFleetStrips(
             ctx.save();
             ctx.setTransform(1, 0, 0, 1, 0, 0);
             const left = leftOf(snapshot, tile.bodies);
-            const hit = tileHit(tile.id ?? Math.min(...tile.bodies), snapshot.time, left.intact);
+            // Being taken apart is no hit.
+            const hit = tile.isWreck !== true && tileHit(tile.id ?? Math.min(...tile.bodies), snapshot.time, left.intact);
             drawDamageBar(ctx, tile, left.intact / left.full, ratio);
             if (hit) {
                 // Inside the frame, which says whether it is picked.
@@ -4844,7 +4884,7 @@ export function drawFleetStrips(
                 ctx.lineWidth = ratio;
                 ctx.strokeRect(tile.x + inset, tile.y + inset, tile.size - 2 * inset, tile.size - 2 * inset);
             }
-            ctx.strokeStyle = markerOf(shipColours(tile.team)).trim;
+            ctx.strokeStyle = tileColour(tile);
             ctx.globalAlpha = picked ? 1 : 0.55;
             ctx.lineWidth = (picked ? 2 : 1) * ratio;
             ctx.strokeRect(tile.x, tile.y, tile.size, tile.size);

@@ -21,7 +21,7 @@ import {
     turnLever,
     turnTime,
 } from "./helm.js";
-import { addFlame, addTurret, attackBearing } from "./attack.js";
+import { addFlame, addTurret, attackBearing, type AttackArcs } from "./attack.js";
 import { interceptTime } from "./turrets.js";
 import { edgeFade } from "./doctrine.js";
 import type { SpatialGrid } from "./index.js";
@@ -204,6 +204,8 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     let wantAngle = bodies.angle[b]!;
     // The body of what it is fighting, if anything.
     let fighting = -1;
+    // Whether it fights from where it is, a wreck in its claw: it turns its guns on its enemy, and otherwise coasts.
+    let holding = false;
 
     // Of two ships docked by their ports, the smaller idles and the larger
     // flies the pair: two pilots on one body would pull it apart.
@@ -293,12 +295,21 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
         const tb = bodies.indexOf(ships.bodyIds[target]!);
         // Holding it in its claw, or sat on its pad: nothing to fly for while it drinks.
         if ((order.grapple || order.land) && tb === b) {
-            ships.idle(i);
-            if (order.grapple && !ships.isAsteroid(target)) steadyHeld(ships, bodies, i, b);
-            return;
+            const enemy = order.grapple ? enemyInReach(ships, bodies, i, b) : NO_TARGET;
+            if (enemy === NO_TARGET) {
+                ships.idle(i);
+                if (order.grapple && !ships.isAsteroid(target)) steadyHeld(ships, bodies, i, b);
+                return;
+            }
+            fighting = bodies.indexOf(ships.bodyIds[enemy]!);
+            const at = ships.locate(bodies, enemy, fighting, ships.fightAt);
+            wantAngle = attackHeading(ships, i, b, at, bodies, atan2(at.y - bodies.y[b]!, at.x - bodies.x[b]!), enemy, fighting);
+            holding = true;
         }
         const claw = order.grapple ? shipClaw.workingClaw(ships, i, b) : -1;
-        if (order.dock) {
+        if (holding) {
+            // Nowhere to fly to: only its heading is wanted.
+        } else if (order.dock) {
             // Docked and the larger, it flies the pair, wanting nothing but to hold still.
             if (tb >= 0 && tb !== b) wantAngle = shipDocking.dockOn(ships, dt, bodies, i, b, tb, ships.dockPort[i]!, ships.ownPort[i]!);
         } else if (order.land && tb >= 0) {
@@ -384,7 +395,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     // but of rocks and friends; and so does closing on a source, which means
     // touching it, but for a hulk coming through. Landing keeps clear of all
     // but its carrier, since two making for neighbouring pads cross.
-    if (order?.grapple === true) avoid(ships, bodies, i, b, target, NO_TARGET, true);
+    if (order?.grapple === true && !holding) avoid(ships, bodies, i, b, target, NO_TARGET, true);
     if (order?.ram === true) avoid(ships, bodies, i, b, target, NO_TARGET, false, true);
     if (order?.land === true) avoid(ships, bodies, i, b, target, NO_TARGET, false, false, true);
     let station = -1;
@@ -441,7 +452,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     leadAy += HOLD.y;
     // Thrown about by an FTL probe's wave harder than it could push, it lets it, rather than burn its tanks dry
     // against it: much of the speed the wave gives, it soon takes back.
-    if (waveAbove(ships, bodies, i, b)) {
+    if (holding || waveAbove(ships, bodies, i, b)) {
         wantVx = bodies.vx[b]!;
         wantVy = bodies.vy[b]!;
         leadAx = 0;
@@ -449,7 +460,7 @@ export function flyOne(ships: Ships, dt: number, bodies: Bodies, i: number, grid
     }
 
     if (fighting < 0) ships.brakingOnMains[i] = 0;
-    if (fighting >= 0) wantAngle = burnOrFight(ships, i, b, ships.fightAt, bodies, wantAngle, wantVx, wantVy);
+    if (fighting >= 0 && !holding) wantAngle = burnOrFight(ships, i, b, ships.fightAt, bodies, wantAngle, wantVx, wantVy);
     else ships.burning[i] = 0;
     // With nothing to point its guns at, where its bow points is the helm's, for
     // its best push: making for a waypoint, with a charge, or waiting. Not where
@@ -679,6 +690,31 @@ function steadyHeld(ships: Ships, bodies: Bodies, i: number, b: number): void {
     ships.demandTorque[i] = ships.allocation.torque;
 }
 
+/** What ship `i` chose to fight, if it is in reach and turning the hull would bring a main gun to bear past what it holds; else `NO_TARGET`. */
+function enemyInReach(ships: Ships, bodies: Bodies, i: number, b: number): number {
+    const enemy = ships.chosenOf(i);
+    const eb = enemy === NO_TARGET ? -1 : bodies.indexOf(ships.bodyIds[enemy]!);
+    if (eb < 0 || eb === b) return NO_TARGET;
+    const at = ships.locate(bodies, enemy, eb, ships.fightAt);
+    if (length(at.x - bodies.x[b]!, at.y - bodies.y[b]!) > shipAim.reachAt(ships, i, enemy)) return NO_TARGET;
+    return mainArcs(ships, i, b).count > 0 ? enemy : NO_TARGET;
+}
+
+/** The arcs ship `i`'s working main weapons bear through, in `Ships.attackArcs`. */
+function mainArcs(ships: Ships, i: number, b: number): AttackArcs {
+    const design = ships.designs[i]!;
+    const arcs = ships.attackArcs;
+    arcs.clear();
+    for (let t = 0; t < design.turrets.length; t++) {
+        const turret = design.turrets[t]!;
+        if (turret.main && !ships.isTurretDisabled(i, t)) addTurret(arcs, turret.mount);
+    }
+    for (const t of design.mainWeaponEngines) {
+        if (ships.left(i, b, design.engines[t]!.module ?? -1, DamageEffect.Thrust) > 0) addFlame(arcs, design, t);
+    }
+    return arcs;
+}
+
 /** Where a ram goes for on the part it picked, in the target's frame (`shipAim.ramSpot`). */
 const RAM_SPOT = { x: 0, y: 0 };
 
@@ -824,15 +860,7 @@ export function attackHeading(
     tb: number = -1,
 ): number {
     const design = ships.designs[i]!;
-    const arcs = ships.attackArcs;
-    arcs.clear();
-    for (let t = 0; t < design.turrets.length; t++) {
-        const turret = design.turrets[t]!;
-        if (turret.main && !ships.isTurretDisabled(i, t)) addTurret(arcs, turret.mount);
-    }
-    for (const t of design.mainWeaponEngines) {
-        if (ships.left(i, b, design.engines[t]!.module ?? -1, DamageEffect.Thrust) > 0) addFlame(arcs, design, t);
-    }
+    const arcs = mainArcs(ships, i, b);
     const ax = at.x;
     const ay = at.y;
     const avx = at.vx;

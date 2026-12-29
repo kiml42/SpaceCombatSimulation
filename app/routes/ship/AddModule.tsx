@@ -83,8 +83,8 @@ export interface AddModuleProps {
     readonly suggest?: ShipModuleKind | null;
     /** The kinds that may be added, the rest hidden: a skirmish's unlocked modules. Every kind where null. */
     readonly allowed?: readonly ShipModuleKind[] | null;
-    /** Those of the rest to show as locked instead: ones the player knows of, but cannot build yet. */
-    readonly known?: readonly ShipModuleKind[];
+    /** Those of the rest to show as locked instead, each with how far the player has got towards building it, 0 to 1. */
+    readonly known?: Readonly<Partial<Record<ShipModuleKind, number>>>;
     /** Whether mirror mode is on: what is added gains a reflected copy across the centre line. */
     readonly mirror?: boolean;
     readonly onMirror?: (on: boolean) => void;
@@ -97,8 +97,14 @@ function sizeOf(spec: ModuleSpec): string {
     return `${side(spec.length)}×${side(spec.width)} m`;
 }
 
+const NONE_KNOWN: NonNullable<AddModuleProps["known"]> = {};
+
+/** "40%", and never all of it for one still locked. */
+const percent = (share: number): string => `${Math.min(99, Math.round(share * 100))}%`;
+
 /** Why a kind that may not be added is not. */
-const LOCKED = "not unlocked yet: strip parts of this kind from wrecks to learn how to build it";
+const locks = (learnt: number): string =>
+    `not unlocked yet: ${percent(learnt)} of the experience it takes. Take more of them apart to learn how to build one`;
 
 /** The core first, alone and unheaded: a ship has to have one, so it is the first thing to know about. */
 const CORE_GROUP = {
@@ -147,12 +153,12 @@ export function AddModule({
     arriving,
     suggest = null,
     allowed = null,
-    known = [],
+    known = NONE_KNOWN,
     mirror = false,
     onMirror,
 }: AddModuleProps) {
     const locked = (kind: ShipModuleKind): boolean => allowed !== null && !allowed.includes(kind);
-    const shown = (kind: ShipModuleKind): boolean => !locked(kind) || known.includes(kind);
+    const shown = (kind: ShipModuleKind): boolean => !locked(kind) || known[kind] !== undefined;
     const groups = [CORE_GROUP, ...MODULE_GROUPS]
         .map((group) => ({ ...group, kinds: withTriangles(group.kinds.filter(({ kind }) => shown(kind))) }))
         .filter((group) => group.kinds.length > 0);
@@ -187,7 +193,7 @@ export function AddModule({
                         const { kind, triangle, label, title } = tile;
                         const key = tileKey(tile);
                         const spec = specs.get(key)!;
-                        const barred = locked(kind) ? LOCKED : fighter ? fighterBarred(kind) : null;
+                        const barred = locked(kind) ? locks(known[kind] ?? 0) : fighter ? fighterBarred(kind) : null;
                         return (
                             <Button
                                 key={key}
@@ -201,7 +207,7 @@ export function AddModule({
                             >
                                 <PartThumb spec={spec} scale={thumbScale(spec, largest)} />
                                 <Name>{locked(kind) ? `🔒 ${label}` : label}</Name>
-                                <Size>{sizeOf(spec)}</Size>
+                                <Size>{locked(kind) ? `${percent(known[kind] ?? 0)} learnt` : sizeOf(spec)}</Size>
                             </Button>
                         );
                     })}

@@ -10,7 +10,7 @@ import { Fuel, fillsFrom, LEAK_HOLE_CALIBRES, leakChance } from "./fuel.js";
 import { Charge } from "./charge.js";
 import { Metal } from "./metal.js";
 import { Supply } from "./supply.js";
-import { SEAL_REACH, SEAL_SPEED, partPriority, targetRateOf } from "./modules.js";
+import { SEAL_REACH, SEAL_SPEED, partPriority, targetRateOf, type ShipModuleKind } from "./modules.js";
 import type { Rng } from "./rng.js";
 import { geometryOf, landedIndex, landedLength, plumeLayers, Plumes, weaponPlumeReach } from "./exhaust.js";
 import { Choice } from "./targeting.js";
@@ -44,7 +44,7 @@ import { FUEL_DENSITY, interiorVolume } from "./modules.js";
 import * as shipRobotViews from "./shipRobotViews.js";
 import * as shipRobots from "./shipRobots.js";
 import * as shipRebuild from "./shipRebuild.js";
-import type { Rebuild, StripShape } from "./shipRebuild.js";
+import type { Rebuild, StripShape, TakenApart } from "./shipRebuild.js";
 import * as shipWeld from "./shipWeld.js";
 import * as shipSupply from "./shipSupply.js";
 import * as shipBreakup from "./shipBreakup.js";
@@ -867,6 +867,8 @@ export class Ships {
     /** Metal and fuel each ship's robots have brought in from rock and wreckage, kg, all battle: for the view, as income. */
     readonly gatheredMetal: number[] = [];
     readonly gatheredFuel: number[] = [];
+    /** What each ship's robots have taken apart that was not its own, by kind, all battle. */
+    readonly takenApart: Partial<Record<ShipModuleKind, TakenApart>>[] = [];
     /** Where the middle of what it keeps clear of is, world frame, m: off its body's where only its deck can be hit. */
     /** How close the two would be touching, centre to centre of what each can hit, m. */
     readonly dodgingTouch: number[] = [];
@@ -991,6 +993,8 @@ export class Ships {
     readonly scripted: number[] = [];
     /** Whether each ship has been told to hold its fire, 1 or 0: it aims and loads, and no gun or beam starts a shot. */
     readonly holdingFire: number[] = [];
+    /** Whether each ship has been told to let go of the wreck in its claw, 1 or 0: it does once its companion is across. */
+    readonly lettingGo: number[] = [];
     /** What each ship's companion is to leap across to a wreck and take, or null (`shipLeap.ts`). */
     readonly fetching: (Fetch | null)[] = [];
     /** What each ship's companion needs of it before it can leap. */
@@ -1882,6 +1886,7 @@ export class Ships {
         this.dodgingRoom.push(0);
         this.gatheredMetal.push(0);
         this.gatheredFuel.push(0);
+        this.takenApart.push({});
         this.dodgingTouch.push(0);
         this.dodgingX.push(0);
         this.dodgingY.push(0);
@@ -1949,6 +1954,7 @@ export class Ships {
         this.refitting.push(0);
         this.scripted.push(0);
         this.holdingFire.push(0);
+        this.lettingGo.push(0);
         this.fetching.push(null);
         this.leapAsks.push(0);
         this.dockPort.push(-1);
@@ -2450,6 +2456,16 @@ export class Ships {
         cancelOn: OrderCancelCondition = OrderCancelCondition.CompleteDisable,
     ): void {
         shipOrders.pushRam(this, i, target, approachSpeed, cancelOn);
+    }
+
+    /** Give ship `i` an order that leaves what it was told to scavenge in its claw, if it has hold of it (`shipOrders.orderHolding`). */
+    orderHolding(i: number, append: boolean, push: () => void): void {
+        shipOrders.orderHolding(this, i, append, push);
+    }
+
+    /** Have ship `i` let go of any wreck in its claw, once its companion is across. */
+    letGo(i: number): void {
+        shipOrders.letGo(this, i);
     }
 
     clearOrder(i: number): void {
