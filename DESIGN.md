@@ -1768,7 +1768,7 @@ inside any one file is not contiguous.
   closing on; all moving as that point of the source does, carried round with it if it spins, once it is near
   the gate, and held against its well's pull, which it otherwise lagged by a metre a second. **One spinning too
   fast to be carried round with** (`spinsTooFast`), which it is sent after only by an order, it does not line up
-  with: it closes straight in on the middle, and takes whichever face comes round to it. It
+  with: it closes straight in on the middle, and takes whichever face comes round to it, until it has slowed by a sixth more. It
   touches down no faster than its claw's arms could stop it by the depth they close at (`clawArrival`): the
   middle of the claw's band for a light ship, slower for a heavy one, whose claw was otherwise driven
   home and torn off. One that cannot turn both ways closes on the middle as before. A miss alongside

@@ -181,11 +181,17 @@ export function clawArrival(ships: Ships, bodies: Bodies, b: number, claw: numbe
  */
 const SPIN_HOLD = 0.5;
 
+/** `Ships.gripClosing` of a ship going straight in on a source spinning too fast to line up with. */
+export const GOING_STRAIGHT_IN = 2;
+
+/** How much slower than too fast a spin must be, as a share, for a ship already going straight in to line up after all. */
+const SPIN_SLACK = 5 / 6;
+
 /** Whether body `tb` spins too fast for ship `i`, on body `b`, to be carried round with it at its gate. */
 export function spinsTooFast(ships: Ships, bodies: Bodies, i: number, b: number, tb: number, claw: number): boolean {
     const jaws = ships.designs[i]!.modules[claw]!.spec.angle ?? 0;
     const toward = ships.layoutOf(i).maxThrustAlong(cos(jaws), sin(jaws)) / movable(bodies.mass[b]!);
-    const spin = bodies.angularVel[tb]!;
+    const spin = bodies.angularVel[tb]! / (ships.gripClosing[i] === GOING_STRAIGHT_IN ? SPIN_SLACK : 1);
     return spin * spin * (bodies.radius[tb]! + bodies.radius[b]!) > SPIN_HOLD * toward;
 }
 
