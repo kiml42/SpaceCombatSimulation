@@ -20,18 +20,28 @@ export interface SpinningWreck {
     readonly spin: number;
 }
 
+/** The prologue's ship with an ordinary core: its companion is far more to draw than any robot, and there are eight ships. */
+const PLAYER_SHIP: Blueprint = {
+    ...CLAWED,
+    modules: CLAWED.modules.map((m) => {
+        if (!("kind" in m) || m.kind !== "core") return m;
+        const { companion: _, ...core } = m;
+        return core;
+    }),
+};
+
 /** The prologue's ship without the engines whose angle on the hull `lost` picks. */
 function without(name: string, lost: (angle: number) => boolean): Blueprint {
     return {
-        ...CLAWED,
+        ...PLAYER_SHIP,
         name,
-        modules: CLAWED.modules.filter((m) => !("kind" in m && m.kind === "engine" && lost(m.angle ?? 0))),
+        modules: PLAYER_SHIP.modules.filter((m) => !("kind" in m && m.kind === "engine" && lost(m.angle ?? 0))),
     };
 }
 
 const PLAYER = "Prologue ship";
 const CATCHERS: Record<string, Blueprint> = {
-    [PLAYER]: CLAWED,
+    [PLAYER]: PLAYER_SHIP,
     "No sideways engines": without("No Sideways Engines", (angle) => math.abs(math.sin(angle)) > 0.5),
     // Its bow pair fires ahead of it, which is what slows it.
     "No reverse engines": without("No Reverse Engines", (angle) => math.cos(angle) > 0.5),
