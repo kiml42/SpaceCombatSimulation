@@ -1967,6 +1967,13 @@ The prologue opens in the dark on restart attempts that keep counting until the 
 
 Once the long-range sensors are on, the wrecks there are to salvage are listed in the fleet strips, across from the player's ships and framed in grey (`wrecksIn`, `render/canvas2d.ts`).
 
+In the fleet strips the largest ship of either side fills its tile, and a smaller one is drawn smaller by the cube root of
+how they compare (`fillOf`, `render/fleetStrip.ts`), never under about a third: in order of size at a glance, but not to
+scale, which would leave a fighter a dot. What is to scale is the ship each is compared with (`comparedWith`), in its
+side's colour in every other ship's tile, friend or foe: whole in the corner of a larger ship's, an outline round one
+smaller or about its own size, and left out where it is over twice the tile across. It is the ship the player is in the
+campaign, else the one selected, else the largest on their side.
+
 **The companion is good at building and poor at planning**, which is why the player designs the ship. Told to go with no engine, it builds one off centre, then another beside it, and
 the ship spins. It never says what is wrong with a design: a player who is stuck gets a nudge (`SceneStep.hints`), once, after a while of trying.
 It warns once, the battle going on, that a wreck the player has sent the ship after is spinning fast (`Scene.hints`); the ship keeps trying for it.

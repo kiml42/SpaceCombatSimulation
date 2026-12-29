@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { MOST_TILES, outFor, StripLosses, stripsFor, stripTileAt, type StripShip } from "../render/fleetStrip.js";
+import { FILL, fillOf, MOST_TILES, outFor, StripLosses, stripsFor, StripZoom, stripTileAt, type StripShip } from "../render/fleetStrip.js";
 import { Snapshot, type ShipView } from "../sim/index.js";
-import { fleetStrips } from "../render/canvas2d.js";
+import { comparedWith, fleetStrips } from "../render/canvas2d.js";
 import { prologue } from "../scenarios/prologue.js";
 import { capture } from "../sim/snapshot.js";
 import { beamCarrier } from "../scenarios/beamCarrier.js";
@@ -322,5 +322,56 @@ describe("the ships a battle has lost", () => {
             [1, undefined],
             [2, undefined],
         ]);
+    });
+});
+
+describe("how big the ships in the fleet strips are drawn", () => {
+    it("fills a tile with the largest ship of either side, and draws the rest smaller the smaller they are", () => {
+        const strips = stripsFor([ship(1, 0, 3.4), ship(2, 1, 1.7), ship(3, 1, 39)], W, H, SETTINGS);
+        const [raider, gunship] = strips.right.tiles;
+        const player = strips.left.tiles[0]!;
+        expect(gunship!.fill).toBe(FILL);
+        expect(player.fill).toBeLessThan(gunship!.fill / 2);
+        expect(raider!.fill).toBeLessThan(player.fill);
+        expect(player.camera.scale * 3.4).toBeCloseTo((player.size / 2) * player.fill, 9);
+    });
+
+    it("never draws one too small to make out", () => {
+        expect(fillOf(1, 1e6)).toBe(fillOf(1, 1e9));
+        expect(fillOf(1, 1e6)).toBeGreaterThan(FILL / 4);
+    });
+
+    it("eases to a new largest ship, however often it is drawn", () => {
+        const [often, seldom] = [new StripZoom(), new StripZoom()];
+        expect(often.toward(4, 0)).toBe(4);
+        seldom.toward(4, 0);
+        let radius = 4;
+        for (let ms = 10; ms <= 500; ms += 10) {
+            const next = often.toward(40, ms);
+            expect(next).toBeGreaterThan(radius);
+            radius = next;
+        }
+        expect(seldom.toward(40, 500)).toBeCloseTo(radius, 9);
+        expect(often.toward(40, 10_000)).toBeCloseTo(40, 6);
+    });
+});
+
+describe("the ship the others are compared with", () => {
+    const seen = new Snapshot();
+    [
+        [10, 0, 5],
+        [11, 0, 30],
+        [12, 1, 90],
+    ].forEach(([body, team, radius], k) => {
+        seen.ships[k] = { body, team, ship: k, hasControl: true, currentStructure: { radius } } as unknown as ShipView;
+    });
+    seen.shipCount = 3;
+
+    it("is the player's own before the one selected, and that before the largest on their side", () => {
+        expect(comparedWith(seen, 0, 12, 0)).toBe(10);
+        expect(comparedWith(seen, null, 12, 0)).toBe(12);
+        expect(comparedWith(seen, null, -1, 0)).toBe(11);
+        expect(comparedWith(seen, 7, -1, 0)).toBe(11);
+        expect(comparedWith(seen, null, -1, 5)).toBe(-1);
     });
 });

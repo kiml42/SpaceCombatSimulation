@@ -55,6 +55,8 @@ export interface StripTile extends InsetRect {
     readonly built?: ShipDesign;
     readonly heading?: number;
     readonly isWreck?: true;
+    /** How much of its half-width its ship's radius fills. */
+    readonly fill: number;
 }
 
 export interface StripSettings {
@@ -65,6 +67,8 @@ export interface StripSettings {
     readonly margin: number;
     /** Gap between tiles, canvas pixels. */
     readonly gap: number;
+    /** The radius that fills a tile, m: the largest ship's when absent. */
+    readonly largestRadius?: number;
 }
 
 /** One side of the view's tiles, and how many ships did not fit, in a box under the last tile. */
@@ -82,8 +86,34 @@ export interface Strips {
     readonly right: StripColumn;
 }
 
-/** How much of a tile's half-width the ship's radius fills. */
+/** How much of a tile's half-width the largest ship's radius fills. */
 export const FILL = 0.8;
+/** How a smaller ship's share of that falls with its size against the largest: 1 would be true to scale, and leave a fighter beside a capital a dot. */
+const SIZE_POWER = 1 / 3;
+/** The least share of `FILL` a ship is drawn at, however small. */
+const LEAST_SHARE = 0.35;
+
+/** How much of a tile's half-width a ship of `radius` fills where the largest is of `largest`. */
+export function fillOf(radius: number, largest: number): number {
+    return FILL * Math.max(LEAST_SHARE, Math.min(1, (radius / largest) ** SIZE_POWER));
+}
+
+/** How long the tiles take to settle to a new largest ship, s: the time constant. */
+const ZOOM_SECONDS = 0.35;
+
+/** The largest ship's radius, eased as ships come and go, so the others are seen to shrink beside a big one arriving. */
+export class StripZoom {
+    private radius = 0;
+    private at = 0;
+
+    /** What to draw against at `now`, ms on the wall clock, the largest there is being `largest`. */
+    toward(largest: number, now: number): number {
+        const share = this.radius > 0 ? Math.exp(-Math.max(0, now - this.at) / (1000 * ZOOM_SECONDS)) : 0;
+        this.at = now;
+        if (largest > 0) this.radius = share > 0 ? largest * (this.radius / largest) ** share : largest;
+        return this.radius;
+    }
+}
 
 /** Tiles a column shows before it starts sharing them among ships of one design. */
 export const MOST_TILES = 5;
@@ -152,7 +182,14 @@ function grouped(ships: readonly StripShip[]): Entry[] {
 }
 
 /** One column of tiles down one edge, `fromLeft` the left edge. */
-function column(entries: readonly StripShip[], widthPx: number, heightPx: number, settings: StripSettings, fromLeft: boolean): StripColumn {
+function column(
+    entries: readonly StripShip[],
+    widthPx: number,
+    heightPx: number,
+    settings: StripSettings,
+    largestRadius: number,
+    fromLeft: boolean,
+): StripColumn {
     const { largest, smallest, margin, gap } = settings;
     const ships = grouped(entries);
     if (ships.length === 0) return { tiles: [], hidden: 0, more: null, width: 0 };
@@ -164,6 +201,8 @@ function column(entries: readonly StripShip[], widthPx: number, heightPx: number
     const x = fromLeft ? margin : widthPx - margin - size;
     const tiles = ships.slice(0, shown).map(({ ship, bodies }, k): StripTile => {
         const half = size / 2;
+        const radius = Math.max(ship.radius, LEAST_RADIUS);
+        const fill = fillOf(radius, largestRadius);
         return {
             body: ship.body,
             count: bodies.length,
@@ -177,10 +216,11 @@ function column(entries: readonly StripShip[], widthPx: number, heightPx: number
             x,
             y: margin + k * (size + gap),
             size,
+            fill,
             camera: {
                 x: ship.x,
                 y: ship.y,
-                scale: (half * FILL) / Math.max(ship.radius, 0.1),
+                scale: (half * fill) / radius,
                 vx: ship.vx,
                 vy: ship.vy,
                 // Facing right down the left edge and left down the right, towards the fight.
@@ -197,16 +237,24 @@ function column(entries: readonly StripShip[], widthPx: number, heightPx: number
     };
 }
 
+/** Least a ship's radius is taken as, m. */
+export const LEAST_RADIUS = 0.1;
+
 const columnOf = (ship: StripShip): number => ship.wreckIn ?? ship.team % 2;
+
+/** The largest radius of `ships`, m. */
+export const largestOf = (ships: readonly StripShip[]): number => ships.reduce((most, { radius }) => Math.max(most, radius), LEAST_RADIUS);
 
 /** The two columns: even sides on the left, odd on the right, each in the order given, and wrecks last. */
 export function stripsFor(ships: readonly StripShip[], widthPx: number, heightPx: number, settings: StripSettings): Strips {
+    const largestRadius = settings.largestRadius ?? largestOf(ships);
     return {
         left: column(
             ships.filter((ship) => columnOf(ship) === 0),
             widthPx,
             heightPx,
             settings,
+            largestRadius,
             true,
         ),
         right: column(
@@ -214,6 +262,7 @@ export function stripsFor(ships: readonly StripShip[], widthPx: number, heightPx
             widthPx,
             heightPx,
             settings,
+            largestRadius,
             false,
         ),
     };
