@@ -1,0 +1,94 @@
+import type { ShipStanding } from "~/scenarios/decision";
+import { teamColour, teamName, type Sides } from "~/render/teams";
+import { Unarmed, type ShipView, type Snapshot } from "~/sim/index";
+import { outLine } from "./standingText";
+
+/** What the card for the picked ships says: plain data, so it can be compared as text. */
+export interface PickedCard {
+    readonly title: string;
+    /** The side's colour, where they are all of one side. */
+    readonly colour?: string | undefined;
+    readonly lines: readonly string[];
+    /** Whether the line after the stores says why it is out of the fight. */
+    readonly out?: boolean;
+}
+
+/** A share, 0 to 1, as a whole percentage. */
+function percent(share: number): string {
+    return `${Math.round(share * 100)}%`;
+}
+
+function metres(m: number): string {
+    return m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m.toFixed(0)} m`;
+}
+
+/** How full of each store a ship is, each weighted by what its modules hold, and how much of it is left. */
+export function storesLine(ship: ShipView, rounds: number | null): string {
+    const modules = ship.currentStructure.modules;
+    let whole = 0;
+    let left = 0;
+    const held = { fuel: [0, 0], metal: [0, 0], charge: [0, 0] };
+    for (let m = 0; m < modules.length; m++) {
+        if (ship.drawn !== undefined && ship.drawn.length > 0 && ship.drawn[m] !== true) continue;
+        const stats = modules[m]!.stats;
+        whole += stats.hitPoints;
+        left += stats.hitPoints * (ship.integrity[m] ?? 1);
+        for (const kind of ["fuel", "metal", "charge"] as const) {
+            held[kind][0] += stats[kind];
+            held[kind][1] += stats[kind] * (ship[kind]?.[m] ?? 1);
+        }
+    }
+    const parts = whole > 0 ? [`hull ${percent(left / whole)}`] : [];
+    for (const kind of ["fuel", "metal", "charge"] as const) {
+        const [full, has] = held[kind];
+        if (full! > 0) parts.push(`${kind} ${percent(has! / full!)}`);
+    }
+    if (rounds !== null) parts.push(rounds === 1 ? "1 round" : `${rounds} rounds`);
+    return parts.join(" · ");
+}
+
+/** What a ship is fighting, by name, and how far off. */
+function fightingLine(ship: ShipView, shown: Snapshot, sides?: Sides): string | null {
+    if (ship.fighting === undefined || ship.fighting < 0) return null;
+    for (let i = 0; i < shown.shipCount; i++) {
+        const target = shown.ships[i]!;
+        if (target.body !== ship.fighting) continue;
+        const name = `${teamName(target.team, sides)} ${target.name ?? target.serial}`.trim();
+        return `fighting ${name} · ${metres(Math.sqrt((target.x - ship.x) ** 2 + (target.y - ship.y) ** 2))}`;
+    }
+    return null;
+}
+
+/**
+ * The card for the ships picked: for one, its side, name and design, how much of
+ * its hull and stores are left, whether it is out of the fight and why, and what
+ * it is fighting; for several, how many of each design.
+ */
+export function pickedCard(ships: readonly ShipView[], shown: Snapshot, standing: ShipStanding | null, sides?: Sides): PickedCard | null {
+    const flown = ships.filter((ship) => ship.team >= 0 && ship.rock === undefined && ship.probe !== true);
+    if (flown.length === 0) return null;
+    const team = flown[0]!.team;
+    const colour = flown.every((ship) => ship.team === team) ? teamColour(team, sides) : undefined;
+    if (flown.length > 1) {
+        const count = new Map<string, number>();
+        for (const ship of flown) {
+            const design = (ship.blueprint ?? ship.currentStructure).name;
+            count.set(design, (count.get(design) ?? 0) + 1);
+        }
+        const designs = [...count].map(([design, n]) => `${n} ${design}`).join(" · ");
+        return { title: `${flown.length} ships picked`, colour, lines: [designs] };
+    }
+    const ship = flown[0]!;
+    const name = standing?.name ?? ship.name ?? String(ship.serial);
+    const design = (ship.blueprint ?? ship.currentStructure).name;
+    const armed = ship.currentStructure.turrets.length > 0;
+    const lines = [storesLine(ship, standing !== null && armed ? standing.rounds : null)];
+    // One built with nothing to shoot was never in the fight to be out of.
+    const out = standing !== null && standing.unarmed !== Unarmed.None && (standing.unarmed !== Unarmed.Unfitted || standing.armedAtLaunch);
+    if (ship.isDerelict) lines.push("Wreckage: its core is gone");
+    else if (out) lines.push(`Out of the fight: ${outLine(standing)}`);
+    if (ship.refitting === true) lines.push("being refitted");
+    const fighting = fightingLine(ship, shown, sides);
+    if (fighting !== null) lines.push(fighting);
+    return { title: `${teamName(team, sides)} ${name} · ${design}`, colour, lines, out };
+}

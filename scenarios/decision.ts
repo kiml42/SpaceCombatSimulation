@@ -328,33 +328,38 @@ function armedAtLaunch(design: ShipDesign): boolean {
     return design.turrets.length > 0 || design.weaponEngines.length > 0;
 }
 
+export type Standable = { readonly ships: Ships; readonly world: { readonly tick: number; readonly dt: number } };
+
 /** Every ship of the first `sides` sides still in the battle, as it stands now: broken-off pieces and ships gone left out. */
-export function standings(
-    battle: { readonly ships: Ships; readonly world: { readonly tick: number; readonly dt: number } },
-    sides: number,
-): ShipStanding[] {
-    const { ships, world } = battle;
+export function standings(battle: Standable, sides: number): ShipStanding[] {
+    const { ships } = battle;
     const out: ShipStanding[] = [];
     const painted: (string | null)[] = [];
     for (let i = 0; i < ships.highWater; i++) {
         const team = ships.teamOf(i);
         // A ship gone has nothing left to say of it, nor any design to name.
         if (team === NEUTRAL_TEAM || team >= sides || ships.isDerelict(i) || !ships.isAlive(i)) continue;
-        const fired = ships.lastFired(i);
-        const unarmed = ships.whyUnarmed(i);
-        out.push({
-            team,
-            name: labelOf(ships, i, painted),
-            design: ships.designs[i]!.name,
-            unarmed,
-            armedAtLaunch: unarmed === Unarmed.Unfitted ? armedAtLaunch(ships.blueprint(i)) : true,
-            immobile: ships.whyImmobile(i),
-            rounds: ships.roundsAboard(i),
-            quietFor: fired < 0 ? null : (world.tick - fired) * world.dt,
-            nearest: ships.nearestEnemy(i),
-        });
+        out.push(standingOf(battle, i, painted));
     }
     return out;
+}
+
+/** How ship `i` stands now. */
+export function standingOf(battle: Standable, i: number, painted: (string | null)[] = []): ShipStanding {
+    const { ships, world } = battle;
+    const fired = ships.lastFired(i);
+    const unarmed = ships.whyUnarmed(i);
+    return {
+        team: ships.teamOf(i),
+        name: labelOf(ships, i, painted),
+        design: ships.designs[i]!.name,
+        unarmed,
+        armedAtLaunch: unarmed === Unarmed.Unfitted ? armedAtLaunch(ships.blueprint(i)) : true,
+        immobile: ships.whyImmobile(i),
+        rounds: ships.roundsAboard(i),
+        quietFor: fired < 0 ? null : (world.tick - fired) * world.dt,
+        nearest: ships.nearestEnemy(i),
+    };
 }
 
 /**

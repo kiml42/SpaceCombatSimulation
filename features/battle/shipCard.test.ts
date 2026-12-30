@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import type { ShipStanding } from "~/scenarios/decision";
+import { Unarmed, type ShipView, type Snapshot } from "~/sim/index";
+import { pickedCard, storesLine } from "./shipCard";
+
+const module = (hitPoints: number, fuel = 0, metal = 0, charge = 0) => ({ stats: { hitPoints, fuel, metal, charge } });
+
+const ship = (over: Partial<ShipView> = {}): ShipView =>
+    ({
+        team: 0,
+        body: 3,
+        serial: 1,
+        x: 0,
+        y: 0,
+        isDerelict: false,
+        currentStructure: { name: "Corvette", modules: [module(100), module(50, 200), module(50, 0, 0, 1000)], turrets: [{}] },
+        integrity: [0.5, 1, 1],
+        fuel: [1, 0.25, 1],
+        charge: [1, 1, 0.5],
+        ...over,
+    }) as unknown as ShipView;
+
+const snapshot = (ships: ShipView[]): Snapshot => ({ ships, shipCount: ships.length }) as unknown as Snapshot;
+
+const standing = (over: Partial<ShipStanding> = {}): ShipStanding => ({
+    team: 0,
+    name: "1",
+    design: "Corvette",
+    unarmed: Unarmed.None,
+    armedAtLaunch: true,
+    immobile: Unarmed.None,
+    rounds: 41,
+    quietFor: 2,
+    nearest: 900,
+    ...over,
+});
+
+describe("storesLine", () => {
+    it("weights the hull by what each module takes to wreck, and each store by what it holds", () => {
+        // Hull: (50 + 50 + 50) of 200; no module holds metal, so it is left out.
+        expect(storesLine(ship(), 41)).toBe("hull 75% · fuel 25% · charge 50% · 41 rounds");
+    });
+});
+
+describe("pickedCard", () => {
+    it("names one ship, its design and what it is fighting", () => {
+        const enemy = ship({ team: 1, body: 7, serial: 2, x: 1200, y: 500 });
+        const card = pickedCard([ship({ fighting: 7 })], snapshot([ship(), enemy]), standing());
+        expect(card?.title).toBe("Blue 1 · Corvette");
+        expect(card?.lines).toContain("fighting Red 2 · 1.3 km");
+        expect(card?.out).toBe(false);
+    });
+
+    it("says why a ship is out of the fight", () => {
+        const card = pickedCard([ship()], snapshot([ship()]), standing({ unarmed: Unarmed.NoFuel }));
+        expect(card?.lines[1]).toBe("Out of the fight: out of fuel; casings for 41 rounds aboard, but no fuel to fire them");
+        expect(card?.out).toBe(true);
+    });
+
+    it("does not call a ship built with no guns out of the fight", () => {
+        const card = pickedCard([ship()], snapshot([ship()]), standing({ unarmed: Unarmed.Unfitted, armedAtLaunch: false }));
+        expect(card?.out).toBe(false);
+    });
+
+    it("counts several by design", () => {
+        const gunship = ship({ currentStructure: { ...ship().currentStructure, name: "Gunship" } });
+        const card = pickedCard([ship(), gunship, ship()], snapshot([]), null);
+        expect(card).toMatchObject({ title: "3 ships picked", lines: ["2 Corvette · 1 Gunship"] });
+    });
+
+    it("has nothing to say of an asteroid", () => {
+        expect(pickedCard([ship({ team: -1, rock: { rock: 1, ore: 0, ice: 0 } })], snapshot([]), null)).toBeNull();
+    });
+});
