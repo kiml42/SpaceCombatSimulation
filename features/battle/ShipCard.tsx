@@ -36,7 +36,7 @@ const Card = styled.div`
 export function ShipCard({ card }: { readonly card: PickedCard | null }) {
     if (card === null) return null;
     return (
-        <Card id="shipCard" role="status" aria-label="Picked ship" style={{ borderLeftColor: card.colour }}>
+        <Card id="shipCard" role="group" aria-label="Picked ship" style={{ borderLeftColor: card.colour }}>
             <h2>{card.title}</h2>
             {card.lines.map((line, i) => (
                 <p key={i} data-out={card.out === true && i === 1 ? "" : undefined}>

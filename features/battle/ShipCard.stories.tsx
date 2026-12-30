@@ -19,7 +19,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Fighting: Story = {
     play: async ({ canvas }) => {
-        const card = canvas.getByRole("status", { name: "Picked ship" });
+        const card = canvas.getByRole("group", { name: "Picked ship" });
         await expect(card).toHaveTextContent("Blue 1 · Corvette");
         await expect(card).toHaveTextContent("fighting Red 2");
     },
@@ -45,6 +45,6 @@ export const OutOfTheFight: Story = {
 export const Several: Story = {
     args: { card: { title: "3 ships picked", lines: ["2 Corvette · 1 Gunship"] } },
     play: async ({ canvas }) => {
-        await expect(canvas.getByRole("status", { name: "Picked ship" })).toHaveTextContent("2 Corvette · 1 Gunship");
+        await expect(canvas.getByRole("group", { name: "Picked ship" })).toHaveTextContent("2 Corvette · 1 Gunship");
     },
 };

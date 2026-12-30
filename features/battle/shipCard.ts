@@ -1,6 +1,6 @@
 import type { ShipStanding } from "~/scenarios/decision";
 import { teamColour, teamName, type Sides } from "~/render/teams";
-import { Unarmed, type ShipView, type Snapshot } from "~/sim/index";
+import { shotMetal, Unarmed, type ShipView, type Snapshot } from "~/sim/index";
 import { viewOf } from "~/render/picking";
 import { outLine } from "./standingText";
 
@@ -23,27 +23,31 @@ function metres(m: number): string {
     return m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m.toFixed(0)} m`;
 }
 
-/** How full of each store a ship is, each weighted by what its modules hold, and how much of it is left. */
+const STORES = ["fuel", "metal", "charge"] as const;
+
+/**
+ * How much of its hull and each store a ship has left, against the ship as built: a module knocked
+ * off counts as none left, where measured against what is still there it would drop out of both sides.
+ */
 export function storesLine(ship: ShipView, rounds: number | null): string {
+    const built = (ship.blueprint ?? ship.currentStructure).modules;
+    const whole = { hull: 0, fuel: 0, metal: 0, charge: 0 };
+    for (const { stats } of built) {
+        whole.hull += stats.hitPoints;
+        for (const kind of STORES) whole[kind] += stats[kind];
+    }
     const modules = ship.currentStructure.modules;
-    let whole = 0;
-    let left = 0;
-    const held = { fuel: [0, 0], metal: [0, 0], charge: [0, 0] };
+    const left = { hull: 0, fuel: 0, metal: 0, charge: 0 };
     for (let m = 0; m < modules.length; m++) {
         if (ship.drawn !== undefined && ship.drawn.length > 0 && ship.drawn[m] !== true) continue;
         const stats = modules[m]!.stats;
-        whole += stats.hitPoints;
-        left += stats.hitPoints * (ship.integrity[m] ?? 1);
-        for (const kind of ["fuel", "metal", "charge"] as const) {
-            held[kind][0] += stats[kind];
-            held[kind][1] += stats[kind] * (ship[kind]?.[m] ?? 1);
-        }
+        left.hull += stats.hitPoints * (ship.integrity[m] ?? 1);
+        for (const kind of STORES) left[kind] += stats[kind] * (ship[kind]?.[m] ?? 1);
     }
-    const parts = whole > 0 ? [`hull ${percent(left / whole)}`] : [];
-    for (const kind of ["fuel", "metal", "charge"] as const) {
-        const [full, has] = held[kind];
-        if (full! > 0) parts.push(`${kind} ${percent(has! / full!)}`);
-    }
+    // A redesign still being built can have more there than the design it is built to.
+    const share = (kind: keyof typeof whole): number => Math.min(1, left[kind] / whole[kind]);
+    const parts = whole.hull > 0 ? [`hull ${percent(share("hull"))}`] : [];
+    for (const kind of STORES) if (whole[kind] > 0) parts.push(`${kind} ${percent(share(kind))}`);
     if (rounds !== null) parts.push(rounds === 1 ? "1 round" : `${rounds} rounds`);
     return parts.join(" · ");
 }
@@ -85,8 +89,9 @@ export function pickedCard(
     const ship = flown[0]!;
     const name = standing?.name ?? ship.name ?? String(ship.serial);
     const design = (ship.blueprint ?? ship.currentStructure).name;
-    const armed = ship.currentStructure.turrets.length > 0;
-    const lines = [storesLine(ship, standing !== null && armed ? standing.rounds : null)];
+    // Rounds only for a ship with a mount that fires casings: beams and lances have none to run out of.
+    const shells = ship.currentStructure.turrets.some((mount) => shotMetal(mount.gun) > 0);
+    const lines = [storesLine(ship, standing !== null && shells ? standing.rounds : null)];
     // One built with nothing to shoot was never in the fight to be out of.
     const out = standing !== null && standing.unarmed !== Unarmed.None && (standing.unarmed !== Unarmed.Unfitted || standing.armedAtLaunch);
     if (ship.isDerelict) lines.push("Wreckage: its core is gone");

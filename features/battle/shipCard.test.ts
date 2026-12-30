@@ -4,6 +4,9 @@ import { Unarmed, type ShipView, type Snapshot } from "~/sim/index";
 import { pickedCard, storesLine } from "./shipCard";
 
 const module = (hitPoints: number, fuel = 0, metal = 0, charge = 0) => ({ stats: { hitPoints, fuel, metal, charge } });
+// A gun's type, as `GunType` numbers it: 0 fires shells, 1 is a beam.
+const SHELLS = { gun: { type: 0, casing: 1, bankEnergy: 0, barrelCount: 1 } } as never;
+const BEAM = { gun: { type: 1, casing: 0, bankEnergy: 0, barrelCount: 1 } } as never;
 
 const ship = (over: Partial<ShipView> = {}): ShipView =>
     ({
@@ -13,7 +16,7 @@ const ship = (over: Partial<ShipView> = {}): ShipView =>
         x: 0,
         y: 0,
         isDerelict: false,
-        currentStructure: { name: "Corvette", modules: [module(100), module(50, 200), module(50, 0, 0, 1000)], turrets: [{}] },
+        currentStructure: { name: "Corvette", modules: [module(100), module(50, 200), module(50, 0, 0, 1000)], turrets: [SHELLS] },
         integrity: [0.5, 1, 1],
         fuel: [1, 0.25, 1],
         charge: [1, 1, 0.5],
@@ -40,6 +43,19 @@ describe("storesLine", () => {
         // Hull: (50 + 50 + 50) of 200; no module holds metal, so it is left out.
         expect(storesLine(ship(), 41)).toBe("hull 75% · fuel 25% · charge 50% · 41 rounds");
     });
+
+    it("counts what has been knocked off as none left, against the ship as built", () => {
+        const built = ship().currentStructure;
+        // The tank and the battery gone: only the first module is left, half wrecked.
+        const damaged = ship({
+            blueprint: built,
+            currentStructure: { ...built, modules: [built.modules[0]!] },
+            integrity: [0.5],
+            fuel: [1],
+            charge: [1],
+        });
+        expect(storesLine(damaged, null)).toBe("hull 25% · fuel 0% · charge 0%");
+    });
 });
 
 describe("pickedCard", () => {
@@ -57,6 +73,11 @@ describe("pickedCard", () => {
         const card = pickedCard([ship()], snapshot([ship()]), standing({ unarmed: Unarmed.NoFuel }));
         expect(card?.lines[1]).toBe("Out of the fight: out of fuel; casings for 41 rounds aboard, but no fuel to fire them");
         expect(card?.out).toBe(true);
+    });
+
+    it("gives no rounds for a ship whose mounts fire none", () => {
+        const beams = ship({ currentStructure: { ...ship().currentStructure, turrets: [BEAM] } });
+        expect(pickedCard([beams], snapshot([beams]), standing({ rounds: 0 }))?.lines[0]).toBe("hull 75% · fuel 25% · charge 50%");
     });
 
     it("does not call a ship built with no guns out of the fight", () => {
