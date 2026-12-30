@@ -1128,7 +1128,7 @@ inside any one file is not contiguous.
   and put into the receiver's lowest drain priority first, the hull's mass unchanged and its inertia following
   the fuel. **A claw** (`claw`) is a block with a pump in it, pumping
   `CLAW_PUMP_PER_METRE` for every metre of its width, and arms reaching out of its bow face, `reach` metres
-  or half its width (`clawReach`). `length` and `width` size the block, as a hull gun's do. The block is all of
+  or as far as it is wide (`clawReach`). `length` and `width` size the block, as a hull gun's do. The block is all of
   it that is solid: what stops shots, takes damage and is welded to. Shots pass between the arms, which go
   when the claw is destroyed. Their movement is only drawn (`render/clawPose.ts`): each spreads as something
   comes in ahead and draws in as it sinks among them, its point kept on the surface. It closes on whatever its arms meet within 45° — a

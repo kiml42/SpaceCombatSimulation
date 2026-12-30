@@ -221,10 +221,10 @@ describe("bevels", () => {
         const m = leech.modules.findIndex((module) => module.spec.kind === "claw");
         const edges = bevelsOf(leech, m);
         expect(mountsOf(leech, m).round).toBe(true);
-        // Its body is 2 m long with 1 m of it arms, so its block's face is at its middle; its back is on the hull.
+        // Its body is 3 m long with 2 m of it arms, so its block's face is half a metre aft of its middle; its back is on the hull.
         expect(edges).toHaveLength(BEVEL_STRIDE);
-        expect(edges[0]).toBeCloseTo(0, 9);
-        expect(edges[2]).toBeCloseTo(0, 9);
+        expect(edges[0]).toBeCloseTo(-0.5, 9);
+        expect(edges[2]).toBeCloseTo(-0.5, 9);
         expect(edges[4]).toBe(1);
         expect(Math.abs(edges[3]! - edges[1]!)).toBeCloseTo(2, 6);
     });
