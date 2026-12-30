@@ -12,7 +12,9 @@ const Note = styled.p`
     background: #0b0f16d9;
     color: var(--colour-muted);
     font-size: 0.8rem;
-    white-space: nowrap;
+    width: max-content;
+    max-width: calc(100% - 1.2rem);
+    text-align: center;
     pointer-events: none;
     transform: translateX(-50%);
 `;
