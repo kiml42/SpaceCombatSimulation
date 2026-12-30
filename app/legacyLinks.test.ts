@@ -23,6 +23,14 @@ test("an editor's Test in Simulator link opens the Simulator directly", () => {
     expect(JSON.parse(new URLSearchParams(href.slice(href.indexOf("?"))).get("fleet")!)).toEqual(serialiseFleet(fleet));
 });
 
+test("the Library's Test in Simulator link says which entry it is", () => {
+    const fleet = shipFleet(Object.values(BLUEPRINTS)[0]!);
+    const search = new URLSearchParams(battleRoute(fleet, true, { kind: "ship", key: "Stock/Probe" }).split("?")[1]);
+    expect(search.get("libraryShip")).toBe("Stock/Probe");
+    expect(search.get("libraryFleet")).toBeNull();
+    expect(search.has("tested")).toBe(true);
+});
+
 test("any other hash is left to the router", () => {
     expect(routeOfLegacyHash("")).toBeNull();
     expect(routeOfLegacyHash("#/library")).toBeNull();
