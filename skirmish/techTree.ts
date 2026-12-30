@@ -62,6 +62,30 @@ export const KIND_NAMES: Readonly<Record<ShipModuleKind, string>> = {
     fighterBay: "Hangar",
 };
 
+/** What each kind does, in a line short enough for its unlock card. */
+export const KIND_LINES: Readonly<Record<ShipModuleKind, string>> = {
+    core: "Flies the ship; every ship needs one",
+    structure: "Hull to build on, and armour",
+    tank: "Fuel for engines and guns",
+    hold: "Metal for ammunition and repairs",
+    generator: "Makes power",
+    battery: "Stores power for beams and rail guns",
+    robotBay: "Robots that mend the hull",
+    engine: "Pushes the ship",
+    hullGun: "A gun that fires where the ship points",
+    hullBeam: "A beam that burns where the ship points",
+    turret: "A gun that turns to aim",
+    beamTurret: "A beam that turns to aim",
+    plasmaLance: "Throws white-hot fuel, short and hard",
+    railGun: "Fast solid shot on power, where the ship points",
+    warhead: "Blows itself apart when an enemy comes close",
+    claw: "Grabs wrecks and drinks their fuel",
+    port: "Docks with a friend to share fuel",
+    pad: "A deck fighters land on to refuel",
+    slipway: "Builds a ship out of its face",
+    fighterBay: "Stows, mends and builds fighters",
+};
+
 /** Whether `kind` is a module kind a ship can be built of. */
 export function isTech(kind: string): kind is ShipModuleKind {
     return Object.hasOwn(PREREQUISITES, kind);

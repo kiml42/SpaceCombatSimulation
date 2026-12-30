@@ -1,5 +1,6 @@
 import { RESOURCE_COLOURS } from "../render/resources.js";
 import { cardById, cardResource, effectText, isResource, isSimple, type Card } from "../skirmish/cards.js";
+import { KIND_LINES } from "../skirmish/techTree.js";
 
 /**
  * An upgrade card as drawn wherever it is shown: one face, laid out at the
@@ -97,7 +98,7 @@ function face(card: Card): HTMLElement {
     if (card.unlocks !== undefined) {
         const line = document.createElement("div");
         line.className = "card-effect";
-        line.textContent = "unlocks this module";
+        line.textContent = KIND_LINES[card.unlocks];
         effects.append(line);
     }
     const kind = document.createElement("div");
