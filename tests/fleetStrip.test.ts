@@ -15,6 +15,7 @@ import {
 import { GUNSHIP, STAR_DESTROYER } from "../scenarios/blueprints.js";
 import { compileBlueprint, Snapshot, type ShipDesign, type ShipView } from "../sim/index.js";
 import { comparedWith, fleetStrips } from "../render/canvas2d.js";
+import { salvageRun } from "../scenarios/salvage.js";
 import { prologue } from "../scenarios/prologue.js";
 import { capture } from "../sim/snapshot.js";
 import { beamCarrier } from "../scenarios/beamCarrier.js";
@@ -363,6 +364,31 @@ describe("how big the ships in the fleet strips are drawn", () => {
         expect(wrecked!.span).toBe(fresh!.span);
     });
 
+    it("draws one holding something far enough out to show both, and the rest as they were", () => {
+        const alone = stripsFor([ship(1, 0, 20), ship(2, 0, 18)], W, H, SETTINGS).left.tiles;
+        const holding = (joinedRadius: number) =>
+            stripsFor([ship(1, 0, 20), { ...ship(2, 0, 18), joinedRadius }], W, H, SETTINGS).left.tiles;
+        expect(holding(200)[0]!.camera.scale).toBe(alone[0]!.camera.scale);
+        const { camera, size } = holding(200)[1]!;
+        expect(200 * camera.scale).toBeLessThan(size / 2);
+        expect(200 * camera.scale).toBeGreaterThan(0.9 * (size / 2));
+        // What fits as it is changes nothing.
+        expect(holding(22)[1]!.camera.scale).toBe(alone[1]!.camera.scale);
+    });
+
+    it("fits a wreck in the tile of the ship whose claw takes hold of it", () => {
+        const run = salvageRun();
+        const seen = new Snapshot();
+        const look = (): ShipView => capture(seen, run.world, run.ships, run.projectiles, run.beams).ships[0]!;
+        const alone = look().currentStructure.radius;
+        for (let step = 0; step < 4000 && !((look().currentStructure.seams?.length ?? 0) > 0); step++) run.step();
+        const both = look().currentStructure.radius;
+        expect(both).toBeGreaterThan(2 * alone);
+        const tile = fleetStrips(seen, W, H).left.tiles[0]!;
+        expect(tile.body).toBe(seen.ships[0]!.body);
+        expect(both * tile.camera.scale).toBeLessThan(tile.size / 2);
+    });
+
     it("never draws a ship larger than one that is, nor too small to make out", () => {
         const radii = Array.from({ length: 200 }, (_, k) => 1000 * 0.96 ** k);
         for (let from = 0; from < 30; from++) {
@@ -412,11 +438,24 @@ describe("the ship the others are compared with", () => {
     seen.shipCount = 3;
 
     it("is the player's own before the one selected, and that before the largest on their side", () => {
-        expect(comparedWith(seen, 0, 12, 0)).toBe(10);
-        expect(comparedWith(seen, null, 12, 0)).toBe(12);
-        expect(comparedWith(seen, null, -1, 0)).toBe(11);
-        expect(comparedWith(seen, 7, -1, 0)).toBe(11);
-        expect(comparedWith(seen, null, -1, 5)).toBe(-1);
+        expect(comparedWith(seen, 0, 12, 0)?.body).toBe(10);
+        expect(comparedWith(seen, null, 12, 0)?.body).toBe(12);
+        expect(comparedWith(seen, null, -1, 0)?.body).toBe(11);
+        expect(comparedWith(seen, 7, -1, 0)?.body).toBe(11);
+        expect(comparedWith(seen, null, -1, 5)).toBeNull();
+    });
+
+    it("goes by the ship without what it holds, and is the one flying a hull, not the wreck in its claw", () => {
+        const holding = new Snapshot();
+        const joined = { radius: 200, seams: [{ a: 0, b: 1, width: 1, dock: "claw" }] };
+        holding.ships.push(
+            { ...seen.ships[0]!, hasControl: false, ship: 5, currentStructure: joined } as unknown as ShipView,
+            { ...seen.ships[0]!, currentStructure: joined, blueprint: { radius: 5 } } as unknown as ShipView,
+            seen.ships[1]!,
+        );
+        holding.shipCount = 3;
+        expect(comparedWith(holding, null, -1, 0)?.body).toBe(11);
+        expect(comparedWith(holding, null, 10, 0)?.ship).toBe(0);
     });
 });
 
