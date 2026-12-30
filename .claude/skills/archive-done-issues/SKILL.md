@@ -13,8 +13,8 @@ Done while part of it is still to do.
 
 ## Limits
 
-- **In Linear,** do only these: archive a Done issue, comment on one, and move one from Done back to Todo. Never delete,
-  create, relabel, reprioritise or edit an issue.
+- **In Linear,** do only these: archive a Done issue, comment on one, and move one from Done to Todo or In Review. Never
+  delete, create, relabel, reprioritise or edit an issue.
 - **On GitHub and in the repository,** only read. No comments, branches, commits or pull requests.
 - **Leave Canceled and Duplicate issues alone.** Canceled ones stay findable on purpose (ROADMAP.md, "How this document
   is maintained").
@@ -32,13 +32,10 @@ them, with its description, every comment, sub-issues and attachments.
 Find each issue's pull requests both ways, as either alone misses some:
 
 - the ones attached to it in Linear;
-- the ones with its ID in their title, whatever their state.
+- the ones with its ID in their title, whatever their state. Match the whole ID: `SCS-48` is not in `SCS-488`.
 
 For each, read the whole description, and every comment and review comment. Fetch them in parallel. Print long text in
 parts rather than cutting it short: what was left out is usually at the end.
-
-**Skip an issue held on an earlier run** if nothing has changed since: its newest comment starts
-`**Not archived:**`, and none of its pull requests has moved. List it in the summary.
 
 ## 2. Check
 
@@ -65,28 +62,30 @@ Read the issue's status again just before changing it, and leave it alone if it 
 
 - **Finished:** archive it with `issueArchive`, then read back `archivedAt` to confirm.
 - **Its fix is faulty, or part of what it asks for is plainly missing:** comment, then move it to Todo.
-- **Something is left that needs the author's decision,** such as options never chosen between: comment, and leave it
-  Done.
-- **Only something trivial is left:** archive it, and say what was left in the summary.
+- **Something is left that needs the author's decision,** such as options never chosen between: comment, then move
+  it to In Review. Left Done, Linear would archive it by itself after a month.
+- **Only something trivial is left:** say what in a comment, then archive it.
 
 If you can't tell whether it is finished, treat it as needing the author's decision.
 
-Begin the comment with **Reopened:** or **Not archived:**, and say in a few words what is wrong or left. Then give
-where it is (`path/file.ts`, `name`), how to reproduce it, and the fix if one is known. Say whether you ran it or only
-read the code. Write issue IDs and pull requests as links, use no @ mentions, and end with `_Written by Claude._`, as it
-appears under the author's name.
+Begin the comment with **Reopened:**, **Not archived:** or **Left undone:**, and say in a few words what is wrong or
+left. For a fault, give where it is (`path/file.ts`, `name`), how to reproduce it, and the fix if one is known. Say
+whether you ran it or only read the code. Write issue IDs and pull requests as links, use no @ mentions, and end with
+`_Written by Claude._`, as it appears under the author's name.
 
 ## 4. Look for others that are finished
 
 Look through the In Review and In Progress issues for any whose pull requests have all merged. Check them the same way,
 but change nothing: list the finished ones in the summary for the author to mark Done.
 
+Don't check again one held for the author, whose newest comment starts `**Not archived:**`. List it as still waiting.
+
 ## 5. Summary
 
 End with a short summary, issue IDs as links:
 
 - how many were archived, and which;
-- each one reopened or held, and why, including those held from earlier runs;
+- each one reopened or held, and why, and those still held from earlier runs;
 - anything small left undone by an archived issue;
 - issues not marked Done that look finished;
 - what could not be checked.
