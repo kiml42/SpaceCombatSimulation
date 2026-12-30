@@ -6,7 +6,7 @@
  *
  *   pnpm exec tsx benchmarks/render.ts [--scenes "Duel,Star Wars"]
  *       [--seconds 8] [--at 5] [--warmup 3] [--size 1600x900] [--dpr 1] [--paused] [--vsync]
- *       [--strips shown|hidden] [--pick ship] [--renderers pixi,three,three-3d] [--tilt degrees] [--zoom-by factor] [--zoom seconds] [--zoom-at ship] [--screenshots] [--profile]
+ *       [--strips shown|hidden] [--pick ship] [--renderers pixi,three-3d] [--tilt degrees] [--zoom-by factor] [--zoom seconds] [--zoom-at ship] [--screenshots] [--profile]
  *       [--browser chromium|chrome|msedge|firefox] [--executable path] [--headless] [--build] [--label name]
  *
  * Each scene runs on the Battle route as a player sees it, and two things are
@@ -23,6 +23,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs, promisify } from "node:util";
 import { chromium, firefox, type Browser, type Page } from "playwright";
+import { DEFAULT_ANGLE } from "../render/three/viewAngle.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
@@ -71,8 +72,7 @@ const scenes = values.scenes
     .filter(Boolean);
 /** The renderers measured, each in a page of its own, as the Renderer field picks them (render/layerView.ts). */
 const renderers = values.renderers.split(",").map((r) => r.trim());
-for (const r of renderers)
-    if (!["pixi", "three", "three-3d"].includes(r)) throw new Error(`unknown renderer "${r}": pixi, three or three-3d`);
+for (const r of renderers) if (!["pixi", "three-3d"].includes(r)) throw new Error(`unknown renderer "${r}": pixi or three-3d`);
 const [width, height] = values.size.split("x").map(Number) as [number, number];
 const seconds = Number(values.seconds);
 const warmup = Number(values.warmup);
@@ -341,16 +341,15 @@ try {
                     geckoSpans.length = 0;
                     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: Number(values.dpr) });
                     await context.addInitScript(
-                        ([renderer, tilt]) => {
+                        ([renderer, angle]) => {
                             try {
                                 localStorage.setItem("scs2d.renderer", renderer!);
-                                // 3D's angle: straight down unless --tilt says how far over (render/three/viewAngle.ts).
-                                localStorage.setItem("scs2d.viewAngle", JSON.stringify({ tilt: Number(tilt ?? 0), fov: 50 }));
+                                localStorage.setItem("scs2d.viewAngle", angle!);
                             } catch {
                                 // Firefox runs this in about:blank too, whose storage is refused.
                             }
                         },
-                        [renderer, values.tilt] as const,
+                        [renderer, JSON.stringify({ tilt: Number(values.tilt ?? DEFAULT_ANGLE.tilt), fov: DEFAULT_ANGLE.fov })] as const,
                     );
                     await context.addInitScript({ content: INSTRUMENT });
                     const page = await context.newPage();
