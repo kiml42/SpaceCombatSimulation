@@ -149,6 +149,8 @@ export function PauseMenu({ ref, title, pause, actions = [], settings, keys, not
         const element = dialog.current;
         if (element === null) return;
         if (view !== null && !element.open) element.showModal();
+        // Each view from its heading, though its focused button may be at its foot.
+        if (view !== null) element.scrollTop = 0;
         if (view === null && element.open) {
             element.close();
             // Focus goes back to the menu button, where Space would open it again rather than reach the page.
@@ -189,7 +191,7 @@ export function PauseMenu({ ref, title, pause, actions = [], settings, keys, not
     return (
         <>
             <Button id="menuButton" aria-label="Menu" title="Open the menu (Escape)" onClick={() => open("main")}>
-                ◀ Menu
+                ☰ Menu
             </Button>
             {help !== undefined && <HelpButton help={help} />}
             <Dialog

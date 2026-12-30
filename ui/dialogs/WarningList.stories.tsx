@@ -7,7 +7,7 @@ import { WarningList, type WarningItem } from "./WarningList";
 function Ignoring() {
     const [items, setItems] = useState<readonly WarningItem[]>([
         { key: "gun", text: "module 3 (turret) can only point where its own ship is in the way, so it will never fire", ignored: false },
-        { key: "turn", text: "it cannot turn to port", ignored: false },
+        { key: "turn", text: "it cannot turn to port, so once it turns to starboard it cannot stop: it spins", ignored: false },
     ]);
     return (
         <WarningList

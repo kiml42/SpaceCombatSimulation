@@ -1210,8 +1210,10 @@ describe("the handling warnings", () => {
         expect(warnings(pair(2, 2))).toEqual([]);
         // Two small engines close together steer it, but slowly.
         expect(warnings(pair(0.4, 0.6))).toEqual([expect.stringMatching(/^it turns either way slowly: 180° from rest takes \d+ s$/)]);
-        // One engine off the centre turns it one way only.
-        expect(warnings(lone)).toEqual([expect.stringMatching(/^it cannot turn to (port|starboard)$/)]);
+        // One engine off the centre turns it one way only, and nothing then stops it.
+        expect(warnings(lone)).toEqual([
+            expect.stringMatching(/^it cannot turn to (port|starboard), so once it turns to (starboard|port) it cannot stop: it spins$/),
+        ]);
     });
 
     it("says how much of its exhaust hits its own hull, all its engines together", () => {
@@ -1234,7 +1236,7 @@ describe("the handling warnings", () => {
         const core = { kind: "core", x: 12, y: 0, length: 4, width: 4 } as const;
         const buried = { kind: "engine", x: 12, y: 0, angle: math.PI, length: 1, width: 1 } as const;
         const blueprint = ship({ modules: [hull, core, stern(2, 2), stern(-2, 2), buried] });
-        expect(new EditorDocument(blueprint).view.problems.some((p) => /modules \d+ and \d+ overlap/.test(p))).toBe(true);
+        expect(new EditorDocument(blueprint).view.problems.some((p) => / overlap$/.test(p) && !/modules? \d/.test(p))).toBe(true);
         expect(flagged(blueprint).filter((w) => "exhaustBlocked" in w.measures)).not.toEqual([]);
         expect(checked(blueprint).filter((w) => "exhaustBlocked" in w.measures)).toEqual([]);
     });

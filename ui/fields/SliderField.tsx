@@ -60,6 +60,8 @@ export interface SliderFieldProps {
     readonly step: number;
     /** Written after the box: "%", "°", "×". */
     readonly unit?: string;
+    /** A number typed past either end comes round from the other, as an angle does, rather than stopping there. */
+    readonly wrap?: boolean;
     /** A new value: `continues` while the slider is still being dragged, and not for one typed. */
     onChange(value: number, continues: boolean): void;
     /** The drag is over. */
@@ -76,11 +78,11 @@ function places(step: number): number {
 /**
  * A setting as a slider and the number it is at, one value shown both ways.
  * The number can be typed, taking effect on Enter or on leaving the box, and
- * held to the slider's range; Escape, or something that is not a number, puts
+ * held to the slider's range, or brought round into it with `wrap`; Escape, or something that is not a number, puts
  * back what it was. Where it is too narrow for the slider to be any use beside
  * the box, the slider takes a line of its own under them.
  */
-export function SliderField({ id, label, title, value, min, max, step, unit, onChange, onEnd }: SliderFieldProps) {
+export function SliderField({ id, label, title, value, min, max, step, unit, wrap = false, onChange, onEnd }: SliderFieldProps) {
     // What is in the box while it is being typed in; the value itself otherwise.
     const [typed, setTyped] = useState<string | null>(null);
     const shown = value.toFixed(places(step));
@@ -89,7 +91,8 @@ export function SliderField({ id, label, title, value, min, max, step, unit, onC
         setTyped(null);
         const number = Number(typed.trim());
         if (typed.trim() === "" || !Number.isFinite(number)) return;
-        const held = Math.min(max, Math.max(min, number));
+        const span = max - min;
+        const held = wrap && span > 0 ? min + ((((number - min) % span) + span) % span) : Math.min(max, Math.max(min, number));
         if (held !== value) onChange(held, false);
     };
     return (

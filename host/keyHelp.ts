@@ -53,7 +53,7 @@ export const BATTLE_KEYS: readonly KeyRow[] = [
         keys: "M",
         does: "Turn sound on or off: what a microphone on the picked ship's hull picks up, its own engines and guns and whatever hits it. Space carries no sound, so nothing else is heard",
     },
-    { keys: "Escape", does: "Let the picked ship go" },
+    { keys: "Escape", does: "Let the picked ship go; with none picked, open the menu" },
     { keys: "Drag", does: "Pan" },
     { keys: "Scroll or pinch", does: "Zoom" },
     {

@@ -39,7 +39,7 @@ inside any one file is not contiguous.
   bending them — with pause, single-step, a scrub bar to wind it back and on, marked in each side's colour with what decided the battle — the first shot, a core out, a capital out of the fight, a warhead cooking off, a ram, a side with nothing left to fight with, an FTL probe coming or leaving (`scenarios/battleEvents.ts`) — each mark naming, while pointed at, what happened there (several together where they fell together), a click on one winding back to just before it and picking out its ship, a speed from a quarter to sixteen times or Auto, which runs fast while the sides close and slows so the first shot is a couple of real seconds off, then holds 1x while anything is in reach or has fired in the last 5 s — counting only what is in shot, and a ship under a third the size of the largest in shot slowing it less in proportion, so a dogfight among fighters beside capitals is a detail at 3x — and goes back to 1x once the battle has settled: no armed ship with an enemy left, or 20 s since the fighting with nobody firing, in reach or closing; it never moves the camera (`host/autoSpeed.ts`; the skirmish and evolution pages start on it), and zoom and pan over an
   auto-framing camera, by mouse or by touch (pinch to zoom). A ship clicked or tapped is picked out — the larger of two under the click while the smaller is drawn too small to see, so a click on a carrier does not pick out a fighter on its deck — ringed, a line to what it is fighting with how far off it is written upright on the line just past its ring — or, while it is shown in a window, just outside the window on the side facing its target, clear of the target's — so the figure stays with the ship and in frame while it is, every arc and
   where its guns will fire drawn for it alone, whatever A is set to — until Escape or a tap on empty space; on the evolution page's battles too. Picking it moves the camera only while it is still fitted, never once it has been moved by hand: then Fit (F) does, framing it with what it is fighting and escorting, the asteroid or hulk it is scavenging, and what it is keeping clear of most. Where it or its target is off screen, or under 16 px across and a close-up would show it at least half as big again (`CLOSE_UP_GAIN`), it is shown close up in a window of its own over the view, sized by its ship at one zoom for every window — so the two are drawn to scale, a Gunship's about 150 px and a Corvette's under half that — between 64 and 240 px, all of them shrunk together so none takes more than 35% of the view's shorter side, and then all scaled by the close-up size in the page's menu, 50% to 150%, remembered with A and C: over the ship if it is on screen, and against the edge if not, where the line between the two leaves the view or, with no line in view, as near the ship as it fits, with a pointer towards it, the picked ship's window framed solid and its target's dashed, with how far the target is from it. With several ships picked, one that drops out of the fight or loses its core stays picked, and framed, while its blacked-out tile stays in the strips, and is let go when that goes, and they are all drawn alike, none leading: each is ringed with the way to its target and its orders drawn, with no bands, arrows, arcs of its own or range, and none gets a window, and their target gets one only if they all share it. Clicking a window picks its ship and frames it. Each side's ships are shown live down the view's edges, a tile each by a camera of its own, turned with its ship so the ship always faces in from its edge, right on the left and left on the right — the even sides on the left, the odd on the right, and past five tiles an edge (`MOST_TILES`) a side's commonest design, fighter or not, sharing a tile that shows the least damaged of them, by the mass of what is left of each, and how many there are, then the next commonest, until five are left or every tile is a design of its own; smaller tiles and then a count of the rest when a side has more than fit — and a click on a tile picks and frames its ship, or every ship a shared tile stands for, and Shift and a click adds them to what is picked, or lets them go if they all are; a tile whose ships' robots are bringing in metal from rock or wreckage says how much a minute, over the last 20 s of battle (`render/income.ts`); each tile has a bar along its foot of how much of its ships is left, lit just inside its frame for a moment when they are hit, and a ship out of the fight keeps its tile, blacked out with when it went, after those still in it; T hides and shows them, remembered with A and C, and the view frames between them. Ships well out of a view are not drawn, so a window costs little. Rounds and beams are drawn as light, or with C in the colours of the side that
-  fired them, which the evolution page starts with. A, C and the speed are remembered by each page between visits. Every page has a ◀ Menu button. Where a page has something to pause or offer, it and Escape (once there is nothing picked to let go) open a menu, which pauses a battle while open and holds the way back to the main menu, asking first over unsaved work, its keys and mouse table (`?` opens it there), and on a battle the arcs, shot colours and fleet strips; on the Evolution and Library pages and the skirmish's setup screen it goes straight back to the main menu. The Simulator, the skirmish, the campaign and both editors have a full screen button beside it, where the browser allows one (`features/fullScreen/`); full screen lasts from one screen to the next, but the main menu always leaves it. Behind the main menu a battle plays, dimmed and deaf to the keyboard, a stock scene a minute in turn (`DEMO_SCENES`), unless the browser asks for reduced motion. The landing page is the main menu, and there is no bar across the top. **A core's name is painted on
+  fired them, which the evolution page starts with. A, C and the speed are remembered by each page between visits. Every page has a Menu button. Where a page has something to pause or offer, it (☰ Menu) and Escape (once there is nothing picked to let go) open a menu, which pauses a battle while open and holds the way back to the main menu, asking first over unsaved work, its keys and mouse table (`?` opens it there), and on a battle the arcs, shot colours and fleet strips; on the Evolution and Library pages and the skirmish's setup screen it (◀ Menu) goes straight back to the main menu. The Simulator, the skirmish, the campaign and both editors have a full screen button beside it, where the browser allows one (`features/fullScreen/`); full screen lasts from one screen to the next, but the main menu always leaves it. Behind the main menu a battle plays, dimmed and deaf to the keyboard, a stock scene a minute in turn (`DEMO_SCENES`), unless the browser asks for reduced motion. The landing page is the main menu, and there is no bar across the top. **A core's name is painted on
   it when it is built, and never changes**: its builder's side and which of that side's ships the builder is,
   as "Red 5", numbered by which core of the builder's design it is where that design has more than one
   ("Red 5.1", "Red 5.2"). Being paint, it turns and grows with the hull, is written once the core is big
@@ -1777,8 +1777,9 @@ inside any one file is not contiguous.
   the gate, the turning of its own way in allowed for (without which it circled the gate rather than settling there), and held against its well's pull, which it otherwise lagged by a metre a second. **One spinning too
   fast to be carried round with** (`spinsTooFast`), which it is sent after only by an order, it does not line up
   with: it closes straight in on the middle, and takes whichever face comes round to it, until it has slowed by a sixth more. It
-  touches down no faster than its claw's arms could stop it by the depth they close at (`clawArrival`): the
-  middle of the claw's band for a light ship, slower for a heavy one, whose claw was otherwise driven
+  touches down no faster than its claw's arms could stop it by the depth they close at (`clawArrival`): 1.5 m/s
+  for a light ship that can brake and push sideways, so as to crush little of what it takes hold of, the middle of the
+  claw's band for one that cannot, and slower for a heavy one, whose claw was otherwise driven
   home and torn off. One that cannot turn both ways closes on the middle as before, and so does **one with nothing to push
   sideways with** (`burnAcross`), which first turns to burn off its way across while there is time to turn back. While it brings
   its claw to a source, none of the rest of it catches on a torn edge, so an engine that knocks against the source does not
@@ -2191,19 +2192,45 @@ Rules:
 
 ### Why not 3D
 
-- Player-facing modular ship design is a hard, unsolved UI problem in 3D and a pleasant, solved one
-  in a plane. The current project dodges this entirely because ships are _grown from a genome_ and
-  never authored by a human. Making design a player verb inherits the problem.
-- RTS control in 3D space remains unsolved 25 years after Homeworld's move-disc.
-- Legibility: occlusion and depth ambiguity hide exactly the information needed to judge a design —
-  range bands, arcs, who is shooting whom.
-- Engine allocation is 3 constraint equations instead of 6, with a scalar moment of inertia
-  instead of a tensor. See §4.
-- **Accepted loss:** strike craft have one lateral evasion axis instead of two, and the
-  three-dimensional shell of fighters around a capital is gone. Mitigated by nested range bands,
-  per-squadron approach angles and orbit directions, and by fast-pass attack profiles (approach,
-  fire at closest approach, retreat) which suit a plane well — built as attacking on the move (§3). A fully 3D sequel is a possible
-  long-term outcome, not a near-term option.
+What keeps this planar is ship design, then what it would cost to change:
+
+- **What matters most in a ship is buried in it.** Cores, tanks and magazines are put deep inside on purpose, and
+  the player has to see them, pick them and set them there. In a plane everything is in view. In 3D it is behind the
+  hull, and a cutaway or a slice to reach it is a deck plan again. KSP's drag-a-part-onto-the-hull carries over to 3D
+  well, and the part list here already works that way, but KSP's ships are mostly stacks with parts on the outside, and
+  picking something inside a big one still means pushing the camera through its skin. Ships here are far denser.
+- **A ship needs more to work.** Fixed engines need at least four for full control in a plane and seven in 3D, so a
+  small ship is harder to design and easier to cripple, and evolution has a larger search with fewer random designs
+  that fly.
+- **Depth is hard to judge.** Whether a ship is near or far decides range bands, arcs and who is shooting whom. The 3D
+  view does not answer this: everything it draws is at much the same height.
+- **It would be redone rather than ported.** Flight, collision, docking, claws, bays and robots walking the hull are
+  behaviour tuned in a plane, as are the stock ships, the doctrine and nearly every golden battle.
+
+What is not a reason, though it was once given as one:
+
+- **Ordering ships about.** Orders are relative to objects (§2), waypoints included, so there is no point in space to
+  pick and no need for Homeworld's move-disc. Only placing a fleet before a battle would need one.
+- **Drawing it.** The three.js view draws battles in 3D already.
+- **The engine mathematics.** Six constraints rather than three is more work, not a different problem, and the editor's
+  envelope is of the push a layout has while holding a heading, which in 3D is a surface that can be drawn.
+
+What the plane costs:
+
+- **Dodging is weaker.** A ship has one direction to dodge in across a line of fire, not two. That favours firing the
+  strongest shot from the furthest away, which tends to win a skirmish and makes for long-range fights that are hard to
+  follow. How much a second direction would bring ranges in is not measured; most stock hulls push sideways too weakly
+  to dodge much at all (`notes/evasion.md`).
+- **The shell of fighters round a capital is gone.** Nested range bands, per-squadron approach angles, orbit directions
+  and attacking on the move stand in for it.
+- **Ships get in each other's way more**: shots blocked and hulls bumped by accident. Ramming on purpose would be much
+  the same in 3D, since a ram steers itself to its target.
+- **Height is told by two layers, which a player cannot see.** Whether to drop them for one flat plane is
+  [SCS-329](https://linear.app/space-combat-simulation/issue/SCS-329). The other way out, also open, is to make height
+  real while ships still move, mostly, in a plane: guns that aim up and down, shots that climb or fall past the plane,
+  and fighters that leave it. That would keep turrets on decks, landing pads and strafing, and show why a shot hit or missed.
+
+A fully 3D sequel is a possible long-term outcome, not a near-term option.
 
 ---
 
@@ -2640,7 +2667,8 @@ kilometres) where double precision is a non-issue; it only degrades past about 1
   a matrix multiply; recompute only when modules are lost. This is what makes 100 strike craft cheap.
     - **The achievable (Fx, Fy, τ) set is a 3D polytope that can be drawn for the player.** For a game
       whose depth is ship design, showing what an engine layout actually bought is a headline feature.
-      In 3D the envelope is 6-dimensional and undisplayable.
+      In 3D the whole set is 6-dimensional, though the slice the editor draws, the push available with no turn,
+      would be a surface.
     - **A pilot only asks for torque from engines whose lever arms make it worth having.** An arm is
       torque bought per newton of unwanted force, so an engine nearly in line with the centre of mass is
       a dreadful way to turn: a sliver of twist, and a whole engine's thrust for the rest of the layout to
@@ -3061,7 +3089,7 @@ Recorded so they aren't reopened without new information.
 | Rejected                                                        | Why                                                                                                                                                                                                                                                                                                                                                |
 | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Modernise the Unity project                                     | Nothing ports; the RTS is ~100% new work regardless; the 2022.3 → 6.3 upgrade is an unrewarding slog paid for a codebase being replaced.                                                                                                                                                                                                           |
-| Stay 3D                                                         | Player-facing 3D modular ship design is unsolved; 3D RTS control is unsolved; occlusion hides the information needed to judge designs; 6-DOF engine allocation and an undisplayable envelope.                                                                                                                                                      |
+| Stay 3D                                                         | What matters in a ship is buried inside it, where a 3D editor hides it; a controllable ship needs seven fixed engines rather than four; depth is hard to judge in a battle; and most of what flies, docks and collides would be redone. Not because of orders, drawing or the engine mathematics (§3, "Why not 3D").                               |
 | Strict single plane, perimeter weapons only                     | Weapon frontage grows as r while internal area grows as r², so big ships end up worse-armed per tonne — directly attacking the "another capital is a big deal" fantasy.                                                                                                                                                                            |
 | Two genuinely separate physics planes                           | Collapses to one sim plus an internals structure with identical expressive power and a fraction of the machinery.                                                                                                                                                                                                                                  |
 | The largest piece of a severed hull keeps being the ship        | Size says nothing about which piece is still a ship; a core does. The piece holding the lowest-numbered working core is the ship, and every other piece with one becomes a ship too.                                                                                                                                                               |
