@@ -172,19 +172,30 @@ describe("a claw ship closing on a source", () => {
         const speed = (design: Blueprint) => {
             const run = atRock(design, 400);
             const b = run.world.bodies.indexOf(run.ships.body(run.m));
-            return clawArrival(run.ships, run.world.bodies, b, workingClaw(run.ships, run.m, b));
+            return clawArrival(run.ships, run.world.bodies, run.m, b, workingClaw(run.ships, run.m, b));
         };
-        // The same hull, its holds full and all but empty.
-        const loaded = (fill: number): Blueprint => changed((m) => ("kind" in m && m.kind === "hold" ? { ...m, fill } : m));
+        // The same hull, its holds full and all but empty, on arms short enough to be what limits it.
+        const loaded = (fill: number): Blueprint =>
+            changed((m) => {
+                if (!("kind" in m)) return m;
+                return m.kind === "hold" ? { ...m, fill } : m.kind === "claw" ? { ...m, reach: 0.3 } : m;
+            });
         expect(speed(loaded(1))).toBeLessThan(speed(loaded(0.1)));
-        expect(speed(SCAVENGER)).toBeCloseTo(2.5, 6);
+        // The Scavenger is light enough for its arms to stop it from either speed: slower with engines to brake and to push sideways on.
+        const without = (lost: (angle: number) => boolean): Blueprint => ({
+            ...SCAVENGER,
+            modules: SCAVENGER.modules.filter((m) => !("kind" in m && m.kind === "engine" && lost(m.angle ?? 0))),
+        });
+        expect(speed(SCAVENGER)).toBeCloseTo(1.5, 6);
+        expect(speed(without((angle) => Math.cos(angle) > 0.5))).toBeCloseTo(2.5, 6);
+        expect(speed(without((angle) => Math.abs(Math.sin(angle)) > 0.5))).toBeCloseTo(2.5, 6);
     });
 
     it("touches down no faster than it planned to, rather than lagging its stopping curve, and holds on first time", () => {
         const run = atRock(REPLICATOR);
         const bodies = run.world.bodies;
         const b = bodies.indexOf(run.ships.body(run.m));
-        const arrival = clawArrival(run.ships, bodies, b, workingClaw(run.ships, run.m, b));
+        const arrival = clawArrival(run.ships, bodies, run.m, b, workingClaw(run.ships, run.m, b));
         // How fast it was closing when it first touched.
         let touched = -1;
         const weld = run.ships.weld.bind(run.ships);
