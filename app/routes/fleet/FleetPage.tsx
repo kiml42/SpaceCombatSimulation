@@ -28,7 +28,7 @@ import { designOf, fromLibrary } from "./fleetOptions";
 import { LibraryOptions } from "./LibraryOptions";
 import { DesignList, FleetProblems, FleetStats } from "./FleetReport";
 import { SelectionPanel } from "./SelectionPanel";
-import { backBlock, SkirmishBudget, SkirmishCards, skirmishLimit, SkirmishTitle } from "./SkirmishCard";
+import { backBlock, READY, SkirmishBudget, SkirmishCards, skirmishLimit, SkirmishTitle } from "./SkirmishCard";
 import { Button } from "~/ui/buttons/Button";
 import { useHelp } from "~/features/help/Help";
 import { FullScreenButton } from "~/features/fullScreen/FullScreenButton";
@@ -714,6 +714,7 @@ export function FleetPage() {
                         <FleetProblems
                             view={view}
                             blocks={limit === null ? [] : [limit]}
+                            {...(now !== null && now.hand === undefined && backBlock(now, flies) === null ? { ready: READY } : {})}
                             onUpdate={(design) => {
                                 const carried = doc.fleet.designs[design];
                                 const blueprint = carried === undefined ? null : libraryCopyIn(storage, carried);

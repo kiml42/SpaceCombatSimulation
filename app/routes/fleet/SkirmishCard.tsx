@@ -23,6 +23,9 @@ export function skirmishLimit(skirmish: Skirmish): string | null {
     return limit !== null ? `The fleet has ${limit}.` : "Over budget: cut it down to fight.";
 }
 
+/** What Back to Skirmish leads to, said where nothing stops it: "Back" reads as leaving, the first time. */
+export const READY = "Ready: Back to Skirmish to fight it.";
+
 /** What stops the fleet going back to the skirmish: as `skirmishBlock`, but a hand dealt is picked there, so it does not. */
 export function backBlock(skirmish: Skirmish, flies: boolean): string | null {
     return skirmish.hand !== undefined ? null : skirmishBlock(skirmish, flies);

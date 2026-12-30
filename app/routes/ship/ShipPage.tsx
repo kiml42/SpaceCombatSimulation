@@ -56,7 +56,7 @@ import {
 import { LiveText } from "~/ui/fields/LiveText";
 import { fromLibrary } from "../fleet/fleetOptions";
 import { LibraryOptions } from "../fleet/LibraryOptions";
-import { backBlock, SidebarTitle, SkirmishBudget, skirmishLimit } from "../fleet/SkirmishCard";
+import { backBlock, READY, SidebarTitle, SkirmishBudget, skirmishLimit } from "../fleet/SkirmishCard";
 import { budgetUsed } from "~/features/skirmish/BudgetTable";
 import { Note, ShipWorkbench } from "./ShipWorkbench";
 import { useShipEditing } from "./useShipEditing";
@@ -718,7 +718,15 @@ export function ShipPage() {
                 </Naming>
                 <section>
                     <h2>Problems</h2>
-                    <ShipProblems doc={doc} envelope={engine?.envelope() ?? null} blocks={skirmishBlocks} onIgnore={ignoreWarnings} />
+                    <ShipProblems
+                        doc={doc}
+                        envelope={engine?.envelope() ?? null}
+                        blocks={skirmishBlocks}
+                        {...(skirmishNow !== null && skirmishNow.hand === undefined && backBlock(skirmishNow, broken === undefined) === null
+                            ? { ready: READY }
+                            : {})}
+                        onIgnore={ignoreWarnings}
+                    />
                 </section>
                 {skirmishNow !== null && <SkirmishBudget skirmish={skirmishNow} flies={broken === undefined} enemy={false} />}
                 <section>
