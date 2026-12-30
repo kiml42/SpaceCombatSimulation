@@ -12,7 +12,7 @@ import {
     readsNozzle,
     readsSealing,
 } from "~/sim/index";
-import { specOf, type Part, type Settings } from "./model";
+import { specOf, trains, type Part, type Settings } from "./model";
 
 /** SPIKE: the settings a kind reads, the game's own, as rows of a panel. */
 
@@ -52,6 +52,11 @@ export function settingsOf(part: Part): Setting[] {
     if (countsOutlets(kind)) add("barrels", kind === "engine" ? "Nozzles across" : "Barrels", 1, 1, 8, 1);
     if (readsNozzle(kind)) add("nozzle", "Bell length", DEFAULT_NOZZLE_WIDTHS, 0, 2, 0.05, "×");
     if (readsBarrelCalibres(kind)) add("barrelCalibres", "Barrel length", barrelCalibres(specOf(part)), 1, 120, 1, "×");
+    if (countsOutlets(kind) && kind !== "engine") add("bore", kind === "hullBeam" ? "Lens size" : "Bore", 1, 0.1, 3, 0.05, "×");
+    if (trains(kind)) {
+        add("rest", "Rest angle", 0, 0, 90, 1, "°", Math.PI / 180);
+        add("arc", "Arc each way", 0, 0, 180, 1, "°", Math.PI / 180);
+    }
     add("reinforcement", "Wall thickness", 1, 1, 20, 0.5, "×");
     if (readsSealing(kind)) add("sealing", "Sealing", 0, 0, 200, 5, "mm", 0.001);
     add("priority", "Priority", defaultPriority(kind), -5, 10, 1);

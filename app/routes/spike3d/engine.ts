@@ -19,8 +19,9 @@ import {
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { balance, pushSurface } from "./control";
-import { boundsOf, burial, overlap, pierce, reachAlong, seat, snapMove, snapTo, type Cut, type Hit } from "./geometry";
+import { boundsOf, burial, fieldOf, overlap, pierce, reachAlong, seat, snapMove, snapTo, type Cut, type Field, type Hit } from "./geometry";
 import {
+    barrelsOf,
     instancesOf,
     isPlate,
     layout,
@@ -92,6 +93,8 @@ export class Engine {
     private readonly models = new Map<Instance, Model>();
     private readonly caps = new Group();
     private readonly sun = new DirectionalLight("#ffffff", 1.6);
+    private readonly arc = new Group();
+    private arcOf: { instance: Instance; ship: Ship; field: Field } | null = null;
     private surface: Mesh | null = null;
     private surfaceOf: Ship | null = null;
     private frame = 0;
@@ -130,7 +133,7 @@ export class Engine {
         const grid = new GridHelper(80, 20, "#222e40", "#161e2b");
         grid.rotateX(Math.PI / 2);
         grid.position.z = -12;
-        this.scene.add(grid, new HemisphereLight("#dfe9ff", "#2a3240", 1.5), this.camera, this.caps);
+        this.scene.add(grid, new HemisphereLight("#dfe9ff", "#2a3240", 1.5), this.camera, this.caps, this.arc);
         this.camera.add(this.sun);
         this.sun.position.set(3, 5, 4);
         this.camera.up.set(0, 0, 1);
@@ -218,6 +221,12 @@ export class Engine {
         this.camera.position.copy(middle).addScaledVector(new Vector3(...from).normalize(), away);
         this.controls.update();
         this.draw();
+    }
+
+    /** Of a part and its reflections, the one nearest the camera. */
+    nearest(part: Part): string {
+        const away = (instance: Instance): number => instance.pos.distanceTo(this.camera.position);
+        return instancesOf(part).reduce((best, one) => (away(one) < away(best) ? one : best)).key;
     }
 
     /** The orbit moved onto what is picked, close enough to work on. */
@@ -941,9 +950,53 @@ export class Engine {
             model.show({ ghost: this.ghosted(instance), planes });
         }
         const labels = this.section(all, cut);
+        this.arcDrawn(all);
         this.pushDrawn(push, ship, whole.centre);
         this.renderer.render(this.scene, this.camera);
         this.overlay(all, whole.centre, labels, looking.view === "through");
+    }
+
+    /** How far from where it turns a gun's arc is drawn: a little past its muzzle. */
+    private arcReach(instance: Instance): number {
+        return Math.max(...instance.size, (barrelsOf(instance.part)?.length ?? 0) * 1.1) + 1;
+    }
+
+    /** Where the picked gun can point: gold where it is clear, red where the ship is in the way. */
+    private arcDrawn(all: readonly Instance[]): void {
+        const { selection, ship, looking } = this.store.state;
+        const instance = selection.length === 1 && this.carry === null && looking.view !== "explode" ? this.store.primary() : null;
+        if (this.arcOf?.instance === instance && this.arcOf?.ship === ship) return;
+        this.arc.traverse((thing) => {
+            if (!(thing instanceof Mesh)) return;
+            thing.geometry.dispose();
+            (thing.material as MeshBasicMaterial).dispose();
+        });
+        this.arc.clear();
+        this.arcOf = null;
+        const field = instance === null ? null : fieldOf(instance, all);
+        if (instance === null || field === null) return;
+        this.arcOf = { instance, ship, field };
+        const far = this.arcReach(instance);
+        for (const clear of [true, false]) {
+            const points = field.patches
+                .filter((patch) => patch.clear === clear)
+                .flatMap(({ corners: [a, b, c, d] }) => [a, b, c, a, c, d])
+                .flatMap((direction) => direction.clone().multiplyScalar(far).add(field.from).toArray());
+            const geometry = new BufferGeometry().setAttribute("position", new BufferAttribute(new Float32Array(points), 3));
+            const colour = clear ? "#ffd866" : "#ff5c50";
+            this.arc.add(
+                new Mesh(
+                    geometry,
+                    new MeshBasicMaterial({
+                        color: colour,
+                        transparent: true,
+                        opacity: clear ? 0.16 : 0.3,
+                        side: DoubleSide,
+                        depthWrite: false,
+                    }),
+                ),
+            );
+        }
     }
 
     private pushDrawn(push: boolean, ship: Ship, centre: Vector3): void {
@@ -1081,6 +1134,18 @@ export class Engine {
             else if (chosen.has(instance.part.id)) this.wire(instance, by, "#ffd86680", 1, [4, 4]);
             if (hover === instance.key || (this.under === instance.key && !selection.includes(instance.key) && this.carry === null))
                 this.wire(instance, by, "#ffffff", 1.2);
+        }
+        if (this.arcOf !== null) {
+            const { field, instance } = this.arcOf;
+            for (const direction of field.slow) {
+                const p = this.place(field.from.clone().addScaledVector(direction, this.arcReach(instance)));
+                if (!p.ahead) continue;
+                ink.fillStyle = "#ff9df5";
+                ink.beginPath();
+                ink.arc(p.x, p.y, 4, 0, Math.PI * 2);
+                ink.fill();
+                this.label("tracks badly", p.x, p.y - 14, "#ff9df5");
+            }
         }
         for (const handle of this.handles()) {
             const a = this.place(handle.at);

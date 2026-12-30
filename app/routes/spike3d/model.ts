@@ -1,6 +1,16 @@
 import { Matrix4, Quaternion, Vector3 } from "three";
-import { bodySpec, engineGeometry, math, moduleStats, type ModuleSpec, type ShipModuleKind } from "~/sim/index";
-import { BASE_WALL_THICKNESS, HULL_DENSITY } from "~/sim/modules";
+import {
+    bodySpec,
+    engineGeometry,
+    firingPeriod,
+    hullMountGeometry,
+    isHullMount,
+    math,
+    moduleStats,
+    type ModuleSpec,
+    type ShipModuleKind,
+} from "~/sim/index";
+import { BASE_WALL_THICKNESS, HULL_DENSITY, HULL_GEAR_BASE, HULL_GEAR_PER_RADIAN } from "~/sim/modules";
 import { KIND_NAMES } from "~/skirmish/techTree";
 
 /**
@@ -12,7 +22,12 @@ export type Triple = readonly [number, number, number];
 export type Quad = readonly [number, number, number, number];
 
 /** What a part's kind reads of the game's own module settings. */
-export type Settings = Partial<Omit<ModuleSpec, "kind" | "x" | "y" | "length" | "width" | "angle">>;
+export type Settings = Partial<Omit<ModuleSpec, "kind" | "x" | "y" | "length" | "width" | "angle">> & {
+    /** Where a gun points at rest, from straight out of its face towards its own top, radians. */
+    readonly rest?: number;
+    /** How far it swings any way from there, radians. */
+    readonly arc?: number;
+};
 
 export interface Part {
     readonly id: number;
@@ -31,7 +46,7 @@ export interface Ship {
     readonly name: string;
     readonly parts: readonly Part[];
     readonly nextId: number;
-    /** 2 once a turret's size is its block alone; before, its dome was part of it (`updated`). */
+    /** Which way of writing a design down this is (`updated`). */
     readonly version?: number;
 }
 
@@ -45,6 +60,8 @@ export interface Instance {
     /** Its own axes in the ship's frame. */
     readonly axes: readonly [Vector3, Vector3, Vector3];
     readonly size: Triple;
+    /** The way it points: out of its face, or for a gun wherever it rests. */
+    readonly aim: Vector3;
     /** What takes up room: its block, then its bell or barrel where it has one. */
     readonly boxes: readonly Box[];
 }
@@ -55,7 +72,8 @@ export interface Box {
     readonly half: Triple;
 }
 
-export const EMPTY: Ship = { name: "Untitled", parts: [], nextId: 1, version: 2 };
+const VERSION = 3;
+export const EMPTY: Ship = { name: "Untitled", parts: [], nextId: 1, version: VERSION };
 const ON_PLANE = 1e-3;
 
 /** Kinds that go onto the hull by their back, facing out of it. */
@@ -71,17 +89,26 @@ const OUTWARD: ReadonlySet<ShipModuleKind> = new Set<ShipModuleKind>([
     "slipway",
     "fighterBay",
 ]);
-/** Kinds that stand on the hull by their base. */
-const STANDING: ReadonlySet<ShipModuleKind> = new Set<ShipModuleKind>(["turret", "beamTurret", "pad"]);
 
 export const facesOutward = (kind: ShipModuleKind): boolean => OUTWARD.has(kind);
-export const standsUp = (kind: ShipModuleKind): boolean => STANDING.has(kind);
+
+/** Kinds with a rest angle and an arc: what a turret and a hull gun both are. */
+export const trains = (kind: ShipModuleKind): boolean => kind === "hullGun" || kind === "hullBeam";
+export const restOf = (part: Pick<Part, "kind" | "settings">): number => (trains(part.kind) ? (part.settings.rest ?? 0) : 0);
+export const arcOf = (part: Pick<Part, "kind" | "settings">): number => (trains(part.kind) ? (part.settings.arc ?? 0) : 0);
+/** Resting nearer along its face than out of it: it goes round before it tips, as a turret does. */
+export const isTurret = (part: Pick<Part, "kind" | "settings">): boolean => restOf(part) > math.PI / 4;
+/** Whether a gun stands in a dome: any that swings or leans. */
+export const isDomed = (part: Pick<Part, "kind" | "settings">): boolean => arcOf(part) > 0 || restOf(part) > 0;
 /** A slab: structure much thinner one way than the others, which is what armour is. */
 export const isPlate = (part: Pick<Part, "kind" | "size">): boolean =>
     part.kind === "structure" && Math.min(...part.size) * 3 <= [...part.size].sort((a, b) => a - b)[1]!;
 
 export function nameOf(part: Part): string {
-    return part.name ?? (isPlate(part) ? "Armour" : KIND_NAMES[part.kind]);
+    if (part.name !== undefined) return part.name;
+    if (isPlate(part)) return "Armour";
+    if (isTurret(part)) return part.kind === "hullBeam" ? "Beam turret" : "Turret";
+    return KIND_NAMES[part.kind];
 }
 
 export const vec = (t: Triple): Vector3 => new Vector3(t[0], t[1], t[2]);
@@ -143,25 +170,70 @@ export function reachOf(part: Part): number {
     return reach;
 }
 
-/** How far a turret's dome stands up from its block, and out from its middle: as wide as the block's narrower side, however tall that is. */
-export function domeOf(part: Pick<Part, "kind" | "size">): number {
-    return part.kind === "turret" || part.kind === "beamTurret" ? Math.min(part.size[0], part.size[1]) / 2 : 0;
+/** How far a gun's dome stands out of its face, and out from its middle: half the face's narrower side, however deep the block. */
+export function domeOf(part: Pick<Part, "kind" | "size" | "settings">): number {
+    return isDomed(part) ? Math.min(part.size[1], part.size[2]) / 2 : 0;
 }
 
-/** How much of a turret's height was its block, where a kept design's still counts the dome. */
-const OLD_BLOCK = 0.35;
+/** Where in its dome a gun turns, as a share of the dome: high enough to lie along the face. */
+const PIVOT = 0.45;
 
-/** A kept design with its turrets' sizes as their blocks alone, each still standing where it did. */
+export interface Barrels {
+    readonly count: number;
+    /** Across each one, outside, m. */
+    readonly thick: number;
+    readonly apart: number;
+    /** From where they turn. */
+    readonly length: number;
+    /** How far in front of the block's middle they turn. */
+    readonly out: number;
+}
+
+/** A gun's barrels, or a beam's lenses, or null for anything else. */
+export function barrelsOf(part: Part): Barrels | null {
+    if (!isHullMount(part.kind) || part.kind === "plasmaLance") return null;
+    try {
+        const mount = hullMountGeometry(specOf(part));
+        const dome = domeOf(part);
+        const count = mount.outlets;
+        const thick = dome > 0 ? Math.min(mount.outletWidth, dome * 0.8) : mount.outletWidth;
+        return {
+            count,
+            thick,
+            apart: dome > 0 ? Math.min(mount.outletSpacing, (1.6 * dome) / count) : mount.outletSpacing,
+            // A lens is short, so in a dome it still has to come out of it.
+            length: Math.max(mount.reach, dome * 1.15),
+            out: part.size[0] / 2 + dome * PIVOT,
+        };
+    } catch {
+        return null;
+    }
+}
+
+/** How much of a turret's height was its block, in a design whose turrets' sizes counted their domes. */
+const OLD_BLOCK = 0.35;
+/** The bore that gives a hull gun, or a beam, what a turret of the same width had. */
+const TURRET_BORE = { turret: 0.4, beamTurret: 0.5 } as const;
+
+/** A kept design brought up to date: its turrets are guns resting along their face, standing where they did. */
 export function updated(ship: Ship): Ship {
-    if (ship.version === 2) return ship;
-    const parts = ship.parts.map((part) => {
-        if (domeOf(part) === 0) return part;
+    if (ship.version === VERSION) return ship;
+    const parts = ship.parts.map((part): Part => {
+        if (part.kind !== "turret" && part.kind !== "beamTurret") return part;
         const [length, width, height] = part.size;
-        const block = height * OLD_BLOCK;
-        const up = axesOf(quat(part.turn))[2];
-        return { ...part, size: [length, width, block] as const, pos: triple(vec(part.pos).addScaledVector(up, (block - height) / 2)) };
+        const block = ship.version === 2 ? height : height * OLD_BLOCK;
+        const [ahead, , up] = axesOf(quat(part.turn));
+        const { traverse: _, turning: _turning, ...settings } = part.settings;
+        return {
+            ...part,
+            kind: part.kind === "turret" ? "hullGun" : "hullBeam",
+            size: [block, width, length],
+            turn: quad(turnTo(up, ahead)),
+            pos: triple(vec(part.pos).addScaledVector(up, (block - height) / 2)),
+            settings: { ...settings, bore: (settings.bore ?? 1) * TURRET_BORE[part.kind], rest: math.PI / 2, arc: math.PI },
+        };
     });
-    return { ...ship, parts, version: 2 };
+    return { ...ship, parts, version: VERSION };
 }
 
 const made = new WeakMap<Part, Instance[]>();
@@ -176,8 +248,23 @@ export function instancesOf(part: Part): readonly Instance[] {
         const [length, width, height] = part.size;
         const boxes: Box[] = [{ centre: pos, axes, half: [length / 2, width / 2, height / 2] }];
         // What reaches out in front of the block, which nothing is welded to.
+        const aim = axes[0]
+            .clone()
+            .multiplyScalar(Math.cos(restOf(part)))
+            .addScaledVector(axes[2], Math.sin(restOf(part)));
+        const barrels = barrelsOf(part);
         const reach = reachOf(part);
-        if (reach > 1e-3)
+        if (barrels !== null) {
+            const { count, thick, apart, length: long, out } = barrels;
+            boxes.push({
+                centre: pos
+                    .clone()
+                    .addScaledVector(axes[0], out)
+                    .addScaledVector(aim, long / 2),
+                axes: [aim, axes[1], new Vector3().crossVectors(aim, axes[1])],
+                half: [long / 2, ((count - 1) * apart + thick) / 2, thick / 2],
+            });
+        } else if (reach > 1e-3)
             boxes.push({
                 centre: pos.clone().addScaledVector(axes[0], (length + reach) / 2),
                 axes,
@@ -186,11 +273,11 @@ export function instancesOf(part: Part): readonly Instance[] {
         const dome = domeOf(part);
         if (dome > 0)
             boxes.push({
-                centre: pos.clone().addScaledVector(axes[2], (height + dome) / 2),
+                centre: pos.clone().addScaledVector(axes[0], (length + dome) / 2),
                 axes,
-                half: [dome, dome, dome / 2],
+                half: [dome / 2, dome, dome],
             });
-        return { key: `${part.id}:${side}`, part, side, pos, turn, axes, size: part.size, boxes };
+        return { key: `${part.id}:${side}`, part, side, pos, turn, axes, aim, size: part.size, boxes };
     });
     made.set(part, list);
     return list;
@@ -207,16 +294,18 @@ export function engineRows(part: Part): { across: number; up: number } {
 export interface PartFigures {
     readonly problem: string | null;
     readonly mass: number;
-    /** Along the way it faces from its middle to its centre of mass, m. */
+    /** Along the way it points from its middle to its centre of mass, m. */
     readonly along: number;
     readonly thrust: number;
     readonly fuel: number;
     readonly metal: number;
     readonly charge: number;
     readonly generation: number;
+    /** A gun's bore, m, and how long it takes over each shot, s. */
+    readonly gun: { readonly calibre: number; readonly period: number } | null;
 }
 
-const NOTHING = { mass: 0, along: 0, thrust: 0, fuel: 0, metal: 0, charge: 0, generation: 0 };
+const NOTHING = { mass: 0, along: 0, thrust: 0, fuel: 0, metal: 0, charge: 0, generation: 0, gun: null };
 const figures = new WeakMap<Part, PartFigures>();
 /**
  * What a part comes to: the game's own figures for its plan, with the walls
@@ -236,14 +325,16 @@ export function figuresOf(part: Part): PartFigures {
         const flatInner = (length - 2 * wall) * (width - 2 * wall) * (stats.thickness - 2 * wall);
         const room = flatInner > 0 ? inner / flatInner : 1;
         // Bells and mechanisms go with the face they are on, not with the room inside.
-        // A turret's gun is in its dome, which goes by the block's plan and not its height.
         const dome = domeOf(part);
-        const works = dome > 0 ? 1 : part.kind === "engine" || stats.gun !== null ? height / stats.thickness : room;
+        // A gun goes by its face's width and its block's depth, not by the face's other side.
+        const works = stats.gun !== null ? 1 : part.kind === "engine" ? height / stats.thickness : room;
+        // The gear to swing a gun with, as the game weighs it.
+        const gear = arcOf(part) > 0 ? 1 + HULL_GEAR_BASE + HULL_GEAR_PER_RADIAN * arcOf(part) : 1;
         const extras = Math.max(0, stats.structureMass - (flatOuter - flatInner) * HULL_DENSITY);
         const structure = (outer - inner) * HULL_DENSITY + extras * works + 2 * math.PI * dome * dome * wall * HULL_DENSITY;
         found = {
             problem: null,
-            mass: structure + stats.fittingMass * works + (stats.fuel + stats.metal) * room,
+            mass: structure + stats.fittingMass * works * gear + (stats.fuel + stats.metal) * room,
             // The game measures along the way an engine pushes, not the way it faces.
             along: reachOf(part) / 2 + (part.kind === "engine" ? -1 : 1) * stats.massAlong,
             thrust: stats.thrust * works,
@@ -251,6 +342,7 @@ export function figuresOf(part: Part): PartFigures {
             metal: stats.metal * room,
             charge: stats.charge * room,
             generation: stats.generation * room,
+            gun: stats.gun === null ? null : { calibre: stats.gun.calibre, period: firingPeriod(stats.gun) },
         };
     } catch (error) {
         found = { ...NOTHING, problem: (error instanceof Error ? error.message : String(error)).replace(/^Invalid module — /, "") };

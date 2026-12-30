@@ -8,8 +8,8 @@ import { KIND_NAMES } from "~/skirmish/techTree";
 import type { ShipModuleKind } from "~/sim/index";
 import { reportOn, type Report } from "./control";
 import { Engine, type Look } from "./engine";
-import { boundsOf } from "./geometry";
-import { EMPTY, figuresOf, instancesOf, isPlate, layout, nameOf, reflected, type Instance, type Part, type Ship } from "./model";
+import { boundsOf, fieldOf, orderOf } from "./geometry";
+import { EMPTY, figuresOf, instancesOf, isPlate, layout, nameOf, reflected, trains, type Instance, type Part, type Ship } from "./model";
 import { colourOf } from "./models";
 import { settingsOf } from "./settings";
 import { gunship, PALETTE } from "./starters";
@@ -279,6 +279,24 @@ const KEYS: readonly (readonly [string, string])[] = [
     ["Del, Ctrl+D, Ctrl+Z/Y", "delete, copy, undo/redo"],
 ];
 
+/** What a gun fires and where: its arc is drawn round it, and this says what is in its way. */
+function Aiming({ instance, store }: { readonly instance: Instance; readonly store: Store }) {
+    const ship = useDeferredValue(store.state.ship);
+    const field = useMemo(() => fieldOf(instance, layout(ship)), [instance, ship]);
+    const { gun } = figuresOf(instance.part);
+    if (field === null) return null;
+    return (
+        <p>
+            {gun !== null && `${say(gun.calibre * 1000, 0)} mm, a shot every ${say(gun.period)} s. `}
+            {field.patches.length === 0
+                ? "Fixed: the ship aims it."
+                : `It ${orderOf(instance.part)}. Covers ${say(field.sky * 100, field.sky < 0.02 ? 1 : 0)}% of the sky`}
+            {field.blockers.length > 0 &&
+                `; ${say((1 - field.share) * 100, 0)}% of its swing is blocked, by ${[...new Set(field.blockers.map(nameOf))].slice(0, 3).join(", ")}`}
+        </p>
+    );
+}
+
 /** Quarter turns as seen on the screen, with the keys that do the same. */
 const TURNS = [
     ["eye", 1, "↺ Q", "Turn it anticlockwise (Q)"],
@@ -288,6 +306,9 @@ const TURNS = [
     ["right", -1, "↑ W", "Tip its near side up (W)"],
     ["right", 1, "↓ S", "Tip its near side down (S)"],
 ] as const;
+
+/** A list's heading: a turret is a gun like any other. */
+const kindTitle = (kind: ShipModuleKind): string => (kind === "hullGun" ? "Gun" : kind === "hullBeam" ? "Beam" : KIND_NAMES[kind]);
 
 const say = (value: number, places = 1): string => value.toLocaleString("en-GB", { maximumFractionDigits: places });
 
@@ -435,7 +456,7 @@ export function Spike3dPage() {
                     {primary !== null && (
                         <Picked key={primary.part.id} instance={primary} store={store} engine={engine} count={state.selection.length} />
                     )}
-                    <PartList state={state} store={store} depth={report.depth} />
+                    <PartList engine={engine} state={state} store={store} depth={report.depth} />
                     <Findings report={report} store={store} push={state.push} />
                 </Side>
             </Body>
@@ -689,6 +710,7 @@ function Picked({
                     {figures.metal > 0 && `, ${say(figures.metal / 1000)} t of metal`}
                 </p>
             )}
+            {trains(part.kind) && <Aiming instance={instance} store={store} />}
             <Tools store={store} engine={engine} />
         </section>
     );
@@ -732,12 +754,22 @@ function Tools({ store, engine }: { readonly store: Store; readonly engine: Engi
     );
 }
 
-function PartList({ state, store, depth }: { readonly state: State; readonly store: Store; readonly depth: ReadonlyMap<number, number> }) {
+function PartList({
+    state,
+    store,
+    depth,
+    engine,
+}: {
+    readonly engine: Engine | null;
+    readonly state: State;
+    readonly store: Store;
+    readonly depth: ReadonlyMap<number, number>;
+}) {
     const [find, setFind] = useState("");
     const { ship, selection, hiddenParts, hiddenKinds } = state;
     const kinds = new Map<ShipModuleKind, Part[]>();
     for (const part of ship.parts)
-        if (nameOf(part).toLowerCase().includes(find.toLowerCase()) || KIND_NAMES[part.kind].toLowerCase().includes(find.toLowerCase()))
+        if (nameOf(part).toLowerCase().includes(find.toLowerCase()) || kindTitle(part.kind).toLowerCase().includes(find.toLowerCase()))
             kinds.set(part.kind, [...(kinds.get(part.kind) ?? []), part]);
     const order = [...kinds].sort(([a], [b]) => Number(a === "structure") - Number(b === "structure"));
     const chosen = new Set(selection.map((key) => Number(key.split(":")[0])));
@@ -755,10 +787,10 @@ function PartList({ state, store, depth }: { readonly state: State; readonly sto
             {order.map(([kind, parts]) => (
                 <div key={kind}>
                     <Kind>
-                        {KIND_NAMES[kind]}
+                        {kindTitle(kind)}
                         <Button
                             variant="icon"
-                            aria-label={`${hiddenKinds.has(kind) ? "Show" : "Hide"} every ${KIND_NAMES[kind]}`}
+                            aria-label={`${hiddenKinds.has(kind) ? "Show" : "Hide"} every ${kindTitle(kind)}`}
                             onClick={() => {
                                 const next = new Set(hiddenKinds);
                                 if (!next.delete(kind)) next.add(kind);
@@ -773,11 +805,14 @@ function PartList({ state, store, depth }: { readonly state: State; readonly sto
                             key={part.id}
                             aria-pressed={chosen.has(part.id)}
                             style={{ opacity: hiddenParts.has(part.id) || hiddenKinds.has(kind) ? 0.5 : 1 }}
-                            onPointerEnter={() => store.set({ hover: `${part.id}:0` })}
+                            onPointerEnter={() => store.set({ hover: engine?.nearest(part) ?? `${part.id}:0` })}
                             onPointerLeave={() => store.set({ hover: null })}
                             onClick={(event) => {
-                                const key = `${part.id}:0`;
-                                store.select(event.shiftKey ? [...selection.filter((k) => k !== key), key] : [key], true);
+                                const key = engine?.nearest(part) ?? `${part.id}:0`;
+                                store.select(
+                                    event.shiftKey ? [...selection.filter((k) => !k.startsWith(`${part.id}:`)), key] : [key],
+                                    true,
+                                );
                             }}
                         >
                             <Swatch style={{ background: colourOf(part) }} />

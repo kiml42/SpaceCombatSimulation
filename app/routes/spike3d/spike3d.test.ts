@@ -1,13 +1,15 @@
 import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { most, pushSurface, reportOn } from "./control";
-import { overlaps, pieces, seat, wrap } from "./geometry";
-import { EMPTY, figuresOf, instancesOf, layout, updated, type Part, type Ship } from "./model";
+import { fieldOf, overlaps, pieces, seat, wrap } from "./geometry";
+import { EMPTY, figuresOf, instancesOf, layout, quad, turnTo, updated, type Part, type Ship } from "./model";
 import { gunship, offered, PALETTE } from "./starters";
 import { Store } from "./store";
 
 const offer = (key: string) => PALETTE.flatMap((g) => g.offers).find((o) => o.key === key)!;
 const shipOf = (...parts: Part[]): Ship => ({ ...EMPTY, parts, nextId: parts.length + 1 });
+/** Standing on a deck, and leaning to the bow. */
+const UPWARD = quad(turnTo(new Vector3(0, 0, 1), new Vector3(1, 0, 0)));
 const how = { reach: 0.3, step: 0.5, twist: 0, keep: false, fit: true };
 
 describe("the 3D spike", () => {
@@ -63,33 +65,72 @@ describe("the 3D spike", () => {
         expect(overlaps(layout(shipOf(engine, next)))).toEqual([]);
     });
 
-    it("reflects a turret underneath standing the other way up", () => {
-        const turret = { ...offered(offer("turret"), 1, false, true), pos: [1, 0, 3] as const };
-        const [, under] = instancesOf(turret);
-        expect(under!.pos.z).toBeCloseTo(-3);
-        expect(under!.axes[2].z).toBeCloseTo(-1);
-        expect(under!.axes[0].x).toBeCloseTo(1);
+    it("reflects a turret underneath standing the other way up, resting the same way", () => {
+        const turret = { ...offered(offer("turret"), 1, false, true), turn: UPWARD, pos: [1, 0, 3] as const };
+        const [above, under] = instancesOf(turret);
+        expect(above!.axes[0].z).toBeCloseTo(1);
+        expect(under!.axes[0].z).toBeCloseTo(-1);
+        for (const one of [above!, under!]) expect(one.aim.x).toBeCloseTo(1);
     });
 
-    it("keeps a turret's dome the same as its block is stretched up", () => {
+    it("keeps a gun's dome and barrels the same as its block is stretched out", () => {
         const turret = offered(offer("turret"), 1, false, false);
-        const tall = { ...turret, size: [4, 3, 5] as const };
+        const tall = { ...turret, size: [5, 3, 4] as const };
         const [low, high] = [turret, tall].map((part) => instancesOf(part)[0]!.boxes);
-        expect(high![1]!.half).toEqual(low![1]!.half);
-        expect(high![0]!.half[2]).toBe(2.5);
-        expect(high![1]!.centre.z - high![0]!.half[2]).toBeCloseTo(low![1]!.centre.z - low![0]!.half[2]);
-        // Only the block's walls are heavier: the gun is the same.
-        const walls = 4 * 14 * 0.02 * 7800;
-        expect(figuresOf(tall).mass - figuresOf(turret).mass).toBeCloseTo(walls, -3);
+        for (const k of [1, 2]) {
+            expect(high![k]!.half).toEqual(low![k]!.half);
+            expect(high![k]!.centre.x - 2.5).toBeCloseTo(low![k]!.centre.x - 0.5);
+        }
+        expect(figuresOf(tall).gun!.calibre).toBe(figuresOf(turret).gun!.calibre);
+        // A deeper block has room to load faster.
+        expect(figuresOf(tall).gun!.period).toBeLessThan(figuresOf(turret).gun!.period);
     });
 
-    it("brings a kept design's turrets up to date where they stand", () => {
-        const old = { ...offered(offer("turret"), 1, false, false), size: [4, 3, 2] as const, pos: [0, 0, 4] as const };
-        const [now] = updated({ name: "Kept", parts: [old], nextId: 2 }).parts;
-        expect(now!.size[2]).toBeCloseTo(0.7);
-        expect(now!.pos[2] - now!.size[2] / 2).toBeCloseTo(3);
+    it("makes a kept design's turrets guns with the same bore, standing and pointing as they did", () => {
+        const old = {
+            ...offered(offer("core"), 1, false, false),
+            size: [4, 3, 2] as const,
+            pos: [0, 0, 4] as const,
+            settings: { barrels: 2 },
+        };
+        for (const [version, block] of [
+            [undefined, 0.7],
+            [2, 2],
+        ] as const) {
+            const kept = { name: "Kept", parts: [{ ...old, kind: "turret" as const }], nextId: 2, ...(version && { version }) };
+            const [now] = updated(kept).parts;
+            const [gun] = instancesOf(now!);
+            expect(now!.size).toEqual([expect.closeTo(block), 3, 4]);
+            expect(gun!.pos.z - now!.size[0] / 2).toBeCloseTo(3);
+            expect(gun!.axes[0].z).toBeCloseTo(1);
+            expect(gun!.aim.x).toBeCloseTo(1);
+            expect(figuresOf(now!).gun!.calibre).toBeCloseTo(0.06);
+        }
         const ship = gunship();
         expect(updated(ship)).toBe(ship);
+    });
+
+    it("lets a turret and a wide hull gun cover the same half of the sky, and a fixed gun none", () => {
+        const sky = (rest: number, arc: number) => {
+            const [gun] = instancesOf({ ...offered(offer("hullGun"), 1, false, false), settings: { rest, arc } });
+            return fieldOf(gun!, [gun!])!;
+        };
+        const turret = sky(Math.PI / 2, Math.PI);
+        const hull = sky(0, Math.PI / 2);
+        expect(turret.sky).toBeCloseTo(0.5, 1);
+        expect(hull.sky).toBeCloseTo(0.5, 1);
+        expect(sky(0, 0).patches).toEqual([]);
+        // What each tracks badly is along the axis it turns about first.
+        expect(turret.slow.map((way) => Math.abs(way.x))).toEqual([1]);
+        expect(hull.slow.map((way) => Math.abs(Math.round(way.x)))).toEqual([0, 0]);
+    });
+
+    it("finds what stands in a gun's way", () => {
+        const [gun] = instancesOf({ ...offered(offer("turret"), 1, false, false), turn: UPWARD });
+        const [wall] = instancesOf({ ...offered(offer("structure"), 2, false, false), size: [1, 20, 20], pos: [8, 0, 0] });
+        const field = fieldOf(gun!, [gun!, wall!])!;
+        expect(field.blockers.map((part) => part.id)).toEqual([2]);
+        expect(field.patches.filter((patch) => !patch.clear).every(({ corners }) => corners.some((way) => way.x > 0))).toBe(true);
     });
 
     it("closes a box with six slabs that touch and do not overlap", () => {
@@ -124,13 +165,13 @@ describe("the 3D spike", () => {
 
     it("turns a part and its reflection together, still standing on the hull, as one undo", () => {
         const store = new Store(gunship());
-        const turret = store.state.ship.parts.find((part) => part.name === "Broadside turret")!;
+        const turret = store.state.ship.parts.find((part) => part.name === "Broadside gun")!;
         store.select([`${turret.id}:0`]);
         const before = store.state.ship;
         for (let k = 0; k < 6; k++) store.turn(new Vector3(0, 1, 0), Math.PI / 12, "ring");
         const [port, starboard] = instancesOf(store.state.ship.parts.find((part) => part.id === turret.id)!);
-        expect(Math.abs(port!.axes[0].z)).toBeCloseTo(1);
-        expect(starboard!.axes[0].z).toBeCloseTo(port!.axes[0].z);
+        expect(Math.abs(port!.axes[2].z)).toBeCloseTo(1);
+        expect(starboard!.axes[2].z).toBeCloseTo(port!.axes[2].z);
         expect(port!.pos.y).toBeCloseTo(4.5);
         store.undo();
         expect(store.state.ship).toBe(before);

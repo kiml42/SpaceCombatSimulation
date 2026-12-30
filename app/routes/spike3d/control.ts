@@ -16,7 +16,7 @@ export function balance(instances: readonly Instance[]): Balance {
     let mass = 0;
     const at = instances.map((instance) => {
         const own = figuresOf(instance.part);
-        const place = instance.pos.clone().addScaledVector(instance.axes[0], own.along);
+        const place = instance.pos.clone().addScaledVector(instance.aim, own.along);
         centre.addScaledVector(place, own.mass);
         mass += own.mass;
         return { place, mass: own.mass };

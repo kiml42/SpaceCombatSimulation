@@ -6,7 +6,12 @@ import {
     isPlate,
     layout,
     quad,
-    standsUp,
+    trains,
+    arcOf,
+    restOf,
+    isTurret,
+    barrelsOf,
+    isDomed,
     triple,
     turnTo,
     type Box,
@@ -373,12 +378,12 @@ export function seat(
     const own = axesOf(turn);
     const flat = own.some((axis) => Math.abs(axis.dot(normal)) > 0.9999);
     const into = facesOutward(part.kind) && own[0].dot(normal) < -0.5;
-    const upside = standsUp(part.kind) && own[2].dot(normal) < 0.9999;
+    const upside = isDomed(part) && own[0].dot(normal) < 0.9999;
     if (!how.keep || !flat || into || upside) {
         const up = alongFace(normal, new Vector3(0, 0, 1), new Vector3(1, 0, 0));
         const ahead = alongFace(normal, new Vector3(1, 0, 0), new Vector3(0, 0, 1));
-        if (facesOutward(part.kind)) turn = turnTo(normal, up);
-        else if (standsUp(part.kind) || isPlate(part)) turn = turnTo(ahead, normal);
+        if (facesOutward(part.kind)) turn = turnTo(normal, isDomed(part) ? ahead : up);
+        else if (isPlate(part)) turn = turnTo(ahead, normal);
         else {
             // A plain box squares up with what it is put on.
             const axes = [...box.axes].flatMap((axis) => [axis, axis.clone().negate()]);
@@ -482,3 +487,85 @@ export function wrap(ship: Ship, around: readonly Instance[], thickness: number,
     }
     return parts;
 }
+
+/** Rings and spokes an arc is looked at in. */
+const RINGS = 14;
+const SPOKES = 48;
+
+/** One patch of what a gun can swing to: its corners as directions, and whether the ship is in the way there. */
+export interface Patch {
+    readonly corners: readonly [Vector3, Vector3, Vector3, Vector3];
+    readonly clear: boolean;
+}
+
+export interface Field {
+    readonly from: Vector3;
+    readonly patches: readonly Patch[];
+    /** How much of what it swings to is clear, 0 to 1. */
+    readonly share: number;
+    /** How much of the whole sky round it that is. */
+    readonly sky: number;
+    /** What is in the way, the worst first. */
+    readonly blockers: readonly Part[];
+    /** Along the axis it turns about first, where it has to spin to follow anything across. */
+    readonly slow: readonly Vector3[];
+}
+
+/** Where a gun can point, and what of the ship is in its way. Nothing behind its own face is counted: it cannot dip into its block. */
+export function fieldOf(instance: Instance, all: readonly Instance[]): Field | null {
+    const { part, axes, aim } = instance;
+    const barrels = barrelsOf(part);
+    if (!trains(part.kind) || barrels === null) return null;
+    const arc = arcOf(part);
+    const out = axes[0];
+    const from = instance.pos.clone().addScaledVector(out, barrels.out);
+    const others = all.filter((other) => other !== instance);
+    const side = axes[1];
+    const top = new Vector3().crossVectors(aim, side);
+    const toward = (off: number, round: number): Vector3 =>
+        aim
+            .clone()
+            .multiplyScalar(Math.cos(off))
+            .addScaledVector(side, Math.sin(off) * Math.cos(round))
+            .addScaledVector(top, Math.sin(off) * Math.sin(round));
+    const patches: Patch[] = [];
+    const blocked = new Map<Part, number>();
+    let open = 0;
+    let whole = 0;
+    if (arc > 0)
+        for (let i = 0; i < RINGS; i++)
+            for (let j = 0; j < SPOKES; j++) {
+                const [a, b] = [(arc * i) / RINGS, (arc * (i + 1)) / RINGS];
+                const [p, q] = [(2 * Math.PI * j) / SPOKES, (2 * Math.PI * (j + 1)) / SPOKES];
+                const direction = toward((a + b) / 2, (p + q) / 2);
+                if (direction.dot(out) < 0) continue;
+                const ray = { origin: from, direction, at: (d: number, to: Vector3) => to.copy(from).addScaledVector(direction, d) } as Ray;
+                const hit = pierce(ray, others)[0];
+                const weight = ((Math.cos(a) - Math.cos(b)) * (q - p)) / (4 * Math.PI);
+                whole += weight;
+                if (hit === undefined) open += weight;
+                else blocked.set(hit.instance.part, (blocked.get(hit.instance.part) ?? 0) + weight);
+                // Cut off level with the face, where a patch hangs over its edge.
+                const level = (way: Vector3): Vector3 => {
+                    const under = way.dot(out);
+                    return under < 0 ? way.addScaledVector(out, -under).normalize() : way;
+                };
+                patches.push({
+                    corners: [level(toward(a, p)), level(toward(b, p)), level(toward(b, q)), level(toward(a, q))],
+                    clear: hit === undefined,
+                });
+            }
+    const axis = isTurret(part) ? [out] : [side, side.clone().negate()];
+    return {
+        from,
+        patches,
+        share: whole > 0 ? open / whole : 0,
+        sky: open,
+        blockers: [...blocked].sort((a, b) => b[1] - a[1]).map(([part]) => part),
+        slow: axis.filter((direction) => direction.angleTo(aim) <= arc + 1e-6),
+    };
+}
+
+/** What a gun turns about first, in words. */
+export const orderOf = (part: Part): string =>
+    restOf(part) > Math.PI / 4 ? "goes round its face, then tips up from it" : "tips across its face, then along it";

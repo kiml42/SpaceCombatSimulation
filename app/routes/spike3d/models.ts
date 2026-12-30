@@ -14,7 +14,7 @@ import {
     type Plane,
 } from "three";
 import type { ShipModuleKind } from "~/sim/index";
-import { domeOf, engineRows, isPlate, reachOf, throatShare, type Instance } from "./model";
+import { barrelsOf, domeOf, engineRows, isPlate, reachOf, restOf, throatShare, type Instance } from "./model";
 
 /** SPIKE: how each block is drawn: a box in its kind's colour, with bells, barrels and domes where it has them. */
 
@@ -27,8 +27,6 @@ const COLOURS: Partial<Record<ShipModuleKind, string>> = {
     generator: "#58b957",
     robotBay: "#b98a5e",
     engine: "#4d7fc4",
-    turret: "#c98f3c",
-    beamTurret: "#5fc46a",
     hullGun: "#b0722c",
     railGun: "#7b86d9",
     hullBeam: "#46a854",
@@ -69,24 +67,22 @@ export function modelOf(instance: Instance): Model {
     const front = length / 2;
     const reach = reachOf(part);
     const outlets = part.settings.barrels ?? 1;
-    const dome = domeOf(part);
-    if (dome > 0) {
-        box(length, width, height, 0, 0);
-        const shell = new SphereGeometry(dome, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2);
-        add(shell, paint, 0, 0, height / 2);
-        const bore = dome / Math.max(5, outlets * 1.8);
-        for (let i = 0; i < outlets; i++)
-            add(
-                new CylinderGeometry(bore * 0.6, bore * 0.7, length * 0.75, 10),
-                metal,
-                length * 0.375,
-                (i - (outlets - 1) / 2) * bore * 2.2,
-                height / 2 + dome * 0.35,
-                true,
-            );
-    } else {
-        box(length, width, height, 0, 0);
-        if (part.kind === "engine" && reach > 1e-3) {
+    const barrels = barrelsOf(part);
+    box(length, width, height, 0, 0);
+    if (barrels !== null) {
+        const dome = domeOf(part);
+        if (dome > 0) {
+            // Three's half sphere stands along Y; ours comes out of the face.
+            const shell = new SphereGeometry(dome, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).rotateZ(-Math.PI / 2);
+            add(shell, paint, front, 0, 0);
+        }
+        for (let i = 0; i < barrels.count; i++) {
+            const barrel = new CylinderGeometry(barrels.thick * 0.42, barrels.thick / 2, barrels.length, 14).rotateZ(-Math.PI / 2);
+            barrel.translate(barrels.length / 2, (i - (barrels.count - 1) / 2) * barrels.apart, 0).rotateY(-restOf(part));
+            add(barrel, metal, barrels.out, 0, 0);
+        }
+    } else if (reach > 1e-3) {
+        if (part.kind === "engine") {
             const { across, up } = engineRows(part);
             const w = width / across;
             const h = height / up;
@@ -97,7 +93,7 @@ export function modelOf(instance: Instance): Model {
                     bell.scale(1, w, h);
                     add(bell, metal, front + reach / 2, (i - (across - 1) / 2) * w, (j - (up - 1) / 2) * h);
                 }
-        } else if (reach > 1e-3) {
+        } else {
             const bore = Math.min(width / (outlets * 4), height / 8);
             for (let i = 0; i < outlets; i++)
                 add(new CylinderGeometry(bore, bore, reach, 14), metal, front + reach / 2, (i - (outlets - 1) / 2) * bore * 2.6, 0, true);

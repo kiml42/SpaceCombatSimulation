@@ -1,6 +1,6 @@
-import type { ShipModuleKind } from "~/sim/index";
+import { math, type ShipModuleKind } from "~/sim/index";
 import { Vector3 } from "three";
-import { quad, turnTo, type Part, type Settings, type Ship, type Triple } from "./model";
+import { EMPTY, quad, turnTo, type Part, type Settings, type Ship, type Triple } from "./model";
 
 /** SPIKE: the ship to start from, and what a part is as it leaves the palette. */
 
@@ -10,6 +10,9 @@ const WAYS: Readonly<Record<string, Vector3>> = {
     port: new Vector3(0, 1, 0),
     up: new Vector3(0, 0, 1),
 };
+
+/** What makes a turret of a hull gun: resting along its face, going all round, and with a small enough gun to swing. */
+const TURRET: Settings = { barrels: 2, bore: 0.4, rest: math.PI / 2, arc: math.PI };
 
 /** The Gunship, with a height of its own: its core, magazine and tank in the middle, and armour all round them. */
 export function gunship(): Ship {
@@ -43,10 +46,20 @@ export function gunship(): Ship {
     add("structure", "Side armour", [-2, 3.5, 0], [16, 5, 1], "y", { reinforcement: 5 }, "fore", "port");
     add("structure", "Bow bulkhead", [6.5, 0, 0], [7, 8, 1], "", { reinforcement: 5 }, "up", "fore");
     add("structure", "Stern bulkhead", [-10.5, 0, 0], [7, 8, 1], "", { reinforcement: 5 }, "up", "aft");
-    add("hullGun", "Bow gun", [13.5, 0, 0], [13, 6, 5], "", { barrels: 2, barrelCalibres: 50 });
+    add("hullGun", "Bow gun", [13.5, 0, 0], [13, 6, 5], "", { barrels: 2, barrelCalibres: 50, arc: (6.54 * math.PI) / 180 });
     add("engine", "Main engine", [-13, 2, 0], [4, 4, 4], "y", { nozzle: 0.838 }, "aft");
-    add("turret", "Deck turret", [-2, 0, 4], [4.5, 4, 1], "z", { barrels: 2 }, "fore", "up");
-    add("turret", "Broadside turret", [-2, 4.5, 0], [4, 3, 1], "y", { barrels: 4, barrelCalibres: 90 }, "fore", "port");
+    // The bow gun's arc and the broadside's are the real Gunship's, but that nothing swings into its own face.
+    add("hullGun", "Deck turret", [-2, 0, 4], [1, 4, 4.5], "z", TURRET, "up", "fore");
+    add(
+        "hullGun",
+        "Broadside gun",
+        [-2, 4.5, 0],
+        [1, 3, 4],
+        "y",
+        { barrels: 4, barrelCalibres: 90, bore: 0.4, arc: math.PI / 2 },
+        "port",
+        "fore",
+    );
     add("tank", "Bow node", [3, 5.25, 0], [4, 2.5, 4], "y");
     add("tank", "Stern node", [-7.5, 5.25, 0], [4, 2.5, 4], "y");
     add("engine", "Bow lateral", [3, 7.25, 0], [1.5, 3, 3], "y", { nozzle: 0.4 }, "port");
@@ -54,7 +67,7 @@ export function gunship(): Ship {
     add("engine", "Bow lifter", [3, 5.25, 2.75], [1.5, 2.5, 2.5], "yz", { nozzle: 0.4 }, "up", "fore");
     add("engine", "Stern lifter", [-7.5, 5.25, 2.75], [1.5, 2.5, 2.5], "yz", { nozzle: 0.4 }, "up", "fore");
     add("engine", "Retro", [5.75, 5.25, 0], [1.5, 2.5, 2.5], "y", { nozzle: 0.6 });
-    return { name: "Gunship 3D", parts, nextId: parts.length + 1, version: 2 };
+    return { name: "Gunship 3D", parts, nextId: parts.length + 1, version: EMPTY.version! };
 }
 
 export interface Offer {
@@ -99,12 +112,19 @@ export const PALETTE: readonly { readonly title: string; readonly offers: readon
             {
                 key: "turret",
                 label: "Turret",
-                kind: "turret",
-                size: [4, 3, 1],
-                settings: { barrels: 2 },
-                title: "Stands on a face by its base",
+                kind: "hullGun",
+                size: [1, 3, 4],
+                settings: TURRET,
+                title: "A hull gun resting along its face, free to swing all round",
             },
-            { key: "beamTurret", label: "Beam turret", kind: "beamTurret", size: [4, 3, 1], title: "Stands on a face by its base" },
+            {
+                key: "beamTurret",
+                label: "Beam turret",
+                kind: "hullBeam",
+                size: [1, 3, 4],
+                settings: { bore: 0.5, rest: math.PI / 2, arc: math.PI },
+                title: "A hull beam resting along its face, free to swing all round",
+            },
             { key: "hullGun", label: "Hull gun", kind: "hullGun", size: [6, 3, 3], title: "Fires out of the face it is on" },
             {
                 key: "railGun",
