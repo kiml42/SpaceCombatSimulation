@@ -121,6 +121,15 @@ describe("the run config file", () => {
         expect(parseRunConfig(file).config.match.quietLimit).toEqual(0);
     });
 
+    it("keeps none where a file does not say, as files did before keeping two was the default", () => {
+        expect(DEFAULT_RUN.keep).toBe(2);
+        expect(parseRunConfig({}).config.keep).toBe(0);
+        // Written, the number is always there, none included.
+        const none = serialiseRunConfig({ founders: [], config: { ...DEFAULT_RUN, keep: 0 } });
+        expect(none["keep"]).toBe(0);
+        expect(parseRunConfig(serialiseRunConfig({ founders: [], config: DEFAULT_RUN })).config.keep).toBe(2);
+    });
+
     it("refuses a file that is not one, and says why", () => {
         const problems: [unknown, RegExp][] = [
             [null, /must be an object/],

@@ -187,8 +187,7 @@ export function serialiseRunConfig(setup: RunSetup): Record<string, unknown> {
         generations: config.generations,
         population: config.population,
         winners: config.winners,
-        // Only where set, so a file that keeps none reads as it always did.
-        ...(config.keep > 0 ? { keep: config.keep } : {}),
+        keep: config.keep,
         group: config.group,
         minMatches: config.minMatches,
         budget: serialiseBudget(config.budget),
@@ -437,7 +436,8 @@ export function parseRunConfig(value: unknown): RunSetup {
             generations: read(file["generations"], DEFAULT_RUN.generations),
             population: read(file["population"], DEFAULT_RUN.population),
             winners: read(file["winners"], DEFAULT_RUN.winners),
-            keep: read(file["keep"], DEFAULT_RUN.keep),
+            // None where a file does not say: written before it was always given, when that was the default.
+            keep: read(file["keep"], 0),
             group: read(file["group"], DEFAULT_RUN.group),
             minMatches: read(file["minMatches"], DEFAULT_RUN.minMatches),
             budget: readBudget(file["budget"], file["massBudget"]) ?? NO_BUDGET,
