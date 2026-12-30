@@ -169,9 +169,8 @@ export function arriveOnHull(arrived: Arrival, within: number, step: number): Bl
     if (spec.kind === "engine") {
         // Flame aft against the back of the hull, hanging past a corner where the back is full, before any other way round.
         const back = Number.isFinite(hullX) ? hullX : minX;
-        const aft = hullSpot(others, { ...spec, angle: math.PI }, back, midY, { reach, within, step, keepFacing: true });
-        if (aft !== null && math.abs(math.normalizeAngle(aft.angle - math.PI)) < 1e-6)
-            return movedTo(arrived.blueprint, arrived.origin, spec, aft);
+        const aft = hullSpot(others, { ...spec, angle: math.PI }, back, midY, { reach, within, step, facingOnly: true });
+        if (aft !== null) return movedTo(arrived.blueprint, arrived.origin, spec, aft);
     }
     const target =
         spec.kind === "engine"

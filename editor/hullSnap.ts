@@ -102,6 +102,8 @@ export interface HullSnapping {
      * where it would not. Without, anything with a facing faces out.
      */
     readonly keepFacing?: boolean;
+    /** Only where it keeps the way it faces, as `keepFacing` does: never turned. */
+    readonly facingOnly?: boolean;
     /**
      * Stop where it comes onto the ship's centre line as it slides along a
      * face: its middle on the line before either side against it.
@@ -140,10 +142,12 @@ export function hullSpot(others: readonly ModuleSpec[], spec: ModuleSpec, tx: nu
         const turned = (face: Face): number => halfTurnPositive(normalizeAngle(wanted - face.normal));
         // As it is, where a side lies flat on the face; then the faces it may go on by, least turning first.
         const kept =
-            snapping.keepFacing === true ? own.faces.filter((face) => abs(normalizeAngle(turned(face) - current)) < KEEP_TOLERANCE) : [];
+            snapping.keepFacing === true || snapping.facingOnly === true
+                ? own.faces.filter((face) => abs(normalizeAngle(turned(face) - current)) < KEEP_TOLERANCE)
+                : [];
         const options = [
             ...kept.map((face) => ({ face, angle: current })),
-            ...own.onto
+            ...(snapping.facingOnly === true ? [] : own.onto)
                 .map((face) => ({ face, angle: turned(face) }))
                 .sort((a, b) => abs(normalizeAngle(a.angle - current)) - abs(normalizeAngle(b.angle - current))),
         ];

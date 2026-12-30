@@ -31,6 +31,37 @@ describe("putting a new module on the ship", () => {
         expect(Math.abs(placed[1]!.y - placed[0]!.y)).toBeCloseTo(1.6, 9);
     });
 
+    it("puts a third clicked engine flame aft on the other side, not sideways", () => {
+        const engine = { kind: "engine", x: 0, y: 0, angle: 0, length: 0.8, width: 1.6 } as const;
+        let doc = new EditorDocument(ship([core]));
+        for (let i = 0; i < 3; i++) doc = new EditorDocument(arriveOnHull(arrival(doc, engine)!, 0.1, 0.1)!);
+        const placed = drawn(doc.blueprint).filter((m) => m.kind === "engine");
+        expect(placed).toHaveLength(3);
+        for (const m of placed) {
+            expect(math.normalizeAngle(m.angle! - PI)).toBeCloseTo(0, 9);
+            expect(m.x).toBeCloseTo(-1.9, 9);
+        }
+        expect(placed.map((m) => m.y).sort((a, b) => a - b)).toEqual([
+            expect.closeTo(-1.6, 9),
+            expect.closeTo(0, 9),
+            expect.closeTo(1.6, 9),
+        ]);
+    });
+
+    it("puts engines wider than the core flame aft", () => {
+        for (const [width, coreSide] of [
+            [3, 2],
+            [1.6, 1.5],
+        ] as const) {
+            const engine = { kind: "engine", x: 0, y: 0, angle: 0, length: 0.8, width } as const;
+            let doc = new EditorDocument(ship([{ ...core, length: coreSide, width: coreSide }]));
+            for (let i = 0; i < 2; i++) doc = new EditorDocument(arriveOnHull(arrival(doc, engine)!, 0.1, 0.1)!);
+            const placed = drawn(doc.blueprint).filter((m) => m.kind === "engine");
+            expect(placed).toHaveLength(2);
+            for (const m of placed) expect(math.normalizeAngle(m.angle! - PI)).toBeCloseTo(0, 9);
+        }
+    });
+
     it("puts a clicked gun at the bow, barrel forward", () => {
         const doc = new EditorDocument(ship([core]));
         const arrived = arrival(doc, { kind: "hullGun", x: 0, y: 0, angle: PI, length: 2, width: 2, barrels: 1 })!;
