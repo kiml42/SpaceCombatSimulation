@@ -7,7 +7,8 @@ import { useTalk } from "./useTalk";
 
 const stepAt = (name: string): number => PROLOGUE_STEPS.findIndex((step) => step.name === name);
 const GREETING = stepAt("greeting");
-const NEXT = GREETING + 1;
+/** The steps after it that say anything. */
+const NEXT = stepAt("fuel");
 const says = (step: number): readonly string[] => PROLOGUE_STEPS[step]!.says!;
 
 /** The page's part: a view that runs or not, and where the scene is. */
@@ -59,6 +60,21 @@ describe("what the companion says", () => {
         expect(talk().isStuck).toBe(true);
         act(() => talk().answer());
         expect(issue).toHaveBeenCalledWith({ kind: "readOn" });
+    });
+
+    it("listens for an answer once one try has been there to read whole, keeping one given sooner until then", () => {
+        for (const isEarly of [true, false]) {
+            const { talk, issue } = talking(0);
+            if (isEarly) act(() => talk().answer());
+            act(() => vi.advanceTimersByTime(3000));
+            expect(talk().said.at(-1)).toBe("core restart: attempt 42");
+            act(() => vi.advanceTimersByTime(500));
+            expect(issue).not.toHaveBeenCalled();
+            act(() => vi.advanceTimersByTime(1000));
+            expect(issue).toHaveBeenCalledTimes(isEarly ? 1 : 0);
+            if (!isEarly) act(() => talk().answer());
+            expect(issue).toHaveBeenCalledTimes(1);
+        }
     });
 
     it("comes a line at a time, the battle held from the step it begins on until the last is read", () => {

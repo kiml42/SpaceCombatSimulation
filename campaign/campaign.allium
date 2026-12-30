@@ -86,7 +86,7 @@ enum ModuleKind {
 
 -- What the player is being asked to do in the prologue, in order. Each scene has steps of its own.
 enum PrologueStep {
-    waking | greeting | looking_round | first_move | first_engine | second_engine | redesigning | taking_claw | bringing_claw | fitting_claw
+    waking | greeting | generator | battery | fuel | metal | looking_round | control | first_move | first_engine | second_engine | redesigning | taking_claw | bringing_claw | fitting_claw
     | claiming_gun_derelict | attacked | scavenging | leaving | in_bubble
 }
 
@@ -174,7 +174,10 @@ entity Prologue {
     is_lost: status = playing and campaign.has_lost
 
     -- Goals: what ends each step, read from the battle and never written to it
+    generator_is_up: step = generator and step_age >= config.generator_comes_up
+    has_seen_battery_fill: step = battery and step_age >= config.battery_seen
     has_looked_round: step = looking_round and step_age >= config.look_round
+    has_control_back: step = control and step_age >= config.control_seen
     told_to_move: step = first_move and player_ship.has_orders
     spin_seen: step = first_engine and player_ship.is_spinning
     second_engine_built: step = second_engine and player_ship.engine_count >= 2
@@ -235,7 +238,10 @@ entity FtlProbe {
 
 config {
     save_every: Duration = 10.seconds
-    look_round: Duration = 4.seconds
+    generator_comes_up: Duration = 4.seconds
+    battery_seen: Duration = 5.seconds
+    look_round: Duration = 1.second
+    control_seen: Duration = 2.seconds
 
     -- No defaults: set by play-testing.
     destroyed_part_worth: Decimal    -- what stripping a destroyed part counts for, between 0 and 1
@@ -300,7 +306,8 @@ rule StepBegins {
         -- A step reached again after a retry replaces what was saved for it.
 }
 
--- Until then the core tries again and again to restart, counting as it goes.
+-- Until then the core tries again and again to restart, counting as it goes. The first try is cut
+-- off, so what the player does before the second is there to read whole counts only once it is.
 rule PlayerStirs {
     when: PlayerDoesAnything(prologue)
     requires: prologue.step = waking
@@ -309,15 +316,45 @@ rule PlayerStirs {
 
 -- The battle is held from the moment a step begins until every line of it is read. What the
 -- companion remarks on while the player is busy holds nothing.
-rule SensorsWake {
+rule GeneratorStarts {
     when: CompanionHeardOut(prologue)
     requires: prologue.step = greeting
+    ensures: StepReached(prologue: prologue, next: generator)
+
+    @guidance
+        -- The battery is emptied as this begins, so that it is seen to fill.
+}
+
+rule BatteryPointedOut {
+    when: prologue: Prologue.generator_is_up
+    ensures: StepReached(prologue: prologue, next: battery)
+}
+
+rule FuelFound {
+    when: prologue: Prologue.has_seen_battery_fill
+    ensures: StepReached(prologue: prologue, next: fuel)
+}
+
+rule MetalFound {
+    when: CompanionHeardOut(prologue)
+    requires: prologue.step = fuel
+    ensures: StepReached(prologue: prologue, next: metal)
+}
+
+rule SensorsWake {
+    when: CompanionHeardOut(prologue)
+    requires: prologue.step = metal
     ensures: StepReached(prologue: prologue, next: looking_round)
+}
+
+rule ControlReturns {
+    when: prologue: Prologue.has_looked_round
+    ensures: StepReached(prologue: prologue, next: control)
 }
 
 -- Nothing is built until the player has seen what is there and tried to go to it.
 rule LongRangeSensorsWake {
-    when: prologue: Prologue.has_looked_round
+    when: prologue: Prologue.has_control_back
     ensures: StepReached(prologue: prologue, next: first_move)
 }
 
@@ -838,12 +875,14 @@ surface PrologueScreen {
 
     provides:
         PlayerDoesAnything(prologue) when prologue.step = waking
-        CompanionHeardOut(prologue) when prologue.step = greeting
+        CompanionHeardOut(prologue) when prologue.step in {greeting, fuel, metal}
         PlayerRetries(prologue, checkpoint) when prologue.status != complete
 
     @guarantee BlackUntilSensorsWork
         -- While waking and greeting, the companion's words on a command prompt are all the player sees.
-        -- Then a small ring shows round the player's ship. It hides things from the player
+        -- Then the lights of their core come on over the black, one at a time, until the sensors do:
+        -- generator, battery, fuel, metal. Its status light comes on last, with control.
+        -- With the sensors a small ring shows round the player's ship. It hides things from the player
         -- only: nothing in the battle is limited by it.
 
     @guarantee StoryWaitsToBeRead

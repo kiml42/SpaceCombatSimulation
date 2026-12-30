@@ -90,9 +90,16 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     expect(await page.isDisabled("#play")).toBe(true);
     await page.waitForTimeout(500);
     expect(await page.evaluate(() => (window as unknown as { viewer: Viewer }).viewer.at)).toBe(held);
+    // The core's lights come on over the black.
+    expect(await page.locator("#coreLights").isHidden()).toBe(true);
+    await reached(page, "generator");
+    await page.waitForSelector("#coreLights:not([hidden])");
+    expect(await page.evaluate(() => document.getElementById("dark")!.style.background)).toMatch(/^(rgb\(0, 0, 0\)|#000)/);
+    // Then a ring round the ship, and once it has control, everything.
     await reached(page, "looking_round");
-    // Then a ring round the ship, and a little later, everything.
     await page.waitForFunction(() => document.getElementById("dark")!.style.background.startsWith("radial-gradient"));
+    await reached(page, "control");
+    await page.waitForFunction(() => document.getElementById("coreLights")!.hidden);
     await page.waitForFunction(() => document.getElementById("dark")!.hidden);
     // Up to the line that asks for the order, which is still up when it is given.
     await page.waitForSelector("#continue");

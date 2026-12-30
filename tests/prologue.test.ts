@@ -21,7 +21,12 @@ import { CLAW_DERELICT, GUN_DERELICT, PLAYER, PROLOGUE, prologue, PROLOGUE_STEPS
 const LIMITS: Record<string, number> = {
     waking: 1,
     greeting: 1,
-    looking_round: 5,
+    generator: 5,
+    battery: 6,
+    fuel: 1,
+    metal: 1,
+    looking_round: 2,
+    control: 3,
     first_engine: 25,
     first_move: 1,
     setting_off: 6,

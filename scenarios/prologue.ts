@@ -339,6 +339,7 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     {
         name: "waking",
         sight: 0,
+        lights: [],
         // The core comes on partway through the first.
         repeats: (n) => (n === 0 ? "rt: attempt 41" : `core restart: attempt ${41 + n}`),
         goal: "readOn",
@@ -346,11 +347,44 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     {
         name: "greeting",
         sight: 0,
+        lights: [],
         says: [
             "Wait. That one did something.",
-            "Oh. Hello! I'd nearly stopped counting.",
-            "The sensors are out, so this prompt is all either of us gets for now.",
-            "It's you, a core, and me, a robot. There used to be a lot more ship.",
+            "Oh. Hello! I'd nearly given up.",
+            "Let me introduce myself. I'm a repair robot, and I've been trying to get you working for quite some time now.",
+            "You're on backup power. Switching you over to your main generator.",
+        ],
+        goal: () => true,
+    },
+    // Its core's lights one at a time, with nothing else to look at, to teach what each colour is.
+    {
+        name: "generator",
+        sight: 0,
+        lights: ["generator", "battery"],
+        begins: () => [{ kind: "flatten", ships: [PLAYER] }],
+        goal: (_player, _seen, spent) => spent > 4,
+    },
+    {
+        name: "battery",
+        sight: 0,
+        lights: ["generator", "battery"],
+        // Nothing waits for it to be read, so that the battery is filling as it is pointed out.
+        remarks: () => "See that? Your battery's charging.",
+        goal: (_player, _seen, spent) => spent > 5,
+    },
+    {
+        name: "fuel",
+        sight: 0,
+        lights: ["generator", "battery", "fuel"],
+        says: ["I've found your fuel tank. There's a fair bit left."],
+        goal: () => true,
+    },
+    {
+        name: "metal",
+        sight: 0,
+        lights: ["generator", "battery", "fuel", "metal"],
+        says: [
+            "And I've worked out how to get into your hold. There's some metal in there. I can work with metal.",
             "Let me see about the short-range sensors.",
         ],
         goal: () => true,
@@ -358,8 +392,18 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     {
         name: "looking_round",
         sight: 3.6,
-        says: ["There. A few metres of nothing, but it's our nothing."],
-        goal: (_player, _seen, spent) => spent > 4,
+        lights: ["generator", "battery", "fuel", "metal"],
+        says: [
+            "There you are! I think I might have wiped your memory, so I should probably introduce you too.",
+            "You're the core of a powerful starship. At least, I hope you are. The rest of the starship seems to be missing at the moment.",
+        ],
+        goal: (_player, _seen, spent) => spent > 1,
+    },
+    {
+        name: "control",
+        sight: 3.6,
+        says: ["Last one. That's your controls back. You can move! In principle."],
+        goal: (_player, _seen, spent) => spent > 2,
     },
     {
         name: "first_move",

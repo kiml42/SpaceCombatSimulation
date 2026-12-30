@@ -9,6 +9,10 @@ const { steps } = PROLOGUE;
 
 /** How often a waiting step tries again, ms. */
 const TRY_EVERY = 3000;
+/** How long each letter of what the companion says takes to type, ms. */
+export const LETTER_MS = 25;
+/** The first try is cut off, so the player is not listened to until the next is typed out and there has been this long to read it, ms. */
+const READ_MS = 500;
 /** Tries before the player is told how to answer. */
 const TRIES_ALONE = 4;
 
@@ -32,6 +36,9 @@ interface Talk {
     readonly news: readonly string[] | null;
     /** How many times this step has tried for an answer (`SceneStep.repeats`). */
     readonly tries: number;
+    /** Whether one of those has been there to read whole, and whether the player tried to answer before that. */
+    readonly isWhole: boolean;
+    readonly isStirred: boolean;
     readonly wound: number;
 }
 
@@ -92,6 +99,8 @@ export function useTalk(
             before,
             call: null,
             tries: 0,
+            isWhole: false,
+            isStirred: false,
             wound: 0,
             news: null,
         };
@@ -111,6 +120,8 @@ export function useTalk(
             before,
             call: null,
             tries: 0,
+            isWhole: false,
+            isStirred: false,
             wound: talk.wound + 1,
             news: at.news,
         });
@@ -145,13 +156,29 @@ export function useTalk(
         setTalk({ ...talk, said: [...talk.said, repeats(0)], read: talk.read + 1, before: talk.said.length + 1, tries: 1 });
     const tryAgain = useEffectEvent(() => {
         const line = repeats?.(talk.tries);
-        if (line !== undefined) setTalk({ ...talk, said: [...talk.said, line], read: talk.read + 1, tries: talk.tries + 1 });
+        if (line !== undefined) setTalk((now) => ({ ...now, said: [...now.said, line], read: now.read + 1, tries: now.tries + 1 }));
     });
     useEffect(() => {
         if (!isWaiting || !running) return;
         const timer = window.setInterval(tryAgain, TRY_EVERY);
         return () => window.clearInterval(timer);
     }, [isWaiting, running]);
+
+    const readOn = (): void => {
+        view?.issue({ kind: "readOn" });
+        view?.setRunning(true);
+    };
+    const isTyping = isWaiting && talk.tries >= 2 && !talk.isWhole;
+    const heardWhole = useEffectEvent(() => {
+        setTalk((now) => ({ ...now, isWhole: true }));
+        if (talk.isStirred) readOn();
+    });
+    const lineTakes = isTyping ? (repeats?.(1) ?? "").length * LETTER_MS + READ_MS : 0;
+    useEffect(() => {
+        if (!isTyping) return;
+        const timer = window.setTimeout(heardWhole, lineTakes);
+        return () => window.clearTimeout(timer);
+    }, [isTyping, lineTakes]);
 
     // Wherever it was set going from, a battle held for the reading stays held.
     useEffect(() => {
@@ -161,8 +188,12 @@ export function useTalk(
     const waits: Waits = isReading ? "reading" : isWaiting ? "anything" : null;
     const answer = (): void => {
         if (waits === "anything") {
-            view?.issue({ kind: "readOn" });
-            view?.setRunning(true);
+            if (talk.isWhole) readOn();
+            else {
+                // The next try only comes while the battle runs.
+                setTalk({ ...talk, isStirred: true });
+                view?.setRunning(true);
+            }
         } else if (waits === "reading") {
             const read = talk.read + 1;
             const isDone = read >= talk.said.length;
