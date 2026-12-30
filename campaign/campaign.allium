@@ -84,10 +84,10 @@ enum ModuleKind {
     | warhead | claw | port | pad | slipway | hangar
 }
 
--- What the player is being asked to do, in order.
-enum Step {
+-- What the player is being asked to do in the prologue, in order. Each scene has steps of its own.
+enum PrologueStep {
     waking | greeting | looking_round | first_move | first_engine | second_engine | redesigning | taking_claw | bringing_claw | fitting_claw
-    | claiming_gun_derelict | attacked | scavenging | leaving
+    | claiming_gun_derelict | attacked | scavenging | leaving | in_bubble
 }
 
 -- What the script has the companion do, ahead of everything else.
@@ -150,7 +150,7 @@ entity Prologue {
     gun_derelict: Ship
     raider: Ship?
     probe: FtlProbe?
-    step: Step
+    step: PrologueStep
     status: playing | lost | complete
 
     transitions status {
@@ -176,12 +176,13 @@ entity Prologue {
     claw_fitted: step = fitting_claw and claw in player_ship.built_kinds
     gun_derelict_stripped: step = claiming_gun_derelict and gun_derelict.is_stripped
     raider_beaten: step = attacked and not raider.can_fight
+    is_safe: step = in_bubble and not probe.has_enemy_aboard
 }
 
 -- Everything as it stood when a step began.
 entity Checkpoint {
     prologue: Prologue
-    step: Step
+    step: PrologueStep
 }
 
 -- The campaign as the browser keeps it, or as a file holds it: the start of each step of the
@@ -215,6 +216,7 @@ entity FtlProbe {
         travelling -> arriving
     }
 
+    has_enemy_aboard: aboard.any(s => s.is_enemy and s.can_fight)
     time_to_arrival: arrives_at - now
     time_to_departure: departs_at - now
 }
@@ -411,9 +413,17 @@ rule PlayerLeaves {
         requires: prologue.status = playing
         ensures:
             if prologue.player_ship in probe.aboard and companion_aboard(probe, prologue.campaign.companion):
-                prologue.status = complete
+                StepReached(prologue: prologue, next: in_bubble)
             else:
                 prologue.status = lost
+}
+
+rule BubbleIsSafe {
+    when: prologue: Prologue.is_safe
+    ensures: prologue.status = complete
+
+    @guidance
+        -- The player may stay in the bubble, and fly, mend and redesign their ship there.
 }
 
 ------------------------------------------------------------

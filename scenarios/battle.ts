@@ -111,8 +111,8 @@ export interface BattleOptions {
      * it into something.
      */
     readonly pilots?: boolean;
-    /** Whether the battle goes with an FTL probe as it leaves, rather than staying with what it left behind. */
-    readonly ridesProbe?: boolean;
+    /** Whether the battle goes with an FTL probe as it leaves, rather than staying with what it left behind; or a ship, by index, that it goes with the probe only if it has aboard. */
+    readonly ridesProbe?: boolean | number;
 }
 
 /** Seconds of a ship's starting speed the map keeps clear for. */
@@ -305,7 +305,7 @@ export function makeBattle<Extra extends object = Record<never, never>>(
             this.probe.confine(ships, world, projectiles);
             this.probe.arrive(ships, world, projectiles);
             if (!this.probe.leaves(ships, world)) return;
-            if (ridesProbe) goWith(this);
+            if (typeof ridesProbe === "number" ? isAboard(this, ridesProbe) : ridesProbe) goWith(this);
             else this.carried = carryOff(this);
         },
     };
@@ -321,6 +321,12 @@ function carryOff(battle: Battle): Battle {
     goWith(carried);
     keepSide(battle, false);
     return carried;
+}
+
+/** Whether ship `i` is in the probe's circle, once what was across its edge has been cut. */
+function isAboard({ probe, ships, world }: Battle, i: number): boolean {
+    const b = world.bodies.indexOf(ships.body(i));
+    return b >= 0 && probe.holds(world.bodies.x[b]!, world.bodies.y[b]!);
 }
 
 /** Leave `battle` with only what is in the probe's circle, and no wells. */

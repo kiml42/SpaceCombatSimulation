@@ -109,19 +109,9 @@ describe("a scene", () => {
         expect(checksumWorld(copy.world)).toBe(checksumWorld(a.world));
     });
 
-    it("finishes no step without the player's ship, but one that waits for it to be lost", () => {
-        const { start } = SCENE;
-        const lost = (goal: "lost" | (() => boolean)): number => {
-            const play = playScene({ player: 0, start, steps: [{ name: "only", goal }] }, 1);
-            const b = play.world.bodies.indexOf(play.ships.body(0));
-            play.ships.currentStructure(0).modules.forEach((_, m) => play.ships.damage.absorb(b, m, 1e15));
-            run(play, 12);
-            expect(play.ships.hasControl(0)).toBe(false);
-            return play.playing;
-        };
-        expect(lost("lost")).toBe(1);
+    it("finishes no step without the player's ship", () => {
         for (const goal of [() => true, "readOn"] as const) {
-            const play = playScene({ player: 7, start, steps: [{ name: "only", goal }] }, 1);
+            const play = playScene({ player: 7, start: SCENE.start, steps: [{ name: "only", goal }] }, 1);
             give(play, { kind: "readOn" });
             expect(run(play, 12).playing).toBe(0);
         }

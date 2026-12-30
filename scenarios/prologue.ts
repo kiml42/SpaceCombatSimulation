@@ -3,6 +3,8 @@ import {
     DAMAGE_ENERGY_PER_KG,
     DEFAULT_DOCTRINE,
     math,
+    NO_TARGET,
+    type ProbeView,
     settleIds,
     topId,
     type Blueprint,
@@ -173,7 +175,7 @@ const HEAVY_RAIDER: Blueprint = {
     ],
 };
 
-/** Closes slowly, so that the fighters it comes with are there first. */
+/** Closes slowly, so that the fighters it comes with are there first, and from far enough off that its guns do not reach before the probe leaves. */
 const SLOW_GUNSHIP: Blueprint = {
     ...GUNSHIP,
     doctrine: {
@@ -205,6 +207,46 @@ const fight: Orders = (_, seen) =>
         append: k > 0,
     }));
 const beaten: Goal = (_, seen) => raiders(seen).length === 0;
+
+/** More trouble than this to get hold of is too much, m. */
+const TOO_FAR = 1500;
+/** The raider's wreck that is least trouble to get hold of from where the player's ship is, being near and slow beside it, if any is little enough. */
+function easiestWreck(player: ShipView, seen: Snapshot): ShipView | undefined {
+    const trouble = ({ x, y, vx, vy }: ShipView): number =>
+        math.distance(player.x, player.y, x, y) + 20 * math.distance(player.vx, player.vy, vx, vy);
+    return seen.ships
+        .slice(0, seen.shipCount)
+        .filter(({ team, ship, body, hasControl, currentStructure }) => {
+            const isRaider = team === RAIDERS && ship! > GUN_DERELICT && body !== player.body;
+            return isRaider && !hasControl && currentStructure.cores.length > 0;
+        })
+        .filter((wreck) => trouble(wreck) < TOO_FAR)
+        .sort((a, b) => trouble(a) - trouble(b))[0];
+}
+/** How far from that wreck the FTL probe is to come, m. It drifts as the wreck does, or stripping it would carry the player off. */
+const PROBE_OFF = 500;
+/** Off to the side of the way there from the player's ship, and away from where the raiders come from. */
+const callProbe: Orders = (player, seen) => {
+    const { x, y, vx, vy } = easiestWreck(player, seen) ?? player;
+    const far = math.distance(player.x, player.y, x, y);
+    const [nx, ny] = far > 0 ? [(player.y - y) / far, (x - player.x) / far] : [-1, 0];
+    const off = nx > 0 ? -PROBE_OFF : PROBE_OFF;
+    return [{ kind: "probe", x: x + nx * off, y: y + ny * off, vx, vy, ...PROBE_STOP }];
+};
+/** Its circle, m, and how long until it comes and then stays, s: time to strip a raider, then to get inside, and too little for the gunship to arrive. */
+const PROBE_STOP = { radius: 200, comesIn: 150, stays: 150 };
+/** How long the flash as it comes or goes hides what is there, s. */
+const FLASH_FADES = 3;
+const fromProbe = (player: ShipView, probe: ProbeView): number => math.distance(player.x, player.y, probe.x, probe.y);
+const isOutside = (player: ShipView, probe: ProbeView): boolean => fromProbe(player, probe) > probe.radius + player.currentStructure.radius;
+/** Whether the player's ship has already been told to go to the probe. */
+const isApproaching = (player: ShipView): boolean => player.orders?.[0]?.kind === "approachProbe";
+/** Whether it will soon be too late to get back to it before it leaves, with time to turn round and stop. */
+const isStraying = (player: ShipView, probe: ProbeView): boolean => {
+    const left = probe.seconds + (probe.coming ? PROBE_STOP.stays : 0);
+    return fromProbe(player, probe) - probe.radius > 30 * (left - 50);
+};
+const isInside = (player: ShipView, probe: ProbeView): boolean => fromProbe(player, probe) < probe.radius - player.currentStructure.radius;
 
 /** Metal for both guns, and rounds for them, kg. */
 const ENOUGH_METAL = 13000;
@@ -494,16 +536,68 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     },
     { name: "more_raiders", says: ["Here they come."], asks: "Beat both raiders", shows: hostile, goal: beaten },
     {
-        // Too strong to fight, and the time to run for the probe, once there is one (SCS-426). Until then it ends the scene.
-        name: "gunship",
+        name: "scavenging",
+        was: "gunship",
         says: [
-            "That's not a raider. That's a gunship, and it's brought friends.",
-            "We can't beat that. I'd say run, but I don't know where to.",
+            "That's both of them. I'm starting to think we're good at this.",
+            "Hold on. There's something coming that isn't here yet. The sensors are quite sure about both halves of that.",
+            "It's an FTL probe! They're older than anyone. They jump from place to place, and take along whatever is round them when they go.",
+            "It lands in the middle of that white ring, and there'll be nothing left of anything already in there. Keep us out until it's down.",
+            "Those raiders won't be needing their metal, if you want it meanwhile.",
         ],
-        asks: "Last as long as you can",
+        begins: callProbe,
+        hints: [
+            {
+                after: 0,
+                when: (player, { probe }) => probe?.coming === true && probe.seconds < 25 && !isOutside(player, probe),
+                says: "We're too close to that ring. Get us out of there!",
+            },
+            {
+                after: 0,
+                when: (player, { probe }) => probe?.coming === true && !isApproaching(player) && isStraying(player, probe),
+                says: "We're getting a long way from that ring, and I'd like to be able to get back. Leave the scrap, and press Approach probe.",
+            },
+        ],
+        asks: "Scavenge what you can, and keep out of the white ring until the FTL probe arrives",
+        // Once the flash has faded, as what is said next holds the battle still.
+        goal: (_, { probe, jump }) => probe?.coming === false && jump !== null && jump.age > FLASH_FADES,
+    },
+    {
+        // Too strong to fight, and too slow to get there before the probe goes.
+        name: "leaving",
+        says: [
+            "It's down! And that's a gunship, over there, with friends. We can't beat that.",
+            "So let's not be here. The ring has a new countdown: when it runs out the probe goes, and so does everything inside.",
+            "All of us inside, please. It cuts through whatever is across the edge. Press Approach probe, or right-click it.",
+        ],
+        asks: "Be inside the white ring when the FTL probe leaves",
+        arrives: [...[-120, 120, 200].map((y) => raider(RAIDER_SHIP, 4940, y)), raider(SLOW_GUNSHIP, 8000, 0)],
+        hints: [
+            {
+                after: 0,
+                when: (player, { probe }) =>
+                    probe?.coming === false && probe.seconds < 45 && !isApproaching(player) && !isInside(player, probe),
+                says: "We're not all inside yet, and it won't wait. Approach probe, down at the bottom!",
+            },
+        ],
+        goal: (_, { jump }) => jump !== null && jump.along && jump.age > FLASH_FADES,
+    },
+    {
+        name: "stowaways",
         shows: hostile,
-        arrives: [...[-120, 120, 200].map((y) => raider(RAIDER_SHIP, 4940, y)), raider(SLOW_GUNSHIP, 5000, 0)],
-        goal: "lost",
+        remarks: (_, seen) =>
+            raiders(seen).length > 0 ? "We've brought company, and there's nowhere for either of us to go. Finish it off!" : undefined,
+        goal: beaten,
+    },
+    {
+        name: "bubble",
+        says: [
+            "We're through. No gunship. No anything, in fact.",
+            "This is the probe's bubble. It's all the space there is until it gets where it's going, so keep off the edge.",
+            "Nobody can get at us in here. You, me, and most of a ship. That's more than we woke up with.",
+        ],
+        // Not at once, or the scene would be over before the battle could be held for the words.
+        goal: (_, __, spent) => spent >= 2,
     },
 ];
 
@@ -519,11 +613,18 @@ const PLAYTHROUGH: Script = {
     fighting_back: fight,
     building_big_gun: () => [build(TWO_GUNS)],
     more_raiders: fight,
-    gunship: fight,
+    scavenging: (player, seen) => {
+        const wreck = easiestWreck(player, seen);
+        const wait = { kind: "approachProbe", target: NO_TARGET } as const;
+        if (wreck === undefined) return [tell(wait)];
+        return [tell({ kind: "scavenge", target: wreck.ship! }), { kind: "order", ships: [PLAYER], order: wait, append: true }];
+    },
+    leaving: () => [tell({ kind: "approachProbe", target: NO_TARGET })],
+    stowaways: fight,
 };
 
 function start(seed: number): Battle {
-    return makeBattle({ seed, projectiles: 64, beams: 16 }, (ships, world) => {
+    return makeBattle({ seed, projectiles: 64, beams: 16, ridesProbe: PLAYER }, (ships, world) => {
         ships.spawn(world, { design: compileBlueprint(BARE), x: 0, y: 0, angle: 0, team: 0 });
         for (const [x, y, wreck] of [
             [300, 80, CLAW_WRECK],

@@ -1,3 +1,4 @@
+import { min } from "../sim/math.js";
 import { BattleFileError, formOf, readBattle, writeBattle, type BattleForm } from "../scenarios/battleFile.js";
 import { readLog, writeLog, type Logged } from "../scenarios/commands.js";
 import type { Resumed } from "../scenarios/rewind.js";
@@ -41,7 +42,7 @@ export interface Playing {
 /** A scene to save and load, by its name. */
 export interface Saveable {
     readonly name: string;
-    readonly steps: readonly Pick<SceneStep, "name">[];
+    readonly steps: readonly Pick<SceneStep, "name" | "was">[];
     /** A new play of it. */
     readonly start: () => ScenePlay;
 }
@@ -121,12 +122,15 @@ export class SceneSaver {
     ): Promise<{ readonly play: ScenePlay; readonly isSameStep: boolean } | "past"> {
         const play = (await readBattle(battle, this.form)) as ScenePlay;
         const names = this.scene.steps.map(({ name }) => name);
-        const left = steps.slice(play.playing).map((name) => names.indexOf(name));
-        // None left where it had been played to its end, which it still has.
-        const playing = left.length === 0 ? names.length : left.find((step) => step >= 0);
+        const stepOf = (name: string): number => this.scene.steps.findIndex((step) => step.name === name || step.was === name);
+        // Played to its end, and that is still its end; where it now goes further, it is played on from its last.
+        const isOver = play.playing >= steps.length && [-1, names.length - 1].includes(stepOf(steps.at(-1)!));
+        const left = steps.slice(min(play.playing, steps.length - 1)).map(stepOf);
+        const playing = isOver ? names.length : left.find((step) => step >= 0);
         if (playing === undefined) return "past";
         let before = 0;
         const finished = names.slice(0, playing).map((name) => (before = play.finished[steps.indexOf(name)] ?? before));
-        return { play: Object.assign(play, { playing, finished }), isSameStep: left.length === 0 || left[0] === playing };
+        const isSameStep = isOver || names[playing] === steps[play.playing];
+        return { play: Object.assign(play, { playing, finished }), isSameStep };
     }
 }
