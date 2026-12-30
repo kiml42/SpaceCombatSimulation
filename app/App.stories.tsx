@@ -116,7 +116,7 @@ export const LibraryFilter: Story = {
         const filter = canvas.getByRole("searchbox", { name: "Filter" });
         await userEvent.type(filter, "probe");
         await expect(within(ships).getAllByRole("listitem")).toHaveLength(1);
-        await expect(ships).toHaveTextContent("Probesaved");
+        await expect(ships).toHaveTextContent("My shipsProbe");
         await expect(within(fleets).queryAllByRole("listitem")).toHaveLength(0);
         await expect(fleets).toHaveTextContent("No fleets match “probe”.");
 
@@ -124,7 +124,7 @@ export const LibraryFilter: Story = {
         await userEvent.clear(filter);
         await userEvent.type(filter, "my ships");
         await expect(within(ships).getAllByRole("listitem")).toHaveLength(1);
-        await expect(ships).toHaveTextContent("Probesaved");
+        await expect(ships).toHaveTextContent("My shipsProbe");
 
         await userEvent.clear(filter);
         await userEvent.type(filter, "Line of Battle");
