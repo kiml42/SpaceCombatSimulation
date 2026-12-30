@@ -2,6 +2,7 @@ import { styled } from "@linaria/react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
+import { SoundToggle } from "~/features/battle/SoundToggle";
 import { SpeedSelect } from "~/features/battle/SpeedSelect";
 import { LookFields } from "~/features/battle/LookFields";
 import { pauseView } from "~/features/battle/pauseView";
@@ -1307,6 +1308,7 @@ export function SkirmishPage() {
                         <Playback>
                             {started && <Scrub view={view} />}
                             <SpeedSelect view={view} speed={settings.speed} auto={settings.auto ?? false} onChange={keepView} />
+                            <SoundToggle view={view} />
                         </Playback>
                         {started && (
                             <Readout id="readout" aria-label="Battle time">
@@ -1712,7 +1714,8 @@ export function SkirmishPage() {
                                     )}
                                 </div>
                             )}
-                            {parsedSides.length > 0 && <h2>Sides</h2>}
+                            {/* Played on past the result, the figures move but do not change it. */}
+                            {parsedSides.length > 0 && <h2 id="sidesHeading">{decided === null ? "Sides" : "Sides, since the result"}</h2>}
                             <div id="sides">
                                 {parsedSides.map((side, i) => (
                                     <div key={i}>

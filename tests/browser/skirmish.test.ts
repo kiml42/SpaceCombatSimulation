@@ -467,6 +467,8 @@ describe("the skirmish in a browser", () => {
         await page.waitForURL(/#\/ship\?design=/);
         await page.waitForSelector("#shipName");
         expect(await page.isVisible("#backToFleet")).toBe(true);
+        // Nothing stops it, so it says where Back to Skirmish leads.
+        expect(await page.textContent("#ready")).toMatch(/Back to Skirmish to fight it/);
         await page.fill("#shipName", "Gunship Mk II");
         await launchThrough(page, "#backToSkirmish");
         await page.waitForURL(/#\/skirmish/);
@@ -559,6 +561,8 @@ describe("the skirmish in a browser", () => {
         expect(await page.isVisible("#decided.lost")).toBe(true);
         expect(await page.textContent("#decidedTitle")).toMatch(/^Defeat at \d+ s$/);
         expect(await page.textContent("#decidedReason")).toBe("Your fleet has nothing left to fight with.");
+        // The battle plays on, and the side figures say they are past the result.
+        expect(await page.textContent("#sidesHeading")).toBe("Sides, since the result");
         // And the design fault behind it, with something to try.
         expect(await page.textContent("#lossDiagnosis")).toMatch(/^Your Bare Core had nothing to shoot with.* Try adding a gun/);
         // And how near the loss has brought an upgrade card, there and under the buttons.

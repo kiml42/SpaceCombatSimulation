@@ -84,7 +84,8 @@ export const DEFAULT_RUN: RunConfig = {
     seed: 1,
     population: 12,
     winners: 4,
-    keep: 0,
+    // Without, a generation's best are lost to an unlucky draw often enough that a run ends weaker than its founders.
+    keep: 2,
     group: 4,
     minMatches: 3,
     generations: 200,
