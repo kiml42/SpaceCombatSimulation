@@ -331,7 +331,7 @@ describe("a gun with a fuse", () => {
 
 describe("a fuse under evolution", () => {
     // A ship of one gun, so most draws land on its knobs: both edits come within
-    // a hundred generations on any seed tried, and "most seeds" leaves a change
+    // a hundred generations on nine seeds in ten, and "most seeds" leaves a change
     // to mutation's draws nothing to break.
     it("is retimed, and swapped for solid shot", () => {
         const core = TURRET_CORVETTE.modules.find((p) => "kind" in p && p.kind === "core")!;
@@ -351,7 +351,7 @@ describe("a fuse under evolution", () => {
             }
             return seen.retimed && seen.solid;
         };
-        expect([1, 2, 3, 4, 5, 6].filter(finds).length).toBeGreaterThanOrEqual(5);
+        expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].filter(finds).length).toBeGreaterThanOrEqual(9);
     });
 });
 

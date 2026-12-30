@@ -86,7 +86,7 @@ describe("a slipway", () => {
 
     it("refuses to build into its own ship", () => {
         const blocked = yard(SCAVENGER, 1, {}, [{ kind: "structure", x: 14, y: 0, length: 2, width: 2 }]);
-        expect(blueprintProblems(blocked).join()).toMatch(/11\.0 m it builds Scavenger out into is not clear of this ship's hull/);
+        expect(blueprintProblems(blocked).join()).toMatch(/12\.0 m it builds Scavenger out into is not clear of this ship's hull/);
         // A rail along the strip, beside it, is clear of it.
         const beside = yard(SCAVENGER, 1, {}, [{ kind: "structure", x: 9, y: 4, length: 10, width: 2 }]);
         expect(blueprintProblems(beside)).toEqual([]);

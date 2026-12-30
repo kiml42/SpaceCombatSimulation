@@ -28,11 +28,12 @@ import { designOf, fromLibrary } from "./fleetOptions";
 import { LibraryOptions } from "./LibraryOptions";
 import { DesignList, FleetProblems, FleetStats } from "./FleetReport";
 import { SelectionPanel } from "./SelectionPanel";
-import { backBlock, SkirmishBudget, SkirmishCards, skirmishLimit, SkirmishTitle } from "./SkirmishCard";
+import { backBlock, readyLine, SkirmishBudget, SkirmishCards, skirmishLimit, SkirmishTitle } from "./SkirmishCard";
 import { Button } from "~/ui/buttons/Button";
 import { useHelp } from "~/features/help/Help";
 import { FullScreenButton } from "~/features/fullScreen/FullScreenButton";
 import { PauseMenu, type PauseMenuHandle } from "~/features/menu/PauseMenu";
+import { BackToLibrary, useFromLibrary } from "~/features/library/BackToLibrary";
 
 const KEYS: readonly KeyRow[] = [
     { keys: "Click a ship", does: "Select it" },
@@ -243,6 +244,7 @@ export function FleetPage() {
     // Whether the next livery change continues the last: a slider dragged is one undo step.
     const gesture = useRef(false);
     const menu = useRef<PauseMenuHandle>(null);
+    const openedFromLibrary = useFromLibrary();
 
     // A design saved since, here or in another tab, is checked against the fleet's copy again.
     const [checked, setChecked] = useState(ships);
@@ -289,6 +291,7 @@ export function FleetPage() {
     const flies = view.faults.length === 0;
     // A fleet that flies may still break the skirmish's rules: listed with its problems, as they block the fight too.
     const limit = now !== null && flies ? skirmishLimit(now) : null;
+    const ready = now === null ? null : readyLine(now, flies);
     // Launched with warnings its designs do not ignore only once asked: what is waiting on the answer, and what it asked about.
     const [launching, setLaunching] = useState<{ readonly to: "simulator" | "skirmish"; readonly asked: readonly string[] } | null>(null);
     const launchWarnings = () => fleetLaunchWarnings(view.ships, view.designs, doc.fleet.designs);
@@ -528,6 +531,7 @@ export function FleetPage() {
                         });
                     }}
                 />
+                {openedFromLibrary && skirmish === null && <BackToLibrary leave={(then) => menu.current?.leave(then)} />}
                 <Grow />
                 <Button
                     id="save"
@@ -722,6 +726,7 @@ export function FleetPage() {
                         <FleetProblems
                             view={view}
                             blocks={limit === null ? [] : [limit]}
+                            {...(ready === null ? {} : { ready })}
                             onUpdate={(design) => {
                                 const carried = doc.fleet.designs[design];
                                 const blueprint = carried === undefined ? null : libraryCopyIn(storage, carried);

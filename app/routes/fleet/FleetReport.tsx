@@ -151,10 +151,13 @@ export function FleetStats({ view }: { readonly view: FleetView }) {
 export function FleetProblems({
     view,
     blocks = [],
+    ready,
     onUpdate,
 }: {
     readonly view: FleetView;
     readonly blocks?: readonly string[];
+    /** Where nothing is wrong, what to do next with it. */
+    readonly ready?: string;
     readonly onUpdate: (design: string) => void;
 }) {
     const problems = [...view.problems, ...blocks];
@@ -172,7 +175,7 @@ export function FleetProblems({
     return (
         <div id="problems">
             {problems.length === 0 ? (
-                <Ok>None.</Ok>
+                <Ok>{ready === undefined ? "None." : `None. ${ready}`}</Ok>
             ) : (
                 <Listed>
                     {problems.map((problem) => (
