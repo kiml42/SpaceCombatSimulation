@@ -61,15 +61,15 @@ const WRECKS: Record<string, Blueprint> = { raider: RAIDER_SHIP, "gun wreck": FU
 
 /** Each ship, what it goes for, and the spins it is tried at. */
 const TRIALS: readonly (readonly [catcher: string, wreck: string, spins: readonly number[]])[] = [
-    [PLAYER, "raider", [0, 0.5, 1, 2.5, 5]],
-    [PLAYER, "gun wreck", [0, 0.2, 0.5, 1, 2.5]],
-    [PLAYER, "Corvette", [0, 0.5, 2.5]],
+    [PLAYER, "raider", [0, 0.3, 0.5, 1, 2.5, 5]],
+    [PLAYER, "gun wreck", [0, 0.2, 0.3, 0.5, 1, 2.5]],
+    [PLAYER, "Corvette", [0, 0.1, 0.25, 0.5, 2.5]],
     ["No sideways engines", "gun wreck", [0, 0.5]],
     ["No reverse engines", "gun wreck", [0, 0.5]],
     ["Scavenger", "raider", [2.5]],
-    ["Scavenger", "Corvette", [0, 0.5, 2.5]],
+    ["Scavenger", "Corvette", [0, 0.3, 0.5, 2.5]],
     ["Salvager", "raider", [2.5]],
-    ["Salvager", "Corvette", [0, 0.5, 2.5]],
+    ["Salvager", "Corvette", [0, 0.2, 0.5, 2.5]],
 ];
 
 export const SPINNING_WRECKS: readonly SpinningWreck[] = TRIALS.flatMap(([catcher, wreck, spins]) =>

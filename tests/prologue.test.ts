@@ -67,8 +67,7 @@ const seenIn = (run: ScenePlay): ShipView | undefined =>
 describe("the prologue", () => {
     it("plays itself from a bare core, beating the raiders, to the FTL probe's bubble", { timeout: 120_000 }, () => {
         // The last raiders beat the scripted ship on about one seed in eight, and which changes with anything that moves: it has three goes.
-        // On the first of these the derelict comes to rest alongside its bow, where a gun there could never be finished.
-        const won = [31, 1, 2].some((seed) => {
+        const won = [1, 2, 3].some((seed) => {
             const run = prologue(seed);
             playTo(run, stepAt("more_raiders"));
             expect(run.ships.currentStructure(PLAYER).modules.filter((m) => m.spec.kind === "hullGun")).toHaveLength(2);
