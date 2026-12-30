@@ -518,8 +518,8 @@ export function zoomAt(camera: Camera, px: number, py: number, factor: number): 
     camera.y = y + py / camera.scale;
 }
 
-/** How near a click must land to a ship drawn too small to hit, CSS pixels. */
-export const PICK_PX = 12;
+/** How near a click must land to a ship drawn too small to hit, CSS pixels: the campaign's ring round one is drawn no smaller. */
+export const PICK_PX = 16;
 /** The same for a tap, which a fingertip makes far less precise. */
 export const TOUCH_PICK_PX = 28;
 

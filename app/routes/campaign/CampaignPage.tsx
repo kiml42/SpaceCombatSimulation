@@ -1,4 +1,5 @@
 import { styled } from "@linaria/react";
+import { PICK_PX } from "~/render/camera";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { learningBy, learntBy } from "~/campaign/experience";
@@ -79,8 +80,8 @@ const Ringed = styled.div`
     border-radius: 50%;
     pointer-events: none;
 `;
-/** The least a ring's radius, CSS pixels. */
-const RING_PX = 16;
+/** The least a ring's radius, CSS pixels: no further out than a click on what it rings still lands. */
+const RING_PX = PICK_PX;
 
 /** Where the scene has got to, as plain data to be read ten times a second. */
 interface At {
