@@ -16,7 +16,8 @@ export interface ViewAngle {
 
 export const MOST_TILT = 75;
 
-export const DEFAULT_ANGLE: ViewAngle = { tilt: 0, turn: 0, fov: 50 };
+/** Tilted enough to show which thing is above which, through a lens long enough that ships either side of the view look alike. */
+export const DEFAULT_ANGLE: ViewAngle = { tilt: 20, turn: 0, fov: 20 };
 
 /** What the editors are seen from: a little tilted, through a long lens, so depth shows without leaning far. */
 export const EDITOR_ANGLE: ViewAngle = { tilt: 25, turn: 0, fov: 12 };
