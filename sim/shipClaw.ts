@@ -39,6 +39,9 @@ function curveDeceleration(brake: number, speed: number, delay: number): number 
 /** The closing speed a pilot brings its claw in at, m/s: the middle of its band. */
 const CLAW_APPROACH = (CLAW_SPEED_LOW + CLAW_SPEED_HIGH) / 2;
 
+/** The closing speed for a ship that can brake and push sideways to hold to it, m/s: slower, to crush less of what it takes hold of. */
+const CLAW_GENTLE = 1.5;
+
 /** Seconds a claw ship keeps the face it chose to grip before looking again, while still out past the gate. */
 const GRIP_RECHOOSE = 1;
 
@@ -173,17 +176,19 @@ export function matchOrbit(ships: Ships, bodies: Bodies, i: number, b: number, t
 }
 
 /**
- * How fast body `b` brings claw `claw` in to touch: `CLAW_APPROACH`, unless
- * that is more than its arms could stop it from by the depth they close at,
- * a heavy ship's claw otherwise driven home on its block and torn off.
+ * How fast ship `i`, on body `b`, brings claw `claw` in to touch: `CLAW_GENTLE`
+ * if it has the engines to come in so slowly and stay on its line, or else
+ * `CLAW_APPROACH`, unless that is more than its arms could stop it from by the
+ * depth they close at, a heavy ship's claw otherwise driven home on its block
+ * and torn off.
  */
-export function clawArrival(ships: Ships, bodies: Bodies, b: number, claw: number): number {
+export function clawArrival(ships: Ships, bodies: Bodies, i: number, b: number, claw: number): number {
     const spec = ships.hullDesign[b]!.modules[claw]!.spec;
     const depth = CLAW_GRIP_DEPTH * clawReach(spec);
     const mass = bodies.mass[b]!;
     // Its arms' work over that depth, as the hull's speed.
     const most = mass > 0 ? sqrt((2 * CLAW_STRENGTH * spec.width * depth) / mass) : CLAW_APPROACH;
-    return min(CLAW_APPROACH, most);
+    return min(pushesSideways(ships, i, claw) && pushesBack(ships, i, claw) ? CLAW_GENTLE : CLAW_APPROACH, most);
 }
 
 /**
@@ -199,23 +204,30 @@ export const GOING_STRAIGHT_IN = 2;
 /** `Ships.gripClosing` of a ship turned to burn off its way across, having nothing to push sideways with. */
 export const BURNING_ACROSS = 3;
 
-/** The least of its mains' push a ship must have sideways, either way, to line up with a face by it. */
-const SIDEWAYS_SHARE = 0.1;
+/** The least of its mains' push a ship must have a way to be able to steer or brake by it. */
+const STEERING_SHARE = 0.1;
 
 /** How fast a ship with nothing to push sideways with may be going across its way in before it turns to burn that off, and once it has, m/s. */
 const ACROSS_MOST = 0.5;
 const ACROSS_DONE = 0.15;
 
+/** Whether ship `i` has engines to push it a way, `c`, `s` in its frame. */
+function pushes(ships: Ships, i: number, c: number, s: number): boolean {
+    const layout = ships.layoutOf(i);
+    const mains = pushBearing(layout, ships.designs[i]!.thrustBearing);
+    return layout.maxThrustAlong(c, s) >= STEERING_SHARE * layout.maxThrustAlong(cos(mains), sin(mains));
+}
+
 /** Whether ship `i` has engines to push it sideways, its jaws held on, at least one way. */
 export function pushesSideways(ships: Ships, i: number, claw: number): boolean {
-    const design = ships.designs[i]!;
-    const layout = ships.layoutOf(i);
-    const jaws = design.modules[claw]!.spec.angle ?? 0;
-    const c = cos(jaws);
-    const s = sin(jaws);
-    const mains = pushBearing(layout, design.thrustBearing);
-    const least = SIDEWAYS_SHARE * layout.maxThrustAlong(cos(mains), sin(mains));
-    return layout.maxThrustAlong(-s, c) >= least || layout.maxThrustAlong(s, -c) >= least;
+    const jaws = ships.designs[i]!.modules[claw]!.spec.angle ?? 0;
+    return pushes(ships, i, -sin(jaws), cos(jaws)) || pushes(ships, i, sin(jaws), -cos(jaws));
+}
+
+/** Whether ship `i` has engines to push it back, its jaws held on. */
+function pushesBack(ships: Ships, i: number, claw: number): boolean {
+    const jaws = ships.designs[i]!.modules[claw]!.spec.angle ?? 0;
+    return pushes(ships, i, -cos(jaws), -sin(jaws));
 }
 
 /**
@@ -368,7 +380,7 @@ export function chooseGrip(
         ships.gripBody[i] === tb
             ? length(ships.gripX[i]! + ships.gripNx[i]! * (gate + reach), ships.gripY[i]! + ships.gripNy[i]! * (gate + reach))
             : bodies.radius[tb]! + gate + reach;
-    if (planEntry(bodies, b, tb, ring, clawArrival(ships, bodies, b, claw))) {
+    if (planEntry(bodies, b, tb, ring, clawArrival(ships, bodies, i, b, claw))) {
         const there = entry.bearing - angle - bodies.angularVel[tb]! * entry.time;
         qx = cos(there) * (ring - reach);
         qy = sin(there) * (ring - reach);
@@ -691,7 +703,7 @@ export function squareUp(ships: Ships, bodies: Bodies, i: number, b: number, tb:
         // Straight in at the speed it means to arrive at, from the gate: it
         // came to the gate slowing for this, so has nothing to brake, and
         // braking this near would throw its exhaust on to what it is closing on.
-        const arrive = clawArrival(ships, bodies, b, claw);
+        const arrive = clawArrival(ships, bodies, i, b, claw);
         closing = arrive;
         const sideways = clamp(-across / max(approach.responseTime, 1e-3), -arrive, arrive);
         // Out to the gate's line, then in: relative to the gate point, out by how far in it is.
@@ -705,7 +717,7 @@ export function squareUp(ships: Ships, bodies: Bodies, i: number, b: number, tb:
         let beyond = 0;
         let fastest = Infinity;
         // How fast it is to be going there, and what the gate's own motion is short of the source's.
-        const arrive = clawArrival(ships, bodies, b, claw);
+        const arrive = clawArrival(ships, bodies, i, b, claw);
         let meeting = arrive;
         let baseX = 0;
         let baseY = 0;
@@ -830,7 +842,7 @@ export function grapple(
         const retro = shipFlight.accelerationAlong(ships, bodies, i, b, -ux, -uy, facing);
         const braking = max(approach.brake * retro - surfacePull(ships, bodies, tb), 0.1 * approach.brake * retro);
         const stopping = stoppingSpeed(braking, gap, approach.responseTime);
-        const arrive = clawArrival(ships, bodies, b, claw);
+        const arrive = clawArrival(ships, bodies, i, b, claw);
         radial = standOff ? -CLAW_APPROACH : min(approach.clawSpeed, sqrt(stopping * stopping + arrive * arrive));
         vx += ux * radial;
         vy += uy * radial;
