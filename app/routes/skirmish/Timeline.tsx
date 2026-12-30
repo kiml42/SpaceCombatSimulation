@@ -58,6 +58,12 @@ const Box = styled.div`
         font-size: 12px;
     }
 
+    .row-buttons .saved {
+        align-self: center;
+        color: var(--colour-muted);
+        font-size: 12px;
+    }
+
     .match-card {
         display: flex;
         gap: 0.5rem;
