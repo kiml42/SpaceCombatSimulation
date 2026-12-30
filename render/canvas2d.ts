@@ -127,8 +127,6 @@ import {
     type ViewPoint,
 } from "./inset.js";
 import {
-    largestOf,
-    LEAST_RADIUS,
     stripsFor,
     type StripZoom,
     stripTileAt,
@@ -4612,6 +4610,7 @@ export function fleetStrips(
             vx: ship.vx,
             vy: ship.vy,
             radius: ship.currentStructure.radius,
+            builtRadius: (ship.blueprint ?? ship.currentStructure).radius,
             heading: ship.heading ?? ship.angle,
             design,
             intact: intactMass(ship),
@@ -4624,15 +4623,13 @@ export function fleetStrips(
     const wrecked = new Set(wrecks.map(({ id }) => id));
     const listed =
         losses === undefined ? ships : losses.with(ships, snapshot.time).filter((s) => s.out === undefined || !wrecked.has(s.id));
-    const shown = [...listed, ...wrecks];
-    const largest = largestOf(shown);
-    return stripsFor(shown, widthPx, heightPx, {
-        largestRadius: zoom === undefined || shown.length === 0 ? largest : zoom.toward(largest, now),
+    const settings = {
         largest: Math.min(STRIP_MAX_PX * ratio, widthPx * STRIP_SHARE),
         smallest: STRIP_MIN_PX * ratio,
         margin: STRIP_MARGIN_PX * ratio,
         gap: STRIP_GAP_PX * ratio,
-    });
+    };
+    return stripsFor([...listed, ...wrecks], widthPx, heightPx, settings, zoom, now);
 }
 
 /** How much of the view's width the strips take from each edge, the wider of the two, canvas pixels. */
@@ -4808,7 +4805,6 @@ function drawLostTile(ctx: CanvasRenderingContext2D, tile: StripTile, out: numbe
             y: 0,
             vx: 0,
             vy: 0,
-            scale: ((tile.size / 2) * tile.fill) / Math.max(design.radius, LEAST_RADIUS),
         };
         ctx.save();
         ctx.beginPath();
@@ -4856,25 +4852,28 @@ export function comparedWith(snapshot: Snapshot, you: number | null, selected: n
     return selected >= 0 ? selected : (largest?.body ?? -1);
 }
 
-/** The most of a tile's width the ship compared with may be across and still be put whole in its corner. */
-const COMPARED_CORNER_SHARE = 0.4;
+/** The most times larger than the tile's ship the one compared with may be and still be a shape in the corner, not an outline round it. */
+const COMPARED_SOLID_TIMES = 2;
 const COMPARED_MARGIN_PX = 5;
+/** The furthest in from the corner its middle goes, as a share of the tile: a big one runs off the edge rather than over the tile's ship. */
+const COMPARED_INSET_SHARE = 0.24;
 /** The least it is drawn across, CSS pixels, so it can be seen at all. */
-const COMPARED_LEAST_PX = 3;
+const COMPARED_LEAST_PX = 5;
 const COMPARED_OUTLINE_ALPHA = 0.6;
 /** The most tiles across it is outlined: past this only its middle is in the tile, and that is stray lines. */
 const COMPARED_MOST_TILES = 2;
 
 /**
  * The ship compared with, at the scale its tile's ship is drawn at and facing
- * the same way: whole in the top corner where it is the smaller, or an outline
- * round the tile's ship, cut off by the tile, where it is not. Nothing where
- * it is so much the larger that no shape of it would show.
+ * the same way: a shape in the top corner, or an outline round the tile's ship
+ * where it is much the larger. Nothing where it is so much the larger that no
+ * shape of it would show.
  */
-function drawCompared(ctx: CanvasRenderingContext2D, tile: StripTile, ship: ShipView, ratio: number): void {
-    const across = Math.max(COMPARED_LEAST_PX * ratio, 2 * ship.currentStructure.radius * tile.camera.scale);
-    if (across > tile.size * COMPARED_MOST_TILES) return;
-    const inCorner = across <= tile.size * COMPARED_CORNER_SHARE;
+function drawCompared(ctx: CanvasRenderingContext2D, tile: StripTile, ship: ShipView, shown: number, ratio: number): void {
+    const { radius } = ship.currentStructure;
+    const across = Math.max(COMPARED_LEAST_PX * ratio, 2 * radius * tile.camera.scale);
+    const inCorner = radius <= shown * COMPARED_SOLID_TIMES;
+    if (!inCorner && across > tile.size * COMPARED_MOST_TILES) return;
     const picture = silhouetteOf(ship, across, inCorner ? 0 : ratio);
     if (picture === null) return;
     ctx.save();
@@ -4882,7 +4881,7 @@ function drawCompared(ctx: CanvasRenderingContext2D, tile: StripTile, ship: Ship
     ctx.rect(tile.x, tile.y, tile.size, tile.size);
     ctx.clip();
     const facesRight = tile.x < ctx.canvas.width / 2;
-    const inset = COMPARED_MARGIN_PX * ratio + across / 2;
+    const inset = Math.min(COMPARED_MARGIN_PX * ratio + across / 2, tile.size * COMPARED_INSET_SHARE);
     if (inCorner) ctx.translate(tile.x + (facesRight ? inset : tile.size - inset), tile.y + inset);
     else ctx.translate(tile.x + tile.size / 2, tile.y + tile.size / 2);
     if (!facesRight) ctx.rotate(PI);
@@ -4952,6 +4951,8 @@ export function drawFleetStrips(
     compared = -1,
 ): void {
     const reference = shipByBody(snapshot, compared);
+    // At the same scale, the two tiles show how they compare already.
+    const sameSpan = [...strips.left.tiles, ...strips.right.tiles].find((tile) => tile.bodies.includes(compared))?.span;
     cache?.begin(ctx, strips);
     let index = 0;
     const drawColumn = (column: StripColumn): void => {
@@ -4977,7 +4978,9 @@ export function drawFleetStrips(
             ctx.restore();
             ctx.save();
             ctx.setTransform(1, 0, 0, 1, 0, 0);
-            if (reference !== null && !tile.bodies.includes(compared)) drawCompared(ctx, tile, reference, ratio);
+            const inTile = shipByBody(snapshot, tile.body);
+            if (reference !== null && inTile !== null && tile.span !== sameSpan)
+                drawCompared(ctx, tile, reference, inTile.currentStructure.radius, ratio);
             const left = leftOf(snapshot, tile.bodies);
             // Being taken apart is no hit.
             const hit = tile.isWreck !== true && tileHit(tile.id ?? Math.min(...tile.bodies), snapshot.time, left.intact);

@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { FILL, fillOf, MOST_TILES, outFor, StripLosses, stripsFor, StripZoom, stripTileAt, type StripShip } from "../render/fleetStrip.js";
+import {
+    FILL,
+    MOST_TILES,
+    outFor,
+    SAME_SCALE,
+    spansOf,
+    StripLosses,
+    stripsFor,
+    StripZoom,
+    stripTileAt,
+    type StripShip,
+} from "../render/fleetStrip.js";
 import { Snapshot, type ShipView } from "../sim/index.js";
 import { comparedWith, fleetStrips } from "../render/canvas2d.js";
 import { prologue } from "../scenarios/prologue.js";
@@ -326,33 +337,56 @@ describe("the ships a battle has lost", () => {
 });
 
 describe("how big the ships in the fleet strips are drawn", () => {
-    it("fills a tile with the largest ship of either side, and draws the rest smaller the smaller they are", () => {
-        const strips = stripsFor([ship(1, 0, 3.4), ship(2, 1, 1.7), ship(3, 1, 39)], W, H, SETTINGS);
-        const [raider, gunship] = strips.right.tiles;
-        const player = strips.left.tiles[0]!;
-        expect(gunship!.fill).toBe(FILL);
-        expect(player.fill).toBeLessThan(gunship!.fill / 2);
-        expect(raider!.fill).toBeLessThan(player.fill);
-        expect(player.camera.scale * 3.4).toBeCloseTo((player.size / 2) * player.fill, 9);
+    it("fills a tile with the largest ship of either side, and draws the rest smaller", () => {
+        const strips = stripsFor([ship(1, 0, 3.4), ship(3, 1, 39)], W, H, SETTINGS);
+        const [player, gunship] = [strips.left.tiles[0]!, strips.right.tiles[0]!];
+        expect(39 / gunship.span).toBeCloseTo(FILL, 9);
+        expect(3.4 / player.span).toBeLessThan(FILL / 2);
+        expect(player.camera.scale * player.span).toBeCloseTo(player.size / 2, 9);
     });
 
-    it("never draws one too small to make out", () => {
-        expect(fillOf(1, 1e6)).toBe(fillOf(1, 1e9));
-        expect(fillOf(1, 1e6)).toBeGreaterThan(FILL / 4);
+    it("draws ships of about a size at one scale, however damaged", () => {
+        const spans = spansOf([40, 40 / SAME_SCALE, 39 / SAME_SCALE]);
+        expect(spans.get(40 / SAME_SCALE)).toBe(spans.get(40));
+        expect(spans.get(39 / SAME_SCALE)).toBeLessThan(spans.get(40)!);
+        const [fresh, wrecked] = stripsFor([ship(1, 0, 20), { ...ship(2, 0, 3), builtRadius: 20 }], W, H, SETTINGS).left.tiles;
+        expect(wrecked!.span).toBe(fresh!.span);
     });
 
-    it("eases to a new largest ship, however often it is drawn", () => {
-        const [often, seldom] = [new StripZoom(), new StripZoom()];
-        expect(often.toward(4, 0)).toBe(4);
-        seldom.toward(4, 0);
-        let radius = 4;
-        for (let ms = 10; ms <= 500; ms += 10) {
-            const next = often.toward(40, ms);
-            expect(next).toBeGreaterThan(radius);
-            radius = next;
+    it("never draws a ship larger than one that is, nor too small to make out", () => {
+        const radii = Array.from({ length: 200 }, (_, k) => 1000 * 0.96 ** k);
+        for (let from = 0; from < 30; from++) {
+            const some = radii.filter((_, k) => k >= from && (k * 7 + from) % 5 < 3);
+            const spans = spansOf(some);
+            const fills = some.map((radius) => radius / spans.get(radius)!);
+            for (let k = 1; k < fills.length; k++) expect(fills[k]!).toBeLessThanOrEqual(fills[k - 1]! + 1e-9);
         }
-        expect(seldom.toward(40, 500)).toBeCloseTo(radius, 9);
-        expect(often.toward(40, 10_000)).toBeCloseTo(40, 6);
+        expect(1 / spansOf([1, 1e6]).get(1)!).toBeGreaterThan(FILL / 4);
+    });
+
+    it("eases to a new scale, however often it is drawn, and starts a new ship at its own", () => {
+        const [often, seldom] = [new StripZoom(), new StripZoom()];
+        const [small, large] = [new Map([[1, 4]]), new Map([[1, 40]])];
+        expect(often.toward(small, 0).get(1)).toBe(4);
+        seldom.toward(small, 0);
+        let span = 4;
+        for (let ms = 10; ms <= 500; ms += 10) {
+            const next = often.toward(large, ms).get(1)!;
+            expect(next).toBeGreaterThan(span);
+            span = next;
+        }
+        expect(seldom.toward(large, 500).get(1)).toBeCloseTo(span, 9);
+        expect(
+            often
+                .toward(
+                    new Map([
+                        [1, 40],
+                        [2, 9],
+                    ]),
+                    510,
+                )
+                .get(2),
+        ).toBe(9);
     });
 });
 

@@ -1967,12 +1967,14 @@ The prologue opens in the dark on restart attempts that keep counting until the 
 
 Once the long-range sensors are on, the wrecks there are to salvage are listed in the fleet strips, across from the player's ships and framed in grey (`wrecksIn`, `render/canvas2d.ts`).
 
-In the fleet strips the largest ship of either side fills its tile, and a smaller one is drawn smaller by the cube root of
-how they compare (`fillOf`, `render/fleetStrip.ts`), never under about a third: in order of size at a glance, but not to
-scale, which would leave a fighter a dot. What is to scale is the ship each is compared with (`comparedWith`), in its
-side's colour in every other ship's tile, friend or foe: whole in the corner of a larger ship's, an outline round one
-smaller or about its own size, and left out where it is over twice the tile across. It is the ship the player is in the
-campaign, else the one selected, else the largest on their side.
+In the fleet strips ships of about a size share a scale, up to 2.5 times between them (`spansOf`,
+`render/fleetStrip.ts`), so they can be compared by eye. The largest ship of either side fills its tile. A smaller
+lot is drawn closer up, its largest filling a share that goes by the cube root of how it compares, never under about
+a third and never so much that a ship looks larger than one that is. It goes by ships as built, so damage changes no
+scale. A tile at another scale than the ship compared with (`comparedWith`) has that ship in it too, to scale and in
+its side's colour, friend or foe: a shape in the corner, running off the edge if it must, or an outline round the
+tile's ship where it is over twice as large, and left out where it is over twice the tile across. It is the ship the
+player is in the campaign, else the one selected, else the largest on their side.
 
 **The companion is good at building and poor at planning**, which is why the player designs the ship. Told to go with no engine, it builds one off centre, then another beside it, and
 the ship spins. It never says what is wrong with a design: a player who is stuck gets a nudge (`SceneStep.hints`), once, after a while of trying.
