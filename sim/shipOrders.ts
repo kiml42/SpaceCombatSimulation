@@ -445,9 +445,9 @@ export function pushFlee(ships: Ships, i: number, target: number): boolean {
     return true;
 }
 
-/** Send ship `i` for its companion, adrift, over whatever it was told before. */
+/** Send ship `i` for its companion, adrift or on a piece that has come away, over whatever it was told before. */
 export function pushRecover(ships: Ships, i: number): void {
-    if (shipLeap.leaperOf(ships, i)?.adrift !== true) return;
+    if (!shipLeap.isCastOff(ships, i)) return;
     orderHolding(ships, i, false, () => {
         ships.orders[i]!.push({
             target: NO_TARGET,
@@ -564,7 +564,7 @@ export function removeInvalidOrders(ships: Ships, i: number): void {
     for (const order of orders) {
         // Told to scavenge what became part of it in its claw, it is done once that has gone.
         if (order.errand === "scavenge" && order.target === i && inClaw(ships, i) !== i) continue;
-        if (order.recover === true ? shipLeap.leaperOf(ships, i)?.adrift === true : !orderFinished(ships, order)) kept.push(order);
+        if (order.recover === true ? shipLeap.leaperOf(ships, i) !== undefined : !orderFinished(ships, order)) kept.push(order);
     }
     ships.orders[i] = kept;
     if (kept[0] === orders[0]) return;

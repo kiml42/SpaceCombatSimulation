@@ -127,10 +127,14 @@ export function tend(ships: Ships, world: World): void {
                 if (kept !== 0) mended = true;
                 continue;
             }
-            // A module destroyed under a robot takes it with it.
+            // A module destroyed under a robot takes it with it, all but the companion, which is thrown clear.
             const on = robotOn(design, robot);
             const left = ships.damage.integrity(b, on);
             if (robot.stoodOn === on && robot.stood > 0 && !(left > 0)) {
+                if (robot.companion && ships.pilotAt(b, robot.bay) >= 0) {
+                    shipLeap.lostFooting(ships, bodies, b, robots, r--);
+                    continue;
+                }
                 ships.robots.lose(b, r--);
                 mended = true;
                 continue;
@@ -410,6 +414,7 @@ export function tendOne(
         }
         const path = robot.path;
         if (path !== null) {
+            if (shipLeap.burnsAhead(ships, b, design, robot, dt)) return false;
             crawl(design, robot, dt);
             if (robot.leg < path.length - 1) return false;
         }

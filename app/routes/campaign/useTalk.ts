@@ -124,7 +124,8 @@ export function useTalk(
     }
 
     const hint = at.hints.find((line) => !talk.said.includes(line));
-    if (at.step === talk.step && at.call !== talk.call) {
+    // By what they say: the page makes its lists afresh each time it draws.
+    if (at.step === talk.step && JSON.stringify(at.call) !== JSON.stringify(talk.call)) {
         setTalk({ ...talk, call: at.call, said: [...talk.said, ...(at.call ?? [])] });
     } else if (at.step === talk.step && hint !== undefined && !isReading) {
         setTalk({ ...talk, said: [...talk.said, hint], read: talk.said.length + 1 });
