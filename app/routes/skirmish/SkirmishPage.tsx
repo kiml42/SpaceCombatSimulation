@@ -2,6 +2,7 @@ import { styled } from "@linaria/react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
+import { ArcsNote } from "~/features/battle/ArcsNote";
 import { SoundToggle } from "~/features/battle/SoundToggle";
 import { SpeedSelect } from "~/features/battle/SpeedSelect";
 import { LookFields } from "~/features/battle/LookFields";
@@ -1349,6 +1350,7 @@ export function SkirmishPage() {
                     }}
                     onRewound={(rewound) => (battle.current = rewound as CustomBattle)}
                 >
+                    <ArcsNote view={view} />
                     {wideHistory && (
                         <WideHistory id="wideHistory">
                             {waiting && skirmish !== null ? (

@@ -1324,6 +1324,8 @@ export function adopt(
     );
     settleMass(ships, bodies, b);
     ships.cutSeen[i] = ships.damage.cutVersion(b);
+    // Its count of welds through is of the body it had: a set-up number alone does not say which body.
+    ships.throughSetUp[i] = -1;
     if (ships.mooredClaw[i]! >= 0) {
         if (claw >= 0) ships.mooredClaw[i] = claw;
         else shipDocking.unpark(ships, bodies, i, ships.now);
