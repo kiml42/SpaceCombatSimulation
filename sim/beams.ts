@@ -476,12 +476,6 @@ export class Beams {
         const endY = this.endY[i];
         const plasma = this.kind[i] === BEAM_PLASMA;
         const reach = plasma ? sqrt((endX! - startX!) * (endX! - startX!) + (endY! - startY!) * (endY! - startY!)) : 0;
-        /** What is left of a plasma pulse's power at a point along it; all of a beam's. */
-        const left = (x: number, y: number): number => {
-            if (!(reach > 0)) return 1;
-            const d = sqrt((x - startX!) * (x - startX!) + (y - startY!) * (y - startY!));
-            return d < reach ? 1 - d / reach : 0;
-        };
 
         // A beam that knows which part fired it may land on the rest of its own
         // ship; one that does not passes through all of it. A reflection may land
@@ -538,7 +532,7 @@ export class Beams {
                 this.pendingCount++;
             }
             const clear = module >= 0 && hulls !== undefined ? hulls.transparency(bi, module) : 0;
-            hits.push(i, bi, hit.x, hit.y, nx, ny, module, share * (1 - clear) * left(hit.x, hit.y));
+            hits.push(i, bi, hit.x, hit.y, nx, ny, module, share * (1 - clear) * powerLeft(reach, startX!, startY!, hit.x, hit.y));
             // The hull's face throws some of what it stops back off it.
             if (module >= 0 && depth < MAX_REFLECTIONS && !plasma) {
                 const length = sqrt(dx * dx + dy * dy);
@@ -569,7 +563,16 @@ export class Beams {
                 const next = hulls.transparency(bi, hulls.module);
                 stopX = x0 + dx * along;
                 stopY = y0 + dy * along;
-                hits.push(i, bi, stopX, stopY, hulls.nx, hulls.ny, hulls.module, through * (1 - next) * left(stopX, stopY));
+                hits.push(
+                    i,
+                    bi,
+                    stopX,
+                    stopY,
+                    hulls.nx,
+                    hulls.ny,
+                    hulls.module,
+                    through * (1 - next) * powerLeft(reach, startX!, startY!, stopX, stopY),
+                );
                 through *= next;
                 out = hulls.exitOf(k);
             }
@@ -636,4 +639,11 @@ export class Beams {
             layers,
         );
     }
+}
+
+/** What is left of a plasma pulse's power at (`x`, `y`), `reach` long from (`sx`, `sy`); all of a beam's, which has none. */
+function powerLeft(reach: number, sx: number, sy: number, x: number, y: number): number {
+    if (!(reach > 0)) return 1;
+    const d = sqrt((x - sx) * (x - sx) + (y - sy) * (y - sy));
+    return d < reach ? 1 - d / reach : 0;
 }

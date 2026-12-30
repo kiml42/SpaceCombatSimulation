@@ -1125,7 +1125,7 @@ export function SkirmishPage() {
             save={(fleet) => {
                 const name = unusedName(fleet.name, fleets.savedNames());
                 fleets.save({ ...fleet, name });
-                window.alert(`Saved to your fleets as ${name}.`);
+                return name;
             }}
             exportFleet={(fleet) => download(`${fleet.name}.fleet.json`, `${JSON.stringify(serialiseFleet(fleet), null, 2)}\n`)}
         />

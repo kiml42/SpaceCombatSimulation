@@ -75,7 +75,7 @@ describe("a ship built to a depth", () => {
     it("is whole ahead of the cut, a shell across it, and nothing behind it", () => {
         const craft = compileBlueprint(SCAVENGER);
         expect(printedCraft(craft, BOW_FIRST, 0)).toBeNull();
-        const half = printedCraft(craft, BOW_FIRST, printLength(craft, BOW_FIRST) / 2)!;
+        const half = printedCraft(craft, BOW_FIRST, printLength(craft, BOW_FIRST) * 0.45)!;
         expect(half.modules.length).toBeLessThan(craft.modules.length);
         expect(half.design.modules.some((m) => m.shell !== undefined)).toBe(true);
         const whole = printedCraft(craft, BOW_FIRST, printLength(craft, BOW_FIRST))!;

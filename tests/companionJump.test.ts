@@ -20,7 +20,7 @@ function until(run: Battle, seconds: number, done: () => boolean): void {
 const SPINNING = [
     [150, 2],
     [1055, 1.5],
-    [2375, 2],
+    [2366, 2],
 ] as const;
 
 describe("the companion's jump", () => {

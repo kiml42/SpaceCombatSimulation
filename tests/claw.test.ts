@@ -214,10 +214,10 @@ describe("a claw's arms", () => {
     const design = compileBlueprint(CLAW_SHIP);
     const claw = design.modules[1]!;
 
-    it("reach out of its block, half its width where it does not say", () => {
+    it("reach out of its block, as far as it is wide where it does not say", () => {
         const spec: ModuleSpec = { kind: "claw", x: 0, y: 0, angle: 0, length: 1, width: 3 };
-        expect(clawReach(spec)).toBe(1.5);
-        expect(bodySpec(spec)).toMatchObject({ length: 2.5, x: 0.75 });
+        expect(clawReach(spec)).toBe(3);
+        expect(bodySpec(spec)).toMatchObject({ length: 4, x: 1.5 });
         expect(bodySpec({ ...spec, reach: 4 }).length).toBe(5);
         expect(moduleProblem({ ...spec, reach: 0 })).toMatch(/reach/);
         expect(moduleProblem({ ...spec, reach: MAX_CLAW_REACH + 1 })).toMatch(/reach/);
