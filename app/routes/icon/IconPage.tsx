@@ -27,6 +27,12 @@ import { SliderField } from "~/ui/fields/SliderField";
 import { iconSettings, iconSettingsFile, keepIcon, keptIcon, parseIconSettings, type KeptIcon } from "./keptIcon";
 import defaultSettings from "./icon.json";
 
+/** A light's name as a player reads it: `redDwarf` as "Red dwarf". */
+function lightName(key: string): string {
+    const words = key.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+    return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 const LIGHT_CHOICES: readonly (readonly [string, Light])[] = [
     ["builder", BUILDER_LIGHT],
     ["battle default", DEFAULT_LIGHT],
@@ -100,6 +106,12 @@ const DEFAULTS: KeptIcon = iconSettings(defaultSettings, FALLBACK);
 const Main = styled.main`
     display: flex;
     min-height: 0;
+
+    /* Too narrow for the settings beside the pictures: the pictures go under them. */
+    @media (width <= 800px) {
+        flex-direction: column;
+        overflow: auto;
+    }
 `;
 
 const Settings = styled.form`
@@ -107,6 +119,13 @@ const Settings = styled.form`
     overflow: auto;
     padding: 0.6rem 0.9rem;
     border-right: 1px solid var(--colour-border);
+
+    @media (width <= 800px) {
+        flex: none;
+        overflow: visible;
+        border-right: none;
+        border-bottom: 1px solid var(--colour-border);
+    }
 
     h2 {
         margin: 1rem 0 0.2rem;
@@ -144,6 +163,11 @@ const Previews = styled.div`
     min-width: 0;
     padding: 1rem;
     overflow: auto;
+
+    @media (width <= 800px) {
+        flex: none;
+        overflow: visible;
+    }
 `;
 
 /** Icons shown on a light and a dark strip, as tab bars come in both. */
@@ -456,6 +480,7 @@ export function IconPage() {
                     max={180}
                     step={1}
                     unit="°"
+                    wrap
                     onChange={(value) => set("facing", value)}
                 />
                 <Choice label="Colours" value={settings.side as IconSide} choices={SIDES} onChange={(value) => set("side", value)} />
@@ -550,7 +575,7 @@ export function IconPage() {
                 <Choice
                     label="Light"
                     value={settings.light}
-                    choices={LIGHT_CHOICES.map(([each]) => [each, each] as const)}
+                    choices={LIGHT_CHOICES.map(([each]) => [each, lightName(each)] as const)}
                     onChange={(value) => set("light", value)}
                 />
                 <Choice
@@ -615,7 +640,7 @@ export function IconPage() {
                     value={Math.round(settings.outline * 1000) / 10}
                     min={0}
                     max={10}
-                    step={0.5}
+                    step={0.1}
                     unit="%"
                     onChange={(value) => set("outline", value / 100)}
                 />

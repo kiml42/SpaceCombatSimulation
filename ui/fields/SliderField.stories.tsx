@@ -4,7 +4,7 @@ import { expect, fireEvent, userEvent } from "storybook/test";
 import { SliderField } from "./SliderField";
 
 /** Holds its value, and counts what was typed apart from what was dragged. */
-function Held({ width }: { readonly width: string }) {
+function Held({ width, wrap = false }: { readonly width: string; readonly wrap?: boolean }) {
     const [value, setValue] = useState(45);
     const [typed, setTyped] = useState(0);
     return (
@@ -18,6 +18,7 @@ function Held({ width }: { readonly width: string }) {
                 max={75}
                 step={1}
                 unit="°"
+                wrap={wrap}
                 onChange={(next, continues) => {
                     setValue(next);
                     if (!continues) setTyped((n) => n + 1);
@@ -99,5 +100,19 @@ export const Narrow: Story = {
         await userEvent.clear(box);
         await userEvent.type(box, "12{Enter}");
         await expect(slider).toHaveValue("12");
+    },
+};
+
+/** An angle comes round from the other end, rather than stopping at it. */
+export const Wrapped: Story = {
+    args: { wrap: true },
+    play: async ({ canvas }) => {
+        const box = canvas.getByRole("textbox", { name: "chevron, typed" });
+        await userEvent.clear(box);
+        await userEvent.type(box, "80{Enter}");
+        await expect(box).toHaveValue("5");
+        await userEvent.clear(box);
+        await userEvent.type(box, "-10{Enter}");
+        await expect(box).toHaveValue("65");
     },
 };

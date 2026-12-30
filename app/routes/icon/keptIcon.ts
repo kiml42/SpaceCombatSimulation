@@ -58,13 +58,19 @@ export function keptIcon(store: KeyValueStore, defaults: KeptIcon): KeptIcon {
     }
 }
 
-/** `text` read as an icon's settings file, as `iconSettings` reads it; null if it is not JSON. */
+/** `text` read as an icon's settings file, as `iconSettings` reads it; null if it is not JSON or holds none of the settings. */
 export function parseIconSettings(text: string, defaults: KeptIcon): KeptIcon | null {
+    let value: unknown;
     try {
-        return iconSettings(JSON.parse(text), defaults);
+        value = JSON.parse(text);
     } catch {
         return null;
     }
+    // A file with none of the settings in it is some other file, not one asking for every setting's default.
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+    const keys = [...Object.keys(defaults), "design", "fleet"];
+    if (!keys.some((key) => key in value)) return null;
+    return iconSettings(value, defaults);
 }
 
 /**
