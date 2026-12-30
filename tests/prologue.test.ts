@@ -116,6 +116,51 @@ describe("the prologue", () => {
         expect(seenIn(run)).toBeDefined();
     });
 
+    it("counts a raider with no guns as beaten only once it is out of control, or going away for good", () => {
+        const run = playScene(PROLOGUE, 1, { waking: () => [{ kind: "readOn" }] });
+        run.playing = stepAt("stripping_on");
+        run.begin();
+        run.playing = stepAt("fighting_back");
+        run.step();
+        const raider = run.ships.alive.length - 1;
+        const { bodies } = run.world;
+        const at = (ship: number): number => bodies.indexOf(run.ships.body(ship));
+        const { modules, cores } = run.ships.currentStructure(raider);
+        const wreck = (m: number): void => run.ships.damage.absorb(at(raider), m, modules[m]!.stats.hitPoints * DAMAGE_ENERGY_PER_KG);
+        const isBeaten = (): boolean => {
+            const seen = capture(new Snapshot(), run.world, run.ships, run.projectiles, run.beams, run.wells, undefined, run.probe);
+            const { goal } = PROLOGUE_STEPS[stepAt("fighting_back")]!;
+            return typeof goal === "function" && goal(shipIn(seen, PLAYER)!, seen, 1);
+        };
+        expect(isBeaten()).toBe(false);
+        wreck(modules.findIndex((m) => m.spec.kind === "hullGun"));
+        expect(run.ships.isDisarmed(raider)).toBe(true);
+        bodies.x[at(raider)] = bodies.x[at(PLAYER)]! + 2500;
+        for (const [vx, gone] of [
+            [-20, false],
+            [20, true],
+        ] as const) {
+            bodies.vx[at(raider)] = bodies.vx[at(PLAYER)]! + vx;
+            expect(isBeaten()).toBe(gone);
+        }
+        bodies.x[at(raider)] = bodies.x[at(PLAYER)]! + 300;
+        expect(isBeaten()).toBe(false);
+        // Nor can the player, out of control for good, be left waiting on it.
+        const copy = cloneBattle(run);
+        const own = copy.world.bodies.indexOf(copy.ships.body(PLAYER));
+        const mine = copy.ships.currentStructure(PLAYER);
+        for (let i = 0; i < 60 * 70 && copy.lost === null; i++) {
+            // Knocked out rather than destroyed, which would be a loss of its own.
+            const { damage } = copy.ships;
+            for (const core of mine.cores) damage.absorb(own, core, damage.capacityLeft(own, core) - 0.2 * damage.capacityOf(own, core));
+            copy.world.bodies.x[copy.world.bodies.indexOf(copy.ships.body(raider))] = copy.world.bodies.x[own]! + 300;
+            copy.step();
+        }
+        expect(copy.lost).toBe("ship");
+        for (const core of cores) wreck(core);
+        expect(isBeaten()).toBe(true);
+    });
+
     it("holds the gun derelict still, and strips one of its guns first", { timeout: 60_000 }, () => {
         const run = prologue(31);
         playTo(run, STRIPPING);

@@ -20,13 +20,22 @@ export interface SpinningWreck {
     readonly spin: number;
 }
 
+/** How full the prologue's ship sets out: room to drink for long enough that it can be seen to have hold of a wreck, as it lets go once full. */
+const SETS_OUT = 0.25;
+
+/** The gun wreck with its core as full as its tank, for the same reason. */
+const FULL_GUN_WRECK: Blueprint = {
+    ...GUN_WRECK,
+    modules: GUN_WRECK.modules.map((m) => ("kind" in m && m.kind === "core" ? { ...m, fill: 1 } : m)),
+};
+
 /** The prologue's ship with an ordinary core: its companion is far more to draw than any robot, and there are eight ships. */
 const PLAYER_SHIP: Blueprint = {
     ...CLAWED,
     modules: CLAWED.modules.map((m) => {
         if (!("kind" in m) || m.kind !== "core") return m;
         const { companion: _, ...core } = m;
-        return core;
+        return { ...core, fill: SETS_OUT };
     }),
 };
 
@@ -48,7 +57,7 @@ const CATCHERS: Record<string, Blueprint> = {
     Scavenger: SCAVENGER,
     Salvager: SALVAGER,
 };
-const WRECKS: Record<string, Blueprint> = { raider: RAIDER_SHIP, "gun wreck": GUN_WRECK, Corvette: CORVETTE };
+const WRECKS: Record<string, Blueprint> = { raider: RAIDER_SHIP, "gun wreck": FULL_GUN_WRECK, Corvette: CORVETTE };
 
 /** Each ship, what it goes for, and the spins it is tried at. */
 const TRIALS: readonly (readonly [catcher: string, wreck: string, spins: readonly number[]])[] = [
