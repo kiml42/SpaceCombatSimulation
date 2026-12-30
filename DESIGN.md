@@ -1971,6 +1971,8 @@ The prologue opens in the dark on restart attempts that keep counting until the 
 
 Once the long-range sensors are on, the wrecks there are to salvage are listed in the fleet strips, across from the player's ships and framed in grey (`wrecksIn`, `render/canvas2d.ts`).
 
+A tile in the fleet strips shows its ship without the arcs, ranges, rings, arrows and order marks the main view draws over it, selected or not; being selected only brightens its frame.
+
 In the fleet strips ships of about a size share a scale, up to 2.5 times between them (`spansOf`,
 `render/fleetStrip.ts`), so they can be compared by eye. The largest ship of either side fills its tile. A smaller
 lot is drawn closer up, its largest filling a share that goes by the cube root of how it compares, never under about
