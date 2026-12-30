@@ -730,6 +730,7 @@ export function ShipPage() {
                         blocks={skirmishBlocks}
                         {...(skirmishReady === null ? {} : { ready: skirmishReady })}
                         onIgnore={ignoreWarnings}
+                        onShow={(modules) => engine?.show(modules)}
                     />
                 </section>
                 {skirmishNow !== null && <SkirmishBudget skirmish={skirmishNow} flies={broken === undefined} enemy={false} />}

@@ -213,6 +213,7 @@ export function RefitEditor({
                         doc={doc}
                         envelope={edits.engine?.envelope() ?? null}
                         onIgnore={(texts, ignore) => edits.ignoreWarnings(texts, ignore)}
+                        onShow={(modules) => edits.engine?.show(modules)}
                     />
                 </section>
                 <ShipRefit doc={doc} inBattle />
