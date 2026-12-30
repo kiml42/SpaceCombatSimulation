@@ -65,4 +65,13 @@ describe("how far the player sees", () => {
         sight.draw(dark, undefined, null);
         expect(dark.hidden).toBe(true);
     });
+
+    it("shows everything from the first draw with reduced motion", () => {
+        vi.stubGlobal("matchMedia", () => ({ matches: true }));
+        const dark = pane();
+        dark.style.background = "#000";
+        new Sight().draw(dark, undefined, { left: 400, top: 300, scale: 2 });
+        expect(dark.hidden).toBe(true);
+        expect(dark.style.background).toBe("");
+    });
 });
