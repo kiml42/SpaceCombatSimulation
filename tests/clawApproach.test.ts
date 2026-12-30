@@ -181,10 +181,14 @@ describe("a claw ship closing on a source", () => {
                 return m.kind === "hold" ? { ...m, fill } : m.kind === "claw" ? { ...m, reach: 0.3 } : m;
             });
         expect(speed(loaded(1))).toBeLessThan(speed(loaded(0.1)));
-        // The Scavenger is light enough for its arms to stop it from either speed: slower with bow engines to brake on than without.
+        // The Scavenger is light enough for its arms to stop it from either speed: slower with engines to brake and to push sideways on.
+        const without = (lost: (angle: number) => boolean): Blueprint => ({
+            ...SCAVENGER,
+            modules: SCAVENGER.modules.filter((m) => !("kind" in m && m.kind === "engine" && lost(m.angle ?? 0))),
+        });
         expect(speed(SCAVENGER)).toBeCloseTo(1.5, 6);
-        const brakeless = SCAVENGER.modules.filter((m) => !("kind" in m && m.kind === "engine" && Math.cos(m.angle ?? 0) > 0.5));
-        expect(speed({ ...SCAVENGER, modules: brakeless })).toBeCloseTo(2.5, 6);
+        expect(speed(without((angle) => Math.cos(angle) > 0.5))).toBeCloseTo(2.5, 6);
+        expect(speed(without((angle) => Math.abs(Math.sin(angle)) > 0.5))).toBeCloseTo(2.5, 6);
     });
 
     it("touches down no faster than it planned to, rather than lagging its stopping curve, and holds on first time", () => {
