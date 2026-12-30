@@ -1,5 +1,6 @@
 import type { Camera } from "./camera.js";
 import type { InsetRect } from "./inset.js";
+import { shapesOf } from "./blocks.js";
 import type { ShipDesign } from "../sim/index.js";
 
 /**
@@ -137,6 +138,42 @@ export class StripZoom {
         this.shown = next;
         return next;
     }
+}
+
+/** How far behind its foremost corner another still counts as part of the bow, as a share of the radius. */
+const BOW_DEPTH = 0.02;
+
+/** A design's hull without its barrels, m: the middle of its bow, along and across from its centre, and how far any of it is from there. */
+export interface HullReach {
+    readonly bowX: number;
+    readonly bowY: number;
+    readonly reach: number;
+}
+
+const reaches = new WeakMap<ShipDesign, HullReach>();
+
+export function hullReach(design: ShipDesign): HullReach {
+    let found = reaches.get(design);
+    if (found === undefined) reaches.set(design, (found = measureHull(design)));
+    return found;
+}
+
+function measureHull(design: ShipDesign): HullReach {
+    // From what is drawn: a hull gun's length takes in its barrels, and a wedge reaches past its box.
+    const corners = design.modules.flatMap(({ x, y, angle, spec }) => {
+        const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+        return shapesOf(spec).flatMap((points) =>
+            Array.from({ length: points.length / 2 }, (_, v) => {
+                const [along, across] = [points[2 * v]!, points[2 * v + 1]!];
+                return { x: x + along * cos - across * sin, y: y + along * sin + across * cos };
+            }),
+        );
+    });
+    const x = corners.reduce((most, corner) => Math.max(most, corner.x), -Infinity);
+    const ys = corners.filter((corner) => corner.x >= x - BOW_DEPTH * design.radius).map(({ y }) => y);
+    if (ys.length === 0) return { bowX: 0, bowY: 0, reach: 0 };
+    const reach = corners.reduce((most, corner) => Math.max(most, Math.hypot(corner.x, corner.y)), 0);
+    return { bowX: x, bowY: (Math.min(...ys) + Math.max(...ys)) / 2, reach };
 }
 
 /** Tiles a column shows before it starts sharing them among ships of one design. */
