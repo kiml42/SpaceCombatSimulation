@@ -84,8 +84,8 @@ enum ModuleKind {
     | warhead | claw | port | pad | slipway | hangar
 }
 
--- What the player is being asked to do, in order.
-enum Step {
+-- What the player is being asked to do in the prologue, in order. Each scene has steps of its own.
+enum PrologueStep {
     waking | greeting | looking_round | first_move | first_engine | second_engine | redesigning | taking_claw | bringing_claw | fitting_claw
     | claiming_gun_derelict | attacked | scavenging | leaving | in_bubble
 }
@@ -150,7 +150,7 @@ entity Prologue {
     gun_derelict: Ship
     raider: Ship?
     probe: FtlProbe?
-    step: Step
+    step: PrologueStep
     status: playing | lost | complete
 
     transitions status {
@@ -182,7 +182,7 @@ entity Prologue {
 -- Everything as it stood when a step began.
 entity Checkpoint {
     prologue: Prologue
-    step: Step
+    step: PrologueStep
 }
 
 -- The campaign as the browser keeps it, or as a file holds it: the start of each step of the
