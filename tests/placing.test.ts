@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { expandWithOrigins, math, type Blueprint, type ModuleSpec } from "../sim/index.js";
 import { EditorDocument } from "../editor/document.js";
 import { arrival, arriveAt, arriveOnHull } from "../editor/placing.js";
+import { exhaustLeaving } from "../editor/stats.js";
+import { GUNSHIP } from "../scenarios/blueprints.js";
 
 const { PI } = math;
 
@@ -46,6 +48,20 @@ describe("putting a new module on the ship", () => {
             expect.closeTo(0, 9),
             expect.closeTo(1.6, 9),
         ]);
+    });
+
+    it("puts no clicked engine where its flame meets its own ship, on a real one", () => {
+        for (const [length, width] of [
+            [0.8, 1.6],
+            [1.5, 3],
+        ] as const) {
+            let doc = new EditorDocument(GUNSHIP);
+            for (let i = 0; i < 6; i++) {
+                doc = new EditorDocument(arriveOnHull(arrival(doc, { kind: "engine", x: 0, y: 0, angle: 0, length, width })!, 0.1, 0.1)!);
+                const modules = drawn(doc.blueprint);
+                expect(exhaustLeaving(modules, modules.length - 1)).toBeGreaterThan(0.999);
+            }
+        }
     });
 
     it("puts engines wider than the core flame aft", () => {

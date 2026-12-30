@@ -104,6 +104,8 @@ export interface HullSnapping {
     readonly keepFacing?: boolean;
     /** Only where it keeps the way it faces, as `keepFacing` does: never turned. */
     readonly facingOnly?: boolean;
+    /** Whether a spot will do, beyond overlapping nothing; any, unless told. */
+    readonly accept?: (spot: HullSpot) => boolean;
     /**
      * Stop where it comes onto the ship's centre line as it slides along a
      * face: its middle on the line before either side against it.
@@ -168,7 +170,7 @@ export function hullSpot(others: readonly ModuleSpec[], spec: ModuleSpec, tx: nu
     function clearOn(edge: Edge, options: readonly { face: Face; angle: number }[]): HullSpot | null {
         for (const { face, angle } of options) {
             for (const spot of onEdge(edge, face, spec, own.cx, own.cy, angle, tx, ty, outlines, snapping)) {
-                if (!overlapsAny({ ...spec, x: spot.x, y: spot.y, angle }, others)) return spot;
+                if (!overlapsAny({ ...spec, x: spot.x, y: spot.y, angle }, others) && (snapping.accept?.(spot) ?? true)) return spot;
             }
         }
         return null;

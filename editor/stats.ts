@@ -508,6 +508,11 @@ function exhaustEscaping(layout: readonly ModuleSpec[], index: number, rating: n
     return exhaustObstruction({ modules }, index, rating, new HullPath(), []);
 }
 
+/** What share of engine `index`'s exhaust leaves the ship at full thrust, for a layout of bare specs. */
+export function exhaustLeaving(layout: readonly ModuleSpec[], index: number): number {
+    return exhaustEscaping(layout, index, layoutStats(layout)[index]?.thrust ?? 0);
+}
+
 export function assemblyMass(layout: readonly ModuleSpec[], picked: readonly number[]): number {
     let total = 0;
     // Measured in the layout rather than on their own, since a thick plate takes

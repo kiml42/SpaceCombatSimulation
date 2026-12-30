@@ -14,6 +14,7 @@ import type { EditorDocument } from "./document.js";
 import { addModule, addModuleTo, instanceOf, snap, toPlacementAngle } from "./edit.js";
 import { halfTurnPositive, hullSpot, movedTo, type HullSpot } from "./hullSnap.js";
 import { addMirrored, drawnAt, sortPlaced } from "./mirrorMode.js";
+import { exhaustLeaving } from "./stats.js";
 
 /**
  * Putting a new module on the ship: clicked in the list, it goes somewhere
@@ -136,6 +137,9 @@ const BOW: ReadonlySet<ModuleKind> = new Set<ModuleKind>(["hullGun", "railGun", 
 /** Kinds that go on top: turrets, which see all round from there. */
 const TOP: ReadonlySet<ModuleKind> = new Set<ModuleKind>(["turret", "beamTurret"]);
 
+/** The share of an engine's exhaust that must leave the ship for a clicked engine to go flame aft there. */
+const CLEAR_FLAME = 0.999;
+
 /**
  * The module arrived somewhere sensible on the hull for its kind, or null on a
  * ship with nothing to put it against: an engine behind, a forward weapon or
@@ -169,7 +173,9 @@ export function arriveOnHull(arrived: Arrival, within: number, step: number): Bl
     if (spec.kind === "engine") {
         // Flame aft against the back of the hull, hanging past a corner where the back is full, before any other way round.
         const back = Number.isFinite(hullX) ? hullX : minX;
-        const aft = hullSpot(others, { ...spec, angle: math.PI }, back, midY, { reach, within, step, facingOnly: true });
+        // Only where its flame gets clear of the ship: a spot facing aft partway up the hull would fire into it.
+        const clear = (spot: HullSpot): boolean => exhaustLeaving([...others, { ...spec, ...spot }], others.length) > CLEAR_FLAME;
+        const aft = hullSpot(others, { ...spec, angle: math.PI }, back, midY, { reach, within, step, facingOnly: true, accept: clear });
         if (aft !== null) return movedTo(arrived.blueprint, arrived.origin, spec, aft);
     }
     const target =
