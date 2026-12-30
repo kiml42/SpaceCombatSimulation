@@ -4,7 +4,7 @@ import type { BattleView } from "~/host/battleView";
 import { viewOf } from "~/render/picking";
 import { standingOf, type Standable } from "~/scenarios/decision";
 import type { Snapshot } from "~/sim/index";
-import { pickedCard, type PickedCard } from "./shipCard";
+import { pickedCard, type PickedCard } from "./pickedCard";
 import { useSampled } from "./useSampled";
 
 const Card = styled.div`

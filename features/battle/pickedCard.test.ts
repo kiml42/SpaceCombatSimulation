@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ShipStanding } from "~/scenarios/decision";
 import { Unarmed, type ShipView, type Snapshot } from "~/sim/index";
-import { pickedCard, storesLine } from "./shipCard";
+import { pickedCard, storesLine } from "./pickedCard";
 
 const module = (hitPoints: number, fuel = 0, metal = 0, charge = 0) => ({ stats: { hitPoints, fuel, metal, charge } });
 // A gun's type, as `GunType` numbers it: 0 fires shells, 1 is a beam.
