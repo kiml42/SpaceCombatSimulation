@@ -1760,17 +1760,21 @@ inside any one file is not contiguous.
   their way: each takes doctrine's `claimSpacing` (four) of its own widths of the ring its middle sits on
   round it (`claimsOf`), so a small rock is one big ship's, and a small ship does not crowd a big friend
   off it. **It comes in square to the surface** (`chooseGrip`, `squareUp`): it
-  picks a point on an outside face of its source facing it, preferring one wide enough for its jaws and
-  with room out in front of it, four of its radii deep and its width across, so not the floor of a notch,
-  and among those the nearest for how rich its rock is in ore and ice, so its robots start on the vein;
+  picks a point on an outside face of its source, preferring one wide enough for its jaws and
+  with room out in front of it, four of its radii deep and its width across, so not the floor of a notch or beside a gun,
+  and among those the shortest way round for how rich its rock is in ore and ice, so its robots start on the vein;
+  one facing away from it only if it has that room;
   never a hull mount's barrels or lenses, nor another claw's arms, nor the face of the block they stand on, which a claw does not
-  close on (`Contacts.outlet`), so it goes round to another face; keeps it in the source's frame, so it turns with a tumbling wreck, and looks again each second while
-  still well out, or once the face's module is spent. It makes for a gate a radius out along the face's
-  normal, its jaws on the source's middle until near and then turned on to the face, and once on that
+  close on (`Contacts.outlet`), so it goes round to another face; keeps it in the source's frame, so it turns with a tumbling wreck, and looks again each second until
+  near its gate, or once the face's module is spent. It makes for that gate, a radius out along the face's
+  normal, going round its source rather than across it. **Where its source is turning it plans where to meet it**
+  (`planEntry`): it comes on to the gate's circle as fast round as the source turns there and as fast in as it
+  means to touch down, so straight in at no spin and nearer the tangent the faster it turns, and picks the face
+  that will be there as it arrives. Its jaws are on the source's middle until near and then turned on to the face, and once on that
   line and square to the face closes straight in at the speed it means to touch down at, braking for it on
   the way to the gate rather than near the face, where its retros' exhaust would shove and spin what it was
   closing on; all moving as that point of the source does, carried round with it if it spins, once it is near
-  the gate, and held against its well's pull, which it otherwise lagged by a metre a second. **One spinning too
+  the gate, the turning of its own way in allowed for (without which it circled the gate rather than settling there), and held against its well's pull, which it otherwise lagged by a metre a second. **One spinning too
   fast to be carried round with** (`spinsTooFast`), which it is sent after only by an order, it does not line up
   with: it closes straight in on the middle, and takes whichever face comes round to it, until it has slowed by a sixth more. It
   touches down no faster than its claw's arms could stop it by the depth they close at (`clawArrival`): the
