@@ -188,7 +188,10 @@ export function BattlePage() {
         battle.current = index === CUSTOM ? customBattle(setup ?? setupOf(slots, fields)) : SCENES[index]!.create(which);
         decider.reset();
         next.show(battle.current, run, true, logged);
-        next.frameOn(index === CUSTOM ? [] : (SCENES[index]!.follows?.(which) ?? []));
+        const chosen = index === CUSTOM ? undefined : SCENES[index]!;
+        next.frameOn(chosen?.follows?.(which) ?? []);
+        next.listWrecksFor(chosen?.strips?.salvager ?? null);
+        next.setStripTiles(chosen?.strips?.most);
     };
     /** A custom battle handed over whole, by an editor or a link, held at its start. */
     const openWith = (next: BattleView, nextSlots: readonly Slot[], nextFields: SetupFields, logged: readonly Logged[] = []): void => {

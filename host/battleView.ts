@@ -233,6 +233,8 @@ export interface BattleView {
     playAs(ship: number | null): void;
     /** List the wrecks there are to salvage in the fleet strips, across from the ships of side `team`; null for none. */
     listWrecksFor(team: number | null): void;
+    /** How many tiles each side has in the fleet strips before its ships share them; undefined for the usual. */
+    setStripTiles(most: number | undefined): void;
     /** Frame ships clear of what the page has laid over the view, CSS pixels in from each edge. */
     setCovered(by: Covered): void;
     /** Keep close-ups clear of this much of the bottom of the view, CSS pixels, where the orders are laid over it. */
@@ -410,6 +412,7 @@ export function battleView(
     let covered: Covered = { left: 0, top: 0, right: 0, bottom: 0 };
     let ordersHeight = 0;
     let salvager: number | null = null;
+    let stripTiles: number | undefined;
     /** When the view was last moved to where the FTL probe will come, on the wall clock: the rest of that double-click is no click on what is now there. */
     let lookedAtProbe = -Infinity;
     /** Ships framed with the picked ones. */
@@ -944,7 +947,7 @@ export function battleView(
 
         const ratio = window.devicePixelRatio || 1;
         // Laid out even while hidden, so `losses` knows which ships are still listed.
-        const laidOut = fleetStrips(view, canvas.width, canvas.height, ratio, losses, salvager, stripZoom, now);
+        const laidOut = fleetStrips(view, canvas.width, canvas.height, ratio, losses, salvager, stripZoom, now, stripTiles);
         const tiles = strips ? laidOut : null;
         // Framed between the strips, which cover the view's edges.
         const edge = stripsWidth(tiles);
@@ -1218,6 +1221,9 @@ export function battleView(
         },
         listWrecksFor(team) {
             salvager = team;
+        },
+        setStripTiles(most) {
+            stripTiles = most;
         },
         setOrdersHeight(height) {
             ordersHeight = height;
