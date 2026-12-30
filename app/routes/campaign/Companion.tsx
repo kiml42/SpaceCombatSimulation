@@ -1,7 +1,7 @@
 import { styled } from "@linaria/react";
 import { type PointerEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { Button } from "~/ui/buttons/Button";
-import { useAnswerKeys, type Waits } from "./useTalk";
+import { LETTER_MS, useAnswerKeys, type Waits } from "./useTalk";
 
 /** Over the whole battle while it waits for the player, so that a click anywhere will do. */
 const Veil = styled.div`
@@ -47,8 +47,14 @@ const Words = styled.div`
     flex: 1;
     min-height: 0;
     margin: 0;
-    padding: 0;
+
+    /* Some browsers lay the scrollbar over the text rather than beside it. */
+    padding: 0 0.9rem 0 0;
     overflow-y: auto;
+    scrollbar-width: thin;
+
+    /* Kept for it, so that the lines do not wrap afresh as it comes. */
+    scrollbar-gutter: stable;
     overscroll-behavior: contain;
     touch-action: pan-y;
 
@@ -79,8 +85,6 @@ const Ask = styled.p`
     color: var(--colour-heading);
 `;
 
-const LETTER_MS = 25;
-
 /** The most lines kept on show, as it may go on trying for an answer for as long as the page is left. */
 const MOST_LINES = 60;
 
@@ -93,8 +97,10 @@ export interface CompanionProps {
     readonly before?: number;
     /** What the player is being asked to do. */
     readonly ask?: string | undefined;
-    /** Whether there is only black to see behind it, and so room for more of what it said. */
+    /** Whether there will be only black to see behind it for a while, and so room for more of what it said. */
     readonly isAlone?: boolean;
+    /** Whether there is nothing to be seen behind it now. */
+    readonly isBlank?: boolean;
     /** What the player is waited for, if anything. */
     readonly waits?: Waits;
     /** Whether an order given to the battle behind reads the line and is given too: it may be what the line asks for. */
@@ -168,14 +174,23 @@ function useWheelBehind(
 }
 
 /** What the companion says, typed as at a command prompt, over what it is asking for. */
-export function Companion({ said, before: old = 0, ask, isAlone = false, waits = null, passes = false, onAnswer }: CompanionProps) {
+export function Companion({
+    said,
+    before: old = 0,
+    ask,
+    isAlone = false,
+    isBlank = isAlone,
+    waits = null,
+    passes = false,
+    onAnswer,
+}: CompanionProps) {
     const length = said.reduce((sum, line) => sum + line.length, 0);
     const [letters, setLetters] = useState(() => (still() ? Infinity : said.slice(0, old).reduce((sum, line) => sum + line.length, 0)));
     const typing = letters < length;
     const words = useRef<HTMLDivElement>(null);
     const veil = useRef<HTMLDivElement>(null);
     // There is nothing to see zoom while it is dark.
-    useWheelBehind(veil, words, waits !== null, !isAlone);
+    useWheelBehind(veil, words, waits !== null, !isBlank);
     const drags = useDragsBehind();
     // The first click on a line still being typed has it finish at once.
     const act = (): void => {
@@ -190,7 +205,7 @@ export function Companion({ said, before: old = 0, ask, isAlone = false, waits =
             battleUnder(event)?.dispatchEvent(new window.PointerEvent("pointerdown", event.nativeEvent));
             onAnswer();
         } else if (isRight) act();
-        else if (!isAlone) drags.down(event);
+        else if (!isBlank) drags.down(event);
     };
 
     useEffect(() => {
@@ -200,7 +215,7 @@ export function Companion({ said, before: old = 0, ask, isAlone = false, waits =
     }, [typing]);
     useEffect(() => {
         words.current?.scrollTo({ top: words.current.scrollHeight });
-    }, [letters, length]);
+    }, [letters, length, isAlone, waits]);
 
     const starts = said.reduce<number[]>((from, line) => [...from, from.at(-1)! + line.length], [0]);
     const lines = said.map((line, i) => ({ line, typed: line.slice(0, Math.max(0, letters - starts[i]!)), i }));
