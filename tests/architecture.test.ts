@@ -204,6 +204,51 @@ describe("the platform subset", () => {
     });
 });
 
+/**
+ * Windows ignores case in file names, and our imports of `.tsx` files leave the
+ * extension out, so there `./ShipCard` finds `shipCard.ts` before `ShipCard.tsx`
+ * and the page fails to load. Linux tells them apart, so this compares the names
+ * rather than relying on the file system.
+ */
+describe("file names", () => {
+    const PROJECT = fileURLToPath(new URL("..", import.meta.url));
+    const IMPORTABLE = /\.(ts|tsx|js|jsx|mjs|mts|json)$/;
+    /** Installed or built, so not ours. Dot folders are skipped too. */
+    const SKIPPED = new Set(["node_modules", "dist", "storybook-static", "runs"]);
+
+    function importable(dir: string): string[] {
+        return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+            const full = join(dir, entry.name);
+            if (entry.isDirectory()) return entry.name.startsWith(".") || SKIPPED.has(entry.name) ? [] : importable(full);
+            return IMPORTABLE.test(entry.name) ? [relative(PROJECT, full).replace(/\\/g, "/")] : [];
+        });
+    }
+
+    function clashes(names: readonly string[]): string[] {
+        const seen = new Map<string, string>();
+        const found: string[] = [];
+        for (const name of names) {
+            const stem = name.replace(IMPORTABLE, "");
+            const other = seen.get(stem.toLowerCase());
+            if (other === undefined) seen.set(stem.toLowerCase(), name);
+            else if (other.replace(IMPORTABLE, "") !== stem) found.push(`${other} and ${name}`);
+        }
+        return found;
+    }
+
+    it("spots two that differ only by case", () => {
+        expect(clashes(["ui/ShipCard.tsx", "ui/shipCard.ts"])).toEqual(["ui/ShipCard.tsx and ui/shipCard.ts"]);
+        expect(clashes(["ui/ShipCard.tsx", "ui/ShipCard.stories.tsx", "app/shipCard.ts"])).toEqual([]);
+    });
+
+    it("has no two that differ only by case", () => {
+        const names = importable(PROJECT);
+        expect(names).toContain("tests/architecture.test.ts");
+        expect(names.some((name) => name.endsWith(".tsx"))).toBe(true);
+        expect(clashes(names)).toEqual([]);
+    });
+});
+
 describe("the decision log", () => {
     it("holds every dated entry, none in the table of documents above it", () => {
         const lines = readFileSync(fileURLToPath(new URL("../DECISIONS.md", import.meta.url)), "utf8").split(/\r?\n/);
