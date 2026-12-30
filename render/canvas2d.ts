@@ -893,8 +893,8 @@ function drawShip(
     if (!whole && (!fighters || design.fighterPieces === undefined)) return;
 
     // Solid, only what is on its hull, as though it were filled already.
-    if (solid) drawHull(ctx, ship, metresToPx, arcs, fighters, whole, true, light);
-    else if (!drawPicture(ctx, ship, metresToPx, arcs, fighters, whole, filled))
+    if (solid) filled = true;
+    if (!drawPicture(ctx, ship, metresToPx, arcs, fighters, whole, filled))
         drawHull(ctx, ship, metresToPx, arcs, fighters, whole, filled, light);
 
     // Turrets are drawn in world space: a turret's bearing is a world bearing, so
@@ -1229,7 +1229,7 @@ function paletteKey(team: number | undefined): string {
  */
 function pictureKey(ship: ShipView, fighters: boolean, filled: boolean, size: number): string {
     const step = (v: number | undefined): number => (v === undefined ? -1 : Math.round(v * PICTURE_STEPS));
-    let key = `${size} ${paletteKey(ship.team)} ${fighters ? 1 : 0}${filled ? 1 : 0}`;
+    let key = `${size} ${paletteKey(ship.team)} ${fighters ? 1 : 0}${filled ? 1 : 0}${solid ? 1 : 0}`;
     const n = ship.currentStructure.modules.length;
     for (let i = 0; i < n; i++) {
         key +=
@@ -1274,13 +1274,22 @@ function drawPicture(
     if (picture === null) return false;
     const { image, scale } = picture;
     ctx.save();
+    if (fx !== null) fx.on(shipTop(fx, ship) + ON_TOP);
     ctx.translate(ship.x, ship.y);
     ctx.rotate(ship.angle);
     // The picture's rows run down the screen, the world's y up it.
     ctx.scale(1 / scale, -1 / scale);
     ctx.drawImage(image, -image.width / 2, -image.height / 2);
+    fx?.flat();
     ctx.restore();
     return true;
+}
+
+/** How high the top of a ship's tallest module is. */
+function shipTop(fx: Solid3D, ship: ShipView): number {
+    let top = -Infinity;
+    for (let i = 0; i < ship.currentStructure.modules.length; i++) if (ship.drawn?.[i] !== false) top = max(top, fx.moduleTop(ship, i));
+    return top;
 }
 
 /** Pixels round a picture's hull, for the half of an outline drawn outside it. */
@@ -1313,8 +1322,12 @@ function hullPicture(
     const ctx = image?.getContext("2d") as CanvasRenderingContext2D | null | undefined;
     if (ctx === null || ctx === undefined) return null;
     ctx.setTransform(scale, 0, 0, -scale, x, y);
+    // Flat, whatever the view it is for draws in.
+    const standing = fx;
+    fx = null;
     // Unlit: the light's shading follows the ship's angle in the world, and is lost at this size anyway.
     drawHull(ctx, { ...ship, x: 0, y: 0, angle: 0 }, scale, "none", fighters, true, filled, undefined);
+    fx = standing;
     return image;
 }
 
