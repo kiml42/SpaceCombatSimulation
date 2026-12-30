@@ -1,5 +1,6 @@
 import type { Camera } from "./camera.js";
 import type { InsetRect } from "./inset.js";
+import { shapesOf } from "./blocks.js";
 import type { ShipDesign } from "../sim/index.js";
 
 /**
@@ -137,6 +138,26 @@ export class StripZoom {
         this.shown = next;
         return next;
     }
+}
+
+/** How far behind its foremost corner another still counts as part of the bow, as a share of the radius. */
+const BOW_DEPTH = 0.02;
+
+/** The middle of a design's bow, m from its centre along and across it. */
+export function bowOf(design: ShipDesign): { readonly x: number; readonly y: number } {
+    // From what is drawn: a hull gun's length takes in its barrels, and a wedge reaches past its box.
+    const corners = design.modules.flatMap(({ x, y, angle, spec }) => {
+        const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+        return shapesOf(spec).flatMap((points) =>
+            Array.from({ length: points.length / 2 }, (_, v) => {
+                const [along, across] = [points[2 * v]!, points[2 * v + 1]!];
+                return { x: x + along * cos - across * sin, y: y + along * sin + across * cos };
+            }),
+        );
+    });
+    const x = corners.reduce((most, corner) => Math.max(most, corner.x), -Infinity);
+    const ys = corners.filter((corner) => corner.x >= x - BOW_DEPTH * design.radius).map(({ y }) => y);
+    return ys.length === 0 ? { x: 0, y: 0 } : { x, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
 }
 
 /** Tiles a column shows before it starts sharing them among ships of one design. */

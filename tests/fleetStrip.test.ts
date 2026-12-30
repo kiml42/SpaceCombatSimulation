@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+    bowOf,
     FILL,
     MOST_TILES,
     outFor,
@@ -11,7 +12,8 @@ import {
     stripTileAt,
     type StripShip,
 } from "../render/fleetStrip.js";
-import { Snapshot, type ShipView } from "../sim/index.js";
+import { GUNSHIP, STAR_DESTROYER } from "../scenarios/blueprints.js";
+import { compileBlueprint, Snapshot, type ShipDesign, type ShipView } from "../sim/index.js";
 import { comparedWith, fleetStrips } from "../render/canvas2d.js";
 import { prologue } from "../scenarios/prologue.js";
 import { capture } from "../sim/snapshot.js";
@@ -407,5 +409,28 @@ describe("the ship the others are compared with", () => {
         expect(comparedWith(seen, null, -1, 0)).toBe(11);
         expect(comparedWith(seen, 7, -1, 0)).toBe(11);
         expect(comparedWith(seen, null, -1, 5)).toBe(-1);
+    });
+});
+
+describe("the bow of a ship too large for a tile", () => {
+    const box = (x: number, y: number, length: number, width: number, angle = 0): object => ({
+        x,
+        y,
+        angle,
+        spec: { kind: "structure", length, width },
+    });
+    const bow = (...modules: object[]): { x: number; y: number } => bowOf({ radius: 10, modules } as unknown as ShipDesign);
+
+    it("is the middle of whatever is foremost", () => {
+        expect(bow(box(0, 0, 4, 4), box(5, 3, 2, 1))).toEqual({ x: 6, y: 3 });
+        expect(bow(box(5, 3, 2, 1), box(5, -3, 2, 1))).toEqual({ x: 6, y: 0 });
+        expect(bow(box(0, 0, 4, 2, Math.PI / 2)).x).toBeCloseTo(1, 9);
+    });
+
+    it("is where the hull is drawn to: a wedge's point, not its box's end, and not a gun's barrels", () => {
+        const destroyer = compileBlueprint(STAR_DESTROYER);
+        expect(bowOf(destroyer).x / destroyer.radius).toBeCloseTo(1, 3);
+        const gunship = compileBlueprint(GUNSHIP);
+        expect(bowOf(gunship).x).toBeLessThan(0.9 * gunship.radius);
     });
 });
