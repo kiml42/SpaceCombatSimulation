@@ -4914,10 +4914,13 @@ function silhouetteOf(ship: ShipView, across: number, outline: number): HTMLCanv
 
 function makeSilhouette(ship: ShipView, size: number, outline: number): HTMLCanvasElement | OffscreenCanvas | null {
     const hull = makePicture(ship, false, false, size)?.image;
-    if (hull === undefined) return null;
+    // A fighter's hull is in a pass of its own.
+    const fighters = makePicture(ship, true, false, size)?.image;
+    if (hull === undefined || fighters === undefined) return null;
     const { width, height } = hull;
     const ctx = hull.getContext("2d") as CanvasRenderingContext2D;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(fighters, 0, 0);
     for (let k = 0; k < SILHOUETTE_COATS; k++) ctx.drawImage(hull, 0, 0);
     ctx.globalCompositeOperation = "source-in";
     ctx.fillStyle = markerOf(shipColours(ship.team)).trim;
