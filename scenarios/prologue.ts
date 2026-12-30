@@ -429,10 +429,9 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         name: "first_engine",
         shows: () => [CLAW_DERELICT],
         says: [
-            "Any moment now.",
-            "We're not moving, are we.",
-            "Ah. We don't have an engine. That would do it.",
-            "I'll build us one out of the metal you have left. One moment.",
+            "Looks like you've set the course, but we're still not moving.",
+            "Ah. We don't have an engine, we'll need one of those.",
+            "I'll use some of your metal to build one. Just give me a minute.",
         ],
         asks: "Wait while the companion builds an engine",
         job: true,

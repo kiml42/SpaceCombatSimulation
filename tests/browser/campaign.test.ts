@@ -176,7 +176,7 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     });
     expect(engines).toBe(2);
     // What was said before it is there at once, and only once.
-    expect((await page.textContent('#companion [role="log"]'))!.split("Any moment now.").length).toBe(3);
+    expect((await page.textContent('#companion [role="log"]'))!.split("we're still not moving.").length).toBe(3);
     expect(problems).toEqual([]);
 }, 300_000);
 
