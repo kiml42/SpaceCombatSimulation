@@ -214,8 +214,7 @@ const ACROSS_DONE = 0.15;
 /** Whether ship `i` has engines to push it a way, `c`, `s` in its frame. */
 function pushes(ships: Ships, i: number, c: number, s: number): boolean {
     const layout = ships.layoutOf(i);
-    const mains = pushBearing(layout, ships.designs[i]!.thrustBearing);
-    return layout.maxThrustAlong(c, s) >= STEERING_SHARE * layout.maxThrustAlong(cos(mains), sin(mains));
+    return layout.maxThrustAlong(c, s) >= STEERING_SHARE * layout.mostThrust;
 }
 
 /** Whether ship `i` has engines to push it sideways, its jaws held on, at least one way. */

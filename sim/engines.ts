@@ -1,6 +1,6 @@
 import type { PlumeSlice } from "./exhaust.js";
 import type { Bodies, BodyId } from "./bodies.js";
-import { clamp, sqrt } from "./math.js";
+import { clamp, max, sqrt } from "./math.js";
 
 /**
  * Engine allocation: turning a desired body-frame wrench into throttles.
@@ -323,6 +323,7 @@ export class EngineLayout {
      * of them would hold. `specs` must have the engines this was built with.
      */
     refit(specs: readonly EngineSpec[], left?: ArrayLike<number>): void {
+        this.most = -1;
         const n = this.count;
         for (let i = 0; i < n; i++) {
             const s = specs[i]!;
@@ -910,6 +911,17 @@ export class EngineLayout {
         if (len === 0) return 0;
         return this.support(dirX / len, dirY / len, 0);
     }
+
+    /** The hardest it pushes along any of its engines, worked out once a fit. */
+    get mostThrust(): number {
+        if (this.most < 0) {
+            this.most = 0;
+            for (let t = 0; t < this.count; t++) this.most = max(this.most, this.maxThrustAlong(this.dirX[t]!, this.dirY[t]!));
+        }
+        return this.most;
+    }
+
+    private most = -1;
 
     /**
      * Greatest torque worth asking this layout for in the given sense (+1 or

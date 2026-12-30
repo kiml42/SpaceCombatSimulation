@@ -70,6 +70,18 @@ function producedWrench(layout: EngineLayout, throttles: Float64Array) {
 }
 
 describe("layout construction", () => {
+    it("knows how hard it pushes, and again once refitted", () => {
+        const specs: EngineSpec[] = [
+            { x: 0, y: 1, dirX: 1, dirY: 0, maxThrust: 100 },
+            { x: 0, y: -1, dirX: 1, dirY: 0, maxThrust: 100 },
+            { x: 1, y: 0, dirX: 0, dirY: 1, maxThrust: 50 },
+        ];
+        const layout = new EngineLayout(specs);
+        expect(layout.mostThrust).toBe(200);
+        layout.refit(specs, [1, 0, 1]);
+        expect(layout.mostThrust).toBe(100);
+    });
+
     it("normalises thrust directions", () => {
         const layout = new EngineLayout([{ x: 0, y: 0, dirX: 3, dirY: 4, maxThrust: 100 }]);
         expect(layout.dirX[0]).toBeCloseTo(0.6, 12);
