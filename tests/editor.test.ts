@@ -1210,8 +1210,10 @@ describe("the handling warnings", () => {
         expect(warnings(pair(2, 2))).toEqual([]);
         // Two small engines close together steer it, but slowly.
         expect(warnings(pair(0.4, 0.6))).toEqual([expect.stringMatching(/^it turns either way slowly: 180° from rest takes \d+ s$/)]);
-        // One engine off the centre turns it one way only.
-        expect(warnings(lone)).toEqual([expect.stringMatching(/^it cannot turn to (port|starboard)$/)]);
+        // One engine off the centre turns it one way only, and nothing then stops it.
+        expect(warnings(lone)).toEqual([
+            expect.stringMatching(/^it cannot turn to (port|starboard), so once it turns to (starboard|port) it cannot stop: it spins$/),
+        ]);
     });
 
     it("says how much of its exhaust hits its own hull, all its engines together", () => {
