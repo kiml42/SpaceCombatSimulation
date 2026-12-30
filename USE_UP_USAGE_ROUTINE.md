@@ -15,6 +15,9 @@ Check for outstanding branches and PRs to make sure you don't start working on s
 - Before raising one, search for an open issue it belongs to and comment there instead. Put related findings in one issue,
   as a checklist.
 - Anything you are unsure is worth doing goes in the run's summary, not in Linear.
+- If Linear refuses a new issue because the workspace is full, make room by following
+  [archive-done-issues](.claude/skills/archive-done-issues/SKILL.md), read from `master`. Otherwise leave archiving to
+  the daily scheduled task. Its limits apply only to the archiving.
 
 **Keep at most 10 open non-draft PRs.** Count them before starting anything that would open one. That count
 is the only check: once started, finish the work and open its PR even if the limit is reached in the meantime. At the limit, don't start new
@@ -42,9 +45,9 @@ Priorities:
    - Every branch except `master` should have an open PR. For one without:
      - if its work never landed, open a PR for it (a draft if it's a prototype or unfinished), named for its Linear issue if it has one;
      - if its PR merged and what's left doesn't matter, don't delete it; list it as safe to delete in the run's summary.
-   - Review every open non-draft PR with `/code-review` and post the findings as PR comments. Name the head commit reviewed
-     in the comment, and skip a PR whose head you've already reviewed.
-   - End each review with a short summary: what the PR does, its risks, and whether it looks ready for `RTM`.
+   - Review the open PRs by following [review-open-prs](.claude/skills/review-open-prs/SKILL.md), read from `master`. Do
+     one pass and skip its watch. Its limits, such as only commenting, apply to the reviewing and not to the rest of this
+     routine.
    - Merge `master` into any PR that conflicts with it, following the rules in CLAUDE.md.
    - Look for probable duplicate rows in DECISIONS.md. Git keeps both sides' rows when it merges, so two versions of one
      entry can both survive. Compare every pair of rows with a script (shared words, issue IDs, the bold summary), as they
