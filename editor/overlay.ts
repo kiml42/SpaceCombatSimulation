@@ -90,6 +90,11 @@ const CENTRE_OF_MASS = "#7fd6a0";
 const CENTRE_LINE = "rgba(127, 147, 170, 0.35)";
 const CENTRE_LINE_ON = "#7fd4ff";
 const CENTRE_LINE_DASH_PX = 8;
+/** The mark where the centre line leaves the view ahead of the ship, saying which way is its bow. */
+const BOW = "rgba(160, 178, 198, 0.9)";
+const BOW_BACK = "rgba(11, 15, 22, 0.75)";
+const BOW_PX = 9;
+const BOW_GAP_PX = 10;
 /** What a face being sized lined up with. */
 const GUIDE = "#e9c05fcc";
 const GUIDE_DASH_PX = 4;
@@ -430,6 +435,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, view: OverlayView, de
     drawGuides(ctx, view.guides ?? [], camera);
     drawHandles(ctx, view, camera);
     if (view.design !== null) drawCentreOfMass(ctx, view.design, camera);
+    drawBow(ctx, widthPx, heightPx, ratio);
 
     // The rosette is a screen-space widget, so the world transform has to go
     // before it is drawn — and with it the y flip, which would otherwise draw
@@ -1060,6 +1066,34 @@ function drawGuides(ctx: CanvasRenderingContext2D, guides: readonly number[], ca
     }
     ctx.stroke();
     ctx.setLineDash([]);
+}
+
+/** Where the centre line leaves the view ahead of the ship, a mark saying that way is its bow. */
+function drawBow(ctx: CanvasRenderingContext2D, widthPx: number, heightPx: number, ratio: number): void {
+    // The line's height on the screen, from the world transform still in place.
+    const m = ctx.getTransform();
+    const y = m.f;
+    if (!(y > BOW_PX * ratio && y < heightPx - BOW_PX * ratio) || !(m.a > 0)) return;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.font = `${11 * ratio}px ui-monospace, monospace`;
+    ctx.textBaseline = "middle";
+    const text = "bow";
+    const size = BOW_PX * ratio;
+    const tip = widthPx - BOW_GAP_PX * ratio;
+    const textWidth = ctx.measureText(text).width;
+    const left = tip - size - 4 * ratio - textWidth;
+    ctx.fillStyle = BOW_BACK;
+    ctx.fillRect(left - 3 * ratio, y - size * 0.8, tip - left + 6 * ratio, size * 1.6);
+    ctx.fillStyle = BOW;
+    ctx.fillText(text, left, y);
+    ctx.beginPath();
+    ctx.moveTo(tip, y);
+    ctx.lineTo(tip - size, y - size * 0.6);
+    ctx.lineTo(tip - size, y + size * 0.6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
 }
 
 function drawCentreOfMass(ctx: CanvasRenderingContext2D, design: ShipDesign, camera: Camera): void {
