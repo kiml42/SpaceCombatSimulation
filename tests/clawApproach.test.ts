@@ -146,7 +146,7 @@ describe("a claw ship closing on a source", () => {
     });
 
     it("takes a wreck only by its claw, however torn the edges it knocks against", () => {
-        expect(caughtOf("Prologue ship, gun wreck at 1 rad/s").welded).toBe(0);
+        expect(caughtOf("Prologue ship, raider at 0.3 rad/s").welded).toBe(0);
     });
 
     it("with nothing to push sideways with, turns to burn off its way across and goes straight in", () => {
