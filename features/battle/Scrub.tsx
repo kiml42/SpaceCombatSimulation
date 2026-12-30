@@ -10,7 +10,6 @@ const Track = styled.span`
     display: inline-flex;
     flex: 1 1 8rem;
     min-width: 6rem;
-    max-width: 24rem;
 
     input {
         flex: 1;
@@ -30,8 +29,8 @@ const Marks = styled.span`
         position: absolute;
         top: 0;
         bottom: 0;
-        width: 6px;
-        margin-left: -3px;
+        width: 10px;
+        margin-left: -5px;
         padding: 0;
         border: none;
         background: none;

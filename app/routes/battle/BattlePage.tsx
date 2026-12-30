@@ -68,6 +68,11 @@ const Controls = styled.div`
     padding: 0.6rem 0.9rem;
     border-bottom: 1px solid var(--colour-border);
 
+    /* The timeline across as much of its row as it can have, so a long battle's moments can be told apart. */
+    > ${Playback} {
+        flex: 1 1 24rem;
+    }
+
     label {
         display: flex;
         gap: 0.4rem;
@@ -154,6 +159,8 @@ export function BattlePage() {
     const [kept] = useState(() => keptSetup(storage));
     const [slots, setSlots] = useState<readonly Slot[]>(kept?.slots ?? []);
     const [fields, setFields] = useState<SetupFields>(kept?.fields ?? DEFAULT_FIELDS);
+    // A setup changed once the battle is under way, waiting for the next Fight or Reset rather than throwing it away.
+    const [pending, setPending] = useState(false);
     useEffect(() => {
         keepSetup(storage, slots, fields);
         rememberShipSetups(storage, slots, fields);
@@ -188,6 +195,7 @@ export function BattlePage() {
         which = index === scene ? variant : 0,
     ): void => {
         if (next === null) return;
+        if (index === CUSTOM) setPending(false);
         battle.current = index === CUSTOM ? customBattle(setup ?? setupOf(slots, fields)) : SCENES[index]!.create(which);
         decider.reset();
         next.show(battle.current, run, true, logged);
@@ -261,9 +269,14 @@ export function BattlePage() {
         pick(CUSTOM);
         show(view, CUSTOM, false);
     };
-    const changeSetup = (nextSlots: readonly Slot[], nextFields: SetupFields): void => {
+    const changeSetup = (nextSlots: readonly Slot[], nextFields: SetupFields, whole = false): void => {
         setSlots(nextSlots);
         setFields(nextFields);
+        // By the step on screen: winding back swaps in a copy of the battle.
+        if (!whole && (shown.current?.tick ?? 0) > 0) {
+            setPending(true);
+            return;
+        }
         show(view, CUSTOM, false, setupOf(nextSlots, nextFields));
     };
     /** Take a side to its editor, keeping the setup to come back to: the editor's Battle link brings it back in its place. */
@@ -461,6 +474,7 @@ export function BattlePage() {
                         onChange={changeSetup}
                         onEdit={editSide}
                         onFight={() => show(view, CUSTOM, true)}
+                        pending={pending}
                         current={() => (scene === CUSTOM ? (battle.current as CustomBattle | null) : null)}
                         decided={() => decider.decided}
                         orders={() => view?.orders ?? []}

@@ -110,6 +110,17 @@ const Kind = styled.span`
     color: var(--colour-muted);
 `;
 
+/** Where the player's own fleets are grouped, first, as their ships are under My ships. */
+const MY_FLEETS = "My fleets";
+
+/** What a fleet is grouped under: the player's under My fleets, the game's under the category all its designs share, else Stock. */
+function fleetCategory(fleets: Library<Fleet>, entry: LibraryEntry): string {
+    if (!entry.stock) return MY_FLEETS;
+    const designs = Object.values(fromLibrary(fleets, entry.key)?.designs ?? {});
+    const first = designs[0]?.category;
+    return first !== undefined && designs.every((design) => design.category === first) ? first : "Stock";
+}
+
 interface EntriesProps {
     readonly id: string;
     /** Which library the entries are from. */
@@ -146,8 +157,9 @@ function Entries({ id, kind, title, filter, entries, edit, fleet }: EntriesProps
                             const named = entry.name + (entry.stock && entry.saved ? " (stock)" : "");
                             return (
                                 <Item key={`${entry.name}/${entry.stock ? "stock" : "saved"}`}>
-                                    <span>{entry.name}</span>
-                                    <Kind>{entry.stock ? "stock" : "saved"}</Kind>
+                                    <span>{named}</span>
+                                    {/* Grouped, the group says whose it is. */}
+                                    {!categorised && <Kind>{entry.stock ? "stock" : "saved"}</Kind>}
                                     <EditButton
                                         label={`Edit ${named}`}
                                         title="Open it in its editor"
@@ -223,7 +235,7 @@ export function LibraryPage() {
                 kind="fleet"
                 title="Fleets"
                 filter={filter}
-                entries={shown(fleets.list())}
+                entries={shown(fleets.list().map((entry) => ({ ...entry, category: fleetCategory(fleets, entry) })))}
                 edit={(entry) => openFleetRoute(entry, true)}
                 fleet={(entry) => fromLibrary(fleets, entry)}
             />

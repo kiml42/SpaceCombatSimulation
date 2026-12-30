@@ -86,7 +86,7 @@ it("routes by the hash from a file, and lists what browser storage holds", async
         .click();
     expect(new URL(page.url()).hash).toBe("#/library");
     const ships = page.getByRole("region", { name: "Ships" });
-    await expect.poll(() => ships.textContent()).toContain("Probesaved");
+    await expect.poll(() => ships.textContent()).toContain("My shipsProbe");
 
     // The route survives a reload: it is in the address, not in memory.
     await page.reload();
@@ -475,4 +475,26 @@ it("fits a phone's width on every screen with a battle or an editor", async () =
         await page.waitForTimeout(500); // for what is placed once the view is up
         expect(await page.evaluate(() => document.documentElement.scrollWidth), route).toBe(390);
     }
+});
+
+it("keeps a custom battle under way when its setup changes, and uses the change on the next Fight", async () => {
+    const page = await browser.newPage();
+    const problems: string[] = [];
+    page.on("pageerror", (error) => problems.push(error.message));
+    await page.goto(`${pathToFileURL(appPage).href}#/simulator`);
+    const panel = page.getByRole("complementary", { name: "Custom battle" });
+
+    await page.getByRole("button", { name: "Custom", exact: true }).click();
+    await panel.getByRole("button", { name: "Add fleet" }).click();
+    await panel.getByRole("button", { name: "Add fleet" }).click();
+    await page.click("#fight");
+    await page.waitForFunction(() => /t [1-9]/.test(document.body.innerText));
+    await panel.getByLabel("range m", { exact: true }).fill("2500");
+    await panel.getByLabel("range m", { exact: true }).press("Tab");
+    // Not thrown away: it says the change waits, and the battle runs on.
+    expect(await page.isVisible("#setupPending")).toBe(true);
+    expect(await page.evaluate(() => /t [1-9]/.test(document.body.innerText))).toBe(true);
+    await page.click("#fight");
+    expect(await page.locator("#setupPending").count()).toBe(0);
+    expect(problems).toEqual([]);
 });

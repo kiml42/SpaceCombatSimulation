@@ -88,9 +88,13 @@ export const Library: Story = {
     },
     play: async ({ canvas }) => {
         const ships = canvas.getByRole("region", { name: "Ships" });
-        await expect(ships).toHaveTextContent(`${stock!.name}stock`);
-        await expect(ships).toHaveTextContent("Probesaved");
-        await expect(canvas.getByRole("region", { name: "Fleets" })).toBeVisible();
+        // Grouped, the group says whose each is: the player's first.
+        await expect(ships).toHaveTextContent(/^ShipsMy shipsProbe/);
+        await expect(ships).not.toHaveTextContent(/saved|stock(?!\))/);
+        // Fleets alike: the game's under their designs' category.
+        const fleets = canvas.getByRole("region", { name: "Fleets" });
+        await expect(fleets).toBeVisible();
+        await expect(fleets).toHaveTextContent(/Star WarsImperial Fleet/);
         // It says what it is, and its ? says more.
         await expect(canvas.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
         await expect(canvas.getByText(/^Every ship design and fleet, the game's and yours/)).toBeVisible();
@@ -112,7 +116,7 @@ export const LibraryFilter: Story = {
         const filter = canvas.getByRole("searchbox", { name: "Filter" });
         await userEvent.type(filter, "probe");
         await expect(within(ships).getAllByRole("listitem")).toHaveLength(1);
-        await expect(ships).toHaveTextContent("Probesaved");
+        await expect(ships).toHaveTextContent("My shipsProbe");
         await expect(within(fleets).queryAllByRole("listitem")).toHaveLength(0);
         await expect(fleets).toHaveTextContent("No fleets match “probe”.");
 
@@ -120,7 +124,7 @@ export const LibraryFilter: Story = {
         await userEvent.clear(filter);
         await userEvent.type(filter, "my ships");
         await expect(within(ships).getAllByRole("listitem")).toHaveLength(1);
-        await expect(ships).toHaveTextContent("Probesaved");
+        await expect(ships).toHaveTextContent("My shipsProbe");
 
         await userEvent.clear(filter);
         await userEvent.type(filter, "Line of Battle");

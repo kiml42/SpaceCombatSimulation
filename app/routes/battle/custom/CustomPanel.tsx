@@ -57,10 +57,13 @@ const MAP_ROWS = mapFields("");
 export interface CustomPanelProps {
     readonly slots: readonly Slot[];
     readonly fields: SetupFields;
-    readonly onChange: (slots: readonly Slot[], fields: SetupFields) => void;
+    /** A change to the setup; `whole` where it replaces the setup outright, as a file does, rather than adjusts it. */
+    readonly onChange: (slots: readonly Slot[], fields: SetupFields, whole?: boolean) => void;
     /** Take a side to its editor. */
     readonly onEdit: (index: number) => void;
     readonly onFight: () => void;
+    /** Whether the setup was changed once the battle was under way, so it applies only on the next Fight or Reset. */
+    readonly pending?: boolean;
     /** The battle being fought from this setup, for the sides table, or null. */
     readonly current: () => CustomBattle | null;
     /** Its decision, once there is one. */
@@ -70,14 +73,15 @@ export interface CustomPanelProps {
 }
 
 /** A custom battle's setup — which fleets, how far apart, how fast, what among — and how each side is doing. */
-export function CustomPanel({ slots, fields, onChange, onEdit, onFight, current, decided, orders }: CustomPanelProps) {
+export function CustomPanel({ slots, fields, onChange, onEdit, onFight, pending = false, current, decided, orders }: CustomPanelProps) {
     const [problem, setProblem] = useState<string | null>(null);
     const [linked, setLinked] = useState(false);
     const battleFile = useRef<HTMLInputElement>(null);
 
     const field = (key: Exclude<keyof SetupFields, "map">) => (value: string) => onChange(slots, { ...fields, [key]: value });
     const mapField = (key: MapKey) => (value: string) => onChange(slots, { ...fields, map: { ...fields.map, [key]: value } });
-    const adopt = (setup: BattleSetup, from: string): void => onChange(slotsOf(setup, from), fieldsOf(setup));
+    // A setup read whole, from a file, is the battle asked for: it starts at once, under way or not.
+    const adopt = (setup: BattleSetup, from: string): void => onChange(slotsOf(setup, from), fieldsOf(setup), true);
 
     const exportSetup = (): void => {
         const text = `${JSON.stringify(serialiseBattleSetup(setupOf(slots, fields)), null, 2)}\n`;
@@ -91,7 +95,8 @@ export function CustomPanel({ slots, fields, onChange, onEdit, onFight, current,
 
     // The whole battle in the address, for whoever it is sent to.
     const copyLink = async (): Promise<void> => {
-        const fragment = await battleFragment(setupOf(slots, fields), orders());
+        // A change still waiting was not what the orders were given in: link it without them.
+        const fragment = await battleFragment(setupOf(slots, fields), pending ? [] : orders());
         const href = new URL(`index.html#/simulator?battle=${fragment.slice("#battle=".length)}`, window.location.href).href;
         try {
             await navigator.clipboard.writeText(href);
@@ -207,6 +212,12 @@ export function CustomPanel({ slots, fields, onChange, onEdit, onFight, current,
                     {linked ? "Copied" : "Link"}
                 </Button>
             </Buttons>
+            {pending && (
+                <Hint id="setupPending" role="status">
+                    Changed since this battle began: this setup is used on the next <strong>Fight</strong>, <strong>Reset</strong> or{" "}
+                    <strong>Restart</strong>.
+                </Hint>
+            )}
             {slots.length === 1 && (
                 <Hint id="fightAlone">
                     One side has nothing to fight: <strong>Add fleet</strong>, above, sets another against it.
