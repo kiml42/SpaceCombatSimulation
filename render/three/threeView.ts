@@ -99,7 +99,10 @@ export function threeView(canvas: HTMLCanvasElement, angle: () => ViewAngle): La
     const root = new Group();
     const deck = new Group();
     for (const group of [root, deck]) group.matrixAutoUpdate = false;
-    const rootMeshes = new BatchMeshes((material) => fadeBehind(material, behind));
+    const rootMeshes = new BatchMeshes(
+        (material) => fadeBehind(material, behind),
+        (material) => ships?.lightFlat(material),
+    );
     const deckMeshes = new BatchMeshes();
     const segments = new Segments();
     // Without float targets, light over full is cut off channel by channel.
