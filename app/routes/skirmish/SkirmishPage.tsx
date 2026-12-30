@@ -2,6 +2,7 @@ import { styled } from "@linaria/react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { BattleCanvas } from "~/features/battle/BattleCanvas";
+import { SoundToggle } from "~/features/battle/SoundToggle";
 import { SpeedSelect } from "~/features/battle/SpeedSelect";
 import { LookFields } from "~/features/battle/LookFields";
 import { pauseView } from "~/features/battle/pauseView";
@@ -1307,6 +1308,7 @@ export function SkirmishPage() {
                         <Playback>
                             {started && <Scrub view={view} />}
                             <SpeedSelect view={view} speed={settings.speed} auto={settings.auto ?? false} onChange={keepView} />
+                            <SoundToggle view={view} />
                         </Playback>
                         {started && (
                             <Readout id="readout" aria-label="Battle time">
