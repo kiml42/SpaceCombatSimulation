@@ -2,7 +2,7 @@ import { hullRethinkSeconds, nextLook } from "./rethink.js";
 import { Bodies } from "./bodies.js";
 import { bayHoldsBox, footprintOf, type Footprint, type ShipDesign } from "./blueprint.js";
 import { DamageEffect } from "./damage.js";
-import { look, score, visibility } from "./targeting.js";
+import { look, score, seenCandidate, visibility } from "./targeting.js";
 import type { ModuleSpec } from "./modules.js";
 import { length, max, min } from "./math.js";
 import type { World } from "./world.js";
@@ -14,6 +14,9 @@ import * as shipFlight from "./shipFlight.js";
 import * as shipAim from "./shipAim.js";
 import * as shipOrders from "./shipOrders.js";
 import { type Ships, NO_TARGET } from "./ships.js";
+
+/** The candidate each target is looked at through, filled in afresh for each, so choosing allocates nothing. */
+const SEEN = seenCandidate();
 
 /**
  * What each ship decides to do with its current order: whom it fights, whether
@@ -128,20 +131,20 @@ export function decide(ships: Ships, world: World, bodies: Bodies, i: number): v
             if (ships.derelict[t] === 1 || !ships.hostile(i, t) || !ships.hasControl(t)) continue;
             const tb = bodies.indexOf(ships.bodyIds[t]!);
             if (tb < 0 || tb === b) continue;
-            let seen = look(bodies, b, tb, t, ships.designs[t]!.mass, !ships.isDisarmed(t), !ships.hasNoEngines(t));
+            const seen = look(bodies, b, tb, t, ships.designs[t]!.mass, !ships.isDisarmed(t), !ships.hasNoEngines(t), SEEN);
             // Sharing a body, it is as far off as its own modules are.
             const at = ships.locate(bodies, t, tb, ships.lookAt);
-            if (shipAim.sharesBody(ships, t, tb)) seen = { ...seen, range: length(at.x - bodies.x[b]!, at.y - bodies.y[b]!) };
+            if (shipAim.sharesBody(ships, t, tb)) seen.range = length(at.x - bodies.x[b]!, at.y - bodies.y[b]!);
             if (!within(ships, bodies, lift, t, at.x, at.y, bodies.x[b]!, bodies.y[b]!, reach)) continue;
             if (ll > 0 && doctrine.facingWeight !== 0) {
                 const cx = at.x - bodies.x[b]!;
                 const cy = at.y - bodies.y[b]!;
                 const cl = length(cx, cy);
-                seen = { ...seen, facing: cl > 0 ? (cx * lx + cy * ly) / (cl * ll) : 1 };
+                seen.facing = cl > 0 ? (cx * lx + cy * ly) / (cl * ll) : 1;
             }
             // Behind a rock or another ship, it is as well hidden as it is covered: `sightWeight` says how much that counts.
-            const candidate = doctrine.sightWeight !== 0 ? { ...seen, sight: visibility(bodies, bodies.x[b]!, bodies.y[b]!, b, tb) } : seen;
-            ships.choice.offer(candidate, score(doctrine, candidate, reach, design.mass, loyalTo, -1, wanted));
+            if (doctrine.sightWeight !== 0) seen.sight = visibility(bodies, bodies.x[b]!, bodies.y[b]!, b, tb);
+            ships.choice.offer(seen, score(doctrine, seen, reach, design.mass, loyalTo, -1, wanted));
         }
         fighting = ships.choice.ship;
     }
@@ -190,14 +193,15 @@ export function decide(ships: Ships, world: World, bodies: Bodies, i: number): v
         if (tb < 0 || tb === b) continue;
         const band = escortBand(ships, i, design, t);
         if (!within(ships, bodies, lift, t, bodies.x[tb]!, bodies.y[tb]!, bodies.x[b]!, bodies.y[b]!, band)) continue;
-        const candidate = look(bodies, b, tb, t, ships.designs[t]!.mass, !ships.isDisarmed(t), !ships.hasNoEngines(t));
+        const still = look(bodies, b, tb, t, ships.designs[t]!.mass, !ships.isDisarmed(t), !ships.hasNoEngines(t), SEEN);
         // Which consort is the ordinary stack's question — proximity dominating,
         // nearly always the nearest. How hard it pulls is the pilot's, and is
         // asked every step rather than on this schedule. Not by which way the escort
         // happens to face or move, which swing as it manoeuvres and would have it
         // swap between two at much the same score; and loyal to the consort it has,
         // not to the enemy it chose.
-        const still = { ...candidate, facing: 0, closing: 0 };
+        still.facing = 0;
+        still.closing = 0;
         const crowd = approach.escortCrowding > 0 ? approach.escortCrowding * escortsOf(ships, t, i) : 0;
         ships.choice.offer(still, score(doctrine, still, design.reach, design.mass, ships.consort[i]!) - crowd);
     }
@@ -369,6 +373,19 @@ export function withdraws(ships: Ships, i: number, b: number, fighting: number):
     return false;
 }
 
+/** How far ship `t` is from ship `i` if it would cover it within `range`, else -1. */
+function coverServes(ships: Ships, bodies: Bodies, i: number, b: number, lift: number, range: number, t: number): number {
+    const approach = ships.doctrines[i]!.approach;
+    const mine = ships.designs[i]!.radius;
+    if (t === i || ships.alive[t] !== 1 || (ships.derelict[t] === 0 && ships.hostile(i, t))) return -1;
+    const tb = bodies.indexOf(ships.bodyIds[t]!);
+    if (tb < 0 || tb === b || bodies.ghost[tb] === 1 || bodies.radius[tb]! < approach.hideSize * mine) return -1;
+    const d = max(0, length(bodies.x[tb]! - bodies.x[b]!, bodies.y[tb]! - bodies.y[b]!) - bodies.radius[tb]!);
+    if (d > range || shipFlight.exposedBehind(ships, bodies, i, b, tb)) return -1;
+    if (!within(ships, bodies, lift, t, bodies.x[tb]!, bodies.y[tb]!, bodies.x[b]!, bodies.y[b]!, bodies.radius[tb]! + mine)) return -1;
+    return d;
+}
+
 /**
  * Cover for withdrawing ship `i` to hide behind: what it hides behind
  * already while that still serves, or the nearest friend or body on no
@@ -382,21 +399,12 @@ export function coverFor(ships: Ships, bodies: Bodies, i: number, b: number, lif
     const mine = ships.designs[i]!.radius;
     const range = approach.hideRange * mine;
     if (!(range > 0)) return NO_TARGET;
-    const serves = (t: number): number => {
-        if (t === i || ships.alive[t] !== 1 || (ships.derelict[t] === 0 && ships.hostile(i, t))) return -1;
-        const tb = bodies.indexOf(ships.bodyIds[t]!);
-        if (tb < 0 || tb === b || bodies.ghost[tb] === 1 || bodies.radius[tb]! < approach.hideSize * mine) return -1;
-        const d = max(0, length(bodies.x[tb]! - bodies.x[b]!, bodies.y[tb]! - bodies.y[b]!) - bodies.radius[tb]!);
-        if (d > range || shipFlight.exposedBehind(ships, bodies, i, b, tb)) return -1;
-        if (!within(ships, bodies, lift, t, bodies.x[tb]!, bodies.y[tb]!, bodies.x[b]!, bodies.y[b]!, bodies.radius[tb]! + mine)) return -1;
-        return d;
-    };
     const held = ships.hiding[i]!;
-    if (held !== NO_TARGET && serves(held) >= 0) return held;
+    if (held !== NO_TARGET && coverServes(ships, bodies, i, b, lift, range, held) >= 0) return held;
     let best = NO_TARGET;
     let nearest = Infinity;
     for (let t = 0; t < ships.alive.length; t++) {
-        const d = serves(t);
+        const d = coverServes(ships, bodies, i, b, lift, range, t);
         if (d >= 0 && d < nearest) {
             nearest = d;
             best = t;

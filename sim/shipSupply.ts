@@ -313,10 +313,10 @@ export function padBuild(ships: Ships, bodies: Bodies, b: number, i: number, pay
         const compiled = originOf(design, rebuild.frame).design;
         for (const joint of joints(launch)) {
             if (joint.seam === true) continue;
-            for (const [l, against] of [
-                [joint.a, joint.b],
-                [joint.b, joint.a],
-            ] as const) {
+            // Each way across it: built onto either side from the other.
+            for (let side = 0; side < 2; side++) {
+                const l = side === 0 ? joint.a : joint.b;
+                const against = side === 0 ? joint.b : joint.a;
                 const m = rebuild.at[against]!;
                 if (rebuild.at[l]! >= 0 || m < 0 || !ships.ownsAt(i, b, m)) continue;
                 if (design.modules[m]!.shell !== undefined || originOf(design, m).design !== compiled) continue;

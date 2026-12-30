@@ -1760,17 +1760,21 @@ inside any one file is not contiguous.
   their way: each takes doctrine's `claimSpacing` (four) of its own widths of the ring its middle sits on
   round it (`claimsOf`), so a small rock is one big ship's, and a small ship does not crowd a big friend
   off it. **It comes in square to the surface** (`chooseGrip`, `squareUp`): it
-  picks a point on an outside face of its source facing it, preferring one wide enough for its jaws and
-  with room out in front of it, four of its radii deep and its width across, so not the floor of a notch,
-  and among those the nearest for how rich its rock is in ore and ice, so its robots start on the vein;
+  picks a point on an outside face of its source, preferring one wide enough for its jaws and
+  with room out in front of it, four of its radii deep and its width across, so not the floor of a notch or beside a gun,
+  and among those the shortest way round for how rich its rock is in ore and ice, so its robots start on the vein;
+  one facing away from it only if it has that room;
   never a hull mount's barrels or lenses, nor another claw's arms, nor the face of the block they stand on, which a claw does not
-  close on (`Contacts.outlet`), so it goes round to another face; keeps it in the source's frame, so it turns with a tumbling wreck, and looks again each second while
-  still well out, or once the face's module is spent. It makes for a gate a radius out along the face's
-  normal, its jaws on the source's middle until near and then turned on to the face, and once on that
+  close on (`Contacts.outlet`), so it goes round to another face; keeps it in the source's frame, so it turns with a tumbling wreck, and looks again each second until
+  near its gate, or once the face's module is spent. It makes for that gate, a radius out along the face's
+  normal, going round its source rather than across it. **Where its source is turning it plans where to meet it**
+  (`planEntry`): it comes on to the gate's circle as fast round as the source turns there and as fast in as it
+  means to touch down, so straight in at no spin and nearer the tangent the faster it turns, and picks the face
+  that will be there as it arrives. Its jaws are on the source's middle until near and then turned on to the face, and once on that
   line and square to the face closes straight in at the speed it means to touch down at, braking for it on
   the way to the gate rather than near the face, where its retros' exhaust would shove and spin what it was
   closing on; all moving as that point of the source does, carried round with it if it spins, once it is near
-  the gate, and held against its well's pull, which it otherwise lagged by a metre a second. **One spinning too
+  the gate, the turning of its own way in allowed for (without which it circled the gate rather than settling there), and held against its well's pull, which it otherwise lagged by a metre a second. **One spinning too
   fast to be carried round with** (`spinsTooFast`), which it is sent after only by an order, it does not line up
   with: it closes straight in on the middle, and takes whichever face comes round to it, until it has slowed by a sixth more. It
   touches down no faster than its claw's arms could stop it by the depth they close at (`clawArrival`): the
@@ -1977,12 +1981,14 @@ In the fleet strips ships of about a size share a scale, up to 2.5 times between
 `render/fleetStrip.ts`), so they can be compared by eye. The largest ship of either side fills its tile. A smaller
 lot is drawn closer up, its largest filling a share that goes by the cube root of how it compares, never under about
 a third and never so much that a ship looks larger than one that is. It goes by ships as built, so damage changes no
-scale. A tile at another scale than the ship compared with (`comparedWith`) has that ship in it too, to scale and in
-its side's colour, friend or foe: a shape in the corner, running off the edge if it must, or an outline round the
-tile's ship where it is over twice as large; where that would not fit the tile, its bow comes in behind the tile's
-ship instead, so that an edge of it always shows (`hullReach`). It is the ship the player is in the campaign, else
-the one selected, else the largest on their side. Its guns' barrels are in the picture, as they point at rest, but
-are not counted in whether it fits. The ship editor's rosettes draw the ship by the same code (`drawSilhouette`).
+scale. One joined to something, as by its claw, is drawn far enough out to show both, which changes no other tile's
+scale, and it is compared with the others without it. A tile at another scale than the ship compared with
+(`comparedWith`) has that ship in it too, to scale and in its side's colour, friend or foe: a shape in the corner,
+running off the edge if it must, or an outline round the tile's ship where it is over twice as large; where that
+would not fit the tile, its bow comes in behind the tile's ship instead, so that an edge of it always shows
+(`hullReach`). It is the ship the player is in the campaign, else the one selected, else the largest on their side.
+Its guns' barrels are in the picture, as they point at rest, but are not counted in whether it fits. The ship
+editor's rosettes draw the ship by the same code (`drawSilhouette`).
 
 **The companion is good at building and poor at planning**, which is why the player designs the ship. Told to go with no engine, it builds one off centre, then another beside it, and
 the ship spins. It never says what is wrong with a design: a player who is stuck gets a nudge (`SceneStep.hints`), once, after a while of trying.

@@ -235,8 +235,9 @@ export function tripped(
     m: number,
     dt: number,
 ): boolean {
-    const w = design.warheads.findIndex((head) => head.module === m);
-    if (w < 0) return false;
+    let w = 0;
+    while (w < design.warheads.length && design.warheads[w]!.module !== m) w++;
+    if (w === design.warheads.length) return false;
     // Either way it throws: ahead, or behind for a spray.
     return trippedOneWay(ships, bodies, grid, i, b, w, dt, false) || trippedOneWay(ships, bodies, grid, i, b, w, dt, true);
 }

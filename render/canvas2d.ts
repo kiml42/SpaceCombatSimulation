@@ -4567,6 +4567,16 @@ function intactMass(ship: ShipView): number {
     return (design.mass * integrity) / n;
 }
 
+/** Whether a ship's structure takes in another hull: a wreck in its claw, say. A rock it is moored to is not. */
+function isJoined(ship: ShipView): boolean {
+    return (ship.currentStructure.seams?.length ?? 0) > 0;
+}
+
+/** A ship without what it is joined to: as built, while it is joined to anything. */
+function onItsOwn(ship: ShipView): ShipView {
+    return isJoined(ship) && ship.blueprint !== undefined ? loneView(ship.blueprint, ship.team, 0) : ship;
+}
+
 /** The ships adrift that a robot could take something off, but for one held in a claw, and none of the pieces ships have shed. */
 function wrecksIn(snapshot: Snapshot, column: 0 | 1): StripShip[] {
     const ships = snapshot.ships.slice(0, snapshot.shipCount);
@@ -4629,6 +4639,7 @@ export function fleetStrips(
             vy: ship.vy,
             radius: ship.currentStructure.radius,
             builtRadius: (ship.blueprint ?? ship.currentStructure).radius,
+            ...(isJoined(ship) ? { joinedRadius: ship.currentStructure.radius } : {}),
             heading: ship.heading ?? ship.angle,
             design,
             intact: intactMass(ship),
@@ -4865,15 +4876,20 @@ function drawLostTile(ctx: CanvasRenderingContext2D, tile: StripTile, out: numbe
  * The ship every other is compared with in the strips: `you`, the ship a
  * player is, while it is there; else the one selected; else the largest of `side`.
  */
-export function comparedWith(snapshot: Snapshot, you: number | null, selected: number, side: number): number {
+export function comparedWith(snapshot: Snapshot, you: number | null, selected: number, side: number): ShipView | null {
+    let picked: ShipView | null = null;
     let largest: ShipView | null = null;
+    let most = 0;
     for (let i = 0; i < snapshot.shipCount; i++) {
         const ship = snapshot.ships[i]!;
-        if (you !== null && ship.ship === you) return ship.body;
+        if (you !== null && ship.ship === you) return ship;
+        // A wreck in its claw is on the same body.
+        if (ship.body === selected && (picked === null || (ship.hasControl && !picked.hasControl))) picked = ship;
         if (ship.team !== side || !ship.hasControl) continue;
-        if (largest === null || ship.currentStructure.radius > largest.currentStructure.radius) largest = ship;
+        const { radius } = (isJoined(ship) ? ship.blueprint : undefined) ?? ship.currentStructure;
+        if (radius > most) [largest, most] = [ship, radius];
     }
-    return selected >= 0 ? selected : (largest?.body ?? -1);
+    return picked ?? largest;
 }
 
 /** The most times larger than the tile's ship the one compared with may be and still be a shape in the corner, not an outline round it. */
@@ -5018,11 +5034,13 @@ export function drawFleetStrips(
     flashes?: Flashes,
     teamShots = false,
     cache?: StripCache,
-    compared = -1,
+    compared: ShipView | null = null,
 ): void {
-    const reference = shipByBody(snapshot, compared);
+    const reference = compared === null ? null : onItsOwn(compared);
     // At the same scale, the two tiles show how they compare already.
-    const sameSpan = [...strips.left.tiles, ...strips.right.tiles].find((tile) => tile.bodies.includes(compared))?.span;
+    const sameSpan = [...strips.left.tiles, ...strips.right.tiles].find(
+        (tile) => compared !== null && tile.bodies.includes(compared.body),
+    )?.span;
     cache?.begin(ctx, strips);
     let index = 0;
     const drawColumn = (column: StripColumn): void => {

@@ -979,47 +979,29 @@ export function sendToBuild(
     const launch = ships.launched[owner];
     if (launch === undefined) return false;
     const rebuild = shipRebuild.rebuildFor(ships, owner, design);
-    const crowdOf = (m: number, l: number): number => {
-        let crowd = 0;
-        for (let k = 0; k < robots.length; k++) {
-            const other = robots[k]!;
-            if (other !== robot && other.target === m && other.build === l) crowd++;
-        }
-        return crowd;
-    };
-    let best = -1;
-    let bestBuild = -1;
-    let bestTier = Infinity;
-    let bestCrowd = Infinity;
-    let bestDist = Infinity;
+    const pick = PICK;
+    pick.best = -1;
+    pick.build = -1;
+    pick.tier = Infinity;
+    pick.crowd = Infinity;
+    pick.dist = Infinity;
     // Refitted, what flies and works on the ship goes up first, to get more of the work going sooner.
     const refit = ships.refitting[owner] === 1;
-    const consider = (m: number, l: number, kept: number): void => {
-        const kind = l >= 0 ? launch.modules[l]!.spec.kind : originOf(design, m).design.modules[originOf(design, m).module]!.spec.kind;
-        const tier = refit && workforce(kind) ? -Infinity : kept;
-        const crowd = crowdOf(m, l);
-        if (tier < bestTier || (tier === bestTier && (crowd < bestCrowd || (crowd === bestCrowd && dist[m]! < bestDist)))) {
-            best = m;
-            bestBuild = l;
-            bestTier = tier;
-            bestCrowd = crowd;
-            bestDist = dist[m]!;
-        }
-    };
     for (let m = 0; m < design.modules.length; m++) {
         if (!Number.isFinite(dist[m]!) || !ships.ownsAt(owner, b, m) || shipRebuild.wreckage(ships, owner, b, m)) continue;
         // Building takes metal: a trip's worth not to be had, nothing to build with.
         if (!affords(ships, b, m, design, m, robot)) continue;
-        if (design.modules[m]!.shell !== undefined || ships.damage.unbuiltAt(b, m) > 0) consider(m, -1, originTier(design, m));
+        if (design.modules[m]!.shell !== undefined || ships.damage.unbuiltAt(b, m) > 0)
+            consider(pick, design, launch, robots, robot, dist, refit, m, -1, originTier(design, m));
     }
     if (rebuild.frame >= 0) {
         const compiled = originOf(design, rebuild.frame).design;
         for (const joint of joints(launch)) {
             if (joint.seam === true) continue;
-            for (const [l, against] of [
-                [joint.a, joint.b],
-                [joint.b, joint.a],
-            ] as const) {
+            // Each way across it: built onto either side from the other.
+            for (let side = 0; side < 2; side++) {
+                const l = side === 0 ? joint.a : joint.b;
+                const against = side === 0 ? joint.b : joint.a;
                 const m = rebuild.at[against]!;
                 // One of a kind: gone, it stays gone.
                 if (isCompanionCore(launch.modules[l]!.spec)) continue;
@@ -1028,14 +1010,52 @@ export function sendToBuild(
                 if (design.modules[m]!.shell !== undefined || originOf(design, m).design !== compiled) continue;
                 // Refitted, what is in the way comes down before this goes up.
                 if (ships.refitting[owner] === 1 && shipRebuild.inTheWay(design, rebuild, launch, l)) continue;
-                consider(m, l, repairTier(launch, l));
+                consider(pick, design, launch, robots, robot, dist, refit, m, l, repairTier(launch, l));
             }
         }
     }
-    if (best < 0) return false;
-    robot.target = best;
-    robot.build = bestBuild;
+    if (pick.best < 0) return false;
+    robot.target = pick.best;
+    robot.build = pick.build;
     return true;
+}
+
+/** What `sendToBuild` has found so far: kept, so looking allocates nothing. */
+const PICK = { best: -1, build: -1, tier: Infinity, crowd: Infinity, dist: Infinity };
+
+/** How many of `robots` but `robot` are after building part `l` at module `m`. */
+function crowdOf(robots: readonly Robot[], robot: Robot, m: number, l: number): number {
+    let crowd = 0;
+    for (let k = 0; k < robots.length; k++) {
+        const other = robots[k]!;
+        if (other !== robot && other.target === m && other.build === l) crowd++;
+    }
+    return crowd;
+}
+
+/** Part `l` built at module `m` (a fitting or shell where -1), in tier `kept`, taken into `pick` if it is the best yet. */
+function consider(
+    pick: typeof PICK,
+    design: ShipDesign,
+    launch: ShipDesign,
+    robots: readonly Robot[],
+    robot: Robot,
+    dist: Float64Array,
+    refit: boolean,
+    m: number,
+    l: number,
+    kept: number,
+): void {
+    const kind = l >= 0 ? launch.modules[l]!.spec.kind : originOf(design, m).design.modules[originOf(design, m).module]!.spec.kind;
+    const tier = refit && workforce(kind) ? -Infinity : kept;
+    const crowd = crowdOf(robots, robot, m, l);
+    if (tier < pick.tier || (tier === pick.tier && (crowd < pick.crowd || (crowd === pick.crowd && dist[m]! < pick.dist)))) {
+        pick.best = m;
+        pick.build = l;
+        pick.tier = tier;
+        pick.crowd = crowd;
+        pick.dist = dist[m]!;
+    }
 }
 
 /**
@@ -1209,7 +1229,9 @@ export function sendToStrip(
                 sendHome(ships, b, design, robot, owner, m);
                 return true;
             }
-            if (robots.some((other) => other.bay === m)) continue;
+            let homing = false;
+            for (let k = 0; k < robots.length && !homing; k++) homing = robots[k]!.bay === m;
+            if (homing) continue;
         }
         let crowd = 0;
         for (let k = 0; k < robots.length; k++) if (robots[k] !== robot && robots[k]!.target === m) crowd++;
