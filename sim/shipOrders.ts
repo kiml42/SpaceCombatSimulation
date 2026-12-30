@@ -83,6 +83,9 @@ export function rammingOf(ships: Ships, i: number): number {
     return target !== NO_TARGET && ships.ramming[i] === target ? target : NO_TARGET;
 }
 
+/** A band worked out and read straight off, so none is allocated each step. */
+const BAND = { min: 0, max: 0 };
+
 /**
  * What this ship is actually doing: what it was told, or failing that what
  * its doctrine makes of the fight it picked.
@@ -158,7 +161,7 @@ export function effectiveOrder(ships: Ships, i: number): Order | undefined {
     // so it flies into it, and no amount of keeping clear can save a craft
     // whose orders are to be there.
     // As far as its guns will fire at what they are aimed at, which for guns minding what they hit is a part.
-    const band = holdBand(approach, shipAim.reachAt(ships, i, target), shipAim.sizeOf(ships, target));
+    const band = holdBand(approach, shipAim.reachAt(ships, i, target), shipAim.sizeOf(ships, target), undefined, BAND);
     standing.minRange = band.min;
     standing.maxRange = band.max;
     if (ships.ramming[i] !== target && shipDecide.rams(ships, i, target)) ships.ramming[i] = target;
@@ -291,7 +294,7 @@ export function liveBand(ships: Ships, i: number, order: Order): void {
     const approach = ships.doctrines[i]!.approach;
     order.approachSpeed = order.speed ?? approach.approachSpeed;
     if (order.ram || order.defend === true || order.target === NO_TARGET || ships.alive[order.target] !== 1) return;
-    const band = holdBand(approach, shipAim.reachAt(ships, i, order.target), ships.designs[order.target]!.radius, order.distance);
+    const band = holdBand(approach, shipAim.reachAt(ships, i, order.target), ships.designs[order.target]!.radius, order.distance, BAND);
     order.minRange = band.min;
     order.maxRange = band.max;
 }
@@ -560,15 +563,18 @@ export function ordersOf(ships: Ships, i: number): readonly Readonly<Order>[] {
 export function removeInvalidOrders(ships: Ships, i: number): void {
     const orders = ships.orders[i];
     if (orders === undefined) return;
-    const kept: Order[] = [];
-    for (const order of orders) {
+    // Kept in place, every step, so nothing is allocated for a queue that has not changed.
+    const first = orders[0];
+    let kept = 0;
+    for (let n = 0; n < orders.length; n++) {
+        const order = orders[n]!;
         // Told to scavenge what became part of it in its claw, it is done once that has gone.
         if (order.errand === "scavenge" && order.target === i && inClaw(ships, i) !== i) continue;
-        if (order.recover === true ? shipLeap.leaperOf(ships, i) !== undefined : !orderFinished(ships, order)) kept.push(order);
+        if (order.recover === true ? shipLeap.leaperOf(ships, i) !== undefined : !orderFinished(ships, order)) orders[kept++] = order;
     }
-    ships.orders[i] = kept;
-    if (kept[0] === orders[0]) return;
-    if (orders[0]?.errand !== undefined) shipForage.stopForaging(ships, i);
+    orders.length = kept;
+    if (orders[0] === first) return;
+    if (first?.errand !== undefined) shipForage.stopForaging(ships, i);
     nextOrder(ships, i);
 }
 
