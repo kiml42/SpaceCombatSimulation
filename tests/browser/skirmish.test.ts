@@ -424,6 +424,20 @@ describe("the skirmish in a browser", () => {
         expect(problems).toEqual([]);
     });
 
+    it("lists being over budget with the ship editor's problems", async () => {
+        // The Gunship against the Bare core's budget.
+        const route = designRoute({
+            fleet: shipFleet(GUNSHIP),
+            design: GUNSHIP.name,
+            skirmish: { ...newSkirmish(shipFleet(BARE_CORE), shipFleet(BARE_CORE), 3), player: shipFleet(GUNSHIP) },
+        });
+        await page.goto(`${pathToFileURL(join(root, "dist", "index.html")).href}#${route}`);
+        await page.waitForSelector("#backToFleet");
+        expect(await page.textContent("#problems")).toMatch(/Over budget/);
+        expect(await page.textContent("#problems")).not.toMatch(/No problems stop it launching/);
+        expect(problems).toEqual([]);
+    });
+
     it("edits a fleet of one design straight from the skirmish, and comes back to it", async () => {
         const mixed = { ...shipFleet(GUNSHIP), designs: { Gunship: GUNSHIP, Corvette: CORVETTE } };
         mixed.ships = [...mixed.ships, { design: "Corvette", x: 300, y: 0 }];

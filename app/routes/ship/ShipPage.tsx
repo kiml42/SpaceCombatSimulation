@@ -56,7 +56,7 @@ import {
 import { LiveText } from "~/ui/fields/LiveText";
 import { fromLibrary } from "../fleet/fleetOptions";
 import { LibraryOptions } from "../fleet/LibraryOptions";
-import { backBlock, SidebarTitle, SkirmishBudget } from "../fleet/SkirmishCard";
+import { backBlock, SidebarTitle, SkirmishBudget, skirmishLimit } from "../fleet/SkirmishCard";
 import { budgetUsed } from "~/features/skirmish/BudgetTable";
 import { Note, ShipWorkbench } from "./ShipWorkbench";
 import { useShipEditing } from "./useShipEditing";
@@ -394,6 +394,9 @@ export function ShipPage() {
         tech === null || tech.includes("turret") ? "turret" : (WEAPON_KINDS.find((kind) => tech.includes(kind)) ?? "turret");
     const fleetNow = inFleet === null ? null : backToFleet(inFleet.fleet, inFleet.design, blueprint);
     const skirmishNow = inFleet?.skirmish === undefined || fleetNow === null ? null : { ...inFleet.skirmish, player: fleetNow };
+    // A ship that flies may still break the skirmish's rules: listed with its problems, as they block the fight too.
+    const skirmishLimitNow = skirmishNow !== null && broken === undefined ? skirmishLimit(skirmishNow) : null;
+    const skirmishBlocks = skirmishLimitNow === null ? [] : [skirmishLimitNow];
     const tourSteps =
         tour === null
             ? null
@@ -715,7 +718,7 @@ export function ShipPage() {
                 </Naming>
                 <section>
                     <h2>Problems</h2>
-                    <ShipProblems doc={doc} envelope={engine?.envelope() ?? null} onIgnore={ignoreWarnings} />
+                    <ShipProblems doc={doc} envelope={engine?.envelope() ?? null} blocks={skirmishBlocks} onIgnore={ignoreWarnings} />
                 </section>
                 {skirmishNow !== null && <SkirmishBudget skirmish={skirmishNow} flies={broken === undefined} enemy={false} />}
                 <section>
