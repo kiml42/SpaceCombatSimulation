@@ -33,7 +33,7 @@ import {
     shipIn,
 } from "../campaign/scene.js";
 import { experienceOf } from "../campaign/experience.js";
-import { holdsStill, turnsBothWays, working } from "../campaign/ship.js";
+import { canFight, holdsStill, turnsBothWays, working } from "../campaign/ship.js";
 
 /**
  * The campaign's prologue (campaign/campaign.allium), playing itself: a
@@ -146,9 +146,13 @@ export const GUN_WRECK: Blueprint = {
 /** How much of a derelict's parts is shot away: all of the claw, so that no knock can damage it further. */
 const WEAR: Readonly<Partial<Record<ShipModuleKind, number>>> = { core: 1, claw: 1, engine: 0.8 };
 
+/** With no gun left, it rams instead, from as far off as it is. */
+const RAMS: Doctrine = { ...DEFAULT_DOCTRINE, approach: { ...DEFAULT_DOCTRINE.approach, ramRadii: 1000 } };
+
 /** Its gun is small and fires solid shot, as anything more strips a ship this size of its engines. */
 export const RAIDER_SHIP: Blueprint = {
     name: "Raider",
+    doctrine: RAMS,
     modules: [
         { kind: "core", x: 0, y: 0, length: 1.5, width: 1.5 },
         { kind: "hullGun", x: 1, y: 0, angle: 0, length: 0.5, width: 0.1, fragments: 1 },
@@ -195,9 +199,11 @@ const has =
 
 /** A raider coming in facing the player. */
 const raider = (blueprint: Blueprint, x: number, y: number): Arrival => ({ blueprint, team: RAIDERS, x, y, angle: math.PI });
-/** The raiders that can still fight: the derelicts on their side have no working core. */
-const raiders = (seen: Snapshot): ShipView[] =>
-    seen.ships.slice(0, seen.shipCount).filter((ship) => ship.team === RAIDERS && ship.hasControl && ship.disarmed !== true);
+/** The raiders not beaten yet: the derelicts on their side have no working core. */
+const raiders = (seen: Snapshot): ShipView[] => {
+    const player = shipIn(seen, PLAYER);
+    return seen.ships.slice(0, seen.shipCount).filter((ship) => ship.team === RAIDERS && canFight(ship, player));
+};
 const hostile = (seen: Snapshot): readonly number[] => raiders(seen).map((ship) => ship.ship!);
 const fight: Orders = (_, seen) =>
     raiders(seen).map((ship, k) => ({

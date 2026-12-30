@@ -71,3 +71,16 @@ export function turnsOnTheSpot(ship: ShipView): boolean {
     );
     return left && right;
 }
+
+/** A ship with no guns left this far off, and getting further, is not coming back, m. */
+const GONE_OFF = 2000;
+
+/** Whether `ship` could yet do `from` harm: with its guns gone it may still ram, until it is out of control, cannot move or has gone off. */
+export function canFight(ship: ShipView, from: ShipView | undefined): boolean {
+    if (!ship.hasControl || ship.isMissionKilled) return false;
+    if (ship.disarmed !== true || from === undefined) return true;
+    const dx = ship.x - from.x;
+    const dy = ship.y - from.y;
+    const isLeaving = dx * (ship.vx - from.vx) + dy * (ship.vy - from.vy) > 0;
+    return !isLeaving || math.distance(ship.x, ship.y, from.x, from.y) <= GONE_OFF;
+}

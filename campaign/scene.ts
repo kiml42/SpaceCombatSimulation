@@ -10,6 +10,7 @@ import {
     type ShipModuleKind,
     type ShipView,
 } from "../sim/index.js";
+import { canFight } from "./ship.js";
 import { give, type Command } from "../scenarios/commands.js";
 import type { Battle } from "../scenarios/types.js";
 
@@ -147,8 +148,8 @@ export type Loss = "core" | "companion" | "ship" | "behind";
 function isDown(player: ShipView | undefined, seen: Snapshot): boolean {
     if (player === undefined || player.hasControl) return false;
     for (let i = 0; i < seen.shipCount; i++) {
-        const { team, hasControl, disarmed } = seen.ships[i]!;
-        if (team !== player.team && team !== NEUTRAL_TEAM && hasControl && disarmed !== true) return true;
+        const other = seen.ships[i]!;
+        if (other.team !== player.team && other.team !== NEUTRAL_TEAM && canFight(other, player)) return true;
     }
     return false;
 }
