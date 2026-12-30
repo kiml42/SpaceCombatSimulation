@@ -126,13 +126,13 @@ orders.
 | . (full stop) | Step once while paused |
 | F | Frame everything, or the picked ship and its target |
 | Click a ship | Pick it: shows its target, the range and its arcs |
-| Escape | Let the picked ship go |
+| Escape | Let the picked ship go; with none picked, open the menu |
 | Ctrl+A | Cycle the arcs drawn |
 | C | Colour shots by side, or draw them as light |
 | T | Hide or show each side's ships down the edges |
 | Drag / scroll or pinch | Pan / zoom |
 
-Open the menu (**◀ Menu**, or Escape) for the full list, and press **?** there.
+Open the menu (**☰ Menu**, or Escape) for the full list, and press **?** there.
 
 ## History and saving
 
