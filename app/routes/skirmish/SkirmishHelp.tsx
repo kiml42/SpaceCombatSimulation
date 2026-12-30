@@ -44,7 +44,7 @@ export function SkirmishRoundHelp({ open, onClose }: SkirmishHelpProps) {
                     <strong>Fight</strong> starts the battle. Your ships fight by their doctrine on their own.
                 </li>
                 <li>
-                    You can also give orders: click one of your ships to pick it, then right-click an enemy to attack it. The menu (◀ Menu,
+                    You can also give orders: click one of your ships to pick it, then right-click an enemy to attack it. The menu (☰ Menu,
                     or Escape) lists every key.
                 </li>
                 <li>

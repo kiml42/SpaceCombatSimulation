@@ -8,12 +8,20 @@ import type { Paths } from "~/render/planning";
 
 const Fields = styled.div`
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.4rem;
+    min-width: 0;
 
     label {
         display: flex;
         gap: 0.5rem;
         align-items: center;
+    }
+
+    /* A select otherwise keeps its longest option's width, past a phone's edge. */
+    select {
+        min-width: 5.5rem;
+        max-width: 100%;
     }
 
     /* A fieldset is otherwise never narrower than what is in it, and a slider is wide in some browsers. */
@@ -36,7 +44,7 @@ const PATHS: readonly (readonly [Paths, string])[] = [
     ["world", "against the world"],
 ];
 
-/** A battle view's arcs, shot colours, fleet strips, close-ups, a selected ship's arrows and sound, as its page's menu sets them. */
+/** A battle view's arcs, shot colours, fleet strips, close-ups, a picked ship's arrows and sound, as its page's menu sets them. */
 export function LookFields({ view }: { readonly view: BattleView }) {
     const [look, setLook] = useState<Look>(() => view.look);
     const change = (next: Partial<Look>): void => {
@@ -72,7 +80,7 @@ export function LookFields({ view }: { readonly view: BattleView }) {
                 </select>
             </label>
             <label>
-                Close-ups of the selected ship and its target
+                Close-ups of the picked ship and its target
                 <select id="lookCloseUps" value={look.closeUps} onChange={(event) => change({ closeUps: Number(event.target.value) })}>
                     {CLOSE_UP_SCALES.map((scale) => (
                         <option key={scale} value={scale}>
@@ -101,7 +109,7 @@ export function LookFields({ view }: { readonly view: BattleView }) {
             </label>
             <label>
                 <input id="lookDrama" type="checkbox" checked={look.drama} onChange={(event) => change({ drama: event.target.checked })} />
-                Shake the view for big blasts on the selected ship
+                Shake the view for big blasts on the picked ship
             </label>
             <label>
                 <input id="lookSound" type="checkbox" checked={look.sound} onChange={(event) => change({ sound: event.target.checked })} />
@@ -111,8 +119,12 @@ export function LookFields({ view }: { readonly view: BattleView }) {
                 <fieldset>
                     <legend>
                         Sounds{" "}
-                        <button type="button" onClick={() => change({ soundParts: everySoundPart(1) })}>
-                            as made
+                        <button
+                            type="button"
+                            title="Put every sound back at 100%"
+                            onClick={() => change({ soundParts: everySoundPart(1) })}
+                        >
+                            all at 100%
                         </button>
                     </legend>
                     {SOUND_PARTS.map(({ part, label }) => (
@@ -132,7 +144,7 @@ export function LookFields({ view }: { readonly view: BattleView }) {
                 </fieldset>
             )}
             <fieldset>
-                <legend>A selected ship&apos;s arrows, shown apart from everything else</legend>
+                <legend>A picked ship&apos;s arrows, shown apart from everything else</legend>
                 {MOTION_KEY.flatMap(({ part, label }) =>
                     part === undefined
                         ? []
