@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { MOST_TILES, outFor, StripLosses, stripsFor, stripTileAt, type StripShip } from "../render/fleetStrip.js";
+import {
+    FILL,
+    MOST_TILES,
+    outFor,
+    SAME_SCALE,
+    spansOf,
+    StripLosses,
+    stripsFor,
+    StripZoom,
+    stripTileAt,
+    type StripShip,
+} from "../render/fleetStrip.js";
 import { Snapshot, type ShipView } from "../sim/index.js";
-import { fleetStrips } from "../render/canvas2d.js";
+import { comparedWith, fleetStrips } from "../render/canvas2d.js";
 import { prologue } from "../scenarios/prologue.js";
 import { capture } from "../sim/snapshot.js";
 import { beamCarrier } from "../scenarios/beamCarrier.js";
@@ -322,5 +333,79 @@ describe("the ships a battle has lost", () => {
             [1, undefined],
             [2, undefined],
         ]);
+    });
+});
+
+describe("how big the ships in the fleet strips are drawn", () => {
+    it("fills a tile with the largest ship of either side, and draws the rest smaller", () => {
+        const strips = stripsFor([ship(1, 0, 3.4), ship(3, 1, 39)], W, H, SETTINGS);
+        const [player, gunship] = [strips.left.tiles[0]!, strips.right.tiles[0]!];
+        expect(39 / gunship.span).toBeCloseTo(FILL, 9);
+        expect(3.4 / player.span).toBeLessThan(FILL / 2);
+        expect(player.camera.scale * player.span).toBeCloseTo(player.size / 2, 9);
+    });
+
+    it("draws ships of about a size at one scale, however damaged", () => {
+        const spans = spansOf([40, 40 / SAME_SCALE, 39 / SAME_SCALE]);
+        expect(spans.get(40 / SAME_SCALE)).toBe(spans.get(40));
+        expect(spans.get(39 / SAME_SCALE)).toBeLessThan(spans.get(40)!);
+        const [fresh, wrecked] = stripsFor([ship(1, 0, 20), { ...ship(2, 0, 3), builtRadius: 20 }], W, H, SETTINGS).left.tiles;
+        expect(wrecked!.span).toBe(fresh!.span);
+    });
+
+    it("never draws a ship larger than one that is, nor too small to make out", () => {
+        const radii = Array.from({ length: 200 }, (_, k) => 1000 * 0.96 ** k);
+        for (let from = 0; from < 30; from++) {
+            const some = radii.filter((_, k) => k >= from && (k * 7 + from) % 5 < 3);
+            const spans = spansOf(some);
+            const fills = some.map((radius) => radius / spans.get(radius)!);
+            for (let k = 1; k < fills.length; k++) expect(fills[k]!).toBeLessThanOrEqual(fills[k - 1]! + 1e-9);
+        }
+        expect(1 / spansOf([1, 1e6]).get(1)!).toBeGreaterThan(FILL / 4);
+    });
+
+    it("eases to a new scale, however often it is drawn, and starts a new ship at its own", () => {
+        const [often, seldom] = [new StripZoom(), new StripZoom()];
+        const [small, large] = [new Map([[1, 4]]), new Map([[1, 40]])];
+        expect(often.toward(small, 0).get(1)).toBe(4);
+        seldom.toward(small, 0);
+        let span = 4;
+        for (let ms = 10; ms <= 500; ms += 10) {
+            const next = often.toward(large, ms).get(1)!;
+            expect(next).toBeGreaterThan(span);
+            span = next;
+        }
+        expect(seldom.toward(large, 500).get(1)).toBeCloseTo(span, 9);
+        expect(
+            often
+                .toward(
+                    new Map([
+                        [1, 40],
+                        [2, 9],
+                    ]),
+                    510,
+                )
+                .get(2),
+        ).toBe(9);
+    });
+});
+
+describe("the ship the others are compared with", () => {
+    const seen = new Snapshot();
+    [
+        [10, 0, 5],
+        [11, 0, 30],
+        [12, 1, 90],
+    ].forEach(([body, team, radius], k) => {
+        seen.ships[k] = { body, team, ship: k, hasControl: true, currentStructure: { radius } } as unknown as ShipView;
+    });
+    seen.shipCount = 3;
+
+    it("is the player's own before the one selected, and that before the largest on their side", () => {
+        expect(comparedWith(seen, 0, 12, 0)).toBe(10);
+        expect(comparedWith(seen, null, 12, 0)).toBe(12);
+        expect(comparedWith(seen, null, -1, 0)).toBe(11);
+        expect(comparedWith(seen, 7, -1, 0)).toBe(11);
+        expect(comparedWith(seen, null, -1, 5)).toBe(-1);
     });
 });

@@ -19,6 +19,7 @@ import {
     closeUps,
     draw,
     drawCloseUps,
+    comparedWith,
     drawFleetStrips,
     StripCache,
     coverBeyond,
@@ -40,7 +41,7 @@ import {
     type Arcs,
     type MotionParts,
 } from "../render/canvas2d.js";
-import { StripLosses, type Strips } from "../render/fleetStrip.js";
+import { StripLosses, StripZoom, type Strips } from "../render/fleetStrip.js";
 import { PROBE_COMING, type Inset } from "../render/inset.js";
 import {
     frameClear,
@@ -228,6 +229,8 @@ export interface BattleView {
     include(ships: readonly number[]): void;
     /** Frame these ships, by the simulation's index, while none is picked, rather than everything. */
     frameOn(ships: readonly number[]): void;
+    /** The ship the player is, or null where they are none in particular: what the fleet strips compare every other with. */
+    playAs(ship: number | null): void;
     /** List the wrecks there are to salvage in the fleet strips, across from the ships of side `team`; null for none. */
     listWrecksFor(team: number | null): void;
     /** Frame ships clear of what the page has laid over the view, CSS pixels in from each edge. */
@@ -374,6 +377,7 @@ export function battleView(
     const stripCache = new StripCache();
     /** The ships the battle has lost, whose tiles stay in the strips. */
     let losses = new StripLosses();
+    let stripZoom = new StripZoom();
     // The fleet strips, on a canvas of their own over the view: left as drawn between frames, so a tile not due
     // a redraw costs nothing. It takes no input; the view under it does.
     const stripCanvas = document.createElement("canvas");
@@ -412,6 +416,8 @@ export function battleView(
     let included: readonly number[] = [];
     /** Ships framed while none is picked (`frameOn`). */
     let home: readonly number[] = [];
+    /** The ship the player is (`playAs`). */
+    let you: number | null = null;
     let framed = false;
     let running = false;
     let speed = 1;
@@ -937,7 +943,7 @@ export function battleView(
 
         const ratio = window.devicePixelRatio || 1;
         // Laid out even while hidden, so `losses` knows which ships are still listed.
-        const laidOut = fleetStrips(view, canvas.width, canvas.height, ratio, losses, salvager);
+        const laidOut = fleetStrips(view, canvas.width, canvas.height, ratio, losses, salvager, stripZoom, now);
         const tiles = strips ? laidOut : null;
         // Framed between the strips, which cover the view's edges.
         const edge = stripsWidth(tiles);
@@ -1051,8 +1057,10 @@ export function battleView(
             drawPaths(into, scene, seen, canvas.width, canvas.height, bodies, paths, ratio);
         }
         if (pixi !== null) coverBeyond(into, scene, seen, canvas.width, canvas.height);
-        if (tiles !== null) drawFleetStrips(stripCtx, view, tiles, selected, also, ratio, flashes, shipArcs(arcs), teamShots, stripCache);
-        else stripCache.begin(stripCtx, null);
+        if (tiles !== null) {
+            const compared = comparedWith(view, you, selected, ownSide ?? 0);
+            drawFleetStrips(stripCtx, view, tiles, selected, also, ratio, flashes, shipArcs(arcs), teamShots, stripCache, compared);
+        } else stripCache.begin(stripCtx, null);
         stripCanvas.style.opacity = swung === null ? "" : `${1 - eased(swungShare)}`;
         const place = (x: number, y: number): { x: number; y: number } => {
             const { px, py } = canvasAt(canvas, seen, x, y);
@@ -1127,6 +1135,7 @@ export function battleView(
             picked = [];
             armed = null;
             losses = new StripLosses();
+            stripZoom = new StripZoom();
             events = new BattleEvents(nameIn, next);
             // Cleared first, so the first checkpoint keeps none of the last battle's.
             flashes.clear();
@@ -1196,6 +1205,9 @@ export function battleView(
         },
         include(ships) {
             included = [...ships];
+        },
+        playAs(ship) {
+            you = ship;
         },
         frameOn(ships) {
             home = [...ships];
