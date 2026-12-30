@@ -70,6 +70,8 @@ export interface StripSettings {
     readonly margin: number;
     /** Gap between tiles, canvas pixels. */
     readonly gap: number;
+    /** Tiles a column shows before ships share them; `MOST_TILES` where not given. */
+    readonly most?: number;
 }
 
 /** One side of the view's tiles, and how many ships did not fit, in a box under the last tile. */
@@ -188,12 +190,12 @@ interface Entry {
 
 /**
  * One entry a tile, in the order given, a shared tile where the first of its
- * ships was. Past `MOST_TILES`, a side's most numerous design shares one, then
- * the next, until the column is down to `MOST_TILES` or every tile is a design
+ * ships was. Past `most`, a side's most numerous design shares one, then
+ * the next, until the column is down to `most` or every tile is a design
  * of its own. A shared tile shows the least damaged ship (the lowest
  * body of equals, so it holds steady). Of more wrecks than fit even so, the lightest go.
  */
-function grouped(ships: readonly StripShip[]): Entry[] {
+function grouped(ships: readonly StripShip[], most: number): Entry[] {
     const designs = new Map<string, StripShip[]>();
     const kindOf = (ship: StripShip): string => `${isWreck(ship) ? "wreck" : ship.team}:${ship.design}`;
     for (const ship of ships) {
@@ -208,7 +210,7 @@ function grouped(ships: readonly StripShip[]): Entry[] {
     const shared = new Set<string>();
     let tiles = ships.filter((ship) => ship.out === undefined).length;
     for (const [key, same] of commonest) {
-        if (tiles <= MOST_TILES) break;
+        if (tiles <= most) break;
         shared.add(key);
         tiles -= same.length - 1;
     }
@@ -234,10 +236,10 @@ function grouped(ships: readonly StripShip[]): Entry[] {
     }
     const fighting = out.filter(({ ship }) => !isWreck(ship));
     const wrecks = out.filter(({ ship }) => isWreck(ship)).sort((a, b) => (b.ship.mass ?? 0) - (a.ship.mass ?? 0));
-    wrecks.length = Math.min(wrecks.length, Math.max(0, MOST_TILES - fighting.length));
+    wrecks.length = Math.min(wrecks.length, Math.max(0, most - fighting.length));
     // A side's losses only in the tiles the rest leave, the newest kept.
     const lost = ships.filter((ship) => ship.out !== undefined);
-    const room = Math.max(0, MOST_TILES - fighting.length - wrecks.length);
+    const room = Math.max(0, most - fighting.length - wrecks.length);
     const losses = (room > 0 ? lost.slice(-room) : []).map((ship) => ({ ship, bodies: [ship.body] }));
     return [...fighting, ...losses, ...wrecks];
 }
@@ -252,7 +254,7 @@ function column(
     fromLeft: boolean,
 ): StripColumn {
     const { largest, smallest, margin, gap } = settings;
-    const ships = grouped(entries);
+    const ships = grouped(entries, settings.most ?? MOST_TILES);
     if (ships.length === 0) return { tiles: [], hidden: 0, more: null, width: 0 };
     const room = heightPx - 2 * margin;
     const size = Math.max(smallest, Math.min(largest, (room - (ships.length - 1) * gap) / ships.length));

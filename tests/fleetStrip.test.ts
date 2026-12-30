@@ -90,6 +90,14 @@ describe("the fleets down the edges", () => {
         expect(stripsFor(few, W, H, SETTINGS).left.tiles.map((tile) => tile.count)).toEqual(Array(MOST_TILES).fill(1));
     });
 
+    it("gives more than that a tile each where told to", () => {
+        const eight = Array.from({ length: 8 }, (_, k) => kind(k, 0, 0));
+        const wrecks = eight.map((each) => ({ ...each, body: each.body + 8, team: 1, wreckIn: 1 as const }));
+        const { left, right } = stripsFor([...eight, ...wrecks], W, H, { ...SETTINGS, most: 8 });
+        expect([left, right].map(({ tiles }) => tiles.length)).toEqual([8, 8]);
+        expect(stripsFor(eight, W, H, SETTINGS).left.tiles).toHaveLength(1);
+    });
+
     it("past that, shares a tile among the commonest design first, fighter or not, until few enough", () => {
         // Six of design 0, three of 1, two of 2: grouping 0 leaves 1 + 3 + 2 = 6, so 1 goes too.
         const fleet = [

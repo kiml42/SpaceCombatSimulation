@@ -35,7 +35,7 @@ import { rearm } from "./rearm.js";
 import { tanker } from "./tanker.js";
 import { CRIPPLINGS, crippledLanding } from "./crippledLanding.js";
 import { ROCK_CRIPPLINGS, rockLanding } from "./rockLanding.js";
-import { SPINNING_WRECKS, spinningWreck } from "./spinningWreck.js";
+import { APPROACHES, SPINNING_WRECKS, spinningWreck } from "./spinningWreck.js";
 import { ORBITING_VARIANTS, orbiting } from "./orbiting.js";
 
 /** The seed every scene is built from, so a scene looks the same each time it is opened. */
@@ -48,6 +48,8 @@ export interface Scene {
     create(variant?: number): Battle;
     /** The ships the camera follows in a variant, by index, rather than all of them. */
     follows?(variant: number): readonly number[];
+    /** How the fleet strips show it, where not as usual: the wrecks side `salvager` could take listed too, and tiles for `most` ships a side before they share. */
+    readonly strips?: { readonly salvager: number; readonly most: number };
 }
 
 /** The battles a viewer offers, by name, in the order it lists them, each in a light of its own. */
@@ -177,6 +179,8 @@ export const SCENES: readonly Scene[] = [
         name: "Spinning Wreck",
         variants: SPINNING_WRECKS.map((trial) => trial.name),
         create: (variant = 0) => lit(spinningWreck(SCENE_SEED, SPINNING_WRECKS[variant]), LIGHTS.gold),
+        // All of them, so that which wrecks have been caught, and so are no longer listed, can be told at a glance.
+        strips: { salvager: 0, most: APPROACHES },
     },
     {
         name: "Orbiting",
