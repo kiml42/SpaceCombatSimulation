@@ -111,6 +111,20 @@ describe("what the companion says", () => {
         expect(talk().waits).toBe("reading");
     });
 
+    it("lets the battle go on behind the words of a step that says so, which is read on from at the last", () => {
+        const { talk, running, reach, issue } = talking(stepAt("fuel"), true);
+        const metal = stepAt("metal");
+        reach(metal);
+        for (const line of says(metal)) {
+            expect(running()).toBe(true);
+            expect(talk().isHeld).toBe(false);
+            expect(talk().said.at(-1)).toBe(line);
+            expect(issue).not.toHaveBeenCalled();
+            act(() => talk().answer());
+        }
+        expect(issue).toHaveBeenCalledWith({ kind: "readOn" });
+    });
+
     it("says each hint once, the battle going on, though one said before still stands", () => {
         const { talk, running, readAll, update } = talking(NEXT, true);
         readAll();

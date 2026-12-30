@@ -52,6 +52,8 @@ export interface Talking {
     /** Goes up each time the scene is wound back. */
     readonly wound: number;
     readonly waits: Waits;
+    /** Whether the battle is held for that. */
+    readonly isHeld: boolean;
     /** Whether the line to be read is the last before the battle goes on. */
     readonly isLast: boolean;
     /** Whether the player has been left long enough to need telling how to answer. */
@@ -181,9 +183,11 @@ export function useTalk(
     }, [isTyping, lineTakes]);
 
     // Wherever it was set going from, a battle held for the reading stays held.
+    const runsOn = steps[talk.step]?.runsOn === true;
+    const isHeld = isReading && (!runsOn || talk.call !== null);
     useEffect(() => {
-        if (isReading && running) view?.setRunning(false);
-    }, [view, isReading, running]);
+        if (isHeld && running) view?.setRunning(false);
+    }, [view, isHeld, running]);
 
     const waits: Waits = isReading ? "reading" : isWaiting ? "anything" : null;
     const answer = (): void => {
@@ -198,14 +202,17 @@ export function useTalk(
             const read = talk.read + 1;
             const isDone = read >= talk.said.length;
             setTalk({ ...talk, read, heard: isDone ? Math.max(talk.heard, talk.step + 1) : talk.heard });
-            if (isDone) view?.setRunning(true);
+            if (isDone && runsOn) readOn();
+            else if (isDone) view?.setRunning(true);
         }
     };
 
     const stepped = (battle: Battle): void => {
         const play = battle as ScenePlay;
+        const step = steps[play.playing];
         const begun = play.finished.at(-1) === play.ran;
-        if (begun && play.lost === null && play.playing >= talk.heard && steps[play.playing]?.says !== undefined) view?.setRunning(false);
+        if (begun && play.lost === null && play.playing >= talk.heard && step?.says !== undefined && step.runsOn !== true)
+            view?.setRunning(false);
     };
 
     return {
@@ -213,6 +220,7 @@ export function useTalk(
         before: talk.before,
         wound: talk.wound,
         waits,
+        isHeld,
         isLast: isReading && talk.read === talk.said.length - 1,
         isStuck: isWaiting && talk.tries > TRIES_ALONE,
         answer,

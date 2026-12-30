@@ -150,7 +150,12 @@ const newsOf = (learnt: readonly ShipModuleKind[]): string[] =>
         .map((kind) => `One more for the list of things I can build: ${KIND_NAMES[kind].toLowerCase()}.`);
 
 /** Whether what the companion says as the step begins had been read when it was saved: the battle is held until it is. */
-const wasRead = (loaded: Loaded | null): boolean => loaded !== null && loaded.play.ran > (loaded.play.finished.at(-1) ?? 0);
+const wasRead = (loaded: Loaded | null): boolean => {
+    if (loaded === null) return false;
+    const { playing, readOn, ran, finished } = loaded.play;
+    // Where the battle goes on behind the words, only reading on says they were read.
+    return PROLOGUE.steps[playing]?.runsOn === true ? readOn : ran > (finished.at(-1) ?? 0);
+};
 
 /** Whether `battle`, the scene played, is just beginning a step with something for the player to do, and not already lost. */
 const begins = (battle: Battle): boolean => {
@@ -408,7 +413,7 @@ function Prologue({ campaign, loaded }: { readonly campaign: OpenCampaign; reado
                     keys={[...BATTLE_KEYS, ...ORDER_KEYS]}
                 />
                 <FullScreenButton />
-                <Button id="play" disabled={talk.waits === "reading"} onClick={() => view?.setRunning(!running)}>
+                <Button id="play" disabled={talk.isHeld} onClick={() => view?.setRunning(!running)}>
                     {running ? "Pause" : "Play"}
                 </Button>
                 <Button id="myShip" title="Pick your ship and show it" disabled={!awake} onClick={() => view?.pick([PLAYER])}>

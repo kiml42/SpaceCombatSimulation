@@ -370,15 +370,17 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         lights: ["generator", "battery"],
         begins: () => [{ kind: "flatten", ships: [PLAYER] }],
         // Nothing waits for it to be read, so that the battery is filling as it is pointed out.
-        remarks: (_player, _seen, spent) => (spent > 2 ? "See that? Your battery's charging." : undefined),
-        goal: (_player, _seen, spent) => spent > 7,
+        remarks: (_player, _seen, spent) => (spent > 2 ? "And it looks like your battery's working, you can see it charging." : undefined),
+        goal: (_player, _seen, spent) => spent > 9,
     },
     {
         name: "fuel",
         sight: 0,
         lights: ["generator", "battery", "fuel"],
         says: ["I've found your fuel tank. There's a fair bit left."],
-        goal: () => true,
+        // The battery goes on filling behind the words.
+        runsOn: true,
+        goal: "readOn",
     },
     {
         name: "metal",
@@ -388,7 +390,8 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
             "And I've worked out how to get into your hold. There's some metal in there. I can work with metal.",
             "Let me see about the short-range sensors.",
         ],
-        goal: () => true,
+        runsOn: true,
+        goal: "readOn",
     },
     {
         name: "looking_round",
@@ -398,7 +401,8 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
             "There you are! I think I might have wiped your memory, so I should probably introduce you too.",
             "You're the core of a powerful starship. At least, I hope you are. The rest of the starship seems to be missing at the moment.",
         ],
-        goal: (_player, _seen, spent) => spent > 1,
+        runsOn: true,
+        goal: "readOn",
     },
     {
         name: "control",
@@ -436,20 +440,22 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
         asks: "Wait while the companion builds an engine",
         job: true,
         begins: () => [build(FIRST_ENGINE)],
-        remarks: (player) =>
-            working(player, "engine") > 0 && (player.orders?.length ?? 0) === 0
-                ? "Engine's in! Tell us to go over there again."
-                : undefined,
-        // Its orders still stand, so it is off as soon as there is an engine.
-        goal: (player) => working(player, "engine") > 0 && spin(player) > SPINNING,
+        goal: has("engine", 1),
+    },
+    {
+        name: "setting_off_again",
+        shows: () => [CLAW_DERELICT],
+        // Held for this with the engine just done, to be looked at before it spins the ship.
+        says: ["There you go, one engine."],
+        remarks: (player) => ((player.orders?.length ?? 0) === 0 ? "Tell us to go over there again." : "And we're off!"),
+        // Its orders still stand, so it is off as soon as that is read.
+        goal: (player) => spin(player) > SPINNING,
     },
     {
         name: "second_engine",
         shows: () => [CLAW_DERELICT],
         remarks: (_player, _seen, spent) =>
-            spent < 4
-                ? "One engine! And we're off! Round and round."
-                : "It must need more push. I'll put another one in, right next to it.",
+            spent < 4 ? "Round and round." : "It must need more push. I'll put another one in, right next to it.",
         asks: "Wait while the companion builds another engine",
         job: true,
         begins: () => [build(SECOND_ENGINE)],
@@ -653,9 +659,14 @@ export const PROLOGUE_STEPS: readonly SceneStep[] = [
     },
 ];
 
+/** A player who reads on past whatever waits for it. */
+export const READS_ON: Script = Object.fromEntries(
+    PROLOGUE_STEPS.filter(({ goal }) => goal === "readOn").map(({ name }) => [name, () => [{ kind: "readOn" }]]),
+);
+
 /** What the scripted player does. */
 const PLAYTHROUGH: Script = {
-    waking: () => [{ kind: "readOn" }],
+    ...READS_ON,
     first_move: () => [tell({ kind: "waypoint", target: CLAW_DERELICT })],
     redesigning: () => [build(REDESIGN)],
     taking_claw: () => [tell({ kind: "waypoint", target: CLAW_DERELICT })],

@@ -96,8 +96,11 @@ it("plays from waking in the dark to the companion bringing back a claw", async 
     await page.waitForSelector("#coreLights:not([hidden])");
     expect(await page.evaluate(() => document.getElementById("dark")!.style.background)).toMatch(/^(rgb\(0, 0, 0\)|#000)/);
     // Then a ring round the ship, and once it has control, everything.
-    await reached(page, "looking_round");
-    await page.waitForFunction(() => document.getElementById("dark")!.style.background.startsWith("radial-gradient"));
+    const isSeen = () => page.evaluate(() => document.getElementById("dark")!.style.background.startsWith("radial-gradient"));
+    while (!(await isSeen())) {
+        if ((await page.locator("#continue").count()) > 0) await page.keyboard.press("Enter");
+        await page.waitForTimeout(100);
+    }
     await reached(page, "control");
     await page.waitForFunction(() => document.getElementById("coreLights")!.hidden);
     await page.waitForFunction(() => document.getElementById("dark")!.hidden);

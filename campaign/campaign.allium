@@ -86,7 +86,7 @@ enum ModuleKind {
 
 -- What the player is being asked to do in the prologue, in order. Each scene has steps of its own.
 enum PrologueStep {
-    waking | greeting | generator | battery | fuel | metal | looking_round | control | first_move | first_engine | second_engine | redesigning | taking_claw | bringing_claw | fitting_claw
+    waking | greeting | generator | battery | fuel | metal | looking_round | control | first_move | first_engine | setting_off_again | second_engine | redesigning | taking_claw | bringing_claw | fitting_claw
     | claiming_gun_derelict | attacked | scavenging | leaving | in_bubble
 }
 
@@ -176,10 +176,10 @@ entity Prologue {
     -- Goals: what ends each step, read from the battle and never written to it
     generator_is_up: step = generator and step_age >= config.generator_comes_up
     has_seen_battery_fill: step = battery and step_age >= config.battery_seen
-    has_looked_round: step = looking_round and step_age >= config.look_round
     has_control_back: step = control and step_age >= config.control_seen
     told_to_move: step = first_move and player_ship.has_orders
-    spin_seen: step = first_engine and player_ship.is_spinning
+    first_engine_built: step = first_engine and player_ship.engine_count >= 1
+    spin_seen: step = setting_off_again and player_ship.is_spinning
     second_engine_built: step = second_engine and player_ship.engine_count >= 2
     redesign_steadies: step = redesigning and player_ship.turns_both_ways and not player_ship.is_spinning
     claw_won: step = taking_claw and claw in campaign.unlocked_kinds
@@ -239,8 +239,7 @@ entity FtlProbe {
 config {
     save_every: Duration = 10.seconds
     generator_comes_up: Duration = 2.7.seconds
-    battery_seen: Duration = 7.seconds
-    look_round: Duration = 1.second
+    battery_seen: Duration = 9.seconds
     control_seen: Duration = 0.5.seconds
 
     -- No defaults: set by play-testing.
@@ -348,7 +347,8 @@ rule SensorsWake {
 }
 
 rule ControlReturns {
-    when: prologue: Prologue.has_looked_round
+    when: CompanionHeardOut(prologue)
+    requires: prologue.step = looking_round
     ensures: StepReached(prologue: prologue, next: control)
 }
 
@@ -366,6 +366,14 @@ rule FirstMoveGoesNowhere {
     @guidance
         -- The companion only then notices there is no engine. It builds one off centre, and
         -- the player's orders still stand, so the ship can only spin.
+}
+
+rule FirstEngineShown {
+    when: prologue: Prologue.first_engine_built
+    ensures: StepReached(prologue: prologue, next: setting_off_again)
+
+    @guidance
+        -- The battle is held as the companion shows it off, before it has turned the ship.
 }
 
 rule FirstEngineSpins {
@@ -875,7 +883,7 @@ surface PrologueScreen {
 
     provides:
         PlayerDoesAnything(prologue) when prologue.step = waking
-        CompanionHeardOut(prologue) when prologue.step in {greeting, fuel, metal}
+        CompanionHeardOut(prologue) when prologue.step in {greeting, fuel, metal, looking_round}
         PlayerRetries(prologue, checkpoint) when prologue.status != complete
 
     @guarantee BlackUntilSensorsWork
@@ -887,7 +895,8 @@ surface PrologueScreen {
 
     @guarantee StoryWaitsToBeRead
         -- The battle is held while a step's opening lines are read, one at a time, and runs on
-        -- through whatever the companion remarks after. It is held too while the companion says
+        -- through whatever the companion remarks after. It runs on through the lines of fuel, metal
+        -- and looking_round too, where there is nothing to miss and the battery is filling. It is held too while the companion says
         -- that it has missed a jump, whatever the step.
 }
 

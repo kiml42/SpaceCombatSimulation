@@ -44,6 +44,8 @@ export interface SceneStep {
     readonly was?: string;
     /** What the companion says as it begins, a line at a time: a player reads each before the battle goes on. */
     readonly says?: readonly string[];
+    /** Whether the battle goes on while that is read, for a step the player reads on from (`goal`) with nothing in it to miss. */
+    readonly runsOn?: true;
     /** What it says of how the player is getting on, each time that changes, the battle going on; nothing where it has nothing to add. */
     readonly remarks?: (player: ShipView, seen: Snapshot, spent: number) => string | undefined;
     /** Nudges for a player who is stuck, each said once at most. */

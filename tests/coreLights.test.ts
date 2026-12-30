@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CoreLights } from "../host/coreLights.js";
 import type { CoreLight } from "../campaign/scene.js";
-import { PLAYER, PROLOGUE, PROLOGUE_STEPS } from "../scenarios/prologue.js";
+import { PLAYER, PROLOGUE, PROLOGUE_STEPS, READS_ON } from "../scenarios/prologue.js";
 import { playScene, shipIn } from "../campaign/scene.js";
 import { capture, Snapshot } from "../sim/index.js";
 
@@ -81,7 +81,7 @@ describe("the lights of the player's core", () => {
 });
 
 it("has the player see the battery start to fill from nothing", () => {
-    const run = playScene(PROLOGUE, 1, { waking: () => [{ kind: "readOn" }] });
+    const run = playScene(PROLOGUE, 1, READS_ON);
     const at = (name: string): number => PROLOGUE_STEPS.findIndex((step) => step.name === name);
     const held = (): number => run.ships.power.pieceHeld(run.world.bodies.indexOf(run.ships.body(PLAYER)), 0);
     while (run.playing < at("battery")) run.step();

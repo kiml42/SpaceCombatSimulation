@@ -15,19 +15,20 @@ import {
 } from "../sim/index.js";
 import { learntBy } from "../campaign/experience.js";
 import { give } from "../scenarios/commands.js";
-import { CLAW_DERELICT, GUN_DERELICT, PLAYER, PROLOGUE, prologue, PROLOGUE_STEPS } from "../scenarios/prologue.js";
+import { CLAW_DERELICT, GUN_DERELICT, PLAYER, PROLOGUE, prologue, PROLOGUE_STEPS, READS_ON } from "../scenarios/prologue.js";
 
 /** Seconds each step may take, about a third over what it does; the raiders', over the slowest of a dozen seeds. */
 const LIMITS: Record<string, number> = {
     waking: 1,
     greeting: 1,
     generator: 3,
-    battery: 8,
+    battery: 10,
     fuel: 1,
     metal: 1,
     looking_round: 2,
     control: 1,
     first_engine: 25,
+    setting_off_again: 5,
     first_move: 1,
     setting_off: 6,
     second_engine: 15,
@@ -93,7 +94,7 @@ describe("the prologue", () => {
     it.each([true, false])("goes with the probe only if the player's ship is inside its circle: %s", (inside) => {
         // With nobody to fight, and from the step it is called in.
         const steps = PROLOGUE_STEPS.map(({ arrives: _, ...step }) => step);
-        const run = playScene({ ...PROLOGUE, steps }, 1, { waking: () => [{ kind: "readOn" }] });
+        const run = playScene({ ...PROLOGUE, steps }, 1, READS_ON);
         run.playing = stepAt("scavenging");
         run.begin();
         const warned = (words: string): boolean => {
@@ -121,7 +122,7 @@ describe("the prologue", () => {
     });
 
     it("counts a raider with no guns as beaten only once it is out of control, or going away for good", () => {
-        const run = playScene(PROLOGUE, 1, { waking: () => [{ kind: "readOn" }] });
+        const run = playScene(PROLOGUE, 1, READS_ON);
         run.playing = stepAt("stripping_on");
         run.begin();
         run.playing = stepAt("fighting_back");
@@ -188,7 +189,7 @@ describe("the prologue", () => {
     });
 
     it.each(["redesigning", "fitting_claw", "building_gun", "building_big_gun"])("waits in %s for the player to build", (name) => {
-        const run = playScene(PROLOGUE, 1, { waking: () => [{ kind: "readOn" }] });
+        const run = playScene(PROLOGUE, 1, READS_ON);
         playTo(run, stepAt("first_move"));
         run.playing = stepAt(name);
         run.world.bodies.angularVel[run.world.bodies.indexOf(run.ships.body(PLAYER))] = 0;
@@ -198,7 +199,7 @@ describe("the prologue", () => {
     });
 
     it("goes nowhere when told to with no engine, then spins as soon as it has one, no faster for being left to", () => {
-        const run = playScene(PROLOGUE, 1, { waking: () => [{ kind: "readOn" }] });
+        const run = playScene(PROLOGUE, 1, READS_ON);
         playTo(run, stepAt("first_move"));
         const { bodies } = run.world;
         const b = bodies.indexOf(run.ships.body(PLAYER));
@@ -303,7 +304,7 @@ describe("the prologue", () => {
         const at = stepAt("redesigning");
         // Three engines turning it the same way.
         const more: Script = {
-            waking: () => [{ kind: "readOn" }],
+            ...READS_ON,
             first_move: () => [{ kind: "order", ships: [PLAYER], order: { kind: "waypoint", target: CLAW_DERELICT }, append: false }],
             redesigning: (player) => {
                 const from = settleIds(blueprintOf(player.blueprint!)!);
