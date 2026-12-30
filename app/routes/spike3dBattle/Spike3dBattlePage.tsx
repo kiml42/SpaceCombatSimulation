@@ -157,7 +157,17 @@ export function Spike3dBattlePage() {
     const [view, setView] = useState<View | null>(null);
     const [, redraw] = useState(0);
     const [scene, setScene] = useState("Small fleets");
-    const [sides, setSides] = useState<Sides>(SCENES.find((s) => s.name === "Small fleets")!.sides);
+    const [picks, setSides] = useState<Sides>(SCENES.find((s) => s.name === "Small fleets")!.sides);
+    // The ready-made battles name stock ships, whatever the player has saved under the same name.
+    const sides = useMemo(() => {
+        const stock = new Map(
+            library
+                .list()
+                .filter((entry) => entry.stock)
+                .map((entry) => [entry.name, entry.key]),
+        );
+        return picks.map((side) => side.map((ships) => ({ ...ships, ship: stock.get(ships.ship) ?? ships.ship }))) as unknown as Sides;
+    }, [library, picks]);
     const [apart, setApart] = useState(4500);
     const [seed, setSeed] = useState(1);
     const [plane, setPlane] = useState(false);
