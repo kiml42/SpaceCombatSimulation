@@ -12,7 +12,7 @@ import {
 } from "./blueprint.js";
 import { BOTH_LAYERS, HULL_LAYER, moduleLayers, OWN_LAYERS, WEAPONS_LAYER } from "./hull.js";
 import { DamageEffect } from "./damage.js";
-import { lookFrom, score, visibility } from "./targeting.js";
+import { lookFrom, score, seenCandidate, visibility } from "./targeting.js";
 import { pushAcross } from "./swerve.js";
 import {
     aimOffset,
@@ -37,6 +37,9 @@ import type { SpatialGrid } from "./index.js";
 import { MAX_BEAM_LENGTH } from "./beams.js";
 import { gunScatter, MOST_STRAY } from "./scatter.js";
 import { type Order, type Ships, NEUTRAL_TEAM, NO_TARGET, WHOLE_SHIP, bearing } from "./ships.js";
+
+/** The candidate each target is looked at through, filled in afresh for each, so choosing allocates nothing. */
+const SEEN = seenCandidate();
 
 /**
  * Turrets: what each mount picks to shoot at and which part of it, where it
@@ -205,17 +208,14 @@ export function decideTurrets(ships: Ships, world: World, bodies: Bodies, i: num
                 ships.designs[e]!.mass,
                 !ships.isDisarmed(e),
                 !ships.hasNoEngines(e),
+                SEEN,
             );
-            const partRange = hooked || shared ? length(tx - gunX, ty - gunY) : 0;
-            const candidate =
-                hooked || shared
-                    ? {
-                          ...seen,
-                          range: partRange,
-                          closing: hooked ? 0 : seen.closing,
-                          facing: partRange > 0 ? (faceX * (tx - gunX) + faceY * (ty - gunY)) / partRange : 1,
-                      }
-                    : seen;
+            if (hooked || shared) {
+                const partRange = length(tx - gunX, ty - gunY);
+                seen.range = partRange;
+                if (hooked) seen.closing = 0;
+                seen.facing = partRange > 0 ? (faceX * (tx - gunX) + faceY * (ty - gunY)) / partRange : 1;
+            }
             // Out of reach is tracked but never preferred to anything in reach,
             // and never fired on: proximity alone would let a mount shoot at
             // something far outside what its gun is good for all battle.
@@ -232,11 +232,10 @@ export function decideTurrets(ships: Ships, world: World, bodies: Bodies, i: num
                 refusesAnything(doctrine) ? aimFor(ships, bodies, i, mount, layers, e, gunX, gunY, hooked) : WHOLE_SHIP,
             );
             // A hooked target is alongside, with nothing between to look past.
-            const judged =
-                !hooked && doctrine.sightWeight !== 0 ? { ...candidate, sight: visibility(bodies, gunX, gunY, b, tb) } : candidate;
-            (candidate.range > against ? ships.farChoice : clear ? ships.choice : ships.maskedChoice).offer(
-                judged,
-                score(doctrine, judged, against, design.mass, targets[t]!, mount.main ? focus : ownFocus),
+            if (!hooked && doctrine.sightWeight !== 0) seen.sight = visibility(bodies, gunX, gunY, b, tb);
+            (seen.range > against ? ships.farChoice : clear ? ships.choice : ships.maskedChoice).offer(
+                seen,
+                score(doctrine, seen, against, design.mass, targets[t]!, mount.main ? focus : ownFocus),
             );
         }
         // Something it can fire at first; then what is in reach but behind its
