@@ -1,7 +1,7 @@
 import { styled } from "@linaria/react";
 import { BudgetTable } from "~/features/skirmish/BudgetTable";
 import { CardHand } from "~/features/skirmish/Cards";
-import { fleetFault, fleetReady, overLimit, unreadyDesigns, type Skirmish } from "~/scenarios/skirmish";
+import { fleetFault, fleetReady, opponentName, overLimit, unreadyDesigns, type Skirmish } from "~/scenarios/skirmish";
 
 const Note = styled.p`
     margin: 0.4rem 0 0;
@@ -23,8 +23,16 @@ export function skirmishLimit(skirmish: Skirmish): string | null {
     return limit !== null ? `The fleet has ${limit}.` : "Over budget: cut it down to fight.";
 }
 
-/** What Back to Skirmish leads to, said where nothing stops it: "Back" reads as leaving, the first time. */
-export const READY = "Ready: Back to Skirmish to fight it.";
+/**
+ * What Back to Skirmish leads to, said where nothing stops it, or null where something does: "Back" reads as
+ * leaving, the first time. A two-player opening has nothing to fight yet, only a fleet to hand over.
+ */
+export function readyLine(skirmish: Skirmish, flies: boolean): string | null {
+    if (skirmish.hand !== undefined || backBlock(skirmish, flies) !== null) return null;
+    return skirmish.players?.opening === true
+        ? `Ready: Back to Skirmish to hand it to ${opponentName(skirmish) ?? "the other player"}.`
+        : "Ready: Back to Skirmish to fight it.";
+}
 
 /** What stops the fleet going back to the skirmish: as `skirmishBlock`, but a hand dealt is picked there, so it does not. */
 export function backBlock(skirmish: Skirmish, flies: boolean): string | null {

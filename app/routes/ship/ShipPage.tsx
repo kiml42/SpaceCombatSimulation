@@ -56,7 +56,7 @@ import {
 import { LiveText } from "~/ui/fields/LiveText";
 import { fromLibrary } from "../fleet/fleetOptions";
 import { LibraryOptions } from "../fleet/LibraryOptions";
-import { backBlock, READY, SidebarTitle, SkirmishBudget, skirmishLimit } from "../fleet/SkirmishCard";
+import { backBlock, readyLine, SidebarTitle, SkirmishBudget, skirmishLimit } from "../fleet/SkirmishCard";
 import { budgetUsed } from "~/features/skirmish/BudgetTable";
 import { Note, ShipWorkbench } from "./ShipWorkbench";
 import { useShipEditing } from "./useShipEditing";
@@ -399,6 +399,7 @@ export function ShipPage() {
     const skirmishLimitNow =
         skirmishNow !== null && broken === undefined && fleetFault(skirmishNow.player) === null ? skirmishLimit(skirmishNow) : null;
     const skirmishBlocks = skirmishLimitNow === null ? [] : [skirmishLimitNow];
+    const skirmishReady = skirmishNow === null ? null : readyLine(skirmishNow, broken === undefined);
     const tourSteps =
         tour === null
             ? null
@@ -724,9 +725,7 @@ export function ShipPage() {
                         doc={doc}
                         envelope={engine?.envelope() ?? null}
                         blocks={skirmishBlocks}
-                        {...(skirmishNow !== null && skirmishNow.hand === undefined && backBlock(skirmishNow, broken === undefined) === null
-                            ? { ready: READY }
-                            : {})}
+                        {...(skirmishReady === null ? {} : { ready: skirmishReady })}
                         onIgnore={ignoreWarnings}
                     />
                 </section>
